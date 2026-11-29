@@ -199,7 +199,7 @@ export function objectReader(app: string, tools: ConnectorToolListing[], permits
   function standard(collection: string, raw: Row) {
     if (typeof raw.id !== "string" && typeof raw.id !== "number") throw new Error("Missing object ID");
     const url = String(raw.html_url ?? raw.webUrl ?? raw.webLink ?? raw.htmlLink ?? raw.url ?? "");
-    return observation(app, raw, collection + "/" + raw.id, /^https:\/\//.test(url) ? url : undefined);
+    return observation(app, raw, collection + "/" + raw.id, url.startsWith("https://") ? url : undefined);
   }
   return {
     read: [...collections.values()].some(c => c.list) ? async (since: number) => {

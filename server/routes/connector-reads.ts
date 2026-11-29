@@ -31,7 +31,7 @@ export function createConnectorReadRoutes(deps: Dependencies): RouteHandler {
       const botId = url.searchParams.get("botId") ?? "";
       if (!auth.scopes.includes("admin") || !deps.visible(auth, botId)) return json(res, 403, { error: "Forbidden" });
       const inventory = await deps.inventory(botId);
-      return json(res, 200, { inventoryComplete: inventory.complete, sources: inventory.entries.map(({ source, ...row }) => row) });
+      return json(res, 200, { inventoryComplete: inventory.complete, sources: inventory.entries.map(({ source: _source, ...row }) => row) });
     }
     if (method === "GET" && path === "/api/connectors/connected") {
       const availability = composio.connectorAvailability(cfg);
