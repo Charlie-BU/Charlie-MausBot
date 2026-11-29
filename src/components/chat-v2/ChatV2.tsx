@@ -202,17 +202,16 @@ export const Row = memo(function Row({ message: m, botId, botName, color, thread
       </div>}
     </div>}
     </div>
-    {own ? <MessageActions side="user" className="v2-bubble-actions" menu={[...pinItem(pin), ...deleteMessageItem(m, onDelete)]}
-        contextItems={reply ? replyAndCopy(() => reply(m), text) : []}>
-        {reply && <ReplyAction onReply={() => reply(m)} />}
-      </MessageActions>
-      : <div className="v2-action-stack">
-        <div className="v2-action-layer" inert={showTrace}>
-          <BotBubbleActions pin={pin} onDelete={onDelete} message={m} botId={botId} threadId={threadId} text={text} canReact={Boolean(reply) && !peer}
-          onReply={reply && (() => reply(m))} raw={raw} onShowTrace={phoneLayout && digest ? () => setShowTrace(true) : undefined} toggleRaw={() => setRaw(value => !value)} />
-        </div>
-        {digest && <div ref={inlineTrace} className="v2-action-layer" inert={!showTrace}><DigestChip message={digest} inline /></div>}
-      </div>}
+    <div className="v2-action-stack">
+      <div className="v2-action-layer" inert={showTrace}>
+        {own ? <MessageActions side="user" className="v2-bubble-actions" menu={[...pinItem(pin), ...deleteMessageItem(m, onDelete)]}
+          contextItems={reply ? replyAndCopy(() => reply(m), text) : []}>
+          {reply && <ReplyAction onReply={() => reply(m)} />}
+        </MessageActions> : <BotBubbleActions pin={pin} onDelete={onDelete} message={m} botId={botId} threadId={threadId} text={text} canReact={Boolean(reply) && !peer}
+          onReply={reply && (() => reply(m))} raw={raw} onShowTrace={phoneLayout && digest ? () => setShowTrace(true) : undefined} toggleRaw={() => setRaw(value => !value)} />}
+      </div>
+      {!own && digest && <div ref={inlineTrace} className="v2-action-layer" inert={!showTrace}><DigestChip message={digest} inline /></div>}
+    </div>
     </div>
 
     {m.setupOffer && <div className="mt-3 w-full"><SetupOffer {...props} transcript={transcript} /></div>}
