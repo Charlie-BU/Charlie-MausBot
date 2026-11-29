@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
 import { createBotFollowups, type FollowupSource } from "./bot-followups.ts";
+import { extractRequestProblem, parseExtractResponse } from "../extractor/contract.ts";
 import type { Extractor } from "../extractor/index.ts";
 import type { ExtractedValues } from "../extractor/types.ts";
 
@@ -296,4 +297,96 @@ it("doubles the persisted backoff and reports an unchanged recovery once", async
     expect(f.recheck).toHaveBeenCalledTimes(3);
     expect(f.post.mock.calls.map(call => call[2])).toEqual([expect.stringContaining("未能"), expect.stringContaining("已完成复查")]);
   } finally { rmSync(f.dataDir, { recursive: true, force: true }); }
+});
+
+it("routes a one-shot branch watch ahead of automation and persists a silent, cancellable SHA baseline", async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), "omb-branch-followup-"));
+  try {
+    const post = vi.fn(() => "notification");
+    const original = "帮我盯 charlie mausbot 这个仓库，release 分支更新了告诉我";
+    const inverted = "release 分支一有变化就通知我，仓库是 acme portal";
+    const hourly = "每小时查一下 acme portal 的 refs/heads/release/stable 分支，直到下次更新，告诉我就停";
+    const ci = "帮我盯 acme portal 仓库，release 分支更新后如果 CI 失败就告诉我";
+    const subscription = "acme portal 的 release 分支，以后每次更新都告诉我";
+    const extract = vi.fn<Extractor["extract"]>(async (_seam, fields, input) => {
+      expect(extractRequestProblem(fields, input)).toBeNull();
+      const text = JSON.parse(input.text!).currentUserMessage;
+      if (text === original) return { ok: false, reason: "timeout" };
+      const head = { route: "create", head_repository: "acme portal", head_branch: "refs/heads/release/stable" };
+      const values = text === inverted ? head
+        : text === hourly ? { ...head, repeat_minutes: 60 }
+        : text === ci ? { route: "create", goal: "等待 CI 失败", next: "CI 失败记录" }
+        : text === subscription ? { route: "event_routine" }
+        : { route: "chat" };
+      const parsed = parseExtractResponse({ values }, fields);
+      expect(parsed).not.toBeNull();
+      return { ok: true, provider: "openrouter", latencyMs: 0, values: parsed!.values };
+    });
+    const deps = { dataDir, extract, post, eventSources: () => true, ready: () => true, bots: () => [{ id: "bot", description: "" }], destination: () => "private" };
+    let sha = "a".repeat(40), allowed = true;
+    const head = (object: string) => ({ id: sha, at: 0, object, text: sha });
+    const resolveBranch = vi.fn(async (_repo: string, branch: string) => head("acme/portal@refs/heads/" + branch));
+    const source: FollowupSource = {
+      id: "github", account: "owner", allowed: () => allowed, resolveBranch,
+      open: async () => ({ account: "owner", read: async () => ({ records: [] }), recheck: async object => [head(object)] }),
+    };
+    let followups = createBotFollowups(deps);
+    followups.register(source);
+    const request = inverted;
+    const prepare = (text: string, reply?: string) => followups.prepareChat("bot", "private", text, reply);
+    expect((await prepare(request))!("request")).toContain("aaaaaaaaaaaa");
+    expect(resolveBranch).toHaveBeenCalledWith("acme portal", "release/stable");
+    expect((await prepare(request))!("duplicate")).toContain("已在跟进");
+    expect(extract).toHaveBeenCalledTimes(2);
+    expect((await prepare(original))!("original")).toContain("refs/heads/release");
+    expect(resolveBranch).toHaveBeenLastCalledWith("charlie mausbot", "release");
+    expect((await prepare("取消跟进", "original"))!("stop-original")).toContain("已停止");
+
+    followups = createBotFollowups(deps);
+    followups.register(source);
+    const { signal } = new AbortController();
+    const now = Date.now();
+    await followups.tick(signal, now + 300_001);
+    expect(post).not.toHaveBeenCalled();
+    sha = "b".repeat(40);
+    await followups.tick(signal, now + 600_001);
+    sha = "c".repeat(40);
+    await followups.tick(signal, now + 900_001);
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(post.mock.calls[0]).toContainEqual(expect.stringContaining("aaaaaaaaaaaa → bbbbbbbbbbbb"));
+
+    const before = resolveBranch.mock.calls.length;
+    expect(await prepare(subscription)).toBeUndefined();
+    expect((await prepare(ci))!("ci")).toContain("等待 CI 失败");
+    expect(resolveBranch).toHaveBeenCalledTimes(before);
+    expect((await prepare(request))!("next")).toContain("cccccccccccc");
+    expect((await prepare("改为 release/next 分支", "next"))!("redirect")).toContain("refs/heads/release/next");
+    expect((await prepare("取消跟进", "redirect"))!("stop")).toContain("已停止");
+    await followups.tick(signal, now + 1_200_001);
+    expect(post).toHaveBeenCalledTimes(1);
+
+    expect((await prepare(request))!("revocation")).toContain("已跟进");
+    allowed = false;
+    await followups.tick(signal, now + 1_500_001);
+    expect(post).toHaveBeenCalledTimes(2);
+    expect(post.mock.calls[1]).toContainEqual(expect.stringContaining("读取权限已失效"));
+    expect((await prepare(request))!("denied")).toContain("未建立跟进");
+
+    allowed = true;
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(now + 2_000_000);
+    const start = Date.now();
+    expect((await prepare(hourly))!("hourly")).toContain("每 60 分钟");
+    expect((await prepare(hourly))!("hourly-again")).toContain("已在跟进");
+    sha = "d".repeat(40);
+    await followups.tick(signal, start + 3_599_999, false);
+    expect(post).toHaveBeenCalledTimes(2);
+    await followups.tick(signal, start + 3_600_000, false);
+    await followups.tick(signal, start + 7_200_000, false);
+    expect(post).toHaveBeenCalledTimes(3);
+    expect(post.mock.calls[2]).toContainEqual(expect.stringContaining("cccccccccccc → dddddddddddd"));
+  } finally {
+    vi.useRealTimers();
+    rmSync(dataDir, { recursive: true, force: true });
+  }
 });

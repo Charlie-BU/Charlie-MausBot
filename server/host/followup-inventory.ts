@@ -71,9 +71,10 @@ export async function connectedFollowupInventory(deps: InventoryDeps, botId: str
       const enabled = complete && Boolean(accountId && (gmail ? gmailRead || gmailCheck : reader.read || reader.recheck));
       const source: FollowupSource = {
         id: app, account: accountId, allowed: id => id === botId && enabled && current(),
+        resolveBranch: reader.resolveBranch,
         reference(text) {
           if (!reader.recheck) return;
-          if (app === "github") {
+          if (app === "github" && permits("GITHUB_GET_A_PULL_REQUEST")) {
             const match = /https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/([1-9]\d*)\b/.exec(text);
             if (match) return match[1] + "#" + match[2];
           }

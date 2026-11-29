@@ -74,3 +74,29 @@ it.each([
   expect(last.records.map(record => record.object)).toEqual(["two"]);
   expect(last.next).toBeUndefined();
 });
+
+it("resolves an exact repository alias and reads the full branch ref under the read grant", async () => {
+  const get = "GITHUB_GET_A_BRANCH", search = "GITHUB_SEARCH_REPOSITORIES";
+  const sha = "a".repeat(40);
+  let allowed = true, ambiguous = false;
+  const call = vi.fn(async (tool: string, args: Record<string, unknown>) => {
+    if (tool === search) {
+      expect(args.q).toBe("Acme-Portal in:name");
+      return {
+        total_count: ambiguous ? 2 : 1,
+        items: ambiguous ? [{ full_name: "acme/acme-portal" }, { full_name: "other/acme-portal" }] : [{ full_name: "acme/acme-portal" }],
+      };
+    }
+    expect(tool).toBe(get);
+    expect(args).toEqual({ owner: "acme", repo: "acme-portal", branch: "release/stable" });
+    return { name: "release/stable", commit: { sha } };
+  });
+  const reader = objectReader("github", [{ name: get }, { name: search }], () => allowed, call);
+  const head = await reader.resolveBranch!("Acme Portal", "release/stable");
+  expect(head).toMatchObject({ object: "acme/acme-portal@refs/heads/release/stable", id: sha });
+  expect(await reader.recheck!(head.object)).toEqual([head]);
+  ambiguous = true;
+  await expect(reader.resolveBranch!("Acme Portal", "release/stable")).rejects.toThrow("did not resolve uniquely");
+  allowed = false;
+  await expect(reader.recheck!(head.object)).rejects.toThrow("Branch read unavailable");
+});

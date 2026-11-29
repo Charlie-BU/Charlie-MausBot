@@ -15,11 +15,23 @@ it.each(["chat-only", "gmail", "apps"] as const)("uses the normal Bot message ro
   if (mode === "gmail") apps.accounts.gmail = [{ id: "gmail-fixture", status: "ACTIVE" }];
   const pr = { html_url: "https://github.com/acme/site/pull/7", number: 7, updated_at: new Date().toISOString(), state: "open", title: "Preview failed" };
   const deployment = { id: "deploy1", status: "BUILDING", projectId: "p", serviceId: "s", updatedAt: new Date().toISOString() };
+  const branchRequests = {
+    original: "帮我盯 charlie mausbot 这个仓库，release 分支更新了告诉我",
+    inverted: "release/next 分支一有变化就告诉我，仓库是 acme/site",
+    hourly: "每小时查一下 acme/site 的 release/stable 分支，直到下次更新，告诉我就停",
+    ci: "acme/site 的 release/stable 分支更新后如果 CI 失败就告诉我",
+    subscription: "acme/site 的 release/stable 分支，以后每次更新都告诉我",
+  };
   let hold: ((account: unknown) => Promise<void>) | undefined;
   if (mode === "apps") {
     apps.connected = { github: true, railway: true, calendarx: true };
     for (const app of Object.keys(apps.connected)) apps.accounts[app] = ["work", "personal"].map(id => ({ id, status: "ACTIVE" }));
     apps.tools = {
+      GITHUB_SEARCH_REPOSITORIES: () => ({ total_count: 1, items: [{ full_name: "charlie-bu/charlie-mausbot" }] }),
+      GITHUB_GET_A_BRANCH: (args, account) => {
+        if (account !== "work") throw new Error("Wrong branch account");
+        return { name: args.branch, commit: { sha: "a".repeat(40) } };
+      },
       GITHUB_SEARCH_ISSUES_AND_PULL_REQUESTS: () => ({ items: [pr] }),
       GITHUB_GET_A_PULL_REQUEST: async (args, account) => {
         if (args.owner === "acme" && args.repo === "site" && args.pull_number === 8)
@@ -45,6 +57,11 @@ it.each(["chat-only", "gmail", "apps"] as const)("uses the normal Bot message ro
     const fields = payload.fields ?? {};
     const input = fields.action || fields.route ? JSON.parse(payload.input.text) : {};
     const chat: Record<string, Record<string, unknown>> = {
+      [branchRequests.original]: { route: "routine" },
+      [branchRequests.inverted]: { route: "create", head_repository: "acme/site", head_branch: "release/next" },
+      [branchRequests.hourly]: { route: "create", head_repository: "acme/site", head_branch: "release/stable", repeat_minutes: 60 },
+      [branchRequests.ci]: { route: "create", goal: "等待 CI 失败", next: "CI 失败记录" },
+      [branchRequests.subscription]: { route: "event_routine" },
       "这次官网上线帮我盯一下，只看正式域名": { route: "create", goal: "官网正式域名上线", next: "正式域名已切换" },
       "预览好了，正式域名还没切": { route: "update", item: 1, evidence: "预览已好，正式域名尚未切换" },
       "明早九点再查，没上也告诉我": { route: "update", item: 1, check_at: new Date(Date.now() + 86_400_000).toISOString(), report_unchanged: true },
@@ -163,6 +180,24 @@ it.each(["chat-only", "gmail", "apps"] as const)("uses the normal Bot message ro
       await api("POST", `/api/bots/${a.id}/messages`, { threadId: a.threadId, text: "跟进 https://github.com/acme/site/pull/8 合并，到点查" });
       await expect.poll(() => count(a, "PR eight merged"), { timeout: 8000 }).toBe(1);
       expect(await count(b, "PR eight merged")).toBe(0);
+      const sendBranch = (text: string) => api("POST", `/api/bots/${a.id}/messages`, { threadId: a.threadId, text });
+      const branchItems = () => {
+        const state = JSON.parse(readFileSync(join(dataDir, "bot-followups.json"), "utf8"));
+        return Object.values(state[a.id][JSON.stringify(["chat", "private"])].items).map(item =>
+          (item as { conversation: { goal: string; binding?: { branchHead?: boolean }; repeatMinutes?: number } }).conversation);
+      };
+      await sendBranch(branchRequests.original);
+      await sendBranch(branchRequests.inverted);
+      await sendBranch(branchRequests.hourly);
+      await sendBranch(branchRequests.hourly);
+      await sendBranch(branchRequests.ci);
+      expect(branchItems().filter(chat => chat.binding?.branchHead)).toMatchObject([
+        { goal: "charlie-bu/charlie-mausbot@refs/heads/release" },
+        { goal: "acme/site@refs/heads/release/next" },
+        { goal: "acme/site@refs/heads/release/stable", repeatMinutes: 60 },
+      ]);
+      expect(branchItems().find(chat => chat.goal === "等待 CI 失败")?.binding).toBeUndefined();
+      expect((await api<{ routines: unknown[] }>("GET", "/api/routines")).routines).toEqual(before);
       async function invalidate(account: string, title: string, change: () => Promise<unknown>) {
         let started!: () => void, resume!: () => void;
         const pending = new Promise<void>(resolve => { started = resolve; });
@@ -251,6 +286,10 @@ it.each(["chat-only", "gmail", "apps"] as const)("uses the normal Bot message ro
       expect(items(a)[1].conversation).toMatchObject({ goal: "这个 PR 合并", repeatMinutes: 1440, resolved: false });
       await send(a, "以后每次生产部署失败都通知我");
       expect((await messages(a.threadId)).some(row => row.text?.includes("请先提供可用的部署事件来源"))).toBe(true);
+      const beforeSubscription = items(a).length;
+      await send(a, branchRequests.subscription);
+      expect(items(a)).toHaveLength(beforeSubscription);
+      expect((await messages(a.threadId)).filter(row => row.text?.includes("请先提供可用的部署事件来源"))).toHaveLength(2);
       expect(apps.calls).toHaveLength(0);
       expect((await api<{ routines: unknown[] }>("GET", "/api/routines")).routines).toEqual(before);
       for (const [text, name] of [
