@@ -1,5 +1,8 @@
 // Import first: it reads a Cloud home's secrets off the launcher's pipe before any module can start a process.
 import { BOOT_CLOUD_SECRETS } from "./cloud-secrets-boot.ts";
+import { connectedFollowupInventory } from "./host/followup-inventory.ts";
+import { createConnectorReadRoutes } from "./routes/connector-reads.ts";
+import { createBotFollowups } from "./host/bot-followups.ts";
 import { startFailureText } from "./start-failure-text.ts";
 import { reserveGmailDrafts } from "./gmail-draft-policy.ts";
 import { createGmailDrafts } from "./host/gmail-drafts.ts";
@@ -321,7 +324,7 @@ import {
 } from "./store.ts";
 import * as tts from "./tts/index.ts";
 import { voiceNoteFailure } from "./tts/errors.ts";
-import { createDecider, deciderReady, describeDecider } from "./decider/index.ts"; import { createExtractor, describeHelpers } from "./extractor/index.ts";
+import { createDecider, deciderReady, describeDecider } from "./decider/index.ts"; import { createExtractor, describeHelpers, extractorReady } from "./extractor/index.ts";
 import { createStopLineRoutes } from "./routes/stop-line.ts"; import { decideRoomResponder } from "./decider/room-routing.ts"; import { roomReplyBot, roomRoutingHistory, roomRoutingInput } from "./host/room-routing-input.ts";
 import { autoRoomDefault, roomTurnMembers } from "./room-routing-members.ts";
 import { liveHistoryFrom, LiveSessionError, type LiveBot, type LiveHistoryMessage } from "./live-call.ts";
@@ -4621,6 +4624,9 @@ const { streams: sseClients, ...teamPresence } = createTeamPresenceHost<SseClien
 
 const { deviceLocations, locationPrefetches, locationConnection, readCurrentDeviceLocation, locateForExplicitQuestion, bindLocationClient } = createDeviceLocationHost(sseClients, id => sessions.isLive(id));
 
+ROUTES.push(createConnectorReadRoutes({ config: () => cfg, managed: () => DESKTOP_MANAGED || CLOUD_HOME !== null,
+  visible: (auth, botId) => visibleTo(viewerFor(auth)).bot(botId), inventory: followupInventory,
+  nativeTools: () => ({ ...emailHost.toolListing(), ...phones.toolListing() }), settle: status => connectCardSettle.services(status) }));
 ROUTES.push(createDeviceLocationRoutes(deviceLocations, id => sessions.isLive(id)));
 
 let audienceChangedAt = 0;
@@ -5595,6 +5601,42 @@ const automationReports = createAutomationReports({ store, routines: () => routi
 const proactive = createProactive({ store, cfg, composio, registry, dataDir: DATA_DIR, ideas: (botId) => memoryUpkeep.ideas(botId), ...firstHourHooks.proactive, team: Boolean(HOSTED_WORKSPACE || CLOUD_TEAM), frozen: moveFreeze.frozen, routines: () => routines, mainThread: botMainThread, threadBusy, notify, helpers: { decider, extractor }, cloud: Boolean(CLOUD_HOME || HOSTED_WORKSPACE || CLOUD_TEAM),
   engineName: (instanceId) => engineName(instanceId), hostTimeZone: () => (CLOUD_HOME ? undefined : hostTimeZone()), decide: (row) => appendDecision(DATA_DIR, row), stale: shouldIgnoreProviderEvent, release: (threadId) => watchdog.setWaitingOnHuman(threadId, false),
   owned: (routine) => { (cloudRoutineAuthors ?? phones.routineAuthors)?.record(routine.id, routine); if (CLOUD_OWNER_KEY) cloudRoutineAuthors?.wrote(routine.id, CLOUD_OWNER_KEY); }, needsYou: () => needsYouNow({ bots: store.bots, groups: store.groups, routines, parked: coordinator.active(), engines: registry.instances().map((instance) => ({ instanceId: instance.instanceId, snapshot: registry.lastSnapshot(instance.instanceId) })) }, { admin: true, thread: () => true, routine: () => true }) });
+function followupDestination(botId: string): string | undefined {
+  if (HOSTED_WORKSPACE || sharedMembership() || moveFreeze.frozen()) return;
+  const threadId = botMainThread(botId);
+  if (threadId && store.botByThread(threadId)?.id === botId && !store.groupByThread(threadId) &&
+    (!CLOUD_HOME || (cloudOwnerOnlyThread(threadId) && conversationShares.readers(threadId) === null))) return threadId;
+}
+const botFollowups = createBotFollowups({
+  async discover(botId) {
+    const inventory = await followupInventory(botId);
+    return { sources: inventory.entries.map(row => row.source), complete: inventory.complete };
+  },
+  dataDir: DATA_DIR, bots: () => store.bots, destination: followupDestination,
+  ready: () => !HOSTED_WORKSPACE && !sharedMembership() && extractorReady(cfg),
+  extract: extractor.extract,
+  timeZone: () => proactive.brief.timeZone(),
+  eventSources: botId => Boolean(store.bot(botId)?.composio !== false && composio.configured(cfg) || webhooks.list().some(hook => hook.botId === botId)),
+  context: threadId => store.activePath(threadId).slice(-20)
+    .filter(message => message.role === "user" && message.kind === "text")
+    .map(message => message.text?.slice(0, 300)).join("\n").slice(-1300),
+  post(botId, threadId, text, key) {
+    const bot = store.bot(botId)!;
+    const command = { kind: "followup.post", key };
+    const existing = commandReceipt<Message>(command.kind, command.key);
+    if (existing) return existing.result.id;
+    const message = store.appendMessage(threadId, { role: "bot", kind: "text", text }, command);
+    notify(buildNotification("done", bot, threadId, text, { avatarUrl: bot.avatarUrl }));
+    return message.id;
+  },
+});
+function followupInventory(botId: string) {
+  return connectedFollowupInventory({ cfg, store, followupDestination, phonePaired: () => Boolean(phones.paired()),
+    appRefused: app => Boolean(managedPolicy.appRefusal(app)), pinnedReads: proactive.pinnedReads,
+    email: emailHost.followupSources, mcp: chatAppsMcp.followupSources,
+    customMcp: id => { const bot = store.bot(id); return Boolean(bot && registry.get(bot.modelSelection.instanceId)?.adapter.capabilities.customMcp); },
+  }, botId);
+}
 let calendarCalls: CalendarCallManager | null = null;
 const localVmOwnerBusy = (botId: string) => store.bot(botId)?.busy === true;
 const localVmLeases = new LocalVmLeasePool(30 * 60_000);
@@ -7271,6 +7313,18 @@ async function acceptDirectSend(
       }
 
       if (guardedStart) return guardedStart(currentAtStart);
+
+      if ((personPresent || typed) && !app && !fromSlack && !via && (trigger.kind === "user" || trigger.kind === "owner") &&
+        (!CLOUD_HOME || (sender?.id && cloudProvenOwnerPerson(sender.id))) && followupDestination(botId) === threadId) {
+        const apply = replyTo && botFollowups.steer(botId, replyTo.id, text) ? () => "✓"
+          : await botFollowups.prepareChat(botId, threadId, text, replyTo?.id);
+        if (apply && followupDestination(botId) === threadId) {
+          const message = store.appendMessage(threadId, { role: "user", kind: "text", text, replyToId: replyTo?.id, sendId, sender });
+          const confirmation = apply(message.id);
+          if (confirmation) store.appendMessage(threadId, { role: "bot", kind: "text", text: confirmation });
+          return { ok: true, threadId, message };
+        }
+      }
 
       const typedStop = await stopOnTypedCommand({ botId, threadId, text, trigger, personPresent, fromApp: Boolean(app), busy: currentAtStart.busy === true, row: { replyToId: replyTo?.id, sendId, sender, ...spokenLineFields(via, callId) }, by: { ...(sender?.id ? { person: sender.id } : {}), admin: admin === true } });
       if (typedStop) return typedStop;
@@ -14837,59 +14891,6 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
       return json(res, 200, { ok: true, outcome: "stopped" });
     }
 
-    if (method === "GET" && path === "/api/connectors/catalog") {
-      const { cards, source, pagination } = await composio.listToolkits(cfg);
-      return json(res, 200, {
-        configured: composio.configured(cfg),
-        mode: composio.connectionMode(cfg),
-        setup: composio.connectorSetup(cfg, DESKTOP_MANAGED || CLOUD_HOME !== null),
-        source,
-        cards,
-        ...(pagination ? { pagination } : {}),
-      });
-    }
-    if (method === "GET" && path === "/api/connectors/connected") {
-      const availability = composio.connectorAvailability(cfg);
-      if (availability !== "configured") {
-        return json(res, 200, {
-          configured: false,
-          credentialStore: availability === "unreadable" ? "unavailable" : "ok",
-          services: {},
-        });
-      }
-      const inventory = await composio.connectedServicesInventory(cfg);
-      return json(res, 200, {
-        configured: true,
-        credentialStore: "ok",
-        inventoryComplete: inventory.complete,
-        services: inventory.services,
-      });
-    }
-    if (method === "GET" && path === "/api/connectors/tools") {
-      const availability = composio.connectorAvailability(cfg);
-      const nativeTools = { ...emailHost.toolListing(), ...phones.toolListing() };
-      if (availability !== "configured") {
-        return json(res, 200, { configured: Object.keys(nativeTools).length > 0, services: nativeTools });
-      }
-      try {
-        return json(res, 200, { configured: true, services: { ...await composio.listConnectorTools(cfg), ...nativeTools } });
-      } catch (e) {
-        return json(res, 502, { configured: true, services: {}, error: e instanceof Error ? e.message : String(e) });
-      }
-    }
-    if (method === "GET" && path === "/api/connectors") {
-      const services = (url.searchParams.get("services") ?? "").split(",").filter(Boolean);
-      const availability = composio.connectorAvailability(cfg);
-      if (availability !== "configured") {
-        return json(res, 200, {
-          configured: false,
-          credentialStore: availability === "unreadable" ? "unavailable" : "ok",
-          services: {},
-        });
-      }
-      const status = await composio.connectionStatus(cfg, services.length ? services : composio.CURATED_SLUGS); if (services.length) connectCardSettle.services(status); // Settings polls these after Connect: older open cards stop waiting.
-      return json(res, 200, { configured: true, services: status });
-    }
     m = path.match(/^\/api\/connectors\/([\w-]+)\/authorize$/);
     if (m && method === "POST") {
       const body = await readBody(req); const refused = managedPolicy.appRefusal(m[1]); if (refused) return json(res, 403, { error: refused, code: "managed_policy" });
@@ -15247,7 +15248,7 @@ restoreChannelMessages();
 
 if (CLOUD_HOME) registerCloudPower(cloudPower = createCloudPower({ dataDir: DATA_DIR, broadcast: (payload) => broadcast(payload), log: (line) => console.warn(line), bootedFromSleep: startedFromSleep, onBootWakeRequest: (at) => cloudHealth?.speed.wakeRequest(at), onWoke: createWokeNotifier({ adminOrigin: CLOUD_HOME.adminOrigin, machineId: CLOUD_HOME.machineId, secret: CLOUD_HOME.bootstrapSecret, log: (line) => console.warn(line) }), probes: {
   turn: () => store.bots.some((bot) => botHasActiveTurn(bot.id)) || store.groups.some(groupIsWorking), run: () => Boolean(routines?.hasActiveRuns()), handoff: () => coordinator.pace() === "busy",
-  liveCall: () => liveCalls.current() !== null, computer: () => cloudComputerPower.awake() || boatLifecycleBusyBots.size > 0, nextDueAt: () => { const due = [routines?.nextDueAt() ?? null, proactive.brief.nextWakeAt(), botWaits.nextWakeAt()].filter((at): at is number => at !== null); return due.length ? Math.min(...due) : null; },
+  liveCall: () => liveCalls.current() !== null, computer: () => cloudComputerPower.awake() || boatLifecycleBusyBots.size > 0, nextDueAt: () => { const due = [routines?.nextDueAt() ?? null, proactive.brief.nextWakeAt(), botWaits.nextWakeAt(), botFollowups.nextDueAt() ?? null].filter((at): at is number => at !== null); return due.length ? Math.min(...due) : null; },
   maintenance: () => workspaceMaintenance.active || providerFleetReloading || providerAuthSessions.active || browserEngineInstall !== null } }));
 
 botLink.start(); let pausedSent = starterAwake.paused().join(); store.onChange((change) => { if (change.type === "bot.deleted") botHolds.forget("bot", change.botId); if (change.type !== "bot" && change.type !== "bot.deleted") return; const paused = starterAwake.paused().join(); if (paused !== pausedSent) { pausedSent = paused; broadcast({ kind: "config", ...configStatus() }); } });
@@ -15266,7 +15267,7 @@ server.listen(PORT, listenHost(server), async () => {
     if (companyShutdown) return;
   }
   // Only once every registry is initialized and the endpoint listens: earlier dispatch can hit uninitialized bindings.
-  moveFreeze.hold(() => { routines!.start(); botWaits.start(); proactive.start(); }, () => { routines!.stop(); botWaits.stop(); proactive.stop(); });
+  moveFreeze.hold(() => { routines!.start(); botWaits.start(); proactive.start(); botFollowups.start(); }, () => { routines!.stop(); botWaits.stop(); proactive.stop(); botFollowups.stop(); });
   limitClock.start(); burst.recover();
   moveFreeze.hold(() => memoryUpkeep.start(), () => memoryUpkeep.stop());
 });

@@ -23,7 +23,9 @@ import { MULTI_ACCOUNT_CONFIG, authConfigRefusal, ensureProjectSession, projectA
 import { authConfigUseLine, noManagedAuthToolkit, withNoManagedAuthNote } from "./connector-auth-config-hint.ts";
 import { planAccountLink } from "../shared/connector-account-link.ts";
 import type { CuratedConnectorSlug } from "../shared/connector-curated.ts";
-import { CONNECTOR_TOOL_NAME_PATTERN, type ConnectorToolGrant } from "../shared/wire.ts";
+import { connectorToolListing, type ConnectorToolListing } from "./connector-tool-listing.ts";
+export type { ConnectorToolListing } from "./connector-tool-listing.ts";
+import type { ConnectorToolGrant } from "../shared/wire.ts";
 import {
   CONNECTOR_ALLOWED_TOOLS_ENV,
   CONNECTOR_ALLOWED_TOOLS_MAX_BYTES,
@@ -496,10 +498,7 @@ export async function validateConnectorGrants(
   return null;
 }
 
-export interface ConnectorToolListing {
-  name: string;
-  description?: string;
-}
+
 
 /** The picker offers exactly what a granted bot's bridge would see. */
 export async function listConnectorTools(
@@ -564,21 +563,7 @@ const CONNECTOR_SERVICE_SLUGS_CACHE_MS = 60_000;
 let connectorServiceSlugsCache: { at: number; identity: string; slugs: readonly string[] } | null = null;
 let connectorServiceSlugsRequest: { identity: string; slugs: Promise<readonly string[]> } | null = null;
 
-const TOOL_DESCRIPTION_MAX = 240;
 const TOOLS_LIST_PAGES_MAX = 10;
-
-function connectorToolListing(tool: unknown): ConnectorToolListing | null {
-  if (!tool || typeof tool !== "object" || Array.isArray(tool)) return null;
-  const name = (tool as { name?: unknown }).name;
-  if (typeof name !== "string" || !CONNECTOR_TOOL_NAME_PATTERN.test(name)) return null;
-  if (name.startsWith("COMPOSIO_")) return null;
-  if (name.endsWith("_MANAGE_CONNECTIONS") || name.endsWith("_WAIT_FOR_CONNECTIONS")) return null;
-  const description = (tool as { description?: unknown }).description;
-  const trimmed = typeof description === "string"
-    ? description.replace(/\s+/g, " ").trim().slice(0, TOOL_DESCRIPTION_MAX)
-    : "";
-  return trimmed ? { name, description: trimmed } : { name };
-}
 
 async function collectConnectorTools(cfg: AppConfig): Promise<Record<string, ConnectorToolListing[]>> {
   const candidates = await connectedServiceSlugs(cfg);

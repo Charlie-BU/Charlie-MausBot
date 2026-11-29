@@ -37,6 +37,36 @@ const ALL_READS = {
 };
 
 describe("a turn's Email tools", () => {
+  it("discovers the connected native mailbox, checks the same message and drops a disconnected account", async () => {
+    const message = { ...await ALL_READS.readMessage(), date: new Date().toISOString() };
+    const { host, service, marked } = await fixture({
+      listMessages: async () => ({ total: 1, messages: [message] }), readMessage: async () => message,
+    });
+    const [entry] = host.followupSources("b1", "t1");
+    expect(entry).toMatchObject({ discovery: true, recheck: true, account: "me@shop.example" });
+    const session = await entry.source.open();
+    const { records } = await session.read(0);
+    expect(await session.recheck!(records[0].object)).toEqual(records);
+    expect(marked).toEqual(["t1", "t1"]);
+    service.store.remove(entry.account);
+    expect(session.current()).toBe(false);
+    expect(host.followupSources("b1", "t1")).toEqual([]);
+  });
+
+  it("continues native inbox discovery beyond the newest 50 messages", async () => {
+    const message = { ...await ALL_READS.readMessage(), date: new Date(1000).toISOString() };
+    const { host } = await fixture({ listMessages: async (_account, _guard, args) => ({
+      total: 51, messages: args.beforeUid === 2 ? [{ ...message, uid: 1 }]
+        : Array.from({ length: 50 }, (_, i) => ({ ...message, uid: 51 - i })),
+    }) });
+    const session = await host.followupSources("b1", "t1")[0].source.open();
+    const first = await session.read(0, { until: 2000 });
+    expect(first.next).toBe("2");
+    const last = await session.read(0, { until: 2000, page: first.next });
+    expect(last.records.map(record => JSON.parse(record.object)[1])).toEqual([1]);
+    expect(last.next).toBeUndefined();
+  });
+
   it("saved attachments go with their conversation, and with their bot", async () => {
     const dataDir = mkdtempSync(join(tmpdir(), "omb-mail-host-")); dirs.push(dataDir);
     const service = createEmailService({ dataDir, publicOnly: false, guard: openGuard });
