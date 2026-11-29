@@ -4,6 +4,7 @@
 import { readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
+import type { FollowupWindow } from "../host/bot-followups.ts";
 import { EMAIL_MCP_SERVER, EMAIL_SLUG, type EmailToolName } from "../../shared/email.ts";
 import { connectorAccessDecision, describeConnectorScopes, type ConnectorScopes } from "../../shared/connector-scopes.ts";
 import type { ConnectorToolGrant } from "../../shared/wire.ts";
@@ -122,6 +123,50 @@ export function createEmailHost(deps: EmailHostDeps) {
 
   return {
     mounts,
+    followupSources(botId: string, threadId: string) {
+      if (!service.mounted() || !allowedHere()) return [];
+      return service.store.list().map(mailbox => {
+        const initial = deps.bot(botId);
+        const account = mailbox.address;
+        const current = () => {
+          const bot = deps.bot(botId);
+          return Boolean(bot && mounts(bot) && bot.connectorScopes === initial?.connectorScopes && bot.connectorTools === initial?.connectorTools &&
+            service.store.get(account)?.connectedAt === mailbox.connectedAt);
+        };
+        const can = (tool: string) => Boolean(initial && current() && emailAccess(initial, tool).ok);
+        const discovery = can("EMAIL_LIST_MESSAGES"), recheck = can("EMAIL_READ_MESSAGE");
+        function observe(message: Awaited<ReturnType<typeof listMessages>>["messages"][number]) {
+          const at = Date.parse(message.date ?? "");
+          if (!Number.isFinite(at)) return [];
+          const object = JSON.stringify(["INBOX", message.uid, at]);
+          return [{ object, at, id: object, text: [account, message.from, message.subject].join("\n") }];
+        }
+        return { app: "email", account, discovery, recheck, required: ["EMAIL_LIST_MESSAGES", "EMAIL_READ_MESSAGE"],
+          gaps: [...(discovery ? [] : ["Missing EMAIL_LIST_MESSAGES grant"]), ...(recheck ? [] : ["Missing EMAIL_READ_MESSAGE grant"])],
+          source: {
+            id: "native-email", account, allowed: (id: string) => id === botId && current() && (discovery || recheck),
+            async open() {
+              return { account, current, read: async (since: number, window?: FollowupWindow) => {
+                if (!discovery || !current()) return { records: [] };
+                deps.markOutside(threadId);
+                const { messages, total } = await run.listMessages(mailbox, service.guard, { mailbox: "INBOX", limit: LIST_MAX, beforeUid: window?.page ? Number(window.page) : undefined });
+                const records = messages.flatMap(observe).filter(r => r.at >= since);
+                const last = messages.at(-1);
+                const next = last && last.uid > 1 && messages.length === LIST_MAX && total > LIST_MAX &&
+                  records.length === messages.length ? String(last.uid) : undefined;
+                return { records, next };
+              }, ...(recheck ? { recheck: async (object: string) => {
+                if (!current()) return [];
+                const [box, uid] = JSON.parse(object);
+                if (box !== "INBOX" || !Number.isSafeInteger(uid) || uid <= 0) return [];
+                deps.markOutside(threadId);
+                const message = await run.readMessage(mailbox, service.guard, { mailbox: box, uid });
+                return observe(message).filter(r => r.object === object);
+              } } : {}) };
+            },
+          } };
+      });
+    },
     /** A mailbox is connected here, so a bot can be given the Email tools. */
     available: () => allowedHere() && service.mounted(),
     integration(bot: EmailBot, mint: () => string, harnessUrl: string): { command: string; args: string[]; env: Record<string, string> } | null {

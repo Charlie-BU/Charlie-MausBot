@@ -129,7 +129,13 @@ it("survives a real server crash: queued sends keep receipts, cancellation and u
     const text = `Inspect screenshot after the first task\n\n<attached-image path="${image}" name="fixture.png" />`;
     const body = { text, threadId: bot.threadId, replyToId, sendId: "durable_bot_send_123456" };
     const queued = await asPairedPerson(`/api/bots/${bot.id}/messages`, body);
-    expect(queued).toMatchObject({ queued: true, queueId: expect.any(String), reason: "capacity" });
+    expect(queued.message).toMatchObject({ id: expect.any(String), sendId: body.sendId, sender: PAIRED });
+    const db = new DatabaseSync(join(dataDir, "messages.db"), { readOnly: true });
+    let pendingId;
+    try {
+      pendingId = db.prepare("SELECT id FROM chat_followups WHERE send_id = ? AND status = 'pending'").get(body.sendId)?.id;
+    } finally { db.close(); }
+    expect(pendingId).toEqual(expect.any(String));
     const cancelledBody = { ...body, text: `${text}\n\nCancelled task`, sendId: "cancelled_bot_send_123456" };
     const cancelled = await api("POST", `/api/bots/${bot.id}/messages`, cancelledBody, 202);
     await api("DELETE", `/api/bots/${bot.id}/queue/${cancelled.queueId}`, { threadId: bot.threadId });
@@ -172,13 +178,13 @@ it("survives a real server crash: queued sends keep receipts, cancellation and u
       setup: { bulletin: "", defaultResponder: { kind: "member", botId: lostWorker.id } },
     }, 201)).group;
     const lostTarget = await api("POST", `/api/groups/${lost.id}/messages`, { text: "Working before the reply target is lost" }, 202);
-    const lostQueued = await asPairedPerson(`/api/groups/${lost.id}/messages`, {
+    const lostQueued = await api("POST", `/api/groups/${lost.id}/messages`, {
       text: "Reply to a message that disappears", threadId: lost.threadId, replyToId: lostTarget.message.id, sendId: "lost_reply_channel_send_123456",
-    });
+    }, 202);
     expect(lostQueued).toMatchObject({ queued: true, queueId: expect.any(String) });
     const unappended = (await api("POST", "/api/bots", { name: "Claimed before append" }, 201)).bot;
     expect(journal()).toEqual(expect.arrayContaining([
-      { id: queued.queueId, status: "pending" }, { id: cancelled.queueId, status: "cancelled" },
+      { id: pendingId, status: "pending" }, { id: cancelled.queueId, status: "cancelled" },
       { id: claimed.queueId, status: "dispatching" }, { id: channelQueued.queueId, status: "pending" },
     ]));
 
@@ -195,6 +201,9 @@ it("survives a real server crash: queued sends keep receipts, cancellation and u
       claim.run("claimed_before_append_legacy", unappended.id, unappended.threadId, JSON.stringify({ text: "Claimed by an older build" }));
       claim.run("claimed_before_append_call", unappended.id, unappended.threadId, JSON.stringify({ text: "Claimed from a call", via: "call", callId: "call-restart-fixture" }));
       claim.run("claimed_before_append_stray", unappended.id, unappended.threadId, JSON.stringify({ text: "Typed, with a stray call id", callId: "call-stray" }));
+      // A legacy channel receipt can carry the paired sender without a pre-appended transcript row.
+      crashed.prepare("UPDATE chat_followups SET payload = json_set(payload, '$.sender', json(?)) WHERE id = ?")
+        .run(JSON.stringify(queued.message.sender), lostQueued.queueId);
       crashed.prepare("UPDATE messages SET json = json_set(json, '$.text', '') WHERE thread_id = ? AND id = ?")
         .run(lost.threadId, lostTarget.message.id);
     } finally { crashed.close(); }
@@ -205,7 +214,7 @@ it("survives a real server crash: queued sends keep receipts, cancellation and u
     const settled = await runControlOmb(["wait", "--bot", bot.id, "--task", bot.threadId, "--url", url]);
     expect(settled).toMatchObject({ status: "settled" });
     expect((await api("POST", `/api/bots/${bot.id}/messages`, body, 202)).message).toMatchObject({
-      sendId: body.sendId, queueId: queued.queueId, replyToId, text, sender: PAIRED,
+      sendId: body.sendId, id: queued.message.id, replyToId, text, sender: PAIRED,
     });
     expect((await messages(unappended.threadId)).filter((message) => message.role === "user").map((message) => [message.queueId, message.text, message.sender, message.via, message.callId])).toEqual([
       ["claimed_before_append_named", "Claimed, never appended", PAIRED_ROW, undefined, undefined],
@@ -228,7 +237,7 @@ it("survives a real server crash: queued sends keep receipts, cancellation and u
     expect((await api("POST", `/api/groups/${channel.id}/messages`, channelCancelledBody, 409)).error).toContain("cancelled");
     const channelSettled = await runControlOmb(["wait", "--channel", channel.id, "--url", url]);
     expect(channelSettled).toMatchObject({ status: "settled" });
-    await expect.poll(() => journal().some((row) => row.id === queued.queueId || row.id === channelQueued.queueId)).toBe(false);
+    await expect.poll(() => journal().some((row) => row.id === pendingId || row.id === channelQueued.queueId)).toBe(false);
     const interrupted = await messages(later.threadId);
     expect(interrupted.filter((message) => message.queueId === claimed.queueId)).toEqual([
       expect.objectContaining({ role: "user", text: uncertainBody.text, sendId: uncertainBody.sendId }),

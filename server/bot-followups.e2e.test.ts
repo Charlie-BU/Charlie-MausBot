@@ -1,0 +1,304 @@
+import { spawn } from "node:child_process";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { expect, it } from "vitest";
+import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
+import { startFakeConnectedApps } from "./testing/fake-connected-apps.ts";
+import { freePortBlock } from "./testing/ports.ts";
+
+it.each(["chat-only", "gmail", "apps"] as const)("uses the normal Bot message route and keeps Routine records separate (%s)", async mode => {
+  const dataDir = mkdtempSync(join(tmpdir(), "omb-followup-server-"));
+  const apps = await startFakeConnectedApps();
+  if (mode === "gmail") apps.accounts.gmail = [{ id: "gmail-fixture", status: "ACTIVE" }];
+  const pr = { html_url: "https://github.com/acme/site/pull/7", number: 7, updated_at: new Date().toISOString(), state: "open", title: "Preview failed" };
+  const deployment = { id: "deploy1", status: "BUILDING", projectId: "p", serviceId: "s", updatedAt: new Date().toISOString() };
+  let hold: ((account: unknown) => Promise<void>) | undefined;
+  if (mode === "apps") {
+    apps.connected = { github: true, railway: true, calendarx: true };
+    for (const app of Object.keys(apps.connected)) apps.accounts[app] = ["work", "personal"].map(id => ({ id, status: "ACTIVE" }));
+    apps.tools = {
+      GITHUB_SEARCH_ISSUES_AND_PULL_REQUESTS: () => ({ items: [pr] }),
+      GITHUB_GET_A_PULL_REQUEST: async (args, account) => {
+        if (args.owner === "acme" && args.repo === "site" && args.pull_number === 8)
+          return { ...pr, html_url: "https://github.com/acme/site/pull/8", number: 8, merged: true, title: "PR eight merged" };
+        if (args.owner !== "acme" || args.repo !== "site" || args.pull_number !== 7) throw new Error("wrong PR");
+        const result = { ...pr, title: pr.title + " " + account };
+        await hold?.(account);
+        return result;
+      },
+      RAILWAY_LIST_WORKSPACES: () => ({ workspaces: [{ id: "w" }] }),
+      RAILWAY_LIST_PROJECTS: args => ({ projects: args.workspace_id === "w" ? [{ id: "p" }] : [] }),
+      RAILWAY_LIST_DEPLOYMENTS: args => ({ deployments: args.project_id === "p" ? [deployment] : [] }),
+      RAILWAY_GET_DEPLOYMENT: args => args.deployment_id === deployment.id ? deployment : {},
+      NEWAPP_LIST_TASKS: () => ({ tasks: [{ id: "n", title: "Imported task", updated_at: pr.updated_at }] }),
+      NEWAPP_GET_TASK: () => ({ id: "n", title: "Imported task", updated_at: pr.updated_at }),
+      CALENDARX_CREATE_EVENT: () => { throw new Error("write attempted"); },
+    };
+  }
+  const helper = createServer(async (request, response) => {
+    let body = "";
+    for await (const chunk of request) body += chunk;
+    const payload = JSON.parse(body);
+    const fields = payload.fields ?? {};
+    const input = fields.action || fields.route ? JSON.parse(payload.input.text) : {};
+    const chat: Record<string, Record<string, unknown>> = {
+      "这次官网上线帮我盯一下，只看正式域名": { route: "create", goal: "官网正式域名上线", next: "正式域名已切换" },
+      "预览好了，正式域名还没切": { route: "update", item: 1, evidence: "预览已好，正式域名尚未切换" },
+      "明早九点再查，没上也告诉我": { route: "update", item: 1, check_at: new Date(Date.now() + 86_400_000).toISOString(), report_unchanged: true },
+      "别盯了": { route: "stop", item: 1 },
+      "查看跟进": { route: "view" },
+      "跟进 https://github.com/acme/site/pull/8 合并，到点查": { route: "create", goal: "PR 8 合并", next: "PR 8 合并记录", check_at: new Date(Date.now() + 1100).toISOString() },
+      "补充生产部署日志": { route: "update", item: 1, evidence: "用户补充生产部署日志" },
+      "正式域名已切换，我已确认": { route: "complete", item: 1, evidence: "用户确认正式域名已切换" },
+      "每天九点查一下，直到这个 PR 合并": { route: "create", goal: "这个 PR 合并", next: "PR 合并记录", check_at: new Date(Date.now() + 86_400_000).toISOString(), repeat_minutes: 1440 },
+      "明早九点提醒我看官网": { route: "routine" },
+      "十分钟后提醒我取快递": { route: "routine" },
+      "以后每天发所有 PR 的摘要": { route: "routine" },
+      "官网最近一直在拖": input.openItems?.length ? { route: "update", item: 1, evidence: "用户说官网一直在拖" } : { route: "chat" },
+      "马上告诉我有没有新证据": { route: "update", item: 1, check_at: new Date(Date.now() + 1500).toISOString(), report_unchanged: true },
+      "以后每次生产部署失败都通知我": { route: "event_routine" },
+    };
+    const values = fields.route
+      ? { ...Object.fromEntries(Object.keys(fields).map(key => [key, null])), ...chat[input.currentUserMessage] }
+      : fields.action
+      ? {
+          chat_item: (input.untrustedEvidence.includes("Official domain") || input.untrustedEvidence.includes("PR eight merged")) && input.openChatGoals?.[0] ? 1 : null,
+          confirms_goal: input.untrustedEvidence.includes("Official domain confirmed live") || input.untrustedEvidence.includes("PR eight merged"), action: "notify", summary: [input.userDirection, input.untrustedEvidence].filter(Boolean).join(" / "),
+          recheck_minutes: (input.untrustedEvidence.includes("Preview failed") || input.untrustedEvidence.includes("BUILDING")) ? 0.001 : null,
+          recheck_target: "Look for deployment progress",
+        }
+      : Object.fromEntries(Object.keys(fields).map(key => [key, null]));
+    response.writeHead(200, { "content-type": "application/json" });
+    response.end(JSON.stringify({ values }));
+  });
+  await new Promise<void>(resolve => helper.listen(0, "127.0.0.1", resolve));
+  const port = await freePortBlock([0, 1]);
+  const base = `http://127.0.0.1:${port}`;
+  const hook = join(dataDir, "fast-followups.mjs");
+  writeFileSync(hook, `
+    import { registerHooks } from "node:module";
+    registerHooks({ load(url, context, next) {
+      const result = next(url, context);
+      if (!url.endsWith("/host/bot-followups.ts")) return result;
+      return { ...result, source: String(result.source).replace("const POLL_MS = 5 * 60_000;", "const POLL_MS = 200;").replace("const MIN_RECHECK_MS = 60_000;", "const MIN_RECHECK_MS = 300;") };
+    } });
+  `);
+  const planPath = join(dataDir, "room-plan.json");
+  writeFileSync(join(dataDir, "config.json"), JSON.stringify({ ...(mode === "apps" ? {
+    mcpServers: Object.fromEntries(["mijia", "tongji-mcp", "airjelly"].map(name => [name, { type: "http", url: "https://example.invalid/mcp", enabled: false }]))
+  } : {}), instances: { claude: {
+    driver: "claudeAgent", displayName: "Fixture", config: { cli: join(process.cwd(), "server/testing/fake-claude-cli.ts") },
+    environment: { FAKE_CLAUDE_ROOM_PLAN: planPath },
+  } } }));
+  function launch() { return spawn(process.execPath, ["--import", hook, "server/index.ts"], {
+    env: {
+      PATH: process.env.PATH, HOME: dataDir, USERPROFILE: dataDir, OMB_DATA_DIR: dataDir,
+      OMB_PORT: String(port), OMB_WEBHOOK_PORT: String(port + 1),
+      ...(mode !== "chat-only" ? { OMB_COMPOSIO_BROKER_URL: apps.url, OMB_COMPOSIO_BROKER_TOKEN: apps.token } : {}),
+      OMB_CLOUD_DECIDER_URL: `http://127.0.0.1:${(helper.address() as AddressInfo).port}`,
+      OMB_CLOUD_DECIDER_TOKEN: "omb_decide_fixture_followups",
+    },
+    stdio: ["ignore", "pipe", "pipe"],
+  }); }
+  let log = "";
+  let child = launch();
+  function watch() {
+    child.stdout.on("data", chunk => { log += chunk; });
+    child.stderr.on("data", chunk => { log += chunk; });
+  }
+  watch();
+  type Bot = { id: string; threadId: string };
+  type Row = { id: string; role: string; text?: string };
+  async function api<T = unknown>(method: string, path: string, body?: unknown): Promise<T> {
+    const response = await fetch(base + path, {
+      method, headers: { origin: base, "content-type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const value = await response.json();
+    expect(response.ok, `${method} ${path}: ${JSON.stringify(value)}\n${log}`).toBe(true);
+    return value as T;
+  }
+
+  try {
+    await expect.poll(async () => (await fetch(base + "/api/health").catch(() => null))?.ok, { timeout: 15_000 }).toBe(true);
+    const { bot: a } = await api<{ bot: Bot }>("POST", "/api/bots", { name: "Operations" });
+    const { bot: b } = await api<{ bot: Bot }>("POST", "/api/bots", { name: "Release" });
+    if (mode === "gmail") for (const bot of [a, b]) {
+      await api("PATCH", `/api/bots/${bot.id}`, { composio: true, connectorScopes: { apps: { gmail: "read" } } });
+    }
+    await api("POST", "/api/routines", {
+      botId: a.id, name: "User reminder", prompt: "Pick up parcel", enabled: false,
+      schedule: { type: "interval", everyMinutes: 60, anchorAt: Date.now() + 3_600_000 },
+    });
+    const before = (await api<{ routines: unknown[] }>("GET", "/api/routines")).routines;
+    const mail = (id: string, text: string) => ({
+      messageId: id, threadId: "deployment", messageTimestamp: new Date().toISOString(),
+      subject: "Deployment", sender: "CI <ci@example.test>", preview: { body: text },
+    });
+    const messages = async (threadId: string) => (await api<{ messages: Row[] }>("GET", `/api/threads/${threadId}/messages`)).messages;
+    if (mode === "apps") {
+      const scope = (account: string) => ({ apps: { github: "read", railway: "read" }, accounts: { github: [account], railway: [account] } });
+      for (const [bot, account] of [[a, "work"], [b, "personal"]] as const)
+        await api("PATCH", `/api/bots/${bot.id}`, { composio: true, connectorScopes: scope(account) });
+      const list = async () => (await api<{ sources: { app: string; account: string; discovery: boolean; recheck: boolean; gaps: string[] }[] }>("GET", "/api/connectors/followup-sources?botId=" + a.id)).sources;
+      const connected = (await api<{ services: Record<string, unknown> }>("GET", "/api/connectors/connected")).services;
+      expect(new Set((await list()).map(s => s.app))).toEqual(new Set([...Object.keys(connected), "mcp:mijia", "mcp:tongji-mcp", "mcp:airjelly"]));
+      expect((await list()).filter(s => s.discovery).map(s => [s.app, s.account])).toEqual([["github", "work"], ["railway", "work"]]);
+      expect((await list()).find(s => s.app === "calendarx")?.gaps.join(" ")).toContain("Only write tools advertised: CALENDARX_CREATE_EVENT");
+      const count = async (bot: Bot, text: string) => (await messages(bot.threadId)).filter(m => m.role === "bot" && m.text?.includes(text)).length;
+      await expect.poll(() => count(a, "Preview failed work")).toBe(1);
+      await expect.poll(() => count(b, "Preview failed personal")).toBe(1);
+      expect(await count(b, "Preview failed work")).toBe(0);
+      await expect.poll(() => count(a, "BUILDING")).toBe(1);
+      await expect.poll(() => apps.calls.filter(c => c.tool === "GITHUB_GET_A_PULL_REQUEST" && c.item.account === "work").length).toBeGreaterThan(2);
+      expect(await count(a, "Preview failed work")).toBe(1);
+      pr.title = "Merged"; pr.state = "closed"; pr.updated_at = new Date().toISOString();
+      await expect.poll(() => apps.calls.some(c => c.tool === "RAILWAY_GET_DEPLOYMENT" && c.item.account === "work")).toBe(true);
+      deployment.updatedAt = pr.updated_at; deployment.status = "SUCCESS";
+      await expect.poll(() => count(a, "Merged work")).toBe(1);
+      await expect.poll(() => count(a, "SUCCESS")).toBe(1);
+      await api("POST", `/api/bots/${a.id}/messages`, { threadId: a.threadId, text: "跟进 https://github.com/acme/site/pull/8 合并，到点查" });
+      await expect.poll(() => count(a, "PR eight merged"), { timeout: 8000 }).toBe(1);
+      expect(await count(b, "PR eight merged")).toBe(0);
+      async function invalidate(account: string, title: string, change: () => Promise<unknown>) {
+        let started!: () => void, resume!: () => void;
+        const pending = new Promise<void>(resolve => { started = resolve; });
+        const release = new Promise<void>(resolve => { resume = resolve; });
+        try {
+          pr.title = title;
+          pr.updated_at = new Date().toISOString();
+          hold = async candidate => { if (candidate === account) { started(); await release; } };
+          await pending;
+          await change();
+        } finally { hold = undefined; resume(); }
+      }
+      await invalidate("work", "Revoked evidence", () => api("PATCH", `/api/bots/${a.id}`,
+        { connectorScopes: { apps: { railway: "read" }, accounts: { railway: ["work"] } } }));
+      await expect.poll(() => count(b, "Revoked evidence personal")).toBe(1);
+      expect(await count(a, "Revoked evidence")).toBe(0);
+      await invalidate("personal", "Disconnected evidence", async () => { apps.connected.github = false; });
+      apps.connected.newapp = true;
+      apps.accounts.newapp = [{ id: "work", status: "ACTIVE" }];
+      await api("PATCH", `/api/bots/${a.id}`, { connectorScopes: { apps: { newapp: "read", railway: "read" }, accounts: { railway: ["work"] } } });
+      await expect.poll(() => count(a, "Imported task")).toBe(1);
+      expect(await count(b, "Imported task")).toBe(0);
+      expect((await list()).map(s => s.app)).toContain("newapp");
+      expect((await list()).map(s => s.app)).not.toContain("github");
+      deployment.status = "REMOVED"; deployment.updatedAt = new Date().toISOString();
+      await expect.poll(() => count(a, "REMOVED")).toBe(1);
+      expect(await count(a, "Revoked evidence")).toBe(0);
+      expect(await count(b, "Disconnected evidence")).toBe(0);
+      expect(apps.calls.some(c => c.tool === "CALENDARX_CREATE_EVENT")).toBe(false);
+      expect((await api<{ routines: unknown[] }>("GET", "/api/routines")).routines).toEqual(before);
+      return;
+    }
+    if (mode === "chat-only") {
+      const send = (bot: Bot, text: string, sendId?: string) => api<{ message: Row }>("POST", `/api/bots/${bot.id}/messages`, { threadId: bot.threadId, text, sendId });
+      const items = (bot: Bot) => {
+        const file = JSON.parse(readFileSync(join(dataDir, "bot-followups.json"), "utf8"));
+        return Object.values(file[bot.id]?.[JSON.stringify(["chat", "private"])]?.items ?? {}) as Array<{
+          stopped: boolean; conversation: { goal: string; resolved: boolean; reportAt?: number; repeatMinutes?: number; evidence: { id: string; kind: string; text: string }[] }
+        }>;
+      };
+      const schedule = (name: string, schedule: unknown) => ({ steps: [{ tool: "create_trigger", arguments: {
+        when: "schedule", name, instructions: name, schedule,
+      } }], reply: name });
+      const once = (minutes: number) => ({ type: "once", at: new Date(Date.now() + minutes * 60_000).toISOString() });
+      writeFileSync(planPath, JSON.stringify({
+        [a.id]: { turns: [
+          { reply: "普通聊天" },
+          schedule("取快递", once(10)),
+          schedule("看官网", once(600)),
+          schedule("所有 PR 摘要", { type: "cron", expression: "0 9 * * *", timeZone: "Asia/Singapore" }),
+        ] },
+      }));
+      await send(a, "官网最近一直在拖");
+      await expect.poll(async () => (await messages(a.threadId)).some(row => row.text === "普通聊天"), { timeout: 12_000 }).toBe(true);
+      const text = "这次官网上线帮我盯一下，只看正式域名";
+      const first = await send(a, text, "chat-followup-create-fixture");
+      expect((await send(a, text, "chat-followup-create-fixture")).message.id).toBe(first.message.id);
+      expect(items(a)).toHaveLength(1);
+      expect(items(b)).toHaveLength(0);
+      await send(a, "官网最近一直在拖");
+      expect(items(a)[0].conversation.evidence.at(-1)?.text).toBe("用户说官网一直在拖");
+      await send(a, "马上告诉我有没有新证据");
+      await expect.poll(async () => (await messages(a.threadId)).filter(row => row.text?.includes("仍在等待能确认")).length, { timeout: 8000 }).toBe(1);
+      const evidence = await send(a, "预览好了，正式域名还没切");
+      expect(items(a)[0].conversation).toMatchObject({
+        resolved: false, evidence: expect.arrayContaining([{ id: evidence.message.id, kind: "user", text: "预览已好，正式域名尚未切换" }]),
+      });
+      await send(a, "明早九点再查，没上也告诉我");
+      expect(items(a)[0].conversation.reportAt).toBeGreaterThan(Date.now());
+      await waitForExit(child, { signal: "SIGTERM" });
+      child = launch();
+      watch();
+      await expect.poll(async () => (await fetch(base + "/api/health").catch(() => null))?.ok, { timeout: 15_000 }).toBe(true);
+      await send(a, "查看跟进");
+      expect((await messages(a.threadId)).some(row => row.text?.includes("等待证据"))).toBe(true);
+      await send(a, "别盯了");
+      expect(items(a)[0]).toMatchObject({ stopped: true });
+      expect(items(a)[0].conversation.reportAt).toBeUndefined();
+      await send(b, text);
+      const confirmation = "正式域名已切换，我已确认";
+      await send(b, confirmation, "chat-followup-complete-fixture");
+      await send(b, confirmation, "chat-followup-complete-fixture");
+      expect(items(b)[0].conversation.resolved).toBe(true);
+      expect((await messages(b.threadId)).filter(row => row.text?.includes("已按你提供的证据结束"))).toHaveLength(1);
+      await send(a, "每天九点查一下，直到这个 PR 合并");
+      expect(items(a)[1].conversation).toMatchObject({ goal: "这个 PR 合并", repeatMinutes: 1440, resolved: false });
+      await send(a, "以后每次生产部署失败都通知我");
+      expect((await messages(a.threadId)).some(row => row.text?.includes("请先提供可用的部署事件来源"))).toBe(true);
+      expect(apps.calls).toHaveLength(0);
+      expect((await api<{ routines: unknown[] }>("GET", "/api/routines")).routines).toEqual(before);
+      for (const [text, name] of [
+        ["十分钟后提醒我取快递", "取快递"], ["明早九点提醒我看官网", "看官网"], ["以后每天发所有 PR 的摘要", "所有 PR 摘要"],
+      ]) {
+        await send(a, text);
+        await expect.poll(async () => (await api<{ routines: { name: string }[] }>("GET", "/api/routines")).routines.filter(row => row.name === name).length, { timeout: 12_000 }).toBe(1);
+        await expect.poll(async () => (await messages(a.threadId)).some(row => row.role === "bot" && row.text === name), { timeout: 12_000 }).toBe(true);
+      }
+      expect((await api<{ routines: unknown[] }>("GET", "/api/routines")).routines).toHaveLength(before.length + 3);
+      return;
+    }
+    apps.emails.push(mail("first", "Preview failed"));
+    const find = async (threadId: string, text: string) => (await messages(threadId)).find(row => row.role === "bot" && row.text?.includes(text));
+    await expect.poll(() => find(a.threadId, "Preview failed"), { timeout: 10_000 }).toBeDefined();
+    await expect.poll(() => find(b.threadId, "Preview failed")).toBeDefined();
+    const first = (await find(a.threadId, "Preview failed"))!;
+    const countBefore = (await messages(a.threadId)).length;
+    await expect.poll(() => apps.calls.filter(call => call.tool === "GMAIL_FETCH_MESSAGE_BY_THREAD_ID").length).toBeGreaterThanOrEqual(2);
+    expect((await messages(a.threadId)).length).toBe(countBefore);
+    const reply = await api<{ message: Row }>("POST", `/api/bots/${a.id}/messages`, { threadId: a.threadId, text: "只看正式部署", replyToId: first.id });
+    expect(reply.message).toMatchObject({ replyToId: first.id, text: "只看正式部署" });
+    expect(await find(a.threadId, "✓")).toBeDefined();
+    apps.threads.deployment = [...apps.emails, mail("second", "Production recovered")];
+    await expect.poll(() => find(a.threadId, "正式部署 /"), { timeout: 10_000 }).toBeDefined();
+    await expect.poll(() => find(b.threadId, "Production recovered")).toBeDefined();
+    expect(await find(b.threadId, "正式部署 /")).toBeUndefined();
+    const send = (text: string) => api("POST", `/api/bots/${a.id}/messages`, { threadId: a.threadId, text });
+    await send("补充生产部署日志");
+    await send("查看跟进");
+    expect(await find(a.threadId, "最近证据 用户补充生产部署日志")).toBeDefined();
+    await send("这次官网上线帮我盯一下，只看正式域名");
+    const partial = { ...mail("official-partial", "Official domain pending"), threadId: "official-site" };
+    apps.emails.push(partial);
+    await expect.poll(() => find(a.threadId, "Official domain pending")).toBeDefined();
+    await send("马上告诉我有没有新证据");
+    apps.threads["official-site"] = [partial, { ...mail("official-complete", "Official domain confirmed live"), threadId: "official-site" }];
+    await expect.poll(() => find(a.threadId, "Official domain confirmed live"), { timeout: 8000 }).toBeDefined();
+    await send("查看跟进");
+    expect(await find(a.threadId, "官网正式域名上线（已完成）")).toBeDefined();
+    expect(await find(a.threadId, "仍在等待能确认")).toBeUndefined();
+    expect((await messages(a.threadId)).filter(row => row.text?.includes("Official domain confirmed live") && row.text?.includes("mail.google.com"))).toHaveLength(1);
+
+    expect((await api<{ routines: unknown[] }>("GET", "/api/routines")).routines).toEqual(before);
+  } finally {
+    await waitForExit(child, { signal: "SIGTERM" });
+    await apps.close();
+    await new Promise<void>(resolve => helper.close(() => resolve()));
+    await removeTempDir(dataDir);
+  }
+}, 65_000);
