@@ -64,7 +64,7 @@ export async function connectedFollowupInventory(deps: InventoryDeps, botId: str
       const reader = objectReader(app, catalog[app] ?? [], permits, async (tool, args) => {
         if (!permits(tool) || !await connected() || !permits(tool)) throw new Error("Read access changed");
         return session.readObject(tool, args);
-      });
+      }, app === "github" && catalogAvailable && !catalog.github?.length);
       const gmail = app === "gmail";
       const gmailRead = gmail && permits("GMAIL_FETCH_EMAILS");
       const gmailCheck = gmail && permits(GMAIL_THREAD_TOOL) && permits(GMAIL_MESSAGE_TOOL);

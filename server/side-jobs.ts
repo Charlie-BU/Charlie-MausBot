@@ -36,7 +36,7 @@ export function helperSelection(cfg: HelperConfig, env: Record<string, string | 
 }
 
 /** "representative": a person's assistant answering a teammate's question for them, which must never get tools. */
-export type SideJob = "compaction" | "memory" | "skill-review" | "setup-suggestions" | "representative" | "status-reply";
+export type SideJob = "compaction" | "memory" | "skill-review" | "setup-suggestions" | "representative" | "status-reply" | "followup";
 
 export type SideJobInstance = Pick<ProviderInstance, "instanceId" | "driverKind" | "enabled" | "generateText" | "generateMemoryText" | "models" | "quickModelsUsable"> & {
   adapter: { capabilities: Pick<ProviderAdapter["capabilities"], "agentsMcp"> };
@@ -88,6 +88,10 @@ type TextCall = (prompt: string, options?: TextGenerationOptions) => Promise<str
 const ONE_OFF_ONLY: ReadonlySet<SideJob> = new Set(["compaction", "setup-suggestions", "representative", "status-reply"]);
 
 function ownCall(job: SideJob, instance: SideJobInstance): TextCall | undefined {
+  if (job === "followup") {
+    if (!instance.enabled) return;
+    return (instance.generateText ?? (instance.driverKind === "codex" ? instance.generateMemoryText : undefined))?.bind(instance);
+  }
   const call = ONE_OFF_ONLY.has(job) ? instance.generateText : instance.generateText ?? instance.generateMemoryText;
   return call?.bind(instance);
 }
@@ -137,6 +141,8 @@ export function createSideJobs(deps: SideJobsDeps): SideJobs {
   /** Every call checks the spend limit: one upkeep pass makes several in a row. */
   const booked = (job: SideJob, bot: SideJobBot, instance: SideJobInstance, call: TextCall, trigger: UsageTrigger, fixed: () => TextGenerationOptions): SideJobText["generateText"] =>
     async (prompt, options) => {
+      if (job === "followup" && (deps.bot(bot.id)?.modelSelection.instanceId !== instance.instanceId ||
+        !deps.instance(instance.instanceId)?.enabled || deps.refusal(instance))) throw Error("The bot's model access changed");
       deps.assertWithinBudget();
       const threadId = `${job}-${randomUUID()}`;
       return call(prompt, {
@@ -219,7 +225,7 @@ export function createSideJobs(deps: SideJobsDeps): SideJobs {
       }
       return { via: "engine", generateText: booked(job, bot, own, call, { kind: "bot", botId: bot.id }, () => ({ fallback: ownFallback(bot, own) })) };
     }
-    if (!helperModelAllowed(bot)) return null;
+    if (job === "followup" || !helperModelAllowed(bot)) return null;
     const helper = usableHelper();
     if (!helper) return null;
     return { via: "helper", generateText: booked(job, bot, helper.instance, helper.call, { kind: "helper", botId: bot.id, job }, () => (helper.model ? { model: helper.model } : {})) };
