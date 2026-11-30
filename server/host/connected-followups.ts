@@ -25,8 +25,6 @@ function objects(data: unknown, keys: string[]): Row[] {
 const ghSearch = "GITHUB_SEARCH_ISSUES_AND_PULL_REQUESTS";
 const ghGet = "GITHUB_GET_A_PULL_REQUEST";
 const ghBranch = "GITHUB_GET_A_BRANCH";
-const ghUser = "GITHUB_GET_THE_AUTHENTICATED_USER";
-const ghRepository = "GITHUB_GET_A_REPOSITORY";
 const ghRepos = "GITHUB_SEARCH_REPOSITORIES";
 const branchObject = /^([\w.-]+)\/([\w.-]+)@refs\/heads\/(.+)$/;
 const repoName = /^[\w.-]+\/[\w.-]+$/;
@@ -41,7 +39,7 @@ function observation(app: string, raw: Row, object: string, url?: string): Follo
   return { id: JSON.stringify([object, at, text]), object, at, text, url, snapshot: true };
 }
 
-export function objectReader(app: string, tools: ConnectorToolListing[], permits: (tool: string) => boolean, call: Call, routedGitHub = false): {
+export function objectReader(app: string, tools: ConnectorToolListing[], permits: (tool: string) => boolean, call: Call): {
   read?(since: number, window?: FollowupWindow): Promise<{ records: FollowupObservation[]; more?: boolean; next?: string }>;
   recheck?(object: string): Promise<FollowupObservation[]>;
   resolveBranch?(repository: string, branch: string): Promise<FollowupObservation>;
@@ -59,11 +57,9 @@ export function objectReader(app: string, tools: ConnectorToolListing[], permits
       if (pr.html_url !== url || pr.number !== Number(number)) throw new Error("Unexpected PR");
       return observation(app, pr, object, url);
     };
-    // Tool Router installations can advertise the dispatcher without listing its individual actions.
-    const branchTool = (slug: string) => offered(slug) || (routedGitHub && permits(slug));
     const readBranch = async (object: string): Promise<FollowupObservation> => {
       const match = branchObject.exec(object);
-      if (!match || !branchTool(ghBranch)) throw Error("Branch read unavailable");
+      if (!match || !offered(ghBranch)) throw Error("Branch read unavailable");
       const [, owner, repo, branch] = match;
       const answer = body(await call(ghBranch, { owner, repo, branch }));
       const result = body(answer.response_data ?? answer.data ?? answer);
@@ -74,29 +70,18 @@ export function objectReader(app: string, tools: ConnectorToolListing[], permits
     };
     const resolveBranch = async (repository: string, branch: string) => {
       if (!repoName.test(repository)) {
-        if (!branchTool(ghRepos) || !/^[a-z0-9._ -]{1,100}$/i.test(repository)) throw Error("Repository lookup unavailable");
+        if (!offered(ghRepos) || !/^[a-z0-9._ -]{1,100}$/i.test(repository)) throw Error("Repository lookup unavailable");
         const normalize = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, "");
         const alias = normalize(repository);
         if (!alias) throw Error("Empty repository alias");
-        const name = repository.trim().replace(/ +/g, "-");
-        const q = name + " in:name";
+        const q = repository.trim().split(/[ ._-]+/).filter(Boolean).join("-") + " in:name";
         const answer = body(await call(ghRepos, { q, per_page: 100 }));
         const result = body(answer.response_data ?? answer.data ?? answer);
         if (result.incomplete_results || typeof result.total_count !== "number" || result.total_count > 100) throw Error("Repository lookup incomplete");
         const names = objects(result, ["items"]).flatMap(item =>
           typeof item.full_name === "string" && repoName.test(item.full_name) && normalize(item.full_name.split("/")[1]) === alias ? [item.full_name] : []);
-        if (result.total_count === 0 && !names.length && branchTool(ghUser) && branchTool(ghRepository)) {
-          const user = body(await call(ghUser, {}));
-          const login = body(user.response_data ?? user.data ?? user).login;
-          if (typeof login !== "string" || !/^[\w-]+$/.test(login)) throw Error("Unknown GitHub account");
-          const answer = body(await call(ghRepository, { owner: login, repo: name }));
-          const fullName = body(answer.response_data ?? answer.data ?? answer).full_name;
-          if (typeof fullName !== "string" || !repoName.test(fullName) || fullName.toLowerCase() !== (login + "/" + name).toLowerCase()) throw Error("Unexpected repository");
-          repository = fullName;
-        } else {
-          if (names.length !== 1) throw Error("Repository alias did not resolve uniquely");
-          repository = names[0];
-        }
+        if (names.length !== 1) throw Error("Repository alias did not resolve uniquely");
+        repository = names[0];
       }
       return readBranch(repository.toLowerCase() + "@refs/heads/" + branch);
     };
@@ -138,10 +123,10 @@ export function objectReader(app: string, tools: ConnectorToolListing[], permits
         const next = from === Math.floor(since / 1000) && end === until ? String(page) : [from, end, page].join("/");
         return { records, more: true, next };
       } : undefined,
-      resolveBranch: branchTool(ghBranch) ? resolveBranch : undefined,
-      recheck: branchTool(ghGet) || branchTool(ghBranch) ? async object => {
+      resolveBranch: offered(ghBranch) ? resolveBranch : undefined,
+      recheck: offered(ghGet) || offered(ghBranch) ? async object => {
         if (branchObject.test(object)) return [await readBranch(object)];
-        if (!branchTool(ghGet)) throw Error("PR read unavailable");
+        if (!offered(ghGet)) throw Error("PR read unavailable");
         return [await get(object)];
       } : undefined,
       needs: [ghSearch, ghGet],

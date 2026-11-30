@@ -9,7 +9,7 @@ import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { startFakeConnectedApps } from "./testing/fake-connected-apps.ts";
 import { freePortBlock } from "./testing/ports.ts";
 
-it.each(["chat-only", "gmail", "apps", "no-helper", "own-model"] as const)("uses the normal Bot message route and keeps Routine records separate (%s)", async mode => {
+it.each(["chat-only", "gmail", "apps"] as const)("uses the normal Bot message route and keeps Routine records separate (%s)", async mode => {
   const dataDir = mkdtempSync(join(tmpdir(), "omb-followup-server-"));
   const apps = await startFakeConnectedApps();
   if (mode === "gmail") apps.accounts.gmail = [{ id: "gmail-fixture", status: "ACTIVE" }];
@@ -22,29 +22,6 @@ it.each(["chat-only", "gmail", "apps", "no-helper", "own-model"] as const)("uses
     ci: "acme/site 的 release/stable 分支更新后如果 CI 失败就告诉我",
     subscription: "acme/site 的 release/stable 分支，以后每次更新都告诉我",
   };
-  let branchSha = "a".repeat(40);
-  if (mode === "no-helper") {
-    apps.connected = { github: true };
-    apps.accounts.github = [{ id: "work", status: "ACTIVE" }];
-    apps.dispatcherOnly = true;
-    apps.tools = {
-      GITHUB_SEARCH_REPOSITORIES: () => ({ total_count: 0, items: [] }),
-      GITHUB_GET_THE_AUTHENTICATED_USER: () => ({ login: "Charlie-BU" }),
-      GITHUB_GET_A_REPOSITORY: args => args.owner === "Charlie-BU" && args.repo === "charlie-mausbot"
-        ? { full_name: "Charlie-BU/Charlie-MausBot" } : {},
-      GITHUB_GET_A_BRANCH: (args, account) => account === "work" && args.branch === "release"
-        ? { name: "release", commit: { sha: branchSha } } : {},
-    };
-  }
-  if (mode === "own-model") {
-    apps.connected = { github: true, gmail: true };
-    apps.accounts = { github: [{ id: "work", status: "ACTIVE" }], gmail: [{ id: "mail", status: "ACTIVE" }] };
-    apps.dispatcherOnly = true;
-    apps.tools = { GITHUB_GET_A_PULL_REQUEST: (args, account) => {
-      if (account !== "work" || args.owner !== "acme" || args.repo !== "site" || args.pull_number !== 7) throw Error("Unexpected PR read");
-      return pr;
-    } };
-  }
   let hold: ((account: unknown) => Promise<void>) | undefined;
   if (mode === "apps") {
     apps.connected = { github: true, railway: true, calendarx: true };
@@ -126,21 +103,20 @@ it.each(["chat-only", "gmail", "apps", "no-helper", "own-model"] as const)("uses
       return { ...result, source: String(result.source).replace("const POLL_MS = 5 * 60_000;", "const POLL_MS = 200;").replace("const MIN_RECHECK_MS = 60_000;", "const MIN_RECHECK_MS = 300;") };
     } });
   `);
-  const textRoutes = join(dataDir, "semantic-routes.json");
   const planPath = join(dataDir, "room-plan.json");
   writeFileSync(join(dataDir, "config.json"), JSON.stringify({ ...(mode === "apps" ? {
     mcpServers: Object.fromEntries(["mijia", "tongji-mcp", "airjelly"].map(name => [name, { type: "http", url: "https://example.invalid/mcp", enabled: false }]))
   } : {}), instances: { claude: {
     driver: "claudeAgent", displayName: "Fixture", config: { cli: join(process.cwd(), "server/testing/fake-claude-cli.ts") },
-    environment: { FAKE_CLAUDE_ROOM_PLAN: planPath, ...(mode === "own-model" ? { FAKE_CLAUDE_TEXT_ROUTES: textRoutes } : {}) },
+    environment: { FAKE_CLAUDE_ROOM_PLAN: planPath },
   } } }));
   function launch() { return spawn(process.execPath, ["--import", hook, "server/index.ts"], {
     env: {
       PATH: process.env.PATH, HOME: dataDir, USERPROFILE: dataDir, OMB_DATA_DIR: dataDir,
       OMB_PORT: String(port), OMB_WEBHOOK_PORT: String(port + 1),
       ...(mode !== "chat-only" ? { OMB_COMPOSIO_BROKER_URL: apps.url, OMB_COMPOSIO_BROKER_TOKEN: apps.token } : {}),
-      ...(mode === "no-helper" || mode === "own-model" ? {} : { OMB_CLOUD_DECIDER_URL: `http://127.0.0.1:${(helper.address() as AddressInfo).port}`,
-      OMB_CLOUD_DECIDER_TOKEN: "omb_decide_fixture_followups" }),
+      OMB_CLOUD_DECIDER_URL: `http://127.0.0.1:${(helper.address() as AddressInfo).port}`,
+      OMB_CLOUD_DECIDER_TOKEN: "omb_decide_fixture_followups",
     },
     stdio: ["ignore", "pipe", "pipe"],
   }); }
@@ -180,80 +156,6 @@ it.each(["chat-only", "gmail", "apps", "no-helper", "own-model"] as const)("uses
       subject: "Deployment", sender: "CI <ci@example.test>", preview: { body: text },
     });
     const messages = async (threadId: string) => (await api<{ messages: Row[] }>("GET", `/api/threads/${threadId}/messages`)).messages;
-    if (mode === "own-model") {
-      await api("PATCH", `/api/bots/${a.id}`, { composio: true, connectorScopes: { apps: { github: "read", gmail: "read" }, accounts: { github: ["work"], gmail: ["mail"] } } });
-      const routes: Record<string, string> = {};
-      const model = (marker: string, values: Record<string, unknown>) => {
-        routes[marker] = JSON.stringify({ values });
-        writeFileSync(textRoutes, JSON.stringify(routes));
-      };
-      const send = async (text: string, values: Record<string, unknown>, bot = a) => {
-        model('"currentUserMessage":' + JSON.stringify(text), values);
-        await api("POST", `/api/bots/${bot.id}/messages`, { threadId: bot.threadId, text, sendId: crypto.randomUUID() });
-      };
-      const count = async (text: string) => (await messages(a.threadId)).filter(m => m.role === "bot" && m.text?.includes(text)).length;
-      const raw = () => JSON.parse(readFileSync(join(dataDir, "bot-followups.json"), "utf8"));
-      const items = () => Object.values(raw()[a.id]?.[JSON.stringify(["chat", "private"])]?.items ?? {}) as Array<{
-        stopped?: boolean; conversation: { goal: string; evidence: {text: string}[]; resolved?: boolean; reportAt?: number };
-      }>;
-      await send("甲项目可能延期", { route: "create", delegated: false, goal: "甲项目上线" }, b);
-      await send("上线时间确定后，在这条对话里告诉我", { route: "create", delegated: true, goal: "甲项目上线", next: "上线确认", evidence_app: "chat" });
-      expect(raw()[b.id]?.[JSON.stringify(["chat", "private"])]).toBeUndefined();
-      expect(items()).toHaveLength(1);
-      await send("午饭先算了，对了，昨天那个还在预览", { route: "update", item: 1, evidence: "甲项目仍在预览" });
-      expect(items()[0].conversation.evidence.at(-1)?.text).toBe("甲项目仍在预览");
-      const report = Date.now() + 3_000;
-      await send("改成稍后再说，没有进展也报一下", { route: "update", item: 1, check_at: new Date(report).toISOString(), report_unchanged: true });
-      expect(items()[0].conversation.reportAt).toBe(report);
-      await expect.poll(() => count("仍在等待能确认"), { timeout: 8_000 }).toBe(1);
-      await send("确认已经正式上线，结了吧", { route: "complete", item: 1, evidence: "已正式上线" });
-      expect(items()[0].conversation.resolved).toBe(true);
-      expect(apps.calls).toHaveLength(0);
-
-      model('"untrustedEvidence":"github · acme/site#7 · Preview failed', { action: "ignore" });
-      model('"untrustedEvidence":"github · acme/site#7 · Merged', { action: "notify", chat_item: 1, confirms_goal: true, summary: "PR 七已合并" });
-      await send("这个合并后报一声 https://github.com/acme/site/pull/7", { route: "create", delegated: true, evidence_app: "github", goal: "PR 七合并", next: "PR 七合并" });
-      await expect.poll(() => apps.calls.filter(c => c.tool === "GITHUB_GET_A_PULL_REQUEST").length, { timeout: 8_000 }).toBeGreaterThan(1);
-      expect(await count("PR 七已合并")).toBe(0);
-      pr.title = "Merged"; pr.state = "closed"; pr.updated_at = new Date().toISOString();
-      await expect.poll(() => count("PR 七已合并"), { timeout: 10_000 }).toBe(1);
-      model('Approval fixture confirmed', { action: "notify", chat_item: 1, confirms_goal: true, summary: "邮件已确认核准" });
-      await send("核准邮件到了叫我", { route: "create", delegated: true, evidence_app: "gmail", goal: "收到核准邮件", next: "核准邮件" });
-      apps.emails.push(mail("approval-fixture", "Approval fixture confirmed"));
-      await expect.poll(() => count("邮件已确认核准"), { timeout: 10_000 }).toBe(1);
-      expect(items().filter(item => item.conversation.resolved)).toHaveLength(3);
-      await send("再替我等一封发票邮件", { route: "create", delegated: true, evidence_app: "gmail", goal: "收到发票" });
-      await send("这一件取消", { route: "stop", item: 1 });
-      expect(items().at(-1)?.stopped).toBe(true);
-      await send("等下一封签收回执", { route: "create", delegated: true, evidence_app: "gmail", goal: "签收回执" });
-      await api("PATCH", `/api/bots/${a.id}`, { connectorScopes: { apps: { github: "read" }, accounts: { github: ["work"] } } });
-      await expect.poll(() => items().at(-1)?.stopped, { timeout: 8_000 }).toBe(true);
-      const reads = apps.calls.filter(c => c.tool.startsWith("GMAIL_")).length;
-      await send("再跟进我的邮件", { route: "create", delegated: true, evidence_app: "gmail", goal: "禁读的邮箱" });
-      expect(items().some(item => item.conversation.goal === "禁读的邮箱")).toBe(false);
-      expect(apps.calls.filter(c => c.tool.startsWith("GMAIL_"))).toHaveLength(reads);
-      expect(await count("邮件已确认核准")).toBe(1);
-      expect((await api<{ routines: unknown[] }>("GET", "/api/routines")).routines).toEqual(before);
-      return;
-    }
-    if (mode === "no-helper") {
-      await api("PATCH", `/api/bots/${a.id}`, { composio: true, connectorScopes: { apps: { github: "read" }, accounts: { github: ["work"] } } });
-      const payload = { text: branchRequests.original, threadId: a.threadId, sendId: "desktop-branch-watch" };
-      const send = () => api("POST", `/api/bots/${a.id}/messages`, payload);
-      await send();
-      await send();
-      const count = async (fragment: string) => (await messages(a.threadId)).filter(m => m.role === "bot" && m.text?.includes(fragment)).length;
-      expect(await count("当前提交 aaaaaaaaaaaa")).toBe(1);
-      await expect.poll(() => apps.calls.filter(c => c.tool === "GITHUB_GET_A_BRANCH").length).toBeGreaterThan(1);
-      expect(await count("已更新，")).toBe(0);
-      branchSha = "b".repeat(40);
-      await expect.poll(() => count("aaaaaaaaaaaa → bbbbbbbbbbbb")).toBe(1);
-      const state = JSON.parse(readFileSync(join(dataDir, "bot-followups.json"), "utf8"));
-      const items = Object.values(state[a.id][JSON.stringify(["chat", "private"])].items);
-      expect(items).toMatchObject([{ conversation: { resolved: true, binding: { object: "charlie-bu/charlie-mausbot@refs/heads/release" } } }]);
-      expect((await api<{ routines: unknown[] }>("GET", "/api/routines")).routines).toEqual(before);
-      return;
-    }
     if (mode === "apps") {
       const scope = (account: string) => ({ apps: { github: "read", railway: "read" }, accounts: { github: [account], railway: [account] } });
       for (const [bot, account] of [[a, "work"], [b, "personal"]] as const)

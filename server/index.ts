@@ -5613,12 +5613,7 @@ const botFollowups = createBotFollowups({
     return { sources: inventory.entries.map(row => row.source), complete: inventory.complete };
   },
   dataDir: DATA_DIR, bots: () => store.bots, destination: followupDestination,
-  ready: () => !HOSTED_WORKSPACE && !sharedMembership(),
-  canExtract: () => extractorReady(cfg),
-  ownText: botId => sideJobs.text("followup", botId),
-  conversation: threadId => store.activePath(threadId).filter(message =>
-    message.kind === "text" && (message.role === "user" || message.role === "bot") && message.text
-  ).slice(-8).map(message => ({ role: message.role, text: message.text!.slice(0, 400) })),
+  ready: () => !HOSTED_WORKSPACE && !sharedMembership() && extractorReady(cfg),
   extract: extractor.extract,
   timeZone: () => proactive.brief.timeZone(),
   eventSources: botId => Boolean(store.bot(botId)?.composio !== false && composio.configured(cfg) || webhooks.list().some(hook => hook.botId === botId)),

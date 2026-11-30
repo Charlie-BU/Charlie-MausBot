@@ -12,7 +12,6 @@ export interface FakeConnectedApps {
   accounts: Record<string, Array<{ id: string; status: string }>>;
   /** While set, the connected list answers this many more times, then HTTP 503 until cleared. */
   inventoryFailsAfter?: number;
-  dispatcherOnly?: boolean;
   tools: Record<string, (args: Record<string, unknown>, account: unknown) => unknown>;
   address: string;
   /** Google Calendar event resources of the primary calendar. */
@@ -116,7 +115,7 @@ export async function startFakeConnectedApps(): Promise<FakeConnectedApps> {
         return res.end();
       }
       if (body.method === "tools/list") {
-        return res.end(JSON.stringify({ jsonrpc: "2.0", id: body.id, result: { tools: [...(fake.dispatcherOnly ? [] : Object.keys(fake.tools)).map(name => ({ name, inputSchema: { type: "object", required: name === "RAILWAY_LIST_PROJECTS" ? ["workspace_id"] : [] } })), { name: "COMPOSIO_MULTI_EXECUTE_TOOL", description: "Run app tools", inputSchema: { type: "object" } }] } }));
+        return res.end(JSON.stringify({ jsonrpc: "2.0", id: body.id, result: { tools: [...Object.keys(fake.tools).map(name => ({ name, inputSchema: { type: "object", required: name === "RAILWAY_LIST_PROJECTS" ? ["workspace_id"] : [] } })), { name: "COMPOSIO_MULTI_EXECUTE_TOOL", description: "Run app tools", inputSchema: { type: "object" } }] } }));
       }
       if (body.method === "tools/call") {
         const item = body.params?.name === "COMPOSIO_MULTI_EXECUTE_TOOL" ? body.params.arguments?.tools?.[0] ?? {} : { tool_slug: body.params?.name, arguments: body.params?.arguments };

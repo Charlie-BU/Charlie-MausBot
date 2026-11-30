@@ -99,24 +99,6 @@ function setup(options: { helper?: { instanceId: string; model?: string } | null
   return { jobs, state, claude, openrouter, acp, codex };
 }
 
-it("keeps follow-up classification on the bot's tool-free engine and rechecks access and budget before dispatch", async () => {
-  const { jobs, state, codex, claude } = setup();
-  const own = jobs.text("followup", "codex")!;
-  expect(own.via).toBe("engine");
-  expect(jobs.text("followup", "grok")).toBeNull();
-  expect(jobs.text("followup", "pi")).toBeNull();
-  await own.generateText("classify this synthetic message");
-  expect(codex.calls).toHaveLength(1);
-  expect(state.booked[0].row.botId).toBe("codex");
-  state.overBudget = true;
-  await expect(own.generateText("blocked")).rejects.toThrow("spend limit");
-  state.overBudget = false;
-  state.refused.add("codex");
-  await expect(own.generateText("revoked")).rejects.toThrow("access changed");
-  expect(codex.calls).toHaveLength(1);
-  expect(claude.calls).toHaveLength(0);
-});
-
 describe("the helper setting", () => {
   const file = join(DATA_DIR, "config.json");
   beforeEach(() => {
