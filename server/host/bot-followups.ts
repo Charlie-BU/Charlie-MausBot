@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { writeFileAtomic } from "../atomic.ts";
@@ -40,9 +39,6 @@ export interface FollowupSource {
 }
 
 interface Item extends Revision {
-  updatedAt?: number;
-  watching?: boolean;
-  removed?: boolean;
   direction?: string;
   summary: string;
   notifiedSummary?: string;
@@ -167,20 +163,6 @@ export function createBotFollowups(deps: Dependencies) {
     .filter(item => item.conversation?.threadId === threadId)
     .sort((a, b) => b.at - a.at);
 
-  function activeItems(botId: string) {
-    const threadId = deps.destination(botId);
-    if (!threadId) return [];
-    return Object.entries(state[botId] ?? {}).flatMap(([scope, feed]) =>
-      Object.entries(feed.items).flatMap(([key, item]) => {
-        if (item.stopped || item.managedInChat || (scope !== CHAT_SCOPE && !sourceFor(botId, scope)?.allowed(botId))) return [];
-        const chat = item.conversation;
-        if (chat && (chat.threadId !== threadId || chat.resolved)) return [];
-        if (!chat && !(item.recheck ? item.recheck.until >= Date.now() : item.watching || item.direction)) return [];
-        const id = createHash("sha256").update(JSON.stringify([botId, scope, key])).digest("hex");
-        return [{ id, feed, key, item }];
-      }));
-  }
-
   type Classification = (seam: "botExtract", fields: FieldSchema, input: ExtractInput, options: ExtractOptions) =>
     Promise<{ ok: true; values: ExtractedValues } | { ok: false; reason: string }>;
 
@@ -218,11 +200,11 @@ export function createBotFollowups(deps: Dependencies) {
       const object = source.allowed(botId) && source.reference?.(text);
       return source.account && object ? [{ source, object }] : [];
     });
-    const local = chatItems(botId, threadId).filter(item => !item.removed).map(item => ({ item, key: JSON.stringify(item.event), scope: CHAT_SCOPE, chat: item.conversation! }));
+    const local = chatItems(botId, threadId).map(item => ({ item, key: JSON.stringify(item.event), scope: CHAT_SCOPE, chat: item.conversation! }));
     const external = Object.entries(state[botId] ?? {}).flatMap(([scope, feed]) => {
       if (scope === CHAT_SCOPE || !sourceFor(botId, scope)?.allowed(botId)) return [];
       return Object.entries(feed.items).flatMap(([key, item]) => {
-        if (item.removed || item.managedInChat || !item.messages.length) return [];
+        if (item.managedInChat || !item.messages.length) return [];
         const chat: NonNullable<Item["conversation"]> = {
           threadId, goal: item.summary, next: item.recheck?.target ?? item.direction ?? item.summary,
           evidence: [{ id: JSON.stringify([scope, item.event]), kind: "source", text: item.summary, url: item.url }],
@@ -466,7 +448,6 @@ export function createBotFollowups(deps: Dependencies) {
                   if (!item.stopped && !item.conversation!.resolved && !await processRecord(record, item)) return false;
                 }
                 if (!previous || previous.at <= record.at) {
-                  if (feed.items[key] !== previous) return false;
                   feed.items[key] = { ...previous, ...revision, summary: previous?.summary ?? "", messages: previous?.messages ?? [] };
                   save();
                 }
@@ -512,7 +493,7 @@ export function createBotFollowups(deps: Dependencies) {
                   const advance = chat.reportAt === undefined || (result.values.action === "notify" && chat.reportAt <= now);
                   const repeatMinutes = chat.repeatMinutes ?? (ownModel && binding ? POLL_MS / 60_000 : undefined);
                   const schedule = { ...chat, binding, repeatMinutes, anchorAt: chat.anchorAt ?? chat.reportAt ?? now };
-                  chatFeed.items[chatKey] = { ...match, updatedAt: now, at: now, conversation: {
+                  chatFeed.items[chatKey] = { ...match, at: now, conversation: {
                     ...schedule, resolved, retry: resolved ? undefined : chat.retry, reportAt: resolved ? undefined : advance ? nextChatReport(schedule, now) : chat.reportAt,
                     evidence: boundedEvidence(chat.evidence, evidenceId, "source", summary.slice(0, 1000), record.url),
                   } };
@@ -531,7 +512,7 @@ export function createBotFollowups(deps: Dependencies) {
               }
               if (ownModel) return true;
               const item: Item = {
-                ...revision, watching: previous?.watching, updatedAt: previous?.updatedAt ?? previous?.at ?? now, summary: previous?.summary ?? "",
+                ...revision, summary: previous?.summary ?? "",
                 url: record.url ?? previous?.url, direction: previous?.direction, notifiedSummary: previous?.notifiedSummary, messages: [...(previous?.messages ?? [])],
               };
               if (previous?.recheck) {
@@ -539,8 +520,6 @@ export function createBotFollowups(deps: Dependencies) {
                 if (at <= previous.recheck.until) item.recheck = { ...previous.recheck, at };
               }
               if (typeof summary === "string" && summary.trim() && (result.values.action === "watch" || result.values.action === "notify")) {
-                item.updatedAt = now;
-                item.watching = result.values.action === "watch";
                 item.summary = summary.trim().slice(0, 1000);
                 item.recheck = undefined;
                 const { recheck_minutes: minutes, recheck_target: target } = result.values;
@@ -738,7 +717,6 @@ export function createBotFollowups(deps: Dependencies) {
               (checked.has(item.event) ? "已复查，" : "") + `仍在等待能确认「${chat.next}」的证据。`;
             deps.post(bot.id, threadId, `「${chat.goal}」${status}`, JSON.stringify([bot.id, item.event, chat.reportAt, "chat-status"]));
           }
-          item.updatedAt = now;
           chat.reportAt = nextChatReport(chat, now);
           save();
         }
@@ -789,28 +767,6 @@ export function createBotFollowups(deps: Dependencies) {
   }
 
   return {
-    async loadSources(botId: string) {
-      if (!discovered.has(botId) && Object.keys(state[botId] ?? {}).some(scope => scope !== CHAT_SCOPE)) await refresh(botId);
-    },
-    list(botId: string) {
-      return activeItems(botId).map(({ id, item }) => ({
-        id, title: item.conversation?.goal ?? item.summary,
-        updatedAt: item.updatedAt ?? item.at,
-      })).sort((a, b) => b.updatedAt - a.updatedAt || a.id.localeCompare(b.id));
-    },
-    remove(botId: string, id: string) {
-      const row = activeItems(botId).find(candidate => candidate.id === id);
-      if (!row) return false;
-      const { feed, key, item } = row;
-      feed.items[key] = { ...item, removed: true, stopped: true, recheck: undefined };
-      try {
-        save();
-      } catch (error) {
-        feed.items[key] = item;
-        throw error;
-      }
-      return true;
-    },
     prepareChat,
     nextDueAt: () => due,
     register(source: FollowupSource) { sources.set(source.id, source); },
@@ -819,12 +775,12 @@ export function createBotFollowups(deps: Dependencies) {
       const command = text.trim().match(/^(?:不用跟了|停止跟进|stop following)[。.!！]?$|^(?:只跟进|改为跟进|只看|只跟|only follow)\s*(.+)$/iu);
       if (!command) return false;
       for (const feed of Object.entries(state[botId] ?? {}).filter(([scope]) => scope !== CHAT_SCOPE).map(([, feed]) => feed)) {
-        const match = Object.entries(feed.items).find(([, item]) => !item.removed && !item.managedInChat && item.messages.includes(messageId));
+        const match = Object.entries(feed.items).find(([, item]) => !item.managedInChat && item.messages.includes(messageId));
         if (!match) continue;
         const [key, item] = match;
         const direction = command[1]?.slice(0, 500);
         feed.items[key] = {
-          ...item, updatedAt: Date.now(), direction, stopped: !direction,
+          ...item, direction, stopped: !direction,
           recheck: direction && item.recheck ? {
             ...item.recheck, at: Date.now() + MIN_RECHECK_MS, target: direction,
           } : undefined,

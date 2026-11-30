@@ -398,24 +398,6 @@ it.each(["chat-only", "gmail", "apps", "no-helper", "own-model"] as const)("uses
         await expect.poll(async () => (await messages(a.threadId)).some(row => row.role === "bot" && row.text === name), { timeout: 12_000 }).toBe(true);
       }
       expect((await api<{ routines: unknown[] }>("GET", "/api/routines")).routines).toHaveLength(before.length + 3);
-      const path = (bot: Bot) => `/api/bots/${bot.id}/followups`;
-      const list = async (bot: Bot) => (await api<{ items: { id: string; title: string }[] }>("GET", path(bot))).items;
-      expect(await list(b)).toEqual([]);
-      const open = await list(a);
-      expect(open.map(row => row.title)).toEqual(["这个 PR 合并"]);
-      const other = await fetch(base + path(b) + "/" + open[0].id, { method: "DELETE", headers: { origin: base } });
-      expect(other.status).toBe(404);
-      const pairing = await api<{ code: string }>("POST", "/api/auth/pairing", { label: "Guest fixture", scopes: ["client"] });
-      const guest = await api<{ token: string }>("POST", "/api/auth/pair", { code: pairing.code });
-      const headers = { origin: base, authorization: "Bearer " + guest.token };
-      for (const [method, target] of [["GET", path(a)], ["DELETE", path(a) + "/" + open[0].id]]) {
-        const response = await fetch(base + target, { method, headers });
-        expect([403, 404]).toContain(response.status);
-      }
-      const history = await messages(a.threadId);
-      await api("DELETE", path(a) + "/" + open[0].id);
-      expect(await list(a)).toEqual([]);
-      expect(await messages(a.threadId)).toEqual(history);
       return;
     }
     apps.emails.push(mail("first", "Preview failed"));

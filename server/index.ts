@@ -12103,20 +12103,6 @@ ROUTES.push(createBotCreateRoutes({
   personaliseSetupCard: (bot) => setupSuggestions.personalise(bot.id), chiefChanged: (changed) => chiefRooms.moved(changed),
 }), createTeamOwnerRoutes({ team: CLOUD_TEAM, people: teamOwners.people, store, presence: teamPresence.of, record: (auth, row) => appendAdminAction(DATA_DIR, { ...row, actor: decisionActorFor(auth) }), sees: (auth, botId) => visibleTo(viewerFor(auth)).bot(botId), publicBot,
   profileOf: (email) => teamHost.people.profile(personKey({ id: "", email })) }));
-ROUTES.push(async ({ path, method, res, auth, json }) => {
-  const match = /^\/api\/bots\/([\w-]+)\/followups(?:\/([a-f0-9]{64}))?$/.exec(path);
-  if (!match || !(method === "GET" && !match[2] || method === "DELETE" && match[2])) return PASS;
-  const [, botId, itemId] = match;
-  const threadId = followupDestination(botId);
-  const viewer = visibleTo(viewerFor(auth));
-  if (!threadId || !viewer.bot(botId) || !viewer.thread(threadId) || !ownerOrAdmin(auth) ||
-    (CLOUD_HOME && !cloudOwnerSession(auth))) return json(res, 404, { error: "Follow-ups unavailable" });
-  res.setHeader("Cache-Control", "no-store");
-  await botFollowups.loadSources(botId);
-  if (followupDestination(botId) !== threadId || !visibleTo(viewerFor(auth)).thread(threadId)) return json(res, 404, { error: "Follow-ups unavailable" });
-  if (method === "GET") return json(res, 200, { items: botFollowups.list(botId) });
-  return botFollowups.remove(botId, itemId) ? json(res, 200, { removed: true }) : json(res, 404, { error: "Follow-up unavailable" });
-});
 ROUTES.push(createBotSettingsRoutes({
   store, cfg, registry, commandAllowlist, commandAllowlistDrivers: COMMAND_ALLOWLIST_DRIVERS,
   cloudHome: Boolean(CLOUD_HOME), cloudOwnerProfileFields: CLOUD_OWNER_PROFILE_FIELDS,
