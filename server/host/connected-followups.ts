@@ -24,11 +24,6 @@ function objects(data: unknown, keys: string[]): Row[] {
 
 const ghSearch = "GITHUB_SEARCH_ISSUES_AND_PULL_REQUESTS";
 const ghGet = "GITHUB_GET_A_PULL_REQUEST";
-const ghBranch = "GITHUB_GET_A_BRANCH";
-const ghRepos = "GITHUB_SEARCH_REPOSITORIES";
-const branchObject = /^([\w.-]+)\/([\w.-]+)@refs\/heads\/(.+)$/;
-const repoName = /^[\w.-]+\/[\w.-]+$/;
-
 const rwList = "RAILWAY_LIST_DEPLOYMENTS";
 const rwGet = "RAILWAY_GET_DEPLOYMENT";
 function observation(app: string, raw: Row, object: string, url?: string): FollowupObservation {
@@ -42,7 +37,6 @@ function observation(app: string, raw: Row, object: string, url?: string): Follo
 export function objectReader(app: string, tools: ConnectorToolListing[], permits: (tool: string) => boolean, call: Call): {
   read?(since: number, window?: FollowupWindow): Promise<{ records: FollowupObservation[]; more?: boolean; next?: string }>;
   recheck?(object: string): Promise<FollowupObservation[]>;
-  resolveBranch?(repository: string, branch: string): Promise<FollowupObservation>;
   needs: string[];
 } {
   const offered = (slug: string) => permits(slug) && tools.some(t => t.name === slug);
@@ -56,34 +50,6 @@ export function objectReader(app: string, tools: ConnectorToolListing[], permits
       const url = `https://github.com/${owner}/${repo}/pull/${number}`;
       if (pr.html_url !== url || pr.number !== Number(number)) throw new Error("Unexpected PR");
       return observation(app, pr, object, url);
-    };
-    const readBranch = async (object: string): Promise<FollowupObservation> => {
-      const match = branchObject.exec(object);
-      if (!match || !offered(ghBranch)) throw Error("Branch read unavailable");
-      const [, owner, repo, branch] = match;
-      const answer = body(await call(ghBranch, { owner, repo, branch }));
-      const result = body(answer.response_data ?? answer.data ?? answer);
-      const sha = row(result.commit).sha;
-      if (result.name !== branch || typeof sha !== "string" || !/^[a-f0-9]{40}$/i.test(sha)) throw Error("Invalid branch head");
-      const url = `https://github.com/${owner}/${repo}/commit/${sha}`;
-      return { id: sha.toLowerCase(), object, at: 0, text: sha.toLowerCase(), url, snapshot: true };
-    };
-    const resolveBranch = async (repository: string, branch: string) => {
-      if (!repoName.test(repository)) {
-        if (!offered(ghRepos) || !/^[a-z0-9._ -]{1,100}$/i.test(repository)) throw Error("Repository lookup unavailable");
-        const normalize = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, "");
-        const alias = normalize(repository);
-        if (!alias) throw Error("Empty repository alias");
-        const q = repository.trim().split(/[ ._-]+/).filter(Boolean).join("-") + " in:name";
-        const answer = body(await call(ghRepos, { q, per_page: 100 }));
-        const result = body(answer.response_data ?? answer.data ?? answer);
-        if (result.incomplete_results || typeof result.total_count !== "number" || result.total_count > 100) throw Error("Repository lookup incomplete");
-        const names = objects(result, ["items"]).flatMap(item =>
-          typeof item.full_name === "string" && repoName.test(item.full_name) && normalize(item.full_name.split("/")[1]) === alias ? [item.full_name] : []);
-        if (names.length !== 1) throw Error("Repository alias did not resolve uniquely");
-        repository = names[0];
-      }
-      return readBranch(repository.toLowerCase() + "@refs/heads/" + branch);
     };
     const search = [ghSearch, "GITHUB_SEARCH_ISSUES"].find(offered);
     return {
@@ -123,12 +89,7 @@ export function objectReader(app: string, tools: ConnectorToolListing[], permits
         const next = from === Math.floor(since / 1000) && end === until ? String(page) : [from, end, page].join("/");
         return { records, more: true, next };
       } : undefined,
-      resolveBranch: offered(ghBranch) ? resolveBranch : undefined,
-      recheck: offered(ghGet) || offered(ghBranch) ? async object => {
-        if (branchObject.test(object)) return [await readBranch(object)];
-        if (!offered(ghGet)) throw Error("PR read unavailable");
-        return [await get(object)];
-      } : undefined,
+      recheck: offered(ghGet) ? async (object: string) => [await get(object)] : undefined,
       needs: [ghSearch, ghGet],
     };
   }
