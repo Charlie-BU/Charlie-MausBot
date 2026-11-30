@@ -410,7 +410,7 @@ export interface ConnectedReadDeps {
 export interface ReadSession {
   events(fromMs: number, toMs: number): Promise<CalendarEvent[]>;
   /** Inbox mail since `sinceMs`, newest first, at most `limit`; `more` when there was more than that. */
-  emails(sinceMs: number, limit: number, window?: { until: number; page?: string }): Promise<{ emails: EmailHeader[]; more: boolean; next?: string }>;
+  emails(sinceMs: number, limit: number): Promise<{ emails: EmailHeader[]; more: boolean }>;
   /** Null only when Gmail says the message is gone. */
   message(messageId: string): Promise<EmailHeader | null>;
   thread(threadId: string): Promise<ThreadMessage[]>;
@@ -444,10 +444,10 @@ type AccountPin = { accounts?: Promise<AppAccounts> };
 
 const appOf = (slug: string): ReadApp | "outlook" => (slug.startsWith("GMAIL_") ? "gmail" : slug.startsWith("OUTLOOK_") ? "outlook" : "googlecalendar");
 
-export function createConnectedReads(deps: ConnectedReadDeps): Omit<ConnectedReads, "session"> & { session(botId?: string, pinnedAccount?: string, permits?: (tool: string) => boolean): MailBodySession & { readObject(slug: string, args: Record<string, unknown>): Promise<unknown> } } {
+export function createConnectedReads(deps: ConnectedReadDeps): Omit<ConnectedReads, "session"> & { session(botId?: string): MailBodySession } {
   const readTimeoutMs = deps.readTimeoutMs ?? READ_TIMEOUT_MS;
 
-  function session(botId?: string, pinnedAccount?: string, permits?: (tool: string) => boolean): MailBodySession & { readObject(slug: string, args: Record<string, unknown>): Promise<unknown> } {
+  function session(botId?: string): MailBodySession {
     let opened: Promise<string | undefined> | undefined;
     let accounts: Promise<AppAccounts> | undefined;
 
@@ -478,20 +478,15 @@ export function createConnectedReads(deps: ConnectedReadDeps): Omit<ConnectedRea
         const transport = await opened;
         // A failed lookup reads as the fallback (no account named, unless the bot is limited to some) and is asked again
         // on the next read, not kept for the session.
-        if (pinnedAccount !== undefined) {
-          account = pinnedAccount;
-        } else {
-          const lookup = pin?.accounts ?? (accounts ??= deps.accounts?.(botId).catch((): AppAccounts => {
-            accounts = undefined;
-            return deps.fallbackAccounts?.(botId) ?? {};
-          }) ?? Promise.resolve<AppAccounts>({}));
-          if (pin) pin.accounts = lookup;
-          // The lookup counts toward this read's time limit; one that runs out is dropped so the next read asks again.
-          account = (await untilAborted(lookup, signal, () => {
-            if (accounts === lookup) accounts = undefined;
-          }))[app];
-        }
-        if (permits && !permits(slug)) throw new Error("Read access changed");
+        const lookup = pin?.accounts ?? (accounts ??= deps.accounts?.(botId).catch((): AppAccounts => {
+          accounts = undefined;
+          return deps.fallbackAccounts?.(botId) ?? {};
+        }) ?? Promise.resolve<AppAccounts>({}));
+        if (pin) pin.accounts = lookup;
+        // The lookup counts toward this read's time limit; one that runs out is dropped so the next read asks again.
+        account = (await untilAborted(lookup, signal, () => {
+          if (accounts === lookup) accounts = undefined;
+        }))[app];
         const answer = await deps.relay({
           jsonrpc: "2.0", id: CALL_ID, method: "tools/call",
           params: { name: MULTI_EXECUTE, arguments: { tools: [{ tool_slug: slug, arguments: args, ...(account ? { account } : {}) }] } },
@@ -537,7 +532,6 @@ export function createConnectedReads(deps: ConnectedReadDeps): Omit<ConnectedRea
     }
 
     return {
-      readObject: call,
       async events(fromMs, toMs) {
         requireFinite("googlecalendar", fromMs, toMs);
         const failed = new AbortController();
@@ -558,16 +552,16 @@ export function createConnectedReads(deps: ConnectedReadDeps): Omit<ConnectedRea
         });
         return perCalendar.flat();
       },
-      async emails(sinceMs, limit, window) {
+      async emails(sinceMs, limit) {
         requireFinite("gmail", sinceMs);
         const found: EmailHeader[] = [];
-        let page = window?.page;
+        let page: string | undefined;
         let size = GMAIL_PAGE;
         const pin: AccountPin = {};
         // Only whole pages count toward GMAIL_PAGES; a shortened answer is asked again smaller, at most twice per read.
         for (let pages = 0; pages < GMAIL_PAGES;) {
           const data = await call(GMAIL_FETCH_TOOL, {
-            user_id: "me", query: `in:inbox after:${seconds(sinceMs) - (window ? 1 : 0)}${window ? " before:" + (seconds(window.until) + 1) : ""} -category:promotions -category:social`,
+            user_id: "me", query: `in:inbox after:${seconds(sinceMs)} -category:promotions -category:social`,
             max_results: size, include_payload: false, verbose: false, ...(page ? { page_token: page } : {}),
           }, { shortened: size > GMAIL_PAGE_MIN, pin });
           if (data === SHORTENED) {
@@ -580,7 +574,7 @@ export function createConnectedReads(deps: ConnectedReadDeps): Omit<ConnectedRea
           if (!page) break;
         }
         const newest = [...new Map(found.map((email) => [email.id, email])).values()].sort((a, b) => b.at - a.at);
-        return { emails: newest.filter(email => !window || (email.at >= sinceMs && email.at <= window.until)).slice(0, limit), ...(window && page ? { next: page } : {}), more: newest.length > limit || page !== undefined };
+        return { emails: newest.slice(0, limit), more: newest.length > limit || page !== undefined };
       },
       async message(id) {
         const data = await call(GMAIL_MESSAGE_TOOL, { user_id: "me", message_id: id, format: "metadata" }, { gone: messageGone });

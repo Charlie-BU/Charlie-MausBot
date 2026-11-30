@@ -250,20 +250,3 @@ describe("a check's reads", () => {
     expect(frames.filter((one) => one.slug === "GMAIL_GET_PROFILE").map((one) => one.item!.account)).toEqual(["ca_newest"]);
   });
 });
-
-it("continues a bounded Gmail window after 120 same-time messages", async () => {
-  const queries = new Set();
-  const { deps } = relay({ GMAIL_FETCH_EMAILS: args => {
-    queries.add(args.query);
-    const p = Number(args.page_token ?? 0);
-    return { successful: true, data: { messages: Array.from({ length: p === 6 ? 1 : 20 }, (_, i) => ({
-      messageId: String(p * 20 + i), threadId: "t", messageTimestamp: "2026-10-22T08:00:00Z", subject: "test",
-    })), nextPageToken: p < 6 ? String(p + 1) : undefined } };
-  } });
-  const window = { until: Date.parse("2026-10-22T09:00:00Z") };
-  const first = await createConnectedReads(deps).session().emails(0, 120, window);
-  expect(first.next).toBe("6");
-  const last = await createConnectedReads(deps).session().emails(0, 120, { ...window, page: first.next });
-  expect(last.emails.map(m => m.id)).toEqual(["120"]);
-  expect(queries.size).toBe(1);
-});

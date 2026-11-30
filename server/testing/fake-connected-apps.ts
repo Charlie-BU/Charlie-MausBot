@@ -12,7 +12,6 @@ export interface FakeConnectedApps {
   accounts: Record<string, Array<{ id: string; status: string }>>;
   /** While set, the connected list answers this many more times, then HTTP 503 until cleared. */
   inventoryFailsAfter?: number;
-  tools: Record<string, (args: Record<string, unknown>, account: unknown) => unknown>;
   address: string;
   /** Google Calendar event resources of the primary calendar. */
   events: unknown[];
@@ -41,7 +40,7 @@ const field = (value: unknown, name: string): unknown => (value && typeof value 
 
 export async function startFakeConnectedApps(): Promise<FakeConnectedApps> {
   const fake: Omit<FakeConnectedApps, "url" | "token" | "close"> = {
-    connected: { gmail: true, googlecalendar: true }, tools: {}, accounts: {}, address: "me@example.test", events: [], emails: [], calls: [], threads: {}, outlook: [], uploads: [],
+    connected: { gmail: true, googlecalendar: true }, accounts: {}, address: "me@example.test", events: [], emails: [], calls: [], threads: {}, outlook: [], uploads: [],
     calendars: [{ id: "me@example.test", primary: true, accessRole: "owner", selected: true }],
   };
 
@@ -64,7 +63,7 @@ export async function startFakeConnectedApps(): Promise<FakeConnectedApps> {
     }
     if (slug === GMAIL_PROFILE_TOOL) return { emailAddress: fake.address };
     if (slug === GMAIL_MESSAGE_TOOL) {
-      const message = [...fake.emails, ...Object.values(fake.threads).flat()].find((one) => field(one, "messageId") === field(args, "message_id"));
+      const message = fake.emails.find((one) => field(one, "messageId") === field(args, "message_id"));
       if (!message) throw new ToolFailure(NOT_FOUND);
       return message;
     }
@@ -115,7 +114,7 @@ export async function startFakeConnectedApps(): Promise<FakeConnectedApps> {
         return res.end();
       }
       if (body.method === "tools/list") {
-        return res.end(JSON.stringify({ jsonrpc: "2.0", id: body.id, result: { tools: [...Object.keys(fake.tools).map(name => ({ name, inputSchema: { type: "object", required: name === "RAILWAY_LIST_PROJECTS" ? ["workspace_id"] : [] } })), { name: "COMPOSIO_MULTI_EXECUTE_TOOL", description: "Run app tools", inputSchema: { type: "object" } }] } }));
+        return res.end(JSON.stringify({ jsonrpc: "2.0", id: body.id, result: { tools: [{ name: "COMPOSIO_MULTI_EXECUTE_TOOL", description: "Run app tools", inputSchema: { type: "object" } }] } }));
       }
       if (body.method === "tools/call") {
         const item = body.params?.name === "COMPOSIO_MULTI_EXECUTE_TOOL" ? body.params.arguments?.tools?.[0] ?? {} : { tool_slug: body.params?.name, arguments: body.params?.arguments };
@@ -123,7 +122,7 @@ export async function startFakeConnectedApps(): Promise<FakeConnectedApps> {
         fake.calls.push({ tool: slug, arguments: item.arguments, item });
         let response: { successful: boolean; data: unknown; error: string | null };
         try {
-          response = { successful: true, data: fake.tools[slug] ? await fake.tools[slug](item.arguments as Record<string, unknown>, item.account) : answer(slug, item.arguments), error: null };
+          response = { successful: true, data: answer(slug, item.arguments), error: null };
         } catch (error) {
           if (!(error instanceof ToolFailure)) throw error;
           response = { successful: false, data: null, error: error.message };

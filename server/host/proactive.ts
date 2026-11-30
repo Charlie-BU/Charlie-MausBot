@@ -122,12 +122,13 @@ export function createProactive(deps: ProactiveDeps) {
   });
 
   /** Connected apps are on for this bot, and its own app switches and tool grants let it read this app. */
-  function mayRead(botId: string, app: ReadApp, tools = [READ_SLUG[app]]): boolean {
+  function mayRead(botId: string, app: ReadApp): boolean {
     const bot = store.bot(botId);
     if (!bot || bot.composio === false || !composio.configured(cfg)) return false;
+    const slug = READ_SLUG[app];
     // Its reads name one of its allowed accounts (accounts above), so the check names one too.
     const account = accountLimit(bot.connectorScopes, app)?.[0];
-    return connectorAccessDecision(bot.connectorScopes, tools.map(slug => ({ slug, ...(account ? { account } : {}) })), [...READ_APPS]).ok && evaluateConnectorTools(tools, bot.connectorTools, [...READ_APPS]).allowed;
+    return connectorAccessDecision(bot.connectorScopes, [{ slug, ...(account ? { account } : {}) }], [...READ_APPS]).ok && evaluateConnectorTools([slug], bot.connectorTools, [...READ_APPS]).allowed;
   }
   const fenced = (botId: string): boolean => {
     const bot = store.bot(botId);
@@ -264,9 +265,6 @@ export function createProactive(deps: ProactiveDeps) {
   let timer: ReturnType<typeof setInterval> | null = null;
   return {
     checks: routineChecks, fence, brief,
-    pinnedReads: (botId: string, account: string, permits: (tool: string) => boolean) => reads.session(botId, account, permits),
-    mayReadConnectedTools: mayRead,
-    connectedReadSession: (botId: string, app: ReadApp) => mayRead(botId, app) ? reads.session(botId) : null,
     /** The brief is on: the proactive bot's briefing routine is. */
     briefOn: watching,
     /** Only the owner dreams, and only while its brief is on: at most one model call a night, with no switch of its own. */

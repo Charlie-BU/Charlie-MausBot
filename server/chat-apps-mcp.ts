@@ -1,6 +1,3 @@
-import { createHash } from "node:crypto";
-import { objectReader } from "./host/connected-followups.ts";
-import type { FollowupSource } from "./host/bot-followups.ts";
 import { approvalModeFor } from "../shared/approval-mode.ts";
 import { APP_LIMITS, APP_MIME, appBlockedText, appDoneOf, mcpAppFallbackText, oneLine, type AppBlockedReason, type AppCan, type AppDocument, type AppDoneState, type AppPayload, type AppToolResult } from "../shared/app.ts";
 import { mcpAppNetwork } from "../shared/app-frame/csp.ts";
@@ -70,9 +67,6 @@ export interface McpAppCallArgs {
 }
 
 export interface ChatAppsMcp {
-  followupSources(botId: string, eligible: () => boolean): Promise<Array<{
-    incomplete?: boolean; app: string; account: string; discovery: boolean; recheck: boolean; gaps: string[]; required: string[]; source: FollowupSource;
-  }>>;
   readonly catalog: McpAppCatalog;
   readonly connections: AppConnections;
   recordMcpAppCall(args: McpAppCallArgs): Promise<AgentCardResult>;
@@ -398,81 +392,7 @@ export function createChatAppsMcp(deps: ChatAppsMcpDeps): ChatAppsMcp {
     };
   }
 
-  const revisions = new Map<string, number>();
-  const invalidate = (name: string) => revisions.set(name, (revisions.get(name) ?? 0) + 1);
-  async function followupSources(botId: string, eligible: () => boolean) {
-    const bot = deps.store.bot(botId);
-    if (!bot) return [];
-    return Promise.all(Object.entries(deps.storedServers()).flatMap(([name, raw]) => {
-      const stored = storedServer(name, raw);
-      if (stored?.bot && stored.bot !== botId) return [];
-      return [(async () => {
-        const app = "mcp:" + name;
-        const version = revisions.get(name);
-        const scope = bot.toolScope;
-        const granted = bot.mcpServers;
-        const mount = () => {
-          const live = deps.store.bot(botId);
-          if (!eligible() || !live || scope !== live.toolScope || granted !== live.mcpServers || !canUseMcpServer(scope, name) ||
-              version !== revisions.get(name) || deps.storedServers()[name] !== raw || !stored?.enabled || stored.runsOn) return;
-          return deps.mountedServers(live)[name];
-        };
-        const spec = mount();
-        let incomplete = false;
-        const signed = spec && await signedIn(name, spec).catch(() => { incomplete = true; return null; });
-        // A credential change isolates cursors, even when the endpoint stays the same.
-        const identity = (value: unknown) => createHash("sha256").update(JSON.stringify(value ?? null)).digest("hex");
-        const account = identity(signed);
-        const current = () => !!signed && !!spec && identity(mount()) === identity(spec);
-        const authorized = async () => current() && identity(await signedIn(name, spec!)) === account && current();
-        const gaps: string[] = [];
-        let tools: Json[] = [];
-        if (!stored?.enabled) gaps.push(stored ? "Disabled" : "Invalid registration");
-        else if (!signed) gaps.push("Not mounted, signed in or granted to this bot");
-        else try { tools = await connections.tools(name, signed, AbortSignal.timeout(RPC_OTHER_MS), false); }
-        catch { incomplete = true; gaps.push("Tool metadata unavailable"); }
-        const safe = (t: Json) => isRecord(t.annotations) && t.annotations.readOnlyHint === true && t.annotations.destructiveHint !== true &&
-          toolVisibility(t).includes("model") && allowsTool(scope, { kind: "mcp", server: name, name: String(t.name) });
-        const permitted = tools.filter(safe);
-        for (const t of tools.filter(t => !safe(t))) {
-          const a = isRecord(t.annotations) ? t.annotations : {};
-          gaps.push(String(t.name) + (a.destructiveHint === true || a.readOnlyHint === false ? ": may write" :
-            a.readOnlyHint !== true ? ": unknown read safety" : ": outside bot scope"));
-        }
-        const connected = async () => {
-          if (!await authorized()) return false;
-          const latest = await connections.tools(name, signed!, AbortSignal.timeout(RPC_OTHER_MS), false);
-          return current() && permitted.every(original => latest.some(t => t.name === original.name && safe(t)));
-        };
-        const catalog = permitted.map(t => ({ name: "CUSTOM_" + String(t.name).toUpperCase(),
-          required: isRecord(t.inputSchema) && t.inputSchema.type === "object" ?
-            (Array.isArray(t.inputSchema.required) ? t.inputSchema.required.map(String) : []) : undefined }));
-        const originals = new Map(catalog.map((t, i) => [t.name, String(permitted[i].name)]));
-        const reader = objectReader("custom", catalog, slug => catalog.filter(t => t.name === slug).length === 1, async (slug, args) => {
-          const tool = originals.get(slug);
-          const valid = async () => !!tool && await connected();
-          if (!await valid()) throw new Error("MCP read access changed");
-          const result = await connections.request(name, signed!, "tools/call", { name: tool, arguments: args }, AbortSignal.timeout(RPC_OTHER_MS), false);
-          if (!await valid()) throw new Error("MCP read access changed");
-          if (!isRecord(result) || result.isError) throw new Error("MCP object read unavailable");
-          if (result.structuredContent !== undefined) return result.structuredContent;
-          if (Array.isArray(result.content) && result.content.length === 1 && result.content[0]?.type === "text") return JSON.parse(result.content[0].text);
-          throw new Error("Missing structured MCP object");
-        });
-        if (!reader.read) gaps.push("No compatible authorized collection reader");
-        if (!reader.recheck) gaps.push("No compatible authorized object lookup");
-        const ready = current();
-        const source: FollowupSource = { id: app, account, allowed: id => id === botId && current() && !!(reader.read || reader.recheck),
-          async open(id) {
-            if (!this.allowed(id) || !await connected()) throw new Error("MCP read access changed");
-            return { account, current, connected, read: reader.read ?? (async () => ({ records: [] })), recheck: reader.recheck };
-          } };
-        return { app, account, incomplete, discovery: ready && !!reader.read, recheck: ready && !!reader.recheck, gaps, required: permitted.map(t => String(t.name)), source };
-      })()];
-    }));
-  }
   function serverChanged(name: string): void {
-    invalidate(name);
     if (remote(name)) queueProbe(name);
   }
 
@@ -520,13 +440,12 @@ export function createChatAppsMcp(deps: ChatAppsMcpDeps): ChatAppsMcp {
   startup?.unref?.();
 
   const service: ChatAppsMcp = {
-    followupSources, catalog, connections, recordMcpAppCall, access, rpc, turnMounts, probeOptions, serverChanged,
+    catalog, connections, recordMcpAppCall, access, rpc, turnMounts, probeOptions, serverChanged,
     hasApps(name) {
       const raw = deps.storedServers()[name];
       return raw && typeof raw === "object" ? catalog.get(name, raw as Record<string, unknown>)?.apps : undefined;
     },
     forgetServer(name) {
-      invalidate(name);
       catalog.forget(name);
       connections.closeServer(name);
       for (const key of resources.keys()) if (key.startsWith(`${name}\u0000`)) resources.delete(key);
