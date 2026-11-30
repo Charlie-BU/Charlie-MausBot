@@ -53,9 +53,6 @@ interface Item extends Revision {
   conversation?: {
     threadId: string;
     goal: string;
-    prerequisite?: string;
-    actionReminder?: string;
-    prompted?: boolean;
     next: string;
     evidence: Array<{ id: string; kind: "user" | "source"; text: string; url?: string }>;
     reportAt?: number;
@@ -108,11 +105,7 @@ const chatFields: FieldSchema = {
   goal: { type: "string", description: "The requested completion condition for a new item, or a revised goal when explicitly redirected." },
   evidence: { type: "string", description: "New factual evidence the user states or provides, with uncertainty preserved. Null if none. Complete only on explicit reliable confirmation of the entire target from this message, never from speculation or partial progress." },
   next: { type: "string", description: "What evidence would establish completion, incorporating the user's scope." },
-  prerequisite: { type: "string", description: "For a personal action requested after a real-world milestone, give the milestone alone (e.g. 到达北京). Keep the action itself as goal. Never infer device location. Null for ordinary source watches." },
-  action_reminder: { type: "string", description: "Short actionable reminder for after the prerequisite is met, e.g. 记得寄出退货快递。 No claim that it happened. Null if no staged personal action." },
-  final_action_done: { type: "boolean", description: "For a staged personal action, true only if the user explicitly states the final action was performed (e.g. 已寄出). An arrival, ETA, plan or promise to ship is not evidence of shipment." },
-  milestone_now: { type: "boolean", description: "True only if the current user explicitly confirms the prerequisite has happened. A future ETA is not confirmation. Arrival alone must route to update, not complete. A confirmed final action (already shipped) routes to complete even if arrival is also mentioned." },
-  check_at: { type: "string", description: "ISO 8601 check time with offset. For a staged action, use only a user-provided ETA or agreed time. For an unresolved readableObject, propose a reasonable check. Otherwise null." },
+  check_at: { type: "string", description: "Requested next check time as ISO 8601 with an explicit UTC offset, using the supplied current time and timezone. For a delegated unresolved goal with a readableObject, propose a reasonable next check even without a requested time. Otherwise null when no check time requested." },
   repeat_minutes: { type: "number", description: "Requested interval in minutes for checking until the goal ends, null if unspecified." },
   report_unchanged: { type: "boolean", description: "Whether the user explicitly expects a report even with no new evidence. Null if unspecified." },
   reply: { type: "string", description: "One short response in the user's language for material ambiguity or to explain a missing event source. Never claim a routine was created or a source checked." },
@@ -252,7 +245,7 @@ export function createBotFollowups(deps: Dependencies) {
       now: new Date().toISOString(), timeZone: deps.timeZone?.() ?? "UTC",
       botRole: deps.bots().find(bot => bot.id === botId)?.description.slice(0, 500),
       referencedItem: candidates.findIndex(({ item }) => item.messages.includes(replyId ?? "")) + 1 || undefined,
-      openItems: candidates.map(({ chat }, index) => ({ item: index + 1, goal: chat.goal, next: chat.next, prerequisite: chat.prerequisite, actionReminder: chat.actionReminder, prompted: chat.prompted, evidence: chat.evidence.at(-1)?.text })),
+      openItems: candidates.map(({ chat }, index) => ({ item: index + 1, goal: chat.goal, next: chat.next, evidence: chat.evidence.at(-1)?.text })),
       readableObject: references.length === 1 ? references[0].source.id : undefined,
       recentUserContext: deps.context?.(threadId), recentConversation: ownModel ? deps.conversation?.(threadId) : undefined, currentUserMessage: text.slice(0, 3000),
     }) }, { timeoutMs: 6_000 }) : undefined;
@@ -362,23 +355,18 @@ export function createBotFollowups(deps: Dependencies) {
 
       const evidence = boundedEvidence(known?.evidence ?? [], messageId, "user", short(v.evidence) || text.slice(0, 500));
       const stopped = v.route === "stop";
+      const resolved = v.route === "complete" && Boolean(short(v.evidence));
       const goal = short(v.goal) || known?.goal || "";
       const next = short(v.next) || known?.next || goal;
-      const reportUnchanged = typeof v.report_unchanged === "boolean" ? v.report_unchanged : known?.reportUnchanged ?? (checkAt > now && !known?.binding && !references.length && !watchScope);
+      const reportUnchanged = typeof v.report_unchanged === "boolean" ? v.report_unchanged : known?.reportUnchanged;
       const ref = references.length === 1 && references[0].source.allowed(botId) ? references[0] : undefined;
-      const prerequisite = known?.prerequisite || short(v.prerequisite) || undefined;
-      const actionReminder = known?.actionReminder || short(v.action_reminder) || undefined;
-      const staged = Boolean(prerequisite && actionReminder && !watchScope && !ref && !known?.binding);
-      const resolved = v.route === "complete" && Boolean(short(v.evidence)) && (!staged || v.final_action_done === true);
-      const arrived = staged && v.milestone_now === true && !resolved && !stopped;
       const conversation = {
         threadId, goal, next, evidence, resolved, reportUnchanged, watchScope,
-        prerequisite, actionReminder, prompted: arrived || known?.prompted,
         binding: ref ? { scope: JSON.stringify([ref.source.id, ref.source.account]), object: ref.object, at: 0, event: "" } : known?.binding,
         retry: stopped || resolved || ref || checkAt > now ? undefined : known?.retry,
         anchorAt: checkAt > now ? checkAt : known?.binding?.branchHead && requestedInterval ? now + requestedInterval * 60_000 : known?.anchorAt,
         until: requestedInterval === undefined ? known?.until : undefined,
-        reportAt: stopped || resolved || arrived ? undefined : checkAt > now ? checkAt : known?.binding?.branchHead && requestedInterval ? now + requestedInterval * 60_000 : known?.reportAt ?? (ownModel && ref ? now + POLL_MS : undefined),
+        reportAt: stopped || resolved ? undefined : checkAt > now ? checkAt : known?.binding?.branchHead && requestedInterval ? now + requestedInterval * 60_000 : known?.reportAt ?? (ownModel && ref ? now + POLL_MS : undefined),
         repeatMinutes: requestedInterval ?? known?.repeatMinutes ?? (ownModel && ref ? POLL_MS / 60_000 : undefined),
       };
       if (selected && selected.scope !== CHAT_SCOPE) {
@@ -389,15 +377,6 @@ export function createBotFollowups(deps: Dependencies) {
       if (lifetime && !lifetime.signal.aborted && !working) arm(lifetime, Date.now());
       if (stopped) return `已停止跟进「${goal}」。`;
       if (resolved) return `已按你提供的证据结束跟进「${goal}」。`;
-      if (staged) {
-        if (arrived && !known?.prompted) return actionReminder!;
-        if (conversation.reportAt) return `我会在 ${new Intl.DateTimeFormat("zh-CN", { timeZone: deps.timeZone?.() ?? "UTC", dateStyle: "medium", timeStyle: "short" }).format(conversation.reportAt)} 主动在这里问你是否已${prerequisite}。`;
-        if (!conversation.prompted) return `已记下「${goal}」。你预计什么时候${prerequisite}？给我一个时间，我会主动在这里问你；你也可以到时直接告诉我。`;
-        return `「${goal}」仍在跟进中。`;
-      }
-      if (!conversation.binding && !watchScope && !conversation.reportAt && v.route === "create") {
-        return `已记录「${goal}」。目前只能根据你在这里提供的进展跟进。你希望我什么时候主动来问？`;
-      }
       const report = conversation.reportAt && reportUnchanged
         ? `我会在 ${new Intl.DateTimeFormat("zh-CN", { timeZone: deps.timeZone?.() ?? "UTC", dateStyle: "medium", timeStyle: "short" }).format(conversation.reportAt)} 回报届时的进度或证据缺口。` : "";
       return `已${known ? "更新" : "记录"}「${goal}」。等待能确认「${next}」的证据。${report}`;
@@ -428,7 +407,7 @@ export function createBotFollowups(deps: Dependencies) {
         const canExtract = Boolean(classify);
         const active = chatItems(bot.id, threadId).filter(item => !item.stopped && !item.conversation?.resolved);
         if (ownModel && !active.length) continue;
-        if (!canExtract && !active.some(item => item.conversation?.prerequisite && item.conversation.reportAt && item.conversation.reportAt <= now) && !chatItems(bot.id, threadId).some(item => {
+        if (!canExtract && !chatItems(bot.id, threadId).some(item => {
           const chat = item.conversation!;
           return !item.stopped && !chat.resolved && chat.binding?.branchHead &&
             Math.min(chat.reportAt ?? Infinity, chat.retry?.at ?? Infinity) <= now;
@@ -734,13 +713,6 @@ export function createBotFollowups(deps: Dependencies) {
             save();
             continue;
           }
-          if (!item.stopped && !chat.resolved && chat.prerequisite && chat.actionReminder && !chat.binding && !chat.watchScope && chat.reportAt && chat.reportAt <= now) {
-            deps.post(bot.id, threadId, `你已经${chat.prerequisite}了吗？如果到了，${chat.actionReminder}`, JSON.stringify([bot.id, item.event, chat.reportAt, "milestone-check"]));
-            delete chat.reportAt;
-            item.updatedAt = now;
-            save();
-            continue;
-          }
           if ((!canExtract && !chat.binding?.branchHead) || chat.resolved || item.stopped || Math.min(chat.reportAt ?? Infinity, chat.retry?.at ?? Infinity) > now) continue;
           if (chat.binding && !incomplete.has(bot.id) && (!authorized.has(item.event) || !sourceFor(bot.id, chat.binding.scope)?.allowed(bot.id))) {
             if (chat.binding.branchHead) {
@@ -786,8 +758,8 @@ export function createBotFollowups(deps: Dependencies) {
       const canExtract = Boolean(classifier(bot.id));
       if (canExtract && (deps.canExtract?.() !== false || chatItems(bot.id, deps.destination(bot.id)!).some(item => !item.stopped && !item.conversation?.resolved))) anyClassifier = true;
       for (const item of chatItems(bot.id, deps.destination(bot.id)!)) {
-        if (!canExtract && !item.conversation?.binding?.branchHead && !item.conversation?.prerequisite) continue;
-        if ((item.conversation?.binding?.branchHead || (item.conversation?.prerequisite && item.conversation.reportAt)) && !item.stopped && !item.conversation.resolved) branchDue = true;
+        if (!canExtract && !item.conversation?.binding?.branchHead) continue;
+        if (item.conversation?.binding?.branchHead && !item.stopped && !item.conversation.resolved) branchDue = true;
         if (!item.stopped && !item.conversation?.resolved) next = Math.min(next, item.conversation?.reportAt ?? Infinity, item.conversation?.retry?.at ?? Infinity);
       }
       if (!canExtract) continue;
