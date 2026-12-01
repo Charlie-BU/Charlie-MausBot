@@ -185,7 +185,7 @@ export function createCloudRoutineAuthors(file: string) {
   } catch { routines = {}; writers = {}; }
   const save = () => writeFileAtomic(file, JSON.stringify({ version: 1, routines, writers }), { mode: 0o600 });
   return {
-    record(id: string, routine: RoutineShape) { routines = { ...routines, [id]: routineFingerprint(routine) }; save(); },
+    record(id: string, routine: RoutineShape, writer?: string) { if (writer) writers = { ...writers, [id]: writer }; routines = { ...routines, [id]: routineFingerprint(routine) }; save(); },
     forget(id: string) { if (Object.hasOwn(routines, id)) { const next = { ...routines }; delete next[id]; routines = next; save(); } },
     /** Security invariant: what outside work wrote stays outside until a person saves it; a bot's change never makes it nobody's. */
     wrote(id: string, person: string) { if (writers[id] !== person && !(writers[id] === CLOUD_OUTSIDE_KEY && person === CLOUD_NOBODY_KEY)) { writers = { ...writers, [id]: person }; save(); } },
