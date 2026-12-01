@@ -24,11 +24,8 @@ import {
 import { reducedMotion } from "@/lib/onboarding";
 import {
   JUMP_TO_LATEST_DELAY_MS,
-  initialTranscriptFollow,
-  readTranscriptPosition,
-  rememberTranscriptPosition,
+  FOLLOWING,
   rowScrollTop,
-  settleScroll,
   topRow,
   transitionTranscriptFollow,
   wantsJumpToLatest,
@@ -43,21 +40,6 @@ export const AUTO_EXPAND_TOP_THRESHOLD = 250;
 const WIDGETS_WITH_OWN_ARROW_KEYS = '[role="menu"], [role="menubar"], [role="listbox"], [role="tree"], [role="grid"], [role="tablist"], [role="radiogroup"], [role="slider"], select, [contenteditable="true"]';
 
 const atEndOf = (el: HTMLElement | null) => !el || el.scrollHeight - el.scrollTop - el.clientHeight < BOTTOM_FOLLOW_THRESHOLD;
-
-interface TranscriptVisit {
-  key: string;
-  follow: TranscriptFollow;
-  /** The row to put back at the top, and the window start that draws it; absent when the visit opens at the end. */
-  restore?: { rowId: string; offsetWithinRow: number; start: number };
-}
-
-function openVisit(key: string, messages: readonly { id: string }[]): TranscriptVisit {
-  const remembered = readTranscriptPosition(key);
-  const rowIndex = remembered && !remembered.atEnd && remembered.rowId ? messages.findIndex((message) => message.id === remembered.rowId) : -1;
-  if (!remembered || rowIndex < 0) return { key, follow: initialTranscriptFollow(true) };
-  const start = Math.min(rowIndex, Math.max(0, Math.min(remembered.windowStart ?? rowIndex, tailWindowStart(messages.length))));
-  return { key, follow: initialTranscriptFollow(false), restore: { rowId: remembered.rowId!, offsetWithinRow: remembered.offsetWithinRow ?? 0, start } };
-}
 
 export function useTranscriptViewport<T extends { id: string; role?: string }>({
   ownerId,
@@ -93,29 +75,36 @@ export function useTranscriptViewport<T extends { id: string; role?: string }>({
   const transcriptKey = `${ownerId}:${threadId}`;
   if (latestJump.current?.key !== transcriptKey) latestJump.current = null;
   const tailStart = tailWindowStart(messages.length);
-  // One visit per conversation: switching back opens where the reader left it, or at the end if they were there.
-  const [visit, setVisit] = useState(() => openVisit(transcriptKey, messages));
   const [transcriptWindow, setTranscriptWindow] = useState<{ key: string; start: number; end: number | null }>(
-    () => ({ key: transcriptKey, start: visit.restore?.start ?? tailStart, end: null }),
+    () => ({ key: transcriptKey, start: tailStart, end: null }),
   );
-  const followNow = useRef<{ key: string; follow: TranscriptFollow }>({ key: visit.key, follow: visit.follow });
-  const followRef = useRef(visit.follow.mode === "following");
+  const followNow = useRef<{ key: string; follow: TranscriptFollow }>({ key: transcriptKey, follow: FOLLOWING });
+  const followRef = useRef(true);
+  const reading = useRef<ReturnType<typeof topRow>>(null);
+  const recordReading = useCallback(() => {
+    const el = scrollRef.current, list = transcriptRef.current;
+    reading.current = el && list ? topRow(el, list) : null;
+  }, []);
   const switched = transcriptWindow.key !== transcriptKey;
-  const current = visit.key === transcriptKey ? visit : openVisit(transcriptKey, messages);
-  if (current !== visit) setVisit(current);
   if (followNow.current.key !== transcriptKey) {
-    followNow.current = { key: transcriptKey, follow: current.follow };
-    followRef.current = current.follow.mode === "following";
+    followNow.current = { key: transcriptKey, follow: FOLLOWING };
+    followRef.current = true;
+    reading.current = null;
   }
   const follow = followNow.current.follow;
   const following = follow.mode === "following";
+  const oldestId = messages[0]?.id;
+  const [previousOldest, setPreviousOldest] = useState(oldestId);
+  const shifted = !switched && transcriptWindow.end !== null && previousOldest && previousOldest !== oldestId
+    ? Math.max(0, messages.findIndex(message => message.id === previousOldest)) : 0;
+  if (previousOldest !== oldestId) setPreviousOldest(oldestId);
   const nextStart = switched
-    ? current.restore?.start ?? tailStart
+    ? tailStart
     : following && !latestJump.current && transcriptWindow.end === null
       ? followWindowStart(messages, transcriptWindow.start)
-      : transcriptWindow.start;
+      : transcriptWindow.start + shifted;
   if (switched || nextStart !== transcriptWindow.start) {
-    setTranscriptWindow({ key: transcriptKey, start: nextStart, end: null });
+    setTranscriptWindow({ key: transcriptKey, start: nextStart, end: shifted && transcriptWindow.end !== null ? transcriptWindow.end + shifted : null });
   }
   const {
     visible: windowedMessages,
@@ -131,7 +120,6 @@ export function useTranscriptViewport<T extends { id: string; role?: string }>({
   windowRef.current = transcriptWindow;
 
   const [, setFollowShown] = useState(follow);
-  const navigationCount = useRef(0);
   // A reply streaming in is followed smoothly; anything else (a switch, history loading, a sent message) lands at once.
   const smoothFollow = useCallback(() => hasLiveReply(threadId) && !reducedMotion(), [threadId]);
   const followEvent = useCallback((event: TranscriptFollowEvent) => {
@@ -140,7 +128,6 @@ export function useTranscriptViewport<T extends { id: string; role?: string }>({
     const interruptedJump = event.type === "navigated" && latestJump.current !== null;
     if (event.type === "navigated") {
       latestJump.current = null;
-      navigationCount.current += 1;
     }
     if (after === before) return;
     followNow.current = { key: followNow.current.key, follow: after };
@@ -150,29 +137,16 @@ export function useTranscriptViewport<T extends { id: string; role?: string }>({
       // A smooth follow scroll keeps running after the reader takes over; an instant scroll to where it is halts it.
       el.scrollTo({ top: el.scrollTop });
     }
-    if (after.mode === "following") rememberTranscriptPosition(followNow.current.key, { atEnd: true });
+    if (after.mode === "following") reading.current = null;
+    else if (before.mode === "following") recordReading();
     setFollowShown(after);
-  }, [smoothFollow]);
+  }, [recordReading, smoothFollow]);
   const setBottomFollow = useCallback((next: boolean) => followEvent({ type: next ? "followEnd" : "navigated" }), [followEvent]);
 
   const nearEnd = () => atEndOf(scrollRef.current);
   const noteEnd = useCallback(() => {
     if (scrollRef.current) followEvent({ type: atEndOf(scrollRef.current) ? "reachedEnd" : "leftEnd" });
   }, [followEvent]);
-
-  const recordFrame = useRef(false);
-  const recordPosition = () => {
-    if (recordFrame.current) return;
-    recordFrame.current = true;
-    requestAnimationFrame(() => {
-      recordFrame.current = false;
-      const el = scrollRef.current, list = transcriptRef.current, key = followNow.current.key;
-      if (!el || !list || key !== windowRef.current.key) return;
-      if (followRef.current || nearEnd()) return rememberTranscriptPosition(key, { atEnd: true });
-      const top = topRow(el, list);
-      if (top) rememberTranscriptPosition(key, { atEnd: false, ...top, windowStart: windowRef.current.start, windowEnd: windowRef.current.end });
-    });
-  };
 
   // Content growing under a released reader can only take the end away from them; their own scroll brings it back.
   const noteLeftEnd = useCallback(() => {
@@ -209,19 +183,7 @@ export function useTranscriptViewport<T extends { id: string; role?: string }>({
     setTranscriptWindow(window => window.end === null ? window : { key: transcriptKey, start: tailStart, end: null });
   }, [newestId, sentLast, setBottomFollow, transcriptKey, tailStart]);
 
-  // A remembered row is put back before the first paint and held while late layout settles; any move of the reader's
-  // own stops that.
-  useLayoutEffect(() => {
-    const el = scrollRef.current, list = transcriptRef.current, restore = current.restore;
-    if (!el || !list || !restore) return;
-    const navigations = navigationCount.current;
-    const target = () => rowScrollTop(el, list, restore.rowId, restore.offsetWithinRow);
-    const first = target();
-    if (first === undefined) return;
-    el.scrollTop = first;
-    settleScroll(el, target, () => navigationCount.current !== navigations || followNow.current.key !== current.key);
-  }, [current]);
-
+  const preExpandHeight = useRef<{ key: string; height: number } | null>(null);
   const appliedFocus = useRef<number | null>(null);
   // Before the follow scroll below: a search jump into the conversation just opened wins over its end.
   useLayoutEffect(() => {
@@ -233,6 +195,8 @@ export function useTranscriptViewport<T extends { id: string; role?: string }>({
     const range = focusWindowRange(messages.length, targetIndex);
     followEvent({ type: "navigated" });
     followEvent({ type: "leftEnd" });
+    reading.current = null;
+    preExpandHeight.current = null;
     setTranscriptWindow({ key: transcriptKey, start: range.start, end: range.end });
   }, [threadId, messages, followEvent, focusMessage, transcriptKey]);
   useFocusMessage(threadId, windowedMessages.some(message => message.id === focusMessage?.messageId), scrollRef);
@@ -251,29 +215,26 @@ export function useTranscriptViewport<T extends { id: string; role?: string }>({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- pinOn is the caller's dependency list
   }, [transcriptKey, messages.length, sentLast ? newestId : null, transcriptWindow.end, ...pinOn]);
 
-  // Shift scrollTop by the growth after commit (scroll anchoring is off here); a switch drops the capture.
-  const preExpandHeight = useRef<{ key: string; height: number } | null>(null);
   const expandingRef = useRef(false);
 
   const holdRowForPrepend = () => {
     preExpandHeight.current = scrollRef.current ? { key: transcriptKey, height: scrollRef.current.scrollHeight } : null;
     setBottomFollow(false);
+    recordReading();
   };
-  const oldestId = messages[0]?.id;
   useLayoutEffect(() => {
     const el = scrollRef.current;
     const captured = preExpandHeight.current;
-    if (!captured || !el) {
-      expandingRef.current = false;
-      return;
-    }
     preExpandHeight.current = null;
-    if (captured.key !== transcriptKey) {
-      expandingRef.current = false;
-      return;
-    }
-    el.scrollTop += el.scrollHeight - captured.height;
     expandingRef.current = false;
+    if (!el || followRef.current) return;
+    const anchor = reading.current, list = transcriptRef.current;
+    const target = anchor && list ? rowScrollTop(el, list, anchor.rowId, anchor.offsetWithinRow) : undefined;
+    if (target !== undefined) {
+      if (target !== el.scrollTop) el.scrollTop = target;
+    } else if (captured?.key === transcriptKey) {
+      el.scrollTop += el.scrollHeight - captured.height;
+    }
   }, [transcriptWindow.start, oldestId, transcriptKey]);
 
   const showEarlier = () => {
@@ -349,7 +310,7 @@ export function useTranscriptViewport<T extends { id: string; role?: string }>({
   // Rows that draw nothing (hidden tool steps) can leave a window too short to scroll while earlier ones exist.
   const canScrollUp = () => canScroll() || hiddenCount > 0 || Boolean(hasMore);
   const jumpToLatest = () => {
-    navigationCount.current += 1;
+    reading.current = null;
     if (reducedMotion()) {
       latestJump.current = null;
       setBottomFollow(true);
@@ -411,7 +372,7 @@ export function useTranscriptViewport<T extends { id: string; role?: string }>({
       if (!el) return;
       finishLatestJump();
       noteEnd();
-      recordPosition();
+      if (!followRef.current) recordReading();
       if (!followRef.current && el.scrollTop <= AUTO_EXPAND_TOP_THRESHOLD) triggerAutoEarlier();
     },
   };

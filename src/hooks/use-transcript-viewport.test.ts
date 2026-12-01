@@ -83,7 +83,6 @@ vi.mock("@/state/store", () => ({ useStore: () => store }));
 vi.mock("@/lib/focus-message", () => ({ useFocusMessage: () => {} }));
 
 import { useTranscriptViewport } from "./use-transcript-viewport";
-import { forgetTranscriptPositions } from "@/lib/transcript-follow";
 import { noteLiveReplyEvent, resetLiveReplies } from "@/state/live-reply";
 import type { RuntimeEvent } from "../../shared/runtime-events";
 
@@ -172,7 +171,6 @@ beforeEach(() => {
   observers = 0;
   resized = [];
   dispatched = [];
-  forgetTranscriptPositions();
   resetLiveReplies();
   store.state.focusMessage = null;
   store.state.loadingOlder = {};
@@ -644,23 +642,51 @@ describe("following a reply and coming back to a conversation", () => {
     });
   };
 
-  it("opens a conversation where the reader left it, and another one at its end", () => {
+  it("opens a revisited conversation at the end, not at its previous reading position", () => {
     const view = mount({ messages: rows(300) });
-    readUpTo(view, 1_000);
-    expect(view.current.following).toBe(false);
-    const reading = view.current.windowedMessages[1_000 / ROW]!.id;
-
+    readUpTo(view, 1_007);
     view.rerender({ threadId: "other", messages: rows(50, 5_000) });
-    expect(view.current.following, "a conversation never read opens at its end").toBe(true);
-    expect(scroller.scrollTop).toBe(scroller.bottom);
-
-    scroller.calls = [];
     view.rerender({ threadId: "thread", messages: rows(300) });
+    expect(view.current.following).toBe(true);
+    expect(scroller.scrollTop).toBe(scroller.bottom);
+  });
+
+  it("keeps the same row and pixel offset when background history and a new reply arrive together", () => {
+    const view = mount({ messages: rows(100, 100) });
+    readUpTo(view, 60 * ROW + 17);
+    view.rerender({ messages: rows(161, 40) });
+    expect(view.current.windowedMessages[Math.floor(scroller.scrollTop / ROW)]?.id).toBe("m160");
+    expect(scroller.scrollTop % ROW).toBe(17);
     expect(view.current.following).toBe(false);
-    expect(view.current.windowedMessages.map((row) => row.id)).toContain(reading);
-    expect(view.current.windowedMessages[scroller.scrollTop / ROW]!.id, "the same row is at the top, before any paint").toBe(reading);
-    expect(scroller.calls, "no trip to the end on the way").toEqual([]);
-    expect(view.current.showJumpToLatest).toBe(false);
+  });
+
+  it("keeps a bounded search window on its result after a large background prepend", () => {
+    store.state.focusMessage = { threadId: "thread", messageId: "m160", nonce: 1, consumed: false };
+    const view = mount({ messages: rows(300, 100) });
+    const first = view.current.windowedMessages[0]?.id;
+    view.rerender({ messages: rows(500, -100) });
+    expect(view.current.windowedMessages[0]?.id).toBe(first);
+    expect(view.current.windowedMessages).toHaveLength(120);
+  });
+
+  it("stays at the bottom during a background prepend while following", () => {
+    const view = mount({ messages: rows(100, 100) });
+    view.rerender({ messages: rows(161, 40) });
+    expect(view.current.following).toBe(true);
+    expect(scroller.scrollTop).toBe(scroller.bottom);
+  });
+
+  it("keeps the latest reading position, not the height at the time a page was requested", () => {
+    const view = mount({ messages: rows(100, 100) });
+    readUpTo(view, 1_017);
+    view.act(() => view.current.loadOlder());
+    view.act(() => {
+      scroller.scrollTop = 3_021;
+      view.current.scrollHandlers.onScroll();
+    });
+    view.rerender({ messages: rows(162, 40) });
+    expect(view.current.windowedMessages[Math.floor(scroller.scrollTop / ROW)]?.id).toBe("m160");
+    expect(scroller.scrollTop % ROW).toBe(21);
   });
 
   it("opens at the end a conversation the reader left following, even after it grew", () => {

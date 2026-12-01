@@ -16,10 +16,6 @@ export type TranscriptFollowEvent =
 
 export const FOLLOWING: TranscriptFollow = { mode: "following" };
 
-export function initialTranscriptFollow(followEnd: boolean): TranscriptFollow {
-  return followEnd ? FOLLOWING : { mode: "released", atEnd: false };
-}
-
 export function transitionTranscriptFollow(state: TranscriptFollow, event: TranscriptFollowEvent): TranscriptFollow {
   switch (event.type) {
     case "navigated":
@@ -40,33 +36,6 @@ export const JUMP_TO_LATEST_DELAY_MS = 150;
 
 export function wantsJumpToLatest(state: TranscriptFollow): boolean {
   return state.mode === "released" && !state.atEnd;
-}
-
-/** Where the reader left a conversation: the row at the top of the view and how far it was scrolled past, or the end. */
-export interface RememberedTranscriptPosition {
-  readonly atEnd: boolean;
-  readonly rowId?: string;
-  readonly offsetWithinRow?: number;
-  readonly windowStart?: number;
-  readonly windowEnd?: number | null;
-}
-
-const MAX_REMEMBERED = 100;
-const remembered = new Map<string, RememberedTranscriptPosition>();
-
-export function readTranscriptPosition(key: string): RememberedTranscriptPosition | undefined {
-  return remembered.get(key);
-}
-
-export function rememberTranscriptPosition(key: string, position: RememberedTranscriptPosition): void {
-  remembered.delete(key);
-  remembered.set(key, position);
-  if (remembered.size > MAX_REMEMBERED) remembered.delete(remembered.keys().next().value!);
-}
-
-/** Tests only. */
-export function forgetTranscriptPositions(): void {
-  remembered.clear();
 }
 
 /** A row's box: transcript rows are `display: contents`, so their own box is empty and their content's is used. */
@@ -100,29 +69,4 @@ export function rowScrollTop(scroller: HTMLElement, transcript: HTMLElement, row
   if (!row) return undefined;
   const target = scroller.scrollTop + rowBox(row).top - scroller.getBoundingClientRect().top + offsetWithinRow;
   return Math.max(0, Math.min(target, scroller.scrollHeight - scroller.clientHeight));
-}
-
-// A streaming reply moves the end every frame, so the target may never hold still: past this many frames, follow's own
-// growth handling takes over.
-const SETTLE_MAX_FRAMES = 60;
-
-/**
- * Layout after a switch is not final in the first frame (code colouring, images, fonts), so a restored position is
- * corrected against the DOM until it holds for two frames, the frame budget runs out, or the caller cancels.
- */
-export function settleScroll(scroller: HTMLElement, target: () => number | undefined, cancelled: () => boolean): void {
-  let stableFrames = 0;
-  let frames = 0;
-  const reconcile = () => {
-    if (cancelled()) return;
-    const offset = target();
-    frames += 1;
-    if (offset === undefined || frames > SETTLE_MAX_FRAMES) return;
-    if (Math.abs(scroller.scrollTop - offset) > 1) {
-      stableFrames = 0;
-      scroller.scrollTop = offset;
-    } else if (++stableFrames >= 2) return;
-    requestAnimationFrame(reconcile);
-  };
-  requestAnimationFrame(reconcile);
 }

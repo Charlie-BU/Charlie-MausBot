@@ -1,11 +1,7 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import {
   FOLLOWING,
-  forgetTranscriptPositions,
-  initialTranscriptFollow,
-  readTranscriptPosition,
-  rememberTranscriptPosition,
   transitionTranscriptFollow,
   wantsJumpToLatest,
   type TranscriptFollow,
@@ -15,14 +11,7 @@ import {
 const run = (from: TranscriptFollow, ...events: TranscriptFollowEvent["type"][]) =>
   events.reduce((state, type) => transitionTranscriptFollow(state, { type } as TranscriptFollowEvent), from);
 
-afterEach(() => forgetTranscriptPositions());
-
 describe("following a transcript's end", () => {
-  it("opens following, or released when the reader left the conversation away from its end", () => {
-    expect(initialTranscriptFollow(true)).toBe(FOLLOWING);
-    expect(initialTranscriptFollow(false)).toEqual({ mode: "released", atEnd: false });
-  });
-
   it("lets go when the reader navigates, and comes back only after leaving the end and returning", () => {
     const released = run(FOLLOWING, "navigated");
     expect(released).toEqual({ mode: "released", atEnd: true });
@@ -43,17 +32,5 @@ describe("following a transcript's end", () => {
     expect(wantsJumpToLatest(FOLLOWING)).toBe(false);
     expect(wantsJumpToLatest(run(FOLLOWING, "navigated"))).toBe(false);
     expect(wantsJumpToLatest(run(FOLLOWING, "navigated", "leftEnd"))).toBe(true);
-  });
-});
-
-describe("remembered positions", () => {
-  it("keeps each conversation's own, the newest hundred", () => {
-    rememberTranscriptPosition("a", { atEnd: false, rowId: "m3", offsetWithinRow: 12 });
-    rememberTranscriptPosition("b", { atEnd: true });
-    expect(readTranscriptPosition("a")).toEqual({ atEnd: false, rowId: "m3", offsetWithinRow: 12 });
-    expect(readTranscriptPosition("b")).toEqual({ atEnd: true });
-    for (let index = 0; index < 100; index++) rememberTranscriptPosition(`k${index}`, { atEnd: true });
-    expect(readTranscriptPosition("a")).toBeUndefined();
-    expect(readTranscriptPosition("k99")).toEqual({ atEnd: true });
   });
 });
