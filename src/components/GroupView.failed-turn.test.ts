@@ -51,7 +51,8 @@ describe("a member's failed turn in a room", () => {
     expect(markup).toContain("Sign in to Claude");
     expect(markup).not.toContain('data-testid="tool-activity"');
     expect(markup).not.toContain("truncate font-mono");
-    const details = markup.indexOf("<details");
+    expect(markup).toContain('aria-expanded="false"');
+    const details = markup.indexOf('aria-hidden="true" class="grid');
     expect(details).toBeGreaterThan(-1);
     expect(markup.indexOf("Not logged in")).toBeGreaterThan(details);
   });

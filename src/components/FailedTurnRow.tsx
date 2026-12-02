@@ -1,5 +1,6 @@
+import { ChatNoticeLine } from "./ChatNoticeLine";
 import { type ReactNode } from "react";
-import { AlertTriangle, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { useDesktopCapabilities } from "@/components/DesktopCapabilities";
 import { type InstanceInfo, type Message } from "@/state/store";
 import { EngineSetup } from "./EngineSetup";
@@ -51,12 +52,8 @@ export function ErrorRow({
   const usageUrl = action ? null : message.includes("subscription_sharing_usage_limit_exceeded") ? CHATGPT_USAGE_URL : codexUsageLimitReached(message) ? CODEX_USAGE_URL : null;
   return (
     <div className="flex justify-start">
-      <div className="w-fit max-w-[min(var(--chat-bubble-max),var(--chat-bubble-pct))] rounded-xl border border-danger/30 bg-danger/10 px-3.5 py-2.5 text-[14px] text-danger">
-        <div className="flex items-start gap-2">
-          <AlertTriangle size={15} className="mt-0.5 shrink-0" />
-          <span className="min-w-0 break-words">{headline}</span>
-        </div>
-        {headline !== message && <details className="mt-2 text-[12px] text-ink-secondary"><summary className="cursor-pointer">{macCuaReason ? t("computer.mac.permission.driverDetail") : t("chat.error.details")}</summary><p className="mt-1 break-words">{message}</p></details>}
+      <div className="w-fit max-w-[min(var(--chat-bubble-max),var(--chat-bubble-pct))]">
+        <ChatNoticeLine headline={headline} detail={headline !== message ? message : undefined} detailLabel={macCuaReason ? t("computer.mac.permission.driverDetail") : t("chat.error.details")} />
         {macCuaReason &&
           <MacCuaRecoveryActions reason={message} />}
         {usageUrl ? (

@@ -610,7 +610,7 @@ export function Composer({
   return (
     <div data-composer-footer className="pointer-events-none relative px-5 pb-3 max-md:px-3 [[data-phone-keyboard]_&]:pb-0">
       {speechError && (
-        <div className="pointer-events-auto mb-2 w-full rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-[12px] text-warning">
+        <div className="pointer-events-auto mb-2 w-full py-1 font-mono text-[12px] text-warning">
           {speechError}
         </div>
       )}
@@ -618,7 +618,7 @@ export function Composer({
         {failedSends.map((failed) => (
           <div
             key={failed.id}
-            className="mb-2 flex items-center gap-2 rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-[13px] text-danger"
+            className="mb-2 flex items-center gap-2 py-1 font-mono text-[13px] text-danger"
           >
             <span className="min-w-0 flex-1 truncate">
               {t("composer.failed.notSent", {

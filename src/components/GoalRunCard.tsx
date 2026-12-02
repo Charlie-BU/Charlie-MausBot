@@ -17,17 +17,17 @@ import type { LocaleKey } from "@/locales";
 const DETAIL_LIMIT = 280;
 
 const COPY = {
-  working: { label: "routines.goal.working", tone: "text-accent", border: "border-accent/30" },
-  completed: { label: "routines.goal.completed", tone: "text-success", border: "border-success/30" },
-  "needs-input": { label: "routines.goal.needs-input", tone: "text-warning", border: "border-warning/35" },
-  blocked: { label: "routines.goal.blocked", tone: "text-warning", border: "border-warning/35" },
-  "limit-reached": { label: "routines.goal.limit-reached", tone: "text-warning", border: "border-warning/35" },
-  paused: { label: "routines.goal.paused", tone: "text-warning", border: "border-warning/35" },
-  stopped: { label: "routines.goal.stopped", tone: "text-ink-secondary", border: "border-hairline/45" },
-  failed: { label: "routines.goal.failed", tone: "text-danger", border: "border-danger/35" },
+  working: { label: "routines.goal.working", tone: "text-accent" },
+  completed: { label: "routines.goal.completed", tone: "text-success" },
+  "needs-input": { label: "routines.goal.needs-input", tone: "text-warning" },
+  blocked: { label: "routines.goal.blocked", tone: "text-warning" },
+  "limit-reached": { label: "routines.goal.limit-reached", tone: "text-warning" },
+  paused: { label: "routines.goal.paused", tone: "text-warning" },
+  stopped: { label: "routines.goal.stopped", tone: "text-ink-secondary" },
+  failed: { label: "routines.goal.failed", tone: "text-danger" },
 } satisfies Record<
   GroupGoalRunCardData["status"],
-  { label: LocaleKey; tone: string; border: string }
+  { label: LocaleKey; tone: string }
 >;
 
 function compact(value: string | undefined, limit: number): string {
@@ -61,7 +61,7 @@ export function GoalRunCard({ message, solo = false, onStop }: { message: Messag
   if (!run) {
     const fallback = compact(message.text, DETAIL_LIMIT);
     return fallback ? (
-      <div className="w-fit max-w-[min(var(--chat-bubble-max),var(--chat-card-pct))] rounded-2xl bg-card px-4 py-2.5 text-[14px] leading-relaxed text-ink">
+      <div className="w-fit max-w-[min(var(--chat-bubble-max),var(--chat-card-pct))] py-1 text-[14px] leading-relaxed text-ink">
         {fallback}
       </div>
     ) : null;
@@ -77,10 +77,10 @@ export function GoalRunCard({ message, solo = false, onStop }: { message: Messag
   return (
     <section
       aria-label={t("routines.goal.runLabel", { status: t(copy.label) })}
-      className={cn("w-full max-w-[680px] rounded-2xl border bg-card px-3.5 py-3 shadow-sm", copy.border)}
+      className="w-full max-w-[680px] py-1"
     >
       <div className="flex items-start gap-3">
-        <div className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-xl bg-inset">
+        <div className="mt-0.5 shrink-0">
           <StatusIcon status={run.status} />
         </div>
         <div className="min-w-0 flex-1">
