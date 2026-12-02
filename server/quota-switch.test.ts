@@ -542,10 +542,9 @@ describe("quota switch", () => {
       expect(thread().modelSelection.instanceId).toBe("claude");
       expect(gate).not.toHaveBeenCalled();
       expect(resend).not.toHaveBeenCalled();
-      // It is the conversation's own engine that is gone, not Codex: no backup
-      // can be checked against it, now or on the next press.
+      // Removing the bot's engine invalidates the open recovery card.
       expect(notices()).toEqual([{
-        name: "notice: this conversation's own AI is no longer configured here, so no other AI can be checked against it — nothing switched. Choose a model for this conversation instead.",
+        name: "notice: This bot's AI is no longer configured. Choose another model for the bot.",
         ok: false,
       }]);
       expect(cardNow(card)).toMatchObject({ answered: "unavailable", dismissed: true });
