@@ -76,6 +76,21 @@ describe("shared computer authority and lifecycle", () => {
     broker.close();
     rmSync(dir, { recursive: true, force: true });
   });
+  it("rejects a list_windows app selector before dispatch and forwards the corrected pid", async () => {
+    const broker = new SharedComputers(() => true);
+    const computer = registration({ computer: true });
+    broker.register(computer, alice, secret);
+    const call = { computer_id: computer.id, action: "computer_call" as const, tool_name: "list_windows" };
+    await expect(broker.request({ ...call, arguments: { app: "Google Chrome" } }, alice.person, () => true))
+      .rejects.toThrow(/list_apps.*numeric pid/);
+    const corrected = { ...call, arguments: { pid: 34128 } };
+    const result = broker.request(corrected, alice.person, () => true);
+    const job = await broker.poll(computer.id, alice.session, secret);
+    expect(job?.operation).toEqual(corrected);
+    broker.complete(computer.id, alice.session, secret, job!.id, { ok: true });
+    await result;
+    broker.close();
+  });
   it("delivers a job once, refuses concurrent work, and never replays after disconnect", async () => {
     const broker = new SharedComputers(() => true);
     const computer = registration(); broker.register(computer, alice, secret);

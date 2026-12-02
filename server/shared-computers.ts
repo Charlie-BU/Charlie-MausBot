@@ -436,6 +436,9 @@ export class SharedComputers {
     let entry = lent()!;
     const refusal = sharedComputerScopeRefusal(entry.registration, operation, this.askTool);
     if (refusal) throw failure(refusal, 403);
+    if (operation.action === "computer_call" && operation.tool_name === "list_windows" && Object.hasOwn(operation.arguments ?? {}, "app")) {
+      throw failure("list_windows: call list_apps on this computer, then pass the matching numeric pid instead of app.", 400);
+    }
     if (operation.action === "run_command" && entry.registration.commandTimeouts && !entry.registration.longCommands && (operation.timeout_seconds ?? 0) > OLD_MAX_COMMAND_SECONDS) {
       throw failure(`${entry.registration.name} runs an older OpenMausBot that stops a command after at most ${OLD_MAX_COMMAND_SECONDS} seconds. Give timeout_seconds of ${OLD_MAX_COMMAND_SECONDS} or less, or run longer jobs in the background with output to a file.`, 400);
     }

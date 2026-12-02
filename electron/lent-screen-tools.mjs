@@ -105,6 +105,7 @@ export function lentScreenToolListing(tools) {
     const properties = schema.properties && typeof schema.properties === "object" ? schema.properties : {};
     const kept = Object.fromEntries(Object.entries(properties).filter(([key]) => Object.hasOwn(allowed, key)));
     const required = Array.isArray(schema.required) ? schema.required.filter(key => Object.hasOwn(allowed, key)) : undefined;
-    return { ...tool, inputSchema: { ...schema, type: "object", properties: kept, ...(required ? { required } : {}), additionalProperties: false } };
+    const description = tool.name === "list_windows" ? "For a specific app's windows, call list_apps on this computer and pass the matching numeric pid to list_windows. The app argument is unsupported." : tool.description;
+    return { ...tool, description, inputSchema: { ...schema, type: "object", properties: kept, ...(required ? { required } : {}), additionalProperties: false } };
   });
 }
