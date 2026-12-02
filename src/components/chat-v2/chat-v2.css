@@ -5,7 +5,7 @@
     display: flex;
     flex-direction: column;
     justify-content: end;
-    border: 1px solid var(--color-edge);
+    border: 0;
     border-radius: 24px;
     background: var(--color-composer);
     box-shadow: 0 3px 14px color-mix(in srgb, var(--color-ink) 8%, transparent);
@@ -99,6 +99,8 @@
 .v2-message-time { order:1; white-space:nowrap; padding-inline:4px; font-size:14px; color:var(--color-ink-tertiary); }
 @container (max-width:34rem) {
   .v2-bubble-row { flex-wrap:wrap; }
+  .v2-message[data-own] .v2-bubble-row { row-gap:0; }
+  .v2-message[data-own] .v2-action-stack { --v2-action-rows:0fr; --v2-action-gap:6px; }
 }
 
 .v2-reaction-badge { position:absolute; inset-inline-end:-6px; inset-block-end:-6px; z-index:1; }
@@ -106,27 +108,26 @@
 .v2-action-stack {
   display:grid;
   grid-template-columns:minmax(0, 1fr);
+  grid-template-rows:var(--v2-action-rows, 1fr);
   min-width:0;
   align-items:center;
 }
-.v2-action-layer { grid-area:1 / 1; min-width:0; opacity:1; }
+.v2-action-stack:has([data-shown], .v2-action-layer:nth-child(2):not([inert])) {
+  grid-template-rows:1fr;
+  padding-block-start:var(--v2-action-gap, 0px);
+}
+.v2-message[data-own] .v2-action-stack { flex:none; }
+.v2-action-layer { grid-area:1 / 1; min-width:0; min-height:0; opacity:1; }
 .v2-action-layer[inert] { opacity:0; pointer-events:none; }
 @media (prefers-reduced-motion:no-preference) {
   .v2-action-layer { transition:opacity 180ms ease-in-out; }
+  .v2-action-stack { transition:grid-template-rows 180ms ease, padding-block-start 180ms ease; }
 }
 
 @media (width < 768px) {
   .v2-message:not([data-own]) .v2-bubble-row { flex-direction:column; align-items:flex-start; gap:0; }
-  .v2-action-stack { grid-template-rows:0fr; }
-  .v2-action-layer { min-height:0; }
+  .v2-action-stack { --v2-action-rows:0fr; --v2-action-gap:6px; }
   .v2-action-layer[inert] { display:none; }
-  .v2-action-stack:has([data-shown], .v2-action-layer:nth-child(2):not([inert])) {
-    grid-template-rows:1fr;
-    padding-block-start:6px;
-  }
-  @media (prefers-reduced-motion:no-preference) {
-    .v2-action-stack { transition:grid-template-rows 180ms ease, padding-block-start 180ms ease; }
-  }
   .v2-floating { inset-inline:8px; }
   .v2-model { margin-inline-start:calc(var(--v2-control-height) + 6px); }
   .v2-identity { max-width:min(13rem, calc(100cqw - 216px)); padding-inline:8px; }
@@ -279,8 +280,8 @@
 .v2-pin-row button { display:flex; align-items:center; justify-content:center; min-height:36px; min-width:32px; color:var(--color-ink-secondary); }
 .v2-pin-row button:hover { color:var(--color-ink); background:transparent; }
 .v2-pin-row .v2-pin-jump { flex:1; min-width:0; justify-content:start; text-align:start; font-size:14px; }
-.v2-pin-remove svg:last-child, .v2-pin-remove:is(:hover, :focus-visible) svg:first-child { display:none; }
-.v2-pin-remove:is(:hover, :focus-visible) svg:last-child { display:block; }
+.v2-pin-remove:not(:disabled) svg:last-child, .v2-pin-remove:not(:disabled):is(:hover, :focus-visible) svg:first-child { display:none; }
+.v2-pin-remove:not(:disabled):is(:hover, :focus-visible) svg:last-child { display:block; }
 .v2-pin-list { display:grid; grid-template-rows:0fr; transition:grid-template-rows 180ms ease; }
 .v2-pin-list[data-open=true] { grid-template-rows:1fr; }
 .v2-pin-list > div { min-height:0; overflow:auto; max-height:32dvh; }
@@ -293,9 +294,11 @@
   .v2-pin-list, .v2-pin-toggle, .v2-pin-toggle svg { transition:none; }
 }
 .v2-banners:empty { display:none; }
+@keyframes v2-pin-spin { to { transform:rotate(360deg); } }
 @keyframes v2-pin-fade { from { opacity:0; } to { opacity:1; } }
 @keyframes v2-pin-leave { to { opacity:0; } }
 @media (prefers-reduced-motion:no-preference) {
-  :root:not([data-reduced-motion=true]) :is(.v2-pins,.v2-pin-row) { animation:v2-pin-fade 200ms ease-out; }
-  :root:not([data-reduced-motion=true]) :is(.v2-pins,.v2-pin-row)[data-leaving] { animation:v2-pin-leave 200ms ease-in forwards; }
+  :root:not([data-reduced-motion=true]) .v2-pin-loading { animation:v2-pin-spin 1s linear infinite; }
+  :root:not([data-reduced-motion=true]) .v2-pin-row { animation:v2-pin-fade 200ms ease-out; }
+  :root:not([data-reduced-motion=true]) .v2-pin-row[data-leaving] { animation:v2-pin-leave 200ms ease-in forwards; }
 }

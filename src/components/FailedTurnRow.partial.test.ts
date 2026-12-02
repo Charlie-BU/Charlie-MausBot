@@ -36,7 +36,9 @@ describe("a turn whose reply came back but a step failed", () => {
     expect(html).toContain("Partly done. The reply came back, but a step didn&#x27;t work");
     expect(html).toContain("warning");
     expect(html).not.toMatch(/danger|lucide-triangle-alert|lucide-alert-triangle/);
-    expect(html).toMatch(/<details[\s\S]*Details[\s\S]*Stopped because the tool call/);
+    expect(html).toMatch(/<button[^>]*aria-expanded="false"[\s\S]*Details[\s\S]*Stopped because the tool call/);
+    expect(html).toContain("grid-rows-[0fr]");
+    expect(html).not.toContain("bg-warning/10");
     expect(html).toContain("Retry");
   });
 

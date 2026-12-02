@@ -202,17 +202,16 @@ export const Row = memo(function Row({ message: m, botId, botName, color, thread
       </div>}
     </div>}
     </div>
-    {own ? <MessageActions side="user" className="v2-bubble-actions" menu={[...pinItem(pin), ...deleteMessageItem(m, onDelete)]}
-        contextItems={reply ? replyAndCopy(() => reply(m), text) : []}>
-        {reply && <ReplyAction onReply={() => reply(m)} />}
-      </MessageActions>
-      : <div className="v2-action-stack">
-        <div className="v2-action-layer" inert={showTrace}>
-          <BotBubbleActions pin={pin} onDelete={onDelete} message={m} botId={botId} threadId={threadId} text={text} canReact={Boolean(reply) && !peer}
-          onReply={reply && (() => reply(m))} raw={raw} onShowTrace={phoneLayout && digest ? () => setShowTrace(true) : undefined} toggleRaw={() => setRaw(value => !value)} />
-        </div>
-        {digest && <div ref={inlineTrace} className="v2-action-layer" inert={!showTrace}><DigestChip message={digest} inline /></div>}
-      </div>}
+    <div className="v2-action-stack">
+      <div className="v2-action-layer" inert={showTrace}>
+        {own ? <MessageActions side="user" className="v2-bubble-actions" menu={[...pinItem(pin), ...deleteMessageItem(m, onDelete)]}
+          contextItems={reply ? replyAndCopy(() => reply(m), text) : []}>
+          {reply && <ReplyAction onReply={() => reply(m)} />}
+        </MessageActions> : <BotBubbleActions pin={pin} onDelete={onDelete} message={m} botId={botId} threadId={threadId} text={text} canReact={Boolean(reply) && !peer}
+          onReply={reply && (() => reply(m))} raw={raw} onShowTrace={phoneLayout && digest ? () => setShowTrace(true) : undefined} toggleRaw={() => setRaw(value => !value)} />}
+      </div>
+      {!own && digest && <div ref={inlineTrace} className="v2-action-layer" inert={!showTrace}><DigestChip message={digest} inline /></div>}
+    </div>
     </div>
 
     {m.setupOffer && <div className="mt-3 w-full"><SetupOffer {...props} transcript={transcript} /></div>}
@@ -291,7 +290,7 @@ export function ChatV2({ profile, phoneLayout = false }: { profile: Bot; phoneLa
   const focusId = focused?.threadId === bot.threadId ? focused.messageId : undefined;
   const { hiddenIds, requestDelete, dialog: deleteDialog } = useHiddenMessages(bot.threadId);
   const userName = useStoreSelector(s => s.config?.profile?.name);
-  const { pins, update, pinnedIds } = useChatPins(bot, messageById, userName, writable);
+  const { pins, update, pinnedIds, pendingIds } = useChatPins(bot, messageById, userName, writable);
   const visiblePins = useMemo(() => pins.filter(pin => !hiddenIds.has(pin.id)), [pins, hiddenIds]);
   const items = useMemo(() => groupChatWork(messages, busy, history, focusId).flatMap<TranscriptItem>(item => {
     if (item.kind === "message") return hiddenIds.has(item.message.id) ? [] : [item];
@@ -379,7 +378,7 @@ export function ChatV2({ profile, phoneLayout = false }: { profile: Bot; phoneLa
       {message.id === unread.messageId && <NewMessagesDivider fading={unread.fading} />}
       {editing?.id === message.id ? <form onSubmit={e => { e.preventDefault(); const text = String(new FormData(e.currentTarget).get("text") ?? "").trim(); if (text) { dispatch({ type: "editMessage", botId: bot.id, threadId: bot.threadId, messageId: editing.id, text }); setEditing(null); } }}>
         <input autoFocus className="outline-none focus:bg-raised/50" name="text" defaultValue={editing.text} onKeyDown={e => { if (e.key === "Escape") setEditing(null); }} /></form> :
-        <Row pinned={pinnedIds.has(message.id)} onPin={writable ? update : undefined} onDelete={requestDelete} mentionPeers={mentionPeers} phoneLayout={phoneLayout} ownBubbleStyle={ownBubbleStyle} digest={digestByReply.get(message.id)} message={message} botId={bot.id} botName={bot.name} color={bot.color} threadId={bot.threadId}
+        <Row pinned={pinnedIds.has(message.id)} onPin={writable && !pendingIds.has(message.id) ? update : undefined} onDelete={requestDelete} mentionPeers={mentionPeers} phoneLayout={phoneLayout} ownBubbleStyle={ownBubbleStyle} digest={digestByReply.get(message.id)} message={message} botId={bot.id} botName={bot.name} color={bot.color} threadId={bot.threadId}
           busy={busy} hasMore={message.kind === "call" && historyPage.hasMore}
           failure={message.tool && failedTurnCause(message.tool.name) !== null
             ? <FailedTurnRow tool={message.tool} engine={engine} botId={bot.id} threadId={bot.threadId}
@@ -411,7 +410,7 @@ export function ChatV2({ profile, phoneLayout = false }: { profile: Bot; phoneLa
       </div>
     </div>
     <div className="v2-banners">
-      <ChatPins key={bot.threadId} pins={visiblePins} remove={writable ? id => update(id, false) : undefined} jump={id => historyPage.jumpTo(id, messageById.has(id))} />
+      <ChatPins key={bot.threadId} pins={visiblePins} pendingIds={pendingIds} remove={writable ? id => update(id, false) : undefined} jump={id => historyPage.jumpTo(id, messageById.has(id))} />
       {findOpen && <ChatFindBar threadId={bot.threadId} inForkPanel={false} onClose={() => setFindOpen(false)} />}
       <ChatErrorBanner message={error} onDismiss={() => dispatch({ type: "error", message: null })} />
     </div>
@@ -436,10 +435,11 @@ export function ChatV2({ profile, phoneLayout = false }: { profile: Bot; phoneLa
             </ChatWork>;
           }} />
         </ChatImagePreloads.Provider>
-        {viewport.laterCount > 0 && <button onClick={viewport.showLater}>{t("chat.showLater", { count: viewport.laterCount })}</button>}
       </div>
     </div>
-    <footer className="v2-dock chat-column-dock">{(viewport.showJumpToLatest || viewport.laterCount > 0) && <JumpToLatestButton className="v2-jump-to-latest bottom-full mb-2" onClick={viewport.jumpToLatest} />}
+    <footer className="v2-dock chat-column-dock">
+      <JumpToLatestButton className="v2-jump-to-latest bottom-full mb-2" jumpToLatest={viewport.jumpToLatest}
+        showJumpToLatest={viewport.showJumpToLatest} showLater={viewport.showLater} laterCount={viewport.laterCount} />
       <LiveCallBar bot={bot} />
       <ChatV2Presence bot={bot} stopping={stopping} />
       {writable ? <Composer bot={profile} chatHistory={historyPage.history} smoothHeight onSendFrom={(sendId, input) => {

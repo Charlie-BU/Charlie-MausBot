@@ -6,6 +6,8 @@ import { createInterface } from "node:readline";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { launchVerificationServer, type VerificationServer } from "../scripts/control-omb.ts";
 import { createComputerSharing, type SharedFolder } from "../electron/computer-sharing.mjs";
+import { personKey } from "./person-key.ts";
+import { routineFingerprint } from "./cloud-lending.ts";
 import { sessionCookieName } from "./request-auth.ts";
 
 let fixture: VerificationServer;
@@ -227,27 +229,54 @@ it("another person's conversation can neither see nor use the lent desktop", asy
   evidence.push("owner partition: another paired person's bot sees no computers and cannot read the owner's file by id");
 }, 45_000);
 
-it("a routine acts for nobody, even one the lender created: it sees and uses no computer", async () => {
+it("records the signed-in requester when a routine is created in chat", async () => {
+  const result = await tool("trigger", { action: "create", when: "schedule", name: "Read the desktop", instructions: "Read brief.txt from my shared computer.", schedule: { type: "daily", time: "09:00" } });
+  expect(result.isError, JSON.stringify(result)).toBeFalsy();
+  const saved = (await api("GET", "/api/routines")).body.routines.find((r: { name: string }) => r.name === "Read the desktop");
+  const authors = JSON.parse(readFileSync(join(fixture.info.dataDir, "computer-routines.json"), "utf8"));
+  expect(authors.writers[saved.id]).toBe(personKey(pairing.session));
+  expect(authors.routines[saved.id]).toBe(routineFingerprint(saved));
+});
+
+it.each(["manual", "schedule", "other creator", "other starter", "unattributed"])("a routine uses only its writer's current computer access: %s", async (mode) => {
   const routineBot = (await api("POST", "/api/bots", { name: "Routine bot" })).body.bot;
   const owner = { authorization: `Bearer ${pairing.token}` };
+  const invite = await api("POST", "/api/auth/pairing", { label: "Other routine writer", scopes: ["client"] });
+  const other = { authorization: `Bearer ${(await api("POST", "/api/auth/pair", { code: invite.body.code })).body.token}` };
+  let id = "";
   const routine = await proxyForTurn(async () => {
+    const scheduled = mode === "schedule";
     const created = await api("POST", "/api/routines", {
-      name: "Nightly desktop read", prompt: "Read brief.txt from my shared computer.", botId: routineBot.id, enabled: false,
-      schedule: { type: "interval", everyMinutes: 60, anchorAt: Date.now() + 3_600_000 },
-    }, owner);
+      name: "Nightly desktop read", prompt: "Read brief.txt from my shared computer.", botId: routineBot.id, enabled: scheduled,
+      schedule: { type: "once", at: Date.now() + (scheduled ? 1500 : 3600000) },
+    }, mode === "other creator" ? other : mode === "unattributed" ? {} : owner);
     expect(created.status, JSON.stringify(created.body)).toBe(201);
-    expect((await api("POST", `/api/routines/${created.body.routine.id}/run`, undefined, owner)).status).toBe(201);
+    id = created.body.routine.id;
+    if (!scheduled) expect((await api("POST", `/api/routines/${id}/run`, undefined, mode === "other starter" || mode === "other creator" ? other : owner)).status).toBe(201);
   });
   const { initialize, call } = mcpClient(routine);
+  const list = async () => data(await call("list_shared_computers")).computers;
+  const computerId = storedGrant().id;
+  const read = () => call("shared_computer", { computer_id: computerId, folder_id: folder.id, action: "read_file", path: "brief.txt" });
   try {
     await initialize();
-    expect(await computers()).toHaveLength(1);
-    expect(JSON.parse((await call("list_shared_computers")).content[0].text).computers).toEqual([]);
-    const refused = await call("shared_computer", { computer_id: storedGrant().id, folder_id: folder.id, action: "read_file", path: "brief.txt" });
-    expect(refused.isError).toBe(true);
-    expect(refused.content[0].text).toContain("only a conversation started by the person who shared it");
+    if (mode.startsWith("other") || mode === "unattributed") {
+      expect(await list()).toEqual([]);
+      expect((await read()).isError).toBe(true);
+    } else {
+      expect(await list()).toEqual(await computers());
+      expect(data(await read()).content).toBe("Reviewed");
+      expect((await call("shared_computer", { computer_id: storedGrant().id, action: "run_command", command: "echo denied" })).isError).toBe(true);
+      connector.revoke(env);
+      try {
+        await expect.poll(list).toEqual([]);
+        expect((await read()).isError).toBe(true);
+      } finally {
+        await connector.save(env, { folders: [folder], terminal: false, computer: false }, await connector.identity(env));
+        await expect.poll(() => connector.state(env.id).connected).toBe(true);
+      }
+    }
   } finally { routine.kill(); }
-  evidence.push("fail-closed principal: a routine turn (created by the lender) sees no computers");
 }, 45_000);
 
 it("observes and acts on a shared desktop from the normal conversation", async () => {

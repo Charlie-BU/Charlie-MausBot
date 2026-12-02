@@ -232,9 +232,7 @@ describe("openai-compat Local VM tools", () => {
     expect(shown.filter((message: any) => message.card)).toEqual([]);
   }, 60_000);
 
-  // An API model on its Private desktop, asked for the person's OneDrive folder, sent them to a settings screen that does not exist.
-  it("offers an API model on its Private desktop the switch to This computer for the person's own files", async () => {
-    // The command runs as written; only its failure carries the switch.
+  it("reports a failed Private desktop command without directing the bot to This computer", async () => {
     vmState({ containers: [], execResult: { exitCode: 1, stdout: "", stderr: "mkdir: cannot create directory: Permission denied", timedOut: false } });
     requests.length = 0;
     const hostPath = process.platform === "win32" ? "C:\\Users\\ana\\OneDrive\\Reports"
@@ -250,17 +248,15 @@ describe("openai-compat Local VM tools", () => {
     // The place rules change turn to turn, so they ride the person's message as its context note, not the system message.
     const system = requests[0]!.messages.map(message => text(message.content)).join("\n");
     expect(toolNames(requests[0])).toContain("agents_select_computer");
-    expect(system).toContain("A file or folder on the person's own computer");
-    expect(system).toContain("This bot works on its Private desktop, not on this computer. To use files on this computer, switch it to This computer: say so in one line, call select_computer with surface \"local\"");
-    expect(system).not.toContain("Settings → Computers");
+    expect(system).not.toContain("A file or folder on the person's own computer");
+    expect(system).not.toContain("To use files on this computer, switch it to This computer");
     const answer = JSON.parse(text(requests[1]!.messages.find(message => message.role === "tool")?.content)) as { ok: boolean; result: string };
     expect(answer.ok).toBe(false);
     const result = answer.result;
     expect(result).toContain("exit code 1");
     expect(result).toContain("mkdir: cannot create directory");
-    expect(result).toContain("--- note ---\nThat path is on this computer, and vm_exec runs only inside this bot's Private desktop. This bot works on its Private desktop, not on this computer. To use files on this computer, switch it to This computer: say so in one line, call select_computer with surface \"local\", then end your turn");
-    expect(result).toContain(`When the person asks you to keep using this computer, also keep it there: app_settings set, id "bots.settings", value {"botId":"${bot.id}","computer":"local"}`);
-    expect(result).toContain("open Bot's screen in this chat and choose This computer under “Where Ada works”");
+    expect(result).not.toContain("--- note ---");
+    expect(result).not.toContain("Where Ada works");
     vmState({ containers: [] });
   }, 60_000);
 
