@@ -11,6 +11,7 @@ import { rm as removeDirectory } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { ToolResults, TOOL_RESULT_MAX_CHARS } from "./tool-results.ts";
 import { basename, join } from "node:path";
+import { type InternalCapability, MAX_ATTACHED_FILES_PER_TURN, MAX_ROOM_POSTS_PER_TURN, MAX_CREATED_BOTS_PER_TURN, MAX_CREATED_BOT_INSTRUCTIONS, INTERNAL_CAPABILITY_ORPHAN_MS, MAX_COMMS_DEPTH, MAX_WORKSPACE_BOTS, MAX_THREADS_OPENED_PER_TURN } from "./internal-capability.ts";
 import { authorizeExternalRuntime, externalRuntimeIsActive, type ExternalRuntimeGrant } from "./external-runtime.ts";
 import { z } from "zod";
 import { selectReplay, replayToolCalls, DEFAULT_REBUILD_BYTES, MAX_SUMMARY_BYTES } from "./context-rebuild.ts";
@@ -1629,42 +1630,6 @@ utilityParentPort?.on("message", event => {
   });
 });
 
-// Identity, source thread, depth and route family come from this server-side record; caller fields are assertions, never authority.
-type InternalCapability = {
-  botId: string;
-  threadId: string;
-  generation: string;
-  depth: number;
-  kind: "agents" | "connectors" | "computer" | "browser" | "hooks" | "phone" | "data" | "email" | "device" | "lent";
-  skillAuthoring: boolean;
-  createdBots: number;
-  createdRooms?: number;
-  openedRoomThreads?: number;
-  openedThreads: number;
-  orphanExpiresAt: number;
-  localVmTarget?: LocalVmTarget;
-  teamComputerId?: string;
-  /** Set only by the harness at attach; null: mounted, and the first call creates or wakes the Boat. */
-  boxId?: string | null;
-  browserSession?: string;
-  roomHandoffId?: string;
-  attachedFiles?: number;
-  /** attach_file may also deliver files saved outside the conversation's folders. Never on a Cloud home or a hosted workspace. */
-  deliversSavedFiles?: boolean;
-  turnStartedAt?: number;
-  roomPosts?: number;
-  delegatedThisTurn?: Set<string>;
-  externalRuntime?: ExternalRuntimeGrant;
-  /** A Team Cloud member's own connected-apps bridge: their person key. */
-  connectorsFor?: string;
-  gmailDrafts?: Set<string>;
-};
-const MAX_ATTACHED_FILES_PER_TURN = 10;
-const MAX_ROOM_POSTS_PER_TURN = 3;
-const MAX_CREATED_BOTS_PER_TURN = 4;
-const MAX_CREATED_BOT_INSTRUCTIONS = 4_000;
-// Only an orphan backstop: normal terminal paths revoke a capability synchronously.
-const INTERNAL_CAPABILITY_ORPHAN_MS = 30 * 24 * 60 * 60_000;
 const internalCapabilities = new Map<string, InternalCapability>(); const lateToolResults = createLateToolResults();
 const activeInternalGenerationByThread = new Map<string, string>();
 const turnCallSignals = createTurnCallSignals(internalCapabilityIsActive);
@@ -1854,8 +1819,6 @@ function internalCapabilityIsActive(capability: InternalCapability): boolean {
     activeInternalGenerationByThread.get(capability.threadId) === capability.generation
   );
 }
-const MAX_COMMS_DEPTH = 1;
-const MAX_WORKSPACE_BOTS = 100;
 const phoneProxyPath = SPAWNED_PROXIES.phone;
 
 const researchAvailability = createResearchAvailability({ credential: () => researchCredential(cfg.treg?.key) }); researchAvailability.available(); const localVmAvailability = createLocalVmAvailability(() => containerRuntimeStatus());
@@ -7392,8 +7355,6 @@ const personReplies = createPersonReplies({
 });
 const deliverLateQuestionAnswer: typeof personReplies.deliverLateQuestionAnswer = async (auth, threadId, requestId, answer, cardMessage, owner, via, callId) =>
   askCards.answerParked(threadId, requestId, answer) ? { queued: false } : personReplies.deliverLateQuestionAnswer(auth, threadId, requestId, answer, cardMessage, owner, via, callId);
-
-const MAX_THREADS_OPENED_PER_TURN = 5;
 
 /** Its provenance survives the queue: the bot's own request never passes for a human one authorizing more fan-out. */
 async function startOrQueueOpenedThread(
