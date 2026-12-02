@@ -50,7 +50,7 @@ synthetic ZCode, CodeBuddy, Qoder and QoderCN instance identities. They open the
 picker, require the advertised model names to be visible, invoke its model
 button, reopen it on the saved model, choose a supported thinking option and
 verify the saved choice survives a fresh render. They also verify
-model-specific options, preserving the selected bot/thread scope when saving,
+model-specific options, saving the selection for the bot,
 discarding an incompatible choice after a model switch, ignoring runtime
 options belonging to another instance, and hiding unsupported thinking
 controls. The existing ModelPicker suites also run to cover common selection

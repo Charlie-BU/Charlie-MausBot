@@ -327,12 +327,11 @@ describe("testing an AI with one tiny message before a new bot's default trusts 
     expect(configIdentity(named("One"))).toBe(configIdentity(named("Two")));
   });
 
-  it("never moves a first bot the person chose a model for, wrote to, or set a conversation's AI on", async () => {
+  it("never moves a first bot the person chose a model for or wrote to", async () => {
     for (const touch of [
       // The same model at another effort is a choice too (the very same choice again can't be told apart from none).
       () => store.choose("chief", { ...on("claude"), effort: "low" }),
       () => store.choose("chief", on("grok")),
-      () => { chief().tasks[0]!.modelSelection = on("claude"); store.emit({ type: "bot", botId: "chief" }); },
       () => store.say("chief-main", "user"),
     ]) {
       rmSync(join(data, "ai-checks.json"), { force: true });

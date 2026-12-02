@@ -555,32 +555,23 @@ describe("Store", () => {
     const sibling = store.createTask(bot.id)!;
     const picked = store.createTask(bot.id)!;
     const opus = { instanceId: "claude", model: "claude-opus-5" };
-    store.switchTaskModel(bot.id, picked.threadId, opus, false, false);
+    store.switchTaskModel(bot.id, picked.threadId, opus, false);
     const next = { instanceId: "codex", model: "fixture-model" };
     const save = vi.spyOn(store as unknown as { saveBots(bots: BotRecord[]): void }, "saveBots");
-    store.switchTaskModel(bot.id, first.threadId, next, false, true);
-    expect(save).toHaveBeenCalledTimes(1);
-    expect(store.projectBotForTask(bot.id, first.threadId)).toMatchObject({ modelSelection: next, approvalMode: "ask", alwaysAllow: [] });
-    expect(bot).toMatchObject({ modelSelection: selection(), approvalMode: "full" });
-    expect(sibling).toMatchObject({ approvalMode: "full", alwaysAllow: ["old-tool"] });
-    expect(sibling.modelSelection).toBeUndefined();
-    delete sibling.approvalMode;
-    delete sibling.autoApprove;
-    delete sibling.alwaysAllow;
     save.mockImplementationOnce(() => { throw new Error("disk full"); });
-    expect(() => store.switchTaskModel(bot.id, first.threadId, next, true, true)).toThrow("disk full");
-    expect(bot).toMatchObject({ modelSelection: selection(), approvalMode: "full" });
+    expect(() => store.switchTaskModel(bot.id, first.threadId, next, true)).toThrow("disk full");
+    expect(bot).toMatchObject({ modelSelection: opus, approvalMode: "full" });
     expect(sibling.modelSelection).toBeUndefined();
-    store.switchTaskModel(bot.id, first.threadId, next, true, true);
+    store.switchTaskModel(bot.id, first.threadId, next, true);
     expect(bot).toMatchObject({ modelSelection: next, approvalMode: "ask", alwaysAllow: [] });
     expect(first.modelSelection).toBeUndefined();
     expect(sibling).toMatchObject({ approvalMode: "full", alwaysAllow: ["old-tool"] });
     expect(store.projectBotForTask(bot.id, sibling.threadId)?.modelSelection).toEqual(next);
-    expect(picked).toMatchObject({ modelSelection: opus, approvalMode: "full", alwaysAllow: ["old-tool"] });
+    expect(store.projectBotForTask(bot.id, picked.threadId)).toMatchObject({ modelSelection: next, approvalMode: "full", alwaysAllow: ["old-tool"] });
     const reloaded = new Store(selection);
     expect(reloaded.bot(bot.id)).toMatchObject({ modelSelection: next, approvalMode: "ask" });
     expect(reloaded.taskByThread(bot.id, sibling.threadId)).toMatchObject({ approvalMode: "full" });
-    expect(reloaded.taskByThread(bot.id, picked.threadId)).toMatchObject({ modelSelection: opus, approvalMode: "full" });
+    expect(reloaded.projectBotForTask(bot.id, picked.threadId)).toMatchObject({ modelSelection: next, approvalMode: "full" });
   });
 
   it("createBot seeds a greeting without promising engine-specific tools", () => {
@@ -1393,32 +1384,32 @@ describe("Store", () => {
     expect("cwd" in (store.bot("plain-bot") ?? {})).toBe(false);
   });
 
-  it("stores variants independently; conversations without one of their own follow the bot", () => {
+  it("stores one model variant for all conversations", () => {
     const store = new Store(selection);
     const bot = store.createBot();
     const first = bot.threadId;
     const second = store.createTask(bot.id, "Second")!;
     const chosen = { instanceId: "opencodeGo", model: "provider/model", variant: "low" };
-    store.switchTaskModel(bot.id, first, chosen, false, false);
-    expect(store.projectBotForTask(bot.id, second.threadId)!.modelSelection).toEqual(selection());
+    store.switchTaskModel(bot.id, first, chosen, false);
+    expect(store.projectBotForTask(bot.id, second.threadId)!.modelSelection).toEqual(chosen);
     store.patchBot(bot.id, { modelSelection: { ...chosen, variant: "minimal" } });
     const future = store.createTask(bot.id, "Future")!;
     const reloaded = new Store(selection);
-    expect(reloaded.projectBotForTask(bot.id, first)!.modelSelection).toEqual(chosen);
+    expect(reloaded.projectBotForTask(bot.id, first)!.modelSelection).toEqual({ ...chosen, variant: "minimal" });
     expect(reloaded.projectBotForTask(bot.id, second.threadId)!.modelSelection).toEqual({ ...chosen, variant: "minimal" });
     expect(reloaded.projectBotForTask(bot.id, future.threadId)!.modelSelection).toEqual({ ...chosen, variant: "minimal" });
   });
 
-  it("starts a task on a model it is handed, as its own copy, without moving the bot default", () => {
+  it("uses the bot model even for tasks created with an obsolete model argument", () => {
     const store = new Store(selection);
     const bot = store.createBot();
     const parent = { instanceId: "opencodeGo", model: "provider/model", variant: "low" };
     const handed = structuredClone(parent);
-    const child = store.createTask(bot.id, "Child", false, undefined, undefined, undefined, handed)!;
+    const child = store.createTask(bot.id, "Child", false, undefined, undefined, undefined)!;
     handed.model = "provider/changed-later";
     const fresh = store.createTask(bot.id, "Fresh", false)!;
     const reloaded = new Store(selection);
-    expect(reloaded.projectBotForTask(bot.id, child.threadId)!.modelSelection).toEqual(parent);
+    expect(reloaded.projectBotForTask(bot.id, child.threadId)!.modelSelection).toEqual(selection());
     expect(reloaded.projectBotForTask(bot.id, fresh.threadId)!.modelSelection).toEqual(selection());
     expect(reloaded.bot(bot.id)!.modelSelection).toEqual(selection());
   });
@@ -1429,14 +1420,14 @@ describe("Store", () => {
     const first = bot.threadId;
     const second = store.createTask(bot.id, "Second")!;
     const pinned = { instanceId: "claude", model: "claude-opus-4-5" };
-    store.switchTaskModel(bot.id, first, pinned, false, false);
+    store.switchTaskModel(bot.id, first, pinned, false);
     const next = { instanceId: "codex", model: "gpt-5-codex" };
     expect(store.applyModelDefault(bot.id, next)?.modelSelection).toEqual(next);
-    expect(store.projectBotForTask(bot.id, first)!.modelSelection).toEqual(pinned);
+    expect(store.projectBotForTask(bot.id, first)!.modelSelection).toEqual(next);
     expect(store.projectBotForTask(bot.id, second.threadId)!.modelSelection).toEqual(next);
     const reloaded = new Store(selection);
     expect(reloaded.bot(bot.id)!.modelSelection).toEqual(next);
-    expect(reloaded.projectBotForTask(bot.id, first)!.modelSelection).toEqual(pinned);
+    expect(reloaded.projectBotForTask(bot.id, first)!.modelSelection).toEqual(next);
     expect(reloaded.projectBotForTask(bot.id, second.threadId)!.modelSelection).toEqual(next);
   });
 
@@ -2496,7 +2487,7 @@ describe("Store task working folder", () => {
   it("persists a new task's explicit folder before its first turn without changing the bot default", () => {
     const store = new Store(selection);
     const bot = store.createBot({ cwd: "/tmp/default-project" });
-    const task = store.createTask(bot.id, "Explicit project", true, undefined, undefined, undefined, undefined, "/tmp/chosen-project")!;
+    const task = store.createTask(bot.id, "Explicit project", true, undefined, undefined, undefined, "/tmp/chosen-project")!;
     expect(task.cwd).toBe("/tmp/chosen-project");
     expect(bot.cwd).toBe("/tmp/default-project");
     const reloaded = new Store(selection);

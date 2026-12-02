@@ -57,7 +57,6 @@ export type BotUpdatePatch = Partial<
   /** The server's proof the local-auto warning was shown: wire-only, never folded into bot state. */
   acknowledgeLocalAuto?: boolean;
   applyToAllThreads?: boolean;
-  keepThreadModels?: boolean;
   /** With modelSelection: the thread this client shows. Body only: Bot.threadId is the server's selection. */
   threadId?: string;
   /** The conversation to make main ("Set as main thread"); null clears it. Body only: the bot shows it as mainThreadId. */
@@ -66,7 +65,7 @@ export type BotUpdatePatch = Partial<
 
 export type BotStatePatch = Omit<
   BotUpdatePatch,
-  "computer" | "connectorTools" | "connectorScopes" | "phoneApps" | "defaultBot" | "acknowledgeLocalAuto" | "applyToAllThreads" | "keepThreadModels" | "threadId" | "mainThreadChoice"
+  "computer" | "connectorTools" | "connectorScopes" | "phoneApps" | "defaultBot" | "acknowledgeLocalAuto" | "applyToAllThreads" | "threadId" | "mainThreadChoice"
 > & {
   mainThreadId?: string;
   computer?: Bot["computer"];
@@ -125,7 +124,6 @@ const stateOverlay = (patch: BotUpdatePatch): BotStatePatch => {
   const {
     acknowledgeLocalAuto: _localAck,
     applyToAllThreads: _allThreads,
-    keepThreadModels: _keepThreadModels,
     threadId: _threadId,
     mainThreadChoice,
     computer,

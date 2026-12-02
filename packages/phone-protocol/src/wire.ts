@@ -154,12 +154,8 @@ export interface WireTask extends InboxTask {
   /** 0 means "until new activity"; a future epoch ms means "until then", and
    * an expired value reads as absent. Absent = not snoozed. */
   snoozedUntil?: number;
-  /** The thread's own model when a person picked one in it, else its bot's.
-   * Always the effective one on the wire. */
+  /** The bot model used for this task. */
   modelSelection?: ModelSelection;
-  /** true: the thread runs on its bot's model and moves with it; false: a
-   * person picked this thread's model. Derived at projection, never stored. */
-  followsBotModel?: boolean;
   approvalMode?: ApprovalMode;
   autoApprove?: boolean;
   alwaysAllow?: string[];

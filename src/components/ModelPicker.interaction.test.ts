@@ -19,6 +19,7 @@ const fixture = vi.hoisted(() => {
     refreshModels: ((_id: string) => Promise.resolve()) as (instanceId: string) => Promise<void>,
   };
 });
+vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => true }));
 vi.mock("react", async (original) => ({
   ...await original<typeof import("react")>(),
   useState: (initial: unknown) => {

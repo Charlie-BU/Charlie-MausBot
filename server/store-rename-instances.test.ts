@@ -11,7 +11,6 @@ it("moves model choices, native resume cursors and handed-message records to the
   const bot = store.createBot({ modelSelection: { instanceId: legacy, model: "claude-company" } }, { seedMessages: false });
   const other = store.createBot({}, { seedMessages: false });
   const second = store.createTask(bot.id, "Second")!;
-  store.patchTask(bot.id, second.threadId, { modelSelection: { instanceId: legacy, model: "claude-company" } });
   store.setResumeCursor(bot.id, legacy, "native-session-1", bot.threadId);
   store.markTaskDispatched(bot.id, bot.threadId, legacy);
   store.setHandedMessages(bot.id, bot.threadId, legacy, { session: "native-session-1", through: "m1" } as never);
@@ -19,7 +18,7 @@ it("moves model choices, native resume cursors and handed-message records to the
   const reloaded = new Store(() => ({ instanceId: "personal", model: "claude-sonnet-5" }));
   const moved = reloaded.bot(bot.id)!, task = reloaded.taskByThread(bot.id, bot.threadId)!;
   expect(moved.modelSelection).toEqual({ instanceId: stable, model: "claude-company" });
-  expect(reloaded.taskByThread(bot.id, second.threadId)?.modelSelection).toEqual({ instanceId: stable, model: "claude-company" });
+  expect(reloaded.projectBotForTask(bot.id, second.threadId)?.modelSelection).toEqual({ instanceId: stable, model: "claude-company" });
   expect(task.resumeCursors).toEqual({ [stable]: "native-session-1" });
   expect(task.lastInstanceId).toBe(stable);
   expect(task.handedMessages).toEqual({ [stable]: { session: "native-session-1", through: "m1" } });

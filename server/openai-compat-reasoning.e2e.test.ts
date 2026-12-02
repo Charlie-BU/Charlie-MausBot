@@ -76,7 +76,7 @@ it("retains a custom API's selected reasoning level and sends it after restart",
     const created = (await control("new-bot", "--name", "Compatible reasoning fixture")).bot;
     const threadId = created.activeTaskId ?? created.threadId;
     const selection = { instanceId: "compatFixture", model: "fixture/future", variant: "max" };
-    await api("PATCH", "/api/bots/" + created.id + "/tasks/" + threadId, { modelSelection: selection, updateBotDefault: true, requireAvailableModel: true });
+    await api("PATCH", "/api/bots/" + created.id + "/tasks/" + threadId, { modelSelection: selection, requireAvailableModel: true });
     expect((await control("send", "--bot", created.id, "--task", threadId, "--text", "Fixture selection check.")).success).toBe(true);
     expect((await control("wait", "--bot", created.id, "--task", threadId, "--timeout", "30")).status).toBe("settled");
     expect(bodies.some((body) => body.model === "fixture/future" && body.reasoning_effort === "max")).toBe(true);

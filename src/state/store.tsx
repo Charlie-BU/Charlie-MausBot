@@ -31,7 +31,6 @@ import type { MausColor, MausMotion } from "@/lib/mascot";
 import type { BotAvatarCrop } from "../../shared/bot-avatar";
 import { approvalModeFor, type ApprovalMode } from "../../shared/approval-mode";
 import { askResetBridge, desktopCapabilitiesNow } from "@/lib/desktop"; import { isBotLimitRefusal, showCreatedPaused, stoppedAtBotLimit } from "@/lib/bot-limit";
-import { sameModelSelection } from "../../shared/thread-model";
 import type { BotBodyId } from "../../shared/bot-body";
 import { StoreRefContext } from "./store-ref-context";
 import type { QuestionRequestCardData } from "../../shared/ask-question";
@@ -231,7 +230,6 @@ export interface Task extends Pick<WireTask, "pinnedMessageIds" | "private" | "s
   cacheKeepWarm?: import("../../shared/wire").CacheKeepWarmStatus;
   cwd?: string | null;
   modelSelection?: ModelSelection;
-  followsBotModel?: boolean;
   approvalMode?: ApprovalMode;
   autoApprove?: boolean;
   alwaysAllow?: string[];
@@ -366,7 +364,6 @@ export function currentTaskBot(bot: Bot, threadId = bot.threadId): Bot {
   return {
     ...bot,
     threadId,
-    modelSelection: task.modelSelection ?? bot.modelSelection,
     approvalMode: task.approvalMode ?? (task.autoApprove === undefined ? bot.approvalMode : undefined),
     autoApprove: task.autoApprove ?? bot.autoApprove,
     alwaysAllow: task.alwaysAllow ?? bot.alwaysAllow,
@@ -381,7 +378,6 @@ export function currentTaskBot(bot: Bot, threadId = bot.threadId): Bot {
 
 export type TaskUpdatePatch = Partial<Pick<Task, "modelSelection" | "approvalMode" | "autoApprove" | "pinnedMessageId">> & {
   acknowledgeLocalAuto?: boolean;
-  updateBotDefault?: boolean;
   resetApprovalToAsk?: boolean;
   projectId?: string | null;
   archivedAt?: number | null;
@@ -392,7 +388,7 @@ export type TaskUpdatePatch = Partial<Pick<Task, "modelSelection" | "approvalMod
 };
 
 function taskPatchFields(patch: TaskUpdatePatch): Partial<Task> {
-  const { acknowledgeLocalAuto: _localAck, updateBotDefault: _modelDefault, resetApprovalToAsk, projectId, archivedAt, snoozedUntil, surface, pinned, link, ...fields } = patch;
+  const { acknowledgeLocalAuto: _localAck, resetApprovalToAsk, projectId, archivedAt, snoozedUntil, surface, pinned, link, ...fields } = patch;
   return { ...fields, ...(resetApprovalToAsk ? { approvalMode: "ask", autoApprove: false, alwaysAllow: [] } : {}),
     ...(projectId === undefined ? {} : { projectId: projectId ?? undefined }),
     ...(archivedAt === undefined ? {} : { archivedAt: archivedAt ?? undefined }),
@@ -704,7 +700,6 @@ export type Action =
   | { type: "botCreationPending"; on: boolean }
   | { type: "updateTask"; botId: string; threadId: string; patch: TaskUpdatePatch }
   | { type: "refreshTaskPermissions"; botId: string; threadId: string; acknowledgeLocalAuto?: boolean }
-  | { type: "followBotModel"; botId: string; onSettled?: (result: { busy: number }) => void }
   | { type: "createProject"; botId: string; name: string; emoji?: string | null; onCreated?: (project: BotProject) => void; onError?: (message: string) => void }
   | { type: "updateProject"; botId: string; projectId: string; patch: ProjectUpdatePatch; onSaved?: () => void; onError?: (message: string) => void }
   | { type: "deleteProject"; botId: string; projectId: string; onDeleted?: () => void; onError?: (message: string) => void }
@@ -724,7 +719,7 @@ export type Action =
   | { type: "dataView"; view: AppState["dataView"] }
   | { type: "loadDataSheet"; botId: string; onError?: (message: string) => void }
   | { type: "modelVariantRuntime"; event: RuntimeEvent }
-  | { type: "setModel"; botId: string; selection: ModelSelection; threadId?: string; updateBotDefault?: boolean; resetApprovalToAsk?: boolean }
+  | { type: "setModel"; botId: string; selection: ModelSelection; threadId?: string; resetApprovalToAsk?: boolean }
   | { type: "interrupt"; botId: string; threadId?: string; onError?: () => void }
   | { type: "connected"; value: boolean }
   | { type: "error"; message: string | null }
@@ -1313,13 +1308,10 @@ export function reducer(state: AppState, action: Action): AppState {
       return state;
     }
     case "setModel":
-      if (action.threadId) {
-        const picked = reducer(state, { type: "updateTask", botId: action.botId, threadId: action.threadId,
-          patch: { modelSelection: action.selection, resetApprovalToAsk: action.resetApprovalToAsk } });
-        return updateBot(picked, action.botId, (bot) => ({ ...bot, tasks: bot.tasks?.map((task) => task.threadId !== action.threadId ? task
-          : { ...task, followsBotModel: Boolean(action.updateBotDefault) || sameModelSelection(action.selection, bot.modelSelection) }) }));
-      }
-      return reconcileModelVariantSessions(updateBot(state, action.botId, (b) => ({ ...b, modelSelection: action.selection })));
+      return reconcileModelVariantSessions(updateBot(state, action.botId, (bot) => ({
+        ...bot, modelSelection: action.selection,
+        tasks: bot.tasks?.map((task) => ({ ...task, modelSelection: action.selection })),
+      })));
     case "updateTask": {
       const patch = taskPatchFields(action.patch);
       return reconcileModelVariantSessions(updateBot(state, action.botId, (bot) => ({
@@ -1504,7 +1496,7 @@ export function reducer(state: AppState, action: Action): AppState {
       const {
         acknowledgeLocalAuto: _localAck,
         applyToAllThreads: _allThreads,
-        keepThreadModels: _keepThreadModels, threadId: _threadId, mainThreadChoice,
+        threadId: _threadId, mainThreadChoice,
         computer,
         connectorTools,
         connectorScopes, phoneApps,
@@ -1700,7 +1692,6 @@ export function reducer(state: AppState, action: Action): AppState {
     case "markRoutineRunSeen":
     case "markAllRoutineRunsSeen":
     case "refreshTaskPermissions":
-    case "followBotModel":
     case "loadDataSheet":
       return state;
     case "dataSheet":
@@ -1990,11 +1981,15 @@ export function runtimeFrameAction(event: RuntimeEvent): Action | null {
 export { StoreContext } from "./store-context";
 
 export function StoreProvider({ children }: { children: ReactNode }) {
-  const taskWrites = useRef(new Map<string, { botId: string; updatesDefault: boolean; promise: Promise<BotAnnouncement>; execution: Promise<unknown>; patch: TaskUpdatePatch }>()).current;
-  const withTaskWrites = (bot: BotAnnouncement): BotAnnouncement => ({
-    ...bot,
-    tasks: bot.tasks?.map((task) => ({ ...task, ...taskPatchFields(taskWrites.get(task.threadId)?.patch ?? {}) })),
-  });
+  const taskWrites = useRef(new Map<string, { botId: string; promise: Promise<BotAnnouncement>; execution: Promise<unknown>; patch: TaskUpdatePatch }>()).current;
+  const modelWrites = useRef(new Map<string, { selection: ModelSelection; promise: Promise<BotAnnouncement> }>()).current;
+  const withTaskWrites = (bot: BotAnnouncement): BotAnnouncement => {
+    const selection = modelWrites.get(bot.id)?.selection ?? bot.modelSelection;
+    return {
+      ...bot, modelSelection: selection,
+      tasks: bot.tasks?.map((task) => ({ ...task, ...taskPatchFields(taskWrites.get(task.threadId)?.patch ?? {}), modelSelection: selection })),
+    };
+  };
   const [store] = useState(() => createAppStore<AppState, Action, ServerFrame>(reducer, withRememberedTrayPin(initialState)));
   const rawDispatch = store.dispatch, state = useSyncExternalStore(store.subscribe, store.getState, store.getState);
   usePhoneLayout(state.phoneLayout, rawDispatch);
@@ -2079,8 +2074,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const waitForExecutionSettings = async (expectedBots: Bot[], threadId?: string) => {
       // Capture this send's task save before waiting on slower profile saves.
       const taskWrite = threadId ? taskWrites.get(threadId)?.execution : undefined;
-      const defaultWrites = [...taskWrites.values()].filter((write) => write.updatesDefault && expectedBots.some((bot) => bot.id === write.botId));
-      await Promise.all([taskWrite, ...defaultWrites.map((write) => write.execution), ...expectedBots.map(async (expected) => {
+      const defaultWrites = expectedBots.map(bot => modelWrites.get(bot.id)?.promise);
+      await Promise.all([taskWrite, ...defaultWrites, ...expectedBots.map(async (expected) => {
         const persisted = await botPatchQueue.flush(expected.id);
         if (!persisted) return;
         const expectedSelection = expected.modelSelection;
@@ -2100,31 +2095,35 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
     const persistTaskPatch = (botId: string, threadId: string, patch: TaskUpdatePatch) => {
       const previous = taskWrites.get(threadId);
-      const defaults = patch.updateBotDefault || patch.approvalMode !== undefined
+      const defaults = patch.modelSelection !== undefined || patch.approvalMode !== undefined
         ? [...taskWrites.values()].filter((write) => write.botId === botId) : [];
-      const promise = Promise.all([previous?.promise, ...defaults.map((write) => write.promise)].map((save) => save?.catch(() => {})))
+      const promise = Promise.all([previous?.promise, modelWrites.get(botId)?.promise, ...defaults.map((write) => write.promise)].map((save) => save?.catch(() => {})))
         .then(async () => {
           const askBridge = patch.resetApprovalToAsk ? askResetBridge() : undefined;
           if (askBridge) return askBridge.setMode(botId, "ask", {
-            threadId, modelSelection: patch.modelSelection, updateBotDefault: Boolean(patch.updateBotDefault),
+            threadId, modelSelection: patch.modelSelection,
           });
           return persistTaskApproval(botId, threadId, patch, desktopApprovalBridge());
         });
       const execution = Promise.all([previous?.execution, promise]);
       void execution.catch(() => {});
-      const pending = { botId, updatesDefault: Boolean(patch.updateBotDefault || previous?.updatesDefault), patch: { ...previous?.patch, ...patch }, promise, execution };
+      if (patch.modelSelection) modelWrites.set(botId, { selection: patch.modelSelection, promise });
+      const pending = { botId, patch: { ...previous?.patch, ...patch }, promise, execution };
       taskWrites.set(threadId, pending);
       void pending.promise.then((bot) => {
+        if (modelWrites.get(botId)?.promise === promise) modelWrites.delete(botId);
         if (taskWrites.get(threadId) !== pending) return;
         taskWrites.delete(threadId);
         if (bot) rawDispatch({ type: "botPatched", bot: withTaskWrites(bot) });
       }).catch((error) => {
+        if (taskWrites.get(threadId) !== pending && modelWrites.get(botId)?.promise === promise) modelWrites.delete(botId);
         showError(error);
         // Keep blocking sends while reconciliation fails (it is asked again) or a newer write owns this lane.
         if (taskWrites.get(threadId) === pending) {
           pending.patch = {};
           retryRequest(() => taskWrites.get(threadId) === pending, () => readOneBot(botId, 0).then((read) => {
             const bot = taskWrites.get(threadId) === pending ? read : null;
+            if (modelWrites.get(botId)?.promise === promise) modelWrites.delete(botId);
             if (bot) {
               rawDispatch({ type: "botPatched", bot: withTaskWrites(bot) });
               taskWrites.delete(threadId);
@@ -2564,7 +2563,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           if (action.threadId) {
             persistTaskPatch(action.botId, action.threadId, {
               modelSelection: action.selection,
-              ...(action.updateBotDefault ? { updateBotDefault: true } : {}),
               ...(action.resetApprovalToAsk ? { resetApprovalToAsk: true } : {}),
             });
             break;
@@ -2607,11 +2605,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           }).catch(showError);
           break;
         }
-        case "followBotModel":
-          void api<{ bot: BotAnnouncement; busy?: number }>(`/api/bots/${action.botId}/threads/follow-model`, { method: "POST", body: "{}" })
-            .then(({ bot, busy }) => { rawDispatch({ type: "botPatched", bot: withTaskWrites(bot) }); action.onSettled?.({ busy: busy ?? 0 }); })
-            .catch(showError);
-          break;
         case "createProject":
           api(`/api/bots/${action.botId}/projects`, { method: "POST", body: JSON.stringify({ name: action.name, emoji: action.emoji }) })
             .then(({ bot, project }) => {

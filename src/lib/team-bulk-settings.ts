@@ -118,7 +118,7 @@ export function planTeamChange(bots: readonly Bot[], instances: readonly Instanc
       return { bot, status: "unchanged" };
     }
     if (bot.busy) return { bot, status: "skip", reason: t("teamSettings.skip.busy") };
-    return { bot, status: "apply", patch: { modelSelection: next, keepThreadModels: true } };
+    return { bot, status: "apply", patch: { modelSelection: next } };
   });
 }
 

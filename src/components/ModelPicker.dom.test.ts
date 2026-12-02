@@ -44,13 +44,6 @@ const scout = (model = "claude-opus-5-5"): Bot => ({
   color: "green", unread: false, messages: [], modelSelection: { instanceId: "claude", model },
 });
 const numbered = (count: number): Option[] => Array.from({ length: count }, (_, index) => ({ id: `model-${index}`, label: `Model ${index}` }));
-/** The thread runs `threadModel` on its own; the bot's own model is `botModel`; `others` threads keep their own models too. */
-function ownModelThread(threadModel: string, botModel: string, others: Array<[string, string]> = []): Bot {
-  const own = (threadId: string, model: string) => ({ threadId, title: threadId, createdAt: 1, modelSelection: { instanceId: "claude", model }, followsBotModel: false });
-  fixture.bots = [{ ...scout(botModel), tasks: [own("thread-scout", threadModel), ...others.map(([threadId, model]) => own(threadId, model))] }];
-  return scout(threadModel);
-}
-
 let host: HTMLDivElement;
 let root: Root;
 const parentKey = vi.fn();
@@ -102,16 +95,20 @@ it.each([true, false])("picks a phone model with the appropriate default-model p
     matches: query.includes("767.98px"), addEventListener() {}, removeEventListener() {},
   }));
   try {
-    render(ownModelThread(three[2].id, three[0].id));
+    render(scout());
+    if (!owner) {
+      expect(chip().disabled).toBe(true);
+      return;
+    }
     await openWith("click");
     const sheet = document.querySelector<HTMLDialogElement>("[data-phone-model-sheet]")!;
     expect(sheet.open).toBe(true);
     expect(menu()).toBeNull();
     const rows = sheet.querySelectorAll<HTMLButtonElement>("[data-phone-model-list] button[aria-pressed]");
-    expect(rows[owner ? 0 : 2].getAttribute("aria-pressed")).toBe("true");
+    expect(rows[0].getAttribute("aria-pressed")).toBe("true");
     flushSync(() => rows[1].click());
     expect(fixture.dispatch).toHaveBeenCalledWith({
-      type: "setModel", botId: "scout", threadId: "thread-scout", updateBotDefault: owner,
+      type: "setModel", botId: "scout", threadId: "thread-scout",
       selection: { instanceId: "claude", model: three[1].id },
     });
     expect(document.querySelector("[data-phone-model-sheet]")).toBeNull();
@@ -123,7 +120,7 @@ it.each([true, false])("picks a phone model with the appropriate default-model p
 describe("the full picker's search and the rows around it", () => {
   it("goes from the search to its first result and back, and up to the row above it, so Enter picks what was searched", async () => {
     fixture.instances = [claude(numbered(14))];
-    render(ownModelThread("model-1", "model-0"));
+    render(scout("model-0"));
     await openWith("click");
     const search = document.querySelector<HTMLInputElement>("[data-menu-search]")!;
     expect(focused()).toBe(search);
@@ -132,15 +129,12 @@ describe("the full picker's search and the rows around it", () => {
     expect(focused()?.textContent).toContain("Model 5");
     press("ArrowUp");
     expect(focused()).toBe(search);
-    press("ArrowUp", search);
-    expect(focused()?.hasAttribute("data-follow-bot-model")).toBe(true);
-    press("ArrowDown");
-    expect(focused()).toBe(search);
+    expect(menu()!.querySelector("[data-follow-bot-model]")).toBeNull();
     press("ArrowDown", search);
     press("Enter");
     await settle();
     expect(fixture.dispatch).toHaveBeenLastCalledWith({
-      type: "setModel", botId: "scout", threadId: "thread-scout", updateBotDefault: false,
+      type: "setModel", botId: "scout", threadId: "thread-scout",
       selection: { instanceId: "claude", model: "model-5" },
     });
   });
@@ -317,7 +311,7 @@ describe("while the bot is working", () => {
     await openWith("click");
     const panel = menu()!.querySelector<HTMLElement>("[data-model-busy]")!;
     expect(panel.textContent).toContain("Reasoning level applies from the next message");
-    expect(panel.textContent).toContain("Stop this thread's turn before changing its model");
+    expect(panel.textContent).toContain("Stop this turn before changing the bot's model.");
     for (const option of three) expect(menu()!.textContent).not.toContain(option.label);
     const effort = panel.querySelector<HTMLSelectElement>("select")!;
     effort.value = "high";
@@ -326,22 +320,6 @@ describe("while the bot is working", () => {
       type: "setModel", botId: "scout", threadId: "thread-scout",
       selection: { instanceId: "claude", model: "claude-opus-5-5", effort: "high" },
     }));
-  });
-
-  it("keeps a reasoning pick on a thread with its own model to that thread, so the bot's model is not overwritten", async () => {
-    const busy = { ...ownModelThread("claude-sonnet-5-5", "claude-opus-5-5"), busy: true };
-    fixture.bots = fixture.bots.map((bot) => ({ ...bot, busy: true }));
-    render(busy);
-    await openWith("click");
-    const panel = menu()!.querySelector<HTMLElement>("[data-model-busy]")!;
-    expect(panel.textContent).toContain("This thread only. It keeps this model when the bot's model changes.");
-    const effort = panel.querySelector<HTMLSelectElement>("select")!;
-    effort.value = "high";
-    flushSync(() => effort.dispatchEvent(new Event("change", { bubbles: true })));
-    const sent = fixture.dispatch.mock.lastCall![0];
-    expect(sent).toMatchObject({ type: "setModel", botId: "scout", threadId: "thread-scout",
-      selection: { instanceId: "claude", model: "claude-sonnet-5-5", effort: "high" } });
-    expect(sent.updateBotDefault).toBeUndefined();
   });
 
   it("stays locked when the engine has no reasoning level to change", () => {

@@ -21,11 +21,10 @@ export function apiKeysLabel(instances: InstanceInfo[]): string {
   return t(instances.some(hasSavedApiKey) ? "model.addOrChangeApiKeys" : "model.addApiKeys");
 }
 
-export function ModelRow({ option, current, defaultId, botModel = false, onPick }: {
+export function ModelRow({ option, current, defaultId, onPick }: {
   option: ModelOption;
   current: boolean;
   defaultId: string;
-  botModel?: boolean;
   onPick: () => void;
 }) {
   const needsUpdate = option.needsCliUpdate !== undefined;
@@ -46,7 +45,6 @@ export function ModelRow({ option, current, defaultId, botModel = false, onPick 
       className={MENU_ROW}
     >
       <span className="min-w-0 flex-1 truncate">{modelOptionLabel(option)}</span>
-      {botModel && <span data-bot-model className="shrink-0 text-[12px] leading-4 text-ink-tertiary">{t("model.botModelTag")}</span>}
       {meta && <span className={MENU_META}>{meta}</span>}
       {option.loaded && (
         <span className="flex shrink-0 items-center gap-1 text-[12px] leading-4 text-ink-tertiary">
@@ -55,25 +53,6 @@ export function ModelRow({ option, current, defaultId, botModel = false, onPick 
         </span>
       )}
       {current && <Check size={14} className="shrink-0 text-ink" aria-hidden="true" />}
-    </button>
-  );
-}
-
-export function FollowBotModelRow({ name, model, follows, onPick }: { name: string; model: string; follows: boolean; onPick: () => void }) {
-  return (
-    <button
-      type="button"
-      data-follow-bot-model
-      data-menu-row
-      aria-pressed={follows}
-      onClick={onPick}
-      className="flex h-9 w-full shrink-0 items-center justify-between gap-2 border-b-[0.5px] border-ink/10 px-3.5 text-left text-[13px] leading-[18px] text-ink interaction:bg-raised/50 focus:bg-ink/[0.06]"
-    >
-      <span className="flex min-w-0 items-baseline gap-2">
-        <span className="shrink-0 font-medium">{t("model.useBotModel", { name })}</span>
-        <span className="truncate text-[12px] leading-4 text-ink-tertiary">{model}</span>
-      </span>
-      {follows && <Check size={14} className="shrink-0 text-ink" aria-hidden="true" />}
     </button>
   );
 }

@@ -111,8 +111,7 @@ async function send(fixture: Fixture, botId: string, threadId: string, text: str
 it("connecting a provider selects a blank starter and future bot defaults without replacing chosen models", async () => {
   await withUnselectedStarter(async (fixture) => {
     const starter = (await fixture.api("GET", "/api/bots")).bots[0];
-    const pinned = (await fixture.api("POST", `/api/bots/${starter.id}/tasks`, { title: "Pinned model" })).task;
-    await fixture.api("PATCH", `/api/bots/${starter.id}/tasks/${pinned.threadId}`, { modelSelection: CHOSEN });
+    const sibling = (await fixture.api("POST", `/api/bots/${starter.id}/tasks`, { title: "Second conversation" })).task;
     const intentional = (await fixture.api("POST", "/api/bots", { name: "Chosen model", modelSelection: CHOSEN })).bot;
     await fixture.restart({ clearStarter: true });
     const missing = (await fixture.api("GET", "/api/instances")).instances.find((instance: any) => instance.instanceId === "claude");
@@ -123,8 +122,8 @@ it("connecting a provider selects a blank starter and future bot defaults withou
     const bots = (await fixture.api("GET", "/api/bots")).bots;
     const connected = bots.find((bot: any) => bot.id === starter.id);
     expect(connected.modelSelection).toEqual(DEFAULT);
-    expect(connected.tasks.find((task: any) => task.threadId === starter.threadId)).toMatchObject({ modelSelection: DEFAULT, followsBotModel: true });
-    expect(connected.tasks.find((task: any) => task.threadId === pinned.threadId)).toMatchObject({ modelSelection: CHOSEN, followsBotModel: false });
+    expect(connected.tasks.find((task: any) => task.threadId === starter.threadId)).toMatchObject({ modelSelection: DEFAULT });
+    expect(connected.tasks.find((task: any) => task.threadId === sibling.threadId)).toMatchObject({ modelSelection: DEFAULT });
     expect(bots.find((bot: any) => bot.id === intentional.id).modelSelection).toEqual(CHOSEN);
     expect(fixture.saved().find((bot) => bot.id === starter.id).modelSelection).toEqual(DEFAULT);
     expect((await fixture.api("GET", "/api/bot-defaults")).modelSelection).toEqual(DEFAULT);
@@ -137,8 +136,8 @@ it("connecting a provider selects a blank starter and future bot defaults withou
     const reloaded = (await fixture.api("GET", "/api/bots")).bots;
     expect(reloaded.find((bot: any) => bot.id === starter.id).modelSelection).toEqual(DEFAULT);
     expect(reloaded.find((bot: any) => bot.id === intentional.id).modelSelection).toEqual(CHOSEN);
-    expect(reloaded.find((bot: any) => bot.id === starter.id).tasks.find((task: any) => task.threadId === pinned.threadId))
-      .toMatchObject({ modelSelection: CHOSEN, followsBotModel: false });
+    expect(reloaded.find((bot: any) => bot.id === starter.id).tasks.find((task: any) => task.threadId === sibling.threadId))
+      .toMatchObject({ modelSelection: DEFAULT });
   });
 }, 120_000);
 

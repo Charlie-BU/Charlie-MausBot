@@ -1,7 +1,6 @@
 import { approvalModeFor } from "../shared/approval-mode.ts";
-import { sameModelSelection } from "../shared/thread-model.ts";
 import type { TaskOpenedBy } from "../shared/wire.ts";
-import { newId, type ModelSelection } from "./contracts.ts";
+import { newId } from "./contracts.ts";
 import type { BotRecord, TaskRecord } from "./store.ts";
 
 export const UNTITLED_THREAD = "New thread";
@@ -12,7 +11,7 @@ export function threadTitleFrom(title?: string): string {
 }
 
 export function buildTask(bot: BotRecord, title?: string, projectId?: string, openedBy?: TaskOpenedBy,
-  approvalMode?: "ask" | "full", modelSelection?: ModelSelection, cwd?: string | null): TaskRecord {
+  approvalMode?: "ask" | "full", cwd?: string | null): TaskRecord {
   const createdAt = Date.now();
   return {
     threadId: newId(),
@@ -23,7 +22,6 @@ export function buildTask(bot: BotRecord, title?: string, projectId?: string, op
     ...(projectId ? { projectId } : {}),
     ...(openedBy ? { openedBy: structuredClone(openedBy) } : {}),
     resumeCursors: {},
-    ...(modelSelection && !sameModelSelection(modelSelection, bot.modelSelection) ? { modelSelection: structuredClone(modelSelection) } : {}),
     approvalMode: approvalMode ?? approvalModeFor(bot),
     autoApprove: approvalMode ? false : Boolean(bot.autoApprove),
     alwaysAllow: approvalMode ? [] : [...(bot.alwaysAllow ?? [])],

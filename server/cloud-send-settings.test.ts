@@ -23,7 +23,7 @@ const allowed = { instance: (id: string) => id === "claude", approval: (_selecti
 describe("a conversation's own settings", () => {
   it("go as this computer has them, without Custom approval", () => {
     const { store } = held({ approvalMode: "custom", autoApprove: false, snoozedUntil: 5, projectId: "p1", modelSelection: { instanceId: "claude", model: "o" } });
-    expect(conversationSettings(store, { bot: "b1", threadId: "t1" })).toEqual({ snoozedUntil: 5, projectId: "p1", modelSelection: { instanceId: "claude", model: "o" } });
+    expect(conversationSettings(store, { bot: "b1", threadId: "t1" })).toEqual({ snoozedUntil: 5, projectId: "p1" });
     expect(conversationSettings(held({}, { audienceFloor: "admins", tasks: [{ threadId: "t-room", turnTimeoutMinutes: 45 }] }).store, { room: "g1", threadId: "t-room" }))
       .toEqual({ turnTimeoutMinutes: 45, audienceFloor: "admins" });
   });
@@ -32,11 +32,11 @@ describe("a conversation's own settings", () => {
     const settings = { modelSelection: { instanceId: "claude", model: "o" }, approvalMode: "edits" as const, snoozedUntil: 9, projectId: "p1" };
     const fresh = held();
     expect(adoptConversationSettings(fresh.store, [{ threadId: "t1", settings }], allowed)).toBe(1);
-    expect(fresh.changes).toEqual([["task", "t1", { modelSelection: settings.modelSelection, approvalMode: "edits", autoApprove: false, snoozedUntil: 9, projectId: "p1" }]]);
+    expect(fresh.changes).toEqual([["task", "t1", { approvalMode: "edits", autoApprove: false, snoozedUntil: 9, projectId: "p1" }]]);
     expect(adoptConversationSettings(fresh.store, [{ threadId: "t1", settings }], allowed), "taken once").toBe(0);
 
     const own = held({ snoozedUntil: 1, approvalMode: "ask" });
-    adoptConversationSettings(own.store, [{ threadId: "t1", settings: { ...settings, modelSelection: { instanceId: "gone", model: "x" }, projectId: "p-unknown" } }], allowed);
+    adoptConversationSettings(own.store, [{ threadId: "t1", settings: { ...settings, projectId: "p-unknown" } }], allowed);
     expect(own.changes, "My Cloud's own snooze and approval stay; an engine or project it lacks is left out").toEqual([]);
     const full = held();
     adoptConversationSettings(full.store, [{ threadId: "t1", settings: { approvalMode: "full" } }], allowed);

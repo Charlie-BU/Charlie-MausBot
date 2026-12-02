@@ -138,11 +138,7 @@ describe("every agents call is held to its full schema", () => {
   });
 
   it("reads a blank model effort as left out, not as a value out of bounds", () => {
-    expect(all.filter(blankLeftOut).map(([label]) => label)).toEqual(["start_thread model_selection.effort minLength"]);
-    const args = { title: "t", message: "m", model_selection: { instanceId: "codex", model: "gpt", effort: "" } };
-    expect(dropBlankArguments("start_thread", args)).toEqual({ title: "t", message: "m", model_selection: { instanceId: "codex", model: "gpt" } });
-    expect(outOfBounds("start_thread", fullInputSchema("start_thread"), dropBlankArguments("start_thread", args))).toBeUndefined();
-    expect(outOfBounds("start_thread", fullInputSchema("start_thread"), args)).toContain("effort");
+    expect(all.filter(blankLeftOut)).toEqual([]);
   });
 
   it("reads a null as a field left out, and names every problem up to four", () => {

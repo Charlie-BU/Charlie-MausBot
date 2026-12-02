@@ -45,8 +45,8 @@ export function failoverLine(from: string, to: string, resetsAt: number | undefi
 }
 
 export function backLine(engine: string, why?: LimitFailover["why"]): string {
-  return why === "signed-out" ? `${engine} is signed in again, so this conversation is back on ${engine}.`
-    : `${engine}'s limit has reset, so this conversation is back on ${engine}.`;
+  return why === "signed-out" ? `${engine} is signed in again, so the bot is back on ${engine}.`
+    : `${engine}'s limit has reset, so the bot is back on ${engine}.`;
 }
 
 /** "Claude is signed out, so Codex took over." */
@@ -107,28 +107,28 @@ export class LimitFailovers {
 
   /** A thread moved to `to` because `from`'s usage limit refused it, or `from` was signed out. */
   record(failover: LimitFailover): void {
-    const earlier = this.rows.find((row) => row.threadId === failover.threadId);
+    const earlier = this.rows.find((row) => row.botId === failover.botId);
     // A second failover keeps the engine the conversation started on, so it still goes back there.
     const from = earlier && sameModelSelection(earlier.to, failover.from) ? earlier.from : failover.from;
     // A reset already past when the limit refused names no time: the engine's own hold decides when it goes back.
     const resetsAt = failover.resetsAt !== null && failover.resetsAt > failover.at ? failover.resetsAt : null;
-    this.rows = [...this.rows.filter((row) => row.threadId !== failover.threadId), { ...failover, from, resetsAt }].slice(-500);
+    this.rows = [...this.rows.filter((row) => row.botId !== failover.botId), { ...failover, from, resetsAt }].slice(-500);
     this.save();
   }
 
   /** Before a turn: a thread on a backup goes back to its own engine once that engine's limit has reset, or it is
    * signed in again, with one line saying so. A thread someone moved to another model since is left alone. */
   restore(botId: string, threadId: string): boolean {
-    const row = this.rows.find((candidate) => candidate.threadId === threadId && candidate.botId === botId);
+    const row = this.rows.find((candidate) => candidate.botId === botId);
     if (!row) return false;
     const now = this.deps.now?.() ?? Date.now();
     const current = this.deps.threadModel(botId, threadId);
-    if (!current || !sameModelSelection(current, row.to)) return this.forget(threadId);
+    if (!current || !sameModelSelection(current, row.to)) return this.forget(row.threadId);
     const waitUntil = row.why === "signed-out" ? row.at : row.resetsAt ?? row.at + UNKNOWN_RESET_WAIT_MS;
     if (waitUntil > now || this.deps.blockedUntil(row.from.instanceId, row.from.model) !== null) return false;
     if (row.why === "signed-out" && this.deps.signedOut?.(row.from.instanceId)) return false;
-    if (!this.deps.switchBack(row)) return false;
-    this.forget(threadId);
+    if (!this.deps.switchBack({ ...row, threadId })) return false;
+    this.forget(row.threadId);
     this.deps.note(threadId, backLine(this.deps.engineName(row.from.instanceId), row.why), row.why === "signed-out" ? { key: "chat.notice.failoverSignedInAgain", params: { engine: this.deps.engineName(row.from.instanceId) } } : undefined);
     return true;
   }

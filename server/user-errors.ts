@@ -92,7 +92,7 @@ export const USER_ERROR = {
   "serverError.notification.missing": "no such notification",
   "serverError.phone.list": "Only the owner or an admin can list phones.",
   "serverError.phone.remove": "Only the owner or an admin can remove phones.",
-  "serverError.model.defaultAdmin": "forbidden: this session may change this thread's model, not the bot's default (needs the admin scope)",
+  "serverError.model.defaultAdmin": "Only the owner or an admin can change the bot's model.",
   "serverError.department.readFailed": "Saved departments and shared instructions could not be read; the existing file was left unchanged",
   "serverError.department.duplicate": "A department with that name already exists",
   "serverError.department.renameBusy": "Stop this department's active work before renaming it",

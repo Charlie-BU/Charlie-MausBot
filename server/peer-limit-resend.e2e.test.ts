@@ -72,7 +72,7 @@ async function withHandoffFixture(helperPlan: Record<string, unknown>, check: (f
     const { bot: specialist } = await control("new-bot", "--name", "Limit specialist", "--section", "Engineering");
     await api("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: true, managedSections: ["Engineering"], acknowledgePeerScope: true });
     const own = (await api("GET", "/api/bots")).bots.find((entry: any) => entry.id === specialist.id).modelSelection;
-    await api("PATCH", `/api/bots/${specialist.id}/tasks/${specialist.activeTaskId}`, { modelSelection: { ...own, instanceId: "helper" }, updateBotDefault: true });
+    await api("PATCH", `/api/bots/${specialist.id}/tasks/${specialist.activeTaskId}`, { modelSelection: { ...own, instanceId: "helper" } });
     const { instances } = await api("GET", "/api/instances") as { instances: any[] };
     await api("PATCH", `/api/bots/${specialist.id}`, { fallback: [{ instanceId: "codex", model: instances.find((instance) => instance.instanceId === "codex").models.default }] });
     const brief = "CHECK_THE_FIXTURE_REPORT_5Q";
@@ -116,7 +116,7 @@ it("resends a hand-off that met the usage limit before anything ran once to the 
       .tasks.find((task: any) => task.threadId === child.threadId).busy, { timeout: 30_000 }).toBe(false);
     const after = (await api("GET", "/api/bots")).bots.find((bot: any) => bot.id === specialist.id);
     expect(after.tasks.find((task: any) => task.threadId === child.threadId)).toMatchObject({ modelSelection: { instanceId: "codex" } });
-    expect(after.modelSelection.instanceId).toBe("helper");
+    expect(after.modelSelection.instanceId).toBe("codex");
     await expect.poll(async () => ((await api("GET", `/api/threads/${chief.activeTaskId}/messages?limit=100`)).messages as any[])
       .filter((message) => message.roomRequest?.id === child.id && message.roomRequest.phase === "result").length, { timeout: 30_000 }).toBe(1);
   });

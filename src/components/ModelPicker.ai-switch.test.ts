@@ -85,9 +85,9 @@ describe("the header model chip and Switch AI", () => {
   });
 
 
-  it("asks before a thread-only switch when the thread, not the bot, is on Custom permissions", () => {
+  it("asks before changing providers when a sibling has Custom permissions", () => {
     const bot = { ...busyBot, busy: false, approvalMode: "ask",
-      tasks: [{ threadId: "thread-1", approvalMode: "custom", modelSelection: busyBot.modelSelection }] } as unknown as Bot;
+      tasks: [{ threadId: "sibling", approvalMode: "custom", modelSelection: busyBot.modelSelection }] } as unknown as Bot;
     act(() => root.render(createElement(ModelPicker, { bot, threadId: "thread-1" })));
     act(() => trigger().click());
     act(() => buttonNamed("OpenAI")!.click());

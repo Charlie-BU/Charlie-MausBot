@@ -263,10 +263,10 @@ The [avatar provider fixture](avatar-providers.md) checks image-provider setting
 keyless local generation, saved-key handling, and safe errors with a local fake API.
 
 The [independent threads fixture](threads.md) checks nested sidebar navigation,
-per-thread models, simultaneous direct conversations and thread-scoped Stop.
+bot-wide model changes, simultaneous direct conversations and thread-scoped Stop.
 
 The [custom ACP model fixture](custom-acp-models.md) checks native model and
-thinking choices, independent bot defaults and thread overrides, and retained
+thinking choices, model changes across the bot’s conversations, and retained
 settings and catalogs after restart with an offline ACP engine.
 
 The [GitHub Copilot engine checks](copilot-engine.md) cover its ACP catalog,

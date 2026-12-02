@@ -214,7 +214,6 @@ export function TeamSettingsDialog({ team, onClose }: { team: string; onClose: (
                     {efforts.map((level) => <option key={level} value={level}>{effortLabel(level)}</option>)}
                   </Select>
                 </label>
-                <p className="text-[12px] text-ink-secondary">{t("teamSettings.threadModels")}</p>
               </fieldset>
             )}
             {change && (

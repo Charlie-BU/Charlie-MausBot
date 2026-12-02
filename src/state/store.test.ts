@@ -154,7 +154,7 @@ describe("independent bot threads", () => {
   it("keeps the profile aggregate while projecting the selected thread's model, permissions and idle composer", () => {
     const current = currentTaskBot(bot);
     expect(current).toMatchObject({ busy: false, activity: "idle", unread: false, approvalMode: "auto", alwaysAllow: ["Read"] });
-    expect(current.modelSelection).toEqual(bot.tasks?.[0]?.modelSelection);
+    expect(current.modelSelection).toEqual(bot.modelSelection);
     expect(bot.busy).toBe(true);
     expect(currentTaskBot(bot, "second")).toMatchObject({ busy: true, activity: "waiting-on-you", approvalMode: "ask", turnStartedAt: 5_000 });
     expect(currentTaskBot(bot).turnStartedAt).toBeNull();
@@ -162,19 +162,13 @@ describe("independent bot threads", () => {
     expect(currentTaskBot({ ...bot, tasks: [{ threadId: "first", title: "Legacy", createdAt: 1 }] }).modelSelection).toEqual(bot.modelSelection);
   });
 
-  it("edits only the pinned thread model and approval defaults", () => {
+  it("switches every conversation while changing permissions only on the selected thread", () => {
     const modelSelection = { instanceId: "codex", model: "new-model" };
     const modeled = reducer(start(), { type: "setModel", botId: bot.id, threadId: "first", selection: modelSelection });
     const updated = reducer(modeled, { type: "updateTask", botId: bot.id, threadId: "first", patch: { approvalMode: "ask" } });
-    expect(updated.bots[0]?.modelSelection).toEqual(bot.modelSelection);
+    expect(updated.bots[0]?.modelSelection).toEqual(modelSelection);
     expect(updated.bots[0]?.tasks?.[0]).toMatchObject({ modelSelection, approvalMode: "ask" });
-    expect(updated.bots[0]?.tasks?.[1]).toEqual(bot.tasks?.[1]);
-  });
-
-  it("does not persist request-only model scope on a task", () => {
-    const updated = reducer(start(), { type: "updateTask", botId: bot.id, threadId: "first", patch: { modelSelection: bot.modelSelection, updateBotDefault: true } });
-    expect(updated.bots[0]?.tasks?.[0]).not.toHaveProperty("updateBotDefault");
-    expect(updated.bots[0]?.tasks?.[1]).toEqual(bot.tasks?.[1]);
+    expect(updated.bots[0]?.tasks?.[1]).toEqual({ ...bot.tasks?.[1], modelSelection });
   });
 
   it("pins send, stop, edit, approval and queued-message actions before navigation", () => {
@@ -319,7 +313,7 @@ describe("independent bot threads", () => {
     expect(state.bots[0]?.messages).toEqual([reply]);
     expect(state.bots[0]?.activeLeafId).toBe(reply.id);
     expect(state.backgroundThreadEvents.second).toBeUndefined();
-    expect(currentTaskBot(state.bots[0]!).modelSelection.model).toBe("other-model");
+    expect(currentTaskBot(state.bots[0]!).modelSelection).toEqual(bot.modelSelection);
   });
 
   it("can start a new thread while another waits", () => {
@@ -2692,15 +2686,15 @@ describe("conversation model variant discoveries", () => {
     expect(state.modelVariantSessions.first.variants).toBeUndefined();
   });
 
-  it("drops discoveries when a thread changes model, but preserves sibling choices", () => {
+  it("drops stale variant discoveries in every thread when the bot changes model", () => {
     let state = run(start(), { ...base(), type: "turn.started" });
     state = run(state, discovery());
     state = run(state, { ...base("second"), type: "turn.started" });
     state = run(state, discovery(undefined, "second"));
     state = reducer(state, { type: "setModel", botId: owner.id, threadId: "first", selection: { ...selection, model: "other-model", variant: undefined } });
     expect(state.modelVariantSessions.first).toBeUndefined();
-    expect(state.modelVariantSessions.second.variants?.currentValue).toBe("minimal");
-    expect(state.bots[0].tasks![1].modelSelection).toEqual(selection);
+    expect(state.modelVariantSessions.second).toBeUndefined();
+    expect(state.bots[0].tasks![1].modelSelection).toEqual(state.bots[0].modelSelection);
     expect(run(state, discovery())).toBe(state);
   });
 

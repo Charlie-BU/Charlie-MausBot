@@ -1,8 +1,8 @@
+import { sameModelSelection } from "../../shared/thread-model.ts";
 import { approvalModeFor } from "../../shared/approval-mode.ts";
 import { recoveryCapabilityError } from "../automatic-recovery.ts";
 import type { InstanceConfigMap } from "../contracts.ts";
 import type { ProviderRegistry } from "../harness/registry.ts";
-import type { hostedModelPolicy } from "../hosted-models.ts";
 import { limitBackupAllowed } from "../limit-failover.ts";
 import { turnLimitScope, type QuotaSwitchDeps, type SettledTurn } from "../quota-switch.ts";
 import type { BotRecord, Message, Store } from "../store.ts";
@@ -37,6 +37,7 @@ export interface PeerTurn<Opts> {
   /** The last person/peer line when the turn began: a newer one wins over a stale resend. */
   latestUser?: string;
   since: number;
+  selection: BotRecord["modelSelection"];
 }
 
 export interface Claimed<Opts, Outcome> extends PeerTurn<Opts> {
@@ -54,12 +55,11 @@ export interface PeerLimitResendDeps<Opts, Outcome> {
   registry: Pick<ProviderRegistry, "get">;
   takeover(): Pick<LimitTakeover, "backups" | "carriedOn">;
   turnStops: Pick<TurnStops, "read" | "failureCause">;
-  hostedModels: ReturnType<typeof hostedModelPolicy>;
   providerConfigs(): InstanceConfigMap;
   quotaSwitchEnabled(): boolean;
   policyModelRefusal(instance: { instanceId: string; driverKind: string }): string | undefined;
   checkedTaskModelSwitch(
-    current: BotRecord, raw: unknown, updateBotDefault: boolean, resetApprovalToAsk: boolean, requireAvailableModel?: boolean,
+    current: BotRecord, raw: unknown, resetApprovalToAsk: boolean, requireAvailableModel?: boolean,
   ): ReturnType<QuotaSwitchDeps["gate"]>;
   /** Throws when the spend cap is reached. */
   assertWithinBudget(): void;
@@ -110,12 +110,14 @@ export function createPeerLimitResend<Opts extends PeerTurnOpts<Outcome>, Outcom
   const settledEarly = new Set<string>();
 
   /** At a turn's start: follows a relayed ask or a teammate's assignment, never the person's own, a routine's or a guest's. */
-  function track(turn: Omit<PeerTurn<Opts>, "since">): void {
+  function track(turn: Omit<PeerTurn<Opts>, "since" | "selection">): void {
     const { opts } = turn;
     if (opts.peerLimitResent || opts.computerSelectionContinuation || opts.goalRunId || opts.automationSource || opts.compactOnly
       || opts.coordination?.resumed || deps.guest(turn.threadId)) return;
     if (opts.coordination ? !deps.handedOff(opts.coordination.id) : opts.cardContinuation || !(opts.peerAsk ?? turn.userMessage.peerAsk)) return;
-    running.set(turn.threadId, { ...turn, since: Date.now() });
+    const selection = store.projectBotForTask(turn.botId, turn.threadId)?.modelSelection;
+    if (!selection) return;
+    running.set(turn.threadId, { ...turn, selection, since: Date.now() });
     unbound.delete(turn.threadId);
   }
 
@@ -179,7 +181,7 @@ export function createPeerLimitResend<Opts extends PeerTurnOpts<Outcome>, Outcom
     setImmediate(() => {
       // Stop, deletion, a new send, or any replacement generation wins.
       const current = store.projectBotForTask(turn.botId, threadId);
-      if (!current || deps.generation(threadId) !== turn.generation || deps.blocked(turn.botId, threadId)
+      if (!current || !sameModelSelection(current.modelSelection, turn.selection) || deps.generation(threadId) !== turn.generation || deps.blocked(turn.botId, threadId)
         || (turn.latestUser && store.activePath(threadId).findLast(m => m.role === "user" && m.kind === "text")?.id !== turn.latestUser)
         // A file the turn made lands after its end was judged: anything it left by now still means no resend.
         || !nothingRan(store.activePath(threadId), turn.since, turn.turnId, turn.stopError)) return giveUp();
@@ -190,7 +192,7 @@ export function createPeerLimitResend<Opts extends PeerTurnOpts<Outcome>, Outcom
           && (candidate.instanceId === from.instanceId ? turn.scope !== "engine" : !instance || limitBackupAllowed(instance, target, deps.providerConfigs()[candidate.instanceId]));
       });
       if (!backup) return giveUp();
-      const checked = deps.checkedTaskModelSwitch(current, backup, false, false, true);
+      const checked = deps.checkedTaskModelSwitch(current, backup, false, true);
       const target = checked.ok ? registry.get(checked.selection.instanceId) : null;
       const refusal = !checked.ok ? checked.error : !target || !target.enabled ? "The backup AI is unavailable."
         : !store.taskByThread(turn.botId, threadId)?.cwd ? "This older thread has no pinned working folder. Choose its backup manually."
@@ -200,7 +202,7 @@ export function createPeerLimitResend<Opts extends PeerTurnOpts<Outcome>, Outcom
       if (refusal || !checked.ok) return giveUp(refusal);
       try {
         deps.assertWithinBudget();
-        store.switchTaskModel(turn.botId, threadId, checked.selection, false, false, { ...deps.hostedModels?.resetTask(from, checked.selection), rewound: true });
+        store.switchTaskModel(turn.botId, threadId, checked.selection, false, { rewound: true });
       } catch (error) {
         return giveUp(error instanceof Error ? error.message : String(error));
       }

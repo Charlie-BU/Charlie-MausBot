@@ -172,7 +172,8 @@ it("continues on the backup engine with one line, and goes back to its own engin
     const { task: other } = await api("POST", `/api/bots/${bot.id}/tasks`, { title: "Another thing" });
     await control("send", "--bot", bot.id, "--task", other.threadId, "--text", "And the budget");
     expect((await control("wait", "--bot", bot.id, "--task", other.threadId, "--timeout", "30")).status).toBe("settled");
-    expect(recoveryLines(await messagesOf(api, other.threadId))).toHaveLength(1);
+    expect(recoveryLines(await messagesOf(api, other.threadId))).toEqual([]);
+    expect((await task(other.threadId)).modelSelection).toEqual(codex);
     expect(claudePrompts()).toHaveLength(1);
 
     lift();
@@ -182,7 +183,7 @@ it("continues on the backup engine with one line, and goes back to its own engin
     const back = await messagesOf(api, threadId);
     expect(recoveryLines(back)).toEqual([
       expect.stringContaining("so Codex took over"),
-      "recovery: Verification fixture's limit has reset, so this conversation is back on Verification fixture.",
+      "recovery: Verification fixture's limit has reset, so the bot is back on Verification fixture.",
     ]);
     expect((await task(threadId)).modelSelection).toEqual(claudeModel);
     expect(claudePrompts()).toHaveLength(2);
@@ -304,7 +305,7 @@ it("after a restart, a new conversation still starts on the AI that carries on, 
     const { task: other } = await api("POST", `/api/bots/${bot.id}/tasks`, { title: "After the restart" });
     await control("send", "--bot", bot.id, "--task", other.threadId, "--text", "And the budget");
     expect((await control("wait", "--bot", bot.id, "--task", other.threadId, "--timeout", "30")).status).toBe("settled");
-    expect(recoveryLines(await messagesOf(api, other.threadId))).toEqual([expect.stringMatching(/so Codex took over\.$/)]);
+    expect(recoveryLines(await messagesOf(api, other.threadId))).toEqual([]);
     expect(await reply(other.threadId)).toBe("done from fake codex");
     await control("send", "--bot", bot.id, "--task", threadId, "--text", "Now the timeline");
     expect((await control("wait", "--bot", bot.id, "--task", threadId, "--timeout", "30")).status).toBe("settled");
@@ -335,8 +336,8 @@ it("a signed-out Claude with Automatic recovery on: its turns go to the chosen b
     const { task: other } = await api("POST", `/api/bots/${bot.id}/tasks`, { title: "Another thing" });
     await control("send", "--bot", bot.id, "--task", other.threadId, "--text", "And the budget");
     expect((await control("wait", "--bot", bot.id, "--task", other.threadId, "--timeout", "30")).status).toBe("settled");
-    const next = await messagesOf(api, other.threadId); console.log("DEBUG", JSON.stringify(next.map((m) => [m.role, m.kind, m.text?.slice(0, 120), m.tool?.name?.slice(0, 200)])), JSON.stringify(await messagesOf(api, bot.activeTaskId).then((ms) => ms.map((m) => [m.role, m.kind, m.text?.slice(0, 80), m.tool?.name?.slice(0, 200)]))));
-    expect(recoveryLines(next)).toEqual(["recovery: Verification fixture is signed out, so Codex took over."]);
+    const next = await messagesOf(api, other.threadId);
+    expect(recoveryLines(next)).toEqual([]);
     expect(next.some((message) => message.tool?.name?.startsWith("notice:")), "said once, not again").toBe(false);
     expect(await reply(other.threadId)).toBe("done from fake codex");
     expect(claudePrompts(), "the signed-out Claude is not asked again").toHaveLength(1);
@@ -380,7 +381,7 @@ it("a Claude signed out and in again outside the app: once its status reads sign
     await control("send", "--bot", bot.id, "--task", other.threadId, "--text", "And the budget");
     expect((await control("wait", "--bot", bot.id, "--task", other.threadId, "--timeout", "30")).status).toBe("settled");
     const next = await messagesOf(api, other.threadId);
-    expect(recoveryLines(next), "no other AI took it").toEqual([]);
+    expect(recoveryLines(next)).toEqual(["recovery: Verification fixture is signed in again, so the bot is back on Verification fixture."]);
     expect(claudePrompts(), "the signed-in Claude answered").toHaveLength(asked + 1);
     expect(await reply(other.threadId)).not.toBe("done from fake codex");
     evidence.push({ next });

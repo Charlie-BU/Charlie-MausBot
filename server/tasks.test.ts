@@ -193,7 +193,6 @@ describe("tasks", () => {
     store.setResumeCursor(bot.id, "claude", "old-session");
     store.patchTask(bot.id, first, {
       title: "Finished work", rewound: true, pinnedMessageId: "old-pin", unread: true,
-      modelSelection: { instanceId: "codex", model: "thread-only-override" },
     });
     expect(store.deleteTask(bot.id, first)).toBeTruthy();
     expect(store.tasks(bot.id)).toHaveLength(1);

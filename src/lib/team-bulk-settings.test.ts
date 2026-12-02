@@ -84,7 +84,7 @@ describe("team-wide settings", () => {
     const plan = planTeamChange([bot("a")], instances, { kind: "model", model: "sonnet" });
     await applyTeamPlan(plan, (target, patch) => persistBotUpdate(target.id, patch, new AbortController().signal, request, undefined, target));
     expect(request.mock.calls.map(([path, init]) => [path, JSON.parse(String(init?.body))])).toEqual([
-      ["/api/bots/a", { modelSelection: { instanceId: "claude", model: "sonnet" }, keepThreadModels: true }],
+      ["/api/bots/a", { modelSelection: { instanceId: "claude", model: "sonnet" } }],
     ]);
   });
 
@@ -113,7 +113,7 @@ describe("team-wide settings", () => {
     ];
     const toOpus = planTeamChange(bots, instances, { kind: "model", model: "opus" });
     expect(toOpus.map((row) => row.status)).toEqual(["apply", "skip", "skip", "skip"]);
-    expect(toOpus[0]).toMatchObject({ patch: { modelSelection: { instanceId: "claude", model: "opus", effort: "low" }, keepThreadModels: true } });
+    expect(toOpus[0]).toMatchObject({ patch: { modelSelection: { instanceId: "claude", model: "opus", effort: "low" } } });
     expect(toOpus[1]).toMatchObject({ reason: "Codex does not offer opus" });
     expect(toOpus[3]).toMatchObject({ reason: "its AI isn't available" });
 

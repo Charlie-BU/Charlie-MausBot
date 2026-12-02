@@ -42,13 +42,13 @@ describe("shared wire model", () => {
     const wire = toWireTask(fullTask, botModel);
     expect(Object.keys(wire).sort()).toEqual([
       "activity", "alwaysAllow", "approvalMode", "archivedAt", "autoApprove",
-      "busy", "closedBy", "createdAt", "cwd", "followsBotModel", "modelSelection", "openedBy",
+      "busy", "closedBy", "createdAt", "cwd", "modelSelection", "openedBy",
       "pinnedMessageId", "projectId", "rewound", "routineRunId", "surface",
       "threadId", "title", "unread", "usage",
     ]);
     expect(wire).not.toHaveProperty("resumeCursors");
     expect(wire).not.toHaveProperty("lastInstanceId");
-    expect(wire).toEqual({ ...fullTask, followsBotModel: false, resumeCursors: undefined, lastInstanceId: undefined });
+    expect(wire).toEqual({ ...fullTask, modelSelection: botModel, resumeCursors: undefined, lastInstanceId: undefined });
     expect(fullTask.resumeCursors).toEqual({ claude: "cursor" });
     expect(fullTask.lastInstanceId).toBe("claude");
   });
@@ -65,8 +65,8 @@ describe("shared wire model", () => {
 
   it("sends the model a thread runs on, and whether it follows its bot's", () => {
     const { modelSelection: _own, ...follower } = fullTask;
-    expect(toWireTask(follower, botModel)).toMatchObject({ modelSelection: botModel, followsBotModel: true });
-    expect(toWireTask(fullTask, botModel)).toMatchObject({ modelSelection: fullTask.modelSelection, followsBotModel: false });
+    expect(toWireTask(follower, botModel)).toMatchObject({ modelSelection: botModel });
+    expect(toWireTask(fullTask, botModel)).toMatchObject({ modelSelection: botModel });
   });
 
   it("bot and group wire projections stay exact (compile-enforced)", () => {

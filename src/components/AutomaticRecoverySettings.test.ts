@@ -80,7 +80,7 @@ describe("AutomaticRecoverySettings", () => {
     expect(more).toContain("If an ACP model provider (such as Qwen or OpenCode) fails before starting, try a backup once. Work that may have already run is not replayed.");
     expect(more).toContain("direct bot threads, including Chief and work handed on");
     expect(more).toContain("Channels are not included");
-    expect(more).toContain("Only this thread switches; bot defaults stay unchanged.");
+    expect(more).toContain("All conversations with this bot use the backup model.");
     expect(more).toContain("Permissions stay unchanged; some provider switches need confirmation.");
     expect(more).toContain("can incur charges from its provider");
     expect(more).toContain("Bots with backups of their own (Model → Backup models for this bot) use those instead, whether or not this is on.");

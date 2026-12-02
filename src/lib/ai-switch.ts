@@ -174,19 +174,19 @@ function resendable(waiting: Pending, bot: Bot | undefined): Message | undefined
 /** A switch that resets Custom approval to Ask, from a client without the trusted desktop bridge: the server refuses it. */
 export function leavesCustomWithoutBridge(action: SetModel, bot: Bot): boolean {
   if (!action.resetApprovalToAsk || askResetBridge()) return false;
-  const targets = action.updateBotDefault ? [currentTaskBot(bot, action.threadId), bot] : [currentTaskBot(bot, action.threadId)];
+  const targets = [bot, currentTaskBot(bot, action.threadId), ...(bot.tasks ?? []).map(task => currentTaskBot(bot, task.threadId))];
   return targets.some((target) => approvalModeFor(target) === "custom");
 }
 
-/** Saves the new AI on the conversation the way the store does, so the keeper hears whether the server took it. */
+/** Saves the bot model the way the store does, so the keeper hears whether the server took it. */
 async function saveSwitch(action: SetModel): Promise<unknown> {
   const threadId = action.threadId!;
-  const { selection: modelSelection, updateBotDefault, resetApprovalToAsk } = action;
+  const { selection: modelSelection, resetApprovalToAsk } = action;
   const askBridge = resetApprovalToAsk ? askResetBridge() : undefined;
   if (askBridge) {
-    return askBridge.setMode(action.botId, "ask", { threadId, modelSelection, updateBotDefault: Boolean(updateBotDefault) });
+    return askBridge.setMode(action.botId, "ask", { threadId, modelSelection });
   }
-  const body = { modelSelection, ...(updateBotDefault ? { updateBotDefault: true } : {}), ...(resetApprovalToAsk ? { resetApprovalToAsk: true } : {}) };
+  const body = { modelSelection, ...(resetApprovalToAsk ? { resetApprovalToAsk: true } : {}) };
   const result = await api(`/api/bots/${action.botId}/tasks/${threadId}`, { method: "PATCH", body: JSON.stringify(body) }) as { bot?: unknown } | null;
   return result?.bot;
 }

@@ -206,7 +206,7 @@ describe("quota switch", () => {
       expect(cards()).toHaveLength(0);
       expect(gate.mock.calls[0]![1]).toEqual(CODEX);
       expect(thread().modelSelection).toEqual(CODEX);
-      expect(store.bot(bot.id)!.modelSelection, "the bot's own model and its other conversations stay").toEqual(defaultSelection());
+      expect(store.bot(bot.id)!.modelSelection).toEqual(thread().modelSelection);
       expect(resend).toHaveBeenCalledTimes(1);
       const [, , message, replyTo, spoken] = resend.mock.calls[0]!;
       expect(message).toMatchObject({ id: messageId, text: "how's the weather", dataContext: { cardId: "sales" } });
@@ -269,13 +269,14 @@ describe("quota switch", () => {
 
     it("never moves to an AI known to be at its own limit, until a turn on it works again", async () => {
       const codexThread = store.createTask(bot.id, undefined, false)!.threadId;
-      store.switchTaskModel(bot.id, codexThread, CODEX, false, false);
+      store.switchTaskModel(bot.id, codexThread, CODEX, false);
       const onCodex = store.projectBotForTask(bot.id, codexThread)!;
       await ranOut(begin(codexThread), "usage limit reached", true, onCodex);
+      store.applyModelDefault(bot.id, defaultSelection());
       await limited({ messageId: said("hi") });
       expect(thread().modelSelection).toEqual(CURSOR);
       quota.turnSucceeded(onCodex, codexThread);
-      store.switchTaskModel(bot.id, bot.threadId, defaultSelection(), false, false);
+      store.switchTaskModel(bot.id, bot.threadId, defaultSelection(), false);
       await limited({ messageId: said("hi again") });
       expect(thread().modelSelection).toEqual(CODEX);
     });
@@ -412,9 +413,8 @@ describe("quota switch", () => {
       expect(gate).toHaveBeenCalledTimes(1);
       expect(gate.mock.calls[0]![0]).toMatchObject({ id: bot.id, threadId: bot.threadId, modelSelection: { instanceId: "claude" } });
       expect(gate.mock.calls[0]![1]).toEqual({ instanceId: "codex", model: "codex-default" });
-      // this conversation moved; the bot's own model and its other conversations did not
       expect(thread().modelSelection).toEqual({ instanceId: "codex", model: "codex-default" });
-      expect(store.bot(bot.id)!.modelSelection).toEqual({ instanceId: "claude", model: "claude-default" });
+      expect(store.bot(bot.id)!.modelSelection).toEqual(thread().modelSelection);
       expect(resend).toHaveBeenCalledTimes(1);
       const [botId, threadId, message, replyTo, spoken] = resend.mock.calls[0]!;
       expect([botId, threadId]).toEqual([bot.id, bot.threadId]);
@@ -606,7 +606,7 @@ describe("quota switch", () => {
       // The person changed the engine by hand and typed the message again.
       // While that turn runs they press the same engine on the card, still open.
       const card = (await failed(QUOTA, { messageId: said("how's the weather") }))!;
-      store.switchTaskModel(bot.id, bot.threadId, { instanceId: "codex", model: "codex-default" }, false, false);
+      store.switchTaskModel(bot.id, bot.threadId, { instanceId: "codex", model: "codex-default" }, false);
       begin(bot.threadId, { messageId: said("how's the weather") });
       store.setTaskActivity(bot.id, bot.threadId, "working");
 
@@ -620,7 +620,7 @@ describe("quota switch", () => {
 
     it("still resends into an idle thread the person had already moved to the chosen engine", async () => {
       const card = (await failed(QUOTA, { messageId: said("how's the weather") }))!;
-      store.switchTaskModel(bot.id, bot.threadId, { instanceId: "codex", model: "codex-default" }, false, false);
+      store.switchTaskModel(bot.id, bot.threadId, { instanceId: "codex", model: "codex-default" }, false);
 
       expect(await answer(card, "Codex")).toBe("answered");
 
@@ -632,8 +632,9 @@ describe("quota switch", () => {
     it("switches nothing when the chosen engine ran into its own limit while the card was open", async () => {
       const card = (await failed(QUOTA, { messageId: said("hi") }))!;
       const codexThread = store.createTask(bot.id, undefined, false)!.threadId;
-      store.switchTaskModel(bot.id, codexThread, { instanceId: "codex", model: "codex-default" }, false, false);
+      store.switchTaskModel(bot.id, codexThread, { instanceId: "codex", model: "codex-default" }, false);
       await ranOut(begin(codexThread), QUOTA, true, store.projectBotForTask(bot.id, codexThread)!);
+      store.applyModelDefault(bot.id, defaultSelection());
 
       await answer(card, "Codex");
 

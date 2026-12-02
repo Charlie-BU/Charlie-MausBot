@@ -25,7 +25,7 @@ describe("independent bot task state", () => {
     const first = bot.threadId;
     store.appendMessage(first, { role: "user", kind: "text", text: "Keep this conversation" });
     const archived = store.createTask(bot.id, "Archived")!;
-    store.patchTask(bot.id, archived.threadId, { archivedAt: Date.now(), modelSelection: { instanceId: "codex", model: "different" } });
+    store.patchTask(bot.id, archived.threadId, { archivedAt: Date.now() });
     store.setResumeCursor(bot.id, "codex", "keep-session", archived.threadId);
     const history = store.messagesFor(first);
     store.setAllThreadApprovalMode(bot.id, "full");
@@ -34,7 +34,7 @@ describe("independent bot task state", () => {
     expect(restarted.bot(bot.id)?.approvalMode).toBe("full");
     expect(restarted.tasks(bot.id).every(task => task.approvalMode === "full")).toBe(true);
     expect(restarted.taskByThread(bot.id, archived.threadId)).toMatchObject({
-      archivedAt: archived.archivedAt, modelSelection: { instanceId: "codex", model: "different" }, resumeCursors: { codex: "keep-session" },
+      archivedAt: archived.archivedAt, resumeCursors: { codex: "keep-session" },
     });
     expect(restarted.messagesFor(first)).toEqual(history);
     expect(restarted.createTask(bot.id)?.approvalMode).toBe("full");
@@ -226,12 +226,11 @@ describe("independent bot task state", () => {
     for (const folder of [first, second, chosen]) expect(readFileSync(join(folder, "result.txt"), "utf8")).toBe("Keep my project");
   });
 
-  it("keeps own models, approvals, cursor, rewind and pin snapshots across navigation, deletion and reload; other threads follow the bot's model", () => {
+  it("keeps approvals, cursor, rewind and pin snapshots across navigation, deletion and reload; all threads use the bot's model", () => {
     const store = new Store(selection);
     const bot = store.createBot({}, { seedMessages: false });
     const first = bot.threadId;
     store.patchTask(bot.id, first, {
-      modelSelection: { instanceId: "codex", model: "first", effort: "high" },
       approvalMode: "auto",
       autoApprove: true,
       alwaysAllow: ["Bash:git"],
@@ -269,7 +268,7 @@ describe("independent bot task state", () => {
       pinnedMessageId: "first-pin",
     });
     expect(store.projectBotForTask(bot.id, first)).toMatchObject({
-      modelSelection: { instanceId: "codex", model: "first", effort: "high" },
+      modelSelection: selection(),
       approvalMode: "auto",
       alwaysAllow: ["Bash:git"],
     });
@@ -304,7 +303,7 @@ describe("independent bot task state", () => {
     } as TaskPatch);
     modelSelection.model = "caller-mutated";
     alwaysAllow.push("Bash");
-    expect(task.modelSelection?.model).toBe("task");
+    expect(bot.modelSelection).toEqual(selection());
     expect(task.alwaysAllow).toEqual(["Read"]);
     expect(task.threadId).toBe(bot.threadId);
     expect(task.busy).toBe(false);
@@ -312,7 +311,7 @@ describe("independent bot task state", () => {
     projected.modelSelection.model = "snapshot-mutated";
     projected.alwaysAllow!.push("Write");
     (projected.resumeCursors.codex as { session: string }).session = "snapshot-mutated";
-    expect(task.modelSelection?.model).toBe("task");
+    expect(bot.modelSelection).toEqual(selection());
     expect(task.alwaysAllow).toEqual(["Read"]);
     expect(task.resumeCursors).toEqual({ codex: { session: "original" } });
     expect(store.projectBotForTask(bot.id, "missing")).toBeNull();
@@ -468,7 +467,6 @@ describe("independent bot task state", () => {
     const task = store.createTask(bot.id, "Landing page", true, project.id)!;
     expect(task).toMatchObject({ projectId: project.id });
     expect(store.projectBotForTask(bot.id, task.threadId)?.modelSelection).toEqual(selection());
-    store.patchTask(bot.id, task.threadId, { modelSelection: { instanceId: "codex", model: "thread-specific" } });
     store.setResumeCursor(bot.id, "codex", "project-session", task.threadId);
     store.appendMessage(task.threadId, { role: "user", kind: "text", text: "Keep this conversation" });
     store.pinTaskCwd(bot.id, task.threadId, "/task-specific-folder");
@@ -476,7 +474,7 @@ describe("independent bot task state", () => {
     const running = store.projectBotForTask(bot.id, task.threadId)!;
     store.patchProject(bot.id, project.id, { name: "Site" });
     store.patchTask(bot.id, task.threadId, { projectId: other.id });
-    expect(task).toMatchObject({ projectId: other.id, modelSelection: running.modelSelection, busy: true, resumeCursors: { codex: "project-session" }, cwd: null });
+    expect(task).toMatchObject({ projectId: other.id, busy: true, resumeCursors: { codex: "project-session" }, cwd: null });
     const next = store.createTask(bot.id, "Next project thread", false, project.id)!;
     expect(next.modelSelection).toBeUndefined();
     expect(store.activeTask(bot.id)?.threadId).toBe(task.threadId);
@@ -554,12 +552,11 @@ describe("independent bot task state", () => {
     }
   });
 
-  it("discards unshipped folder model defaults without changing saved thread models", () => {
+  it("discards unshipped folder model defaults and uses the bot model", () => {
     const store = new Store(selection);
     const bot = store.createBot();
     const sibling = store.createBot();
     const project = store.createProject(bot.id, "General", "⭐")!;
-    store.patchTask(bot.id, bot.threadId, { modelSelection: { instanceId: "codex", model: "existing-thread" } });
     expect(store.createTask(bot.id, undefined, false, project.id)?.modelSelection).toBeUndefined();
     expect(store.createTask(sibling.id, undefined, false, project.id)).toBeNull();
     expect(store.patchTask(sibling.id, sibling.threadId, { projectId: project.id })).toBeNull();
@@ -570,7 +567,7 @@ describe("independent bot task state", () => {
     writeRegistry(DATA_DIR, { bots: saved });
     const reloaded = new Store(selection);
     expect(reloaded.project(bot.id, project.id)).toEqual({ id: project.id, name: "General", emoji: "⭐" });
-    expect(reloaded.taskByThread(bot.id, bot.threadId)?.modelSelection).toEqual({ instanceId: "codex", model: "existing-thread" });
+    expect(reloaded.projectBotForTask(bot.id, bot.threadId)?.modelSelection).toEqual(selection());
     expect(reloaded.createTask(bot.id, undefined, false, project.id)?.modelSelection).toBeUndefined();
   });
 

@@ -2,9 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { BurstCardData } from "../../shared/burst.ts";
 import type { Notification } from "../../shared/notification.ts";
-import type { ModelSelection } from "../../shared/wire.ts";
-import type { ModelCatalog } from "../contracts.ts";
-import { burstDefaultModel, burstProposalRefusal, createBurstHost, BURST_OUTSIDE_REFUSAL, BURST_ROOM_REFUSAL, type BurstHost, type BurstHostDeps } from "./burst-host.ts";
+import { burstProposalRefusal, createBurstHost, BURST_OUTSIDE_REFUSAL, BURST_ROOM_REFUSAL, type BurstHost, type BurstHostDeps } from "./burst-host.ts";
 
 const hosts: BurstHost[] = [];
 afterEach(() => { for (const host of hosts.splice(0)) host.close(); });
@@ -23,7 +21,7 @@ function host(over: Partial<BurstHostDeps> = {}) {
       patchMessage: (_threadId: string, id: string, patch: Record<string, unknown>) => { messages.set(id, { ...messages.get(id), ...patch }); return null; },
     } as unknown as BurstHostDeps["store"],
     language: () => "en", startTurn: async () => undefined, stop: () => {}, threadBusy: () => false, opened: () => {}, origin: () => ({ kind: "user", request: "x" }),
-    approval: () => undefined, defaultModel: () => ({ instanceId: "i", model: "fast" }), modelName: (selection) => selection.model,
+    modelName: (selection) => selection.model,
     route: (notification) => { routed.push(notification); return notification; }, announce: (notification) => { announced.push(notification); }, log: () => {},
     ...over,
   });
@@ -71,21 +69,6 @@ describe("burst host", () => {
     finishMerge(merged);
     expect(routed[0]!.body).toHaveLength(2_000);
     expect(announced[0]!.body.length).toBeLessThanOrEqual(140);
-  });
-});
-
-describe("burstDefaultModel", () => {
-  const catalog: ModelCatalog = { default: "big", options: [{ id: "big", label: "Big" }, { id: "small-mini", label: "Small" }] };
-  const own: ModelSelection = { instanceId: "i", model: "big" };
-
-  it("takes the engine's fast model when there is one this bot may use", () => {
-    expect(burstDefaultModel({ own, catalog: () => catalog, refused: () => new Set(), usable: () => true })).toEqual({ instanceId: "i", model: "small-mini" });
-  });
-
-  it("stays on the bot's own model otherwise", () => {
-    expect(burstDefaultModel({ own, catalog: () => catalog, refused: () => new Set(["small-mini"]), usable: () => true })).toEqual(own);
-    expect(burstDefaultModel({ own, catalog: () => catalog, refused: () => new Set(), usable: () => false })).toEqual(own);
-    expect(burstDefaultModel({ own, catalog: () => undefined, refused: () => new Set(), usable: () => true })).toEqual(own);
   });
 });
 

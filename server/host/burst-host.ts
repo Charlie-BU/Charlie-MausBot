@@ -1,13 +1,11 @@
 // Burst mode's host: the lane's threads are ordinary threads of the bot, started through the same turn start any turn uses,
 // so a burst thread gets the memory gate, the budget check and every other guard of a normal turn. The seam for a thread's
 // own computer is `openThread`: each part is one thread with one model today, and the same place can ask for a computer.
-import { fastModelFor } from "../turn-route.ts";
 import { buildNotification, summarize, type NotifyBot } from "../notify.ts";
 import type { BurstCardData, BurstPhase } from "../../shared/burst.ts";
 import type { Notification } from "../../shared/notification.ts";
 import { redactSecretsInText } from "../../shared/redact.ts";
 import type { ModelSelection } from "../../shared/wire.ts";
-import type { ModelCatalog } from "../contracts.ts";
 import { burstLimits, type BurstLimits } from "../burst/limits.ts";
 import { createBurstManager, type BurstManager, type BurstTurnOutcome } from "../burst/manager.ts";
 import { openBurstStore, type BurstRecord, type BurstStore } from "../burst/store.ts";
@@ -52,9 +50,6 @@ export interface BurstHostDeps {
   opened(threadId: string, parentThreadId: string): void;
   /** Whom this request came from, in the record's words, for what a turn may reach. */
   origin(burst: BurstRecord): WorkOrigin;
-  approval(bot: BotRecord, selection: ModelSelection): "ask" | undefined;
-  /** The model a burst defaults to: the bot's own engine's fast model, or the model of the chat that asked. */
-  defaultModel(bot: BotRecord, threadId: string): ModelSelection;
   modelName(selection: ModelSelection): string;
   route(notification: Notification): Notification | null;
   announce(notification: Notification): void;
@@ -63,7 +58,7 @@ export interface BurstHostDeps {
 
 const outcomeOf = (result: HostTurnResult): BurstTurnOutcome => ({ ok: result.ok && !result.stalled, text: result.text, asked: Boolean(result.cards?.ids.length) });
 
-export function createBurstHost(deps: BurstHostDeps): BurstManager & { model(bot: BotRecord, threadId: string): { selection: ModelSelection; name: string } } {
+export function createBurstHost(deps: BurstHostDeps): BurstManager & { model(bot: BotRecord): { selection: ModelSelection; name: string } } {
   const { store } = deps;
   const burstStore: BurstStore = openBurstStore(deps.dataDir);
   const limits = (): BurstLimits => burstLimits({ cloudHome: deps.cloudHome, tier: deps.tier(), maxParallel: deps.maxParallel() });
@@ -81,7 +76,7 @@ export function createBurstHost(deps: BurstHostDeps): BurstManager & { model(bot
       const bot = store.bot(burst.botId);
       if (!bot) return null;
       const task = store.createTask(bot.id, child.title, false, undefined,
-        { botId: bot.id, name: bot.name, threadId: burst.threadId, burstId: burst.id, at: Date.now() }, deps.approval(bot, burst.model), burst.model);
+        { botId: bot.id, name: bot.name, threadId: burst.threadId, burstId: burst.id, at: Date.now() });
       if (!task) return null;
       deps.opened(task.threadId, burst.threadId);
       return task.threadId;
@@ -132,22 +127,14 @@ export function createBurstHost(deps: BurstHostDeps): BurstManager & { model(bot
   });
 
   return Object.assign(manager, {
-    model(bot: BotRecord, threadId: string) {
-      const selection = deps.defaultModel(bot, threadId);
+    model(bot: BotRecord) {
+      const selection = bot.modelSelection;
       return { selection, name: deps.modelName(selection) };
     },
   });
 }
 
 export type BurstHost = ReturnType<typeof createBurstHost>;
-
-/** The bot's own engine's fast model when it has one this bot may use; otherwise the chat's own model. */
-export function burstDefaultModel(input: { own: ModelSelection; catalog(instanceId: string): ModelCatalog | undefined; refused(instanceId: string): ReadonlySet<string>; usable(selection: ModelSelection): boolean }): ModelSelection {
-  const fast = fastModelFor(input.catalog(input.own.instanceId), input.own.model, input.refused(input.own.instanceId));
-  if (!fast || fast === input.own.model) return input.own;
-  const selection = { instanceId: input.own.instanceId, model: fast };
-  return input.usable(selection) ? selection : input.own;
-}
 
 export const BURST_ROOM_REFUSAL = "A burst runs from a bot's own chat, not a room. Ask the person to start it there.";
 export const BURST_OUTSIDE_REFUSAL = "This work came in from outside, so it can't open a burst. Finish it here.";

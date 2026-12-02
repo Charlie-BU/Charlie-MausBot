@@ -5861,7 +5861,7 @@ describe("harness HTTP API", () => {
         expect(rejected.status, seeded.approvalMode).toBe(400);
         expect(rejected.body.error).toMatch(/requires choosing Ask first/i);
         const scoped = await isolatedApi("PATCH", `/api/bots/${seeded.id}/tasks/${seeded.threadId}`, {
-          modelSelection: targetSelection, updateBotDefault: true, approvalMode: "ask",
+          modelSelection: targetSelection, approvalMode: "ask",
         });
         expect(scoped.status, seeded.approvalMode).toBe(403);
         expect(scoped.body.error).toMatch(/Custom approval|resetApprovalToAsk/i);
@@ -5892,13 +5892,13 @@ describe("harness HTTP API", () => {
       expect(sameProvider.status).toBe(200);
       expect(sameProvider.body.task.approvalMode ?? sameProvider.body.bot.approvalMode).toBe("full");
       const switched = await isolatedApi("PATCH", `/api/bots/${full.id}/tasks/${full.threadId}`, {
-        modelSelection: targetSelection, updateBotDefault: true, resetApprovalToAsk: true,
+        modelSelection: targetSelection, resetApprovalToAsk: true,
       });
       expect(switched.status).toBe(200);
       expect(switched.body.bot).toMatchObject({ modelSelection: targetSelection, approvalMode: "ask", autoApprove: false });
       expect(switched.body.task).toMatchObject({ modelSelection: targetSelection, approvalMode: "ask", alwaysAllow: [] });
       expect(switched.body.bot.tasks.find((task: { threadId: string }) => task.threadId === sibling.threadId))
-        .toMatchObject({ modelSelection: targetSelection, followsBotModel: true, approvalMode: "full" });
+        .toMatchObject({ modelSelection: targetSelection, approvalMode: "full" });
       const created = await isolatedApi("POST", `/api/bots/${full.id}/tasks`, { title: "New defaults" });
       expect(created.body.task).toMatchObject({ modelSelection: targetSelection, approvalMode: "ask" });
       const refusedCustom = trustedBots.find(candidate => candidate.approvalMode === "custom")!;
@@ -7884,13 +7884,8 @@ describe("harness HTTP API", () => {
     }
   });
 
-  it("moves a team's following threads to a new bot model and leaves each thread's own model, on screen or not", async () => {
+  it("moves every existing conversation to the selected team bot model", async () => {
     const claude = (model: string) => ({ instanceId: "claude", model });
-    type WireBot = { modelSelection: { model: string }; tasks: Array<{ threadId: string; modelSelection: { model: string }; followsBotModel: boolean }> };
-    const thread = (bot: WireBot, threadId: string) => {
-      const task = bot.tasks.find((candidate) => candidate.threadId === threadId)!;
-      return { model: task.modelSelection.model, follows: task.followsBotModel };
-    };
     const bot = (await api("POST", "/api/bots", { modelSelection: claude("team-start") })).body.bot;
     try {
       const own = (await api("POST", `/api/bots/${bot.id}/tasks`, { title: "Own model, not on screen" })).body.task;
@@ -7901,21 +7896,17 @@ describe("harness HTTP API", () => {
       }
       expect((await api("POST", `/api/bots/${bot.id}/tasks/${onScreen.threadId}?messages=0`)).body.bot.threadId).toBe(onScreen.threadId);
 
-      expect((await api("PATCH", `/api/bots/${bot.id}`, { keepThreadModels: true })).status).toBe(400);
-      expect((await api("PATCH", `/api/bots/${bot.id}`, { modelSelection: claude("team-pick"), keepThreadModels: "yes" })).status).toBe(400);
       for (const model of ["team-pick", "team-start"]) {
-        const team = await api("PATCH", `/api/bots/${bot.id}`, { modelSelection: claude(model), keepThreadModels: true });
+        const team = await api("PATCH", `/api/bots/${bot.id}`, { modelSelection: claude(model) });
         expect(team.status, model).toBe(200);
         expect(team.body.bot.modelSelection.model).toBe(model);
-        expect(thread(team.body.bot, onScreen.threadId), model).toEqual({ model: "thread-pick", follows: false });
-        expect(thread(team.body.bot, own.threadId), model).toEqual({ model: "thread-pick", follows: false });
-        expect(thread(team.body.bot, follower.threadId), model).toEqual({ model, follows: true });
-        expect(thread(team.body.bot, bot.threadId), model).toEqual({ model, follows: true });
+        for (const id of [own.threadId, onScreen.threadId, follower.threadId, bot.threadId]) {
+          expect(team.body.bot.tasks.find((task: { threadId: string }) => task.threadId === id).modelSelection.model).toBe(model);
+        }
       }
       const panel = await api("PATCH", `/api/bots/${bot.id}`, { modelSelection: claude("panel-pick") });
       expect(panel.status).toBe(200);
-      expect(thread(panel.body.bot, onScreen.threadId)).toEqual({ model: "panel-pick", follows: true });
-      expect(thread(panel.body.bot, own.threadId)).toEqual({ model: "thread-pick", follows: false });
+      expect(panel.body.bot.tasks.every((task: { modelSelection: { model: string } }) => task.modelSelection.model === "panel-pick")).toBe(true);
     } finally {
       await api("DELETE", `/api/bots/${bot.id}`);
     }

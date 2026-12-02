@@ -14,7 +14,7 @@ import type { Store } from "./store.ts";
 
 export interface CreditMovesOptions {
   credit: { owns(instanceId: string): boolean; status(): "active" | "used_up" | "ended"; storage(): string };
-  store: Pick<Store, "bots" | "tasks" | "applyModelDefault" | "followBotModel" | "appendMessage">;
+  store: Pick<Store, "bots" | "tasks" | "applyModelDefault" | "appendMessage">;
   context: DefaultSelectionContext;
   /** The saved new-bot defaults (the default model, the new-bot profile's model). */
   defaults(): Array<ModelSelection | undefined>;
@@ -104,16 +104,11 @@ export function createCreditMoves(options: CreditMovesOptions) {
     let remembered = false;
     for (const bot of store.bots) {
       const tasks = store.tasks(bot.id);
-      const threads = tasks.filter(task => task.modelSelection !== undefined && stranded(task.modelSelection, instances)).map(task => task.threadId);
-      const own = stranded(bot.modelSelection, instances);
-      if (!own && !threads.length) continue;
       if (tasks.some(task => options.threadBusy(bot.id, task.threadId))) continue;
-      if (own) {
-        moved ??= origins();
-        if (!moved.has(bot.id)) { moved.set(bot.id, structuredClone(bot.modelSelection)); remembered = true; }
-        store.applyModelDefault(bot.id, target);
-      }
-      if (threads.length) store.followBotModel(bot.id, threads);
+      if (!stranded(bot.modelSelection, instances)) continue;
+      moved ??= origins();
+      if (!moved.has(bot.id)) { moved.set(bot.id, structuredClone(bot.modelSelection)); remembered = true; }
+      store.applyModelDefault(bot.id, target);
     }
     if (remembered) remember(moved!);
   }
@@ -126,19 +121,16 @@ export function createCreditMoves(options: CreditMovesOptions) {
     let forgot = false;
     for (const bot of store.bots) {
       const tasks = store.tasks(bot.id);
-      const moving = tasks.filter(task => onCredit(task.modelSelection ?? bot.modelSelection));
-      if (!moving.length && !onCredit(bot.modelSelection)) continue;
-      if (moving.some(task => options.threadBusy(bot.id, task.threadId))) continue;
+      if (!onCredit(bot.modelSelection)) continue;
+      if (tasks.some(task => options.threadBusy(bot.id, task.threadId))) continue;
       moved ??= origins();
       const from = moved.get(bot.id);
       const back = from ? selectDefaultModelSelection(own, from, context) : null;
-      const next = back?.instanceId ? back : onCredit(bot.modelSelection) ? replacement : bot.modelSelection;
-      if (onCredit(bot.modelSelection)) store.applyModelDefault(bot.id, next);
-      const pinned = moving.filter(task => task.modelSelection !== undefined).map(task => task.threadId);
-      if (pinned.length) store.followBotModel(bot.id, pinned);
+      const next = back?.instanceId ? back : replacement;
+      store.applyModelDefault(bot.id, next);
       if (moved.delete(bot.id)) forgot = true;
       const notice = `notice: ${options.engineName(next.instanceId)} is connected, so this conversation uses it now instead of the trial Claude credit.`;
-      for (const task of moving) store.appendMessage(task.threadId, { role: "bot", kind: "activity", tool: { name: notice, ok: true } });
+      for (const task of tasks) store.appendMessage(task.threadId, { role: "bot", kind: "activity", tool: { name: notice, ok: true } });
     }
     if (forgot) remember(moved!);
   }
@@ -151,10 +143,10 @@ export function createCreditMoves(options: CreditMovesOptions) {
       else if (next?.kind === "off") off(next.own);
     },
     /** Whether `settle` would move this bot, for this thread, by the engines' last known state: a send settles it first. */
-    due(bot: Pick<Bot, "id" | "modelSelection">, threadId: string, instances: readonly SelectableInstance[]): boolean {
+    due(bot: Pick<Bot, "id" | "modelSelection">, _threadId: string, instances: readonly SelectableInstance[]): boolean {
       const next = plan(instances);
-      const chosen = store.tasks(bot.id).find(task => task.threadId === threadId)?.modelSelection ?? bot.modelSelection;
-      if (next?.kind === "onto") return stranded(bot.modelSelection, instances) || stranded(chosen, instances);
+      const chosen = bot.modelSelection;
+      if (next?.kind === "onto") return stranded(chosen, instances);
       return next?.kind === "off" && onCredit(chosen);
     },
     /** The person had an AI of their own here and none of theirs can run now, for sure (one whose sign-in can't be read
@@ -171,8 +163,6 @@ export function createCreditMoves(options: CreditMovesOptions) {
       for (const bot of store.bots) {
         if (!was(bot.modelSelection)) continue;
         store.applyModelDefault(bot.id, swap(bot.modelSelection));
-        const pinned = store.tasks(bot.id).filter(task => was(task.modelSelection)).map(task => task.threadId);
-        if (pinned.length) store.followBotModel(bot.id, pinned);
       }
     },
   };

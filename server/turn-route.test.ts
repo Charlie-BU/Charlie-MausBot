@@ -82,7 +82,7 @@ describe("fastModelFor", () => {
 
 describe("routeTurn", () => {
   const base: RouteInput = {
-    conversational: true, followsBotModel: true, automated: false,
+    conversational: true, automated: false,
     signals: { text: "hi there", ...plain },
     model: "claude-opus-5", effort: "high", variant: "v", catalog: claude, effortLevels: ["low", "medium", "high"],
   };
@@ -98,7 +98,6 @@ describe("routeTurn", () => {
   it("changes nothing for a default bot, a picked thread model or an automated turn", () => {
     const kept = { tier: null, model: "claude-opus-5", effort: "high", variant: "v" };
     expect(routeTurn({ ...base, conversational: false })).toEqual(kept);
-    expect(routeTurn({ ...base, followsBotModel: false })).toEqual(kept);
     expect(routeTurn({ ...base, automated: true })).toEqual(kept);
   });
 
@@ -114,7 +113,7 @@ describe("long conversations", () => {
     { id: "claude-haiku-4-5", label: "Claude Haiku 4.5", contextWindow: 200_000 },
   ] };
   const input: RouteInput = {
-    conversational: true, followsBotModel: true, automated: false, signals: { text: "hi there", ...plain },
+    conversational: true, automated: false, signals: { text: "hi there", ...plain },
     model: "claude-opus-5", effort: "high", catalog: windowed,
   };
 
@@ -146,8 +145,7 @@ describe("routeDirectTurn", () => {
     expect(routeDirectTurn(own, {}, [], hi, codex, false, new Set(["gpt-5.4-mini"])).quickModel).toBeUndefined();
   });
 
-  it("leaves a thread with its own model and an automated turn alone", () => {
-    expect(routeDirectTurn(bot, { modelSelection: bot.modelSelection }, [], message, instance, false).tier).toBeNull();
+  it("leaves automated turns on the configured model", () => {
     expect(routeDirectTurn(bot, {}, [], message, instance, true).tier).toBeNull();
   });
 });

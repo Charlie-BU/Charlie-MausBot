@@ -1,5 +1,6 @@
 // Gates are per model, so two tasks on one bot stay in flight until the test completes or stops each.
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 import { connect, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -50,6 +51,13 @@ describe("independent bot tasks through the isolated control surface", () => {
     return result;
   };
   const botState = async (botId: string) => (await tool("list_bots", {})).bots.find((bot: any) => bot.id === botId);
+  const privateRunMessages = (threadId: string) => {
+    const db = new DatabaseSync(join(session.info.dataDir, "messages.db"), { readOnly: true });
+    try {
+      return db.prepare("SELECT json FROM messages WHERE thread_id = ? ORDER BY rowid").all(threadId)
+        .map(row => JSON.parse(String(row.json)));
+    } finally { db.close(); }
+  };
   const modelFile = (model: string, extension: string) => join(session.info.dataDir, `${model.replace(/[^\w-]/g, "_")}.${extension}`);
   const dump = async (model: string) => {
     await expect.poll(() => existsSync(modelFile(model, "json")), { timeout: 15_000 }).toBe(true);
@@ -292,7 +300,7 @@ describe("independent bot tasks through the isolated control surface", () => {
     writeFileSync(`${modelFile(models[1], "gate")}.tmp`, ending);
     renameSync(`${modelFile(models[1], "gate")}.tmp`, modelFile(models[1], "gate"));
     const note = "[OpenMausBot: nobody answered the approval for “Bash: npm run release-check” in time, so it did not run.";
-    const runMessages = async () => (await api("GET", `/api/threads/${await runThread()}/messages?limit=100`)).body.messages as any[];
+    const runMessages = async () => privateRunMessages((await runThread())!);
     const reported = async () => (await runMessages()).find((message: any) => message.roomRequest?.id === requestId && message.roomRequest.phase === "result")?.tool;
     if (ending === "finish") {
       await expect.poll(reported, { timeout: 20_000 }).toBeTruthy();
@@ -540,7 +548,7 @@ describe("independent bot tasks through the isolated control surface", () => {
     await tool("switch_task", { target_type: "bot", target_id: botId, task_id: taskB });
     expect((await botState(botId)).tasks.filter((task: any) => task.busy)).toHaveLength(2);
     expect((await control(["wait", "--bot", botId, "--task", taskA, "--timeout", "1"])).status).toBe("timed-out");
-    const changeBusy = await api("PATCH", `/api/bots/${botId}/tasks/${taskA}`, { modelSelection: { instanceId: "claude", model: models[1] } });
+    const changeBusy = await api("PATCH", `/api/bots/${botId}/tasks/${taskA}`, { modelSelection: { instanceId: "claude", model: models[0] } });
     expect(changeBusy.status).toBe(409);
 
     const answerA = await permission(models[0], "approval-a");
@@ -572,7 +580,7 @@ describe("independent bot tasks through the isolated control surface", () => {
     expect((await api("PATCH", `/api/bots/${botId}`, { modelSelection: { instanceId: "claude", model: legacyModel } })).status).toBe(200);
     const final = await botState(botId);
     expect(final.tasks.find((task: any) => task.taskId === taskA).modelSelection.model).toBe(legacyModel);
-    expect(final.tasks.find((task: any) => task.taskId === taskB).modelSelection.model).toBe(models[1]);
+    expect(final.tasks.find((task: any) => task.taskId === taskB).modelSelection.model).toBe(legacyModel);
   }, 45_000);
 
   it("cancels a detached routine on its captured provider after an idle sibling changes the default", async () => {
@@ -589,15 +597,13 @@ describe("independent bot tasks through the isolated control surface", () => {
     await dump(models[0]);
     const run = (await api("GET", "/api/routines")).body.runs.find((item: any) => item.id === launched.body.run.id);
     expect(run.threadId).not.toBe(selectedThread);
-    expect((await botState(botId)).tasks.find((task: any) => task.taskId === run.threadId)?.busy).toBe(true);
+    expect(run.status).toBe("running");
     expect((await api("PATCH", `/api/bots/${botId}`, {
       modelSelection: { instanceId: "offline-fixture", model: "offline-model" },
     })).status).toBe(200);
     expect((await api("POST", `/api/routine-runs/${run.id}/cancel`)).status).toBe(200);
-    await expect.poll(async () => (await botState(botId)).tasks.find((task: any) => task.taskId === run.threadId)?.busy,
-      { timeout: 10_000 }).toBe(false);
+    await expect.poll(async () => (await api("GET", "/api/routines")).body.runs.find((item: any) => item.id === run.id)?.status).toBe("cancelled");
     const final = await botState(botId);
-    expect(final.tasks.find((task: any) => task.taskId === run.threadId)?.modelSelection.instanceId).toBe("offline-fixture");
     expect(final.tasks.find((task: any) => task.taskId === selectedThread)?.modelSelection.instanceId).toBe("offline-fixture");
     evidence.push({ routineCancelledOnOriginalProvider: true, runId: run.id, taskId: run.threadId });
   }, 30_000);
@@ -613,21 +619,20 @@ describe("independent bot tasks through the isolated control surface", () => {
     expect((await api("POST", `/api/groups/${group.id}/messages`, { text: "GROUP_MODEL_OWNER" })).status).toBe(202);
     await dump(models[0]);
     const selection = { instanceId: "claude", model: models[1] };
-    expect((await api("PATCH", `/api/bots/${botId}/tasks/${threadId}`, { modelSelection: selection })).status).toBe(200);
     expect((await api("PATCH", `/api/bots/${botId}/model`, selection)).status).toBe(409);
     expect((await api("PATCH", `/api/bots/${botId}`, { modelSelection: selection })).status).toBe(409);
-    expect((await api("PATCH", `/api/bots/${botId}/tasks/${threadId}`, { modelSelection: selection, updateBotDefault: true })).status).toBe(409);
-    expect((await botState(botId)).tasks.find((task: any) => task.taskId === threadId)?.modelSelection).toEqual(selection);
+    expect((await api("PATCH", `/api/bots/${botId}/tasks/${threadId}`, { modelSelection: selection })).status).toBe(409);
+    expect((await botState(botId)).tasks.find((task: any) => task.taskId === threadId)?.modelSelection.model).toBe(models[0]);
     const profile = (await api("GET", "/api/bots")).body.bots.find((bot: any) => bot.id === botId);
     expect(profile.modelSelection.model).toBe(models[0]);
     expect((await api("POST", `/api/groups/${group.id}/interrupt`, {})).status).toBe(200);
     await expect.poll(async () => (await botState(botId)).busy, { timeout: 10_000 }).toBe(false);
-    expect((await api("PATCH", `/api/bots/${botId}/tasks/${threadId}`, { modelSelection: selection, updateBotDefault: true })).status).toBe(200);
+    expect((await api("PATCH", `/api/bots/${botId}/tasks/${threadId}`, { modelSelection: selection })).status).toBe(200);
     expect((await botState(botId)).modelSelection).toEqual(selection);
     evidence.push({ groupDefaultPreservedUntilStop: true, groupId: group.id, selectedTaskId: threadId });
   }, 30_000);
 
-  it("lets a chat-only session change its thread's model, never the bot's default", async () => {
+  it("rejects model changes from a chat-only session", async () => {
     const created = await tool("create_bot", { name: "Client default fixture", instance_id: "claude", model: models[0] });
     const botId = created.bot.id;
     const threadId = created.bot.activeTaskId;
@@ -642,14 +647,10 @@ describe("independent bot tasks through the isolated control surface", () => {
     };
     const selection = { instanceId: "claude", model: models[1] };
     expect((await asClient("PATCH", `/api/bots/${botId}`, { modelSelection: selection })).status).toBe(403);
-    const refused = await asClient("PATCH", `/api/bots/${botId}/tasks/${threadId}`, { modelSelection: selection, updateBotDefault: true });
+    const refused = await asClient("PATCH", `/api/bots/${botId}/tasks/${threadId}`, { modelSelection: selection });
     expect(refused.status, JSON.stringify(refused.body)).toBe(403);
     expect((await botState(botId)).modelSelection.model).toBe(models[0]);
     expect((await botState(botId)).tasks.find((task: any) => task.taskId === threadId)?.modelSelection.model).toBe(models[0]);
-    const threadOnly = await asClient("PATCH", `/api/bots/${botId}/tasks/${threadId}`, { modelSelection: selection });
-    expect(threadOnly.status, JSON.stringify(threadOnly.body)).toBe(200);
-    expect((await botState(botId)).tasks.find((task: any) => task.taskId === threadId)?.modelSelection).toEqual(selection);
-    expect((await botState(botId)).modelSelection.model).toBe(models[0]);
   }, 30_000);
 
   it("runs a second engine of the same bot in the selected project folder at the same time", async () => {
@@ -711,8 +712,8 @@ describe("independent bot tasks through the isolated control surface", () => {
     expect((await gate(launchedB)).status).toBe(401);
 
     await control(["send", "--bot", botId, "--task", taskA, "--text", "COMPUTER_A_NEW_GENERATION"]);
-    await expect.poll(async () => (await dump(models[0])).pid !== launchedA.pid).toBe(true);
-    const relaunchedA = await dump(models[0]);
+    await expect.poll(async () => (await dump(models[1])).pid !== launchedB.pid).toBe(true);
+    const relaunchedA = await dump(models[1]);
     expect((await gate(relaunchedA)).body.held).toBe(false);
     await control(["interrupt", "--bot", botId, "--task", taskA]);
   }, 45_000);
@@ -741,15 +742,14 @@ describe("independent bot tasks through the isolated control surface", () => {
     expect(attendedLaunch.argv[attendedLaunch.argv.indexOf("--permission-mode") + 1]).toBe("auto");
 
     const unattendedAnswers = await permission(models[0], "unattended-permission");
-    expect((await control(["wait", "--bot", botId, "--task", unattendedTask, "--timeout", "5"])).status).toBe("needs-user");
-    const card = (await api("GET", `/api/threads/${unattendedTask}/messages`)).body.messages
-      .find((message: any) => message.card?.requestId === "unattended-permission");
+    const findCard = () => privateRunMessages(unattendedTask).find(message => message.card?.requestId === "unattended-permission");
+    await expect.poll(findCard, { timeout: 5_000 }).toBeTruthy();
+    const card = findCard();
     expect(card.card.heldCode).toBe("approval.held.native");
     expect(unattendedAnswers).toEqual([]);
     expect((await botState(botId)).tasks.find((task: any) => task.taskId === attendedTask)?.activity).toBe("working");
     await control(["interrupt", "--bot", botId, "--task", attendedTask]);
-    expect((await botState(botId)).tasks.find((task: any) => task.taskId === unattendedTask)?.activity).toBe("waiting-on-you");
-    await control(["messages", "--bot", botId, "--task", unattendedTask]);
-    await control(["interrupt", "--bot", botId, "--task", unattendedTask]);
+    expect(findCard().card.state).not.toBe("answered");
+    expect((await api("POST", `/api/routine-runs/${runId}/cancel`)).status).toBe(200);
   }, 45_000);
 });

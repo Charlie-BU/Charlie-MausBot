@@ -15,7 +15,7 @@ function plainObject(value) {
   return value && typeof value === "object" && !Array.isArray(value);
 }
 
-function trustedApprovalModeRequest(requestId, botId, mode, acknowledgeLocalAuto = false, threadId, modelSelection, updateBotDefault, threadOnly = false, allThreads = false, refreshPermissions = false) {
+function trustedApprovalModeRequest(requestId, botId, mode, acknowledgeLocalAuto = false, threadId, modelSelection, threadOnly = false, allThreads = false, refreshPermissions = false) {
   if (typeof requestId !== "string" || !REQUEST_ID.test(requestId)) {
     throw new Error("invalid trusted approval-mode request id");
   }
@@ -24,10 +24,10 @@ function trustedApprovalModeRequest(requestId, botId, mode, acknowledgeLocalAuto
   }
   if (!APPROVAL_MODES.has(mode)) throw new Error("invalid trusted approval mode");
   if (typeof allThreads !== "boolean" || (allThreads && (threadId !== undefined || threadOnly ||
-    modelSelection !== undefined || updateBotDefault !== undefined || mode === "custom"))) {
+    modelSelection !== undefined || mode === "custom"))) {
     throw new Error("invalid all-threads approval selection");
   }
-  if (typeof threadOnly !== "boolean" || (threadOnly && (threadId === undefined || modelSelection !== undefined || updateBotDefault !== undefined))) {
+  if (typeof threadOnly !== "boolean" || (threadOnly && (threadId === undefined || modelSelection !== undefined))) {
     throw new Error("invalid thread-only approval selection");
   }
   if (typeof acknowledgeLocalAuto !== "boolean") {
@@ -35,7 +35,7 @@ function trustedApprovalModeRequest(requestId, botId, mode, acknowledgeLocalAuto
   }
   if (modelSelection !== undefined && (mode !== "ask" || !plainObject(modelSelection) ||
     typeof modelSelection.instanceId !== "string" || typeof modelSelection.model !== "string" ||
-    typeof updateBotDefault !== "boolean" || threadId === undefined)) {
+    threadId === undefined)) {
     throw new Error("invalid confirmed model switch");
   }
   if (threadId !== undefined && (typeof threadId !== "string" || !BOT_ID.test(threadId) ||
@@ -56,7 +56,7 @@ function trustedApprovalModeRequest(requestId, botId, mode, acknowledgeLocalAuto
     ...(threadOnly ? { threadOnly: true } : {}),
     ...(allThreads ? { allThreads: true } : {}),
     ...(refreshPermissions ? { refreshPermissions: true } : {}),
-    ...(modelSelection !== undefined ? { modelSelection, updateBotDefault } : {}),
+    ...(modelSelection !== undefined ? { modelSelection } : {}),
   };
 }
 
@@ -133,8 +133,8 @@ function createTrustedApprovalModeCoordinator({ randomId, timeoutMs = 10_000, t 
   const usedRequestIds = new Set();
   const latestRequestByBot = new Map();
 
-  function nextMessage(botId, mode, acknowledgeLocalAuto = false, threadId, modelSelection, updateBotDefault, threadOnly = false, allThreads = false, refreshPermissions = false) {
-    const message = trustedApprovalModeRequest(randomId(), botId, mode, acknowledgeLocalAuto, threadId, modelSelection, updateBotDefault, threadOnly, allThreads, refreshPermissions);
+  function nextMessage(botId, mode, acknowledgeLocalAuto = false, threadId, modelSelection, threadOnly = false, allThreads = false, refreshPermissions = false) {
+    const message = trustedApprovalModeRequest(randomId(), botId, mode, acknowledgeLocalAuto, threadId, modelSelection, threadOnly, allThreads, refreshPermissions);
     if (usedRequestIds.has(message.requestId)) {
       throw new Error("Trusted approval-mode request id was reused");
     }
@@ -157,7 +157,7 @@ function createTrustedApprovalModeCoordinator({ randomId, timeoutMs = 10_000, t 
     }
     let message;
     try {
-      message = nextMessage(botId, mode, options.acknowledgeLocalAuto ?? false, options.threadId, options.modelSelection, options.updateBotDefault, options.threadOnly ?? false, options.allThreads ?? false, options.refreshPermissions ?? false);
+      message = nextMessage(botId, mode, options.acknowledgeLocalAuto ?? false, options.threadId, options.modelSelection, options.threadOnly ?? false, options.allThreads ?? false, options.refreshPermissions ?? false);
     } catch (error) {
       return Promise.reject(error);
     }
@@ -335,7 +335,7 @@ function createTrustedApprovalModeCoordinator({ randomId, timeoutMs = 10_000, t 
       : waiting.modelThreadId
       ? result.bot.tasks?.find((task) => task.threadId === waiting.modelThreadId)?.approvalMode
       : result.bot.approvalMode;
-    if (result.bot.id !== waiting.botId || resultMode !== waiting.mode) {
+    if (result.bot.id !== waiting.botId || resultMode !== waiting.mode || (waiting.modelThreadId && result.bot.approvalMode !== waiting.mode)) {
       failAmbiguously(result.requestId, new Error("Approval-mode result did not match the request"));
       return true;
     }

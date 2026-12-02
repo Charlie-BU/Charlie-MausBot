@@ -174,12 +174,12 @@ describe("team creation with every optional field filled in", () => {
     expect(calls[0].body.modelSelection).toEqual({ instanceId: "codex", model: "gpt-5" });
   });
 
-  it("start_thread drops a blank effort from the model choice", async () => {
+  it("start_thread forwards the job using the bot model", async () => {
     const calls: Array<{ path: string; body: any }> = [];
-    const result = await callTool("start_thread", { title: "Review", message: "Review it.", model_selection: { instanceId: "codex", model: "gpt-5", effort: " " } },
+    const result = await callTool("start_thread", { title: "Review", message: "Review it." },
       recording(calls, { self: true, state: "queued", threadId: "t-1", title: "Review" }));
     expect(result.isError).toBeFalsy();
-    expect(calls[0].body.modelSelection).toEqual({ instanceId: "codex", model: "gpt-5" });
+    expect(calls[0].body).not.toHaveProperty("modelSelection");
   });
 });
 

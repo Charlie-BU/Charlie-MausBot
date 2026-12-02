@@ -79,21 +79,22 @@ it("discovers custom ACP models and preserves independent bot and thread choices
     const threadB: string = b.activeTaskId ?? b.threadId;
     const sibling: string = (await api("POST", `/api/bots/${a.id}/tasks`, { title: "Explicit sibling" }, 201)).task.threadId;
     const chosen = { a: selection("glm-5.3", "max"), b: selection("glm-5.3-flash", "high"), sibling: selection("glm-5.3", "low") };
-    const save = (botId: string, threadId: string, value: Selection, updateBotDefault = true) => api("PATCH", `/api/bots/${botId}/tasks/${threadId}`, {
-      modelSelection: value, updateBotDefault, requireAvailableModel: true,
+    const save = (botId: string, threadId: string, value: Selection) => api("PATCH", `/api/bots/${botId}/tasks/${threadId}`, {
+      modelSelection: value, requireAvailableModel: true,
     });
     await save(a.id, threadA, chosen.a);
     await save(b.id, threadB, chosen.b);
-    await save(a.id, sibling, chosen.sibling, false);
+    chosen.a = chosen.sibling;
+    await save(a.id, sibling, chosen.a);
     const assertSelections = async () => {
       const bots = (await api("GET", "/api/bots")).bots;
       const currentA = bots.find((bot: any) => bot.id === a.id);
       const currentB = bots.find((bot: any) => bot.id === b.id);
       expect(currentA.modelSelection).toEqual(chosen.a);
       expect(currentB.modelSelection).toEqual(chosen.b);
-      expect(currentA.tasks.find((task: any) => task.threadId === threadA)).toMatchObject({ modelSelection: chosen.a, followsBotModel: true });
-      expect(currentA.tasks.find((task: any) => task.threadId === sibling)).toMatchObject({ modelSelection: chosen.sibling, followsBotModel: false });
-      expect(currentB.tasks.find((task: any) => task.threadId === threadB)).toMatchObject({ modelSelection: chosen.b, followsBotModel: true });
+      expect(currentA.tasks.find((task: any) => task.threadId === threadA)).toMatchObject({ modelSelection: chosen.a });
+      expect(currentA.tasks.find((task: any) => task.threadId === sibling)).toMatchObject({ modelSelection: chosen.a });
+      expect(currentB.tasks.find((task: any) => task.threadId === threadB)).toMatchObject({ modelSelection: chosen.b });
       evidence.push({ persisted: structuredClone(chosen) });
     };
     const turn = async (botId: string, threadId: string, marker: string, value: Selection) => {
@@ -116,14 +117,14 @@ it("discovers custom ACP models and preserves independent bot and thread choices
     const firstA = await turn(a.id, threadA, "ACP_PICKER_A_1", chosen.a);
     const firstB = await turn(b.id, threadB, "ACP_PICKER_B_1", chosen.b);
     expect(firstA.sessionId).not.toBe(firstB.sessionId);
-    await turn(a.id, sibling, "ACP_PICKER_SIBLING_1", chosen.sibling);
+    await turn(a.id, sibling, "ACP_PICKER_SIBLING_1", chosen.a);
     await turn(a.id, threadA, "ACP_PICKER_A_2", chosen.a);
     await assertSelections();
     chosen.a = selection("glm-5.3-flash", "medium");
     await save(a.id, threadA, chosen.a);
     await turn(a.id, threadA, "ACP_PICKER_A_SWITCH", chosen.a);
     await turn(b.id, threadB, "ACP_PICKER_B_UNCHANGED", chosen.b);
-    await turn(a.id, sibling, "ACP_PICKER_SIBLING_UNCHANGED", chosen.sibling);
+    await turn(a.id, sibling, "ACP_PICKER_SIBLING_SWITCHED", chosen.a);
     await assertSelections();
     await restart();
     const cached = (await api("GET", "/api/instances")).instances.find((entry: any) => entry.instanceId === engineId);
@@ -133,7 +134,7 @@ it("discovers custom ACP models and preserves independent bot and thread choices
     await assertSelections();
     await turn(a.id, threadA, "ACP_PICKER_A_RESTART", chosen.a);
     await turn(b.id, threadB, "ACP_PICKER_B_RESTART", chosen.b);
-    await turn(a.id, sibling, "ACP_PICKER_SIBLING_RESTART", chosen.sibling);
+    await turn(a.id, sibling, "ACP_PICKER_SIBLING_RESTART", chosen.a);
     await assertSelections();
   } finally {
     const evidencePath = `${logPath}.custom-acp-models.json`;

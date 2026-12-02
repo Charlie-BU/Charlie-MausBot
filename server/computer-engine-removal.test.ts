@@ -60,7 +60,6 @@ describe("moving saved bots off the engine", () => {
     const other = store.createBot({ modelSelection: { instanceId: "codex", model: "codex-model" } }, { seedMessages: false });
     store.patchBot(bot.id, { computer: "cloud", fallback: [{ instanceId: "computer", model: "sonnet" }, { instanceId: "codex", model: "codex-model" }] });
     const second = store.createTask(bot.id, "Second", false)!;
-    store.patchTask(bot.id, second.threadId, { modelSelection: { instanceId: "computer", model: "gpt-5.4" } });
     store.setResumeCursor(bot.id, "computer", "boat-prompt-run", bot.threadId);
     store.setResumeCursor(bot.id, "codex", "codex-session", bot.threadId);
 
@@ -76,7 +75,7 @@ describe("moving saved bots off the engine", () => {
     expect(moved.modelSelection).toEqual(replacement);
     expect(moved.computer).toBe("cloud");
     expect(moved.fallback).toEqual([{ instanceId: "codex", model: "codex-model" }]);
-    expect(reloaded.taskByThread(bot.id, second.threadId)?.modelSelection).toEqual(replacement);
+    expect(reloaded.projectBotForTask(bot.id, second.threadId)?.modelSelection).toEqual(replacement);
     expect(reloaded.taskByThread(bot.id, bot.threadId)?.resumeCursors).toEqual({ codex: "codex-session" });
     expect(reloaded.bot(other.id)?.modelSelection).toEqual({ instanceId: "codex", model: "codex-model" });
     expect(reloaded.retireInstances(removed, replacement, boat)).toEqual([]);
@@ -110,26 +109,6 @@ describe("moving saved bots off the engine", () => {
     expect(new Store(newBotDefault).bot(auto.id)?.computer).toBeUndefined();
   });
 
-  it("moves only the conversation that was on the engine, and keeps it on the cloud computer", () => {
-    const store = new Store(newBotDefault);
-    const bot = store.createBot({ modelSelection: { instanceId: "codex", model: "codex-model" } }, { seedMessages: false });
-    const second = store.createTask(bot.id, "On the engine", false)!;
-    store.patchTask(bot.id, second.threadId, { modelSelection: { instanceId: "computer", model: "gpt-5.4" } });
-
-    expect(store.retireInstances(removed, replacement, boat)).toEqual([
-      { botId: bot.id, threadId: second.threadId, scope: "conversation", cloud: true, noComputer: false, askNow: false },
-    ]);
-
-    const reloaded = new Store(newBotDefault);
-    expect(reloaded.bot(bot.id)?.modelSelection).toEqual({ instanceId: "codex", model: "codex-model" });
-    expect(reloaded.bot(bot.id)?.computer).toBeUndefined();
-    const task = reloaded.taskByThread(bot.id, second.threadId)!;
-    expect(task.modelSelection).toEqual(replacement);
-    expect(task.surface).toBe("cloud");
-    expect(task.surfaceSource).toBe("auto");
-    expect(reloaded.taskByThread(bot.id, bot.threadId)?.surface).toBeUndefined();
-  });
-
   it("carries every level the new engine runs, Full included, as every engine switch does (#2697)", () => {
     const store = new Store(newBotDefault);
     const full = store.createBot({ modelSelection: { instanceId: "computer", model: "claude-fable-5" } }, { seedMessages: false });
@@ -148,26 +127,6 @@ describe("moving saved bots off the engine", () => {
     expect(reloaded.bot(auto.id)?.approvalMode).toBe("auto");
     expect(reloaded.taskByThread(auto.id, auto.threadId)?.approvalMode).toBe("auto");
     expect(moves.find(move => move.botId === auto.id)?.askNow).toBe(false);
-  });
-
-  it("keeps the bot's Full and the level of a conversation on another engine when the bot moves", () => {
-    const store = new Store(newBotDefault);
-    const bot = store.createBot({ modelSelection: { instanceId: "computer", model: "claude-fable-5" } }, { seedMessages: false });
-    store.patchBot(bot.id, { approvalMode: "full", alwaysAllow: ["Bash(ls:*)"] });
-    const elsewhere = bot.threadId;
-    store.patchTask(bot.id, elsewhere, { modelSelection: { instanceId: "codex", model: "codex-model" } });
-    expect(store.projectBotForTask(bot.id, elsewhere)).toMatchObject({ approvalMode: "full", alwaysAllow: ["Bash(ls:*)"] });
-
-    const moves = store.retireInstances(removed, replacement, noBoat);
-
-    const reloaded = new Store(newBotDefault);
-    expect(reloaded.bot(bot.id)).toMatchObject({ modelSelection: replacement, approvalMode: "full", alwaysAllow: ["Bash(ls:*)"] });
-    expect(reloaded.projectBotForTask(bot.id, elsewhere)).toMatchObject({
-      modelSelection: { instanceId: "codex", model: "codex-model" }, approvalMode: "full", alwaysAllow: ["Bash(ls:*)"],
-    });
-    expect(moves).toEqual([
-      { botId: bot.id, threadId: elsewhere, scope: "bot-only", cloud: false, noComputer: false, askNow: false },
-    ]);
   });
 
   it("leaves a moved conversation that follows the bot's level at Full, with nothing to ask", () => {
@@ -190,7 +149,6 @@ describe("moving saved bots off the engine", () => {
     store.patchBot(local.id, { computer: "local" });
     const mixed = store.createBot({ modelSelection: { instanceId: "codex", model: "codex-model" } }, { seedMessages: false });
     const mixedConversation = store.createTask(mixed.id, "On the engine", false)!;
-    store.patchTask(mixed.id, mixedConversation.threadId, { modelSelection: { instanceId: "computer", model: "gpt-5.4" } });
 
     const moves = store.retireInstances(removed, replacement, chatOnly);
 
@@ -198,7 +156,7 @@ describe("moving saved bots off the engine", () => {
     expect(reloaded.bot(auto.id)?.computer).toBeUndefined();
     expect(moves.find(move => move.botId === auto.id)).toMatchObject({ cloud: false, noComputer: "auto" });
     expect(reloaded.taskByThread(mixed.id, mixedConversation.threadId)?.surface).toBeUndefined();
-    expect(moves.find(move => move.botId === mixed.id)).toMatchObject({ scope: "conversation", cloud: false, noComputer: "auto" });
+    expect(moves.find(move => move.botId === mixed.id)).toBeUndefined();
     expect(moves.find(move => move.botId === local.id)).toMatchObject({ cloud: false, noComputer: false });
   });
 
@@ -227,7 +185,7 @@ describe("moving saved bots off the engine", () => {
     store.patchBot(cloud.id, { computer: "cloud" });
     store.patchTask(cloud.id, cloud.threadId, { surface: "cloud", surfaceSource: "auto" });
     const kept = store.createTask(auto.id, "On Codex", false)!;
-    store.patchTask(auto.id, kept.threadId, { modelSelection: { instanceId: "codex", model: "codex-model" }, surface: "cloud", surfaceSource: "auto" });
+    store.patchTask(auto.id, kept.threadId, { surface: "cloud", surfaceSource: "auto" });
 
     const moves = store.retireInstances(removed, replacement, chatOnly);
 
@@ -240,7 +198,7 @@ describe("moving saved bots off the engine", () => {
     expect(moves.find(move => move.threadId === auto.threadId)).toMatchObject({ cloud: false, noComputer: "auto" });
     expect(place(cloud.id, cloud.threadId)).toEqual({ surface: undefined, surfaceSource: undefined });
     expect(moves.find(move => move.threadId === cloud.threadId)).toMatchObject({ cloud: false, noComputer: "works-on" });
-    expect(place(auto.id, kept.threadId)).toEqual({ surface: "cloud", surfaceSource: "auto" });
+    expect(place(auto.id, kept.threadId)).toEqual({ surface: undefined, surfaceSource: undefined });
   });
 
   it("changes nothing when the save fails, so the next try moves the bot", () => {
@@ -292,11 +250,6 @@ describe("the line a moved conversation shows", () => {
       "Choose a model that can use a desktop, or clear this conversation's place in the composer.");
   });
 
-  it("tells the bot's open conversation on its own engine about the bot, not about itself", () => {
-    expect(computerEngineMoveText({ scope: "bot-only", cloud: true, noComputer: false, askNow: true }, "Scout", "Claude")).toBe(
-      "Scout now uses Claude; this conversation keeps its own model. The Computer choice in the model list was removed. " +
-      "Scout still works on its cloud desktop. Scout's permissions are now Ask, but this conversation's stay as they were.");
-  });
 });
 
 describe("writing the moved conversations' lines", () => {

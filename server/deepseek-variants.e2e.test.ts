@@ -70,7 +70,7 @@ it("offers DeepSeek thinking before a prompt and retains catalog and chosen effo
     const threadId = created.activeTaskId ?? created.threadId;
     const selection = { instanceId: "deepseek", model: "deepseek-official/deepseek-v4-flash", variant: "low" };
     await api("PATCH", `/api/bots/${created.id}/tasks/${threadId}`, {
-      modelSelection: selection, updateBotDefault: true, requireAvailableModel: true,
+      modelSelection: selection, requireAvailableModel: true,
     });
     expect((await control("send", "--bot", created.id, "--task", threadId, "--text", "Fixture selection check.")).success).toBe(true);
     expect((await control("wait", "--bot", created.id, "--task", threadId, "--timeout", "30")).status).toBe("settled");

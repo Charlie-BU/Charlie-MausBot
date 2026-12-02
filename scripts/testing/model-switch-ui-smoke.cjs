@@ -44,14 +44,14 @@ module.exports = async function verifyModelSwitch({ root, url, api, until, grant
   mkdirSync(evidence, { recursive: true });
   try {
     await window.loadURL(`${preview.previewUrl}?bot=${bot.id}&model-switch=1`);
-    await until(() => evaluate("!!document.querySelector('[data-tour=model]')"));
+    await until(() => evaluate("!!document.querySelector('[data-tour=model]:not(:disabled)')"));
     await openPicker();
     const instances = (await api("/api/instances")).body.instances;
     assert.equal(instances.find(instance => instance.instanceId === "claude-signed-out").snapshot.authenticated, false);
     assert.notEqual(instances.find(instance => instance.instanceId === "missing-codex").snapshot.state, "available");
     assert.equal(await evaluate("!!document.querySelector('[data-model-picker-content] button[aria-label=\"Missing provider fixture\"]')"), false);
-    assert.ok((await text()).includes("Engines and accounts"));
-    assert.equal(await evaluate("[...document.querySelectorAll('[aria-label=\"Apply model changes to\"] button')].find(b => b.textContent === 'Only this thread').getAttribute('aria-pressed')"), "true");
+    assert.ok((await text()).includes("Model providers and accounts"));
+    assert.equal(await evaluate("!!document.querySelector('[data-follow-bot-model], [aria-label=\"Apply model changes to\"]')"), false);
     await click("Claude");
     await until(() => evaluate("!!document.querySelector('[data-model-picker-content] select option[value=claude]')"));
     // A signed-out account stays in the picker and offers its sign-in card,
@@ -71,6 +71,12 @@ module.exports = async function verifyModelSwitch({ root, url, api, until, grant
       window.setSize(width, height);
       await until(() => evaluate(`innerWidth === ${width}`));
       await evaluate("new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))");
+      if (width === 390) {
+        await until(() => evaluate("!!document.querySelector('[data-phone-model-sheet=open]')"));
+        assert.equal(await evaluate("!!document.querySelector('[data-follow-bot-model], [aria-label=\"Apply model changes to\"]')"), false);
+        writeFileSync(join(evidence, `model-picker-${width}x${height}.png`), (await window.webContents.capturePage()).toPNG());
+        continue;
+      }
       const geometry = await evaluate(`(() => {
         const panel = document.querySelector('[data-model-picker-content]');
         const list = panel.querySelector('[data-model-list]');
@@ -103,34 +109,24 @@ module.exports = async function verifyModelSwitch({ root, url, api, until, grant
       const task = (await read()).tasks.find(task => task.threadId === selected.threadId);
       return task.modelSelection.instanceId === "claude" && task.approvalMode === "ask";
     });
-    const threadOnly = await read();
-    assert.equal(threadOnly.approvalMode, "custom");
-    assert.equal(threadOnly.modelSelection.instanceId, "codex");
-    assert.equal(threadOnly.tasks.find(task => task.threadId === sibling.threadId).approvalMode, "custom");
-    assert.deepEqual(calls[0], { threadId: selected.threadId, modelSelection: selection, updateBotDefault: false });
-    window.setSize(1100, 850);
-    await openPicker();
-    await click("Thread + bot default");
-    await selectClaude();
-    assert.ok((await text()).includes("Groups and new threads use this default"));
-    writeFileSync(join(evidence, "default-confirmation.png"), (await window.webContents.capturePage()).toPNG());
-    await click("Switch with Ask");
-    await until(async () => (await read()).modelSelection.instanceId === "claude");
     const after = await read();
+    assert.equal(after.modelSelection.instanceId, "claude");
     assert.equal(after.approvalMode, "ask");
-    assert.equal(after.tasks.find(task => task.threadId === sibling.threadId).approvalMode, "custom");
-    assert.equal(calls[1].updateBotDefault, true);
+    assert.equal(after.tasks.find(task => task.threadId === sibling.threadId).modelSelection.instanceId, "claude");
+    assert.deepEqual(calls, [{ threadId: selected.threadId, modelSelection: selection }]);
+    window.setSize(1100, 850);
     const newThread = (await api(`/api/bots/${bot.id}/tasks`, "POST", { title: "Uses the new default" })).body.task;
     assert.equal(newThread.modelSelection.instanceId, "claude");
     assert.equal(newThread.approvalMode, "ask");
     await api(`/api/bots/${bot.id}/tasks/${selected.threadId}`, "POST", {});
     await until(async () => (await read()).threadId === selected.threadId);
     // Send a work request through the real composer after both transitions.
-    await evaluate("document.querySelector('textarea').focus(); true");
-    window.webContents.insertText("Draft three acceptance criteria for the engineering handoff.");
-    window.webContents.sendInputEvent({ type: "keyDown", keyCode: "Return" });
-    window.webContents.sendInputEvent({ type: "keyUp", keyCode: "Return" });
-    await until(async () => !(await read()).busy && (await text()).includes("hello from fake claude"));
+    await evaluate("document.querySelector('[contenteditable=true]').focus(); true");
+    await window.webContents.insertText("Draft three acceptance criteria for the engineering handoff.");
+    await until(() => evaluate("!!document.querySelector('button[aria-label=\"Send message\"]:not(:disabled)')"));
+    await click("Send message");
+    const transcript = async () => (await api(`/api/threads/${selected.threadId}/messages`)).body.messages;
+    await until(async () => (await transcript()).some(message => message.role === "bot" && message.kind === "text" && message.turnSucceeded));
     writeFileSync(join(evidence, "after-send.png"), (await window.webContents.capturePage()).toPNG());
     const localModel = instances.find(instance => instance.instanceId === "codex").models.options.find(option => option.custom && option.id.includes("fixture-local"));
     assert.ok(localModel, "Fixture includes a configured local model alongside Codex cloud models");
@@ -146,7 +142,7 @@ module.exports = async function verifyModelSwitch({ root, url, api, until, grant
     await until(() => evaluate(`[...document.querySelectorAll('[data-model-picker-content] button')].some(button => button.textContent.includes(${JSON.stringify(localModel.label)}))`));
     writeFileSync(join(evidence, "reopened-local-model.png"), (await window.webContents.capturePage()).toPNG());
     console.log(JSON.stringify({ modelSwitch: true, missingProviderHidden: true, signedOutAccountShowsSignIn: true, unconfiguredRetainedInCatalog: true, customHttpRefused: true, cancelPreservedSettings: true,
-      scopedCustomSwitch: true, defaultMismatchHandled: true, siblingUnchanged: true, newThreadUsesDefault: true,
+      botWideCustomSwitch: true, siblingUsesBotModel: true, newThreadUsesDefault: true,
       sentAfterSwitch: true, narrowLayout: true, selectedLocalModelOnReopen: true, providerReplies: "offline fake CLI", evidence }));
   } finally {
     ipcMain.removeHandler("fixture:thread-approval");

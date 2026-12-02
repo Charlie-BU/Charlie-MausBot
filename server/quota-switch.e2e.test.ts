@@ -108,7 +108,7 @@ async function meetTheLimit(api: (method: string, path: string, body?: unknown) 
   const { bot } = await control("new-bot", "--name", "Out of quota");
   const threadId = bot.activeTaskId as string;
   const limited = (await api("GET", "/api/bots")).bots.find((entry: any) => entry.id === bot.id).modelSelection;
-  await api("PATCH", `/api/bots/${bot.id}/tasks/${threadId}`, { modelSelection: { ...limited, instanceId: "claude" }, updateBotDefault: true });
+  await api("PATCH", `/api/bots/${bot.id}/tasks/${threadId}`, { modelSelection: { ...limited, instanceId: "claude" } });
   if (backup) {
     const { instances } = await api("GET", "/api/instances") as { instances: any[] };
     await api("PATCH", `/api/bots/${bot.id}`, { fallback: [{ instanceId: backup, model: instances.find((instance) => instance.instanceId === backup).models.default }] });
@@ -120,7 +120,7 @@ async function meetTheLimit(api: (method: string, path: string, body?: unknown) 
   return { bot, threadId, messages, state };
 }
 
-it("carries the request on with the backup the person chose: the exact message there once, the bot's own AI left as it was", async () => {
+it("carries the request on with the backup the person chose: the exact message there once, all its conversations on the backup", async () => {
   await withQuotaFixture({}, async ({ api, control, backupPrompts }) => {
     const text = "SUMMARISE_THE_QUARTER_4K";
     const { bot, threadId, messages, state } = await meetTheLimit(api, control, text, true, "codex");
@@ -134,10 +134,10 @@ it("carries the request on with the backup the person chose: the exact message t
     expect(backupPrompts()).toHaveLength(1);
     expect(JSON.stringify(backupPrompts()[0])).toContain(text);
 
-    // The bot's own AI and its other conversation did not move.
+    // Future turns in both conversations use the backup.
     const bots = await state();
-    expect(bots.modelSelection.instanceId).toBe("claude");
-    expect(bots.tasks.find((task: any) => task.threadId === sibling.threadId).modelSelection?.instanceId ?? bots.modelSelection.instanceId).toBe("claude");
+    expect(bots.modelSelection.instanceId).toBe("codex");
+    expect(bots.tasks.find((task: any) => task.threadId === sibling.threadId).modelSelection.instanceId).toBe("codex");
     expect(bots.tasks.find((task: any) => task.threadId === threadId)).toMatchObject({ busy: false });
   });
 }, 240_000);

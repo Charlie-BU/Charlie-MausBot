@@ -58,7 +58,7 @@ describe("LimitFailovers", () => {
     f.at(NOW + HOUR + 1);
     expect(f.failovers.restore("scout", "t")).toBe(true);
     expect(f.switched).toEqual([expect.objectContaining({ from, to })]);
-    expect(f.notes).toEqual(["Claude's limit has reset, so this conversation is back on Claude."]);
+    expect(f.notes).toEqual(["Claude's limit has reset, so the bot is back on Claude."]);
     expect(f.failovers.restore("scout", "t")).toBe(false);
     expect(f.notes).toHaveLength(1);
   });
@@ -102,7 +102,7 @@ describe("LimitFailovers", () => {
     expect(f.failovers.restore("scout", "t")).toBe(false);
     out = false;
     expect(f.failovers.restore("scout", "t")).toBe(true);
-    expect(f.notes).toEqual(["Claude is signed in again, so this conversation is back on Claude."]);
+    expect(f.notes).toEqual(["Claude is signed in again, so the bot is back on Claude."]);
     expect(new LimitFailovers(f.deps).list()).toEqual([]);
   });
 
@@ -120,7 +120,7 @@ describe("LimitFailovers", () => {
   it("a second failover still goes back to the engine the conversation started on", () => {
     const f = fixture({ current: { instanceId: "grok", model: "grok-5" } });
     f.failovers.record({ botId: "scout", threadId: "t", from, to, resetsAt: NOW + HOUR, at: NOW });
-    f.failovers.record({ botId: "scout", threadId: "t", from: to, to: { instanceId: "grok", model: "grok-5" }, resetsAt: NOW + 2 * HOUR, at: NOW });
+    f.failovers.record({ botId: "scout", threadId: "sibling", from: to, to: { instanceId: "grok", model: "grok-5" }, resetsAt: NOW + 2 * HOUR, at: NOW });
     expect(f.failovers.list()).toEqual([expect.objectContaining({ from, to: { instanceId: "grok", model: "grok-5" } })]);
   });
 });

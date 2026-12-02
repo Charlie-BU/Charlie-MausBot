@@ -202,8 +202,7 @@ export function createTestedAi(deps: TestedAiDeps) {
     const leave = resultOf(from)?.state === "failed" || signedOut(from) || from.enabled === false;
     if (!leave && rankAis([from, to])[0] !== to) return;
     const tasks = store.tasks(bot.id);
-    if (tasks.some((task) => task.modelSelection !== undefined)
-      || tasks.some((task) => store.messagesFor(task.threadId).some((message) => message.role === "user"))) return clearFollower();
+    if (tasks.some((task) => store.messagesFor(task.threadId).some((message) => message.role === "user"))) return clearFollower();
     if (tasks.some((task) => deps.threadBusy(bot.id, task.threadId))) return;
     saved.follower = { botId: bot.id, selection: structuredClone(deps.forBot(target)) };
     save();
@@ -277,7 +276,6 @@ export function createTestedAi(deps: TestedAiDeps) {
       if (change.type !== "bot" || change.botId !== follower.botId) return;
       const bot = store.bot(follower.botId);
       if (!bot) return;
-      if (store.tasks(bot.id).some((task) => task.modelSelection !== undefined)) return clearFollower();
       if (exactly(bot.modelSelection, follower.selection)) return;
       // A first bot made before any AI could run gets the default from the app once one can: that is still the app's pick.
       if (empty(follower.selection) && lastSelection && same(bot.modelSelection, lastSelection)) {

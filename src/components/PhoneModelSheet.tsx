@@ -11,8 +11,7 @@ import { sidebarRowTone } from "./SidebarRowMarkers";
 import { BotAvatar } from "./Avatar";
 import { InstanceProviderMark } from "./ProviderIcons";
 
-export function PhoneModelSheet({ updatesDefault, id, bot, closing, instances, instance, selection, loading, onInstance, onPick, onClose, children }: {
-  updatesDefault: boolean;
+export function PhoneModelSheet({ id, bot, closing, instances, instance, selection, loading, onInstance, onPick, onClose, children }: {
   id: string;
   bot: Bot;
   closing: boolean;
@@ -53,7 +52,7 @@ export function PhoneModelSheet({ updatesDefault, id, bot, closing, instances, i
           <BotAvatar bot={bot} size={40} />
           <div className="min-w-0 flex-1">
             <h2 className="truncate text-[18px] font-semibold leading-6">{bot.name}</h2>
-            <p className="text-[13px] leading-5 text-ink-secondary">{t(updatesDefault ? "model.section.default" : "model.scope.thread")}</p>
+            <p className="text-[13px] leading-5 text-ink-secondary">{t("model.section.default")}</p>
           </div>
           <button type="button" aria-label={t("common.close")} onClick={onClose} className="grid size-11 shrink-0 place-items-center rounded-full text-ink-secondary interaction:bg-raised/50">
             <X size={18} />

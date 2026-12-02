@@ -48,8 +48,6 @@ export function fastModelFor(catalog: ModelCatalog | undefined, current: string,
 
 export interface RouteInput {
   conversational: boolean;
-  /** false when a person picked this thread's own model. */
-  followsBotModel: boolean;
   automated: boolean;
   /** The thread's last measured context, so a long conversation never moves to a smaller window. */
   contextTokens?: number;
@@ -74,7 +72,7 @@ export interface RouteResult {
 
 export function routeTurn(input: RouteInput): RouteResult {
   const keep: RouteResult = { tier: null, model: input.model, effort: input.effort, variant: input.variant };
-  if (!input.conversational || !input.followsBotModel || input.automated) return keep;
+  if (!input.conversational || input.automated) return keep;
   const tier = classifyTurn(input.signals);
   if (tier === "complex") return { ...keep, tier };
   const fast = fastModelFor(input.catalog, input.model, input.refused);
@@ -91,7 +89,7 @@ export function routeTurn(input: RouteInput): RouteResult {
 /** Routines, webhooks, peer turns, card continuations and unattended runs pass `automated`. */
 export function routeDirectTurn(
   bot: { replyStyle?: ReplyStyle; modelSelection: ModelSelection },
-  task: { modelSelection?: ModelSelection; usage?: { context?: { tokens: number } } },
+  task: { usage?: { context?: { tokens: number } } },
   path: readonly { role: string; kind?: string }[],
   message: { text: string; images: readonly unknown[] },
   instance: { models?: ModelCatalog; quickModelsUsable?: () => boolean; adapter: { capabilities: { effortLevels?: readonly EffortLevel[] } } },
@@ -101,7 +99,6 @@ export function routeDirectTurn(
   const lastAsk = path.findLastIndex((m) => m.role === "user" && m.kind === "text");
   return routeTurn({
     conversational: isConversational(bot.replyStyle),
-    followsBotModel: task.modelSelection === undefined,
     automated,
     signals: {
       text: message.text,

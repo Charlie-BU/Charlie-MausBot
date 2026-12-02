@@ -58,7 +58,7 @@ it("keeps ordinary work out of setup and carries explicit bot defaults and file 
     await api("PATCH", `/api/bots/${bot.id}`, { soul: "You look after the garden. Keep its watering plan.", description: "Garden helper" });
     const { task: sibling } = await api("POST", `/api/bots/${bot.id}/tasks`, { title: "Sibling follows the bot" });
     // Change an inactive task, not the newly selected sibling.
-    await api("PATCH", `/api/bots/${bot.id}/tasks/${bot.threadId}`, { modelSelection: selection(b), updateBotDefault: true });
+    await api("PATCH", `/api/bots/${bot.id}/tasks/${bot.threadId}`, { modelSelection: selection(b) });
     expect((await direct("Tell me your responsibility in one sentence.")).model).toBe(b);
     const { group } = await api("POST", "/api/groups", {
       name: "Garden room", memberIds: [bot.id],
@@ -77,16 +77,16 @@ it("keeps ordinary work out of setup and carries explicit bot defaults and file 
     expect(readFileSync(oldFile, "utf8")).toContain("MOSS-42");
     const state = (await api("GET", "/api/bots")).bots.find((item: any) => item.id === bot.id);
     expect(state.modelSelection).toEqual(selection(b));
-    expect(state.tasks.find((task: any) => task.threadId === sibling.threadId)).toMatchObject({ modelSelection: selection(b), followsBotModel: true });
+    expect(state.tasks.find((task: any) => task.threadId === sibling.threadId)).toMatchObject({ modelSelection: selection(b) });
     const { task: future } = await api("POST", `/api/bots/${bot.id}/tasks`, { title: "Future uses default" });
     expect(future.modelSelection).toEqual(selection(b));
 
     await api("PATCH", `/api/bots/${bot.id}/tasks/${bot.threadId}`, { modelSelection: selection(a) });
-    expect((await direct("Reply once for the thread-only model test.")).model).toBe(a);
-    expect((await room("Reply once for the unchanged room default.")).model).toBe(b);
+    expect((await direct("Reply once using the selected bot model.")).model).toBe(a);
+    expect((await room("Reply once using the newly selected room model.")).model).toBe(a);
     await api("PATCH", `/api/bots/${bot.id}/tasks/${bot.threadId}`, { updateBotDefault: true }, 400);
     await api("PATCH", `/api/bots/${bot.id}/tasks/${bot.threadId}`, { modelSelection: selection(a), updateBotDefault: "yes" }, 400);
-    await api("PATCH", `/api/bots/${bot.id}/tasks/not-a-thread`, { modelSelection: selection(a), updateBotDefault: true }, 404);
+    await api("PATCH", `/api/bots/${bot.id}/tasks/not-a-thread`, { modelSelection: selection(a) }, 404);
     await control(["messages", "--bot", bot.id, "--task", bot.threadId, "--limit", "20"]);
     await control(["messages", "--channel", group.id, "--limit", "20"]);
   } finally {

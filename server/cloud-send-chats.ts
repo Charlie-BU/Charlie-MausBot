@@ -136,7 +136,7 @@ const sentRoom = (room: GroupRecord) => ({ ...pick(room, ["defaultResponder", "s
 
 /** A conversation's own settings a move carries: its model, approval, snooze and project; a room conversation's time
  * limit and its room's audience floor. Custom approval never leaves the computer that granted it. */
-const BOT_SETTINGS = ["modelSelection", "approvalMode", "autoApprove", "snoozedUntil", "projectId"] as const;
+const BOT_SETTINGS = ["approvalMode", "autoApprove", "snoozedUntil", "projectId"] as const;
 export function conversationSettings(store: Pick<ChatStore, "bot" | "group">, head: Pick<ChatHead, "bot" | "room" | "threadId">): Record<string, unknown> {
   if (head.bot) {
     const bot = store.bot(head.bot);
@@ -164,7 +164,6 @@ async function attachmentSizes(dataDir: string, heads: readonly ChatHead[]): Pro
 const settingsSchema = z.object({
   v: z.literal(1),
   conversations: z.array(z.object({ threadId: z.string().regex(/^[\w-]{1,200}$/u), settings: z.object({
-    modelSelection: z.object({ instanceId: z.string().max(128), model: z.string().max(500) }).passthrough().optional(),
     approvalMode: z.enum(["ask", "edits", "auto", "full"]).optional(),
     autoApprove: z.boolean().optional(),
     snoozedUntil: z.number().finite().min(0).optional(),
@@ -185,8 +184,7 @@ export function adoptConversationSettings(store: CloudSendChatsDeps["store"], co
       const task = store.taskByThread(bot.id, threadId);
       if (!task) continue;
       const patch: TaskPatch = {};
-      if (task.modelSelection === undefined && settings.modelSelection && allowed.instance(settings.modelSelection.instanceId)) patch.modelSelection = settings.modelSelection as ModelSelection;
-      const selection = patch.modelSelection ?? task.modelSelection ?? bot.modelSelection;
+      const selection = bot.modelSelection;
       if (task.approvalMode === undefined && settings.approvalMode && allowed.approval(selection, settings.approvalMode)) {
         patch.approvalMode = settings.approvalMode;
         patch.autoApprove = settings.approvalMode === "auto";

@@ -119,16 +119,14 @@ export function hostedModelPolicy(dataDirectory: string, env: NodeJS.ProcessEnv 
       for (const bot of store.bots) {
         const previousDefault = bot.modelSelection;
         const nextDefault = select(previousDefault);
-        for (const task of store.tasks(bot.id)) {
-          const current = task.modelSelection ?? previousDefault;
-          const next = select(current);
-          const changed = JSON.stringify(next) !== JSON.stringify(current);
-          if (changed || changedRoute) store.patchTask(bot.id, task.threadId, {
-            ...(task.modelSelection ? { modelSelection: next } : {}), resumeCursors: {}, lastInstanceId: undefined, rewound: true,
+        const changed = JSON.stringify(previousDefault) !== JSON.stringify(nextDefault);
+        if (changed || changedRoute) for (const task of store.tasks(bot.id)) {
+          store.patchTask(bot.id, task.threadId, {
+            resumeCursors: {}, lastInstanceId: undefined, rewound: true,
             lastContextModel: undefined, appliedCompactionId: undefined,
           });
         }
-        if (JSON.stringify(previousDefault) !== JSON.stringify(nextDefault)) store.patchBot(bot.id, { modelSelection: nextDefault });
+        if (changed) store.patchBot(bot.id, { modelSelection: nextDefault });
       }
       writeFileAtomic(marker, identity, { mode: 0o600 });
     },

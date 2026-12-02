@@ -665,6 +665,7 @@ describe("agents-proxy MCP surface", () => {
       "propose_team_setup",
       "propose_bot_deletion",
       "manage_room",
+      "get_user_location",
       "request_credential",
       "request_sign_in",
       "fill_login",
@@ -984,7 +985,7 @@ describe("agents-proxy MCP surface", () => {
     const list = await rpc("tools/list");
     const start = list.result.tools.find((tool: { name: string }) => tool.name === "start_thread");
     expect(start.inputSchema.required).toEqual(["title", "message"]);
-    expect(Object.keys(start.inputSchema.properties)).toEqual(["title", "message", "folder", "model_selection", "report_back"]);
+    expect(Object.keys(start.inputSchema.properties)).toEqual(["title", "message", "folder", "report_back"]);
     expect(start.description).toContain("Open a separate job on yourself");
     expect(start.description).toContain('use coordinate_bots for teammates (thread "new" opens a fresh thread on them)');
     expect(start.description).toContain("do not retry it");
@@ -1044,20 +1045,19 @@ describe("agents-proxy MCP surface", () => {
     expect(lastModelsUrl).toBe("/api/internal/models");
   });
 
-  it("start_thread on another model forwards the model and report_back, and says the result resumes the opener", async () => {
+  it("start_thread forwards report_back, and says the result resumes the opener", async () => {
     const previous = threadResponse;
     threadResponse = { receipts: [{ botId: "bot-asker", outcome: "queued", detail: "handed to the coordinator", requestId: "asg-own-1", threadId: "thread-own" }],
       self: true, reportBack: true, title: "Review: GPT", botId: "bot-asker", threadId: "thread-own", requestId: "asg-own-1" };
     try {
-      const modelSelection = { instanceId: "codex", model: "gpt-5.5", effort: "high" };
-      const res = await callTool("start_thread", { title: "Review: GPT", message: "Review the diff.", model_selection: modelSelection, report_back: true });
+      const res = await callTool("start_thread", { title: "Review: GPT", message: "Review the diff.", report_back: true });
       const text = res.result.content[0].text;
       expect(res.result.isError).toBeFalsy();
       expect(text).toContain("Opened thread #Review: GPT on yourself [thread id: thread-own].");
       expect(text).toContain("its result comes back to this conversation and resumes you automatically (assignment id: asg-own-1)");
       expect(text).toContain("finish your turn");
       expect(lastThreadBody).toEqual({ fromBotId: "bot-asker", fromThreadId: "thread-asker-routine", title: "Review: GPT", message: "Review the diff.",
-        modelSelection, reportBack: true });
+        reportBack: true });
     } finally {
       threadResponse = previous;
     }

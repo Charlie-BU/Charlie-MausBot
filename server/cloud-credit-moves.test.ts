@@ -35,11 +35,6 @@ describe("which engine a Cloud home's bots run on while it has the trial credit"
       get bots() { return bots; },
       tasks: (botId: string) => find(botId).tasks,
       applyModelDefault: vi.fn((id: string, selection: ModelSelection) => { find(id).modelSelection = structuredClone(selection); return find(id); }),
-      followBotModel: vi.fn((botId: string, threads: readonly string[]) => {
-        const following = find(botId).tasks.filter(task => threads.includes(task.threadId) && task.modelSelection !== undefined);
-        for (const task of following) delete task.modelSelection;
-        return following.map(task => task.threadId);
-      }),
       appendMessage: vi.fn((threadId: string, message: { tool?: { name: string } }) => { notices.push({ threadId, name: message.tool!.name }); return {}; }),
     } as unknown as CreditMovesOptions["store"],
     context: { company: id => id === CREDIT },
@@ -55,7 +50,7 @@ describe("which engine a Cloud home's bots run on while it has the trial credit"
     bots = [
       bot("seeded", { instanceId: CREDIT, model: "claude-sonnet-5" }),
       // A desktop copy: its own Claude (signed out here), a thread on its Codex, and an engine only that desktop has.
-      bot("copied", { instanceId: "claude", model: "claude-opus-4-8", effort: "high" }, [{ threadId: "copied-codex", modelSelection: { instanceId: "codex", model: "gpt-5.5" } }]),
+      bot("copied", { instanceId: "claude", model: "claude-opus-4-8", effort: "high" }, [{ threadId: "copied-codex" }]),
       bot("endpoint", { instanceId: "desktop-endpoint", model: "llama-3" }),
       bot("haiku", { instanceId: CREDIT, model: "claude-haiku-4-5" }),
       bot("unset", { instanceId: "", model: "" }),
@@ -79,7 +74,6 @@ describe("which engine a Cloud home's bots run on while it has the trial credit"
     busy.add("copied/copied-codex");
     make().settle([credit(), claude(false), codex(false)]);
     expect(find("copied").modelSelection.instanceId).toBe("claude");
-    expect(find("copied").tasks[1]!.modelSelection?.instanceId).toBe("codex");
     busy.clear();
     make().settle([credit(), claude(undefined), codex(false)]);
     expect(find("copied").modelSelection.instanceId).toBe("claude");
@@ -152,7 +146,7 @@ describe("which engine a Cloud home's bots run on while it has the trial credit"
     expect(moves.due(find("copied"), "copied-main", outside)).toBe(true);
     expect(moves.due(find("seeded"), "seeded-main", outside)).toBe(false);
     find("seeded").tasks[0]!.modelSelection = { instanceId: "codex", model: "gpt-5.5" };
-    expect(moves.due(find("seeded"), "seeded-main", outside)).toBe(true);
+    expect(moves.due(find("seeded"), "seeded-main", outside)).toBe(false);
     expect(moves.due(find("haiku"), "haiku-main", [credit(), claude(true), codex(false)])).toBe(true);
     expect(moves.due(find("copied"), "copied-main", [credit(), claude(true), codex(false)])).toBe(false);
     status = "used_up";
@@ -161,7 +155,7 @@ describe("which engine a Cloud home's bots run on while it has the trial credit"
 
   it("when the credit's default changes, bots and saved defaults on the old default follow it; other picks stay", () => {
     saved = { defaultModelSelection: { instanceId: CREDIT, model: "claude-haiku-4-5" }, profile: { instanceId: CREDIT, model: "claude-haiku-4-5" } };
-    find("haiku").tasks.push({ threadId: "haiku-pinned", modelSelection: { instanceId: CREDIT, model: "claude-haiku-4-5" } });
+    find("haiku").tasks.push({ threadId: "haiku-thread" });
     make().followDefault("claude-haiku-4-5", "claude-sonnet-5");
     expect(find("haiku").modelSelection).toEqual({ instanceId: CREDIT, model: "claude-sonnet-5" });
     expect(find("haiku").tasks.every(task => task.modelSelection === undefined)).toBe(true);

@@ -133,7 +133,7 @@ it("recovers once on the same thread with its history and permissions, leaving t
     await api("PATCH", route, { modelSelection: { ...primary, instanceId: "history" }, approvalMode: "ask" });
     await send("REMEMBER_AUTOMATIC_RECOVERY_7Q");
     expect((await wait()).status).toBe("settled");
-    await api("PATCH", route, { modelSelection: primary, updateBotDefault: true });
+    await api("PATCH", route, { modelSelection: primary });
     const { task: sibling } = await api("POST", `/api/bots/${bot.id}/tasks`, { title: "Sibling keeps primary" });
     const state = async () => (await api("GET", "/api/bots")).bots.find((entry: any) => entry.id === bot.id);
     const before = await state();
@@ -162,9 +162,9 @@ it("recovers once on the same thread with its history and permissions, leaving t
     expect(task).toMatchObject({ modelSelection: backup, busy: false });
     expect(task.approvalMode).toBe(beforeTask.approvalMode);
     expect(task.alwaysAllow).toEqual(beforeTask.alwaysAllow);
-    expect(after.modelSelection).toEqual(primary);
+    expect(after.modelSelection).toEqual(backup);
     expect(after.approvalMode).toBe(before.approvalMode);
-    expect(after.tasks.find((entry: any) => entry.threadId === sibling.threadId).modelSelection).toEqual(primary);
+    expect(after.tasks.find((entry: any) => entry.threadId === sibling.threadId).modelSelection).toEqual(backup);
     await control("messages", "--bot", bot.id, "--task", threadId, "--limit", "20");
     evidence.push({ beforeTask, task, messages, receipt });
   });
@@ -177,7 +177,7 @@ it("keeps a Set me up request a setup turn on the backup, and an edit of it too"
     const route = `/api/bots/${bot.id}/tasks/${threadId}`;
     const wait = () => control("wait", "--bot", bot.id, "--task", threadId, "--timeout", "30");
     const userText = (prompt: unknown) => JSON.stringify(prompt);
-    await api("PATCH", route, { modelSelection: primary, updateBotDefault: true });
+    await api("PATCH", route, { modelSelection: primary });
     await api("POST", `/api/bots/${bot.id}/setup-request`, { threadId });
     await control("send", "--bot", bot.id, "--task", threadId, "--text", "sort my inbox every morning");
     expect((await wait()).status).toBe("settled");
@@ -211,7 +211,7 @@ it("recovers a coordinated specialist and returns its result to the Chief exactl
       chiefOfStaff: true, managedSections: ["Engineering"], acknowledgePeerScope: true,
     });
     await api("PATCH", `/api/bots/${specialist.id}/tasks/${specialist.activeTaskId}`, {
-      modelSelection: primary, updateBotDefault: true, approvalMode: "ask",
+      modelSelection: primary, approvalMode: "ask",
     });
     const brief = "VERIFY_RECOVERED_SPECIALIST_2W";
     const specialistReply = "SPECIALIST_BACKUP_VERIFIED_3X";
@@ -253,9 +253,9 @@ it("recovers a coordinated specialist and returns its result to the Chief exactl
     const fleet = await api("GET", "/api/bots");
     expect(fleet.groups).toEqual([]);
     const after = fleet.bots.find((bot: any) => bot.id === specialist.id);
-    expect(after.modelSelection).toEqual(primary);
+    expect(after.modelSelection).toEqual(backup);
     expect(after.tasks.find((task: any) => task.threadId === child.threadId)).toMatchObject({ modelSelection: backup, approvalMode: "full", busy: false });
-    expect(after.tasks.find((task: any) => task.threadId === specialist.activeTaskId).modelSelection).toEqual(primary);
+    expect(after.tasks.find((task: any) => task.threadId === specialist.activeTaskId).modelSelection).toEqual(backup);
     expect(fleet.bots.find((bot: any) => bot.id === chief.id)).toMatchObject({ busy: false, waitingForTeammates: false });
     await control("messages", "--bot", chief.id, "--task", chief.activeTaskId, "--limit", "20");
     await control("messages", "--bot", specialist.id, "--task", child.threadId, "--limit", "20");
@@ -266,7 +266,7 @@ it.each([true, false])("uses the ordered bot list only for proven pre-prompt fai
   await withRecoveryFixture({ enabled }, async ({ api, control, calls, backupPrompts, evidence }) => {
     const { bot } = await control("new-bot", "--name", "Ordered startup fallback");
     const threadId = bot.activeTaskId;
-    await api("PATCH", `/api/bots/${bot.id}/tasks/${threadId}`, { modelSelection: primary, updateBotDefault: true });
+    await api("PATCH", `/api/bots/${bot.id}/tasks/${threadId}`, { modelSelection: primary });
     const { task: sibling } = await api("POST", `/api/bots/${bot.id}/tasks`, { title: "Unchanged sibling" });
     await api("PATCH", `/api/bots/${bot.id}`, { fallback: [{ instanceId: "secondary", model: primary.model }, backup] });
     const text = "ORDERED_STARTUP_ONLY_3F";
@@ -276,8 +276,8 @@ it.each([true, false])("uses the ordered bot list only for proven pre-prompt fai
     expect(calls().filter(call => call.method === "session/prompt")).toHaveLength(0);
     expect(backupPrompts()).toHaveLength(1);
     const after = (await api("GET", "/api/bots")).bots.find((entry: any) => entry.id === bot.id);
-    expect(after.modelSelection).toEqual(primary);
-    expect(after.tasks.find((task: any) => task.threadId === sibling.threadId).modelSelection).toEqual(primary);
+    expect(after.modelSelection).toEqual(backup);
+    expect(after.tasks.find((task: any) => task.threadId === sibling.threadId).modelSelection).toEqual(backup);
     expect(after.tasks.find((task: any) => task.threadId === threadId)).toMatchObject({ modelSelection: backup, busy: false });
     const { messages } = await control("messages", "--bot", bot.id, "--task", threadId, "--limit", "30");
     expect(messages.filter((message: any) => message.role === "user" && message.text === text)).toHaveLength(1);
@@ -295,7 +295,7 @@ it.each([
   await withRecoveryFixture(options, async ({ api, control, calls, backupPrompts }) => {
     const { bot } = await control("new-bot", "--name", "No replay");
     const threadId = bot.activeTaskId;
-    await api("PATCH", `/api/bots/${bot.id}/tasks/${threadId}`, { modelSelection: primary, updateBotDefault: true });
+    await api("PATCH", `/api/bots/${bot.id}/tasks/${threadId}`, { modelSelection: primary });
     if (ownBackups) await api("PATCH", `/api/bots/${bot.id}`, { fallback: [{ instanceId: "secondary", model: primary.model }, backup] });
     await control("send", "--bot", bot.id, "--task", threadId, "--text", "DO_NOT_REPLAY_THIS_9S");
     expect((await control("wait", "--bot", bot.id, "--task", threadId, "--timeout", "30")).status)
@@ -334,7 +334,7 @@ it("stops after one failed backup instead of looping between engines", async () 
   await withRecoveryFixture({ backupFails: true }, async ({ api, control, calls, backupPrompts }) => {
     const { bot } = await control("new-bot", "--name", "One backup attempt");
     const threadId = bot.activeTaskId;
-    await api("PATCH", `/api/bots/${bot.id}/tasks/${threadId}`, { modelSelection: primary, updateBotDefault: true });
+    await api("PATCH", `/api/bots/${bot.id}/tasks/${threadId}`, { modelSelection: primary });
     await control("send", "--bot", bot.id, "--task", threadId, "--text", "ONLY_ONE_BACKUP_4T");
     expect((await control("wait", "--bot", bot.id, "--task", threadId, "--timeout", "30")).status).toBe("failed");
     expect(backupPrompts()).toHaveLength(1);
@@ -353,7 +353,7 @@ it.each(["workspace", "bot"])("uses the configured %s backup when Claude refuses
     const { bot } = await control("new-bot", "--name", "Signed out primary");
     const threadId = bot.activeTaskId;
     await api("PATCH", `/api/bots/${bot.id}/tasks/${threadId}`, {
-      modelSelection: backup, updateBotDefault: true, approvalMode: "ask",
+      modelSelection: backup, approvalMode: "ask",
     });
     if (scope === "bot") await api("PATCH", `/api/bots/${bot.id}`, {
       fallback: [{ ...backup, model: "claude-opus-5" }, healthy],
@@ -375,8 +375,8 @@ it.each(["workspace", "bot"])("uses the configured %s backup when Claude refuses
     expect(messages.find((message: any) => message.role === "user" && message.text === text)?.requestPending).toBe(false);
     expect(messages.findLast((message: any) => message.role === "bot" && message.kind === "text"))
       .toMatchObject({ text: "done from fake codex", turnSucceeded: true });
-    expect(after.modelSelection).toEqual(backup);
-    expect(after.tasks.find((task: any) => task.threadId === sibling.threadId).modelSelection).toEqual(backup);
+    expect(after.modelSelection).toEqual(healthy);
+    expect(after.tasks.find((task: any) => task.threadId === sibling.threadId).modelSelection).toEqual(healthy);
     expect(after.tasks.find((task: any) => task.threadId === threadId))
       .toMatchObject({ modelSelection: healthy, approvalMode: "ask", busy: false });
   });
@@ -400,7 +400,7 @@ it.each(["Stop", "new message"])("does not recover a superseded turn after %s", 
   await withRecoveryFixture({ gated: true }, async ({ api, control, calls, backupPrompts, failureFile, gateFile }) => {
     const { bot } = await control("new-bot", "--name", "Respect changed intent");
     const threadId = bot.activeTaskId;
-    await api("PATCH", `/api/bots/${bot.id}/tasks/${threadId}`, { modelSelection: primary, updateBotDefault: true });
+    await api("PATCH", `/api/bots/${bot.id}/tasks/${threadId}`, { modelSelection: primary });
     const pendingSend = control("send", "--bot", bot.id, "--task", threadId, "--text", "SUPERSEDED_WORK_5U");
     await expect.poll(() => calls().some((call) => call.method === "initialize"), { timeout: 20_000 }).toBe(true);
     if (action === "Stop") await control("interrupt", "--bot", bot.id, "--task", threadId);

@@ -31,7 +31,7 @@ export function isOwnResultsChat(routineName: string, task: Pick<TaskRecord, "ti
 export function createAutomationDestinations(deps: AutomationDestinationDeps) {
   const { store, cloud } = deps;
   const chatOfItsOwn = (botId: string, name: string, person?: string) => {
-    return store.createTask(botId, `${name} · Results`, false, undefined, undefined, undefined, undefined, undefined,
+    return store.createTask(botId, `${name} · Results`, false, undefined, undefined, undefined, undefined,
       person ? (created) => cloud?.opened(created.threadId, person) : undefined)?.threadId;
   };
   return {

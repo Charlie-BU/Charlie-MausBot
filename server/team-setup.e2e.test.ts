@@ -93,7 +93,7 @@ it("Clive sets up multi-provider teams at Ask with no card, keeps existing threa
     const changed = (await state()).find((bot: any) => bot.id === engineer.id);
     expect(changed).toMatchObject({ section: "Growth", modelSelection: selection(claude), description: "Shared delivery specialist" });
     expect(changed.tasks.find((task: any) => task.threadId === engineer.threadId))
-      .toMatchObject({ modelSelection: selection(claude), followsBotModel: true });
+      .toMatchObject({ modelSelection: selection(claude) });
     // Patch changed since the first setup, so its Undo changes nothing.
     expect((await api("POST", `/api/threads/${chief.threadId}/undo`, { requestId: applied.requestId }, 409)).code).toBe("changed-since");
     expect((await state()).some((bot: any) => bot.name === "Mira")).toBe(true);

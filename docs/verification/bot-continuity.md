@@ -14,33 +14,14 @@ turns, and checks the prompt and model delivered to the provider boundary:
   without the setup interview or its "Wait for a yes" instruction.
 - `/setup Help me track garden watering` explicitly enables coaching; the next
   ordinary request disables it, even if no profile card was confirmed.
-- A pinned thread's model change with `updateBotDefault: true` updates that
-  thread and the bot default used by groups and future threads. It does not
-  change a selected sibling, other saved model choices, or approval levels.
-- Without that flag, only the selected thread changes. Group dispatch still
-  uses the bot default. Busy group changes and invalid requests are rejected.
+- Model changes from any thread update the bot, its other threads and group replies.
 - Direct and room prompts carry the same saved identity and standing rules,
   plus explicit current/shared/sibling file locations. Old files are retained;
   working-directory pins and concurrent-thread isolation do not change.
 
 The test prints a retained `.bot-continuity.json` evidence path with commands,
 wait results, bounded transcripts, and provider-input receipts. Launch
-environments and MCP tokens are not retained. The renderer recipe checks both
-scope buttons in the real model picker, saves a screenshot, changes models,
-checks server persistence, and sends a message through the composer.
-
-The header starts at **Only this thread**; **Thread + bot default** explicitly
-includes group turns and future threads. The desktop model-switch recipe uses
-the real picker and private approval channel against offline providers. It
-checks Cancel, the 390px confirmation layout, switching a Custom Codex thread
-to Claude with Ask in one confirmed operation, then updating a mismatched bot
-default without changing another existing Custom thread. HTTP cannot bypass
-Custom; ordinary Full switches may use the atomic HTTP downgrade. A fresh
-thread adopts the new default, and a sample engineering-handoff request sent
-through the composer completes with the fake provider reply. Screenshots stay
-in `.omb-scratch/verify-evidence/model-switch/`. This proves settings and turn
-dispatch, not the quality of a real model's engineering output. The store test
-also simulates a failed disk write and confirms neither scope changes.
+environments and MCP tokens are not retained. The renderer smoke opens the picker, changes the bot model, checks permissions and sends a message through the composer. Screenshots are saved in `.omb-scratch/verify-evidence/model-switch/`.
 
 The picker smoke also includes an installed but signed-out Claude account and
 a missing Codex installation. The signed-out account stays in the picker's
