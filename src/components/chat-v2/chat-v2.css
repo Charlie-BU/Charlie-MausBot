@@ -5,7 +5,7 @@
     display: flex;
     flex-direction: column;
     justify-content: end;
-    border: 1px solid var(--color-edge);
+    border: 0;
     border-radius: 24px;
     background: var(--color-composer);
     box-shadow: 0 3px 14px color-mix(in srgb, var(--color-ink) 8%, transparent);
