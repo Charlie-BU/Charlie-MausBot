@@ -3357,6 +3357,7 @@ button:disabled.bg-danger {
   }
 }
 
+::highlight(citation-selection),
 ::highlight(omb-citation-source) {
   background-color: color-mix(in srgb, var(--color-accent) 35%, transparent);
 }

@@ -16,7 +16,7 @@ import { type PinAction, pinItem, deleteMessageItem, replyAndCopy, useBotMessage
 import { ChatHeaderMenu } from "../ChatMoreMenu";
 import { ChatFindBar } from "../ChatFindBar";
 import { useChatFindRequests, useChatFindShortcut } from "@/lib/chat-find";
-import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ClipboardList, ChevronRight, Loader2 } from "lucide-react";
 import { currentTaskBot, formatTime, type Bot, type Message } from "@/state/store";
 import { rememberComputerPanelOpen } from "@/lib/computer-panel-focus";
@@ -27,7 +27,10 @@ import { useTranscriptViewport } from "@/hooks/use-transcript-viewport";
 import { useUnreadDivider } from "@/hooks/use-unread-divider";
 import { useCanWriteIn } from "@/lib/cloud-guest";
 import { userBubbleStyle } from "@/lib/user-bubble-tone";
-import { useReplyDraft } from "@/lib/drafts";
+import { CitationSelectionToolbar, SentCitations } from "../CitationUI";
+import { splitTranscriptCitations, type CitationAttachment } from "@/lib/citations";
+import { highlightCitationSource } from "@/lib/citations-dom";
+import { appendDraftAttachments, useReplyDraft } from "@/lib/drafts";
 import { botLineText, canEditTypedMessage, isWaitFollowUpMessage } from "@/lib/transcript-derivations";
 import { botEngine, failedTurnCause } from "@/lib/failed-turn";
 import { lastNonReceipt } from "@/lib/receipts";
@@ -107,7 +110,7 @@ function ChatV2Presence({ bot, stopping }: { bot: Bot; stopping: boolean }) {
   </div>;
 }
 
-export const Row = memo(function Row({ message: m, botId, botName, color, threadId, busy, hasMore, transcript, reply, failure, quoted, jumpTo, canLoadQuote, loadingQuote, digest, ownBubbleStyle, phoneLayout = false, mentionPeers, onDelete, pinned, onPin }: {
+export const Row = memo(function Row({ message: m, botId, botName, color, threadId, busy, hasMore, transcript, reply, failure, quoted, jumpTo, canLoadQuote, loadingQuote, navigateCitation, digest, ownBubbleStyle, phoneLayout = false, mentionPeers, onDelete, pinned, onPin }: {
   pinned?: boolean; onPin?: (id: string, pinned: boolean) => void;
   mentionPeers?: readonly MentionPeer[];
   onDelete?: (id: string) => void;
@@ -117,6 +120,7 @@ export const Row = memo(function Row({ message: m, botId, botName, color, thread
   jumpTo: (messageId: string, loaded: boolean) => void;
   canLoadQuote: boolean;
   loadingQuote: boolean;
+  navigateCitation: (citation: CitationAttachment) => Promise<boolean>;
   ownBubbleStyle: ReturnType<typeof userBubbleStyle>;
   phoneLayout?: boolean;
   digest?: Message; busy: boolean; hasMore: boolean; transcript: Message[]; reply?: (message: Message) => void;
@@ -151,7 +155,8 @@ export const Row = memo(function Row({ message: m, botId, botName, color, thread
   const peer = peerLine(m) ?? peerRequest(m, botId);
   const own = m.role === "user" && !peer;
   const messageText = peer?.body ?? (own ? m.text : stripLeakedSystemHarnessMessages(botLineText(m))) ?? "";
-  const legacy = own ? splitTranscriptAttachments(messageText, true, true, { collapsePastes: true }) : null;
+  const cited = own ? splitTranscriptCitations(messageText) : null;
+  const legacy = cited ? splitTranscriptAttachments(cited.display, true, true, { collapsePastes: true }) : null;
   const text = legacy?.display ?? messageText;
   const attached = legacy && splitMessageAttachments(m.attachments);
   const images = legacy && attached && [...legacy.images, ...attached.images];
@@ -165,7 +170,7 @@ export const Row = memo(function Row({ message: m, botId, botName, color, thread
     onToggle: () => onPin(m.id, !pinned),
   } : undefined;
   const attachmentContext = { threadId, messageId: m.id };
-  if (!text && !m.attachments?.length && !images?.length && !files?.length && !legacy?.pastes?.length) return null;
+  if (!text && !m.attachments?.length && !images?.length && !files?.length && !legacy?.pastes?.length && !cited?.citations.length) return null;
   return <article className="v2-message" data-own={own || undefined}>
     {peer && <b className="text-xs text-ink-secondary">{peer.name}</b>}
     <div className="v2-bubble-row group" {...{ [MESSAGE_ROW]: "" }}>
@@ -174,6 +179,7 @@ export const Row = memo(function Row({ message: m, botId, botName, color, thread
       files={[...files, ...collectMessageFiles(text, [...images.map(image => typeof image === "string" ? image : image.path), ...files.map(file => file.path)])]}
       originals={attached?.originals} message={attachmentContext} photoStrip="square" alignEnd />}
     {legacy?.pastes && <SentPastedText pastes={legacy.pastes} />}
+    {cited && <SentCitations className="justify-end not-last:mb-1.5" citations={cited.citations} onNavigate={navigateCitation} />}
     {((text && !attachmentsOnly) || m.replyToId || !own || voiceNotes?.length) &&
     <div className={bare ? "v2-body v2-body-bare" : own ? "v2-body user-bubble-colored" : "v2-body"} dir="auto"
       style={own && !bare ? ownBubbleStyle : undefined} data-chat-bubble={attachmentsOnly ? undefined : ""} data-look={own && !bare ? "user-bubble" : undefined}
@@ -194,9 +200,11 @@ export const Row = memo(function Row({ message: m, botId, botName, color, thread
         botName={botName} inverse={false} canJump={canLoadQuote} pending={loadingQuote} onJump={() => jumpTo(m.replyToId!, false)} />}
       {!own && <MessageAttachmentGallery text={text} attachments={m.attachments} message={attachmentContext} className={attachmentsOnly ? "mb-0" : undefined} />}
       {voiceNotes?.map(a => <VoiceNoteBubble key={a.path} attachment={a} />)}
-      {!attachmentsOnly && (raw ? <pre className="whitespace-pre-wrap">{text}</pre> : <StreamingReplyContext value={isLiveReply(m)}>
-        <ChatMarkdown text={text} mentionPeers={mentionPeers} userImages={own} message={{ threadId: threadId, messageId: m.id }} />
-      </StreamingReplyContext>)}
+      {!attachmentsOnly && text && <div data-citation-source={m.id} data-citation-owner-type="bot" data-citation-owner={botId} data-citation-thread={threadId}>
+        {raw ? <pre className="whitespace-pre-wrap">{text}</pre> : <StreamingReplyContext value={isLiveReply(m)}>
+          <ChatMarkdown text={text} mentionPeers={mentionPeers} userImages={own} message={{ threadId: threadId, messageId: m.id }} />
+        </StreamingReplyContext>}
+      </div>}
       {!own && Boolean(m.reactions?.length) && <div className="v2-reaction-badge">
         <ReactionChips threadId={threadId} message={m} canReact={Boolean(reply) && !peer} badgeOnly />
       </div>}
@@ -369,6 +377,13 @@ export function ChatV2({ profile, phoneLayout = false }: { profile: Bot; phoneLa
     }
   }, [messages, transcriptRef]);
 
+  const navigateCitation = useCallback(async (citation: CitationAttachment) => {
+    const { messageId, ownerType } = citation.source;
+    if (ownerType !== "bot" || hiddenIds.has(messageId)) return false;
+    historyPage.jumpTo(messageId, messageById.has(messageId));
+    return highlightCitationSource(citation);
+  }, [hiddenIds, historyPage.jumpTo, messageById]);
+
   const renderMessage = (message: Message) => {
     const prior = priorLiveReplyId(message.id);
     const replacement = prior && shownStreams.current.has(prior) ? prior : undefined;
@@ -386,7 +401,7 @@ export function ChatV2({ profile, phoneLayout = false }: { profile: Bot; phoneLa
             : undefined}
           transcript={message.setupOffer || richRowKind(message) === "options" || message.kind === "call" ? history : EMPTY_TRANSCRIPT}
           quoted={message.replyToId ? messageById.get(message.replyToId) : undefined}
-          jumpTo={historyPage.jumpTo} canLoadQuote={historyPage.hasMore} loadingQuote={Boolean(message.replyToId && historyPage.pending)}
+          navigateCitation={navigateCitation} jumpTo={historyPage.jumpTo} canLoadQuote={historyPage.hasMore} loadingQuote={Boolean(message.replyToId && historyPage.pending)}
           reply={writable ? draft.selectReply : undefined} />}
     </div>;
   };
@@ -437,6 +452,8 @@ export function ChatV2({ profile, phoneLayout = false }: { profile: Bot; phoneLa
         </ChatImagePreloads.Provider>
       </div>
     </div>
+    {writable && !bot.switchingTo && <CitationSelectionToolbar key={bot.threadId} viewportRef={viewport.scrollRef}
+      onAdd={citation => appendDraftAttachments(`bot:${citation.source.ownerId}:${citation.source.threadId}`, [citation])} />}
     <footer className="v2-dock chat-column-dock">
       <JumpToLatestButton className="v2-jump-to-latest bottom-full mb-2" jumpToLatest={viewport.jumpToLatest}
         showJumpToLatest={viewport.showJumpToLatest} showLater={viewport.showLater} laterCount={viewport.laterCount} />

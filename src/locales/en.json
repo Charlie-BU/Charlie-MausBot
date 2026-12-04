@@ -8779,6 +8779,7 @@
   "chat.providerSafety.guidance": "The provider stopped this task. Full access controls tool approvals, not provider safety checks. Review the provider’s findings in Codex if available; OpenMausBot cannot override this block.",
   "chat.providerSafety.about": "About provider safety checks",
   "chat.citation.commentDialog": "Comment on citation",
+  "chat.citation.selectedText": "Selected text:",
   "chat.citation.quoted": "Quoted message",
   "chat.citation.commentLabel": "Comment on selected text",
   "chat.citation.commentPlaceholder": "Add an optional comment…",

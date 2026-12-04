@@ -52,6 +52,7 @@ export function ComposerAttachments({
   const previous = useRef({ live: items, displayed: items });
   const [leaving, setLeaving] = useState<Attachment[]>([]);
   const liveIds = new Set(items.map(item => item.id));
+  const citationIds = items.filter(item => item.kind === "citation").map(item => item.id);
   const animate = !reducedMotion();
   const pending = animate ? leaving.filter(item => !liveIds.has(item.id)) : [];
   const removed = animate ? previous.current.live.filter(item =>
@@ -167,6 +168,7 @@ export function ComposerAttachments({
             a.kind === "citation" ? (
               <CitationBadge
                 key={a.id}
+                ordinal={citationIds.indexOf(a.id) + 1}
                 citation={a}
                 onChange={onChangeCitation}
                 onRemove={() => onRemove(a.id)}

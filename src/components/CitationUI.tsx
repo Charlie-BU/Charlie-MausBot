@@ -2,7 +2,7 @@ import { OverlayPresence } from "@/components/ModalPresence";
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { overlayPortal as createPortal } from "@/components/ModalPresence";
 import { cn } from "@/lib/cn";
-import { Quote, X } from "lucide-react";
+import { ArrowUpRight, Check, Pencil, Quote, Trash2, X } from "lucide-react";
 import {
   CITATION_MAX_COMMENT_LENGTH,
   CITATION_MAX_QUOTE_LENGTH,
@@ -12,7 +12,7 @@ import {
   type CitationAttachment,
   type CitationSource,
 } from "@/lib/citations";
-import { captureCitationSelection, citationShortcutHint, citationTabShortcut, isCitationShortcut } from "@/lib/citations-dom";
+import { captureCitationSelection, findCitationSource, resolveCitationRange, citationShortcutHint, citationTabShortcut, isCitationShortcut } from "@/lib/citations-dom";
 import { isMacPlatform } from "@/lib/keyboard-shortcuts";
 import { sendsMessage, useSendKey } from "@/lib/send-key";
 import { intlLocale, t } from "@/lib/i18n";
@@ -25,6 +25,21 @@ function place(element: HTMLElement, point: Point): void {
   element.style.top = `${Math.max(8, Math.min(point.top, window.innerHeight - rect.height - 8))}px`;
 }
 
+function placeByAnchor(element: HTMLElement, rect: DOMRect): void {
+  const above = rect.top - element.offsetHeight - 8;
+  place(element, { left: rect.left, top: above >= 8 ? above : rect.bottom + 8 });
+}
+
+function firstCharacterRect(selection: Range): DOMRect {
+  const first = selection.cloneRange();
+  const start = first.startContainer;
+  if (start instanceof Text && first.startOffset < start.length) {
+    const codePoint = start.data.codePointAt(first.startOffset)!;
+    first.setEnd(start, first.startOffset + (codePoint > 0xffff ? 2 : 1));
+  }
+  return first.getClientRects().item(0) ?? first.getBoundingClientRect();
+}
+
 function focusComposer(): void {
   requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-tour="composer"] [role=textbox]')?.focus());
 }
@@ -32,23 +47,41 @@ function focusComposer(): void {
 function CitationEditor({
   citation,
   point,
+  selectionRange: selected,
   onSave,
   onCancel,
 }: {
   citation: CitationAttachment;
   point?: Point;
+  selectionRange?: Range;
   onSave: (citation: CitationAttachment) => void;
   onCancel: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const [comment, setComment] = useState(citation.comment ?? "");
+  const [selectionRange] = useState(() => {
+    if (selected || point) return selected;
+    const source = findCitationSource(document, citation);
+    return source ? resolveCitationRange(source, citation) : null;
+  });
+  useLayoutEffect(() => {
+    if (selected || !selectionRange) return;
+    const scroller = selectionRange.startContainer.parentElement?.closest<HTMLElement>("[data-bot-list-scroll]");
+    if (!scroller) return;
+    const bounds = scroller.getBoundingClientRect();
+    const anchor = firstCharacterRect(selectionRange);
+    if (anchor.top < bounds.top + (ref.current?.offsetHeight ?? 0) + 8 || anchor.bottom > bounds.bottom) {
+      scroller.scrollTop += anchor.top - (bounds.top + bounds.height / 2);
+    }
+  }, [selected, selectionRange]);
   const sendKey = useSendKey();
   const tooLong = comment.length > CITATION_MAX_COMMENT_LENGTH;
   useLayoutEffect(() => {
     const update = () => {
       const editor = ref.current;
       if (!editor) return;
+      if (selectionRange) { placeByAnchor(editor, firstCharacterRect(selectionRange)); return; }
       const input = point ? null : document.querySelector<HTMLElement>('[data-tour="composer"] [role=textbox]');
       const rect = input?.getBoundingClientRect();
       place(editor, point ?? {
@@ -58,15 +91,31 @@ function CitationEditor({
     };
     update();
     window.addEventListener("resize", update);
-    return () => window.removeEventListener("resize", update);
-  }, [point]);
-  useEffect(() => { inputRef.current?.focus(); }, []);
+    window.addEventListener("scroll", update, true);
+    return () => {
+      window.removeEventListener("resize", update);
+      window.removeEventListener("scroll", update, true);
+    };
+  }, [point, selectionRange, tooLong]);
+  useLayoutEffect(() => {
+    if (!selectionRange || !globalThis.CSS?.highlights || typeof Highlight === "undefined") return;
+    CSS.highlights.set("citation-selection", new Highlight(selectionRange));
+    return () => { CSS.highlights.delete("citation-selection"); };
+  }, [selectionRange]);
+  useEffect(() => { inputRef.current?.focus({ preventScroll: true }); }, []);
+  useEffect(() => {
+    const dismiss = (event: PointerEvent) => {
+      if (event.target instanceof Node && !ref.current?.contains(event.target)) onCancel();
+    };
+    document.addEventListener("pointerdown", dismiss, true);
+    return () => document.removeEventListener("pointerdown", dismiss, true);
+  }, [onCancel]);
   return createPortal(
     <div
       ref={ref}
       role="dialog"
       aria-label={t("chat.citation.commentDialog")}
-      className="fixed z-50 w-[min(28rem,calc(100vw-1rem))] rounded-xl border border-hairline/50 bg-panel p-3 text-ink shadow-2xl"
+      className="fixed z-50 w-[min(18rem,calc(100vw-1rem))] text-ink"
       style={point}
       onKeyDown={(event) => {
         event.stopPropagation();
@@ -76,32 +125,31 @@ function CitationEditor({
         }
       }}
     >
-      <div className="mb-2 max-h-36 overflow-auto rounded-lg border border-hairline/30 bg-inset px-3 py-2">
-        <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-ink-secondary">{t("chat.citation.quoted")}</div>
-        <pre dir="auto" className="whitespace-pre-wrap break-words font-sans text-[12px] leading-relaxed">{citation.quote}</pre>
+      <div className="flex items-center gap-2 rounded-full border border-edge bg-composer py-1.5 ps-3.5 pe-1.5 shadow-sm">
+        <textarea
+          ref={inputRef}
+          dir="auto"
+          value={comment}
+          rows={1}
+          aria-label={t("chat.citation.commentLabel")}
+          aria-invalid={tooLong || undefined}
+          placeholder={t("chat.citation.commentPlaceholder")}
+          onChange={(event) => setComment(event.target.value)}
+          onKeyDown={(event) => {
+            if (sendsMessage(event.nativeEvent, sendKey)) {
+              event.preventDefault();
+              if (!tooLong) onSave(withCitationComment(citation, comment));
+            }
+          }}
+          className="min-w-0 flex-1 resize-none border-0 bg-transparent p-0 text-[13px] leading-5 text-ink outline-none placeholder:text-ink-tertiary"
+        />
+        <button type="button" title={t("common.save")} aria-label={t("common.save")} disabled={tooLong}
+          onClick={() => onSave(withCitationComment(citation, comment))}
+          className="grid size-7 shrink-0 place-items-center rounded-full bg-ink text-composer hover:opacity-85 focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-40">
+          <Check size={16} aria-hidden="true" />
+        </button>
       </div>
-      <textarea
-        ref={inputRef}
-        dir="auto"
-        value={comment}
-        rows={3}
-        aria-label={t("chat.citation.commentLabel")}
-        aria-invalid={tooLong || undefined}
-        placeholder={t("chat.citation.commentPlaceholder")}
-        onChange={(event) => setComment(event.target.value)}
-        onKeyDown={(event) => {
-          if (sendsMessage(event.nativeEvent, sendKey)) {
-            event.preventDefault();
-            if (!tooLong) onSave(withCitationComment(citation, comment));
-          }
-        }}
-        className="w-full resize-none rounded-lg border border-hairline/40 bg-inset px-3 py-2 text-[13px] outline-none focus:border-accent"
-      />
-      {tooLong && <p role="status" className="mt-1 text-[11px] text-danger">{t("chat.citation.commentTooLong", { count: CITATION_MAX_COMMENT_LENGTH.toLocaleString(intlLocale()) })}</p>}
-      <div className="mt-2 flex justify-end gap-2">
-        <button type="button" onClick={onCancel} className="rounded-lg px-3 py-1.5 text-[12px] text-ink-secondary interaction:bg-raised/50">{t("common.cancel")}</button>
-        <button type="button" disabled={tooLong} onClick={() => onSave(withCitationComment(citation, comment))} className="rounded-lg bg-accent px-3 py-1.5 text-[12px] font-medium text-white disabled:opacity-40">{t("common.save")}</button>
-      </div>
+      {tooLong && <p role="status" className="mx-4 mt-1 rounded-lg bg-menu px-2 py-1 text-xs text-danger">{t("chat.citation.commentTooLong", { count: CITATION_MAX_COMMENT_LENGTH.toLocaleString(intlLocale()) })}</p>}
     </div>,
     document.body,
   );
@@ -119,7 +167,7 @@ export function CitationSelectionToolbar({
   const isMac = useRef(isMacPlatform()).current;
   const [captured, setCaptured] = useState<{
     citation: CitationAttachment;
-    point: Point;
+    selectionRange: Range;
   } | null>(null);
   const [editing, setEditing] = useState(false);
 
@@ -132,8 +180,6 @@ export function CitationSelectionToolbar({
       if (!selection) { setCaptured(null); return; }
       const { citationSource: messageId, citationOwnerType: ownerType, citationOwner: ownerId, citationThread: threadId } = selection.source.dataset;
       if (!messageId || !ownerId || !threadId || (ownerType !== "bot" && ownerType !== "group")) { setCaptured(null); return; }
-      const rects = selection.range.getClientRects();
-      const rect = rects.item(rects.length - 1) ?? selection.range.getBoundingClientRect();
       setCaptured({
         citation: selection.selector.text.length <= CITATION_MAX_QUOTE_LENGTH
           ? citationAttachment({ ownerType, ownerId, threadId, messageId }, selection.selector)
@@ -145,7 +191,7 @@ export function CitationSelectionToolbar({
               source: { ownerType, ownerId, threadId, messageId, ...selection.selector },
               size: selection.selector.text.length,
             },
-        point: { left: rect.left, top: rect.bottom + 8 },
+        selectionRange: selection.range,
       });
     };
     document.addEventListener("selectionchange", update);
@@ -178,16 +224,24 @@ export function CitationSelectionToolbar({
 
   useLayoutEffect(() => {
     if (!captured || editing) return;
-    const update = () => { if (buttonRef.current) place(buttonRef.current, captured.point); };
+    const update = () => {
+      const button = buttonRef.current;
+      if (!button) return;
+      placeByAnchor(button, firstCharacterRect(captured.selectionRange));
+    };
     update();
     window.addEventListener("resize", update);
-    return () => window.removeEventListener("resize", update);
+    window.addEventListener("scroll", update, true);
+    return () => {
+      window.removeEventListener("resize", update);
+      window.removeEventListener("scroll", update, true);
+    };
   }, [captured, editing]);
   if (!captured) return null;
   if (editing) {
     return <CitationEditor
       citation={captured.citation}
-      point={captured.point}
+      selectionRange={captured.selectionRange}
       onCancel={() => { setEditing(false); setCaptured(null); focusComposer(); }}
       onSave={(citation) => {
         onAdd(citation);
@@ -200,7 +254,6 @@ export function CitationSelectionToolbar({
   }
   return <CiteButton
     buttonRef={buttonRef}
-    point={captured.point}
     tooLong={captured.citation.quote.length > CITATION_MAX_QUOTE_LENGTH}
     shortcut={{ hint: citationShortcutHint(isMac), keys: isMac ? "Meta+L" : "Control+L" }}
     onCite={() => setEditing(true)}
@@ -210,7 +263,7 @@ export function CitationSelectionToolbar({
 
 function CiteButton({ buttonRef, point, tooLong, shortcut, onCite, onDismiss }: {
   buttonRef: RefObject<HTMLButtonElement | null>;
-  point: Point;
+  point?: Point;
   tooLong: boolean;
   shortcut?: { hint: string; keys: string };
   onCite: () => void;
@@ -230,7 +283,7 @@ function CiteButton({ buttonRef, point, tooLong, shortcut, onCite, onDismiss }: 
       onKeyDown={(event) => {
         if (event.key === "Escape") { event.preventDefault(); onDismiss(); }
       }}
-      className="fixed z-50 flex items-center gap-1.5 rounded-full border border-hairline/50 bg-panel px-3 py-1.5 text-[12px] font-medium text-ink shadow-lg disabled:text-danger"
+      className="fixed z-50 flex items-center gap-1.5 rounded-full border border-hairline/50 bg-menu px-3 py-1.5 text-[12px] font-medium text-ink shadow-lg disabled:text-danger"
       style={point}
     >
       <Quote size={13} aria-hidden="true" /> {t(tooLong ? "chat.citation.shorten" : "chat.citation.cite")}
@@ -270,14 +323,18 @@ export function PageCitationButton({ selection, source, onAdd, onDismiss }: {
   return <CiteButton buttonRef={buttonRef} point={selection.point} tooLong={selection.text.length > CITATION_MAX_QUOTE_LENGTH} onCite={cite} onDismiss={onDismiss} />;
 }
 
+const detailAction = "grid size-6 place-items-center rounded-md hover:bg-menu-hover hover:text-ink focus-visible:ring-2 focus-visible:ring-focus";
+
 export function CitationBadge({
   citation,
   onChange,
   onRemove,
   onNavigate,
+  ordinal,
   solid = false,
 }: {
   citation: CitationAttachment;
+  ordinal: number;
   onChange?: (citation: CitationAttachment) => void;
   onRemove?: () => void;
   onNavigate?: () => Promise<boolean>;
@@ -289,11 +346,15 @@ export function CitationBadge({
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
-  const rect = triggerRef.current?.getBoundingClientRect();
-  const point = { left: rect?.left ?? 8, top: (rect?.bottom ?? 8) + 6 };
   const restoreTriggerFocus = () => requestAnimationFrame(() => triggerRef.current?.focus());
   useEffect(() => {
-    if (open) requestAnimationFrame(() => detailsRef.current?.querySelector<HTMLButtonElement>("button")?.focus());
+    if (!open) return;
+    detailsRef.current?.focus({ preventScroll: true });
+    const dismiss = (event: PointerEvent) => {
+      if (event.target instanceof Node && !detailsRef.current?.contains(event.target) && !triggerRef.current?.contains(event.target)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", dismiss, true);
+    return () => document.removeEventListener("pointerdown", dismiss, true);
   }, [open]);
   useLayoutEffect(() => {
     if (!open) return;
@@ -302,7 +363,7 @@ export function CitationBadge({
       const details = detailsRef.current;
       if (!trigger || !details) return;
       const rect = trigger.getBoundingClientRect();
-      place(details, { left: rect.left, top: rect.bottom + 6 });
+      placeByAnchor(details, rect);
     };
     update();
     window.addEventListener("resize", update);
@@ -335,27 +396,28 @@ export function CitationBadge({
         <div
           role="dialog"
           aria-label={t("chat.citation.details")}
-          className="fixed z-50 w-[min(30rem,calc(100vw-1rem))] rounded-xl border border-hairline/50 bg-panel p-3 text-left text-ink shadow-2xl"
-          style={point}
-          ref={(element) => {
-            detailsRef.current = element;
-            if (element) place(element, point);
-          }}
+          tabIndex={-1}
+          className="fixed z-50 grid max-h-[min(24rem,calc(100dvh-1rem))] w-[min(22rem,calc(100vw-1rem))] grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-1.5 overflow-auto rounded-xl border border-edge bg-menu px-3 py-2.5 text-start text-[13px] leading-[1.4] text-ink shadow-md outline-none"
+          ref={detailsRef}
           onKeyDown={(event) => {
             if (event.key === "Escape") { event.preventDefault(); setOpen(false); restoreTriggerFocus(); }
           }}
         >
-          <div className="max-h-56 overflow-auto rounded-lg bg-inset px-3 py-2">
-            <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-ink-secondary">{t("chat.citation.quoted")}</div>
-            <pre dir="auto" className="whitespace-pre-wrap break-words font-sans text-[12px] leading-relaxed">{citation.quote}</pre>
+          <span className="text-ink-secondary">{ordinal}.</span>
+          <dl className="min-w-0">
+            <dt className="text-ink-secondary">{t("chat.citation.selectedText")}</dt>
+            <dd dir="auto" className="mt-0.5 whitespace-pre-wrap [overflow-wrap:anywhere]">{citation.quote}</dd>
+            {citation.comment && <>
+              <dt className="mt-2 text-ink-secondary">{t("chat.citation.comment")}</dt>
+              <dd dir="auto" className="mt-0.5 whitespace-pre-wrap [overflow-wrap:anywhere]">{citation.comment}</dd>
+            </>}
+          </dl>
+          <div className="flex gap-0.5 text-ink-secondary">
+            {onChange && <button type="button" className={detailAction} title={t("chat.citation.editComment")} aria-label={t("chat.citation.editComment")} onClick={() => { setOpen(false); setEditing(true); }}><Pencil size={14} /></button>}
+            {onRemove && <button type="button" className={detailAction} title={t("chat.citation.remove")} aria-label={t("chat.citation.remove")} onClick={() => { onRemove(); focusComposer(); }}><Trash2 size={14} /></button>}
+            {onNavigate && <button type="button" className={detailAction} title={t("chat.citation.goToSource")} aria-label={t("chat.citation.goToSource")} onClick={() => { void onNavigate().then(found => { setUnavailable(!found); if (found) setOpen(false); }); }}><ArrowUpRight size={17} /></button>}
           </div>
-          {citation.comment && <div className="mt-2 text-[12px]"><span className="font-semibold">{t("chat.citation.comment")}</span> <span className="whitespace-pre-wrap">{citation.comment}</span></div>}
-          {unavailable && <p role="status" className="mt-2 text-[11px] text-warning">{t("chat.citation.unavailable")}</p>}
-          <div className="mt-3 flex justify-end gap-2">
-            {onNavigate && <button type="button" onClick={() => { void onNavigate().then((found) => { setUnavailable(!found); if (found) setOpen(false); }); }} className="rounded-lg border border-hairline/40 px-3 py-1.5 text-[12px] interaction:bg-raised/50">{t("chat.citation.goToSource")}</button>}
-            {onChange && <button type="button" onClick={() => { setOpen(false); setEditing(true); }} className="rounded-lg border border-hairline/40 px-3 py-1.5 text-[12px] interaction:bg-raised/50">{t("chat.citation.editComment")}</button>}
-            <button type="button" onClick={() => { setOpen(false); restoreTriggerFocus(); }} className="rounded-lg bg-accent px-3 py-1.5 text-[12px] text-white">{t("common.close")}</button>
-          </div>
+          {unavailable && <p role="status" className="col-span-2 col-start-2 mt-2 text-xs text-warning">{t("chat.citation.unavailable")}</p>}
         </div>,
         document.body,
       )}</OverlayPresence>
@@ -363,7 +425,7 @@ export function CitationBadge({
   );
 }
 
-export function SentCitations({ citations, onNavigate }: { citations: CitationAttachment[]; onNavigate: (citation: CitationAttachment) => Promise<boolean> }) {
+export function SentCitations({ citations, onNavigate, className = "mt-2" }: { className?: string; citations: CitationAttachment[]; onNavigate: (citation: CitationAttachment) => Promise<boolean> }) {
   if (!citations.length) return null;
-  return <div className="mt-2 flex flex-wrap gap-1.5">{citations.map((citation) => <CitationBadge key={citation.id} citation={citation} onNavigate={() => onNavigate(citation)} />)}</div>;
+  return <div className={cn("flex flex-wrap gap-1.5", className)}>{citations.map((citation, index) => <CitationBadge ordinal={index + 1} key={citation.id} citation={citation} onNavigate={() => onNavigate(citation)} />)}</div>;
 }

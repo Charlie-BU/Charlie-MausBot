@@ -9746,6 +9746,7 @@
   "chat.providerSafety.guidance": "模型提供方停止了这项任务。完全访问控制的是工具审批，而不是模型提供方的安全检查。如果可以用 Codex，请查看提供方的检查结论；OpenMausBot 无法覆盖这次拦截。",
   "chat.providerSafety.about": "关于模型提供方的安全检查",
   "chat.citation.commentDialog": "为引用添加评论",
+  "chat.citation.selectedText": "选中的文字：",
   "chat.citation.quoted": "引用的消息",
   "chat.citation.commentLabel": "为选中文字添加评论",
   "chat.citation.commentPlaceholder": "添加可选评论…",

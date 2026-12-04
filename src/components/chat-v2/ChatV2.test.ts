@@ -48,7 +48,7 @@ it("renders stored user photos above the text and hides their attachment tags", 
     message: { id: "photo", at: 1, role: "user", kind: "text", text },
     botId: "bot", botName: "Bot", threadId: "thread", color: "purple",
     busy: false, hasMore: false, transcript: [], ownBubbleStyle: {},
-    jumpTo: () => {}, canLoadQuote: false, loadingQuote: false,
+    navigateCitation: async () => false, jumpTo: () => {}, canLoadQuote: false, loadingQuote: false,
   }));
   expect(render(`Dinner\n\n${photo}`)).toMatch(/Photo\.jpg[\s\S]*v2-body[\s\S]*Dinner/);
   expect(render(photo)).not.toMatch(/attached-image|v2-body/);
@@ -62,7 +62,7 @@ it("keeps file attachments and legacy pasted source outside the user bubble", as
     message: { id: "report", at: 1, role: "user", kind: "text", text },
     botId: "bot", botName: "Bot", threadId: "thread", color: "purple",
     busy: false, hasMore: false, transcript: [], ownBubbleStyle: {},
-    jumpTo: () => {}, canLoadQuote: false, loadingQuote: false,
+    navigateCitation: async () => false, jumpTo: () => {}, canLoadQuote: false, loadingQuote: false,
   }));
   const paste = '<pasted-text index="1">\n<!doctype html>\n<title>Private report</title>\n</pasted-text>';
   const file = '<attached-file path="/tmp/report.html" name="Report.html" />';
@@ -80,7 +80,7 @@ it("renders a bot's standalone file without a chat bubble", async () => {
       attachments: [{ kind: "file", path: "/store/archive.zip", name: "archive.zip", mime: "application/zip" }] },
     botId: "bot", botName: "Bot", threadId: "thread", color: "purple",
     busy: false, hasMore: false, transcript: [], ownBubbleStyle: {},
-    jumpTo: () => {}, canLoadQuote: false, loadingQuote: false,
+    navigateCitation: async () => false, jumpTo: () => {}, canLoadQuote: false, loadingQuote: false,
   }));
   const standalone = render(" ");
   expect(standalone).toContain("archive.zip");
@@ -96,7 +96,7 @@ it("keeps message actions hidden until interaction when a phone reply has a trac
     digest: { id: "receipt", at: 1, role: "bot", kind: "digest" },
     botId: "bot", botName: "Bot", threadId: "thread", color: "purple",
     busy: false, hasMore: false, transcript: [], phoneLayout: true, ownBubbleStyle: {},
-    jumpTo: () => {}, canLoadQuote: false, loadingQuote: false,
+    navigateCitation: async () => false, jumpTo: () => {}, canLoadQuote: false, loadingQuote: false,
   }));
   expect(html).toContain('data-testid="message-actions"');
   expect(html).not.toContain('data-shown="true"');
@@ -153,4 +153,24 @@ it("hides wait follow-up prompts while keeping the notice, reply, and matching t
   expect(groupChatWork([typed, notice, followUp, reply], false)).toEqual(
     [typed, notice, reply].map(message => ({ kind: "message", message })),
   );
+});
+
+it("renders saved citations even when the next turn contains only a quote", async () => {
+  const { Row } = await import("./ChatV2");
+  const source = { ownerType: "bot", ownerId: "bot", threadId: "thread", messageId: "original" } as const;
+  const quote = serializeCitation(citationAttachment(source, createCitationTextSelector("Quoted text", 0, 6)!, "My note"));
+  const render = (role: "bot" | "user", text: string) => renderToStaticMarkup(createElement(Row, {
+    message: { id: "turn", at: 1, role, kind: "text", text },
+    botId: "bot", botName: "Bot", threadId: "thread", color: "purple",
+    busy: false, hasMore: false, transcript: [], ownBubbleStyle: {},
+    navigateCitation: async () => true, jumpTo: () => {}, canLoadQuote: false, loadingQuote: false,
+  }));
+  for (const role of ["bot", "user"] as const) {
+    expect(render(role, "Original text")).toContain('data-citation-source="turn"');
+  }
+  expect(render("user", quote)).toContain("Open citation: Quoted");
+  const mixed = render("user", `Discuss this\n\n${quote}`);
+  expect(mixed).toContain("Discuss this");
+  expect(mixed).toContain("Open citation: Quoted");
+  expect(mixed).not.toContain("omb-citation-v1");
 });

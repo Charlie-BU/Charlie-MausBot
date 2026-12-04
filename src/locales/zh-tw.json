@@ -7939,6 +7939,7 @@
   "chat.providerSafety.guidance": "供應商停止了這項工作。完整存取權控制的是工具核准，而不是供應商的安全檢查。如有需要，請在 Codex 中查看供應商的判定結果；OpenMausBot 無法解除這項封鎖。",
   "chat.providerSafety.about": "關於供應商安全檢查",
   "chat.citation.commentDialog": "為引用加上註解",
+  "chat.citation.selectedText": "選取的文字：",
   "chat.citation.quoted": "引用的訊息",
   "chat.citation.commentLabel": "為選取的文字加上註解",
   "chat.citation.commentPlaceholder": "加上選填的註解…",

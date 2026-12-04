@@ -155,9 +155,9 @@ describe.each(SEND_KEYS)("in %s mode", (mode) => {
     const onChange = vi.fn();
     const citation = { kind: "citation", version: 1, id: "c1", quote: "the quote", comment: "why", size: 12,
       source: { ownerType: "bot", ownerId: "bot", threadId: "selected", messageId: "m1", start: 0, end: 9, prefix: "", suffix: "" } } as const;
-    render(createElement(CitationBadge, { citation, onChange }));
+    render(createElement(CitationBadge, { citation, ordinal: 1, onChange }));
     flushSync(() => host.querySelector<HTMLButtonElement>("button")!.click());
-    const editButton = [...document.querySelectorAll("button")].find((button) => button.textContent === "Edit comment")!;
+    const editButton = document.querySelector<HTMLButtonElement>('button[aria-label="Edit comment"]')!;
     flushSync(() => editButton.click());
     const comment = () => document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Comment on selected text"]')!;
     expectSendKey(mode, comment, () => onChange.mock.calls.length);

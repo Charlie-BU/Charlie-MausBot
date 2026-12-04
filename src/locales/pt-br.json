@@ -8703,6 +8703,7 @@
   "chat.providerSafety.guidance": "O provedor interrompeu esta tarefa. “Acesso total” controla as aprovações de ferramentas, não as verificações de segurança do provedor. Veja as conclusões do provedor no Codex, se houver; o OpenMausBot não consegue anular esse bloqueio.",
   "chat.providerSafety.about": "Sobre as verificações de segurança do provedor",
   "chat.citation.commentDialog": "Comentar a citação",
+  "chat.citation.selectedText": "Texto selecionado:",
   "chat.citation.quoted": "Mensagem citada",
   "chat.citation.commentLabel": "Comentar o texto selecionado",
   "chat.citation.commentPlaceholder": "Adicione um comentário (opcional)…",
