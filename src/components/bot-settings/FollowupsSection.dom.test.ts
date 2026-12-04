@@ -7,11 +7,14 @@ import { setLocale } from "@/lib/i18n";
 import { api } from "@/state/store";
 import { FollowupsSection } from "./FollowupsSection";
 
-vi.mock("@/state/store", () => ({ api: vi.fn() }));
+vi.mock("@/state/store", async importOriginal => ({ ...await importOriginal<typeof import("@/state/store")>(), api: vi.fn() }));
 
 it("confirms deletion from the settings of a stopped follow-up and refreshes the list", async () => {
   setLocale("en");
-  const item = { id: "matter", title: "Release check", status: "stopped", version: 3, evidence: [], trace: [], wakes: [] };
+  const item = { id: "matter", title: "Release check", status: "stopped", version: 3,
+    summary: "**Ready for review.** ![Tracking image](https://example.com/remote.png)",
+    draft: "2026-12-04T14:01:22.868Z **Paused**\n\n| Part | Result |\n| --- | --- |\n| Build | Done |",
+    evidence: [], trace: [], wakes: [] };
   let deleted = false;
   vi.mocked(api).mockImplementation(async (path, options) => {
     if (options?.method === "DELETE") {
@@ -26,6 +29,7 @@ it("confirms deletion from the settings of a stopped follow-up and refreshes the
   vi.stubGlobal("window", window);
   vi.stubGlobal("document", window.document);
   vi.stubGlobal("HTMLElement", window.HTMLElement);
+  vi.stubGlobal("ResizeObserver", window.ResizeObserver);
   vi.stubGlobal("requestAnimationFrame", window.requestAnimationFrame.bind(window));
   vi.stubGlobal("cancelAnimationFrame", window.cancelAnimationFrame.bind(window));
   vi.stubGlobal("matchMedia", window.matchMedia.bind(window));
@@ -37,8 +41,25 @@ it("confirms deletion from the settings of a stopped follow-up and refreshes the
     .find(element => element.textContent === label)!;
   try {
     flushSync(() => root.render(createElement(FollowupsSection, { botId: "b1" })));
-    await expect.poll(() => host.querySelector("summary")?.textContent).toContain("Release check");
-    click(host.querySelector("summary")!);
+    const row = () => host.querySelector<HTMLButtonElement>('button[aria-expanded]')!;
+    await expect.poll(() => row()?.textContent).toContain("Release check");
+    const panel = () => document.getElementById(row().getAttribute("aria-controls")!)!;
+    expect(panel().hasAttribute("inert")).toBe(true);
+    click(row());
+    await expect.poll(() => panel().querySelector("strong")?.textContent).toBe("Ready for review.");
+    expect(row().getAttribute("aria-expanded")).toBe("true");
+    expect(row().querySelector("svg")?.classList.contains("rotate-90")).toBe(true);
+    expect(panel().hasAttribute("inert")).toBe(false);
+    expect(panel().querySelector("table")).toBeNull();
+    expect(panel().querySelector("img")).toBeNull();
+    click(button(panel(), "Current draft"));
+    expect(panel().querySelector("table td")?.textContent).toBe("Build");
+    expect(panel().querySelector("time")?.getAttribute("datetime")).toBe("2026-12-04T14:01:22.868Z");
+    expect(panel().textContent).not.toContain("2026-12-04T14:01:22.868Z");
+    click(row());
+    expect(panel().hasAttribute("inert")).toBe(true);
+    expect(panel().classList.contains("grid-rows-[0fr]")).toBe(true);
+    click(row());
     await expect.poll(() => Boolean(button(host, "Delete"))).toBe(true);
     click(button(host, "Delete"));
     const dialog = document.querySelector('[role="alertdialog"]')!;

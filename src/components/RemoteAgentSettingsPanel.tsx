@@ -1,9 +1,10 @@
 import { useRef, useState } from "react";
-import { Bell, ChevronLeft, ImagePlus, Loader2, Trash2, X } from "lucide-react";
+import { Bell, ChevronLeft, ListChecks, ImagePlus, Loader2, Trash2, X } from "lucide-react";
 
 import { api, useStore, type Bot } from "@/state/store";
 import { cn } from "@/lib/cn";
 import { useCaptionChrome } from "@/components/DesktopCapabilities";
+import { SettingsSectionRow } from "./bot-settings/SettingsSectionRow";
 import { FollowupsSection } from "./bot-settings/FollowupsSection";
 import { VoiceSettings } from "./VoiceSettings";
 import { Switch } from "./SettingsPrimitives";
@@ -125,10 +126,10 @@ export function RemoteAgentSettingsPanel({ bot, closing = false, overlay = false
             </label>
           </div>
 
-          <details onToggle={(event) => setFollowupsOpen(event.currentTarget.open)} className="rounded-xl bg-card p-4">
-            <summary className="cursor-pointer text-[13px] font-medium text-ink">{t("followups.title")}</summary>
-            {followupsOpen && <div className="pt-3"><FollowupsSection key={bot.id} botId={bot.id} /></div>}
-          </details>
+          <SettingsSectionRow id="followups" icon={ListChecks} label={t("followups.title")} open={followupsOpen}
+            hidden={false} keepMounted={false} onToggle={() => setFollowupsOpen(!followupsOpen)}>
+            <FollowupsSection key={bot.id} botId={bot.id} />
+          </SettingsSectionRow>
 
           <VoiceSettings
             bot={bot}

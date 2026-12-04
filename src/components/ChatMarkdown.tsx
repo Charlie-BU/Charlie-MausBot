@@ -616,6 +616,7 @@ export function messageNeedsKatex(text: string): boolean {
 interface MessageScope {
   mentionPeers?: readonly MentionPeer[];
   userImages?: boolean;
+  omitImages?: boolean;
   message?: MessageAttachmentContext;
   imageOffsets?: Map<number, number>;
   threads: ThreadRefsValue["threads"];
@@ -649,8 +650,9 @@ function MarkdownCode({ node, children }: BlockProps) {
 }
 
 function MarkdownImage(props: ComponentProps<"img"> & ExtraProps) {
-  const { message, imageOffsets, userImages } = useContext(MessageScopeContext);
+  const { message, imageOffsets, userImages, omitImages } = useContext(MessageScopeContext);
   const { src, alt } = props;
+  if (omitImages) return alt ? <span>{alt}</span> : null;
   if (!src) {
     return <span className="text-[12px] text-danger" role="alert">{t("attach.imageUnavailable")}</span>;
   }
@@ -870,8 +872,8 @@ function markdownParts(text: string, streaming: boolean): MarkdownPart[] {
   });
 }
 
-function ChatMarkdownComponent({ text, message, mentionPeers = NO_MENTION_PEERS, everyone = false, mentionPerson, delivered, originals, userImages }: {
-  text: string; message?: MessageAttachmentContext; userImages?: boolean;
+function ChatMarkdownComponent({ text, message, mentionPeers = NO_MENTION_PEERS, everyone = false, mentionPerson, delivered, originals, userImages, omitImages }: {
+  text: string; message?: MessageAttachmentContext; userImages?: boolean; omitImages?: boolean;
   mentionPeers?: readonly MentionPeer[]; everyone?: boolean; mentionPerson?: MentionPerson;
   /** Delivered copies by file name, and the originals those copies came from (copy path -> original). */
   delivered?: DeliveredFiles; originals?: DeliveredFiles;
@@ -916,7 +918,7 @@ function ChatMarkdownComponent({ text, message, mentionPeers = NO_MENTION_PEERS,
     return streaming ? <StreamSourceContext value={finished ? null : source}>{content}</StreamSourceContext> : content;
   };
   // A message still streaming has no saved files to fetch yet.
-  const scope = { mentionPeers, message: streaming ? undefined : message, imageOffsets: streaming ? undefined : parts[0]?.imageOffsets, threads, currentBotId, delivered, originals, userImages };
+  const scope = { mentionPeers, message: streaming ? undefined : message, imageOffsets: streaming ? undefined : parts[0]?.imageOffsets, threads, currentBotId, delivered, originals, userImages, omitImages };
   return (
     <MessageScopeContext.Provider value={scope}>
       <div ref={streamRoot} data-look="bot-text" className="chat-md min-w-0 [&>*+*]:mt-2">
@@ -942,7 +944,7 @@ export function samePeers(previous: readonly MentionPeer[], next: readonly Menti
 }
 
 export const ChatMarkdown = memo(ChatMarkdownComponent, (previous, next) => (
-  previous.text === next.text && previous.userImages === next.userImages
+  previous.text === next.text && previous.userImages === next.userImages && previous.omitImages === next.omitImages
   && samePeers(previous.mentionPeers ?? NO_MENTION_PEERS, next.mentionPeers ?? NO_MENTION_PEERS)
   && previous.everyone === next.everyone && sameMentionPerson(previous.mentionPerson, next.mentionPerson)
   && previous.message?.threadId === next.message?.threadId
