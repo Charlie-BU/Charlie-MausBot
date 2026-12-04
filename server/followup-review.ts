@@ -2,13 +2,16 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { ProactiveChange, ProactiveCheck, ProactiveMatter, ProactiveWake, ProactiveWatch } from "../shared/proactive-v2.ts";
 import { mergeProactiveWatches, proactiveWatchKey } from "./host/proactive-v2.ts";
+import { effectiveGithubMode } from "./followup-github-watch.ts";
+import { reviewCommitBranch } from "./followup-branch-review.ts";
 import { currentTimeZone } from "./time-zone.ts";
 import { startDueTimer, type DueTimer } from "./due-timer.ts";
 
-interface Observation {
+export interface Observation {
+  branchName?: string; branchHead?: string; branchBase?: string;
   object: string; id: string; source: string; account: string; at: number; text: string; url?: string; requiredTools?: string[]; principal?: string;
 }
-interface Dependencies {
+export interface FollowupReviewDependencies {
   bots(): string[];
   hasWork?(): boolean;
   discovery?: { hasWork(): boolean; discover(signal: AbortSignal, event?: { bot: string; app: string; account: string }): Promise<void> };
@@ -46,7 +49,7 @@ export function reviewPrompt(matter: ProactiveMatter, fresh: Observation[], now:
     JSON.stringify({
       now: new Date(now).toISOString(), localTimeZone: currentTimeZone(), standingAttentionPreferences: preferences, matter: {
         title: matter.title, summary: matter.summary, draft: matter.draft,
-        wakes: matter.wakes.filter(wake => !wake.key.startsWith("update-")), previousEvidence: matter.evidence.slice(-8).map(e => e.text.slice(0, 450)),
+        wakes: matter.wakes.filter(wake => !wake.key.startsWith("update-") && !wake.key.startsWith("github-commits/")), previousEvidence: matter.evidence.slice(-8).map(e => e.text.slice(0, 450)),
         recentDeliveries: matter.trace.filter(t => t.kind === "delivered").slice(-5).map(t => t.detail.slice(0, 400))
       },
       fresh: fresh.map(({ id, at, text, source, object, url }, i) => ({ i, id, at, text: text.slice(0, 3000), source, object, url }))
@@ -54,7 +57,7 @@ export function reviewPrompt(matter: ProactiveMatter, fresh: Observation[], now:
   ].join("\n");
 }
 
-export function createFollowupReview(deps: Dependencies) {
+export function createFollowupReview(deps: FollowupReviewDependencies) {
   const now = deps.now ?? Date.now;
   let timer: DueTimer | undefined;
   let controller: AbortController | undefined;
@@ -68,6 +71,9 @@ export function createFollowupReview(deps: Dependencies) {
 
   async function check(matter: ProactiveMatter, watch: ProactiveWatch, signal: AbortSignal) {
     if (!watch.account || !deps.eligible(matter)) return;
+    if (watch.source === "github" && effectiveGithubMode(watch, matter) === "commits") {
+      return reviewCommitBranch(deps, matter, watch, signal, now);
+    }
     const { botId, threadId, id } = matter;
     const watchKey = proactiveWatchKey(watch);
     const since = deps.cursor(botId, id, watchKey) ?? watch.since ?? matter.createdAt - PERIOD;

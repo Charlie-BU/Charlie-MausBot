@@ -52,13 +52,13 @@ export function createFollowupHost(deps: Dependencies) {
     authorize: async (botId, matter, wake) => {
       const reader = followupReader(botId, matter.threadId);
       for (const w of wake.requires ?? []) {
-        if (!w.account || !(await reader.accounts(botId, followupAccount(w.source), w.requiredTools, w.principal)).includes(w.account)) return false;
+        if (!w.account || !(await reader.accounts(botId, followupAccount(w.source), w.requiredTools, w.principal, w.githubMode)).includes(w.account)) return false;
       }
       return true;
     },
     canDeliver: (botId, matter, wake) => {
       const reader = followupReader(botId, matter.threadId);
-      return (wake.requires ?? []).every(w => !!w.account && reader.permitsAll(botId, followupAccount(w.source), w.account, w.requiredTools, w.principal));
+      return (wake.requires ?? []).every(w => !!w.account && reader.permitsAll(botId, followupAccount(w.source), w.account, w.requiredTools, w.principal, w.githubMode));
     },
     changed: () => followupReviews.poke(),
     deliver(botId, matter, wake, key) {
@@ -77,6 +77,7 @@ export function createFollowupHost(deps: Dependencies) {
   const followupAccount = (source: string) => source === "calendar" ? "googlecalendar" as const : source === "github" ? "github" as const : "gmail" as const;
   const readFollowupSource = (m: { botId: string; threadId: string }, w: ProactiveWatch, since: number, until: number, signal: AbortSignal, headersOnly = false) => followupReader(m.botId, m.threadId).poll(m.botId, {
     since, until, headersOnly, object: w.object, repositories: w.source === "github" && w.repository ? [w.repository] : [], headSha: w.ref && /^[a-f\d]{7,40}$/i.test(w.ref) ? w.ref : undefined,
+    commitBranch: w.githubMode === "commits" ? { branch: w.ref, baseline: w.baselineSha } : undefined,
     branch: w.ref && !/^[a-f\d]{7,40}$/i.test(w.ref) ? w.ref : undefined, workflow: w.workflow,
     accounts: w.account ? [w.account] : [], principal: w.principal, mail: w.source === "gmail" || w.source === "parcel", calendar: w.source === "calendar", query: w.query,
   }, signal);
@@ -100,7 +101,7 @@ export function createFollowupHost(deps: Dependencies) {
         }] : [];
       });
     },
-    accounts: (t, w) => followupReader(t.botId, t.threadId).accounts(t.botId, followupAccount(w.source), w.requiredTools, w.principal),
+    accounts: (t, w) => followupReader(t.botId, t.threadId).accounts(t.botId, followupAccount(w.source), w.requiredTools, w.principal, w.githubMode),
     principal: (t, s) => followupReader(t.botId, t.threadId).principal(t.botId, followupAccount(s)),
     list: t => followupMatters.list(t.botId, { threadId: t.threadId }), read: (t, w, since, until, signal) => readFollowupSource(t, w, since, until, signal, true), generate: generateFollowup,
     apply: followupMatters.apply, cursor: followupMatters.discoveryCursor, setCursor: followupMatters.setDiscoveryCursor,
@@ -112,7 +113,7 @@ export function createFollowupHost(deps: Dependencies) {
       !deps.held(id) && followupMatters.hasWatches(id, tid => privateFollowupChat(id, tid))), get: followupMatters.get, apply: followupMatters.apply,
     recordCheck: followupMatters.recordCheck, cursor: followupMatters.cursor, setCursor: followupMatters.setCursor, preferences: followupMatters.preferences,
     eligible: matter => privateFollowupChat(matter.botId, matter.threadId) && !deps.held(matter.botId) && !deps.frozen() && !deps.maintenance(),
-    accounts: (m, w) => followupReader(m.botId, m.threadId).accounts(m.botId, followupAccount(w.source), w.requiredTools, w.principal),
+    accounts: (m, w) => followupReader(m.botId, m.threadId).accounts(m.botId, followupAccount(w.source), w.requiredTools, w.principal, w.githubMode),
     read: readFollowupSource, generate: generateFollowup,
     discovery: followupDiscovery,
 
@@ -138,7 +139,13 @@ export function createFollowupHost(deps: Dependencies) {
     const result = await chatFollowup({
       eligible, preferences: followupMatters.preferences, setPreferences: followupMatters.setPreferences, list: id => followupMatters.list(id, { threadId }), apply: followupMatters.apply,
       principal: (id, tid, source) => followupReader(id, tid).principal(id, followupAccount(source)),
-      accounts: (id, tid, source) => followupReader(id, tid).accounts(id, followupAccount(source))
+      accounts: (id, tid, source, mode) => followupReader(id, tid).accounts(id, followupAccount(source), [], undefined, mode),
+      resolveBranch: async (id, tid, watch) => {
+        const at = Date.now();
+        const [row] = await readFollowupSource({ botId: id, threadId: tid }, watch, at, at, AbortSignal.timeout(40_000));
+        if (!row?.branchHead || !row.branchName) throw Error("GitHub branch HEAD unavailable");
+        return { branch: row.branchName, head: row.branchHead };
+      }
     }, botId, threadId, messageId, body);
     if (body && typeof body === "object" && "action" in body && body.action !== "list") followupReviews.poke(true);
     return result;

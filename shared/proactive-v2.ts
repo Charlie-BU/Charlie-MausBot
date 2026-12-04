@@ -24,6 +24,8 @@ export interface ProactiveWatch {
   since?: number;
   principal?: string;
   repository?: string;
+  githubMode?: "commits" | "actions";
+  baselineSha?: string;
   query?: string;
   ref?: string;
   workflow?: string;

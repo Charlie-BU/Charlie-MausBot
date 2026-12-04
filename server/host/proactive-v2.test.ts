@@ -118,7 +118,7 @@ describe("bot-private proactive follow-ups", () => {
   it("completes immediately and delivers the result once when quiet hours end, even after restart", async () => {
     const f = fixture({ authorize: async () => true });
     const watch = { source: "github" as const, repository: "acme/widget", account: "work" };
-    const matter = add(f.core, { watches: [watch], wakes: [wake("obsolete", 150)] });
+    const matter = add(f.core, { title: "CI build result", watches: [watch], wakes: [wake("obsolete", 150)] });
     const due = 500;
     const review = createFollowupReview({
       bots: () => ["alpha"], list: id => f.core.list(id), get: f.core.get, apply: f.core.apply,

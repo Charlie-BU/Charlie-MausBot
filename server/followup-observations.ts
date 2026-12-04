@@ -8,11 +8,16 @@ import { CALENDAR_LIST_TOOL, CALENDARS_TOOL, calendarsFromData, emailsFromData, 
 import { parseMcpResponse } from "./connector-tools-list.ts";
 import { evaluateConnectorTools } from "./connector-verdict.ts";
 import { projectApiKey } from "./composio-session.ts";
+import { compareBranch, GITHUB_COMPARE_TOOL, type CommitBranch } from "./followup-github-branch.ts";
 import { GITHUB_TOOLS, repoName } from "./share-github-repo.ts";
 import type { BotRecord } from "./store.ts";
 
 export type ObservationSource = "gmail" | "github" | "googlecalendar";
+export type GitHubObservationMode = "actions" | "commits";
 export interface FollowupObservation {
+  branchName?: string;
+  branchBase?: string;
+  branchHead?: string;
   source: ObservationSource;
   account: string;
   object: string;
@@ -27,6 +32,7 @@ export interface ObservationWindow {
   since: number;
   until: number;
   repositories: readonly string[];
+  commitBranch?: CommitBranch;
   headSha?: string;
   branch?: string;
   workflow?: string;
@@ -49,7 +55,9 @@ const RUNS = "GITHUB_LIST_WORKFLOW_RUNS_FOR_A_REPOSITORY";
 const JOBS = "GITHUB_LIST_JOBS_FOR_A_WORKFLOW_RUN_ATTEMPT";
 const ARTIFACTS = "GITHUB_LIST_WORKFLOW_RUN_ARTIFACTS";
 const mandatoryTools = { gmail: [GMAIL_FETCH_TOOL], googlecalendar: [CALENDAR_LIST_TOOL, CALENDARS_TOOL], github: [RUNS, JOBS] };
-const primaryTool = { gmail: GMAIL_FETCH_TOOL, googlecalendar: CALENDAR_LIST_TOOL, github: RUNS };
+function toolsFor(app: ObservationSource, mode?: GitHubObservationMode) {
+  return app === "github" && mode === "commits" ? [GITHUB_TOOLS.branch, GITHUB_COMPARE_TOOL] : mandatoryTools[app];
+}
 type Args = Record<string, string | number | boolean>;
 type Read = (slug: string, args: Args) => Promise<unknown>;
 type Row = Record<string, unknown>;
@@ -118,9 +126,9 @@ async function workflowDependencies(run: Row, target: Args, read: Read) {
 
 export async function readFollowupWindow(source: ObservationSource, account: string, window: ObservationWindow, read: Read, mayRead: (slug: string) => boolean = () => true): Promise<FollowupObservation[]> {
   const observations: FollowupObservation[] = [];
-  function emit(object: string, revision: string, at: number, text: string, url?: string) {
+  function emit(object: string, revision: string, at: number, text: string, url?: string, branch?: Pick<FollowupObservation, "branchName" | "branchHead" | "branchBase">) {
     const id = createHash("sha256").update(JSON.stringify([source, account, object, revision])).digest("hex");
-    observations.push({ source, account, object, id, at, text, ...(url ? { url } : {}) });
+    observations.push({ source, account, object, id, at, text, ...branch, ...(url ? { url } : {}) });
   }
   if (source === "gmail") {
     const query = [window.object ? undefined : window.query?.trim(), "after:" + (Math.floor(window.since / 1000) - 1), "before:" + (Math.ceil(window.until / 1000) + 1)].filter(Boolean).join(" ");
@@ -176,6 +184,12 @@ export async function readFollowupWindow(source: ObservationSource, account: str
     for (const repository of new Set(window.repositories)) {
       const target = repoName(repository);
       if (!target || repository !== target.owner + "/" + target.repo) throw new Error("Invalid GitHub repository");
+      if (window.commitBranch) {
+        const result = await compareBranch(target, window.commitBranch, read);
+        const { object, branchName, branchHead, branchBase, text, url } = result;
+        emit(object, [branchBase, branchHead].join("..."), window.until, text, url, { branchName, branchHead, ...(branchBase ? { branchBase } : {}) });
+        continue;
+      }
       // A queued job can change while the run's updated_at stays unchanged.
       const since = new Date(window.since - 7 * 86400_000).toISOString();
       const runs = await githubPages(read, RUNS, { ...target, ...(window.branch ? { branch: window.branch } : {}), ...(window.headSha?.length === 40 ? { head_sha: window.headSha } : { created: ">=" + since }) }, "workflow_runs");
@@ -234,12 +248,12 @@ export function createFollowupObservations(deps: Dependencies) {
     const identity = key ? ["project", key, cfg.composio?.userId] : ["broker", broker?.url, broker?.token];
     return createHash("sha256").update(JSON.stringify([access.server ?? "composio", ...identity])).digest("hex");
   }
-  function permitsAll(botId: string, app: ObservationSource, account: string, requiredTools: readonly string[] = [], expected?: string): boolean {
+  function permitsAll(botId: string, app: ObservationSource, account: string, requiredTools: readonly string[] = [], expected?: string, githubMode?: GitHubObservationMode): boolean {
     const identity = principal(botId, app);
-    return !!identity && (!expected || identity === expected) && [...mandatoryTools[app], ...requiredTools]
+    return !!identity && (!expected || identity === expected) && [...toolsFor(app, githubMode), ...requiredTools]
       .every(slug => slug.startsWith(app.toUpperCase() + "_") && permits(botId, app, account, slug));
   }
-  async function accounts(botId: string, app: ObservationSource, requiredTools: readonly string[] = [], expected?: string): Promise<string[]> {
+  async function accounts(botId: string, app: ObservationSource, requiredTools: readonly string[] = [], expected?: string, githubMode?: GitHubObservationMode): Promise<string[]> {
     const access = deps.access(botId, app);
     if (!access || !deps.bot(botId) || deps.bot(botId)?.composio === false) return [];
     const identity = principal(botId, app);
@@ -248,7 +262,7 @@ export function createFollowupObservations(deps: Dependencies) {
     if (!state.complete) throw new Error("Incomplete connected-account inventory");
     const service = state.services[app];
     if (!service?.connected) return [];
-    return service.accounts.filter(a => a.id && a.status.toLowerCase() === "active" && permitsAll(botId, app, a.id, requiredTools, identity)).map(a => a.id);
+    return service.accounts.filter(a => a.id && a.status.toLowerCase() === "active" && permitsAll(botId, app, a.id, requiredTools, identity, githubMode)).map(a => a.id);
   }
   async function poll(botId: string, window: ObservationWindow, signal = AbortSignal.timeout(120_000)) {
     if (!Number.isFinite(window.since) || !Number.isFinite(window.until) || window.until < window.since) throw new Error("Invalid observation window");
@@ -263,21 +277,23 @@ export function createFollowupObservations(deps: Dependencies) {
       const cfg = access.cfg ?? deps.cfg;
       const identity = window.principal ?? principal(botId, app);
       if (!identity) throw new Error("Observation identity unavailable");
-      const active = await accounts(botId, app, [], identity);
+      const githubMode = window.commitBranch ? "commits" : "actions";
+      const firstTool = toolsFor(app, githubMode)[0]!;
+      const active = await accounts(botId, app, [], identity, githubMode);
       for (const account of window.accounts ?? active) {
         if (!active.includes(account)) throw new Error("Observation account unavailable");
         function check(slug: string) {
           signal.throwIfAborted();
           const latest = deps.access(botId, app);
-          if (!latest || !permitsAll(botId, app, account, [slug], identity)) {
+          if (!latest || !permitsAll(botId, app, account, [slug], identity, githubMode)) {
             throw new Error("Observation grant changed");
           }
         }
         const toolsUsed = new Set<string>();
-        const initialize = await relay(cfg, { jsonrpc: "2.0", id: "followup-init", method: "initialize", params: { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "mausbot-followups", version: "1" } } }, undefined, () => check(primaryTool[app]), signal, access.as);
+        const initialize = await relay(cfg, { jsonrpc: "2.0", id: "followup-init", method: "initialize", params: { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "mausbot-followups", version: "1" } } }, undefined, () => check(firstTool), signal, access.as);
         if (initialize.status !== 200) throw new Error("Could not initialize observation source");
         const session = initialize.transportSessionId;
-        await relay(cfg, { jsonrpc: "2.0", method: "notifications/initialized" }, session, () => check(primaryTool[app]), signal, access.as);
+        await relay(cfg, { jsonrpc: "2.0", method: "notifications/initialized" }, session, () => check(firstTool), signal, access.as);
         const read: Read = async (slug, args) => {
           check(slug);
           toolsUsed.add(slug);
@@ -288,7 +304,7 @@ export function createFollowupObservations(deps: Dependencies) {
           return toolData(slug, parseMcpResponse(new TextDecoder().decode(reply.bytes), id));
         };
         const observations = await readFollowupWindow(app, account, window, read, slug => permits(botId, app, account, slug));
-        if (!(await accounts(botId, app, [...toolsUsed], identity)).includes(account)) throw new Error("Observation account disconnected");
+        if (!(await accounts(botId, app, [...toolsUsed], identity, githubMode)).includes(account)) throw new Error("Observation account disconnected");
         for (const slug of toolsUsed) check(slug);
         found.push(...observations.map(observation => ({ ...observation, principal: identity, requiredTools: [...toolsUsed].sort() })));
       }

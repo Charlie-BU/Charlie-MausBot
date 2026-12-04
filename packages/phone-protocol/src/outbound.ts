@@ -48,6 +48,7 @@ const READ_VERBS = new Set(["GET", "LIST", "FETCH", "SEARCH", "READ", "FIND", "R
 
 /** Composio reads known by slug, since some put the noun first (GOOGLECALENDAR_EVENTS_LIST lists events). */
 export const KNOWN_READ_SLUGS: ReadonlySet<string> = new Set([
+  "GITHUB_COMPARE_TWO_COMMITS",
   "GMAIL_FETCH_EMAILS",
   "GMAIL_GET_PROFILE",
   "GMAIL_FETCH_MESSAGE_BY_MESSAGE_ID",

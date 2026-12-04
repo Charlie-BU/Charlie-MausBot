@@ -74,7 +74,25 @@ const schema = `
 
 const hash = (input: string): string => createHash("sha256").update(input).digest("hex");
 export const proactiveWatchKey = (watch: ProactiveWatch): string =>
-  hash(JSON.stringify([watch.source, watch.account, watch.repository, watch.ref, watch.workflow, watch.query, watch.principal, ...(watch.object ? [watch.object] : [])]));
+  hash(JSON.stringify([watch.source, watch.account, watch.repository, watch.ref, watch.workflow, watch.query, watch.principal, ...(watch.object ? [watch.object] : []), ...(watch.githubMode === "commits" ? [{ githubMode: "commits" }] : [])]));
+
+export const branchWakePrefix = "github-commits/";
+export function branchWakeKey(watch: ProactiveWatch, head: string, version: number) {
+  return branchWakePrefix + [proactiveWatchKey(watch), head, version].join("/");
+}
+function pendingBranch(wake: ProactiveWake, watches: ProactiveWatch[]) {
+  const [, key, head] = wake.key.split("/");
+  if (!wake.key.startsWith(branchWakePrefix) || !head || !/^[a-f0-9]{40}$/.test(head)) return;
+  const source = wake.requires?.find(w => w.githubMode === "commits" && proactiveWatchKey(w) === key);
+  const watch = source && watches.find(w => proactiveWatchKey(w) === key && w.baselineSha === source.baselineSha);
+  if (watch) return { watch, head };
+}
+function acknowledgeBranch(matter: ProactiveMatter, wake: ProactiveWake) {
+  const pending = pendingBranch(wake, matter.watches);
+  if (!pending) return false;
+  pending.watch.baselineSha = pending.head;
+  return true;
+}
 
 export function mergeProactiveWatches(watches: readonly ProactiveWatch[]): ProactiveWatch[] {
   const merged = new Map<string, ProactiveWatch>();
@@ -207,9 +225,14 @@ export function createProactiveV2(deps: ProactiveV2Deps) {
         db.prepare("INSERT INTO evidence(matterId,source,id,text,url,at,requires) VALUES(?,?,?,?,?,?,?) ON CONFLICT DO NOTHING")
           .run(id, evidence.source, evidence.id, evidence.text, evidence.url ?? null, evidence.at ?? at, JSON.stringify(mergeProactiveWatches(evidence.requires ?? [])));
       }
-      if (change.wakes || status !== "active") {
+      if (change.wakes || change.watches || status !== "active") {
+        const wakes = (change.wakes ?? (status === "active" ? old?.wakes : undefined) ?? [])
+          .filter(w => !w.key.startsWith(branchWakePrefix) || pendingBranch(w, nextWatches));
+        for (const previous of old?.wakes ?? []) {
+          if (pendingBranch(previous, nextWatches) && !wakes.some(w => w.key === previous.key)) wakes.push(previous);
+        }
         db.prepare("DELETE FROM wakes WHERE matterId=?").run(id);
-        for (const wake of status === "stopped" ? [] : change.wakes ?? []) {
+        for (const wake of status === "stopped" ? [] : wakes) {
           const terminal = db.prepare("SELECT 1 FROM trace WHERE threadId=? AND eventId=?").get(threadId, deliveryId(botId, id, wake.key));
           if (terminal) continue;
           const prior = old?.wakes.find(previous => previous.key === wake.key)?.requires ?? [];
@@ -242,9 +265,10 @@ export function createProactiveV2(deps: ProactiveV2Deps) {
           const wake = matter?.wakes.find(item => item.key === row.key);
           if (!matter || !wake || wake.at > dueAt) continue;
           const key = deliveryId(botId, matter.id, wake.key);
+          const alreadyDelivered = deps.deliveredAt?.(key) !== undefined;
           let permitted = true;
           let authorizationFailed = false;
-          if (wake.requires?.length && (wake.expiresAt === undefined || wake.expiresAt > now())) {
+          if (!alreadyDelivered && wake.requires?.length && (wake.expiresAt === undefined || wake.expiresAt > now())) {
             try { permitted = await deps.authorize?.(botId, matter, wake) === true; }
             catch (error) { authorizationFailed = true; report(error); }
             if (generation !== started || !deps.botIds().includes(botId) || !active(botId)) break;
@@ -252,10 +276,10 @@ export function createProactiveV2(deps: ProactiveV2Deps) {
             if (version !== matter.version) continue;
           }
           const at = now();
-          const expired = wake.expiresAt !== undefined && wake.expiresAt <= at;
-          const withheld = !permitted || deps.validDestination?.(botId, matter) === false || deps.canDeliver?.(botId, matter, wake) === false;
-          let delivered = false;
-          if (!expired && !withheld && !authorizationFailed) {
+          const expired = !alreadyDelivered && wake.expiresAt !== undefined && wake.expiresAt <= at;
+          const withheld = !alreadyDelivered && (!permitted || deps.validDestination?.(botId, matter) === false || deps.canDeliver?.(botId, matter, wake) === false);
+          let delivered = alreadyDelivered;
+          if (!delivered && !expired && !withheld && !authorizationFailed) {
             try { delivered = deps.deliver(botId, matter, wake, key); } catch (error) { report(error); }
           }
           if (generation !== started || !deps.botIds().includes(botId) || !active(botId)) break;
@@ -269,6 +293,9 @@ export function createProactiveV2(deps: ProactiveV2Deps) {
               if (current.attempts !== 0 || db.prepare("SELECT 1 FROM trace WHERE threadId=? AND eventId=?").get(matter.threadId, "retry/" + key)) return;
               recordTrace(db, matter.id, matter.threadId, { eventId: "retry/" + key, kind: "deferred", detail: wake.text, at });
             } else {
+              if (delivered && acknowledgeBranch(matter, wake)) {
+                db.prepare("UPDATE matters SET watches=? WHERE id=?").run(JSON.stringify(matter.watches), matter.id);
+              }
               db.prepare("DELETE FROM wakes WHERE matterId=? AND key=?").run(matter.id, wake.key);
               recordTrace(db, matter.id, matter.threadId, { eventId: key, kind: withheld ? "withheld" : expired ? "expired" : "delivered", detail: withheld ? "Destination or source access changed" : wake.text, at });
             }
@@ -350,6 +377,7 @@ export function createProactiveV2(deps: ProactiveV2Deps) {
           const eventId = deliveryId(botId, matter.id, wake.key);
           const at = deps.deliveredAt!(eventId);
           if (at === undefined) return true;
+          acknowledgeBranch(matter, wake);
           matter.trace.push({ eventId, at, kind: "delivered", detail: wake.text });
           matter.updatedAt = Math.max(matter.updatedAt, at);
           matter.version++;
@@ -385,7 +413,7 @@ export function createProactiveV2(deps: ProactiveV2Deps) {
         const saved = db.prepare("INSERT INTO preferences VALUES(?,?,?) ON CONFLICT(threadId) DO UPDATE SET instructions=excluded.instructions,updatedAt=MAX(updatedAt+1,excluded.updatedAt) WHERE instructions<>excluded.instructions")
           .run(threadId, text.trim(), at);
         if (!saved.changes) return [];
-        const alerts = db.prepare("SELECT w.matterId,w.key FROM wakes w JOIN matters m ON m.id=w.matterId WHERE m.threadId=? AND w.requires<>'[]' AND w.key LIKE 'update-%'").all(threadId);
+        const alerts = db.prepare("SELECT w.matterId,w.key FROM wakes w JOIN matters m ON m.id=w.matterId WHERE m.threadId=? AND w.requires<>'[]' AND (w.key LIKE 'update-%' OR w.key LIKE 'github-commits/%')").all(threadId);
         for (const alert of alerts) {
           const id = String(alert.matterId);
           recordTrace(db, id, threadId, { eventId: deliveryId(botId, id, String(alert.key)), kind: "withheld", detail: "Attention preferences changed", at });

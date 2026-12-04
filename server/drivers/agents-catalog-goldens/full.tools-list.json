@@ -2066,7 +2066,7 @@
           },
           "watches": {
             "type": "array",
-            "description": "Complete replacement of relevant read-only sources. Scope Gmail/calendar by search query and GitHub by owner/repo, branch or SHA.",
+            "description": "Complete replacement of relevant read-only sources. Use a Gmail/calendar query, or a GitHub repository and githubMode. For commits, ref names the branch (omit for default). For actions, ref can select a branch or commit and workflow selects a workflow.",
             "items": {
               "type": "object",
               "additionalProperties": false,
@@ -2087,6 +2087,13 @@
                 },
                 "repository": {
                   "type": "string"
+                },
+                "githubMode": {
+                  "type": "string",
+                  "enum": [
+                    "commits",
+                    "actions"
+                  ]
                 },
                 "query": {
                   "type": "string"

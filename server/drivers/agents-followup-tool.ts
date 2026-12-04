@@ -19,9 +19,9 @@ export const FOLLOWUP_TOOL = {
       wakes: { type: "array", description: "Complete replacement reminder list. Omit to preserve. Times are ISO 8601 with UTC offset.", items: {
         type: "object", additionalProperties: false, required: ["key", "at", "text"], properties: { key: string, at: string, text: string, expiresAt: string },
       } },
-      watches: { type: "array", description: "Complete replacement of relevant read-only sources. Scope Gmail/calendar by search query and GitHub by owner/repo, branch or SHA.", items: {
+      watches: { type: "array", description: "Complete replacement of relevant read-only sources. Use a Gmail/calendar query, or a GitHub repository and githubMode. For commits, ref names the branch (omit for default). For actions, ref can select a branch or commit and workflow selects a workflow.", items: {
         type: "object", additionalProperties: false, required: ["source"], properties: {
-          source: { type: "string", enum: ["gmail", "github", "calendar"] }, account: string, repository: string, query: string, ref: string, workflow: string,
+          source: { type: "string", enum: ["gmail", "github", "calendar"] }, account: string, repository: string, githubMode: { type: "string", enum: ["commits", "actions"] }, query: string, ref: string, workflow: string,
         },
       } },
     },

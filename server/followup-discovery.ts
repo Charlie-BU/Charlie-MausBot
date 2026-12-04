@@ -94,7 +94,8 @@ export function createFollowupDiscovery(deps: Dependencies) {
   }
 
   async function scanAccount(target: DiscoveryTarget, filter: Filter, watch: ProactiveWatch & { account: string; principal: string }, signal: AbortSignal, current: () => boolean) {
-    const key = hash(["discovery", watch]);
+    const { githubMode: _mode, ...identity } = watch;
+    const key = hash(["discovery", identity]);
     const since = deps.cursor(target.botId, target.threadId, key) ?? now() - 24 * 3600_000;
     const until = Math.min(now(), since + DAY);
     if (until <= since) return;
@@ -186,7 +187,7 @@ export function createFollowupDiscovery(deps: Dependencies) {
           if (!current() || event && event.app !== filter.source) continue;
           const principal = deps.principal(target, filter.source);
           if (!principal) continue;
-          const selector = { source: filter.source, query: filter.query, repository: filter.repository, principal };
+          const selector = { source: filter.source, ...(filter.source === "github" ? { githubMode: "actions" as const } : {}), query: filter.query, repository: filter.repository, principal };
           let accounts: string[];
           try { accounts = await deps.accounts(target, selector); }
           catch (error) { if (!signal.aborted) unavailable(target.botId, error); continue; }

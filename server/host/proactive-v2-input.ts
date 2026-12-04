@@ -7,6 +7,7 @@ export const statusSchema = z.enum(["active", "completed", "stopped"]);
 export const watchSchema = z.object({
   source: z.enum(["gmail", "github", "calendar", "parcel"]), account: nonempty(512).optional(), object: nonempty(2048).optional(), since: timestamp.optional(), principal: z.string().regex(/^[a-f0-9]{64}$/).optional(),
   repository: nonempty(512).optional(), query: nonempty(2048).optional(), ref: nonempty(512).optional(), workflow: nonempty(512).optional(),
+  githubMode: z.enum(["commits", "actions"]).optional(), baselineSha: z.string().regex(/^[a-f0-9]{7,40}$/i).optional(),
   requiredTools: z.array(z.string().regex(/^[a-zA-Z0-9_]{1,180}$/)).max(64).optional(),
 }).strict();
 export const evidenceSchema = z.object({
