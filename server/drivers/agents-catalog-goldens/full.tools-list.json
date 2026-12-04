@@ -1982,7 +1982,7 @@
     },
     {
       "name": "follow_up",
-      "description": "List or save your private follow-up matters in this chat. Save an evolving plan, its evidence, reminders and source watches. The tool returns the stored state.",
+      "description": "List or save your private follow-up matters in this chat. Save an evolving plan, its evidence, reminders and source watches. For save, provide key and either title and summary for a new matter or matterId and expectedVersion for an update.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -2023,7 +2023,8 @@
             "type": "string"
           },
           "reason": {
-            "type": "string"
+            "type": "string",
+            "description": "Optional explanation of why this change was made."
           },
           "evidence": {
             "type": "string"

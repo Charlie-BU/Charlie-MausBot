@@ -6,7 +6,7 @@ const string = { type: "string" };
 
 export const FOLLOWUP_TOOL = {
   name: "follow_up",
-  description: "List or save your private follow-up matters in this chat. Save an evolving plan, its evidence, reminders and source watches. The tool returns the stored state.",
+  description: "List or save your private follow-up matters in this chat. Save an evolving plan, its evidence, reminders and source watches. For save, provide key and either title and summary for a new matter or matterId and expectedVersion for an update.",
   inputSchema: {
     type: "object", additionalProperties: false, required: ["action"], properties: {
       action: { type: "string", enum: ["list", "save", "preferences"] },
@@ -14,7 +14,7 @@ export const FOLLOWUP_TOOL = {
       key: { type: "string", description: "Stable short key for this particular change in this user turn, e.g. outbound-flight." },
       draft: { type: "string", description: "Current full text of a delegated working draft." },
       preferences: { type: "string", description: "Standing attention preferences expressly set by the person; replace the full text or clear with an empty string." },
-      title: string, summary: string, reason: string, evidence: string,
+      title: string, summary: string, reason: { type: "string", description: "Optional explanation of why this change was made." }, evidence: string,
       status: { type: "string", enum: ["active", "completed", "stopped"] },
       wakes: { type: "array", description: "Complete replacement reminder list. Omit to preserve. Times are ISO 8601 with UTC offset.", items: {
         type: "object", additionalProperties: false, required: ["key", "at", "text"], properties: { key: string, at: string, text: string, expiresAt: string },

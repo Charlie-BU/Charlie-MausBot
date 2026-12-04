@@ -38,13 +38,14 @@ it("hands an attached itinerary to the vision turn, persists changes through the
     expect(receipt.status).toBe(201);
     const { path } = await receipt.json() as { path: string };
     const wakes = ["pack", "leave"].map((key, i) => ({ key, at: new Date(Date.now() + (i + 1) * 3600_000).toISOString(), text: key === "pack" ? "Pack for 3U8892." : "Original departure reminder." }));
-    script({ action: "save", key: "outbound", title: "3U8892 to Chengdu", summary: "06:55 Beijing Capital T2; taxi time unconfirmed.", reason: "Itinerary shared in this chat", evidence: "Ticket to Chengdu.", wakes });
+    script({ action: "save", key: "outbound", title: "3U8892 to Chengdu", summary: "06:55 Beijing Capital T2; taxi time unconfirmed.", evidence: "Ticket to Chengdu.", wakes });
     await send('<attached-image path="' + path + '" name="ticket.png" />');
     const awaitItems = async (condition: (items: ProactiveMatter[]) => boolean) => {
       await expect.poll(async () => condition(await read()) ? "ok" : JSON.stringify((await transcript()).slice(-5)).slice(-1500), { timeout: 30_000 }).toBe("ok");
     };
     await awaitItems(items => items.length === 1);
     const item = (await read())[0]!;
+    expect(item.trace).toContainEqual(expect.objectContaining({ kind: "created", detail: "Ticket to Chengdu." }));
     expect(item.wakes.map(w => w.key)).toEqual(["pack", "leave"]);
     expect(JSON.parse(readFileSync(fixture.fixtureDumpPath, "utf8")).prompt.message.content).toContainEqual(expect.objectContaining({ type: "image" }));
     expect(await read(other.id)).toEqual([]);

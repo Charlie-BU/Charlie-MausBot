@@ -16,7 +16,7 @@ const watchSchema = z.object({
 });
 const saveSchema = z.object({
   action: z.literal("save"), matterId: label.max(128).optional(), expectedVersion: z.number().int().positive().optional(),
-  key: label.max(96), title: label.max(160).optional(), summary: label.max(4000).optional(), reason: label.max(1000),
+  key: label.max(96), title: label.max(160).optional(), summary: label.max(4000).optional(), reason: label.max(1000).optional(),
   draft: z.string().max(16000).optional(), status: z.enum(["active", "completed", "stopped"]).optional(), evidence: label.max(3000).optional(),
   wakes: z.array(wakeSchema).max(24).optional(), watches: z.array(watchSchema).max(12).optional(),
 }).strict();
@@ -73,6 +73,7 @@ export async function chatFollowup(deps: ChatDeps, botId: string, threadId: stri
   if (!deps.eligible()) fail("The originating turn or access has changed.", 403);
   const eventId = "chat-" + createHash("sha256").update(JSON.stringify([messageId, key])).digest("hex");
   const item = deps.apply(botId, threadId, { ...change, eventId,
+    reason: change.reason ?? evidence ?? change.summary ?? change.title ?? key,
     ...(evidence ? { evidence: [{ id: messageId, source: "chat", text: evidence }] } : {}),
     ...(watches ? { watches: registered } : {}),
   });
