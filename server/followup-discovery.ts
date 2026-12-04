@@ -75,12 +75,15 @@ export function createFollowupDiscovery(deps: Dependencies) {
       const plan = planSchema.parse(parse(raw));
       if (target.personalAssistant && plan.importantInbox && target.sources.includes("gmail"))
         result.push({ source: "gmail", query: "in:inbox is:important is:unread" });
+      const configuration = target.role + "\n" + target.preferences;
       for (const f of plan.filters) {
         if (!target.sources.includes(f.source)) continue;
         if (f.source === "github") {
-          if (!f.repository || !/^[\w.-]+\/[\w.-]+$/.test(f.repository) || !target.role.toLowerCase().includes(f.repository.toLowerCase())) continue;
+          if (!f.repository || !/^[\w.-]+\/[\w.-]+$/.test(f.repository)) continue;
+          const literal = f.repository.replaceAll(".", "\\.");
+          if (!new RegExp(`(?<![\\w.-])${literal}(?![\\w-]|\\.[\\w.-])`, "i").test(configuration)) continue;
           result.push({ source: f.source, repository: f.repository });
-        } else if (f.term && (target.role + " " + target.preferences).toLowerCase().includes(f.term.toLowerCase())) result.push({ source: f.source, term: f.term, query: f.source === "gmail" ? 'in:inbox subject:"' + f.term + '"' : f.term });
+        } else if (f.term && configuration.toLowerCase().includes(f.term.toLowerCase())) result.push({ source: f.source, term: f.term, query: f.source === "gmail" ? 'in:inbox subject:"' + f.term + '"' : f.term });
       }
     } else if (target.personalAssistant && target.sources.includes("gmail")) {
       result.push({ source: "gmail", query: "in:inbox is:important is:unread" });

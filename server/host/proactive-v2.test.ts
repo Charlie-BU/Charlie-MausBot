@@ -5,6 +5,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createProactiveV2, proactiveWatchKey, type ProactiveV2 } from "./proactive-v2.ts";
 import type { ProactiveChange, ProactiveWake } from "../../shared/proactive-v2.ts";
 
+import { createFollowupReview } from "../followup-review.ts";
+
 const cleanup: Array<() => void> = [];
 afterEach(() => { while (cleanup.length) cleanup.pop()!(); });
 function fixture(extra: Partial<Parameters<typeof createProactiveV2>[0]> = {}) {
@@ -111,6 +113,33 @@ describe("bot-private proactive follow-ups", () => {
     f.core.tick();
     expect(f.deliver.mock.calls.map(([, , wake]) => wake.text)).toEqual(["done"]);
     expect(f.core.get("alpha", a.id)).toMatchObject({ status: "completed", wakes: [], watches: [] });
+  });
+
+  it("completes immediately and delivers the result once when quiet hours end, even after restart", async () => {
+    const f = fixture({ authorize: async () => true });
+    const watch = { source: "github" as const, repository: "acme/widget", account: "work" };
+    const matter = add(f.core, { watches: [watch], wakes: [wake("obsolete", 150)] });
+    const due = 500;
+    const review = createFollowupReview({
+      bots: () => ["alpha"], list: id => f.core.list(id), get: f.core.get, apply: f.core.apply,
+      cursor: f.core.cursor, setCursor: f.core.setCursor, recordCheck: f.core.recordCheck,
+      now: () => 100, eligible: () => true, accounts: async () => ["work"],
+      preferences: () => "Report the result after quiet hours.",
+      read: async () => [{ object: "run", id: "success", source: "github", account: "work", at: 100, text: "Build succeeded" }],
+      generate: async () => JSON.stringify({ action: "complete", evidence: [0], reason: "Build succeeded",
+        summary: "Published", message: "The build succeeded.", notifyAt: new Date(due).toISOString() }),
+    });
+    await review.review(new AbortController().signal);
+    expect(f.core.get("alpha", matter.id)).toMatchObject({ status: "completed", watches: [], wakes: [{ at: due }] });
+    f.core.stop();
+    const restarted = f.boot();
+    f.time(due - 1);
+    await restarted.tick();
+    expect(f.deliver).not.toHaveBeenCalled();
+    f.time(due);
+    await restarted.tick();
+    await restarted.tick();
+    expect(f.deliver.mock.calls.map(([, , wake]) => wake.text)).toEqual(["The build succeeded."]);
   });
 
   it("rejects invalid evidence links and duplicate stages without changing the pending schedule", () => {

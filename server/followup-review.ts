@@ -118,7 +118,7 @@ export function createFollowupReview(deps: Dependencies) {
       if ((completed || decision.action === "notify") && decision.message?.trim()) {
         const urls = [...new Set(evidence.map(e => e.url).filter((url): url is string => !!url && !decision.message!.includes(url)))].slice(0, 3);
         wakes.push({
-          key: "update-" + eventId, requires: required, at: completed ? now() : Math.max(now(), decision.notifyAt ?? now()),
+          key: "update-" + eventId, requires: required, at: Math.max(now(), decision.notifyAt ?? now()),
           text: [decision.message.trim(), ...urls].join("\n\n")
         });
       } else if (!completed) wakes.push(...live.wakes.filter(w => w.key.startsWith("update-")));

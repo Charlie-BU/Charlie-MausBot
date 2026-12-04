@@ -88,14 +88,15 @@ export function createFollowupHost(deps: Dependencies) {
         if (bot.composio === false || deps.held(bot.id) || !privateFollowupChat(bot.id, bot.threadId)) return [];
         const personalAssistant = !!bot.defaultBot;
         const role = [bot.title, bot.description, bot.soul].filter(Boolean).join("\n").slice(0, 4000);
-        if (!personalAssistant && !role.trim()) return [];
+        const preferences = followupMatters.preferences(bot.id, bot.threadId);
+        if (!personalAssistant && !role.trim() && !preferences.trim()) return [];
         const sources = (["gmail", "calendar", "github"] as DiscoverySource[]).filter(source => {
           const app = followupAccount(source);
           return !deps.appRefusal(app) && (!!bot.connectorScopes?.apps[app] || !!bot.connectorTools?.[app]);
         });
         return sources.length ? [{
           botId: bot.id, threadId: bot.threadId, personalAssistant, role, sources,
-          preferences: followupMatters.preferences(bot.id, bot.threadId)
+          preferences
         }] : [];
       });
     },

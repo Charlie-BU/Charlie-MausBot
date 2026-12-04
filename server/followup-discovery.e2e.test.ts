@@ -1,7 +1,8 @@
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
+import { createFollowupDiscovery } from "./followup-discovery.ts";
 import { launchVerificationServer } from "../scripts/control-omb.ts";
 import type { ProactiveMatter } from "../shared/proactive-v2.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
@@ -69,3 +70,19 @@ it("discovers a first matter without a chat, links a second mail thread for re-r
     expect(broker.calls.filter(c => c.tool === "GMAIL_FETCH_EMAILS" && c.item.account === "unrelated-mail")).toHaveLength(0);
   } finally { await fixture.close(); await broker.close(); await removeTempDir(folder); }
 }, 90_000);
+
+it("discovers only literal GitHub repositories named in the role or saved preferences", async () => {
+  const read = vi.fn(async () => []);
+  const discovery = createFollowupDiscovery({
+    targets: () => [{ botId: "release", threadId: "private", role: "Builds for org/tools",
+      preferences: "请关注 ACME/widget-next 的构建。", sources: ["github"], personalAssistant: false }],
+    accounts: async () => ["work"], principal: () => "owner", read,
+    generate: async () => JSON.stringify({ filters: ["acme/widget", "acme/widget-next", "org/tools", "elsewhere/tools"]
+      .map(repository => ({ source: "github", repository })) }),
+    list: () => [], apply: () => { throw Error("unexpected matter"); }, cursor: () => null, setCursor: () => {}, linked: () => {},
+  });
+  await discovery.discover(new AbortController().signal);
+  expect(read.mock.calls).toHaveLength(2);
+  expect(read).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ repository: "acme/widget-next", account: "work" }), expect.anything(), expect.anything(), expect.anything());
+  expect(read).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ repository: "org/tools" }), expect.anything(), expect.anything(), expect.anything());
+});

@@ -189,7 +189,7 @@ export function createProactiveV2(deps: ProactiveV2Deps) {
       const draft = change.draft ?? old?.draft ?? null;
       const nextWatches = status === "active" ? change.watches ?? old?.watches ?? [] : [];
       const watches = JSON.stringify(nextWatches);
-      if (status === "completed" && change.wakes?.some(wake => wake.at > at)) throw new ProactiveV2Error(400, "Completed follow-ups can only report their outcome immediately");
+      if (status === "completed" && change.wakes?.some(wake => wake.at > at && wake.key !== "update-" + change.eventId)) throw new ProactiveV2Error(400, "Only the completion notice can be scheduled after a follow-up ends");
       if (old) db.prepare("UPDATE matters SET title=?,summary=?,status=?,version=version+1,updatedAt=?,watches=?,draft=? WHERE id=?")
         .run(title, summary, status, at, watches, draft, id);
       else db.prepare("INSERT INTO matters VALUES(?,?,?,?,?,1,?,?,?,?)").run(id, threadId, title, summary, status, at, at, watches, draft);
