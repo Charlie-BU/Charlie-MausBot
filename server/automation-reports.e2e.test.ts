@@ -412,6 +412,45 @@ it("delivers a timed teammate greeting once in the sender's own chat", async () 
   expect(s.notified().filter(n => n.body.includes(greeting)).map(n => n.threadId)).toEqual([maus.activeTaskId]);
 }, 90_000);
 
+it("continues a saved matter through scheduled rechecks and only posts the verified change", async () => {
+  const s = await server();
+  const request = "Keep checking the existing review and tell me only if the result changes.";
+  const title = "Six-day review";
+  const summary = "Four days verified. The final report is still pending.";
+  const report = "Verified: all six days are complete.";
+  const instructions = "Resume the six-day review from four verified days. Reply NOTHING NEW unless the result changes.";
+  const matters = async () => (await s.api("GET", `/api/bots/${s.bot.id}/followups`)).matters as any[];
+  const send = (text: string) => s.cli("send", "--bot", s.bot.id, "--task", s.main, "--text", text);
+  s.script([
+    { key: "save", match: ["Save my current review checkpoint."], steps: [{ tool: "follow_up", arguments: {
+      action: "save", key: "review", title, summary,
+    } }], reply: "Checkpoint saved." },
+    { key: "schedule", match: [request], expectContextIncludes: [
+      "The reminder text is posted verbatim with no bot turn.", "use trigger with when=schedule, even for a one-time review.", summary,
+    ], steps: ["First review", "Final review"].map((name, index) => ({ tool: "trigger", arguments: {
+      action: "create", when: "schedule", name, instructions, schedule: { type: "once", after_seconds: 4 + 4 * index },
+    } })), reply: "Review scheduled." },
+    { key: "quiet", match: ['"First review"', instructions], reply: "Checked the saved checkpoint.\nNOTHING NEW" },
+    { key: "changed", match: ['"Final review"', instructions], reply: report },
+  ]);
+  await send("Save my current review checkpoint.");
+  await s.cli("wait", "--bot", s.bot.id, "--task", s.main, "--timeout", "20");
+  const [matter] = await matters();
+  expect(matter).toMatchObject({ title, summary, status: "active", wakes: [] });
+  await send(request);
+  await s.cli("wait", "--bot", s.bot.id, "--task", s.main, "--timeout", "20");
+  const setupNotifications = s.notified().length;
+  const setupMessages = new Set((await s.messages(s.main)).map(message => message.id));
+  await expect.poll(async () => (await s.runs()).find(run => run.routineName === "First review")?.report?.state, { timeout: 35_000 }).toBe("quiet");
+  await expect.poll(async () => (await s.lines()).map(message => message.text), { timeout: 35_000 }).toEqual([report]);
+  expect((await s.runs()).find(run => run.routineName === "Final review")?.report?.state).toBe("posted");
+  await expect.poll(() => s.notified().slice(setupNotifications).filter(notification => notification.kind === "done"))
+    .toEqual([expect.objectContaining({ body: report })]);
+  expect(await matters()).toEqual([matter]);
+  expect((await s.messages(s.main)).filter(message => message.role === "bot" && !setupMessages.has(message.id)).map(message => message.text))
+    .toEqual([report]);
+}, 100_000);
+
 it("keeps a delegated run private and returns the final answer to its originating bot", async () => {
   const s = await server();
   const { bot: sam } = await s.cli("new-bot", "--name", "Sam");
