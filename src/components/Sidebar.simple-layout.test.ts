@@ -333,7 +333,7 @@ it("aligns the phone section arrows and sorts pins and other bots independently 
   const roster = tree.find(node => node.type === PinnedBotRoster)!;
   expect(roster.props.chronological).toBe(true);
   const pins = roster.props.bots as Bot[];
-  expect(pins.map(bot => bot.id)).toEqual(["old-pin", "new-pin"]);
-  expect(listedBots(tree)).toEqual(["old", "new", "empty"]);
+  expect(pins.map(bot => bot.id)).toEqual(["new-pin", "old-pin"]);
+  expect(listedBots(tree)).toEqual(["new", "old", "empty"]);
   expect(headers(tree).map(({ props }) => [props.alignEnd, props.reserveMenu])).toEqual([[true, false], [true, false]]);
 });

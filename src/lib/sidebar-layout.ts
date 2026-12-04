@@ -154,8 +154,8 @@ export function sidebarLastMessageAt(messages: readonly { kind: string; at: numb
 export function botsByLastMessage<T extends { previewMessageAt?: number | null }>(
   bots: readonly T[], visible: (bot: T) => readonly { kind: string; at: number }[],
 ): T[] {
-  return bots.map(bot => ({ bot, at: sidebarLastMessageAt(visible(bot), bot.previewMessageAt) ?? Infinity }))
-    .sort((a, b) => a.at === b.at ? 0 : a.at - b.at)
+  return bots.map(bot => ({ bot, at: sidebarLastMessageAt(visible(bot), bot.previewMessageAt) ?? -Infinity }))
+    .sort((a, b) => a.at === b.at ? 0 : b.at - a.at)
     .map(({ bot }) => bot);
 }
 
