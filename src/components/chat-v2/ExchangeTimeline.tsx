@@ -68,11 +68,12 @@ function TimelineRows({ rows, working, ready, storedKeys }: {
   ready: boolean;
   storedKeys?: ReadonlySet<string>;
 }) {
-  const previous = useRef<{ rows: ReactNode[]; working: boolean; storedKeys?: ReadonlySet<string> } | null>(null);
+  const previous = useRef<{ rows: ReactNode[]; keys: Set<ReactElement["key"]>; working: boolean; storedKeys?: ReadonlySet<string> } | null>(null);
   const old = previous.current;
   const liveUpdate = ready && old !== null && (working || old.working);
   const [leaving, setLeaving] = useState<{ row: ReactElement; before: string | null }[]>([]);
   const keys = new Set(rows.filter(isValidElement).map(row => row.key));
+  const lastRetained = old ? rows.findLastIndex(row => isValidElement(row) && old.keys.has(row.key)) : -1;
   const removed = liveUpdate && !reducedMotion() ? old.rows.flatMap((row, index) => {
     if (!isValidElement(row) || !row.key || keys.has(row.key)) return [];
     const work = row.key.startsWith("work:") || row.key.startsWith("work-step:");
@@ -82,7 +83,7 @@ function TimelineRows({ rows, working, ready, storedKeys }: {
   }) : [];
   const exits = [...leaving.filter(item => !removed.some(next => next.row.key === item.row.key)), ...removed];
   useLayoutEffect(() => {
-    previous.current = ready ? { rows, working, storedKeys } : null;
+    previous.current = ready ? { rows, keys, working, storedKeys } : null;
     if (removed.length) setLeaving(exits);
   });
   useLayoutEffect(() => {
@@ -92,17 +93,17 @@ function TimelineRows({ rows, working, ready, storedKeys }: {
   }, [leaving]);
   const pending = exits.filter(({ row }) => !keys.has(row.key));
   return <>
-    {rows.flatMap<ReactNode>(row => isValidElement(row) ? [
+    {rows.flatMap<ReactNode>((row, index) => isValidElement(row) ? [
       ...pending.filter(item => item.before === row.key).map(item => <TimelineRow key={item.row.key} row={item.row} leaving />),
-      <TimelineRow key={row.key} row={row} entering={liveUpdate} />,
+      <TimelineRow key={row.key} row={row} history={index < lastRetained} entering={liveUpdate} />,
     ] : [row])}
     {pending.filter(item => !keys.has(item.before)).map(item => <TimelineRow key={item.row.key} row={item.row} leaving />)}
   </>;
 }
 
-function TimelineRow({ row, entering, leaving }: { row: ReactElement; entering?: boolean; leaving?: boolean }) {
-  const [animated] = useState(Boolean(entering));
-  return <div className="v2-timeline-row" data-live-entry={animated || undefined} data-leaving={leaving || undefined}
+function TimelineRow({ row, history, entering, leaving }: { row: ReactElement; history?: boolean; entering?: boolean; leaving?: boolean }) {
+  const [entry] = useState(history ? "history" : entering ? "live" : null);
+  return <div className="v2-timeline-row" data-history-entry={entry === "history" || undefined} data-live-entry={entry === "live" || undefined} data-leaving={leaving || undefined}
     inert={leaving || undefined} aria-hidden={leaving || undefined}>
     <div className="v2-timeline-content">{row}</div>
   </div>;

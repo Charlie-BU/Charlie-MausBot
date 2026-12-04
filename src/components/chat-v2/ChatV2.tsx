@@ -433,7 +433,7 @@ export function ChatV2({ profile, phoneLayout = false }: { profile: Bot; phoneLa
       <div ref={viewport.transcriptRef} className="v2-paper chat-column" role="log" aria-label={t("chat.conversationWith", { name: bot.name })}>
         {viewport.hasEarlier && <div ref={viewport.topSentinelRef} aria-hidden="true" className="h-px w-full" />}
         {(viewport.olderPending || ((bot.switchingTo || bot.awaitingThreadSnapshot) && !messages.length)) && (
-          <div role="status" className="flex w-full justify-center py-1 text-ink-secondary">
+          <div role="status" className="absolute inset-x-0 top-[var(--v2-top-space,68px)] flex -translate-y-full justify-center py-1 text-ink-secondary">
             <Loader2 size={18} aria-hidden="true" className="motion-safe:animate-spin" />
             <span className="sr-only">{t("chat.loadingEarlier")}</span>
           </div>
