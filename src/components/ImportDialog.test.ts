@@ -123,7 +123,7 @@ describe("a department's Share", () => {
   const card: TemplateCard = {
     id: "tpl2", scope: "department", name: "Sales desk", tagline: "Leads in, replies out.",
     avatars: [{ key: "morgan", name: "Morgan", color: "teal" }, { key: "quill", name: "Quill", color: "purple" }],
-    counts: { bots: 2, skills: 1, routines: 1, apps: 0 }, redacted: 0, skipped: [], status: "draft",
+    counts: { bots: 2, skills: 1, routines: 1, recurringRoutines: 1, apps: 0 }, redacted: 0, skipped: [], status: "draft",
   };
 
   it("makes the template at once and publishes it to the community, then shows the link and the pull request", async () => {

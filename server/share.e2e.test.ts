@@ -91,6 +91,9 @@ describe("templates on a throwaway server", () => {
     const routine = await api("POST", "/api/routines", { name: "Morning quotes", prompt: "Check new quote requests.", botId: bot.id, enabled: true,
       schedule: { type: "daily", time: "09:00", weekdays: [1, 2, 3, 4, 5] } });
     expect(routine.status, JSON.stringify(routine.body)).toBe(201);
+    const hidden = await api("POST", "/api/routines", { name: "Private appointment", prompt: "Discuss a private order.", botId: bot.id, enabled: false,
+      schedule: { type: "once", at: Date.now() + 86_400_000 } });
+    expect(hidden.status).toBe(201);
     await say(bot.id, `Remember ${CHAT_MARKER}.`);
 
     toolCalls([{ name: "share", server: "agents", input: { action: "export" } }]);
@@ -101,11 +104,12 @@ describe("templates on a throwaway server", () => {
     const cards = thread.filter((line) => line.template);
     expect(cards).toHaveLength(1);
     const card = cards[0].template;
-    expect(card).toMatchObject({ scope: "bot", name: "Sales helper", status: "draft", counts: { bots: 1, skills: 1, routines: 1, apps: 1 }, fallback: "unavailable" });
+    expect(card).toMatchObject({ scope: "bot", name: "Sales helper", status: "draft", counts: { bots: 1, skills: 1, routines: 1, recurringRoutines: 1, apps: 1 }, fallback: "unavailable" });
     expect(card.redacted).toBeGreaterThan(0);
 
     const shown = await api("GET", `/api/share/${card.id}`);
     expect(shown.status).toBe(200);
+    expect(JSON.stringify(shown.body.details)).not.toContain("Private appointment");
     expect(shown.body.details).toMatchObject({ scope: "bot", name: "Sales helper", skills: [{ name: "pricing" }], routines: [{ name: "Morning quotes" }], apps: [{ label: "Crm" }] });
     expect(await api("POST", `/api/share/${card.id}/publish`)).toMatchObject({ status: 200, body: { status: "draft", fallback: "unavailable" } });
 

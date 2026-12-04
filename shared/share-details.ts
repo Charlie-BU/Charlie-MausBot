@@ -5,8 +5,14 @@ import type { TemplateDetails, TemplateScope } from "./share-card.ts";
 
 const picture = (avatar: { mime: string; data: string } | undefined) => avatar ? `data:${avatar.mime};base64,${avatar.data}` : undefined;
 
+export function templateWithRecurringRoutines(document: PackageDocument): PackageDocument {
+  const routines = document.package.routines;
+  if (!routines?.some(routine => routine.schedule.type === "once")) return document;
+  return { ...document, package: { ...document.package, routines: routines.filter(routine => routine.schedule.type !== "once") } };
+}
+
 export function packageDetails(document: PackageDocument, scope?: TemplateScope): TemplateDetails {
-  const pkg = document.package;
+  const pkg = templateWithRecurringRoutines(document).package;
   const names = new Map(pkg.agents.map((agent) => [agent.key, agent.name]));
   const referenced = new Set(pkg.agents.flatMap((agent) => agent.skills ?? []));
   return {

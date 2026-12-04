@@ -32,7 +32,7 @@ interface RoutineBody {
   prompt: string;
   botId: string;
   runOn: "maus";
-  schedule: { type: "once"; at: number };
+  schedule: { type: "once"; at: number } | { type: "interval"; everyMinutes: number; anchorAt: number };
 }
 
 const api = async (
@@ -100,9 +100,8 @@ posixOnly("routine failure notification wiring", () => {
     await removeTempDir(home);
   });
 
-  it(
-    "emits one routine-failed notification linking the chat that says the run failed, and no generic done notification",
-    async () => {
+  it.each([false, true])("reports the failure in chat and only exposes recurring routine notifications (oneShot=%s)",
+    async (oneShot) => {
       const listed = await api("GET", "/api/bots");
       const bot = listed.body.bots[0];
       expect(
@@ -120,7 +119,7 @@ posixOnly("routine failure notification wiring", () => {
         prompt: "Prepare the report",
         botId: bot.id,
         runOn: "maus",
-        schedule: { type: "once", at: Date.now() + 60_000 },
+        schedule: oneShot ? { type: "once", at: Date.now() + 3_600_000 } : { type: "interval", everyMinutes: 1440, anchorAt: Date.now() + 3_600_000 },
       });
       expect(created.status).toBe(201);
 
@@ -130,38 +129,30 @@ posixOnly("routine failure notification wiring", () => {
         const launched = await api("POST", `/api/routines/${created.body.routine.id}/run`);
         expect(launched.status).toBe(201);
 
-        const frame = await stream.until(
-          (candidate) =>
-            candidate.kind === "notify" &&
-            candidate.notification?.kind === "routine-failed" &&
-            candidate.notification?.botId === bot.id,
-          30_000,
-        );
-        expect(frame.notification).toMatchObject({
-          kind: "routine-failed",
-          botId: bot.id,
-          title: "Routine Scout's routine failed",
-        });
-        expect(frame.notification.threadId).toBe(bot.threadId);
-        expect(frame.notification.body).toContain("Broken nightly report");
-
+        await expect.poll(async () => (await api("GET", `/api/threads/${bot.threadId}/messages?limit=20`)).body.messages
+          .some((m: { automation?: { failed?: boolean; runId: string } }) => m.automation?.runId === launched.body.run.id && m.automation?.failed),
+          { timeout: 30_000 }).toBe(true);
+        if (!oneShot) {
+          const frame = await stream.until(candidate => candidate.kind === "notify" && candidate.notification?.kind === "routine-failed" && candidate.notification.botId === bot.id);
+          expect(frame.notification).toMatchObject({ kind: "routine-failed", botId: bot.id, title: "Routine Scout's routine failed", threadId: bot.threadId });
+          expect(frame.notification.body).toContain("Broken nightly report");
+        }
         const receipts = await api("GET", "/api/routines");
         const receipt = receipts.body.runs.find((run: { id: string }) => run.id === launched.body.run.id);
         expect(receipt).toMatchObject({
           status: "failed",
           botId: bot.id,
-          resultsThreadId: frame.notification.threadId,
+          resultsThreadId: bot.threadId,
         });
-        expect(receipt.threadId).not.toBe(frame.notification.threadId);
-        const report = await api("GET", `/api/threads/${frame.notification.threadId}/messages?limit=20`);
+        expect(receipt.threadId).not.toBe(bot.threadId);
+        const report = await api("GET", `/api/threads/${bot.threadId}/messages?limit=20`);
         expect(report.status).toBe(200);
         expect(report.body.messages.find((message: any) => message.automation?.runId === receipt.id)).toMatchObject({
           kind: "text", text: expect.stringMatching(/^This run didn't finish: /), automation: { failed: true, executionThreadId: receipt.threadId },
         });
         const currentBot = (await api("GET", "/api/bots")).body.bots.find((candidate: any) => candidate.id === bot.id);
         expect(currentBot.tasks.find((task: any) => task.threadId === receipt.resultsThreadId).routineRunId).toBeUndefined();
-        expect(currentBot.tasks.find((task: any) => task.threadId === receipt.threadId))
-          .toMatchObject({ routineRunId: receipt.id, unread: false });
+        expect(currentBot.tasks.filter((task: any) => task.threadId === receipt.threadId && task.unread)).toEqual([]);
 
         expect((await api("PATCH", `/api/bots/${bot.id}`, { name: "Failure observed" })).status).toBe(200);
         await stream.until(
@@ -175,7 +166,7 @@ posixOnly("routine failure notification wiring", () => {
                 candidate.kind === "notify" && candidate.notification?.botId === bot.id,
             )
             .map((candidate) => candidate.notification.kind),
-        ).toEqual(["routine-failed"]);
+        ).toEqual(oneShot ? [] : ["routine-failed"]);
       } finally {
         stream.close();
         await api("DELETE", `/api/routines/${created.body.routine.id}`);

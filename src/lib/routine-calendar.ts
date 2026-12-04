@@ -159,7 +159,8 @@ export function scheduleAt(schedule: Exclude<RoutineSchedule, { type: "interval"
 export function scheduleAt(schedule: RoutineSchedule, occurrenceAt: number, nextAt: number): RoutineSchedule;
 export function scheduleAt(schedule: RoutineSchedule, occurrenceAt: number, nextAt: number): RoutineSchedule {
   if (schedule.type === "cron") throw new Error(t("routines.cron.editToMove"));
-  if (schedule.type === "once" || schedule.type === "limit_reset") return { type: "once", at: nextAt };
+  if (schedule.type === "limit_reset") throw new Error(t("automations.calendar.cronMove"));
+  if (schedule.type === "once") return { type: "once", at: nextAt };
   if (schedule.type === "interval") {
     return {
       ...schedule,

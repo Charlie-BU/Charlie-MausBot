@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import { Children, createElement, isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -320,8 +321,26 @@ describe("routine editor", () => {
     expect(JSON.parse(init.body)).toMatchObject({ target: "room-goal", botId: bot.id, groupId: null });
   });
 
-  it("hides Remember the last run for a one-time routine", () => {
-    expect(editor()).not.toContain("Remember the last run");
+  it("defaults to daily and offers only repeating schedules for new routines", () => {
+    expect(editor()).toMatch(/aria-pressed="true"[^>]*>Every day</);
+    expect(editor()).not.toContain(">Once</button>");
+    expect(editor(undefined, false)).not.toContain('value="none"');
+  });
+
+  it("switches a new routine to a one-time call and back to a daily routine", () => {
+    const props = { seed: { kind: "routine" as const, at: Date.now() + 3_600_000, durationMinutes: 30, botIds: [bot.id], name: "Review", description: "Review plans" }, bots: [bot], onClose: vi.fn(), onSavedCall: vi.fn() };
+    const tree = () => capture(() => EventEditor(props));
+    const choose = (label: string) => click(buttons(tree()).get(label));
+    choose(t("routines.kind.call"));
+    choose(t("routines.event.scheduleCall"));
+    const [callPath, callInit] = fixture.api.mock.calls.at(-1) as unknown as [string, { body: string }];
+    expect(callPath).toBe("/api/calendar-calls");
+    expect(JSON.parse(callInit.body).schedule.type).toBe("once");
+    choose(t("routines.kind.routine"));
+    choose("Save");
+    const [routinePath, routineInit] = fixture.api.mock.calls.at(-1) as unknown as [string, { body: string }];
+    expect(routinePath).toBe("/api/routines");
+    expect(JSON.parse(routineInit.body).schedule.type).toBe("daily");
   });
 
   it("saves the switch with the routine, and turning it off saves false", () => {
@@ -351,7 +370,17 @@ describe("routine editor", () => {
     expect(JSON.parse(off.body)).toMatchObject({ continuity: false });
   });
 
-  it("turns a one-time routine that already happened back on when it is saved with a new time, and leaves any other's switch alone", async () => {
+  it("uses the reset marker's engine and saves a repeating schedule for the dropped routine", () => {
+    const seed = { kind: "routine" as const, at: Date.now(), durationMinutes: 30, botIds: [bot.id], routine, limitReset: { engine: "codex" } };
+    const props = { seed, bots: [bot], onClose: vi.fn(), onSavedCall: vi.fn() };
+    click(buttons(capture(() => EventEditor(props))).get("Save"));
+    const [path, init] = fixture.api.mock.calls.at(-1) as unknown as [string, { method: string; body: string }];
+    expect(path).toBe(`/api/routines/${routine.id}`);
+    expect(init.method).toBe("PATCH");
+    expect(JSON.parse(init.body).schedule).toEqual({ type: "limit_reset", engine: "codex", repeat: "every_reset" });
+  });
+
+  it("keeps a paused routine paused when saving its schedule", async () => {
     const save = async (saved: Routine) => {
       fixture.values = [];
       const props = { seed: { kind: "routine" as const, at: Date.now() + 3_600_000, durationMinutes: 30, botIds: [bot.id], routine: saved }, bots: [bot], onClose: vi.fn(), onSavedCall: vi.fn() };
@@ -361,9 +390,6 @@ describe("routine editor", () => {
       fixture.api.mockClear();
       return JSON.parse(init.body);
     };
-    const once = { ...routine, schedule: { type: "once" as const, at: Date.now() - 3_600_000 }, nextRunAt: null };
-    expect(await save({ ...once, enabled: false })).toMatchObject({ enabled: true });
-    expect(await save({ ...once, enabled: false, schedule: { type: "once", at: Date.now() + 7_200_000 } })).not.toHaveProperty("enabled");
     expect(await save({ ...routine, enabled: false })).not.toHaveProperty("enabled");
   });
 

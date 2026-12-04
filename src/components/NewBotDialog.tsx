@@ -1,3 +1,4 @@
+import { runsOnce } from "../../shared/limit-reset";
 import { OverlayPresence } from "@/components/ModalPresence";
 import { useEffect, useRef, useState } from "react";
 import { Loader2, Plus, Trash2, X } from "lucide-react";
@@ -144,7 +145,7 @@ function NewBotEditor({ defaultsMode = false, onClose, onCreated, readyBotId }: 
   const bot = draft.bot;
   const scopedStore: ReturnType<typeof useStore> = {
     ...parent,
-    state: { ...parent.state, bots: [bot, ...parent.state.bots], routines: draft.routines, routineRuns: [], routinesLoadState: "ready" },
+    state: { ...parent.state, bots: [bot, ...parent.state.bots], routines: draft.routines.filter(routine => !runsOnce(routine.schedule)), routineRuns: [], routinesLoadState: "ready" },
     flushBotPatches: async () => bot,
     dispatch: action => {
       if (action.type === "updateBot" && action.botId === draft.id) draft.patch(action.patch);
@@ -352,7 +353,7 @@ function DraftRoutines({ draft }: { draft: BotCreationDraft }) {
   const [editing, setEditing] = useState<Routine | "new" | null>(null);
   return <div className="space-y-3">
     <button type="button" className="rounded-lg bg-accent px-3 py-2 text-[13px] text-white" onClick={() => setEditing("new")}>{t("computer.routines.create")}</button>
-    {draft.routines.map(routine => <div key={routine.id} className="flex items-center gap-2 rounded-lg bg-card p-3">
+    {draft.routines.filter(routine => !runsOnce(routine.schedule)).map(routine => <div key={routine.id} className="flex items-center gap-2 rounded-lg bg-card p-3">
       <button type="button" className="min-w-0 flex-1 text-left text-[13px]" onClick={() => setEditing(routine)}>{routine.name}</button>
       <label className="flex items-center gap-1.5 text-[12px] text-ink-secondary"><input type="checkbox" checked={routine.enabled} onChange={event => draft.setRoutineEnabled(routine.id, event.target.checked)} />{t("newBot.enabled")}</label>
       <button type="button" aria-label={t("newBot.removeRoutine", { name: routine.name })} onClick={() => draft.removeRoutine(routine.id)} className="rounded p-1.5 interaction:bg-raised/50"><Trash2 size={15} /></button>

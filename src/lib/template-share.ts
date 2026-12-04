@@ -66,7 +66,7 @@ export function addedLine(added: Pick<ImportedTemplate, "appsToConnect">): strin
 
 /** "2 bots · 3 skills · 2 routines (paused) · 1 app", leaving out what the template has none of (bots only for a department). */
 export function countsLine(card: Pick<TemplateCard, "scope" | "counts">): string {
-  const { bots, skills, routines, apps } = card.counts;
+  const { bots, skills, recurringRoutines: routines, apps } = card.counts;
   return [
     ...(card.scope === "department" ? [bots === 1 ? t("template.botsOne") : t("template.botsMany", { count: bots })] : []),
     ...(skills ? [skills === 1 ? t("template.skillsOne") : t("template.skillsMany", { count: skills })] : []),

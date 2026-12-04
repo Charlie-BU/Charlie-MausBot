@@ -65,6 +65,7 @@ import { AttachmentGallery, MessageAttachmentGallery, replyAttachmentGroup } fro
 import { VoiceNoteBubble, type VoiceNoteAttachment } from "./VoiceNoteBubble";
 import { OptionCard } from "./OptionCard";
 import { GroupCallOverlay } from "./GroupCallView";
+import { oneShotReceipt } from "@/lib/one-shot-receipts";
 import { ApprovalCard } from "./ApprovalCard";
 import { isQuestionCard, QuestionCard } from "./QuestionCard";
 import { ManageMembersPanel } from "./ManageMembersPanel";
@@ -342,7 +343,7 @@ export const Transcript = memo(function Transcript({
   const focus = state.focusMessage;
   const focusId = focus?.threadId === group.threadId ? focus.messageId : undefined;
   const { hiddenIds, requestDelete, dialog: deleteDialog } = useHiddenMessages(group.threadId);
-  const visibleMessages = useMemo(() => messages.filter(message => !hiddenIds.has(message.id)), [messages, hiddenIds]);
+  const visibleMessages = useMemo(() => messages.filter(message => !hiddenIds.has(message.id) && !oneShotReceipt(message, state.oneShotRevisions)), [messages, hiddenIds, state.oneShotRevisions]);
   const folds = useMemo(() => roomTurnFolds(visibleMessages), [visibleMessages, locale]);
   const items = useMemo(() => groupActivityRuns(visibleMessages.filter(message =>
     message.id === focusId || (!folds.hiddenIds.has(message.id) &&

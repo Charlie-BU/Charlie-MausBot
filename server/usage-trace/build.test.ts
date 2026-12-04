@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { TraceGroup, TraceStep, TraceTool, TraceTurn } from "../../shared/usage-trace.ts";
-import { monthKey, type UsageRow } from "../usage-ledger.ts";
+import { oneShotUsage, monthKey, type UsageRow } from "../usage-ledger.ts";
 import { groupRuns, linkTurns, summarizeRoot, traceTurn } from "./build.ts";
 import { ledgerRows } from "./ledger.ts";
 import { createTraceService } from "./service.ts";
@@ -102,6 +102,23 @@ describe("trace tree", () => {
 describe("trace service", () => {
   const dirs: string[] = [];
   afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
+
+  it("includes hidden one-shot spend in totals while omitting historical and live task traces from browsing and direct lookup", async () => {
+    const dataDir = mkdtempSync(join(tmpdir(),"omb-one-shot-trace-")); dirs.push(dataDir);
+    mkdirSync(join(dataDir,"usage"));
+    const ledger = join(dataDir,"usage",monthKey(new Date(T0))+".jsonl");
+    for (const r of [timed("regular","bot","r",0,10),timed("sensitive","bot","o",20,40,{trigger:{kind:"routine",routineId:"once",label:"private ticket"}})]) {
+      appendFileSync(ledger,JSON.stringify(r)+"\n");
+    }
+    const service = createTraceService({dataDir,recorder:{liveTurns:()=>[{threadId:"active",turnId:"l",provider:"claude",startedAt:T0+100,spans:[]}]},liveBot:noBot,messages:()=>[],now:()=>T0+1000,
+      hiddenOnce:()=>oneShotUsage([{id:"once",schedule:{type:"once"}}],[{id:"running",routineId:"once",threadId:"active",startedAt:T0+90,status:"running"}])});
+    const page = await service.list({from:new Date(T0-1),to:new Date(T0+1000)},{offset:0,limit:1},()=>true);
+    expect(page.roots.map(r=>r.id)).toEqual(["regular~r"]);
+    expect(page.totals.input).toBe(2000);
+    expect(page.next).toBeUndefined();
+    expect(await service.detail("sensitive~o",T0,()=>true)).toBeNull();
+    expect(await service.detail("active~l",T0,()=>true)).toBeNull();
+  });
 
   it("reads only the ledger lines added since the last read, once, however many requests overlap", async () => {
     const dataDir = mkdtempSync(join(tmpdir(), "omb-trace-ledger-"));

@@ -67,6 +67,7 @@ import { liveCallFromFrame, nextLiveCallLookup } from "./live-call";
 import { isNoAiRefusal, useChatErrorClear } from "./chat-error";
 import { openLiveEvents, publishLiveFrame, publishMissedFrames, withoutScreenPixels } from "@/lib/live-events";
 import { unlessRefused } from "@/lib/admin-scope";
+import { runsOnce } from "../../shared/limit-reset";
 import { olderRunsSince, ROUTINE_RUNS_WINDOW_MS, trimRoutineRuns, withOlderRoutineRuns } from "./routine-runs";
 import { reconcileSnapshotQueues, rememberConsumedQueueId, replaceBotQueues } from "./queue-receipts";
 
@@ -479,6 +480,7 @@ export type BotSettingsSection =
   | "skills"
   | "memory"
   | "library"
+  | "followups"
   | "routines"
   | "access"
   | "model"
@@ -513,6 +515,7 @@ export interface AppState {
   /** Folders a finished move left on this computer, for Files to offer sharing. */
   filesSuggest: string[] | null; webPanelId?: string;
   routines: Routine[];
+  oneShotRevisions: Record<string, number>;
   routineRuns: RoutineRun[];
   routinesLoadState: "loading" | "ready" | "error"; routineRunsSince: number | null;
   routinesFocus: { section?: "schedule" | "logs"; view?: "calendar" | "list"; botId?: string; routineId?: string; runStatus?: RoutineRunStatusFilter; nonce: number };
@@ -916,16 +919,27 @@ export function reducer(state: AppState, action: Action): AppState {
         filesSuggest: action.type === "showFiles" && action.suggest?.length ? action.suggest : null, webPanelId: action.type === "showWebPanel" ? action.id : state.webPanelId,
         settingsOpen: false, computerOpen: false, inspectorOpen: false, activityOpen: false, appSettingsOpen: false, pluginsOpen: false,
       };
-    case "routinesHydrated":
-      return { ...state, routines: action.routines, routineRuns: trimRoutineRuns(action.runs), routineRunsSince: action.since ?? null, routinesLoadState: "ready" };
+    case "routinesHydrated": {
+      const oneShotRevisions = Object.fromEntries(action.routines.filter(row => runsOnce(row.schedule)).map(row => [row.id, row.updatedAt]));
+      return { ...state, oneShotRevisions, routines: action.routines.filter(row => !runsOnce(row.schedule)),
+        routineRuns: trimRoutineRuns(action.runs.filter(run => !run.oneShot && oneShotRevisions[run.routineId] === undefined)),
+        routineRunsSince: action.since ?? null, routinesLoadState: "ready" };
+    }
     case "routinesLoadFailed":
       return { ...state, routinesLoadState: "error" };
     case "routinePatched": {
       const existing = state.routines.find((routine) => routine.id === action.routine.id);
       // A PATCH's answer and the server's broadcast of it can arrive in either order: never step back to an older edit.
-      if (existing && existing.updatedAt > action.routine.updatedAt) return state;
+      const previousRevision = existing?.updatedAt ?? state.oneShotRevisions[action.routine.id];
+      if (previousRevision !== undefined && previousRevision > action.routine.updatedAt) return state;
+      if (runsOnce(action.routine.schedule)) return { ...state,
+        oneShotRevisions: { ...state.oneShotRevisions, [action.routine.id]: action.routine.updatedAt },
+        routines: state.routines.filter(row => row.id !== action.routine.id),
+        routineRuns: state.routineRuns.filter(run => run.routineId !== action.routine.id) };
+      const oneShotRevisions = { ...state.oneShotRevisions };
+      delete oneShotRevisions[action.routine.id];
       return {
-        ...state,
+        ...state, oneShotRevisions,
         routines: existing
           ? state.routines.map((routine) => (routine.id === action.routine.id ? action.routine : routine))
           : [action.routine, ...state.routines],
@@ -934,6 +948,7 @@ export function reducer(state: AppState, action: Action): AppState {
     case "routineDeleted":
       return { ...state, routines: state.routines.filter((routine) => routine.id !== action.routineId) };
     case "routineRunPatched": {
+      if (action.run.oneShot || state.oneShotRevisions[action.run.routineId] !== undefined) return state;
       const exists = state.routineRuns.some((run) => run.id === action.run.id);
       const runs = exists
         ? state.routineRuns.map((run) => (run.id === action.run.id ? action.run : run))
@@ -941,7 +956,7 @@ export function reducer(state: AppState, action: Action): AppState {
       return { ...state, routineRuns: trimRoutineRuns(runs) };
     }
     case "routineRunsLoaded":
-      return { ...state, routineRuns: withOlderRoutineRuns(state.routineRuns, action.runs), routineRunsSince: olderRunsSince(state.routineRunsSince, action) };
+      return { ...state, routineRuns: withOlderRoutineRuns(state.routineRuns, action.runs.filter(run => !run.oneShot && state.oneShotRevisions[run.routineId] === undefined)), routineRunsSince: olderRunsSince(state.routineRunsSince, action) };
     case "webhooksHydrated":
       return { ...state, webhooks: action.webhooks, webhookAttempts: action.attempts, webhookIngress: action.ingress };
     case "webhookPatched": {
@@ -1759,6 +1774,7 @@ export const initialState: AppState = {
   selectedId: "",
   activeView: "chat",
   routines: [],
+  oneShotRevisions: {},
   routineRuns: [], routineRunsSince: null,
   routinesLoadState: "loading",
   routinesFocus: { nonce: 0 },

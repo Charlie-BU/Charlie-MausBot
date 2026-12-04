@@ -20,7 +20,7 @@ export interface TemplateCard {
   name: string;
   tagline: string;
   avatars: TemplateAvatar[];
-  counts: { bots: number; skills: number; routines: number; apps: number };
+  counts: { bots: number; skills: number; routines: number; recurringRoutines?: number; apps: number };
   /** How many key- or password-shaped values were replaced before the folder was written. */
   redacted: number;
   /** Parts left out, in plain words ("Skill pricing changed while it was being shared"). */

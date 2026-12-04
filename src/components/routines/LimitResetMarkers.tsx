@@ -40,7 +40,7 @@ export function LimitResetMarker({ marker, hourHeight, onDrop }: { marker: Reset
         if (!onDrop || !accepts(event)) return;
         event.preventDefault();
         event.stopPropagation();
-        event.dataTransfer.dropEffect = "copy";
+        event.dataTransfer.dropEffect = event.dataTransfer.types.includes(BOT_DRAG_TYPE) ? "copy" : "move";
         setOver(true);
       }}
       onDragLeave={() => setOver(false)}

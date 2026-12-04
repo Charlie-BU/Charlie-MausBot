@@ -1,0 +1,71 @@
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { expect, it } from "vitest";
+import { launchVerificationServer } from "../scripts/control-omb.ts";
+import type { ProactiveMatter } from "../shared/proactive-v2.ts";
+import { removeTempDir } from "./testing/cleanup.ts";
+import { startFakeConnectedApps } from "./testing/fake-connected-apps.ts";
+
+it("discovers a first matter without a chat, links a second mail thread for re-review and honors stop", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "omb-first-followup-"));
+  const broker = await startFakeConnectedApps();
+  broker.accounts.gmail = [{ id: "release-mail", status: "ACTIVE" }, { id: "unrelated-mail", status: "ACTIVE" }];
+  broker.emails = [
+    { messageId: "deployment-mail", threadId: "build-1", messageTimestamp: new Date().toISOString(), sender: "ci@example.test", subject: "Deployment stalled", preview: { body: "The package has failed twice. A maintainer must review." } },
+    { messageId: "private-mail", threadId: "unrelated-1", messageTimestamp: new Date().toISOString(), sender: "family@example.test", subject: "Dinner plans", preview: { body: "PRIVATE_UNRELATED_DISPOSITION" } },
+  ];
+  const script = join(folder, "text.json"), log = join(folder, "log");
+  writeFileSync(script, JSON.stringify({
+    "Plan bounded first-time discovery": JSON.stringify({ filters: [{ source: "gmail", term: "Deployment" }] }),
+    "Discover new actionable matters": JSON.stringify({ items: [{ index: 0, title: "Stalled deployment", summary: "Deployment packaging failed twice.", reason: "Assigned release needs attention.", message: "Deployment needs maintainer review." }] }),
+    "Assess new read-only source records": JSON.stringify({ action: "ignore", evidence: [], reason: "No change." }),
+  }));
+  const fixture = await launchVerificationServer({
+    OMB_COMPOSIO_BROKER_URL: broker.url, OMB_COMPOSIO_BROKER_TOKEN: broker.token, FAKE_CLAUDE_MODE: "happy",
+    FAKE_CLAUDE_TEXT_ROUTES: script, FAKE_CLAUDE_TEXT_LOG: log
+  });
+  const url = fixture.info.url;
+  const api = async (method: string, path: string, input?: unknown) => {
+    const response = await fetch(url + path, { method, headers: { origin: url, "content-type": "application/json" }, ...(input ? { body: JSON.stringify(input) } : {}) });
+    const result = await response.json() as { bot: { id: string; threadId: string }; bots: { id: string }[]; matters: ProactiveMatter[]; messages: { role: string; text?: string }[] };
+    expect(response.ok, JSON.stringify(result)).toBe(true); return result;
+  };
+  try {
+    for (const b of (await api("GET", "/api/bots")).bots) await api("PATCH", "/api/bots/" + b.id, { composio: false });
+    const { bot: release } = await api("POST", "/api/bots", { name: "Release" });
+    const { bot: finance } = await api("POST", "/api/bots", { name: "Finance" });
+    await api("PATCH", "/api/bots/" + finance.id, { description: "Payroll", composio: true, connectorScopes: { apps: { gmail: "read" }, accounts: { gmail: ["unrelated-mail"] } } });
+    await api("PATCH", "/api/bots/" + release.id, { description: "Deployment", composio: true, connectorScopes: { apps: { gmail: "read" }, accounts: { gmail: ["release-mail"] } } });
+    const list = async (id: string) => (await api("GET", "/api/bots/" + id + "/followups")).matters;
+    await expect.poll(async () => (await list(release.id))[0]?.trace.some(t => t.kind === "delivered"), { timeout: 40_000 }).toBe(true);
+    const [matter] = await list(release.id);
+    expect(matter!.watches[0]).toMatchObject({ source: "gmail", account: "release-mail", object: "build-1" });
+    expect(matter!.evidence[0]!.text).toContain("Deployment stalled");
+    const routes = JSON.parse(readFileSync(script, "utf8")) as Record<string, string>;
+    routes["Discover new actionable matters"] = JSON.stringify({ items: [{ index: 0, relatedMatterId: matter!.id, reason: "A separate status message changes the same release decision." }] });
+    routes["Assess new read-only source records"] = JSON.stringify({
+      action: "notify", evidence: [0], reason: "A separate provider confirmed recovery.",
+      summary: "Recovered; review is no longer needed.", message: "Correction: the deployment recovered."
+    });
+    writeFileSync(script, JSON.stringify(routes));
+    broker.emails.push({ messageId: "recovery", threadId: "separate-status-thread", messageTimestamp: new Date().toISOString(), sender: "hosting@example.test", subject: "Deployment recovered", preview: { body: "Deployment for the same package has succeeded." } });
+    await api("PATCH", "/api/bots/" + release.id, { description: "Deployment status" });
+    await expect.poll(async () => (await list(release.id))[0]?.trace.filter(t => t.kind === "delivered").length, { timeout: 40_000 }).toBe(2);
+    const after = await list(release.id);
+    expect(after).toHaveLength(1);
+    expect(after[0]!.id).toBe(matter!.id);
+    expect(after[0]!.summary).toContain("Recovered");
+    expect(after[0]!.watches.map(w => w.object).sort()).toEqual(["build-1", "separate-status-thread"]);
+    expect(after[0]!.evidence.filter(e => e.url?.endsWith("separate-status-thread"))).toHaveLength(1);
+    await api("PATCH", "/api/bots/" + release.id + "/followups/" + matter!.id, { status: "stopped", version: after[0]!.version });
+    broker.emails.push({ messageId: "post-stop", threadId: "third-mail-thread", messageTimestamp: new Date().toISOString(), sender: "ci@example.test", subject: "Deployment archived", preview: { body: "The package is now archived." } });
+    await api("PATCH", "/api/bots/" + release.id, { description: "Deployment status and outcomes" });
+    await expect.poll(() => readFileSync(log, "utf8").includes("Deployment archived"), { timeout: 30_000 }).toBe(true);
+    expect((await list(release.id)).map(m => [m.status, m.trace.filter(t => t.kind === "delivered").length])).toEqual([["stopped", 2]]);
+    expect(await list(finance.id)).toEqual([]);
+    expect((await api("GET", "/api/threads/" + release.threadId + "/messages")).messages.filter(m => m.role === "user")).toHaveLength(0);
+    expect(readFileSync(log, "utf8")).not.toContain("PRIVATE_UNRELATED_DISPOSITION");
+    expect(broker.calls.filter(c => c.tool === "GMAIL_FETCH_EMAILS" && c.item.account === "unrelated-mail")).toHaveLength(0);
+  } finally { await fixture.close(); await broker.close(); await removeTempDir(folder); }
+}, 90_000);

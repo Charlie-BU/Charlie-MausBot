@@ -10,6 +10,7 @@ import {
 import { join } from "node:path";
 import { z } from "zod";
 
+import { templateWithRecurringRoutines } from "../shared/share-details.ts";
 import { writeFileAtomic } from "./atomic.ts";
 import {
   importPackageDocument,
@@ -308,7 +309,7 @@ export class OrgLibrary {
   private library: AppliedLibrary | null = null;
   private readonly failures = new Map<string, OrgLibraryReportEntry>();
   /** Listings only: content reads always re-verify the blob hash. */
-  private readonly verified = new Map<string, string>();
+  private readonly verified = new Map<string, { key: string; routines: number }>();
   private pending: Promise<void> = Promise.resolve();
   private recheck: ReturnType<typeof setTimeout> | null = null;
   private lastPosted: OrgLibraryStateMessage | null = null;
@@ -737,16 +738,18 @@ export class OrgLibrary {
     } catch {
       return "unavailable";
     }
-    if (this.verified.get(sha) === key) return "ready";
-    if (!this.readBlob(sha)) return "unavailable";
-    this.verified.set(sha, key);
+    if (this.verified.get(sha)?.key === key) return "ready";
+    const bytes = this.readBlob(sha);
+    if (!bytes) return "unavailable";
+    const doc = entry.contents.routines ? this.releaseDocument(entry, bytes) : undefined;
+    this.verified.set(sha, { key, routines: doc?.ok ? doc.value.package.routines?.length ?? 0 : 0 });
     return "ready";
   }
 
-  private releaseDocument(entry: OrgLibraryEntry): OrgLibraryOutcome<PackageDocument> {
+  private releaseDocument(entry: OrgLibraryEntry, verifiedBytes?: Buffer): OrgLibraryOutcome<PackageDocument> {
     if (!entry.release) return refusal(404, "no_release", "This package has no release to add right now.");
     if (entry.release.formatVersion > PACKAGE_VERSION) return refusal(409, "newer_app_required", NEWER_APP);
-    const bytes = this.readBlob(entry.release.sha256);
+    const bytes = verifiedBytes ?? this.readBlob(entry.release.sha256);
     if (!bytes) return refusal(503, "blob_unavailable", NOT_READY);
     let document: PackageDocument;
     try {
@@ -759,7 +762,7 @@ export class OrgLibrary {
     if (document.package.id !== packageSlug || document.package.publisher?.organization !== publisherSlug) {
       return refusal(422, "invalid_package", "This package is not the one your organization listed.");
     }
-    return { ok: true, status: 200, value: document };
+    return { ok: true, status: 200, value: templateWithRecurringRoutines(document) };
   }
 
   private visibleEntry(packageId: string): OrgLibraryEntry | null {
@@ -770,9 +773,12 @@ export class OrgLibrary {
   private listEntry(entry: OrgLibraryEntry): OrgLibraryListEntry {
     const installId = this.currentInstallId(entry.packageId)!;
     const install = this.state.installs[installId];
+    const blob = this.blobStatus(entry);
+    const listed = structuredClone(entry);
+    listed.contents.routines = blob === "ready" && entry.release ? this.verified.get(entry.release.sha256)?.routines ?? 0 : 0;
     return {
-      ...structuredClone(entry),
-      blob: this.blobStatus(entry),
+      ...listed,
+      blob,
       installed: install ? { installId, release: install.release, status: install.status } : null,
     };
   }
@@ -931,7 +937,7 @@ export class OrgLibrary {
     const bytes = this.readBlob(install.sha256);
     if (!bytes) return null;
     try {
-      return parsePackageDocument(JSON.parse(bytes.toString("utf8")), { trust: "org" });
+      return templateWithRecurringRoutines(parsePackageDocument(JSON.parse(bytes.toString("utf8")), { trust: "org" }));
     } catch {
       return null;
     }

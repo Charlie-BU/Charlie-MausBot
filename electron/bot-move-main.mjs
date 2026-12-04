@@ -3,6 +3,7 @@
 // computer's server (server/bot-moves.ts). Moving a bot from My Cloud into a team runs on the same phases (team-move.mjs):
 // here one move carries a whole choice of bots to the "team" My Cloud, with the send kept to those bots (cloud-send.mjs).
 import { randomUUID } from "node:crypto";
+import { movePrivateFollowups } from "./move-followups.mjs";
 
 import { createTeamMove, parseTeamMoves } from "./team-move.mjs";
 import { QUEUE_POLL_MS, switchOn } from "./one-home.mjs";
@@ -89,7 +90,7 @@ export function createBotMove({ journal, local, send, session, lease = null, rea
         const carried = new Set(list(listed.body?.items).filter((item) => item?.kind === "bot").map((item) => item.id));
         const bots = list(current().bots).filter((bot) => carried.has(bot.id));
         if (!bots.length) throw Object.assign(new Error("These bots have nothing to move yet."), { final: true });
-        return { bots };
+        return { bots, followupBots: listed.body.followupBots ?? bots.map(bot => bot.id) };
       },
       team: {
         /** Waits its turn at My Cloud, behind another computer's move there. */
@@ -103,6 +104,7 @@ export function createBotMove({ journal, local, send, session, lease = null, rea
         /** My Cloud switches on what was on here, and keeps which computer the bots came from. */
         async done() {
           const there = await session();
+          await movePrivateFollowups(local, there, current().followupBots ?? ids());
           const held = list(current().held).filter((key) => typeof key === "string");
           for (const key of held) {
             const change = switchOn(key);

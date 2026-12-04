@@ -13,6 +13,7 @@ import type { SkillListing, SkillPackageStamp } from "./skills.ts";
 import type { BotRecord, GroupRecord, InstalledPackageMetadata, Store } from "./store.ts";
 import { importedMemberProfile, type ParsedTeamManifest, type TeamManifestMember } from "./team-manifest.ts";
 import { takeImportName } from "../shared/import-name.ts";
+import { templateWithRecurringRoutines } from "../shared/share-details.ts";
 import { decodeBase64, type PackageAgent, type PackageDocument, type PackageTrust } from "../shared/package-format.ts";
 import type { BotVisibility, ModelSelection } from "../shared/wire.ts";
 
@@ -197,7 +198,7 @@ export function importPackageDocument(
     }
   }
   if (library) return importLibraryFile(document, deps.presets!);
-  return runImport({ kind: "package", document }, options, deps);
+  return runImport({ kind: "package", document: templateWithRecurringRoutines(document) }, options, deps);
 }
 
 function importLibraryFile(document: PackageDocument, presets: PresetRegistry): PackageImportResult {

@@ -9,6 +9,7 @@ export function routineRunCard(run: RoutineRun): NonNullable<Message["routineRun
   const summary = visibleSummary ? redactSecretsInText(visibleSummary).slice(0, 2_000) : undefined;
   const error = run.error ? redactSecretsInText(run.error).slice(0, 500) : undefined;
   const card: NonNullable<Message["routineRun"]> = {
+    ...(run.oneShot ? { oneShot: true } : {}),
     runId: run.id,
     routineId: run.routineId,
     routineName: redactSecretsInText(run.routineName),

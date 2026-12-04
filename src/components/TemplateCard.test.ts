@@ -22,7 +22,7 @@ const { TemplateChatCard, TemplateDetailsBody } = await import("./TemplateCard")
 const draft: TemplateCard = {
   id: "tpl1", scope: "bot", name: "Quill", tagline: "Writes outreach that sounds like you.",
   avatars: [{ key: "quill", name: "Quill", color: "purple" }],
-  counts: { bots: 1, skills: 3, routines: 2, apps: 1 }, redacted: 0, skipped: [], status: "draft",
+  counts: { bots: 1, skills: 3, routines: 2, recurringRoutines: 2, apps: 1 }, redacted: 0, skipped: [], status: "draft",
 };
 const message = (card: TemplateCard): Message => ({ id: "m1", at: 1, role: "bot", kind: "text", text: "fallback", template: card });
 const text = (markup: string) => markup.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ");

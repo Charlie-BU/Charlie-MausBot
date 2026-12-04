@@ -324,6 +324,7 @@ describe("the calendar", () => {
       Object.defineProperty(event, "dataTransfer", { value: transfer });
       flushSync(() => target.dispatchEvent(event));
     }
+    return transfer.dropEffect;
   };
 
   it("draws each engine's next reset as a labelled marker", () => {
@@ -338,9 +339,9 @@ describe("the calendar", () => {
     const onCreate = vi.fn();
     const container = grid(onDropOnReset, onCreate);
     const shown = container.querySelector('[data-limit-marker="claude"]')!;
-    drop(shown, "application/x-openmaus-bot", "scout");
+    expect(drop(shown, "application/x-openmaus-bot", "scout")).toBe("copy");
     expect(onDropOnReset).toHaveBeenLastCalledWith({ botId: "scout" }, marker);
-    drop(shown, "application/x-openmaus-calendar-event", JSON.stringify({ kind: "routine", id: "brief", at: NOW + HOUR }));
+    expect(drop(shown, "application/x-openmaus-calendar-event", JSON.stringify({ kind: "routine", id: "brief", at: NOW + HOUR }))).toBe("move");
     expect(onDropOnReset).toHaveBeenLastCalledWith({ event: { kind: "routine", id: "brief", at: NOW + HOUR } }, marker);
     expect(onCreate).not.toHaveBeenCalled();
   });

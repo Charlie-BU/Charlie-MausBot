@@ -186,6 +186,8 @@ export interface Routine {
 }
 
 export interface RoutineRun {
+  /** One-time schedules remain executable while their records stay out of automation views. */
+  oneShot?: true;
   id: string;
   routineId: string;
   routineName: string;

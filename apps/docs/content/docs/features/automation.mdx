@@ -4,9 +4,17 @@ description: Run agents on a schedule, collect their reports in one thread, or t
 icon: CalendarClock
 ---
 
+## Private follow-ups
+
+A bot can follow up on something shared in a private chat. For example, a flight itinerary can lead to a packing reminder the evening before and a departure reminder the next morning. If you share a revised ticket, the bot can update the reminders for that trip. Local reminders require the host to be running.
+
+For discovery in the background, give the bot access to the relevant connected app and account in its settings. A bot assigned a specific responsibility can look for matching changes in Gmail, Google Calendar, or a named GitHub repository. It can open a follow-up before you have asked about that particular event. For example, a release bot can notice that packaging stalled and bring the source to its own private chat. Tell the bot if you only want to hear the final outcome.
+
+Open **Follow-ups** in the bot’s settings to see the next reminder, the source evidence, and the history of changes. You can stop an item there or change the plan in the original chat. Each bot keeps its own follow-up records. One-time reminders stay out of the automation calendar.
+
 ## Routines
 
-A routine runs once, at a repeating interval, or on selected weekdays. Each run starts a fresh execution using the selected bot's model, permissions, tools, and computer configuration.
+Use the routine editor for work that repeats at an interval or on selected weekdays. Each run starts a fresh execution using the selected bot's model, permissions, tools, and computer configuration.
 
 <ProductScreenshot name="docs-automations" alt="An empty MausBot automations calendar ready for its first schedule" caption="Review work across a day, three-day, or week view and filter by bot." />
 

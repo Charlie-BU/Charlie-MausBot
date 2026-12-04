@@ -3,7 +3,7 @@
 // identifier, only the phone that holds no live event stream; signing a phone out unregisters its token; a phone whose
 // stream closes gets the next one. A second server with phone push left off keeps nothing and calls nobody.
 import { spawn, type ChildProcess } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -36,7 +36,7 @@ async function boot(env: Record<string, string>): Promise<Fixture> {
   writeFileSync(join(data, "config.json"), JSON.stringify({
     features: { smartSetupChoices: false },
     instances: {
-      quick: { driver: "claudeAgent", displayName: "Quick fixture", environment: { FAKE_CLAUDE_MODE: "happy", FAKE_CLAUDE_REPLIES: JSON.stringify(Array.from({ length: 8 }, () => SECRET_REPLY)) }, config: { cli: FAKE_CLAUDE } },
+      quick: { driver: "claudeAgent", displayName: "Quick fixture", environment: { FAKE_CLAUDE_MODE: "happy", FAKE_CLAUDE_TOOL_CALLS_FILE: join(home, "followup-calls.json"), FAKE_CLAUDE_REPLIES: JSON.stringify(Array.from({ length: 8 }, () => SECRET_REPLY)) }, config: { cli: FAKE_CLAUDE } },
       slow: { driver: "claudeAgent", displayName: "Slow fixture", environment: { FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: join(home, "finish-gate") }, config: { cli: FAKE_CLAUDE } },
       curious: { driver: "grokAgent", displayName: "Curious fixture", environment: { FAKE_ACP_MODE: "question" }, config: { cli: FAKE_ACP, fullAuto: true } },
     },
@@ -176,6 +176,27 @@ describe("phone push switched on", () => {
     expect(on.stderr()).not.toContain(FCM_B);
   }, 120_000);
 });
+
+it("wakes a closed phone for an actual follow-up with a private title and the correct chat", async () => {
+  const phone = await pair(on, "Trip phone");
+  const token = "c9".repeat(32);
+  const calls = join(on.home, "followup-calls.json");
+  const bot = await createBot(on, "Travel", "quick", "claude-sonnet-5");
+  expect((await api(on, "PUT", "/api/push/device", { platform: "apns", token, kinds: ["done"] }, phone.token)).status).toBe(200);
+  try {
+    writeFileSync(calls, JSON.stringify([{ name: "follow_up", server: "agents", input: {
+      action: "save", key: "trip", title: "Trip", summary: "An early flight", reason: "Ticket shared",
+      wakes: [{ key: "pack", at: new Date(Date.now() + 7_000).toISOString(), text: "Pack private flight ticket 3U8892." }],
+    } }]));
+    expect((await api(on, "POST", "/api/bots/" + bot.id + "/messages", { text: "Remind me to pack for my flight." })).status).toBe(202);
+    await expect.poll(() => sends().find(push => push.body.token === token && (push.body.notification as { kind?: string } | undefined)?.kind === "followup"), { timeout: 30_000 })
+      .toMatchObject({ body: { token, notification: { kind: "followup", title: "Follow-up from Travel", botId: bot.id, threadId: bot.threadId } } });
+    expect(JSON.stringify(sends())).not.toContain("3U8892");
+  } finally {
+    unlinkSync(calls);
+    await api(on, "POST", "/api/auth/logout", {}, phone.token);
+  }
+}, 50_000);
 
 describe("Live Activities by push", () => {
   it("updates and ends a closed phone's activity for a bot as it works, with the phone's own words and no reply text", async () => {

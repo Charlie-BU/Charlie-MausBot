@@ -7,6 +7,8 @@
 // time move in (server/cloud-send-lease.ts). Admin scope (request-auth's default):
 // the owner's app reads them on this computer and on their own Cloud.
 import { z } from "zod";
+import { moveFollowupsRoute } from "./move-followups.ts";
+import type { ProactiveV2 } from "../host/proactive-v2.ts";
 
 import { botAvatarUrlSchema } from "../../shared/bot-avatar.ts";
 import { readAttachment } from "../attachments.ts";
@@ -46,7 +48,7 @@ export interface CloudSendRouteDeps extends Pick<CloudSendSources, "appVersion" 
   /** The move ended: the person hears which connections stayed on the computer it came from. */
   connectionsMoved?(language?: string): void;
   /** What only a move carries: automations, skill extras and bot fields, memory, and bot files. */
-  move?: MoveKindsDeps & Omit<MoveMemoryDeps, "bot" | "owner">;
+  move?: MoveKindsDeps & Omit<MoveMemoryDeps, "bot" | "owner"> & { followupMatters?: ProactiveV2 };
   /** This server's automations, which a Cloud home stops for a computer whose bots go home to it. */
   automations?: MoveAutomations;
   /** A team's server: nothing of one person's computer moves in, and every send or move route answers this but to a
@@ -65,7 +67,7 @@ export function createCloudSendRoutes(deps: CloudSendRouteDeps): RouteHandler {
       return !tail.hasMore && tail.messages.length === 1 && tail.messages[0]!.role === "bot" && Boolean(tail.messages[0]!.text?.includes(name));
     },
     inRoom: (botId) => (deps.chats?.store.groups ?? []).some((group) => !group.dm && group.memberIds.includes(botId)),
-    automated: (botId) => Boolean(deps.move && automatedBot(deps.move, botId)),
+    automated: (botId) => Boolean(deps.move && (automatedBot(deps.move, botId) || deps.move.followupMatters?.transferKeys(botId).length)),
     skills: deps.skills,
     picture: (avatarUrl) => botAvatarUrlSchema.safeParse(avatarUrl).success ? readAttachment(avatarUrl.slice("/api/attachments/".length))?.bytes ?? null : null,
     logins: () => deps.logins.changes(),
@@ -78,6 +80,8 @@ export function createCloudSendRoutes(deps: CloudSendRouteDeps): RouteHandler {
     ...(deps.move ? { move: { items: (bots: ReadonlySet<string>, only?: BotRecord) => moveItems(deps.move!, bots, only), botParts: (bot: BotRecord) => moveBotParts(bot, partHash) } } : {}),
   };
   const move = deps.move;
+  const followupOwners = (items: Array<{ kind: string; id?: string }>) => items.flatMap(item =>
+    item.kind === "bot" && item.id && move?.followupMatters?.owns(item.id) ? [item.id] : []);
   const leases = createMoveLeases();
   const scopes = createMoveScopes();
   return async (ctx) => {
@@ -93,6 +97,8 @@ export function createCloudSendRoutes(deps: CloudSendRouteDeps): RouteHandler {
     if (scope === null) { req.resume(); return json(res, 409, { error: "This move's bots are no longer known here." }); }
     if (await moveScopeRoute(scopes, ctx)) return;
     if (deps.chats && await cloudSendChatsRoute({ ...deps.chats, ...(bot ? { bot } : {}), ...(scope ? { scope } : {}) }, ctx)) return;
+    if (path.startsWith("/api/cloud-send/followups") && (scoped || deps.refusal)) return json(res, 403, { error: "Private follow-ups stay with their owner" });
+    if (move && await moveFollowupsRoute({ engine: move.followupMatters, bot: id => move.store.bot(id), owner: move.owner, scope }, ctx)) return;
     if (move && await moveKindsRoute(move, ctx)) return;
     if (move && await moveMemoryRoute({ ...move, bot: (id) => move.store.bot(id) ?? undefined }, ctx)) return;
     if (move && await moveFilesRoute({ dataDir: move.dataDir, bots: () => (bot ? move.store.bots.filter((entry) => entry.id === bot) : scope ? move.store.bots.filter((entry) => scope.has(entry.id)) : move.store.bots), owner: move.owner }, ctx)) return;
@@ -104,9 +110,10 @@ export function createCloudSendRoutes(deps: CloudSendRouteDeps): RouteHandler {
       if (method !== "GET") return json(res, 405, { error: "method not allowed" });
       if (!deps.chats) return json(res, 404, { error: "not found" });
       res.setHeader("cache-control", "no-store");
-      return json(res, 200, { vault: 1, ...await cloudSendManifest({ summary: () => cloudSendSummary(sources, { move: true, leaving: !home, ...(bot ? { bot } : {}), ...(scope ? { bots: scope } : {}) }), store: deps.chats.store, dataDir: deps.chats.dataDir,
+      const manifest = await cloudSendManifest({ summary: () => cloudSendSummary(sources, { move: true, leaving: !home, ...(bot ? { bot } : {}), ...(scope ? { bots: scope } : {}) }), store: deps.chats.store, dataDir: deps.chats.dataDir,
         connections: deps.connections ?? (async () => []), heads: threadHeads, ...(move ? { kinds: move, teamMemory: move.teamMemory } : {}), ...(bot ? { bot } : {}),
-        attachments: url.searchParams.get("attachments") !== "0", files: url.searchParams.get("files") !== "0", ...(scope ? { scope } : {}) }) });
+        attachments: url.searchParams.get("attachments") !== "0", files: url.searchParams.get("files") !== "0", ...(scope ? { scope } : {}) });
+      return json(res, 200, { ...manifest, vault: 1, ...(!deps.refusal && move?.followupMatters ? { followupBots: followupOwners(manifest.items) } : {}) });
     }
     if (path === "/api/cloud-send/verify-secrets") {
       if (!home || !deps.connectionFingerprints) return json(res, 404, { error: "not found" });
@@ -123,6 +130,6 @@ export function createCloudSendRoutes(deps: CloudSendRouteDeps): RouteHandler {
     const item = url.searchParams.get("item");
     const items = item === null ? summary.items : summary.items.filter((entry) => entry.key === item || (entry.kind === "skill" && item === `bot:${entry.bot}`));
     // `chats: 1`: this server takes chats by row. `vault: 1`: it keeps saved Vault secrets under the id they are sent with.
-    return json(res, 200, { ...summary, items, vault: 1, ...(deps.chats ? { chats: 1 } : {}) });
+    return json(res, 200, { ...summary, items, ...(url.searchParams.get("move") === "1" && !deps.refusal && move?.followupMatters ? { followupBots: followupOwners(items) } : {}), vault: 1, ...(deps.chats ? { chats: 1 } : {}) });
   };
 }

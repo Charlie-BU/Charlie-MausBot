@@ -12,6 +12,7 @@ import type { RoutineRunReport, RoutineRunStatus, RoutineRunTrigger } from "../s
 import { classifyToolCall, isReportRoutine, minutesSaved, OUTCOME_CATEGORIES, toolApps, type OutcomeCategory, type OutcomeCounts } from "../shared/today-outcomes.ts";
 import { NEEDS_YOU_WINDOW_MS, TODAY_MAX_LINES, TODAY_MAX_WINDOW_MS, type NeedsYouItem, type TodayLine, type TodayReport, type TodayStarter } from "../shared/today.ts";
 import { trialCreditKind } from "../shared/trial-credit.ts";
+import { runsOnce } from "../shared/limit-reset.ts";
 import { toolkitName } from "./activity.ts";
 import { classifyError } from "./drivers/retry.ts";
 import { attentionRows, requestSenders, successfulCallsMentioning, workRows, type AttentionRow, type WorkRow } from "./message-db.ts";
@@ -27,6 +28,7 @@ export interface TodayViewer {
 }
 
 interface RunRecord {
+  oneShot?: true;
   id: string;
   routineId: string;
   routineName: string;
@@ -46,7 +48,7 @@ interface RunRecord {
 export interface TodaySources {
   bots: ReadonlyArray<{ id: string; threadId: string; tasks?: ReadonlyArray<{ threadId: string }>; modelSelection?: { instanceId: string } }>;
   groups: ReadonlyArray<{ id: string; threadId: string; tasks?: ReadonlyArray<{ threadId: string }> }>;
-  routines: { listRoutines(): ReadonlyArray<{ botId: string; groupId?: string }>; listRuns(from?: number): readonly RunRecord[] } | null;
+  routines: { listRoutines(): ReadonlyArray<{ botId: string; groupId?: string; schedule?: { type: string; repeat?: unknown } }>; listRuns(from?: number): readonly RunRecord[] } | null;
   engines: ReadonlyArray<{ instanceId: string; snapshot?: { state: string; authenticated?: boolean } }>;
   /** Work parked on a question for the person (a NEEDS INPUT line rather than a card); one its requester decides
    * (`decide`) waits on no person. */
@@ -172,7 +174,7 @@ export function todayReport(sources: TodaySources, viewer: TodayViewer, requeste
   const runWindows = new Map<string, Array<{ start: number; end: number }>>();
   for (const run of sources.routines?.listRuns(since - 2 * DAY_MS) ?? []) {
     const end = runEnd(run, now);
-    if (end === null || !viewer.routine(run)) continue;
+    if (run.oneShot || end === null || !viewer.routine(run)) continue;
     if (run.threadId && run.startedAt !== undefined) {
       const windows = runWindows.get(run.threadId) ?? [];
       windows.push({ start: run.startedAt, end: (run.finishedAt ?? now) + RUN_SETTLES_MS });
@@ -244,7 +246,7 @@ export function todayReport(sources: TodaySources, viewer: TodayViewer, requeste
     needsYou: needsYou(sources, viewer, owners, seen, now),
     lines: finished,
     moreLines: Math.max(0, lines.length - shown.length),
-    routineCount: (sources.routines?.listRoutines() ?? []).filter((routine) => viewer.routine(routine)).length,
+    routineCount: (sources.routines?.listRoutines() ?? []).filter((routine) => (!routine.schedule || !runsOnce(routine.schedule)) && viewer.routine(routine)).length,
   };
 }
 

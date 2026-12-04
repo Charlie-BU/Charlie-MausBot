@@ -40,6 +40,7 @@ export interface AppTriggerHostDeps {
   emit: (frame: Record<string, unknown>) => void;
   audit: (row: { threadId: string; requestId: string; botId: string; botName: string; tool: string; summary: string }) => void;
   broker?: AppTriggerBroker;
+  sourceChanged?(botId: string, app: string, account: string): void;
 }
 
 export interface InternalTriggerContext {
@@ -72,6 +73,7 @@ export function createAppTriggerHost(deps: AppTriggerHostDeps) {
   const manager = new AppTriggerManager({
     file: deps.file,
     broker,
+    sourceChanged: deps.sourceChanged,
     service,
     connectedApps: deps.connectedApps,
     botState: deps.botState,

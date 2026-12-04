@@ -155,6 +155,15 @@ describe("automation reports", () => {
     expect(f.store.messagesFor(f.main).some((message) => message.kind === "routine.run")).toBe(false);
   });
 
+  it("delivers a one-time result without the hidden schedule name in the notification", () => {
+    const f = fixture();
+    const run = f.finished("Bring your travel documents.", "internal morning wake", { oneShot: true });
+    f.reports.runSettled(run, `turn-${run.id}`);
+    expect(f.notified).toEqual([{ kind: "done", threadId: f.main, detail: "Bring your travel documents." }]);
+    expect(f.lines()[0]?.text).toBe("Bring your travel documents.");
+    expect(f.lines()[0]?.automation?.oneShot).toBe(true);
+  });
+
   it("writes nothing, marks nothing and notifies nobody for a run with nothing new", () => {
     const f = fixture();
     const run = f.finished("Checked 14 emails.\nNOTHING NEW");

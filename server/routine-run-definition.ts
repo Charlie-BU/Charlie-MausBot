@@ -1,3 +1,4 @@
+import { runsOnce } from "../shared/limit-reset.ts";
 import { cloneAttachments } from "./routine-attachments.ts";
 import type { Routine, RoutineManagerOptions, RoutineRun } from "./routines.ts";
 
@@ -23,8 +24,9 @@ export function resolveRoutineResultsThread(
 }
 
 export function routineRunDefinition(routine: Routine): Pick<RoutineRun,
-  "routineName" | "prompt" | "durationMinutes" | "timeoutMinutes" | "attachments" | "target" | "groupId" | "botId" | "runOn" | "access" | "deliver" | "sameConversation"> {
+  "oneShot" | "routineName" | "prompt" | "durationMinutes" | "timeoutMinutes" | "attachments" | "target" | "groupId" | "botId" | "runOn" | "access" | "deliver" | "sameConversation"> {
   return {
+    ...(runsOnce(routine.schedule) ? { oneShot: true as const } : {}),
     routineName: routine.name,
     prompt: routine.prompt,
     durationMinutes: routine.durationMinutes,

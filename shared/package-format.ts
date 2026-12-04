@@ -986,7 +986,7 @@ export function packageSummary(document: PackageDocument): PackageSummary {
       skills: pkg.skills?.entries.length ?? 0,
       presets: pkg.presets?.length ?? 0,
       rooms: pkg.rooms?.length ?? 0,
-      routines: pkg.routines?.length ?? 0,
+      routines: pkg.routines?.filter(routine => routine.schedule.type !== "once").length ?? 0,
       connections: pkg.connections?.length ?? 0,
       playbooks: pkg.playbooks?.length ?? 0,
     },

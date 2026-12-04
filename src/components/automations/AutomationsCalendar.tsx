@@ -98,21 +98,16 @@ export function AutomationsCalendar({ botFilter, department = "all", selectedAut
       setError(cause instanceof Error ? cause.message : String(cause));
     }
   };
-  /** A bot dropped on a reset opens the quick composer for a limit-reset automation; an automation dropped there runs
-   * at that reset instead of its time. */
-  const dropOnReset = async (drop: ResetDrop, marker: ResetMarker) => {
+  const dropOnReset = (drop: ResetDrop, marker: ResetMarker) => {
+    const limitReset = { engine: marker.engine };
+    setSelected(null);
     if ("botId" in drop) {
-      setSelected(null);
-      setQuick({ kind: "routine", at: marker.at, durationMinutes: 30, botIds: [drop.botId], limitReset: { engine: marker.engine } });
+      setQuick({ kind: "routine", at: marker.at, durationMinutes: 30, botIds: [drop.botId], limitReset });
       return;
     }
     if (drop.event.kind !== "routine") return setError(t("limits.callNotOnReset"));
-    try {
-      const response = await api(`/api/routines/${drop.event.id}`, { method: "PATCH", body: JSON.stringify({ schedule: { type: "limit_reset", engine: marker.engine, repeat: "once" } }) });
-      dispatch({ type: "routinePatched", routine: response.routine });
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
-    }
+    const routine = state.routines.find(candidate => candidate.id === drop.event.id);
+    if (routine) setEditor({ kind: "routine", routine, at: marker.at, durationMinutes: routine.durationMinutes, botIds: [routine.botId], limitReset });
   };
   const resizeEvent = async (item: CalendarEventItem, durationMinutes: number) => {
     try {
@@ -153,7 +148,7 @@ export function AutomationsCalendar({ botFilter, department = "all", selectedAut
           onOpen={openItem}
           onCreate={(seed) => { setSelected(null); setQuick(seed); }}
           onMove={(item, at) => void moveEvent(item, at)} onResize={(item, duration) => void resizeEvent(item, duration)}
-          markers={markers} onDropOnReset={(drop, marker) => void dropOnReset(drop, marker)} />
+          markers={markers} onDropOnReset={dropOnReset} />
         {liveSelected && (
           <div className="absolute inset-y-0 right-0 z-30 flex shadow-2xl @min-[760px]/routines:static @min-[760px]/routines:shadow-none">
             <EventDetails key={`${liveSelected.kind}:${liveSelected.id}`} item={liveSelected} bots={state.bots} onClose={() => setSelected(null)} onEdit={editSelected} onOpenRun={openRun}

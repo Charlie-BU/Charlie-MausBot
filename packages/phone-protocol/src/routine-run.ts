@@ -8,6 +8,7 @@
 import type { RoutineRunTrigger } from "./routines.ts";
 
 export interface RoutineRunCardData {
+  oneShot?: true;
   runId: string;
   routineId: string;
   routineName: string;
@@ -28,6 +29,7 @@ export interface RoutineRunCardData {
  * run), or why the run failed. The run works in its own hidden conversation,
  * `executionThreadId`, which keeps its full transcript. */
 export interface AutomationLine {
+  oneShot?: true;
   routineId: string;
   runId: string;
   name: string;

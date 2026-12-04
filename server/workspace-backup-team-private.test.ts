@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { createProactiveV2 } from "./host/proactive-v2.ts";
 import { CLOUD_OUTSIDE_KEY } from "./cloud-sharing.ts";
 import { openRuntimeStore } from "./runtime/store.ts";
 import type { Assignment } from "./runtime/types.ts";
@@ -31,6 +32,10 @@ const assignment = (id: string, threadId: string): Assignment => ({
 
 /** A Team Cloud's data folder: Bob's private chat with the bot, the bot's main chat, a room, and what each leaves behind. */
 function teamData(root: string): void {
+  const followups = createProactiveV2({ dataDir: root, botIds: () => ["bot"], deliver: () => false });
+  followups.apply("bot", "bob-chat", { title: "Private travel", eventId: "ticket", reason: "Bob's private ticket", wakes: [{ key: "pack", at: 1, text: "Pack" }] });
+  followups.setPreferences("bot", "bob-chat", "Only when blocked");
+  followups.stop();
   json(join(root, "thread-starters.json"), { "bob-chat": BOB, "room-thread": BOB, "outside-thread": CLOUD_OUTSIDE_KEY });
   json(join(root, "groups.json"), [{ id: "room", threadId: "room-thread", memberIds: ["bot"], tasks: [{ threadId: "room-thread" }] }]);
   json(join(root, "bots.json"), [{ id: "bot", name: "Scout", threadId: "main", avatarUrl: "/api/attachments/avatar.png", tasks: [{ threadId: "main", title: "Scout" }, { threadId: "bob-chat", title: "Bob's" }, { threadId: "outside-thread", title: "Webhook" }] },
@@ -145,6 +150,7 @@ describe("what a Team Cloud's export leaves out (the private sentence: not the O
     teamData(root);
     const team = await exported(root);
     expect(team.warnings).toContain(TEAM_PRIVATE_NOTE);
+    expect(existsSync(join(team.data, "proactive-v2"))).toBe(false);
     expect(existsSync(join(team.data, "workspaces", "bot", "MEMORY.md"))).toBe(true);
     expect(existsSync(join(team.data, "workspaces", "bot--room-room", "MEMORY.md"))).toBe(true);
     expect(existsSync(join(team.data, "task-workspaces", "bot", "main", "plan.md"))).toBe(true);
@@ -169,6 +175,11 @@ describe("what a Team Cloud's export leaves out (the private sentence: not the O
     teamData(own);
     const home = await exported(own);
     expect(home.warnings).not.toContain(TEAM_PRIVATE_NOTE);
+    const restored = createProactiveV2({ dataDir: home.data, botIds: () => ["bot"], deliver: () => false });
+    try {
+      expect(restored.list("bot")[0]).toMatchObject({ title: "Private travel", trace: [{ detail: "Bob's private ticket" }], wakes: [{ key: "pack" }] });
+      expect(restored.preferences("bot", "bob-chat")).toBe("Only when blocked");
+    } finally { restored.stop(); }
     expect(existsSync(join(home.data, "workspaces", `bot--member-${BOB}`, "MEMORY.md"))).toBe(true);
     expect(table(join(home.data, "messages.db"), "SELECT thread_id AS id FROM messages").map((row) => row.id).sort()).toEqual(["bob-chat", "bobs-inbox", "main", "outside-thread", "room-thread"]);
   }, 60_000);

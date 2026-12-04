@@ -1,3 +1,4 @@
+import { packageDetails } from "./share-details.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -26,6 +27,13 @@ function oneBot(): PackageDocument {
 }
 
 describe("template folders", () => {
+  it("shows and writes only recurring schedules from a legacy template", () => {
+    const document = oneBot();
+    document.package.routines!.push({ ...document.package.routines![0]!, key: "private-once", name: "Private appointment", schedule: { type: "once", at: 123456789 } });
+    expect(packageDetails(document).routines.map(routine => routine.name)).toEqual(["Daily"]);
+    expect(String(writeShareFolder(document, "bot")["bot.md"])).not.toContain("Private appointment");
+    expect(document.package.routines).toHaveLength(2);
+  });
   it("writes a department and reads back the same package, pictures and skills in files", () => {
     const document = fullTeam();
     const files = writeShareFolder(document, "department");

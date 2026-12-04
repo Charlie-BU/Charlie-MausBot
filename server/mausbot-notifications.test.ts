@@ -10,7 +10,7 @@ import type { BotRecord } from "./store.ts";
 
 const NOW = 1_000_000_000;
 const MAUS = { id: "maus", name: "MausBot", defaultBot: {} } as BotRecord;
-const ALL_KINDS = ["approval", "question", "done", "routine-failed", "routine-deferred", "turn-failed", "incident", "sign-in", "delegation-settled", "mention", "spend", "brief", "wait"] satisfies NotifyKind[];
+const ALL_KINDS = ["approval", "question", "done", "routine-failed", "routine-deferred", "turn-failed", "incident", "sign-in", "delegation-settled", "mention", "spend", "brief", "wait", "followup"] satisfies NotifyKind[];
 const entry = (id: string, kind: string, extra: Partial<NotificationLogEntry> = {}): NotificationLogEntry =>
   ({ id, kind, botId: "pip", botName: "Pip", threadId: `t-${id}`, title: `Title ${id}`, body: `Body ${id}`, at: NOW - 5 * 60_000, read: false, ...extra }) as NotificationLogEntry;
 
@@ -45,6 +45,15 @@ describe("reading unread notifications", () => {
     expect(hint).toContain("if its text asks the person something, it is theirs");
   });
 
+  it("keeps another bot's follow-up out of listing and mark-read responses", () => {
+    const { host } = setup([entry("other", "followup", { title: "Private trip" }), entry("mine", "followup", { botId: "maus" })]);
+    const list = listUnread(host, "maus");
+    expect(list.ok && list.text).toContain('"mine"');
+    expect(list.ok && list.text).not.toContain("Private trip");
+    const marked = markRead(host, "maus", ["other"]);
+    expect(marked.ok && marked.text).not.toContain("Private trip");
+  });
+
   it("bounds the list and says how many are left out", () => {
     const { host } = setup(Array.from({ length: 55 }, (_, index) => entry(`n${index}`, "done")));
     const text = (listUnread(host, "maus") as { text: string }).text;
@@ -53,7 +62,7 @@ describe("reading unread notifications", () => {
   });
 
   it("classifies every kind the app knows", () => {
-    const { host } = setup(ALL_KINDS.map((kind, index) => entry(`k${index}`, kind)));
+    const { host } = setup(ALL_KINDS.map((kind, index) => entry(`k${index}`, kind, { botId: "maus" })));
     const leans = JSON.parse((listUnread(host, "maus") as { text: string }).text.split("\n")[0]!).notifications.map((n: any) => n.lean);
     expect(leans).not.toContain("unrecognised");
   });

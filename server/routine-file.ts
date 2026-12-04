@@ -7,6 +7,7 @@ import type { RoutineHoldCause } from "../shared/routines.ts";
 import { attachmentsMalformed } from "./routine-attachments.ts";
 import { loadEventReceipts, type EventRunReceipt } from "./routine-event-receipts.ts";
 import { holdCauses } from "./routine-holds.ts";
+import { runsOnce } from "../shared/limit-reset.ts";
 import { loadRequestReceipts, loadRoutine, loadRun } from "./routine-load.ts";
 import { loadOwnerNotices, type RoutineOwnerNotice } from "./routine-recovery.ts";
 import type { Routine, RoutineRequestReceipt, RoutineRun } from "./routines.ts";
@@ -49,6 +50,8 @@ export function readRoutineFile(file: string, now: number): RoutineFileRead {
       return [];
     });
     const runs = ((disk.runs ?? []) as RoutineRun[]).map(loadRun);
+    const singles = new Set(routines.filter(routine => runsOnce(routine.schedule)).map(routine => routine.id));
+    for (const run of runs) if (singles.has(run.routineId)) run.oneShot = true;
     return {
       state: "ok", text, routines, unloadedRoutines, runs,
       malformedAttachments: attachmentsMalformed([...saved, ...((disk.runs ?? []) as RoutineRun[])]),

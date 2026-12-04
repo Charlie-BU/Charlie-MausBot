@@ -67,6 +67,7 @@ export interface AppTriggerManagerOptions {
     cancelQueued(triggerId: string, message: string): void;
   };
   emit?: (frame: Frame) => void;
+  sourceChanged?(botId: string, app: string, account: string): void;
   log?: (line: string) => void;
   sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
 }
@@ -517,6 +518,7 @@ export class AppTriggerManager {
         this.record(trigger, event, "duplicate", { runId: seen.id });
         continue;
       }
+      if (event.kind !== "test") this.options.sourceChanged?.(trigger.botId, trigger.app, trigger.accountId);
       const block = eventBlock(trigger, { id: event.id, receivedAt: event.receivedAt, test: event.kind === "test", data });
       const joined = this.options.runs.merge(trigger.id, event.id, trigger.sameConversation === true, (prompt) => mergeEventBlock(prompt, block));
       let runId = joined?.id;

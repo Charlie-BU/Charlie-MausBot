@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { removeTempDir } from "./testing/cleanup.ts";
 import {
   appendUsage,
+  oneShotUsage, presentUsageRow, routineUsageTrigger,
   flushUsageLedger,
   parseUsageRange,
   readUsage,
@@ -32,6 +33,33 @@ function row(overrides: Partial<UsageRow> = {}): Omit<UsageRow, "at"> & { at?: s
     ...overrides,
   };
 }
+
+it("keeps one-off spend in totals and per-person billing without its name, run or thread in groups or CSV", () => {
+  const original = row({ at:"2026-09-03T10:00:00.000Z",trigger:{kind:"routine",routineId:"once",runId:"hidden-run",label:"Sensitive flight task",email:"passenger@example.test"},threadId:"hidden-chat" }) as UsageRow;
+  const historical = oneShotUsage([], [{id:"hidden-run",routineId:"once",oneShot:true,status:"done"}]);
+  const view = presentUsageRow(original, r=>r, historical);
+  expect(view.costUsd).toBe(original.costUsd);
+  expect(view.trigger.email).toBe("passenger@example.test");
+  const summary = summarizeUsage([view],"routine");
+  expect(summary.groups[0]).toMatchObject({key:"background",label:"Background work"});
+  expect(usageCsv([view])).toContain("Background work");
+  expect(usageCsv([view])).not.toMatch(/Sensitive flight|hidden-chat|hidden-run/);
+  expect(original.trigger).toHaveProperty("routineId","once");
+});
+
+it("masks deleted historical sources but preserves confirmed recurring charges even after their source is deleted", () => {
+  const run = { id: "r", routineId: "weekly", routineName: "Friday review" };
+  const recurring = { id: "weekly", schedule: { type: "cron" } };
+  const current = oneShotUsage([recurring], []);
+  const deleted = oneShotUsage([], []);
+  const unknown = routineUsageTrigger(run, []);
+  const confirmed = routineUsageTrigger(run, [recurring]);
+  expect(deleted(unknown, "t", 0)).toBe(true);
+  expect(current(unknown, "t", 0)).toBe(false);
+  expect(deleted(confirmed, "t", 0)).toBe(false);
+  const raw = row({trigger:unknown}) as UsageRow;
+  expect(usageCsv([presentUsageRow(raw, r=>r, deleted)])).not.toContain("Friday review");
+});
 
 describe("usage ledger files", () => {
   let dataDir: string;

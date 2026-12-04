@@ -3176,3 +3176,19 @@ describe("fleet order from the server", () => {
     expect(reducer(hydrated, { type: "botsOrdered", botIds: ["a", "b", "c", "d"] })).toBe(hydrated);
   });
 });
+
+it("keeps one-shot schedules, runs, and late broadcasts out of automation history", () => {
+  const once = { id: "time", updatedAt: 4, schedule: { type: "once", at: 1 } } as AppState["routines"][number];
+  const reset = { ...once, id: "reset", schedule: { type: "limit_reset", repeat: "once" } } as AppState["routines"][number];
+  const repeat = { ...once, id: "daily", schedule: { type: "daily", weekdays: [1], time: "06:00" } } as AppState["routines"][number];
+  const run = (id: string) => ({ id, routineId: id, status: "missed" }) as AppState["routineRuns"][number];
+  let state = reducer(initialState, { type: "routinesHydrated", routines: [once, reset, repeat], runs: [run("time"), run("reset"), run("daily")] });
+  state = reducer(state, { type: "routinePatched", routine: { ...repeat, id: once.id, updatedAt: 3 } });
+  state = reducer(state, { type: "routineRunPatched", run: run("time") });
+  state = reducer(state, { type: "routineRunsLoaded", runs: [{ ...run("deleted"), oneShot: true }, run("reset")] });
+  expect(state.routines.map(item => item.id)).toEqual(["daily"]);
+  expect(state.routineRuns.map(item => item.id)).toEqual(["daily"]);
+  state = reducer(state, { type: "routinePatched", routine: { ...once, id: repeat.id, updatedAt: 5 } });
+  expect(state.routines).toEqual([]);
+  expect(state.routineRuns).toEqual([]);
+});

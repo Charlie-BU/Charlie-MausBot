@@ -96,6 +96,7 @@ export interface RoutinePackageStamp {
 }
 
 export interface RoutineRun extends RoutineLineCodes, RoutineOwnerMark, WakeRetryMark {
+  oneShot?: true;
   id: string;
   routineId: string;
   routineName: string;

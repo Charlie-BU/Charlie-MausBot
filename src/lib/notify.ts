@@ -61,7 +61,7 @@ export function showNotification(
   };
   const desktop = window.ogb?.desktopNotifications;
   if (usesNotificationWorker()) {
-    if (frame.kind === "done" && hasWebPush()) return;
+    if ((frame.kind === "done" || frame.kind === "followup") && hasWebPush()) return;
     void notificationWorker().then((worker) => worker.showNotification(title, {
       ...options, data: { threadId: frame.threadId, botId: frame.botId },
     })).catch(() => {

@@ -6,6 +6,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { launchCloudSendFixture, type CloudSendFixture } from "../scripts/testing/cloud-send-fixture.ts";
+import { createProactiveV2 } from "./host/proactive-v2.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
 
 let fx: CloudSendFixture;
@@ -30,6 +31,11 @@ it("the chosen bot goes with its chats and routine; the other keeps answering he
   const go = await newBot("Goer"), stay = await newBot("Stayer"), later = await newBot("Later");
   await turn(go, "Hello there."); await turn(stay, "Hi."); await turn(later, "Hey.");
   expect((await fx.local("PUT", `/api/bots/${go.id}/memory/file`, { path: "MEMORY.md", text: "Likes short answers.\n" })).status).toBe(200);
+  const tracking = createProactiveV2({ dataDir: join(fx.root, "desktop", ".openmausbot"), botIds: () => [go.id, stay.id], deliver: () => false });
+  const followed = tracking.apply(go.id, go.threadId, { title: "Release follow-up", reason: "Release pending", eventId: "release", draft: "Run summary" });
+  tracking.setPreferences(go.id, go.threadId, "Only actionable changes");
+  tracking.apply(stay.id, stay.threadId, { title: "Private parcel", reason: "Return pending", eventId: "parcel" });
+  tracking.stop();
   const made = (await fx.local("POST", "/api/routines", { name: "Daily", prompt: "Report.", botId: go.id, schedule: { type: "daily", time: "09:00", weekdays: [1, 2, 3, 4, 5] }, durationMinutes: 15 })).body;
   const daily = (made.routine ?? made).id as string;
   const room = (await fx.local("POST", "/api/groups", { name: "Launch", memberIds: [go.id, stay.id] })).body;
@@ -47,6 +53,10 @@ it("the chosen bot goes with its chats and routine; the other keeps answering he
   expect(there.map((bot) => bot.id), "the bot that stays is not on My Cloud").not.toContain(stay.id);
   expect(await rows(fx.onCloud, go.threadId)).toEqual(await rows(fx.local, go.threadId));
   expect((await fx.onCloud("GET", `/api/bots/${go.id}/memory/file?path=MEMORY.md`)).body.text, "its memory went with it").toContain("Likes short answers.");
+  const keys = (await fx.onCloud("GET", "/api/cloud-send/followups?bot=" + go.id)).body.keys;
+  expect(keys).toEqual(expect.arrayContaining([{ kind: "matter", id: followed.id }, { kind: "preference", id: go.threadId }]));
+  expect((await fx.onCloud("GET", "/api/cloud-send/followups?bot=" + go.id + "&kind=matter&id=" + followed.id)).body.snapshot.matter.draft).toBe("Run summary");
+  expect((await fx.onCloud("GET", "/api/cloud-send/followups?bot=" + stay.id)).status).toBe(404);
   const routinesThere = (await fx.onCloud("GET", "/api/routines")).body.routines as Array<{ id: string; enabled: boolean }>;
   expect(routinesThere.find((routine) => routine.id === daily)?.enabled, "what was on here is on there").toBe(true);
 

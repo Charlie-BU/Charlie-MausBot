@@ -4,6 +4,7 @@ import { Bell, ChevronLeft, ImagePlus, Loader2, Trash2, X } from "lucide-react";
 import { api, useStore, type Bot } from "@/state/store";
 import { cn } from "@/lib/cn";
 import { useCaptionChrome } from "@/components/DesktopCapabilities";
+import { FollowupsSection } from "./bot-settings/FollowupsSection";
 import { VoiceSettings } from "./VoiceSettings";
 import { Switch } from "./SettingsPrimitives";
 import { BotAvatar } from "./Avatar";
@@ -23,6 +24,7 @@ export function RemoteAgentSettingsPanel({ bot, closing = false, overlay = false
 }) {
   const { dispatch } = useStore();
   const { dragProps } = useCaptionChrome();
+  const [followupsOpen, setFollowupsOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [uploading, setUploading] = useState(false);
@@ -122,6 +124,11 @@ export function RemoteAgentSettingsPanel({ bot, closing = false, overlay = false
               <textarea key={bot.id} defaultValue={bot.description ?? ""} maxLength={BOT_PROFILE_LIMITS.description} rows={4} onBlur={(event) => { if (event.currentTarget.value !== (bot.description ?? "")) void patch({ description: event.currentTarget.value }); }} className="mt-1 w-full resize-y rounded-lg bg-inset px-3 py-2 text-[13px] leading-relaxed text-ink focus:outline-none focus:ring-1 focus:ring-accent" />
             </label>
           </div>
+
+          <details onToggle={(event) => setFollowupsOpen(event.currentTarget.open)} className="rounded-xl bg-card p-4">
+            <summary className="cursor-pointer text-[13px] font-medium text-ink">{t("followups.title")}</summary>
+            {followupsOpen && <div className="pt-3"><FollowupsSection key={bot.id} botId={bot.id} /></div>}
+          </details>
 
           <VoiceSettings
             bot={bot}

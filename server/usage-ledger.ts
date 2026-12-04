@@ -15,7 +15,7 @@ import type { RequestAuth } from "./request-auth.ts";
 export type UsageTrigger =
   | { kind: "user"; email?: string; label?: string }
   | { kind: "owner"; email?: string }
-  | { kind: "routine"; routineId?: string; label?: string; runId?: string; email?: string }
+  | { kind: "routine"; oneShot?: boolean; routineId?: string; label?: string; runId?: string; email?: string }
   | { kind: "bot"; botId?: string; email?: string }
   | { kind: "helper"; botId?: string; job?: string; email?: string };
 
@@ -225,8 +225,40 @@ export function queuedTurnTrigger(item: { trigger?: UsageTrigger; sender?: Resol
   return item.sender ? { kind: "user", label: item.sender.name } : { kind: "owner" };
 }
 
-/** On a Team Cloud, every routine in someone else's private chat as anyone else reads it (host/private-records.ts): one
- * line with no name and no id. */
+type RoutineScheduleRef = { id: string; schedule: { type: string } };
+type RunRef = { id: string; routineId: string; oneShot?: true; threadId?: string; executionThreadId?: string; startedAt?: number; finishedAt?: number; status: string };
+
+export function routineUsageTrigger(run: Pick<RunRef, "id" | "routineId" | "oneShot"> & { routineName: string }, definitions: readonly RoutineScheduleRef[]): UsageTrigger {
+  const schedule = definitions.find(r => r.id === run.routineId)?.schedule.type;
+  return { kind: "routine", routineId: run.routineId, label: run.routineName, runId: run.id,
+    ...(run.oneShot ? { oneShot: true } : schedule ? { oneShot: schedule === "once" } : {}) };
+}
+
+/** Existing definitions identify recurring work on historical rows. An unmarked, deleted source cannot establish that its title may be shown. */
+export function oneShotUsage(routines: readonly RoutineScheduleRef[], runs: readonly RunRef[]) {
+  const recurring = new Set(routines.filter(r => r.schedule.type !== "once").map(r => r.id));
+  const byRun = new Map(runs.map(run => [run.id, run]));
+  const live = new Map<string, number>();
+  for (const r of runs) if ((r.oneShot || !recurring.has(r.routineId)) && r.startedAt && !r.finishedAt && (r.status === "running" || r.status === "waiting")) {
+    for (const thread of [r.threadId, r.executionThreadId]) if (thread) live.set(thread, r.startedAt);
+  }
+  return (trigger: UsageTrigger | undefined, threadId: string, startedAt: number) => {
+    if (!trigger) return live.has(threadId) && startedAt >= live.get(threadId)!;
+    if (trigger.kind !== "routine") return false;
+    if (trigger.oneShot !== undefined) return trigger.oneShot;
+    const run = trigger.runId ? byRun.get(trigger.runId) : undefined;
+    return !!run?.oneShot || !recurring.has(run?.routineId ?? trigger.routineId ?? "");
+  };
+}
+
+/** Keep billing and person attribution, excluding hidden task identities from grouped rows and CSV. */
+export function presentUsageRow(raw: UsageRow, rowFor: (row: UsageRow) => UsageRow, once?: ReturnType<typeof oneShotUsage>): UsageRow {
+  const row = rowFor(raw);
+  if (!(raw.trigger.kind === "routine" && raw.trigger.oneShot) && !once?.(raw.trigger, raw.threadId, Date.parse(raw.startedAt ?? raw.at))) return row;
+  return { ...row, threadId: "", trigger: { kind: "routine", oneShot: true, email: row.trigger.email } };
+}
+
+/** One line with no identifying information on somebody else's private routine in a Team. */
 export const PRIVATE_ROUTINE = { routineId: "private", label: "Private routine" } as const;
 
 export function triggerKey(trigger: UsageTrigger): string {
@@ -236,7 +268,7 @@ export function triggerKey(trigger: UsageTrigger): string {
     case "owner":
       return "owner";
     case "routine":
-      return `routine:${trigger.routineId ?? trigger.label ?? "unknown"}`;
+      return trigger.oneShot ? "background" : `routine:${trigger.routineId ?? trigger.label ?? "unknown"}`;
     case "helper":
       return "helper";
     default:
@@ -251,7 +283,7 @@ export function triggerLabel(trigger: UsageTrigger): string {
     case "owner":
       return "This computer";
     case "routine":
-      return trigger.routineId === PRIVATE_ROUTINE.routineId ? PRIVATE_ROUTINE.label : `Routine: ${trigger.label ?? trigger.routineId ?? "unknown"}`;
+      return trigger.oneShot ? "Background work" : trigger.routineId === PRIVATE_ROUTINE.routineId ? PRIVATE_ROUTINE.label : `Routine: ${trigger.label ?? trigger.routineId ?? "unknown"}`;
     case "helper":
       return "Helper model";
     default:
@@ -274,7 +306,7 @@ function groupOf(row: UsageRow, groupBy: UsageGroupBy): { key: string; label: st
       return { key: `day:${row.at.slice(0, 10)}`, label: row.at.slice(0, 10) };
     case "routine":
       return row.trigger.kind === "routine"
-        ? { key: triggerKey(row.trigger), label: row.trigger.label ?? row.trigger.routineId ?? "unknown" }
+        ? { key: triggerKey(row.trigger), label: row.trigger.oneShot ? "Background work" : row.trigger.label ?? row.trigger.routineId ?? "unknown" }
         : { key: "manual", label: "Not from a routine" };
     case "department":
       return { key: `department:${row.section ?? ""}`, label: row.section ?? "" };

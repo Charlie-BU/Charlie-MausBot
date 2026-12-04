@@ -116,7 +116,7 @@ export function createOneHome(deps: {
   keep?: { read(): unknown; write(value: unknown): void };
   /** My Cloud's backup while it goes on, staged here first, then restored. */
   keepHome?: {
-    stage(): Promise<{ staged: true; switches: Record<string, boolean> } | { deleted: true } | { later: number }>;
+    stage(followupBots?: string[]): Promise<{ staged: true; switches: Record<string, boolean> } | { deleted: true } | { later: number }>;
     bring(): Promise<{ restored: string; switches: Record<string, boolean> } | { deleted: true } | { later: number }>;
   };
   /** This computer's installation id; null while it can't be known. */

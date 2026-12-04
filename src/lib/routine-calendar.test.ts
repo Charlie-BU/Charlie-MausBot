@@ -97,6 +97,11 @@ describe("routine calendar geometry", () => {
     });
   });
 
+  it("keeps reset-based schedules from turning into fixed-time calendar events when dragged", () => {
+    expect(() => scheduleAt({ type: "limit_reset", engine: "claude", repeat: "every_reset", at: 100 }, 100, 200)).toThrow();
+    expect(scheduleAt({ type: "once", at: 100 }, 100, 200)).toEqual({ type: "once", at: 200 });
+  });
+
   it("shifts an interval series without changing its cadence", () => {
     const anchor = new Date(2026, 7, 31, 9).getTime();
     const occurrence = anchor + 15 * 60_000;

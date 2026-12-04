@@ -7,6 +7,7 @@ import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { launchCloudSendFixture, type CloudSendDesk, type CloudSendFixture } from "../scripts/testing/cloud-send-fixture.ts";
+import { createProactiveV2 } from "./host/proactive-v2.ts";
 import { webhookHomeLine } from "./cloud-send-arrived.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
 
@@ -68,6 +69,12 @@ it("turned on after the move, this computer's bots come home with what they did 
   await expect.poll(() => idle(air), { timeout: 60_000, interval: 200 }).toBe(true);
   await expect.poll(() => idle(imac), { timeout: 60_000, interval: 200 }).toBe(true);
 
+  for (const [dataDir, bot] of [[fx.desktopDataDir, scout], [studio.dataDir, pip]] as const) {
+    const tracking = createProactiveV2({ dataDir, botIds: () => [bot.id], deliver: () => false });
+    try { tracking.apply(bot.id, bot.threadId, { title: "Travel", reason: "Tickets booked", eventId: "tickets", draft: bot.name + " itinerary" }); }
+    finally { tracking.stop(); }
+  }
+  const followups = async (side: Side, id: string) => (await side("GET", "/api/cloud-send/followups?bot=" + id)).body;
   const kept: string[] = [], moved: string[] = [];
   fx.account.reportMove = async ({ installation }) => { moved.push(installation); return true; };
   fx.account.reportKept = async ({ installation }) => { kept.push(installation); return true; };
@@ -79,6 +86,7 @@ it("turned on after the move, this computer's bots come home with what they did 
   await until(studio.oneHome, studio.journalFile, "done");
   expect(await switches(fx.onCloud)).toEqual([["Air at every start", true], ["iMac at every start", true]]);
   expect(await hooks(fx.onCloud)).toEqual([["Air orders", true], ["iMac orders", true]]);
+  expect((await followups(fx.onCloud, scout.id)).owner).toBe(true);
   // On My Cloud since: a turn with each computer's bot.
   await turn(fx.onCloud, scout, "From My Cloud: book the venue.");
   await turn(fx.onCloud, pip, "From My Cloud: order more paper.");
@@ -94,10 +102,14 @@ it("turned on after the move, this computer's bots come home with what they did 
   expect(await switches(fx.onCloud), "this computer's automations stop on My Cloud; the other computer's go on").toEqual([["Air at every start", false], ["iMac at every start", true]]);
   expect(await hooks(fx.onCloud)).toEqual([["Air orders", false], ["iMac orders", true]]);
 
+  expect(await followups(fx.onCloud, scout.id)).toMatchObject({ owner: false, keys: [{ kind: "matter" }] });
+  expect(await followups(fx.onCloud, pip.id)).toMatchObject({ owner: true, keys: [{ kind: "matter" }] });
   const back = Date.now();
   await fx.relaunch({ kill: false });
   await fx.oneHome.kick();
   expect((await air("GET", "/api/move/freeze")).body.frozen).toBe(false);
+  expect(await followups(air, scout.id)).toMatchObject({ owner: true, keys: [{ kind: "matter" }] });
+  expect(await followups(air, pip.id)).toMatchObject({ owner: false, keys: [] });
   expect(fx.oneHome.away(), "the window goes back to this computer, with the switcher").toBe(false);
   expect(fx.oneHome.view()).toEqual({ phase: "back", kept: true });
   expect(await switches(air), "this computer's automations run here; the other computer's came too, off").toEqual([["Air at every start", true], ["iMac at every start", false]]);
@@ -128,5 +140,6 @@ it("turned on after the move, this computer's bots come home with what they did 
   expect((await air("GET", "/api/move/freeze")).body.frozen).toBe(true);
   expect(await switches(fx.onCloud)).toEqual([["Air at every start", true], ["iMac at every start", true]]);
   expect(await hooks(fx.onCloud)).toEqual([["Air orders", true], ["iMac orders", true]]);
+  expect((await followups(fx.onCloud, scout.id)).owner).toBe(true);
   expect(moved, "told again that it moved").toEqual([moved[0], moved[0]]);
 }, hostTimeout(900_000));

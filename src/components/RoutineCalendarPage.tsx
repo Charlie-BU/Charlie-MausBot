@@ -24,7 +24,7 @@ import { intlLocale, t } from "@/lib/i18n";
 import { intakeFilesWithNotice } from "@/lib/attach-notice";
 import { useModalDialog } from "@/hooks/use-modal-dialog";
 import type { CalendarCall, CalendarCallAttachment, CalendarCallInput } from "@/lib/calendar-calls";
-import { isDone } from "@/lib/automations";
+import { runsOnce } from "../../shared/limit-reset";
 import { cn } from "@/lib/cn";
 import {
   imageAttachmentFromFile,
@@ -47,7 +47,7 @@ import {
   type RoutineCalendarItem,
 } from "@/lib/routine-calendar";
 import { limitResetWhen, type ResetMarker } from "@/lib/limit-resets";
-import { LimitResetFields, type LimitResetChoice } from "./routines/LimitResetFields";
+import { LimitResetFields } from "./routines/LimitResetFields";
 import { DAY_NAMES, dayName, durationLabel, niceDate, niceTime, scheduleLabel } from "@/lib/schedule-label";
 import { Select } from "./Select";
 import {
@@ -172,7 +172,7 @@ function makeCalendarSchedule(choice: CalendarRecurrenceChoice, at: number, week
 }
 
 function makeRoutineSchedule(
-  choice: Exclude<RecurrenceChoice, CronChoice | "limit_reset">,
+  choice: Exclude<RecurrenceChoice, CronChoice | "limit_reset" | "none">,
   at: number,
   weekdays: number[],
   everyMinutes: number,
@@ -300,7 +300,9 @@ export function EventEditor({
         : existingCall?.schedule.type === "daily"
           ? atLocalTime(seed.at, existingCall.schedule.time)
           : seed.at;
-  const schedule = existingRoutine?.schedule ?? existingCall?.schedule ?? { type: "once" as const, at: initialAt };
+  const schedule = existingRoutine?.schedule ?? existingCall?.schedule ?? (kind === "routine"
+    ? { type: "daily" as const, time: toLocalTimeInput(initialAt), weekdays: ALL_DAYS }
+    : { type: "once" as const, at: initialAt });
   const [date, setDate] = useState(toLocalDateInput(initialAt));
   const [startTime, setStartTime] = useState(toLocalTimeInput(initialAt));
   const [durationMinutes, setDurationMinutes] = useState(existingRoutine?.durationMinutes ?? existingCall?.durationMinutes ?? seed.durationMinutes);
@@ -312,7 +314,7 @@ export function EventEditor({
   const [continuity, setContinuity] = useState(Boolean(existingRoutine?.continuity));
   const [runOnStartup, setRunOnStartup] = useState(Boolean(existingRoutine?.runOnStartup));
   const [recurrence, setRecurrence] = useState<RecurrenceChoice>(seed.limitReset ? "limit_reset" : recurrenceFor(schedule, initialAt));
-  const [limitReset, setLimitReset] = useState<LimitResetChoice>(schedule.type === "limit_reset" ? schedule : { engine: seed.limitReset?.engine ?? "", repeat: "once" });
+  const [resetEngine, setResetEngine] = useState(seed.limitReset?.engine ?? (schedule.type === "limit_reset" ? schedule.engine : ""));
   const [cronDraft, setCronDraft] = useState(() => cronDraftFor(schedule.type === "cron" ? schedule : undefined, initialAt));
   const [cronChanged, setCronChanged] = useState(false);
   const [weekdays, setWeekdays] = useState(schedule.type === "daily" ? schedule.weekdays : [new Date(initialAt).getDay()]);
@@ -463,8 +465,9 @@ export function EventEditor({
         if (recurrence === "interval" && intervalEndsAt != null && intervalEndsAt < nextIntervalForSave(savedAt, intervalMinutes, existingIntervalSchedule)) {
           throw new Error(t("routines.interval.endAfterFirstRun"));
         }
-        const limitEngine = limitReset.engine || bots.find((bot) => bot.id === (lockedBotId ?? botIds[0]))?.modelSelection?.instanceId || "";
-        const nextSchedule = recurrence === "limit_reset" ? { type: "limit_reset" as const, engine: limitEngine, repeat: limitReset.repeat } : isCronChoice(recurrence) ? cron?.schedule : makeRoutineSchedule(recurrence, at, weekdays, intervalMinutes, {
+        if (recurrence === "none") throw new Error(t("routines.error.invalidSchedule"));
+        const limitEngine = resetEngine || bots.find((bot) => bot.id === (lockedBotId ?? botIds[0]))?.modelSelection?.instanceId || "";
+        const nextSchedule = recurrence === "limit_reset" ? { type: "limit_reset" as const, engine: limitEngine, repeat: "every_reset" as const } : isCronChoice(recurrence) ? cron?.schedule : makeRoutineSchedule(recurrence, at, weekdays, intervalMinutes, {
           anchorAt: intervalAnchorAt,
           weekdays: selectedIntervalWeekdays ? [...selectedIntervalWeekdays].sort() : null,
           window: selectedIntervalWindow ?? null,
@@ -478,13 +481,13 @@ export function EventEditor({
           botId: lockedBotId ?? botIds[0] ?? "",
           groupId: routineTarget === "room-goal" && groupId ? groupId : null,
           runOn: routineTarget === "room-goal" ? "maus" : runOn,
-          enabled: existingRoutine && (existingRoutine.enabled || !isDone(existingRoutine, savedAt)) ? undefined : true,
+          enabled: existingRoutine ? undefined : true,
           schedule: nextSchedule,
           durationMinutes,
           timeoutMinutes,
           overlap,
-          continuity: routineTarget === "bot" && recurrence !== "none" && continuity,
-          runOnStartup: recurrence !== "none" && runOnStartup,
+          continuity: routineTarget === "bot" && continuity,
+          runOnStartup,
           attachments: routineTarget === "room-goal" ? [] : attachments as RoutineContextAttachment[],
           ...(routineTarget === "bot" ? { resultsThreadId } : {}),
         };
@@ -547,8 +550,8 @@ export function EventEditor({
 
   const kindSwitchControl = canSwitchKind && (
             <div className={cn(advanced && "ml-10", "inline-flex rounded-lg bg-inset p-1")}>
-              <button type="button" onClick={() => { setKind("routine"); setBotIds((ids) => ids.slice(0, 1)); }} className={cn("rounded-md px-4 py-1.5 text-[13px] font-medium", kind === "routine" ? "bg-raised text-ink shadow" : "text-ink-secondary")}>{t("routines.kind.routine")}</button>
-              <button type="button" onClick={() => { setKind("call"); if (recurrence === "interval" || recurrence === "limit_reset" || isCronChoice(recurrence)) setRecurrence("none"); }} className={cn("rounded-md px-4 py-1.5 text-[13px] font-medium", kind === "call" ? "bg-raised text-ink shadow" : "text-ink-secondary")}>{t("routines.kind.call")}</button>
+              <button type="button" onClick={() => { setKind("routine"); if (recurrence === "none") setRecurrence("daily"); setBotIds((ids) => ids.slice(0, 1)); }} className={cn("rounded-md px-4 py-1.5 text-[13px] font-medium", kind === "routine" ? "bg-raised text-ink shadow" : "text-ink-secondary")}>{t("routines.kind.routine")}</button>
+              <button type="button" onClick={() => { if (kind !== "call") setRecurrence("none"); setKind("call"); }} className={cn("rounded-md px-4 py-1.5 text-[13px] font-medium", kind === "call" ? "bg-raised text-ink shadow" : "text-ink-secondary")}>{t("routines.kind.call")}</button>
             </div>
           );
   const routineTypeControl = kind === "routine" && !lockedBotId && (
@@ -576,9 +579,8 @@ export function EventEditor({
           );
   const whenControls = recurrence !== "interval" && recurrence !== "limit_reset" && !isCronChoice(recurrence) && (
                 <div className="flex flex-wrap items-start gap-2">
-                  {advanced && kind === "routine" && recurrence === "none" && <span className="py-2 text-[12px] font-medium text-ink-secondary">{t("routines.editor.starts")}</span>}
                   {advanced && kind === "routine" && recurrence === "weekly" && <span className="py-2 text-[12px] font-medium text-ink-secondary">{t("routines.editor.on")}</span>}
-                  {(kind === "call" || recurrence === "none" || recurrence === "weekly") && <RoutineDatePicker label={t("routines.miniCalendar.label")} value={date} onChange={setDate} />}
+                  {(kind === "call" || recurrence === "weekly") && <RoutineDatePicker label={t("routines.miniCalendar.label")} value={date} onChange={setDate} />}
                   <input type="time" aria-label={t("routines.cron.time")} step={CALENDAR_SLOT_MINUTES * 60} value={startTime} onChange={(event) => setStartTime(event.target.value)} className={cn(fieldClass, "h-9 py-0 [color-scheme:var(--code-color-scheme)]")} />
                   {kind === "call" && <>
                     <span className="py-2 text-[12px] text-ink-secondary">{t("routines.editor.to")}</span>
@@ -593,7 +595,7 @@ export function EventEditor({
               <div className="flex min-w-0 items-center gap-2">
                 <Repeat2 size={14} className="shrink-0 text-ink-secondary" aria-hidden="true" />
                 <Select className="min-w-0" aria-label={t("routines.editor.repeat")} value={recurrence} onChange={(event) => selectRecurrence(event.target.value as RecurrenceChoice)}>
-                  <option value="none">{t("routines.repeat.none")}</option>
+                  {kind === "call" && <option value="none">{t("routines.repeat.none")}</option>}
                   {kind === "routine" && <option value="interval">{t("routines.repeat.interval")}</option>}
                   <option value="daily">{t("routines.repeat.dailyOption")}</option>
                   <option value="weekdays">{t("routines.repeat.weekdaysOption")}</option>
@@ -607,7 +609,7 @@ export function EventEditor({
   const scheduleNote = kind === "routine" && <RoutineScheduleNote />;
   const repeatDetails = (
     <>
-              {recurrence === "limit_reset" && kind === "routine" && <LimitResetFields value={limitReset} botEngine={bots.find((bot) => bot.id === (lockedBotId ?? botIds[0]))?.modelSelection?.instanceId} onChange={setLimitReset} />}
+              {recurrence === "limit_reset" && kind === "routine" && <LimitResetFields value={resetEngine} botEngine={bots.find((bot) => bot.id === (lockedBotId ?? botIds[0]))?.modelSelection?.instanceId} onChange={setResetEngine} />}
               {isCronChoice(recurrence) && kind === "routine" && cron && <CronScheduleFields choice={recurrence} value={cronDraft} onChange={(draft) => { setCronDraft(draft); setCronChanged(true); }} runs={cron.runs} error={cron.error} />}
               {recurrence === "custom" && (
                 <div className="flex flex-wrap gap-1.5">
@@ -841,7 +843,7 @@ export function EventEditor({
     ? t(plain ? (existingRoutine ? "automations.editor.edit" : "automations.editor.new") : existingRoutine ? "routines.editor.edit" : "routines.editor.new")
     : t(existingRoutine || existingCall ? "routines.event.edit" : "routines.event.new");
   const repeatChoices = [
-    ["none", "routines.repeat.once"],
+    ...(kind === "call" ? [["none", "routines.repeat.once"] as const] : []),
     ["daily", "routines.repeat.daily"],
     ["weekdays", "routines.repeat.weekdays"],
     ["weekly", "routines.repeat.weekly"],
@@ -1069,7 +1071,7 @@ export function QuickComposer({
             botId: botIds[0],
             runOn: "maus",
             enabled: true,
-            schedule: seed.limitReset ? { type: "limit_reset", engine: seed.limitReset.engine, repeat: "once" } : { type: "once", at: seed.at },
+            schedule: seed.limitReset ? { type: "limit_reset", engine: seed.limitReset.engine, repeat: "every_reset" } : makeCalendarSchedule("daily", seed.at, ALL_DAYS),
             durationMinutes,
             attachments: [],
             resultsThreadId,
@@ -1114,7 +1116,7 @@ export function QuickComposer({
         )}
         <div className="flex items-start gap-3 text-[13px] text-ink">
           <Clock3 size={16} className="mt-0.5 shrink-0 text-ink-secondary" />
-          {seed.limitReset ? <div data-testid="quick-limit-reset">{limitResetWhen({ engine: seed.limitReset.engine, repeat: "once" })}</div> : <div><div>{niceDate(seed.at)}</div><div className="mt-0.5 text-ink-secondary">{niceTime(seed.at)}{kind === "call" ? ` – ${niceTime(seed.at + durationMinutes * 60_000)}` : ""}</div></div>}
+          {seed.limitReset ? <div data-testid="quick-limit-reset">{limitResetWhen({ engine: seed.limitReset.engine, repeat: "every_reset" })}</div> : <div><div>{kind === "routine" ? t("routines.repeat.daily") : niceDate(seed.at)}</div><div className="mt-0.5 text-ink-secondary">{niceTime(seed.at)}{kind === "call" ? ` – ${niceTime(seed.at + durationMinutes * 60_000)}` : ""}</div></div>}
         </div>
         <div className="flex items-start gap-3">
           <UserRoundPlus size={16} className="mt-2.5 shrink-0 text-ink-secondary" />
@@ -1597,14 +1599,13 @@ export function RoutineEditor({
   defaultRunOn?: RoutineRunOn; plain?: boolean;
   onClose: () => void;
 }) {
-  const at = routine?.schedule.type === "once"
-    ? routine.schedule.at
-    : routine?.schedule.type === "daily"
-      ? atLocalTime(Date.now(), routine.schedule.time)
-      : routine?.schedule.type === "interval"
-        ? routine.schedule.anchorAt
+  if (routine && runsOnce(routine.schedule)) return null;
+  const at = routine?.schedule.type === "daily"
+    ? atLocalTime(Date.now(), routine.schedule.time)
+    : routine?.schedule.type === "interval"
+      ? routine.schedule.anchorAt
       : routine?.schedule.type === "cron"
         ? routine.nextRunAt ?? nextHour()
-      : nextHour();
+        : nextHour();
   return <EventEditor seed={{ kind: "routine", at, durationMinutes: routine?.durationMinutes ?? 30, botIds: lockedBotId ? [lockedBotId] : routine ? [routine.botId] : initialBotId ? [initialBotId] : bots.length === 1 ? [bots[0]!.id] : [], routine }} bots={bots} lockedBotId={lockedBotId} defaultRunOn={defaultRunOn} plain={plain} onClose={onClose} onSavedCall={() => {}} />;
 }

@@ -20,6 +20,7 @@ import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, 
 import { ClipboardList, ChevronRight, Loader2 } from "lucide-react";
 import { currentTaskBot, formatTime, type Bot, type Message } from "@/state/store";
 import { rememberComputerPanelOpen } from "@/lib/computer-panel-focus";
+import { oneShotReceipt } from "@/lib/one-shot-receipts";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { useChatHistory } from "@/state/use-chat-history";
 import { isLiveReply, priorLiveReplyId, StreamingReplyContext, useLiveTranscript } from "@/state/live-reply";
@@ -300,11 +301,12 @@ export function ChatV2({ profile, phoneLayout = false }: { profile: Bot; phoneLa
   const userName = useStoreSelector(s => s.config?.profile?.name);
   const { pins, update, pinnedIds, pendingIds } = useChatPins(bot, messageById, userName, writable);
   const visiblePins = useMemo(() => pins.filter(pin => !hiddenIds.has(pin.id)), [pins, hiddenIds]);
-  const items = useMemo(() => groupChatWork(messages, busy, history, focusId).flatMap<TranscriptItem>(item => {
+  const hiddenRoutines = useStoreSelector(s => s.oneShotRevisions);
+  const items = useMemo(() => groupChatWork(messages.filter(m => !oneShotReceipt(m, hiddenRoutines)), busy, history, focusId).flatMap<TranscriptItem>(item => {
     if (item.kind === "message") return hiddenIds.has(item.message.id) ? [] : [item];
     const visible = item.messages.filter(message => !hiddenIds.has(message.id));
     return visible.length ? [{ ...item, messages: visible }] : [];
-  }), [messages, hiddenIds, busy, history, focusId]);
+  }), [messages, hiddenIds, hiddenRoutines, busy, history, focusId]);
   const digestByReply = useMemo(() => {
     const replies = new Map<string, string>();
     const digests = new Map<string, Message>();
@@ -389,7 +391,7 @@ export function ChatV2({ profile, phoneLayout = false }: { profile: Bot; phoneLa
     const replacement = prior && shownStreams.current.has(prior) ? prior : undefined;
     return <div key={replacement ?? messageRowKey(message)} data-mid={message.id}
       data-send-id={message.role === "user" ? message.sendId : undefined} data-streaming={isLiveReply(message) || undefined} data-streamed={Boolean(replacement) || undefined} className="v2-message-enter">
-      {message.automation && <div className="pb-3"><AutomationCaption message={message} line={message.automation} botId={bot.id} /></div>}
+      {message.automation && !message.automation.oneShot && hiddenRoutines?.[message.automation.routineId] === undefined && <div className="pb-3"><AutomationCaption message={message} line={message.automation} botId={bot.id} /></div>}
       {message.id === unread.messageId && <NewMessagesDivider fading={unread.fading} />}
       {editing?.id === message.id ? <form onSubmit={e => { e.preventDefault(); const text = String(new FormData(e.currentTarget).get("text") ?? "").trim(); if (text) { dispatch({ type: "editMessage", botId: bot.id, threadId: bot.threadId, messageId: editing.id, text }); setEditing(null); } }}>
         <input autoFocus className="outline-none focus:bg-raised/50" name="text" defaultValue={editing.text} onKeyDown={e => { if (e.key === "Escape") setEditing(null); }} /></form> :

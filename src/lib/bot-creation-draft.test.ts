@@ -30,7 +30,7 @@ describe("isolated creation draft", () => {
 
   it("makes independent copies and new routine identities for every draft", () => {
     const defaults = { ...EMPTY_BOT_DEFAULTS, profile: { name: "Default" }, routines: [{
-      name: "Status", prompt: "Check status", enabled: false, schedule: { type: "once" as const, at: 123456789 },
+      name: "Status", prompt: "Check status", enabled: false, schedule: { type: "daily" as const, time: "09:00", weekdays: [1] },
     }] };
     const first = new BotCreationDraft(defaults, vi.fn());
     const second = new BotCreationDraft(defaults, vi.fn());
@@ -41,6 +41,21 @@ describe("isolated creation draft", () => {
     expect(first.routines[0].id).not.toBe(second.routines[0].id);
     expect(first.routines[0].botId).toBe(first.id);
     expect(second.routines[0].enabled).toBe(false);
+  });
+
+  it("omits fixed-time and next-reset schedules when loading or editing default routines", async () => {
+    const schedules = [
+      { type: "once", at: 123456789 },
+      { type: "limit_reset", engine: "claude", repeat: "once" },
+      { type: "limit_reset", engine: "claude" },
+    ] as const;
+    const routines = schedules.map(schedule => ({ name: "Hidden", prompt: "Once", schedule }));
+    const draft = new BotCreationDraft({ ...EMPTY_BOT_DEFAULTS, routines }, vi.fn());
+    expect(draft.routines).toEqual([]);
+    for (const routine of routines) {
+      await expect(draft.request("/api/routines", { method: "POST", body: JSON.stringify({ ...routine, botId: draft.id }) })).rejects.toThrow();
+    }
+    expect(draft.export().routines).toEqual([]);
   });
 
   it("refuses unsupported and cross-bot operations rather than reaching the live API", async () => {

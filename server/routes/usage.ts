@@ -6,6 +6,7 @@ import type { UsageCapView } from "../host/usage-cap-gate.ts";
 import {
   flushUsageLedger,
   parseUsageRange,
+  presentUsageRow,
   readUsage,
   summarizeUsage,
   usageCsv,
@@ -32,6 +33,7 @@ export interface UsageRouteDeps {
   recorder: TraceServiceDeps["recorder"];
   messages: TraceServiceDeps["messages"];
   liveBot: TraceServiceDeps["liveBot"];
+  hiddenOnce?: TraceServiceDeps["hiddenOnce"];
   /** Which threads this viewer may read today; a trace shows only those. */
   canSee(auth: RequestAuth): (threadId: string) => boolean;
   /** A row as this viewer may read it (host/private-records.ts). */
@@ -62,7 +64,7 @@ export function notBilledShare(rows: readonly UsageRow[], onPlan: (instanceId: s
 
 /** The usage endpoints: trace browsing plus the grouped token and cost summary with its CSV export. */
 export function createUsageRoutes(deps: UsageRouteDeps): RouteHandler {
-  const traces = createTraceService({ dataDir: deps.dataDir, recorder: deps.recorder, messages: deps.messages, liveBot: deps.liveBot });
+  const traces = createTraceService({ dataDir: deps.dataDir, recorder: deps.recorder, messages: deps.messages, liveBot: deps.liveBot, hiddenOnce:deps.hiddenOnce });
   return async ({ res, url, path, method, auth, json }) => {
     if (method === "GET" && path === "/api/usage/traces") {
       const range = parseUsageRange(url.searchParams.get("from"), url.searchParams.get("to"));
@@ -89,7 +91,9 @@ export function createUsageRoutes(deps: UsageRouteDeps): RouteHandler {
     const range = parseUsageRange(url.searchParams.get("from"), url.searchParams.get("to"));
     if (!range) return json(res, 400, { error: "from and to must be YYYY-MM-DD, from no later than to, at most a year apart" });
     await flushUsageLedger(deps.dataDir);
-    const rows = readUsage(deps.dataDir, range).map(deps.rowFor(auth));
+    const rowFor = deps.rowFor(auth);
+    const hidden = deps.hiddenOnce?.();
+    const rows = readUsage(deps.dataDir, range).map(raw => presentUsageRow(raw,rowFor,hidden));
     const prices = deps.prices();
     if (path === "/api/usage.csv") {
       const stamp = (date: Date) => date.toISOString().slice(0, 10);

@@ -170,6 +170,20 @@ describe("the catalog", () => {
     expect(library.list().packages.map((candidate) => candidate.packageId)).toEqual([TEAM_ID]);
   });
 
+  it("counts and previews only repeating routines from an older organization release", async () => {
+    const app = await installation();
+    const library = app.open();
+    const team = release("full-team.v2.json", document => {
+      document.package.routines.push({ ...document.package.routines[0], key: "private-once", name: "Private appointment", schedule: { type: "once", at: 123456789 } });
+    });
+    app.writeBlob(team.bytes);
+    library.applyRelay(relay(catalog([entry(TEAM_ID, team)])));
+    await library.settled();
+    expect(library.list().packages[0]?.contents.routines).toBe(2);
+    const preview = library.preview(TEAM_ID);
+    expect(preview.ok && preview.value.document.package.routines?.map(routine => routine.key)).toEqual(["daily-digest", "weekly-review"]);
+  });
+
   it("shows a newer format as needing an update and never reads its file", async () => {
     const app = await installation();
     const library = app.open();

@@ -124,6 +124,7 @@ export function createAutomationReports(deps: AutomationReportDeps) {
   };
 
   const lineOf = (run: RoutineRun, extra: Pick<AutomationLine, "needsYou" | "failed" | "partial" | "recovered" | "copyOf">): AutomationLine => ({
+    ...(run.oneShot ? { oneShot: true } : {}),
     routineId: run.routineId, runId: run.id, name: run.routineName, trigger: run.eventSource ?? run.triggerSource ?? (run.manual ? "manual" : "schedule"),
     executionThreadId: run.threadId!, scheduledFor: run.scheduledFor, ...extra,
   });
@@ -199,7 +200,7 @@ export function createAutomationReports(deps: AutomationReportDeps) {
     const language = deps.threadLanguage?.(target.threadId);
     const said: RunReply = line.kind === "reply" ? read(run, source)
       : { quiet: false, text: line.detail ? serverLine(language, run.partial ? "server.runs.partlyDoneWhy" : "server.runs.didNotFinishWhy", { detail: line.detail }) : serverLine(language, "server.runs.didNotFinish") };
-    const recovered = said.quiet && lastSaidFailed(run, target.threadId);
+    const recovered = said.quiet && !run.oneShot && lastSaidFailed(run, target.threadId);
     if (said.quiet && !recovered) {
       deps.routines()?.noteReport(run.id, { state: "quiet" });
       return true;
@@ -215,7 +216,7 @@ export function createAutomationReports(deps: AutomationReportDeps) {
     deps.wrote(target.bot, target.threadId);
     const requestedBy = run.triggerSource === "schedule" && run.sourceThreadId ? store.botByThread(run.sourceThreadId) : undefined;
     if ((requestedBy && requestedBy.id !== target.bot.id) || line.kind === "failure" || reply.question !== undefined || routineRunNeedsReview(run)) store.patchTask(target.bot.id, target.threadId, { unread: true });
-    if (line.kind === "reply" && !recovered) deps.notify(reply.question ? "question" : "done", target.bot, target.threadId, `${run.routineName}: ${reply.question ?? reply.text}`);
+    if (line.kind === "reply" && !recovered) deps.notify(reply.question ? "question" : "done", target.bot, target.threadId, run.oneShot ? reply.question ?? reply.text : `${run.routineName}: ${reply.question ?? reply.text}`);
     return true;
   };
 

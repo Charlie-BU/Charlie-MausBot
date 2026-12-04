@@ -152,14 +152,14 @@ function pushableOf(value: unknown): PushableNotification | null {
 /** The push for one notification, or null when it is not a kind a closed app is woken for or an id is not one the
  * relay takes. Reads the kind, the ids and the names; the title is the server's own line for that kind, from names. */
 export function phonePushNotification(notification: PushableNotification, room?: { id: string; name: string }): PhonePushNotification | null {
-  if (!isPushKind(notification.kind) || !PUSH_ID.test(notification.botId) || !PUSH_ID.test(notification.threadId)) return null;
+  if ((!isPushKind(notification.kind) && notification.kind !== "followup") || !PUSH_ID.test(notification.botId) || !PUSH_ID.test(notification.threadId)) return null;
   const botName = clip(notification.botName, PUSH_NAME_MAX) || "MausBot";
   const roomName = room && PUSH_ID.test(room.id) ? clip(room.name, PUSH_NAME_MAX) : "";
   const language = conversationLanguage(notification.threadId);
   const who = roomName ? serverLine(language, "server.notify.inRoom", { bot: botName, room: roomName }) : botName;
   return {
     kind: notification.kind,
-    title: clip(serverLine(language, TITLES[notification.kind], { who }), PUSH_TITLE_MAX),
+    title: clip(serverLine(language, notification.kind === "followup" ? "server.notify.followup" : TITLES[notification.kind], { who }), PUSH_TITLE_MAX),
     botId: notification.botId,
     botName,
     threadId: notification.threadId,
@@ -303,13 +303,15 @@ export class PhonePush {
     try {
       if (!this.devices.length || !this.options.enabled()) return;
       const notification = pushableOf(frame.notification);
-      if (!notification || !isPushKind(notification.kind)) return;
+      if (!notification) return;
+      const preference = notification.kind === "followup" ? "done" : notification.kind;
+      if (!isPushKind(preference)) return;
       const push = phonePushNotification(notification, this.options.room(notification));
       if (!push) return;
       const collapseId = phonePushCollapseId(push.threadId, frame.seq);
       const now = this.now();
       for (const device of this.devices) {
-        if (!device.kinds.includes(notification.kind) || this.options.live(device.key) || !reaches(device.key)) continue;
+        if (!device.kinds.includes(preference) || this.options.live(device.key) || !reaches(device.key)) continue;
         const slot = `${device.key}|${push.kind}|${push.threadId}`;
         const waiting = this.outbox.get(slot);
         if (!waiting && now - (this.lastBySlot.get(slot) ?? -Infinity) < PUSH_COALESCE_MS) continue;

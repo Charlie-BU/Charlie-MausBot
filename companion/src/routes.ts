@@ -149,6 +149,8 @@ const ALLOWED: ReadonlyArray<{ method: string; path: RegExp }> = [
   // The harness rejects fields outside identity, soul (byte-capped), avatar,
   // notifications and voice preferences.
   { method: "PATCH", path: /^\/api\/bots\/[\w-]+\/profile$/ },
+  { method: "GET", path: /^\/api\/bots\/[\w-]+\/followups$/ },
+  { method: "PATCH", path: /^\/api\/bots\/[\w-]+\/followups\/[\w-]+$/ },
   // The harness validates the live catalog and refuses changes mid-turn.
   { method: "PATCH", path: /^\/api\/bots\/[\w-]+\/model$/ },
   { method: "POST", path: /^\/api\/bots\/[\w-]+\/avatar\/generate$/ },

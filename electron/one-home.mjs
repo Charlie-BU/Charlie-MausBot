@@ -26,6 +26,7 @@
 // computer brought stop there, this computer opens with every automation off and restores the backup, and once the app
 // opens again what was on of them at My Cloud is switched on here (`back` with `kept`). The Admin is then told this
 // computer no longer counts as moved. Choosing otherwise again moves it again, as anyone's first move.
+import { movePrivateFollowups } from "./move-followups.mjs";
 import nativeText from "./native-text.cjs";
 
 import { failureOf, rateLimited } from "./move-failure.mjs";
@@ -118,7 +119,7 @@ export const awayIn = (journal) => AWAY.has(journal?.phase ?? "");
 
 /** This computer's bots are on their way home and past turning back: their automations stopped on My Cloud, or this
  * computer opened again. */
-export const underWay = (journal) => journal?.phase === "keeping" && Boolean(journal.offThere || journal.thawed);
+export const underWay = (journal) => journal?.phase === "keeping" && Boolean(journal.offThere || journal.thawed || journal.holdingFollowups);
 
 /** This computer's own choice to keep its bots here, read back. */
 export function parseKeep(value) {
@@ -413,15 +414,25 @@ export function createOneHome(deps) {
     return write({ ...journal, phase: "switch", passes, checkedAt: now(), ...(counts ? { counts } : {}), ...(stuck?.length ? { stuck } : {}) });
   }
 
+  async function finishFollowupMove(journal, manifest, session) {
+    if (journal.followupsMoved) return journal;
+    const bots = journal.followupBots ?? manifest.followupBots ?? (manifest.items ?? []).flatMap(item => item.kind === "bot" && typeof item.id === "string" ? [item.id] : []);
+    journal = write({ ...journal, followupBots: bots });
+    await movePrivateFollowups(deps.local, session, bots);
+    return write({ ...journal, followupsMoved: true });
+  }
+
   /** The point of no return: My Cloud switches on what was on here, and keeps which computer its bots came from. What was
    * on here is read here, frozen since the freeze, over what each pass recorded as it carried it: a switch turned since,
    * or once this computer's bots came home and move again, is not on record. */
   async function switchOver(journal) {
-    const switches = { ...deps.send.switches(), ...automationsOn(await deps.local.json("/api/cloud-send/manifest").catch(() => null)) };
     const switched = { ...journal.switched };
     let session;
     try {
       session = await deps.session();
+      const manifest = await deps.local.json("/api/cloud-send/manifest");
+      const switches = { ...deps.send.switches(), ...automationsOn(manifest) };
+      journal = await finishFollowupMove(journal, manifest, session);
       for (const [key, on] of Object.entries(switches)) {
         const change = on && !switched[key] ? switchOn(key) : null;
         if (!change) continue;
@@ -437,7 +448,7 @@ export function createOneHome(deps) {
       if (!arrived.ok) throw tagged(sentence(arrived.body?.error) ?? "My Cloud did not finish the move.", "switch_refused", { status: arrived.status });
     } catch (error) {
       log(`one home: switching over goes on later (${error?.message ?? error})`);
-      const next = write({ ...journal, switched, error: sentence(error?.message) ?? undefined, ...errorText(error), retryAt: now() + 2 * MINUTE, failure: failureOf(error, "switch", journal.failure, now()) });
+      const next = write({ ...(read() ?? journal), switched, error: sentence(error?.message) ?? undefined, ...errorText(error), retryAt: now() + 2 * MINUTE, failure: failureOf(error, "switch", journal.failure, now()) });
       later(next.retryAt - now());
       return null;
     } finally { await session?.close().catch(() => {}); await letGo(); }
@@ -652,12 +663,22 @@ export function createOneHome(deps) {
     if (next.retryAt > now()) { later(next.retryAt - now()); return null; }
     const retry = (ms, error, change = {}) => {
       if (error) log(`one home: this computer's bots come home later (${error?.message ?? error})`);
-      write({ ...next, ...change, retryAt: now() + ms });
+      write({ ...(read() ?? next), ...change, retryAt: now() + ms });
       later(ms);
       return null;
     };
     let staged;
-    try { staged = await deps.keepHome.stage(); } catch (error) { return retry(5 * MINUTE, error); }
+    try {
+      if (next.keptFrom === "switch" && !next.followupsMoved) {
+        const manifest = await deps.local.json("/api/cloud-send/manifest");
+        const session = await deps.session();
+        try { next = await finishFollowupMove(next, manifest, session); }
+        finally { await session.close().catch(() => {}); }
+      }
+      const bots = next.followupBots ?? (await deps.local.json("/api/cloud-send/manifest")).items?.filter(item => item.kind === "bot").map(item => item.id) ?? [];
+      if (bots.length && !next.holdingFollowups) next = write({ ...next, followupBots: bots, holdingFollowups: true });
+      staged = await deps.keepHome.stage(bots);
+    } catch (error) { return retry(5 * MINUTE, error); }
     if (!("staged" in staged)) return retry("later" in staged ? staged.later : HOUR);
     if (!kept() && !underWay(next)) return null;
     if (!next.switchBack) {

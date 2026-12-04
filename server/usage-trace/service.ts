@@ -8,6 +8,7 @@ import { daysBetween, readSpans } from "./spans.ts";
 
 export interface TraceServiceDeps {
   dataDir: string;
+  hiddenOnce?(): (trigger:TurnNode["trigger"],threadId:string,startedAt:number)=>boolean;
   recorder: Pick<TraceRecorder, "liveTurns">;
   liveBot(threadId: string): LiveBot | null;
   messages(threadId: string): readonly Pick<WireMessage, "id" | "role" | "kind" | "text" | "turnId" | "requestMessageId" | "at">[];
@@ -27,6 +28,15 @@ const clip = (text: string) => {
 
 export function createTraceService(deps: TraceServiceDeps) {
   const now = deps.now ?? Date.now;
+
+  function oncePredicate() {
+    const historical = deps.hiddenOnce?.();
+    return (node:TurnNode) => !!(node.trigger?.kind === "routine" && node.trigger.oneShot || historical?.(node.trigger,node.threadId,node.startedAt));
+  }
+  function pruneHidden(node:TurnNode, hidden:(n:TurnNode)=>boolean) {
+    node.children = node.children.filter(child=>!hidden(child));
+    node.children.forEach(child=>pruneHidden(child,hidden));
+  }
 
   function titleOf(root: TurnNode): string {
     if (root.trigger?.kind === "routine") return root.trigger.label ?? root.trigger.routineId ?? "";
@@ -52,14 +62,21 @@ export function createTraceService(deps: TraceServiceDeps) {
     const totals = emptyTotals();
     const at = now();
     const summaries: TraceRootSummary[] = [];
-    found.forEach((root, index) => {
-      const inPage = index >= page.offset && index < page.offset + page.limit;
+    const hidden = oncePredicate();
+    let index = 0;
+    found.forEach(root => {
+      const shown = !hidden(root);
+      const inPage = shown && index >= page.offset && index < page.offset + page.limit;
       const summary = summarizeRoot(root, inPage ? titleOf(root) : "", at);
       addTotals(totals, summary);
-      if (inPage) summaries.push(summary);
+      if (shown) index++;
+      if (inPage) {
+        pruneHidden(root,hidden);
+        summaries.push(summarizeRoot(root,summary.title,at));
+      }
     });
     const next = page.offset + page.limit;
-    return { from: range.from.toISOString(), to: range.to.toISOString(), totals, roots: summaries, ...(next < found.length ? { next } : {}) };
+    return { from: range.from.toISOString(), to: range.to.toISOString(), totals, roots: summaries, ...(next < index ? { next } : {}) };
   }
 
   /** The tree of the root holding `id`, which names a root or any turn under one; `around` is when it ran. */
@@ -68,7 +85,12 @@ export function createTraceService(deps: TraceServiceDeps) {
     const center = around ?? at;
     const found = await roots(center - LINK_SLACK_MS, Math.min(at, center + DAY_MS), visible);
     const key = id.startsWith("row~") ? `row:${decodeURIComponent(id.slice(4))}` : id.split("~").map(decodeURIComponent).join(":");
-    const root = found.find((candidate) => subtree(candidate).some((node) => node.key === key));
+    const hidden = oncePredicate();
+    const root = found.find(candidate => {
+      if (hidden(candidate)) return false;
+      pruneHidden(candidate,hidden);
+      return subtree(candidate).some(node => node.key === key);
+    });
     if (!root) return null;
     const nodes = subtree(root);
     const end = Math.max(...nodes.map((node) => node.running ? at : node.endedAt ?? node.startedAt));

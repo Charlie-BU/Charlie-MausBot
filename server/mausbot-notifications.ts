@@ -32,6 +32,7 @@ const LEAN: Record<NotifyKind, Lean> = {
   spend: "needs-you",
   brief: "needs-you",
   wait: "fyi",
+  followup: "needs-you",
   notice: "fyi",
 };
 
@@ -63,7 +64,7 @@ function refusal(host: NotificationsHost, botId: string): string | null {
 export function listUnread(host: NotificationsHost, botId: string): NotificationsResult {
   const refused = refusal(host, botId);
   if (refused) return { ok: false, error: refused };
-  const unread = host.recent().filter((entry) => !entry.read);
+  const unread = host.recent().filter((entry) => !entry.read && (entry.kind !== "followup" || entry.botId === botId));
   const now = host.now();
   const notifications = unread.slice(0, LIST_LIMIT).map((entry) => ({
     id: entry.id,
@@ -89,7 +90,7 @@ export function markRead(host: NotificationsHost, botId: string, ids: unknown): 
   if (!Array.isArray(ids) || !ids.length || ids.length > LIST_LIMIT || !ids.every((id) => typeof id === "string" && id)) {
     return { ok: false, error: `Pass ids: 1 to ${LIST_LIMIT} notification ids from list_unread_notifications, for example {"ids":["…"]}. There is no mark-all.` };
   }
-  const unread = new Map(host.recent().filter((entry) => !entry.read).map((entry) => [entry.id, entry]));
+  const unread = new Map(host.recent().filter((entry) => !entry.read && (entry.kind !== "followup" || entry.botId === botId)).map((entry) => [entry.id, entry]));
   const marked: NotificationLogEntry[] = [];
   const left: string[] = [];
   for (const id of new Set(ids as string[])) {

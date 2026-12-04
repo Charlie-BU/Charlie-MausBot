@@ -274,6 +274,7 @@ describe("whole-team export (package v2)", () => {
       routine("digest", "Daily digest", "scout", { continuity: true, runOnStartup: true, attachments: [{ id: "a", kind: "file", name: "x.txt", path: "/private/x.txt", size: 1 }] }),
       routine("review", "Weekly review", "lead", { target: "room-goal", groupId: "desk", enabled: false }),
       routine("elsewhere", "Support digest", "other"),
+      routine("once", "Private reminder", "scout", { schedule: { type: "once", at: 123456789 } }),
     ];
     return {
       team: "Sales desk", authorName: "Mira", bots, groups, routines, published: null,

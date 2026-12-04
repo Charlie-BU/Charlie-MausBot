@@ -218,7 +218,7 @@ describe("buildBotOverview", () => {
     expect(buildBotOverview(facts).reaches).toContain("Can use 1 connected app: gmail.");
   });
 
-  it("writes daily and once schedules as prose", () => {
+  it("writes recurring schedules as prose and omits one-time schedules", () => {
     const overview = buildBotOverview(baseFacts({
       routines: [
         { id: "a", name: "Standup", enabled: true, schedule: { type: "daily", time: "09:30", weekdays: [1, 2, 3, 4, 5] }, nextRunAt: null },
@@ -232,7 +232,6 @@ describe("buildBotOverview", () => {
       "Every weekday at 9:30 AM: Standup.",
       "Every day at 6:00 PM: Digest.",
       "Weekly on Wednesday at 8:00 AM: Review.",
-      "Once on September 5 at 12:00 PM: Launch.",
       "Every hour: Hourly.",
     ]);
   });

@@ -42,6 +42,7 @@ const TITLE: Partial<Record<NotifyKind, ServerLineKey>> = {
   "delegation-settled": "server.notify.delegationSettled",
   mention: "server.notify.mention",
   wait: "server.notify.wait",
+  followup: "server.notify.followup",
 };
 
 export function buildNotification(

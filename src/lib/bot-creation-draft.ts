@@ -1,3 +1,4 @@
+import { runsOnce } from "../../shared/limit-reset";
 import type { NewBotDefaults, BotDefaultsProfile, BotRoutineTemplate } from "../../shared/new-bot-defaults";
 import { api, type Bot, type ModelSelection } from "@/state/store";
 import type { BotUpdatePatch } from "@/state/bot-patch-queue";
@@ -27,7 +28,7 @@ export class BotCreationDraft {
 
   constructor(defaults: NewBotDefaults, readonly changed: () => void, private network: typeof api = api) {
     this.template = structuredClone(defaults);
-    this.routines = defaults.routines.map(routine => this.routine({ ...routine, botId: this.id }));
+    this.routines = defaults.routines.filter(routine => !runsOnce(routine.schedule)).map(routine => this.routine({ ...routine, botId: this.id }));
   }
 
   get bot(): Bot {
@@ -94,10 +95,11 @@ export class BotCreationDraft {
 
   private routine(input: RoutineInput, previous?: Routine): Routine {
     const { groupId: _group, resultsThreadId: _results, checks: _checks, access: _access, deliver: _deliver, schedule, ...fields } = input;
+    if (runsOnce(schedule)) throw new Error(t("routines.error.invalidSchedule"));
     const normalizedSchedule = schedule.type === "interval" ? {
       ...schedule, weekdays: schedule.weekdays ?? undefined,
       window: schedule.window ?? undefined, endsAt: schedule.endsAt ?? undefined,
-    } : schedule.type === "limit_reset" ? { ...schedule, repeat: schedule.repeat ?? "once", at: schedule.at ?? null } : schedule;
+    } : schedule.type === "limit_reset" ? { ...schedule, repeat: "every_reset" as const, at: schedule.at ?? null } : schedule;
     return {
       id: previous?.id ?? `draft-${randomUuid()}`, createdAt: previous?.createdAt ?? Date.now(),
       updatedAt: Date.now(), nextRunAt: null, runOn: "maus", ...previous, ...fields,

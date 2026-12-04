@@ -38,11 +38,11 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-function open() {
+function open(kind: "call" | "routine" = "call", limitReset?: { engine: string }) {
   const onClose = vi.fn();
   const onSavedCall = vi.fn();
   flushSync(() => root.render(createElement(QuickComposer, {
-    seed: { kind: "call", at: Date.now() + 3_600_000, durationMinutes: 30, botIds: [bot.id] },
+    seed: { kind, limitReset, at: Date.now() + 3_600_000, durationMinutes: 30, botIds: [bot.id], description: "A test item" },
     bots: [bot],
     onClose,
     onMore: vi.fn(),
@@ -90,7 +90,21 @@ describe("calendar quick composer with an input method", () => {
     press(input);
     await vi.waitFor(() => expect(fixture.api).toHaveBeenCalledOnce());
     expect(fixture.api).toHaveBeenCalledWith("/api/calendar-calls", expect.objectContaining({ method: "POST" }));
+    expect(JSON.parse(fixture.api.mock.calls[0][1].body).schedule.type).toBe("once");
     await vi.waitFor(() => expect(onSavedCall).toHaveBeenCalledOnce());
     expect(onClose).toHaveBeenCalledOnce();
   });
+});
+
+it.each([
+  [undefined, "Every day", { type: "daily", weekdays: [0, 1, 2, 3, 4, 5, 6] }],
+  [{ engine: "claude" }, "Each time your Claude limit resets", { type: "limit_reset", engine: "claude", repeat: "every_reset" }],
+] as const)("saves the repeating schedule shown by the routine quick composer", async (limitReset, label, schedule) => {
+  const { input } = open("routine", limitReset);
+  expect(host.textContent).toContain(label);
+  type(input, "Recurring check");
+  press(input);
+  await vi.waitFor(() => expect(fixture.api).toHaveBeenCalledOnce());
+  expect(fixture.api.mock.calls[0][0]).toBe("/api/routines");
+  expect(JSON.parse(fixture.api.mock.calls[0][1].body).schedule).toMatchObject(schedule);
 });

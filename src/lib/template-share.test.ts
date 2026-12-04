@@ -11,7 +11,8 @@ const inFolder = (file: File, path: string) => Object.defineProperty(file, "webk
 
 describe("a template's words", () => {
   it("counts only what it has, and bots only for a department", () => {
-    expect(countsLine({ scope: "bot", counts: { bots: 1, skills: 0, routines: 1, apps: 2 } })).toBe("1 routine (paused) · 2 apps");
+    expect(countsLine({ scope: "bot", counts: { bots: 1, skills: 0, routines: 1, recurringRoutines: 1, apps: 2 } })).toBe("1 routine (paused) · 2 apps");
+    expect(countsLine({ scope: "bot", counts: { bots: 1, skills: 0, routines: 1, apps: 2 } })).toBe("2 apps");
     expect(countsLine({ scope: "department", counts: { bots: 1, skills: 1, routines: 0, apps: 0 } })).toBe("1 bot · 1 skill");
     expect(addedLine({ appsToConnect: 0 })).toBe("Added");
     expect(addedLine({ appsToConnect: 3 })).toBe("Added · 3 apps to connect");

@@ -1,4 +1,5 @@
 import type { BotRecord } from "./store.ts";
+import { runsOnce } from "../shared/limit-reset.ts";
 import type { Routine } from "./routines.ts";
 import type { RoutineRequestSchedule } from "../shared/routine-request.ts";
 import { approvalModeFor } from "../shared/approval-mode.ts";
@@ -268,6 +269,7 @@ function wontLines(facts: OverviewFacts): string[] {
 }
 
 export function buildBotOverview(facts: OverviewFacts): BotOverview {
+  const visible = { ...facts, routines: facts.routines.filter(routine => !runsOnce(routine.schedule)) };
   return {
     who: {
       name: facts.bot.name,
@@ -275,14 +277,14 @@ export function buildBotOverview(facts: OverviewFacts): BotOverview {
       blurb: facts.bot.description,
       soulLead: soulLead(facts.bot.soul),
     },
-    does: doesLines(facts),
-    doesRoutines: routineLines(facts),
+    does: doesLines(visible),
+    doesRoutines: routineLines(visible),
     ...(facts.bot.chiefOfStaff && facts.bot.managedSections?.length ? { managedSections: [...facts.bot.managedSections] } : {}),
     reaches: reachesLines(facts),
     wont: wontLines(facts),
     recent: facts.recent,
     grants: grantsSummary(facts.bot.connectorTools),
-    setup: setupSteps(facts),
+    setup: setupSteps(visible),
   };
 }
 

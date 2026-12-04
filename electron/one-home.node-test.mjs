@@ -62,10 +62,10 @@ function world({ cloud = {}, switches = { "routine:r1": true, "routine:r2": fals
           async json(route) {
             if (route === "/api/cloud-connections") return { computer: { label: "MacBook Air" } };
             if (route.startsWith("/api/bots")) return { bots: [{ id: "b1", cwd: "/Users/p/code/shop" }, { id: "b2" }] };
-            if (route === "/api/cloud-send/manifest") return { items: [{ key: "bot:b1", kind: "bot" }, { key: "bot:b2", kind: "bot" }, { key: "login:l1", kind: "login" }], conversations: [{ threadId: "t1" }], automations: [{ key: "routine:r1" }] };
+            if (route === "/api/cloud-send/manifest") return { followupBots: w.followupOwners?.(), items: [{ key: "bot:b1", kind: "bot" }, { key: "bot:b2", kind: "bot" }, { key: "login:l1", kind: "login" }], conversations: [{ threadId: "t1" }], automations: [{ key: "routine:r1" }] };
             return {};
           },
-          async call(method, route, body) { w.localCalls.push([method, route, body]); return reply(200); },
+          async call(method, route, body) { w.localCalls.push([method, route, body]); return w.localAnswer?.(method, route, body) ?? reply(200); },
           async forget() { w.server.forgot++; },
         },
         async session() {
@@ -73,7 +73,7 @@ function world({ cloud = {}, switches = { "routine:r1": true, "routine:r2": fals
             async call(method, route, body) {
               w.cloudCalls.push([method, route, body]);
               if (route === "/api/cloud-send/manifest") return reply(200, { items: [{ key: "bot:b1", kind: "bot" }, { key: "bot:b2", kind: "bot" }, { key: "login:l1", kind: "login" }], conversations: [{ threadId: "t1" }], automations: [{ key: "routine:r1" }] });
-              return w.cloudAnswer?.(method, route) ?? reply(200, { v: 1 });
+              return w.cloudAnswer?.(method, route, body) ?? reply(200, { v: 1 });
             },
             async close() {},
           };
@@ -573,6 +573,31 @@ test("a move left off while My Cloud was away goes on as soon as it is back; a s
   await s.tick();
   assert.equal(s.journal.phase, "done");
   assert.equal(s.server.unfreezes, 0, "never lifted after the switch");
+});
+
+test("a switch retries the same follow-ups after parking the source and losing the destination response", async () => {
+  const w = world();
+  let owner = true, offline = true;
+  w.followupOwners = () => owner ? ["b1"] : [];
+  w.localAnswer = (_method, route, body) => {
+    if (route.endsWith("/owner")) { owner = body.owner; return reply(200, { owner }); }
+    if (route.includes("&kind=")) return reply(200, { snapshot: { kind: "matter" } });
+    return reply(200, { owner, keys: [{ id: "record", kind: "matter" }] });
+  };
+  w.cloudAnswer = (_method, route, body) => {
+    if (route.endsWith("/owner")) return reply(200, { owner: body.owner });
+    if (route.endsWith("/followups")) return offline ? reply(503) : reply(200, { accepted: body.key.id });
+    return null;
+  };
+  await w.home.kick();
+  assert.equal(owner, false);
+  assert.deepEqual(w.journal.followupBots, ["b1"]);
+  assert.equal(w.journal.phase, "switch");
+  offline = false;
+  w.advance(2 * 60_000 + 1);
+  await w.relaunch().kick();
+  assert.equal(w.journal.phase, "done");
+  assert.equal(w.cloudCalls.filter(([, route]) => route.endsWith("/followups")).length, 2);
 });
 
 test("turning the switch back while the bots are on their way home is refused in the app's language", () => {

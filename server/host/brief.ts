@@ -241,7 +241,7 @@ export function createBrief(deps: BriefDeps) {
     const latest = new Map<string, RoutineRun>();
     for (const run of deps.runs()) {
       const end = run.finishedAt ?? run.createdAt;
-      if (end < since || !["completed", "failed", "missed"].includes(run.status) || run.report?.state === "quiet" || isCountedSkip(run)) continue;
+      if (run.oneShot || end < since || !["completed", "failed", "missed"].includes(run.status) || run.report?.state === "quiet" || isCountedSkip(run)) continue;
       if (run.status === "completed" && run.deliver === "brief") continue;
       const seen = latest.get(run.routineId);
       if (!seen || (seen.finishedAt ?? seen.createdAt) <= end) latest.set(run.routineId, run);

@@ -16,7 +16,7 @@ import {
   type PackageDocument,
 } from "../shared/package-format.ts";
 import type { TemplateAvatar, TemplateCard, TemplateDetails, TemplateScope } from "../shared/share-card.ts";
-import { manifestDetails, packageDetails } from "../shared/share-details.ts";
+import { manifestDetails, packageDetails, templateWithRecurringRoutines } from "../shared/share-details.ts";
 import {
   isShareFolderPath,
   isSkillFilePath,
@@ -198,7 +198,7 @@ function folderPackage(dir: string, scope: TemplateScope): PackageDocument {
   if (folder.kind !== "package" || folder.scope !== scope) throw new ShareError(`This template's folder no longer holds its ${scope === "bot" ? "bot.md" : "team.md"}.`);
   const secrets = packageSecretFindings(folder.document);
   if (secrets.length) throw new ShareError(`Something in ${secrets[0]} looks like a key or password. Remove it from the template, then try again.`);
-  return folder.document;
+  return templateWithRecurringRoutines(folder.document);
 }
 
 /** Where connection addresses and the rest that never travels are taken out: connections become apps by name. */
@@ -275,7 +275,7 @@ export function createShareHost(deps: ShareHostDeps) {
       counts: {
         bots: pkg?.agents.length ?? record.avatars.length,
         skills: pkg?.skills?.entries.length ?? 0,
-        routines: pkg?.routines?.length ?? 0,
+        routines: pkg?.routines?.length ?? 0, recurringRoutines: pkg?.routines?.length ?? 0,
         apps: pkg?.requirements.apps.length ?? 0,
       },
       redacted: record.redacted,

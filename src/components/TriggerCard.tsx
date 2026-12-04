@@ -1,3 +1,4 @@
+import { runsOnce } from "../../shared/limit-reset";
 import { lazy, Suspense, useState } from "react";
 import { OverlayPresence, overlayPortal as createPortal } from "@/components/ModalPresence";
 import { Undo2, Zap } from "lucide-react";
@@ -27,6 +28,9 @@ export function TriggerCard({ card, threadId }: { card: OptionCardData; threadId
   const [error, setError] = useState<string>();
   const ref = cardAutomation(card);
   if (!ref) return null;
+  const request = card.routineRequest;
+  const schedule = request?.operation.action === "create" ? request.operation.routine.schedule : request?.undo?.schedule;
+  if (ref.kind === "schedule" && (state.oneShotRevisions?.[ref.id] !== undefined || (schedule && runsOnce(schedule)))) return null;
   const automation = automationFor(ref, { routines: state.routines, webhooks: state.webhooks, appTriggers: appTriggers.triggers, runs: state.routineRuns, bots: state.bots });
   const fallbackName = card.routineRequest?.undo?.name ?? card.webhookRequest?.undo?.name ?? card.appTriggerRequest?.undo?.name ?? card.title;
 

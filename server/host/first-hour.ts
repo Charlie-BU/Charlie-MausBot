@@ -363,7 +363,7 @@ export function createFirstHour(deps: FirstHourDeps) {
 
   function tally(): ValueTally {
     const since = state?.startedAt ?? 0;
-    const routines = deps.runs().filter((run) => run.status === "completed" && run.deliver !== "brief" && run.report?.state === "posted" && (run.finishedAt ?? 0) >= since).length;
+    const routines = deps.runs().filter((run) => !run.oneShot && run.status === "completed" && run.deliver !== "brief" && run.report?.state === "posted" && (run.finishedAt ?? 0) >= since).length;
     return { ...deps.ledger.totals(), routines };
   }
 

@@ -3,6 +3,7 @@
 // and restore, which keep this computer's credentials and make a safety copy first. A restore leaves automations off, so
 // what was on at My Cloud is read first, for one-home.mjs to switch on here after. The same, from a My Cloud that goes on
 // (`exportGrant` then gives an owner's code for it), brings this computer's bots home when the person keeps them here.
+import { setFollowupOwner } from "./move-followups.mjs";
 import { randomBytes } from "node:crypto";
 import { createWriteStream } from "node:fs";
 import { mkdir, rm, stat } from "node:fs/promises";
@@ -28,7 +29,7 @@ export function createHomeAgain({ exportGrant, open, local, tempRoot }) {
   /** My Cloud's backup, taken and staged here, kept while this computer is too busy to restore it. */
   let staged = null;
 
-  async function take(grant) {
+  async function take(grant, followupBots) {
     const session = await open(grant);
     const password = randomBytes(24).toString("base64url");
     const file = join(tempRoot, `${randomBytes(8).toString("hex")}.ombbackup`);
@@ -36,7 +37,8 @@ export function createHomeAgain({ exportGrant, open, local, tempRoot }) {
       const manifest = await session.call("GET", "/api/cloud-send/manifest");
       const switches = Object.fromEntries((Array.isArray(manifest.body?.automations) ? manifest.body.automations : [])
         .filter((entry) => record(entry) && typeof entry.key === "string").map((entry) => [entry.key, entry.on === true]));
-      const exported = await session.call("POST", "/api/workspace-backup/export", { password, clientState: {} });
+      for (const bot of followupBots ?? []) await setFollowupOwner(session, bot, false, true);
+      const exported = await session.call("POST", "/api/workspace-backup/export", { password, clientState: {}, ...(followupBots ? { followupBots } : {}) });
       if (!exported.ok || typeof exported.body?.id !== "string") throw new Error(sentence(exported.body?.error) ?? "My Cloud could not make its backup.");
       const download = await session.fetch(`/api/workspace-backup/download/${exported.body.id}`);
       if (!download.ok || !download.body) throw new Error("My Cloud's backup could not be downloaded.");
@@ -54,13 +56,13 @@ export function createHomeAgain({ exportGrant, open, local, tempRoot }) {
   }
 
   /** My Cloud's backup, taken and staged here unless it already is; `switches`: what was on there when it was taken. */
-  async function stage() {
+  async function stage(followupBots) {
     if (!staged) {
       const asked = await exportGrant();
       if ("starting" in asked) return { later: STARTING_MS };
       if ("notHeld" in asked) return { later: NOT_HELD_MS };
       if ("deleted" in asked) return { deleted: true };
-      staged = await take(asked.grant);
+      staged = await take(asked.grant, followupBots);
     }
     return { staged: true, switches: { ...staged.switches } };
   }

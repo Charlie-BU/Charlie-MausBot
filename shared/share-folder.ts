@@ -6,6 +6,7 @@
 //   README.md                   optional, for people browsing GitHub; never read back
 // Pure (no node:*): the server, the renderer and the Admin's submission check read folders with the same rules, and
 // parsePackageDocument with trust "file" stays the only gate.
+import { templateWithRecurringRoutines } from "./share-details.ts";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 
 import {
@@ -281,7 +282,8 @@ function readableBody(document: PackageDocument, scope: TemplateScope): string {
 }
 
 /** The folder for a package: the manifest named for its scope, one SKILL.md per skill and one file per picture. */
-export function writeShareFolder(document: PackageDocument, scope: TemplateScope): Record<string, string | Uint8Array> {
+export function writeShareFolder(source: PackageDocument, scope: TemplateScope): Record<string, string | Uint8Array> {
+  const document = templateWithRecurringRoutines(source);
   const pkg = document.package;
   const files: Record<string, string | Uint8Array> = {};
   const agents = pkg.agents.map((agent) => {
