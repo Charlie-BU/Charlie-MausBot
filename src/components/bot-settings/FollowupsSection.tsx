@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/state/store";
 import { t } from "@/lib/i18n";
 import { routineDateTime } from "@/lib/routine-display";
+import { ConfirmDialog } from "../ConfirmDialog";
 import type { ProactiveMatter, ProactiveStatus, ProactiveTrace } from "../../../shared/proactive-v2";
 
 interface Snapshot { matters: Pick<ProactiveMatter, "id" | "title" | "status">[]; detail: ProactiveMatter | null; canManage: boolean }
@@ -25,6 +26,7 @@ export function FollowupsSection({ botId }: { botId: string }) {
   const [snapshot, setSnapshot] = useState<Snapshot>();
   const [error, setError] = useState(false);
   const [saving, setSaving] = useState<string>();
+  const [deleteTarget, setDeleteTarget] = useState<ProactiveMatter>();
   const revision = useRef(0);
   const path = `/api/bots/${encodeURIComponent(botId)}/followups`;
   const refresh = useCallback(async (background = false) => {
@@ -45,16 +47,22 @@ export function FollowupsSection({ botId }: { botId: string }) {
     return () => { revision.current++; window.clearInterval(timer); window.removeEventListener("focus", check); };
   }, [refresh]);
 
-  const change = async (item: ProactiveMatter, status: ProactiveStatus) => {
+  const change = async (item: ProactiveMatter, status?: ProactiveStatus) => {
     if (saving) return;
     setSaving(item.id);
     try {
-      await api(`${path}/${encodeURIComponent(item.id)}`, { method: "PATCH", body: JSON.stringify({ status, version: item.version }) });
+      await api(`${path}/${encodeURIComponent(item.id)}`, {
+        method: status ? "PATCH" : "DELETE", body: JSON.stringify({ status, version: item.version }),
+      });
+      if (!status && selectedId.current === item.id) {
+        selectedId.current = undefined;
+        setOpenId(undefined);
+      }
       await refresh();
     } catch {
       await refresh();
       setError(true);
-    } finally { setSaving(undefined); }
+    } finally { setSaving(undefined); setDeleteTarget(undefined); }
   };
   return <div className="space-y-3 text-[13px] leading-[18px] text-ink-secondary">
     {error && <div role="alert">{t("followups.failed")} <button type="button" className="ui-button ui-button-sm" onClick={() => void refresh()}>{t("followups.refresh")}</button></div>}
@@ -70,17 +78,27 @@ export function FollowupsSection({ botId }: { botId: string }) {
         {row.title} <span className="text-[12px] font-normal text-ink-secondary">· {t(statusKey[row.status])}</span>
       </summary>
       {row.id === openId && (snapshot.detail?.id === openId
-        ? <MatterDetail item={snapshot.detail} canManage={snapshot.canManage} saving={Boolean(saving)} change={change} />
+        ? <MatterDetail item={snapshot.detail} canManage={snapshot.canManage} saving={Boolean(saving)} change={change} requestDelete={setDeleteTarget} />
         : <p role="status">{t("history.loading")}</p>)}
     </details>)}
+    <ConfirmDialog
+      open={Boolean(deleteTarget)}
+      title={t("followups.deleteTitle", { title: deleteTarget?.title ?? "" })}
+      body={t("followups.deleteBody")}
+      confirmLabel={t("common.delete")}
+      pending={Boolean(saving)}
+      onCancel={() => { if (!saving) setDeleteTarget(undefined); }}
+      onConfirm={() => { if (deleteTarget) void change(deleteTarget); }}
+    />
   </div>;
 }
 
-function MatterDetail({ item, canManage, saving, change }: {
+function MatterDetail({ item, canManage, saving, change, requestDelete }: {
   item: ProactiveMatter;
   canManage: boolean;
   saving: boolean;
   change(item: ProactiveMatter, status: ProactiveStatus): Promise<void>;
+  requestDelete(item: ProactiveMatter): void;
 }) {
   return <div className="space-y-3 pt-2">
     {item.summary && <p className="break-words whitespace-pre-wrap" dir="auto">{item.summary}</p>}
@@ -105,9 +123,10 @@ function MatterDetail({ item, canManage, saving, change }: {
       <ol>{item.trace.map((entry, i) => <li key={`${entry.eventId}:${i}`} className="mt-1 break-words" dir="auto">
         <time dateTime={new Date(entry.at).toISOString()}>{routineDateTime(entry.at)}</time>{" · "}{t(traceKey[entry.kind])}{entry.detail && entry.detail !== entry.kind && <> · {entry.detail}</>}
       </li>)}</ol></div>
-    {canManage && item.status === "active" && <div className="flex flex-wrap gap-2">
-      {(["completed", "stopped"] as const).map(status =>
+    {canManage && <div className="flex flex-wrap gap-2">
+      {item.status === "active" && (["completed", "stopped"] as const).map(status =>
         <button type="button" key={status} disabled={saving} className="ui-button ui-button-sm" onClick={() => void change(item, status)}>{t(actionKey[status])}</button>)}
+      <button type="button" data-danger="" disabled={saving} className="ui-button ui-button-sm" onClick={() => requestDelete(item)}>{t("common.delete")}</button>
     </div>}
   </div>;
 }

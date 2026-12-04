@@ -31,6 +31,39 @@ const wake = (key: string, at: number, expiresAt?: number): ProactiveWake => ({ 
 const add = (core: ProactiveV2, fields: Partial<ProactiveChange> = {}) => core.apply("alpha", "private:alpha", change("ticket/1", fields));
 
 describe("bot-private proactive follow-ups", () => {
+  it("deletes a matter during delivery authorization and blocks stale work after restart", async () => {
+    let authorizeDelivery!: (allowed: boolean) => void;
+    const gate = new Promise<boolean>(resolve => { authorizeDelivery = resolve; });
+    const authorize = vi.fn(() => gate);
+    const f = fixture({ authorize });
+    const watch = { source: "github", repository: "acme/app", account: "private" } as const;
+    const fields = { watches: [watch], wakes: [{ ...wake("deleted", 120), requires: [watch] }] };
+    const a = add(f.core, fields);
+    const key = proactiveWatchKey(watch);
+    f.core.setCursor("alpha", a.id, key, 100);
+    f.core.recordCheck("alpha", a.id, key, { at: 100, status: "checked", detail: "Read successfully" });
+    const kept = f.core.apply("alpha", a.threadId, change("keep", { wakes: [wake("kept", 125)] }));
+    f.time(120);
+    const ticking = f.core.tick();
+    expect(authorize).toHaveBeenCalledTimes(1);
+    f.core.deleteMatter("alpha", a.id, a.version);
+    authorizeDelivery(true);
+    await ticking;
+    expect(f.deliver).not.toHaveBeenCalled();
+    f.core.stop();
+    const restarted = f.boot();
+    expect(restarted.get("alpha", a.id)).toBeNull();
+    expect(restarted.cursor("alpha", a.id, key)).toBeNull();
+    expect(restarted.hasWatches("alpha", () => true)).toBe(false);
+    expect(() => add(restarted, fields)).toThrow("not found");
+    expect(() => restarted.apply("alpha", a.threadId, change("late-review", { matterId: a.id, expectedVersion: a.version }))).toThrow("not found");
+    expect(restarted.list("alpha")).toEqual([kept]);
+    expect(restarted.nextWakeAt()).toBe(125);
+    f.time(125);
+    await restarted.tick();
+    expect(f.deliver.mock.calls.map(([, , item]) => item.key)).toEqual(["kept"]);
+  });
+
   it("keeps unrelated bots physically separate and isolates threads, replay IDs, and stale decisions", () => {
     const f = fixture();
     const evidence = { source: "gmail:work", id: "notice/1", text: "alpha-only-suspension" };

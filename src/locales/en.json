@@ -13,6 +13,8 @@
   "followups.log.deferred": "Deferred",
   "followups.stop": "Stop following",
   "followups.complete": "Mark complete",
+  "followups.deleteTitle": "Delete “{title}”?",
+  "followups.deleteBody": "This permanently removes the follow-up, its history, reminders, and source watches.",
   "followups.failed": "Couldn’t update follow-ups.",
   "followups.refresh": "Refresh",
   "followups.empty": "No follow-ups yet. Ask this bot to track something in chat.",

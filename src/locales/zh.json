@@ -13,6 +13,8 @@
   "followups.log.deferred": "已延后",
   "followups.stop": "停止跟进",
   "followups.complete": "标记完成",
+  "followups.deleteTitle": "删除「{title}」？",
+  "followups.deleteBody": "此操作会永久删除该事项及其历史、提醒和来源监听。",
   "followups.failed": "未能更新跟进事项。",
   "followups.refresh": "刷新",
   "followups.empty": "还没有跟进事项。你可以在聊天中让这个 Bot 跟进一件事。",

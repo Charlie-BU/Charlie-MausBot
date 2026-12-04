@@ -7,6 +7,13 @@ const ask = (method: string, path: string, authenticated = true) =>
 
 const allowed = (method: string, path: string) => ask(method, path) === null;
 
+it("lets a paired client request deletion of one follow-up through the host", () => {
+  const path = "/api/bots/atlas/followups/matter";
+  expect(ask("DELETE", path, false)?.status).toBe(401);
+  expect(allowed("DELETE", path)).toBe(true);
+  expect(allowed("DELETE", "/api/bots/atlas/followups")).toBe(false);
+});
+
 describe("credentials", () => {
   it("lets an unpaired device pair, and do nothing else", () => {
     expect(ask("POST", "/api/pair", false)).toBeNull();

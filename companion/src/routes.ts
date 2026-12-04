@@ -151,6 +151,7 @@ const ALLOWED: ReadonlyArray<{ method: string; path: RegExp }> = [
   { method: "PATCH", path: /^\/api\/bots\/[\w-]+\/profile$/ },
   { method: "GET", path: /^\/api\/bots\/[\w-]+\/followups$/ },
   { method: "PATCH", path: /^\/api\/bots\/[\w-]+\/followups\/[\w-]+$/ },
+  { method: "DELETE", path: /^\/api\/bots\/[\w-]+\/followups\/[\w-]+$/ },
   // The harness validates the live catalog and refuses changes mid-turn.
   { method: "PATCH", path: /^\/api\/bots\/[\w-]+\/model$/ },
   { method: "POST", path: /^\/api\/bots\/[\w-]+\/avatar\/generate$/ },

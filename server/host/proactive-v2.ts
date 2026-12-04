@@ -31,6 +31,10 @@ export class ProactiveV2Error extends Error {
   }
 }
 
+export class DeletedFollowupChange extends ProactiveV2Error {
+  constructor() { super(404, "Follow-up not found"); }
+}
+
 const schema = `
   PRAGMA foreign_keys = ON;
   PRAGMA trusted_schema = OFF;
@@ -49,6 +53,9 @@ const schema = `
     kind TEXT NOT NULL, detail TEXT NOT NULL, at INTEGER NOT NULL, UNIQUE(threadId, eventId)
   );
   CREATE INDEX IF NOT EXISTS matter_trace ON trace(matterId);
+  CREATE TABLE IF NOT EXISTS deleted_changes (
+    threadId TEXT NOT NULL, digest TEXT NOT NULL, PRIMARY KEY(threadId,digest)
+  );
   CREATE TABLE IF NOT EXISTS evidence (
     matterId TEXT NOT NULL REFERENCES matters(id) ON DELETE CASCADE, source TEXT NOT NULL, id TEXT NOT NULL, text TEXT NOT NULL,
     url TEXT, at INTEGER NOT NULL, requires TEXT NOT NULL, PRIMARY KEY(matterId, source, id)
@@ -192,6 +199,9 @@ export function createProactiveV2(deps: ProactiveV2Deps) {
     let applied = false;
     const result = transaction(db, () => {
       const eventId = eventKey(change.eventId);
+      if (db.prepare("SELECT 1 FROM deleted_changes WHERE threadId=? AND digest=?").get(threadId, hash(eventId))) {
+        throw new DeletedFollowupChange();
+      }
       const replay = db.prepare("SELECT matterId FROM trace WHERE threadId=? AND eventId=?").get(threadId, eventId);
       if (replay && (!change.matterId || change.matterId === replay.matterId)) return getMatter(db, botId, String(replay.matterId))!;
       if (replay) throw new ProactiveV2Error(409, "Event was applied to another follow-up");
@@ -357,6 +367,23 @@ export function createProactiveV2(deps: ProactiveV2Deps) {
       return db ? getMatter(db, botId, id) : null;
     },
     apply: (botId: string, threadId: string, change: ProactiveChange) => mutate(botId, threadId, change, false),
+    deleteMatter(botId: string, id: string, expectedVersion: number): void {
+      if (!owns(botId)) throw new ProactiveV2Error(409, "This bot follows up at its other home");
+      const db = open(botId, false);
+      if (!db) throw new ProactiveV2Error(404, "Follow-up not found");
+      transaction(db, () => {
+        const matter = db.prepare("SELECT threadId, version FROM matters WHERE id=?").get(id);
+        if (!matter) throw new ProactiveV2Error(404, "Follow-up not found");
+        if (matter.version !== expectedVersion) throw new ProactiveV2Error(409, "Follow-up has changed");
+        const remember = db.prepare("INSERT OR IGNORE INTO deleted_changes VALUES(?,?)");
+        // A queued retry of a create event must not recreate a deleted matter.
+        for (const row of db.prepare("SELECT eventId FROM trace WHERE matterId=? AND eventId LIKE 'change/%'").all(id)) {
+          remember.run(matter.threadId!, hash(String(row.eventId)));
+        }
+        db.prepare("DELETE FROM matters WHERE id=?").run(id);
+      });
+      changed(botId, id);
+    },
     setStatus(botId: string, id: string, status: ProactiveStatus, reason?: string, expectedVersion?: number): ProactiveMatter {
       const db = open(botId, false);
       const matter = db && getMatter(db, botId, id);
@@ -474,6 +501,7 @@ export function createProactiveV2(deps: ProactiveV2Deps) {
         db.prepare("DELETE FROM matters WHERE threadId=?").run(threadId);
         db.prepare("DELETE FROM preferences WHERE threadId=?").run(threadId);
         db.prepare("DELETE FROM discovery_cursors WHERE threadId=?").run(threadId);
+        db.prepare("DELETE FROM deleted_changes WHERE threadId=?").run(threadId);
       });
       timer?.poke();
     },

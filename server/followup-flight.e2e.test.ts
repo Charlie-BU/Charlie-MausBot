@@ -61,5 +61,14 @@ it("hands an attached itinerary to the vision turn, persists changes through the
     expect(messages.filter(m => m.role === "bot" && m.text === "Original departure reminder.")).toHaveLength(0);
     expect((await api("GET", "/api/notifications")).notifications.some((n: { botId: string; body: string; kind: string }) => n.kind === "followup" && n.botId === bot.id && n.body.includes("updated taxi pickup"))).toBe(true);
     expect(await read(other.id)).toEqual([]);
+    const [delivered] = await read();
+    const matterPath = "/api/bots/" + bot.id + "/followups/" + delivered!.id;
+    await api("DELETE", matterPath, { version: delivered!.version });
+    expect(await read()).toEqual([]);
+    const repeated = await fetch(base + matterPath, {
+      method: "DELETE", headers: { origin: base, "content-type": "application/json" },
+      body: JSON.stringify({ version: delivered!.version }),
+    });
+    expect(repeated.status).toBe(404);
   } finally { await fixture.close(); await removeTempDir(folder); }
 }, 100_000);

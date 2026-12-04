@@ -36,6 +36,10 @@ it("limits trace and edits to the visible original thread and bot, and rejects s
     const opened = await request(base + "?view=summary&detail=" + shown.id);
     expect(opened.data.detail.evidence).toHaveLength(1);
     const patch = (id: string, version: number) => request(base + "/" + id, "PATCH", { status: "stopped", version });
+    const remove = (id: string, version: number) => request(base + "/" + id, "DELETE", { version });
+    expect(requiredScope("DELETE", base + "/" + shown.id)).toBe("client");
+    expect(serviceAllowed("DELETE", base + "/" + shown.id)).toBe(false);
+    expect((await remove(shown.id, shown.version)).code).toBe(403);
     expect((await patch(shown.id, shown.version)).code).toBe(403);
     edit = true;
     expect((await patch(hidden.id, hidden.version)).code).toBe(404);
@@ -43,5 +47,13 @@ it("limits trace and edits to the visible original thread and bot, and rejects s
     expect((await patch(shown.id, shown.version)).data.matter.status).toBe("stopped");
     expect((await patch(shown.id, shown.version)).code).toBe(409);
     expect((await request(base)).data.matters[0].trace.at(-1).kind).toBe("stopped");
+    expect((await remove(hidden.id, hidden.version)).code).toBe(404);
+    expect((await remove(other.id, other.version)).code).toBe(404);
+    expect((await remove(shown.id, shown.version)).code).toBe(409);
+    expect((await remove(shown.id, shown.version + 1)).data).toEqual({ deleted: true });
+    expect((await remove(shown.id, shown.version + 1)).code).toBe(404);
+    expect((await request(base)).data.matters).toEqual([]);
+    expect(engine.get("atlas", hidden.id)).toEqual(hidden);
+    expect(engine.get("juniper", other.id)).toEqual(other);
   } finally { engine.stop(); rmSync(dataDir, { recursive: true, force: true }); }
 });

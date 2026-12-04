@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { mergeProactiveWatches, proactiveWatchKey } from "./host/proactive-v2.ts";
+import { DeletedFollowupChange, mergeProactiveWatches, proactiveWatchKey } from "./host/proactive-v2.ts";
 import type { ProactiveChange, ProactiveMatter, ProactiveWatch } from "../shared/proactive-v2.ts";
 import type { FollowupObservation } from "./followup-observations.ts";
 
@@ -148,25 +148,29 @@ export function createFollowupDiscovery(deps: Dependencies) {
         const requires = [{ ...watch, requiredTools: row.requiredTools }];
         const next = followupWatch(watch, row);
         const eventId = "discover-" + hash([watch.source, principal, account, next.object ?? [next.repository, next.workflow, next.ref]]);
-        if ("relatedMatterId" in item) {
-          const prior = knownMatters.find(m => m.id === item.relatedMatterId);
-          const live = deps.list(target).find(m => m.id === item.relatedMatterId);
-          if (!prior || !live || live.status !== "active") continue;
-          if (live.version !== prior.version) throw Error("Related matter changed during discovery");
-          if (live.watches.some(w => proactiveWatchKey(w) === proactiveWatchKey(next))) continue;
-          const result = deps.apply(target.botId, target.threadId, {
-            eventId, matterId: live.id, expectedVersion: live.version, reason: item.reason,
-            watches: [...live.watches, { ...next, since: Math.max(0, row.at - 1) }]
+        try {
+          if ("relatedMatterId" in item) {
+            const prior = knownMatters.find(m => m.id === item.relatedMatterId);
+            const live = deps.list(target).find(m => m.id === item.relatedMatterId);
+            if (!prior || !live || live.status !== "active") continue;
+            if (live.version !== prior.version) throw Error("Related matter changed during discovery");
+            if (live.watches.some(w => proactiveWatchKey(w) === proactiveWatchKey(next))) continue;
+            const result = deps.apply(target.botId, target.threadId, {
+              eventId, matterId: live.id, expectedVersion: live.version, reason: item.reason,
+              watches: [...live.watches, { ...next, since: Math.max(0, row.at - 1) }]
+            });
+            if (result.id === live.id && result.status === "active") deps.linked(target.botId, filter.source, account);
+            continue;
+          }
+          deps.apply(target.botId, target.threadId, {
+            eventId, title: item.title, summary: item.summary, reason: item.reason,
+            evidence: [{ id: hash([account, row.id]), source: row.source, at: row.at, url: row.url, text: row.text.slice(0, 7000), requires }],
+            watches: [next],
+            wakes: item.message ? [{ key: "update-" + eventId, at: Math.max(now(), Date.parse(item.notifyAt ?? "") || now()), text: item.message + (row.url ? "\n\n" + row.url : ""), requires }] : [],
           });
-          if (result.id === live.id && result.status === "active") deps.linked(target.botId, filter.source, account);
-          continue;
+        } catch (error) {
+          if (!(error instanceof DeletedFollowupChange)) throw error;
         }
-        deps.apply(target.botId, target.threadId, {
-          eventId, title: item.title, summary: item.summary, reason: item.reason,
-          evidence: [{ id: hash([account, row.id]), source: row.source, at: row.at, url: row.url, text: row.text.slice(0, 7000), requires }],
-          watches: [next],
-          wakes: item.message ? [{ key: "update-" + eventId, at: Math.max(now(), Date.parse(item.notifyAt ?? "") || now()), text: item.message + (row.url ? "\n\n" + row.url : ""), requires }] : [],
-        });
       }
     }
     if (current()) deps.setCursor(target.botId, target.threadId, key, through < until ? through + 1 : until);
