@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import type { ProactiveMatter } from "../shared/proactive-v2.ts";
-import { createFollowupReview } from "./followup-review.ts";
+import { createFollowupReview, reviewPrompt } from "./followup-review.ts";
 
 afterEach(() => vi.useRealTimers());
 
@@ -32,4 +32,18 @@ it("coalesces source signals and wakes only the matching bot and account", async
     await vi.advanceTimersByTimeAsync(2000);
     expect(reads).toEqual([["sales","team"]]);
   } finally { service.stop(); }
+});
+
+it("reports only actual deliveries as messages the person has already seen", () => {
+  const matter: ProactiveMatter = {
+    botId: "build", threadId: "private", id: "release", version: 2, status: "active",
+    title: "Release", summary: "Choose whether to retry", createdAt: 10, updatedAt: 20, evidence: [], wakes: [], watches: [],
+    trace: [
+      { at: 10, eventId: "sent", kind: "delivered", detail: "Packaging failed. Retry?" },
+      { at: 20, eventId: "linked", kind: "updated", detail: "Matched a recovery message, pending review" },
+    ],
+  };
+  const prompt = reviewPrompt(matter, [], 21);
+  expect(prompt).toContain("Packaging failed. Retry?");
+  expect(prompt).not.toContain("Matched a recovery message");
 });
