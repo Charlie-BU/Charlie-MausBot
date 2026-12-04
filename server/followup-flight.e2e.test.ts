@@ -57,7 +57,7 @@ it("hands an attached itinerary to the vision turn, persists changes through the
     await send("I am packed and the taxi pickup changed; please update the departure reminder.");
     await awaitItems(items => items[0]?.trace.some(t => t.kind === "delivered") === true);
     const messages = await transcript();
-    expect(messages.filter(m => m.role === "bot" && m.text === "The updated taxi pickup is due. Take your ticket to T2.")).toHaveLength(1);
+    expect(messages.filter(m => m.role === "bot" && m.text === "The updated taxi pickup is due. Take your ticket to T2.")).toEqual([expect.objectContaining({ proactive: true })]);
     expect(messages.filter(m => m.role === "bot" && m.text === "Original departure reminder.")).toHaveLength(0);
     expect((await api("GET", "/api/notifications")).notifications.some((n: { botId: string; body: string; kind: string }) => n.kind === "followup" && n.botId === bot.id && n.body.includes("updated taxi pickup"))).toBe(true);
     expect(await read(other.id)).toEqual([]);

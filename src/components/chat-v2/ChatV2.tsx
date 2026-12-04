@@ -58,7 +58,7 @@ import { SignInRequestCard } from "../SignInRequestCard";
 import { SecretRequestCard } from "../SecretRequestCard";
 import { ConnectorCard } from "../ConnectorCard";
 import { DigestChip, CompactionChip } from "../DigestChip";
-import { AutomationCaption, RoutineRunRow } from "../RoutineRunCard";
+import { AutomationCaption, ProactiveCaption, RoutineRunRow } from "../RoutineRunCard";
 import { CallRecordRow } from "../CallRecordRow";
 import { NewConversationInstead } from "../NewConversationInstead";
 import { ChatErrorBanner } from "../ChatErrorBanner";
@@ -391,6 +391,7 @@ export function ChatV2({ profile, phoneLayout = false }: { profile: Bot; phoneLa
     const replacement = prior && shownStreams.current.has(prior) ? prior : undefined;
     return <div key={replacement ?? messageRowKey(message)} data-mid={message.id}
       data-send-id={message.role === "user" ? message.sendId : undefined} data-streaming={isLiveReply(message) || undefined} data-streamed={Boolean(replacement) || undefined} className="v2-message-enter">
+      {message.proactive && <div className="pb-3"><ProactiveCaption at={message.at} /></div>}
       {message.automation && !message.automation.oneShot && hiddenRoutines?.[message.automation.routineId] === undefined && <div className="pb-3"><AutomationCaption message={message} line={message.automation} botId={bot.id} /></div>}
       {message.id === unread.messageId && <NewMessagesDivider fading={unread.fading} />}
       {editing?.id === message.id ? <form onSubmit={e => { e.preventDefault(); const text = String(new FormData(e.currentTarget).get("text") ?? "").trim(); if (text) { dispatch({ type: "editMessage", botId: bot.id, threadId: bot.threadId, messageId: editing.id, text }); setEditing(null); } }}>

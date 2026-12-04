@@ -110,6 +110,18 @@ function open(): DatabaseSync {
   `);
   const notificationColumns = db.prepare("PRAGMA table_info(notification_log)").all() as Array<{ name: string }>;
   for (const added of ["for_person", "read_by"]) if (!notificationColumns.some((column) => column.name === added)) db.exec(`ALTER TABLE notification_log ADD COLUMN ${added} TEXT`);
+  if (db.prepare("PRAGMA user_version").get()?.user_version === 0) {
+    db.exec(`
+      BEGIN IMMEDIATE;
+      UPDATE messages SET json = json_set(json, '$.proactive', json('true'))
+      WHERE (id, at) IN (
+        SELECT json_extract(result, '$.id'), json_extract(result, '$.at')
+        FROM command_receipts WHERE kind = 'proactive.deliver'
+      ) AND role = 'bot' AND kind = 'text';
+      PRAGMA user_version = 1;
+      COMMIT;
+    `);
+  }
   ensureRecallIndex(db);
   ensureMemoryIndex(db);
   return db;

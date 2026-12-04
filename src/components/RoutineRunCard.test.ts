@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { RoutineRunCardData } from "../../shared/routine-run";
 import type { Message } from "@/state/store";
-import { hasRoutineExecutionTask, RoutineRunCard } from "./RoutineRunCard";
+import { hasRoutineExecutionTask, ProactiveCaption, RoutineRunCard } from "./RoutineRunCard";
 
 function message(
   status: RoutineRunCardData["status"],
@@ -28,6 +28,12 @@ function message(
 }
 
 describe("RoutineRunCard", () => {
+  it("labels a proactive delivery with its pink bolt and delivery time", () => {
+    const markup = renderToStaticMarkup(createElement(ProactiveCaption, { at: 1000 }));
+    expect(markup).toContain("Proactive");
+    expect(markup).toContain("--identity-pink");
+    expect(markup).toContain(new Date(1000).toISOString());
+  });
   it("dates the receipt by its scheduled occurrence, with a legacy message-time fallback", () => {
     const at = Date.UTC(2026, 8, 9, 9);
     const dated = renderToStaticMarkup(createElement(RoutineRunCard, { message: message("completed", { scheduledFor: at }) }));

@@ -68,7 +68,7 @@ export function createFollowupHost(deps: Dependencies) {
         deps.held(botId) || deps.busy(botId, threadId)) return false;
       const kind = "proactive.deliver";
       if (commandReceipt(kind, key)) return true;
-      store.appendMessage(threadId, { role: "bot", kind: "text", text: wake.text }, { kind, key });
+      store.appendMessage(threadId, { role: "bot", kind: "text", text: wake.text, proactive: true }, { kind, key });
       deps.updated(bot, threadId);
       deps.notify(buildNotification("followup", bot, threadId, wake.text, { avatarUrl: bot.avatarUrl }));
       return true;

@@ -1,4 +1,5 @@
 {
+  "chat.proactive.caption": "主動式",
   "chat.v2.sent": "已傳送給 {names}",
   "chat.v2.received": "收到來自 {names} 的訊息",
   "chat.v2.bots": "{count} 個 Bot",

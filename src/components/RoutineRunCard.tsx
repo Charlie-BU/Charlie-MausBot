@@ -141,6 +141,22 @@ export function RoutineRunRow({ message, botId }: { message: Message; botId: str
   );
 }
 
+const captionClass = "-mb-2 flex min-w-0 items-center gap-1.5 pl-0.5 text-[11px] text-ink-tertiary";
+
+function CaptionHeading({ name, at, tone }: { name: string; at: number; tone: string }) {
+  return <>
+    <Zap aria-hidden="true" size={12} className={cn("shrink-0", tone)} />
+    <span className="truncate font-medium text-ink-secondary">{name}</span>
+    <time className="shrink-0" dateTime={new Date(at).toISOString()}>· {formatTime(at)}</time>
+  </>;
+}
+
+export function ProactiveCaption({ at }: { at: number }) {
+  return <div className={captionClass}>
+    <CaptionHeading name={t("chat.proactive.caption")} at={at} tone="text-[var(--identity-pink)]" />
+  </div>;
+}
+
 /** Above a line an automation run wrote in a chat: which automation, when, and the way to its full run. */
 export function AutomationCaption({ message, line, botId }: { message: Message; line: AutomationLine; botId: string }) {
   const { state, dispatch } = useStore();
@@ -150,10 +166,8 @@ export function AutomationCaption({ message, line, botId }: { message: Message; 
     !state.bots.find((bot) => bot.id === botId)?.messages.some((later) => later.role === "user" && later.at > message.at));
   const tone = line.partial ? "text-warning" : line.failed ? "text-danger" : asking ? "text-warning" : "text-accent";
   return (
-    <div data-automation-caption={line.runId} className="-mb-2 flex min-w-0 items-center gap-1.5 pl-0.5 text-[11px] text-ink-tertiary">
-      <Zap aria-hidden="true" size={12} className={cn("shrink-0", tone)} />
-      <span className="truncate font-medium text-ink-secondary">{line.name}</span>
-      <time className="shrink-0" dateTime={new Date(line.scheduledFor).toISOString()}>· {formatTime(line.scheduledFor)}</time>
+    <div data-automation-caption={line.runId} className={captionClass}>
+      <CaptionHeading name={line.name} at={line.scheduledFor} tone={tone} />
       {(line.failed || asking) && <span className={cn("shrink-0", tone)}>· {t(line.partial ? "chat.automation.partial" : line.failed ? "chat.automation.failed" : "chat.automation.needsYou")}</span>}
       {canOpen && (
         <button
