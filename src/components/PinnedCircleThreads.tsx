@@ -128,9 +128,9 @@ export function pinnedCircleDragHandlers(botId: string, { drag, dragging = false
   };
 }
 
-export function usePinnedCircleDrag(bots: Bot[]) {
+export function usePinnedCircleDrag(bots: Bot[], chronological = false) {
   const saved = usePinnedCircleOrder();
-  const ranked = rankPinnedCircles(bots, saved);
+  const ranked = chronological ? bots : rankPinnedCircles(bots, saved);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [drop, setDrop] = useState<PinnedCircleDrop | null>(null);
   const [moved, setMoved] = useState("");
@@ -150,7 +150,7 @@ export function usePinnedCircleDrag(bots: Bot[]) {
     setDrop: (next) => setDrop((current) => current?.id === next?.id && current?.place === next?.place && current?.axis === next?.axis ? current : next),
   }), []);
   const dragProps = (bot: Bot): PinnedCircleDragProps => {
-    if (ranked.length < 2) return {};
+    if (chronological || ranked.length < 2) return {};
     const index = ranked.indexOf(bot);
     return { drag, dragging: draggingId === bot.id, drop: drop?.id === bot.id ? drop : null, prevId: ranked[index - 1]?.id, nextId: ranked[index + 1]?.id };
   };
@@ -321,19 +321,21 @@ export function PinnedBotRoster({
   bots,
   density,
   circles,
+  chronological = false,
   row,
   listItem: ListItem,
 }: {
   bots: Bot[];
   density: SidebarDensity;
   circles: boolean;
+  chronological?: boolean;
   row: (bot: Bot) => BotRowProps;
   listItem: ComponentType<BotRowProps>;
 }) {
   const frame = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const circleLayout = circles && density !== "icons";
-  const { ranked, dragProps: circleDrag, frameProps, moved } = usePinnedCircleDrag(bots);
+  const { ranked, dragProps: circleDrag, frameProps, moved } = usePinnedCircleDrag(bots, chronological);
   useLayoutEffect(() => {
     const element = frame.current;
     if (!element || !circleLayout) return;

@@ -57,7 +57,7 @@ export interface TaskRouteDeps {
   wireBot(bot: BotRecord): WireBot;
   wireTask(task: TaskRecord, botModel: ModelSelection): WireTask;
   pageSize(raw: string | null): number | null | undefined;
-  messagePage(threadId: string, limit: number | undefined, chat?: boolean): MessagePage;
+  messagePage(threadId: string, limit: number | undefined, chat?: boolean, preview?: boolean): MessagePage & { previewMessageAt?: number | null };
   checkedModelSelection(raw: unknown, current?: { selection: ModelSelection; busy: boolean }, requireAvailableModel?: boolean):
     | { ok: true; selection: ModelSelection }
     | ({ ok: false; status: number } & ServerErrorBody);
@@ -260,7 +260,8 @@ export function createTaskRoutes(deps: TaskRouteDeps): RouteHandler & { deleteTa
       deps.threadRead?.(auth, m[2]);
       readThreadNotifications(m[2], broadcast, notificationListed(auth));
       const wiredSwitch = wireBot(switched);
-      const switchedSettings = { ...wiredSwitch, tasks: wiredSwitch.tasks ?? [] };
+      const { previewMessageAt } = messagePage(switched.threadId, 0, false, true);
+      const switchedSettings = { ...wiredSwitch, tasks: wiredSwitch.tasks ?? [], previewMessageAt };
       // "0": settings only; a positive page: that tail; omitted: the whole thread (search hits can be older than a page).
       const responseBot = requestedMessages === "0"
         ? switchedSettings

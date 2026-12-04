@@ -69,7 +69,16 @@ it("returns just the latest text preview for a metadata list", () => {
   const tool = step("output", { parentId: text.id });
   const pages = messagePages({ activePath: vi.fn(), activePathIndex: vi.fn(), activeLeaf: vi.fn(), messagesFor: vi.fn(), messagesBefore: vi.fn(),
     messagesTail: () => ({ messages: [text, tool], activeLeafId: tool.id, hasMore: false }) });
-  expect(pages.messagePage("t", 0, false, true)).toEqual({ messages: [], previewText: "Saved", activeLeafId: tool.id });
+  expect(pages.messagePage("t", 0, false, true)).toEqual({ messages: [], previewText: "Saved", previewMessageAt: text.at, activeLeafId: tool.id });
+});
+
+it("finds the actual conversation timestamp beyond an activity-only tail", () => {
+  const text = step("", { id: "said", kind: "text", text: "Saved", at: 5 });
+  const regular = step("", { id: "card", kind: "options", at: 12, parentId: text.id });
+  const tools = Array.from({ length: 9 }, (_, i) => step("", { id: `tool-${i}`, at: 20 + i, parentId: i ? `tool-${i - 1}` : regular.id }));
+  const pages = messagePages({ activePath: () => [text, regular, ...tools], activePathIndex: vi.fn(), activeLeaf: vi.fn(), messagesFor: vi.fn(), messagesBefore: vi.fn(),
+    messagesTail: () => ({ messages: tools.slice(-8), activeLeafId: tools.at(-1)!.id, hasMore: true }) });
+  expect(pages.messagePage("t", 0, false, true)).toMatchObject({ previewText: "Saved", previewMessageAt: 12 });
 });
 
 it("stops scanning a long active branch after finding a page and one more visible row", () => {

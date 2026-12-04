@@ -61,14 +61,24 @@ export function messagePages(store: Pick<Store, "activePath" | "activePathIndex"
       const tail = store.messagesTail(threadId, 8);
       const byId = new Map(tail.messages.map(m => [m.id, m]));
       let at = tail.activeLeafId;
+      let latest: Message | undefined;
+      let text: Message | undefined;
       while (at) {
         const m = byId.get(at);
         if (!m) break;
-        if (m.kind === "text" && m.text?.trim()) return { messages: [], activeLeafId: tail.activeLeafId, previewText: m.text.slice(0, 240) };
+        if (m.kind !== "activity") latest ??= m;
+        if (m.kind === "text" && m.text?.trim()) {
+          text = m;
+          break;
+        }
         at = m.parentId ?? null;
       }
-      const last = at ? store.activePath(threadId).findLast(m => m.kind === "text" && m.text?.trim()) : undefined;
-      return { messages: [], activeLeafId: tail.activeLeafId, previewText: last?.text?.slice(0, 240) };
+      if (at && !text) {
+        const path = store.activePath(threadId);
+        latest ??= path.findLast(m => m.kind !== "activity");
+        text = path.findLast(m => m.kind === "text" && m.text?.trim());
+      }
+      return { messages: [], activeLeafId: tail.activeLeafId, previewText: text?.text?.slice(0, 240), previewMessageAt: latest?.at ?? null };
     }
     if (chat) return chatPage(threadId, limit)!;
     if (limit === undefined) {

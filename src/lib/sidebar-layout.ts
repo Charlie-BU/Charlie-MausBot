@@ -147,6 +147,18 @@ export function activeBotsFirst<T>(parts: { pinnedBots: T[]; sectionedBots: T[];
   return { pinnedBots: first(parts.pinnedBots), sectionedBots: first(parts.sectionedBots), unsectionedBots: first(parts.unsectionedBots) };
 }
 
+export function sidebarLastMessageAt(messages: readonly { kind: string; at: number }[], previewMessageAt?: number | null) {
+  return messages.findLast(message => message.kind !== "activity")?.at ?? previewMessageAt ?? undefined;
+}
+
+export function botsByLastMessage<T extends { previewMessageAt?: number | null }>(
+  bots: readonly T[], visible: (bot: T) => readonly { kind: string; at: number }[],
+): T[] {
+  return bots.map(bot => ({ bot, at: sidebarLastMessageAt(visible(bot), bot.previewMessageAt) ?? Infinity }))
+    .sort((a, b) => a.at === b.at ? 0 : a.at - b.at)
+    .map(({ bot }) => bot);
+}
+
 export function partitionSidebarGroups<T extends SidebarGroup>(groups: T[]) {
   const botChats = groups.filter((group) => Boolean(group.dm));
   const rooms = groups.filter((group) => !group.dm);

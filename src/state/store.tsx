@@ -334,6 +334,7 @@ export interface Bot extends DefaultBotFields, Pick<WireBot, "mascotFaceColor" |
   installedPackage?: InstalledPackageMetadata;
 
   previewText?: string;
+  previewMessageAt?: number | null;
   needsHistory?: boolean;
   chatPatches?: ReadonlyMap<string, Message>;
   messages: Message[];
@@ -1140,6 +1141,7 @@ export function reducer(state: AppState, action: Action): AppState {
         // Old approvals must never be sent to the replacement thread while its transcript loads.
         messages: switchedThread ? [] : b.messages,
         hasMore: switchedThread ? undefined : b.hasMore,
+        previewMessageAt: switchedThread || (action.bot.threadId === b.threadId && action.bot.previewMessageAt !== undefined) ? action.bot.previewMessageAt : b.previewMessageAt,
         chatPatches: switchedThread ? undefined : b.chatPatches,
       }));
       const demoted = Boolean(before.defaultBot) && !action.bot.defaultBot;
@@ -1667,6 +1669,7 @@ export function reducer(state: AppState, action: Action): AppState {
         toolScope: action.bot.toolScope, managedSections: action.bot.managedSections,
         vpsAlias: action.bot.vpsAlias, liveVoice: action.bot.liveVoice,
         messages: action.bot.messages ?? (bot.threadId === action.bot.threadId ? bot.messages : []),
+        previewMessageAt: action.bot.previewMessageAt !== undefined ? action.bot.previewMessageAt : bot.threadId === action.bot.threadId ? bot.previewMessageAt : undefined,
         needsHistory: action.bot.needsHistory ?? (action.bot.messages === undefined && bot.threadId === action.bot.threadId && bot.needsHistory),
         previewText: action.bot.previewText,
         chatPatches: bot.threadId === action.bot.threadId ? bot.chatPatches : undefined,

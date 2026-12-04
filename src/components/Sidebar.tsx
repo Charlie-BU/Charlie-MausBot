@@ -50,6 +50,8 @@ import {
   PINNED_SECTION_ID,
   PINNED_THREADS_SECTION_ID,
   activeBotsFirst,
+  botsByLastMessage,
+  sidebarLastMessageAt,
   partitionSidebarBots,
   partitionSidebarGroups,
   pinnedCircleThreadListVisible,
@@ -694,6 +696,7 @@ export const BotListItem = memo(function BotListItem(props: BotRowProps) {
   const tooltip = !iconOnly ? botTooltip(bot, instances) : undefined;
   const visible = useVisibleMessages(bot);
   const last = lastNonReceipt(visible);
+  const shownAt = props.phoneHome ? sidebarLastMessageAt(visible, bot.previewMessageAt) : last?.at;
   const highlight = selected && !props.phoneHome;
   const phoneRow = props.phoneHome && !iconOnly;
   const previewSize = phoneRow ? "text-[15px] leading-[21px]" : "text-[13px] leading-[18px]";
@@ -777,9 +780,9 @@ export const BotListItem = memo(function BotListItem(props: BotRowProps) {
             )}
             {!renaming && <OwnBotHomeMark />}
           </span>
-          {last && !renaming && (
+          {shownAt !== undefined && !renaming && (
             <span className="hidden shrink-0 text-[12px] tabular-nums text-ink-secondary max-md:inline">
-              {formatTime(last.at)}
+              {formatTime(shownAt)}
             </span>
           )}
           {!iconOnly && (unread || waiting) && <RowDot waiting={waiting} />}
@@ -1021,11 +1024,17 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
   const viewerEmail = useViewerEmail();
   const parts = partitionSidebarBots(botDrag.preview(sideLists.bots.filter((bot) => !bot.hidden)), { universalPins, viewerEmail, welcoming: useWelcomingBot() });
   const saved = simpleDesk ? withPrimaryTile(parts, myDefaultBot(state.bots, viewerEmail)?.id) : { ...parts, primary: null };
-  // Shown order only: drag and Alt+Up/Down keep working on the saved order, so a reorder never stores this one.
-  const { primary, unsectionedChief, pinnedBots, sectionChiefs, sectionedBots, unsectionedBots } = { ...saved, ...activeBotsFirst(saved, (bot) => {
-    const { waiting, working } = sidebarBotStatus(bot, state.pendingQueued);
-    return waiting || working;
-  }) };
+  const { primary, unsectionedChief, pinnedBots, sectionChiefs, sectionedBots, unsectionedBots } = {
+    ...saved,
+    ...(phone ? {
+      pinnedBots: botsByLastMessage(saved.pinnedBots, visibleMessages),
+      sectionedBots: botsByLastMessage(saved.sectionedBots, visibleMessages),
+      unsectionedBots: botsByLastMessage(saved.unsectionedBots, visibleMessages),
+    } : activeBotsFirst(saved, (bot) => {
+      const { waiting, working } = sidebarBotStatus(bot, state.pendingQueued);
+      return waiting || working;
+    })),
+  };
   const { botChats, sectionedRooms, unsectionedRooms } = partitionSidebarGroups(sideLists.groups);
 
   const sectionNames: string[] = [...(state.sections ?? []), ...botDrag.pending];
@@ -1220,6 +1229,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
             bots={pinnedBots}
             density={density}
             circles={pinnedCircles}
+            chronological={phone}
             row={botRow}
             listItem={BotListItem}
           />
@@ -1309,7 +1319,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
                 {density !== "icons" && !headless && (
                   <SidebarSectionHeader
                     name={sectionLabel(id)}
-                    line reserveMenu={!remoteClient}
+                    line reserveMenu={!remoteClient && !phone} alignEnd={phone && (remoteClient || !sectionName)}
                     onMenu={!remoteClient && sectionName ? (button) => {
                       const rect = button.getBoundingClientRect();
                       openTeamMenu(sectionName, rect.right - 256, rect.bottom + 4, button);
@@ -1345,6 +1355,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
                         bots={sectionBotItems}
                         density={density}
                         circles={pinnedCircles}
+                        chronological={phone}
                         row={botRow}
                         listItem={BotListItem}
                       />

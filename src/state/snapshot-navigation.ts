@@ -59,6 +59,7 @@ export function keepBotNavigation(previous: Bot | undefined, incoming: Bot, pres
     switchingTo: previous.switchingTo,
     awaitingThreadSnapshot: previous.awaitingThreadSnapshot,
     messages: previous.messages,
+    previewMessageAt: previous.threadId === incoming.threadId && incoming.previewMessageAt !== undefined ? incoming.previewMessageAt : previous.previewMessageAt,
     hasMore: previous.hasMore,
     activeLeafId: previous.activeLeafId,
     pinnedMessageId: previous.pinnedMessageId,

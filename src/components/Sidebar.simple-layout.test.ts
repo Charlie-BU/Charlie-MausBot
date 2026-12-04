@@ -53,6 +53,7 @@ import { SidebarTileGrid } from "./SidebarTiles";
 import { GlassBar, GlassScrollFrame, GlassScroller } from "./GlassScrollFrame";
 import { SidebarSectionHeader } from "./SidebarSectionHeader";
 import { SidebarSearchButton } from "./SidebarSimpleTop";
+import { PinnedBotRoster } from "./PinnedCircleThreads";
 import { SidebarRailSeparator, SimpleRailFooter } from "./SidebarSimpleRail";
 
 const bot = (id: string, extra: Partial<Bot> = {}): Bot => ({
@@ -312,4 +313,27 @@ describe("Simple-mode sidebar layout", () => {
     expect(opened).toHaveBeenCalledOnce();
     expect(render(true).tree.some((node) => node.type === SimpleRailFooter)).toBe(true);
   });
+});
+
+it("aligns the phone section arrows and sorts pins and other bots independently by regular messages", () => {
+  window.innerWidth = 390;
+  window.matchMedia = vi.fn().mockImplementation((media: string) => ({ media, matches: media.includes("max-width"), addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  const text = (at: number) => ({ id: String(at), role: "bot", kind: "text", at }) as const;
+  const tool = { ...text(90), kind: "activity" } as const;
+  fixture.state.bots = [
+    bot("new-pin", { pinned: true, previewMessageAt: 50 }),
+    bot("new", { busy: true, messages: [text(60)] }),
+    bot("old-pin", { pinned: true, messages: [text(10), tool] }),
+    bot("old", { messages: [tool], previewMessageAt: 20 }),
+    bot("empty"),
+  ];
+  fixture.state.groups = [];
+  fixture.state.sections = [];
+  const { tree } = render();
+  const roster = tree.find(node => node.type === PinnedBotRoster)!;
+  expect(roster.props.chronological).toBe(true);
+  const pins = roster.props.bots as Bot[];
+  expect(pins.map(bot => bot.id)).toEqual(["old-pin", "new-pin"]);
+  expect(listedBots(tree)).toEqual(["old", "new", "empty"]);
+  expect(headers(tree).map(({ props }) => [props.alignEnd, props.reserveMenu])).toEqual([[true, false], [true, false]]);
 });

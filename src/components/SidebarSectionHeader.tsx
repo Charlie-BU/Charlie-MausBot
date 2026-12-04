@@ -25,6 +25,7 @@ export function SidebarSectionHeader({
   line = false,
   onMenu,
   reserveMenu = false,
+  alignEnd = false,
   menuOpen = false,
   naming,
   dropInto = false,
@@ -45,6 +46,7 @@ export function SidebarSectionHeader({
   onMenu?: (button: HTMLButtonElement) => void;
   /** Keep the ⋯ button's space when this line has none, so chevrons line up with lines that do (Simple). */
   reserveMenu?: boolean;
+  alignEnd?: boolean;
   menuOpen?: boolean;
   /** A name field in place of the name, for a department being made or renamed. */
   naming?: SectionNaming;
@@ -76,7 +78,7 @@ export function SidebarSectionHeader({
 
   if (line) {
     const tail = onToggle && (
-      <Chevron size={14} aria-hidden="true" className="shrink-0 text-ink-secondary opacity-0 transition-opacity group-hover/section:opacity-100 group-focus-within/section:opacity-100 touch:opacity-100" />
+      <Chevron size={14} aria-hidden="true" className={cn("shrink-0 text-ink-secondary opacity-0 transition-opacity group-hover/section:opacity-100 group-focus-within/section:opacity-100 touch:opacity-100", alignEnd && "mx-[5px] opacity-100")} />
     );
     return (
       <div
@@ -88,7 +90,7 @@ export function SidebarSectionHeader({
         draggable={reorderable || undefined}
         onDragStart={reorderable ? onDragStart : undefined}
         onDragEnd={reorderable ? onDragEnd : undefined}
-        className={cn("group/section flex h-[30px] items-center gap-1.5 rounded-[6px] px-2 pb-1.5 pt-2 interaction:bg-raised/50", reorderable && "cursor-grab", dragging && "opacity-40", naming && "py-0.5", dropMark)}
+        className={cn("group/section flex h-[30px] items-center gap-1.5 rounded-[6px] ps-2 pb-1.5 pt-2 interaction:bg-raised/50", alignEnd ? "pe-[3px]" : "pe-2", reorderable && "cursor-grab", dragging && "opacity-40", naming && "py-0.5", dropMark)}
       >
         {naming ? <SectionNameField {...naming} /> : onToggle ? (
           <button
