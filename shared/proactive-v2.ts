@@ -55,6 +55,7 @@ export interface ProactiveMatter {
   summary: string;
   draft?: string;
   status: ProactiveStatus;
+  completeOnDelivery?: boolean;
   version: number;
   createdAt: number;
   updatedAt: number;
@@ -76,6 +77,7 @@ export interface ProactiveChange {
   summary?: string;
   draft?: string;
   status?: ProactiveStatus;
+  completeOnDelivery?: boolean;
   evidence?: (Omit<ProactiveEvidence, "at"> & { at?: number })[];
   wakes?: ProactiveWake[];
   watches?: ProactiveWatch[];

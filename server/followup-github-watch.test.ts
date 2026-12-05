@@ -50,7 +50,7 @@ function chat(saved: ProactiveMatter[] = []) {
   const accounts = vi.fn(async () => ["me"]);
   const resolveBranch = vi.fn(async () => ({ branch: "main", head: fullSha }));
   const apply = vi.fn(() => matter());
-  const deps = { eligible: () => true, principal: () => "person", accounts, resolveBranch, apply,
+  const deps = { eligible: () => true, principal: () => "person", accounts, resolveBranch, apply, reopen: vi.fn(() => matter()),
     list: () => saved, preferences: () => "", setPreferences: () => {} };
   const call = (fields: object = {}) => chatFollowup(deps, "b", "t", "turn", {
     action: "save", key: "repository", title: "跟进仓库", summary: "跟进更新",

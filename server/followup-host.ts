@@ -137,7 +137,7 @@ export function createFollowupHost(deps: Dependencies) {
 
   async function chat(eligible: () => boolean, botId: string, threadId: string, messageId: string, body: unknown) {
     const result = await chatFollowup({
-      eligible, preferences: followupMatters.preferences, setPreferences: followupMatters.setPreferences, list: id => followupMatters.list(id, { threadId }), apply: followupMatters.apply,
+      eligible, preferences: followupMatters.preferences, setPreferences: followupMatters.setPreferences, list: id => followupMatters.list(id, { threadId }), apply: followupMatters.apply, reopen: followupMatters.reopen,
       principal: (id, tid, source) => followupReader(id, tid).principal(id, followupAccount(source)),
       accounts: (id, tid, source, mode) => followupReader(id, tid).accounts(id, followupAccount(source), [], undefined, mode),
       resolveBranch: async (id, tid, watch) => {

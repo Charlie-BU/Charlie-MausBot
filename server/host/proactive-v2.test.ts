@@ -1,6 +1,7 @@
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createProactiveV2, proactiveWatchKey, type ProactiveV2 } from "./proactive-v2.ts";
 import type { ProactiveChange, ProactiveWake } from "../../shared/proactive-v2.ts";
@@ -31,6 +32,80 @@ const wake = (key: string, at: number, expiresAt?: number): ProactiveWake => ({ 
 const add = (core: ProactiveV2, fields: Partial<ProactiveChange> = {}) => core.apply("alpha", "private:alpha", change("ticket/1", fields));
 
 describe("bot-private proactive follow-ups", () => {
+  it("migrates existing reminder rows without inferring terminal intent", async () => {
+    const f = fixture();
+    const legacy = add(f.core, { wakes: [wake("legacy", 120)] });
+    f.core.stop();
+    const directory = join(f.dataDir, "proactive-v2");
+    const db = new DatabaseSync(join(directory, readdirSync(directory)[0]!));
+    try { db.exec("ALTER TABLE matters DROP COLUMN completeOnDelivery"); }
+    finally { db.close(); }
+    const restarted = f.boot();
+    f.time(120);
+    await restarted.tick();
+    expect(restarted.get("alpha", legacy.id)).toMatchObject({ status: "active", wakes: [],
+      trace: [{ kind: "created" }, { kind: "delivered" }] });
+  });
+
+  it("completes only an opted-in reminder after a successful retry and reopens the same history", async () => {
+    const f = fixture();
+    f.deliver.mockReturnValueOnce(false);
+    const fields = { completeOnDelivery: true, wakes: [wake("buy-yogurt", 120)] };
+    const a = add(f.core, fields);
+    const legacy = f.core.apply("alpha", a.threadId, change("legacy", { wakes: [wake("old-reminder", 121)] }));
+    const ongoing = f.core.apply("alpha", a.threadId, change("ongoing", {
+      ...fields, wakes: [wake("watch-reminder", 121)], watches: [{ source: "github", repository: "acme/app" }],
+    }));
+    f.time(120);
+    await f.core.tick();
+    expect(f.core.get("alpha", a.id)?.status).toBe("active");
+    expect(f.core.get("alpha", ongoing.id)?.status).toBe("active");
+    f.core.stop();
+    const restarted = f.boot();
+    f.time(10_120);
+    await restarted.tick();
+    expect(restarted.get("alpha", legacy.id)?.status).toBe("active");
+    const completed = restarted.get("alpha", a.id)!;
+    expect(completed.status).toBe("completed");
+    expect(completed.trace.map(t => t.kind)).toEqual(["created", "deferred", "delivered", "completed"]);
+    expect(() => restarted.reopen("alpha", "other-thread", a.id, completed.version, "reopen")).toThrow("not found");
+    expect(() => restarted.reopen("alpha", a.threadId, a.id, a.version, "reopen")).toThrow("changed");
+    const reopen = () => restarted.reopen("alpha", a.threadId, a.id, completed.version, "reopen");
+    const reopened = reopen();
+    expect(reopen()).toEqual(reopened);
+    expect(reopened).toMatchObject({ id: a.id, status: "active", wakes: [] });
+    expect(reopened.trace.map(t => t.kind)).toEqual([...completed.trace.map(t => t.kind), "resumed"]);
+    restarted.apply("alpha", a.threadId, change("reschedule", { matterId: a.id, expectedVersion: reopened.version, ...fields }));
+    await restarted.tick();
+    expect(restarted.get("alpha", a.id)?.status).toBe("active");
+    expect(f.deliver.mock.calls.filter(([, matter]) => matter.id === a.id)).toHaveLength(2);
+  });
+
+  it("does not complete on expiry, withheld delivery or a concurrent change to ongoing work", async () => {
+    let release!: (allowed: boolean) => void;
+    const authorize = new Promise<boolean>(resolve => { release = resolve; });
+    const f = fixture({ authorize: () => authorize, validDestination: (_bot, matter) => matter.title !== "Withheld" });
+    const pure = { completeOnDelivery: true };
+    const expired = add(f.core, { ...pure, wakes: [wake("expired", 110, 120)] });
+    const withheld = f.core.apply("alpha", expired.threadId, change("withheld", { ...pure, title: "Withheld", wakes: [wake("withheld", 120)] }));
+    const pending = f.core.apply("alpha", expired.threadId, change("pending", {
+      ...pure, wakes: [{ ...wake("waiting", 120), requires: [{ source: "github" }] }],
+    }));
+    f.time(120);
+    const inFlight = f.core.tick();
+    f.core.apply("alpha", pending.threadId, change("new-work", {
+      matterId: pending.id, expectedVersion: pending.version, summary: "There is more work after this reminder.",
+    }));
+    release(true);
+    await inFlight;
+    expect(f.deliver).not.toHaveBeenCalled();
+    await f.core.tick();
+    expect(f.deliver).toHaveBeenCalledTimes(1);
+    expect(f.core.list("alpha").every(m => m.status === "active")).toBe(true);
+    expect(f.core.get("alpha", expired.id)?.trace.at(-1)?.kind).toBe("expired");
+    expect(f.core.get("alpha", withheld.id)?.trace.at(-1)?.kind).toBe("withheld");
+  });
+
   it("deletes a matter during delivery authorization and blocks stale work after restart", async () => {
     let authorizeDelivery!: (allowed: boolean) => void;
     const gate = new Promise<boolean>(resolve => { authorizeDelivery = resolve; });
@@ -286,14 +361,15 @@ describe("bot-private proactive follow-ups", () => {
     expect(restarted.nextWakeAt()).toBe(10_100);
   });
 
-  it("carries a committed chat receipt when a host stopped before removing the matching wake", async () => {
+  it("carries a committed chat receipt and automatic completion into a transfer", async () => {
     const source = fixture({ deliveredAt: () => 105 }), target = fixture();
-    const matter = add(source.core, { wakes: [wake("remind", 100)] });
+    const matter = add(source.core, { completeOnDelivery: true, wakes: [wake("remind", 100)] });
     const snapshot = source.core.exportTransfer("alpha", { kind: "matter", id: matter.id });
     target.core.importTransfer("alpha", snapshot, () => true);
     await target.core.tick();
     expect(target.deliver).not.toHaveBeenCalled();
-    expect(target.core.get("alpha", matter.id)).toMatchObject({ wakes: [], trace: [{ kind: "created" }, { kind: "delivered", at: 105 }] });
+    expect(target.core.get("alpha", matter.id)).toMatchObject({ status: "completed", wakes: [],
+      trace: [{ kind: "created" }, { kind: "delivered", at: 105 }, { kind: "completed", at: 105 }] });
   });
 
   it("rechecks source authority on a completed matter and withholds a revoked notification", async () => {

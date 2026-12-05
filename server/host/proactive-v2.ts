@@ -41,7 +41,8 @@ const schema = `
   PRAGMA busy_timeout = 3000;
   CREATE TABLE IF NOT EXISTS matters (
     id TEXT PRIMARY KEY, threadId TEXT NOT NULL, title TEXT NOT NULL, summary TEXT NOT NULL, status TEXT NOT NULL,
-    version INTEGER NOT NULL, createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL, watches TEXT NOT NULL, draft TEXT
+    version INTEGER NOT NULL, createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL, watches TEXT NOT NULL, draft TEXT,
+    completeOnDelivery INTEGER NOT NULL DEFAULT 0
   );
   CREATE INDEX IF NOT EXISTS matter_threads ON matters(threadId,updatedAt);
   CREATE INDEX IF NOT EXISTS watched_threads ON matters(threadId) WHERE status='active' AND watches<>'[]';
@@ -113,6 +114,11 @@ export function mergeProactiveWatches(watches: readonly ProactiveWatch[]): Proac
 
 const deliveryId = (botId: string, matterId: string, key: string): string => "proactive-" + hash(JSON.stringify([botId, matterId, key]));
 const eventKey = (eventId: string): string => "change/" + eventId;
+const automaticCompletion = (deliveryKey: string, at: number): ProactiveTrace => ({
+  eventId: "auto-complete/" + deliveryKey, kind: "completed", detail: "The final reminder was delivered.", at,
+});
+const canCompleteAfterDelivery = (matter: ProactiveMatter) =>
+  matter.completeOnDelivery && matter.status === "active" && matter.wakes.length === 1 && !matter.watches.length && !matter.draft;
 
 function transaction<T>(db: DatabaseSync, run: () => T): T {
   db.exec("BEGIN IMMEDIATE");
@@ -149,6 +155,7 @@ function getMatter(db: DatabaseSync, botId: string, id: string): ProactiveMatter
     }) as ProactiveWake[];
   return {
     id, botId, threadId: String(row.threadId), title: String(row.title), summary: String(row.summary), status: row.status as ProactiveStatus,
+    ...(row.completeOnDelivery === 1 ? { completeOnDelivery: true } : {}),
     version: Number(row.version), createdAt: Number(row.createdAt), updatedAt: Number(row.updatedAt),
     watches: JSON.parse(String(row.watches)), ...(row.draft ? { draft: String(row.draft) } : {}), evidence, trace, wakes, checks,
   };
@@ -175,6 +182,13 @@ export function createProactiveV2(deps: ProactiveV2Deps) {
       db = new DatabaseSync(path);
       try {
         db.exec(schema);
+        if (!db.prepare("PRAGMA table_info(matters)").all().some(column => column.name === "completeOnDelivery")) {
+          transaction(db, () => {
+            if (!db!.prepare("PRAGMA table_info(matters)").all().some(column => column.name === "completeOnDelivery")) {
+              db!.exec("ALTER TABLE matters ADD COLUMN completeOnDelivery INTEGER NOT NULL DEFAULT 0");
+            }
+          });
+        }
       } catch (error) {
         db.close();
         throw error;
@@ -208,6 +222,7 @@ export function createProactiveV2(deps: ProactiveV2Deps) {
       const old = change.matterId ? getMatter(db, botId, change.matterId) : null;
       if (change.matterId && (!old || old.threadId !== threadId)) throw new ProactiveV2Error(404, "Follow-up not found");
       if (change.expectedVersion !== undefined && change.expectedVersion !== old?.version) throw new ProactiveV2Error(409, "Follow-up has changed");
+      if (old?.status === "active" && resume && change.status === "active") return old;
       if (old && old.status !== "active" && !resume) throw new ProactiveV2Error(409, "Follow-up is closed");
       if (!old && !change.title) throw new ProactiveV2Error(400, "A new follow-up needs a title");
       const id = old?.id ?? randomUUID();
@@ -220,7 +235,8 @@ export function createProactiveV2(deps: ProactiveV2Deps) {
       if (status === "completed" && change.wakes?.some(wake => wake.at > at && wake.key !== "update-" + change.eventId)) throw new ProactiveV2Error(400, "Only the completion notice can be scheduled after a follow-up ends");
       if (old) db.prepare("UPDATE matters SET title=?,summary=?,status=?,version=version+1,updatedAt=?,watches=?,draft=? WHERE id=?")
         .run(title, summary, status, at, watches, draft, id);
-      else db.prepare("INSERT INTO matters VALUES(?,?,?,?,?,1,?,?,?,?)").run(id, threadId, title, summary, status, at, at, watches, draft);
+      else db.prepare("INSERT INTO matters(id,threadId,title,summary,status,version,createdAt,updatedAt,watches,draft) VALUES(?,?,?,?,?,1,?,?,?,?)")
+        .run(id, threadId, title, summary, status, at, at, watches, draft);
       if (old && (change.watches || status !== "active")) {
         const retained = new Set(nextWatches.map(proactiveWatchKey));
         for (const watch of old.watches) {
@@ -251,6 +267,9 @@ export function createProactiveV2(deps: ProactiveV2Deps) {
             .run(id, wake.key, wake.at, wake.text, wake.expiresAt ?? null, wake.at, JSON.stringify(sources));
         }
       }
+      const reminderOnly = change.completeOnDelivery === true && status === "active" && !draft && nextWatches.length === 0 &&
+        db.prepare("SELECT COUNT(*) AS count FROM wakes WHERE matterId=?").get(id)?.count === 1;
+      db.prepare("UPDATE matters SET completeOnDelivery=? WHERE id=?").run(Number(reminderOnly), id);
       const kind = !old ? "created" : old.status === status ? "updated" : status === "active" ? "resumed" : status;
       recordTrace(db, id, threadId, { eventId, kind, detail: change.reason, at });
       applied = true;
@@ -308,6 +327,14 @@ export function createProactiveV2(deps: ProactiveV2Deps) {
               }
               db.prepare("DELETE FROM wakes WHERE matterId=? AND key=?").run(matter.id, wake.key);
               recordTrace(db, matter.id, matter.threadId, { eventId: key, kind: withheld ? "withheld" : expired ? "expired" : "delivered", detail: withheld ? "Destination or source access changed" : wake.text, at });
+              if (matter.completeOnDelivery) {
+                const complete = delivered && canCompleteAfterDelivery(matter);
+                db.prepare("UPDATE matters SET completeOnDelivery=0,status=? WHERE id=?").run(complete ? "completed" : matter.status, matter.id);
+                if (complete) {
+                  const entry = automaticCompletion(key, at);
+                  recordTrace(db, matter.id, matter.threadId, { ...entry, eventId: eventKey(entry.eventId) });
+                }
+              }
             }
             db.prepare("UPDATE matters SET updatedAt=?,version=version+1 WHERE id=?").run(at, matter.id);
           });
@@ -367,6 +394,8 @@ export function createProactiveV2(deps: ProactiveV2Deps) {
       return db ? getMatter(db, botId, id) : null;
     },
     apply: (botId: string, threadId: string, change: ProactiveChange) => mutate(botId, threadId, change, false),
+    reopen: (botId: string, threadId: string, id: string, expectedVersion: number, eventId: string): ProactiveMatter =>
+      mutate(botId, threadId, { matterId: id, expectedVersion, eventId, status: "active", reason: "Reopened at the person's request." }, true),
     deleteMatter(botId: string, id: string, expectedVersion: number): void {
       if (!owns(botId)) throw new ProactiveV2Error(409, "This bot follows up at its other home");
       const db = open(botId, false);
@@ -406,6 +435,11 @@ export function createProactiveV2(deps: ProactiveV2Deps) {
           if (at === undefined) return true;
           acknowledgeBranch(matter, wake);
           matter.trace.push({ eventId, at, kind: "delivered", detail: wake.text });
+          if (canCompleteAfterDelivery(matter)) {
+            matter.status = "completed";
+            delete matter.completeOnDelivery;
+            matter.trace.push(automaticCompletion(eventId, at));
+          }
           matter.updatedAt = Math.max(matter.updatedAt, at);
           matter.version++;
           return false;

@@ -24,7 +24,7 @@ export const checkSchema = z.object({
 export const changeSchema = z.object({
   matterId: nonempty(200).optional(), expectedVersion: z.number().int().positive().optional(),
   eventId: nonempty(2048), reason: nonempty(8000), title: nonempty(512).optional(), summary: z.string().max(16000).optional(), draft: z.string().max(100_000).optional(),
-  status: statusSchema.optional(), evidence: z.array(evidenceSchema).max(64).optional(),
+  status: statusSchema.optional(), completeOnDelivery: z.boolean().optional(), evidence: z.array(evidenceSchema).max(64).optional(),
   wakes: z.array(wakeSchema).max(64).refine(rows => new Set(rows.map(wake => wake.key)).size === rows.length).optional(),
   watches: z.array(watchSchema).max(32).optional(),
 }).strict();

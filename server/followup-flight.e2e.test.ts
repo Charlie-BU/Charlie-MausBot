@@ -70,5 +70,16 @@ it("hands an attached itinerary to the vision turn, persists changes through the
       body: JSON.stringify({ version: delivered!.version }),
     });
     expect(repeated.status).toBe(404);
+    script({ action: "save", key: "yogurt", title: "Buy yogurt", summary: "Only asked for a reminder.",
+      completeOnDelivery: true, wakes: [{ key: "yogurt", at: new Date(Date.now() + 4000).toISOString(), text: "Buy yogurt." }] });
+    await send("Remind me to buy yogurt. That is all I need.");
+    await awaitItems(items => items[0]?.status === "completed");
+    const [completed] = await read();
+    expect(completed!.trace.map(entry => entry.kind)).toEqual(["created", "delivered", "completed"]);
+    script({ action: "reopen", key: "reopen-yogurt", matterId: completed!.id, expectedVersion: completed!.version });
+    await send("Reopen the yogurt follow-up.");
+    await awaitItems(items => items[0]?.status === "active");
+    expect((await read())[0]).toMatchObject({ id: completed!.id, wakes: [] });
+    expect((await transcript()).filter(message => message.role === "bot" && message.text === "Buy yogurt.")).toHaveLength(1);
   } finally { await fixture.close(); await removeTempDir(folder); }
 }, 100_000);

@@ -12,7 +12,7 @@ const traceSchema = z.object({
 });
 const portableMatter = z.object({
   id: z.string().uuid(), botId: nonempty(512), threadId: nonempty(512), title: nonempty(512), summary: z.string().max(16000), draft: z.string().max(100_000).optional(),
-  status: statusSchema, version: z.number().int().positive(), createdAt: timestamp, updatedAt: timestamp,
+  status: statusSchema, completeOnDelivery: z.boolean().optional(), version: z.number().int().positive(), createdAt: timestamp, updatedAt: timestamp,
   evidence: z.array(evidenceSchema.required({ at: true })), trace: z.array(traceSchema), wakes: z.array(wakeSchema).max(64),
   watches: z.array(watchSchema).max(32), checks: z.array(checkSchema.extend({ watchKey: nonempty(128) })).max(32).optional(),
 });
@@ -72,8 +72,8 @@ export function adoptFollowup(db: DatabaseSync, botId: string, input: unknown, o
     return matter.id;
   }
   if (current) db.prepare("DELETE FROM matters WHERE id=?").run(matter.id);
-  db.prepare("INSERT INTO matters(id,threadId,title,summary,status,version,createdAt,updatedAt,watches,draft) VALUES(?,?,?,?,?,?,?,?,?,?)")
-    .run(matter.id, matter.threadId, matter.title, matter.summary, matter.status, matter.version, matter.createdAt, matter.updatedAt, JSON.stringify(matter.watches), matter.draft ?? null);
+  db.prepare("INSERT INTO matters(id,threadId,title,summary,status,version,createdAt,updatedAt,watches,draft,completeOnDelivery) VALUES(?,?,?,?,?,?,?,?,?,?,?)")
+    .run(matter.id, matter.threadId, matter.title, matter.summary, matter.status, matter.version, matter.createdAt, matter.updatedAt, JSON.stringify(matter.watches), matter.draft ?? null, Number(matter.completeOnDelivery === true));
   for (const row of matter.trace) {
     db.prepare("INSERT INTO trace VALUES(?,?,?,?,?,?)")
       .run(matter.id, matter.threadId, deliveryTrace.has(row.kind) ? row.eventId : "change/" + row.eventId, row.kind, row.detail, row.at);

@@ -22,12 +22,14 @@ const saveSchema = z.object({
   action: z.literal("save"), matterId: label.max(128).optional(), expectedVersion: z.number().int().positive().optional(),
   key: label.max(96), title: label.max(160).optional(), summary: label.max(4000).optional(), reason: label.max(1000).optional(),
   draft: z.string().max(16000).optional(), status: z.enum(["active", "completed", "stopped"]).optional(), evidence: label.max(3000).optional(),
+  completeOnDelivery: z.boolean().optional(),
   wakes: z.array(wakeSchema).max(24).optional(), watches: z.array(watchSchema).max(12).optional(),
 }).strict();
 
 interface ChatDeps {
   list(botId: string): ProactiveMatter[];
   apply(botId: string, threadId: string, change: ProactiveChange): ProactiveMatter;
+  reopen(botId: string, threadId: string, id: string, expectedVersion: number, eventId: string): ProactiveMatter;
   accounts(botId: string, threadId: string, source: "gmail" | "github" | "calendar", githubMode?: ProactiveWatch["githubMode"]): Promise<string[]>;
   resolveBranch?(botId: string, threadId: string, watch: ProactiveWatch): Promise<{ branch: string; head: string }>;
   preferences(botId: string, threadId: string): string;
@@ -39,10 +41,11 @@ const fail = (message: string, status = 400): never => { throw Object.assign(new
 
 export function followupPrompt(matters: ProactiveMatter[], preferences = ""): string {
   const open = matters.filter(item => item.status === "active").slice(0, 12)
-    .map(({ id, version, title, summary, wakes, watches }) => ({ id, version, title, summary: summary.slice(0, 420),
+    .map(({ id, version, title, summary, wakes, watches, completeOnDelivery }) => ({ id, version, title, summary: summary.slice(0, 420), completeOnDelivery,
       reminders: wakes.map(w => ({ key: w.key, at: new Date(w.at).toISOString() })), watches }));
   return [
     "Use follow_up for this person's evolving work, even without an explicit reminder request. Save a concrete unfinished goal or advice whose premises can change when it matters to this conversation. Ordinary questions and hypothetical examples need no tracking. Keep unrelated topics separate. Tell the person what you actually registered.",
+    "Set completeOnDelivery to true on save only when the person asked solely for one reminder and successful delivery fully settles the request. Leave it off for unfinished work, additional reminders, source watches, or uncertainty. When editing a pure reminder, set it again only if delivery still settles the request. If the person explicitly asks to reopen a follow-up, list matters in this chat, identify the same matter, and use reopen with its id, current version, and a stable key. Ask which matter if unclear. Reopening keeps the history and does not resend delivered reminders. Save any new reminders or watches against the returned version only if the follow-up now needs them.",
     "Read attached images with the vision available in this turn. A ticket for their upcoming trip anchors an itinerary: save the confirmed date, route, flight, local time and terminal. Interpret each flight time in that airport’s time zone on the travel date, including daylight saving transitions. Use the departure zone for departure reminders. Schedule an evening packing reminder and a timely morning preparation reminder; when a pickup/departure time is known calculate the requested lead time. Ask about unknown departure details without claiming a commute time. Skip elapsed reminders, expire them before they become misleading, and separate return trips. A cancellation, arrival, changed pickup, quiet-hours preference or 'stop' revises the same matter and removes obsolete wakes.",
     "For advice dependent on account status, a delivery, a release or meeting preparation, keep the conclusion, its assumptions, unresolved facts, material changes the person wants to hear about, and focused watches on the relevant connected sources. Retain source limitations. Save the actual delegated work product in draft so it can be revised and read later. For an accepted proposal such as rerunning CI, first re-read the exact target run, job, attempt and SHA. If it has recovered, cancel the obsolete action. Apply normal write permissions. Use follow_up for matter state, direct reminders, and supported source watches. When you need to do work at a particular time, such as opening a conversation or checking a computer, use trigger with when=schedule, even for a one-time review. Keep the existing matter and give the automation its current checkpoint and the conditions for reporting. Tell the automation to return NOTHING NEW when nothing meets the person's reporting conditions. Keep review steps and intermediate progress in the automation's execution conversation.",
     "When asked to follow a GitHub repository or its branch for changes, register githubMode commits. Use the branch name in ref or omit ref for the default branch. The server captures the current HEAD. For CI, workflow runs, or release jobs choose githubMode actions and include the relevant workflow, branch or commit.",
@@ -61,6 +64,13 @@ export async function chatFollowup(deps: ChatDeps, botId: string, threadId: stri
   if (preference.success) {
     deps.setPreferences(botId, threadId, preference.data.preferences);
     return { preferences: deps.preferences(botId, threadId) };
+  }
+  const eventIdFor = (key: string) => "chat-" + createHash("sha256").update(JSON.stringify([messageId, key])).digest("hex");
+  const reopen = z.object({ action: z.literal("reopen"), matterId: label.max(128),
+    expectedVersion: z.number().int().positive(), key: label.max(96) }).strict().safeParse(body);
+  if (reopen.success) {
+    const { matterId, expectedVersion, key } = reopen.data;
+    return { item: deps.reopen(botId, threadId, matterId, expectedVersion, eventIdFor(key)) };
   }
   const parsed = saveSchema.safeParse(body);
   if (!parsed.success) return fail(parsed.error.issues.map(issue => issue.path.join(".") + " " + issue.message).join("; "));
@@ -105,7 +115,7 @@ export async function chatFollowup(deps: ChatDeps, botId: string, threadId: stri
     }
   }
   if (!deps.eligible()) fail("The originating turn or access has changed.", 403);
-  const eventId = "chat-" + createHash("sha256").update(JSON.stringify([messageId, key])).digest("hex");
+  const eventId = eventIdFor(key);
   const item = deps.apply(botId, threadId, { ...change, eventId,
     reason: change.reason ?? evidence ?? change.summary ?? change.title ?? key,
     ...(evidence ? { evidence: [{ id: messageId, source: "chat", text: evidence }] } : {}),
