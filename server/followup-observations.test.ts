@@ -146,6 +146,7 @@ describe("self-hosted follow-up with a scoped project key", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     let connected = true;
     let failRead = false;
+    let toolRefusal = false;
     let sessionUser = "owner";
     const calls: string[] = [];
     vi.stubGlobal("fetch", async (input: string | URL, init?: RequestInit) => {
@@ -182,6 +183,9 @@ describe("self-hosted follow-up with a scoped project key", () => {
       const slug: string = item.tool_slug;
       calls.push(slug);
       if (failRead) return new Response(null, { status: 503 });
+      if (toolRefusal) return Response.json({ jsonrpc: "2.0", id, result: { content: [{ type: "text", text: JSON.stringify({
+        successful: true, data: { results: [{ tool_slug: slug, response: { successful: false, error: "Private upstream reason", data: { status_code: 403 } } }] },
+      }) }] } });
       const data = slug === "GMAIL_FETCH_EMAILS" ? { messages: [{ messageId: "mail", threadId: "thread", messageTimestamp: timestamp }] } :
         slug === "GOOGLECALENDAR_LIST_CALENDARS" ? { items: [{ id: "primary", primary: true }] } :
         slug === "GOOGLECALENDAR_EVENTS_LIST" ? { items: [{ id: "meeting", updated: timestamp }] } :
@@ -210,6 +214,9 @@ describe("self-hosted follow-up with a scoped project key", () => {
       failRead = true;
       await expect(reader.poll("bot", input)).rejects.toMatchObject({ stage: "read", status: 503 });
       failRead = false;
+      toolRefusal = true;
+      await expect(reader.poll("bot", input)).rejects.toMatchObject({ stage: "tool-answer", status: 403 });
+      toolRefusal = false;
       expect(await reader.poll("bot", input)).toEqual([expect.objectContaining({ source: app, account: "mine", principal: input.principal })]);
       sessionUser = "someone-else";
       await expect(reader.poll("bot", input)).rejects.toThrow("Session user could not be verified");

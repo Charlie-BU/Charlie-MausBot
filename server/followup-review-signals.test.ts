@@ -88,9 +88,11 @@ it("logs only the stage, source, HTTP status and a generated correlation ID", as
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   try {
     logFollowupFailure("gmail", "review", new FollowupReadError("read", "Sensitive message, credential and account", 503));
-    expect(warn.mock.calls).toEqual([["[followups] check unavailable", {
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0]?.[0]).toBe("[followups] check unavailable");
+    expect(JSON.parse(String(warn.mock.calls[0]?.[1]))).toEqual({
       source: "gmail", stage: "read", status: 503, attempt: expect.stringMatching(/^[0-9a-f-]{36}$/),
-    }]]);
+    });
   } finally {
     warn.mockRestore();
   }

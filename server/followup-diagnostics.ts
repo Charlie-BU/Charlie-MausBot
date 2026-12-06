@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-type Stage = "accounts" | "initialize" | "read" | "plan" | "discovery" | "review";
+type Stage = "accounts" | "initialize" | "transport" | "rpc" | "tool-answer" | "read" | "plan" | "discovery" | "review";
 type Source = "gmail" | "github" | "calendar" | "googlecalendar" | "parcel";
 
 export class FollowupReadError extends Error {
@@ -27,10 +27,10 @@ export async function followupStage<T>(stage: Stage, run: () => Promise<T>): Pro
 export function logFollowupFailure(source: Source | undefined, stage: Stage, error: unknown) {
   const failure = error instanceof FollowupReadError ? error : undefined;
   const status = failure?.status;
-  console.warn("[followups] check unavailable", {
+  console.warn("[followups] check unavailable", JSON.stringify({
     attempt: randomUUID(),
     source: source === "parcel" ? "gmail" : source ?? "unknown",
     stage: failure?.stage ?? stage,
     ...(typeof status === "number" && Number.isInteger(status) && status >= 400 && status <= 599 ? { status } : {}),
-  });
+  }));
 }

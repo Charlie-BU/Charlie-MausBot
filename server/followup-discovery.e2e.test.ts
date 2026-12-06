@@ -86,3 +86,22 @@ it("discovers only literal GitHub repositories named in the role or saved prefer
   expect(read).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ repository: "acme/widget-next", account: "work" }), expect.anything(), expect.anything(), expect.anything());
   expect(read).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ repository: "org/tools" }), expect.anything(), expect.anything(), expect.anything());
 });
+
+it("considers organization token requests without Gmail's Important label in a personal inbox", async () => {
+  const target = { botId: "owner", threadId: "private", role: "Follow up on important mail", sources: ["gmail" as const], personalAssistant: true, preferences: "" };
+  const read = vi.fn(async () => []);
+  const generate = vi.fn(async () => JSON.stringify({ importantInbox: true, filters: [] }));
+  const discovery = createFollowupDiscovery({
+    targets: () => [target], accounts: async () => ["mine"], principal: () => "owner", read, generate,
+    list: () => [], apply: () => { throw Error("unexpected matter"); }, cursor: () => null, setCursor: () => {}, linked: () => {},
+  });
+  await discovery.discover(new AbortController().signal);
+  expect(read).toHaveBeenCalledWith(target, expect.objectContaining({
+    query: "in:inbox is:unread {is:important (from:github.com subject:organization subject:token)}",
+  }), expect.any(Number), expect.any(Number), expect.any(AbortSignal));
+  read.mockClear();
+  generate.mockResolvedValue(JSON.stringify({ importantInbox: false, filters: [] }));
+  target.preferences = "Do not monitor the inbox";
+  await discovery.discover(new AbortController().signal);
+  expect(read).not.toHaveBeenCalled();
+});

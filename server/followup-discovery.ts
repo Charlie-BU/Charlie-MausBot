@@ -58,6 +58,8 @@ function followupWatch(watch: ProactiveWatch, record: FollowupObservation): Proa
   return { ...watch, object: record.object, query: undefined };
 }
 
+const IMPORTANT_INBOX = "in:inbox is:unread {is:important (from:github.com subject:organization subject:token)}";
+
 export function createFollowupDiscovery(deps: Dependencies) {
   const now = deps.now ?? Date.now;
   const plans = new Map<string, { signature: string; filters: Filter[] }>();
@@ -75,7 +77,7 @@ export function createFollowupDiscovery(deps: Dependencies) {
       ].join("\n"), signal);
       const plan = planSchema.parse(parse(raw));
       if (target.personalAssistant && plan.importantInbox && target.sources.includes("gmail"))
-        result.push({ source: "gmail", query: "in:inbox is:important is:unread" });
+        result.push({ source: "gmail", query: IMPORTANT_INBOX });
       const configuration = target.role + "\n" + target.preferences;
       for (const f of plan.filters) {
         if (!target.sources.includes(f.source)) continue;
@@ -87,7 +89,7 @@ export function createFollowupDiscovery(deps: Dependencies) {
         } else if (f.term && configuration.toLowerCase().includes(f.term.toLowerCase())) result.push({ source: f.source, term: f.term, query: f.source === "gmail" ? 'in:inbox subject:"' + f.term + '"' : f.term });
       }
     } else if (target.personalAssistant && target.sources.includes("gmail")) {
-      result.push({ source: "gmail", query: "in:inbox is:important is:unread" });
+      result.push({ source: "gmail", query: IMPORTANT_INBOX });
     }
     const unique = [...new Map(result.map(f => [hash(f), f])).values()];
     plans.set(target.botId, { signature: key, filters: unique });

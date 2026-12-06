@@ -95,7 +95,14 @@ const errorText = (error: unknown): string => (error instanceof Error ? error.me
 export const isAddress = (value: string): boolean => ADDRESS.test(value);
 
 /** The tool itself answered that it failed, as opposed to the relay or Composio failing around it. */
-export class ToolAnswerError extends Error {}
+export class ToolAnswerError extends Error {
+  readonly status?: number;
+
+  constructor(message: string, status?: number) {
+    super(message);
+    this.status = status;
+  }
+}
 /** The connected-apps service sends an answer past its size limit as a short preview with no data: the read must ask for less. */
 export class ShortenedAnswerError extends Error {}
 
@@ -141,7 +148,10 @@ export function toolData(slug: string, frame: Record<string, unknown> | null): u
   if (Array.isArray(results)) {
     const response = record(results.map(record).find((item) => item?.tool_slug === slug)?.response);
     if (!response) throw new Error(`${slug}: missing from the answer`);
-    if (response.successful === false) throw new ToolAnswerError(String(response.error ?? `${slug} failed`).slice(0, 300));
+    if (response.successful === false) {
+      const status = record(response.data)?.status_code;
+      throw new ToolAnswerError(String(response.error ?? `${slug} failed`).slice(0, 300), typeof status === "number" ? status : undefined);
+    }
     if (!("data" in response)) {
       if ("data_preview" in response) throw new ShortenedAnswerError(`${slug}: the answer was too large and came back shortened; ask for fewer`);
       throw new Error(`${slug}: the answer had no data`);

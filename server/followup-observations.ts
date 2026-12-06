@@ -5,7 +5,7 @@ import { connectorAccessDecision } from "../shared/connector-scopes.ts";
 import { allowsTool } from "../shared/tool-scope.ts";
 import * as composio from "./composio.ts";
 import type { AppConfig } from "./config.ts";
-import { CALENDAR_LIST_TOOL, CALENDARS_TOOL, calendarsFromData, emailsFromData, GMAIL_FETCH_TOOL, GMAIL_MESSAGE_TOOL, GMAIL_THREAD_TOOL, gmailBodyFromData, messageGone, ToolAnswerError, nextPageOf, toolData } from "./connected-reads.ts";
+import { CALENDAR_LIST_TOOL, CALENDARS_TOOL, calendarsFromData, emailsFromData, GMAIL_FETCH_TOOL, GMAIL_MESSAGE_TOOL, GMAIL_THREAD_TOOL, gmailBodyFromData, messageGone, ShortenedAnswerError, ToolAnswerError, nextPageOf, toolData } from "./connected-reads.ts";
 import { parseMcpResponse } from "./connector-tools-list.ts";
 import { evaluateConnectorTools } from "./connector-verdict.ts";
 import { projectApiKey } from "./composio-session.ts";
@@ -282,7 +282,7 @@ export function createFollowupObservations(deps: Dependencies) {
           signal.throwIfAborted();
           const latest = deps.access(botId, app);
           if (!latest || !permitsAll(botId, app, account, [slug], identity, githubMode)) {
-            throw new Error("Observation grant changed");
+            throw new FollowupReadError("accounts", "Observation grant changed");
           }
         }
         const toolsUsed = new Set<string>();
@@ -294,12 +294,31 @@ export function createFollowupObservations(deps: Dependencies) {
           check(slug);
           toolsUsed.add(slug);
           const id = "followup-read";
-          const reply = await relay(cfg, { jsonrpc: "2.0", id, method: "tools/call", params: { name: "COMPOSIO_MULTI_EXECUTE_TOOL", arguments: { tools: [{ tool_slug: slug, arguments: args, account }] } } }, session, () => check(slug), signal, access.as);
+          const reply = await followupStage("transport", () => relay(cfg, { jsonrpc: "2.0", id, method: "tools/call", params: { name: "COMPOSIO_MULTI_EXECUTE_TOOL", arguments: { tools: [{ tool_slug: slug, arguments: args, account }] } } }, session, () => check(slug), signal, access.as));
           check(slug);
           if (reply.status !== 200) throw new FollowupReadError("read", "Observation read failed for " + slug, reply.status);
-          return toolData(slug, parseMcpResponse(new TextDecoder().decode(reply.bytes), id));
+          const frame = await followupStage("rpc", async () => {
+            const frame = parseMcpResponse(new TextDecoder().decode(reply.bytes), id);
+            if (!frame || frame.error) throw new Error("Missing or rejected JSON-RPC response");
+            return frame;
+          });
+          try {
+            return toolData(slug, frame);
+          } catch (error) {
+            if (error instanceof ToolAnswerError || error instanceof ShortenedAnswerError) throw error;
+            throw new FollowupReadError("tool-answer", "Unexpected connector tool answer");
+          }
         };
-        const observations = await followupStage("read", () => readFollowupWindow(app, account, window, read, slug => permits(botId, app, account, slug)));
+        const observations = await followupStage("read", async () => {
+          try {
+            return await readFollowupWindow(app, account, window, read, slug => permits(botId, app, account, slug));
+          } catch (error) {
+            if (error instanceof ToolAnswerError || error instanceof ShortenedAnswerError) {
+              throw new FollowupReadError("tool-answer", "Connector refused or shortened the read", error instanceof ToolAnswerError ? error.status : undefined);
+            }
+            throw error;
+          }
+        });
         if (!(await accounts(botId, app, [...toolsUsed], identity, githubMode)).includes(account)) throw new FollowupReadError("accounts", "Observation account disconnected");
         for (const slug of toolsUsed) check(slug);
         found.push(...observations.map(observation => ({ ...observation, principal: identity, requiredTools: [...toolsUsed].sort() })));
