@@ -107,7 +107,7 @@ async function getProjectSession(apiKey: string, sessionId: string): Promise<Ses
     signal: AbortSignal.timeout(15_000),
   });
   if (res.status === 404) return null;
-  if (!res.ok) throw new Error(await responseError(res, `Composio session: HTTP ${res.status}`));
+  if (!res.ok) throw Object.assign(new Error(await responseError(res, `Composio session: HTTP ${res.status}`)), { upstreamStatus: res.status });
   return parseSessionResponse(sessionResponseSchema.parse(await res.json()));
 }
 

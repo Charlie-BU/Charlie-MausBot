@@ -183,7 +183,7 @@ async function brokerRequest(path: string, init?: RequestInit, broker = brokerAc
 
 async function throwBrokerError(res: Response, fallback: string): Promise<never> {
   const status = res.status >= 400 && res.status < 500 ? res.status : 502;
-  throw Object.assign(new Error(await responseError(res, fallback)), { status });
+  throw Object.assign(new Error(await responseError(res, fallback)), { status, upstreamStatus: res.status });
 }
 
 function trustedAuthUrl(value: string | undefined, slug: string): string {
@@ -317,6 +317,7 @@ export async function relayMcp(
 async function listSessionToolkits(
   apiKey: string,
   sessionId: string,
+  toolkit?: string,
 ): Promise<{ items: ToolkitItem[]; complete: boolean }> {
   const items: ToolkitItem[] = [];
   const seenCursors = new Set<string>();
@@ -325,12 +326,13 @@ async function listSessionToolkits(
   for (let page = 0; page < MAX_CONNECTED_ACCOUNT_PAGES; page += 1) {
     // Unfiltered, this endpoint pages through the whole marketplace 50 at a time.
     const params = new URLSearchParams({ limit: "50", is_connected: "true" });
+    if (toolkit) params.set("toolkits", toolkit);
     if (cursor) params.set("cursor", cursor);
     const response = await fetch(
       `${apiBase()}/tool_router/session/${encodeURIComponent(sessionId)}/toolkits?${params}`,
       { headers: projectHeaders(apiKey), signal: AbortSignal.timeout(15_000) },
     );
-    if (!response.ok) throw new Error(await responseError(response, `Composio toolkits: HTTP ${response.status}`));
+    if (!response.ok) throw Object.assign(new Error(await responseError(response, `Composio toolkits: HTTP ${response.status}`)), { upstreamStatus: response.status });
     const raw: unknown = await response.json();
     const body = toolkitPageSchema.parse(raw);
     items.push(...(body.items ?? []));
@@ -452,6 +454,35 @@ export async function connectedServicesInventory(cfg: AppConfig, as?: BrokerAcce
     services: allServiceStates(summarizeAccounts(accountResult.accounts, []), toolkits.items),
     complete: accountResult.complete && toolkits.complete,
   };
+}
+
+export async function activeAccountsForRead(cfg: AppConfig, as: BrokerAccess | undefined, toolkit: string): Promise<string[]> {
+  const apiKey = as ? null : projectApiKey(cfg);
+  if (!apiKey) {
+    const { services, complete } = await connectedServicesInventory(cfg, as);
+    if (!complete) throw new Error("Incomplete connected-account inventory");
+    const service = services[toolkit];
+    return service?.connected ? service.accounts.filter(account => validAccountId(account.id) && /^active$/i.test(account.status)).map(account => account.id) : [];
+  }
+
+  const session = await ensureProjectSession(cfg);
+  const sessionUser = session.config?.user_id;
+  const userId = cfg.composio?.userId;
+  if (!userId || (sessionUser && sessionUser !== userId)) throw new Error("Composio Session user could not be verified");
+  const accounts = await listConnectedAccounts(apiKey, userId, [toolkit]).catch(() => null);
+  if (accounts && accounts.every(account => inventoryAccountSchema.safeParse(account).success &&
+    account.user_id === userId && canonicalToolkitSlug(account.toolkit!.slug!) === toolkit && account.status)) {
+    return accounts.filter(account => /^active$/i.test(account.status!)).map(account => account.id!);
+  }
+
+  // Scoped project keys can deny the project-level account list while allowing reads in the user's Session.
+  const selected = await listSessionToolkits(apiKey, session.session_id, toolkit);
+  if (!selected.complete) throw new Error("Incomplete connected-account inventory");
+  return [...new Set(selected.items.flatMap(item => {
+    const account = item.connected_account;
+    return item.slug && canonicalToolkitSlug(item.slug) === toolkit && account && validAccountId(account.id) &&
+      (account.user_id ?? sessionUser) === userId && /^active$/i.test(account.status ?? "") ? [account.id] : [];
+  }))];
 }
 
 export async function verifiedConnectedServiceSlugs(cfg: AppConfig, as?: BrokerAccess): Promise<readonly string[]> {

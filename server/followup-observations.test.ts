@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createFollowupObservations, readFollowupWindow, type ObservationWindow } from "./followup-observations.ts";
 import type { AppConfig } from "./config.ts";
 import { relayMcp } from "./composio.ts";
+import { forgetProjectAuthConfigs, projectAuthConfigs } from "./composio-project.ts";
 import { startFakeConnectedApps } from "./testing/fake-connected-apps.ts";
 
 const at = Date.parse("2026-12-04T12:00:00Z");
@@ -132,5 +133,93 @@ describe("private follow-up observations", () => {
       await expect(source.poll("bot", one)).rejects.toThrow("unavailable");
       expect(broker.calls.map(call => call.item.account)).toEqual(["mine", "mine"]);
     } finally { await broker.close(); }
+  });
+});
+
+describe("self-hosted follow-up with a scoped project key", () => {
+  it.each(["gmail", "github", "googlecalendar"] as const)("reads %s through the same user's Session when project inventory is unavailable", async (app) => {
+    const cfg: AppConfig = { composio: { apiKey: `ak_followup_${app}`, userId: "owner", sessionId: `trs_followup_${app}` } };
+    const origin = "http://127.0.0.1:9876";
+    vi.stubEnv("OMB_COMPOSIO_API", origin + "/api/v3.1");
+    let inventoryBlocked = false;
+    let authTimeout = false;
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    let connected = true;
+    let failRead = false;
+    let sessionUser = "owner";
+    const calls: string[] = [];
+    vi.stubGlobal("fetch", async (input: string | URL, init?: RequestInit) => {
+      expect(new Headers(init?.headers).get("x-api-key")).toBe(cfg.composio!.apiKey);
+      const url = new URL(input);
+      if (url.pathname.endsWith("/auth_configs")) {
+        if (authTimeout) throw new DOMException("The operation was aborted due to timeout", "TimeoutError");
+        return Response.json({ items: [{ id: "ac_fixture", toolkit: { slug: app }, is_enabled_for_tool_router: true }] });
+      }
+      if (url.pathname.endsWith("/" + cfg.composio!.sessionId)) {
+        return Response.json({ session_id: cfg.composio!.sessionId, mcp: { type: "http", url: origin + "/mcp" },
+          config: { user_id: sessionUser, multi_account: { enable: true }, auth_configs: { [app]: "ac_fixture" } } });
+      }
+      if (url.pathname.endsWith("/connected_accounts")) {
+        expect(url.searchParams.get("user_ids")).toBe("owner");
+        return inventoryBlocked ? Response.json({ message: "Scoped key cannot list project accounts" }, { status: 403 }) :
+          Response.json({ items: [{ id: "mine", status: "ACTIVE", user_id: "owner", toolkit: { slug: app } }] });
+      }
+      if (url.pathname.endsWith("/toolkits")) {
+        expect([null, app]).toContain(url.searchParams.get("toolkits"));
+        if (!inventoryBlocked) return Response.json({ items: [] });
+        return Response.json({ items: [
+          { slug: app, connected_account: { id: "foreign", status: "ACTIVE", user_id: "someone-else" } },
+          { slug: app, connected_account: { id: "unknown-status" } },
+          ...(connected ? [{ slug: app, connected_account: { id: "mine", status: "ACTIVE", user_id: "owner" } }] : []),
+        ] });
+      }
+      expect(url.pathname).toBe("/mcp");
+      const { id, method, params } = JSON.parse(String(init?.body));
+      if (method === "initialize") return Response.json({ jsonrpc: "2.0", id, result: {} });
+      if (method === "notifications/initialized") return new Response(null, { status: 202 });
+      const [item] = params.arguments.tools;
+      expect(item.account).toBe("mine");
+      const slug: string = item.tool_slug;
+      calls.push(slug);
+      if (failRead) return new Response(null, { status: 503 });
+      const data = slug === "GMAIL_FETCH_EMAILS" ? { messages: [{ messageId: "mail", threadId: "thread", messageTimestamp: timestamp }] } :
+        slug === "GOOGLECALENDAR_LIST_CALENDARS" ? { items: [{ id: "primary", primary: true }] } :
+        slug === "GOOGLECALENDAR_EVENTS_LIST" ? { items: [{ id: "meeting", updated: timestamp }] } :
+        slug === "GITHUB_LIST_WORKFLOW_RUNS_FOR_A_REPOSITORY" ? { workflow_runs: [{ id: 17, run_attempt: 1, status: "completed", updated_at: timestamp }] } :
+        slug === "GITHUB_LIST_WORKFLOW_RUN_ARTIFACTS" ? { artifacts: [] } : { jobs: [] };
+      return Response.json({ jsonrpc: "2.0", id, result: { content: [{ type: "text", text: JSON.stringify({
+        successful: true, data: { results: [{ tool_slug: slug, response: { successful: true, data } }] },
+      }) }] } });
+    });
+    try {
+      const reader = createFollowupObservations({ cfg, bot: () => ({}), access: () => ({}) });
+      const input = { ...window, accounts: ["mine"], principal: reader.principal("bot", app),
+        mail: app === "gmail", calendar: app === "googlecalendar", repositories: app === "github" ? ["org/repo"] : [] };
+      const key = cfg.composio!.apiKey!;
+      expect((await projectAuthConfigs(key)).configs).toEqual({ [app]: "ac_fixture" });
+      authTimeout = true;
+      forgetProjectAuthConfigs(key);
+      expect(await reader.poll("bot", input)).toEqual([expect.objectContaining({ source: app, account: "mine" })]);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining("The operation was aborted due to timeout"));
+      expect(await projectAuthConfigs(key)).toMatchObject({ configs: { [app]: "ac_fixture" }, readError: expect.stringContaining("timeout") });
+      calls.length = 0;
+      inventoryBlocked = true;
+      expect(await reader.accounts("bot", app)).toEqual(["mine"]);
+      await expect(reader.poll("bot", { ...input, accounts: ["foreign"] })).rejects.toThrow("Observation account unavailable");
+      expect(calls).toEqual([]);
+      failRead = true;
+      await expect(reader.poll("bot", input)).rejects.toMatchObject({ stage: "read", status: 503 });
+      failRead = false;
+      expect(await reader.poll("bot", input)).toEqual([expect.objectContaining({ source: app, account: "mine", principal: input.principal })]);
+      sessionUser = "someone-else";
+      await expect(reader.poll("bot", input)).rejects.toThrow("Session user could not be verified");
+      sessionUser = "owner";
+      connected = false;
+      await expect(reader.poll("bot", input)).rejects.toThrow("Observation account unavailable");
+    } finally {
+      warn.mockRestore();
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
   });
 });

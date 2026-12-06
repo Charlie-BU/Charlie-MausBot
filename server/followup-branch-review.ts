@@ -1,3 +1,4 @@
+import { FollowupReadError } from "./followup-diagnostics.ts";
 import { z } from "zod";
 import type { ProactiveMatter, ProactiveWatch } from "../shared/proactive-v2.ts";
 import { branchWakeKey, branchWakePrefix, proactiveWatchKey } from "./host/proactive-v2.ts";
@@ -34,7 +35,7 @@ export async function reviewCommitBranch(deps: FollowupReviewDependencies, matte
   const selector: ProactiveWatch = { ...watch, githubMode: "commits", ref: effectiveCommitBranch(watch),
     baselineSha: watch.baselineSha ?? legacyBranchBaseline(matter, watch) };
   const permitted = async (w: ProactiveWatch) => !!w.account && deps.eligible(matter) && !signal.aborted && (await deps.accounts(matter, w)).includes(w.account);
-  if (!await permitted(selector)) throw Error("GitHub branch unavailable");
+  if (!await permitted(selector)) throw new FollowupReadError("accounts", "GitHub branch unavailable");
   const at = now();
   const rows = await deps.read(matter, selector, at, at, signal);
   const row = rows[0];

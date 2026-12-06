@@ -1,3 +1,4 @@
+import { FollowupReadError, logFollowupFailure } from "./followup-diagnostics.ts";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { ProactiveChange, ProactiveCheck, ProactiveMatter, ProactiveWake, ProactiveWatch } from "../shared/proactive-v2.ts";
@@ -85,7 +86,7 @@ export function createFollowupReview(deps: FollowupReviewDependencies) {
       return !signal.aborted && deps.eligible(matter);
     };
     if (until <= since) return;
-    if (!await permitted()) throw Error("Observation account unavailable");
+    if (!await permitted()) throw new FollowupReadError("accounts", "Observation account unavailable");
     const records = await deps.read(matter, watch, since, until, signal);
     const current = () => {
       if (signal.aborted || !deps.eligible(matter)) return null;
@@ -155,8 +156,9 @@ export function createFollowupReview(deps: FollowupReviewDependencies) {
       try {
         await check(m, w, signal);
         failures.delete(key);
-      } catch {
+      } catch (error) {
         if (signal.aborted) return;
+        logFollowupFailure(w.source, "review", error);
         const count = Math.min(5, (failure?.count ?? 0) + 1);
         const at = now();
         const retry = at + PERIOD * 2 ** (count - 1);

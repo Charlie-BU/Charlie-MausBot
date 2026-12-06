@@ -1,3 +1,4 @@
+import { logFollowupFailure } from "./followup-diagnostics.ts";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { DeletedFollowupChange, mergeProactiveWatches, proactiveWatchKey } from "./host/proactive-v2.ts";
@@ -176,8 +177,6 @@ export function createFollowupDiscovery(deps: Dependencies) {
     if (current()) deps.setCursor(target.botId, target.threadId, key, through < until ? through + 1 : until);
   }
 
-  const unavailable = (bot: string, error: unknown) => console.warn("[followups] discovery check unavailable", bot, error instanceof Error ? error.name : "Error");
-
   async function discover(signal: AbortSignal, event?: { bot: string; app: string; account: string }) {
     const roster = deps.targets().filter(t => !event || t.botId === event.bot);
     if (!roster.length) return;
@@ -194,16 +193,16 @@ export function createFollowupDiscovery(deps: Dependencies) {
           const selector = { source: filter.source, ...(filter.source === "github" ? { githubMode: "actions" as const } : {}), query: filter.query, repository: filter.repository, principal };
           let accounts: string[];
           try { accounts = await deps.accounts(target, selector); }
-          catch (error) { if (!signal.aborted) unavailable(target.botId, error); continue; }
+          catch (error) { if (!signal.aborted) logFollowupFailure(filter.source, "accounts", error); continue; }
           for (const account of accounts.filter(a => !event || a === event.account)) {
             if (!current()) break;
             const watch = { ...selector, account };
             try { await scanAccount(target, filter, watch, signal, current); }
-            catch (error) { if (!signal.aborted) unavailable(target.botId, error); }
+            catch (error) { if (!signal.aborted) logFollowupFailure(filter.source, "discovery", error); }
           }
         }
       } catch (error) {
-        if (!signal.aborted) unavailable(target.botId, error);
+        if (!signal.aborted) logFollowupFailure(undefined, "plan", error);
       }
     }
   }

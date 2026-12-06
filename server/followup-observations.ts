@@ -1,3 +1,4 @@
+import { FollowupReadError, followupStage } from "./followup-diagnostics.ts";
 import { createHash } from "node:crypto";
 import { parse as parseYaml } from "yaml";
 import { connectorAccessDecision } from "../shared/connector-scopes.ts";
@@ -48,7 +49,6 @@ interface Dependencies {
   cfg: AppConfig;
   bot(id: string): Pick<BotRecord, "composio" | "connectorScopes" | "connectorTools" | "toolScope"> | null | undefined;
   access(botId: string, app: ObservationSource): { cfg?: AppConfig; as?: composio.BrokerAccess; server?: "composio" | "own_apps" } | null;
-  inventory?: typeof composio.connectedServicesInventory;
   relay?: typeof composio.relayMcp;
 }
 const RUNS = "GITHUB_LIST_WORKFLOW_RUNS_FOR_A_REPOSITORY";
@@ -228,7 +228,6 @@ export async function readFollowupWindow(source: ObservationSource, account: str
 }
 
 export function createFollowupObservations(deps: Dependencies) {
-  const inventory = deps.inventory ?? composio.connectedServicesInventory;
   const relay = deps.relay ?? composio.relayMcp;
   function permits(botId: string, app: ObservationSource, account: string, slug: string) {
     const bot = deps.bot(botId);
@@ -258,11 +257,8 @@ export function createFollowupObservations(deps: Dependencies) {
     if (!access || !deps.bot(botId) || deps.bot(botId)?.composio === false) return [];
     const identity = principal(botId, app);
     if (!identity || expected && identity !== expected) return [];
-    const state = await inventory(access.cfg ?? deps.cfg, access.as);
-    if (!state.complete) throw new Error("Incomplete connected-account inventory");
-    const service = state.services[app];
-    if (!service?.connected) return [];
-    return service.accounts.filter(a => a.id && a.status.toLowerCase() === "active" && permitsAll(botId, app, a.id, requiredTools, identity, githubMode)).map(a => a.id);
+    const active = await followupStage("accounts", () => composio.activeAccountsForRead(access.cfg ?? deps.cfg, access.as, app));
+    return active.filter(account => permitsAll(botId, app, account, requiredTools, identity, githubMode));
   }
   async function poll(botId: string, window: ObservationWindow, signal = AbortSignal.timeout(120_000)) {
     if (!Number.isFinite(window.since) || !Number.isFinite(window.until) || window.until < window.since) throw new Error("Invalid observation window");
@@ -281,7 +277,7 @@ export function createFollowupObservations(deps: Dependencies) {
       const firstTool = toolsFor(app, githubMode)[0]!;
       const active = await accounts(botId, app, [], identity, githubMode);
       for (const account of window.accounts ?? active) {
-        if (!active.includes(account)) throw new Error("Observation account unavailable");
+        if (!active.includes(account)) throw new FollowupReadError("accounts", "Observation account unavailable");
         function check(slug: string) {
           signal.throwIfAborted();
           const latest = deps.access(botId, app);
@@ -290,21 +286,21 @@ export function createFollowupObservations(deps: Dependencies) {
           }
         }
         const toolsUsed = new Set<string>();
-        const initialize = await relay(cfg, { jsonrpc: "2.0", id: "followup-init", method: "initialize", params: { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "mausbot-followups", version: "1" } } }, undefined, () => check(firstTool), signal, access.as);
-        if (initialize.status !== 200) throw new Error("Could not initialize observation source");
+        const initialize = await followupStage("initialize", () => relay(cfg, { jsonrpc: "2.0", id: "followup-init", method: "initialize", params: { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "mausbot-followups", version: "1" } } }, undefined, () => check(firstTool), signal, access.as));
+        if (initialize.status !== 200) throw new FollowupReadError("initialize", "Could not initialize observation source", initialize.status);
         const session = initialize.transportSessionId;
-        await relay(cfg, { jsonrpc: "2.0", method: "notifications/initialized" }, session, () => check(firstTool), signal, access.as);
+        await followupStage("initialize", () => relay(cfg, { jsonrpc: "2.0", method: "notifications/initialized" }, session, () => check(firstTool), signal, access.as));
         const read: Read = async (slug, args) => {
           check(slug);
           toolsUsed.add(slug);
           const id = "followup-read";
           const reply = await relay(cfg, { jsonrpc: "2.0", id, method: "tools/call", params: { name: "COMPOSIO_MULTI_EXECUTE_TOOL", arguments: { tools: [{ tool_slug: slug, arguments: args, account }] } } }, session, () => check(slug), signal, access.as);
           check(slug);
-          if (reply.status !== 200) throw new Error("Observation read failed for " + slug);
+          if (reply.status !== 200) throw new FollowupReadError("read", "Observation read failed for " + slug, reply.status);
           return toolData(slug, parseMcpResponse(new TextDecoder().decode(reply.bytes), id));
         };
-        const observations = await readFollowupWindow(app, account, window, read, slug => permits(botId, app, account, slug));
-        if (!(await accounts(botId, app, [...toolsUsed], identity, githubMode)).includes(account)) throw new Error("Observation account disconnected");
+        const observations = await followupStage("read", () => readFollowupWindow(app, account, window, read, slug => permits(botId, app, account, slug)));
+        if (!(await accounts(botId, app, [...toolsUsed], identity, githubMode)).includes(account)) throw new FollowupReadError("accounts", "Observation account disconnected");
         for (const slug of toolsUsed) check(slug);
         found.push(...observations.map(observation => ({ ...observation, principal: identity, requiredTools: [...toolsUsed].sort() })));
       }

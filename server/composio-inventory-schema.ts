@@ -6,7 +6,7 @@ const TOOLKIT_SLUG = /^(?!__proto__$)[A-Za-z0-9_][A-Za-z0-9_-]*$/;
 const toolkitItemSchema = z.object({
   slug: z.string().optional(),
   is_no_auth: z.boolean().optional(),
-  connected_account: z.object({ id: z.string().optional(), status: z.string().optional() }).nullable().optional(),
+  connected_account: z.object({ id: z.string().optional(), status: z.string().optional(), user_id: z.string().optional() }).nullable().optional(),
 });
 export type ToolkitItem = z.infer<typeof toolkitItemSchema>;
 export const toolkitPageSchema = z.object({

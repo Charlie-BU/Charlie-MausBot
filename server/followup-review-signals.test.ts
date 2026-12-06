@@ -47,3 +47,51 @@ it("reports only actual deliveries as messages the person has already seen", () 
   expect(prompt).toContain("Packaging failed. Retry?");
   expect(prompt).not.toContain("Matched a recovery message");
 });
+
+it("retries unavailable existing watches without losing their window and keeps ignored changes quiet", async () => {
+  let now = 100_000;
+  let cursor = 50_000;
+  const matter: ProactiveMatter = {
+    botId: "owner", threadId: "private", id: "existing", version: 1, status: "active",
+    title: "Approval", summary: "Watch for a decision", createdAt: cursor, updatedAt: cursor, evidence: [], trace: [], wakes: [],
+    watches: [{ source: "gmail", account: "work" }],
+  };
+  const recorded = vi.fn();
+  const read = vi.fn().mockRejectedValueOnce(new Error("temporary provider failure")).mockResolvedValue([{
+    source: "gmail", id: "minor", account: "work", object: "ticket", at: 75_000, text: "Routine receipt",
+  }]);
+  const generate = vi.fn().mockResolvedValue(JSON.stringify({ action: "ignore", evidence: [], reason: "Routine receipt" }));
+  const apply = vi.fn(() => { throw Error("Ignored evidence cannot create an update"); });
+  const reviewer = createFollowupReview({
+    bots: () => [matter.botId], list: () => [matter], get: () => matter, eligible: () => true,
+    accounts: async () => ["work"], read, generate, apply, now: () => now, cursor: () => cursor,
+    recordCheck: recorded, setCursor: (_bot, _id, _watch, through) => { cursor = through; }, preferences: () => "",
+  });
+  const signal = new AbortController().signal;
+  await reviewer.review(signal);
+  expect(recorded.mock.lastCall?.[3]).toMatchObject({ status: "unavailable" });
+  expect(cursor).toBe(50_000);
+  now = recorded.mock.lastCall?.[3].retryAt - 1;
+  await reviewer.review(signal);
+  expect(read).toHaveBeenCalledTimes(1);
+  now += 1;
+  await reviewer.review(signal);
+  expect(read.mock.lastCall?.[2]).toBe(50_000);
+  expect(generate).toHaveBeenCalledTimes(1);
+  expect(apply).not.toHaveBeenCalled();
+  expect(cursor).toBe(now);
+  expect(recorded.mock.lastCall?.[3]).toMatchObject({ status: "checked" });
+});
+
+it("logs only the stage, source, HTTP status and a generated correlation ID", async () => {
+  const { FollowupReadError, logFollowupFailure } = await import("./followup-diagnostics.ts");
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    logFollowupFailure("gmail", "review", new FollowupReadError("read", "Sensitive message, credential and account", 503));
+    expect(warn.mock.calls).toEqual([["[followups] check unavailable", {
+      source: "gmail", stage: "read", status: 503, attempt: expect.stringMatching(/^[0-9a-f-]{36}$/),
+    }]]);
+  } finally {
+    warn.mockRestore();
+  }
+});
