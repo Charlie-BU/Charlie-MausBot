@@ -24,6 +24,7 @@ export interface FakeConnectedApps {
   threads: Record<string, unknown[]>;
   /** While set, every Gmail tool answers with this error, as Composio passes Google's on. */
   gmailError?: string;
+  shortenGmailBody?: boolean;
   /** Every tool call that reached the service, with its arguments and the whole multi-execute item. */
   calls: Array<{ tool: string; arguments: unknown; item: Record<string, unknown> }>;
   /** Each file a tool call was to read: the upload request, then the bytes put to its link. */
@@ -120,9 +121,11 @@ export async function startFakeConnectedApps(): Promise<FakeConnectedApps> {
         const item = body.params?.name === "COMPOSIO_MULTI_EXECUTE_TOOL" ? body.params.arguments?.tools?.[0] ?? {} : { tool_slug: body.params?.name, arguments: body.params?.arguments };
         const slug = String(item.tool_slug ?? "");
         fake.calls.push({ tool: slug, arguments: item.arguments, item });
-        let response: { successful: boolean; data: unknown; error: string | null };
+        let response: { successful: boolean; data?: unknown; data_preview?: string; error: string | null };
         try {
-          response = { successful: true, data: answer(slug, item.arguments), error: null };
+          response = slug === GMAIL_MESSAGE_TOOL && field(item.arguments, "format") === "full" && fake.shortenGmailBody
+            ? { successful: true, data_preview: "Truncated", error: null }
+            : { successful: true, data: answer(slug, item.arguments), error: null };
         } catch (error) {
           if (!(error instanceof ToolFailure)) throw error;
           response = { successful: false, data: null, error: error.message };

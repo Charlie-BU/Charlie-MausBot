@@ -154,7 +154,7 @@ export async function readFollowupWindow(source: ObservationSource, account: str
           data = await read(GMAIL_MESSAGE_TOOL, { user_id: "me", message_id: mail.id, format: "full" });
         } catch (error) {
           if (error instanceof ToolAnswerError && messageGone(error.message)) continue;
-          throw error;
+          if (!(error instanceof ShortenedAnswerError)) throw error;
         }
         // Some notifications are image-only. Their subject and preview still carry evidence.
         try { excerpt = gmailBodyFromData(data).slice(0, 6000); } catch { /* use the provider preview */ }
