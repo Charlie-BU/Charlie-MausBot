@@ -1,7 +1,9 @@
+import { allServiceStates, serviceStateFromAccounts, validAccountId, type ConnectedAccountSummary, type ConnectorServiceState } from "./composio-service-state.ts";
+export type { ConnectedAccountSummary, ConnectorServiceState } from "./composio-service-state.ts";
 import type { AppConfig } from "./config.ts";
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
-import { ACCOUNT_ID, inventoryAccountSchema, toolkitInventoryPageSchema, toolkitPageSchema, type ToolkitItem } from "./composio-inventory-schema.ts";
+import { inventoryAccountSchema, toolkitInventoryPageSchema, toolkitPageSchema, type ToolkitItem } from "./composio-inventory-schema.ts";
 import { SPAWNED_PROXIES } from "./proxy-paths.ts";
 import { managedConnectorUnavailableReason, managedCustomAuthReason } from "../shared/connector-availability.ts";
 import {
@@ -40,19 +42,6 @@ export { prepareProjectSession, trustedSessionMcpUrl } from "./composio-session.
 
 function toolkitBase() {
   return (process.env.OMB_COMPOSIO_TOOLKITS_API ?? `${DEFAULT_BACKEND_ORIGIN}/api/v3`).replace(/\/$/, "");
-}
-
-export interface ConnectedAccountSummary {
-  id: string;
-  alias?: string;
-  status: string;
-}
-
-export interface ConnectorServiceState {
-  connected: boolean;
-  pending: boolean;
-  status: string;
-  accounts: ConnectedAccountSummary[];
 }
 
 interface AccountLinkRequest {
@@ -204,10 +193,6 @@ export function normalizeAccountAlias(value: string | null | undefined): string 
     throw inputError("Account alias must be 1-64 printable characters");
   }
   return alias;
-}
-
-function validAccountId(value: string | undefined): value is string {
-  return Boolean(value && ACCOUNT_ID.test(value));
 }
 
 /** Composio's wording when a toolkit needs one of the project's own auth configs. */
@@ -365,55 +350,6 @@ function summarizeAccounts(accounts: ConnectedAccountResponse[], slugs: string[]
   }
   for (const list of bySlug.values()) list.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   return bySlug;
-}
-
-function publicAccount({ id, alias, status }: ConnectedAccountSummary): ConnectedAccountSummary {
-  const account: ConnectedAccountSummary = { id, status };
-  if (alias) account.alias = alias;
-  return account;
-}
-
-function serviceStateFromAccounts(
-  accounts: ConnectedAccountSummary[],
-): ConnectorServiceState {
-  const active = accounts.find((account) => /^active$/i.test(account.status));
-  const pending = accounts.find((account) => /^(initiated|initializing|pending)$/i.test(account.status));
-  const selected = active ?? pending ?? accounts[0];
-  return {
-    connected: Boolean(active),
-    pending: Boolean(pending),
-    status: selected?.status ?? "not_connected",
-    accounts: accounts.map(publicAccount),
-  };
-}
-
-function allServiceStates(
-  accountsBySlug: ReadonlyMap<string, ConnectedAccountSummary[]>,
-  toolkits: ToolkitItem[],
-): Record<string, ConnectorServiceState> {
-  const services = new Map(
-    [...accountsBySlug].map(([slug, accounts]) => [slug, serviceStateFromAccounts(accounts)]),
-  );
-  for (const toolkit of toolkits) {
-    const slug = toolkit.slug ? canonicalToolkitSlug(toolkit.slug) : "";
-    const selected = toolkit.connected_account;
-    const selectedId = validAccountId(selected?.id) ? selected.id : undefined;
-    if (!slug || (!toolkit.is_no_auth && !selectedId)) continue;
-    const existingAccounts = accountsBySlug.get(slug) ?? [];
-    const accounts = [...existingAccounts];
-    if (selectedId && !accounts.some((account) => account.id === selectedId)) {
-      accounts.push({ id: selectedId, status: selected?.status ?? "ACTIVE" });
-    }
-    const accountState = serviceStateFromAccounts(accounts);
-    const status = toolkit.is_no_auth ? "ACTIVE" : selected?.status ?? accountState.status;
-    services.set(slug, {
-      connected: toolkit.is_no_auth === true || accountState.connected || /^active$/i.test(status),
-      pending: accountState.pending || /^(initiated|initializing|pending)$/i.test(status),
-      status,
-      accounts: accountState.accounts,
-    });
-  }
-  return Object.fromEntries(services);
 }
 
 export interface ConnectedServicesInventory {
