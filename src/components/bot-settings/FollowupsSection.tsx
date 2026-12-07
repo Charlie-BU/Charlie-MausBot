@@ -11,7 +11,7 @@ import { ChatMarkdown } from "../ChatMarkdown";
 import { ConfirmDialog } from "../ConfirmDialog";
 import type { ProactiveMatter, ProactiveStatus, ProactiveTrace } from "../../../shared/proactive-v2";
 
-interface Snapshot { matters: Pick<ProactiveMatter, "id" | "title" | "status">[]; detail: ProactiveMatter | null; canManage: boolean }
+interface Snapshot { matters: Array<Pick<ProactiveMatter, "id" | "title" | "status"> & { sourceUnavailable?: boolean }>; detail: ProactiveMatter | null; canManage: boolean }
 
 const statusKey = { active: "followups.active", stopped: "followups.stopped", completed: "followups.completed" } as const;
 const traceKey = { withheld: "followups.log.withheld", unavailable: "followups.log.unavailable", recovered: "followups.log.recovered", created: "followups.log.created", updated: "followups.log.updated", stopped: "followups.stopped", completed: "followups.completed", resumed: "followups.log.resumed", delivered: "followups.log.delivered", expired: "followups.log.expired", deferred: "followups.log.deferred" } as const satisfies Record<ProactiveTrace["kind"], string>;
@@ -97,6 +97,7 @@ export function FollowupsSection({ botId }: { botId: string }) {
       <span className={cn("flex items-center gap-1.5 text-[11px] font-normal", row.status === "active" ? "text-accent-text" : "text-ink-secondary")}>
         <span className="size-1.5 rounded-full bg-current" aria-hidden="true" />{t(statusKey[row.status])}
       </span>
+      {row.sourceUnavailable && <span className="block text-[11px] text-warning">{t("followups.log.unavailable")}</span>}
     </div>}>
       {detail?.id === row.id
         ? <MatterDetail item={detail} canManage={snapshot.canManage} saving={Boolean(saving)} change={change} requestDelete={setDeleteTarget} />

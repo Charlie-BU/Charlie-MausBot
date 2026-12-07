@@ -213,6 +213,7 @@ describe("bot-private proactive follow-ups", () => {
     const key = proactiveWatchKey(watch);
     for (const [at, status] of [[101, "checked"], [102, "unavailable"], [103, "unavailable"], [104, "checked"]] as const) {
       f.core.recordCheck("alpha", a.id, key, { at, status, detail: status });
+      expect(f.core.listSummaries("alpha")[0]?.sourceUnavailable).toBe(status === "unavailable");
     }
     f.core.recordCheck("alpha", a.id, key, { at: 100, status: "unavailable", detail: "stale failure" });
     expect(f.core.get("alpha", a.id)).toMatchObject({

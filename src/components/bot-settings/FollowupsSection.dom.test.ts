@@ -15,6 +15,7 @@ it("confirms deletion from the settings of a stopped follow-up and refreshes the
     summary: "**Ready for review.** ![Tracking image](https://example.com/remote.png)",
     draft: "2026-12-04T14:01:22.868Z **Paused**\n\n| Part | Result |\n| --- | --- |\n| Build | Done |",
     evidence: [], trace: [], wakes: [] };
+  const unavailable = { id: "unavailable", title: "GitHub branch", status: "active", sourceUnavailable: true };
   let deleted = false;
   vi.mocked(api).mockImplementation(async (path, options) => {
     if (options?.method === "DELETE") {
@@ -23,7 +24,7 @@ it("confirms deletion from the settings of a stopped follow-up and refreshes the
       deleted = true;
       return { deleted };
     }
-    return { matters: deleted ? [] : [item], detail: !deleted && path.includes("&detail=") ? item : null, canManage: true };
+    return { matters: deleted ? [] : [item, unavailable], detail: !deleted && path.includes("&detail=") ? item : null, canManage: true };
   });
   const window = new Window();
   vi.stubGlobal("window", window);
@@ -43,6 +44,9 @@ it("confirms deletion from the settings of a stopped follow-up and refreshes the
     flushSync(() => root.render(createElement(FollowupsSection, { botId: "b1" })));
     const row = () => host.querySelector<HTMLButtonElement>('button[aria-expanded]')!;
     await expect.poll(() => row()?.textContent).toContain("Release check");
+    const warningRow = () => Array.from(host.querySelectorAll("button[aria-expanded]")).find(button => button.textContent?.includes("GitHub branch"));
+    expect(warningRow()?.textContent).toContain("Source unavailable");
+    expect(warningRow()?.getAttribute("aria-expanded")).toBe("false");
     const panel = () => document.getElementById(row().getAttribute("aria-controls")!)!;
     expect(panel().hasAttribute("inert")).toBe(true);
     click(row());
