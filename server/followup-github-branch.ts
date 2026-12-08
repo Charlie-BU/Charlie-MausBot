@@ -9,9 +9,10 @@ const row = (v: unknown): Row => v && typeof v === "object" && !Array.isArray(v)
 const fullSha = (v: unknown): v is string => typeof v === "string" && /^[a-f0-9]{40}$/i.test(v);
 const count = (v: unknown): v is number => Number.isSafeInteger(v) && Number(v) >= 0;
 const login = (v: unknown): v is string => typeof v === "string" && /^[a-z0-9][a-z0-9-]{0,38}(?:\[bot\])?$/i.test(v);
-function commitAuthor(value: Row) {
-  const author = row(value.author).login;
-  return Array.isArray(value.parents) && value.parents.length <= 1 && login(author) ? author : undefined;
+function parentShas(value: Row): string[] | undefined {
+  if (!Array.isArray(value.parents)) return;
+  const shas = value.parents.map(parent => row(parent).sha);
+  if (shas.every(fullSha)) return shas.map(sha => sha.toLowerCase());
 }
 
 function unwrap(value: unknown) {
@@ -72,13 +73,21 @@ export async function compareBranch(target: { owner: string; repo: string }, wat
   if (metadataOnly && ahead_by > 0 && typeof headMessage === "string" && !commitSample.some(c => c.sha === branchHead)) {
     commitSample.push({ sha: branchHead, title: headMessage.split("\n", 1)[0]!.slice(0, 240) });
   }
+  async function supplement(slug: string, args: Record<string, string | number>): Promise<Row> {
+    try {
+      return unwrap(await read(slug, args));
+    } catch (error) {
+      if (!(error instanceof ShortenedAnswerError || error instanceof ToolAnswerError)) throw error;
+      return {};
+    }
+  }
   const authorRows = new Map<string, Row>();
   function collect(batch: unknown[]) {
     for (const value of batch) {
       const commit = row(value);
       if (fullSha(commit.sha)) {
         const sha = commit.sha.toLowerCase();
-        if (sha !== branchBase && (!authorRows.has(sha) || commitAuthor(commit))) authorRows.set(sha, commit);
+        if (sha !== branchBase && (!authorRows.has(sha) || parentShas(commit) && (login(row(commit.author).login) || !parentShas(authorRows.get(sha)!)))) authorRows.set(sha, commit);
       }
     }
   }
@@ -87,38 +96,55 @@ export async function compareBranch(target: { owner: string; repo: string }, wat
   // shortcut: page through at most 32 commits and query ten missing authors; larger pushes report partial coverage.
   const authorPageSize = 2;
   for (let page = metadataOnly ? 2 : 6; page <= Math.min(16, Math.ceil(total_commits / authorPageSize)); page++) {
-    try {
-      const extra = unwrap(await read(GITHUB_COMPARE_TOOL, { ...compareArgs, page, per_page: authorPageSize }));
-      if (row(extra.base_commit).sha !== base || extra.total_commits !== total_commits || extra.status !== status ||
-          !Array.isArray(extra.commits) || extra.commits.length !== Math.min(authorPageSize, total_commits - (page - 1) * authorPageSize)) continue;
-      collect(extra.commits);
-    } catch (error) {
-      if (!(error instanceof ShortenedAnswerError || error instanceof ToolAnswerError)) throw error;
+    const extra = await supplement(GITHUB_COMPARE_TOOL, { ...compareArgs, page, per_page: authorPageSize });
+    if (row(extra.base_commit).sha === base && extra.total_commits === total_commits && extra.status === status &&
+        Array.isArray(extra.commits) && extra.commits.length === Math.min(authorPageSize, total_commits - (page - 1) * authorPageSize)) collect(extra.commits);
+  }
+  if (authorRows.size > total_commits) authorRows.clear();
+  if (metadataOnly && authorRows.size + 1 === total_commits) {
+    // A parent of a compared commit is reachable from HEAD. A positive comparison against the base proves it is new.
+    const parents = new Set([...authorRows.values()].flatMap(commit => parentShas(commit) ?? []));
+    const candidates = [...parents].filter(sha => sha !== branchBase && !authorRows.has(sha)).slice(0, 10);
+    for (const sha of candidates) {
+      const membership = await supplement(GITHUB_COMPARE_TOOL, { ...target, basehead: branchBase + "..." + sha, page: 2, per_page: 1 });
+      if (row(membership.base_commit).sha === base && (membership.status === "ahead" || membership.status === "diverged") &&
+          count(membership.ahead_by) && membership.ahead_by > 0) {
+        authorRows.set(sha, { sha });
+        break;
+      }
     }
   }
   const authors = new Map<string, string>();
   let verified = 0;
+  let merges = 0;
+  let unknownTypes = total_commits - authorRows.size;
   let lookups = 0;
-  if (authorRows.size > total_commits) authorRows.clear();
   for (const [sha, commit] of authorRows) {
-    let author = commitAuthor(commit);
-    const isMerge = Array.isArray(commit.parents) && commit.parents.length > 1;
-    if (!author && !isMerge && mayRead(GITHUB_GET_COMMIT_TOOL) && lookups < 10) {
+    let parents = parentShas(commit);
+    let author = row(commit.author).login;
+    if ((parents === undefined || parents.length <= 1 && !login(author)) && mayRead(GITHUB_GET_COMMIT_TOOL) && lookups < 10) {
       lookups++;
-      try {
-        const detail = unwrap(await read(GITHUB_GET_COMMIT_TOOL, { ...target, ref: sha, page: 1, per_page: 1 }));
-        if (fullSha(detail.sha) && detail.sha.toLowerCase() === sha) author = commitAuthor(detail);
-      } catch (error) {
-        if (!(error instanceof ShortenedAnswerError || error instanceof ToolAnswerError)) throw error;
+      const detail = await supplement(GITHUB_GET_COMMIT_TOOL, { ...target, ref: sha, page: 1, per_page: 1 });
+      if (fullSha(detail.sha) && detail.sha.toLowerCase() === sha) {
+        parents ??= parentShas(detail);
+        if (!login(author)) author = row(detail.author).login;
       }
     }
-    if (author) {
+    if (parents === undefined) {
+      unknownTypes++;
+      continue;
+    }
+    if (parents.length > 1) {
+      merges++;
+      continue;
+    }
+    if (login(author)) {
       const key = author.toLowerCase();
       if (!authors.has(key)) authors.set(key, author);
       verified++;
     }
   }
-  const attribution = { total: total_commits, verified, logins: [...authors.values()] };
+  const attribution = { total: total_commits - merges, verified, merges, unknownTypes, logins: [...authors.values()] };
   const fileSample = !metadataOnly && Array.isArray(files) ? files.slice(0, 15).map(value => {
     const { filename, status, additions, deletions } = row(value);
     if (typeof filename !== "string" || typeof status !== "string") throw new Error("Invalid GitHub comparison file");
@@ -137,14 +163,15 @@ export function branchAuthorLine(evidence: string | undefined): string {
   } catch {
     return "提交作者无法核实（核实范围未知）";
   }
-  const { total, verified, logins } = attribution;
+  const { total, verified, merges, unknownTypes, logins } = attribution;
   if (!count(total) || !count(verified) || verified > total || !Array.isArray(logins) ||
       logins.length > verified || !logins.every(login) || Boolean(verified) !== Boolean(logins.length)) {
     return "提交作者无法核实（核实范围未知）";
   }
-  if (!total) return "提交作者不适用（无新增提交）";
-  if (!verified) return `提交作者无法核实（0/${total} 条新增提交）`;
-  const scope = verified === total ? `已核实 ${verified}/${total} 条` : `仅核实 ${verified}/${total} 条，其余无法核实`;
+  if (!total) return count(merges) && merges > 0 ? "提交作者不适用（仅有合并提交）" : "提交作者不适用（无新增提交）";
+  const unit = !count(merges) ? "条" : count(unknownTypes) && unknownTypes > 0 ? "条提交（含类型未核实）" : "条改动";
+  if (!verified) return `提交作者无法核实（0/${total} ${unit}）`;
+  const scope = verified === total ? `已核实 ${verified}/${total} ${unit}` : `仅核实 ${verified}/${total} ${unit}，其余无法核实`;
   const names = logins.join("、");
   return `提交作者（${scope}） ${names}`;
 }
