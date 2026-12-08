@@ -70,6 +70,7 @@ export function createFollowupHost(deps: Dependencies) {
       if (commandReceipt(kind, key)) return true;
       store.appendMessage(threadId, { role: "bot", kind: "text", text: wake.text, proactive: true }, { kind, key });
       deps.updated(bot, threadId);
+      store.patchTask(botId, threadId, { unread: true });
       deps.notify(buildNotification("followup", bot, threadId, wake.text, { avatarUrl: bot.avatarUrl }));
       return true;
     },

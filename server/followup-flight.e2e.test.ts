@@ -18,7 +18,7 @@ it("hands an attached itinerary to the vision turn, persists changes through the
     });
     const data = await response.json() as {
       bot: { id: string; threadId: string };
-      bots: { id: string; busy: boolean }[];
+      bots: { id: string; busy: boolean; unread: boolean; tasks: { threadId: string; unread: boolean }[] }[];
       matters: ProactiveMatter[];
       messages: { role: string; text?: string }[];
       notifications: { botId: string; body: string; kind: string }[];
@@ -49,13 +49,23 @@ it("hands an attached itinerary to the vision turn, persists changes through the
     expect(item.wakes.map(w => w.key)).toEqual(["pack", "leave"]);
     expect(JSON.parse(readFileSync(fixture.fixtureDumpPath, "utf8")).prompt.message.content).toContainEqual(expect.objectContaining({ type: "image" }));
     expect(await read(other.id)).toEqual([]);
-    await expect.poll(async () => (await api("GET", "/api/bots?messages=0")).bots.find((b: { id: string }) => b.id === bot.id)?.busy).toBe(false);
+    const botState = async (id = bot.id) => (await api("GET", "/api/bots?messages=0")).bots.find(b => b.id === id);
+    const markRead = () => api("POST", `/api/bots/${bot.id}/read`, { threadId: bot.threadId });
+    await expect.poll(async () => (await botState())?.busy).toBe(false);
     script({
       action: "save", key: "pickup", matterId: item.id, expectedVersion: item.version, reason: "Already packed; pickup time changed.",
-      summary: "Already packed. Pickup in a few seconds.", wakes: [{ key: "leave", at: new Date(Date.now() + 4000).toISOString(), text: "The updated taxi pickup is due. Take your ticket to T2." }]
+      summary: "Already packed. Pickup in a few seconds.", wakes: [{ key: "leave", at: new Date(Date.now() + 6500).toISOString(), text: "The updated taxi pickup is due. Take your ticket to T2." }]
     });
     await send("I am packed and the taxi pickup changed; please update the departure reminder.");
+    await expect.poll(async () => (await botState())?.busy).toBe(false);
+    await markRead();
+    expect((await botState())?.unread).toBe(false);
+    expect((await transcript()).some(m => m.text?.startsWith("The updated taxi pickup is due."))).toBe(false);
     await awaitItems(items => items[0]?.trace.some(t => t.kind === "delivered") === true);
+    expect(await botState()).toMatchObject({ unread: true, tasks: expect.arrayContaining([expect.objectContaining({ threadId: bot.threadId, unread: true })]) });
+    expect((await botState(other.id))?.unread).toBe(false);
+    await markRead();
+    expect((await botState())?.unread).toBe(false);
     const messages = await transcript();
     expect(messages.filter(m => m.role === "bot" && m.text === "The updated taxi pickup is due. Take your ticket to T2.")).toEqual([expect.objectContaining({ proactive: true })]);
     expect(messages.filter(m => m.role === "bot" && m.text === "Original departure reminder.")).toHaveLength(0);
