@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import { ShortenedAnswerError } from "./connected-reads.ts";
+import { ShortenedAnswerError, ToolAnswerError } from "./connected-reads.ts";
 import type { AppConfig } from "./config.ts";
-import { GITHUB_COMPARE_TOOL } from "./followup-github-branch.ts";
+import { branchAuthorLine, GITHUB_COMPARE_TOOL, GITHUB_GET_COMMIT_TOOL } from "./followup-github-branch.ts";
 import { createFollowupObservations, readFollowupWindow } from "./followup-observations.ts";
 import { GITHUB_TOOLS } from "./share-github-repo.ts";
 
@@ -13,7 +13,7 @@ const ref = { name: branch, commit: { sha: head } };
 const win = { since: 10_000, until: 20_000, repositories: ["example/project"] };
 const comparison = {
   status: "ahead", total_commits: 1, ahead_by: 1, behind_by: 0, base_commit: { sha: base },
-  commits: [{ sha: head, commit: { message: "Document the release\n\nAn extended body" } }],
+  commits: [{ sha: head, author: { login: "contributor" }, parents: [{ sha: base }], commit: { message: "Document the release\n\nAn extended body" } }],
   files: [{ filename: "changes.md", status: "added", additions: 7, deletions: 0, patch: "intentionally omitted" }],
 };
 describe("GitHub branch observations", () => {
@@ -61,7 +61,7 @@ describe("GitHub branch observations", () => {
 
   it("still reports a verified branch movement if the first comparison page exceeds the connector size limit", async () => {
     const read = vi.fn(async (slug: string, args: Record<string, unknown>) => {
-      if (slug === GITHUB_TOOLS.branch) return { ...ref, commit: { sha: head, commit: { message: "Large change" } } };
+      if (slug === GITHUB_TOOLS.branch) return { ...ref, commit: { sha: head, author: { login: "contributor" }, parents: [{ sha: base }], commit: { message: "Large change" } } };
       expect(slug).toBe(GITHUB_COMPARE_TOOL);
       if (args.page === 1) throw new ShortenedAnswerError("Composio returned a preview");
       expect(args).toMatchObject({ page: 2, per_page: 1, basehead: base + "..." + head });
@@ -72,6 +72,43 @@ describe("GitHub branch observations", () => {
     const evidence = JSON.parse(entry!.text);
     expect(evidence).toMatchObject({ total_commits: 1, commits: [{ sha: head, title: "Large change" }], fileDetailsUnavailable: expect.any(String) });
     expect(evidence).not.toHaveProperty("files");
+  });
+
+  it("supplements a shortened 30-commit comparison by immutable SHA and reports author coverage", async () => {
+    const shas = Array.from({ length: 29 }, (_, i) => (i + 1).toString(16).padStart(40, "0")).concat(head);
+    const commits = shas.map((sha, i) => ({
+      sha, commit: { message: "Change" }, author: i === 1 ? undefined : { login: i === 29 ? "Merger" : i % 2 ? "jiarui05" : "Jiarui05" },
+      committer: { login: "Merger" }, parents: i === 29 ? [{ sha: base }, { sha: shas[28] }] : [{ sha: base }],
+    }));
+    const large = { ...comparison, total_commits: 30, ahead_by: 30, files: undefined };
+    const read = vi.fn(async (slug: string, args: Record<string, unknown>) => {
+      if (slug === GITHUB_TOOLS.branch) return { ...ref, commit: commits[29] };
+      if (slug === GITHUB_GET_COMMIT_TOOL) {
+        expect(args).toEqual({ ...target, ref: shas[1], page: 1, per_page: 1 });
+        return { ...commits[1], author: { login: "SecondAuthor" } };
+      }
+      expect(args.basehead).toBe(base + "..." + head);
+      if (args.page === 1) throw new ShortenedAnswerError("Preview");
+      if (args.per_page === 1) return { ...large, commits: commits.slice(1, 2) };
+      const start = (Number(args.page) - 1) * 2;
+      return { ...large, commits: commits.slice(start, start + 2) };
+    });
+    const [entry] = await readFollowupWindow("github", "mine", { ...win, commitBranch: { branch, baseline: base } }, read);
+    const attribution = JSON.parse(entry!.text).attribution;
+    expect(attribution).toMatchObject({ total: 30, verified: 28 });
+    expect(attribution.logins.map((name: string) => name.toLowerCase())).toEqual(["secondauthor", "jiarui05"]);
+    expect(branchAuthorLine(entry!.text)).toContain("仅核实 28/30 条，其余无法核实");
+  });
+
+  it("does not attribute a commit to its committer when an author cannot be verified", async () => {
+    const read = vi.fn(async (slug: string) => {
+      if (slug === GITHUB_TOOLS.branch) return ref;
+      if (slug === GITHUB_GET_COMMIT_TOOL) throw new ToolAnswerError("Not found", 404);
+      return { ...comparison, commits: [{ ...comparison.commits[0], author: null, committer: { login: "Merger" } }] };
+    });
+    const [entry] = await readFollowupWindow("github", "mine", { ...win, commitBranch: { branch, baseline: base } }, read);
+    expect(branchAuthorLine(entry!.text)).toBe("提交作者无法核实（0/1 条新增提交）");
+    expect(read.mock.calls.map(([slug]) => slug)).toContain(GITHUB_GET_COMMIT_TOOL);
   });
 
   it("authorizes only the selected mode's exact reads for the bound account and principal", () => {

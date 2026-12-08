@@ -185,7 +185,7 @@ export async function readFollowupWindow(source: ObservationSource, account: str
       const target = repoName(repository);
       if (!target || repository !== target.owner + "/" + target.repo) throw new Error("Invalid GitHub repository");
       if (window.commitBranch) {
-        const result = await compareBranch(target, window.commitBranch, read);
+        const result = await compareBranch(target, window.commitBranch, read, mayRead);
         const { object, branchName, branchHead, branchBase, text, url } = result;
         emit(object, [branchBase, branchHead].join("..."), window.until, text, url, { branchName, branchHead, ...(branchBase ? { branchBase } : {}) });
         continue;

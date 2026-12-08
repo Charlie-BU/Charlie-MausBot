@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
-import { createProactiveV2 } from "./host/proactive-v2.ts";
+import { branchWakeKey, createProactiveV2 } from "./host/proactive-v2.ts";
 import { createFollowupReview } from "./followup-review.ts";
 
 const cleanups: (() => void)[] = [];
@@ -17,11 +17,11 @@ function fixture(modelReply?: string) {
   let head = second;
   let canRead = true;
   const receipts = new Map<string, number>();
-  const deliver = vi.fn((key: string) => { receipts.set(key, time); return true; });
+  const deliver = vi.fn((key: string, _text: string) => { receipts.set(key, time); return true; });
   function boot() {
     const core = createProactiveV2({
       dataDir, now: () => time, botIds: () => ["bot"], authorize: async () => canRead, deliveredAt: key => receipts.get(key),
-      deliver: (_bot, matter, _wake, key) => { expect(matter.threadId).toBe("original-chat"); return deliver(key); },
+      deliver: (_bot, matter, wake, key) => { expect(matter.threadId).toBe("original-chat"); return deliver(key, wake.text); },
     });
     cleanups.push(core.stop);
     return core;
@@ -37,7 +37,7 @@ function fixture(modelReply?: string) {
     return [{ account: "account", source: "github", object: "a/b/branches/main", branchName: "main", branchHead: head,
       branchBase: changed ? base : undefined, requiredTools: ["GITHUB_GET_A_BRANCH"], at: time, id: head,
       url: "https://github.com/a/b/compare/" + base + "..." + head,
-      text: JSON.stringify({status: "ahead", ahead_by: 1, behind_by: 0, files: [{ filename: "README.md" }]}) }];
+      text: JSON.stringify({status: "ahead", ahead_by: 1, behind_by: 0, attribution: { total: 1, verified: 1, logins: ["Jiarui05"] }, files: [{ filename: "README.md" }]}) }];
   });
   const review = createFollowupReview({
     bots: () => ["bot"], list: () => [matter()], get: () => matter(), now: () => time, apply: (...args) => core.apply(...args),
@@ -102,6 +102,7 @@ it("schedules the Chinese summary, keeps its canonical comparison, and advances 
   expect(f.deliver).not.toHaveBeenCalled();
   f.time(500);
   await f.core.tick();
+  expect(f.deliver.mock.calls[0]?.[1].split("\n")[0]).toBe("提交作者（已核实 1/1 条） Jiarui05");
   expect(f.matter().watches[0]?.baselineSha).toBe(second);
 });
 
@@ -118,4 +119,17 @@ it("recovers a recorded chat receipt across transfer and restart without resendi
   await f.core.tick();
   expect(f.deliver).toHaveBeenCalledTimes(1);
   expect(f.matter()).toMatchObject({ wakes: [], watches: [{ baselineSha: second }] });
+});
+
+it("labels an existing queued branch notification whose evidence predates attribution", async () => {
+  const f = fixture();
+  const current = f.matter();
+  const [watch] = current.watches;
+  const normalized = { ...watch!, githubMode: "commits" as const, baselineSha: original };
+  const key = branchWakeKey(normalized, second, current.version);
+  f.core.apply("bot", "original-chat", { matterId: current.id, eventId: key, reason: "旧版跟进",
+    watches: [normalized], wakes: [{ key, requires: [normalized], at: 100, text: "更新了分支。" }] });
+  await f.core.tick();
+  expect(f.deliver.mock.calls[0]?.[1].split("\n")[0]).toBe("提交作者无法核实（核实范围未知）");
+  expect(f.matter().watches[0]?.baselineSha).toBe(second);
 });
