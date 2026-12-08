@@ -18,7 +18,7 @@ description is in [self-hosting](../self-hosting.md#loopback-trust-owner-or-serv
   brand, the bot list, thread messages, attachments, new threads, the guarded
   send, the exact request fence and its stop, withdrawing a queued line,
   `POST /api/threads/:id/respond` (decline only), and the bots' capability
-  routes under `/api/internal/*`. Everything else answers 403. That is
+  internal routes such as `/api/internal/threads`. Everything else answers 403. That is
   exactly the set the cloud Slack worker calls (checked against the cloud
   repository's worker source, every released version), so the deployed
   worker needs no change.

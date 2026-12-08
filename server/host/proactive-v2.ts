@@ -5,6 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { changeSchema, checkSchema, timestamp } from "./proactive-v2-input.ts";
 import { adoptFollowup, exportFollowup, listFollowupTransfers, type FollowupTransferKey } from "./proactive-v2-transfer.ts";
 import type { ProactiveChange, ProactiveCheck, ProactiveEvidence, ProactiveMatter, ProactiveStatus, ProactiveTrace, ProactiveWake, ProactiveWatch } from "../../shared/proactive-v2.ts";
+import { branchAuthorLine } from "../followup-github-branch.ts";
 import { startDueTimer, type DueTimer } from "../due-timer.ts";
 
 interface ProactiveV2Deps {
@@ -290,7 +291,10 @@ export function createProactiveV2(deps: ProactiveV2Deps) {
           const withheld = !alreadyDelivered && (!permitted || deps.validDestination?.(botId, matter) === false || deps.canDeliver?.(botId, matter, wake) === false);
           let delivered = alreadyDelivered;
           if (!delivered && !expired && !withheld && !authorizationFailed) {
-            try { delivered = deps.deliver(botId, matter, wake, key); } catch (error) { report(error); }
+            const outgoing = wake.key.startsWith(branchWakePrefix) ? {
+              ...wake, text: branchAuthorLine(matter.evidence.find(e => e.source === "github" && e.id === wake.key)?.text) + "\n\n" + wake.text,
+            } : wake;
+            try { delivered = deps.deliver(botId, matter, outgoing, key); } catch (error) { report(error); }
           }
           if (generation !== started || !deps.botIds().includes(botId) || !active(botId)) break;
           transaction(db, () => {
