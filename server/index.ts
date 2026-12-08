@@ -24,7 +24,7 @@ import { autoCompactWindow } from "./drivers/claude.ts";
 import { RoomContextTracker, roomResetNote } from "./room-context.ts";
 import { createRoomTranscript } from "./host/room-transcript.ts";
 import { createRoomSessions } from "./host/room-sessions.ts";
-import { LentComputers, provenRequestPerson, SharedComputers, sharedComputerOperation } from "./shared-computers.ts"; import { lentScreenResult } from "./lent-screen-guidance.ts"; import { DeviceLinks } from "./device-links.ts"; import { createLentMcp, isLentMcpPath } from "./lent-mcp.ts";
+import { LentComputers, SharedComputers, sharedComputerOperation } from "./shared-computers.ts"; import { lentScreenResult } from "./lent-screen-guidance.ts"; import { DeviceLinks } from "./device-links.ts"; import { createLentMcp, isLentMcpPath } from "./lent-mcp.ts";
 import { cloudHomeLendingRefusal, cloudHomeOwnTurnRefusal, createCloudRoutineAuthors, ownerOnlyConversation } from "./cloud-lending.ts"; import { createOwnHome, oneOwner, selfHostedPersonName } from "./own-home.ts"; import { createPlacesElsewhere } from "./places-elsewhere.ts"; import { createPlacesElsewhereRoutes } from "./routes/places-elsewhere.ts"; import { assertRoomFolder } from "./room-folder.ts"; import { cloudConnectedAppsBrokerUrl, startCloudHomeConnectedApps, stopCloudHomeConnectedApps } from "./cloud-connected-apps.ts"; import { createTeamConnectionsHost } from "./host/team-connections-host.ts"; import { createCloudLendingTurns } from "./host/cloud-lending-turns.ts"; import { createTeamConnectionRoutes } from "./routes/team-connections.ts";
 import { botMemoryFiles, createLendingMemory } from "./lending-memory.ts";
 import { SharedComputerControl } from "./shared-computer-control.ts";
@@ -305,7 +305,7 @@ import { createRoomJobs, parallelRoomJobsEnabled, type RoomRoundLine } from "./h
 import { markGroupThreadUnreadAfterTurn } from "./group-task-state.ts";
 import { createDelegatedLevel } from "./host/delegated-level.ts";
 import { createLiveApprovalMode } from "./host/live-approval.ts";
-import { CONSENT_RULE, continuedOrigin, escapeNotes, labelledLine, OUTSIDE, peerLineText, peerProvenanceNote, quoteInNote, reportNote, requestWorkOrigin, workOrigin, type WorkOrigin } from "./peer-provenance.ts"; import { lineNote, PROVENANCE_PROMPT } from "./provenance-label.ts"; import { openRoomThread } from "./host/room-new-thread.ts"; import { createLineLabels } from "./host/line-labels.ts";
+import { CONSENT_RULE, continuedOrigin, escapeNotes, labelledLine, OUTSIDE, peerLineText, peerProvenanceNote, quoteInNote, reportNote, requestWorkOrigin, type WorkOrigin } from "./peer-provenance.ts"; import { lineNote, PROVENANCE_PROMPT } from "./provenance-label.ts"; import { openRoomThread } from "./host/room-new-thread.ts"; import { createLineLabels } from "./host/line-labels.ts";
 import { decideRoomPost, emptyRoomPostBudget, type RoomPostAttempt, type RoomPostBudget } from "./room-post-budget.ts";
 import { messagePages, pageSize, slimMessage } from "./host/message-pages.ts";
 import { coordinateResultMessage, createAsksActingPerson, createTeammatePrompts } from "./host/teammate-prompts.ts"; import { createPersonalReach } from "./host/personal-reach.ts"; import { createMausBotOwnChat } from "./host/mausbot-own-chat.ts"; import { moveMemoryLayer } from "./memory-move.ts";
@@ -649,7 +649,7 @@ import { clearInternalTurn, isInternalTurn, markInternalTurn } from "./internal-
 import { createReactionRoutes } from "./routes/reactions.ts";
 import { createReactions, withReactionNotes, type Reactor } from "./reactions.ts";
 import { createPersonReplies } from "./person-replies.ts";
-import { lendingPerson, lendingPersonKey, OWN_SERVER_LENDER, personKey, relayedPersonKey } from "./person-key.ts";
+import { lendingPersonKey, personKey, relayedPersonKey } from "./person-key.ts"; import { createComputerRoutineAccess } from "./host/computer-routine-access.ts";
 import { createOutsideLineage, OUTSIDE_STAYS_HERE } from "./host/outside-lineage.ts"; import { OUTSIDE_REFUSAL, outsideRouteRefused } from "./host/outside-fence.ts"; import { createOutsideWrites } from "./host/outside-writes.ts";
 import { createTeamOwners, type AskViewer } from "./host/team-owners.ts"; import { createTeamMessages } from "./host/team-messages.ts"; import { createTeamAwayHost } from "./host/team-away-host.ts"; import { createPlaceInbox, guestNameIn, placeInboxViewer } from "./host/place-inbox.ts"; import { relayedTurn } from "./host/relayed-turn.ts"; import { createPersonCalendar } from "./host/person-calendar.ts";
 import { createDevsReports } from "./host/devs-reports.ts"; import { createSettingNudges } from "./host/setting-nudges.ts"; import { createPerfHost } from "./perf/perf-host.ts"; import { footprintOwners } from "./host/bot-footprint-owners.ts"; import { engineOwners } from "./engine-owners.ts"; import { startBotMemoryCapHost } from "./host/bot-memory-cap-host.ts"; import { botMemoryCapReport } from "./bot-memory-cap.ts"; import { createPerfDiagnosticsRoutes } from "./routes/perf-diagnostics.ts"; import { bugReportEndpoint, devsReportSender, devsStatusAsker } from "./devs-report-send.ts"; import { captureRecentLog } from "./recent-log.ts"; import { createShareAnswer } from "./host/share-answer.ts";
@@ -902,60 +902,13 @@ function turnOrigin(capability: Pick<InternalCapability, "threadId" | "generatio
   return owner.origin;
 }
 
-function directComputerPerson(capability: Pick<InternalCapability, "threadId" | "generation">): string | null {
-  return provenRequestPerson(directRequestOwners.get(capability.threadId), capability.generation,
-    (id) => linePersonKey(store.messagesFor(capability.threadId).find((message) => message.id === id)));
-}
-
-function sharedComputerPrincipal(capability: Pick<InternalCapability, "botId" | "threadId" | "generation">): string | null {
-  if (CLOUD_HOME) return cloudLendingRefusal(capability) === null ? CLOUD_HOME_LENDER : null;
-  const request = directRequestOwners.get(capability.threadId);
-  if (!request?.automation && !request?.automationRunId) return lendingPerson(directComputerPerson(capability), ownHome.ownServer(), () => sessions.list());
-  const run = activeRoutineRunForThread(capability.threadId);
-  if (!run || request.stopped || !request.generations.has(capability.generation) || request.automationRunId !== run.id ||
-      !["schedule", "startup", "manual"].includes(run.triggerSource ?? "") || request.automation !== run.triggerSource ||
-      !verifiedRoutineRun(computerRoutineAuthors, run, capability.botId, capability.threadId)) return null;
-  const lender = computerRoutineWriter(computerRoutineAuthors?.writer(run.routineId));
-  return run.manual && computerRunStarters.get(run.id) !== lender ? null : lender;
-}
-
-function computerRoutineWriter(writer: string | undefined): string | null {
-  if (!writer) return null;
-  const own = ownHome.ownServer();
-  if (writer === OWN_SERVER_LENDER) return own ? writer : null;
-  const session = sessions.list().find((one) => personKey(one) === writer);
-  return session ? lendingPersonKey(session, own) : null;
-}
-
-function computerRoutineEditor(capability: Pick<InternalCapability, "botId" | "threadId" | "generation">): string | null {
-  const request = directRequestOwners.get(capability.threadId);
-  if (request?.automation || request?.automationRunId) {
-    const lender = sharedComputerPrincipal(capability);
-    return lender === OWN_SERVER_LENDER ? lender : null;
-  }
-  const room = roomRun(capability.generation);
-  if (room) {
-    const line = room.requestMessageId && store.messagesFor(capability.threadId).find((message) => message.id === room.requestMessageId);
-    if (!line || room.cancelled || room.handedFor || workOrigin(line).kind !== "user") return null;
-    const lender = computerRoutineWriter(linePersonKey(line));
-    return lender === OWN_SERVER_LENDER ? lender : null;
-  }
-  if (request?.origin?.kind !== "user") return null;
-  const person = directComputerPerson(capability);
-  return computerRoutineWriter(person ?? undefined) === OWN_SERVER_LENDER ? OWN_SERVER_LENDER : person;
-}
-
-function ownsComputerRoutine(routine: Routine | undefined, editor: string | null): boolean {
-  if (!routine || !editor || !computerRoutineAuthors?.authored(routine.id, routine)) return false;
-  const writer = computerRoutineAuthors.writer(routine.id);
-  return editor === OWN_SERVER_LENDER ? computerRoutineWriter(writer) === editor : writer === editor;
-}
-
-function computerRoutineSaved(routine: Routine, person: string | null) {
-  if (!computerRoutineAuthors) return;
-  if (person) computerRoutineAuthors.record(routine.id, routine, person);
-  else computerRoutineAuthors.remove(routine.id);
-}
+const { sharedComputerPrincipal, computerRoutineEditor, ownsComputerRoutine, computerRoutineSaved } = createComputerRoutineAccess(computerRoutineAuthors, {
+  cloudPrincipal: CLOUD_HOME ? (turn) => cloudLendingRefusal(turn) === null ? CLOUD_HOME_LENDER : null : undefined,
+  request: (threadId) => directRequestOwners.get(threadId), messagesFor: (threadId) => store.messagesFor(threadId),
+  ownServer: ownHome.ownServer, sessions: () => sessions.list(), activeRun: activeRoutineRunForThread,
+  verifiedRun: (run, botId, threadId) => verifiedRoutineRun(computerRoutineAuthors, run, botId, threadId),
+  runStarter: (id) => computerRunStarters.get(id), roomRun: (generation) => roomRun(generation),
+});
 
 /** The only conversations that may feed a bot's memory, daily log, recall or brief; dropped whenever a session is revoked. */
 const ownerOnlyCache = new Map<string, { length: number; last?: string; owner: boolean }>();

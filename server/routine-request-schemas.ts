@@ -2,7 +2,7 @@
 import { z } from "zod";
 
 import { normalizeCronSchedule } from "../shared/routine-schedule.ts";
-import type { JsonValue } from "./schema.ts";
+import type { JsonObject, JsonValue } from "./schema.ts";
 
 export const TIME = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 export const ROUTINE_ID = /^[A-Za-z0-9_-]{1,128}$/;
@@ -237,3 +237,15 @@ export type RoutineToolDefinitionInput = z.infer<typeof routineToolDefinitionSch
 export type RoutineToolChangesInput = z.infer<typeof routineToolChangesSchema>;
 export type RoutineProposalInput = z.input<typeof routineProposalSchema>;
 export type ParsedRoutineProposal = z.output<typeof routineProposalSchema>;
+
+export function canonicalValue(value: JsonValue): JsonValue {
+  if (Array.isArray(value)) return value.map(canonicalValue);
+  const parsedObject = jsonObjectSchema.safeParse(value);
+  if (!parsedObject.success) return value;
+  const sorted: JsonObject = {};
+  for (const key of Object.keys(parsedObject.data).sort()) {
+    const child = parsedObject.data[key];
+    if (child !== undefined) sorted[key] = canonicalValue(child);
+  }
+  return sorted;
+}

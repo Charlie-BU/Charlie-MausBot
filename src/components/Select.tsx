@@ -84,7 +84,7 @@ export function Select({
         triggerProps={{ id, disabled, "data-widget-field": widgetField, "aria-describedby": description, "aria-invalid": invalid,
           onFocus: onFocus ? () => field.current?.dispatchEvent(new FocusEvent("focusin", { bubbles: true })) : undefined,
           onBlur: onBlur ? () => field.current?.dispatchEvent(new FocusEvent("focusout", { bubbles: true })) : undefined }}
-        triggerClassName={triggerContent ? "grid place-items-center" : cn("relative flex w-full min-w-0 items-center text-start disabled:opacity-50", VARIANTS[variant], sizing.select)}
+        triggerClassName={triggerContent ? "grid w-full min-w-0 place-items-center" : cn("relative flex w-full min-w-0 items-center text-start disabled:opacity-50", VARIANTS[variant], sizing.select)}
         items={options.filter((option) => !option.hidden).map((option, index) => ({
           key: String(index),
           label: option.text,

@@ -371,6 +371,8 @@
   "server.notify.delegationSettled": "{who} resumed with results",
   "server.notify.mention": "{who} mentioned you",
   "server.notify.followup": "Follow-up from {who}",
+  "server.quota.modelMissing": "This bot's AI is no longer configured. Choose another model for the bot.",
+  "server.quota.modelChanged": "the bot model changed before the switch finished.",
   "server.notify.wait": "{who}'s wait is over",
   "server.notify.done": "{who} finished",
   "server.notify.inRoom": "{bot} in {room}",

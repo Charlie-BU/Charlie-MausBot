@@ -9,9 +9,9 @@ import { normalizeCronSchedule, nextCronRuns } from "../shared/routine-schedule.
 import { newId } from "./contracts.ts";
 import { UNDO_STALE, type DirectApply, type DirectApplyCheck } from "./direct-apply.ts";
 import { redactSecretsInText } from "./redact.ts";
-import { parseJson, schemaIssue, type JsonObject, type JsonValue } from "./schema.ts";
+import { parseJson, schemaIssue } from "./schema.ts";
 import {
-  ENGINE_ID, intervalWindowMinutes, jsonObjectSchema, MAX_DATE_MS, ROUTINE_ID, routineProposalSchema, routineRequestCardDataSchema, storedScheduleSchema,
+  canonicalValue, ENGINE_ID, intervalWindowMinutes, MAX_DATE_MS, ROUTINE_ID, routineProposalSchema, routineRequestCardDataSchema, storedScheduleSchema,
   storedSnapshotSchema, storedUndoSchema, TIME, type ParsedRoutineProposal, type RoutineToolChangesInput, type RoutineToolDefinitionInput,
   type RoutineToolScheduleInput,
 } from "./routine-request-schemas.ts";
@@ -744,18 +744,6 @@ function updateFromChanges(
   if (changes.overlap !== undefined) patch.overlap = changes.overlap;
   if (changes.runOnStartup !== undefined) patch.runOnStartup = changes.runOnStartup;
   return patch;
-}
-
-function canonicalValue(value: JsonValue): JsonValue {
-  if (Array.isArray(value)) return value.map(canonicalValue);
-  const parsedObject = jsonObjectSchema.safeParse(value);
-  if (!parsedObject.success) return value;
-  const sorted: JsonObject = {};
-  for (const key of Object.keys(parsedObject.data).sort()) {
-    const child = parsedObject.data[key];
-    if (child !== undefined) sorted[key] = canonicalValue(child);
-  }
-  return sorted;
 }
 
 /** Bound to the card owner as well as the operation; sorted keys keep old receipts valid across refactors. */

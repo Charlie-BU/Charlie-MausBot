@@ -14,6 +14,7 @@ import { PROBE_TIMEOUT_MS } from "./engine-install.ts";
 import { spokenLineFields } from "./live-call-record.ts";
 import type { WorkOrigin } from "./peer-provenance.ts";
 import type { BotRecord, Message, Store } from "./store.ts";
+import { conversationLanguage, serverLine } from "./server-lines.ts";
 import type { TurnStops } from "./turn-outcome.ts";
 import { signedOutStop, type LimitTakeover, type TakeoverScope } from "./host/limit-takeover.ts";
 
@@ -297,13 +298,13 @@ export function createQuotaSwitch(deps: QuotaSwitchDeps): QuotaSwitch {
     const before = store.projectBotForTask(botId, threadId);
     if (!before) return false;
     const current = engines.find((candidate) => candidate.instanceId === before.modelSelection.instanceId);
-    if (!current) return refuse("This bot's AI is no longer configured. Choose another model for the bot.", closed);
+    if (!current) return refuse(serverLine(conversationLanguage(threadId), "server.quota.modelMissing"), closed);
     const selection = await takeover(engine, before, current);
     // No await from here to the resend: the gate, the switch and the resend must see one state.
     const card = offer();
     const bot = store.projectBotForTask(botId, threadId);
     if (!card || !bot) return false;
-    if (!sameModelSelection(bot.modelSelection, before.modelSelection)) return refuse("the bot model changed before the switch finished.", closed);
+    if (!sameModelSelection(bot.modelSelection, before.modelSelection)) return refuse(serverLine(conversationLanguage(threadId), "server.quota.modelChanged"), closed);
     if (selection === "timed-out") return refuse(`${chosen.name} did not answer in time — nothing switched. Try again in a moment.`);
     if (!selection) return refuse(`${chosen.name} is no longer available — nothing switched.`);
     const already = bot.modelSelection.instanceId === selection.instanceId;

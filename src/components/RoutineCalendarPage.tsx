@@ -924,7 +924,7 @@ export function EventEditor({
                     {bots.length > 0 ? (
                   <>
                     {!advanced && kind === "routine" ? (
-                      <Select aria-label={t("routines.editor.who")} className="w-full [&_button]:w-full" value={botIds[0] ?? ""} disabled={Boolean(lockedBotId)}
+                      <Select aria-label={t("routines.editor.who")} className="w-full" value={botIds[0] ?? ""} disabled={Boolean(lockedBotId)}
                         onChange={(event) => selectBots([event.target.value])}
                         triggerContent={<span className="flex min-h-9 w-full min-w-0 items-center gap-2 rounded-lg border border-hairline/45 bg-control px-3 text-start text-[13px] text-ink interaction:bg-raised/50">
                           {selectedBots[0] && <BotAvatar bot={selectedBots[0]} size={24} state="idle" animated={false} />}
