@@ -25,7 +25,7 @@ same. A new card is one id in `SETTINGS_CARD_IDS`, one entry in `server/app-sett
 
 ## Goal
 
-A bot can find, explain and change MausBot's own settings from chat: add an AI provider, reorder bots, group them into sidebar sections, switch the theme, change thread limits, and answer "where do I change X?" for every setting. Settings stop being a page the user has to learn.
+A bot can find, explain and change MausBot's own settings from chat: add an AI provider, group bots into sidebar sections, switch the theme, change thread limits, and answer "where do I change X?" for every setting. Settings stop being a page the user has to learn.
 
 ## Risks this design closes
 
@@ -40,7 +40,7 @@ One registry, `SETTINGS`, keyed by a stable id. Each entry:
 type SettingTier = "safe" | "secret" | "owner-only";
 
 interface SettingEntry<V> {
-  id: SettingId;              // "appearance.skin", "providers.openai.url", "bots.order"
+  id: SettingId;              // "appearance.skin", "providers.openai.url", "bots.groups"
   label: string;              // English, for the bot and the card
   help: string;               // one line: what it does
   where: string;              // "Settings → Voice", from settings-index where one exists
@@ -134,7 +134,7 @@ Deviations from the design above, each chosen as the safer or simpler option:
   card unavailable and tells the bot nothing changed; a later tap changes nothing. Once the owner taps Change the answer
   is settled, so a Stop that lands while the write runs still reports the change.
 - **The tool is in every profile** and is not a bridge hot tool: on the bridged list it is reached through `find_tool`.
-- **Writes use the Settings window's own routes** (`PUT /api/config`, `PUT /api/bots/order`, `POST /api/sidebar-sections`)
+- **Writes use the Settings window's own routes** (`PUT /api/config`, `POST /api/sidebar-sections`)
   through `server/routes/call-route.ts`, so provider reloads, broadcasts and refusals are the Settings window's. On a
   shared-membership server (a Team Cloud) `turnOwner` is null for every turn, so no write happens there.
 - **AI engines are one `confirm` setting, `engines`.** `get` lists each engine's id, name and address, never a key.

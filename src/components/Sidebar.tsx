@@ -41,7 +41,7 @@ import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
 import { draggedFolder, FOLDER_DRAG_TYPE, moveFolder, placeFolder } from "@/lib/folder-order";
 import { folderUnreadThreadIds, markFolderRead } from "@/lib/folder-read";
 import { HelperThreadGroup, orderedThreadList, partitionHelperThreads, SidebarThreadRow, stampClock, threadRecency, threadRowActions, useRelativeNow, useRevealedThreadRow, useSnoozeExpiry, visibleSidebarThreads } from "./SidebarThreadRow";
-import { SIDEBAR_MIN_WIDTH, setSidebarDensity, useSidebarDensity, usePinnedCircles, usePinnedCircleOrder, useSidebarShowAllThreads, useUniversalPins, type SidebarDensity } from "@/lib/sidebar-preferences";
+import { SIDEBAR_MIN_WIDTH, setSidebarDensity, useSidebarDensity, usePinnedCircles, useSidebarShowAllThreads, useUniversalPins, type SidebarDensity } from "@/lib/sidebar-preferences";
 import {
   ATTENTION_SECTION_ID,
   BOT_CHATS_SECTION_ID,
@@ -49,7 +49,6 @@ import {
   CHANNELS_SECTION_ID,
   PINNED_SECTION_ID,
   PINNED_THREADS_SECTION_ID,
-  activeBotsFirst,
   botsByLastMessage,
   sidebarLastMessageAt,
   partitionSidebarBots,
@@ -60,8 +59,7 @@ import {
   userSectionName,
   withPrimaryTile,
 } from "@/lib/sidebar-layout";
-import { stepKey, type BotDropPlace } from "@/lib/sidebar-bot-drop";
-import { BotDropLine, botRowDropClass, useSidebarBotDrag, type BotRowDrag } from "./SidebarBotDrag";
+import { useSidebarDepartmentNaming, type BotDepartmentDrag } from "./SidebarDepartmentNaming";
 import { useSidebarRoomDrag } from "./SidebarRoomDrag";
 import { useSidebarSections } from "./SidebarSections";
 import { departmentNames, moveBotsToSection } from "./bot-sections";
@@ -86,7 +84,6 @@ import { SidebarRailSeparator, SimpleRailFooter } from "./SidebarSimpleRail";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { useBotUnread } from "./unread-notice";
 import { attentionJumpAction, attentionUnpinAction, crossBotAttentionThreads, crossBotPinnedThreads, sidebarBotActivityTasks, sidebarBotStatus } from "./SidebarBotActivity";
-import { rankPinnedCircles } from "@/lib/pinned-circle-order";
 import { SidebarNoBots, SidebarTileGrid } from "./SidebarTiles";
 import { BotContextMenu } from "./SidebarBotMenu";
 export { BotContextMenu };
@@ -639,6 +636,8 @@ export function BotThreadList({ bot, selected, pendingQueued, routineRuns, revea
 
 export interface BotRowProps {
   phoneHome?: boolean;
+  departmentDrag?: BotDepartmentDrag;
+  departmentTarget?: boolean;
   bot: Bot;
   selected: boolean;
   deleting: boolean;
@@ -652,16 +651,13 @@ export interface BotRowProps {
   dispatch: Dispatch<Action>;
   onMenu: (menu: MenuState) => void;
   renameRequest?: number;
-  botDrag?: BotRowDrag;
-  botDrop?: BotDropPlace | null;
-  botDragging?: boolean;
 }
 
 export function botRowProps<State extends Pick<AppState, "activeView" | "selectedId" | "revealThread" | "deletingBots" | "mascotMotion" | "pendingQueued" | "routineRuns" | "instances" | "liveCall">>(
   state: State,
   dispatch: Dispatch<Action>,
   bot: Bot,
-  layout: Pick<BotRowProps, "density" | "phoneHome" | "onMenu" | "renameRequest" | "botDrag" | "botDrop" | "botDragging">,
+  layout: Pick<BotRowProps, "density" | "phoneHome" | "departmentDrag" | "departmentTarget" | "onMenu" | "renameRequest">,
 ): BotRowProps {
   const selected = state.activeView === "chat" && state.selectedId === bot.id;
   const reveal = state.revealThread;
@@ -686,7 +682,7 @@ export function useVisibleMessages(bot: Bot): Message[] {
 }
 
 export const BotListItem = memo(function BotListItem(props: BotRowProps) {
-  const { bot, selected, deleting, pendingQueued, instances, liveCall, density, dispatch, onMenu, renameRequest, botDrag: drag, botDrop: drop, botDragging: dragging } = props;
+  const { bot, selected, deleting, pendingQueued, instances, liveCall, density, dispatch, onMenu, renameRequest } = props;
   const showThreads = useShowThreads();
   const liveMedia = useLiveMedia();
   const remoteClient = typeof window !== "undefined" && window.ogb?.remoteClient?.active === true;
@@ -696,7 +692,7 @@ export const BotListItem = memo(function BotListItem(props: BotRowProps) {
   const tooltip = !iconOnly ? botTooltip(bot, instances) : undefined;
   const visible = useVisibleMessages(bot);
   const last = lastNonReceipt(visible);
-  const shownAt = props.phoneHome ? sidebarLastMessageAt(visible, bot.previewMessageAt) : last?.at;
+  const shownAt = sidebarLastMessageAt(visible, bot.previewMessageAt);
   const highlight = selected && !props.phoneHome;
   const phoneRow = props.phoneHome && !iconOnly;
   const previewSize = phoneRow ? "text-[15px] leading-[21px]" : "text-[13px] leading-[18px]";
@@ -821,9 +817,11 @@ export const BotListItem = memo(function BotListItem(props: BotRowProps) {
 
   return (
     <>
-    <div className={cn("group relative", iconOnly && "mx-auto w-[54px]", botRowDropClass(drop, dragging))} data-bot-drop={drop ?? undefined} {...(drag && !renaming ? drag.row(bot.id) : {})}
+    <div className={cn("group relative", iconOnly && "mx-auto w-[54px]", props.departmentTarget && "rounded-lg bg-accent/10")}
+      data-bot-department-target={props.departmentTarget || undefined}
+      draggable={!renaming && props.departmentDrag ? true : undefined} {...(!renaming ? props.departmentDrag : undefined)}
       onMouseEnter={() => setAvatarHovered(true)} onMouseLeave={() => setAvatarHovered(false)}
-      title={iconOnly ? botTooltip(bot, instances) : undefined}><BotDropLine place={drop} />
+      title={iconOnly ? botTooltip(bot, instances) : undefined}>
       {/* Keep this wrapper mounted: replacing it remounts RenameTitle and leaves the row stuck in rename mode. */}
       <div
         role={renaming ? undefined : "button"}
@@ -835,14 +833,13 @@ export const BotListItem = memo(function BotListItem(props: BotRowProps) {
               : `${bot.name}${bot.title?.trim() ? ` · ${bot.title.trim()}` : ""}${bot.chiefOfStaff ? ` · ${t("sidebar.bot.chiefOfStaff")}` : ""}${onLiveCall ? ` · ${t("call.live.badge")}` : ""}${waiting ? ` · ${t("sidebar.preview.waiting")}` : working ? ` · ${t("chat.activity.working")}` : failed ? ` · ${t("sidebar.preview.failed")}` : teammateWait ? ` · ${t("sidebar.preview.waitingOnTeammate")}` : queued ? ` · ${t("task.queued")}` : ""}${unread ? ` · ${t("task.unread")}` : ""}`
             : undefined
         }
-        aria-busy={deleting || undefined} aria-keyshortcuts={drag ? "Alt+ArrowUp Alt+ArrowDown" : undefined}
+        aria-busy={deleting || undefined}
         aria-current={highlight && !renaming ? "page" : undefined}
         data-sidebar-bot-row={bot.id} data-look="sidebar-bot"
         title={renaming ? undefined : tooltip}
         onClick={onSelect}
         onKeyDown={(event) => {
           if (renaming) return;
-          if (drag && stepKey(event)) { event.preventDefault(); drag.step(bot.id, stepKey(event)!); return; }
           if (event.key === "Enter" || event.key === " ") {
             event.preventDefault();
             openBotRow(dispatch, bot, showThreads, selected);
@@ -1017,27 +1014,18 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
     : undefined;
 
   const sections = useSidebarSections({ density, label: sectionLabel, sidebarRef });
-  const botDrag = useSidebarBotDrag({ dispatch, announce: sections.announce, onNamed: sections.focusHeader, onRenamed: sections.renamed,
+  const departmentNaming = useSidebarDepartmentNaming({ dispatch, bots: state.bots, taken: departmentNames(state), enabled: sections.interactive && !phone, onNamed: sections.focusHeader, onRenamed: sections.renamed,
     onError: (text) => setTeamFeedback({ error: true, text }), onCancelled: () => sidebarRef.current?.focus() }), roomDrag = useSidebarRoomDrag({ dispatch, announce: sections.announce, enabled: (sections.interactive || density === "icons") && !phone, groups: state.groups });
 
   const sideLists = useTeamSideLists(state);
   const viewerEmail = useViewerEmail();
-  const parts = partitionSidebarBots(botDrag.preview(sideLists.bots.filter((bot) => !bot.hidden)), { universalPins, viewerEmail, welcoming: useWelcomingBot() });
-  const saved = simpleDesk ? withPrimaryTile(parts, myDefaultBot(state.bots, viewerEmail)?.id) : { ...parts, primary: null };
-  const { primary, unsectionedChief, pinnedBots, sectionChiefs, sectionedBots, unsectionedBots } = {
-    ...saved,
-    ...(phone ? {
-      pinnedBots: botsByLastMessage(saved.pinnedBots, visibleMessages),
-      sectionedBots: botsByLastMessage(saved.sectionedBots, visibleMessages),
-      unsectionedBots: botsByLastMessage(saved.unsectionedBots, visibleMessages),
-    } : activeBotsFirst(saved, (bot) => {
-      const { waiting, working } = sidebarBotStatus(bot, state.pendingQueued);
-      return waiting || working;
-    })),
-  };
+  const sortedBots = botsByLastMessage(departmentNaming.preview(sideLists.bots), visibleMessages);
+  const parts = partitionSidebarBots(sortedBots, { universalPins, viewerEmail, welcoming: useWelcomingBot() });
+  const { primary, unsectionedChief, pinnedBots, sectionChiefs, sectionedBots, unsectionedBots } = simpleDesk
+    ? withPrimaryTile(parts, myDefaultBot(state.bots, viewerEmail)?.id) : { ...parts, primary: null };
   const { botChats, sectionedRooms, unsectionedRooms } = partitionSidebarGroups(sideLists.groups);
 
-  const sectionNames: string[] = [...(state.sections ?? []), ...botDrag.pending];
+  const sectionNames: string[] = [...(state.sections ?? []), ...(departmentNaming.pending ? [departmentNaming.pending] : [])];
   for (const bot of sectionedBots) {
     if (!sectionNames.includes(bot.section!)) sectionNames.push(bot.section!);
   }
@@ -1047,19 +1035,17 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
   for (const group of sectionedRooms) {
     if (!sectionNames.includes(group.section!)) sectionNames.push(group.section!);
   }
-  const drops = botDrag.arrange({ enabled: (sections.interactive || density === "icons") && !phone, withinList: density === "icons", main: saved.unsectionedBots, sectioned: saved.sectionedBots, departments: sectionNames, bots: state.bots, taken: departmentNames(state) });
   const naturalSectionIds = [
     ...(pinnedBots.length > 0 && !universalPins && !simpleDesk ? [PINNED_SECTION_ID] : []),
     ...(unsectionedRooms.length > 0 ? [CHANNELS_SECTION_ID] : []),
     ...(botChats.length > 0 ? [BOT_CHATS_SECTION_ID] : []),
-    ...(unsectionedBots.length > 0 || drops.slot ? [BOTS_SECTION_ID] : []),
+    ...(unsectionedBots.length > 0 || departmentNaming.ungroupSlot ? [BOTS_SECTION_ID] : []),
     ...sectionNames.map(userSectionId),
   ];
   const layout = sections.arrange(naturalSectionIds);
   const sectionIds = layout.sectionIds;
   const showPinnedCircleThreads = !simpleDesk && pinnedCircleThreadListVisible(pinnedCircles, density, pinnedBots.length);
-  const pinOrder = usePinnedCircleOrder();
-  const desktopPinnedRows = simpleDesk ? rankPinnedCircles(pinnedBots, pinOrder) : [];
+  const desktopPinnedRows = simpleDesk ? pinnedBots : [];
   const tiles = simpleDesk && primary !== null;
   const { interactive: layoutInteractive, collapsed: sectionCollapsed, toggle: toggleSection } = sections;
   const archivedBots = state.bots.filter((bot) => bot.hidden && !bot.movedTo);
@@ -1067,7 +1053,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
   const attention = crossBotAttentionThreads(state.bots, state.pendingQueued, undefined, state.groups);
   const pinnedThreads = crossBotPinnedThreads(state.bots, state.groups, state.pendingQueued);
   const pendingBotUndo = teamFeedback?.restoreBot;
-  const botRow = (bot: Bot) => botRowProps(state, dispatch, bot, { density, phoneHome: phone, onMenu: setMenu, renameRequest: renameRequest?.botId === bot.id ? renameRequest.nonce : 0, ...drops.row(bot.id) });
+  const botRow = (bot: Bot) => botRowProps(state, dispatch, bot, { density, phoneHome: phone, onMenu: setMenu, renameRequest: renameRequest?.botId === bot.id ? renameRequest.nonce : 0, departmentDrag: departmentNaming.row(bot), departmentTarget: departmentNaming.rowTarget(bot.id) });
   const plusItem = cn(MENU_ITEM, "text-ink interaction:bg-raised/50"), newBotHere = useNewBotHereLabel();
   const restoreToggleFocus = useRef(false);
   const sidebarToggleLabel = t(rail ? "sidebar.expand" : "sidebar.collapse");
@@ -1229,7 +1215,6 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
             bots={pinnedBots}
             density={density}
             circles={pinnedCircles}
-            chronological={phone}
             row={botRow}
             listItem={BotListItem}
           />
@@ -1276,9 +1261,6 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
           {desktopPinnedRows.map((bot) => <BotListItem key={bot.id} {...botRow(bot)} />)}
           {sectionIds.map((id, index) => {
             const sectionName = userSectionName(id);
-            const sectionChiefItems = sectionName
-              ? sectionChiefs.filter((bot) => bot.section === sectionName)
-              : [];
             const sectionGroupItems = roomDrag.list(id === CHANNELS_SECTION_ID
                 ? unsectionedRooms
                 : id === BOT_CHATS_SECTION_ID
@@ -1292,15 +1274,15 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
                 : id === BOTS_SECTION_ID
                   ? unsectionedBots
                   : sectionName
-                    ? sectionedBots.filter((bot) => bot.section === sectionName)
+                    ? botsByLastMessage([...sectionChiefs, ...sectionedBots].filter(bot => bot.section === sectionName), visibleMessages)
                     : [];
             const headless = !rail && id === BOTS_SECTION_ID && index === 0;
             const collapsed = !headless && sectionCollapsed(id);
-            const queued = collapsed ? [...sectionChiefItems, ...sectionBotItems].flatMap((bot) =>
+            const queued = collapsed ? sectionBotItems.flatMap((bot) =>
               sidebarBotActivityTasks(bot, state.pendingQueued).filter((task) => task.queued).map((task) => `${bot.name}: ${task.title}`)) : [];
             const attention = collapsed
               ? sidebarSectionAttention(
-                  [...sectionChiefItems, ...sectionBotItems],
+                  sectionBotItems,
                   sectionGroupItems,
                 )
               : undefined;
@@ -1308,9 +1290,11 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
               <div
                 key={id}
                 data-sidebar-section-id={id}
-                {...drops.zone(id, layout.zone(id))}
+                data-bot-department-section={departmentNaming.sectionTarget(id === BOTS_SECTION_ID ? "" : sectionName) || undefined}
+                {...departmentNaming.zone(id === BOTS_SECTION_ID ? "" : sectionName, layout.zone(id))}
                 className={cn(
                   "flex flex-col",
+                  departmentNaming.sectionTarget(id === BOTS_SECTION_ID ? "" : sectionName) && "rounded-lg bg-accent/10",
                   simpleDesk ? "gap-0.5" : "gap-1",
                 )}
               >
@@ -1332,7 +1316,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
                     collapsed={collapsed}
                     attention={attention}
                     onToggle={layoutInteractive ? () => toggleSection(id) : undefined}
-                    {...layout.header(id)} naming={drops.naming(sectionName)} dropInto={drops.into(sectionName)}
+                    {...layout.header(id)} naming={departmentNaming.field(sectionName)}
                   />
                 )}
                 {collapsed && queued.length > 0 && <button type="button" onClick={() => toggleSection(id)}
@@ -1340,8 +1324,8 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
                   className="mx-3 mb-1 inline-flex h-7 items-center self-start rounded-full bg-raised/50 px-3 text-[13px] font-medium leading-4 text-ink-secondary hover:text-ink">{t("task.queued")} · {queued.length}</button>}
                 {!collapsed && (
                   <>
-                    {id === BOTS_SECTION_ID && drops.slot}
-                    {sectionChiefItems.map((bot) => <BotListItem key={bot.id} {...botRow(bot)} />)}
+                    {id === BOTS_SECTION_ID && departmentNaming.ungroupSlot && unsectionedBots.length === 0 &&
+                      <div data-bot-ungroup-slot className="mx-2 rounded-lg border border-dashed border-hairline p-2 text-center text-[13px] text-ink-secondary">{t("sidebar.section.removeFromDepartment")}</div>}
                     {sectionGroupItems.map((group) => roomDrag.wrap(group.id, (
                       <GroupListItem
                         key={group.id}
@@ -1355,12 +1339,11 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
                         bots={sectionBotItems}
                         density={density}
                         circles={pinnedCircles}
-                        chronological={phone}
                         row={botRow}
                         listItem={BotListItem}
                       />
                     ) : sectionBotItems.map((bot) => <BotListItem key={bot.id} {...botRow(bot)} />)}
-                    {!remoteClient && sectionName && layoutInteractive && !drops.naming(sectionName) && (sectionChiefItems.length + sectionGroupItems.length + sectionBotItems.length === 0) && (
+                    {!remoteClient && sectionName && layoutInteractive && !departmentNaming.field(sectionName) && (sectionGroupItems.length + sectionBotItems.length === 0) && (
                       <button onClick={() => setMoveToTeam(sectionName)} aria-label={t(state.bots.some(bot => !bot.hidden && bot.section?.trim() === sectionName) ? "team.manageBotsIn" : "team.addBotsTo", { name: sectionName })}
                         className="mx-3 my-1 flex items-center gap-1.5 rounded-md px-2 py-1.5 text-[12px] text-ink-secondary interaction:bg-raised/50 hover:text-ink">
                         <Plus size={13} /> {t(state.bots.some(bot => !bot.hidden && bot.section?.trim() === sectionName) ? "team.manageBots" : "team.addBots")}
@@ -1417,7 +1400,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
           onNewFolder={setNewFolderBotId}
           onNewTaskFolder={setNewTaskFolderBotId}
           onRename={(botId) => setRenameRequest((current) => ({ botId, nonce: (current?.nonce ?? 0) + 1 }))}
-          onNewSection={density === "icons" ? undefined : (botId) => botDrag.startNew([botId])}
+          onNewSection={density === "icons" ? undefined : (botId) => departmentNaming.startNew(botId)}
         />
       <OverlayPresence>{showThreads && newFolderBotId && state.bots.find((bot) => bot.id === newFolderBotId) && <BotProjectDialog bot={state.bots.find((bot) => bot.id === newFolderBotId)!} onClose={() => setNewFolderBotId(null)} />}</OverlayPresence>
       <OverlayPresence>{showThreads && newTaskFolderBot && <NewTaskFolderDialog bot={newTaskFolderBot} onClose={() => setNewTaskFolderBotId(null)} onReturnFocus={() => {
@@ -1437,7 +1420,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
           }}>
           <TeamMenuItems
             department={teamMotion.value!.name} onRead={closeTeamMenu} onAddBots={() => { closeTeamMenu(); setMoveToTeam(teamMotion.value!.name); }}
-            onRename={() => { closeTeamMenu(); botDrag.startRename(teamMotion.value!.name); }}
+            onRename={() => { closeTeamMenu(); departmentNaming.startRename(teamMotion.value!.name); }}
             onShare={() => { closeTeamMenu(); setShareTeam(teamMotion.value!.name); }}
             onDelete={() => { closeTeamMenu(); setDeletingTeam(teamMotion.value!.name); }}
             onSetForAll={teamSettingsAllowed === true ? () => { closeTeamMenu(); setTeamSettings(teamMotion.value!.name); } : undefined}

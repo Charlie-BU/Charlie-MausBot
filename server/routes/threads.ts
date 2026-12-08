@@ -75,8 +75,6 @@ export interface ThreadRouteDeps {
   viewerFor(auth: RequestAuth): Viewer;
   /** A room's unread mark as this person has read it (a Team Cloud); the room as it is anywhere else. */
   groupFor?(auth: RequestAuth, group: WireGroup): WireGroup;
-  /** The bots in this person's own order (a Team Cloud's User); the team's order anywhere else. */
-  botOrderFor?(auth: RequestAuth, bots: readonly BotRecord[]): readonly BotRecord[];
   visibleTo(viewer: Viewer): VisibleSet;
   /** A Team Cloud: gives a member their own MausBot once, before their first list of bots. */
   memberDefaultBot?(email: string): unknown;
@@ -117,7 +115,7 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
       try { groupUsageReader.refresh(); } catch { }
       const limit = pageSize(url.searchParams.get("messages"));
       if (limit === null) return json(res, 400, { error: "messages must be a non-negative whole number" });
-      const shownBots = (deps.botOrderFor?.(auth, store.bots) ?? store.bots).filter((bot) => visible.bot(bot.id));
+      const shownBots = store.bots.filter(bot => visible.bot(bot.id));
       const queued = publicBotQueuedMessages();
       return json(res, 200, {
         bots: shownBots.map((bot) => shownBot(bot, visible, limit, url.searchParams.get("view") === "chat", url.searchParams.get("preview") === "1")),

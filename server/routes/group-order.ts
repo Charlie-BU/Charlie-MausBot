@@ -12,7 +12,7 @@ export interface GroupOrderRouteDeps {
 const INVALID = "groupIds must be a non-empty array of distinct room ids";
 
 /** The order rooms are listed in the sidebar, the same on every client. A reorder names only the rooms it moves
- * (shared/bot-order.ts): they take the places they already hold together, and every other room keeps its place. */
+ * (shared/list-order.ts): they take the places they already hold together, and every other room keeps its place. */
 export function createGroupOrderRoutes(deps: GroupOrderRouteDeps): RouteHandler {
   const { store, visibleFor } = deps;
   return async ({ req, res, path, method, auth, json, readBody }) => {

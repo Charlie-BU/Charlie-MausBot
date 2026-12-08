@@ -137,16 +137,6 @@ export function withPrimaryTile<T extends SidebarBot>(parts: ReturnType<typeof p
   return { ...parts, primary, unsectionedChief: null, pinnedBots: others(parts.pinnedBots), unsectionedBots: others(parts.unsectionedBots) };
 }
 
-/** Bots that are working or waiting on the person move to the top of their own list (pinned, main, each department),
- * keeping the person's order among them; the rest follow in that same order. Only how the list is shown changes. */
-export function activeBotsFirst<T>(parts: { pinnedBots: T[]; sectionedBots: T[]; unsectionedBots: T[] }, active: (bot: T) => boolean) {
-  const first = (bots: T[]) => {
-    const flags = bots.map(active);
-    return [...bots.filter((_, index) => flags[index]), ...bots.filter((_, index) => !flags[index])];
-  };
-  return { pinnedBots: first(parts.pinnedBots), sectionedBots: first(parts.sectionedBots), unsectionedBots: first(parts.unsectionedBots) };
-}
-
 export function sidebarLastMessageAt(messages: readonly { kind: string; at: number }[], previewMessageAt?: number | null) {
   return messages.findLast(message => message.kind !== "activity")?.at ?? previewMessageAt ?? undefined;
 }

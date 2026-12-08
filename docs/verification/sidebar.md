@@ -108,26 +108,21 @@ photographs each view below in a headless Chrome with a throwaway profile, from
 the page's own drag events, and exits.
 
 1. With no department, Simple's sidebar is unchanged.
-2. Drag a bot over the top or bottom quarter of another: a line shows where it
-   lands, and dropping saves the order (`PUT /api/bots/order`) for every client.
-3. Drag it over the middle of a bot in no department: that row is ringed.
+2. Drag a bot over the middle of a bot in no department: that row is ringed.
    Dropping shows a new department with both bots and its name field focused,
    "New department" selected. Enter keeps the typed name, or the default when
    it is empty; Escape puts the bots back.
-4. Drag a bot over a department's heading to put it at its end, between its
-   rows to place it there, and between the rows outside any department to take
-   it out. With every bot in a department, a "Remove from department" place
+3. Drag a bot over a department's heading or rows to move it there. Drop it
+   between rows outside any department to take it out. With every bot in a department, a "Remove from department" place
    shows at the top while a bot is dragged.
-5. Alt+Up/Down moves the focused row within its list and announces its new
-   position. A bot's menu → **Move to department** lists the departments,
+4. A bot's menu → **Move to department** lists the departments,
    **New department…** and **Remove from department**, for touch and keyboard.
-6. A department's ⋯ → **Rename department** edits its name in the heading in
+5. A department's ⋯ → **Rename department** edits its name in the heading in
    Simple (Advanced keeps its dialog); **Delete department** says the bots stay.
-7. Switch to Advanced: the same departments and order show, and rows drag the
-   same way.
+6. Check Simple, Advanced, the icons-only rail, and phone. Each list puts the
+   most recent non-activity message first. Starting work alone leaves its position unchanged.
 
-`src/lib/sidebar-bot-drop.test.ts` covers where a drop lands,
-`src/components/Sidebar.departments.test.ts` the sidebar's wiring, and
+`src/components/Sidebar.departments.test.ts` covers department moves, and
 `src/components/SidebarSectionHeader.naming.dom.test.ts` the name field. The
 headless pictures cannot prove the operating system's own drag image or a drag
 between two windows.

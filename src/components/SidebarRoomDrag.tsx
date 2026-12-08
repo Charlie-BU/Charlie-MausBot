@@ -1,12 +1,11 @@
 import { useRef, useState, type Dispatch, type DragEvent, type KeyboardEvent, type PointerEvent, type ReactElement } from "react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import { stepKey } from "@/lib/sidebar-bot-drop";
+import { stepKey } from "@/lib/sidebar-steps";
 import { planRoomDrop, ROOM_ROW_DRAG_TYPE, roomDropPlace, stepRoom, type RoomDropPlace } from "@/lib/sidebar-room-drop";
 import { api, type Action, type Group } from "@/state/store";
-import { reorderIfMoved } from "../../shared/bot-order";
+import { reorderIfMoved } from "../../shared/list-order";
 import { useMayMoveBots } from "./bot-sections";
-import { BotDropLine, botRowDropClass } from "./SidebarBotDrag";
 
 const failure = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause));
 
@@ -153,8 +152,8 @@ export function useSidebarRoomDrag({ dispatch, announce, enabled, groups }: {
       const on = latest.current.enabled && Boolean(listOf(groupId));
       const place = on && drop?.groupId === groupId ? drop.place : null;
       return (
-        <div key={groupId} className={cn("relative flex flex-col [gap:inherit]", botRowDropClass(place, on && dragging === groupId))} {...(on ? row(groupId) : {})}>
-          <BotDropLine place={place} />
+        <div key={groupId} className={cn("relative flex flex-col [gap:inherit]", on && dragging === groupId && "opacity-40")} {...(on ? row(groupId) : {})}>
+          {place && <span aria-hidden="true" className={cn("pointer-events-none absolute inset-x-2 z-10 h-0.5 rounded-full bg-accent", place === "before" ? "-top-[2px]" : "-bottom-[2px]")} />}
           {item}
         </div>
       );

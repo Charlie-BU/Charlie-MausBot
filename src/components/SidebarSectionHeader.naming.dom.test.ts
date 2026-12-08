@@ -66,13 +66,4 @@ describe("a department's name field in its heading", () => {
     expect(escaped.naming.onCancel).toHaveBeenCalledOnce();
     expect(escaped.naming.onCommit).not.toHaveBeenCalled();
   });
-
-  it("marks a heading a dragged bot would go into", () => {
-    mount(true, { naming: undefined, dropInto: true });
-    expect(container.querySelector("[data-section-drop]")?.className).toContain("outline-accent/70");
-    flushSync(() => root.unmount());
-    root = createRoot(container);
-    mount(false, { naming: undefined, dropInto: false });
-    expect(container.querySelector("[data-section-drop]")).toBeNull();
-  });
 });

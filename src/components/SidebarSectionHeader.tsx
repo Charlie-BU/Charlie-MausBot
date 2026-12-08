@@ -7,7 +7,7 @@ import {
   sidebarAttentionLabel,
   type SidebarSectionAttention,
 } from "@/lib/sidebar-attention";
-import type { SectionNaming } from "./SidebarBotDrag";
+import type { SectionNaming } from "./SidebarDepartmentNaming";
 
 export function SidebarSectionHeader({
   name,
@@ -28,7 +28,6 @@ export function SidebarSectionHeader({
   alignEnd = false,
   menuOpen = false,
   naming,
-  dropInto = false,
 }: {
   name: string;
   collapsed: boolean;
@@ -50,8 +49,6 @@ export function SidebarSectionHeader({
   menuOpen?: boolean;
   /** A name field in place of the name, for a department being made or renamed. */
   naming?: SectionNaming;
-  /** A dragged bot would go into this department. */
-  dropInto?: boolean;
 }) {
   const reorderable = canReorder && !naming;
   const Chevron = collapsed ? ChevronRight : ChevronDown;
@@ -74,7 +71,6 @@ export function SidebarSectionHeader({
       ? t("sidebar.section.expand", { name })
       : t("sidebar.section.collapse", { name });
 
-  const dropMark = dropInto ? "bg-accent/10 outline outline-2 -outline-offset-2 outline-accent/70" : undefined;
 
   if (line) {
     const tail = onToggle && (
@@ -84,13 +80,12 @@ export function SidebarSectionHeader({
       <div
         data-section={name}
         data-sidebar-section-line=""
-        data-section-drop={dropInto ? "" : undefined}
         tabIndex={onContextMenu ? -1 : undefined}
         onContextMenu={naming ? undefined : onContextMenu}
         draggable={reorderable || undefined}
         onDragStart={reorderable ? onDragStart : undefined}
         onDragEnd={reorderable ? onDragEnd : undefined}
-        className={cn("group/section flex h-[30px] items-center gap-1.5 rounded-[6px] ps-2 pb-1.5 pt-2 interaction:bg-raised/50", alignEnd ? "pe-[3px]" : "pe-2", reorderable && "cursor-grab", dragging && "opacity-40", naming && "py-0.5", dropMark)}
+        className={cn("group/section flex h-[30px] items-center gap-1.5 rounded-[6px] ps-2 pb-1.5 pt-2 interaction:bg-raised/50", alignEnd ? "pe-[3px]" : "pe-2", reorderable && "cursor-grab", dragging && "opacity-40", naming && "py-0.5")}
       >
         {naming ? <SectionNameField {...naming} /> : onToggle ? (
           <button
@@ -132,7 +127,7 @@ export function SidebarSectionHeader({
   }
 
   return (
-    <div className={cn("flex items-center gap-1 rounded-md px-2 pb-1", dropMark)} data-section={name} data-section-drop={dropInto ? "" : undefined} tabIndex={onContextMenu ? -1 : undefined} onContextMenu={naming ? undefined : onContextMenu}>
+    <div className="flex items-center gap-1 rounded-md px-2 pb-1" data-section={name} tabIndex={onContextMenu ? -1 : undefined} onContextMenu={naming ? undefined : onContextMenu}>
       {naming ? <SectionNameField {...naming} /> : onToggle ? (
         <button
           type="button"

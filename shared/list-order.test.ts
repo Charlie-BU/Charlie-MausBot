@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { reorderIfMoved, reorderInPlace, reorderStable } from "./bot-order.ts";
+import { reorderIfMoved, reorderInPlace, reorderStable } from "./list-order.ts";
 
 const items = (...ids: string[]) => ids.map((id) => ({ id }));
 const ids = (list: ReadonlyArray<{ id: string }>) => list.map((item) => item.id);

@@ -59,8 +59,8 @@ describe("useStoreSelector", () => {
     mount(source, createElement(Ids));
     act(() => store.dispatch({ type: "botPatched", bot: { ...bot("a"), name: "renamed" } }));
     expect(seen).toHaveLength(1);
-    act(() => store.dispatch({ type: "botsOrdered", botIds: ["b", "a"] }));
-    expect(seen.map((ids) => [...ids])).toEqual([["a", "b"], ["b", "a"]]);
+    act(() => store.dispatch({ type: "botAdded", bot: bot("c") }));
+    expect(seen.map((ids) => [...ids])).toEqual([["a", "b"], ["c", "a", "b"]]);
   });
 
   it("without `equal`, a new object each read is a change", () => {

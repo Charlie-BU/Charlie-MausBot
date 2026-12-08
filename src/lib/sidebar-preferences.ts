@@ -12,7 +12,6 @@ export const SIDEBAR_COLLAPSED_SECTIONS_KEY = "openmausbot.sidebarCollapsedSecti
 export const SIMPLE_SIDEBAR_SECTION_ORDER_KEY = "openmausbot.sidebarSectionOrder.simple.v1";
 export const PINNED_CIRCLES_KEY = "openmausbot.pinnedCircles";
 export const UNIVERSAL_PINS_KEY = "openmausbot.universalPins";
-export const PINNED_CIRCLE_ORDER_KEY = "openmausbot.pinnedCircleOrder.v1";
 
 /** What the sidebar's key keeps for the column of avatars. The values an older app kept there ("compact", "icons") open
  * the sidebar as it is. */
@@ -205,29 +204,6 @@ export function setPinnedCircles(enabled: boolean): void {
 
 export function usePinnedCircles(): boolean {
   return useSyncExternalStore(subscribePinnedCircles, loadPinnedCircles, () => false);
-}
-
-let sessionPinnedCircleOrder: string[] | undefined;
-const pinnedCircleOrderListeners = new Set<() => void>();
-
-function subscribePinnedCircleOrder(listener: () => void): () => void {
-  pinnedCircleOrderListeners.add(listener);
-  return () => { pinnedCircleOrderListeners.delete(listener); };
-}
-
-export function loadPinnedCircleOrder(storage?: Pick<Storage, "getItem"> | null): string[] {
-  return loadStringList(PINNED_CIRCLE_ORDER_KEY, storage);
-}
-
-export function setPinnedCircleOrder(ids: string[], storage?: Pick<Storage, "setItem"> | null): void {
-  sessionPinnedCircleOrder = saveStringList(PINNED_CIRCLE_ORDER_KEY, ids, storage);
-  for (const listener of pinnedCircleOrderListeners) listener();
-}
-
-const currentPinnedCircleOrder = (): string[] => (sessionPinnedCircleOrder ??= loadPinnedCircleOrder());
-
-export function usePinnedCircleOrder(): string[] {
-  return useSyncExternalStore(subscribePinnedCircleOrder, currentPinnedCircleOrder, currentPinnedCircleOrder);
 }
 
 export function parseUniversalPins(value: string | null): boolean {

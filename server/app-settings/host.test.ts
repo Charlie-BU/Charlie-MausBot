@@ -60,7 +60,6 @@ function fixture(options: { owner?: boolean; guest?: boolean; group?: boolean; w
     },
     bots: () => bots,
     sections: () => ["Sales"],
-    reorderBots: async (botIds) => { bots.sort((a, b) => botIds.indexOf(a.id) - botIds.indexOf(b.id)); return null; },
     patchBot: async (botId, body) => { if (options.patchRefusal) return options.patchRefusal; botPatches.push({ botId, body }); Object.assign(bots.find((bot) => bot.id === botId)!, body); return null; },
     call: async (route, method, path, body) => { routeCalls.push({ route, method, path, body }); return null; },
     read: async (_route, path) => (path === "/api/skills-library" ? { skills: [{ name: "notes", enabled: false, everyBot: false }] } : null),
@@ -200,15 +199,11 @@ describe("safe tier", () => {
     expect(saved).toContainEqual({ mcp: { callTimeoutMinutes: 10 } });
   });
 
-  it("reorders and groups bots through the registry, with typed values kept for undo", async () => {
+  it("groups bots through the registry, with typed values kept for undo", async () => {
     const { host, set, bots, cards, turn } = fixture();
-    expect((await set("bots.order", ["clive", "kiwi"])).status).toBe(200);
-    expect(bots.map((bot) => bot.id)).toEqual(["clive", "kiwi"]);
-    expect(await host.undo({ threadId: turn.threadId, requestId: String(cards()[0]!.card.requestId) })).toEqual({ claimed: true, state: "undone" });
-    expect(bots.map((bot) => bot.id)).toEqual(["kiwi", "clive"]);
     expect((await set("bots.groups", { Ops: ["clive"] })).status).toBe(200);
     expect(bots.map((bot) => bot.section)).toEqual([undefined, "Ops"]);
-    expect(await host.undo({ threadId: turn.threadId, requestId: String(cards()[1]!.card.requestId) })).toEqual({ claimed: true, state: "undone" });
+    expect(await host.undo({ threadId: turn.threadId, requestId: String(cards()[0]!.card.requestId) })).toEqual({ claimed: true, state: "undone" });
     expect(bots.map((bot) => bot.section)).toEqual(["Sales", undefined]);
   });
 

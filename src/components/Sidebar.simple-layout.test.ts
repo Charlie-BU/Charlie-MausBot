@@ -315,25 +315,34 @@ describe("Simple-mode sidebar layout", () => {
   });
 });
 
-it("aligns the phone section arrows and sorts pins and other bots independently by regular messages", () => {
-  window.innerWidth = 390;
-  window.matchMedia = vi.fn().mockImplementation((media: string) => ({ media, matches: media.includes("max-width"), addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+it.each([
+  { phone: true, rail: false, advanced: false },
+  { phone: false, rail: false, advanced: false },
+  { phone: false, rail: false, advanced: true },
+  { phone: false, rail: true, advanced: false },
+])("sorts Bot groups by regular messages in $phone/$rail/$advanced", ({ phone, rail, advanced }) => {
+  fixture.advanced = advanced;
+  window.innerWidth = phone ? 390 : 1280;
+  window.matchMedia = vi.fn().mockImplementation((media: string) => ({ media, matches: phone && media.includes("max-width"), addEventListener: vi.fn(), removeEventListener: vi.fn() }));
   const text = (at: number) => ({ id: String(at), role: "bot", kind: "text", at }) as const;
   const tool = { ...text(90), kind: "activity" } as const;
   fixture.state.bots = [
     bot("new-pin", { pinned: true, previewMessageAt: 50 }),
-    bot("new", { busy: true, messages: [text(60)] }),
+    bot("new", { messages: [text(60)] }),
     bot("old-pin", { pinned: true, messages: [text(10), tool] }),
-    bot("old", { messages: [tool], previewMessageAt: 20 }),
+    bot("old", { busy: true, messages: [tool], previewMessageAt: 20 }),
     bot("empty"),
   ];
   fixture.state.groups = [];
   fixture.state.sections = [];
-  const { tree } = render();
-  const roster = tree.find(node => node.type === PinnedBotRoster)!;
-  expect(roster.props.chronological).toBe(true);
-  const pins = roster.props.bots as Bot[];
-  expect(pins.map(bot => bot.id)).toEqual(["new-pin", "old-pin"]);
-  expect(listedBots(tree)).toEqual(["new", "old", "empty"]);
-  expect(headers(tree).map(({ props }) => [props.alignEnd, props.reserveMenu])).toEqual([[true, false], [true, false]]);
+  const { tree } = render(rail);
+  const roster = tree.find(node => node.type === PinnedBotRoster);
+  if (roster) {
+    const pins = roster.props.bots as Bot[];
+    expect(pins.map(bot => bot.id)).toEqual(["new-pin", "old-pin"]);
+    expect(listedBots(tree)).toEqual(["new", "old", "empty"]);
+  } else {
+    expect(listedBots(tree)).toEqual(["new-pin", "old-pin", "new", "old", "empty"]);
+  }
+  if (phone) expect(headers(tree).map(({ props }) => [props.alignEnd, props.reserveMenu])).toEqual([[true, false], [true, false]]);
 });
