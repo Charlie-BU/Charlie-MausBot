@@ -6,7 +6,7 @@ import { createInterface } from "node:readline";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { launchVerificationServer, type VerificationServer } from "../scripts/control-omb.ts";
 import { createComputerSharing, type SharedFolder } from "../electron/computer-sharing.mjs";
-import { personKey } from "./person-key.ts";
+import { OWN_SERVER_LENDER } from "./person-key.ts";
 import { routineFingerprint } from "./cloud-lending.ts";
 import { sessionCookieName } from "./request-auth.ts";
 
@@ -60,7 +60,7 @@ beforeAll(async () => {
   folder = { id: randomUUID(), name: "Shared fixture", path: realpathSync(local), write: false };
   writeFileSync(join(local, "brief.txt"), "A real local file. 🌱");
   grantFile = join(fixture.info.dataDir, "desktop-profile", "computer-sharing.json");
-  const opened = await api("POST", "/api/auth/pairing", { label: "Desktop fixture", scopes: ["client"] });
+  const opened = await api("POST", "/api/auth/pairing", { label: "Desktop fixture", scopes: ["client", "admin"] });
   expect(opened.status).toBe(200);
   pairing = (await api("POST", "/api/auth/pair", { code: opened.body.code })).body;
   expect(pairing.token).toMatch(/^omb_sess_/);
@@ -234,7 +234,7 @@ it("records the signed-in requester when a routine is created in chat", async ()
   expect(result.isError, JSON.stringify(result)).toBeFalsy();
   const saved = (await api("GET", "/api/routines")).body.routines.find((r: { name: string }) => r.name === "Read the desktop");
   const authors = JSON.parse(readFileSync(join(fixture.info.dataDir, "computer-routines.json"), "utf8"));
-  expect(authors.writers[saved.id]).toBe(personKey(pairing.session));
+  expect(authors.writers[saved.id]).toBe(OWN_SERVER_LENDER);
   expect(authors.routines[saved.id]).toBe(routineFingerprint(saved));
 });
 
@@ -262,6 +262,7 @@ it.each(["manual", "schedule", "other creator", "other starter", "unattributed"]
     await initialize();
     if (mode.startsWith("other") || mode === "unattributed") {
       expect(await list()).toEqual([]);
+      if (mode !== "other creator") expect(data(await call("list_shared_computers")).unavailable).toContain("not authorized");
       expect((await read()).isError).toBe(true);
     } else {
       expect(await list()).toEqual(await computers());
@@ -277,6 +278,77 @@ it.each(["manual", "schedule", "other creator", "other starter", "unattributed"]
       }
     }
   } finally { routine.kill(); }
+}, 45_000);
+
+it("keeps computer access after cross-device edits and inherits it for a scheduled recheck", async () => {
+  await connector.save(env, { folders: [folder], terminal: false, computer: false }, await connector.identity(env));
+  await expect.poll(() => connector.state(env.id).connected).toBe(true);
+  const routineBot = (await api("POST", "/api/bots", { name: "Recheck bot" })).body.bot;
+  const originalPairing = await api("POST", "/api/auth/pairing", { label: "Original owner device", scopes: ["client", "admin"] });
+  const original = (await api("POST", "/api/auth/pair", { code: originalPairing.body.code })).body;
+  const owner = { authorization: `Bearer ${pairing.token}` };
+  const originalOwner = { authorization: `Bearer ${original.token}` };
+  const created = await api("POST", "/api/routines", {
+    name: "Parent recheck", prompt: "Read the shared fixture.", botId: routineBot.id, enabled: false,
+    schedule: { type: "once", at: Date.now() + 3600000 },
+  }, originalOwner);
+  expect(created.status, JSON.stringify(created.body)).toBe(201);
+  const id = created.body.routine.id;
+  expect((await api("DELETE", `/api/auth/sessions/${original.session.id}`, undefined, owner)).status).toBe(200);
+  expect((await api("PATCH", `/api/routines/${id}`, { name: "Renamed recheck" }, owner)).status).toBe(200);
+  const parent = await proxyForTurn(async () => {
+    const enabled = await api("PATCH", `/api/routines/${id}`, { enabled: true, schedule: { type: "once", at: Date.now() + 1000 } }, owner);
+    expect(enabled.status, JSON.stringify(enabled.body)).toBe(200);
+  });
+  try {
+    const { initialize, call } = mcpClient(parent);
+    await initialize();
+    expect(data(await call("list_shared_computers")).computers).toEqual([expect.objectContaining({ id: storedGrant().id })]);
+    const child = await call("trigger", {
+      action: "create", when: "schedule", name: "Child recheck", instructions: "Read the shared fixture again.",
+      schedule: { type: "once", after_seconds: 300 },
+    });
+    expect(child.isError, JSON.stringify(child)).toBeFalsy();
+    const routine = (await api("GET", "/api/routines")).body.routines.find((item: { name: string }) => item.name === "Child recheck");
+    const updated = await call("trigger", {
+      action: "update", trigger_id: routine.id, schedule: { type: "once", after_seconds: 600 },
+    });
+    expect(updated.isError, JSON.stringify(updated)).toBeFalsy();
+    const current = (await api("GET", "/api/routines")).body.routines.find((item: { id: string }) => item.id === routine.id);
+    const authors = JSON.parse(readFileSync(join(fixture.info.dataDir, "computer-routines.json"), "utf8"));
+    expect(authors.writers[id]).toBe(OWN_SERVER_LENDER);
+    expect(authors.writers[current.id]).toBe(OWN_SERVER_LENDER);
+    expect(authors.routines[current.id]).toBe(routineFingerprint(current));
+    expect(current.schedule.at).toBeGreaterThan(routine.schedule.at);
+  } finally { parent.kill(); }
+}, 45_000);
+
+it.each([true, false])("attributes a room automation only to its authenticated owner: %s", async (owner) => {
+  const roomBot = (await api("POST", "/api/bots", { name: "Room recheck bot" })).body.bot;
+  const { group } = (await api("POST", "/api/groups", {
+    name: "Shared computer planning", memberIds: [roomBot.id],
+    setup: { bulletin: "", defaultResponder: { kind: "member", botId: roomBot.id } },
+  })).body;
+  const code = (await api("POST", "/api/auth/pairing", { label: "Room guest", scopes: ["client"] })).body.code;
+  const guest = (await api("POST", "/api/auth/pair", { code })).body;
+  const auth = { authorization: `Bearer ${owner ? pairing.token : guest.token}` };
+  const room = await proxyForTurn(async () => {
+    expect((await api("POST", `/api/groups/${group.id}/messages`, { text: "Schedule a shared computer recheck." }, auth)).status).toBe(202);
+  });
+  try {
+    const { initialize, call } = mcpClient(room);
+    await initialize();
+    const name = owner ? "Owner room recheck" : "Guest room recheck";
+    const child = await call("trigger", {
+      action: "create", when: "schedule", name, instructions: "Read the shared fixture.",
+      schedule: { type: "once", after_seconds: 300 },
+    });
+    expect(child.isError, JSON.stringify(child)).toBeFalsy();
+    const routine = (await api("GET", "/api/routines")).body.routines.find((item: { name: string }) => item.name === name);
+    const authorsFile = join(fixture.info.dataDir, "computer-routines.json");
+    const writer = existsSync(authorsFile) ? JSON.parse(readFileSync(authorsFile, "utf8")).writers[routine.id] : undefined;
+    expect(writer).toBe(owner ? OWN_SERVER_LENDER : undefined);
+  } finally { room.kill(); }
 }, 45_000);
 
 it("observes and acts on a shared desktop from the normal conversation", async () => {

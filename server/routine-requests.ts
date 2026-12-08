@@ -128,6 +128,8 @@ export interface ProposeRoutineRequestArgs {
   from?: { botId: string; name: string; color: string };
   /** Caller/turn lease, checked synchronously right before the durable card append. */
   canCommit?: () => boolean;
+  /** Keep authorization bookkeeping in the same synchronous step as the routine mutation. */
+  onApplied?: (result: Pick<Extract<ResolveRoutineRequestResult, { state: "applied" }>, "action" | "resultId">) => void;
 }
 
 export interface RoutineProposalResult {
@@ -1041,12 +1043,14 @@ export class RoutineRequestService {
       result = { claimed: true, state: "invalid", error: error instanceof Error ? error.message : String(error), status: error instanceof RoutineRequestError ? error.status : 400 };
     }
     if (result.state === "applied") {
+      args.onApplied?.(result);
       this.recordAutoApplied(threadId, message.id, definition, before);
       return { ...proposal, result, ...(grant ? { appliedBy: grant } : {}) };
     }
     const receipt = this.routines.routineRequestReceipt(requestId);
     if (receipt && receipt.botId === botId && receipt.threadId === threadId && receipt.messageId === message.id &&
       receipt.fingerprintVersion === ROUTINE_REQUEST_FINGERPRINT_VERSION && receipt.fingerprint === routineRequestFingerprint(payload, message.id)) {
+      args.onApplied?.(receipt);
       return { ...proposal, result: {
         claimed: true, state: "applied", action: receipt.action, resultId: receipt.resultId,
         settlementPending: true, message: "Routine change applied. Recording the operation receipt could not finish; the change will not be applied again.",

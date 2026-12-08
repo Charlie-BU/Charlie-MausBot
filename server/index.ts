@@ -305,7 +305,7 @@ import { createRoomJobs, parallelRoomJobsEnabled, type RoomRoundLine } from "./h
 import { markGroupThreadUnreadAfterTurn } from "./group-task-state.ts";
 import { createDelegatedLevel } from "./host/delegated-level.ts";
 import { createLiveApprovalMode } from "./host/live-approval.ts";
-import { CONSENT_RULE, continuedOrigin, escapeNotes, labelledLine, OUTSIDE, peerLineText, peerProvenanceNote, quoteInNote, reportNote, requestWorkOrigin, type WorkOrigin } from "./peer-provenance.ts"; import { lineNote, PROVENANCE_PROMPT } from "./provenance-label.ts"; import { openRoomThread } from "./host/room-new-thread.ts"; import { createLineLabels } from "./host/line-labels.ts";
+import { CONSENT_RULE, continuedOrigin, escapeNotes, labelledLine, OUTSIDE, peerLineText, peerProvenanceNote, quoteInNote, reportNote, requestWorkOrigin, workOrigin, type WorkOrigin } from "./peer-provenance.ts"; import { lineNote, PROVENANCE_PROMPT } from "./provenance-label.ts"; import { openRoomThread } from "./host/room-new-thread.ts"; import { createLineLabels } from "./host/line-labels.ts";
 import { decideRoomPost, emptyRoomPostBudget, type RoomPostAttempt, type RoomPostBudget } from "./room-post-budget.ts";
 import { messagePages, pageSize, slimMessage } from "./host/message-pages.ts";
 import { coordinateResultMessage, createAsksActingPerson, createTeammatePrompts } from "./host/teammate-prompts.ts"; import { createPersonalReach } from "./host/personal-reach.ts"; import { createMausBotOwnChat } from "./host/mausbot-own-chat.ts"; import { moveMemoryLayer } from "./memory-move.ts";
@@ -649,7 +649,7 @@ import { clearInternalTurn, isInternalTurn, markInternalTurn } from "./internal-
 import { createReactionRoutes } from "./routes/reactions.ts";
 import { createReactions, withReactionNotes, type Reactor } from "./reactions.ts";
 import { createPersonReplies } from "./person-replies.ts";
-import { lendingPerson, lendingPersonKey, personKey, relayedPersonKey } from "./person-key.ts";
+import { lendingPerson, lendingPersonKey, OWN_SERVER_LENDER, personKey, relayedPersonKey } from "./person-key.ts";
 import { createOutsideLineage, OUTSIDE_STAYS_HERE } from "./host/outside-lineage.ts"; import { OUTSIDE_REFUSAL, outsideRouteRefused } from "./host/outside-fence.ts"; import { createOutsideWrites } from "./host/outside-writes.ts";
 import { createTeamOwners, type AskViewer } from "./host/team-owners.ts"; import { createTeamMessages } from "./host/team-messages.ts"; import { createTeamAwayHost } from "./host/team-away-host.ts"; import { createPlaceInbox, guestNameIn, placeInboxViewer } from "./host/place-inbox.ts"; import { relayedTurn } from "./host/relayed-turn.ts"; import { createPersonCalendar } from "./host/person-calendar.ts";
 import { createDevsReports } from "./host/devs-reports.ts"; import { createSettingNudges } from "./host/setting-nudges.ts"; import { createPerfHost } from "./perf/perf-host.ts"; import { footprintOwners } from "./host/bot-footprint-owners.ts"; import { engineOwners } from "./engine-owners.ts"; import { startBotMemoryCapHost } from "./host/bot-memory-cap-host.ts"; import { botMemoryCapReport } from "./bot-memory-cap.ts"; import { createPerfDiagnosticsRoutes } from "./routes/perf-diagnostics.ts"; import { bugReportEndpoint, devsReportSender, devsStatusAsker } from "./devs-report-send.ts"; import { captureRecentLog } from "./recent-log.ts"; import { createShareAnswer } from "./host/share-answer.ts";
@@ -915,11 +915,40 @@ function sharedComputerPrincipal(capability: Pick<InternalCapability, "botId" | 
   if (!run || request.stopped || !request.generations.has(capability.generation) || request.automationRunId !== run.id ||
       !["schedule", "startup", "manual"].includes(run.triggerSource ?? "") || request.automation !== run.triggerSource ||
       !verifiedRoutineRun(computerRoutineAuthors, run, capability.botId, capability.threadId)) return null;
-  const writer = computerRoutineAuthors?.writer(run.routineId);
-  const session = writer && sessions.list().find((one) => personKey(one) === writer);
-  if (!session) return null;
-  const lender = lendingPersonKey(session, ownHome.ownServer());
+  const lender = computerRoutineWriter(computerRoutineAuthors?.writer(run.routineId));
   return run.manual && computerRunStarters.get(run.id) !== lender ? null : lender;
+}
+
+function computerRoutineWriter(writer: string | undefined): string | null {
+  if (!writer) return null;
+  const own = ownHome.ownServer();
+  if (writer === OWN_SERVER_LENDER) return own ? writer : null;
+  const session = sessions.list().find((one) => personKey(one) === writer);
+  return session ? lendingPersonKey(session, own) : null;
+}
+
+function computerRoutineEditor(capability: Pick<InternalCapability, "botId" | "threadId" | "generation">): string | null {
+  const request = directRequestOwners.get(capability.threadId);
+  if (request?.automation || request?.automationRunId) {
+    const lender = sharedComputerPrincipal(capability);
+    return lender === OWN_SERVER_LENDER ? lender : null;
+  }
+  const room = roomRun(capability.generation);
+  if (room) {
+    const line = room.requestMessageId && store.messagesFor(capability.threadId).find((message) => message.id === room.requestMessageId);
+    if (!line || room.cancelled || room.handedFor || workOrigin(line).kind !== "user") return null;
+    const lender = computerRoutineWriter(linePersonKey(line));
+    return lender === OWN_SERVER_LENDER ? lender : null;
+  }
+  if (request?.origin?.kind !== "user") return null;
+  const person = directComputerPerson(capability);
+  return computerRoutineWriter(person ?? undefined) === OWN_SERVER_LENDER ? OWN_SERVER_LENDER : person;
+}
+
+function ownsComputerRoutine(routine: Routine | undefined, editor: string | null): boolean {
+  if (!routine || !editor || !computerRoutineAuthors?.authored(routine.id, routine)) return false;
+  const writer = computerRoutineAuthors.writer(routine.id);
+  return editor === OWN_SERVER_LENDER ? computerRoutineWriter(writer) === editor : writer === editor;
 }
 
 function computerRoutineSaved(routine: Routine, person: string | null) {
@@ -13070,7 +13099,10 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         const principal = sharedComputerPrincipal(internalCapability); await sharedComputers.settledAfterWake(principal, () => internalCapabilityIsActive(internalCapability));
         // `say` too: the bot says why instead of asking the person to open OpenMausBot, which can't help while the computer is lent already.
         const why = CLOUD_HOME && !principal && (CLOUD_TEAM || sharedComputers.status(CLOUD_HOME_LENDER).length > 0) ? cloudLendingRefusalNotice(internalCapability) : null;
-        return json(res, 200, { computers: sharedComputers.list(principal), ...sharedComputers.away(principal), ...sharedComputers.screenNotLent(principal), ...(why ? { unavailable: cloudLendingRefusalForBot(internalCapability), say: why } : {}) });
+        const selfHostedRefusal = !CLOUD_HOME && !principal && directRequestOwners.get(internalCapability.threadId)?.automationRunId
+          ? "This automation is not authorized to use a shared computer. Ask its owner to verify who saved and started it before trying again." : null;
+        return json(res, 200, { computers: sharedComputers.list(principal), ...sharedComputers.away(principal), ...sharedComputers.screenNotLent(principal),
+          ...(why ? { unavailable: cloudLendingRefusalForBot(internalCapability), say: why } : selfHostedRefusal ? { unavailable: selfHostedRefusal, say: selfHostedRefusal } : {}) });
       }
       if (method === "POST" && path === "/api/internal/shared-computers" && botLending()) {
         const parsed = sharedComputerOperation.safeParse(await readInternalBody());
@@ -13240,25 +13272,32 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         const ownersTurn = !outside && (cloudOwnerOnlyThread(fromThreadId) || cloudRoutineRunIsOwners(run, from.id, fromThreadId));
         const ownersLevel = !outside && CLOUD_HOME && !cloudGuestDriven(fromThreadId) && (proposedInput.action === "create" ||
           cloudRoutineAuthors?.writer(String(proposedInput.routineId)) === CLOUD_OWNER_KEY) && (run?.threadId === fromThreadId || ownerSpokeOnly(store.messagesFor(fromThreadId), cloudThreadStarters(fromThreadId), cloudProvenOwnerPerson, cloudCardAnswerer));
-        const person = computerRoutineAuthors ? directComputerPerson(internalCapability) : null;
-        const prior = computerRoutineAuthors && proposedInput.action !== "create" ? routines?.listRoutines().find(r => r.id === proposedInput.routineId) : undefined;
-        const ownEdit = prior && computerRoutineAuthors?.writer(prior.id) === person && computerRoutineAuthors.authored(prior.id, prior);
+        let person: string | null = null;
+        let ownEdit = false;
         const proposed = await routineRequests.submit({
           botId: from.id,
           threadId: fromThreadId,
           proposal: proposedInput,
           from: sender,
-          canCommit: () => internalCapabilityIsActive(internalCapability),
+          canCommit: () => {
+            if (!internalCapabilityIsActive(internalCapability)) return false;
+            if (computerRoutineAuthors) {
+              person = computerRoutineEditor(internalCapability);
+              const prior = routines?.listRoutines().find(r => r.id === proposedInput.routineId);
+              ownEdit = ownsComputerRoutine(prior, person);
+            }
+            return true;
+          },
+          onApplied: ({ action, resultId }) => {
+            if (!computerRoutineAuthors) return;
+            if (action === "run_now" && person) computerRunStarters.set(resultId, person);
+            else if (action === "delete") computerRoutineAuthors.remove(resultId);
+            else if (action !== "run_now") {
+              const saved = routines?.listRoutines().find(r => r.id === resultId);
+              if (saved) computerRoutineSaved(saved, action === "create" || ownEdit ? person : null);
+            }
+          },
         });
-        if (computerRoutineAuthors && proposed.state === "applied" && proposed.result) {
-          const { action, resultId } = proposed.result;
-          if (action === "run_now" && person) computerRunStarters.set(resultId, lendingPerson(person, ownHome.ownServer(), () => sessions.list())!);
-          else if (action === "delete") computerRoutineAuthors.remove(resultId);
-          else if (action !== "run_now") {
-            const saved = routines?.listRoutines().find(r => r.id === resultId);
-            if (saved) computerRoutineSaved(saved, action === "create" || ownEdit ? person : null);
-          }
-        }
         const proposedCard = store.messagesFor(fromThreadId).find((message) => message.id === proposed.messageId)?.card;
           // Applied at once: in the owner's proven conversation the routine is theirs; elsewhere it runs at that conversation's level (ownersLevel: only the owner spoke, whatever bots posted).
         const applied = CLOUD_HOME && proposed.state === "applied" && "result" in proposed ? proposed.result : undefined;
@@ -14472,7 +14511,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
       if (cloudRoutineAuthors && cloudOwnerSession(auth)) cloudRoutineAuthors.record(routine.id, routine);
       cloudRoutineAuthors?.wrote(routine.id, writer);
       if (ownerOrAdmin(auth)) phones.routineAuthors?.record(routine.id, routine);
-      computerRoutineSaved(routine, auth.kind === "session" ? personKey(auth.session) : null);
+      computerRoutineSaved(routine, auth.kind === "session" ? lendingPersonKey(auth.session, ownHome.ownServer()) : null);
       return json(res, 201, { routine });
     }
     if (path === "/api/routines/wake" && method === "GET") {
@@ -14490,7 +14529,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
       const body = await readBody(req);
       const refused = routineBodyRefusal(body); if (refused) return json(res, refused.status, { error: refused.error });
       const authors = cloudRoutineAuthors ?? phones.routineAuthors;
-      const before = authors ? routines!.listRoutines().find((candidate) => candidate.id === routineMatch![1]) : undefined;
+      const before = authors || computerRoutineAuthors ? routines!.listRoutines().find((candidate) => candidate.id === routineMatch![1]) : undefined;
       const wasOwners = Boolean(before && authors?.authored(before.id, before));
       const previous = cloudRoutineAuthors?.writer(routineMatch[1]);
       // A fingerprint that no longer matches means someone else changed what the routine runs; only the owner rewriting its instructions renews it.
@@ -14501,13 +14540,11 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         : previous === CLOUD_OUTSIDE_KEY && !(body && typeof body === "object" && "prompt" in body) ? previous
         : auth.kind === "session" && (!cloudOwnerSession(auth) || (CLOUD_TEAM && previous === CLOUD_OUTSIDE_KEY)) ? actorKey(auth)
           : previous && !cloudOwnerPerson(previous) ? previous : CLOUD_NOBODY_KEY;
+      const computerEditor = computerRoutineAuthors && auth.kind === "session" ? lendingPersonKey(auth.session, ownHome.ownServer()) : null;
+      const renewComputerAuthor = ownsComputerRoutine(before, computerEditor) || (body && typeof body === "object" && "prompt" in body);
       const routine = withRoutineWriter(writer, () => routines!.update(routineMatch![1], teamRoutines.justMe(auth, body, routineMatch![1])));
       // Anyone else's edit, of any field, makes the routine no longer the owner's until the owner rewrites it; off a Cloud home the same for the desktop owner's phones.
-      if (routine && computerRoutineAuthors) {
-        const person = auth.kind === "session" ? personKey(auth.session) : null;
-        const ownEdit = before && computerRoutineAuthors.writer(before.id) === person && computerRoutineAuthors.authored(before.id, before);
-        computerRoutineSaved(routine, ownEdit || (body && typeof body === "object" && "prompt" in body) ? person : null);
-      }
+      if (routine) computerRoutineSaved(routine, renewComputerAuthor ? computerEditor : null);
       if (routine) phones.routineEdited(auth, routine, wasOwners || Boolean(body && typeof body === "object" && "prompt" in body));
       if (routine && cloudRoutineAuthors) {
         if (!cloudOwnerSession(auth)) cloudRoutineAuthors.forget(routine.id);
