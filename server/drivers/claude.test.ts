@@ -2813,7 +2813,11 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     await instance.adapter.sendTurn({ threadId: "t-built-ins", text: "hi" });
     await recorder.until((event) => event.type === "turn.completed");
     const seen = JSON.parse(readFileSync(dump, "utf8"));
-    expect(seen.argv[seen.argv.indexOf("--disallowedTools") + 1].split(",")).toEqual(["Workflow", "ScheduleWakeup", "ReportFindings", "ListAgents"]);
+    expect(seen.argv[seen.argv.indexOf("--disallowedTools") + 1].split(",")).toEqual([
+      "Workflow", "ScheduleWakeup", "ReportFindings", "ListAgents",
+      "EnterPlanMode", "ExitPlanMode", "EnterWorktree", "ExitWorktree",
+      "RemoteTrigger", "Sleep", "NotebookEdit",
+    ]);
 
     const inherited = join(scratch, "built-ins-inherit.json");
     await create(undefined, { FAKE_CLAUDE_DUMP: inherited, OMB_CLAUDE_INHERIT_USER_CONFIG: "1" });

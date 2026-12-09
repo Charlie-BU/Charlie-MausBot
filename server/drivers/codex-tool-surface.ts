@@ -6,9 +6,15 @@ export function codexToolSurfaceArgs(): string[] {
     "-c", "features.browser_use=false",
     "-c", "features.browser_use_external=false",
     "-c", "features.computer_use=false",
-    // Plugins the ChatGPT account installed reach every Codex home signed in to it (codex-cli 0.167.0): their skills join
-    // the bot's list and `request_plugin_install` its tools, whatever the bot's own switches say.
+    // Plugins and apps the ChatGPT account installed reach every Codex home signed in to it (codex-cli 0.167.0+):
+    // their skills join the bot's list and `request_plugin_install` its tools, whatever the bot's own switches say.
     "-c", "features.plugins=false",
+    "-c", "features.remote_plugin=false",
+    "-c", "features.apps=false",
+    // Desktop-only state and turn-blocking sleep (codex-cli 0.175.0); bots pace waits with `wait_until`.
+    "-c", "features.sleep_tool=false",
+    "-c", "features.goals=false",
+    "-c", "features.pets=false",
     // An inline table: some CLIs read quoted dotted keys literally.
     "-c", 'plugins={ "browser@openai-bundled" = { enabled = false }, "computer-use@openai-bundled" = { enabled = false }, "unified-computer-use@openai-bundled" = { enabled = false } }',
     // Native web search needs no desktop browser connection; keep the user's/provider's mode.
