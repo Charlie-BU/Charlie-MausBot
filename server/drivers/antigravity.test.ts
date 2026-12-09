@@ -966,10 +966,13 @@ describe("Antigravity driver over shared ACP", () => {
     expect(readFileSync(stagedFile, "utf8")).toBe("Read references/guide.md.");
     expect(readFileSync(join(dirname(stagedFile), "references", "guide.md"), "utf8")).toBe("Reviewed instructions");
     await fileRequestsFinished;
-    expect(replies.get("skill-read").result).toEqual({ content: "Read references/guide.md." });
-    expect(replies.get("reference-read").result).toEqual({ content: "Reviewed instructions" });
-    expect(replies.get("skill-write").error.message).toContain("outside");
-    expect(replies.get("token-read").error.message).toContain("outside");
+    for (const id of ["skill-read", "reference-read", "skill-write", "token-read"]) {
+      expect(replies.get(id).error?.message).toBe("Client file access is disabled.");
+    }
+    expect(JSON.parse(readFileSync(`${dump}.initialize.json`, "utf8")).clientCapabilities.fs).toEqual({
+      readTextFile: false,
+      writeTextFile: false,
+    });
     const dumpState = JSON.parse(readFileSync(dump, "utf8"));
     const turnSpawn = vi.mocked(procs.spawnCli).mock.calls.find((call) => call[2].cwd === fake.directory);
     expect(turnSpawn?.[2].box).toMatchObject({ ro: [join(antigravityProfileDirectory(instanceId), "omb-skills")] });

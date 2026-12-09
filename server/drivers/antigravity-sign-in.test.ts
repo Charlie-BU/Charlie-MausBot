@@ -15,6 +15,7 @@ import {
   ANTIGRAVITY_AUTH_PREFIX,
   antigravityBrowserHelperProblem,
   antigravityProfileAuthenticated,
+  ANTIGRAVITY_DISABLED_TOOLS,
   antigravitySessionSetup,
   antigravityTokenPath,
   linuxCaBundle,
@@ -206,18 +207,20 @@ describe("signing out of Antigravity", () => {
   }, 90_000);
 });
 
-describe("the session setup for releases that write a workflow skill file", () => {
-  it.each(["1.4.2", "1.4.3", "1.4.5", "agy_acp_server_1.4.3"])("turns run_workflow off on %s", (version) => {
-    expect(antigravitySessionSetup({ agentInfo: { version } })).toEqual({ _meta: { antigravity: { disabledTools: ["run_workflow"] } } });
+describe("the session setup that trims redundant and conflicting Antigravity built-in tools", () => {
+  const expectedDisabled = [...ANTIGRAVITY_DISABLED_TOOLS];
+
+  it.each(["1.4.2", "1.4.3", "1.4.5", "1.4.6", "1.4.20", "1.5.1", "2.4.3", "agy_acp_server_1.4.3"])("disables redundant built-ins on %s", (version) => {
+    expect(antigravitySessionSetup({ agentInfo: { version } })).toEqual({ _meta: { antigravity: { disabledTools: expectedDisabled } } });
   });
 
-  it.each(["1.4.1", "1.4.6", "1.4.20", "1.5.1", "1.1.1", "2.4.3", "", undefined, 143])("sends nothing on %s", (version) => {
+  it.each(["1.4.1", "1.1.1", "0.9.0", "", undefined, 143])("sends nothing before 1.4.2 (%s)", (version) => {
     expect(antigravitySessionSetup({ agentInfo: { version } })).toEqual({});
   });
 
-  it("rides the turn's session/new on the pinned release and not on another", async () => {
+  it("rides the turn's session/new on supported releases and not before 1.4.2", async () => {
     ensureDirs();
-    for (const [version, meta] of [["1.4.3", { antigravity: { disabledTools: ["run_workflow"] } }], ["1.1.1", undefined]] as const) {
+    for (const [version, meta] of [["1.4.3", { antigravity: { disabledTools: expectedDisabled } }], ["1.1.1", undefined]] as const) {
       const fake = fakeRuntime();
       const dump = join(fake.directory, "dump.json");
       const instanceId = `antigravity-meta-${version}`;

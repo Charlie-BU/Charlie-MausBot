@@ -719,12 +719,28 @@ export function antigravityClientInfo(version: string | null | undefined, editor
 
 const runtimeVersion = (value: unknown) => typeof value === "string" ? value.replace(/^agy_acp_server_/u, "").trim() : "";
 
-/** agy_acp_server 1.4.2 to 1.4.5 create or overwrite skills/system/run-workflow/SKILL.md in the session's folder unless
- * the session turns its `run_workflow` tool off. Sent with session/new, session/load and session/resume. */
+// `agy_acp_server` 1.4.2 added `_meta.antigravity.disabledTools`. Keep `run_command` (with `manage_task`),
+// `search_web`, `read_url_content` and `finish`; drop redundant file tools and conflicting host-owned built-ins.
+const TOOL_FILTER_RELEASE = [1, 4, 2] as const;
+export const ANTIGRAVITY_DISABLED_TOOLS = [
+  "view_file",
+  "create_file",
+  "edit_file",
+  "list_directory",
+  "search_directory",
+  "find_file",
+  "ask_question",
+  "invoke_subagent",
+  "run_workflow",
+  "generate_image",
+  "schedule",
+] as const;
+
+/** Sent with session/new, session/load and session/resume on runtimes that support `_meta.antigravity.disabledTools`. */
 export function antigravitySessionSetup(initialized: any): { _meta?: { antigravity: { disabledTools: string[] } } } {
-  const match = /^1\.4\.(\d+)(?!\d)/u.exec(runtimeVersion(initialized?.agentInfo?.version));
-  const patch = match ? Number(match[1]) : -1;
-  return patch >= 2 && patch <= 5 ? { _meta: { antigravity: { disabledTools: ["run_workflow"] } } } : {};
+  const match = /^(\d+)\.(\d+)\.(\d+)(?!\d)/u.exec(runtimeVersion(initialized?.agentInfo?.version));
+  const supported = match !== null && TOOL_FILTER_RELEASE.reduce((difference, part, index) => difference || Number(match[index + 1]) - part, 0) >= 0;
+  return supported ? { _meta: { antigravity: { disabledTools: [...ANTIGRAVITY_DISABLED_TOOLS] } } } : {};
 }
 
 export function isValidAntigravityInitializeResult(
