@@ -156,22 +156,3 @@ export async function compareBranch(target: { owner: string; repo: string }, wat
       ...(metadataOnly ? { fileDetailsUnavailable: "GitHub comparison exceeded connector response size" } : {}) }) };
 }
 
-export function branchAuthorLine(evidence: string | undefined): string {
-  let attribution: Row;
-  try {
-    attribution = row(row(JSON.parse(evidence ?? "{}")).attribution);
-  } catch {
-    return "提交作者无法核实（核实范围未知）";
-  }
-  const { total, verified, merges, unknownTypes, logins } = attribution;
-  if (!count(total) || !count(verified) || verified > total || !Array.isArray(logins) ||
-      logins.length > verified || !logins.every(login) || Boolean(verified) !== Boolean(logins.length)) {
-    return "提交作者无法核实（核实范围未知）";
-  }
-  if (!total) return count(merges) && merges > 0 ? "提交作者不适用（仅有合并提交）" : "提交作者不适用（无新增提交）";
-  const unit = !count(merges) ? "条" : count(unknownTypes) && unknownTypes > 0 ? "条提交（含类型未核实）" : "条改动";
-  if (!verified) return `提交作者无法核实（0/${total} ${unit}）`;
-  const scope = verified === total ? `已核实 ${verified}/${total} ${unit}` : `仅核实 ${verified}/${total} ${unit}，其余无法核实`;
-  const names = logins.join("、");
-  return `提交作者（${scope}） ${names}`;
-}

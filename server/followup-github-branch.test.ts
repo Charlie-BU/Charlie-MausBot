@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { ShortenedAnswerError, ToolAnswerError } from "./connected-reads.ts";
 import type { AppConfig } from "./config.ts";
-import { branchAuthorLine, GITHUB_COMPARE_TOOL, GITHUB_GET_COMMIT_TOOL } from "./followup-github-branch.ts";
+import { GITHUB_COMPARE_TOOL, GITHUB_GET_COMMIT_TOOL } from "./followup-github-branch.ts";
 import { createFollowupObservations, readFollowupWindow } from "./followup-observations.ts";
 import { GITHUB_TOOLS } from "./share-github-repo.ts";
 
@@ -97,7 +97,6 @@ describe("GitHub branch observations", () => {
     const attribution = JSON.parse(entry!.text).attribution;
     expect(attribution).toMatchObject({ total: 29, verified: 28, merges: 1, unknownTypes: 1 });
     expect(attribution.logins.map((name: string) => name.toLowerCase())).toEqual(["secondauthor", "jiarui05"]);
-    expect(branchAuthorLine(entry!.text)).toContain("仅核实 28/29 条提交（含类型未核实），其余无法核实");
   });
 
   it("does not attribute a commit to its committer when an author cannot be verified", async () => {
@@ -107,7 +106,7 @@ describe("GitHub branch observations", () => {
       return { ...comparison, commits: [{ ...comparison.commits[0], author: null, committer: { login: "Merger" } }] };
     });
     const [entry] = await readFollowupWindow("github", "mine", { ...win, commitBranch: { branch, baseline: base } }, read);
-    expect(branchAuthorLine(entry!.text)).toBe("提交作者无法核实（0/1 条改动）");
+    expect(JSON.parse(entry!.text).attribution).toEqual({ total: 1, verified: 0, merges: 0, unknownTypes: 0, logins: [] });
     expect(read.mock.calls.map(([slug]) => slug)).toContain(GITHUB_GET_COMMIT_TOOL);
   });
 
@@ -134,7 +133,7 @@ describe("GitHub branch observations", () => {
       return { ...data, commits: args.per_page === 1 ? [middle] : [tip] };
     });
     const [entry] = await readFollowupWindow("github", "mine", { ...win, commitBranch: { branch, baseline: base } }, read);
-    expect(branchAuthorLine(entry!.text)).toBe("提交作者（已核实 2/2 条改动） SecondAuthor、FirstAuthor");
+    expect(JSON.parse(entry!.text).attribution).toEqual({ total: 2, verified: 2, merges: 1, unknownTypes: 0, logins: ["SecondAuthor", "FirstAuthor"] });
   });
 
   it("does not count a commit with unknown parents as a confirmed merge or change author", async () => {
@@ -143,14 +142,14 @@ describe("GitHub branch observations", () => {
       return { ...comparison, commits: [{ ...comparison.commits[0], parents: undefined }] };
     };
     const [entry] = await readFollowupWindow("github", "mine", { ...win, commitBranch: { branch, baseline: base } }, read, () => false);
-    expect(branchAuthorLine(entry!.text)).toBe("提交作者无法核实（0/1 条提交（含类型未核实））");
+    expect(JSON.parse(entry!.text).attribution).toEqual({ total: 1, verified: 0, merges: 0, unknownTypes: 1, logins: [] });
   });
 
   it("labels a comparison containing only confirmed merge commits", async () => {
     const merge = { ...comparison.commits[0]!, parents: [{ sha: base }, { sha: "2".repeat(40) }] };
     const [entry] = await readFollowupWindow("github", "mine", { ...win, commitBranch: { branch, baseline: base } },
       async slug => slug === GITHUB_TOOLS.branch ? ref : { ...comparison, commits: [merge] });
-    expect(branchAuthorLine(entry!.text)).toBe("提交作者不适用（仅有合并提交）");
+    expect(JSON.parse(entry!.text).attribution).toEqual({ total: 0, verified: 0, merges: 1, unknownTypes: 0, logins: [] });
   });
 
   it("authorizes only the selected mode's exact reads for the bound account and principal", () => {
