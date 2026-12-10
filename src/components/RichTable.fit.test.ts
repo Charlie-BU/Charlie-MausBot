@@ -73,10 +73,55 @@ describe("a table in a reply", () => {
       expect(host.querySelector("table")!.className).toContain("table-auto");
       flushSync(() => report());
       const viewport = host.querySelector<HTMLElement>("[role=region]")!;
-      expect(host.querySelector("table")!.className).toContain("table-fixed");
+      const fixed = host.querySelector("table")!;
+      expect(fixed.classList.contains("table-fixed")).toBe(true);
+      expect(fixed.classList.contains("min-w-full")).toBe(true);
+      expect(fixed.classList.contains("w-full")).toBe(false);
+      expect(Number.parseFloat(fixed.style.width)).toBeGreaterThanOrEqual(7 * 140);
+      expect(fixed.style.minWidth).toBe("");
       expect(host.querySelectorAll("col")).toHaveLength(7);
       expect(viewport.dataset.fit).toBeUndefined();
       expect(viewport.style.maxHeight).toBe("");
+    } finally {
+      root.unmount();
+      width.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("does not oscillate when switching to fixed columns widens its own scroll container, and recovers once the container widens further", () => {
+    const minimums = columnMinimums(header, [row]);
+    const needed = minimums.reduce((sum, width) => sum + width + 24, 0);
+    let report: () => void = () => undefined;
+    let extra = 0;
+    vi.stubGlobal("ResizeObserver", class { constructor(callback: () => void) { report = callback; } observe() {} disconnect() {} });
+    const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (this: HTMLElement) {
+      if (this.getAttribute("role") !== "region") return 0;
+      const isFixed = this.querySelector("table")?.className.includes("table-fixed");
+      // Simulates a shrink-to-fit flex parent that grows +80px when the table switches to fixed layout.
+      return (isFixed ? needed + 40 : needed - 40) + extra;
+    });
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    try {
+      flushSync(() => root.render(createElement(RichTable, { columns: header.map((text) => ({ text })), rows: Array.from({ length: 10 }, () => row.map((text) => ({ text }))) })));
+      expect(host.querySelector("table")!.className).toContain("table-auto");
+      // Initial narrow measure flips to fixed; the flex parent widens past `needed`.
+      flushSync(() => report());
+      expect(host.querySelector("table")!.className).toContain("table-fixed");
+      // Subsequent ResizeObserver firing at the self-widened width must NOT bounce back to auto.
+      flushSync(() => report());
+      expect(host.querySelector("table")!.className).toContain("table-fixed");
+      // Widening the outer container less than the shortfall keeps fixed layout.
+      extra = 20;
+      flushSync(() => report());
+      expect(host.querySelector("table")!.className).toContain("table-fixed");
+      // Widening enough that auto layout will actually fit restores auto layout cleanly.
+      extra = 40;
+      flushSync(() => report());
+      expect(host.querySelector("table")!.className).toContain("table-auto");
+      flushSync(() => report());
+      expect(host.querySelector("table")!.className).toContain("table-auto");
     } finally {
       root.unmount();
       width.mockRestore();

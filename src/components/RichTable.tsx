@@ -171,14 +171,32 @@ function TableViewport({ columns, rows, order, name, wrap, large, sort, onSort, 
   const virtual = order.length > 80;
   const minimums = useMemo(() => columnMinimums(columns.map((column) => column.text), rows.map((row) => row.map((cell) => cell.text))), [columns, rows]);
   const [available, setAvailable] = useState<number | null>(null);
+  const fitGrowth = useRef(0);
+  const prevFit = useRef(true);
   useEffect(() => {
     const element = scroll.current;
     if (!element || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(() => setAvailable(element.clientWidth || null));
+    const observer = new ResizeObserver(() => {
+      const measured = element.clientWidth;
+      setAvailable(measured ? Math.max(1, measured - fitGrowth.current) : null);
+    });
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
   const fit = fitsColumns({ wrap, virtual, minimums, available });
+  // Switching to a wider fixed table can widen a shrink-to-fit parent (like a flex chat bubble); subtract that
+  // self-induced growth while measuring so ResizeObserver does not bounce fit back to true every frame.
+  useLayoutEffect(() => {
+    const wasFit = prevFit.current;
+    prevFit.current = fit;
+    if (fit) {
+      fitGrowth.current = 0;
+      return;
+    }
+    if (!wasFit || !wrap || virtual || available === null) return;
+    const after = scroll.current?.clientWidth ?? 0;
+    if (after > available) fitGrowth.current = after - available;
+  }, [fit, wrap, virtual, available]);
   const widths = useMemo(() => columns.map((column, index) => column.width ?? Math.min(320, Math.max(140,
     Math.max(column.text.length, ...rows.slice(0, 100).map((row) => Math.min(40, row[index]?.text.length ?? 0))) * 7 + 40,
   ))), [columns, rows]);
@@ -201,7 +219,7 @@ function TableViewport({ columns, rows, order, name, wrap, large, sort, onSort, 
   return <div ref={scroll} tabIndex={0} role="region" aria-label={name}
     className={cn("overflow-auto overscroll-x-contain focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60")}
     style={{ maxHeight: large ? "65dvh" : virtual || !wrap ? 400 : undefined }} data-fit={fit || undefined}>
-    <table dir={direction} aria-label={name} aria-rowcount={order.length + 1} className={cn("w-full border-separate border-spacing-0 text-[14px]", fit ? "table-auto" : "table-fixed")} style={fit ? undefined : { minWidth: widths.reduce((a, b) => a + b, 0) }}>
+    <table dir={direction} aria-label={name} aria-rowcount={order.length + 1} className={cn("border-separate border-spacing-0 text-[14px]", fit ? "w-full table-auto" : "min-w-full table-fixed")} style={fit ? undefined : { width: widths.reduce((a, b) => a + b, 0) }}>
       {!fit && <colgroup>{widths.map((width, index) => <col key={index} style={{ width }} />)}</colgroup>}
       <thead ref={heading} hidden={headless} className="sticky top-0 z-10 bg-raised"><tr aria-rowindex={1}>
         {columns.map((column, index) => <th key={index} scope="col" aria-sort={sort?.column === index ? sort.descending ? "descending" : "ascending" : "none"}
