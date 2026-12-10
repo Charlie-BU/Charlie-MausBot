@@ -73,10 +73,30 @@ import { noticeFailure } from "../../chat-notices.ts";
 import { armIdleClose, engineIdleMs, sessionIdlePolicy, stopIdleClose } from "../session-idle.ts";
 import { startupFailureRecoverable } from "./startup-recovery.ts";
 import { engineFailure, engineFailureKind } from "../engine-errors.ts";
-import { acpRuntimeFailure, acpStopFailure } from "./failure-words.ts";
+import {
+  AcpReportedFailure, acpRuntimeFailure, acpStopFailure, couldStillBeAntigravityMcpInitReply, extractAcpMcpInitFailure, reportedMcpInitFailureFromReply,
+} from "./failure-words.ts";
+import { OWN_APPS_SERVER } from "../../../shared/own-apps.ts";
 import { narrowsNativeTools, parseToolScope } from "../../../shared/tool-scope.ts";
+import { isMcpAuthFailureReason, sanitizeMcpFailureReason } from "../../mcp-health.ts";
+import { rewriteDetachedCustomMcpPrompts, type CustomMcpOffPromptEntry } from "../../system-prompt.ts";
 import { acpMcpServers, type AcpMcpServer } from "../turn-mcp.ts"; import { acpOwnMcpOverHttp, loopbackUnproxied, noteAcpMcpHttp } from "../own-mcp-http.ts"; import { acpToolOutput, acpToolProgress } from "../tool-progress.ts";
 import { learnedToolCountLimit, mcpToolBudget, retryUnderToolLimit } from "../../tool-count-limit.ts"; import { instanceEnvNames } from "../../bot-box/env.ts";
+
+/** Maximum single-MCP detach retries within one turn before surfacing the failure. */
+export const MAX_MCP_INIT_RETRIES = 3;
+const BUILTIN_ACP_MCP_SERVERS: ReadonlySet<string> = new Set([
+  "agents", "composio", OWN_APPS_SERVER, "browser", "data", "email", "device", "computer",
+]);
+interface McpInitRetryState {
+  attempts: number;
+  initialTurn: SendTurnInput;
+  initialCustomNames: string[];
+  hadResumeCursor: boolean;
+  detached: CustomMcpOffPromptEntry[];
+  reportedFailed: Set<string>;
+  notifiedAuth: Set<string>;
+}
 
 /** Failures fixed on the provider account, not by retrying; the reporting process stays pooled. */
 export type AccountErrorCode = Extract<ProviderErrorCode,
@@ -848,7 +868,16 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
                 if (!trimmed.startsWith("<SYSTEM_MESSAGE") &&
                     !trimmed.startsWith("The following is a <SYSTEM_MESSAGE") &&
                     !trimmed.startsWith("<SYSTEM_NOTIFICATION")) {
-                  emit({ ...base(threadId, current.turnId), type: "content.delta", streamKind: "assistant_text", delta });
+                  if (!current.state.producedItem && !current.state.deltaHoldingDone
+                      && !current.runningTools.size && !current.asks.size
+                      && couldStillBeAntigravityMcpInitReply(trimmed)) {
+                    current.state.heldTextDelta += delta;
+                  } else {
+                    const out = current.state.heldTextDelta ? `${current.state.heldTextDelta}${delta}` : delta;
+                    current.state.heldTextDelta = "";
+                    current.state.deltaHoldingDone = true;
+                    emit({ ...base(threadId, current.turnId), type: "content.delta", streamKind: "assistant_text", delta: out });
+                  }
                 }
               }
               break;
@@ -955,7 +984,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
         return session;
       };
 
-      const sendTurn = async (turn: SendTurnInput, retryOf?: string) => {
+      const sendTurn = async (turn: SendTurnInput, retryOf?: string, mcpRetry?: McpInitRetryState) => {
         requireRunning();
         if (startupModelRefresh) await startupModelRefresh;
         await backgroundEnds.get(turn.threadId); requireRunning();
@@ -1081,7 +1110,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
         ): Promise<any> =>
           signIn.refused(session.host) ?? session.acp.request(method, params, timeoutMs, receive, idleMs, idleMessage);
 
-        const state: AcpTurn["state"] = { settled: false, promptSent: false, text: "", textMessageId: null, producedItem: false, repliedText: false, startupActivity: false, stopped: false, usagePeak: null, usageLast: null, usageCompacted: false, cancelling: false };
+        const state: AcpTurn["state"] = { settled: false, promptSent: false, text: "", textMessageId: null, heldTextDelta: "", deltaHoldingDone: false, producedItem: false, repliedText: false, startupActivity: false, stopped: false, usagePeak: null, usageLast: null, usageCompacted: false, cancelling: false };
         let acknowledge = () => {};
         let rejectStartup = (_error: TurnNotStartedError) => {};
         const startupAck = turn.startupRecovery ? new Promise<{ turnId: string }>((resolve, reject) => {
@@ -1104,6 +1133,12 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
         const requestedVariantOption = () => modelControls.variant(variant);
 
         const flushAssistantText = () => {
+          if (state.heldTextDelta) {
+            const held = state.heldTextDelta;
+            state.heldTextDelta = "";
+            state.deltaHoldingDone = true;
+            emit({ ...base(threadId, turnId), type: "content.delta", streamKind: "assistant_text", delta: held });
+          }
           const raw = state.text;
           state.text = "";
           const text = stripLeakedSystemHarnessMessages(raw);
@@ -1214,9 +1249,21 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
             let runtimeAcceptsImages = await handshake();
             let init = session.initResult;
 
-            await backgroundEnds.get(threadId); const cursor = turn.sessionReset ? null : support.backgroundWork ? support.backgroundWork.resumeCursor(turn.resumeCursor, session.sessionId) : typeof turn.resumeCursor === "string" ? turn.resumeCursor : null;
+            await backgroundEnds.get(threadId); const cursor = turn.sessionReset || mcpRetry ? null : support.backgroundWork ? support.backgroundWork.resumeCursor(turn.resumeCursor, session.sessionId) : typeof turn.resumeCursor === "string" ? turn.resumeCursor : null;
             let promptTurn = turn;
             let rebuiltFromReplay = false;
+            if (mcpRetry?.hadResumeCursor) {
+              if (!mcpRetry.initialTurn.recoveryText?.trim()) {
+                throw new Error(`${support.displayName} session could not be resumed and the turn carries no recovery text to rebuild from`);
+              }
+              const recovery = recoveryPromptFor({
+                recoveryText: mcpRetry.initialTurn.recoveryText,
+                currentText: mcpRetry.initialTurn.text,
+                failure: "before-accept",
+              });
+              promptTurn = { ...turn, text: recovery.text };
+              rebuiltFromReplay = recovery.replayed;
+            }
             for (;;) {
               const liveSessionId = session.sessionId;
               if (liveSessionId !== null && session.sessionKey === sessionKey && (cursor === null || cursor === liveSessionId)) {
@@ -1247,7 +1294,8 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
                   // erase history.
                   const missingSession = acpMissingSession(error, cursor);
                   if (classification === "invalid_credentials" || classification === "inactive_subscription"
-                      || ((error as any)?.code === -32602 && !missingSession)) throw error;
+                      || ((error as any)?.code === -32602 && !missingSession)
+                      || extractAcpMcpInitFailure(error) !== null) throw error;
                 }
               }
               if (loaded) break;
@@ -1286,13 +1334,30 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
             const emitSessionStarted = () => {
               if (sessionStarted) return;
               sessionStarted = true;
+              const unreported = (mcpRetry?.detached ?? []).filter((item) => !mcpRetry!.reportedFailed.has(item.name));
+              for (const item of unreported) mcpRetry!.reportedFailed.add(item.name);
               emit({
                 ...base(threadId, turnId),
                 type: "session.started",
                 sessionId,
                 model: selectedModel ?? init?._meta?.modelState?.currentModelId ?? cliTurn.model ?? null,
                 ...(rebuiltFromReplay ? { rebuilt: true } : {}),
+                ...(unreported.length
+                  ? {
+                      mcpFailed: unreported.map((item) => item.name),
+                      mcpFailureReasons: Object.fromEntries(unreported.map((item) => [item.name, item.error])),
+                    }
+                  : {}),
               });
+              for (const item of mcpRetry?.detached ?? []) {
+                if (!item.auth || mcpRetry!.notifiedAuth.has(item.name)) continue;
+                mcpRetry!.notifiedAuth.add(item.name);
+                emit({
+                  ...base(threadId, turnId),
+                  type: "runtime.notice",
+                  message: `The "${item.name}" MCP server refused its credentials (${item.error}) and was left out of this turn. Sign in again or update its API key in OpenMausBot (Plugins → MCP servers).`,
+                });
+              }
             };
 
             try {
@@ -1445,7 +1510,15 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
               if (tokens) emit({ ...base(threadId, turnId), type: "thread.token-usage.updated", ...tokens });
             }
             const final = answers.at(-1);
-            const reason = final?.stopReason, reported = await promptOutcome?.(final); if (reported) throw reported;
+            const reason = final?.stopReason;
+            const outcomeFailure = await promptOutcome?.(final);
+            const replyMcpFailure = !state.producedItem && !state.deltaHoldingDone && !current.runningTools.size && !asks.size
+              ? reportedMcpInitFailureFromReply(state.text, support.displayName)
+              : undefined;
+            const reported = outcomeFailure instanceof AcpReportedFailure && !outcomeFailure.mcpInitFailure && !outcomeFailure.acpUsageLimit && replyMcpFailure
+              ? replyMcpFailure
+              : (outcomeFailure ?? replyMcpFailure);
+            if (reported) throw reported;
             if (reason === "end_turn") settle(threadId, session, true, null);
             else if (reason === "cancelled" || state.stopped) settle(threadId, session, true, "cancelled");
             else {
@@ -1461,6 +1534,116 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
               deletePromptSplitReceipt(DRIVER_KIND, pendingSplitReceipt.key);
             }
             if (!state.settled && !state.cancelling) {
+              const mcpInitFailure = !state.producedItem && !state.deltaHoldingDone && !current.runningTools.size
+                && !asks.size && !state.stopped && !session.closing
+                ? extractAcpMcpInitFailure(e, state.text)
+                : null;
+              if (mcpInitFailure) {
+                const currentCustom = turn.integrations?.custom;
+                const isDetachableCustom = Boolean(
+                  currentCustom
+                  && !BUILTIN_ACP_MCP_SERVERS.has(mcpInitFailure.server)
+                  && Object.hasOwn(currentCustom, mcpInitFailure.server),
+                );
+                const sanitizedReason = sanitizeMcpFailureReason(mcpInitFailure.reason) || "failed to initialize";
+                const auth = isMcpAuthFailureReason(mcpInitFailure.reason);
+                const initialTurn = mcpRetry?.initialTurn ?? turn;
+                const initialCustomNames = mcpRetry?.initialCustomNames ?? Object.keys(currentCustom ?? {});
+                const hadResumeCursor = mcpRetry?.hadResumeCursor
+                  ?? (!turn.sessionReset && typeof turn.resumeCursor === "string" && turn.resumeCursor.length > 0);
+                if (isDetachableCustom && (mcpRetry?.attempts ?? 0) < MAX_MCP_INIT_RETRIES
+                    && (!hadResumeCursor || Boolean(initialTurn.recoveryText?.trim()))) {
+                  const nextCustom = Object.fromEntries(
+                    Object.entries(currentCustom!).filter(([name]) => name !== mcpInitFailure.server),
+                  );
+                  const detached: CustomMcpOffPromptEntry[] = [
+                    ...(mcpRetry?.detached ?? []),
+                    { name: mcpInitFailure.server, error: sanitizedReason, ...(auth ? { auth: true } : {}) },
+                  ];
+                  const rewrittenPrompts = rewriteDetachedCustomMcpPrompts(
+                    initialTurn,
+                    initialCustomNames,
+                    Object.keys(nextCustom),
+                    detached,
+                  );
+                  const nextTurn: SendTurnInput = {
+                    ...turn,
+                    ...rewrittenPrompts,
+                    startupRecovery: undefined,
+                    sessionReset: undefined,
+                    resumeCursor: undefined,
+                    integrations: {
+                      ...turn.integrations,
+                      custom: nextCustom,
+                    },
+                  };
+                  acknowledge();
+                  state.settled = true;
+                  state.text = "";
+                  state.heldTextDelta = "";
+                  session.current = null;
+                  current.stopQuietWatch?.();
+                  if (current.interruptTimer) clearTimeout(current.interruptTimer);
+                  if (pendingSplitReceipt) deletePromptSplitReceipt(DRIVER_KIND, pendingSplitReceipt.key);
+                  active.delete(threadId);
+                  sessionAllows.delete(threadId);
+                  if (support.mcpServersFromLaunch || support.restartOnMcpChange || session.dead || session.closing || session.child.exitCode !== null) {
+                    closeSession(threadId, "mcp-init-failed");
+                  } else {
+                    const poisonedSessionId = session.sessionId;
+                    session.sessionId = null;
+                    session.sessionKey = null;
+                    session.sessionConfigResult = null;
+                    session.fallbackNotice = undefined;
+                    if (poisonedSessionId && session.initResult?.agentCapabilities?.sessionCapabilities?.close) {
+                      void session.acp.request("session/close", { sessionId: poisonedSessionId }, 2_000).catch(() => {});
+                    }
+                  }
+                  const nextRetry: McpInitRetryState = {
+                    attempts: (mcpRetry?.attempts ?? 0) + 1,
+                    initialTurn,
+                    initialCustomNames,
+                    hadResumeCursor,
+                    detached,
+                    reportedFailed: mcpRetry?.reportedFailed ?? new Set(),
+                    notifiedAuth: mcpRetry?.notifiedAuth ?? new Set(),
+                  };
+                  void sendTurn(nextTurn, turnId, nextRetry).catch((retryErr) => {
+                    emit({
+                      ...base(threadId, turnId),
+                      type: "runtime.error",
+                      message: retryErr instanceof Error ? retryErr.message : String(retryErr),
+                    });
+                    emit({ ...base(threadId, turnId), type: "turn.completed", ok: false, stopReason: "rpc_error", cost: null });
+                  });
+                  return;
+                }
+                // Unretried MCP init failure (built-in MCP, missing recoveryText, or retry cap reached):
+                // discard synthetic reply text, retire the poisoned session id, and report any custom failures.
+                if (pendingSplitReceipt) deletePromptSplitReceipt(DRIVER_KIND, pendingSplitReceipt.key);
+                if (state.text) {
+                  state.text = "";
+                  state.heldTextDelta = "";
+                }
+                session.sessionId = null;
+                session.sessionKey = null;
+                const reportedSet = mcpRetry?.reportedFailed ?? new Set<string>();
+                const unreported = [
+                  ...(mcpRetry?.detached ?? []),
+                  ...(isDetachableCustom ? [{ name: mcpInitFailure.server, error: sanitizedReason }] : []),
+                ].filter((item) => !reportedSet.has(item.name));
+                if (unreported.length) {
+                  for (const item of unreported) reportedSet.add(item.name);
+                  emit({
+                    ...base(threadId, turnId),
+                    type: "session.started",
+                    sessionId: null,
+                    model: cliTurn.model ?? null,
+                    mcpFailed: unreported.map((item) => item.name),
+                    mcpFailureReasons: Object.fromEntries(unreported.map((item) => [item.name, item.error])),
+                  });
+                }
+              }
               const untouched = retryOf === undefined && !state.producedItem && !state.text && !current.runningTools.size && !asks.size && !state.stopped && !session.closing;
               if (untouched && retryUnderToolLimit(e, { key: toolLimitKey, model: resolvedModel, engine: DRIVER_KIND, retry: () => {
                 acknowledge(); state.settled = true; session.current = null; active.delete(threadId); current.stopQuietWatch?.();

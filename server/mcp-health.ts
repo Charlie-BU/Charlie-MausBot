@@ -7,24 +7,32 @@ import { readFileSync, statSync } from "node:fs";
 import { isAbsolute } from "node:path";
 
 import { writeFileAtomic } from "./atomic.ts";
-import type { McpServerSpec, StdioMcpSpec } from "./contracts.ts";
+import type { McpServerSpec, RemoteMcpSpec, StdioMcpSpec } from "./contracts.ts";
+import { redactSecretsInText, scrubHeldSecrets } from "./redact.ts";
 
 /** A server that did not start is tried again after this long; one that started is trusted this long. */
 export const RECHECK_FAILED_MS = 30 * 60_000;
 export const RECHECK_STARTED_MS = 6 * 60 * 60_000;
+/** A remote URL MCP server whose handshake or tool sync failed is left out briefly, then mounted again on its own. */
+export const REMOTE_COOLDOWN_MS = 3 * 60_000;
 const CHECKS_AT_ONCE = 2;
+const MAX_REASON_CHARS = 240;
 /** The check of a server that is no bot's own. */
 const EVERY_BOT = "*";
 
 export interface McpStartCheck { ok: boolean; at: number; error?: string }
 interface ServerHealth { key: string; checks: Record<string, McpStartCheck>; told?: string }
+interface RemoteCooldownEntry { key: string; checks: Record<string, { at: number; error: string }> }
 type Bot = { id: string; name: string };
 type CommandServer = StdioMcpSpec & { bot?: string };
+type RemoteServer = RemoteMcpSpec & { bot?: string };
 
 export interface McpHealthDeps {
   file: string;
   /** The enabled command servers, by name. */
   servers(): Record<string, CommandServer>;
+  /** The enabled remote URL servers, by name, for short-term reactive cooldown after an engine handshake failure. */
+  remoteServers?(): Record<string, RemoteServer>;
   /** The bots whose turns start `name`. */
   users(name: string): Bot[];
   /** Starts the server as `botId`'s AI would and lists its tools. */
@@ -34,12 +42,36 @@ export interface McpHealthDeps {
   now?(): number;
 }
 
+/** Whether an MCP initialization failure reason represents rejected credentials or missing authentication (e.g. HTTP 401). */
+export function isMcpAuthFailureReason(reason: string | undefined): boolean {
+  if (!reason) return false;
+  return /\bHTTP\s*401\b|\b401\s+Unauthorized\b|refused (?:its credentials|the sign-in or key)|needs (?:a sign-in|authentication|additional permissions)|Dynamic Client Registration rejected/iu.test(reason);
+}
+
+/** Scrubs secrets, strips stack-trace / retry boilerplate, and bounds an engine-reported MCP failure reason. */
+export function sanitizeMcpFailureReason(reason: string | undefined): string {
+  if (!reason) return "";
+  const firstBlock = reason
+    .replace(/\s*Fix the MCP server, or remove it from your configuration and start a new session, to continue\.\s*$/iu, "")
+    .split(/\n(?:\(\d+\) attached stack trace|\s*-- stack trace:)/u)[0] ?? "";
+  const collapsed = scrubHeldSecrets(redactSecretsInText(firstBlock)).replace(/\s+/gu, " ").trim().replace(/[.]+$/u, "");
+  return collapsed.length > MAX_REASON_CHARS ? `${collapsed.slice(0, MAX_REASON_CHARS - 1)}…` : collapsed;
+}
+
 /** The server's identity for its checks: what runs, and the files its command line names, so a fix shows. */
 export function startKey(server: StdioMcpSpec): string {
   const files = [server.command, ...server.args].filter((value) => isAbsolute(value)).map((path) => {
     try { const stat = statSync(path); return [path, stat.size, stat.mtimeMs]; } catch { return [path, null]; }
   });
   return createHash("sha256").update(JSON.stringify([server.command, server.args, Object.entries(server.env).sort(), files])).digest("hex").slice(0, 32);
+}
+
+/** A remote server's identity for short-term cooldown: editing its URL, transport, or headers clears the old failure. */
+export function remoteStartKey(server: RemoteMcpSpec): string {
+  return createHash("sha256")
+    .update(JSON.stringify([server.type, server.url, Object.entries(server.headers).sort()]))
+    .digest("hex")
+    .slice(0, 32);
 }
 
 /** A server's name as a tool's name in a sentence: "blender" is "Blender". */
@@ -66,10 +98,28 @@ export function createMcpHealth(deps: McpHealthDeps) {
     try { return await work(); } finally { active -= 1; waiting.shift()?.(); }
   };
 
-  const standsFor = (server: CommandServer, botId: string) => (server.bot ? botId : EVERY_BOT);
+  const remoteCooldowns = new Map<string, RemoteCooldownEntry>();
+  const standsFor = (server: { bot?: string }, botId: string) => (server.bot ? botId : EVERY_BOT);
   const checkOf = (name: string, server: CommandServer, botId: string): McpStartCheck | undefined => {
     const health = state[name];
     return health && health.key === startKey(server) ? health.checks?.[standsFor(server, botId)] : undefined;
+  };
+  const remoteCooldownOf = (name: string, server: RemoteServer, botId: string): { at: number; error: string } | undefined => {
+    const entry = remoteCooldowns.get(name);
+    if (!entry) return undefined;
+    if (entry.key !== remoteStartKey(server)) {
+      remoteCooldowns.delete(name);
+      return undefined;
+    }
+    const scope = standsFor(server, botId);
+    const cooled = entry.checks[scope];
+    if (!cooled) return undefined;
+    if (now() - cooled.at >= REMOTE_COOLDOWN_MS) {
+      delete entry.checks[scope];
+      if (Object.keys(entry.checks).length === 0) remoteCooldowns.delete(name);
+      return undefined;
+    }
+    return cooled;
   };
   const due = (check: McpStartCheck | undefined) => !check || now() - check.at >= (check.ok ? RECHECK_STARTED_MS : RECHECK_FAILED_MS);
 
@@ -123,31 +173,75 @@ export function createMcpHealth(deps: McpHealthDeps) {
       }
       await Promise.all(first);
     },
-    /** `mounted` without the command servers that did not start. */
+    /** `mounted` without the command servers that did not start or remote servers in short-term cooldown. */
     usable<T extends McpServerSpec>(botId: string, mounted: Record<string, T>): Record<string, T> {
-      const servers = deps.servers();
-      return Object.fromEntries(Object.entries(mounted).filter(([name]) => !servers[name] || checkOf(name, servers[name], botId)?.ok !== false));
+      const servers = deps.servers(), remotes = deps.remoteServers?.() ?? {};
+      return Object.fromEntries(Object.entries(mounted).filter(([name]) => {
+        if (servers[name]) return checkOf(name, servers[name], botId)?.ok !== false;
+        if (remotes[name]) return !remoteCooldownOf(name, remotes[name], botId);
+        return true;
+      }));
     },
     /** Which of `names` are left out of this bot's turns, with why. */
     off(botId: string, names: readonly string[]): Array<{ name: string; error: string }> {
-      const servers = deps.servers();
+      const servers = deps.servers(), remotes = deps.remoteServers?.() ?? {};
       return names.flatMap((name) => {
-        const last = servers[name] ? checkOf(name, servers[name], botId) : undefined;
-        return last && !last.ok ? [{ name, error: last.error ?? "It did not start." }] : [];
+        if (servers[name]) {
+          const last = checkOf(name, servers[name], botId);
+          return last && !last.ok ? [{ name, error: last.error ?? "It did not start." }] : [];
+        }
+        if (remotes[name]) {
+          const cooled = remoteCooldownOf(name, remotes[name], botId);
+          return cooled ? [{ name, error: cooled.error }] : [];
+        }
+        return [];
       });
     },
     /** Who a server is off for, by bot id. */
     offFor(name: string): string[] {
       const server = deps.servers()[name];
-      return server ? deps.users(name).filter((bot) => checkOf(name, server, bot.id)?.ok === false).map((bot) => bot.id) : [];
+      if (server) return deps.users(name).filter((bot) => checkOf(name, server, bot.id)?.ok === false).map((bot) => bot.id);
+      const remote = deps.remoteServers?.()[name];
+      if (remote) return deps.users(name).filter((bot) => Boolean(remoteCooldownOf(name, remote, bot.id))).map((bot) => bot.id);
+      return [];
     },
-    /** The bot's AI reported these did not connect: each is checked again now. */
-    engineFailed(botId: string, names: readonly string[]): void {
-      const servers = deps.servers();
-      for (const name of names) if (servers[name]) void check(name, servers[name], botId);
+    /** The bot's AI reported these did not connect: command servers re-probe; non-auth remote servers enter short-term cooldown. */
+    engineFailed(botId: string, names: readonly string[], reasons?: Readonly<Record<string, string>>): void {
+      const servers = deps.servers(), remotes = deps.remoteServers?.() ?? {};
+      for (const name of names) {
+        if (servers[name]) {
+          void check(name, servers[name], botId);
+          continue;
+        }
+        const remote = remotes[name];
+        if (!remote) continue;
+        const rawReason = reasons?.[name];
+        if (isMcpAuthFailureReason(rawReason)) continue;
+        const key = remoteStartKey(remote);
+        const existing = remoteCooldowns.get(name);
+        const entry = existing && existing.key === key ? existing : { key, checks: {} };
+        entry.checks[standsFor(remote, botId)] = {
+          at: now(),
+          error: sanitizeMcpFailureReason(rawReason) || "The remote MCP server did not respond in time",
+        };
+        remoteCooldowns.set(name, entry);
+      }
+    },
+    /** Clears any active short-term remote cooldown once a probe or clean session confirms the server is reachable again. */
+    recovered(name: string, botId?: string): void {
+      const entry = remoteCooldowns.get(name);
+      if (!entry) return;
+      if (!botId) {
+        remoteCooldowns.delete(name);
+        return;
+      }
+      delete entry.checks[botId];
+      delete entry.checks[EVERY_BOT];
+      if (Object.keys(entry.checks).length === 0) remoteCooldowns.delete(name);
     },
     /** A server was added, changed or turned on: checked again now. */
     changed(name: string): void {
+      remoteCooldowns.delete(name);
       generations.set(name, (generations.get(name) ?? 0) + 1);
       delete state[name];
       save();

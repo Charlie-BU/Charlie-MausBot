@@ -264,13 +264,47 @@ function connectorServiceLabel(slug: string): string {
     .join(" ");
 }
 
-export function customMcpPrompt(names: string[], off: ReadonlyArray<{ name: string; error: string; key?: boolean }> = []): string {
+export type CustomMcpOffPromptEntry = { name: string; error: string; key?: boolean; auth?: boolean };
+
+export function customMcpPrompt(names: string[], off: ReadonlyArray<CustomMcpOffPromptEntry> = []): string {
   const list = names.map((name) => `"${name}"`).join(", ");
   const mounted = names.length === 0 ? "" : ` The user also added ${names.length === 1 ? "an MCP server" : "MCP servers"} for you: ${list}. Use their available tools under the engine's normal approval rules.`;
-  const left = off.map(({ name, error, key }) => (key
+  const left = off.map(({ name, error, key, auth }) => (key
     ? ` The MCP server "${name}" is off for you: ${error} If you need it, ask for the key with request_credential (delivery ref) and send the secretRef with mcp_server action update.`
-    : ` The MCP server "${name}" is off for you because it doesn't start for you (${error}); it is tried again on its own.`)).join("");
+    : auth
+      ? ` The MCP server "${name}" is off for you because its credentials were refused (${error}); if you need it, use mcp_server action sign_in or ask the person to sign in again or update its API key in OpenMausBot (Plugins → MCP servers).`
+      : ` The MCP server "${name}" is off for you because it doesn't start for you (${error}); it is tried again on its own.`)).join("");
   return mounted + left;
+}
+
+/** Updates a turn's rendered system prompt when broken custom MCP servers are detached for an in-turn clean-session retry. */
+export function rewriteDetachedCustomMcpPrompts<T extends { system?: string; systemStable?: string; systemVolatile?: string }>(
+  initial: T,
+  beforeNames: readonly string[],
+  afterNames: readonly string[],
+  detached: ReadonlyArray<CustomMcpOffPromptEntry>,
+): Pick<T, "system" | "systemStable" | "systemVolatile"> {
+  if (detached.length === 0) {
+    return { system: initial.system, systemStable: initial.systemStable, systemVolatile: initial.systemVolatile };
+  }
+  const beforeMounted = customMcpPrompt([...beforeNames]);
+  const afterFragment = customMcpPrompt([...afterNames], detached);
+  const offOnly = customMcpPrompt([], detached);
+  const replaceMounted = (source: string | undefined): { text: string | undefined; replaced: boolean } => {
+    if (source === undefined || !beforeMounted || !source.includes(beforeMounted)) return { text: source, replaced: false };
+    return { text: source.replace(beforeMounted, afterFragment), replaced: true };
+  };
+  const sys = replaceMounted(initial.system);
+  const stable = replaceMounted(initial.systemStable);
+  const volatile = replaceMounted(initial.systemVolatile);
+  const hasSplit = initial.systemStable !== undefined || initial.systemVolatile !== undefined;
+  return {
+    system: sys.replaced ? sys.text : `${initial.system ?? ""}${offOnly}`,
+    systemStable: stable.text,
+    systemVolatile: hasSplit && !stable.replaced && !volatile.replaced
+      ? `${initial.systemVolatile ?? ""}${offOnly}`
+      : volatile.text,
+  };
 }
 /** At Full access nothing a bot can settle waits on the person; the cheapest way to find something out
  * comes first, and the person last. */

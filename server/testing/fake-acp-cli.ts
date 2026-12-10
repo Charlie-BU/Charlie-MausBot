@@ -635,18 +635,75 @@ const antigravityConversations = process.env.FAKE_ACP_AGY_STEPS_FILE && process.
   ? `${process.env.GEMINI_HOME}/antigravity-acp/conversations` : null;
 if (antigravityConversations) mkdirSync(antigravityConversations, { recursive: true });
 
-function appendAntigravitySteps(sessionId: unknown): void {
-  const file = process.env.FAKE_ACP_AGY_STEPS_FILE, directory = antigravityConversations;
-  if (!file || !directory || typeof sessionId !== "string" || !existsSync(file)) return;
+type FakeMcpFailRule = { style: "agy-reply" | "agy-db" | "dsh-rpc"; reason?: string; splitChunks?: boolean };
+const fakeMcpFailRules: Record<string, FakeMcpFailRule> = process.env.FAKE_ACP_FAIL_MCP
+  ? JSON.parse(process.env.FAKE_ACP_FAIL_MCP)
+  : {};
+const sessionMcpById = new Map<string, AnyMcpEntry[]>();
+
+function writeAntigravityStepRows(sessionId: string, rows: ReadonlyArray<[number, string]>): void {
+  if (!antigravityConversations) return;
   const { DatabaseSync } = process.getBuiltinModule("node:sqlite");
-  const database = new DatabaseSync(`${directory}/${sessionId}.db`);
+  const database = new DatabaseSync(`${antigravityConversations}/${sessionId}.db`);
   try {
     database.exec("CREATE TABLE IF NOT EXISTS steps (idx INTEGER PRIMARY KEY, step_type INTEGER, step_payload BLOB)");
     const insert = database.prepare("INSERT INTO steps (step_type, step_payload) VALUES (?, ?)");
-    for (const [type, text] of JSON.parse(readFileSync(file, "utf8")) as Array<[number, string]>) insert.run(type, Buffer.from(text));
+    for (const [type, text] of rows) insert.run(type, Buffer.from(text));
   } finally {
     database.close();
   }
+}
+
+function appendAntigravitySteps(sessionId: unknown): void {
+  const file = process.env.FAKE_ACP_AGY_STEPS_FILE;
+  if (!file || typeof sessionId !== "string" || !existsSync(file)) return;
+  writeAntigravityStepRows(sessionId, JSON.parse(readFileSync(file, "utf8")) as Array<[number, string]>);
+}
+
+function failMcpOnSessionRpc(msg: any, servers: ReadonlyArray<AnyMcpEntry>): boolean {
+  for (const entry of servers) {
+    const rule = fakeMcpFailRules[entry.name];
+    if (rule?.style === "dsh-rpc") {
+      out({
+        jsonrpc: "2.0",
+        id: msg.id,
+        error: {
+          code: -32603,
+          message: "Internal error",
+          data: `mcp-client(${entry.name}): initial connection or tool synchronization failed`,
+        },
+      });
+      return true;
+    }
+  }
+  return false;
+}
+
+function failMcpOnPrompt(msg: any, sessionId: string | undefined): boolean {
+  const servers = (sessionId ? sessionMcpById.get(sessionId) : undefined) ?? sessionMcp;
+  for (const entry of servers) {
+    const rule = fakeMcpFailRules[entry.name];
+    if (rule?.style === "agy-reply" || rule?.style === "agy-db") {
+      const reason = rule.reason?.trim() ?? "";
+      const text = `The MCP server '${entry.name}' failed to initialize${reason ? `: ${reason}` : ""}. Fix the MCP server, or remove it from your configuration and start a new session, to continue.`;
+      if (rule.style === "agy-db" && sessionId) {
+        writeAntigravityStepRows(sessionId, [[17, `MCP load failed for ${entry.name}: ${reason || "failed to initialize"}\n(1) attached stack trace\n  -- stack trace:`]]);
+      }
+      const chunks = rule.splitChunks
+        ? [text.slice(0, 12), text.slice(12, 34), text.slice(34)]
+        : [text];
+      for (const chunk of chunks) {
+        out({
+          jsonrpc: "2.0",
+          method: "session/update",
+          params: { sessionId, update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: chunk } } },
+        });
+      }
+      result(msg.id, { stopReason: "end_turn", _meta: { inputTokens: 0, outputTokens: 0 } });
+      return true;
+    }
+  }
+  return false;
 }
 
 function driveMcp(entry: McpEntry, calls: Array<{ name: string | (() => string); args: (prev: string) => object }>, strict = false): Promise<string> {
@@ -959,6 +1016,7 @@ function handle(msg: any) {
         dumpState.mcpServers = servers;
         writeDumpAtomic(process.env.FAKE_ACP_DUMP, JSON.stringify(dumpState, null, 2));
       }
+      if (failMcpOnSessionRpc(msg, servers)) break;
       const offered = offeredAgents(servers);
       agentsMcp = mode === "list-peers" ? agentsMcp ?? offered : offered;
       sessionMcp = acceptedMcp(servers);
@@ -970,6 +1028,7 @@ function handle(msg: any) {
       sessionsOpened += 1;
       const firstSession = process.env.FAKE_ACP_SESSION_ID ?? "fake-acp-session";
       liveSession = sessionsOpened === 1 ? firstSession : `${firstSession}-${sessionsOpened}`;
+      sessionMcpById.set(liveSession, servers);
       resultAndConfigUpdates(msg.id, {
         sessionId: liveSession,
         ...(opts ? { configOptions: opts } : {}),
@@ -1024,10 +1083,13 @@ function handle(msg: any) {
       if (process.env.FAKE_ACP_DUMP) {
         writeFileSync(`${process.env.FAKE_ACP_DUMP}.mcp.json`, JSON.stringify(msg.params?.mcpServers ?? []));
       }
-      if (!cachedLiveLoad) sessionMcp = acceptedMcp(msg.params?.mcpServers ?? []);
+      const loadServers: AnyMcpEntry[] = Array.isArray(msg.params?.mcpServers) ? msg.params.mcpServers : [];
+      if (!cachedLiveLoad && failMcpOnSessionRpc(msg, loadServers)) break;
+      if (!cachedLiveLoad) sessionMcp = acceptedMcp(loadServers);
       const opts = configOptions();
       const mdls = sessionModels();
       liveSession = typeof msg.params?.sessionId === "string" ? msg.params.sessionId : liveSession;
+      if (liveSession && !cachedLiveLoad) sessionMcpById.set(liveSession, loadServers);
       detachedSessions.delete(String(msg.params?.sessionId));
       resultAndConfigUpdates(msg.id, { ...(opts ? { configOptions: opts } : {}), ...(mdls ? { models: mdls } : {}) }, "session/load", msg.params.sessionId);
       if (mode === "hermes-steer") advertiseHermesCommands(msg.params.sessionId);
@@ -1161,6 +1223,7 @@ function handle(msg: any) {
       if (process.env.FAKE_ACP_DUMP && process.env.FAKE_ACP_DUMP_PROMPT === "1") {
         writeFileSync(`${process.env.FAKE_ACP_DUMP}.prompt.json`, JSON.stringify(msg.params?.prompt ?? null, null, 2));
       }
+      if (failMcpOnPrompt(msg, typeof msg.params?.sessionId === "string" ? msg.params.sessionId : undefined)) return;
       appendAntigravitySteps(msg.params?.sessionId);
       if (failRpc(msg)) return;
       if (mode === "hermes-steer") {

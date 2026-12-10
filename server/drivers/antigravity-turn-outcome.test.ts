@@ -14,7 +14,7 @@ import type { ProviderInstance } from "../contracts.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { recordEvents } from "../testing/events.ts";
 import { antigravityTokenPath } from "./antigravity-acp.ts";
-import { antigravityLimitFacts, antigravityQuotaFamily, watchAntigravityPromptOutcome } from "./antigravity-turn-outcome.ts";
+import { antigravityLimitFacts, antigravityQuotaFamily, antigravityTurnFailure, watchAntigravityPromptOutcome } from "./antigravity-turn-outcome.ts";
 import { AntigravityDriver } from "./antigravity.ts";
 
 const USER_INPUT = 14;
@@ -248,4 +248,19 @@ describe("an Antigravity turn whose reply was an upstream failure", () => {
       expect(events.at(-1)).toMatchObject({ type: "turn.completed", ok: true });
     }
   }, 90_000);
+
+  it("extracts server name and reason from Antigravity MCP load failed error steps instead of generic refusal", () => {
+    const payload = new TextEncoder().encode(
+      'MCP load failed for airjelly: calling "initialize": context deadline exceeded\n(1) attached stack trace\n  -- stack trace:',
+    );
+    const failure = antigravityTurnFailure(NAME, "end_turn", { type: ERROR_MESSAGE, payload }, 0);
+    expect(failure?.mcpInitFailure).toEqual({
+      server: "airjelly",
+      reason: 'calling "initialize": context deadline exceeded',
+    });
+    expect(failure?.facts.text).toEqual({
+      key: "chat.notice.acpMcpServerFailed",
+      params: { server: "airjelly", provider: NAME },
+    });
+  });
 });

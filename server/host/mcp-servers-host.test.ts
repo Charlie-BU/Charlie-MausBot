@@ -319,3 +319,48 @@ it("still forgets the sign-in when forgetting the server's Vault items fails", (
   expect(() => host.botDeleted("iris")).toThrow("vault write failed");
   expect(forgotten).toEqual(["linear_iris"]);
 });
+
+it("cools down a failing remote URL server across turns, clears on change/recovery, and avoids duplicate off entries when Vault excludes a bot", () => {
+  vi.useFakeTimers();
+  try {
+    vi.setSystemTime(new Date("2026-12-10T06:00:00Z"));
+    const data = mkdtempSync(join(tmpdir(), "omb-mcp-host-remote-"));
+    dirs.push(data);
+    const vault = new VaultStore({ dataDir: data });
+    const secret = vault.saveSecret({ name: "Airjelly token", value: "aj_secret_123456", source: "card", bots: ["iris"] });
+    vault.grantMcpKeys("airjelly", [secret.id]);
+    const keys = createMcpKeys({ store: vault, linked: { fresh: async () => {}, byId: () => null } });
+    const cfg = {
+      mcpServers: {
+        airjelly: { type: "http", url: "https://mcp.airjelly.example/mcp", headers: { Authorization: `Bearer vault:${secret.id}` }, enabled: true },
+        mijia: { type: "http", url: "https://mcp.mijia.example/mcp", headers: {}, enabled: true },
+      },
+    } as unknown as AppConfig;
+    const host = createMcpServersHost({
+      dataDir: data, cfg: () => cfg, persist: (next) => { cfg.mcpServers = next; }, bots: () => [IRIS, PAUL],
+      startsServers: () => true, boxed: () => false, policy: (servers) => servers, tell: () => {}, keys,
+    });
+
+    expect(Object.keys(host.mounted(IRIS)).sort()).toEqual(["airjelly", "mijia"]);
+    expect(Object.keys(host.mounted(PAUL))).toEqual(["mijia"]);
+
+    host.health.engineFailed("iris", ["airjelly"], { airjelly: "connect ETIMEDOUT" });
+    expect(Object.keys(host.mounted(IRIS))).toEqual(["mijia"]);
+    expect(host.off(IRIS)).toEqual([{ name: "airjelly", error: "connect ETIMEDOUT" }]);
+    // Paul is excluded by Vault permissions: he hears only the Vault reason, not a duplicate cooldown line.
+    expect(host.off(PAUL)).toEqual([{ name: "airjelly", error: expect.stringContaining("kept to other bots"), key: true }]);
+
+    // After 3 minutes, airjelly automatically mounts again for Iris.
+    vi.advanceTimersByTime(3 * 60_000);
+    expect(Object.keys(host.mounted(IRIS)).sort()).toEqual(["airjelly", "mijia"]);
+    expect(host.off(IRIS)).toEqual([]);
+
+    // Rotating the Vault secret immediately clears an active remote cooldown.
+    host.health.engineFailed("iris", ["airjelly"], { airjelly: "connect ETIMEDOUT" });
+    expect(Object.keys(host.mounted(IRIS))).toEqual(["mijia"]);
+    host.keyChanged(secret.id);
+    expect(Object.keys(host.mounted(IRIS)).sort()).toEqual(["airjelly", "mijia"]);
+  } finally {
+    vi.useRealTimers();
+  }
+});

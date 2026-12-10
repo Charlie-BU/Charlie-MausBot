@@ -16,6 +16,7 @@ import {
   COMPOSIO_PROMPT,
   composioSystemPrompt,
   customMcpPrompt,
+  rewriteDetachedCustomMcpPrompts,
   CREDENTIAL_PROMPT,
   LEARN_PROMPT,
   PROFILE_PROMPT,
@@ -631,6 +632,35 @@ describe("a heavy bot", () => {
     expect(heavyPrompt([section("memory", HEAVY_PROMPT_BYTES / 2), section("browser", HEAVY_PROMPT_BYTES)])).toBe(false);
     // a long Soul with little memory: tidying would not help
     expect(heavyPrompt([section("memory", 1_000), section("soul", HEAVY_PROMPT_BYTES)])).toBe(false);
+  });
+});
+
+describe("customMcpPrompt and rewriteDetachedCustomMcpPrompts", () => {
+  it("distinguishes HTTP 401 credential refusal from transient startup failures", () => {
+    const prompt = customMcpPrompt(["mijia"], [
+      { name: "airjelly", error: "HTTP 401", auth: true },
+      { name: "notes", error: "timed out" },
+    ]);
+    expect(prompt).toContain('The user also added an MCP server for you: "mijia".');
+    expect(prompt).toContain('The MCP server "airjelly" is off for you because its credentials were refused (HTTP 401); if you need it, use mcp_server action sign_in or ask the person to sign in again or update its API key in OpenMausBot (Plugins → MCP servers).');
+    expect(prompt).toContain("The MCP server \"notes\" is off for you because it doesn't start for you (timed out); it is tried again on its own.");
+  });
+
+  it("rewrites system and split prompts cleanly when broken custom MCP servers are detached mid-turn", () => {
+    const built = buildSystemPrompt("You are Dev.", "", [
+      { id: "mcp", label: "MCP servers", text: customMcpPrompt(["airjelly", "mijia"]) },
+    ]);
+    const rewritten = rewriteDetachedCustomMcpPrompts(
+      { system: built.text, systemStable: built.stable, systemVolatile: built.volatile },
+      ["airjelly", "mijia"],
+      ["mijia"],
+      [{ name: "airjelly", error: "handshake timed out" }],
+    );
+    expect(rewritten.system).not.toContain('"airjelly", "mijia"');
+    expect(rewritten.system).toContain('an MCP server for you: "mijia"');
+    expect(rewritten.system).toContain("The MCP server \"airjelly\" is off for you because it doesn't start for you (handshake timed out)");
+    expect(rewritten.systemStable).toContain('The MCP server "airjelly" is off for you');
+    expect(rewritten.systemVolatile).not.toContain('The MCP server "airjelly" is off for you');
   });
 });
 

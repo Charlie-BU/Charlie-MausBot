@@ -46,6 +46,8 @@ export type RuntimeEvent = RuntimeEventBase &
         rebuilt?: boolean;
         /** the turn's `custom` MCP servers the engine reported could not connect */
         mcpFailed?: string[];
+        /** why each server in `mcpFailed` failed to connect, when the engine gave a reason */
+        mcpFailureReasons?: Record<string, string>;
       }
     | { type: "session.model-variants"; model: string; variants: ModelVariantState }
     | { type: "session.exited"; reason?: string }

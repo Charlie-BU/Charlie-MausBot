@@ -226,3 +226,39 @@ describe("how many MCP servers fit", () => {
     expect(await config.addMany(async () => ({ servers: five }))).toMatchObject({ status: 201 });
   });
 });
+
+describe("clearing remote MCP cooldown via mcpConfig", () => {
+  it("notifies health.recovered on a passing Test probe and health.changed on addMany and remove", async () => {
+    const health = { changed: vi.fn(), recovered: vi.fn() };
+    const cfg: Pick<AppConfig, "mcpServers" | "postiz"> = { mcpServers: {} };
+    const mcpOAuth = new McpOAuthManager({ file: join(DATA_DIR, "mcp-config-health-oauth.json") });
+    let busy = false;
+    const config = createMcpConfig({
+      cfg,
+      sessions: { isLive: () => true },
+      mcpOAuth,
+      teamConnections: { personMcp: () => [], people: {} as TeamConnectionsHost["people"] },
+      cloudHome: null,
+      fallbackPublicUrl: null,
+      mcpConfigBusy: { get: () => busy, set: (v) => { busy = v; } },
+      mcpServerResponse: () => ({ servers: listMcpServers(cfg.mcpServers) }),
+      mcpPolicyRefusal: () => undefined,
+      persistMcpServers: (next) => { cfg.mcpServers = next; },
+      savedCustomDomain: () => null,
+      changed: () => {},
+      health,
+    });
+
+    await config.addMany(async () => ({ servers: { airjelly: { ...remote("https://mcp.airjelly.example/mcp"), enabled: true } as StoredMcpServer } }));
+    expect(health.changed).toHaveBeenCalledWith("airjelly");
+
+    const probe = vi.spyOn(probeModule, "probeMcpServer").mockResolvedValueOnce({ ok: true, tools: [] });
+    expect(await config.test("airjelly", { signal: new AbortController().signal })).toMatchObject({ status: 200, body: { ok: true } });
+    expect(health.recovered).toHaveBeenCalledWith("airjelly");
+    probe.mockRestore();
+
+    health.changed.mockClear();
+    expect(config.remove("airjelly")).toMatchObject({ status: 200 });
+    expect(health.changed).toHaveBeenCalledWith("airjelly");
+  });
+});

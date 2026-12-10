@@ -122,6 +122,8 @@ const stringOrMissing = (value: unknown) => value === undefined || typeof value 
 const stringOrNullOrMissing = (value: unknown) => value === undefined || value === null || typeof value === "string";
 const numberOrNullOrMissing = (value: unknown) => value === undefined || value === null || typeof value === "number";
 const stringsOrMissing = (value: unknown) => value === undefined || (Array.isArray(value) && value.every((item) => typeof item === "string"));
+const stringRecordOrMissing = (value: unknown) =>
+  value === undefined || (isRecord(value) && Object.values(value).every((item) => typeof item === "string"));
 const computerHolderOrMissing = (value: unknown) =>
   value === undefined ||
   (isRecord(value) && typeof value.name === "string" && stringOrMissing(value.task));
@@ -152,7 +154,12 @@ export function isRuntimeEvent(value: unknown): value is RuntimeEvent {
   ) return false;
   switch (value.type) {
     case "session.started":
-      return (value.sessionId === null || typeof value.sessionId === "string") && stringOrNullOrMissing(value.model);
+      return (
+        (value.sessionId === null || typeof value.sessionId === "string") &&
+        stringOrNullOrMissing(value.model) &&
+        stringsOrMissing(value.mcpFailed) &&
+        stringRecordOrMissing(value.mcpFailureReasons)
+      );
     case "session.exited":
       return stringOrMissing(value.reason);
     case "turn.started":

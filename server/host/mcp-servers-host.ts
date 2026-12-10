@@ -6,7 +6,7 @@ import { writeFileAtomic } from "../atomic.ts";
 import type { AppConfig } from "../config.ts";
 import { launcherOf } from "../cloud-connections.ts";
 import { customMcpServers } from "../config.ts";
-import type { McpServerSpec, StdioMcpSpec } from "../contracts.ts";
+import type { McpServerSpec, RemoteMcpSpec, StdioMcpSpec } from "../contracts.ts";
 import { addBotMcpServer, claimBotMcpServers, keepForBot, withoutBotMcpServers, type BotKept, type BotMcpServerAdd } from "../mcp-bot-servers.ts";
 import { MCP_RESTART_ENV } from "../mcp-app-catalog.ts";
 import { grantMover, grantServersMark, storedGrantSpec, type GrantServer } from "../mcp-grant-spec.ts";
@@ -69,6 +69,18 @@ export function enabledCommandServers(cfg: AppConfig): Record<string, StdioMcpSp
   return out;
 }
 
+/** The enabled remote URL servers this computer reaches, by name, with the bot each is for. */
+export function enabledRemoteServers(cfg: AppConfig): Record<string, RemoteMcpSpec & { bot?: string }> {
+  const out: Record<string, RemoteMcpSpec & { bot?: string }> = {};
+  for (const [name, raw] of Object.entries(cfg.mcpServers ?? {})) {
+    const parsed = parseStoredMcpServer(name, raw);
+    if (!parsed.ok || !isRemoteMcpServer(parsed.server) || !parsed.server.enabled || parsed.server.runsOn) continue;
+    const { type, url, headers, bot } = parsed.server;
+    out[name] = { type, url, headers, ...(bot ? { bot } : {}) };
+  }
+  return out;
+}
+
 /** Whether this listed server's key is gone from the Vault: said beside it, so the person knows to give it a new one. */
 function keyRemoved(keys: McpKeys, cfg: AppConfig, name: string): boolean {
   const parsed = parseStoredMcpServer(name, cfg.mcpServers?.[name]);
@@ -115,6 +127,10 @@ export function createMcpServersHost(deps: McpServersHostDeps) {
     file: join(deps.dataDir, "mcp-health.json"),
     // A server whose Vault key is off is not started: it is off for that reason, not because it failed.
     servers: () => Object.fromEntries(Object.entries(enabledCommandServers(deps.cfg())).filter(([name, server]) => !deps.keys || deps.keys.resolve(name, server).ok)),
+    remoteServers: () => Object.fromEntries(Object.entries(enabledRemoteServers(deps.cfg())).flatMap(([name, server]) => {
+      const resolved = deps.keys ? deps.keys.resolve(name, server) : { ok: true as const, server };
+      return resolved.ok ? [[name, { ...resolved.server, ...(server.bot ? { bot: server.bot } : {}) }]] : [];
+    })),
     users: (name) => deps.bots().filter((bot) => started(bot).includes(name)),
     start,
     tell: deps.tell,
@@ -165,7 +181,11 @@ export function createMcpServersHost(deps: McpServersHostDeps) {
       await health.prepare(bot.id, started(bot));
       moveGrants(bot);
     },
-    off: (bot: Bot): McpServerOff[] => [...health.off(bot.id, started(bot)), ...keyed(bot).off.filter(({ name }) => canUseMcpServer(bot.toolScope, name))],
+    off: (bot: Bot): McpServerOff[] => {
+      const keyedOff = keyed(bot).off.filter(({ name }) => canUseMcpServer(bot.toolScope, name));
+      const keyedOffNames = new Set(keyedOff.map(({ name }) => name));
+      return [...health.off(bot.id, started(bot).filter((name) => !keyedOffNames.has(name))), ...keyedOff];
+    },
     listing: <T extends { name: string }>(server: T): T & { offFor?: string[]; keyOff?: true } => {
       const offFor = health.offFor(server.name);
       const keyGone = deps.keys ? keyRemoved(deps.keys, deps.cfg(), server.name) : false;

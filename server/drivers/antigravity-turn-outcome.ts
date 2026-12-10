@@ -15,7 +15,7 @@ import { lstat, realpath } from "node:fs/promises";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
-import { AcpReportedFailure } from "./acp/failure-words.ts";
+import { AcpReportedFailure, mcpServerNoticeFacts } from "./acp/failure-words.ts";
 import { engineFailure } from "./engine-errors.ts";
 
 // CORTEX_STEP_TYPE_ERROR_MESSAGE in the native trajectory.
@@ -149,6 +149,12 @@ export function antigravityTurnFailure(
   const text = errorText ?? "";
   const apiError = API_ERROR.exec(text);
   if (stopReason === "refusal" || QUOTA_EXHAUSTED.test(text)) return usageLimit(provider, text, now, timeZone);
+  const mcpLoad = /MCP load failed for ([a-zA-Z0-9_-]+)(?::\s*([\s\S]*?))?(?:\n\(\d+\) attached stack trace|\n\s*-- stack trace:|$)/u.exec(text);
+  if (mcpLoad) {
+    const server = mcpLoad[1]!;
+    const reason = (mcpLoad[2] ?? "").trim() || "failed to initialize";
+    return new AcpReportedFailure(mcpServerNoticeFacts(server, provider), false, { server, reason });
+  }
   if (apiError === null) return new AcpReportedFailure(engineFailure(provider, "", { kind: "refused", status: null })!, false);
   const [, httpStatus, message, status] = apiError;
   if (httpStatus === "429" || status === "RESOURCE_EXHAUSTED") return usageLimit(provider, text, now, timeZone);

@@ -218,7 +218,7 @@ import { RETRY_MAX_ATTEMPTS } from "./drivers/retry.ts";
 import { recoveryCapabilityError, startupBackups } from "./automatic-recovery.ts"; import { outOfProcesses } from "./process-shortage.ts";
 import { createQuotaSwitchHost } from "./host/quota-switch.ts"; import { quotaSwitchEnabled } from "./quota-switch.ts"; import { createPeerLimitResend } from "./host/peer-limit-resend.ts";
 import { decodeGeneratedImage } from "./generated-image.ts";
-import { createMcpServersHost } from "./host/mcp-servers-host.ts"; import { createMcpKeys } from "./vault/mcp-keys.ts"; import { createLimitTakeover, signedOutStop } from "./host/limit-takeover.ts";
+import { createMcpServersHost } from "./host/mcp-servers-host.ts"; import { isMcpAuthFailureReason } from "./mcp-health.ts"; import { createMcpKeys } from "./vault/mcp-keys.ts"; import { createLimitTakeover, signedOutStop } from "./host/limit-takeover.ts";
 import {
   isRemoteMcpServer, mcpServerProblemFor,
   parseStoredMcpServer,
@@ -6366,7 +6366,20 @@ bus.subscribe((event: RuntimeEvent) => {
       if (bot && event.sessionId && event.providerInstanceId) {
         store.setResumeCursor(bot.id, event.providerInstanceId, event.sessionId, event.threadId);
       }
-      if (typeof event.model === "string" && event.model) sessionModelByThread.set(event.threadId, event.model); if (bot && event.mcpFailed?.length) mcpServersHost.health.engineFailed(bot.id, event.mcpFailed); const reconnecting = event.mcpFailed?.length && (bot ?? speaker) ? retryBrokeredMcp({ botId: bot?.id ?? speaker!.botId, threadId: event.threadId }, event.mcpFailed) : []; if (reconnecting.length) pushMessage({ role: "bot", kind: "activity", tool: { name: mcpReconnectLine(reconnecting, threadLanguage(event.threadId)), ok: false } });
+      if (typeof event.model === "string" && event.model) sessionModelByThread.set(event.threadId, event.model);
+      const mcpFailedBotId = bot?.id ?? speaker?.botId;
+      if (mcpFailedBotId && event.mcpFailed?.length) {
+        mcpServersHost.health.engineFailed(mcpFailedBotId, event.mcpFailed, event.mcpFailureReasons);
+        for (const name of event.mcpFailed) {
+          if (!isMcpAuthFailureReason(event.mcpFailureReasons?.[name])) continue;
+          const parsed = parseStoredMcpServer(name, cfg.mcpServers?.[name]);
+          if (parsed.ok && isRemoteMcpServer(parsed.server) && mcpOAuth.authState(name, parsed.server.url) === "signed-in") {
+            mcpOAuth.markNeedsSignIn(name, parsed.server.url);
+          }
+        }
+      }
+      const reconnecting = event.mcpFailed?.length && (bot ?? speaker) ? retryBrokeredMcp({ botId: bot?.id ?? speaker!.botId, threadId: event.threadId }, event.mcpFailed) : [];
+      if (reconnecting.length) pushMessage({ role: "bot", kind: "activity", tool: { name: mcpReconnectLine(reconnecting, threadLanguage(event.threadId)), ok: false } });
       break;
     case "item.completed":
       if (event.itemType === "assistant_text") {

@@ -3,8 +3,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import type { StdioMcpSpec } from "./contracts.ts";
-import { RECHECK_FAILED_MS, createMcpHealth, offNotice, type McpHealthDeps } from "./mcp-health.ts";
+import type { RemoteMcpSpec, StdioMcpSpec } from "./contracts.ts";
+import {
+  RECHECK_FAILED_MS, REMOTE_COOLDOWN_MS, createMcpHealth, isMcpAuthFailureReason, offNotice, sanitizeMcpFailureReason, type McpHealthDeps,
+} from "./mcp-health.ts";
 
 const dirs: string[] = [];
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
@@ -194,5 +196,89 @@ describe("checking that command servers start", () => {
     await pending;
     expect(JSON.parse(readFileSync(deps.file, "utf8"))).toEqual({});
     expect(told).toEqual([]);
+  });
+});
+
+describe("short-term circuit breaker for remote URL MCP servers", () => {
+  const airjelly: RemoteMcpSpec = { type: "http", url: "https://mcp.airjelly.example/mcp", headers: {} };
+  const irisRemote: RemoteMcpSpec & { bot?: string } = { type: "http", url: "https://iris.example/mcp", headers: {}, bot: "iris" };
+
+  function remoteFixture() {
+    const dir = mkdtempSync(join(tmpdir(), "omb-mcp-remote-health-"));
+    dirs.push(dir);
+    let now = 5_000_000;
+    const remotes: Record<string, RemoteMcpSpec & { bot?: string }> = { airjelly: { ...airjelly }, irisRemote: { ...irisRemote } };
+    const health = createMcpHealth({
+      file: join(dir, "mcp-health.json"),
+      servers: () => ({}),
+      remoteServers: () => remotes,
+      users: (name) => (remotes[name]?.bot ? [IRIS] : [IRIS, PAUL]),
+      start: async () => ({ ok: true }),
+      tell: () => {},
+      now: () => now,
+    });
+    return { health, remotes, tick: (ms: number) => { now += ms; } };
+  }
+
+  it("cools down a non-auth remote failure for 3 minutes across bots, then automatically mounts it again", () => {
+    const { health, tick } = remoteFixture();
+    health.engineFailed("iris", ["airjelly"], { airjelly: "timed out waiting for MCP handshake." });
+
+    expect(health.usable("iris", { airjelly, notes })).toEqual({ notes });
+    expect(health.usable("paul", { airjelly, notes })).toEqual({ notes });
+    expect(health.off("paul", ["airjelly"])).toEqual([{ name: "airjelly", error: "timed out waiting for MCP handshake" }]);
+    expect(health.offFor("airjelly")).toEqual(["iris", "paul"]);
+
+    tick(REMOTE_COOLDOWN_MS - 1);
+    expect(health.usable("iris", { airjelly })).toEqual({});
+
+    tick(1);
+    expect(health.usable("iris", { airjelly }), "automatically recovers once cooldown expires").toEqual({ airjelly });
+    expect(health.off("iris", ["airjelly"])).toEqual([]);
+    expect(health.offFor("airjelly")).toEqual([]);
+  });
+
+  it("scopes a bot-owned remote server's cooldown to that bot only", () => {
+    const { health } = remoteFixture();
+    health.engineFailed("iris", ["irisRemote"], { irisRemote: "connection reset by peer" });
+
+    expect(health.usable("iris", { irisRemote })).toEqual({});
+    expect(health.usable("paul", { irisRemote })).toEqual({ irisRemote });
+    expect(health.offFor("irisRemote")).toEqual(["iris"]);
+  });
+
+  it("clears active remote cooldown immediately on config edit, changed(), or recovered()", () => {
+    const { health, remotes } = remoteFixture();
+    health.engineFailed("iris", ["airjelly"], { airjelly: "upstream 502" });
+    expect(health.usable("iris", { airjelly })).toEqual({});
+
+    // Editing URL/headers changes remoteStartKey and immediately lifts the old cooldown.
+    remotes.airjelly = { ...airjelly, url: "https://mcp2.airjelly.example/mcp" };
+    expect(health.usable("iris", { airjelly: remotes.airjelly })).toEqual({ airjelly: remotes.airjelly });
+
+    // Explicit changed(name) or recovered(name) lifts cooldown immediately without waiting 3 minutes.
+    health.engineFailed("iris", ["airjelly"], { airjelly: "upstream 503" });
+    expect(health.usable("iris", { airjelly: remotes.airjelly })).toEqual({});
+    health.recovered("airjelly");
+    expect(health.usable("iris", { airjelly: remotes.airjelly })).toEqual({ airjelly: remotes.airjelly });
+
+    health.engineFailed("iris", ["airjelly"], { airjelly: "upstream 504" });
+    expect(health.usable("iris", { airjelly: remotes.airjelly })).toEqual({});
+    health.changed("airjelly");
+    expect(health.usable("iris", { airjelly: remotes.airjelly })).toEqual({ airjelly: remotes.airjelly });
+  });
+
+  it("does not swallow HTTP 401 credential failures into transient remote cooldown and redacts secrets from reasons", () => {
+    const { health } = remoteFixture();
+    const authReason = "This MCP server refused its credentials (HTTP 401). Sign in again or update its API key in OpenMausBot (Plugins → MCP servers).";
+    expect(isMcpAuthFailureReason(authReason)).toBe(true);
+
+    health.engineFailed("iris", ["airjelly"], { airjelly: authReason });
+    expect(health.usable("iris", { airjelly }), "401 auth failure is not masked as a transient network cooldown").toEqual({ airjelly });
+    expect(health.off("iris", ["airjelly"])).toEqual([]);
+
+    const sanitized = sanitizeMcpFailureReason("Bearer sk-ant-api03-secretvalue12345678901234567890 failed\n(1) attached stack trace\n  -- stack trace: secret");
+    expect(sanitized).not.toContain("secretvalue");
+    expect(sanitized).not.toContain("attached stack trace");
   });
 });

@@ -29,7 +29,7 @@ export interface McpConfigDeps {
   /** A Team Cloud: each member's own key and sign-in for a removed server go with it. */
   forgetPeople?(name: string): void;
   /** Whether each command server starts for each bot: checked again when one is added, changed, turned on or restarted. */
-  health?: { changed(name: string): void };
+  health?: { changed(name: string): void; recovered?(name: string): void };
   /** A server was added or removed on purpose: a Cloud home's routines wait while every connection is gone. */
   connectionsChanged?(change: "added" | "removed"): void;
   /** How bots' turns reach a URL server here: through the broker where turns are boxed (null: directly). */
@@ -172,6 +172,7 @@ export function createMcpConfig(deps: McpConfigDeps & { changed(): void }): McpC
       const blocked = names.filter((name) => mcpPolicyRefusal(name, servers[name] as object));
       if (blocked.length) return { status: 403, error: `${mcpPolicyRefusal(blocked[0]!, servers[blocked[0]!] as object)} Not approved: ${blocked.join(", ")}.`, code: "managed_policy" };
       persistMcpServers({ ...current, ...servers });
+      for (const name of names) health?.changed(name);
       deps.connectionsChanged?.("added");
       return announced({ status: 201, body: { ...mcpServerResponse(), added: names } });
     }),
@@ -232,6 +233,7 @@ export function createMcpConfig(deps: McpConfigDeps & { changed(): void }): McpC
       const next = { ...current };
       delete next[name];
       persistMcpServers(next);
+      health?.changed(name);
       deps.keys?.forgetServer(name);
       mcpOAuth.forget(name);
       forgetPeople?.(name);
@@ -283,7 +285,9 @@ export function createMcpConfig(deps: McpConfigDeps & { changed(): void }): McpC
         const result = viaBots && isRemoteMcpServer(target)
           ? await probeAsBots(viaBots, name, target, signal, options)
           : await probeMcpServer(target, undefined, signal, options);
-        if (!result.ok && result.auth === "required" && isRemoteMcpServer(target)) {
+        if (result.ok) {
+          health?.recovered?.(name);
+        } else if (result.auth === "required" && isRemoteMcpServer(target)) {
           // Only a Bearer we sent and the server refused drops the sign-in; a probe that sent none must not sign anyone out.
           if (sentSignIn) oauth.markNeedsSignIn(name, target.url);
           else oauth.requireSignIn(name, target.url);
