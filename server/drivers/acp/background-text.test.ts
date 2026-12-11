@@ -16,7 +16,7 @@ import { GrokAgentDriver } from "./grok.ts";
 import { QwenAgentDriver } from "./qwen.ts";
 
 const FAKE_CLI = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "testing", "fake-acp-cli.ts");
-const ENV_KEYS = ["FAKE_ACP_MODE", "FAKE_ACP_DUMP", "FAKE_ACP_TEXT_REPLY"];
+const ENV_KEYS = ["FAKE_ACP_MODE", "FAKE_ACP_DUMP", "FAKE_ACP_TEXT_REPLY", "FAKE_ACP_MODELS", "FAKE_ACP_VARIANTS", "FAKE_ACP_VARIANT_STICKS"];
 
 describe("ACP memory one-shot (generateMemoryText)", () => {
   let instance: ProviderInstance | undefined;
@@ -124,6 +124,21 @@ describe("ACP memory one-shot (generateMemoryText)", () => {
     const outcome = await pending;
     if (refused) expect(outcome).toEqual(expect.objectContaining({ message: expect.stringMatching(/tried to use a tool/) }));
     else expect(outcome).toBe("[]");
+  });
+
+  it("lowers an advertised thought_level option to low for one-shot background calls", async () => {
+    process.env.FAKE_ACP_TEXT_REPLY = "ok";
+    process.env.FAKE_ACP_DUMP = join(scratch, "dump.json");
+    process.env.FAKE_ACP_MODELS = "gemini-4-neon";
+    process.env.FAKE_ACP_VARIANTS = JSON.stringify({
+      "gemini-4-neon": { id: "thinking_level", currentValue: "high", options: [{ value: "low", name: "Low" }, { value: "high", name: "High" }] },
+    });
+    const engine = await create(GeminiAgentDriver);
+    expect(await engine.generateMemoryText!("summarize")).toBe("ok");
+    const selection = JSON.parse(readFileSync(`${process.env.FAKE_ACP_DUMP}.selection.json`, "utf8"));
+    expect(selection.variant).toBe("low");
+    const calls = JSON.parse(readFileSync(`${process.env.FAKE_ACP_DUMP}.config.json`, "utf8"));
+    expect(calls).toContainEqual({ method: "session/set_config_option", params: expect.objectContaining({ configId: "thinking_level", value: "low" }) });
   });
 
   it("is absent on an engine that opts out", async () => {

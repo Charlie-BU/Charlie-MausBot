@@ -8868,7 +8868,7 @@ const followupHost = createFollowupHost({
     return {cfg:config,as,server:"own_apps"};
   },
   appRefusal: app => Boolean(managedPolicy.appRefusal(app)), updated: markTaskContextExternallyUpdated, notify,
-  generate: async (id, prompt, signal) => sideJobs.text("followup", id)?.generateText(prompt, {timeoutMs:40_000,signal}),
+  generate: async (id, prompt, signal) => sideJobs.text("followup", id)?.generateText(prompt, {timeoutMs:180_000,signal}),
 });
 const { followupMatters, followupReviews, privateFollowupThread, privateFollowupChat } = followupHost;
 ROUTES.push(createBotFollowupRoutes({

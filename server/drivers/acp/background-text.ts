@@ -2,6 +2,7 @@
 // folder. It fails closed: any agent request, or any tool call it reports, ends the call.
 import type { TextGenerationOptions, TextGenerationUsage } from "../../contracts.ts";
 import type { BoxSpawnOptions, killCliTree, spawnCli } from "../../procs.ts";
+import { acpVariantOption } from "./config-options.ts";
 
 export const BACKGROUND_TEXT_TIMEOUT_MS = 120_000;
 export const BACKGROUND_TEXT_MAX_CHARS = 200_000;
@@ -170,6 +171,14 @@ export function runAcpOneShot(input: AcpOneShotInput): Promise<string> {
       model = typeof session?.models?.currentModelId === "string" ? session.models.currentModelId
         : typeof init?._meta?.modelState?.currentModelId === "string" ? init._meta.modelState.currentModelId : undefined;
       await input.configure?.({ request: (method, params) => request(method, params), sessionId: session.sessionId, session });
+      const variant = acpVariantOption(session);
+      if (variant && variant.currentValue !== "low" && variant.options.some((option) => option.id === "low")) {
+        try {
+          await request("session/set_config_option", { sessionId, configId: variant.configId, value: "low" });
+        } catch {
+          // Best-effort: lowering effort is optional when the engine rejects one-shot config changes.
+        }
+      }
       const result = await request("session/prompt", { sessionId, prompt: [{ type: "text", text: input.prompt }] });
       const reported = result?.usage ?? result?._meta ?? {};
       const count = (value: unknown) => (typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined);

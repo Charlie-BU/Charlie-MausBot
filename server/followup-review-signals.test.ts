@@ -46,6 +46,7 @@ it("reports only actual deliveries as messages the person has already seen", () 
   const prompt = reviewPrompt(matter, [], 21);
   expect(prompt).toContain("Packaging failed. Retry?");
   expect(prompt).not.toContain("Matched a recovery message");
+  expect(prompt).toContain("drop resolved or superseded history");
 });
 
 it("retries unavailable existing watches without losing their window and keeps ignored changes quiet", async () => {
@@ -96,4 +97,34 @@ it("logs only the stage, source, HTTP status and a generated correlation ID", as
   } finally {
     warn.mockRestore();
   }
+});
+
+it("accepts review decisions with summaries up to storage limit and advances the cursor", async () => {
+  const now = 200_000;
+  let cursor = 100_000;
+  let matter: ProactiveMatter = {
+    botId: "owner", threadId: "private", id: "inbox", version: 1, status: "active",
+    title: "Important mail", summary: "x".repeat(3100), createdAt: cursor, updatedAt: cursor, evidence: [], trace: [], wakes: [],
+    watches: [{ source: "gmail", account: "work" }],
+  };
+  const longSummary = "summary ".repeat(600).trim();
+  const longMessage = "update ".repeat(320).trim();
+  const recorded = vi.fn();
+  const apply = vi.fn((_bot, _thread, change) => {
+    matter = { ...matter, version: matter.version + 1, summary: change.summary ?? matter.summary };
+    return matter;
+  });
+  const reviewer = createFollowupReview({
+    bots: () => [matter.botId], list: () => [matter], get: () => matter, eligible: () => true,
+    accounts: async () => ["work"],
+    read: async () => [{ source: "gmail", id: "msg-1", account: "work", object: "thr-1", at: 150_000, text: "Domain expires soon" }],
+    generate: async () => JSON.stringify({ action: "notify", evidence: [0], reason: "Domain expiration alert", summary: longSummary, message: longMessage }),
+    apply, now: () => now, cursor: () => cursor,
+    recordCheck: recorded, setCursor: (_bot, _id, _watch, through) => { cursor = through; }, preferences: () => "",
+  });
+  await reviewer.review(new AbortController().signal);
+  expect(apply).toHaveBeenCalledTimes(1);
+  expect(apply.mock.calls[0]?.[2]).toMatchObject({ summary: longSummary });
+  expect(cursor).toBe(now);
+  expect(recorded.mock.lastCall?.[3]).toMatchObject({ status: "checked" });
 });
