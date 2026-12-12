@@ -102,9 +102,9 @@ export function createDefaultBot(store: DefaultBotStore, options: { person?: str
     name: takeImportName(DEFAULT_BOT_NAME, taken),
     color: DEFAULT_BOT_COLOR,
     ...(person ? { visibility: { people: [person] } } : {}),
-  }, { seedMessages: false, beforeShown: (made) => options.opened?.({ ...made, defaultBot: person ? { person } : {} }) });
+  }, { defaultBot: person ? { person } : {}, seedMessages: false, beforeShown: options.opened });
   options.chief?.(created.id);
-  const bot = store.patchBot(created.id, { defaultBot: person ? { person } : {} }) ?? created;
+  const bot = store.bot(created.id) ?? created;
   store.appendMessage(bot.threadId, options.intro?.(bot) ?? helperIntroMessage(bot, options.team));
   return bot;
 }

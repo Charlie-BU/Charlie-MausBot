@@ -118,7 +118,7 @@ export function parseBotProfilePatch(input: BotProfilePatchInput, strict = false
       return { ok: false, error: `avatarCrop must be ${options}` };
     }
     if (issue?.path[0] === "mascotBody") {
-      const options = `${BOT_BODY_IDS.slice(0, -1).join(", ")}, or ${BOT_BODY_IDS.at(-1)}`;
+      const options = BOT_BODY_IDS.filter(id => !id.startsWith("glyph-")).join(", ") + ", or glyph-<shape>-<ink>";
       return { ok: false, error: `mascotBody must be ${options}` };
     }
     if (issue?.path[0] === "mascotFaceColor") {

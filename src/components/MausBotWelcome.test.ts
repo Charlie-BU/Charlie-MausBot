@@ -43,14 +43,9 @@ describe("MausBot's first-launch welcome", () => {
     expect(welcomeName("  Ada ")).toBe("Ada");
   });
 
-  it("saves an uploaded picture as the bot's own edit screen would, and a colour picked after it goes back to the shape", () => {
-    const uploaded = { ...draftOf(maus), avatarUrl: "/api/attachments/abc.png", avatarCrop: "circle" as const };
-    expect(welcomePatch(maus, uploaded, true)).toEqual({ avatarUrl: "/api/attachments/abc.png", avatarCrop: "circle", welcomed: true, sidebarHidden: false, pinned: true });
-    expect(welcomePatch(maus, { ...uploaded, color: "blue", avatarCrop: "mascot" }, true))
-      .toEqual({ avatarUrl: "/api/attachments/abc.png", color: "blue", welcomed: true, sidebarHidden: false, pinned: true });
-    const pictured = { ...maus, avatarUrl: "/api/attachments/abc.png", avatarCrop: "circle" } as Bot;
-    expect(welcomePatch(pictured, { ...draftOf(pictured), avatarUrl: null, avatarCrop: "mascot" }, true))
-      .toEqual({ avatarUrl: null, avatarCrop: "mascot", welcomed: true, sidebarHidden: false, pinned: true });
+  it("persists the selected glyph without legacy image fields", () => {
+    expect(welcomePatch(maus, { ...draftOf(maus), mascotBody: "glyph-house-teal" }, true))
+      .toEqual({ mascotBody: "glyph-house-teal", welcomed: true, sidebarHidden: false, pinned: true });
   });
 
   it("opens on MausBot's picture alone: the customise panel stays closed until the picture is clicked", () => {

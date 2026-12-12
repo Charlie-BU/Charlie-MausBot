@@ -935,9 +935,7 @@ export function samePeers(previous: readonly MentionPeer[], next: readonly Menti
   return previous.every((peer, index) => {
     const other = next[index]!;
     return peer.name === other.name && peer.hidden === other.hidden && peer.color === other.color && peer.person === other.person &&
-      peer.avatarUrl === other.avatarUrl && peer.avatarCrop === other.avatarCrop && peer.avatarZoom === other.avatarZoom &&
-      peer.avatarFocusX === other.avatarFocusX && peer.avatarFocusY === other.avatarFocusY &&
-      peer.mascotBody === other.mascotBody && peer.mascotFaceColor === other.mascotFaceColor;
+      peer.mascotBody === other.mascotBody;
   });
 }
 

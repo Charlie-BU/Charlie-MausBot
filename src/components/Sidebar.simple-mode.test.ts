@@ -90,15 +90,14 @@ describe("bot-first sidebar", () => {
   ] as const)("sizes bot portraits and row spacing in $density density with threads $enabled (advanced $advanced)", ({ advanced, enabled, density, size, spacing }) => {
     fixture.advanced = advanced;
     fixture.showThreads = enabled;
-    for (const avatar of [{}, { avatarUrl: "/api/attachments/portrait.png", avatarCrop: "circle" as const }]) {
+    for (const avatar of [{}, { defaultBot: {}, mascotBody: "glyph-wedge-orange" as const }]) {
       let tree: ReactNode;
       function Capture() { tree = botRow(rowProps(density, { ...bot, ...avatar })); return tree; }
       const markup = renderToStaticMarkup(createElement(Capture));
       const row = findElement(tree, "data-sidebar-bot-row", bot.id)!;
       expect(String(row.props.className).split(" ")).toEqual(expect.arrayContaining([...spacing]));
-      expect(markup).toContain(avatar.avatarUrl
-        ? `width="${size}" height="${size}"`
-        : `width="${size}px" height="${size}px"`);
+      expect(markup).toContain(`width="${size}" height="${size}"`);
+      expect(markup).toContain('data-avatar="mascot"');
       // Simple draws its mascot larger than the 36px it takes in the row, so the text stays where it was.
       if (!advanced && density === "comfortable") expect(markup).toContain('<span class="relative flex shrink-0 -m-[3px]">');
     }
@@ -273,7 +272,7 @@ describe("bot-first sidebar", () => {
     expect(markup.match(/data-testid="model-badge"/g)).toHaveLength(1);
     expect(markup.match(/data-provider-mark=/g)).toHaveLength(1);
     expect(markup).toMatch(/<span class="absolute -left-1 -top-1 flex rounded-full bg-raised p-\[3px\]"><svg[^>]*role="img"[^>]*aria-label="Chief of Staff"[^>]*data-testid="chief-crown"/);
-    expect(markup).not.toContain("lucide-pin");
+    expect(markup).toContain("lucide-pin");
     expect(markup).not.toMatch(/tabular-nums text-ink-secondary transition-opacity group-hover:opacity-0/);
     const row = findElement(tree, "data-sidebar-bot-row", bot.id)!;
     expect(row.props.title).toBe("Atlas · Research · Chief of Staff · Model: Sonnet (Claude)");

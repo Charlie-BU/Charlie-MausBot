@@ -326,7 +326,7 @@ describe("MausBot, every person's helper", () => {
       expect(placeMausBots(cloud).map((bot) => bot.id)).toEqual([arrivingMaus.id]);
     });
 
-    it("still makes one MausBot on My Cloud when this computer's arrives renamed and with its own picture", async () => {
+    it("keeps the arriving name and replaces a retired portrait on My Cloud", async () => {
       const cloud = new Store(selection);
       cloud.seedIfEmpty();
       boot(cloud);
@@ -335,7 +335,7 @@ describe("MausBot, every person's helper", () => {
       const arriving = cloud.createBot({ name: "Jarvis" }, { id: "desk-maus-000003", seedMessages: false });
       cloud.patchBot(arriving.id, { avatarUrl: "/api/attachments/jarvis.png", avatarCrop: "circle" });
       expect(await arrive(cloud, arriving.id, fields({ defaultBot: {}, welcomed: true }))).toBe(200);
-      expect(placeMausBots(cloud).map((bot) => [bot.id, bot.name, bot.avatarUrl])).toEqual([[arriving.id, "Jarvis", "/api/attachments/jarvis.png"]]);
+      expect(placeMausBots(cloud).map((bot) => [bot.id, bot.name, bot.avatarUrl])).toEqual([[arriving.id, "Jarvis", undefined]]);
       expect(cloud.bot(starter.id)?.defaultBot).toBeUndefined();
     });
 

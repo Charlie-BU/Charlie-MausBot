@@ -1,3 +1,4 @@
+import { chooseGlyph, glyph } from "../../shared/glyph";
 import { OverlayPresence } from "@/components/ModalPresence";
 import { useEffect, useRef, useState } from "react";
 import { Loader2, Plus, Trash2, X } from "lucide-react";
@@ -6,7 +7,7 @@ import { BotCreationDraft, EMPTY_BOT_DEFAULTS } from "@/lib/bot-creation-draft";
 import { createConfiguredBot, preparedBotTemplate } from "@/lib/create-configured-bot";
 import { BOT_ROLES, roleProfilePatch } from "@/lib/bot-roles";
 import { readyBot, readyBotTemplate } from "@/lib/ready-bots";
-import { chosenPreset, presetDraftPatch, presetGroups, presetPictureFile, presetSummaryLines, type BotPreset } from "@/lib/bot-presets";
+import { chosenPreset, presetDraftPatch, presetGroups, presetSummaryLines, type BotPreset } from "@/lib/bot-presets";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
@@ -86,6 +87,8 @@ function NewBotEditor({ defaultsMode = false, onClose, onCreated, readyBotId }: 
         const defaults = startingTemplate(result, !defaultsMode);
         const ready = defaultsMode || !readyBotId ? undefined : readyBot(readyBotId);
         const next = new BotCreationDraft(ready ? readyBotTemplate(defaults, ready) : defaults, () => render(value => value + 1));
+        const { shape, ink } = chooseGlyph(next.bot, ready ? [] : parent.state.bots);
+        next.template.profile.mascotBody = glyph(shape, ink);
         if (ready) next.role = ready.id;
         setDraft(next);
         setReady(true);
@@ -93,7 +96,6 @@ function NewBotEditor({ defaultsMode = false, onClose, onCreated, readyBotId }: 
     return () => { cancelled = true; };
   }, [defaultsMode, readyBotId]);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
-  useEffect(() => () => draft.dispose(), [draft]);
   // Disabling the focused Create button drops focus to the page in Chromium.
   useEffect(() => { if (saving) dialog.current?.focus(); }, [saving]);
   useEffect(() => {
@@ -200,7 +202,7 @@ function NewBotEditor({ defaultsMode = false, onClose, onCreated, readyBotId }: 
         <div className="min-h-0 min-w-0 flex-1 overflow-y-auto p-4 sm:p-5">
           {!ready && !error && <div role="status" className="flex items-center gap-2 text-[13px] text-ink-secondary"><Loader2 size={16} className="animate-spin" />{t("newBot.loading")}</div>}
           {ready && <fieldset disabled={saving} className="min-w-0">
-            <BotEditorStore value={scopedStore}><BotEditorContext.Provider value={{ request: draft.request, draft: true, uploadAvatar: draft.uploadAvatar }}>
+            <BotEditorStore value={scopedStore}><BotEditorContext.Provider value={{ request: draft.request, draft: true }}>
               <DraftSection active={active} draft={draft} defaultsMode={defaultsMode}
                 owner={team && !defaultsMode ? { value: reportsToFor(chosenOwner, bot.section, parent.state.bots, team), choose: setChosenOwner } : undefined} />
             </BotEditorContext.Provider></BotEditorStore>
@@ -238,9 +240,9 @@ function DraftSection({ active, draft, defaultsMode, owner }: { active: Section;
   const team = useTeamPeople();
   const derived = useBotSettingsDerived(bot);
   if (active === "Identity") return <div className="space-y-4">
-    <StartingRole draft={draft} defaultsMode={defaultsMode} />
     <IdentitySection bot={bot} patch={derived.patch} activeState={derived.activeState} mascotMotion={null}
       namePlaceholder={defaultsMode ? t("newBot.randomName") : undefined} />
+    <StartingRole draft={draft} defaultsMode={defaultsMode} />
     <label className="block text-[13px] text-ink-secondary">{t("newBot.team")}
       <Select size="lg" className="mt-1.5 w-full" value={bot.section ?? ""} onChange={event => draft.patch({ section: event.target.value })}>
         <option value="">{t("teamSettings.general")}</option>{[...new Set([...(state.sections ?? []), ...state.bots.map(bot => bot.section ?? "")])].filter(Boolean).map(name => <option key={name}>{name}</option>)}
@@ -267,7 +269,7 @@ function StartingRole({ draft, defaultsMode }: { draft: BotCreationDraft; defaul
   const [presets, setPresets] = useState<BotPreset[]>([]);
   const [loads, setLoads] = useState(0);
   const [error, setError] = useState("");
-  const presetPicture = useRef(false);
+
   useEffect(() => {
     if (defaultsMode) return;
     let cancelled = false;
@@ -290,18 +292,6 @@ function StartingRole({ draft, defaultsMode }: { draft: BotCreationDraft; defaul
     }
     draft.patch(presetDraftPatch(preset));
     draft.choosePreset(chosenPreset(preset));
-    const picture = presetPictureFile(preset);
-    try {
-      if (picture) {
-        draft.patch({ avatarUrl: await draft.uploadAvatar(picture), avatarCrop: preset.bot.appearance!.avatar!.crop });
-        presetPicture.current = true;
-      } else if (presetPicture.current) {
-        draft.patch({ avatarUrl: "" });
-        presetPicture.current = false;
-      }
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
-    }
   };
   const remove = async (preset: BotPreset) => {
     setError("");

@@ -1,20 +1,16 @@
 import { api, desktopApprovalBridge, persistBotUpdate, persistTaskApproval, type Bot } from "@/state/store";
 import type { Routine } from "./routines";
 import type { BotCreationDraft } from "./bot-creation-draft";
-import { imageAttachmentFromFile } from "./composer-attachments";
 import type { BotVisibility } from "../../shared/wire";
-import { botAvatarUrlFromStoredPath } from "../../shared/bot-avatar";
 import { t } from "@/lib/i18n";
 
 export async function preparedBotTemplate(draft: BotCreationDraft) {
   const template = draft.export();
-  if (template.profile.avatarUrl?.startsWith("blob:")) {
-    if (!draft.avatarFile) throw new Error(t("newBot.avatar.chooseAgain"));
-    const uploaded = await imageAttachmentFromFile(draft.avatarFile);
-    const avatarUrl = uploaded && botAvatarUrlFromStoredPath(uploaded.path);
-    if (!avatarUrl) throw new Error(t("newBot.avatar.storeFailed"));
-    template.profile.avatarUrl = avatarUrl;
-  }
+  const profile = template.profile;
+  delete profile.avatarUrl;
+  delete profile.avatarCrop;
+  delete profile.mascotFaceColor;
+  delete profile.mascotExpression;
   return template;
 }
 
@@ -36,7 +32,8 @@ export async function createConfiguredBot(
     method: "POST", body: JSON.stringify({ name: profile.name, title: profile.title,
       description: profile.description, ...chosenAi, section: profile.section,
       useDefaults: false, ...(visibility !== undefined ? { visibility } : {}), ...(reportsTo ? { reportsTo } : {}),
-      ...(Object.hasOwn(template.profile, "toolScope") ? { settings: { toolScope } } : {}),
+      settings: { color: profile.color, mascotBody: profile.mascotBody,
+        ...(Object.hasOwn(template.profile, "toolScope") ? { toolScope } : {}) },
       ...(preset ? { preset: preset.id } : {}) }),
   });
   let bot = response.bot;

@@ -118,7 +118,7 @@ describe("mascotBody", () => {
       error:
         "mascotBody must be cursor, blob, circle, squircle, capsule, drop, shield, hexagon, diamond, star, " +
         "pumpkin, ghost, witch, bat, cat, skull, monster, mummy, vampire, spider, " +
-        "rocket, anaar, chakri, sparkler, bomb, laddu, chakli, jalebi, katli, or karanji",
+        "rocket, anaar, chakri, sparkler, bomb, laddu, chakli, jalebi, katli, karanji, or glyph-<shape>-<ink>",
     });
   });
 });

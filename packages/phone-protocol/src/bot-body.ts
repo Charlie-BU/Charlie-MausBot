@@ -1,12 +1,13 @@
 /** Every body a bot can wear: the gradient catalog plus the festival bodies. */
 
+import { GLYPHS } from "./glyph.ts";
 import { z } from "zod";
 
 import { DEFAULT_MASCOT_BODY, MASCOT_BODY_IDS } from "./mascot-bodies.ts";
 import { CARVED_BODY_IDS, DIWALI_BODY_IDS, HALLOWEEN_BODY_IDS, type CarvedBodyId } from "./carved-bodies.ts";
 import type { MausColor } from "./wire.ts";
 
-export const BOT_BODY_IDS = [...MASCOT_BODY_IDS, ...CARVED_BODY_IDS] as const;
+export const BOT_BODY_IDS = [...MASCOT_BODY_IDS, ...CARVED_BODY_IDS, ...GLYPHS] as const;
 
 export type BotBodyId = (typeof BOT_BODY_IDS)[number];
 

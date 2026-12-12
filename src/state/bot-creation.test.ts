@@ -1,6 +1,7 @@
 import { createElement, type Dispatch } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { setNewBotNameAsker } from "@/lib/new-bot";
 import { initialState, reducer, StoreProvider, useStore, type Action, type Bot } from "./store";
 
 const response = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
@@ -13,6 +14,7 @@ const flush = async () => { for (let i = 0; i < 30; i++) await Promise.resolve()
 
 // Capture the real command handler without mounting live event effects.
 function mount(request: typeof fetch) {
+  setNewBotNameAsker(async () => ({ name: "Scout", color: "purple", mascotBody: "glyph-hex-purple" }));
   vi.useFakeTimers();
   vi.stubGlobal("fetch", request);
   vi.stubGlobal("window", {});
@@ -21,7 +23,7 @@ function mount(request: typeof fetch) {
   renderToStaticMarkup(createElement(StoreProvider, null, createElement(Capture)));
   return dispatch;
 }
-afterEach(() => { vi.clearAllTimers(); vi.useRealTimers(); vi.unstubAllGlobals(); });
+afterEach(() => { setNewBotNameAsker(null); vi.clearAllTimers(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 describe("New bot", () => {
   const bot = { id: "created", threadId: "created-main", name: "Scout", messages: [] };

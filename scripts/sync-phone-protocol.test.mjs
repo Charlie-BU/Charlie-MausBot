@@ -45,7 +45,7 @@ describe("sync-phone-protocol", () => {
     const sources = git("ls-tree", "-r", "--name-only", "HEAD", "--", "packages/phone-protocol/src").split("\n")
       .filter((path) => !path.endsWith(".test.ts"));
     for (const name of [
-      "wire", "responses", "pairing-code", "app-rpc", "cursor-face-data", "failed-turn", "mention-boundary", "upload-limits",
+      "wire", "responses", "pairing-code", "app-rpc", "glyph", "failed-turn", "mention-boundary", "upload-limits",
       "markdown-plain-paths", "bot-limit", "codex-usage-limit", "cloud-hints", "waits",
       "phone-jobs", "phone-secret-envelope", "live-call", "cron-label", "plain-time-zone",
     ]) {

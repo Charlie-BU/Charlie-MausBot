@@ -4,7 +4,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { mcpServerNameError, mcpSharedServerRoom, parseStoredMcpServer } from "./mcp-registry.ts";
 import {
   AGENT_PARTS, agentReleaseValues, connectionLocalValue, connectionReleaseValue, pair, pairs, playbookValues,
-  ROOM_PARTS, roomReleaseValues, ROUTINE_PARTS, routineReleaseValues, scheduleValue, sha256Hex, TEAM_PARTS,
+  ROOM_PARTS, roomReleaseValues, ROUTINE_PARTS, routineReleaseValues, scheduleValue, TEAM_PARTS,
   type AgentPart, type PartPair, type TeamPart,
 } from "./package-parts.ts";
 import type { PresetRegistry } from "./presets.ts";
@@ -13,7 +13,7 @@ import type { SkillListing, SkillPackageStamp } from "./skills.ts";
 import type { BotRecord, GroupRecord, InstalledPackageMetadata, Store } from "./store.ts";
 import { importedMemberProfile, type ParsedTeamManifest, type TeamManifestMember } from "./team-manifest.ts";
 import { takeImportName } from "../shared/import-name.ts";
-import { decodeBase64, type PackageAgent, type PackageDocument, type PackageTrust } from "../shared/package-format.ts";
+import { type PackageAgent, type PackageDocument, type PackageTrust } from "../shared/package-format.ts";
 import type { BotVisibility, ModelSelection } from "../shared/wire.ts";
 
 export const NO_BOTS_MESSAGE = "This package has no bots. Add it from your organization's shelf, or update OpenMausBot.";
@@ -312,14 +312,6 @@ function runImport(source: ImportSource, options: PackageImportOptions, deps: Pa
         const playbook = playbookByKey.get(key);
         return playbook ? [{ ...playbook }] : [];
       });
-      let avatar: Partial<Pick<BotRecord, "avatarUrl" | "avatarCrop">> = {};
-      let avatarHash: string | null = null;
-      if (agent?.appearance.avatar) {
-        const bytes = decodeBase64(agent.appearance.avatar.data);
-        if (!bytes) throw new Error(`The picture for ${member.name} could not be read`);
-        avatar = { avatarUrl: deps.images.save(bytes, agent.appearance.avatar.mime), avatarCrop: agent.appearance.avatar.crop };
-        avatarHash = sha256Hex(bytes);
-      }
       const installed: InstalledPackageMetadata | undefined = pkg
         ? {
             id: pkg.id,
@@ -344,7 +336,6 @@ function runImport(source: ImportSource, options: PackageImportOptions, deps: Pa
         ...(playbooks.length ? { playbooks } : {}),
         ...(installed ? { installedPackage: installed } : {}),
         ...(agent?.connections ? { mcpServers: agent.connections.flatMap((key) => serverForKey.has(key) ? [serverForKey.get(key)!] : []) } : {}),
-        ...avatar,
       });
       for (const skillName of agent?.skills ?? []) {
         const skill = skillByName.get(skillName);
@@ -373,7 +364,7 @@ function runImport(source: ImportSource, options: PackageImportOptions, deps: Pa
             color: written.color,
             mascotExpression: written.mascotExpression ?? null,
             mascotBody: written.mascotBody ?? null,
-            avatar: avatarHash,
+            avatar: null,
             crop: written.avatarCrop ?? null,
           },
           playbooks: playbookValues(written.playbooks ?? []),

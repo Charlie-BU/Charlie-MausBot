@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { api, persistBotUpdate, type Bot } from "@/state/store";
 import { BotCreationDraft, EMPTY_BOT_DEFAULTS } from "./bot-creation-draft";
-import { chosenPreset, presetDraftPatch, presetGroups, presetPictureFile, presetSummaryLines, type BotPreset } from "./bot-presets";
+import { chosenPreset, presetDraftPatch, presetGroups, presetSummaryLines, type BotPreset } from "./bot-presets";
 import { createConfiguredBot } from "./create-configured-bot";
 
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
@@ -34,18 +34,11 @@ describe("presets in New bot", () => {
 
   it("fills only the name, words and look: never a model, computer, approval or connected apps", () => {
     const patch = presetDraftPatch(preset());
-    expect(patch).toEqual({ name: "Sky", title: "Support", description: "", soul: "Be kind.\n", color: "blue", mascotExpression: "happy" });
+    expect(patch).toEqual({ name: "Sky", title: "Support", description: "", soul: "Be kind.\n", color: "blue" });
     expect(presetDraftPatch(preset({ bot: {} })).name).toBe("Support agent");
     const draft = new BotCreationDraft({ ...EMPTY_BOT_DEFAULTS, profile: { approvalMode: "auto", computer: "local", composio: true, modelSelection: { instanceId: "claude", model: "opus" } } }, vi.fn());
     draft.patch(patch);
     expect(draft.template.profile).toMatchObject({ approvalMode: "auto", computer: "local", composio: true, modelSelection: { instanceId: "claude", model: "opus" } });
-  });
-
-  it("turns the preset's picture into a file the draft uploads like any picture", async () => {
-    const file = presetPictureFile(preset())!;
-    expect(file.type).toBe("image/png");
-    expect(new Uint8Array(await file.arrayBuffer()).slice(0, 4)).toEqual(new Uint8Array([0x89, 0x50, 0x4e, 0x47]));
-    expect(presetPictureFile(preset({ bot: { name: "Sky" } }))).toBeNull();
   });
 
   it("says where a preset came from and what it adds, switched on only from the organization", () => {

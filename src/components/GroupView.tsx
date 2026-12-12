@@ -1111,8 +1111,6 @@ export function GroupView({ group, inForkPanel = false }: { group: Group; inFork
                   bot={presenceSpeaker ?? { color: "green" }}
                   state={toolInFlight && !awaited ? "working" : "thinking"}
                   size={36}
-                  forward={false}
-                  lookAround={1}
                   trackPointer={false}
                 />
               }
