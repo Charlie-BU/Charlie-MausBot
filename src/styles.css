@@ -177,8 +177,10 @@
 @media (pointer: fine) { .table-plate .table-action { width: 24px; height: 24px; min-width: 24px; min-height: 24px; } }
 
 @theme {
-  --color-composer-action: #000;
-  --color-composer-action-ink: #fff;
+  --color-composer-action: var(--color-ink);
+  --color-composer-action-ink: var(--color-app);
+  --color-ink-quaternary: color-mix(in srgb, var(--color-ink) 38%, transparent);
+  --color-hairline-subtle: color-mix(in srgb, var(--color-hairline) 50%, transparent);
   --animate-panel-in: panel-in 0.24s cubic-bezier(0.22, 1, 0.36, 1);
   --animate-sheet-in: sheet-in 0.26s cubic-bezier(0.22, 1, 0.36, 1);
   --animate-workspace-in: workspace-in 0.18s cubic-bezier(0.22, 1, 0.36, 1);
@@ -342,6 +344,10 @@
   --color-ink: #f5f5f5;
   --color-ink-secondary: #f5f5f5a8;
   --color-ink-tertiary: #f5f5f591;
+  --color-ink-quaternary: color-mix(in srgb, var(--color-ink) 38%, transparent);
+  --color-hairline-subtle: color-mix(in srgb, var(--color-hairline) 50%, transparent);
+  --color-composer-action: var(--color-ink);
+  --color-composer-action-ink: var(--color-app);
   --color-accent: #1084fe;
   --color-accent-border: #459ffe;
   --color-accent-text: #7fc0ff;
@@ -416,6 +422,10 @@
   --color-ink: #1a1a18;           /* 17.4:1 on white */
   --color-ink-secondary: #6b6559; /* #8b8578 was 3.67:1 → 5.78:1 */
   --color-ink-tertiary: #6d685c;
+  --color-ink-quaternary: color-mix(in srgb, var(--color-ink) 38%, transparent);
+  --color-hairline-subtle: color-mix(in srgb, var(--color-hairline) 50%, transparent);
+  --color-composer-action: var(--color-ink);
+  --color-composer-action-ink: var(--color-app);
 
   /* Two accent tones: the fill carries white, the text stands on white. */
   --color-accent: #a05f25;        /* #b06a2c darkened → 5.05:1 */
@@ -440,7 +450,7 @@
   --radius-lg: 6px;
   --radius-xl: 10px;
   --radius-xs: 2px; --radius-sm: 4px; --radius-md: 6px;
-  --radius-2xl: 16px; --radius-3xl: 24px; --radius-4xl: 32px;
+  --radius-2xl: 16px; --radius-3xl: 18px; --radius-4xl: 20px;
   --color-edge: color-mix(in srgb, var(--color-ink) 8%, transparent);
   --identity-green: #007f48;
   --identity-blue: #1b6adc;
@@ -492,6 +502,10 @@
   --color-ink: #f4efe4;           /* warm off-white, never pure #fff */
   --color-ink-secondary: #b0a696; /* 6.7:1 on raised, 5.9:1 on hover */
   --color-ink-tertiary: #9c9384;
+  --color-ink-quaternary: color-mix(in srgb, var(--color-ink) 38%, transparent);
+  --color-hairline-subtle: color-mix(in srgb, var(--color-hairline) 50%, transparent);
+  --color-composer-action: var(--color-ink);
+  --color-composer-action-ink: var(--color-app);
 
   /* Brass. Bright fill, dark lettering — the inversion described above. */
   --color-accent: #d99a3e;
@@ -515,7 +529,7 @@
   --radius-lg: 4px;
   --radius-xl: 8px;
   --radius-xs: 2px; --radius-sm: 4px; --radius-md: 6px;
-  --radius-2xl: 16px; --radius-3xl: 24px; --radius-4xl: 32px;
+  --radius-2xl: 16px; --radius-3xl: 18px; --radius-4xl: 20px;
   --color-edge: color-mix(in srgb, var(--color-ink) 8%, transparent);
   --identity-green: #009957;
   --identity-blue: #377FE6;
@@ -575,6 +589,10 @@
                                      as a foreign object on a tinted ground */
   --color-ink-secondary: #4d5c5b; /* 7.0:1 on white, 5.8:1 on the ground */
   --color-ink-tertiary: #566564;
+  --color-ink-quaternary: color-mix(in srgb, var(--color-ink) 38%, transparent);
+  --color-hairline-subtle: color-mix(in srgb, var(--color-hairline) 50%, transparent);
+  --color-composer-action: var(--color-ink);
+  --color-composer-action-ink: var(--color-app);
 
   --color-accent: #11736d;        /* deep teal, carries white at 5.68:1 */
   --color-accent-border: #14807a;
@@ -597,7 +615,7 @@
   --radius-lg: 8px;
   --radius-xl: 14px;
   --radius-xs: 2px; --radius-sm: 4px; --radius-md: 6px;
-  --radius-2xl: 16px; --radius-3xl: 24px; --radius-4xl: 32px;
+  --radius-2xl: 16px; --radius-3xl: 18px; --radius-4xl: 20px;
   --color-edge: color-mix(in srgb, var(--color-ink) 8%, transparent);
   --identity-green: #007945;
   --identity-blue: #1a65d1;
@@ -637,6 +655,10 @@
   --color-ink: #f2f4f7;
   --color-ink-secondary: #b3b8c2;
   --color-ink-tertiary: #9fa4ad;
+  --color-ink-quaternary: color-mix(in srgb, var(--color-ink) 38%, transparent);
+  --color-hairline-subtle: color-mix(in srgb, var(--color-hairline) 50%, transparent);
+  --color-composer-action: var(--color-ink);
+  --color-composer-action-ink: var(--color-app);
 
   --color-accent: #4f75a2;
   --color-accent-border: #698fbb;
@@ -659,7 +681,7 @@
   --radius-lg: 6px;
   --radius-xl: 10px;
   --radius-xs: 2px; --radius-sm: 4px; --radius-md: 6px;
-  --radius-2xl: 16px; --radius-3xl: 24px; --radius-4xl: 32px;
+  --radius-2xl: 16px; --radius-3xl: 18px; --radius-4xl: 20px;
   --color-edge: color-mix(in srgb, var(--color-ink) 8%, transparent);
   --identity-green: #009957;
   --identity-blue: #377FE6;
@@ -699,6 +721,10 @@
   --color-ink: #1d2229;
   --color-ink-secondary: #59616c;
   --color-ink-tertiary: #5f6671;
+  --color-ink-quaternary: color-mix(in srgb, var(--color-ink) 38%, transparent);
+  --color-hairline-subtle: color-mix(in srgb, var(--color-hairline) 50%, transparent);
+  --color-composer-action: var(--color-ink);
+  --color-composer-action-ink: var(--color-app);
 
   --color-accent: #355f8a;
   --color-accent-border: #4978a6;
@@ -721,7 +747,7 @@
   --radius-lg: 8px;
   --radius-xl: 12px;
   --radius-xs: 2px; --radius-sm: 4px; --radius-md: 6px;
-  --radius-2xl: 16px; --radius-3xl: 24px; --radius-4xl: 32px;
+  --radius-2xl: 16px; --radius-3xl: 18px; --radius-4xl: 20px;
   --color-edge: color-mix(in srgb, var(--color-ink) 8%, transparent);
   --identity-green: #007d47;
   --identity-blue: #1b68d7;
@@ -760,6 +786,10 @@
   --color-ink: #f4eff6;
   --color-ink-secondary: #b9afbd;
   --color-ink-tertiary: #a199a5;
+  --color-ink-quaternary: color-mix(in srgb, var(--color-ink) 38%, transparent);
+  --color-hairline-subtle: color-mix(in srgb, var(--color-hairline) 50%, transparent);
+  --color-composer-action: var(--color-ink);
+  --color-composer-action-ink: var(--color-app);
 
   --color-accent: #765683;
   --color-accent-border: #9670a3;
@@ -782,7 +812,7 @@
   --radius-lg: 8px;
   --radius-xl: 12px;
   --radius-xs: 2px; --radius-sm: 4px; --radius-md: 6px;
-  --radius-2xl: 16px; --radius-3xl: 24px; --radius-4xl: 32px;
+  --radius-2xl: 16px; --radius-3xl: 18px; --radius-4xl: 20px;
   --color-edge: color-mix(in srgb, var(--color-ink) 8%, transparent);
   --identity-green: #009957;
   --identity-blue: #377FE6;
@@ -831,6 +861,10 @@
   --color-ink: #1c1c1c;
   --color-ink-secondary: #1c1c1cad;
   --color-ink-tertiary: #1c1c1ca6;
+  --color-ink-quaternary: color-mix(in srgb, var(--color-ink) 38%, transparent);
+  --color-hairline-subtle: color-mix(in srgb, var(--color-hairline) 50%, transparent);
+  --color-composer-action: var(--color-ink);
+  --color-composer-action-ink: var(--color-app);
 
   --color-accent: #126fd4;
   --color-accent-border: #1680f3;
@@ -898,6 +932,10 @@
   --color-ink: #0f1a13;
   --color-ink-secondary: #3e4a42;
   --color-ink-tertiary: #4f5c54;
+  --color-ink-quaternary: color-mix(in srgb, var(--color-ink) 38%, transparent);
+  --color-hairline-subtle: color-mix(in srgb, var(--color-hairline) 50%, transparent);
+  --color-composer-action: var(--color-ink);
+  --color-composer-action-ink: var(--color-app);
 
   --color-accent: #1a7a48;
   --color-accent-border: #1f8a52;
@@ -925,7 +963,7 @@
   --radius-lg: 10px;
   --radius-xl: 16px;
   --radius-xs: 2px; --radius-sm: 4px; --radius-md: 6px;
-  --radius-2xl: 16px; --radius-3xl: 24px; --radius-4xl: 32px;
+  --radius-2xl: 16px; --radius-3xl: 18px; --radius-4xl: 20px;
   --color-edge: color-mix(in srgb, var(--color-ink) 8%, transparent);
   --identity-green: #00884e;
   --identity-blue: #2573e4;
@@ -962,6 +1000,10 @@
   --color-ink: #1b1613;
   --color-ink-secondary: #3a322d;
   --color-ink-tertiary: #5f5650;
+  --color-ink-quaternary: color-mix(in srgb, var(--color-ink) 38%, transparent);
+  --color-hairline-subtle: color-mix(in srgb, var(--color-hairline) 50%, transparent);
+  --color-composer-action: var(--color-ink);
+  --color-composer-action-ink: var(--color-app);
 
   --color-accent: #7f52f0;
   --color-accent-border: #8b5cf6;
@@ -989,7 +1031,7 @@
   --radius-lg: 12px;
   --radius-xl: 18px;
   --radius-xs: 2px; --radius-sm: 4px; --radius-md: 6px;
-  --radius-2xl: 16px; --radius-3xl: 24px; --radius-4xl: 32px;
+  --radius-2xl: 16px; --radius-3xl: 18px; --radius-4xl: 20px;
   --color-edge: color-mix(in srgb, var(--color-ink) 8%, transparent);
   --identity-green: #00824a;
   --identity-blue: #1c6de0;
@@ -1024,6 +1066,10 @@
   --color-ink: #f8efe2;
   --color-ink-secondary: #c2b3cc;
   --color-ink-tertiary: #a898b4;
+  --color-ink-quaternary: color-mix(in srgb, var(--color-ink) 38%, transparent);
+  --color-hairline-subtle: color-mix(in srgb, var(--color-hairline) 50%, transparent);
+  --color-composer-action: var(--color-ink);
+  --color-composer-action-ink: var(--color-app);
 
   --color-accent: #ff7f1f;
   --color-accent-border: #ff8f3a;
@@ -1046,7 +1092,7 @@
   --radius-lg: 8px;
   --radius-xl: 12px;
   --radius-xs: 2px; --radius-sm: 4px; --radius-md: 6px;
-  --radius-2xl: 16px; --radius-3xl: 24px; --radius-4xl: 32px;
+  --radius-2xl: 16px; --radius-3xl: 18px; --radius-4xl: 20px;
   --color-edge: color-mix(in srgb, var(--color-ink) 8%, transparent);
   --identity-green: #009957;
   --identity-blue: #377FE6;
@@ -1081,6 +1127,10 @@
   --color-ink: #fff3e0;
   --color-ink-secondary: #cdbfdc;
   --color-ink-tertiary: #ab9dc0;
+  --color-ink-quaternary: color-mix(in srgb, var(--color-ink) 38%, transparent);
+  --color-hairline-subtle: color-mix(in srgb, var(--color-hairline) 50%, transparent);
+  --color-composer-action: var(--color-ink);
+  --color-composer-action-ink: var(--color-app);
 
   --color-accent: #ffb22e;
   --color-accent-border: #ffc04f;
@@ -1103,7 +1153,7 @@
   --radius-lg: 8px;
   --radius-xl: 12px;
   --radius-xs: 2px; --radius-sm: 4px; --radius-md: 6px;
-  --radius-2xl: 16px; --radius-3xl: 24px; --radius-4xl: 32px;
+  --radius-2xl: 16px; --radius-3xl: 18px; --radius-4xl: 20px;
   --color-edge: color-mix(in srgb, var(--color-ink) 8%, transparent);
   --identity-green: #009957;
   --identity-blue: #377FE6;
@@ -1139,6 +1189,10 @@
   --color-ink: #f2f5f2;
   --color-ink-secondary: #f2f5f2a8;
   --color-ink-tertiary: #f2f5f291;
+  --color-ink-quaternary: color-mix(in srgb, var(--color-ink) 38%, transparent);
+  --color-hairline-subtle: color-mix(in srgb, var(--color-hairline) 50%, transparent);
+  --color-composer-action: var(--color-ink);
+  --color-composer-action-ink: var(--color-app);
 
   --color-accent: #3ccf73;
   --color-accent-border: #5ad98a;
@@ -1238,11 +1292,30 @@
   color: var(--color-ink-secondary);
   opacity: 1;
 }
+.bg-composer-action:enabled:hover {
+  background-color: color-mix(in srgb, var(--color-composer-action) 88%, var(--color-composer));
+}
 
 /* Shiki emits both palettes so cached blocks follow the nearest skin without
    re-tokenizing. Scope the scheme to code; native controls keep their styling. */
 .chat-md .shiki {
   color-scheme: var(--code-color-scheme);
+}
+.chat-code-block .shiki .line.diff.add {
+  display: inline-block;
+  width: 100%;
+  background: color-mix(in srgb, var(--color-success) 10%, transparent);
+  border-inline-start: 3px solid var(--color-success);
+  padding-inline-start: 9px;
+  margin-inline-start: -12px;
+}
+.chat-code-block .shiki .line.diff.remove {
+  display: inline-block;
+  width: 100%;
+  background: color-mix(in srgb, var(--color-danger) 10%, transparent);
+  border-inline-start: 3px solid var(--color-danger);
+  padding-inline-start: 9px;
+  margin-inline-start: -12px;
 }
 
 /* Keep KaTeX's formula layout intact, but scroll long formulas inside the
@@ -2076,7 +2149,7 @@ body {
   outline: 2px solid var(--color-focus);
   outline-offset: 2px;
 }
-:is(button, summary, input:is([type="button"], [type="submit"], [type="reset"], [type="image"]), [role="button"], [role="tab"], [role="switch"], [role^="menuitem"]) {
+:root:not([data-keyboard-nav]) :is(button, summary, input:is([type="button"], [type="submit"], [type="reset"], [type="image"]), [role="button"], [role="tab"], [role="switch"], [role^="menuitem"]) {
   &:focus-visible {
     outline: none;
   }
@@ -2086,7 +2159,8 @@ body {
     --tw-ring-shadow: 0 0 transparent;
     --tw-ring-offset-shadow: 0 0 transparent;
   }
-
+}
+:is(button, summary, input:is([type="button"], [type="submit"], [type="reset"], [type="image"]), [role="button"], [role="tab"], [role="switch"], [role^="menuitem"]) {
   @media (forced-colors: active) {
     &:focus-visible {
       forced-color-adjust: none;
@@ -3535,6 +3609,31 @@ button:disabled.bg-danger {
     --radius-2xl: 22px;
     --radius-3xl: 28px;
     --radius-menu: 22px;
+  }
+  :is([data-skin="daylight"]) {
+    --radius-lg: 12px;
+    --radius-xl: 18px;
+    --radius-2xl: 22px;
+    --radius-3xl: 28px;
+    --radius-menu: 22px;
+  }
+  [data-skin]:not([data-skin="midnight"], [data-skin="meadow"], [data-skin="daylight"]) {
+    --radius-lg: 12px;
+    --radius-xl: 18px;
+    --radius-2xl: 22px;
+    --radius-3xl: 28px;
+    --radius-menu: 22px;
+  }
+}
+
+.touch-hit {
+  position: relative;
+}
+@media (pointer: coarse) {
+  .touch-hit::after {
+    content: "";
+    position: absolute;
+    inset: -6px;
   }
 }
 

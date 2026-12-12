@@ -265,7 +265,7 @@ export function CallTargetButton({
           active
             ? "bg-danger text-white hover:brightness-110"
             : inverse
-              ? "bg-composer-action text-composer-action-ink max-md:size-9"
+              ? "bg-composer-action text-composer-action-ink max-md:size-9 enabled:active:scale-95"
             : fill
               ? "hover:brightness-110"
             : placement === "panel"

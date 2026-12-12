@@ -227,8 +227,8 @@ export function CodeBlock({ code, lang, initialWrap = false, open = false }: Cod
 
 
   return (
-    <div ref={frame} dir="ltr" data-look="code-block" className="chat-code-block my-2 overflow-hidden rounded-lg border border-hairline/40 bg-inset">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline/30 bg-raised/30 px-3 py-1.5 text-xs">
+    <div ref={frame} dir="ltr" data-look="code-block" className="chat-code-block my-2 overflow-hidden rounded-lg border border-hairline-subtle bg-inset">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline-subtle bg-raised/30 px-3 py-1.5 max-sm:py-1 text-xs">
         <div className="flex min-w-0 flex-1 items-center gap-2">
           <span title={displayLanguage} className="min-w-0 truncate rounded border border-hairline/40 bg-raised px-1.5 py-0.5 text-[11px] font-medium tracking-wide text-ink select-none">
             {displayLanguage}
@@ -275,8 +275,7 @@ export function CodeBlock({ code, lang, initialWrap = false, open = false }: Cod
             {copied === "failed" ? <X size={12} className="text-danger" aria-hidden="true" />
               : copied === "copied" ? <Check size={12} className="text-success" aria-hidden="true" />
                 : <Copy size={12} aria-hidden="true" />}
-            <span aria-hidden="true" className="hidden max-sm:inline touch:inline">{t("code.copy")}</span>
-            <span role="status" className={`max-sm:sr-only touch:sr-only ${copied === "failed" ? "text-danger font-medium" : copied === "copied" ? "text-success font-medium" : ""}`}>
+            <span role="status" className={copied === "failed" ? "text-danger font-medium" : copied === "copied" ? "text-success font-medium" : ""}>
               {copied === "failed" ? t("common.copyFailed") : copied === "copied" ? t("code.copied") : t("code.copy")}
             </span>
           </button>

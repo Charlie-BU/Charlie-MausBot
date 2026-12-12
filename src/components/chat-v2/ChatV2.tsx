@@ -15,6 +15,7 @@ import { ChatPins, useChatPins } from "./ChatPins";
 import { type PinAction, pinItem, deleteMessageItem, replyAndCopy, useBotMessageMenu } from "../message-menu";
 import { ChatHeaderMenu } from "../ChatMoreMenu";
 import { ChatFindBar } from "../ChatFindBar";
+import { InlineMessageEdit } from "../InlineMessageEdit";
 import { useChatFindRequests, useChatFindShortcut } from "@/lib/chat-find";
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ClipboardList, ChevronRight, Loader2 } from "lucide-react";
@@ -394,8 +395,18 @@ export function ChatV2({ profile, phoneLayout = false }: { profile: Bot; phoneLa
       {message.proactive && <div className="pb-3"><ProactiveCaption at={message.at} /></div>}
       {message.automation && !message.automation.oneShot && hiddenRoutines?.[message.automation.routineId] === undefined && <div className="pb-3"><AutomationCaption message={message} line={message.automation} botId={bot.id} /></div>}
       {message.id === unread.messageId && <NewMessagesDivider fading={unread.fading} />}
-      {editing?.id === message.id ? <form onSubmit={e => { e.preventDefault(); const text = String(new FormData(e.currentTarget).get("text") ?? "").trim(); if (text) { dispatch({ type: "editMessage", botId: bot.id, threadId: bot.threadId, messageId: editing.id, text }); setEditing(null); } }}>
-        <input autoFocus className="outline-none focus:bg-raised/50" name="text" defaultValue={editing.text} onKeyDown={e => { if (e.key === "Escape") setEditing(null); }} /></form> :
+      {editing?.id === message.id ? (
+        <div className="flex justify-end py-1">
+          <InlineMessageEdit
+            initialText={editing.text ?? ""}
+            onCancel={() => setEditing(null)}
+            onSave={(text) => {
+              dispatch({ type: "editMessage", botId: bot.id, threadId: bot.threadId, messageId: editing.id, text });
+              setEditing(null);
+            }}
+          />
+        </div>
+      ) : (
         <Row pinned={pinnedIds.has(message.id)} onPin={writable && !pendingIds.has(message.id) ? update : undefined} onDelete={requestDelete} mentionPeers={mentionPeers} phoneLayout={phoneLayout} ownBubbleStyle={ownBubbleStyle} digest={digestByReply.get(message.id)} message={message} botId={bot.id} botName={bot.name} color={bot.color} threadId={bot.threadId}
           busy={busy} hasMore={message.kind === "call" && historyPage.hasMore}
           failure={message.tool && failedTurnCause(message.tool.name) !== null
@@ -405,7 +416,8 @@ export function ChatV2({ profile, phoneLayout = false }: { profile: Bot; phoneLa
           transcript={message.setupOffer || richRowKind(message) === "options" || message.kind === "call" ? history : EMPTY_TRANSCRIPT}
           quoted={message.replyToId ? messageById.get(message.replyToId) : undefined}
           navigateCitation={navigateCitation} jumpTo={historyPage.jumpTo} canLoadQuote={historyPage.hasMore} loadingQuote={Boolean(message.replyToId && historyPage.pending)}
-          reply={writable ? draft.selectReply : undefined} />}
+          reply={writable ? draft.selectReply : undefined} />
+      )}
     </div>;
   };
   return <main data-chat-v2 data-stop-presentation={stopPresentation} className="v2-page">

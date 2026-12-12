@@ -17,6 +17,8 @@ import { ConfirmDialog } from "./ConfirmDialog";
 import { threadLinkLabel } from "../../shared/thread-link";
 import { isSnoozed, orderedThreadList } from "../../shared/wire";
 import { Select } from "./Select";
+import { NestedMenuHost, nextMenuIndex } from "./SidebarPopoverMenu";
+import { clampMenuPosition } from "@/lib/clamp-menu-position";
 import { WorkingTimer } from "./WorkingIndicator";
 import { rowSelectedSurface } from "./SidebarRowMarkers";
 import { useHeldText } from "./SidebarWorkingStep";
@@ -289,7 +291,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow({ task, ownerId, 
   const tickable = isTickable(task);
   const choose = (event: React.MouseEvent) => { if (!selectMode) onSelect(task); else if (tickable) onToggleSelect?.(task, event.shiftKey); };
   const contextMenu = (event: React.MouseEvent) => { event.preventDefault(); if (!selectMode) openMenu(event.clientX, event.clientY); };
-  const openMenu = (x: number, y: number) => setMenu({ left: Math.max(8, Math.min(x, window.innerWidth - 228)), top: Math.max(8, Math.min(y, window.innerHeight - 230)) });
+  const openMenu = (x: number, y: number) => setMenu(clampMenuPosition(x, y, 220, 230));
   const startRename = () => { if (task.sharedChat) return; finishing.current = false; setDraft(task.title); setRenaming(true); setMenu(null); };
   const copyLink = () => {
     setMenu(null);
@@ -321,8 +323,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow({ task, ownerId, 
     const keepOnScreen = () => {
       const el = menuRef.current;
       if (!el) return;
-      const top = Math.max(8, window.innerHeight - el.offsetHeight - 8);
-      setMenu((current) => (current && current.top > top ? { ...current, top } : current));
+      setMenu((current) => {
+        if (!current) return current;
+        const clamped = clampMenuPosition(current.left, current.top, el.offsetWidth, el.offsetHeight);
+        return clamped.left !== current.left || clamped.top !== current.top ? clamped : current;
+      });
     };
     keepOnScreen();
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(keepOnScreen);
@@ -347,7 +352,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow({ task, ownerId, 
         {...(selectMode ? { role: "checkbox", "aria-checked": checked, "aria-disabled": !tickable, "aria-label": t("task.bulk.rowCheck", { title: displayTitle }) } : {})}
         onClick={choose} onDoubleClick={selectMode ? undefined : startRename} onContextMenu={contextMenu}
         onKeyDown={(event) => { if (opensRowMenuFromKey(event.key, event.shiftKey, selectMode)) { event.preventDefault(); const rect = event.currentTarget.getBoundingClientRect(); openMenu(rect.left, rect.bottom); } }}
-        className={cn("flex min-w-0 flex-1 items-center gap-2 rounded-md pl-6 pr-1 text-left text-[13px] font-medium outline-none focus-visible:ring-1 focus-visible:ring-accent/60", "min-h-8 py-1.5", current ? "font-semibold text-ink" : "text-ink-secondary hover:text-ink", panel && "rounded-[8px] py-2 pl-3.5 pr-3.5 text-[14px] text-ink", selectMode && "pl-1.5", selectMode && !tickable && "cursor-not-allowed opacity-60")}>
+        className={cn("flex min-w-0 flex-1 items-center gap-2 rounded-md ps-6 pe-1 text-start text-[13px] font-medium outline-none focus-visible:ring-1 focus-visible:ring-accent/60", "min-h-8 py-1.5", current ? "font-semibold text-ink" : "text-ink-secondary hover:text-ink", panel && "rounded-[8px] py-2 px-3.5 text-[14px] text-ink", selectMode && "ps-1.5", selectMode && !tickable && "cursor-not-allowed opacity-60")}>
         {selectMode && <span aria-hidden="true" title={tickable ? undefined : t("task.bulk.running")}
           className={cn("flex size-3.5 shrink-0 items-center justify-center rounded-[3px] border", checked ? "border-accent bg-accent text-white" : "border-ink-tertiary", !tickable && "opacity-50")}>
           {checked && <Check size={10} strokeWidth={3} />}
@@ -373,13 +378,23 @@ export const SidebarThreadRow = memo(function SidebarThreadRow({ task, ownerId, 
       </span>}
       {!selectMode && <button ref={actionRef} type="button" aria-label={t("task.actions", { title: displayTitle })} aria-expanded={Boolean(menu)}
         onClick={(event) => { if (menu) { setMenu(null); return; } const rect = event.currentTarget.getBoundingClientRect(); openMenu(rect.left, rect.bottom); }}
-        className={cn("mr-0.5 flex size-6 shrink-0 items-center justify-center rounded text-ink-secondary opacity-0 interaction:bg-raised/50 hover:text-ink focus-visible:opacity-100 group-hover/thread:opacity-100 max-md:opacity-70 touch:opacity-70", panel && "absolute end-1.5 top-1.5 me-0")}>
+        className={cn("me-0.5 flex size-6 shrink-0 items-center justify-center rounded text-ink-secondary opacity-0 interaction:bg-raised/50 hover:text-ink focus-visible:opacity-100 group-hover/thread:opacity-100 max-md:opacity-70 touch:opacity-70", panel && "absolute end-1.5 top-1.5 me-0")}>
         <MoreHorizontal size={13} />
       </button>}
     </div>
-    {menuMotion.shown && menuMotion.value && createPortal(<div ref={menuRef} data-thread-overlay role="group" aria-label={t("task.actions", { title: displayTitle })} style={menuMotion.value}
-      className={cn("fixed z-50 max-h-[calc(100vh-16px)] w-[220px] overflow-y-auto", MENU_SHEET, menuMotion.className)} {...menuMotion.exitProps}
-      onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); setMenu(null); actionRef.current?.focus(); } }}>
+    {menuMotion.shown && menuMotion.value && createPortal(
+      <NestedMenuHost.Provider value={menuRef}>
+        <div ref={menuRef} data-thread-overlay role="menu" aria-label={t("task.actions", { title: displayTitle })} style={menuMotion.value}
+          className={cn("fixed z-50 max-h-[calc(100vh-16px)] w-[220px] overflow-y-auto", MENU_SHEET, menuMotion.className)} {...menuMotion.exitProps}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); setMenu(null); actionRef.current?.focus(); return; }
+            if (event.target instanceof HTMLElement && (event.target.tagName === "SELECT" || event.target.closest("[data-sidebar-popover-menu]"))) return;
+            const buttons = [...(menuRef.current?.querySelectorAll<HTMLButtonElement>(":scope > button:not(:disabled), :scope button:not(:disabled)") ?? [])]
+              .filter((el) => el.closest("[data-thread-overlay]") === menuRef.current);
+            const currentIndex = buttons.indexOf(document.activeElement as HTMLButtonElement);
+            const nextIndex = nextMenuIndex(event.key, currentIndex, buttons.length);
+            if (nextIndex !== null) { event.preventDefault(); buttons[nextIndex]?.focus(); }
+          }}>
       <button type="button" onClick={copyLink} className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[14px] leading-[18px] text-ink interaction:bg-raised/50"><Link2 size={16} />{t("task.copyLink")}</button>
       {webLink && <button type="button" onClick={() => { setMenu(null); void copyText(webLink); }} className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[14px] leading-[18px] text-ink interaction:bg-raised/50"><Link2 size={16} />{t("task.copyLink")} (HTTP{webLink.startsWith("https:") ? "S" : ""})</button>}
       {!task.sharedChat && <button type="button" onClick={startRename} className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[14px] leading-[18px] text-ink interaction:bg-raised/50"><Pencil size={16} />{t("task.renameAria")}</button>}
@@ -405,7 +420,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow({ task, ownerId, 
       {onSnooze && snoozed && <button type="button" onClick={() => { setMenu(null); onSnooze(task, null); }} className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[14px] leading-[18px] text-ink interaction:bg-raised/50"><BellOff size={16} />{t("task.stopSnoozing")}</button>}
       {onRefreshPermissions && <button type="button" disabled={isWorking(task)} title={t("task.refreshPermissionsHint")} onClick={() => { setMenu(null); onRefreshPermissions(task); }} className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[14px] leading-[18px] text-ink interaction:bg-raised/50 disabled:opacity-40"><RefreshCw size={16} />{t("task.refreshPermissions")}</button>}
       <button type="button" disabled={isWorking(task)} onClick={() => { setMenu(null); setDeleting(true); }} className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[14px] leading-[18px] text-danger interaction:bg-raised/50 disabled:opacity-40"><Trash2 size={16} />{t("task.deleteAria")}</button>
-    </div>, document.body)}
+        </div>
+      </NestedMenuHost.Provider>, document.body)}
     <ConfirmDialog open={deleting} title={t("task.deleteConfirm")} body={t("task.deleteBody", { title: task.title })} confirmLabel={t("task.deleteAria")}
       onCancel={() => setDeleting(false)} onConfirm={() => { if (!isWorking(task)) onDelete(task); setDeleting(false); }} returnFocusRef={actionRef} />
   </>;

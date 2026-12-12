@@ -130,10 +130,10 @@ export function ApprovalModeSelector({
           aria-label={t("approvalMode.menuAria", { provider: providerName })}
           {...motion.exitProps}
           className={cn(
-            "absolute z-40 w-[340px] overflow-hidden", MENU_SHEET,
+            "absolute z-40 w-[340px] max-w-[calc(100vw-var(--rail-beside,0px)-16px)] overflow-hidden", MENU_SHEET,
             menuDirection === "up" ? "bottom-full mb-2" : "top-full mt-2",
-            align === "right" ? "right-0" : "left-0",
-            wide && "w-full min-w-[340px]",
+            align === "right" ? "end-0" : "start-0",
+            wide && "w-full min-w-[min(340px,100vw-var(--rail-beside,0px)-16px)]",
             motion.className,
           )}
         >

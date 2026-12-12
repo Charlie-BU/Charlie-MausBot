@@ -457,7 +457,8 @@ export function PlacesRail({ chrome = false }: { chrome?: boolean }) {
   // The menu opens next to the tile or row it was asked from (measured now, while that row is there), within the rail.
   const openMenu = ({ place, from }: MenuAt) => {
     const nav = navRef.current;
-    setMenu({ place, top: nav ? Math.max(8, Math.min(topWithin(from, nav) - 6, nav.clientHeight - 200)) : 8 });
+    const rawTop = nav ? topWithin(from, nav) - 6 : 8;
+    setMenu({ place, top: Math.max(8, Math.min(rawTop, (nav?.clientHeight ?? window.innerHeight) - 216)) });
   };
   return <nav ref={navRef} aria-label={t("rail.label")} data-places-rail data-look="rail" style={drag}
     className={cn("relative w-9 shrink-0 flex-col items-center", chrome ? "flex h-full" : "hidden md:flex",

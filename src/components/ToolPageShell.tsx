@@ -6,7 +6,7 @@ import { useDesktopCapabilities } from "@/components/DesktopCapabilities";
 // The page a Tools entry opens in place of the chat (Automations and its calendar, Published apps): one header with
 // Back, the title and the page's own controls, over the page's body.
 
-export const TOOL_PAGE_TITLE = "mr-1 text-[18px] font-semibold tracking-tight text-ink";
+export const TOOL_PAGE_TITLE = "me-1 text-[18px] font-semibold tracking-tight text-ink";
 
 // SAFETY: Electron's -webkit-app-region is not in React's CSSProperties type; the renderer accepts it as an inline style.
 const DRAG = { WebkitAppRegion: "drag" } as CSSProperties, NO_DRAG = { WebkitAppRegion: "no-drag" } as CSSProperties;
@@ -27,9 +27,9 @@ export function ToolPageHeader({ backLabel, onBack, backRef, children }: {
 }) {
   const macInset = useMacInset();
   return (
-    <header className="shrink-0 border-b border-hairline/35 bg-app py-3 pr-4 pl-12 md:pl-4" style={macInset ? DRAG : undefined}>
+    <header className="shrink-0 border-b border-hairline/35 bg-app py-3 pe-4 ps-14 md:ps-4" style={macInset ? DRAG : undefined}>
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" ref={backRef} onClick={onBack} aria-label={backLabel} title={backLabel} className="flex size-9 shrink-0 items-center justify-center rounded-lg text-ink-secondary interaction:bg-raised/50 hover:text-ink" style={macInset ? NO_DRAG : undefined}><ArrowLeft size={18} /></button>
+        <button type="button" ref={backRef} onClick={onBack} aria-label={backLabel} title={backLabel} className="touch-hit flex size-9 shrink-0 items-center justify-center rounded-lg text-ink-secondary interaction:bg-raised/50 hover:text-ink" style={macInset ? NO_DRAG : undefined}><ArrowLeft size={18} className="rtl:-scale-x-100" /></button>
         {children}
       </div>
     </header>
@@ -37,5 +37,5 @@ export function ToolPageHeader({ backLabel, onBack, backRef, children }: {
 }
 
 export function ToolPageActions({ children }: { children: ReactNode }) {
-  return <div className="ml-auto flex items-center gap-3" style={useMacInset() ? NO_DRAG : undefined}>{children}</div>;
+  return <div className="ms-auto flex items-center gap-3" style={useMacInset() ? NO_DRAG : undefined}>{children}</div>;
 }

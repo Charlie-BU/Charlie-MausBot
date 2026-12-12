@@ -12,6 +12,7 @@ import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import { mentionRanges, remarkMentions, sameMentionPerson, type MentionPeer, type MentionPerson } from "@/lib/mentions";
 import { createMarkdownRenderCache } from "@/lib/markdown-render-cache";
+import { remarkSpoilers } from "@/lib/remark-spoilers";
 import { closedFence, openFence, splitMarkdownBlocks } from "@/lib/markdown-stream-blocks";
 import { StreamingReplyContext } from "@/state/live-reply";
 import { parseFenceInfo } from "../lib/code-block";
@@ -230,7 +231,7 @@ export interface MermaidDiagramProps {
   code: string;
 }
 
-const MERMAID_FONT = '"Inter", -apple-system, BlinkMacSystemFont, "SF UI Text", "Segoe UI", system-ui, sans-serif';
+const MERMAID_FONT = 'var(--font-sans)';
 
 /** Security: the only HTML injected is the SVG mermaid.render() returns under securityLevel "strict". */
 export function MermaidDiagram({ code }: MermaidDiagramProps) {
@@ -731,6 +732,7 @@ const MARKDOWN_COMPONENTS: Components = {
     const link = threadLinkFromProps(props as Record<string, unknown>);
     if (link) return <ThreadLink target={link.target} ambiguous={link.ambiguous}>{props.children}</ThreadLink>;
     const { node: _node, children, ...rest } = props;
+    if ("data-spoiler" in rest) return <Spoiler>{children}</Spoiler>;
     if (rest.className === "mention-bot-source" && typeof children === "string" && mentionPeers) {
       const bot = mentionRanges(children, mentionPeers)[0]?.bot;
       if (bot) return <BotMention bot={bot} text={children} />;
@@ -753,28 +755,28 @@ const MARKDOWN_COMPONENTS: Components = {
     return <p dir={blockDirection(node)}>{children}</p>;
   },
   ul({ node, children }: BlockProps) {
-    return <ul dir={blockDirection(node)} className="list-disc space-y-1 ps-5">{children}</ul>;
+    return <ul dir={blockDirection(node)} className="list-disc space-y-1 ps-5 [&_ul]:mt-1 [&_ol]:mt-1">{children}</ul>;
   },
   ol({ node, children }: BlockProps) {
-    return <ol dir={blockDirection(node)} className="list-decimal space-y-1 ps-5">{children}</ol>;
+    return <ol dir={blockDirection(node)} className="list-decimal space-y-1 ps-5 [&_ul]:mt-1 [&_ol]:mt-1">{children}</ol>;
   },
   h1({ node, children }: BlockProps) {
-    return <div dir={blockDirection(node)} className="md-heading mt-3 text-[20px] font-semibold leading-[26px] tracking-[-0.01em]">{children}</div>;
+    return <h1 dir={blockDirection(node)} className="md-heading mt-3 first:mt-0 text-[20px] font-semibold leading-[26px] tracking-[-0.01em]">{children}</h1>;
   },
   h2({ node, children }: BlockProps) {
-    return <div dir={blockDirection(node)} className="md-heading mt-2 text-[17px] font-semibold leading-6 tracking-[-0.005em]">{children}</div>;
+    return <h2 dir={blockDirection(node)} className="md-heading mt-2 first:mt-0 text-[17px] font-semibold leading-6 tracking-[-0.005em]">{children}</h2>;
   },
   h3({ node, children }: BlockProps) {
-    return <div dir={blockDirection(node)} className="mt-1.5 font-semibold">{children}</div>;
+    return <h3 dir={blockDirection(node)} className="mt-1.5 first:mt-0 font-semibold">{children}</h3>;
   },
   h4({ node, children }: BlockProps) {
-    return <div dir={blockDirection(node)} className="mt-1.5 font-semibold">{children}</div>;
+    return <h4 dir={blockDirection(node)} className="mt-1.5 first:mt-0 font-semibold">{children}</h4>;
   },
   h5({ node, children }: BlockProps) {
-    return <div dir={blockDirection(node)} className="mt-1.5 text-[14px] font-semibold">{children}</div>;
+    return <h5 dir={blockDirection(node)} className="mt-1.5 first:mt-0 text-[14px] font-semibold">{children}</h5>;
   },
   h6({ node, children }: BlockProps) {
-    return <div dir={blockDirection(node)} className="mt-1.5 text-[14px] font-semibold text-ink-secondary">{children}</div>;
+    return <h6 dir={blockDirection(node)} className="mt-1.5 first:mt-0 text-[14px] font-semibold text-ink-secondary">{children}</h6>;
   },
   blockquote({ node, children }: BlockProps) {
     return (
@@ -782,7 +784,7 @@ const MARKDOWN_COMPONENTS: Components = {
     );
   },
   del({ children }: { children?: ReactNode }) {
-    return <Spoiler>{children}</Spoiler>;
+    return <del className="line-through text-ink-secondary opacity-75">{children}</del>;
   },
   hr() {
     return <hr className="border-hairline/40" />;
@@ -795,7 +797,7 @@ const NO_THREAD_REFS: ThreadRefsValue = { threads: [] };
 
 // One plugin list for everything every message shares; a message adds mentions only when it has an "@" and thread
 // links only when it may name one, so most messages render the same way whatever the bot list holds.
-const BASE_REMARK_PLUGINS: NonNullable<MarkdownOptions["remarkPlugins"]> = [[remarkGfm, GFM_OPTIONS], remarkMath, remarkWindowsPathDestinations, remarkPlainPaths, unwrapLinkedImages, remarkCjkStrong, remarkSoftBreaks, remarkGithubRefs];
+const BASE_REMARK_PLUGINS: NonNullable<MarkdownOptions["remarkPlugins"]> = [[remarkGfm, GFM_OPTIONS], remarkMath, remarkSpoilers, remarkWindowsPathDestinations, remarkPlainPaths, unwrapLinkedImages, remarkCjkStrong, remarkSoftBreaks, remarkGithubRefs];
 const NO_REHYPE_PLUGINS: NonNullable<MarkdownOptions["rehypePlugins"]> = [];
 let katexPlugins: { plugin: KatexPlugin; list: NonNullable<MarkdownOptions["rehypePlugins"]> } | null = null;
 const rehypePluginsFor = (math: KatexPlugin | null) => {

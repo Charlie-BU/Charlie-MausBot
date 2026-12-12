@@ -100,7 +100,7 @@ export function VoiceSetupDialog({
     openBotSettings(dispatch, "voice");
   };
 
-  if (!motion.shown) return null;
+  if (!motion.shown || typeof document === "undefined") return null;
   return createPortal(
     <div
       {...motion.exitProps}

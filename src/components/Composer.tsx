@@ -809,12 +809,22 @@ export function Composer({
             <Mic size={16} strokeWidth={1.75} absoluteStrokeWidth className="[&_rect]:fill-current" />
           </button>
         )}
-        {!showSend && (busy && mayStop && !locked ? (
-          <button type="button" onClick={interruptTurn} aria-label={t("chat.stopTurn")} title={t("chat.stop")}
-            className="flex size-8 shrink-0 items-center justify-center rounded-full bg-composer-action text-composer-action-ink">
+        {busy && mayStop && !locked ? (
+          <button
+            type="button"
+            onClick={interruptTurn}
+            aria-label={t("chat.stopTurn")}
+            title={t("chat.stop")}
+            className={cn(
+              "touch-hit flex size-8 shrink-0 items-center justify-center rounded-full transition-[opacity,transform,background-color] duration-150 max-md:size-9 active:scale-95",
+              showSend
+                ? "border border-hairline/70 bg-raised text-ink hover:bg-raised-hover"
+                : "bg-composer-action text-composer-action-ink hover:opacity-90",
+            )}
+          >
             <Square size={11} fill="currentColor" aria-hidden="true" />
           </button>
-        ) : bot && !group && <CallButton bot={bot} placement="composer" inverse />)}
+        ) : (!showSend && bot && !group && <CallButton bot={bot} placement="composer" inverse />)}
 
         {showSend && (
           <ComposerSendButton label={t("composer.send.message")} title={`${t("chat.send")} (${sendLabel})`}

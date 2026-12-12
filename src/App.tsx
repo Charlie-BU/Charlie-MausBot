@@ -423,6 +423,8 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
         open={drawerOpen}
         onClose={closeDrawer}
       />
+      <div data-bot-list-chat="" inert={phoneLayout && drawerOpen}
+        className="flex h-full min-w-0 flex-1 max-md:max-w-full max-md:overflow-x-clip">
       {state.activeView === "team-map" ? (
         <TeamMapPage />
       ) : state.activeView === "files" ? (
@@ -455,12 +457,9 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
       ) : chiefStep ? (
         <EmptyChatShell />
       ) : group || bot ? (
-        <div data-bot-list-chat="" inert={phoneLayout && drawerOpen}
-          className="flex h-full min-w-0 flex-1 max-md:max-w-full max-md:overflow-x-clip">
           <div ref={chatPane} className="flex h-full min-w-0 flex-1">
           {group ? <GroupView key={group.id} group={group} /> : bot && <ChatV2 key={bot.threadId} profile={bot} phoneLayout={phoneLayout} />}
           </div>
-        </div>
       ) : noEngines ? (
         <NoEngines />
       ) : (
@@ -476,6 +475,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
           )}
         </main>
       )}
+      </div>
       {/* Sibling panels need distinct keys: two keyed `bot.id` collide in React's keyed reconciliation. */}
       {bot && botSettingsMotion.shown && (
         remoteClient
