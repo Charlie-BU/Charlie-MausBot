@@ -105,6 +105,7 @@ type Props = {
   value: string;
   disabled: boolean;
   busy?: boolean;
+  activeDescendantId?: string;
   placeholder: string;
   label: string;
   smoothHeight?: boolean;
@@ -336,6 +337,8 @@ export function ComposerEditor(props: Props) {
     input.setAttribute("aria-label", props.label);
     input.setAttribute("aria-disabled", String(props.disabled));
     input.setAttribute("aria-busy", String(Boolean(props.busy)));
+    if (props.activeDescendantId) input.setAttribute("aria-activedescendant", props.activeDescendantId);
+    else input.removeAttribute("aria-activedescendant");
     input.setAttribute("aria-placeholder", props.placeholder);
     input.dataset.placeholder = props.placeholder;
     updatePlaceholder(editor);

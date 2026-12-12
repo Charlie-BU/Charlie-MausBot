@@ -9,7 +9,7 @@ import { SentPastedText } from "../ComposerAttachments";
 import { splitTranscriptAttachments } from "@/lib/composer-attachments";
 import { stateForBot } from "@/lib/mascot";
 import { JumpToLatestButton } from "../JumpToLatestButton";
-import { CopyButton, INTERACTIVE, MESSAGE_ROW, MessageActions, messageActionClass, ReplyAction } from "../MessageActions";
+import { CopyButton, MESSAGE_ROW, MessageActions, messageActionClass, ReplyAction } from "../MessageActions";
 import { ReactAction, ReactionChips } from "../Reactions";
 import { ChatPins, useChatPins } from "./ChatPins";
 import { type PinAction, pinItem, deleteMessageItem, replyAndCopy, useBotMessageMenu } from "../message-menu";
@@ -19,6 +19,7 @@ import { InlineMessageEdit } from "../InlineMessageEdit";
 import { useChatFindRequests, useChatFindShortcut } from "@/lib/chat-find";
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ClipboardList, ChevronRight, Loader2 } from "lucide-react";
+import { WorkingTimer } from "../WorkingIndicator";
 import { currentTaskBot, formatTime, type Bot, type Message } from "@/state/store";
 import { rememberComputerPanelOpen } from "@/lib/computer-panel-focus";
 import { oneShotReceipt } from "@/lib/one-shot-receipts";
@@ -106,13 +107,16 @@ function ChatV2Presence({ bot, stopping }: { bot: Bot; stopping: boolean }) {
           <span className="v2-working-dots"><i /><i /><i /></span>
           <span className="v2-working-avatar"><BotAvatar bot={bot} size={34} state={stateForBot(bot)} /></span>
         </span>
-        <span className="v2-status-label">{current}</span>
+        <span className="v2-status-label flex items-center gap-1.5">
+          <span>{current}</span>
+          {bot.turnStartedAt ? <><span aria-hidden="true" className="text-ink-tertiary">·</span><span className="text-[12px] tabular-nums text-ink-tertiary"><WorkingTimer since={bot.turnStartedAt} /></span></> : null}
+        </span>
       </div>
     </div>
   </div>;
 }
 
-export const Row = memo(function Row({ message: m, botId, botName, color, threadId, busy, hasMore, transcript, reply, failure, quoted, jumpTo, canLoadQuote, loadingQuote, navigateCitation, digest, ownBubbleStyle, phoneLayout = false, mentionPeers, onDelete, pinned, onPin }: {
+export const Row = memo(function Row({ message: m, botId, botName, color, threadId, busy, hasMore, transcript, reply, failure, quoted, jumpTo, canLoadQuote, loadingQuote, navigateCitation, digest, ownBubbleStyle, phoneLayout: _phoneLayout = false, mentionPeers, onDelete, pinned, onPin }: {
   pinned?: boolean; onPin?: (id: string, pinned: boolean) => void;
   mentionPeers?: readonly MentionPeer[];
   onDelete?: (id: string) => void;
@@ -189,12 +193,6 @@ export const Row = memo(function Row({ message: m, botId, botName, color, thread
       onKeyDown={digest ? event => {
         if (event.target === event.currentTarget && event.key === "Enter") setShowTrace(true);
         if (event.key === "Escape") setShowTrace(false);
-      } : undefined}
-      onContextMenuCapture={digest ? event => {
-        if (event.target instanceof Element && event.target.closest(INTERACTIVE)) return;
-        event.preventDefault();
-        event.stopPropagation();
-        setShowTrace(true);
       } : undefined}>
       {quoted ? <div className="mb-2">
         <ReplyQuote message={quoted} fallbackName={botName} compact onJump={() => jumpTo(quoted.id, true)} />
@@ -217,8 +215,10 @@ export const Row = memo(function Row({ message: m, botId, botName, color, thread
         {own ? <MessageActions side="user" className="v2-bubble-actions" menu={[...pinItem(pin), ...deleteMessageItem(m, onDelete)]}
           contextItems={reply ? replyAndCopy(() => reply(m), text) : []}>
           {reply && <ReplyAction onReply={() => reply(m)} />}
+          {text && <CopyButton text={text} className={messageActionClass} />}
+          <span className="v2-message-time">{formatTime(m.at)}</span>
         </MessageActions> : <BotBubbleActions pin={pin} onDelete={onDelete} message={m} botId={botId} threadId={threadId} text={text} canReact={Boolean(reply) && !peer}
-          onReply={reply && (() => reply(m))} raw={raw} onShowTrace={phoneLayout && digest ? () => setShowTrace(true) : undefined} toggleRaw={() => setRaw(value => !value)} />}
+          onReply={reply && (() => reply(m))} raw={raw} onShowTrace={digest ? () => setShowTrace(v => !v) : undefined} toggleRaw={() => setRaw(value => !value)} />}
       </div>
       {!own && digest && <div ref={inlineTrace} className="v2-action-layer" inert={!showTrace}><DigestChip message={digest} inline /></div>}
     </div>
