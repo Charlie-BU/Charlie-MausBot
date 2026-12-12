@@ -6,6 +6,7 @@ import { cn } from "@/lib/cn";
 import { Card, SIMPLE_CARD, SettingsEmptyRow, SettingsGroup, SettingsLook, SettingsRows } from "./SettingsPrimitives";
 import { UsageSummaryCard } from "./CloudUsageMeter";
 import { formatPlanSpend, type PlanSpend } from "@/lib/plan-spend";
+import { useSharedClock } from "@/lib/shared-clock";
 
 interface PlanWindow {
   available: boolean;
@@ -155,7 +156,7 @@ function usePlanUsage() {
   const [report, setReport] = useState<PlanUsageReport | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [now, setNow] = useState(() => Date.now());
+  const now = useSharedClock(30_000);
   const refreshedDeadlines = useRef(new Set<string>());
 
   const load = useCallback(async (refresh = false) => {
@@ -164,7 +165,6 @@ function usePlanUsage() {
     try {
       const data = await api<PlanUsageReport>(refresh ? "/api/plan-usage?refresh=1" : "/api/plan-usage");
       setReport(data);
-      setNow(Date.now());
     } catch (cause) {
       setError(cause instanceof Error && cause.message ? cause.message : t("planUsage.fetchError"));
     } finally {
@@ -175,11 +175,6 @@ function usePlanUsage() {
   useEffect(() => {
     void load(false);
   }, [load]);
-
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
-    return () => window.clearInterval(timer);
-  }, []);
 
   useEffect(() => {
     if (!report) return;

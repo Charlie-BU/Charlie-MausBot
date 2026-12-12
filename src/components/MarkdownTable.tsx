@@ -1,5 +1,8 @@
-import { Children, cloneElement, isValidElement, useMemo, type ReactElement, type ReactNode } from "react";
+import { Children, cloneElement, isValidElement, useMemo, useState, type ReactElement, type ReactNode } from "react";
+import { CompactMarkdownTable } from "./CompactMarkdownTable";
 import { RichTable, type TableCell, type TableColumn } from "./RichTable";
+
+const COMPACT_ROW_LIMIT = 8;
 
 type Element = ReactElement<{ children?: ReactNode; align?: string; alt?: string }>;
 const elements = (children: ReactNode): Element[] => Children.toArray(children).filter(isValidElement) as Element[];
@@ -29,6 +32,7 @@ function cellContent(node: ReactNode): ReactNode {
 
 /** Security: keeps react-markdown's already-sanitized cell children; never renders model-authored raw HTML. */
 export function MarkdownTable({ children, direction }: { children?: ReactNode; direction?: "rtl" | "ltr" }) {
+  const [expanded, setExpanded] = useState(false);
   const data = useMemo(() => {
     const sections = elements(children);
     const head = sections.find((section) => section.type === "thead");
@@ -40,5 +44,8 @@ export function MarkdownTable({ children, direction }: { children?: ReactNode; d
     const rows = elements(body?.props.children).map((row) => elements(row.props.children).map(cell));
     return { columns, rows };
   }, [children]);
+  if (!expanded && data.rows.length > 0 && data.rows.length <= COMPACT_ROW_LIMIT) {
+    return <CompactMarkdownTable {...data} direction={direction} onExpand={() => setExpanded(true)} />;
+  }
   return <RichTable {...data} direction={direction} />;
 }

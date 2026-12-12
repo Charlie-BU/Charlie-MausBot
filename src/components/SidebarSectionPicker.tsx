@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { overlayPortal as createPortal } from "@/components/ModalPresence";
+import { clampMenuPosition } from "@/lib/clamp-menu-position";
 import { Check, FolderMinus } from "lucide-react";
 import { useStore } from "@/state/store";
 import { cn } from "@/lib/cn";
@@ -50,16 +52,33 @@ export function SectionPicker({
     onClose();
   };
 
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [coords, setCoords] = useState<{ left: number; top: number } | null>(null);
+
+  useLayoutEffect(() => {
+    const el = menuRef.current;
+    if (!shown || !el) return;
+    const place = () => {
+      const rect = el.getBoundingClientRect();
+      setCoords(clampMenuPosition(shown.x, shown.y, rect.width || 236, rect.height || 260));
+    };
+    place();
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
+  }, [shown, sections.length]);
+
   if (!motion.shown || !shown) return null;
   const sectionCurrent = heldCurrent.current;
-  const top = Math.max(8, Math.min(shown.y, window.innerHeight - 300));
-  const left = Math.min(shown.x, window.innerWidth - 260);
+  const fallback = clampMenuPosition(shown.x, shown.y, 236, 260);
+  const top = coords?.top ?? fallback.top;
+  const left = coords?.left ?? fallback.left;
 
-  return (
+  return createPortal(
     <div
+      ref={menuRef}
       data-section-picker
       style={{ top, left }}
-      className={cn("fixed z-40 w-[236px] overflow-hidden", MENU_SHEET, motion.className)} {...motion.exitProps}
+      className={cn("fixed z-[70] w-[236px] max-h-[calc(100vh-16px)] overflow-y-auto", MENU_SHEET, motion.className)} {...motion.exitProps}
     >
       <div className={MENU_HEADING}>
         {t("sidebar.section.moveToContext")}
@@ -118,6 +137,7 @@ export function SectionPicker({
           </button>
         </>
       )}
-    </div>
+    </div>,
+    document.body,
   );
 }

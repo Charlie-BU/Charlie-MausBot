@@ -96,6 +96,15 @@ export function subscribeSkin(listener: () => void): () => void {
 function paintSkin(id: SkinId): void {
   document.documentElement.dataset.skin = id;
   if (id === "aurora") paintAuroraField();
+  if (typeof document.querySelector === "function" && typeof getComputedStyle === "function") {
+    const syncThemeColor = () => {
+      const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+      const appBg = getComputedStyle(document.documentElement).getPropertyValue("--color-app").trim();
+      if (meta && appBg) meta.content = appBg;
+    };
+    if (typeof requestAnimationFrame === "function") requestAnimationFrame(syncThemeColor);
+    else syncThemeColor();
+  }
   for (const listener of listeners) listener();
   // On Windows the caption buttons sit in a native overlay the main process paints, out of CSS's reach.
   try {

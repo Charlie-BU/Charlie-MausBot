@@ -98,13 +98,16 @@ export function paintAuroraField(): void {
   if (painted || typeof document === "undefined") return;
   const w = Math.ceil(Math.max(window.screen?.width ?? 0, window.innerWidth));
   const h = Math.ceil(Math.max(window.screen?.height ?? 0, window.innerHeight));
+  const scaleFactor = 0.35;
+  const sw = Math.max(1, Math.ceil(w * scaleFactor));
+  const sh = Math.max(1, Math.ceil(h * scaleFactor));
   const canvas = document.createElement("canvas");
-  canvas.width = w;
-  canvas.height = h;
+  canvas.width = sw;
+  canvas.height = sh;
   const ctx = canvas.getContext("2d");
   if (!ctx || !w || !h) return;
   painted = true;
-  drawAuroraField(ctx, w, h);
+  drawAuroraField(ctx, sw, sh);
   canvas.toBlob((blob) => {
     if (!blob) return;
     const root = document.documentElement.style;

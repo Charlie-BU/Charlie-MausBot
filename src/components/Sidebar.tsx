@@ -100,6 +100,7 @@ import { PinnedBotRoster, PinnedCircleThreadSection } from "./PinnedCircleThread
 import { archiveBotWithNotice, onArchiveNotice } from "./bot-archive";
 import { ArchivedBotsPanel, botConfirmProps, type BotConfirmKind } from "./ArchivedBotsPanel"; import { MovedBotRows } from "./MoveToTeam"; import { MovedToMyCloudRow } from "./MoveToMyCloud";
 import { NewRoomPanel } from "./SidebarNewRoomPanel";
+import { clampMenuPosition } from "@/lib/clamp-menu-position";
 import { SectionPicker } from "./SidebarSectionPicker";
 
 export { PinnedBotCircle, PinnedCircleThreadPanel, PinnedCircleThreadSection } from "./PinnedCircleThreads";
@@ -272,8 +273,7 @@ function RoomContextMenu({
     }
     onClose();
   };
-  const top = Math.min(shown.y, window.innerHeight - 204);
-  const left = Math.min(shown.x, window.innerWidth - 240);
+  const { left, top } = clampMenuPosition(shown.x, shown.y, 228, 220);
   return createPortal(
     <div
       data-room-menu

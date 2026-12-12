@@ -26,7 +26,15 @@ export function useRightSidePanelEscape(name: string, open: boolean, onEscape: (
 }
 
 export function RightSidePanel({ className, ...props }: ComponentProps<"aside">) {
-  return <aside {...props} className={cn("relative flex h-full max-w-full shrink-0 flex-col overflow-hidden border-l-[0.5px] border-ink/[0.06] bg-app", className)} />;
+  return (
+    <aside
+      {...props}
+      className={cn(
+        "relative flex h-full max-w-full shrink-0 flex-col overflow-hidden border-s-[0.5px] border-ink/[0.06] bg-app aria-[modal=true]:shadow-xl",
+        className,
+      )}
+    />
+  );
 }
 
 export function RightSidePanelHeader({ children, label, onClose, className, ...props }: ComponentProps<"div"> & {

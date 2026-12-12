@@ -153,6 +153,8 @@ const PAIRS = [
   // Quiet text is body-size, so it is held to the same 4.5:1.
   ...SURFACES.map((s) => ["--color-ink-tertiary", s, 4.5]),
   ["--color-bubble-user-ink", "--color-bubble-user", 4.5],
+  ["--color-composer-action", "--color-composer", 3],
+  ["--color-composer-action-ink", "--color-composer-action", 4.5],
   ["--color-accent-ink", "--color-accent", 4.5],
   ["--color-danger-ink", "--color-danger", 4.5],
   ["--color-success-ink", "--color-success", 4.5],

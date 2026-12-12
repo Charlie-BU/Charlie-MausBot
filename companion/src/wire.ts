@@ -79,6 +79,7 @@ function nextBoundary(text: string): { index: number; terminator: string } | nul
 }
 
 function scrubEvent(event: string): string {
+  if (!event.includes("resumeCursors") && !event.includes("Alias") && !event.includes("\\u")) return event;
   const eol = event.includes("\r\n") ? "\r\n" : event.includes("\r") ? "\r" : "\n";
   return event
     .split(/\r\n|\r|\n/)

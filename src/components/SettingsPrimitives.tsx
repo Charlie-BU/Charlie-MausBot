@@ -253,9 +253,10 @@ export function SettingsFoldRow({ id, title, subtitle, value, leading, open, onT
   onToggle: () => void;
   children?: ReactNode;
 }) {
+  const panelId = useId();
   return <>
     <div data-settings-disclosure={id} data-settings-fold="">
-      <button type="button" aria-expanded={open} onClick={onToggle}
+      <button type="button" aria-expanded={open} aria-controls={open ? panelId : undefined} onClick={onToggle}
         className="group flex min-h-11 w-full cursor-pointer items-center gap-3 px-4 py-3 text-left transition-colors interaction:bg-raised/50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus motion-reduce:transition-none">
         {leading !== undefined && <span data-settings-slot="" className={SLOT}>{leading}</span>}
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -269,7 +270,7 @@ export function SettingsFoldRow({ id, title, subtitle, value, leading, open, onT
       </button>
     </div>
     {/* The revealed rows are the card's own rows (each gets the card's divider), so they are not wrapped. */}
-    {open && children}
+    {open && <div id={panelId} className="contents">{children}</div>}
   </>;
 }
 
@@ -357,7 +358,7 @@ export function LearnMore({ onClick, href, label }: { onClick?: () => void; href
   return <button type="button" onClick={onClick} className="cursor-pointer text-accent-text hover:underline focus-visible:underline">{text}</button>;
 }
 
-export function CommandLine({ command, copyLabel = "Copy command" }: { command: string; copyLabel?: string }) {
+export function CommandLine({ command, copyLabel = t("engineSetup.copyCommand") }: { command: string; copyLabel?: string }) {
   const { state, copy } = useCopyFeedback(command);
   // In Settings the command is a mono 12/16 line on the text edge (no box of its own, no extra inset), with its copy button.
   const settings = useContext(SettingsLook);

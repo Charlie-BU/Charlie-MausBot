@@ -1,7 +1,7 @@
 import { Editor, Extension } from "@tiptap/core";
 import { Markdown } from "@tiptap/markdown";
 import { Fragment, Slice, type Node } from "@tiptap/pm/model";
-import { Plugin, TextSelection, type EditorState } from "@tiptap/pm/state";
+import { Plugin, PluginKey, TextSelection, type EditorState } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import StarterKit from "@tiptap/starter-kit";
 import { Marked, type marked } from "marked";
@@ -105,6 +105,7 @@ type Props = {
   value: string;
   disabled: boolean;
   busy?: boolean;
+  activeDescendantId?: string;
   placeholder: string;
   label: string;
   smoothHeight?: boolean;
@@ -152,10 +153,60 @@ export function ComposerEditor(props: Props) {
   useLayoutEffect(() => {
     const { inputRef, editorRef } = latest.current;
     const avatars = new WeakMap<globalThis.Node, Root>();
+    const mentionPluginKey = new PluginKey<DecorationSet>("composerMentions");
+    const buildMentions = (doc: Node, currentProps: Props) => {
+      if (!doc.textContent.includes("@")) return DecorationSet.empty;
+      const marks: Decoration[] = [];
+      doc.descendants((node, pos) => {
+        if (!node.isTextblock || node.type.spec.code) return;
+        for (const { from: start, to: end, ...range } of composerMentionsInBlock(node, pos + 1, currentProps)) {
+          const bot = range.bot;
+          if (bot) {
+            const id = bot.id ? { "data-mention-bot-id": bot.id } : {};
+            marks.push(
+              Decoration.inline(start, end, {
+                nodeName: "span", class: "composer-mention-token", contenteditable: "false", ...id,
+              }),
+              Decoration.inline(start, start + 1, { class: "composer-mention-trigger" }),
+              Decoration.inline(start + 1, end, { class: "bot-mention composer-mention-name", ...id }),
+              Decoration.widget(start + 1, (view) => {
+                const icon = view.dom.ownerDocument.createElement("span");
+                icon.className = "bot-mention-icon composer-mention-icon";
+                icon.setAttribute("aria-hidden", "true");
+                if (bot.id) icon.dataset.mentionBotId = bot.id;
+                const root = createRoot(icon);
+                avatars.set(icon, root);
+                root.render(<BotAvatar bot={bot} size={13} animated={false} />);
+                return icon;
+              }, {
+                side: -1,
+                key: JSON.stringify([bot.id, bot.name, bot.color, bot.mascotBody]),
+                destroy: (icon) => {
+                  const root = avatars.get(icon);
+                  avatars.delete(icon);
+                  queueMicrotask(() => root?.unmount());
+                },
+              }),
+            );
+            continue;
+          }
+          marks.push(Decoration.inline(start, end, {
+            class: mentionClassName(range),
+            ...(range.color ? { style: `--mention-color: ${range.color}` } : {}),
+          }));
+        }
+      });
+      return marks.length ? DecorationSet.create(doc, marks) : DecorationSet.empty;
+    };
     const mentions = Extension.create({
       name: "composerMentions",
       addProseMirrorPlugins() {
-        return [new Plugin({
+        return [new Plugin<DecorationSet>({
+          key: mentionPluginKey,
+          state: {
+            init: (_config, state) => buildMentions(state.doc, latest.current),
+            apply: (tr, prev, _oldState, newState) => (tr.docChanged ? buildMentions(newState.doc, latest.current) : prev),
+          },
           appendTransaction: (_transactions, _oldState, state) => {
             const selection = state.selection;
             if (!(selection instanceof TextSelection)) return null;
@@ -184,49 +235,7 @@ export function ComposerEditor(props: Props) {
                 return true;
               },
             },
-            decorations: (state) => {
-              const marks: Decoration[] = [];
-              state.doc.descendants((node, pos) => {
-                if (!node.isTextblock || node.type.spec.code) return;
-                for (const { from: start, to: end, ...range } of composerMentionsInBlock(node, pos + 1, latest.current)) {
-                  const bot = range.bot;
-                  if (bot) {
-                    const id = bot.id ? { "data-mention-bot-id": bot.id } : {};
-                    marks.push(
-                      Decoration.inline(start, end, {
-                        nodeName: "span", class: "composer-mention-token", contenteditable: "false", ...id,
-                      }),
-                      Decoration.inline(start, start + 1, { class: "composer-mention-trigger" }),
-                      Decoration.inline(start + 1, end, { class: "bot-mention composer-mention-name", ...id }),
-                      Decoration.widget(start + 1, (view) => {
-                        const icon = view.dom.ownerDocument.createElement("span");
-                        icon.className = "bot-mention-icon composer-mention-icon";
-                        icon.setAttribute("aria-hidden", "true");
-                        if (bot.id) icon.dataset.mentionBotId = bot.id;
-                        const root = createRoot(icon);
-                        avatars.set(icon, root);
-                        root.render(<BotAvatar bot={bot} size={13} animated={false} />);
-                        return icon;
-                      }, {
-                        side: -1,
-                        key: JSON.stringify([bot.id, bot.name, bot.color, bot.mascotBody]),
-                        destroy: (icon) => {
-                          const root = avatars.get(icon);
-                          avatars.delete(icon);
-                          queueMicrotask(() => root?.unmount());
-                        },
-                      }),
-                    );
-                    continue;
-                  }
-                  marks.push(Decoration.inline(start, end, {
-                    class: mentionClassName(range),
-                    ...(range.color ? { style: `--mention-color: ${range.color}` } : {}),
-                  }));
-                }
-              });
-              return DecorationSet.create(state.doc, marks);
-            },
+            decorations: (state) => mentionPluginKey.getState(state) ?? DecorationSet.empty,
           },
         })];
       },
@@ -290,7 +299,8 @@ export function ComposerEditor(props: Props) {
         latest.current.onSelection(caret, inList(editor));
       },
       onSelectionUpdate: ({ editor, transaction }) => {
-        if (!transaction.docChanged) latest.current.onSelection(composerSelection(editor).start, inList(editor));
+        if (transaction.docChanged) return;
+        latest.current.onSelection(composerSelection(editor).start, inList(editor));
       },
     });
     inputRef.current = editor.view.dom;
@@ -317,6 +327,8 @@ export function ComposerEditor(props: Props) {
     input.setAttribute("aria-label", props.label);
     input.setAttribute("aria-disabled", String(props.disabled));
     input.setAttribute("aria-busy", String(Boolean(props.busy)));
+    if (props.activeDescendantId) input.setAttribute("aria-activedescendant", props.activeDescendantId);
+    else input.removeAttribute("aria-activedescendant");
     input.setAttribute("aria-placeholder", props.placeholder);
     input.dataset.placeholder = props.placeholder;
     updatePlaceholder(editor);

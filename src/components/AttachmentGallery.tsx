@@ -544,7 +544,7 @@ export function AttachmentGallery({ images = [], files = [], originals, message,
           </div>
         )}
         {videos.length > 0 && message && (
-          <div className={cn("grid w-[min(34rem,70vw)] max-w-full gap-2", videos.length === 1 ? "grid-cols-1" : "grid-cols-2")}>
+          <div className={cn("grid w-[min(34rem,88vw)] md:w-[min(34rem,70vw)] max-w-full gap-2", videos.length === 1 ? "grid-cols-1" : "grid-cols-2")}>
             {videos.map((item) => item.kind === "video" && (
               <span key={`${message.threadId}:${message.messageId}:${item.key}`} className="contents" {...reveal.targetProps(item.source)}><VideoAttachment file={item.file} message={message} /></span>
             ))}
@@ -568,7 +568,7 @@ export function AttachmentGallery({ images = [], files = [], originals, message,
   }
 
   return (
-    <section aria-label={label} className={cn("mb-1 max-w-full space-y-1.5 text-start whitespace-normal", compactPhotos && !documents.length ? "w-fit" : "mb-1.5 w-[min(34rem,70vw)]", className)}>
+    <section aria-label={label} className={cn("mb-1 max-w-full space-y-1.5 text-start whitespace-normal", compactPhotos && !documents.length ? "w-fit" : "mb-1.5 w-[min(34rem,88vw)] md:w-[min(34rem,70vw)]", className)}>
       {media.length > 0 && (
         <div className={cn("max-w-full gap-2", compactPhotos ? cn("flex flex-wrap", alignEnd && "justify-end") : cn("grid", media.length === 1 ? "grid-cols-1" : "grid-cols-2"))}>
           {media.map((item) => item.kind === "image" ? (

@@ -120,7 +120,7 @@ function useTableTooltip() {
     };
   }, [preview, close]);
   const bind = (key: string, text: string) => ({
-    tabIndex: 0,
+    tabIndex: text.length > 24 ? 0 : undefined,
     "aria-describedby": preview?.key === key ? id : undefined,
     onPointerEnter(event: React.PointerEvent<HTMLElement>) {
       if (event.pointerType === "touch") return;
@@ -216,8 +216,8 @@ function TableViewport({ columns, rows, order, name, wrap, large, sort, onSort, 
   const sortLabel = (column: TableColumn, index: number) => t("table.sort", { column: column.text || index + 1 });
   const header = (column: TableColumn, index: number) => column.content ?? (column.text || t("table.column", { number: index + 1 }));
   const arrow = (index: number, className?: string) => sort?.column === index && sort.descending ? <ArrowDown size={12} className={className} /> : <ArrowUp size={12} className={cn(className, sort?.column !== index && "opacity-35")} />;
-  return <div ref={scroll} tabIndex={0} role="region" aria-label={name}
-    className={cn("overflow-auto overscroll-x-contain focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60")}
+  return <div ref={scroll} tabIndex={fit ? undefined : 0} role="region" aria-label={name}
+    className={cn("overflow-auto overscroll-x-contain touch-pan-x touch-pan-y focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60")}
     style={{ maxHeight: large ? "65dvh" : virtual || !wrap ? 400 : undefined }} data-fit={fit || undefined}>
     <table dir={direction} aria-label={name} aria-rowcount={order.length + 1} className={cn("border-separate border-spacing-0 text-[14px]", fit ? "w-full table-auto" : "min-w-full table-fixed")} style={fit ? undefined : { width: widths.reduce((a, b) => a + b, 0) }}>
       {!fit && <colgroup>{widths.map((width, index) => <col key={index} style={{ width }} />)}</colgroup>}

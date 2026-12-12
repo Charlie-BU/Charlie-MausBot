@@ -5,7 +5,7 @@ export const PANEL_MIN_WIDTH = 360;
 /** The widest the panel gets when there is no chat beside it to measure. */
 export const PANEL_MAX_WIDTH = 960;
 /** The chat beside the panel never gets narrower than this. */
-export const CHAT_MIN_WIDTH = 360;
+export const CHAT_MIN_WIDTH = 424;
 const PANEL_DEFAULT_WIDTH = 400;
 const PANEL_RESIZE_STEP = 40;
 

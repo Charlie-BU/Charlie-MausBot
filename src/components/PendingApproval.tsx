@@ -1,5 +1,5 @@
 import { memo, useState, type ReactNode } from "react";
-import { ChevronDown, Send, ShieldCheck, TriangleAlert } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Send, ShieldCheck, TriangleAlert } from "lucide-react";
 import { useStore, type Bot, type Message } from "@/state/store";
 import { cn } from "@/lib/cn";
 import { t, tFromServer } from "@/lib/i18n";
@@ -150,6 +150,8 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
   pending,
   count,
   index,
+  onPrev,
+  onNext,
   botName,
   asker,
   actions,
@@ -158,6 +160,8 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
   pending: Pending;
   count: number;
   index: number;
+  onPrev?: () => void;
+  onNext?: () => void;
   botName?: string;
   /** The bot that asks, whose face leads the card. */
   asker?: Asker;
@@ -198,9 +202,31 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
           )}
         </div>
         {count > 1 && (
-          <span className="shrink-0 rounded-full bg-ink/[0.06] px-2 text-[12px] leading-5 tabular-nums text-ink-secondary">
-            {t("approval.position", { index: index + 1, count })}
-          </span>
+          <div className="flex shrink-0 items-center gap-0.5">
+            {onPrev && (
+              <button
+                type="button"
+                onClick={onPrev}
+                aria-label={t("whatsNew.back")}
+                className="flex size-5 items-center justify-center rounded-full text-ink-secondary interaction:bg-raised/50 hover:text-ink"
+              >
+                <ChevronLeft size={13} className="rtl:-scale-x-100" aria-hidden="true" />
+              </button>
+            )}
+            <span className="shrink-0 rounded-full bg-ink/[0.06] px-2 text-[12px] leading-5 tabular-nums text-ink-secondary">
+              {t("approval.position", { index: index + 1, count })}
+            </span>
+            {onNext && (
+              <button
+                type="button"
+                onClick={onNext}
+                aria-label={t("whatsNew.next")}
+                className="flex size-5 items-center justify-center rounded-full text-ink-secondary interaction:bg-raised/50 hover:text-ink"
+              >
+                <ChevronRight size={13} className="rtl:-scale-x-100" aria-hidden="true" />
+              </button>
+            )}
+          </div>
         )}
         {(hidden || skill || more) && (
           <button

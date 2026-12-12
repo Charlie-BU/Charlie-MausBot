@@ -232,6 +232,7 @@ export function SidebarPopoverMenu({
   });
   const intent = intentRef.current;
   const focusFirst = useRef(false);
+  const typeAheadRef = useRef({ query: "", until: 0 });
   const openTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const menuId = useId();
@@ -372,6 +373,24 @@ export function SidebarPopoverMenu({
     } else if (event.key === "Tab" && anchored) {
       event.preventDefault();
       close(true);
+    } else if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey && /\S/.test(event.key) && list.length > 0) {
+      const nowMs = Date.now();
+      const ch = event.key.toLowerCase();
+      const buffer = nowMs < typeAheadRef.current.until ? `${typeAheadRef.current.query}${ch}` : ch;
+      typeAheadRef.current = { query: buffer, until: nowMs + 600 };
+      const start = current >= 0 ? (buffer.length === 1 ? (current + 1) % list.length : current) : 0;
+      const match = (needle: string) => {
+        for (let offset = 0; offset < list.length; offset++) {
+          const candidate = list[(start + offset) % list.length];
+          if (candidate?.textContent?.trim().toLowerCase().startsWith(needle)) return candidate;
+        }
+        return null;
+      };
+      const target = match(buffer) ?? (buffer.length > 1 ? match(ch) : null);
+      if (target) {
+        event.preventDefault();
+        target.focus();
+      }
     }
   };
 

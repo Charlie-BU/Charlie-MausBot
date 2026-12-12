@@ -22,8 +22,10 @@ import { HomeScreen, SignedOutAtHome } from "./components/HomeScreen";
 import { PageBoundary } from "./components/PageBoundary";
 import { endedBeforeReload, forgetEndedSession } from "./lib/session-ended";
 import { signInGateShown } from "./lib/sign-in-gate";
+import { installKeyboardModality } from "./lib/keyboard-modality";
 import "./styles.css";
 
+installKeyboardModality();
 applySkinChoice(readSkinChoice());
 applyFont(readFont());
 applySoftwareRendering();

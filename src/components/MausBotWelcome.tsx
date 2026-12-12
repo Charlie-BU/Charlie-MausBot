@@ -148,9 +148,23 @@ export function MausBotWelcomeCard({ bot, onClose }: { bot: Bot; onClose: () => 
         tabIndex={-1}
         style={{ outline: "none" }}
         onKeyDown={(event) => {
-          if (event.key !== "Escape") return;
-          event.preventDefault();
-          if (editing && panelRef.current?.contains(event.target as Node)) { setEditing(false); pictureRef.current?.focus(); } else dismiss();
+          if (event.key === "Escape") {
+            event.preventDefault();
+            if (editing && panelRef.current?.contains(event.target as Node)) { setEditing(false); pictureRef.current?.focus(); } else dismiss();
+            return;
+          }
+          if (event.key !== "Tab") return;
+          const focusables = [...event.currentTarget.querySelectorAll<HTMLElement>("button:not(:disabled), input:not(:disabled), [tabindex]:not([tabindex='-1'])")]
+            .filter((el) => !el.closest("[inert]"));
+          if (!focusables.length) { event.preventDefault(); return; }
+          const first = focusables[0]!, last = focusables[focusables.length - 1]!;
+          if (event.shiftKey && (document.activeElement === first || document.activeElement === event.currentTarget)) {
+            event.preventDefault();
+            last.focus();
+          } else if (!event.shiftKey && document.activeElement === last) {
+            event.preventDefault();
+            first.focus();
+          }
         }}
         className={cn("animate-pop-in w-full max-w-[460px] rounded-2xl px-6 pb-5 pt-5", "border border-hairline/50 bg-panel shadow-2xl")}
       >

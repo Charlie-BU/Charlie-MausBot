@@ -64,7 +64,14 @@ export function AskCard({
       aria-label={ariaLabel}
       data-tour={tour}
       data-ask-card="pending" data-look="ask-card"
-      onKeyDown={onKeyDown}
+      onKeyDown={(event) => {
+        onKeyDown?.(event);
+        if (!event.isDefaultPrevented() && event.key === "Escape" && onDismiss) {
+          event.preventDefault();
+          event.stopPropagation();
+          onDismiss();
+        }
+      }}
       className={cn("w-full max-w-[560px] rounded-[18px] px-4 pb-3.5 pt-3 text-start", stays ? `sticky top-[60px] bottom-[72px] z-10 ${ELEVATED_FLOAT}` : ELEVATED_CARD)}
     >
       {header && <div className="mb-1.5 pe-6">{header}</div>}

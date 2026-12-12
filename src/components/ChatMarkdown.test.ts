@@ -83,12 +83,16 @@ describe("soft line breaks", () => {
   });
 });
 
-describe("spoilers", () => {
-  it("hides only double-tilde spans, not text between ranges written with a single tilde", () => {
+describe("spoilers and strikethrough", () => {
+  it("renders ~~text~~ as strikethrough and ||secret|| as a revealable spoiler", () => {
     const ranges = renderToStaticMarkup(createElement(ChatMarkdown, { text: "Episodes 77~82 first, then 77~80." }));
     expect(ranges).not.toContain("Reveal spoiler");
+    expect(ranges).not.toContain("<del");
     expect(ranges).toContain("Episodes 77~82 first, then 77~80.");
-    const spoiler = renderToStaticMarkup(createElement(ChatMarkdown, { text: "The answer is ~~42~~." }));
+    const struck = renderToStaticMarkup(createElement(ChatMarkdown, { text: "Was ~~$99~~ now $49." }));
+    expect(struck).toContain("<del");
+    expect(struck).not.toContain("Reveal spoiler");
+    const spoiler = renderToStaticMarkup(createElement(ChatMarkdown, { text: "The answer is ||42||." }));
     expect(spoiler).toContain("Reveal spoiler");
   });
 });
@@ -364,7 +368,7 @@ describe("repaired tables", () => {
     const html = renderToStaticMarkup(createElement(ChatMarkdown, {
       text: "Pros | Cons\n---\n\n| a \\| b | c |\n| --- | --- |\n| 1 | 2 |",
     }));
-    expect(html).toContain('tracking-[-0.005em]">Pros | Cons</div>');
+    expect(html).toContain('tracking-[-0.005em]">Pros | Cons</h2>');
     expect(html.match(/<table\b/g)).toHaveLength(1);
     expect(html).toContain(">a | b</span>");
     expect(html.match(/<th\b/g)).toHaveLength(2);
@@ -567,7 +571,7 @@ describe("#Title thread links in markdown", () => {
     const markup = render("`#QA PR 245` in code, [#QA PR 245](https://example.test) as a link, #123 an issue\n\n# QA PR 245\n\nplain");
     expect(markup).not.toContain("data-thread-link");
     expect(markup).toContain("<code");
-    expect(markup).toContain('tracking-[-0.01em]">QA PR 245</div>');
+    expect(markup).toContain('tracking-[-0.01em]">QA PR 245</h1>');
   });
 
   it("does nothing without any visible threads", () => {
@@ -1340,7 +1344,7 @@ describe("bidi: message content carries its own direction", () => {
       ].join("\n"),
     }));
 
-    expect(html).toContain('<div dir="rtl" class="md-heading mt-3 text-[20px] font-semibold leading-[26px] tracking-[-0.01em]">');
+    expect(html).toContain('<h1 dir="rtl" class="md-heading mt-3 first:mt-0 text-[20px] font-semibold leading-[26px] tracking-[-0.01em]">');
     expect(html).toContain('<p dir="rtl">');
     expect(html).toContain('<p dir="ltr">An English paragraph');
     expect(html).toContain('<blockquote dir="rtl"');

@@ -100,7 +100,7 @@ export function MeetScreen({ hosted, onNext }: { hosted: boolean; onNext: () => 
   const signingIn = asking && !ready;
   return (
     <ConnectAiPlaceContext.Provider value="meet">
-    <div className="relative h-full min-h-[600px] w-full text-center">
+    <div className="relative h-full min-h-[600px] w-full overflow-y-auto text-center">
       <h1 id="welcome-title" className="absolute left-1/2 top-[calc(50%-264px)] w-max max-w-[min(560px,calc(100%-32px))] -translate-x-1/2 text-[28px] font-normal leading-[34px] tracking-[-0.02em] text-ink">
         {t("onboarding.meet.title", { app: productName() })}
       </h1>

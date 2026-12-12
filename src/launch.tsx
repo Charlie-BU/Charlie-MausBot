@@ -6,7 +6,6 @@ import { t } from "./lib/i18n";
 import { PHONE_LAYOUT } from "./lib/use-media-query";
 
 let faceRoot: Root | undefined;
-let started = 0;
 
 export async function withLaunchTimeout<T>(startup: Promise<T>): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -40,7 +39,6 @@ export function showLaunchChief(bot: BotAvatarProps["bot"]) {
 export function beginLaunch() {
   const face = document.getElementById("launch-face");
   if (!face) return;
-  started = performance.now();
   faceRoot = createRoot(face);
   showLaunchChief({ color: "orange", mascotBody: "glyph-wedge-orange" });
 }
@@ -84,13 +82,14 @@ export function revealWhenReady() {
     }
   }
   function check() {
-    const elapsed = performance.now() - started;
-    const waiting = elapsed < 30000 && root!.querySelector("[data-launch-waiting]") &&
+    const waiting = root!.querySelector("[data-launch-waiting]") &&
       !root!.querySelector('[data-live-connection="offline"], [data-live-connection-retry]');
-    if (elapsed < (reduced ? 0 : 840) || waiting) {
+    if (waiting) {
       timer = window.setTimeout(check, 80);
       return;
     }
+    root!.inert = false;
+    launch!.style.pointerEvents = "none";
     try {
       const avatar = visibleChief();
       const target = avatar?.getBoundingClientRect();
@@ -107,10 +106,10 @@ export function revealWhenReady() {
       }
       frames.push({ transform: frames.at(-1)!.transform, opacity: 0 });
       if (avatar && !reduced) {
-        avatar.animate([{ opacity: 0 }, { opacity: 0, offset: .9 }, { opacity: 1 }], 740);
+        avatar.animate([{ opacity: 0 }, { opacity: 0, offset: .9 }, { opacity: 1 }], 320);
       }
       launch!.style.setProperty("--launch-backdrop", "0");
-      const duration = reduced ? 160 : 740;
+      const duration = reduced ? 120 : 320;
       const flight = face!.animate(frames, { duration, easing: "cubic-bezier(.35,.05,.2,1)", fill: "forwards" });
       flight.onfinish = finish;
       flight.oncancel = finish;

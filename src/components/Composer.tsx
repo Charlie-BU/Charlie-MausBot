@@ -139,7 +139,9 @@ export function Composer({
   const composerTask = profile?.tasks?.find((task) => task.threadId === threadId);
   // Visible branch only: an approval left on an abandoned branch must not block the composer.
   const approvals = pendingApprovals(group ? group.messages : bot ? visibleMessages(bot) : []);
-  const approval = approvals[0];
+  const [approvalPage, setApprovalPage] = useState(0);
+  const approvalIndex = approvals.length ? Math.min(approvalPage, approvals.length - 1) : 0;
+  const approval = approvals[approvalIndex];
   // A Turn on card can wait while the person walks to their computer: they can still write meanwhile.
   const blocking = Boolean(approval && !approval.message.card?.computerAsk);
   const asker = useStoreSelector((s) => s.bots.find((one) => one.id === approval?.message.inbox?.from.botId)), approvalBot = group
@@ -654,7 +656,9 @@ export function Composer({
               pending={approval}
               botName={approvalBot?.name} asker={approvalBot}
               count={approvals.length}
-              index={0}
+              index={approvalIndex}
+              onPrev={approvals.length > 1 ? () => setApprovalPage((i) => (i - 1 + approvals.length) % approvals.length) : undefined}
+              onNext={approvals.length > 1 ? () => setApprovalPage((i) => (i + 1) % approvals.length) : undefined}
               locale={activeLocale()}
               actions={<PendingApprovalActions part="primary" pending={approval} threadId={threadId} bot={approvalBot} onCancelTurn={interruptTurn} />}
               more={approval.message.inbox ? undefined : <PendingApprovalActions part="more" pending={approval} threadId={threadId} bot={approvalBot} onCancelTurn={interruptTurn} />}
@@ -684,9 +688,9 @@ export function Composer({
             data-composer-backdrop
             className={cn("pointer-events-none absolute -left-5 -right-5 bg-app", "-bottom-3 top-1/2")}
           />
-        <div ref={shellRef} data-tour="composer" data-look="composer" className={cn("@container/composer relative z-[1]", singleRow ? "flex min-w-0 items-center gap-2 pb-1 [[data-phone-keyboard]_&]:pb-0" : cn("rounded-2xl px-2 py-[7px]", !smoothHeight && ELEVATED_FLOAT))}>
+        <div ref={shellRef} data-tour="composer" data-look="composer" data-stacked={stacked || undefined} className={cn("@container/composer relative z-[1]", singleRow ? "flex min-w-0 items-center gap-2 pb-1 [[data-phone-keyboard]_&]:pb-0" : cn("rounded-2xl px-2 py-[7px]", !smoothHeight && ELEVATED_FLOAT))}>
         {singleRow && toolsMenu}
-        <div className={singleRow ? cn("min-w-0 flex-1 rounded-[26px] px-3 py-1.5 [--composer-reply-gap:6px]", ELEVATED_FLOAT) : "contents"}>
+        <div className={singleRow ? cn("min-w-0 flex-1 px-3 py-1.5 [--composer-reply-gap:6px]", stacked ? "rounded-[18px]" : "rounded-[22px]", ELEVATED_FLOAT) : "contents"}>
         {replyTo && <ComposerReplyStrip message={replyTo} fallbackName={bot?.name} onClear={onClearReply} />}
         <div data-composer-row className={cn("flex items-center gap-1", !singleRow && "min-h-9 @max-[30rem]/composer:flex-wrap", stacked && "flex-wrap")}>
           {singleRow && !locked && <>
@@ -783,6 +787,7 @@ export function Composer({
           // is pending.
           disabled={blocking || locked}
           busy={bot?.awaitingThreadSnapshot || undefined}
+          activeDescendantId={commandPickerOpen ? `composer-slash-option-${highlight}` : undefined}
           placeholder={composerPlaceholder({
             locked: setupLocked, approval: blocking, attaching: attachmentPending, listening: recording,
             replying: Boolean(replyTo), busy, busyName, sendLabel, group, members: members ?? [],
@@ -809,12 +814,22 @@ export function Composer({
             <Mic size={16} strokeWidth={1.75} absoluteStrokeWidth className="[&_rect]:fill-current" />
           </button>
         )}
-        {!showSend && (busy && mayStop && !locked ? (
-          <button type="button" onClick={interruptTurn} aria-label={t("chat.stopTurn")} title={t("chat.stop")}
-            className="flex size-8 shrink-0 items-center justify-center rounded-full bg-composer-action text-composer-action-ink">
+        {busy && mayStop && !locked ? (
+          <button
+            type="button"
+            onClick={interruptTurn}
+            aria-label={t("chat.stopTurn")}
+            title={t("chat.stop")}
+            className={cn(
+              "touch-hit flex size-8 shrink-0 items-center justify-center rounded-full transition-[opacity,transform,background-color] duration-150 max-md:size-9 active:scale-95",
+              showSend
+                ? "border border-hairline/70 bg-raised text-ink hover:bg-raised-hover"
+                : "bg-composer-action text-composer-action-ink hover:opacity-90",
+            )}
+          >
             <Square size={11} fill="currentColor" aria-hidden="true" />
           </button>
-        ) : bot && !group && <CallButton bot={bot} placement="composer" inverse />)}
+        ) : (!showSend && bot && !group && <CallButton bot={bot} placement="composer" inverse />)}
 
         {showSend && (
           <ComposerSendButton label={t("composer.send.message")} title={`${t("chat.send")} (${sendLabel})`}

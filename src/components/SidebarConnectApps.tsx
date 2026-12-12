@@ -2,6 +2,7 @@ import { Puzzle } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { cn } from "@/lib/cn";
+import { t } from "@/lib/i18n";
 import { useStore } from "@/state/store";
 
 import { loadAppCards } from "./bot-settings/useBotApps";
@@ -51,7 +52,7 @@ function AppFaceIcon({ face, className }: { face: AppFace; className?: string })
     <span data-app-face={face.slug} className={cn("flex size-[18px] shrink-0 items-center justify-center overflow-hidden rounded-md p-px motion-safe:transition-colors", className)}>
       {src
         ? <img src={src} alt="" draggable={false} className="size-4 object-contain" onError={() => setFailed((count) => count + 1)} />
-        : <span className="text-[10px] font-semibold leading-none text-neutral-700">{face.label.slice(0, 1).toUpperCase()}</span>}
+        : <span className="text-[11px] font-semibold leading-none text-ink-secondary">{face.label.slice(0, 1).toUpperCase()}</span>}
     </span>
   );
 }
@@ -63,7 +64,7 @@ const FAN = ["motion-safe:group-hover/apps:-translate-x-[3px] motion-safe:group-
 export function SidebarConnectApps({ circle = false }: { circle?: boolean }) {
   const { state, dispatch } = useStore();
   const faces = useSidebarAppFaces();
-  const label = "Apps";
+  const label = t("sidebar.nav.apps");
   return (
     <button
       type="button"

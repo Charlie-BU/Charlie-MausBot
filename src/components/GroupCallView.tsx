@@ -468,11 +468,11 @@ function GroupCall({ group, members }: { group: Group; members: Bot[] }) {
             : t("chat.activity.working");
 
   return (
-    <div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-6 bg-app/95 px-8 backdrop-blur-sm">
+    <div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-5 overflow-y-auto bg-app/95 px-4 py-6 backdrop-blur-sm">
       <button
         onClick={() => endCall(group.id)}
         aria-label={t("call.live.hangUp")}
-        className="absolute right-5 top-5 rounded-md p-2 text-ink-secondary interaction:bg-raised/50 hover:text-ink"
+        className="touch-hit absolute end-5 top-5 rounded-md p-2 text-ink-secondary interaction:bg-raised/50 hover:text-ink"
       >
         <X size={18} />
       </button>

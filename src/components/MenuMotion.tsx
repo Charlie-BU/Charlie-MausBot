@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 
-/** Same length as `--animate-pop-in` in styles.css. */
-export const MENU_MOTION_MS = 200;
+/** Matches the `--animate-pop-out` exit duration in styles.css. */
+export const MENU_MOTION_MS = 130;
 
 function reducedMotion(): boolean {
   if (typeof document === "undefined") return false;

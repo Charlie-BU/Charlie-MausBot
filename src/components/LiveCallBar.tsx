@@ -87,19 +87,26 @@ export async function hangUpRemoteCall(
 export function LiveCallBar({ bot }: { bot: Bot }) {
   const { state, dispatch } = useStore();
   const media = useLiveMedia();
-  const [now, setNow] = useState(() => Date.now());
+  const initialNow = useRef(Date.now()).current;
   const [settingsOpen, setSettingsOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const gearRef = useRef<HTMLButtonElement>(null);
-  const view = liveCallBarView({ bot, media, server: state.liveCall, now });
+  const titleRef = useRef<HTMLSpanElement>(null);
+  const view = liveCallBarView({ bot, media, server: state.liveCall, now: initialNow });
   const kind = view?.kind;
 
   useEffect(() => {
-    if (kind !== "local") return;
-    setNow(Date.now());
-    const timer = setInterval(() => setNow(Date.now()), 1_000);
+    if (kind !== "local" || media.startedAt === null || media.hangingUp) return;
+    const labelPrefix = `${t("call.live.with", { name: bot.name })} · `;
+    const updateClock = () => {
+      if (titleRef.current && media.startedAt !== null) {
+        titleRef.current.textContent = `${labelPrefix}${clock(Date.now() - media.startedAt)}`;
+      }
+    };
+    updateClock();
+    const timer = setInterval(updateClock, 1_000);
     return () => clearInterval(timer);
-  }, [kind]);
+  }, [kind, media.startedAt, media.hangingUp, bot.name]);
 
   useEffect(() => {
     if (kind !== "local") setSettingsOpen(false);
@@ -169,7 +176,7 @@ export function LiveCallBar({ bot }: { bot: Bot }) {
       className={cn(frame, "relative flex-wrap gap-x-2 gap-y-1 border-success/40")}
     >
       <span className="size-2 shrink-0 animate-pulse rounded-full bg-success" aria-hidden />
-      <span className="shrink-0 font-medium tabular-nums">{view.title}</span>
+      <span ref={titleRef} className="shrink-0 font-medium tabular-nums">{view.title}</span>
       {/* direction: rtl clips the oldest words (and puts the ellipsis) on the left; the text itself stays left-to-right. */}
       <span
         className={cn(

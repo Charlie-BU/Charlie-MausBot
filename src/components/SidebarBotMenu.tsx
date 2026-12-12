@@ -5,6 +5,7 @@ import { isBotHeld, isEveryBotPaused, isPausedHere, setEveryBotPaused, setPaused
 import { api, useStore, openBot, type Bot } from "@/state/store";
 import { cn } from "@/lib/cn";
 import { useHeldMenuMotion } from "./MenuMotion";
+import { clampMenuPosition } from "@/lib/clamp-menu-position";
 import { t } from "@/lib/i18n";
 import { copyText } from "@/lib/copy-text";
 import { BotDeleteMenuItem } from "./BotMenuDelete";
@@ -95,8 +96,9 @@ export function BotContextMenu({
     if (!element || !shown) return;
     const place = () => {
       const { width, height } = element.getBoundingClientRect();
-      element.style.top = `${Math.max(8, Math.min(shown.y, window.innerHeight - height - 8))}px`;
-      element.style.left = `${Math.max(8, Math.min(shown.x, window.innerWidth - width - 8))}px`;
+      const pos = clampMenuPosition(shown.x, shown.y, width, height);
+      element.style.top = `${pos.top}px`;
+      element.style.left = `${pos.left}px`;
     };
     place();
     window.addEventListener("resize", place);

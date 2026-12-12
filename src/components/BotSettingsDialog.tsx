@@ -1,4 +1,5 @@
 import { SettingsSectionRow } from "./bot-settings/SettingsSectionRow";
+import { BotPanelTabs, tabForSection, tabIncludesSection, type BotPanelTabId } from "./bot-settings/BotPanelTabs";
 import { keyboardFocusTarget } from "@/lib/keyboard-focus-target";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Search } from "lucide-react";
@@ -45,8 +46,15 @@ export function BotSettingsDialog({ bot, overlay = false, closing = false }: {
   const dialogRef = useRef<HTMLElement | null>(null);
   const { dragProps } = useCaptionChrome();
   const [query, setQuery] = useState("");
+  const [tab, setTab] = useState<BotPanelTabId>("all");
   const collapsed = !state.botSettingsExpandAccordion;
   const q = query.trim().toLowerCase();
+
+  useEffect(() => {
+    if (!collapsed && section && tab !== "all" && !tabIncludesSection(tab, section)) {
+      setTab(tabForSection(section));
+    }
+  }, [collapsed, section, tab]);
 
 
   const slackUrl = useSlackManagementUrl(bot.id);
@@ -210,6 +218,8 @@ export function BotSettingsDialog({ bot, overlay = false, closing = false }: {
           />
         </div>
 
+        {q === "" && <BotPanelTabs value={tab} onChange={setTab} />}
+
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-4">
           {visibleSections.length === 0 && (
             <div className="px-4 py-4 text-[13px] leading-relaxed text-ink-secondary">
@@ -221,9 +231,10 @@ export function BotSettingsDialog({ bot, overlay = false, closing = false }: {
             const label = sectionLabel(entry);
             const matched = sectionMatches(entry, q, appNames);
             if (!matched && id !== "memory") return null;
+            const visibleByTab = q !== "" || tabIncludesSection(tab, id);
             const open = !collapsed && section === id;
             return (
-              <SettingsSectionRow key={id} id={id} icon={Icon} label={label} open={open} hidden={!matched}
+              <SettingsSectionRow key={id} id={id} icon={Icon} label={label} open={open} hidden={!matched || !visibleByTab}
                 keepMounted={id === "memory"}
                 onToggle={() => dispatch({
                   type: "toggleSettings",

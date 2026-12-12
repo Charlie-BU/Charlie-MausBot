@@ -1,5 +1,5 @@
 import type { RefObject } from "react";
-import { Pause, Plus, Search } from "lucide-react";
+import { MoreHorizontal, Pause, Plus, Search } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { roomContextWarnings } from "@/lib/context-warning";
@@ -162,13 +162,12 @@ export function RoomHeader({
       <div
         {...headerDragProps}
         className={cn(
-          // A container query never matches the container itself, so the row that wraps is the child below.
-          "@container/roomhead px-5 py-3",
-          "pl-11 md:pl-5",
+          "@container/roomhead min-h-[52px] px-5 py-2.5",
+          "ps-14 md:ps-5",
         )}
       >
-        <div data-roomhead-row className="flex items-center justify-between @max-3xl/roomhead:flex-wrap @max-3xl/roomhead:gap-y-1">
-        <div data-roomhead-identity className="flex min-w-0 items-center gap-2 @max-3xl/roomhead:basis-full" style={headerNoDragStyle}>
+        <div data-roomhead-row className="flex items-center justify-between gap-2">
+        <div data-roomhead-identity className="flex min-w-0 flex-1 items-center gap-2" style={headerNoDragStyle}>
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <span className="truncate text-[15px] font-semibold text-ink">{group.name}</span>
@@ -179,33 +178,49 @@ export function RoomHeader({
         </div>
         <div
           data-roomhead-controls
-          className="flex items-center gap-1.5 @max-3xl/roomhead:ml-auto @max-3xl/roomhead:flex-wrap @max-3xl/roomhead:justify-end"
+          style={headerNoDragStyle}
+          className="flex shrink-0 items-center gap-1.5"
         >
-          <ThreadPresenceFaces threadId={group.threadId} />
-          {pinned}
+          <span className="hidden sm:inline-flex items-center gap-1.5">
+            <ThreadPresenceFaces threadId={group.threadId} />
+            {pinned}
+          </span>
           <button
             type="button"
             onClick={onToggleFind}
             aria-label={t("chat.find")}
             aria-pressed={findOpen}
             className={cn(
-              "flex size-8 items-center justify-center rounded-full transition-colors interaction:bg-raised/50",
+              "touch-hit flex size-8 items-center justify-center rounded-full transition-colors interaction:bg-raised/50",
               findOpen ? "text-accent" : "text-ink-secondary hover:text-ink",
             )}
             title={t("chat.findShortcut")}
           >
             <Search size={18} />
           </button>
-          <ExportTranscriptMenu
-            title={group.name}
-            messages={group.messages}
-            isGroup
-          />
-          {!setupPending && <ConversationTurnLimit group={group} />}
+          <span className="hidden md:inline-flex items-center gap-1.5">
+            <ExportTranscriptMenu
+              title={group.name}
+              messages={group.messages}
+              isGroup
+            />
+            {!setupPending && <ConversationTurnLimit group={group} />}
+            <GroupUsageChip usage={group.usage} />
+            {!remoteClient && !setupPending && !group.dm && <RoomWorkingFolderChip group={group} onToggle={onToggleFolder} />}
+            {!remoteClient && !setupPending && !group.dm && <DefaultResponderSelect group={group} members={members} />}
+          </span>
           <RoomHeaderCallButton group={group} members={members} />
-          <GroupUsageChip usage={group.usage} />
-          {!remoteClient && !setupPending && !group.dm && <RoomWorkingFolderChip group={group} onToggle={onToggleFolder} />}
-          {!remoteClient && !setupPending && !group.dm && <DefaultResponderSelect group={group} members={members} />}
+          {!remoteClient && !setupPending && !group.dm && (
+            <button
+              type="button"
+              onClick={onToggleFolder}
+              aria-label={t("chat.more")}
+              title={t("chat.more")}
+              className="touch-hit flex size-8 items-center justify-center rounded-full text-ink-secondary interaction:bg-raised/50 hover:text-ink md:hidden"
+            >
+              <MoreHorizontal size={18} aria-hidden="true" />
+            </button>
+          )}
           {group.dm || remoteClient ? (
             faces
           ) : (
@@ -215,7 +230,7 @@ export function RoomHeader({
               onClick={onOpenMembers}
               title={t("room.members.manage")}
               aria-label={membersLabel}
-              className="flex items-center gap-1.5 rounded-full py-0.5 pl-1 pr-1.5 interaction:bg-raised/50"
+              className="touch-hit flex items-center gap-1.5 rounded-full py-0.5 ps-1 pe-1.5 interaction:bg-raised/50"
             >
               {faces}
               <span className="flex size-[18px] items-center justify-center rounded-full border border-dashed border-hairline/70 text-ink-secondary">

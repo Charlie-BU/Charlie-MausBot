@@ -9,15 +9,17 @@ import { SentPastedText } from "../ComposerAttachments";
 import { splitTranscriptAttachments } from "@/lib/composer-attachments";
 import { stateForBot } from "@/lib/mascot";
 import { JumpToLatestButton } from "../JumpToLatestButton";
-import { CopyButton, INTERACTIVE, MESSAGE_ROW, MessageActions, messageActionClass, ReplyAction } from "../MessageActions";
+import { CopyButton, MESSAGE_ROW, MessageActions, messageActionClass, ReplyAction } from "../MessageActions";
 import { ReactAction, ReactionChips } from "../Reactions";
 import { ChatPins, useChatPins } from "./ChatPins";
 import { type PinAction, pinItem, deleteMessageItem, replyAndCopy, useBotMessageMenu } from "../message-menu";
 import { ChatHeaderMenu } from "../ChatMoreMenu";
 import { ChatFindBar } from "../ChatFindBar";
+import { InlineMessageEdit } from "../InlineMessageEdit";
 import { useChatFindRequests, useChatFindShortcut } from "@/lib/chat-find";
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ClipboardList, ChevronRight, Loader2 } from "lucide-react";
+import { WorkingTimer } from "../WorkingIndicator";
 import { currentTaskBot, formatTime, type Bot, type Message } from "@/state/store";
 import { rememberComputerPanelOpen } from "@/lib/computer-panel-focus";
 import { oneShotReceipt } from "@/lib/one-shot-receipts";
@@ -64,6 +66,7 @@ import { NewConversationInstead } from "../NewConversationInstead";
 import { ChatErrorBanner } from "../ChatErrorBanner";
 import { NewMessagesDivider } from "../NewMessagesDivider";
 import { LiveCallBar } from "../LiveCallBar";
+import { captionChrome, useDesktopCapabilities, windowFramed } from "../DesktopCapabilities";
 import { CallOverlay } from "../CallView";
 import { FailedTurnRow } from "../FailedTurnRow";
 import { useSharedRun } from "../shared-run";
@@ -105,13 +108,16 @@ function ChatV2Presence({ bot, stopping }: { bot: Bot; stopping: boolean }) {
           <span className="v2-working-dots"><i /><i /><i /></span>
           <span className="v2-working-avatar"><BotAvatar bot={bot} size={34} state={stateForBot(bot)} /></span>
         </span>
-        <span className="v2-status-label">{current}</span>
+        <span className="v2-status-label flex items-center gap-1.5">
+          <span>{current}</span>
+          {bot.turnStartedAt ? <><span aria-hidden="true" className="text-ink-tertiary">·</span><span className="text-[12px] tabular-nums text-ink-tertiary"><WorkingTimer since={bot.turnStartedAt} /></span></> : null}
+        </span>
       </div>
     </div>
   </div>;
 }
 
-export const Row = memo(function Row({ message: m, botId, botName, color, threadId, busy, hasMore, transcript, reply, failure, quoted, jumpTo, canLoadQuote, loadingQuote, navigateCitation, digest, ownBubbleStyle, phoneLayout = false, mentionPeers, onDelete, pinned, onPin }: {
+export const Row = memo(function Row({ message: m, botId, botName, color, threadId, busy, hasMore, transcript, reply, failure, quoted, jumpTo, canLoadQuote, loadingQuote, navigateCitation, digest, ownBubbleStyle, phoneLayout: _phoneLayout = false, mentionPeers, onDelete, pinned, onPin }: {
   pinned?: boolean; onPin?: (id: string, pinned: boolean) => void;
   mentionPeers?: readonly MentionPeer[];
   onDelete?: (id: string) => void;
@@ -188,12 +194,6 @@ export const Row = memo(function Row({ message: m, botId, botName, color, thread
       onKeyDown={digest ? event => {
         if (event.target === event.currentTarget && event.key === "Enter") setShowTrace(true);
         if (event.key === "Escape") setShowTrace(false);
-      } : undefined}
-      onContextMenuCapture={digest ? event => {
-        if (event.target instanceof Element && event.target.closest(INTERACTIVE)) return;
-        event.preventDefault();
-        event.stopPropagation();
-        setShowTrace(true);
       } : undefined}>
       {quoted ? <div className="mb-2">
         <ReplyQuote message={quoted} fallbackName={botName} compact onJump={() => jumpTo(quoted.id, true)} />
@@ -216,8 +216,10 @@ export const Row = memo(function Row({ message: m, botId, botName, color, thread
         {own ? <MessageActions side="user" className="v2-bubble-actions" menu={[...pinItem(pin), ...deleteMessageItem(m, onDelete)]}
           contextItems={reply ? replyAndCopy(() => reply(m), text) : []}>
           {reply && <ReplyAction onReply={() => reply(m)} />}
+          {text && <CopyButton text={text} className={messageActionClass} />}
+          <span className="v2-message-time">{formatTime(m.at)}</span>
         </MessageActions> : <BotBubbleActions pin={pin} onDelete={onDelete} message={m} botId={botId} threadId={threadId} text={text} canReact={Boolean(reply) && !peer}
-          onReply={reply && (() => reply(m))} raw={raw} onShowTrace={phoneLayout && digest ? () => setShowTrace(true) : undefined} toggleRaw={() => setRaw(value => !value)} />}
+          onReply={reply && (() => reply(m))} raw={raw} onShowTrace={digest ? () => setShowTrace(v => !v) : undefined} toggleRaw={() => setRaw(value => !value)} />}
       </div>
       {!own && digest && <div ref={inlineTrace} className="v2-action-layer" inert={!showTrace}><DigestChip message={digest} inline /></div>}
     </div>
@@ -324,6 +326,8 @@ export function ChatV2({ profile, phoneLayout = false }: { profile: Bot; phoneLa
     }
     return byReply;
   }, [history]);
+  const { capabilities } = useDesktopCapabilities();
+  const unframedDrag = !windowFramed(capabilities) ? captionChrome(capabilities.windowChrome).dragProps : undefined;
   const draft = useReplyDraft(bot.threadId, `bot:${bot.id}:${bot.threadId}`, history);
   const engine = useStoreSelector(s => botEngine(bot, s.instances));
   const sharedRun = useSharedRun(bot);
@@ -368,7 +372,7 @@ export function ChatV2({ profile, phoneLayout = false }: { profile: Bot; phoneLa
     bubble.animate([
       { transform: `translate(${origin.bounds.left - end.left}px, ${origin.bounds.top - end.top}px) scale(.96)`, opacity: 0.55 },
       { transform: "translate(0, 0) scale(1)", opacity: 1 },
-    ], { duration: 360, easing: "cubic-bezier(0.3, 0.15, 0.25, 1)" });
+    ], { duration: 240, easing: "cubic-bezier(0.3, 0.15, 0.25, 1)" });
   }, [messages, transcriptRef]);
   const shownStreams = useRef(new Set<string>());
   useLayoutEffect(() => {
@@ -394,8 +398,18 @@ export function ChatV2({ profile, phoneLayout = false }: { profile: Bot; phoneLa
       {message.proactive && <div className="pb-3"><ProactiveCaption at={message.at} /></div>}
       {message.automation && !message.automation.oneShot && hiddenRoutines?.[message.automation.routineId] === undefined && <div className="pb-3"><AutomationCaption message={message} line={message.automation} botId={bot.id} /></div>}
       {message.id === unread.messageId && <NewMessagesDivider fading={unread.fading} />}
-      {editing?.id === message.id ? <form onSubmit={e => { e.preventDefault(); const text = String(new FormData(e.currentTarget).get("text") ?? "").trim(); if (text) { dispatch({ type: "editMessage", botId: bot.id, threadId: bot.threadId, messageId: editing.id, text }); setEditing(null); } }}>
-        <input autoFocus className="outline-none focus:bg-raised/50" name="text" defaultValue={editing.text} onKeyDown={e => { if (e.key === "Escape") setEditing(null); }} /></form> :
+      {editing?.id === message.id ? (
+        <div className="flex justify-end py-1">
+          <InlineMessageEdit
+            initialText={editing.text ?? ""}
+            onCancel={() => setEditing(null)}
+            onSave={(text) => {
+              dispatch({ type: "editMessage", botId: bot.id, threadId: bot.threadId, messageId: editing.id, text });
+              setEditing(null);
+            }}
+          />
+        </div>
+      ) : (
         <Row pinned={pinnedIds.has(message.id)} onPin={writable && !pendingIds.has(message.id) ? update : undefined} onDelete={requestDelete} mentionPeers={mentionPeers} phoneLayout={phoneLayout} ownBubbleStyle={ownBubbleStyle} digest={digestByReply.get(message.id)} message={message} botId={bot.id} botName={bot.name} color={bot.color} threadId={bot.threadId}
           busy={busy} hasMore={message.kind === "call" && historyPage.hasMore}
           failure={message.tool && failedTurnCause(message.tool.name) !== null
@@ -405,13 +419,14 @@ export function ChatV2({ profile, phoneLayout = false }: { profile: Bot; phoneLa
           transcript={message.setupOffer || richRowKind(message) === "options" || message.kind === "call" ? history : EMPTY_TRANSCRIPT}
           quoted={message.replyToId ? messageById.get(message.replyToId) : undefined}
           navigateCitation={navigateCitation} jumpTo={historyPage.jumpTo} canLoadQuote={historyPage.hasMore} loadingQuote={Boolean(message.replyToId && historyPage.pending)}
-          reply={writable ? draft.selectReply : undefined} />}
+          reply={writable ? draft.selectReply : undefined} />
+      )}
     </div>;
   };
   return <main data-chat-v2 data-stop-presentation={stopPresentation} className="v2-page">
     {deleteDialog}
     <CallOverlay bot={bot} transcript={history} />
-    <div className="v2-floating">
+    <div className="v2-floating" {...unframedDrag}>
       <div className="v2-model"><ModelPicker bot={bot} threadId={bot.threadId} iconOnly={phoneLayout} /></div>
       <button data-tour="computer" className="v2-identity" onMouseEnter={() => setBotButtonHovered(true)} onMouseLeave={() => setBotButtonHovered(false)} aria-expanded={computerOpen} title={t("chat.botScreen")} onClick={event => {
         const keyboard = event.detail === 0;
@@ -439,6 +454,13 @@ export function ChatV2({ profile, phoneLayout = false }: { profile: Bot; phoneLa
           <div role="status" className="absolute inset-x-0 top-[var(--v2-top-space,68px)] flex -translate-y-full justify-center py-1 text-ink-secondary">
             <Loader2 size={18} aria-hidden="true" className="motion-safe:animate-spin" />
             <span className="sr-only">{t("chat.loadingEarlier")}</span>
+          </div>
+        )}
+        {!messages.length && !busy && !bot.switchingTo && !bot.awaitingThreadSnapshot && !viewport.olderPending && (
+          <div data-testid="chat-empty-state" className="my-auto flex flex-col items-center justify-center gap-2.5 py-16 text-center">
+            <BotAvatar bot={bot} size={48} state="idle" animated={false} />
+            <div className="text-[17px] font-semibold tracking-tight text-ink">{bot.name}</div>
+            <p className="max-w-[360px] text-[14px] leading-relaxed text-ink-secondary">{t("chat.emptyPrompt")}</p>
           </div>
         )}
         <ChatImagePreloads.Provider value={imagePreloads}>

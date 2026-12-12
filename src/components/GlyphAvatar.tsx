@@ -23,8 +23,12 @@ const paths: Record<Shape, string> = {
 
 export function GlyphAvatar({ bot, size = 44, state = "idle", label, animated, motionKey, hovered, trackPointer = true }: BotAvatarProps) {
   const { shape, ink } = chooseGlyph(bot);
+  const svgRef = useRef<SVGSVGElement>(null);
+  const lookFrame = useRef<number | null>(null);
   const [over, setOver] = useState(false);
-  const [look, setLook] = useState([0, 0]);
+  useEffect(() => () => {
+    if (lookFrame.current !== null && typeof cancelAnimationFrame === "function") cancelAnimationFrame(lookFrame.current);
+  }, []);
   const inspect = over || hovered;
   const streaming = useHasLiveReply(bot.busy ? bot.threadId : undefined);
   const last = bot.messages?.at(-1);
@@ -46,23 +50,40 @@ export function GlyphAvatar({ bot, size = 44, state = "idle", label, animated, m
   const staticIcon = animated === false && !hovered;
   const tilted = size < 80 && !inspect;
   const eyes = mode === "sleeping" ? 5 : inspect ? 28 : 23;
-  return <svg {...avatarMarks("bot", "mascot")} viewBox="0 0 100 100" width={size} height={size}
+  return <svg ref={svgRef} {...avatarMarks("bot", "mascot")} viewBox="0 0 100 100" width={size} height={size}
     role={label || bot.name ? "img" : undefined} aria-label={label ?? bot.name} aria-hidden={!label && !bot.name}
     className="glyph block shrink-0" data-shape={shape} data-ink={ink} data-mode={mode}
     data-static={staticIcon} data-inspect={!!inspect}
     onPointerEnter={event => { if (trackPointer && event.pointerType !== "touch") setOver(true); }}
-    onPointerLeave={() => { setOver(false); setLook([0, 0]); }}
+    onPointerLeave={() => {
+      setOver(false);
+      if (lookFrame.current !== null && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(lookFrame.current);
+        lookFrame.current = null;
+      }
+      svgRef.current?.style.removeProperty("--glyph-x");
+      svgRef.current?.style.removeProperty("--glyph-y");
+    }}
     onPointerMove={event => {
-      if (!trackPointer || event.pointerType === "touch") return;
-      const rect = event.currentTarget.getBoundingClientRect();
+      if (!trackPointer || event.pointerType !== "mouse") return;
+      const svg = svgRef.current;
+      if (!svg) return;
+      const rect = svg.getBoundingClientRect();
       if (!rect.width || !rect.height) return;
-      setLook([(event.clientX - rect.left) / rect.width - .5, (event.clientY - rect.top) / rect.height - .5]);
+      const x = ((event.clientX - rect.left) / rect.width - .5) * 17;
+      const y = ((event.clientY - rect.top) / rect.height - .5) * 14;
+      if (lookFrame.current !== null) return;
+      lookFrame.current = requestAnimationFrame(() => {
+        lookFrame.current = null;
+        svg.style.setProperty("--glyph-x", `${x.toFixed(1)}px`);
+        svg.style.setProperty("--glyph-y", `${y.toFixed(1)}px`);
+      });
     }}>
     <g key={shape + (motionKey ?? 0)} className="glyph-enter">
       <g className="glyph-motion">
         <g className="glyph-turn" style={{ transform: tilted ? "rotate(-19deg)" : "rotate(0deg)" }}>
           <path fill={INKS[ink]} stroke={ink === "black" ? "rgba(255,255,255,.3)" : undefined} d={paths[shape]} />
-          <g className="glyph-face" fill="white" style={{ transform: tilted ? "translate(9px,-4px) skewX(5deg)" : `translate(${look[0]*17}px,${look[1]*14}px)` }}>
+          <g className="glyph-face" fill="white" style={{ transform: tilted ? "translate(9px,-4px) skewX(5deg)" : "translate(var(--glyph-x, 0px), var(--glyph-y, 0px))" }}>
             {mode === "thinking" ? [36, 50, 64].map((x, i) =>
               <circle className="glyph-dot" key={x} cx={x} cy="50" r="4.6" style={{ animationDelay: `${i * .12}s` }} />)
               : mode === "waiting" || mode === "searching" || mode === "radar" ?

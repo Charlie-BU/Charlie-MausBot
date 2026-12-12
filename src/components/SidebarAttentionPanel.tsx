@@ -14,7 +14,7 @@ export function SidebarAttentionPanel({ entries, onUnpin, onJump, collapsed, onT
     <section
       data-testid="sidebar-attention-panel"
       aria-label={t("attention.title")}
-      className="mx-2 mb-2 overflow-hidden rounded-lg border border-hairline/40 bg-inset/30"
+      className="mx-2 mb-2 overflow-hidden border-b border-hairline/30 pb-1"
     >
       <div className="flex items-center gap-1.5 px-2.5 pb-1 pt-1.5 text-[12px] font-medium text-ink-secondary">
         <button
