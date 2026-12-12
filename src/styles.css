@@ -183,8 +183,8 @@
   --animate-panel-in: panel-in 0.24s cubic-bezier(0.22, 1, 0.36, 1);
   --animate-sheet-in: sheet-in 0.26s cubic-bezier(0.22, 1, 0.36, 1);
   --animate-workspace-in: workspace-in 0.18s cubic-bezier(0.22, 1, 0.36, 1);
-  --animate-pop-in: pop-in 0.2s cubic-bezier(0.22, 1, 0.36, 1);
-  --animate-pop-out: pop-out 0.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  --animate-pop-in: pop-in 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-pop-out: pop-out 0.13s cubic-bezier(0.22, 1, 0.36, 1) forwards;
   --animate-caret: caret-blink 1s step-end infinite;
   --animate-msg-in: msg-in 0.18s cubic-bezier(0.22, 1, 0.36, 1);
   --animate-status-pulse: status-pulse 1.6s steps(2, jump-none) infinite;
@@ -1934,6 +1934,11 @@ body {
   backdrop-filter: none;
   border: 1px solid color-mix(in srgb, var(--color-ink) 12%, transparent);
   box-shadow: none;
+}
+:root[data-skin] [data-solid-popup] .glass-surface {
+  background: var(--color-app);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 :root:is([data-skin="midnight"], [data-skin="daylight"]) [data-settings-look] .glass-rail {
   background: transparent;

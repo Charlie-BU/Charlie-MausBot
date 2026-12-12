@@ -23,8 +23,8 @@ describe("chat text follows the writer's direction", () => {
     expectDirAuto("TaskPicker.tsx", "task.threadId === bot.threadId");
     expectDirAuto("CommandPalette.tsx", "block truncate text-[14px]");
 
-    const quotes = source("CitationUI.tsx").match(/<pre dir="auto"[^>]*>\{citation\.quote\}/g) ?? [];
-    expect(quotes).toHaveLength(2);
+    const quotes = source("CitationUI.tsx").match(/<dd dir="auto"[^>]*>\{citation\.quote\}/g) ?? [];
+    expect(quotes).toHaveLength(1);
     expectDirAuto("PinnedMessagesMenu.tsx", "{pin.text}");
   });
 });

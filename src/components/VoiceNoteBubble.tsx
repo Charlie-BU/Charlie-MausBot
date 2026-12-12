@@ -112,7 +112,7 @@ export function VoiceNoteBubble({
           disabled={onLiveCall && !playing}
           aria-label={playing ? t("chat.voiceNote.pause") : onLiveCall ? t("chat.voiceNote.onLiveCall") : t("chat.voiceNote.play")}
           title={playing ? t("chat.voiceNote.pause") : onLiveCall ? t("chat.voiceNote.onLiveCall") : t("chat.voiceNote.play")}
-          className="flex size-7 shrink-0 items-center justify-center rounded-full bg-accent text-white transition-opacity hover:opacity-90 disabled:opacity-40"
+          className="flex size-7 touch:size-9 shrink-0 items-center justify-center rounded-full bg-accent text-white transition-opacity hover:opacity-90 disabled:opacity-40"
         >
           {playing ? <Pause size={13} className="fill-current" /> : <Play size={13} className="translate-x-px fill-current" />}
         </button>
@@ -125,9 +125,9 @@ export function VoiceNoteBubble({
           value={Math.min(time, duration ?? time)}
           onChange={(event) => seek(Number(event.currentTarget.value))}
           disabled={!duration}
-          className="h-1 flex-1 accent-accent"
+          className="h-5 flex-1 cursor-pointer accent-accent"
         />
-        <span className="shrink-0 text-[11px] tabular-nums text-ink-secondary">
+        <span className="shrink-0 text-[12px] tabular-nums text-ink-secondary">
           {clock(time)} / {duration === null ? "--:--" : clock(duration)}
         </span>
       </div>

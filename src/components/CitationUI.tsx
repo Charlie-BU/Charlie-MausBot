@@ -26,6 +26,14 @@ function place(element: HTMLElement, point: Point): void {
 }
 
 function placeByAnchor(element: HTMLElement, rect: DOMRect): void {
+  const coarse = typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)")?.matches === true;
+  if (coarse) {
+    const below = rect.bottom + 14;
+    const fitsBelow = below + element.offsetHeight <= window.innerHeight - 8;
+    const above = rect.top - element.offsetHeight - 14;
+    place(element, { left: rect.left, top: fitsBelow || above < 8 ? below : above });
+    return;
+  }
   const above = rect.top - element.offsetHeight - 8;
   place(element, { left: rect.left, top: above >= 8 ? above : rect.bottom + 8 });
 }
@@ -399,8 +407,20 @@ export function CitationBadge({
           tabIndex={-1}
           className="fixed z-50 grid max-h-[min(24rem,calc(100dvh-1rem))] w-[min(22rem,calc(100vw-1rem))] grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-1.5 overflow-auto rounded-xl border border-edge bg-menu px-3 py-2.5 text-start text-[13px] leading-[1.4] text-ink shadow-md outline-none"
           ref={detailsRef}
+          aria-modal="true"
           onKeyDown={(event) => {
-            if (event.key === "Escape") { event.preventDefault(); setOpen(false); restoreTriggerFocus(); }
+            if (event.key === "Escape") { event.preventDefault(); setOpen(false); restoreTriggerFocus(); return; }
+            if (event.key !== "Tab") return;
+            const focusables = [...event.currentTarget.querySelectorAll<HTMLElement>("button:not(:disabled), [href], [tabindex]:not([tabindex='-1'])")];
+            if (!focusables.length) { event.preventDefault(); return; }
+            const first = focusables[0]!, last = focusables[focusables.length - 1]!;
+            if (event.shiftKey && (document.activeElement === first || document.activeElement === event.currentTarget)) {
+              event.preventDefault();
+              last.focus();
+            } else if (!event.shiftKey && document.activeElement === last) {
+              event.preventDefault();
+              first.focus();
+            }
           }}
         >
           <span className="text-ink-secondary">{ordinal}.</span>

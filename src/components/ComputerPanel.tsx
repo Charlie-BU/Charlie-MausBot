@@ -53,6 +53,7 @@ import { openPlaceAction, panelCloudRefusal, placeBlocked, placeFacts, placeHasI
 import type { PlaceActionId, PlaceFacts, PlaceView } from "../../shared/place-view";
 import { t } from "@/lib/i18n";
 import { LocalizedPanelError, panelErrorText } from "@/lib/computer-messages";
+import { ConfirmDialog } from "./ConfirmDialog";
 
 interface VpsComputerStatus {
   configured: boolean;
@@ -153,6 +154,7 @@ export function ComputerPanel({
   const providerSupportsLocal = instanceSupportsLocalComputer(state.instances, bot);
   const localSelectable = placeOffered("local", state.config) && localComputerSelectable({ capabilities, providerSupportsLocal });
   const [localAutoWarningTarget, setLocalAutoWarningTarget] = useState<string | null>(null);
+  const [confirmAction, setConfirmAction] = useState<null | "vm-recreate" | "vm-delete" | "vps-replace">(null);
   const localDisabledReason = localComputerDisabledReason({ capabilities, providerSupportsLocal });
   const placeSeat = usePlaceSeat(state.config, capabilities);
   const [phase, setPhase] = useState<Phase>("checking");
@@ -946,15 +948,7 @@ export function ComputerPanel({
       .finally(() => setPending(null));
   };
 
-  const runVmAction = async (action: "vm-start" | "vm-create" | "vm-recreate" | "vm-delete") => {
-    if (
-      (action === "vm-recreate" || action === "vm-delete") &&
-      !window.confirm(
-        action === "vm-delete"
-          ? t("computer.confirm.deleteVm", { name: bot.name })
-          : t("computer.confirm.replaceVm", { name: bot.name }),
-      )
-    ) return;
+  const executeVmAction = async (action: "vm-start" | "vm-create" | "vm-recreate" | "vm-delete") => {
     if (vmActionController.current) return;
     const controller = new AbortController();
     vmActionController.current = controller;
@@ -999,8 +993,15 @@ export function ComputerPanel({
     }
   };
 
-  const replaceVpsComputer = async () => {
-    if (!window.confirm(t("computer.confirm.replaceVps", { name: bot.name }))) return;
+  const runVmAction = async (action: "vm-start" | "vm-create" | "vm-recreate" | "vm-delete") => {
+    if (action === "vm-recreate" || action === "vm-delete") {
+      setConfirmAction(action);
+      return;
+    }
+    await executeVmAction(action);
+  };
+
+  const executeVpsReplace = async () => {
     setPending("vps-replace");
     setError(null);
     try {
@@ -1024,6 +1025,8 @@ export function ComputerPanel({
       setRetry((n) => n + 1);
     }
   };
+
+  const replaceVpsComputer = () => setConfirmAction("vps-replace");
 
   const openVmSettings = () => {
     window.sessionStorage.setItem("openmausbot.settings.section", "computer");
@@ -1640,6 +1643,26 @@ export function ComputerPanel({
           botId: targetBotId,
           patch: { computer: "local", acknowledgeLocalAuto: true },
         });
+      }}
+    />
+    <ConfirmDialog
+      open={confirmAction !== null}
+      tone="danger"
+      title={bot.name}
+      body={
+        confirmAction === "vm-delete"
+          ? t("computer.confirm.deleteVm", { name: bot.name })
+          : confirmAction === "vm-recreate"
+            ? t("computer.confirm.replaceVm", { name: bot.name })
+            : t("computer.confirm.replaceVps", { name: bot.name })
+      }
+      confirmLabel={confirmAction === "vm-delete" ? t("common.delete") : t("keys.row.replace")}
+      onCancel={() => setConfirmAction(null)}
+      onConfirm={() => {
+        const action = confirmAction;
+        setConfirmAction(null);
+        if (action === "vm-recreate" || action === "vm-delete") void executeVmAction(action);
+        else if (action === "vps-replace") void executeVpsReplace();
       }}
     />
     </>

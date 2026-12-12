@@ -66,6 +66,7 @@ import { NewConversationInstead } from "../NewConversationInstead";
 import { ChatErrorBanner } from "../ChatErrorBanner";
 import { NewMessagesDivider } from "../NewMessagesDivider";
 import { LiveCallBar } from "../LiveCallBar";
+import { captionChrome, useDesktopCapabilities, windowFramed } from "../DesktopCapabilities";
 import { CallOverlay } from "../CallView";
 import { FailedTurnRow } from "../FailedTurnRow";
 import { useSharedRun } from "../shared-run";
@@ -325,6 +326,8 @@ export function ChatV2({ profile, phoneLayout = false }: { profile: Bot; phoneLa
     }
     return byReply;
   }, [history]);
+  const { capabilities } = useDesktopCapabilities();
+  const unframedDrag = !windowFramed(capabilities) ? captionChrome(capabilities.windowChrome).dragProps : undefined;
   const draft = useReplyDraft(bot.threadId, `bot:${bot.id}:${bot.threadId}`, history);
   const engine = useStoreSelector(s => botEngine(bot, s.instances));
   const sharedRun = useSharedRun(bot);
@@ -369,7 +372,7 @@ export function ChatV2({ profile, phoneLayout = false }: { profile: Bot; phoneLa
     bubble.animate([
       { transform: `translate(${origin.bounds.left - end.left}px, ${origin.bounds.top - end.top}px) scale(.96)`, opacity: 0.55 },
       { transform: "translate(0, 0) scale(1)", opacity: 1 },
-    ], { duration: 360, easing: "cubic-bezier(0.3, 0.15, 0.25, 1)" });
+    ], { duration: 240, easing: "cubic-bezier(0.3, 0.15, 0.25, 1)" });
   }, [messages, transcriptRef]);
   const shownStreams = useRef(new Set<string>());
   useLayoutEffect(() => {
@@ -423,7 +426,7 @@ export function ChatV2({ profile, phoneLayout = false }: { profile: Bot; phoneLa
   return <main data-chat-v2 data-stop-presentation={stopPresentation} className="v2-page">
     {deleteDialog}
     <CallOverlay bot={bot} transcript={history} />
-    <div className="v2-floating">
+    <div className="v2-floating" {...unframedDrag}>
       <div className="v2-model"><ModelPicker bot={bot} threadId={bot.threadId} iconOnly={phoneLayout} /></div>
       <button data-tour="computer" className="v2-identity" onMouseEnter={() => setBotButtonHovered(true)} onMouseLeave={() => setBotButtonHovered(false)} aria-expanded={computerOpen} title={t("chat.botScreen")} onClick={event => {
         const keyboard = event.detail === 0;
@@ -451,6 +454,13 @@ export function ChatV2({ profile, phoneLayout = false }: { profile: Bot; phoneLa
           <div role="status" className="absolute inset-x-0 top-[var(--v2-top-space,68px)] flex -translate-y-full justify-center py-1 text-ink-secondary">
             <Loader2 size={18} aria-hidden="true" className="motion-safe:animate-spin" />
             <span className="sr-only">{t("chat.loadingEarlier")}</span>
+          </div>
+        )}
+        {!messages.length && !busy && !bot.switchingTo && !bot.awaitingThreadSnapshot && !viewport.olderPending && (
+          <div data-testid="chat-empty-state" className="my-auto flex flex-col items-center justify-center gap-2.5 py-16 text-center">
+            <BotAvatar bot={bot} size={48} state="idle" animated={false} />
+            <div className="text-[17px] font-semibold tracking-tight text-ink">{bot.name}</div>
+            <p className="max-w-[360px] text-[14px] leading-relaxed text-ink-secondary">{t("chat.emptyPrompt")}</p>
           </div>
         )}
         <ChatImagePreloads.Provider value={imagePreloads}>

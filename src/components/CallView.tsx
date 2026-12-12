@@ -462,7 +462,7 @@ export function CallOverlay({ bot, transcript }: { bot: Bot; transcript?: Messag
   const onLiveCall = media.botId === bot.id && isLiveCallRunning(media.phase);
   if (!active || onLiveCall) return null;
   return (
-    <div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-6 bg-app/95 backdrop-blur-sm">
+    <div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-5 overflow-y-auto bg-app/95 px-4 py-6 backdrop-blur-sm">
       <Call key="turns" bot={bot} transcript={transcript} />
     </div>
   );
@@ -782,12 +782,14 @@ function Call({ bot, transcript }: { bot: Bot; transcript?: Message[] }) {
       <button
         onClick={() => endCall(bot.id)}
         aria-label={t("call.live.hangUp")}
-        className="absolute right-5 top-5 rounded-md p-2 text-ink-secondary interaction:bg-raised/50 hover:text-ink"
+        className="touch-hit absolute end-5 top-5 rounded-md p-2 text-ink-secondary interaction:bg-raised/50 hover:text-ink"
       >
         <X size={18} />
       </button>
 
-      <BotAvatar bot={bot} state={mascotState} size={220} animated trackPointer />
+      <div className="flex max-h-[26dvh] items-center justify-center [&>*]:max-h-[26dvh] [&>*]:w-auto">
+        <BotAvatar bot={bot} state={mascotState} size={220} animated trackPointer />
+      </div>
 
       <div className="flex flex-col items-center gap-1.5 text-center">
         <div className="text-[20px] font-medium text-ink">{bot.name}</div>
@@ -843,7 +845,7 @@ function Call({ bot, transcript }: { bot: Bot; transcript?: Message[] }) {
         </button>
       </div>
 
-      <div className="text-[12px] text-ink-tertiary">
+      <div className="touch:hidden text-center text-[12px] text-ink-tertiary">
         {t("call.turns.keysHint", { keys: pushToTalkKeys() })}
       </div>
     </>

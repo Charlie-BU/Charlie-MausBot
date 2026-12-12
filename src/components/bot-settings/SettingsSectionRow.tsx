@@ -25,11 +25,11 @@ export function SettingsSectionRow({ id, icon: Icon, label, open, hidden, keepMo
         onClick={onToggle}
         className={cn("group flex min-h-10 w-full items-center gap-2.5 rounded-xl px-2.5 py-1 text-left text-[13px] font-medium text-ink transition-colors", SIMPLE_ROW_FOCUS,
           open ? "bg-raised/50" : "interaction:bg-raised/50")}>
-        <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-control/70 text-ink-secondary group-hover:text-ink">
+        <span className="grid size-6 shrink-0 place-items-center text-ink-secondary group-hover:text-ink">
           <Icon size={15} strokeWidth={1.65} aria-hidden="true" />
         </span>
         <span className="min-w-0 flex-1 truncate">{label}</span>
-        <ChevronRight size={14} aria-hidden="true" className={cn("mr-0.5 shrink-0 text-ink-secondary motion-safe:transition-transform", open && "rotate-90")} />
+        <ChevronRight size={14} aria-hidden="true" className={cn("me-0.5 shrink-0 text-ink-secondary rtl:-scale-x-100 motion-safe:transition-transform", open && "rotate-90")} />
       </button>
       <div id={bodyId} inert={!open} aria-hidden={!open || undefined}
         className={cn("grid motion-safe:transition-[grid-template-rows,opacity] motion-safe:duration-200 motion-safe:ease-in-out",
