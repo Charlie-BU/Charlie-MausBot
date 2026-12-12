@@ -4080,6 +4080,6 @@ button:disabled.bg-danger {
     content-visibility: hidden;
   }
   [data-bot-list-stage="closed"]:not([data-drawer-dragging]):has([data-bot-list-chat]) [data-look="sidebar"] * {
-    animation-play-state: paused !important;
+    animation: none !important;
   }
 }

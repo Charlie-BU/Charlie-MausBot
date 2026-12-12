@@ -56,6 +56,7 @@
   26% { transform: translateY(-9px); }
 }
 @keyframes glyph-orbit { to { transform: rotate(1turn); } }
+[data-look="sidebar"] .glyph[data-mode=idle]:not([data-inspect=true]) :is(.glyph-motion, .glyph-blink) { animation: none; }
 [data-reduced-motion=true] .glyph .glyph-face { transform: none !important; }
 [data-reduced-motion=true] .glyph * { animation: none !important; transition: none !important; }
 @media (prefers-reduced-motion: reduce) {

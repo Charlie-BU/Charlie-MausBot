@@ -27,6 +27,7 @@
 .v2-exchange[open] > summary > svg:last-child { transform: rotate(90deg); }
 .v2-page { position:relative; isolation:isolate; display:grid; grid-template-rows:auto minmax(0,1fr) auto; grid-template-columns:minmax(0,1fr); flex:1; min-width:0; height:100%; color:var(--color-ink); background:var(--color-app); container-type:inline-size; }
 .v2-floating { --v2-control-height:44px; position:absolute; inset:10px 12px auto; z-index:5; display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:center; gap:8px; min-height:var(--v2-control-height); pointer-events:none; }
+.v2-floating::before { content:""; position:absolute; inset:-10px -12px -16px; z-index:-1; pointer-events:none; background:linear-gradient(to bottom, var(--color-app) 42%, color-mix(in srgb, var(--color-app) 78%, transparent) 72%, transparent); }
 .v2-floating > * { pointer-events:auto; }
 .v2-identity,.v2-controls { display:flex; align-items:center; gap:6px; min-width:0; }
 .v2-identity { max-width: min(14rem, 35cqw); height:var(--v2-control-height); padding:0 15px 0 11px; border:1px solid var(--color-edge); border-radius:24px; background:var(--color-composer); box-shadow:0 2px 8px color-mix(in srgb,var(--color-ink) 9%,transparent); }
@@ -86,12 +87,6 @@
 .v2-identity-arrow { flex:none; display:flex; align-items:center; width:0; margin-inline-start:-6px; overflow:hidden; opacity:0; transform:translateX(-5px); color:var(--color-ink-secondary); }
 .v2-identity-arrow svg { flex:none; }
 .v2-identity:is(:hover,:focus-visible,[aria-expanded=true]) .v2-identity-arrow { width:16px; margin-inline-start:0; opacity:1; transform:translateX(0); }
-@supports (content-visibility: auto) {
-  .v2-page [data-history-entry] .v2-message-enter:not([data-streaming]) {
-    content-visibility: auto;
-    contain-intrinsic-size: auto 96px;
-  }
-}
 
 @media (prefers-reduced-motion:no-preference) {
   .v2-identity-arrow { transition:width 150ms, margin-inline-start 150ms, opacity 150ms, transform 150ms; }
@@ -229,7 +224,7 @@
 }
 
 .v2-turn-status:not([data-visible]) :is(.v2-working-dots, .v2-working-dots > i, .v2-working-avatar, .v2-status-label) {
-  animation-play-state: paused;
+  animation: none;
 }
 :root[data-reduced-motion="true"] .v2-turn-status :is(.v2-working-dots, .v2-working-dots > i, .v2-working-avatar) {
   animation: none;
