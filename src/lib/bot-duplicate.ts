@@ -35,10 +35,6 @@ export function duplicateBotProfile(source: Bot, user = teamUser()) {
     notifications: source.notifications,
     modelSelection: source.modelSelection,
     ...(user ? {} : { computer: source.computer, cloudBackend: source.cloudBackend, autoStartVps: source.autoStartVps, vpsAlias: source.vpsAlias }),
-    avatarUrl: source.avatarUrl,
-    avatarCrop: source.avatarCrop,
-    avatarZoom: source.avatarZoom,
-    avatarFocusX: source.avatarFocusX,
-    avatarFocusY: source.avatarFocusY,
+    color: source.color, mascotBody: source.mascotBody,
   };
 }

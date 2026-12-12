@@ -63,24 +63,9 @@ export function presetDraftPatch(preset: BotPreset): Partial<BotDefaultsProfile>
   const look = preset.bot.appearance;
   if (look) {
     patch.color = look.color;
-    patch.mascotExpression = look.mascotExpression ?? null;
     if (look.mascotBody) patch.mascotBody = look.mascotBody as BotDefaultsProfile["mascotBody"];
   }
   return patch;
-}
-
-export function presetPictureFile(preset: BotPreset): File | null {
-  const avatar = preset.bot.appearance?.avatar;
-  if (!avatar) return null;
-  let binary: string;
-  try {
-    binary = atob(avatar.data);
-  } catch {
-    return null;
-  }
-  const bytes = new Uint8Array(binary.length);
-  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
-  return new File([bytes], `preset.${avatar.mime.slice(6)}`, { type: avatar.mime });
 }
 
 export function presetSummaryLines(preset: BotPreset): string[] {

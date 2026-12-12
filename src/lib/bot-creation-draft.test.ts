@@ -24,7 +24,6 @@ describe("isolated creation draft", () => {
     expect(template.memory).toEqual({ "MEMORY.md": "A synthetic preference" });
     expect(template.routines[0]).not.toHaveProperty("botId");
     expect(template.routines[0]).not.toHaveProperty("id");
-    draft.dispose();
     expect(network).not.toHaveBeenCalled();
   });
 

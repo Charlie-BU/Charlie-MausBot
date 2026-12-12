@@ -6,6 +6,7 @@ import { useStore, type Bot } from "@/state/store";
 import type { MausMotion, MausState } from "@/lib/mascot";
 import { cn } from "@/lib/cn";
 import { BOT_PROFILE_LIMITS } from "../../../shared/bot-profile";
+import { BotAvatar } from "../Avatar";
 import { BotProfileAvatarCard } from "../BotProfileAvatarCard";
 import { BotInstructionsDialog } from "../BotInstructionsDialog";
 import { Field, inputCls } from "./field";
@@ -40,7 +41,9 @@ export function IdentitySection({
 
   return (
     <div className="flex flex-col gap-4">
-      {shows("avatar") && <BotProfileAvatarCard bot={bot} activeState={activeState} mascotMotion={mascotMotion} onPatch={patch} />}
+      {shows("avatar") && <div className="flex justify-center">
+        <BotAvatar bot={bot} size={92} state="idle" />
+      </div>}
       {shows("provenance") && <PackageProvenance bot={bot} />}
 
       {shows("name") && <div>
@@ -65,6 +68,7 @@ export function IdentitySection({
           onChange={(e) => patch({ name: e.target.value })}
         />
       </div>}
+      {shows("avatar") && <BotProfileAvatarCard bot={bot} activeState={activeState} mascotMotion={mascotMotion} onPatch={patch} />}
       {shows("title") && <Field label={t("botSettings.identity.title")}>
         <ProposalStatus bot={bot} kind="chief" />
         <input

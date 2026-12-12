@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type DragEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import { invitedToTeam, teamWelcomeShownThisLaunch, useTeamWelcomeRecord, type TeamWelcomeRecord } from "@/lib/team-welcome";
 import { overlayPortal as createPortal } from "@/components/ModalPresence";
 import { BookOpen, Crown, Pencil, Sparkles, Wand2 } from "lucide-react";
@@ -13,11 +13,10 @@ import { welcomeDue, welcomeFinishedThisLaunch, type WelcomeViewer } from "@/lib
 import { useStore, type Bot } from "@/state/store";
 import { BOT_PROFILE_LIMITS } from "../../shared/bot-profile";
 import { BotAvatar } from "./Avatar";
-import { useAvatarImage } from "./avatar-editing";
 import { MausBotCustomize } from "./MausBotCustomize";
 import { usePrefersReducedMotion } from "./mascot-clock";
 
-const LOOK = ["name", "color", "mascotBody", "avatarUrl", "avatarCrop", "avatarZoom", "avatarFocusX", "avatarFocusY"] as const;
+const LOOK = ["name", "color", "mascotBody"] as const;
 export type WelcomeDraft = Pick<Bot, (typeof LOOK)[number]>;
 const RECEDE_MS = 240;
 const EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
@@ -25,8 +24,7 @@ const EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
 export const welcomeName = (name: string): string => name.trim().slice(0, BOT_PROFILE_LIMITS.name) || DEFAULT_BOT_NAME;
 
 export function draftOf(bot: Bot): WelcomeDraft {
-  return { name: bot.name, color: bot.color, mascotBody: bot.mascotBody ?? "cursor", avatarUrl: bot.avatarUrl ?? null,
-    avatarCrop: bot.avatarCrop ?? "mascot", avatarZoom: bot.avatarZoom, avatarFocusX: bot.avatarFocusX, avatarFocusY: bot.avatarFocusY };
+  return { name: bot.name, color: bot.color, mascotBody: bot.mascotBody };
 }
 
 /** What either choice saves, as the bot's own edit screen would: what the person changed, and that they chose. Add puts
@@ -111,7 +109,6 @@ export function MausBotWelcomeCard({ bot, onClose }: { bot: Bot; onClose: () => 
   const name = welcomeName(draft.name);
   const preview: Bot = { ...bot, ...draft, name };
   const edit = (patch: Partial<WelcomeDraft>) => setDraft((current) => ({ ...current, ...patch }));
-  const image = useAvatarImage(preview, edit);
   useEffect(() => { dialogRef.current?.focus(); }, []);
   useEffect(() => { if (editing) nameRef.current?.focus(); }, [editing]);
 
@@ -141,14 +138,6 @@ export function MausBotWelcomeCard({ bot, onClose }: { bot: Bot; onClose: () => 
     onClose();
   };
 
-  const drop = (event: DragEvent) => {
-    const file = event.dataTransfer.files?.[0];
-    if (!file) return;
-    event.preventDefault();
-    setEditing(true);
-    void image.upload(file);
-  };
-
   return (
     <div ref={overlayRef} className={cn("fixed inset-0 z-50 flex items-start justify-center overflow-y-auto px-6 pb-6 pt-[min(6vh,48px)]", "bg-black/55", leaving && "pointer-events-none")} data-mausbot-welcome="">
       <div
@@ -174,8 +163,6 @@ export function MausBotWelcomeCard({ bot, onClose }: { bot: Bot; onClose: () => 
             aria-controls="mausbot-welcome-panel"
             data-mausbot-welcome-picture=""
             onClick={() => setEditing(!editing)}
-            onDragOver={(event) => { if (event.dataTransfer.types.includes("Files")) event.preventDefault(); }}
-            onDrop={drop}
             className="group relative rounded-full p-1 transition-transform duration-200 ease-out hover:-translate-y-0.5 motion-reduce:transition-none motion-reduce:hover:translate-y-0"
           >
             <span className="pointer-events-none absolute inset-1 rounded-full ring-0 ring-accent/35 transition-[box-shadow] duration-200 group-hover:ring-2" aria-hidden="true" />
@@ -205,7 +192,7 @@ export function MausBotWelcomeCard({ bot, onClose }: { bot: Bot; onClose: () => 
         >
           <div className="min-h-0 overflow-hidden">
             <div className="pt-4">
-              <MausBotCustomize preview={preview} name={draft.name} nameRef={nameRef} image={image} onName={(next) => edit({ name: next })} onPatch={edit} />
+              <MausBotCustomize preview={preview} name={draft.name} nameRef={nameRef} onName={(next) => edit({ name: next })} onPatch={edit} />
             </div>
           </div>
         </div>

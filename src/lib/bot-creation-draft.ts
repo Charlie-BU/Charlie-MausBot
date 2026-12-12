@@ -23,8 +23,6 @@ export class BotCreationDraft {
   routines: Routine[];
   preset?: ChosenPreset;
   role?: string;
-  avatarFile?: File;
-  private avatarObjectUrl?: string;
 
   constructor(defaults: NewBotDefaults, readonly changed: () => void, private network: typeof api = api) {
     this.template = structuredClone(defaults);
@@ -82,17 +80,6 @@ export class BotCreationDraft {
 
   export(): NewBotDefaults { return structuredClone({ ...this.template, routines: this.routines.map(routineTemplate) }); }
 
-  uploadAvatar = async (file: File): Promise<string> => {
-    if (!["image/png", "image/jpeg", "image/gif", "image/webp"].includes(file.type)) throw new Error(t("newBot.avatar.invalidType"));
-    if (file.size > 10 * 1024 * 1024) throw new Error(t("newBot.avatar.tooLarge"));
-    if (this.avatarObjectUrl) URL.revokeObjectURL(this.avatarObjectUrl);
-    this.avatarFile = file;
-    this.avatarObjectUrl = URL.createObjectURL(file);
-    return this.avatarObjectUrl;
-  };
-
-  dispose() { if (this.avatarObjectUrl) URL.revokeObjectURL(this.avatarObjectUrl); }
-
   private routine(input: RoutineInput, previous?: Routine): Routine {
     const { groupId: _group, resultsThreadId: _results, checks: _checks, access: _access, deliver: _deliver, schedule, ...fields } = input;
     if (runsOnce(schedule)) throw new Error(t("routines.error.invalidSchedule"));
@@ -136,14 +123,6 @@ export class BotCreationDraft {
       } else if (method === "DELETE") {
         this.template.skills = this.template.skills.filter(item => item !== skill); this.changed(); result = { ok: true };
       } else throw new Error("Unsupported draft skill operation");
-    } else if (path === `${base}/avatar/generate` && method === "POST") {
-      const { name, title, description } = this.bot;
-      const { dataUrl } = await this.network<{ dataUrl: string }>("/api/bot-defaults/avatar", {
-        method: "POST", body: JSON.stringify({ profile: { name, title, description }, prompt: body.prompt }),
-      });
-      const blob = await (await fetch(dataUrl)).blob();
-      const avatarUrl = await this.uploadAvatar(new File([blob], "avatar.png", { type: blob.type }));
-      result = { avatarUrl, bot: { ...this.bot, avatarUrl, avatarCrop: "circle" } };
     } else if ((path === "/api/routines" && method === "POST") || (path.startsWith("/api/routines/draft-") && method === "PATCH")) {
       if (body.target && body.target !== "bot") throw new Error("A new bot's routine must target that bot");
       if (body.botId !== this.id) throw new Error("Routine belongs to another bot");

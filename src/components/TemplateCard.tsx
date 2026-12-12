@@ -33,8 +33,7 @@ const STATUS_KEY = {
 const colorOf = (value: string): MausColor => (MAUS_COLOR_NAMES as readonly string[]).includes(value) ? value as MausColor : "cyan";
 
 function Face({ avatar, size }: { avatar: TemplateAvatar; size: number }) {
-  return <BotAvatar size={size} bot={{ name: avatar.name, color: colorOf(avatar.color), avatarUrl: avatar.picture ?? null,
-    ...(avatar.picture ? { avatarCrop: "circle" as const } : {}), mascotBody: avatar.mascotBody ? botBodyId(avatar.mascotBody) : null }} />;
+  return <BotAvatar size={size} bot={{ name: avatar.name, color: colorOf(avatar.color), mascotBody: avatar.mascotBody ? botBodyId(avatar.mascotBody) : null }} />;
 }
 
 /** Up to four faces, overlapping, then "+N". */

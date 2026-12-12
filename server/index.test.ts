@@ -26,7 +26,7 @@ import { freePortBlock, withFreeSignInPort } from "./testing/ports.ts";
 import { openSse } from "./testing/sse.ts";
 import { STARTER_COLORS } from "./bot-look.ts";
 import { createTeamManifest } from "./team-manifest.ts";
-import { DEFAULT_MASCOT_BODY } from "../shared/mascot-bodies.ts";
+import { parseGlyph } from "../shared/glyph.ts";
 import { readHandoffs } from "./testing/handoff-rows.ts";
 import { FILE_MAX_BYTES, IMAGE_MAX_BYTES } from "./attachments.ts";
 import { computerPrompt, SIGN_IN_PROMPT } from "./system-prompt.ts";
@@ -5468,14 +5468,15 @@ describe("harness HTTP API", () => {
     expect(malformedId.status).toBe(400);
   });
 
-  it("persists only app-owned bot avatars and supported crop shapes", async () => {
+  it("ignores retired portraits and still rejects external or missing uploads", async () => {
     const created = await api("POST", "/api/bots");
     const bot = created.body.bot;
     const avatarUrl = await uploadAvatar("image/webp");
 
     const saved = await api("PATCH", `/api/bots/${bot.id}`, { avatarUrl, avatarCrop: "rounded" });
     expect(saved.status).toBe(200);
-    expect(saved.body.bot).toMatchObject({ avatarUrl, avatarCrop: "rounded" });
+    expect(saved.body.bot.avatarUrl).toBeNull();
+    expect(parseGlyph(saved.body.bot.mascotBody)).toBeDefined();
 
     expect((await api("PATCH", `/api/bots/${bot.id}`, {
       avatarUrl: "https://tracker.example/avatar.png",
@@ -5488,13 +5489,12 @@ describe("harness HTTP API", () => {
     const cleared = await api("PATCH", `/api/bots/${bot.id}`, { avatarUrl: null, avatarCrop: "mascot" });
     expect(cleared.status).toBe(200);
     expect(cleared.body.bot.avatarUrl).toBeNull();
-    expect(cleared.body.bot.avatarCrop).toBe("mascot");
+    expect(cleared.body.bot.avatarCrop).toBeUndefined();
   });
 
   it("limits paired profile writes to validated profile fields and broadcasts the result", async () => {
     const created = await api("POST", "/api/bots");
     const bot = created.body.bot;
-    const avatarUrl = await uploadAvatar();
     const stream = await openSse(`${BASE}/api/events`);
     try {
       await stream.until((frame) => frame.kind === "hello");
@@ -5503,8 +5503,7 @@ describe("harness HTTP API", () => {
         title: "Mobile-safe agent",
         description: "Only profile data crosses this boundary.",
         notifications: false,
-        avatarUrl,
-        avatarCrop: "circle",
+        mascotBody: "glyph-house-teal",
         voice: "voice_fixture",
         speakReplies: true,
       });
@@ -5514,15 +5513,14 @@ describe("harness HTTP API", () => {
         title: "Mobile-safe agent",
         description: "Only profile data crosses this boundary.",
         notifications: false,
-        avatarUrl,
-        avatarCrop: "circle",
+        mascotBody: "glyph-house-teal",
         voice: "voice_fixture",
         speakReplies: true,
       });
       const frame = await stream.until(
         (candidate) => candidate.kind === "bot" && candidate.bot?.id === bot.id,
       );
-      expect(frame.bot).toMatchObject({ id: bot.id, avatarUrl, avatarCrop: "circle" });
+      expect(frame.bot).toMatchObject({ id: bot.id, mascotBody: "glyph-house-teal" });
 
       for (const invalid of [
         { color: "red" },
@@ -5927,7 +5925,7 @@ describe("harness HTTP API", () => {
     expect(exported.body).toMatchObject({ format: "openmaus.team", version: 2, team: { name: "Field Team" } });
     expect(exported.body.team.members.map((member: { name: string }) => member.name)).toEqual(visibleNames);
     expect(exported.body.team.members).toEqual(expect.arrayContaining([
-      expect.objectContaining({ key: "mira", name: "Mira", title: "Project Lead", appearance: { color: "purple", mascotExpression: "focused", mascotBody: first.mascotBody } }),
+      expect.objectContaining({ key: "mira", name: "Mira", title: "Project Lead", appearance: { color: "purple", mascotBody: first.mascotBody } }),
       expect.objectContaining({ key: "scout", name: "Scout", title: "Researcher", appearance: { color: "cyan", mascotBody: second.mascotBody } }),
     ]));
     expect(exported.body.team).not.toHaveProperty("room");
@@ -7968,15 +7966,15 @@ describe("harness HTTP API", () => {
     let id = "";
     try {
       await stream.until((frame) => frame.kind === "hello");
-      const bot = (await api("POST", "/api/bots", { name: "Scout", useDefaults: false, settings: { color: "purple", mascotBody: "star" } })).body.bot;
+      const bot = (await api("POST", "/api/bots", { name: "Scout", useDefaults: false, settings: { color: "purple", mascotBody: "glyph-star-purple" } })).body.bot;
       id = bot.id;
       expect(bot.messages[0].text).toBe("Hi Milind, I'm Scout. What would you like me to do?");
       const announced = await stream.until((frame) => frame.kind === "bot" && frame.bot?.id === id);
-      expect(announced.bot).toMatchObject({ color: "purple", mascotBody: "star" });
+      expect(announced.bot).toMatchObject({ color: "purple", mascotBody: "glyph-star-purple" });
       const plain = (await api("POST", "/api/bots", { name: "Wren", useDefaults: false })).body.bot;
       await api("DELETE", `/api/bots/${plain.id}`);
       const fresh = (await stream.until((frame) => frame.kind === "bot" && frame.bot?.id === plain.id)).bot;
-      expect(fresh.mascotBody).toBe(DEFAULT_MASCOT_BODY);
+      expect(parseGlyph(fresh.mascotBody)).toBeDefined();
       expect(STARTER_COLORS).toContain(fresh.color);
     } finally {
       stream.close();

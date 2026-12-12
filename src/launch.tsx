@@ -42,7 +42,7 @@ export function beginLaunch() {
   if (!face) return;
   started = performance.now();
   faceRoot = createRoot(face);
-  showLaunchChief({ color: "chrome" });
+  showLaunchChief({ color: "orange", mascotBody: "glyph-wedge-orange" });
 }
 
 function visibleChief() {

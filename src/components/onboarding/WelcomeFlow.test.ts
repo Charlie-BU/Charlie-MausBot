@@ -262,6 +262,7 @@ describe("with no AI working yet", () => {
     expect(dialog.textContent).toContain("OpenCode's free model is ready as a backup");
     expect(dialog.querySelector('[data-engine-setup="claude"]')).not.toBeNull();
     await act(async () => { dialog.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+    await tick(220);
     expect(host.querySelector("[data-connect-ai]")).toBeNull();
     expect(text(), "Escape closed the dialog only").toContain("Meet MausBot");
   });

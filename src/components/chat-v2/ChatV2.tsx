@@ -422,7 +422,7 @@ export function ChatV2({ profile, phoneLayout = false }: { profile: Bot; phoneLa
         }
         if (!keyboard) event.currentTarget.blur();
         dispatch({ type: "toggleComputer" });
-      }}><BotAvatar bot={bot} size={24} state={stateForBot(bot)} animated={botButtonHovered} /><span className="v2-identity-name">{bot.name}</span><span className="v2-identity-arrow" aria-hidden="true"><ChevronRight size={16} /></span></button>
+      }}><BotAvatar bot={bot} size={24} state={stateForBot(bot)} hovered={botButtonHovered} /><span className="v2-identity-name">{bot.name}</span><span className="v2-identity-arrow" aria-hidden="true"><ChevronRight size={16} /></span></button>
       <div className="v2-controls">
         <ChatHeaderMenu bot={bot} history={history} openOnHover={false} />
       </div>

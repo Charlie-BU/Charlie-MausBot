@@ -209,7 +209,7 @@ export function ComposerEditor(props: Props) {
                         return icon;
                       }, {
                         side: -1,
-                        key: JSON.stringify([bot.id, bot.name, bot.color, bot.mascotBody, bot.mascotFaceColor, bot.avatarUrl, bot.avatarCrop, bot.avatarZoom, bot.avatarFocusX, bot.avatarFocusY]),
+                        key: JSON.stringify([bot.id, bot.name, bot.color, bot.mascotBody]),
                         destroy: (icon) => {
                           const root = avatars.get(icon);
                           avatars.delete(icon);
