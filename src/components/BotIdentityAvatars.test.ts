@@ -5,7 +5,7 @@ import type { Bot, Group, Message } from "@/state/store";
 const fixtureAt = Date.UTC(2026, 8, 7, 12);
 const avatarBots: Bot[] = ["Atlas", "Juniper"].map((name, i) => ({
   id: name.toLowerCase(), threadId: "thread-" + name.toLowerCase(), name,
-  title: "Test bot", description: "",
+  mascotBody: i ? "glyph-cloud-purple" : "glyph-house-green", title: "Test bot", description: "",
   notifications: false, color: i ? "purple" : "green", unread: false,
   avatarUrl: "/api/attachments/fixture-" + i + ".png", avatarCrop: i ? "rounded" : "circle",
   modelSelection: { instanceId: "fixture", model: "fixture-model" },
@@ -46,14 +46,14 @@ import { TeamMapPage } from "./TeamMapPage";
 import { BotInstructionsDialog } from "./BotInstructionsDialog";
 const render = (component: Parameters<typeof renderToStaticMarkup>[0]) => {
   vi.stubGlobal("window", { ogb: undefined });
-  vi.stubGlobal("document", { body: {} });
+  vi.stubGlobal("document", { body: {}, documentElement: { dataset: {} } });
   return renderToStaticMarkup(component);
 };
 afterEach(() => vi.unstubAllGlobals());
-describe("uploaded bot identity portraits", () => {
+describe("geometric bot identity portraits", () => {
   it("renders the receipt sender image while preserving its navigation button", () => {
     const html = render(createElement(RoomToolChip, { message: receipt }));
-    expect(html).toContain('<img src="/api/attachments/fixture-1.png"');
+    expect(html).toContain('data-shape="cloud"');
     expect(html).toContain('title="Open Juniper"');
     expect(html).toContain("Message from @Juniper");
   });
@@ -63,30 +63,30 @@ describe("uploaded bot identity portraits", () => {
     expect(html).not.toContain("<img");
     expect(html).toContain("Message from @Juniper");
   });
-  it("renders uploaded group header and sender portraits", () => {
+  it("renders geometric group header and sender portraits", () => {
     const html = render(createElement(GroupView, { group: avatarGroup }));
-    expect(html.match(/<img src="\/api\/attachments\/fixture-0.png"/g)?.length ?? 0).toBeGreaterThanOrEqual(2);
+    expect(html.match(/data-shape="house"/g)?.length ?? 0).toBeGreaterThanOrEqual(2);
     expect(html).toContain("Historical message");
   });
-  it("renders uploaded empty-room portraits as well as member headers", () => {
+  it("renders geometric empty-room portraits as well as member headers", () => {
     const html = render(createElement(GroupView, { group: { ...avatarGroup, messages: [] } }));
-    expect(html.match(/<img src="\/api\/attachments\/fixture-0.png"/g)?.length ?? 0).toBeGreaterThanOrEqual(2);
+    expect(html.match(/data-shape="house"/g)?.length ?? 0).toBeGreaterThanOrEqual(2);
   });
-  it("renders the uploaded portrait in the team map", () => {
-    expect(render(createElement(TeamMapPage))).toContain('<img src="/api/attachments/fixture-0.png"');
+  it("renders the geometric portrait in the team map", () => {
+    expect(render(createElement(TeamMapPage))).toContain('data-shape="house"');
   });
-  it("renders the uploaded portraits of every bot a usage run brought in", () => {
+  it("renders the geometric portraits of every bot a usage run brought in", () => {
     const root = { id: "thread-atlas~t1", title: "Plan the launch", source: "person" as const, startedAt: fixtureAt, endedAt: fixtureAt + 5_000,
       running: false, timed: true, usageStatus: "complete" as const, bots: [{ id: "atlas", name: "Atlas" }, { id: "juniper", name: "Juniper" }],
       durationMs: 5_000, costUsd: 0.12, tokens: 1_200, input: 1_000, cachedInput: 400, output: 200, steps: 3, tools: 2, errors: 0 };
     const html = render(createElement(RunRow, { root, onOpen: vi.fn() }));
-    expect(html).toContain('<img src="/api/attachments/fixture-0.png"');
-    expect(html).toContain('<img src="/api/attachments/fixture-1.png"');
+    expect(html).toContain('data-shape="house"');
+    expect(html).toContain('data-shape="cloud"');
     expect(html).toContain("Plan the launch");
   });
   it("renders the instructions portrait without losing dialog semantics", () => {
     const html = render(createElement(BotInstructionsDialog, { bot: avatarBots[0]!, onClose: vi.fn() }));
-    expect(html).toContain('<img src="/api/attachments/fixture-0.png"');
+    expect(html).toContain('data-shape="house"');
     expect(html).toContain('role="dialog"');
   });
 });

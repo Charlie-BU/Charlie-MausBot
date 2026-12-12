@@ -1,3 +1,4 @@
+import { assignGlyph, migrateGlyphs } from "./glyph.ts";
 import { existsSync, mkdirSync, rmSync, unlinkSync } from "node:fs";
 import { join } from "node:path"; import { isDeepStrictEqual } from "node:util";
 
@@ -20,7 +21,6 @@ import { newId, type ModelSelection } from "./contracts.ts";
 import { pickBotName } from "./names.ts";
 import { rotationColor } from "./bot-look.ts";
 import { redactBotAuthored } from "./message-redaction.ts";
-import { AVATAR_FOCUS_CENTER, AVATAR_ZOOM_MIN, botAvatarProfile, clampAvatarFocus, clampAvatarZoom } from "../shared/bot-avatar.ts";
 import { approvalModeFor, isApprovalMode, modelSwitchNeedsAsk, threadApproval, type ApprovalMode } from "../shared/approval-mode.ts";
 import { lastChangeRequestUrl } from "../shared/thread-link.ts";
 import { REMOVED_COMPUTER_DRIVER, type ComputerEngineMove } from "./computer-engine-removal.ts";
@@ -305,7 +305,7 @@ export class Store {
       this.groups = [];
     }
     this.rememberSections([...this.bots, ...this.groups].map((record) => record.section));
-    let botsMigrated = false;
+    let botsMigrated = botsLoaded && migrateGlyphs(this.bots, BOTS_FILE);
     const browserProfileAliases = loadBrowserProfileIdAliases();
     const chiefSectionsSeen = new Set<string>();
     let groupsMigrated = false;
@@ -369,36 +369,6 @@ export class Store {
         }
         delete b.approvalGrant;
         botsMigrated = true;
-      }
-      const avatar = botAvatarProfile(b);
-      if (b.avatarUrl !== undefined && avatar.avatarUrl !== b.avatarUrl) {
-        delete b.avatarUrl;
-        botsMigrated = true;
-      }
-      if (b.avatarCrop !== undefined && avatar.avatarCrop !== b.avatarCrop) {
-        delete b.avatarCrop;
-        botsMigrated = true;
-      }
-      if (b.avatarZoom !== undefined) {
-        const zoom = clampAvatarZoom(b.avatarZoom);
-        if (zoom === AVATAR_ZOOM_MIN) {
-          delete b.avatarZoom;
-          botsMigrated = true;
-        } else if (b.avatarZoom !== zoom) {
-          b.avatarZoom = zoom;
-          botsMigrated = true;
-        }
-      }
-      for (const key of ["avatarFocusX", "avatarFocusY"] as const) {
-        if (b[key] === undefined) continue;
-        const focus = clampAvatarFocus(b[key]);
-        if (focus === AVATAR_FOCUS_CENTER) {
-          delete b[key];
-          botsMigrated = true;
-        } else if (b[key] !== focus) {
-          b[key] = focus;
-          botsMigrated = true;
-        }
       }
     }
     for (const b of this.bots) {
@@ -1273,7 +1243,7 @@ export class Store {
       >
     > = {},
     opts: {
-      seedMessages?: boolean; id?: string; threadId?: string; beforeShown?: (bot: BotRecord) => void;
+      defaultBot?: BotRecord["defaultBot"]; seedMessages?: boolean; id?: string; threadId?: string; beforeShown?: (bot: BotRecord) => void;
     } = {},
   ): BotRecord {
     const toolScope = parseToolScope(profile.toolScope);
@@ -1314,6 +1284,8 @@ export class Store {
       activity: "idle",
       busy: false,
     }];
+    if (opts.defaultBot) bot.defaultBot = opts.defaultBot;
+    assignGlyph(bot, this.bots);
     // Persist before publishing or greeting, so an interrupted creation cannot inherit tools.
     this.saveBots([bot, ...this.bots]);
     this.bots.unshift(bot);
@@ -1367,6 +1339,7 @@ export class Store {
         nextBots[at] = next;
       }
       if (operation.fields.chiefOfStaff === false) delete next.managedSections; if (!Array.isArray(next.mcpServers)) delete next.mcpServers; // Undo's "every enabled server"
+      assignGlyph(next, nextBots);
       next.section = sectionKey(next.section) || undefined;
       if (operation.fields.soul !== undefined) { next.soulHash = soulHash(operation.fields.soul); next.soulDrift = false; }
       changed.push(next);
@@ -1488,7 +1461,7 @@ export class Store {
     const toAsk = patch.modelSelection ? (bot.tasks ?? []).filter((task) =>
       this.switchNeedsAsk(bot, task, bot.modelSelection, patch.modelSelection!)) : [];
     // Revocations take effect in memory even when the disk write fails.
-    Object.assign(bot, patch); if (patch.connectorScopes !== undefined) grantScopedApps(bot);
+    Object.assign(bot, patch); assignGlyph(bot, this.bots); if (patch.connectorScopes !== undefined) grantScopedApps(bot);
     if (modelReset) for (const task of bot.tasks ?? []) Object.assign(task, structuredClone(modelReset));
     for (const task of toAsk) Object.assign(task, structuredClone(ASK_NOW));
     const task = this.activeTask(id);

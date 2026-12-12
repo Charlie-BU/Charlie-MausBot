@@ -719,7 +719,7 @@ export const BotListItem = memo(function BotListItem(props: BotRowProps) {
           bot={bot}
           state={stateForBot(bot)}
           size={iconOnly ? 36 : phoneRow ? 50 : 42}
-          animated={avatarHovered}
+          hovered={avatarHovered}
         />
         {/* Bottom-left, clear of the status dots on the right and of the row's hover actions. */}
         {iconOnly && <BotModelBadge bot={bot} instances={instances} avatarSize={36} />}

@@ -44,7 +44,7 @@ async function newBot(request: never, action: Partial<Extract<Action, { type: "n
   return dispatch.mock.calls.map(([sent]) => sent);
 }
 
-beforeEach(() => { fixture.track.mockReset(); fixture.openBot.mockReset(); });
+beforeEach(() => { setNewBotNameAsker(async () => ({ name: "Pixel", color: "blue", mascotBody: "glyph-house-blue" })); fixture.track.mockReset(); fixture.openBot.mockReset(); });
 afterEach(() => { vi.unstubAllGlobals(); setTeamPeople(null); setTeamChats(null); closeBotLimit(); setNewBotNameAsker(null); });
 
 describe("New bot", () => {
@@ -76,7 +76,7 @@ describe("New bot", () => {
     setTeamPeople({ ...team, admin: false });
     const { calls, request } = server();
     const sent = await newBot(request, { section: "Sales" });
-    expect(calls).toEqual([{ method: "POST", path: "/api/bots", body: {} }]);
+    expect(calls).toEqual([{ method: "POST", path: "/api/bots", body: { name: "Pixel", settings: { color: "blue", mascotBody: "glyph-house-blue" } } }]);
     expect(sent[0]).toMatchObject({ type: "botAdded", bot: { id: "created" } });
   });
 
@@ -92,31 +92,31 @@ describe("New bot", () => {
 
   it("on a team, asks for the bot's name before making anything, and makes nothing when the person backs out", async () => {
     setTeamPeople(team);
-    const ask = vi.fn<() => Promise<string | null>>().mockResolvedValueOnce("Quotes").mockResolvedValueOnce(null);
+    const ask = vi.fn<() => Promise<import("./new-bot").NewIdentity | null>>().mockResolvedValueOnce({ name: "Quotes", color: "blue" }).mockResolvedValueOnce(null);
     setNewBotNameAsker(ask);
     const named = server();
     const sent = await newBot(named.request);
     expect(named.created()).toMatchObject({ name: "Quotes" });
-    expect(sent.slice(0, 2), "nothing is under way while the person types").toEqual([{ type: "botCreationPending", on: false }, { type: "botCreationPending", on: true }]);
+    expect(sent[0]?.type).toBe("botAdded");
     const cancelled = server();
-    expect(await newBot(cancelled.request)).toEqual([{ type: "botCreationPending", on: false }]);
+    expect(await newBot(cancelled.request)).toEqual([]);
     expect(cancelled.calls).toEqual([]);
   });
 
-  it("off a team, never asks: the bot is made at once with a suggested name", async () => {
-    const ask = vi.fn(async () => "Quotes");
+  it("asks for the name and avatar on a personal workspace", async () => {
+    const ask = vi.fn(async () => ({ name: "Quotes", color: "purple" as const, mascotBody: "glyph-hex-purple" as const }));
     setNewBotNameAsker(ask);
     const { request, created } = server();
     await newBot(request);
-    expect(ask).not.toHaveBeenCalled();
-    expect(created()).toMatchObject({ name: "Pixel" });
+    expect(ask).toHaveBeenCalledOnce();
+    expect(created()).toMatchObject({ name: "Quotes" });
   });
 
-  it("names the bot so it never repeats one already here", async () => {
-    const taken = [{ name: "Helper" }, { name: "helper 2" }] as Bot[];
-    const named = server({ defaults: { profile: { name: "Helper" }, memory: {}, skills: [], routines: [] } });
-    await newBot(named.request, {}, taken);
-    expect(named.created()).toMatchObject({ name: "Helper 3" });
+  it("never creates a random bot if the dialog host has not mounted", async () => {
+    setNewBotNameAsker(null);
+    const { calls, request } = server();
+    await newBot(request);
+    expect(calls).toEqual([]);
   });
 
   it("with no AI set up, still makes the bot, without one, for the first AI connected later", async () => {
@@ -174,7 +174,7 @@ describe("New bot", () => {
     vi.stubGlobal("window", { ogb: { remoteClient: { active: true } } });
     const { calls, request } = server();
     const sent = await newBot(request, { section: "Sales" });
-    expect(calls).toEqual([{ method: "POST", path: "/api/bots", body: { section: "Sales" } }]);
+    expect(calls).toEqual([{ method: "POST", path: "/api/bots", body: { section: "Sales", name: "Pixel", settings: { color: "blue", mascotBody: "glyph-house-blue" } } }]);
     expect(sent.map((action) => action.type)).toEqual(["botAdded"]);
   });
 });

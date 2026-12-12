@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_MASCOT_BODY } from "../shared/mascot-bodies.ts";
 import { freshLook, STARTER_COLORS } from "./bot-look.ts";
 
 describe("a new bot's first look", () => {
-  it("is always the mascot's own shape, never a metal colour", () => {
+  it("allocates a free silhouette in a solid colour", () => {
     expect(STARTER_COLORS).not.toContain("silver");
     expect(STARTER_COLORS).not.toContain("chrome");
-    for (const roll of [0, 0.5, 0.999]) expect(freshLook([], () => roll).mascotBody).toBe(DEFAULT_MASCOT_BODY);
+    for (const roll of [0, 0.5, 0.999]) expect(freshLook([], () => roll).mascotBody).toMatch(/^glyph-blob-/);
+    expect(freshLook([freshLook([])]).mascotBody).toMatch(/^glyph-cloud-/);
   });
 
   it("picks its colour at random, preferring one no bot here wears yet", () => {

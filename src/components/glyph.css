@@ -1,0 +1,65 @@
+.glyph { overflow: visible; }
+.glyph g { transform-origin: 50% 50%; }
+.glyph path { transition: fill .18s; }
+.glyph-turn { transition: transform .42s cubic-bezier(.2,1.55,.42,1); }
+.glyph-face { transition: transform .16s ease-out; }
+.glyph[data-static=false] .glyph-enter { animation: glyph-pop .46s both; }
+.glyph[data-static=false] .glyph-motion { animation: glyph-idle 6s ease-in-out infinite; }
+.glyph[data-static=false] .glyph-blink { animation: glyph-blink 4.6s infinite; }
+.glyph[data-mode=working] .glyph-motion { animation: glyph-work 1.45s ease-in-out infinite; }
+.glyph[data-mode=finished] .glyph-motion,
+.glyph[data-mode=notifying] .glyph-motion,
+.glyph[data-mode=happy][data-static=false] .glyph-motion { animation: glyph-hop .72s ease-out; }
+.glyph[data-mode=alerting] .glyph-motion { animation: glyph-shake .5s; }
+.glyph[data-inspect=true] .glyph-motion { animation: glyph-hop .55s ease-out; }
+.glyph-dot { animation: glyph-dot 1s ease-in-out infinite; }
+.glyph-orbit { animation: glyph-orbit 1.6s linear infinite; }
+.glyph[data-mode=streaming] .glyph-motion { animation: glyph-stream 1.1s ease-in-out infinite; }
+.glyph[data-mode=bouncing] .glyph-motion,
+.glyph[data-mode=playful] .glyph-motion,
+.glyph[data-mode=celebrate] .glyph-motion { animation: glyph-hop .85s ease-in-out; }
+@keyframes glyph-stream {
+  0%, 100% { transform: rotate(-3deg); }
+  30% { transform: scale(1.06,.94) rotate(2deg); }
+  62% { transform: translateY(-4px) rotate(4deg); }
+}
+@keyframes glyph-pop {
+  from { transform: scale(.65) rotate(-12deg); }
+  60% { transform: scale(1.055) rotate(3deg); }
+  to { transform: none; }
+}
+@keyframes glyph-idle {
+  0%, 55%, 100% { transform: none; }
+  65% { transform: translateY(-2px) rotate(4deg); }
+  79% { transform: rotate(-3deg); }
+}
+@keyframes glyph-blink {
+  0%, 58%, 62%, 100% { transform: none; }
+  60% { transform: scaleY(.09); }
+}
+@keyframes glyph-work {
+  0%, 100% { transform: rotate(-5deg); }
+  45% { transform: translateY(-3px) rotate(6deg); }
+  70% { transform: scale(1.03,.96); }
+}
+@keyframes glyph-hop {
+  22% { transform: translateY(3px) scale(1.08,.89); }
+  52% { transform: translateY(-6px) scale(.96,1.06); }
+  80% { transform: translateY(1px) scale(1.03,.96); }
+}
+@keyframes glyph-shake {
+  20%, 60% { transform: rotate(-8deg); }
+  40%, 80% { transform: rotate(8deg); }
+}
+@keyframes glyph-dot {
+  0%, 55%, 100% { transform: none; }
+  26% { transform: translateY(-9px); }
+}
+@keyframes glyph-orbit { to { transform: rotate(1turn); } }
+[data-reduced-motion=true] .glyph .glyph-face { transform: none !important; }
+[data-reduced-motion=true] .glyph * { animation: none !important; transition: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  .glyph .glyph-face { transform: none !important; }
+  .glyph * { animation: none !important; transition: none !important; }
+}
+button > svg.glyph:only-child { max-width: 100%; max-height: 100%; }
