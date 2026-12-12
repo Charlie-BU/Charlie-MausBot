@@ -27,7 +27,7 @@ it("backs up the entire registry before converting every bot once, including arc
     expect(new Set(bots.map(bot => parseGlyph(bot.mascotBody)?.shape)).size).toBe(13);
     expect(bots[0]?.mascotBody).toBe("glyph-wedge-orange");
     for (const [i, bot] of bots.entries()) {
-      const { mascotBody, avatarUrl, avatarCrop, mascotExpression, mascotFaceColor, ...rest } = before[i]!;
+      const { mascotBody: _mascotBody, avatarUrl: _avatarUrl, avatarCrop: _avatarCrop, mascotExpression: _mascotExpression, mascotFaceColor: _mascotFaceColor, ...rest } = before[i]!;
       expect(bot).toEqual({ ...rest, mascotBody: expect.stringMatching(i ? /-blue$/ : /-orange$/) });
     }
     expect(migrateGlyphs(bots, file)).toBe(false);
