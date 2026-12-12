@@ -240,7 +240,6 @@ export function ComposerEditor(props: Props) {
         })];
       },
     });
-    let selectionFrame: number | null = null;
     const editor = new Editor({
       element: host.current!,
       extensions: [
@@ -301,15 +300,7 @@ export function ComposerEditor(props: Props) {
       },
       onSelectionUpdate: ({ editor, transaction }) => {
         if (transaction.docChanged) return;
-        if (typeof requestAnimationFrame !== "function") {
-          latest.current.onSelection(composerSelection(editor).start, inList(editor));
-          return;
-        }
-        if (selectionFrame !== null) cancelAnimationFrame(selectionFrame);
-        selectionFrame = requestAnimationFrame(() => {
-          selectionFrame = null;
-          if (!editor.isDestroyed) latest.current.onSelection(composerSelection(editor).start, inList(editor));
-        });
+        latest.current.onSelection(composerSelection(editor).start, inList(editor));
       },
     });
     inputRef.current = editor.view.dom;
@@ -317,7 +308,6 @@ export function ComposerEditor(props: Props) {
     editor.commands.setTextSelection(editor.state.doc.content.size);
     latest.current.onSelection(latest.current.value.length, inList(editor));
     return () => {
-      if (selectionFrame !== null && typeof cancelAnimationFrame === "function") cancelAnimationFrame(selectionFrame);
       editorRef.current = null;
       inputRef.current = null;
       editor.destroy();

@@ -927,7 +927,7 @@ function ChatMarkdownComponent({ text, message, mentionPeers = NO_MENTION_PEERS,
       if (incompleteTable) {
         return <div dir={textDirection(source)} className="whitespace-pre-wrap text-[14px] leading-relaxed text-ink-secondary">{source}</div>;
       }
-      return Markdown({ children: source, remarkPlugins, rehypePlugins: streaming && !finished ? [...rehypePlugins, rehypeStreamingWords] : rehypePlugins, urlTransform: chatUrlTransform, components: MARKDOWN_COMPONENTS });
+      return Markdown({ children: source, remarkPlugins, rehypePlugins: streaming ? [...rehypePlugins, rehypeStreamingWords] : rehypePlugins, urlTransform: chatUrlTransform, components: MARKDOWN_COMPONENTS });
     };
     // Streamed text grows each render; keeping its drawing would only fill the cache with prefixes.
     const content = finished ? markdownCache.render(partText, variant, render) : render();

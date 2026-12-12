@@ -81,7 +81,6 @@ export function useTranscriptViewport<T extends { id: string; role?: string }>({
   const followNow = useRef<{ key: string; follow: TranscriptFollow }>({ key: transcriptKey, follow: FOLLOWING });
   const followRef = useRef(true);
   const reading = useRef<ReturnType<typeof topRow>>(null);
-  const lastReadingAt = useRef(0);
   const recordReading = useCallback(() => {
     const el = scrollRef.current, list = transcriptRef.current;
     reading.current = el && list ? topRow(el, list) : null;
@@ -373,13 +372,7 @@ export function useTranscriptViewport<T extends { id: string; role?: string }>({
       if (!el) return;
       finishLatestJump();
       noteEnd();
-      if (!followRef.current) {
-        const now = performance.now();
-        if (now - lastReadingAt.current >= 100) {
-          lastReadingAt.current = now;
-          recordReading();
-        }
-      }
+      if (!followRef.current) recordReading();
       if (!followRef.current && el.scrollTop <= AUTO_EXPAND_TOP_THRESHOLD) triggerAutoEarlier();
     },
   };

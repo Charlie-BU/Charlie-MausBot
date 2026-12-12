@@ -49,7 +49,7 @@ export function PhoneModelSheet({ id, bot, closing, instances, instance, selecti
     <dialog ref={dialog} id={id} data-phone-model-sheet={closing ? "closing" : "open"} aria-label={t("model.choose")}
       onCancel={event => { event.preventDefault(); onClose(); }}
       onClick={event => { if (event.target === dialog.current) onClose(); }}
-      className="fixed inset-x-0 bottom-0 top-auto m-0 w-full max-w-none overflow-hidden rounded-t-[24px] bg-composer p-0 text-ink shadow-(--shadow-float) backdrop:bg-black/40">
+      className="fixed left-[var(--rail-beside,0px)] right-0 bottom-0 top-auto m-0 w-auto max-w-none overflow-hidden rounded-t-[24px] bg-composer p-0 text-ink shadow-(--shadow-float) backdrop:bg-black/40">
       <div ref={content} inert={closing || undefined} className="flex max-h-[min(68dvh,34rem)] flex-col pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         <header className="flex shrink-0 items-center gap-3 px-5 pb-3 pt-5">
           <BotAvatar bot={bot} size={40} />

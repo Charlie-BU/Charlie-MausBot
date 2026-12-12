@@ -24,7 +24,6 @@ export function useSharedClock(intervalMs = 30_000): number {
     (listener) => {
       channel.listeners.add(listener);
       if (channel.timer === null) {
-        channel.now = Date.now();
         channel.timer = setInterval(() => {
           channel.now = Date.now();
           for (const notify of Array.from(channel.listeners)) notify();
@@ -32,9 +31,12 @@ export function useSharedClock(intervalMs = 30_000): number {
       }
       return () => {
         channel.listeners.delete(listener);
-        if (channel.listeners.size === 0 && channel.timer !== null) {
-          clearInterval(channel.timer);
-          channel.timer = null;
+        if (channel.listeners.size === 0) {
+          if (channel.timer !== null) {
+            clearInterval(channel.timer);
+            channel.timer = null;
+          }
+          channels.delete(intervalMs);
         }
       };
     },

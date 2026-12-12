@@ -13,7 +13,15 @@ function sameHistoryPage(a: Page | undefined, b: Page | undefined): boolean {
   if (a.messages.length !== b.messages.length) return false;
   for (let i = 0; i < a.messages.length; i++) {
     const ma = a.messages[i]!, mb = b.messages[i]!;
-    if (ma.id !== mb.id || ma.at !== mb.at || ma.text !== mb.text || ma.kind !== mb.kind) return false;
+    if (
+      ma.id !== mb.id || ma.at !== mb.at || ma.text !== mb.text || ma.kind !== mb.kind ||
+      ma.card?.answered !== mb.card?.answered ||
+      Boolean(ma.card?.dismissed) !== Boolean(mb.card?.dismissed) ||
+      Boolean(ma.card?.expired) !== Boolean(mb.card?.expired) ||
+      Boolean(ma.card?.undone) !== Boolean(mb.card?.undone) ||
+      (ma.reactions?.length ?? 0) !== (mb.reactions?.length ?? 0) ||
+      (ma.attachments?.length ?? 0) !== (mb.attachments?.length ?? 0)
+    ) return false;
   }
   return true;
 }

@@ -7,7 +7,7 @@ export function clampMenuPosition(
   padding = 8,
 ): { left: number; top: number } {
   const rail =
-    typeof document !== "undefined"
+    typeof document !== "undefined" && typeof getComputedStyle === "function"
       ? Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--rail-beside")) || 0
       : 0;
   const minLeft = padding + rail;
