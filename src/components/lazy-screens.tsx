@@ -110,6 +110,10 @@ const REMOTE_PRELOAD_AFTER_MS = 5_000;
 // still fetches them, once launch is over and one per idle moment.
 export function preloadScreens(hostname = location.hostname): () => void {
   if (LOCAL_HOSTS.has(hostname)) return () => {};
+  if (typeof window !== "undefined" && window.innerWidth < 768) return () => {};
+  if (typeof navigator !== "undefined" && (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) {
+    return () => {};
+  }
   let stopped = false;
   let cancelWait = () => {};
   const whenIdle = (run: () => void) => {

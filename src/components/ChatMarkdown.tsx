@@ -248,7 +248,7 @@ export function MermaidDiagram({ code }: MermaidDiagramProps) {
   useEffect(() => {
     if (typeof MutationObserver === "undefined" || typeof document === "undefined") return;
     const observer = new MutationObserver(() => setSkinEpoch((epoch) => epoch + 1));
-    observer.observe(document.documentElement, { subtree: true, attributeFilter: ["data-skin"] });
+    observer.observe(document.documentElement, { subtree: false, attributeFilter: ["data-skin", "class"] });
     return () => observer.disconnect();
   }, []);
 
@@ -502,6 +502,7 @@ function escapeLiteralDollars(text: string): string {
 }
 
 export function normalizeMathDelimiters(text: string, imageOffsets?: Map<number, number>): string {
+  if (!imageOffsets && !text.includes("\\") && !text.includes("$")) return text;
   const protectedCode: Array<{ value: string; sourceOffset: number }> = [];
   const protect = (value: string, sourceOffset: number): string => {
     const token = `\u0000OMB_CODE_${protectedCode.length}\u0000`;
@@ -874,6 +875,15 @@ function markdownParts(text: string, streaming: boolean): MarkdownPart[] {
   });
 }
 
+function isIncompleteStreamingTable(source: string): boolean {
+  const trimmed = source.trim();
+  if (!trimmed.startsWith("|")) return false;
+  const lines = trimmed.split("\n");
+  if (lines.length === 1) return true;
+  if (lines.length === 2 && !/^\|?(?:\s*:?-{1,}:?\s*\|)+\s*:?-{0,}:?\s*\|?$/.test(lines[1]!)) return true;
+  return false;
+}
+
 function ChatMarkdownComponent({ text, message, mentionPeers = NO_MENTION_PEERS, everyone = false, mentionPerson, delivered, originals, userImages, omitImages }: {
   text: string; message?: MessageAttachmentContext; userImages?: boolean; omitImages?: boolean;
   mentionPeers?: readonly MentionPeer[]; everyone?: boolean; mentionPerson?: MentionPerson;
@@ -913,7 +923,11 @@ function ChatMarkdownComponent({ text, message, mentionPeers = NO_MENTION_PEERS,
       if (mentions) remarkPlugins.push([remarkMentions, { peers: mentionPeers, everyone, person: mentionPerson }]);
       if (linksThreads) remarkPlugins.push(remarkThreadRefs(threads, currentBotId));
       const rehypePlugins = rehypePluginsFor(mathPlugin);
-      return Markdown({ children: source, remarkPlugins, rehypePlugins: streaming ? [...rehypePlugins, rehypeStreamingWords] : rehypePlugins, urlTransform: chatUrlTransform, components: MARKDOWN_COMPONENTS });
+      const incompleteTable = streaming && !finished && isIncompleteStreamingTable(source);
+      if (incompleteTable) {
+        return <div dir={textDirection(source)} className="whitespace-pre-wrap text-[14px] leading-relaxed text-ink-secondary">{source}</div>;
+      }
+      return Markdown({ children: source, remarkPlugins, rehypePlugins: streaming && !finished ? [...rehypePlugins, rehypeStreamingWords] : rehypePlugins, urlTransform: chatUrlTransform, components: MARKDOWN_COMPONENTS });
     };
     // Streamed text grows each render; keeping its drawing would only fill the cache with prefixes.
     const content = finished ? markdownCache.render(partText, variant, render) : render();

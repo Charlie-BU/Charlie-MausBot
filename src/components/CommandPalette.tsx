@@ -85,18 +85,20 @@ export function CommandPalette({ onOpenChange }: { onOpenChange?: (open: boolean
   }, [open, cursor, results]);
 
   const avatar = (bot: Parameters<typeof BotAvatar>[0]["bot"]) => <BotAvatar bot={bot} state="happy" size={28} animated={false} />;
-  const bots = state.bots.filter((bot) => !bot.hidden);
-  const matchingBots = rankByName(bots, q);
-  const settings = searchSettings(q, settingsContext, (entry) => t(entry.labelKey), (page) => t(page.labelKey))
-    .filter((hit) => !hit.elsewhere && (hit.entry.jump !== "bot" || bots.some((bot) => bot.id === state.selectedId)))
-    .slice(0, 6);
-  const matchingRooms = rankByName(state.groups, q);
+  const bots = open ? state.bots.filter((bot) => !bot.hidden) : [];
+  const matchingBots = open ? rankByName(bots, q) : [];
+  const settings = open
+    ? searchSettings(q, settingsContext, (entry) => t(entry.labelKey), (page) => t(page.labelKey))
+      .filter((hit) => !hit.elsewhere && (hit.entry.jump !== "bot" || bots.some((bot) => bot.id === state.selectedId)))
+      .slice(0, 6)
+    : [];
+  const matchingRooms = open ? rankByName(state.groups, q) : [];
   const rooms: Entry[] = matchingRooms.map((group) => ({
     id: `room:${group.id}`, icon: <Users size={20} />, title: group.name,
     run: () => dispatch({ type: "select", id: group.id }),
   }));
 
-  const sections: { heading: string; entries: Entry[] }[] = [
+  const sections: { heading: string; entries: Entry[] }[] = open ? [
     {
       heading: t("palette.bots"),
       entries: matchingBots.map((bot) => ({
@@ -154,7 +156,7 @@ export function CommandPalette({ onOpenChange }: { onOpenChange?: (open: boolean
         };
       }) : [],
     },
-  ];
+  ] : [];
 
   const entries = sections.flatMap((section) => section.entries);
   const selected = Math.max(0, Math.min(cursor, entries.length - 1));

@@ -7,6 +7,17 @@ import { visibleMessages, type Bot } from "./store";
 import { useStoreDispatch, useStoreSelector } from "./store-select";
 import { inChatHistory } from "../../shared/chat-history";
 
+function sameHistoryPage(a: Page | undefined, b: Page | undefined): boolean {
+  if (a === b) return true;
+  if (!a || !b || a.hasMore !== b.hasMore || a.activeLeafId !== b.activeLeafId) return false;
+  if (a.messages.length !== b.messages.length) return false;
+  for (let i = 0; i < a.messages.length; i++) {
+    const ma = a.messages[i]!, mb = b.messages[i]!;
+    if (ma.id !== mb.id || ma.at !== mb.at || ma.text !== mb.text || ma.kind !== mb.kind) return false;
+  }
+  return true;
+}
+
 // The raw Store remains the source of live messages and patches. Compact pages have their own cursor.
 export function useChatHistory(bot: Bot) {
   const dispatch = useStoreDispatch();
@@ -41,7 +52,7 @@ export function useChatHistory(bot: Bot) {
           if (controller.signal.aborted) return;
           setLoaded(previous => {
             const current = previous?.visit === visit ? previous : undefined;
-            const same = JSON.stringify(current?.pages.get(slot)) === JSON.stringify(result);
+            const same = sameHistoryPage(current?.pages.get(slot), result);
             if (same || current?.refused) return previous;
             const pages = new Map(current?.pages);
             if (!slot && !result.hasMore) pages.clear();
@@ -72,7 +83,7 @@ export function useChatHistory(bot: Bot) {
         answered = true;
         apply(result);
         if (scope) void stored.then(cached => {
-          if (!controller.signal.aborted && JSON.stringify(cached) !== JSON.stringify(result)) {
+          if (!controller.signal.aborted && !sameHistoryPage(cached, result)) {
             return writeChatCache("pages", scope, key, result);
           }
         });

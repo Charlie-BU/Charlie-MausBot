@@ -4,6 +4,8 @@
 // math); the cache holds an estimate of the memory its element trees take and lets the least recently drawn go first.
 import type { ReactElement } from "react";
 
+/** Maximum number of distinct cached message trees alongside the byte budget. */
+export const MARKDOWN_CACHE_MAX_ENTRIES = 200;
 /** The estimated memory all cached element trees may hold. */
 export const MARKDOWN_CACHE_BYTES = 10 * 1024 * 1024;
 /** A longer text is parsed each time it is drawn rather than pinning its element tree. */
@@ -26,7 +28,11 @@ export interface MarkdownRenderCache {
   clear(): void;
 }
 
-export function createMarkdownRenderCache(limit = MARKDOWN_CACHE_BYTES, maxChars = MARKDOWN_CACHE_MAX_CHARS): MarkdownRenderCache {
+export function createMarkdownRenderCache(
+  limit = MARKDOWN_CACHE_BYTES,
+  maxChars = MARKDOWN_CACHE_MAX_CHARS,
+  maxEntries = MARKDOWN_CACHE_MAX_ENTRIES,
+): MarkdownRenderCache {
   const entries = new Map<string, Entry>();
   let held = 0;
   const drop = (text: string, entry: Entry) => {
@@ -49,7 +55,7 @@ export function createMarkdownRenderCache(limit = MARKDOWN_CACHE_BYTES, maxChars
       entries.set(text, { variant, element, bytes });
       held += bytes;
       for (const [oldest, entry] of entries) {
-        if (held <= limit) break;
+        if (held <= limit && entries.size <= maxEntries) break;
         drop(oldest, entry);
       }
       return element;

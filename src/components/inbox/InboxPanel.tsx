@@ -17,6 +17,7 @@ import { PinnedThreads, pinnedThreadRows } from "./PinnedThreads";
 import { matchesSearch, nextAfter } from "./inbox-answer";
 import { listedRows, rowsIn, waitingCount } from "./inbox-view";
 import { useInboxActions } from "./use-inbox-actions";
+import { useSharedClock } from "@/lib/shared-clock";
 import { RightSidePanel, RightSidePanelHeader, useRightSidePanelEscape } from "../RightSidePanel";
 
 
@@ -29,14 +30,9 @@ export function InboxPanel({ open: shown = true }: { open?: boolean }) {
   const phone = useMediaQuery(PHONE_LAYOUT);
 
   const { run, openInChat } = useInboxActions(view);
-  const [now, setNow] = useState(() => Date.now());
+  const now = useSharedClock(30_000);
   const [query, setQuery] = useState("");
   const [showDone, setShowDone] = useState(false);
-  useEffect(() => {
-    if (!shown) return;
-    const timer = setInterval(() => setNow(Date.now()), 30_000);
-    return () => clearInterval(timer);
-  }, [shown]);
   useRightSidePanelEscape("inbox", shown && panel.open, () => {
     if (panel.reading) readInboxLine(null);
     else closeInbox();

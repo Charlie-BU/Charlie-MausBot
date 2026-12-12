@@ -42,4 +42,13 @@ describe("markdown render cache", () => {
     expect(cache.size).toBe(0);
     expect(cache.bytes).toBe(0);
   });
+
+  it("evicts oldest entries past maxEntries even within the byte budget", () => {
+    const cache = createMarkdownRenderCache(10_000_000, 200_000, 2);
+    for (const k of ["k1", "k2", "k3"]) cache.render(k, "", () => element(k));
+    expect(cache.size).toBe(2);
+    const probe = vi.fn(() => element("miss"));
+    cache.render("k1", "", probe);
+    expect(probe).toHaveBeenCalledOnce();
+  });
 });

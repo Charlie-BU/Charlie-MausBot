@@ -16,7 +16,10 @@ export function splitMarkdownBlocks(text: string): string[] | null {
   let fence: string | null = null;
   let fenceIndent = 0;
   let afterBlankLine = false;
-  for (const line of text.split("\n")) {
+  while (lineStart <= text.length) {
+    const nl = text.indexOf("\n", lineStart);
+    const lineEnd = nl === -1 ? text.length : nl;
+    const line = text.slice(lineStart, lineEnd);
     const opener = FENCE_OPENER.exec(line)?.[1];
     if (fence !== null) {
       // A line left of an indented fence may end the list item holding it, which is not tracked.
@@ -33,7 +36,8 @@ export function splitMarkdownBlocks(text: string): string[] | null {
       fence = opener ?? null;
       if (opener) fenceIndent = line.indexOf(opener);
     }
-    lineStart += line.length + 1;
+    if (nl === -1) break;
+    lineStart = nl + 1;
   }
   blocks.push(text.slice(blockStart));
   return blocks;

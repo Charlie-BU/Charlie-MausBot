@@ -32,15 +32,7 @@
 .v2-model > div > button { height:var(--v2-control-height); max-width:100%; }
 .v2-controls { justify-self:end; }
 .v2-identity-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:15px; font-weight:500; }
-.v2-scroll { isolation:isolate; grid-row:2; padding-inline:1.25rem; overflow-y:auto; overflow-x:hidden; overscroll-behavior:contain; overflow-anchor:none;
-  mask-image: linear-gradient(to bottom,
-    transparent, #000 var(--v2-fade-height,56px),
-    #000 calc(100% - 48px),
-    rgb(0 0 0 / 92%) calc(100% - 36px),
-    rgb(0 0 0 / 65%) calc(100% - 22px),
-    rgb(0 0 0 / 24%) calc(100% - 9px),
-    transparent);
-}
+.v2-scroll { isolation:isolate; grid-row:2; padding-inline:1.25rem; overflow-y:auto; overflow-x:hidden; overscroll-behavior:contain; overflow-anchor:none; }
 .v2-paper { position:relative; width:100%; padding:var(--v2-top-space,68px) 0 48px; display:flex; flex-direction:column; gap:12px; }
 .v2-message { position:relative; display:flex; align-items:flex-start; flex-direction:column; }
 .v2-message[data-own] { align-items:flex-end; }
@@ -64,6 +56,13 @@
 .v2-working-avatar { opacity:0; }
 .v2-working-dots { display:inline-flex; align-items:center; gap:3px; min-height:26px; transform:translateY(-2px); }
 .v2-working-dots > i { width:7px; height:7px; border-radius:50%; background:var(--color-ink); opacity:.55; }
+@supports (content-visibility: auto) {
+  .v2-page [data-history-entry] .v2-message-enter:not([data-streaming]) {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 96px;
+  }
+}
+
 @media (prefers-reduced-motion:no-preference) {
   .v2-working-dots { animation:v2-symbol-crossfade 4.8s ease-in-out infinite; }
   .v2-working-avatar { animation:v2-symbol-crossfade 4.8s ease-in-out -2.4s infinite; }
@@ -84,6 +83,13 @@
 .v2-identity-arrow { flex:none; display:flex; align-items:center; width:0; margin-inline-start:-6px; overflow:hidden; opacity:0; transform:translateX(-5px); color:var(--color-ink-secondary); }
 .v2-identity-arrow svg { flex:none; }
 .v2-identity:is(:hover,:focus-visible,[aria-expanded=true]) .v2-identity-arrow { width:16px; margin-inline-start:0; opacity:1; transform:translateX(0); }
+@supports (content-visibility: auto) {
+  .v2-page [data-history-entry] .v2-message-enter:not([data-streaming]) {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 96px;
+  }
+}
+
 @media (prefers-reduced-motion:no-preference) {
   .v2-identity-arrow { transition:width 150ms, margin-inline-start 150ms, opacity 150ms, transform 150ms; }
 }
@@ -119,6 +125,13 @@
 .v2-message[data-own] .v2-action-stack { flex:none; }
 .v2-action-layer { grid-area:1 / 1; min-width:0; min-height:0; opacity:1; }
 .v2-action-layer[inert] { opacity:0; pointer-events:none; }
+@supports (content-visibility: auto) {
+  .v2-page [data-history-entry] .v2-message-enter:not([data-streaming]) {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 96px;
+  }
+}
+
 @media (prefers-reduced-motion:no-preference) {
   .v2-action-layer { transition:opacity 180ms ease-in-out; }
   .v2-action-stack { transition:grid-template-rows 180ms ease, padding-block-start 180ms ease; }
@@ -200,27 +213,15 @@
   }
 }
 @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
-  @supports (background-clip: text) {
-    :root:not([data-reduced-motion="true"]) .v2-status-label {
-      background-image: linear-gradient(90deg, var(--color-ink-secondary) 35%, color-mix(in srgb, var(--color-ink-secondary) 65%, var(--color-ink)) 50%, var(--color-ink-secondary) 65%);
-      background-size: 300% 100%;
-      background-clip: text;
-      color: transparent;
-      animation: v2-work-wave 4s linear infinite;
-    }
-  }
+  :root:not([data-reduced-motion="true"]) .v2-status-label,
   :root:not([data-reduced-motion="true"]) .v2-work[data-active] > .v2-work-content > button > .v2-wave-label,
   :root:not([data-reduced-motion="true"]) .v2-step [data-live] > button > .tool-activity-label {
-    background-image: linear-gradient(90deg, var(--color-ink-secondary) 38%, var(--color-ink) 50%, var(--color-ink-secondary) 62%);
-    background-size: 250% 100%;
-    background-clip: text;
-    color: transparent;
-    animation: v2-work-wave 4s linear infinite;
+    animation: v2-work-wave 2.4s ease-in-out infinite;
   }
 }
 @keyframes v2-work-wave {
-  from { background-position: 100% 0; }
-  to { background-position: 0 0; }
+  0%, 100% { opacity: 0.7; }
+  50% { opacity: 1; }
 }
 
 .v2-turn-status:not([data-visible]) :is(.v2-working-dots, .v2-working-dots > i, .v2-working-avatar, .v2-status-label) {
@@ -301,6 +302,13 @@
 @keyframes v2-pin-spin { to { transform:rotate(360deg); } }
 @keyframes v2-pin-fade { from { opacity:0; } to { opacity:1; } }
 @keyframes v2-pin-leave { to { opacity:0; } }
+@supports (content-visibility: auto) {
+  .v2-page [data-history-entry] .v2-message-enter:not([data-streaming]) {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 96px;
+  }
+}
+
 @media (prefers-reduced-motion:no-preference) {
   :root:not([data-reduced-motion=true]) .v2-pin-loading { animation:v2-pin-spin 1s linear infinite; }
   :root:not([data-reduced-motion=true]) .v2-pin-row { animation:v2-pin-fade 200ms ease-out; }

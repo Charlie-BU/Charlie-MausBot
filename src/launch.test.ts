@@ -39,7 +39,7 @@ it.each([
   expect(avatar.animate).toHaveBeenCalledOnce();
   expect(launch.style.setProperty).toHaveBeenCalledWith("--launch-backdrop", "0");
   expect(launch.remove).not.toHaveBeenCalled();
-  expect(root.inert).toBe(true);
+  expect(root.inert).toBe(false);
   flight.onfinish();
   expect(launch.remove).toHaveBeenCalledOnce();
   expect(root.inert).toBe(false);

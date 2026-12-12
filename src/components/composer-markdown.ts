@@ -4,7 +4,15 @@ import { TaskItem, TaskList } from "@tiptap/extension-list";
 import { BlockMath, InlineMath } from "@tiptap/extension-mathematics";
 import { Selection } from "@tiptap/pm/state";
 import { TableKit } from "@tiptap/extension-table";
-import "katex/dist/katex.min.css";
+
+let composerKatexCssLoaded = false;
+function loadComposerKatexCss() {
+  if (composerKatexCssLoaded || typeof document === "undefined") return;
+  composerKatexCssLoaded = true;
+  void import("katex/dist/katex.min.css").catch(() => {
+    composerKatexCssLoaded = false;
+  });
+}
 
 const draftImage = Image.extend({
   parseHTML() {
@@ -177,6 +185,9 @@ const markdownTyping = Extension.create({
 });
 
 const inlineMath = InlineMath.extend({
+  onCreate() {
+    loadComposerKatexCss();
+  },
   addInputRules() {
     return [nodeInputRule({
       find: /(?<![\\$])(\$(?![\s$])([^$\n]+?)(?<!\s)\$)$/,

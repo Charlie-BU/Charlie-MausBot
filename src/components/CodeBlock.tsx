@@ -157,8 +157,26 @@ async function highlightFence(code: string, lang: string): Promise<string> {
   });
 }
 const highlightKey = (lang: string, code: string) => `${lang}:${codeHash(code)}`;
-// Shiki tokenizes on the renderer's main thread: 100 KB of TypeScript took 1.1 s, 1 MB took 12 s.
-export const HIGHLIGHT_MAX_CHARS = 100_000;
+// Shiki tokenizes on the renderer's main thread; guard chars, lines, and minified single-line bundles.
+export const HIGHLIGHT_MAX_CHARS = 24_000;
+export const HIGHLIGHT_MAX_LINES = 450;
+
+function withinHighlightBudget(code: string): boolean {
+  if (code.length > HIGHLIGHT_MAX_CHARS) return false;
+  let lines = 1;
+  let lineStart = 0;
+  for (let i = 0; i < code.length; i++) {
+    if (code.charCodeAt(i) !== 10) continue;
+    const len = i - lineStart;
+    if (len > 1_500 && /[{}();=<>[\],]/.test(code.slice(lineStart, i))) return false;
+    lines += 1;
+    if (lines > HIGHLIGHT_MAX_LINES) return false;
+    lineStart = i + 1;
+  }
+  const lastLen = code.length - lineStart;
+  if (lastLen > 1_500 && /[{}();=<>[\],]/.test(code.slice(lineStart))) return false;
+  return true;
+}
 
 export interface CodeBlockProps {
   code: string;
@@ -174,7 +192,7 @@ export function CodeBlock({ code, lang, initialWrap = false, open = false }: Cod
   // A long chat can hold dozens of blocks: coloured ones are thousands of spans to style and lay out on every switch,
   // so a block is coloured only once it comes near the screen.
   const near = useNearScreen(frame);
-  const highlightable = !open && code.length <= HIGHLIGHT_MAX_CHARS;
+  const highlightable = !open && withinHighlightBudget(code);
   const [html, setHtml] = useState<string | null>(() => highlightable && near ? highlightCache.get(highlightKey(lang, code)) ?? null : null);
   // React compares dangerouslySetInnerHTML by identity: a fresh object each render rebuilds the highlighted DOM.
   const markup = useMemo(() => (html ? { __html: html } : null), [html]);
