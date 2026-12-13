@@ -11,6 +11,7 @@ function Shell({ phone }: { phone: boolean }) {
 }
 
 it("follows the visible keyboard area and restores the shell after keyboard dismissal", () => {
+  vi.useFakeTimers();
   const viewport = Object.assign(new EventTarget(), { height: 800, offsetTop: 0, scale: 1 });
   vi.stubGlobal("visualViewport", viewport);
   vi.stubGlobal("innerHeight", 800);
@@ -33,18 +34,36 @@ it("follows the visible keyboard area and restores the shell after keyboard dism
     expect(host.style.getPropertyValue("--phone-top")).toBe("90px");
     expect(host.hasAttribute("data-phone-keyboard")).toBe(true);
     resize(800, 0);
-    expect(host.style.getPropertyValue("--phone-height")).toBe("800px");
+    expect(host.style.getPropertyValue("--phone-height")).toBe("");
     expect(host.hasAttribute("data-phone-keyboard")).toBe(false);
     resize(430, 70);
     input.blur();
     viewport.offsetTop = 75;
     viewport.dispatchEvent(new Event("scroll"));
     update(0);
-    expect(host.style.getPropertyValue("--phone-top")).toBe("75px");
-    expect(host.style.getPropertyValue("--phone-height")).toBe("430px");
-    expect(host.hasAttribute("data-phone-keyboard")).toBe(true);
-    resize(800, 0);
-    expect(host.style.getPropertyValue("--phone-top")).toBe("0px");
+    expect(host.style.getPropertyValue("--phone-top")).toBe("");
+    expect(host.style.getPropertyValue("--phone-height")).toBe("");
+    expect(host.hasAttribute("data-phone-keyboard")).toBe(false);
+    input.focus();
+    resize(430, 0);
+    viewport.height = 800;
+    vi.advanceTimersByTime(550);
+    expect(host.hasAttribute("data-phone-keyboard")).toBe(false);
+    resize(430, 0);
+    viewport.height = 800;
+    vi.advanceTimersByTime(1100);
+    expect(host.style.getPropertyValue("--phone-height")).toBe("");
+    for (const event of ["focus", "pageshow", "orientationchange", "visibilitychange"]) {
+      resize(420, 35);
+      expect(host.hasAttribute("data-phone-keyboard")).toBe(true);
+      Object.assign(viewport, { height: 800, offsetTop: 0 });
+      const target = event === "visibilitychange" ? document : window;
+      target.dispatchEvent(new Event(event));
+      update(0);
+      expect(host.style.getPropertyValue("--phone-height")).toBe("");
+      expect(host.style.getPropertyValue("--phone-top")).toBe("");
+    }
+    resize(785, 0);
     expect(host.hasAttribute("data-phone-keyboard")).toBe(false);
     viewport.scale = 2;
     resize(360, 40);
@@ -54,11 +73,14 @@ it("follows the visible keyboard area and restores the shell after keyboard dism
     resize(360, 40);
     expect(host.hasAttribute("data-phone-keyboard")).toBe(true);
     flushSync(() => root.render(createElement(Shell, { phone: false })));
+    vi.advanceTimersByTime(1200);
+    expect(host.style.getPropertyValue("--phone-height")).toBe("");
     expect(host.hasAttribute("data-phone-viewport")).toBe(false);
     expect(host.hasAttribute("data-phone-keyboard")).toBe(false);
   } finally {
     flushSync(() => root.unmount());
     host.remove();
     vi.unstubAllGlobals();
+    vi.useRealTimers();
   }
 });

@@ -1,50 +1,71 @@
 import { useLayoutEffect } from "react";
 
+function editing() {
+  const field = document.activeElement;
+  if (!(field instanceof HTMLElement) || field.closest("[inert],[hidden]")) return false;
+  if (field.isContentEditable) return true;
+  if (field instanceof HTMLTextAreaElement) return !field.readOnly && !field.disabled;
+  return field instanceof HTMLInputElement && !field.readOnly && !field.disabled &&
+    /^(text|search|tel|url|email|password|number)$/.test(field.type);
+}
+
 export function usePhoneViewport(enabled: boolean) {
   useLayoutEffect(() => {
-    if (!enabled) return;
     const root = document.getElementById("root");
-    if (!root) return;
+    if (!enabled || !root) return;
+    root.dataset.phoneViewport = "";
     const viewport = window.visualViewport;
     let frame = 0;
-    root.dataset.phoneViewport = "";
+    let followUp = 0;
+    let settled = 0;
+    let watchdog = 0;
 
-    let lastHeight = "";
-    let lastTop = "";
-    let lastKeyboard = false;
+    function clear() {
+      window.clearTimeout(watchdog);
+      watchdog = 0;
+      root!.style.removeProperty("--phone-height");
+      root!.style.removeProperty("--phone-top");
+      root!.removeAttribute("data-phone-keyboard");
+    }
+
     const sync = () => {
-      if (viewport && viewport.height > 0 && Math.abs(viewport.scale - 1) <= 0.01) {
-        const nextHeight = `${viewport.height}px`;
-        const nextTop = `${Math.max(0, viewport.offsetTop)}px`;
-        const nextKeyboard = viewport.height < window.innerHeight - 1;
-        if (nextHeight !== lastHeight) { root.style.setProperty("--phone-height", nextHeight); lastHeight = nextHeight; }
-        if (nextTop !== lastTop) { root.style.setProperty("--phone-top", nextTop); lastTop = nextTop; }
-        if (nextKeyboard !== lastKeyboard) { root.toggleAttribute("data-phone-keyboard", nextKeyboard); lastKeyboard = nextKeyboard; }
-      } else {
-        if (lastHeight) { root.style.removeProperty("--phone-height"); lastHeight = ""; }
-        if (lastTop) { root.style.removeProperty("--phone-top"); lastTop = ""; }
-        if (lastKeyboard) { delete root.dataset.phoneKeyboard; lastKeyboard = false; }
+      if (!viewport || document.hidden || !editing() || Math.abs(viewport.scale - 1) > 0.01 ||
+          viewport.height <= 0 || window.innerHeight - viewport.height < 60) {
+        clear();
+        return;
       }
+      const top = Math.max(0, Math.min(viewport.offsetTop, window.innerHeight - viewport.height));
+      root.style.setProperty("--phone-height", `${viewport.height}px`);
+      root.style.setProperty("--phone-top", `${top}px`);
+      root.toggleAttribute("data-phone-keyboard", true);
+      if (!watchdog) watchdog = window.setTimeout(() => { watchdog = 0; sync(); }, 1000);
     };
     const schedule = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(sync);
     };
+    const reconcile = () => {
+      window.clearTimeout(followUp);
+      window.clearTimeout(settled);
+      if (document.hidden || !editing()) clear();
+      schedule();
+      followUp = window.setTimeout(sync, 120);
+      settled = window.setTimeout(sync, 500);
+    };
+    const listeners = new AbortController();
+    const options = { signal: listeners.signal };
+    viewport?.addEventListener("resize", schedule, options);
+    viewport?.addEventListener("scroll", schedule, options);
+    for (const event of ["focusin", "focusout", "visibilitychange"]) document.addEventListener(event, reconcile, options);
+    for (const event of ["resize", "orientationchange", "pageshow", "focus"]) window.addEventListener(event, reconcile, options);
     sync();
-    viewport?.addEventListener("resize", schedule);
-    viewport?.addEventListener("scroll", schedule);
-    window.addEventListener("resize", schedule);
-    window.addEventListener("pageshow", schedule);
     return () => {
+      listeners.abort();
       cancelAnimationFrame(frame);
-      viewport?.removeEventListener("resize", schedule);
-      viewport?.removeEventListener("scroll", schedule);
-      window.removeEventListener("resize", schedule);
-      window.removeEventListener("pageshow", schedule);
+      window.clearTimeout(followUp);
+      window.clearTimeout(settled);
+      clear();
       delete root.dataset.phoneViewport;
-      root.style.removeProperty("--phone-height");
-      root.style.removeProperty("--phone-top");
-      delete root.dataset.phoneKeyboard;
     };
   }, [enabled]);
 }

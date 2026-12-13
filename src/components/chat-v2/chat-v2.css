@@ -145,7 +145,7 @@
   .v2-identity-name { font-size:13px; }
   .v2-identity-arrow { display:none; }
   .v2-scroll { padding-inline:12px; touch-action:pan-y pinch-zoom; }
-  .v2-dock { padding-bottom: max(0.5rem, env(safe-area-inset-bottom)); }
+  #root:not([data-phone-keyboard]) .v2-dock { padding-bottom: max(0.5rem, env(safe-area-inset-bottom)); }
   html:has([data-chat-v2]) { overscroll-behavior-x:none; }
 }
 
