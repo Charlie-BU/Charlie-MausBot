@@ -1,12 +1,16 @@
 // @vitest-environment happy-dom
 import { createElement } from "react";
+import { flushSync } from "react-dom";
+import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { clampMenuPosition } from "./clamp-menu-position";
 import { installKeyboardModality } from "./keyboard-modality";
 import { remarkSpoilers } from "./remark-spoilers";
-import { tabForSection, tabIncludesSection } from "@/components/bot-settings/BotPanelTabs";
+import { setSendKey } from "./send-key";
+import { BotPanelTabs, tabForSection, tabIncludesSection } from "@/components/bot-settings/BotPanelTabs";
 import { CompactMarkdownTable } from "@/components/CompactMarkdownTable";
+import { InlineMessageEdit } from "@/components/InlineMessageEdit";
 
 describe("UI/UX alignment helpers", () => {
   it("clamps popup coordinates within the viewport even when getComputedStyle is absent", () => {
@@ -64,6 +68,44 @@ describe("UI/UX alignment helpers", () => {
     expect(tabForSection("access")).toBe("access");
     expect(tabIncludesSection("all", "usage")).toBe(true);
     expect(tabIncludesSection("knowledge", "usage")).toBe(false);
+    const tabsHtml = renderToStaticMarkup(createElement(BotPanelTabs, { value: "all", onChange: () => {} }));
+    const labels = [...tabsHtml.matchAll(/role="tab"[^>]*aria-label="([^"]+)"/g)].map((m) => m[1]);
+    expect(labels.length).toBe(5);
+    expect(labels).not.toContain("Access");
+    expect(labels).not.toContain("Skills");
+    expect(labels.every((label) => label.includes(":"))).toBe(true);
+  });
+
+  it("honors the active send-key setting in InlineMessageEdit", () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    const onSave = vi.fn();
+    const onCancel = vi.fn();
+    try {
+      setSendKey("shift-enter");
+      flushSync(() => root.render(createElement(InlineMessageEdit, { initialText: "Revised line", onSave, onCancel })));
+      const textarea = host.querySelector("textarea")!;
+      flushSync(() => {
+        textarea.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", keyCode: 13, bubbles: true, cancelable: true }));
+      });
+      expect(onSave).not.toHaveBeenCalled();
+      flushSync(() => {
+        textarea.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", keyCode: 13, shiftKey: true, bubbles: true, cancelable: true }));
+      });
+      expect(onSave).toHaveBeenCalledWith("Revised line");
+
+      onSave.mockClear();
+      flushSync(() => setSendKey("enter"));
+      flushSync(() => {
+        textarea.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", keyCode: 13, bubbles: true, cancelable: true }));
+      });
+      expect(onSave).toHaveBeenCalledWith("Revised line");
+    } finally {
+      setSendKey("enter");
+      flushSync(() => root.unmount());
+      host.remove();
+    }
   });
 
   it("right-aligns numeric columns and omits the bottom border only on the last row in CompactMarkdownTable", () => {

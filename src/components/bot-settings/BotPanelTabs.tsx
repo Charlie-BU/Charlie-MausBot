@@ -54,6 +54,7 @@ export function BotPanelTabs({ value, onChange }: { value: BotPanelTabId; onChan
     >
       {TABS.map((tab) => {
         const active = value === tab.id;
+        const label = tab.label();
         return (
           <button
             key={tab.id}
@@ -61,13 +62,14 @@ export function BotPanelTabs({ value, onChange }: { value: BotPanelTabId; onChan
             role="tab"
             tabIndex={active ? 0 : -1}
             aria-selected={active}
+            aria-label={`${t("botSettings.simple.tabs")}: ${label}`}
             onClick={() => onChange(tab.id)}
             className={cn(
               "shrink-0 rounded-full px-2.5 py-1 text-[12px] font-medium transition-colors touch:min-h-8 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus",
               active ? "bg-raised text-ink ring-1 ring-inset ring-hairline/50" : "text-ink-secondary hover:text-ink interaction:bg-raised/40",
             )}
           >
-            {tab.label()}
+            {label}
           </button>
         );
       })}
