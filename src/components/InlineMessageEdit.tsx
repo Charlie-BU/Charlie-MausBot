@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { t } from "@/lib/i18n";
-import { imeComposing } from "@/lib/send-key";
+import { imeComposing, sendsMessage, useSendKey } from "@/lib/send-key";
 import { cn } from "@/lib/cn";
 
 /** Multiline inline editor for revising a sent message inside its bubble slot. */
@@ -14,6 +14,7 @@ export function InlineMessageEdit({
   onCancel: () => void;
 }) {
   const [text, setText] = useState(initialText);
+  const sendKey = useSendKey();
   const fieldRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
@@ -61,7 +62,7 @@ export function InlineMessageEdit({
             event.preventDefault();
             event.stopPropagation();
             onCancel();
-          } else if (event.key === "Enter" && !event.shiftKey) {
+          } else if (sendsMessage(event.nativeEvent, sendKey)) {
             event.preventDefault();
             submit();
           }
