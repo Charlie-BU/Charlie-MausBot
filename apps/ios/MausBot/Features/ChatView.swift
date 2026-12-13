@@ -14,7 +14,7 @@ struct ChatView: View {
     @State private var follow = true
     @State private var pendingCount = 0
     @State private var revealLatest = false
-    @State private var actions: String?
+    @State var actions: String? = nil
     @State private var flash: String?
     @Environment(\.layoutDirection) private var direction
     @State private var swipe = MessageSwipe()
@@ -34,7 +34,7 @@ struct ChatView: View {
     }
 
     private var readTarget: Workspace.ReadTarget? {
-        model.readTarget(visible: availableHeight >= 250 && scenePhase == .active && navigation.panel == nil && !navigation.dragging && !navigation.picking &&
+        model.readTarget(visible: availableHeight >= 250 && scenePhase == .active && navigation.panel == nil && !navigation.dragging && !navigation.picking && actions == nil &&
                         phase == .idle && follow && bottomDistance <= 8)
     }
 
@@ -80,6 +80,12 @@ struct ChatView: View {
         }
         .sensoryFeedback(.selection, trigger: swipe.distance >= MessageSwipe.replyThreshold) { _, crossed in crossed }
         .onChange(of: swiping) { if !swiping { releaseSwipe() } }
+        .onChange(of: model.listVisible) { if model.listVisible { actions = nil } }
+        .onChange(of: model.history.lastID) {
+            if let actions, !model.rows.contains(where: { $0.id == actions }) { self.actions = nil }
+        }
+        .onChange(of: model.focus?.id) { actions = nil }
+        .onChange(of: navigation.panel?.id) { if navigation.panel != nil { actions = nil } }
         .onChange(of: model.working) { before, after in
             resultJob?.cancel()
             celebrate = before && !after && !model.listVisible && observedThread == model.thread &&
@@ -203,6 +209,12 @@ struct ChatView: View {
                 .padding(.horizontal, 12).padding(.top, model.pinnedMessages.isEmpty ? 70 : 118)
                 .padding(.bottom, 4)
             }
+            .background {
+                Color.clear.contentShape(Rectangle()).onTapGesture {
+                    actions = nil
+                    navigation.hideKeyboard = UUID()
+                }
+            }
             .scrollIndicators(.hidden)
             .scrollDismissesKeyboard(.interactively)
             .defaultScrollAnchor(.bottom, for: .initialOffset)
@@ -274,7 +286,7 @@ struct ChatView: View {
                 }
             }
             .overlay(alignment: .bottom) {
-                if (revealLatest || model.browsing) && !model.listVisible {
+                if (revealLatest || model.browsing) && !model.listVisible && actions == nil {
                     Button {
                         follow = true
                         if model.browsing {
@@ -322,10 +334,22 @@ struct ChatView: View {
         let canRespond = message.kind == "text" && !message.id.hasPrefix("local-") && !message.id.hasPrefix("stream-")
         let sign: CGFloat = direction == .rightToLeft ? -1 : 1
         let dx = swipe.distance < 0 || swipe.message == message.id ? swipe.distance : 0
-        return MessageView(message: message, peer: peer, expanded: actions == message.rowID) {
+        let expanded = actions == message.rowID
+        let draftTop = draftFrame.minY
+        let space = coordinateSpace
+        return MessageView(message: message, peer: peer, expanded: expanded) {
             guard canRespond else { return }
+            if !expanded && availableHeight < 315 { navigation.hideKeyboard = UUID() }
             withAnimation(reduced ? nil : .easeInOut(duration: 0.18)) {
-                actions = actions == message.rowID ? nil : message.rowID
+                actions = expanded ? nil : message.rowID
+            }
+        }
+        .onGeometryChange(for: Bool.self) { geometry in
+            expanded && draftTop > 0 && geometry.frame(in: .named(space)).maxY > draftTop + 1
+        } action: { clipped in
+            guard clipped, actions == message.rowID, !follow || model.browsing else { return }
+            withAnimation(reduced ? nil : .easeOut(duration: 0.18)) {
+                proxy.scrollTo(message.rowID, anchor: .bottom)
             }
         }
         .background {

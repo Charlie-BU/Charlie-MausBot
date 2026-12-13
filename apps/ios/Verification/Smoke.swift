@@ -161,6 +161,12 @@ struct Smoke {
             try await server.change("auth/logout")
             return
         }
+        if mode == "relaunch" {
+            workspace.suspend()
+            let session = try await Server.pair(Invitation(address: address, code: adminCode), attempt: UUID())
+            try await relaunch(server, editor: Server(connection: session), peer: peer)
+            return
+        }
         if mode == "receipts" {
             try await recovery(workspace)
             workspace.suspend()
@@ -439,6 +445,84 @@ extension Smoke {
         try check(model.thumbnails.cached(photo, thread: thread, message: "") == nil, "Suspending releases the thumbnail cache")
     }
 
+    @MainActor static func relaunch(_ server: Server, editor: Server, peer: Peer) async throws {
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = LocalFile(connection: server.connection, directory: folder)
+        let before = Workspace(server: server, file: file)
+        defer { before.suspend() }
+        before.connect()
+        try await wait("Local workspace accepts the isolated session") { before.online }
+        before.open(peer)
+        try await wait("First page ready for cold launch") { before.readTarget(visible: true) != nil }
+        let upload = try await server.upload(Data("附件内容".utf8), name: "说明.txt", mime: "text/plain",
+                                             image: false, uploadID: UUID().uuidString)
+        let note = Draft(text: "下一条 @朋友", files: [upload], replyID: before.history.lastID, mentions: ["peer": "朋友"])
+        before.local.resumeOnLaunch = true
+        before.draft = Draft(text: "收到回执前关闭")
+        before.send()
+        guard let sent = before.pending.first else { throw CheckFailed("Missing durable outgoing item") }
+        before.draft = note
+        before.suspend()
+        let interrupted = try file.load()
+        try check(interrupted.pending == [sent] && interrupted.activeThread == peer.threadId &&
+                  interrupted.drafts[peer.threadId] == note, "A send followed by immediate suspension preserves the next rich draft and retry ID")
+        try await wait("Server accepted the send while its event stream was suspended") {
+            before.pending.isEmpty && before.sending.isEmpty
+        }
+        let restoredFile = LocalFile(connection: server.connection, directory: folder.appending(path: "relaunch"))
+        try restoredFile.write(interrupted)
+        let after = Workspace(server: Server(connection: server.connection), file: restoredFile)
+        defer { after.suspend() }
+        try check(after.thread == peer.threadId && after.pending == [sent] && after.draft == note &&
+                  after.history.messages == interrupted.recentMessages && after.readTarget(visible: true) == nil,
+                  "Cold launch restores offline content without reading or resending")
+        after.connect()
+        try await wait("Reconnect resolves a missing receipt from history and keeps the newer draft") {
+            after.online && !after.working && after.pending.isEmpty && after.draft == note &&
+                after.history.messages.filter { $0.sendId == sent.id }.count == 1 && after.history.messages.last?.isMine == false
+        }
+        after.deliver(sent)
+        after.suspend()
+        let recovered = try restoredFile.load()
+        try check(recovered.pending.isEmpty && recovered.drafts[peer.threadId] == note &&
+                  recovered.recentMessages.filter { $0.sendId == sent.id }.count == 1,
+                  "Reconciled receipt survives another suspension without replay")
+        let added: Workspace.UpdatedOwner = try await editor.post(peer.route + "/tasks", [:])
+        guard let id = added.task?.id, id != peer.threadId else { throw CheckFailed("Missing temporary thread") }
+        after.connect()
+        try await wait("Second conversation arrives from the desktop") {
+            after.online && after.selected?.thread(id) != nil
+        }
+        guard let owner = after.selected else { throw CheckFailed("Missing thread owner") }
+        after.open(owner, thread: id)
+        try await wait("Temporary conversation loads") { after.thread == id && !after.loading && after.draft == Draft() }
+        try await after.loadPage()
+        after.draft = Draft(text: "保留在原位置")
+        after.suspend()
+        try await editor.change(peer.route + "/tasks/" + id, method: "DELETE")
+        after.connect()
+        try await wait("A conversation deleted by another device exits safely while its Bot remains", seconds: 5) {
+            after.online && after.selectedID == nil && after.listVisible && after.thread.isEmpty &&
+                after.history.messages.isEmpty && after.peers.contains { $0.id == peer.id }
+        }
+        try check(after.local.drafts[id]?.text == "保留在原位置" && after.local.drafts[peer.threadId] == note &&
+                  after.local.recentThread != id, "Invalidated history is evicted without overwriting drafts")
+        try check(after.jump(owner: peer.id, thread: peer.threadId) && after.draft == note,
+                  "Surviving conversation still opens with its own draft")
+        after.suspend()
+        try await server.change("auth/logout")
+        after.connect()
+        try await wait("Revoked credentials close a previously cached session") { after.status == .revoked && after.closed }
+        after.accept(sent.optimistic, in: peer.threadId)
+        after.setDraft(note, in: peer.threadId)
+        after.suspend()
+        let erased = try restoredFile.load()
+        try check(erased.drafts.isEmpty && erased.recentMessages.isEmpty && erased.peers.isEmpty && after.history.messages.isEmpty,
+                  "Late changes cannot recreate local state for a revoked account")
+        try await editor.change("auth/logout")
+    }
+
     @MainActor static func recovery(_ model: Workspace) async throws {
         let scenarios = ["HTTP before replay", "SSE before delayed HTTP", "Dropped receipt", "Failure followed by explicit retry"]
         let thread = model.thread
@@ -502,13 +586,14 @@ extension Smoke {
     @MainActor static func group(_ server: Server, peer: Peer, member: Peer) async throws {
         let id = peer.threadId
         var first: Message?
+        var unconfirmed: Outgoing?
         for index in 1...90 {
             let line = Outgoing(peer: peer, thread: id, draft: Draft(text: "历史 \(index)"))
             let receipt = try await line.send(using: server)
             guard let saved = receipt.message else { throw CheckFailed("Group receipt missing for row \(index)") }
-            if index == 2 { first = saved }
+            if index == 2 { first = saved; unconfirmed = line }
         }
-        guard let first else { throw CheckFailed("Missing group line") }
+        guard let first, let unconfirmed else { throw CheckFailed("Missing group line") }
         let model = Workspace(server: server, file: nil)
         defer { model.suspend() }
         model.connect()
@@ -519,9 +604,13 @@ extension Smoke {
         try check(model.pinnedMessages == [first.id], "Direct group pin")
         await model.setPin(first.id, pinned: false, in: id)
         try check(model.pinnedMessages.isEmpty, "Direct group unpin")
+        model.local.pending = [unconfirmed]
         try await model.older()
-        try check(model.history.messages.count == 90 && !model.history.hasMore, "No duplicates after prepending earlier messages")
+        try check(model.history.messages.count == 90 && !model.history.hasMore && model.pending.isEmpty,
+                  "Earlier messages resolve pending receipts without duplicating rows")
+        model.local.pending = [unconfirmed]
         try await model.loadPage(message: first.id)
+        try check(model.pending.isEmpty, "An older search window resolves a pending receipt outside the latest page")
         try check(model.browsing && model.focus?.message == first.rowID && model.history.messages.last?.text == "历史 90", "Jump directly to an old result without losing the live tail")
         let next = Outgoing(peer: peer, thread: id, draft: Draft(text: "新的消息"))
         _ = try await next.send(using: server)

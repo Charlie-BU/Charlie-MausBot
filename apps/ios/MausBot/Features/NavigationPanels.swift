@@ -95,7 +95,7 @@ struct SearchView: View {
                     if !drafts.isEmpty { HomeLabel("草稿和未确认发送") }
                     ForEach(drafts) { item in
                         Button {
-                            model.open(item.peer, thread: item.thread)
+                            guard model.open(item.peer, thread: item.thread) else { return }
                             if model.browsing { model.showLatest() }
                             dismiss()
                         } label: {
@@ -113,13 +113,13 @@ struct SearchView: View {
                     }
                     if !matches.isEmpty { HomeLabel("Bot 和群聊") }
                     ForEach(matches) { peer in
-                        Button { model.open(peer); dismiss() } label: {
+                        Button { if model.open(peer) { dismiss() } } label: {
                             PanelRow(peer: peer, title: peer.name, detail: peer.description, highlight: scope.query) { EmptyView() }
                         }
                     }
                     if !titles.isEmpty { HomeLabel("对话") }
                     ForEach(titles) { item in
-                        Button { model.open(item.peer, thread: item.task.id); dismiss() } label: {
+                        Button { if model.open(item.peer, thread: item.task.id) { dismiss() } } label: {
                             PanelRow(peer: item.peer, title: item.task.label, detail: item.peer.name,
                                      unread: item.unread, highlight: scope.query) { EmptyView() }
                         }.accessibilityIdentifier("result-" + item.task.id)
@@ -220,8 +220,7 @@ struct ThreadsView: View {
                     ForEach(conversations) { task in
                         HStack(spacing: 0) {
                             Button {
-                                model.open(owner, thread: task.id)
-                                dismiss()
+                                if model.open(owner, thread: task.id) { dismiss() }
                             } label: {
                                 PanelRow(symbol: task.pinned == true ? "pin.fill" : "bubble.left",
                                          title: task.label, detail: model.unsentStatus(in: task.id) ??

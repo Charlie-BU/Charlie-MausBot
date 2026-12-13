@@ -8,6 +8,7 @@ struct MessageView: View {
     @Environment(Workspace.self) private var model
     @Environment(Navigation.self) private var navigation
     @State private var delayed = false
+    @State var showSource = false
     private var mine: Bool { message.isMine }
     private var author: Peer? { model.peers.first { $0.id == message.from?.botId } }
     private var pending: Outgoing? { model.pending.first { $0.id == message.sendId } }
@@ -54,7 +55,7 @@ struct MessageView: View {
             } else if let card = message.card {
                 cardView(card)
             } else if let text = content.text.nonempty ?? (content.files.isEmpty ? fallback : nil) {
-                bubble(text, files: content.files)
+                bubble(showSource ? content.text : text, files: content.files)
             } else if let reply = message.replyToId {
                 quotation(reply, onTint: false)
             }
@@ -124,6 +125,17 @@ struct MessageView: View {
         }.accessibilityHint("跳转到原消息")
     }
 
+    @ViewBuilder private func formatted(_ text: String, files: [Attachment]) -> some View {
+        if showSource {
+            Text(verbatim: text).font(.code).lineSpacing(4).textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("source-" + message.id)
+        } else {
+            MarkdownView(text: text, context: MessageFiles(thread: model.thread, message: message.id, files: files), onTint: mine)
+                .equatable()
+        }
+    }
+
     @ViewBuilder private func bubble(_ text: String, files: [Attachment]) -> some View {
         if mine {
             VStack(alignment: .leading, spacing: 7) {
@@ -131,8 +143,7 @@ struct MessageView: View {
                     Label("目标", systemImage: "flag.fill").font(.maus(12, .medium)).foregroundStyle(.white.opacity(0.88))
                 }
                 if let reply = message.replyToId { quotation(reply, onTint: true) }
-                Text(verbatim: text).font(.maus(15)).lineSpacing(5).foregroundStyle(.white)
-                    .fixedSize(horizontal: false, vertical: true)
+                formatted(text, files: files).foregroundStyle(.white)
                     .onTapGesture(perform: action)
                     .accessibilityIdentifier("user-" + message.id)
             }
@@ -144,8 +155,8 @@ struct MessageView: View {
         } else {
             VStack(alignment: .leading, spacing: 7) {
                 if let reply = message.replyToId { quotation(reply, onTint: false) }
-                MarkdownView(text: text, context: MessageFiles(thread: model.thread, message: message.id, files: files))
-                    .equatable().onTapGesture(perform: action)
+                formatted(text, files: files).onTapGesture(perform: action)
+                    .accessibilityIdentifier("reply-" + message.id)
             }
             .padding(.horizontal, 16).padding(.vertical, 12)
             .background(Palette.panel, in: UnevenRoundedRectangle(topLeadingRadius: 8, bottomLeadingRadius: 17,
@@ -262,8 +273,16 @@ struct MessageView: View {
         }
     }
 
+    private var sourceIcon: String { showSource ? "eye" : "chevron.left.forwardslash.chevron.right" }
+    private var sourceTitle: String { showSource ? "查看排版" : "查看原文" }
+
+    private func toggleSource() {
+        showSource.toggle()
+        action()
+    }
+
     private func actions(_ content: MessageContent) -> some View {
-        VStack(alignment: mine ? .trailing : .leading, spacing: 0) {
+        VStack(spacing: 0) {
             HStack(spacing: 0) {
                 ForEach(["👍", "👎", "❤️", "😂", "🎉", "👀"], id: \.self) { emoji in
                     Button {
@@ -280,9 +299,9 @@ struct MessageView: View {
                     navigation.keyboard = UUID()
                     action()
                 }
-                if let text = content.text.nonempty {
+                if content.text.nonempty != nil {
                     IconButton("doc.on.doc", "复制") {
-                        copyText(text)
+                        copyText(content.text)
                         navigation.banner = "已复制"
                         action()
                     }
@@ -309,23 +328,36 @@ struct MessageView: View {
                     .accessibilityIdentifier("message-pin-" + message.id)
                     .disabled(!model.online || model.updating.contains("pin-" + message.id))
                 }
-                if let text = content.text.nonempty {
-                    ShareLink(item: text) {
+                if content.text.nonempty != nil {
+                    ShareLink(item: content.text) {
                         Image(systemName: "square.and.arrow.up").frame(width: 44, height: 44)
                     }.accessibilityLabel("分享文本")
                 }
-            }
-            if mine && !peer.isGroup {
-                Button {
-                    action()
-                    navigation.panel = .versions(Branch(peer: peer, thread: model.thread, current: message, target: message.id))
-                } label: {
-                    Label("查看消息版本", systemImage: "clock.arrow.circlepath")
-                        .font(.maus(13, .medium)).frame(maxWidth: .infinity, minHeight: 44)
-                        .foregroundStyle(Palette.inkSecondary)
+                if !mine && content.text.nonempty != nil {
+                    IconButton(sourceIcon, sourceTitle, action: toggleSource)
+                        .accessibilityIdentifier("toggle-source-" + message.id)
                 }
             }
-        }.padding(.horizontal, 5).plate(19).transition(.opacity.combined(with: .scale(scale: 0.96)))
+            if mine {
+                HStack(spacing: 0) {
+                    if content.text.nonempty != nil {
+                        Button(action: toggleSource) {
+                            Label(sourceTitle, systemImage: sourceIcon)
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                        }.accessibilityIdentifier("toggle-source-" + message.id)
+                    }
+                    if !peer.isGroup {
+                        Button {
+                            action()
+                            navigation.panel = .versions(Branch(peer: peer, thread: model.thread, current: message, target: message.id))
+                        } label: {
+                            Label("消息版本", systemImage: "clock.arrow.circlepath")
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                    }
+                }.font(.maus(13, .medium)).foregroundStyle(Palette.inkSecondary)
+            }
+        }.frame(maxWidth: 264).padding(.horizontal, 5).plate(19).transition(.opacity.combined(with: .scale(scale: 0.96)))
     }
 }
 

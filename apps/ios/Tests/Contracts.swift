@@ -142,6 +142,80 @@ private enum Contracts {
         try rejects(.invalidResponse, "Broken event forces a fresh snapshot") { _ = try parser.receive("") }
     }
 
+    static func composing() throws {
+        let message = "👨‍👩‍👦 复盘\n照片 🐭\n附件\n第四行"
+        let selection = DraftSelection(message, selection: message.range(of: "照片 🐭\n附件\n"))
+        let bold = DraftSelection(message, selection: message.range(of: "照片 🐭")).applying(.bold)
+        try require(bold.text == "👨‍👩‍👦 复盘\n**照片 🐭**\n附件\n第四行" && bold.text[bold.range] == "照片 🐭" &&
+                    bold.applying(.bold).text == message, "Toggle bold without splitting a selected emoji sequence")
+        let list = selection.applying(.bullets)
+        try require(list.text == "👨‍👩‍👦 复盘\n- 照片 🐭\n- 附件\n第四行" && list.applying(.bullets).text == message,
+                    "A selection ending at the next line does not format that line")
+        let heading = DraftSelection(message, selection: message.startIndex..<message.startIndex).applying(.heading)
+        try require(heading.text.hasPrefix("## 👨‍👩‍👦") && heading.range.isEmpty &&
+                    heading.text[heading.range.upperBound...] == message, "Applying a heading keeps the insertion point after its prefix")
+        let quote = DraftSelection("", selection: nil).applying(.quote)
+        try require(quote.text == "> " && quote.range.lowerBound == quote.text.endIndex &&
+                    quote.applying(.quote).text.isEmpty, "A blank quoted line can be toggled off")
+        let sample = "令牌 `字符`"
+        let ticks = DraftSelection(sample, selection: sample.range(of: "`字符`")).applying(.code)
+        try require(ticks.text == "令牌 `` `字符` ``" && ticks.applying(.code).text == sample,
+                    "Inline backticks use a longer delimiter and retain the selected text")
+        let code = "a\n```\nb"
+        let block = DraftSelection(code, selection: code.startIndex..<code.endIndex).applying(.code)
+        try require(MarkdownBlock.parse(block.text) == [.code("", code)] && block.applying(.code).text == code,
+                    "Code containing a fence previews as a single reversible block")
+        let text = "请核对。"
+        let end = text.index(before: text.endIndex)
+        let added = DraftSelection(text, selection: end..<end).applying(.mention)
+        guard let query = added.mention else { throw ContractError(description: "Missing mention after toolbar action") }
+        var draft = Draft(text: added.text, replyID: "a", mentions: ["old": "清除"])
+        let cursor = draft.pick(peer, for: query)
+        try require(draft.text == "请核对 @试用 。" && draft.mentions == [peer.id: peer.name] &&
+                    draft.pickedIDs == [peer.id] && draft.replyID == "a" && cursor == draft.text.firstIndex(of: "。"),
+                    "Expanded editor shares the inline mention and reply model")
+        let fallback = DraftSelection("短", selection: selection.range)
+        try require(fallback.range.lowerBound == fallback.text.endIndex, "An outdated selection falls back to the end of the draft")
+        try selectionBoundaries()
+    }
+
+    private static func selectionBoundaries() throws {
+        let corpus = [
+            "", "无空格🐭test", "汉字。*\n*test* \\\u{60}", "👨‍👨‍👦\r\n# 🌈\n\nA", "가나다라🇨🇳🇺🇸\n1\u{20E3}", "A  \n\nB ",
+            "🇸🇬abc🇨🇳", "e\u{301}\u{200c}f", " \n\r\n\n", "~~~\nsnippet\n~~~", "🍎 🐻‍❄️ ✨", "\u{200e}עבְרִית \nعربي",
+            "@小绘\n> **提到**\n- 🐦‍🔥", "学校\t\t\n$6 *3*"
+        ]
+        let styles: [DraftSelection.Style] = [.bold, .code, .bullets, .quote, .heading, .mention]
+        var ranges = 0, toggles = 0
+        for source in corpus {
+            let stops = Array(source.indices) + [source.endIndex]
+            for start in stops {
+                for end in stops where start <= end {
+                    let selection = DraftSelection(source, selection: start..<end)
+                    for style in styles {
+                        let once = selection.applying(style)
+                        let twice = once.applying(style)
+                        for result in [once, twice] {
+                            let bounds = result.range
+                            guard bounds.lowerBound.samePosition(in: result.text) != nil,
+                                  bounds.upperBound.samePosition(in: result.text) != nil else {
+                                throw ContractError(description: "Invalid selection after \(style) in \(source.debugDescription)")
+                            }
+                        }
+                        ranges += 1
+                        if style == .bold || (style == .code && !source[start..<end].contains(where: \.isNewline)) {
+                            guard twice.text.utf8.elementsEqual(source.utf8) else {
+                                throw ContractError(description: "Could not toggle \(style) in \(source.debugDescription)")
+                            }
+                            toggles += 1
+                        }
+                    }
+                }
+            }
+        }
+        try require(ranges > 0 && toggles > 0, "Valid Unicode selections in \(ranges) edits and \(toggles) exact inline round trips")
+    }
+
     static func formatting() throws {
         let slashText = "请用 /vis 画图"
         guard let insertionPoint = slashText.lastIndex(of: " "), let query = SlashQuery(slashText, caret: insertionPoint) else {
@@ -471,6 +545,22 @@ private enum Contracts {
         offline.open(peer, message: saved.id)
         try require(offline.focus?.message == saved.rowID && !offline.loading && !offline.atBottom,
                     "Opening a local search result locates its row without a network read")
+        var room = Peer(id: "group", threadId: "general", name: "发布小组")
+        room.memberIds = [peer.id]
+        room.tasks = [Conversation(threadId: "agenda", title: "议程")]
+        offline.peers.append(room)
+        offline.draft = Draft(text: "仅限原对话")
+        try require(offline.jump(owner: peer.id, thread: "agenda") && offline.selectedID == room.id &&
+                    offline.thread == "agenda" && offline.draft == Draft(),
+                    "An explicit thread takes precedence over an earlier sender in the roster")
+        try require(!offline.jump(owner: peer.id, thread: "removed", message: "m") &&
+                    offline.thread == "agenda" && offline.selectedID == room.id,
+                    "An unknown thread cannot be attached to the sender or replace the current conversation")
+        try require(offline.jump(owner: peer.id, thread: nil) && offline.draft.text == "仅限原对话",
+                    "An owner-only link still opens its primary conversation")
+        offline.open(room, thread: peer.threadId)
+        try require(offline.selectedID == peer.id && offline.thread == peer.threadId,
+                    "A stale panel cannot open the current conversation under another title")
         workspace.local.resumeOnLaunch = true
         try require(workspace.save(), "Save reading preference")
         let resumed = Workspace(server: server, file: file)
@@ -530,6 +620,7 @@ struct RunContracts {
             try Contracts.pairing()
             try Contracts.messages()
             try Contracts.formatting()
+            try Contracts.composing()
             try await Contracts.qrPhoto()
             try Contracts.routines()
             try Contracts.limits()
@@ -543,6 +634,7 @@ final class MausBotTests: XCTestCase {
     func testInvitationAndOrigin() throws { try Contracts.pairing() }
     func testEventsAndSnapshots() throws { try Contracts.messages() }
     func testChatContentAndRequests() throws { try Contracts.formatting() }
+    func testEditingLongDrafts() throws { try Contracts.composing() }
     func testQRImage() async throws { try await Contracts.qrPhoto() }
     func testRoutineValidation() throws { try Contracts.routines() }
     func testMediaAndAttention() throws { try Contracts.limits() }

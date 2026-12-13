@@ -29,9 +29,13 @@ struct LocalState: Codable {
         activeThread = try? fields.decode(String.self, forKey: .activeThread)
     }
 
-    mutating func accept(_ messages: [Message], in thread: String) {
+    @discardableResult
+    mutating func accept(_ messages: [Message], in thread: String) -> Bool {
+        guard !pending.isEmpty else { return false }
+        let before = pending.count
         let received = Set(messages.compactMap(\.sendId))
         pending.removeAll { $0.thread == thread && received.contains($0.id) }
+        return pending.count != before
     }
 }
 

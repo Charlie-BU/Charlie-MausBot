@@ -16,6 +16,9 @@ struct Composer: View {
     @FocusState private var focused: Bool
     @State private var dictation = Dictation()
     @State private var tall = false
+    @State private var fieldHeight: CGFloat = 0
+    @State private var expanded = false
+    @State private var expandedSelection: TextSelection?
     @State private var selection: TextSelection?
     @State private var skills: [SkillMenu.Skill] = []
     @State private var showPaste = false
@@ -32,7 +35,7 @@ struct Composer: View {
         #if os(iOS)
         if pickPhotos || camera { return true }
         #endif
-        return pickFiles || pendingRemoval != nil || details
+        return pickFiles || pendingRemoval != nil || details || expanded
     }
 
     private var entry: Binding<String> {
@@ -43,7 +46,7 @@ struct Composer: View {
                 guard model.thread == id else { return }
                 model.draft.text = text
                 if text.isEmpty { tall = false; selection = nil; model.draft.mentions = [:] }
-                if !text.isEmpty { navigation.typed.note() }
+                if !text.isEmpty && !expanded { navigation.typed.note() }
             })
     }
     private var hasFiles: Bool { !model.draft.files.isEmpty || (model.uploading[model.thread] ?? 0) > 0 }
@@ -76,31 +79,29 @@ struct Composer: View {
         model.peers.filter { !$0.isGroup && (peer.memberIds?.contains($0.id) ?? ($0.id != peer.id && $0.sidebarHidden != true)) }
     }
 
+    private func expand() {
+        expandedSelection = selection ?? TextSelection(insertionPoint: model.draft.text.endIndex)
+        focused = false
+        navigation.reader.stop()
+        expanded = true
+    }
+
     private func beginMention() {
-        let source = model.draft.text
-        let start = caret ?? source.endIndex
-        let before = String(source[..<start]) + (MentionQuery.boundary(source, at: start) ? "@" : " @")
-        let text = before + source[start...]
-        entry.wrappedValue = text
-        let index = text.utf8.index(text.utf8.startIndex, offsetBy: before.utf8.count)
-        selection = TextSelection(insertionPoint: index.samePosition(in: text) ?? text.endIndex)
+        let input = DraftSelection(model.draft.text, selection: selection?.singleRange).applying(.mention)
+        entry.wrappedValue = input.text
+        selection = TextSelection(insertionPoint: input.range.lowerBound)
         focused = true
     }
 
     private func pick(_ member: Peer) {
         guard let query = token else { return }
         var draft = model.draft
-        let existing = Set(draft.pickedIDs)
-        draft.mentions = draft.mentions.filter { existing.contains($0.key) }
-        guard existing.count < MentionQuery.maxPicks || existing.contains(member.id) else {
+        guard let cursor = draft.pick(member, for: query) else {
             model.notice = "每条消息最多提及 20 个 Bot。"
             return
         }
-        let result = query.inserting(member.name, in: draft.text)
-        draft.mentions[member.id] = member.name
-        draft.text = result.text
         model.draft = draft
-        selection = TextSelection(insertionPoint: result.caret)
+        selection = TextSelection(insertionPoint: cursor)
         navigation.typed.note()
         focused = true
     }
@@ -117,6 +118,16 @@ struct Composer: View {
                 let result: SkillMenu? = try? await model.server.get(peer.route + "/skills", ["threadId": id])
                 guard !Task.isCancelled, skillsThread == id else { return }
                 skills = result?.enabled ?? []
+            }
+            .sheet(isPresented: $expanded, onDismiss: {
+                selection = expandedSelection
+                expandedSelection = nil
+            }) {
+                DraftEditor(thread: model.thread, peer: peer, members: members, text: entry, selection: $expandedSelection)
+                    .presentationDetents([.large])
+                    #if os(macOS)
+                    .frame(minWidth: 320, idealWidth: 395, minHeight: 340, idealHeight: 618)
+                    #endif
             }
             .sheet(isPresented: $details) {
                 VStack(spacing: 8) {
@@ -319,8 +330,9 @@ struct Composer: View {
                     }
                     .lineLimit(1...lines).padding(.vertical, 9).padding(.leading, 16)
                     .frame(minHeight: 44)
-                    .onGeometryChange(for: Bool.self) { $0.size.height > 54 } action: { grown in
-                        if grown && model.draft.text.nonempty != nil { tall = true }
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { value in
+                        if value > 54 && model.draft.text.nonempty != nil { tall = true }
+                        fieldHeight = value
                     }
                     .accessibilityIdentifier("composer")
                 if !model.draft.ready && !model.working {
@@ -343,9 +355,16 @@ struct Composer: View {
                         .disabled(!model.online || model.updating.contains("stop-" + model.thread))
                 }
                 if model.draft.ready {
-                    Button(action: model.send) { actionIcon("arrow.up", active: model.canSend) }
-                        .accessibilityLabel(model.working ? "发送补充消息" : "发送")
-                        .accessibilityIdentifier("send").disabled(!model.canSend)
+                    VStack(spacing: max(0, fieldHeight - 88)) {
+                        if fieldHeight >= 76 && height >= 252 {
+                            IconButton("arrow.up.left.and.arrow.down.right", "展开输入框", size: 14, action: expand)
+                                .foregroundStyle(Palette.inkSecondary).transition(.identity)
+                                .accessibilityIdentifier("expand-editor")
+                        }
+                        Button(action: model.send) { actionIcon("arrow.up", active: model.canSend) }
+                            .accessibilityLabel(model.working ? "发送补充消息" : "发送")
+                            .accessibilityIdentifier("send").disabled(!model.canSend)
+                    }
                 }
             }
         }
@@ -392,6 +411,8 @@ struct Composer: View {
             }
             #endif
             Button("文件", systemImage: "paperclip") { importingFor = model.thread; pickFiles = true }
+            Button("展开输入框", systemImage: "arrow.up.left.and.arrow.down.right", action: expand)
+                .accessibilityIdentifier("expand-from-menu")
             if peer.dm != true && reference == nil {
                 let active = model.draft.goal(for: peer)
                 Button(active == nil ? "设定目标" : "取消目标模式", systemImage: "flag") {
@@ -499,24 +520,7 @@ struct Composer: View {
     }
 
     @ViewBuilder private var suggestions: some View {
-        if let token {
-            let matches = token.matches(members)
-            if !matches.isEmpty {
-                ScrollView(.horizontal) {
-                    HStack(spacing: 6) {
-                        ForEach(matches) { member in
-                            Button { pick(member) } label: {
-                                HStack(spacing: 6) {
-                                    Avatar(glyph: member.glyph, size: 26, animates: false)
-                                    Text(member.name).font(.maus(14, .medium))
-                                }.frame(minHeight: 44).padding(.horizontal, 12)
-                                    .background(Palette.panel, in: Capsule())
-                            }.accessibilityIdentifier("mention-" + member.id)
-                        }
-                    }
-                }.scrollIndicators(.hidden)
-            }
-        }
+        if let token { MentionStrip(matches: token.matches(members), pick: pick) }
     }
 }
 

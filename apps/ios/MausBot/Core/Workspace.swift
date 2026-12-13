@@ -125,7 +125,7 @@ final class Workspace {
     private func resumableOwner(for id: String) -> Peer? {
         peers.first { peer in
             peer.hidden != true && peer.sidebarHidden != true &&
-                (peer.threadId == id || peer.threads.contains { $0.id == id }) && peer.thread(id)?.archivedAt == nil
+                peer.ownsThread(id) && peer.thread(id)?.archivedAt == nil
         }
     }
 
@@ -380,11 +380,19 @@ final class Workspace {
         guard !closed, rosterOrder.commit(ticket) else { return }
         peers = (fleet.bots + (fleet.groups ?? [])).filter { $0.hidden != true }
         if queueSnapshot == queueVersion { queues = fleet.botQueuedMessages ?? [:] }
+        if let recent = local.recentThread, !peers.contains(where: { $0.ownsThread(recent) }) {
+            local.recentThread = nil
+            local.recentMessages = []
+        }
         let missing = restoringConversation && resumableOwner(for: thread)?.id != selectedID
         restoringConversation = false
-        if selectedID != nil, selected == nil || missing {
+        if selectedID != nil, selected?.ownsThread(thread) != true || missing {
             pageVersion += 1
             historyJob?.cancel()
+            historyJob = nil
+            loadedThread = nil
+            requestedMessage = nil
+            focus = nil
             window = nil
             loading = false
             loadingOlder = false
@@ -485,11 +493,16 @@ final class Workspace {
         return changed
     }
 
-    func open(_ peer: Peer, thread requested: String? = nil, message: String? = nil) {
-        guard !closed else { return }
-        let destination = requested ?? peer.threadId
+    @discardableResult
+    func open(_ peer: Peer, thread requested: String? = nil, message: String? = nil) -> Bool {
+        guard !closed else { return false }
+        guard let current = peers.first(where: { $0.id == peer.id }), current.ownsThread(requested ?? current.threadId) else {
+            notice = "未找到对应的对话，请刷新列表。"
+            return false
+        }
+        let destination = requested ?? current.threadId
         restoringConversation = false
-        let changed = select(peer, destination: destination)
+        let changed = select(current, destination: destination)
         #if DEBUG || VERIFICATION
         if preview && changed { history.replace(Showcase.page(destination)) }
         #endif
@@ -498,10 +511,11 @@ final class Workspace {
                 atBottom = false
                 focus = Focus(thread: thread, message: row.id)
             }
-            return
+            return true
         }
         if message != nil { atBottom = false }
         if changed || message != nil || history.messages.isEmpty { reload(message: message, force: changed) }
+        return true
     }
 
     func reload(message: String? = nil, force: Bool = false) {
@@ -562,6 +576,7 @@ final class Workspace {
                 var earlier = Transcript()
                 earlier.replace(slice)
                 window = earlier
+                if local.accept(slice.messages, in: id) { scheduleSave() }
             } catch ClientError.server(404, _) {
                 if version == pageVersion && id == thread { notice = "这条消息已移除或在其他版本中。" }
                 return
@@ -590,7 +605,7 @@ final class Workspace {
         guard id == thread, pageVersion == version, !closed, browsing == earlier else { return }
         if earlier { window?.prepend(page) }
         else { history.prepend(page); locateBoundary() }
-        local.accept(page.messages, in: id)
+        if local.accept(page.messages, in: id) { scheduleSave() }
     }
 
     func showLatest() {

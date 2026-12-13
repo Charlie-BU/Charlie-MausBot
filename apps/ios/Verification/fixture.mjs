@@ -2,7 +2,7 @@ import { withCompanion } from "./companion.mjs";
 import { withReceipts } from "./receipts.mjs";
 import { spawn } from "node:child_process";
 import { copyFile, mkdir, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { once } from "node:events";
 import { launchVerificationServer } from "../../../scripts/control-omb.ts";
 
@@ -16,6 +16,7 @@ process.once("SIGTERM", stop);
 const modes = {
   companion: { FAKE_CLAUDE_MODE: "happy" },
   basic: { FAKE_CLAUDE_MODE: "happy" },
+  relaunch: { FAKE_CLAUDE_MODE: "happy" },
   documents: {
     FAKE_CLAUDE_MODE: "happy",
     FAKE_CLAUDE_REPLIES: JSON.stringify([
@@ -119,7 +120,8 @@ async function test(entry) {
 }
 
 async function run(url, client, admin, entry) {
-  const runner = spawn(binary, [], {
+  const runner = spawn(resolve(binary), [], {
+    cwd: entry === "preview" ? new URL("../", import.meta.url) : undefined,
     stdio: ["pipe", "inherit", "inherit"],
     signal: controller.signal,
     timeout: entry === "preview" ? 0 : 180000,

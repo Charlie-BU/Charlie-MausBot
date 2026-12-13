@@ -150,8 +150,7 @@ struct FollowUpView: View {
                         ForEach(result.matters) { item in
                             HStack(spacing: 0) {
                                 Button {
-                                    model.open(peer, thread: item.threadId)
-                                    dismiss()
+                                    if model.open(peer, thread: item.threadId) { dismiss() }
                                 } label: {
                                     PanelRow(symbol: item.status == "active" ? "bookmark" : "checkmark.circle",
                                              title: item.title, detail: item.status == "active" ? "跟进中" :

@@ -3,7 +3,13 @@ import SwiftUI
 struct MarkdownView: View, Equatable {
     let text: String
     var context: MessageFiles?
-    nonisolated static func == (lhs: Self, rhs: Self) -> Bool { lhs.text == rhs.text && lhs.context == rhs.context }
+    var onTint = false
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.text == rhs.text && lhs.context == rhs.context && lhs.onTint == rhs.onTint
+    }
+
+    private var secondary: Color { onTint ? .white.opacity(0.92) : Palette.inkSecondary }
+    private var inset: Color { onTint ? .black.opacity(0.16) : Palette.inset }
     @Environment(Navigation.self) private var navigation
 
     private func rich(_ value: String) -> Text {
@@ -23,8 +29,8 @@ struct MarkdownView: View, Equatable {
                     rich(value).font(.maus([19, 17, 16][min(level, 3) - 1], .semibold)).accessibilityAddTraits(.isHeader)
                 case let .quote(value):
                     HStack(spacing: 10) {
-                        Capsule().fill(Palette.hairline).frame(width: 3)
-                        rich(value).lineSpacing(4).foregroundStyle(Palette.inkSecondary)
+                        Capsule().fill(onTint ? .white.opacity(0.55) : Palette.hairline).frame(width: 3)
+                        rich(value).lineSpacing(4).foregroundStyle(secondary)
                     }.fixedSize(horizontal: false, vertical: true)
                 case let .code(language, source):
                     VStack(alignment: .leading, spacing: 0) {
@@ -35,12 +41,12 @@ struct MarkdownView: View, Equatable {
                                 copyText(source)
                                 navigation.banner = "已复制代码"
                             }
-                        }.padding(.leading, 12).foregroundStyle(Palette.inkSecondary)
+                        }.padding(.leading, 12).foregroundStyle(secondary)
                         ScrollView(.horizontal) {
                             Text(verbatim: source).font(.code).lineSpacing(4).fixedSize()
                                 .textSelection(.enabled).padding(.horizontal, 12).padding(.bottom, 12)
                         }
-                    }.background(Palette.inset, in: RoundedRectangle(cornerRadius: 12))
+                    }.background(inset, in: RoundedRectangle(cornerRadius: 12))
                 case let .table(rows):
                     ScrollView(.horizontal) {
                         Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 9) {
@@ -54,12 +60,13 @@ struct MarkdownView: View, Equatable {
                                 if i == 0 { Divider().gridCellUnsizedAxes(.horizontal) }
                             }
                         }.padding(12)
-                    }.background(Palette.inset, in: RoundedRectangle(cornerRadius: 12))
-                case .rule: Divider()
+                    }.background(inset, in: RoundedRectangle(cornerRadius: 12))
+                case .rule: Divider().overlay(onTint ? .white.opacity(0.45) : Palette.hairline)
                 }
             }
         }
         .font(.maus(15))
+        .tint(onTint ? .white : Palette.accentText)
         .fixedSize(horizontal: false, vertical: true)
         .environment(\.openURL, OpenURLAction { url in
             if let context, let file = context.link(url) {

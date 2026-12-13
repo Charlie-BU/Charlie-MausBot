@@ -49,7 +49,7 @@ struct SearchScope: Equatable {
 
     func localHits(in messages: [Message], owner: Peer, conversation: String) -> [ResultPage.Hit] {
         guard !query.isEmpty, thread == nil || thread == conversation, owner.hidden != true, owner.sidebarHidden != true,
-              owner.threadId == conversation || owner.thread(conversation) != nil,
+              owner.ownsThread(conversation),
               owner.thread(conversation)?.archivedAt == nil else { return [] }
         var results: [ResultPage.Hit] = []
         for message in messages.reversed() {
@@ -75,7 +75,7 @@ extension Workspace {
             return search.localHits(in: displayed.messages, owner: selected, conversation: thread)
         }
         guard let id = local.recentThread,
-              let owner = peers.first(where: { $0.threadId == id || $0.thread(id) != nil }) else { return [] }
+              let owner = peers.first(where: { $0.ownsThread(id) }) else { return [] }
         return search.localHits(in: local.recentMessages, owner: owner, conversation: id)
     }
 }

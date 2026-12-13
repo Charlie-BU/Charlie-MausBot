@@ -85,6 +85,7 @@ struct Peer: Codable, Identifiable, Equatable {
         }
     }
     func thread(_ id: String) -> Conversation? { tasks?.first { $0.threadId == id } }
+    func ownsThread(_ id: String) -> Bool { !id.isEmpty && (threadId == id || thread(id) != nil) }
 }
 
 struct QueueEntry: Codable, Identifiable, Equatable {

@@ -36,8 +36,7 @@ struct InboxView: View {
                         ForEach(waiting) { peer in
                             let task = peer.threads.first { $0.activity == "waiting-on-you" }
                             Button {
-                                model.open(peer, thread: task?.id)
-                                dismiss()
+                                if model.open(peer, thread: task?.id) { dismiss() }
                             } label: {
                                 PanelRow(peer: peer, title: peer.name, detail: task?.label) {
                                     Image(systemName: "chevron.right").font(.maus(12))
@@ -173,8 +172,7 @@ struct CompanionActivityView: View {
             HomeLabel(title, systemImage: symbol)
             ForEach(items) { item in
                 Button {
-                    model.open(item.peer, thread: item.task.id)
-                    dismiss()
+                    if model.open(item.peer, thread: item.task.id) { dismiss() }
                 } label: {
                     PanelRow(peer: item.peer, title: item.peer.name, detail: item.task.label, unread: item.unread) {
                         if let at = item.timestamp {

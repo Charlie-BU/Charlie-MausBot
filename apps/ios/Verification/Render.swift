@@ -39,10 +39,15 @@ private final class Host: NSObject, UIApplicationDelegate {
     func application(_ app: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         Task { @MainActor in
             do {
-                if CommandLine.arguments.dropFirst(2).first == "--walkthrough" {
+                switch CommandLine.arguments.dropFirst(2).first {
+                case "--walkthrough":
                     Render.registerFonts()
                     try await Walkthrough.record()
-                } else { try Render.run() }
+                case "--accessibility":
+                    Render.registerFonts()
+                    try await AccessibilityCheck.run()
+                default: try Render.run()
+                }
                 exit(0)
             } catch {
                 FileHandle.standardError.write(Data(String(describing: error).utf8))
@@ -126,7 +131,7 @@ private enum Host {
                 .environment(\.displayScale, 2)
                 .environment(\.locale, Locale(identifier: "zh-Hans"))
             let png = try capture(content, size: size, dark: scheme == .dark,
-                                  settle: name.hasPrefix("home") ? 0.76 : 0.18)
+                                  settle: name.hasPrefix("home") ? 0.76 : (["compact", "landscape", "long-draft"].contains(name) ? 0.48 : 0.18))
             try png.write(to: file)
             print(file.lastPathComponent)
         }
@@ -215,9 +220,44 @@ private enum Host {
         model.draft = Draft(text: "请再帮我核对一下参会人名单，\n把各自的反馈整理在下面。")
         try save("offline", main)
         try save("drafts", SearchView(thread: nil))
+        model.status = .online
+        model.local.pending = []
+        model.draft = Draft(text: """
+            ## 周五的小组走查
+
+            请把下面三项整理成一份 **15 分钟** 的演示提纲。
+
+            - 从手机扫码连接电脑
+            - 切到群聊，请小绘检查动效
+            - 断网时写下反馈，回到首页再打开草稿
+
+            > 小满上周提到，小屏下也要留意键盘和附件的位置。
+
+            演示结束前请提醒我，问问大家还有哪些细节需要调整。
+            """, files: [Attachment(kind: "file", path: "走查清单.pdf")])
+        try save("long-draft", main)
+        func editor(_ preview: Bool) -> some View {
+            DraftEditor(thread: model.thread, peer: primary, members: [model.peers[1]],
+                        text: .constant(model.draft.text), selection: .constant(nil), previewing: preview)
+        }
+        try save("editor", editor(false))
+        try save("markdown-preview", editor(true))
+        let formatted = Message(id: "format", role: "user", kind: "text",
+                                text: model.draft.text, at: Showcase.stamp(3))
+        try save("my-message", VStack {
+            MessageView(message: formatted, peer: primary, expanded: true, action: {})
+            Spacer(minLength: 0)
+        }.padding(12))
+        try save("raw-message", VStack {
+            MessageView(message: formatted, peer: primary, expanded: false, action: {}, showSource: true)
+            Spacer(minLength: 0)
+        }.padding(12))
         if size.width == 393 {
-            model.status = .online
-            model.local.pending = []
+            try save("editor-landscape", editor(false), viewport: CGSize(width: 674, height: 292))
+            model.draft = Draft()
+            model.history.replace(Page(messages: [formatted]))
+            try save("actions-compact", ChatView(peer: primary, width: 393, height: 310, actions: formatted.rowID),
+                     viewport: CGSize(width: 393, height: 310))
             model.history.replace(Page(messages: [request]))
             model.queues[model.thread] = ["请补充负责人。", "附上上周的时间表。", "再发我一份简短版。"].enumerated().map {
                 QueueEntry(queueId: "q" + String($0.offset), text: $0.element)

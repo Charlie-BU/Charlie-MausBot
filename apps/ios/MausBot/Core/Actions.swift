@@ -52,13 +52,11 @@ extension Workspace {
 
     func jump(owner: String?, thread id: String?, message: String? = nil) -> Bool {
         let match = peers.first { peer in
-            if let owner, owner == peer.id { return true }
-            guard let id else { return false }
-            return id == peer.threadId || peer.thread(id) != nil
+            if let id { return peer.ownsThread(id) }
+            return peer.id == owner
         }
         guard let match else { notice = "未找到对应的对话，请刷新列表。"; return false }
-        open(match, thread: id, message: message)
-        return true
+        return open(match, thread: id, message: message)
     }
 
     func reply(to message: Message) {

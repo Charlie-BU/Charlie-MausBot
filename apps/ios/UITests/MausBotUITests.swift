@@ -74,6 +74,30 @@ final class MausBotUITests: XCTestCase {
         XCTAssertTrue(visible("send").isEnabled)
     }
 
+    func testLongDraftRoundTrip() {
+        launch()
+        visible("chief").tap()
+        let input = visible("composer")
+        input.tap()
+        let lines = "Review\nFirst item\nSecond item\nLast item\nFinish"
+        input.typeText(lines)
+        visible("expand-editor").tap()
+        let editor = visible("draft-editor")
+        XCTAssertEqual(editor.value as? String, lines)
+        visible("format-bullets").tap()
+        let result = editor.value as? String
+        XCTAssertTrue(result?.contains("- ") == true)
+        capture("编辑长消息")
+        visible("toggle-preview").tap()
+        visible("draft-preview")
+        capture("Markdown 预览")
+        visible("toggle-preview").tap()
+        XCTAssertEqual(visible("draft-editor").value as? String, result)
+        visible("collapse-editor").tap()
+        XCTAssertEqual(visible("composer").value as? String, result)
+        XCTAssertTrue(visible("send").isEnabled)
+    }
+
     func testIdentityPreviewAndDiscard() {
         launch()
         visible("chief").tap()
@@ -114,6 +138,21 @@ final class MausBotUITests: XCTestCase {
         capture("待确认")
         visible("answer-0-0").tap()
         XCTAssertFalse(visible("submit-answer").isEnabled)
+    }
+
+    func testSwitchBetweenMarkdownAndSource() {
+        launch()
+        visible("chief").tap()
+        visible("reply-agenda").tap()
+        let control = visible("toggle-source-agenda")
+        XCTAssertEqual(control.label, "查看原文")
+        control.tap()
+        capture("消息原文")
+        visible("reply-agenda").tap()
+        let back = visible("toggle-source-agenda")
+        XCTAssertEqual(back.label, "查看排版")
+        back.tap()
+        visible("reply-agenda")
     }
 
     func testReplyAndCancelPreservesText() {

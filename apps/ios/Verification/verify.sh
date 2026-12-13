@@ -89,7 +89,8 @@ if (( ui )); then
   bundle="$scratch/MausUIKitQA.app"
   mkdir -p "$bundle/Contents/MacOS"
   runner="$bundle/Contents/MacOS/MausUIKitQA"
-  swiftc "${catalyst[@]}" -swift-version 6 -DVERIFICATION "${sources[@]}" Verification/PreviewSeed.swift Verification/Walkthrough.swift Verification/Render.swift -o "$runner"
+  swiftc "${catalyst[@]}" -swift-version 6 -DVERIFICATION "${sources[@]}" Verification/PreviewSeed.swift \
+    Verification/Walkthrough.swift Verification/Accessibility.swift Verification/Render.swift -o "$runner"
   "$scratch/render" --marks "$bundle/Contents/Resources"
   info="$bundle/Contents/Info.plist"
   plutil -create xml1 "$info"
@@ -100,6 +101,8 @@ if (( ui )); then
   plutil -insert CFBundleVersion -string 1 "$info"
   plutil -insert LSUIElement -bool true "$info"
   codesign --sign - --force "$bundle"
+  echo 'Checking navigation, marked text, message actions and editing using the UIKit controls'
+  "$runner" "$scratch" --accessibility | tee "$output/accessibility.log"
   "$runner" "$output/UIKit"
   if (( fixture )); then
     "$runner" "$output/Sample" "$scratch/sample.json"
