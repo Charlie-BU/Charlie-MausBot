@@ -1,5 +1,17 @@
 import Foundation
 
+enum QueueAction {
+    case cancel(QueueEntry)
+    case steer([QueueEntry])
+
+    func target(in entries: [QueueEntry], group: Bool) -> String? {
+        switch self {
+        case .cancel(let entry): return entries.contains(where: { $0.id == entry.id }) ? entry.id : nil
+        case .steer(let snapshot): return !group && snapshot == entries ? snapshot.first?.id : nil
+        }
+    }
+}
+
 extension Workspace {
     struct UpdatedOwner: Decodable {
         var bot: Peer?
@@ -120,21 +132,32 @@ extension Workspace {
         refreshExtras()
     }
 
-    func queueAction(_ entry: QueueEntry, steer: Bool) async {
+    func queueAction(_ action: QueueAction) async {
         let id = thread
-        guard let peer = selected else { return }
-        await perform("queue-" + entry.id) {
-            let base = peer.route + "/queue/" + entry.id
-            if steer {
-                let result: Receipt = try await server.post(base + "/steer", ["threadId": id])
-                if result.queued == true { notice = "当前任务暂时不能插话，消息仍在排队。" }
-            } else {
-                try await server.change(base, ["threadId": id], method: "DELETE")
-                queueVersion += 1
-                queues[id]?.removeAll { $0.id == entry.id }
+        guard online, let peer = selected, let target = action.target(in: queue, group: peer.isGroup) else { return }
+        await perform("queue-" + id) {
+            let base = peer.route + "/queue/" + target
+            do {
+                switch action {
+                case .steer:
+                    // The server holds the whole thread queue atomically, using one ID as a membership check.
+                    let result: Receipt = try await server.post(base + "/steer", ["threadId": id])
+                    if result.queued == true && thread == id { notice = "当前任务暂时不能插话，消息仍在排队。" }
+                case .cancel:
+                    try await server.change(base, ["threadId": id], method: "DELETE")
+                    removeQueueEntry(target, from: id)
+                }
+            } catch ClientError.server(404, _) {
+                removeQueueEntry(target, from: id)
+                if thread == id { notice = "这条排队消息已失效。" }
             }
             try await refresh()
         }
+    }
+
+    private func removeQueueEntry(_ target: String, from id: String) {
+        queueVersion += 1
+        queues[id]?.removeAll { $0.id == target }
     }
 
     func changeModel(_ peer: Peer, to choice: ModelChoice) async throws {

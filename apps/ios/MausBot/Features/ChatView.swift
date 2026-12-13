@@ -130,7 +130,7 @@ struct ChatView: View {
                     HStack(spacing: 5) {
                         Identity(peer: peer, size: 24, state: expression, peers: model.peers, typed: navigation.typed,
                                  animated: !model.listVisible)
-                        Text(peer.name).font(.maus(13, .medium)).lineLimit(1)
+                        Text(peer.name).font(.maus(13, .medium)).lineLimit(1).minimumScaleFactor(0.8)
                     }
                     .padding(.horizontal, 11).frame(minHeight: 44)
                     .fixedSize(horizontal: false, vertical: true).contentShape(Capsule())

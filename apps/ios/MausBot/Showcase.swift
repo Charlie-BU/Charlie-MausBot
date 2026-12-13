@@ -37,8 +37,15 @@ import Foundation
                 .init(id: "claude-haiku-4-5", label: "Claude Haiku 4.5")
             ]))
         ])
+        if CommandLine.arguments.contains("--ui-queue") { model.queues["plan"] = queue }
         return model
     }
+
+    static let queue = [
+        QueueEntry(queueId: "agenda", text: "请把周五的走查安排整理成一份清单，先给我会议版。\n每一项列出负责人和预计用时。",
+                   why: "已排入队列——等这个机器人有空闲的对话名额时就会开始。"),
+        QueueEntry(queueId: "phone", text: "请把周五的走查安排整理成一份清单，再写一份适合在手机上看的短版。")
+    ]
 
     static let question = Message(id: "choice", role: "bot", kind: "options", at: stamp(8),
         card: Card(title: "封面想用哪种风格？", requestId: "cover-options", requestType: "question",

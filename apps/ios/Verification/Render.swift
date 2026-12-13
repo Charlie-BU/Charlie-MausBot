@@ -252,7 +252,14 @@ private enum Host {
             MessageView(message: formatted, peer: primary, expanded: false, action: {}, showSource: true)
             Spacer(minLength: 0)
         }.padding(12))
+        let longDraft = model.draft
+        model.draft = Draft(text: "还有一项补充。")
+        model.queues[model.thread] = Showcase.queue
+        try save("queue", ComposerDetails(peer: primary, hasFiles: false, detailID: "phone") { EmptyView() })
         if size.width == 393 {
+            try save("queue-strip", main)
+            model.draft = longDraft
+            model.queues[model.thread] = nil
             try save("editor-landscape", editor(false), viewport: CGSize(width: 674, height: 292))
             model.draft = Draft()
             model.history.replace(Page(messages: [formatted]))
@@ -265,6 +272,7 @@ private enum Host {
             model.draft = Draft(text: "再补充几条。\n\n这份资料里还包括了大家刚才提到的几个疑问，请按照优先级排一下。\n谢谢。",
                                 files: [Attachment(kind: "file", path: "讨论记录.pdf")], replyID: request.id)
             try save("compact", main, viewport: CGSize(width: 393, height: 336))
+            if scheme == .light { try save("compact", main, viewport: CGSize(width: 320, height: 272)) }
             try save("landscape", main, viewport: CGSize(width: 674, height: 292))
         }
     }

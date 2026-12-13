@@ -97,7 +97,6 @@ final class Workspace {
     @ObservationIgnored private var cursor: String?
     @ObservationIgnored private(set) var closed = false
     @ObservationIgnored private var marked: ReadTarget?
-    @ObservationIgnored private var consumed: [String] = []
 
     init(server: Server, file: LocalFile?) {
         self.server = server
@@ -369,6 +368,16 @@ final class Workspace {
         try await server.updateRoutes(changed)
     }
 
+    private func replaceBotQueues(_ snapshot: [String: [QueueEntry]]) {
+        // /bots and bot.queued only describe direct conversations. Room receipts come from the send itself.
+        var updated = snapshot
+        let rooms = peers.filter(\.isGroup)
+        for (id, entries) in queues where !entries.isEmpty && rooms.contains(where: { $0.ownsThread(id) }) {
+            updated[id] = entries
+        }
+        queues = updated
+    }
+
     func refresh() async throws {
         #if DEBUG || VERIFICATION
         if preview { return }
@@ -379,7 +388,7 @@ final class Workspace {
         try Task.checkCancellation()
         guard !closed, rosterOrder.commit(ticket) else { return }
         peers = (fleet.bots + (fleet.groups ?? [])).filter { $0.hidden != true }
-        if queueSnapshot == queueVersion { queues = fleet.botQueuedMessages ?? [:] }
+        if queueSnapshot == queueVersion { replaceBotQueues(fleet.botQueuedMessages ?? [:]) }
         if let recent = local.recentThread, !peers.contains(where: { $0.ownsThread(recent) }) {
             local.recentThread = nil
             local.recentMessages = []
@@ -453,7 +462,7 @@ final class Workspace {
         case "bot.queued":
             if let queues = frame.queues {
                 queueVersion += 1
-                self.queues = queues
+                replaceBotQueues(queues)
             }
         case "bot", "bot.deleted", "group", "group.deleted", "groups.order", "sections":
             requestRoster()
@@ -562,7 +571,7 @@ final class Workspace {
         }
         locateBoundary()
         loadedThread = id
-        local.accept(page.messages, in: id)
+        reconcile(page.messages, in: id)
         scheduleSave()
         guard let message else { return }
         if history.messages.contains(where: { $0.id == message }) {
@@ -576,7 +585,7 @@ final class Workspace {
                 var earlier = Transcript()
                 earlier.replace(slice)
                 window = earlier
-                if local.accept(slice.messages, in: id) { scheduleSave() }
+                if reconcile(slice.messages, in: id) { scheduleSave() }
             } catch ClientError.server(404, _) {
                 if version == pageVersion && id == thread { notice = "这条消息已移除或在其他版本中。" }
                 return
@@ -605,7 +614,7 @@ final class Workspace {
         guard id == thread, pageVersion == version, !closed, browsing == earlier else { return }
         if earlier { window?.prepend(page) }
         else { history.prepend(page); locateBoundary() }
-        if local.accept(page.messages, in: id) { scheduleSave() }
+        if reconcile(page.messages, in: id) { scheduleSave() }
     }
 
     func showLatest() {
@@ -633,15 +642,21 @@ final class Workspace {
         } catch { report(error) }
     }
 
+    @discardableResult
+    private func reconcile(_ messages: [Message], in id: String, live: Bool = false) -> Bool {
+        if live || queues[id]?.isEmpty == false {
+            let delivered = Set(messages.compactMap(\.queueId))
+            if !delivered.isEmpty {
+                queueVersion += 1
+                queues[id]?.removeAll { delivered.contains($0.id) }
+            }
+        }
+        return local.accept(messages, in: id)
+    }
+
     func accept(_ message: Message, in id: String, patch: Bool = false) {
         guard !closed else { return }
-        if let queueID = message.queueId {
-            consumed.append(queueID)
-            if consumed.count > 128 { consumed.removeFirst() }
-            queueVersion += 1
-            queues[id]?.removeAll { $0.id == queueID }
-        }
-        local.accept([message], in: id)
+        reconcile([message], in: id, live: true)
         if thread == id {
             history.upsert(message, patch: patch)
             window?.upsert(message, patch: true)
@@ -665,25 +680,35 @@ final class Workspace {
         deliver(item)
     }
 
+    func acknowledge(_ receipt: Receipt, for item: Outgoing) throws {
+        guard !closed, receipt.threadId == nil || receipt.threadId == item.thread else {
+            throw ClientError.invalidResponse
+        }
+        if let saved = receipt.message {
+            if local.pending.contains(item) { accept(saved, in: item.thread) }
+            if item.draft.editID != nil && item.thread == thread { reload() }
+        } else if receipt.queued == true, let key = receipt.queueId?.nonempty {
+            guard let index = local.pending.firstIndex(of: item) else { return }
+            local.pending.remove(at: index)
+            guard queues[item.thread]?.contains(where: { $0.id == key }) != true else { return }
+            if item.route.hasPrefix("groups/") {
+                guard peers.contains(where: { $0.route == item.route && $0.ownsThread(item.thread) }) else { return }
+                let entry = QueueEntry(queueId: key, text: item.draft.text, sendId: item.id)
+                queues[item.thread, default: []].append(entry)
+            } else if online {
+                // A late POST may describe a message already cancelled on another device.
+                requestRoster()
+            }
+        } else { throw ClientError.invalidResponse }
+    }
+
     func deliver(_ item: Outgoing) {
         guard online, local.pending.contains(item), sending.insert(item.id).inserted else { return }
         Task {
             defer { sending.remove(item.id); scheduleSave() }
             do {
                 let receipt = try await item.send(using: server)
-                guard !closed, receipt.threadId == nil || receipt.threadId == item.thread else {
-                    throw ClientError.invalidResponse
-                }
-                if let saved = receipt.message {
-                    if local.pending.contains(item) { accept(saved, in: item.thread) }
-                    if item.draft.editID != nil && item.thread == thread { reload() }
-                } else if receipt.queued == true, let key = receipt.queueId {
-                    local.pending.removeAll { $0.id == item.id }
-                    if !consumed.contains(key), !(queues[item.thread] ?? []).contains(where: { $0.id == key }) {
-                        queueVersion += 1
-                        queues[item.thread, default: []].append(QueueEntry(queueId: key, text: item.draft.text))
-                    }
-                } else { throw ClientError.invalidResponse }
+                try acknowledge(receipt, for: item)
             } catch {
                 if local.pending.contains(item) {
                     if item.thread == thread { try? await loadPage() }

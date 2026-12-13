@@ -172,6 +172,30 @@ final class MausBotUITests: XCTestCase {
         XCTAssertEqual(visible("composer").value as? String, "Follow up")
     }
 
+    func testInspectQueuedMessageAndKeepIt() {
+        launch(extra: ["--ui-queue"])
+        visible("chief").tap()
+        let steer = visible("queue-steer")
+        XCTAssertEqual(steer.label, "全部插话")
+        steer.tap()
+        XCTAssertTrue(app.buttons["确认插话"].firstMatch.waitForExistence(timeout: 5))
+        capture("整队插话确认")
+        app.buttons["返回"].firstMatch.tap()
+        let row = visible("queue-open-phone")
+        XCTAssertTrue(row.label.contains("手机上看的短版"))
+        row.tap()
+        let cancel = visible("queue-remove-phone")
+        XCTAssertTrue((cancel.value as? String)?.contains("手机上看的短版") == true)
+        capture("排队消息全文")
+        cancel.tap()
+        let keep = app.buttons["返回"].firstMatch
+        XCTAssertTrue(keep.waitForExistence(timeout: 5))
+        keep.tap()
+        visible("close-panel").tap()
+        XCTAssertTrue(visible("queue-open-agenda").isEnabled)
+        XCTAssertTrue(visible("queue-open-phone").isEnabled)
+    }
+
     func testRoomMentionsAndDraftRestore() {
         launch()
         visible("chief")

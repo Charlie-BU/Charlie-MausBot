@@ -49,6 +49,7 @@
 		B8D87EA99220AA6F4F2E39E8 /* Tasks.swift in Sources */ = {isa = PBXBuildFile; fileRef = D58072A67B0BA48329864E57 /* Tasks.swift */; };
 		BC60F353F159F2B1AD310787 /* DraftMarkup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 518AB99368F52301BD914DD2 /* DraftMarkup.swift */; };
 		BF7EB4B35625EF64AD9D2A13 /* LocalState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9FEB3B777A59E495960F59CD /* LocalState.swift */; };
+		C7932FC8816858B97A153829 /* QueuedMessages.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55F0C0F377B52EC6D36A1403 /* QueuedMessages.swift */; };
 		C79CF30A3CE239A7BDA0A97C /* PairView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AD71F30A1599C9D80769E45 /* PairView.swift */; };
 		C902C80BA892217197D0FB4B /* PhoneRoutes.swift in Sources */ = {isa = PBXBuildFile; fileRef = E312A4EC25B53923748015D8 /* PhoneRoutes.swift */; };
 		C9C08CB9FC686973437C028C /* WorkspaceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A371D05449A49617A53A7E74 /* WorkspaceView.swift */; };
@@ -99,6 +100,7 @@
 		4A80B6C728AC7B4718E42269 /* MausBot.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = MausBot.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		5160D5740BFFCF3968660871 /* PhonePipe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhonePipe.swift; sourceTree = "<group>"; };
 		518AB99368F52301BD914DD2 /* DraftMarkup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DraftMarkup.swift; sourceTree = "<group>"; };
+		55F0C0F377B52EC6D36A1403 /* QueuedMessages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QueuedMessages.swift; sourceTree = "<group>"; };
 		665F4D5422D83E550407B32E /* MessageFiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageFiles.swift; sourceTree = "<group>"; };
 		6A4A293CE007B5D1151331DB /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		6DC167793BCC0D95D72B41D0 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
@@ -222,6 +224,7 @@
 				465E01D883A78D386FED552C /* NavigationPanels.swift */,
 				1AD71F30A1599C9D80769E45 /* PairView.swift */,
 				3419AB47C8E7CED0F3CE8A35 /* PinsView.swift */,
+				55F0C0F377B52EC6D36A1403 /* QueuedMessages.swift */,
 				04C3FC050B3B65EA0CAE925C /* RoutineForm.swift */,
 				7C3C4CFA3F6FA97383301D92 /* SpeechReader.swift */,
 				D58072A67B0BA48329864E57 /* Tasks.swift */,
@@ -436,6 +439,7 @@
 				512B9199E65DAA181BCC3EEF /* PhonePipe.swift in Sources */,
 				C902C80BA892217197D0FB4B /* PhoneRoutes.swift in Sources */,
 				A0C40FB30E5B5EBE37BDCE91 /* PinsView.swift in Sources */,
+				C7932FC8816858B97A153829 /* QueuedMessages.swift in Sources */,
 				62EA516C9A9C595ACEB66186 /* RoutineForm.swift in Sources */,
 				62659CC9EF548EC7BCBA244C /* RoutinePlan.swift in Sources */,
 				7A55980A619BDA3F13FDA1C3 /* Search.swift in Sources */,

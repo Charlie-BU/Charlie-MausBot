@@ -175,6 +175,12 @@ struct Smoke {
         }
         if mode == "stream" || mode == "request" {
             try await live(workspace, mode: mode!)
+            if mode == "request" {
+                let admin = try await Server.pair(Invitation(address: address, code: adminCode), attempt: UUID())
+                let owner = Server(connection: admin)
+                try await groupQueue(workspace, using: owner)
+                try await owner.change("auth/logout")
+            }
             workspace.suspend()
             try await server.change("auth/logout")
             return
@@ -660,15 +666,145 @@ extension Smoke {
             let fixture = Server(connection: Connection(origin: model.server.connection.origin,
                                                         token: "", deviceID: "", serverName: "Fixture"))
             let queuedLine = Outgoing(peer: model.selected!, thread: model.thread, draft: Draft(text: "我在哪里？"))
+            model.local.pending.append(queuedLine)
+            model.draft.text = "保留下一条补充"
             let result = try await queuedLine.send(using: fixture)
             try check(result.queued == true && result.queueId != nil, "Harness queued an API message")
             try await wait("Phone received the queue update") { model.queue.first?.id == result.queueId }
             let queued = model.queue[0]
-            await model.queueAction(queued, steer: false)
+            await model.queueAction(.cancel(queued))
             try await wait("Queued message cancelled") { model.queue.isEmpty }
+            try model.acknowledge(result, for: queuedLine)
+            try check(model.queue.isEmpty && model.pending.isEmpty && model.draft.text == "保留下一条补充",
+                      "A delayed send response cannot bring back a cancelled entry")
+            try await checkQueueOrder(model, fixture: fixture, firstReceipt: result, first: queuedLine)
             await model.stop()
             try await wait("Interrupted turn stops") { !model.working }
         }
+    }
+
+    @MainActor static func groupQueue(_ model: Workspace, using admin: Server) async throws {
+        guard let first = model.selected else { throw CheckFailed("Missing first Bot") }
+        let created: Workspace.UpdatedOwner = try await admin.post("bots", ["name": "排队测试员"])
+        guard let member = created.bot else { throw CheckFailed("Missing second Bot") }
+        let room = try await RoomRequest(name: "排队的群聊", memberIDs: [first.id, member.id]).submit(on: model.server)
+        try await model.refresh()
+        model.open(room)
+        let id = room.threadId
+        try await wait("Group opened for queued follow-ups") { model.thread == id && !model.loading }
+        model.draft = Draft(text: "@" + member.name + " 请核对", mentions: [member.id: member.name])
+        model.send()
+        try await wait("The room started a member turn") { model.working && model.pending.isEmpty }
+
+        let api = Server(connection: Connection(origin: admin.connection.origin, token: "", deviceID: "", serverName: "Fixture"))
+        let line = Outgoing(peer: room, thread: id, draft: Draft(text: "群里的补充内容"))
+        model.local.pending.append(line)
+        let held = try await line.send(using: api)
+        guard let key = held.queueId, held.queued == true else { throw CheckFailed("No room queue receipt") }
+        try model.acknowledge(held, for: line)
+        try await model.refresh()
+        try check(model.pending.isEmpty && model.queue.map(\.id) == [key], "A bot snapshot does not erase a queue receipt for a group")
+        model.suspend()
+        model.connect()
+        try await wait("Group receipt survives stream resumption") { model.online && model.queue.map(\.id) == [key] }
+        guard let entry = model.queue.first else { throw CheckFailed("Group queue missing") }
+        await model.queueAction(.cancel(entry))
+        try model.acknowledge(held, for: line)
+        try check(model.queue.isEmpty && model.notice == nil, "Cancelling a queued room message is stable under a late replay")
+        let removed = Outgoing(peer: room, thread: id, draft: line.draft)
+        model.local.pending.append(removed)
+        let receipt = try await removed.send(using: api)
+        try model.acknowledge(receipt, for: removed)
+        guard let gone = model.queue.first else { throw CheckFailed("Second room receipt missing") }
+        try await api.change(room.route + "/queue/" + gone.id, ["threadId": id], method: "DELETE")
+        await model.queueAction(.cancel(gone))
+        try check(model.queue.isEmpty, "A room cancellation already confirmed elsewhere clears its stale entry")
+        model.notice = nil
+
+        let offline = Outgoing(peer: room, thread: id, draft: Draft(text: "离线期间的排队消息"))
+        model.local.pending.append(offline)
+        let delayed = try await offline.send(using: api)
+        try model.acknowledge(delayed, for: offline)
+        guard let queueID = delayed.queueId else { throw CheckFailed("Missing offline room receipt") }
+        model.suspend()
+        try await admin.change(room.route + "/interrupt", ["threadId": id])
+        let deadline = ContinuousClock.now + .seconds(10)
+        while .now < deadline {
+            let saved = try await admin.history(id)
+            if saved.messages.contains(where: { $0.queueId == queueID }) { break }
+            try await Task.sleep(for: .milliseconds(120))
+        }
+        try check(model.queue.map(\.id) == [queueID], "Suspended room still has its unconfirmed queue entry")
+        try await model.loadPage()
+        try check(model.queue.isEmpty && model.history.messages.contains { $0.queueId == queueID && $0.sendId == offline.id },
+                  "History retires a room receipt delivered during disconnection")
+        try model.acknowledge(delayed, for: offline)
+        model.connect()
+        try await wait("Interrupted group turn stops") { model.online && !model.working && model.queue.isEmpty }
+    }
+
+    @MainActor static func checkQueueOrder(_ model: Workspace, fixture: Server, firstReceipt: Receipt, first: Outgoing) async throws {
+        guard let peer = model.selected else { throw CheckFailed("Missing active conversation") }
+        let id = model.thread
+        let draft = model.draft
+        let old = Outgoing(peer: peer, thread: id, draft: first.draft)
+        let next = Outgoing(peer: peer, thread: id, draft: first.draft)
+        model.local.pending.append(contentsOf: [old, next])
+        let left = try await old.send(using: fixture)
+        let right = try await next.send(using: fixture)
+        guard let leftID = left.queueId, let rightID = right.queueId, leftID != rightID else {
+            throw CheckFailed("Expected two independent queue receipts")
+        }
+        try await wait("Identical queued texts retain different identifiers") {
+            model.queue.map(\.id) == [leftID, rightID] && model.pending.count == 2
+        }
+        guard let stale = model.queue.first, let active = model.queue.last, stale.id == leftID, active.id == rightID else {
+            throw CheckFailed("Expected the queue to match both receipts")
+        }
+        try await fixture.change(peer.route + "/queue/" + leftID, ["threadId": id], method: "DELETE")
+        try await wait("Cancellation on another client removes only the chosen item") { model.queue.map(\.id) == [rightID] }
+        try model.acknowledge(firstReceipt, for: first)
+        try model.acknowledge(left, for: old)
+        try check(model.pending == [next] && model.queue.map(\.id) == [rightID], "Replayed and late receipts leave the other send pending")
+        model.notice = nil
+        await model.queueAction(.cancel(stale))
+        try check(model.notice == nil && model.queue.map(\.id) == [rightID], "A stale cancellation prompt does not issue a second deletion")
+
+        let observer = Workspace(server: model.server, file: nil)
+        observer.status = .online
+        defer { observer.suspend() }
+        observer.local.pending = [next]
+        try observer.acknowledge(right, for: next)
+        try check(observer.queues[id] == nil && observer.local.pending.isEmpty, "A receipt alone never creates a synthetic queue entry")
+        try await wait("Missing queue event is recovered from the service snapshot") { observer.queues[id]?.map(\.id) == [rightID] }
+
+        model.suspend()
+        await model.queueAction(.cancel(active))
+        model.connect()
+        try await wait("Reconnect preserves the remaining queue and the next draft") {
+            model.online && model.queue.map(\.id) == [rightID] && model.draft == draft && model.pending == [next]
+        }
+        try model.acknowledge(right, for: next)
+        try check(model.pending.isEmpty && model.queue.map(\.id) == [rightID], "A receipt after reconnect does not duplicate the queue")
+        let staleBatch = QueueAction.steer(model.queue)
+        let extra = Outgoing(peer: peer, thread: id, draft: first.draft)
+        let queuedExtra = try await extra.send(using: fixture)
+        guard let extraID = queuedExtra.queueId else { throw CheckFailed("Expected a second message to be queued") }
+        try await wait("A new receipt changes the batch before confirmation") { model.queue.map(\.id) == [rightID, extraID] }
+        await model.queueAction(staleBatch)
+        let before = try await fixture.fleet()
+        try check(before.botQueuedMessages?[id]?.map(\.id) == [rightID, extraID] && model.notice == nil,
+                  "A stale confirmation does not steer newer messages")
+        let batch = QueueAction.steer(model.queue)
+        try check(batch.target(in: model.queue, group: true) == nil, "Room messages cannot be steered in bulk")
+        await model.queueAction(batch)
+        try await wait("The final queue is empty on the phone") { model.queue.isEmpty }
+        try await wait("One steer delivers the confirmed batch in order") {
+            let ids = model.history.messages.compactMap(\.queueId)
+            return ids.filter { $0 == rightID || $0 == extraID } == [rightID, extraID]
+        }
+        let fleet = try await fixture.fleet()
+        try check(fleet.botQueuedMessages?[id]?.isEmpty != false && model.draft == draft, "Queue and draft state match the final server result")
     }
 }
 

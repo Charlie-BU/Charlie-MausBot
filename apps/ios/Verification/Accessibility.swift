@@ -124,6 +124,58 @@ enum AccessibilityCheck {
         _ = try await find("完成", in: page)
         try check(!elements(in: page).contains { $0.accessibilityLabel == "发送" }, "Editor cannot send by mistake")
         try check(model.local.drafts["plan"]?.text == "再看看日历", "Editing in the room preserves the original draft")
+        try await checkQueue(room: peer)
+    }
+
+    private static func checkQueue(room: Peer) async throws {
+        let model = Showcase.make()
+        guard let bot = model.peers.first(where: { !$0.isGroup }) else { throw Failure("Missing bot") }
+        model.open(bot)
+        let first = QueueEntry(queueId: "first", text: "整理会议资料，保留所有批注。", why: "正在等待空闲名额。")
+        let second = QueueEntry(queueId: "second", text: "整理会议资料，只保留正文。")
+        model.queues[model.thread] = [first, second]
+        let bounds = CGRect(x: 0, y: 0, width: 320, height: 548)
+        var selected: QueueEntry?
+        let strip = QueuedMessages(peer: bot, queuePrompt: .constant(nil)) { selected = $0 }
+            .frame(width: bounds.width).mausStyle().environment(model)
+        let host = try CaptureHost(strip, bounds: bounds, dark: false)
+        defer { host.detach() }
+        let row = host.view
+        _ = try await find("全部插话", in: row)
+        let batchLabels = elements(in: row).compactMap(\.accessibilityLabel)
+        try check(batchLabels.filter { $0 == "全部插话" }.count == 1 && !batchLabels.contains("插话"),
+                  "A multi-message queue offers one batch action")
+        try await activate("查看排队消息，" + second.text, in: row)
+        try check(selected == second, "Opening a truncated row selects its own queue receipt")
+        model.status = .reconnecting
+        let cancel = try await find("取消排队", in: row)
+        let steer = try await find("全部插话", in: row)
+        try check(cancel.accessibilityTraits.contains(.notEnabled) && steer.accessibilityTraits.contains(.notEnabled),
+                  "Offline queue actions are disabled")
+        try await activate("查看排队消息，" + first.text, in: row)
+        try check(selected == first, "An offline reader can still check queued messages")
+
+        model.status = .online
+        model.open(room)
+        model.queues[model.thread] = [first, second]
+        let details = ComposerDetails(peer: room, hasFiles: false, detailID: second.id) { EmptyView() }
+            .frame(width: bounds.width, height: bounds.height)
+            .environment(model).environment(\.locale, Locale(identifier: "zh-Hans"))
+        let sheet = try CaptureHost(details, bounds: bounds, dark: false)
+        defer { sheet.detach() }
+        _ = try await find("正在等待空闲名额", in: sheet.view)
+        _ = try await find(second.text, in: sheet.view)
+        let controls = elements(in: sheet.view)
+        let selectedTitles = controls.filter { $0.accessibilityTraits.contains(.selected) }.compactMap(\.accessibilityLabel)
+        try check(selectedTitles.contains { $0.contains("第 2 条") },
+                  "The opened queue item is identified in the full list")
+        let cancellations = controls.filter { $0.accessibilityLabel == "取消排队" }
+        try check(cancellations.compactMap(\.accessibilityValue) == [first.text, second.text],
+                  "Cancel identifies the message it would remove")
+        let labels = controls.compactMap(\.accessibilityLabel)
+        try check(labels.contains(first.text) && cancellations.count == 2,
+                  "Queue details include full text, waiting reason and cancel for each message")
+        try check(!labels.contains("插话") && !labels.contains("全部插话"), "Rooms have no unsupported steering action")
     }
 
     private struct Editor: View {

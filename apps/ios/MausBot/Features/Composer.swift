@@ -9,6 +9,7 @@ struct Composer: View {
     let peer: Peer
     let height: CGFloat
     @State private var details = false
+    @State private var detailID: String?
     @Environment(Workspace.self) private var model
     @Environment(Navigation.self) private var navigation
     @Environment(\.accessibilityReduceMotion) private var reduced
@@ -24,7 +25,7 @@ struct Composer: View {
     @State private var showPaste = false
     @State private var pickFiles = false
     @State private var importingFor = ""
-    @State private var pendingRemoval: QueueEntry?
+    @State private var queuePrompt: QueueAction?
     #if os(iOS)
     @State private var pickPhotos = false
     @State private var photos: [PhotosPickerItem] = []
@@ -35,7 +36,7 @@ struct Composer: View {
         #if os(iOS)
         if pickPhotos || camera { return true }
         #endif
-        return pickFiles || pendingRemoval != nil || details || expanded
+        return pickFiles || queuePrompt != nil || details || expanded
     }
 
     private var entry: Binding<String> {
@@ -53,7 +54,8 @@ struct Composer: View {
     private var spacious: Bool { tall || (hasFiles && !compact) }
     private var reference: String? { model.draft.editID ?? model.draft.replyID }
     private var compact: Bool {
-        let rows = min(3, model.queue.count) + (navigation.reader.message == nil ? 0 : 1) + (reference == nil ? 0 : 1) +
+        let rows = QueuedMessages.rows(count: model.queue.count, group: peer.isGroup) +
+            (navigation.reader.message == nil ? 0 : 1) + (reference == nil ? 0 : 1) +
             (hasFiles ? 1 : 0) + (model.displayed.openCards.isEmpty ? 0 : 1)
         return height < 460 || height < CGFloat(330 + 54 * rows)
     }
@@ -129,17 +131,10 @@ struct Composer: View {
                     .frame(minWidth: 320, idealWidth: 395, minHeight: 340, idealHeight: 618)
                     #endif
             }
-            .sheet(isPresented: $details) {
-                VStack(spacing: 8) {
-                    SheetTitle("附件和排队消息")
-                    ScrollView {
-                        VStack(spacing: 10) {
-                            if hasFiles { files }
-                            if !model.queue.isEmpty { queued }
-                        }.padding(.horizontal, 12)
-                    }
+            .sheet(isPresented: $details, onDismiss: { detailID = nil }) {
+                ComposerDetails(peer: peer, hasFiles: hasFiles, detailID: detailID) {
+                    if hasFiles { files }
                 }
-                .sheetSurface().presentationDetents([.medium, .large])
                 .onChange(of: !hasFiles && model.queue.isEmpty) { if !hasFiles && model.queue.isEmpty { details = false } }
             }
     }
@@ -147,43 +142,50 @@ struct Composer: View {
     @ViewBuilder private var contextRow: some View {
         let pending = model.displayed.openCards.first
         if pending != nil || reference != nil || hasFiles || !model.queue.isEmpty {
-            ScrollView(.horizontal) {
-                HStack(spacing: 8) {
-                    if let pending {
-                        Button { navigation.panel = .approval(pending) } label: {
-                            Label("待确认", systemImage: "hand.raised")
-                                .foregroundStyle(Palette.accentText).padding(.horizontal, 12).frame(minHeight: 44)
-                        }.plate().accessibilityIdentifier("pending-action")
-                    }
-                    if reference != nil {
-                        HStack(spacing: 0) {
-                            Text(model.draft.editID == nil ? "回复" : "编辑").padding(.leading, 14)
-                            clearReference
-                        }.plate()
-                    }
-                    if hasFiles || !model.queue.isEmpty {
-                        Button { details = true } label: {
-                            HStack(spacing: 10) {
-                                if hasFiles {
-                                    if model.uploading[model.thread] != nil { ProgressView().controlSize(.small) }
-                                    Label("\(model.draft.files.count)", systemImage: "paperclip")
-                                        .accessibilityLabel("\(model.draft.files.count) 个附件")
-                                }
-                                if !model.queue.isEmpty {
-                                    Label("\(model.queue.count)", systemImage: "clock")
-                                        .accessibilityLabel("\(model.queue.count) 条排队消息")
-                                }
-                                Image(systemName: "chevron.up").font(.system(size: 11))
-                            }.padding(.horizontal, 12).frame(minHeight: 44)
-                        }.plate().accessibilityIdentifier("composer-details")
-                    }
-                }.font(.maus(14, .medium))
-            }.scrollIndicators(.hidden)
+            ViewThatFits(in: .horizontal) {
+                contextActions(pending, symbolsOnly: false).fixedSize()
+                ScrollView(.horizontal) {
+                    contextActions(pending, symbolsOnly: true)
+                }.scrollIndicators(.hidden)
+            }.frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
-    private var removeDialog: Binding<Bool> {
-        Binding(get: { pendingRemoval != nil }, set: { if !$0 { pendingRemoval = nil } })
+    private func contextActions(_ pending: Message?, symbolsOnly: Bool) -> some View {
+        HStack(spacing: 8) {
+            if let pending {
+                Button { navigation.panel = .approval(pending) } label: {
+                    Group {
+                        if symbolsOnly { Image(systemName: "hand.raised").frame(width: 44) }
+                        else { Label("待确认", systemImage: "hand.raised").padding(.horizontal, 12) }
+                    }
+                    .frame(minHeight: 44).foregroundStyle(Palette.accentText)
+                    .accessibilityLabel("待确认")
+                }.plate().accessibilityIdentifier("pending-action")
+            }
+            if reference != nil {
+                HStack(spacing: 0) {
+                    Text(model.draft.editID == nil ? "回复" : "编辑").padding(.leading, 14)
+                    clearReference
+                }.plate()
+            }
+            if hasFiles || !model.queue.isEmpty {
+                Button { details = true } label: {
+                    HStack(spacing: 10) {
+                        if hasFiles {
+                            if model.uploading[model.thread] != nil { ProgressView().controlSize(.small) }
+                            Label("\(model.draft.files.count)", systemImage: "paperclip")
+                                .accessibilityLabel("\(model.draft.files.count) 个附件")
+                        }
+                        if !model.queue.isEmpty {
+                            Label("\(model.queue.count)", systemImage: "clock")
+                                .accessibilityLabel("\(model.queue.count) 条排队消息")
+                        }
+                        if !symbolsOnly { Image(systemName: "chevron.up").font(.system(size: 11)) }
+                    }.padding(.horizontal, 12).frame(minHeight: 44)
+                }.plate().accessibilityIdentifier("composer-details")
+            }
+        }.font(.maus(14, .medium))
     }
 
     private var controls: some View {
@@ -206,7 +208,12 @@ struct Composer: View {
                             .padding(.horizontal, 14).frame(minHeight: 44).plate(16)
                     }.accessibilityIdentifier("pending-action")
                 }
-                if !model.queue.isEmpty && !details { queued }
+                if !model.queue.isEmpty && !details {
+                    QueuedMessages(peer: peer, queuePrompt: $queuePrompt) { item in
+                        detailID = item.id
+                        details = true
+                    }
+                }
                 if let reference { quotation(reference) }
             }
             if dictation.phase == .idle {
@@ -324,8 +331,11 @@ struct Composer: View {
                     .accessibilityLabel(placeholder)
                     .overlay(alignment: .leading) {
                         if model.draft.text.isEmpty {
-                            Text(verbatim: placeholder).lineLimit(1).font(.maus(16))
-                                .foregroundStyle(Palette.inkSecondary).allowsHitTesting(false).accessibilityHidden(true)
+                            ViewThatFits(in: .horizontal) {
+                                Text(verbatim: placeholder).fixedSize()
+                                Text("发消息").lineLimit(1)
+                            }.font(.maus(16)).foregroundStyle(Palette.inkSecondary)
+                                .allowsHitTesting(false).accessibilityHidden(true)
                         }
                     }
                     .lineLimit(1...lines).padding(.vertical, 9).padding(.leading, 16)
@@ -447,31 +457,6 @@ struct Composer: View {
                 }
             }.padding(.horizontal, 10).padding(.top, 10)
         }.scrollIndicators(.hidden)
-    }
-
-    private var queued: some View {
-        ScrollView {
-            VStack(spacing: 0) {
-                ForEach(model.queue) { item in
-                    HStack(spacing: 10) {
-                        Image(systemName: "clock")
-                        Text(item.text.nonempty ?? "附件").lineLimit(1)
-                        Spacer()
-                        if !peer.isGroup {
-                            Button("插话") { Task { await model.queueAction(item, steer: true) } }
-                                .foregroundStyle(Palette.accentText).frame(minHeight: 44)
-                        }
-                        IconButton("xmark", "取消排队", size: 13) { pendingRemoval = item }
-                    }.disabled(model.updating.contains("queue-" + item.id))
-                }
-            }
-        }.padding(.leading, 14).frame(height: CGFloat(min(3, model.queue.count) * 44))
-            .font(.maus(13)).foregroundStyle(Palette.inkSecondary).plate(15)
-            .confirmationDialog("取消这条排队消息？", isPresented: removeDialog,
-                                titleVisibility: .visible, presenting: pendingRemoval) { entry in
-                Button("取消排队", role: .destructive) { Task { await model.queueAction(entry, steer: false) } }
-                Button("返回", role: .cancel) {}
-            }
     }
 
     private var clearReference: some View {
