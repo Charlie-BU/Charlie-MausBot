@@ -1,0 +1,416 @@
+import SwiftUI
+
+struct ChatView: View {
+    let peer: Peer
+    let width: CGFloat
+    let height: CGFloat
+    @Environment(Workspace.self) private var model
+    @Environment(Navigation.self) private var navigation
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @Environment(\.scenePhase) private var scenePhase
+    @GestureState private var swiping = false
+    @State private var phase: ScrollPhase = .idle
+    @State private var bottomDistance: CGFloat = 0
+    @State private var follow = true
+    @State private var pendingCount = 0
+    @State private var revealLatest = false
+    @State private var actions: String?
+    @State private var flash: String?
+    @Environment(\.layoutDirection) private var direction
+    @State private var swipe = MessageSwipe()
+    @State private var celebrate = false
+    @State private var visibleProgress = false
+    @State private var draftFrame: CGRect = .zero
+    @State private var resultJob: Task<Void, Never>?
+    @State private var observedThread = ""
+    private let tail = "latest-row"
+    private let coordinateSpace = "chat"
+
+    private var availableHeight: CGFloat { height - (model.online ? 0 : 44) }
+
+    private var needsProgress: Bool {
+        !model.browsing && model.working && model.history.live.isEmpty && model.history.openCards.isEmpty &&
+            model.history.messages.last?.goalRun?.running != true
+    }
+
+    private var readTarget: Workspace.ReadTarget? {
+        model.readTarget(visible: availableHeight >= 250 && scenePhase == .active && navigation.panel == nil && !navigation.dragging && !navigation.picking &&
+                        phase == .idle && follow && bottomDistance <= 8)
+    }
+
+    private var expression: Expression {
+        if !model.history.openCards.isEmpty || model.currentTask?.activity == "waiting-on-you" { return .waiting }
+        if !model.history.live.isEmpty || (navigation.reader.message != nil && !navigation.reader.paused) { return .speaking }
+        if model.working {
+            if let tool = model.history.messages.last?.tool {
+                let name = tool.name?.lowercased() ?? ""
+                return ["search", "find", "lookup"].contains(where: name.contains) ? .searching : .working
+            }
+            return .thinking
+        }
+        if model.history.messages.last?.turnSucceeded == false { return .error }
+        return celebrate ? .happy : .idle
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ConnectionStrip()
+            ZStack(alignment: .top) {
+                timeline
+                if availableHeight >= 208 { topBar }
+            }
+            .clipped()
+            Composer(peer: peer, height: availableHeight)
+                .layoutPriority(1)
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(coordinateSpace)) } action: { draftFrame = $0 }
+        }
+        .coordinateSpace(name: coordinateSpace)
+        .onAppear { observedThread = model.thread }
+        .task(id: needsProgress) {
+            visibleProgress = false
+            guard needsProgress else { return }
+            do { try await Task.sleep(for: .milliseconds(260)) } catch { return }
+            if !Task.isCancelled && needsProgress { visibleProgress = true }
+        }
+        .task(id: readTarget) {
+            guard let target = readTarget else { return }
+            do { try await Task.sleep(for: .milliseconds(360)) } catch { return }
+            guard readTarget == target else { return }
+            await model.markRead(target)
+        }
+        .sensoryFeedback(.selection, trigger: swipe.distance >= MessageSwipe.replyThreshold) { _, crossed in crossed }
+        .onChange(of: swiping) { if !swiping { releaseSwipe() } }
+        .onChange(of: model.working) { before, after in
+            resultJob?.cancel()
+            celebrate = before && !after && !model.listVisible && observedThread == model.thread &&
+                model.history.messages.last?.requestCancelled != true
+            if celebrate {
+                resultJob = Task {
+                    try? await Task.sleep(for: .milliseconds(900))
+                    if !Task.isCancelled { celebrate = false }
+                }
+            }
+        }
+        .onDisappear { resultJob?.cancel() }
+    }
+
+    private var topBar: some View {
+        let shift = peer.isGroup ? 0 : min(24, max(0, (344 - width) / 2))
+        let available = peer.isGroup ? width - 126 : width - 216 + 2 * shift
+        return VStack(spacing: 6) {
+            ZStack {
+                HStack(spacing: 6) {
+                    IconButton("chevron.backward", "Bot 列表", size: 15) { model.listVisible = true }
+                        .plate().accessibilityIdentifier("open-list")
+                    if !peer.isGroup {
+                        Button { navigation.panel = .models(peer) } label: {
+                            EngineMark(selection: peer.modelSelection)
+                                .frame(width: 44, height: 44).contentShape(Circle())
+                        }.plate().accessibilityIdentifier("model")
+                            .accessibilityLabel(peer.modelSelection?.model ?? "模型")
+                    }
+                    Spacer()
+                    IconMenu(symbol: "ellipsis", label: "更多操作") {
+                        Button("新对话", systemImage: "square.and.pencil") { Task { await model.newThread(peer) } }
+                        Button("全部对话", systemImage: "bubble.left.and.bubble.right") { navigation.panel = .threads(peer) }
+                        Button("查找消息", systemImage: "magnifyingglass") { navigation.panel = .search(model.thread) }
+                        if !peer.isGroup {
+                            Button("Bot 资料", systemImage: "person.crop.circle") { navigation.panel = .profile(peer) }
+                            Button("跟进", systemImage: "bookmark") { navigation.panel = .followUps(peer) }
+                        }
+                    }.foregroundStyle(Palette.inkSecondary)
+                }
+                Button { navigation.panel = peer.isGroup ? .threads(peer) : .profile(peer) } label: {
+                    HStack(spacing: 5) {
+                        Identity(peer: peer, size: 24, state: expression, peers: model.peers, typed: navigation.typed,
+                                 animated: !model.listVisible)
+                        Text(peer.name).font(.maus(13, .medium)).lineLimit(1)
+                    }
+                    .padding(.horizontal, 11).frame(minHeight: 44)
+                    .fixedSize(horizontal: false, vertical: true).contentShape(Capsule())
+                }.plate().frame(maxWidth: min(196, max(70, available))).offset(x: shift).accessibilityLabel(peer.name + "，" + expression.label)
+                    .accessibilityIdentifier("identity")
+            }
+            if let pin = model.pinnedMessages.first {
+                let id = model.thread
+                let count = model.pinnedMessages.count
+                HStack(spacing: 4) {
+                    Button { model.reload(message: pin) } label: {
+                        Label(model.history.messages.first { $0.id == pin }?.shortText ?? "置顶消息", systemImage: "pin.fill")
+                            .lineLimit(1).font(.maus(13)).frame(maxWidth: .infinity, minHeight: 42, alignment: .leading)
+                    }
+                    if count > 1 {
+                        Button { navigation.panel = .pins(id) } label: {
+                            Text("全部 \(count) 条").font(.maus(13, .medium)).lineLimit(1)
+                                .foregroundStyle(Palette.accentText).frame(minWidth: 44, minHeight: 44)
+                                .padding(.horizontal, 12).contentShape(Rectangle())
+                        }.accessibilityIdentifier("all-pins")
+                    } else if model.canPinMessages {
+                        IconButton("xmark", "取消置顶", size: 13) { Task { await model.setPin(pin, pinned: false, in: id) } }
+                            .disabled(!model.online || model.updating.contains("pin-" + pin))
+                    }
+                }.padding(.leading, 14).plate(14)
+            }
+        }
+        .padding(.horizontal, 8).padding(.top, 10)
+        .background {
+            LinearGradient(stops: [.init(color: Palette.app, location: 0),
+                                   .init(color: Palette.app.opacity(0.96), location: 0.56),
+                                   .init(color: Palette.app.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
+                .padding(.bottom, -17).ignoresSafeArea(edges: .top).allowsHitTesting(false)
+        }
+    }
+
+    private var timeline: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 12) {
+                    if model.displayed.hasMore && model.online {
+                        Button {
+                            let first = model.rows.first?.id
+                            Task {
+                                do {
+                                    try await model.older()
+                                    if let first { proxy.scrollTo(first, anchor: .top) }
+                                } catch { model.report(error) }
+                            }
+                        } label: {
+                            Text(model.loadingOlder ? "正在加载…" : "加载更早的消息")
+                                .font(.maus(13)).foregroundStyle(Palette.inkSecondary)
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                        }.disabled(model.loadingOlder || model.loading)
+                    }
+                    ForEach(model.rows) { row in
+                        switch row {
+                        case .message(let message):
+                            if model.unreadStart == message.id && !model.browsing {
+                                UnreadDivider()
+                            }
+                            bubble(message, proxy: proxy)
+                        case .work(let steps):
+                            WorkBlock(steps: steps, active: !model.browsing && model.working && steps.last?.id == model.history.lastID)
+                                .background { if flash == row.id { RoundedRectangle(cornerRadius: 18).fill(Palette.accent.opacity(0.13)) } }
+                        }
+                    }
+                    if visibleProgress && needsProgress {
+                        HStack(spacing: 7) {
+                            Avatar(glyph: peer.glyph, size: 34, state: expression, animates: !model.listVisible)
+                            Text(expression.label).font(.maus(13)).foregroundStyle(Palette.inkSecondary)
+                        }
+                    }
+                    Color.clear.frame(height: model.browsing ? 54 : 1).id(tail)
+                }
+                .padding(.horizontal, 12).padding(.top, model.pinnedMessages.isEmpty ? 70 : 118)
+                .padding(.bottom, 4)
+            }
+            .scrollIndicators(.hidden)
+            .scrollDismissesKeyboard(.interactively)
+            .defaultScrollAnchor(.bottom, for: .initialOffset)
+            .defaultScrollAnchor(.top, for: .alignment)
+            .onScrollGeometryChange(for: CGFloat.self) { geo in
+                geo.contentSize.height + geo.contentInsets.bottom - geo.visibleRect.maxY
+            } action: { _, gap in
+                bottomDistance = gap
+                if phase == .interacting || phase == .decelerating {
+                    follow = gap < 8
+                    model.atBottom = follow
+                }
+                if follow && gap <= 8 { pendingCount = 0 }
+                if follow && !model.browsing && model.focus == nil && phase == .idle && gap > 1 && !model.loadingOlder && !model.loading {
+                    proxy.scrollTo(tail, anchor: .bottom)
+                }
+            }
+            .onScrollPhaseChange { _, next in
+                phase = next
+                if next == .interacting { actions = nil }
+                if next == .idle && bottomDistance < 8 && !model.browsing {
+                    follow = true
+                    model.atBottom = true
+                }
+            }
+            .onChange(of: model.history.lastID) { _, _ in
+                if follow && !model.browsing && model.focus == nil {
+                    if phase == .idle || phase == .animating { proxy.scrollTo(tail, anchor: .bottom) }
+                } else if !model.loading, let latest = model.history.messages.last, !latest.isMine,
+                          latest.kind == "text" || latest.card != nil {
+                    pendingCount += 1
+                }
+            }
+            .onChange(of: model.lastSendID) { _, id in
+                guard id != nil else { return }
+                follow = true
+                model.atBottom = true
+                proxy.scrollTo(tail, anchor: .bottom)
+            }
+            .task(id: model.focus?.id) {
+                guard let target = model.focus, target.thread == model.thread else { return }
+                follow = false
+                model.atBottom = false
+                try? await Task.sleep(for: .milliseconds(50))
+                if Task.isCancelled { return }
+                proxy.scrollTo(target.message, anchor: .center)
+                flash = target.message
+                try? await Task.sleep(for: .seconds(1.6))
+                guard !Task.isCancelled, model.focus == target else { return }
+                flash = nil
+                model.focus = nil
+                if !model.browsing && bottomDistance <= 8 && phase == .idle {
+                    follow = true
+                    model.atBottom = true
+                }
+            }
+            .task(id: bottomDistance > 80 && !follow) {
+                if bottomDistance > 80 && !follow {
+                    try? await Task.sleep(for: .milliseconds(150))
+                    if !Task.isCancelled { revealLatest = true }
+                } else { revealLatest = false }
+            }
+            .onChange(of: model.browsing) { _, earlier in
+                if earlier { follow = false; model.atBottom = false }
+                else if model.focus == nil {
+                    follow = true
+                    model.atBottom = true
+                    proxy.scrollTo(tail, anchor: .bottom)
+                }
+            }
+            .overlay(alignment: .bottom) {
+                if (revealLatest || model.browsing) && !model.listVisible {
+                    Button {
+                        follow = true
+                        if model.browsing {
+                            model.showLatest()
+                            Task { @MainActor in
+                                await Task.yield()
+                                proxy.scrollTo(tail, anchor: .bottom)
+                            }
+                        } else {
+                            model.atBottom = true
+                            withAnimation(reduced ? nil : .snappy) { proxy.scrollTo(tail, anchor: .bottom) }
+                        }
+                    } label: {
+                        HStack {
+                            Image(systemName: "arrow.down")
+                            if model.browsing { Text("回到最新消息").font(.maus(13)) }
+                            else if pendingCount > 0 { Text("\(pendingCount) 条新消息").font(.maus(13)) }
+                        }.padding(.horizontal, 15).frame(minHeight: 44).plate()
+                    }.accessibilityLabel("回到最新消息").padding(.bottom, 10)
+                }
+            }
+            .overlay {
+                if model.displayed.messages.isEmpty && !model.working && model.pending.isEmpty {
+                    if model.loading { ProgressView() }
+                    else {
+                        VStack(spacing: 8) {
+                            Identity(peer: peer, size: 52, state: .idle, peers: model.peers, animated: false)
+                            Text(peer.name).font(.maus(17, .semibold))
+                            Text(model.online ? "开始一段新对话" : "联网后加载消息，可以先写草稿")
+                                .font(.maus(13)).foregroundStyle(Palette.inkSecondary)
+                        }.allowsHitTesting(false)
+                    }
+                }
+            }
+        }
+    }
+
+    private func releaseSwipe() {
+        withAnimation(reduced ? nil : .spring(duration: 0.435, bounce: 0.22)) {
+            swipe = MessageSwipe()
+        }
+    }
+
+    private func bubble(_ message: Message, proxy: ScrollViewProxy) -> some View {
+        let canRespond = message.kind == "text" && !message.id.hasPrefix("local-") && !message.id.hasPrefix("stream-")
+        let sign: CGFloat = direction == .rightToLeft ? -1 : 1
+        let dx = swipe.distance < 0 || swipe.message == message.id ? swipe.distance : 0
+        return MessageView(message: message, peer: peer, expanded: actions == message.rowID) {
+            guard canRespond else { return }
+            withAnimation(reduced ? nil : .easeInOut(duration: 0.18)) {
+                actions = actions == message.rowID ? nil : message.rowID
+            }
+        }
+        .background {
+            if flash == message.rowID { RoundedRectangle(cornerRadius: 18).fill(Palette.accent.opacity(0.13)) }
+        }
+        .offset(x: sign * dx)
+        .overlay(alignment: .trailing) {
+            if swipe.distance < 0 {
+                Text(message.at.date, format: .dateTime.hour().minute())
+                    .font(.maus(12)).foregroundStyle(Palette.inkTertiary).opacity(min(1, -dx / 56))
+            }
+        }
+        .overlay(alignment: .leading) {
+            if swipe.message == message.id && dx > 0 {
+                Image(systemName: "arrowshape.turn.up.left.fill")
+                    .foregroundStyle(dx >= MessageSwipe.replyThreshold ? Palette.accentText : Palette.inkSecondary)
+                    .opacity(min(1, dx / 54)).padding(.leading, 9)
+            }
+        }
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 12, coordinateSpace: .named(coordinateSpace))
+                .updating($swiping) { _, value, _ in value = true }
+                .onChanged { event in
+                    guard canRespond, !navigation.dragging else { return }
+                    let start = sign > 0 ? event.startLocation.x : width - event.startLocation.x
+                    let movement = CGSize(width: sign * event.translation.width, height: event.translation.height)
+                    swipe.update(message, start: start, translation: movement)
+                }
+                .onEnded { event in
+                    let movement = CGSize(width: sign * event.translation.width, height: event.translation.height)
+                    if !navigation.dragging && swipe.replies(to: message, ending: movement) {
+                        model.reply(to: message)
+                        navigation.keyboard = UUID()
+                    }
+                    releaseSwipe()
+                }
+        )
+        .modifier(SendLift(sent: message.isMine && message.sendId == model.lastSendID ? model.arrivedAt : nil,
+                           origin: draftFrame))
+    }
+}
+
+private struct UnreadDivider: View {
+    @Environment(Workspace.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @State private var faded = false
+
+    var body: some View {
+        HStack(spacing: 12) {
+            LinearGradient(colors: [.clear, Palette.accent.opacity(0.55)], startPoint: .leading, endPoint: .trailing).frame(height: 0.5)
+            Text("新消息").font(.maus(12, .medium)).fixedSize().foregroundStyle(Palette.accentText)
+            LinearGradient(colors: [Palette.accent.opacity(0.55), .clear], startPoint: .leading, endPoint: .trailing).frame(height: 0.5)
+        }
+        .opacity(faded ? 0 : 1)
+        .task(id: model.listVisible) {
+            guard !model.listVisible, model.foreground else { return }
+            do { try await Task.sleep(for: .seconds(1.2)) } catch { return }
+            withAnimation(reduced ? nil : .easeOut(duration: 0.48)) { faded = true }
+            do { try await Task.sleep(for: .milliseconds(480)) } catch { return }
+            model.unreadStart = nil
+        }
+    }
+}
+
+private struct SendLift: ViewModifier {
+    let sent: Date?
+    let origin: CGRect
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @State private var landed = false
+
+    func body(content: Content) -> some View {
+        let launch = !reduced && !landed && !origin.isEmpty && (sent?.timeIntervalSinceNow ?? -1) > -0.35
+        let baseline = origin.midY
+        return content
+            .visualEffect { effect, proxy in
+                let center = proxy.frame(in: .named("chat")).midY
+                let distance = min(220, max(12, baseline - center))
+                return effect
+                    .offset(y: launch ? distance : 0)
+                    .opacity(launch ? 0.55 : 1)
+                    .scaleEffect(launch ? 0.96 : 1, anchor: .bottomTrailing)
+            }
+            .onAppear {
+                guard launch else { return }
+                withAnimation(.timingCurve(0.3, 0.15, 0.25, 1, duration: 0.24)) { landed = true }
+            }
+    }
+}

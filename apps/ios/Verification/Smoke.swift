@@ -1,0 +1,631 @@
+import Foundation
+
+struct CheckFailed: Error, CustomStringConvertible {
+    var description: String
+    init(_ description: String) { self.description = description }
+}
+
+func check(_ passed: Bool, _ label: String) throws {
+    guard passed else { throw CheckFailed(label) }
+    print("✓", label)
+}
+
+@main
+struct Smoke {
+    @MainActor static func wait(_ label: String, seconds: Int = 12, until done: () -> Bool) async throws {
+        let clock = ContinuousClock()
+        let end = clock.now.advanced(by: .seconds(seconds))
+        while !done(), clock.now < end { try await Task.sleep(for: .milliseconds(50)) }
+        try check(done(), label)
+    }
+
+    @MainActor static func main() async {
+        do { try await run() }
+        catch { print("FAILED:", error); exit(1) }
+    }
+
+    @MainActor static func run() async throws {
+        guard let address = readLine(), address.hasPrefix("http://127.0.0.1:"), let code = readLine() else {
+            throw CheckFailed("Expected the isolated fixture address and a one-use code on stdin.")
+        }
+        guard let adminCode = readLine() else { throw CheckFailed("Missing temporary admin invitation") }
+        let mode = readLine()
+        if mode == "relay" {
+            try await relay(qr: code, local: adminCode)
+            return
+        }
+        let encrypted = mode == "companion"
+        let invitation = try Invitation(address: encrypted ? code : address, code: encrypted ? "" : code)
+        if encrypted {
+            guard let routes = invitation.routes, routes.direct.count == 1, routes.direct.first?.host == "127.0.0.1",
+                  routes.identity.relays.isEmpty else { throw CheckFailed("Expected a local encrypted QR") }
+        }
+        let connection = try await Server.pair(invitation, attempt: UUID())
+        let server = Server(connection: connection)
+        let workspace = Workspace(server: server, file: nil)
+        defer { workspace.suspend() }
+        if mode == "sample" {
+            try await PreviewSeed.prepare(server)
+            try await workspace.refresh()
+            guard let chief = workspace.peers.first(where: { $0.chiefOfStaff == true }) else { throw CheckFailed("Missing preview chief") }
+            try check(chief.name == "MausBot" && workspace.peers.filter { !$0.isGroup }.count == 5, "Interactive preview has five Bots and the original identity")
+            try check(workspace.peers.contains { $0.isGroup && $0.name == "发布小组" }, "Sample group ready")
+            workspace.connect()
+            try await wait("Preview session can manage its own Bots") { workspace.online && workspace.admin }
+            workspace.open(chief)
+            try await wait("Preview opens with the Chinese sample reply") {
+                workspace.history.messages.contains { !$0.isMine && $0.text?.contains("拍照") == true } && !workspace.working
+            }
+            workspace.draft = Draft(text: "那就两点。先帮我整理一份议程。")
+            workspace.send()
+            try await wait("Preview can send a follow-up and receive Markdown") {
+                workspace.history.messages.contains { !$0.isMine && $0.text?.contains("放进日历邀请吗？") == true } && !workspace.working
+            }
+            if let path = ProcessInfo.processInfo.environment["MAUS_IOS_SAMPLE_OUTPUT"] {
+                try await workspace.refresh()
+                let snapshot = PreviewSeed.Snapshot(peers: workspace.peers, messages: workspace.history.messages)
+                try JSONEncoder().encode(snapshot).write(to: URL(filePath: path), options: .atomic)
+            }
+            return
+        }
+        let fleet = try await server.fleet()
+        try check(!fleet.bots.isEmpty, "Paired fleet")
+        workspace.connect()
+        do {
+            try await wait("SSE hello and snapshot") { workspace.online && !workspace.peers.isEmpty }
+        } catch {
+            print("Handshake failed:", workspace.lastError ?? "timeout")
+            throw error
+        }
+        guard let peer = workspace.peers.first else { throw CheckFailed("Missing bot") }
+        let id = peer.threadId
+        if encrypted {
+            let skills: SkillMenu = try await server.get(peer.route + "/skills", ["threadId": id])
+            try check(skills.enabled.allSatisfy { $0.enabled == true }, "Companion can read enabled skills")
+        }
+        let key = "iOS-" + UUID().uuidString
+        if mode == "basic" || mode == "companion" {
+            workspace.local.recentThread = id
+            workspace.local.recentMessages = [Message(id: "cache-only", role: "bot", kind: "text", text: "上次的离线记录", at: 1)]
+            workspace.open(peer)
+            try check(workspace.history.messages.first?.id == "cache-only", "Cached page visible before first history response")
+            workspace.suspend()
+            workspace.connect()
+            try await wait("Interrupted first page reloads even on a resumed stream") {
+                workspace.online && workspace.readTarget(visible: true) != nil &&
+                    !workspace.history.messages.contains { $0.id == "cache-only" }
+            }
+        } else {
+            workspace.open(peer)
+        }
+        try await wait("Initial page loaded") { !workspace.loading && !workspace.history.messages.isEmpty }
+        if mode == "goal" {
+            do {
+                let _: SkillMenu = try await server.get(peer.route + "/skills", ["threadId": id])
+                throw CheckFailed("Unexpected skills access")
+            } catch ClientError.server(403, _) { try check(true, "Client-only device cannot list admin skills") }
+            let admin = try await Server.pair(Invitation(address: address, code: adminCode), attempt: UUID())
+            let editor = Server(connection: admin)
+            let menu: SkillMenu = try await editor.get(peer.route + "/skills", ["threadId": id])
+            try check(menu.enabled.allSatisfy { $0.enabled == true }, "Skill suggestions use the current thread")
+            try await editor.change("auth/logout")
+            workspace.draft = Draft(text: "/goal ")
+            try check(!workspace.canSend, "Goal without an instruction stays a draft")
+            workspace.draft = Draft(text: "/goal 只测试目标卡状态")
+            workspace.send()
+            guard let goal = workspace.pending.first else { throw CheckFailed("Expected a pending goal") }
+            try await wait("Goal card received and working") {
+                workspace.pending.isEmpty && workspace.history.messages.contains { $0.goalRun?.running == true }
+            }
+            let goalReceipt = try await goal.send(using: server)
+            try check(goalReceipt.message?.channelMode == "goal" && goalReceipt.message?.text == "只测试目标卡状态",
+                      "Goal retry uses the same send ID and strips the command")
+            workspace.draft = Draft(text: "/goal 另一个目标")
+            try check(!workspace.canSend, "An active goal blocks duplicate starts")
+            workspace.draft = Draft()
+            await workspace.stop()
+            try await wait("Stop updates the original goal card", seconds: 18) {
+                workspace.history.messages.contains { $0.goalRun?.status == "stopped" }
+            }
+            let saved = try await server.history(id)
+            try check(saved.messages.filter { $0.sendId == goal.id }.count == 1 &&
+                      saved.messages.filter { $0.goalRun != nil }.count == 1, "One durable goal receipt after replay and stop")
+            workspace.suspend()
+            try await server.change("auth/logout")
+            return
+        }
+        if mode == "documents" {
+            workspace.draft = Draft(text: "给我本周的记录和插图。")
+            workspace.send()
+            try await wait("Bot delivers document links over SSE") {
+                workspace.history.messages.contains { $0.text?.contains("ios-assets/") == true && !$0.isMine }
+            }
+            guard let message = workspace.history.messages.first(where: { $0.text?.contains("ios-assets/") == true }),
+                  let user = workspace.history.messages.last(where: \.isMine) else { throw CheckFailed("Missing linked files") }
+            let files = MessageContent(message).files
+            guard let note = files.first(where: { $0.filename == "资料 A.txt" }),
+                  let art = files.first(where: { $0.filename == "illustration.png" }) else {
+                throw CheckFailed("Did not resolve documents " + files.map(\.filename).joined(separator: ", "))
+            }
+            let url = try await server.export(note, thread: id, message: message.id)
+            defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+            let body = try String(contentsOf: url, encoding: .utf8)
+            try check(url.lastPathComponent == "资料 A.txt" && body == "周五下午两点。", "Download preserves Chinese filenames and spaces")
+            let pixels = try await server.thumbnail(art, thread: id, message: message.id)
+            try check(pixels.width == 640 && pixels.height == 640, "Linked illustration uses the authorized message file route")
+            do {
+                _ = try await server.download(note, thread: id, message: user.id)
+                throw CheckFailed("Wrong message context could download a linked file")
+            } catch ClientError.server(403, _) { try check(true, "Files stay bound to their originating message") }
+            workspace.suspend()
+            try await server.change("auth/logout")
+            return
+        }
+        if mode == "receipts" {
+            try await recovery(workspace)
+            workspace.suspend()
+            try await server.change("auth/logout")
+            return
+        }
+        if mode == "stream" || mode == "request" {
+            try await live(workspace, mode: mode!)
+            workspace.suspend()
+            try await server.change("auth/logout")
+            return
+        }
+        workspace.setDraft(Draft(text: key), in: id)
+        workspace.send()
+        guard let sent = workspace.pending.first else { throw CheckFailed("No optimistic item") }
+        try await wait("Saved message replaced optimistic row") {
+            workspace.pending.isEmpty && workspace.history.messages.contains { $0.sendId == sent.id }
+        }
+        try await wait("Reply over SSE") {
+            workspace.history.messages.contains { !$0.isMine && $0.kind == "text" && $0.at >= sent.at }
+        }
+        try await wait("Last message available for visibility checks") { !workspace.working && workspace.readTarget(visible: true) != nil }
+        guard let receiptTarget = workspace.readTarget(visible: true) else { throw CheckFailed("Missing read target") }
+        try check(workspace.readTarget(visible: false) == nil, "Sheet or inactive scene does not mark messages read")
+        workspace.listVisible = true
+        try check(workspace.readTarget(visible: true) == nil, "Drawer hides chat from the reader")
+        workspace.listVisible = false
+        workspace.atBottom = false
+        try check(workspace.readTarget(visible: true) == nil, "Scrolling away disarms reads")
+        workspace.atBottom = true
+        await workspace.markRead(receiptTarget)
+        let read = try await server.fleet().bots.first { $0.id == peer.id }
+        try check(read?.thread(id)?.lastReadMessageId == receiptTarget.last || read?.lastReadMessageId == receiptTarget.last,
+                  "Visible conversation advances the server read cursor")
+        let duplicate = try await sent.send(using: server)
+        let saved = try await server.history(id)
+        try check(saved.messages.filter { $0.sendId == sent.id }.count == 1 && duplicate.message?.sendId == sent.id, "Same sendId never doubles the turn")
+        try await scheduling(on: server, owner: peer.id)
+        let hits: ResultPage = try await server.get("search", ["q": key, "limit": "10"])
+        try check(hits.hits.contains { $0.threadId == id }, "Search reaches sent message")
+        workspace.suspend()
+        if encrypted { await server.disconnect() }
+        let second = Outgoing(peer: peer, thread: id, draft: Draft(text: "恢复测试 " + key))
+        _ = try await second.send(using: server)
+        workspace.connect()
+        try await wait("Missed turn recovered after background") {
+            workspace.history.messages.contains { $0.sendId == second.id }
+        }
+        try check(workspace.history.messages.filter { $0.sendId == sent.id }.count == 1, "Replay is idempotent")
+        try await wait("Quiet before suspending an up-to-date cursor") { workspace.online && !workspace.working }
+        try await Task.sleep(for: .milliseconds(450))
+        workspace.suspend()
+        let stale = "local-stale-" + key
+        workspace.peers[0].name = stale
+        workspace.queues[id] = [QueueEntry(queueId: stale, text: "pending")]
+        workspace.draft = Draft(text: "切换网络之前的草稿")
+        workspace.connect()
+        try await wait("Reconnect reconciles a stale roster and queues even without new events", seconds: 5) {
+            workspace.online && workspace.peers.first?.name == peer.name && workspace.queue.isEmpty
+        }
+        try check(workspace.draft.text == "切换网络之前的草稿" &&
+                  workspace.history.messages.filter { $0.sendId == second.id }.count == 1,
+                  "Refreshing the list keeps drafts and the conversation intact")
+        workspace.reconnect()
+        try await wait("Replacing the active transport reconnects with the same draft and history") {
+            workspace.online && workspace.draft.text == "切换网络之前的草稿" &&
+                workspace.history.messages.filter { $0.sendId == second.id }.count == 1
+        }
+        workspace.draft = Draft()
+        let payload = encrypted ? Data(repeating: 65, count: 3_145_767) : Data(key.utf8)
+        let file = try await server.upload(payload, name: "iOS QA+.txt", mime: "text/plain", image: false, uploadID: UUID().uuidString)
+        let outgoing = Outgoing(peer: peer, thread: id, draft: Draft(text: "文件", files: [file], replyID: duplicate.message?.id))
+        _ = try await outgoing.send(using: server)
+        try await wait("File and quote delivered", seconds: 20) {
+            workspace.history.messages.contains { $0.sendId == outgoing.id }
+        }
+        guard let row = workspace.history.messages.first(where: { $0.sendId == outgoing.id }) else { throw CheckFailed("File missing") }
+        let bytes = try await server.download(file, thread: id, message: row.id)
+        try check(bytes == payload, "Authenticated file round trip")
+        let decoded = MessageContent(row)
+        try check(decoded.text == "文件" && decoded.files.first?.path == file.path, "Native parser recognizes Web attachment tags")
+        let target = try await server.export(file, thread: id, message: row.id)
+        try check(try Data(contentsOf: target) == bytes, "Shared file uses authenticated download")
+        try FileManager.default.removeItem(at: target.deletingLastPathComponent())
+        if encrypted {
+            try check(connection.routes != nil, "Transport identity is retained")
+            try await wait("Desktop mode selected with model catalog") { workspace.companion && workspace.engines != nil }
+            try await wait("Companion returned to idle") { !workspace.working }
+            guard let engine = workspace.engines?.instances.first, let model = engine.models?.options.first(where: {
+                $0.id != peer.modelSelection?.model && $0.needsCliUpdate == nil && $0.orgBlocked != true && !$0.id.contains("[")
+            }) else { throw CheckFailed("No available desktop engine") }
+            try await workspace.changeModel(peer, to: ModelChoice(instanceId: engine.id, model: model.id))
+            try check(workspace.selected?.modelSelection?.model == model.id, "Companion model saved")
+            let _: Schedule = try await server.get("routines")
+            let _: FollowUps = try await server.get(peer.route + "/followups", ["view": "summary"])
+            try check(true, "Companion schedule and follow-ups")
+            workspace.suspend()
+            await server.disconnect()
+            return
+        }
+        let _: Schedule = try await server.get("routines")
+        let _: Inbox = try await server.get("inbox")
+        try check(true, "Routines and inbox decoded")
+        try await wait("Bot returns to idle") { !workspace.working }
+        let _: Today = try await server.get("today", ["since": String(Int(Double.nowMS) - 86400000)])
+        let _: FollowUps = try await server.get(peer.route + "/followups", ["view": "summary"])
+        try check(true, "Today and follow-ups decoded")
+        do {
+            let _: Engines = try await server.get("instances")
+            throw CheckFailed("Client received admin-only engines")
+        } catch ClientError.server(403, _) { try check(true, "Client privileges are limited") }
+        workspace.suspend()
+        let admin = try await Server.pair(Invitation(address: address, code: adminCode), attempt: UUID())
+        try await administration(Server(connection: admin), client: server, first: peer)
+        try await server.change("auth/logout")
+        do {
+            _ = try await server.fleet()
+            throw CheckFailed("Revoked session still succeeded")
+        } catch ClientError.server(401, _) { try check(true, "Revoked token rejected") }
+    }
+}
+
+extension Smoke {
+    private static func scheduling(on server: Server, owner: String) async throws {
+        struct Response: Decodable { let routine: Schedule.Routine }
+        var plan = RoutinePlan(owner: owner)
+        plan.name = "周报测试"
+        plan.prompt = "本地禁用的验收样例"
+        plan.date = Date.now.addingTimeInterval(7 * 86400)
+        var payload = plan.fields
+        payload["enabled"] = false
+        let created: Response = try await server.post("routines", payload)
+        let item = created.routine
+        try check(!item.enabled && item.botId == owner && item.schedule?.type == "once", "Disabled one-time routine survives round trip")
+        var change = RoutinePlan(owner: owner, original: item)
+        change.frequency = .weekly
+        change.weekdays = [0, 2, 4]
+        let weekly = try await change.save(on: server)
+        try check(weekly.schedule?.weekdays == [0, 2, 4] && weekly.schedule?.time == change.pattern.time &&
+                  !weekly.enabled && weekly.prompt == item.prompt, "Weekly change preserves prompt and pause state")
+        change.name = "旧版本"
+        do {
+            _ = try await change.save(on: server)
+            throw CheckFailed("A stale editor changed a saved routine")
+        } catch ClientError.server(409, _) { try check(true, "Stale routine edit refused") }
+        try await server.change("routines/" + item.id, method: "DELETE")
+        let final: Schedule = try await server.get("routines")
+        try check(!final.routines.contains { $0.id == item.id }, "Only the disabled fixture routine was removed")
+    }
+
+    @MainActor static func administration(_ server: Server, client: Server, first: Peer) async throws {
+        let workspace = Workspace(server: server, file: nil)
+        workspace.connect()
+        defer { workspace.suspend() }
+        try await wait("Admin scope and model options") { workspace.admin && workspace.engines?.instances.first?.models != nil }
+        let key = "iOS QA " + UUID().uuidString.prefix(5)
+        let profile: [String: any Sendable] = [
+            "name": key, "description": "隔离的验收 Bot", "settings": ["mascotBody": "glyph-star-blue", "color": "blue"]
+        ]
+        let created: Workspace.UpdatedOwner = try await server.post("bots", profile)
+        guard let peer = created.bot else { throw CheckFailed("Missing created bot") }
+        try check(peer.mascotBody == "glyph-star-blue" && peer.color == "blue", "Created Bot has correct glyph and palette")
+        try await client.change(peer.route + "/profile", ["name": key + " 改"], method: "PATCH")
+        try await client.change(peer.route, ["mascotBody": "glyph-hex-green", "color": "green"], method: "PATCH")
+        try await workspace.refresh()
+        let updated = workspace.peers.first { $0.id == peer.id }
+        try check(updated?.name == key + " 改" && updated?.mascotBody == "glyph-hex-green" && updated?.color == "green", "Profile changes survive fleet refresh")
+        workspace.install(updated ?? peer)
+        try await wait("New bot opens") { workspace.selectedID == peer.id && !workspace.loading }
+        let old = peer.threadId
+        workspace.draft = Draft(text: "草稿")
+        await workspace.newThread(peer)
+        let id = workspace.thread
+        try check(old != id && workspace.draft == Draft() && workspace.local.drafts[old]?.text == "草稿", "New conversation keeps the old draft separate")
+        try await workspace.updateThread(peer, old, ["pinned": true, "title": "旧对话"])
+        try check(workspace.selected?.thread(old)?.pinned == true && workspace.selected?.thread(old)?.title == "旧对话", "Rename and pin a conversation")
+        guard let engine = workspace.engines?.instances.first, let option = engine.models?.options.first(where: {
+            $0.id != peer.modelSelection?.model && $0.needsCliUpdate == nil && $0.orgBlocked != true && !$0.id.contains("[")
+        }) else { throw CheckFailed("No additional model") }
+        let pick = ModelChoice(instanceId: engine.id, model: option.id)
+        try await workspace.changeModel(peer, to: pick)
+        let changed = try await server.fleet().bots.first { $0.id == peer.id }
+        try check(changed?.modelSelection?.model == pick.model && changed?.thread(old)?.modelSelection?.model == pick.model
+                  && changed?.thread(id)?.modelSelection?.model == pick.model, "A model switch covers the Bot and both threads")
+        try await workspace.updateThread(peer, old, ["archivedAt": Double.nowMS])
+        try check(workspace.selected?.thread(old)?.archivedAt != nil, "Archive conversation")
+        try await workspace.updateThread(peer, old, ["archivedAt": NSNull()])
+        try check(workspace.selected?.threads.contains { $0.id == old } == true, "Restore conversation")
+        try await conversation(workspace, peer: peer, thread: id)
+        workspace.suspend()
+        let room = try await RoomRequest(name: "测试群聊", memberIDs: [peer.id, first.id]).submit(on: client)
+        try check(room.memberIds?.contains(peer.id) == true, "Client creates a group")
+        try await group(client, peer: room, member: updated ?? peer)
+        try await server.change("auth/logout")
+    }
+
+    @MainActor static func conversation(_ model: Workspace, peer: Peer, thread: String) async throws {
+        let server = model.server
+        model.draft = Draft(text: "第一版")
+        model.send()
+        let id = model.lastSendID
+        try await wait("Bot accepted new conversation message") { model.history.messages.contains { $0.sendId == id } }
+        guard let first = model.history.messages.first(where: { $0.sendId == id }) else { throw CheckFailed("User line missing") }
+        try await wait("First response settled") {
+            model.history.messages.contains { !$0.isMine && $0.kind == "text" && $0.at >= first.at } && !model.working
+        }
+        guard let reply = model.history.messages.last(where: { !$0.isMine && $0.kind == "text" }) else { throw CheckFailed("No reply available") }
+        await model.setPin(first.id, pinned: true, in: thread)
+        try check(model.pinnedMessages == [first.id], "Pin a message")
+        await model.setPin(reply.id, pinned: true, in: thread)
+        let pins: Page = try await server.get("threads/\(thread)/messages", ["view": "pins"])
+        try check(pins.messages.map(\.id) == [reply.id, first.id] && model.pinnedMessages == [reply.id, first.id],
+                  "Multiple pins are newest first")
+        await model.setPin(first.id, pinned: false, in: thread)
+        try check(model.pinnedMessages == [reply.id], "Remove a non-leading pin without touching the latest")
+        await model.setPin(reply.id, pinned: false, in: thread)
+        try check(model.pinnedMessages.isEmpty, "Unpin a message")
+        await model.react(to: reply, emoji: "👍")
+        let page = try await server.history(thread)
+        try check(page.messages.contains { $0.id == reply.id && $0.reactions?.first?.emoji == "👍" }, "Reaction is stored")
+        model.edit(first)
+        try check(model.draft.editID == first.id, "Begin editing a sent message")
+        model.draft.text = "第二版"
+        model.send()
+        try await wait("Edited branch replaces old messages") {
+            model.pending.isEmpty && model.history.messages.contains { $0.text == "第二版" } &&
+                !model.history.messages.contains { $0.id == first.id }
+        }
+        try await wait("Edited response settled") { !model.working && model.history.messages.last?.role == "bot" }
+        guard let second = model.history.messages.first(where: { $0.text == "第二版" }) else {
+            throw CheckFailed("Edited version missing")
+        }
+        let versions = Branch(peer: peer, thread: thread, current: second, target: second.id)
+        let list = try await versions.versions(using: server)
+        try check(list.map(\.id) == [second.id, first.id], "Edit history contains just the two sibling versions")
+        let preview = Branch(peer: peer, thread: thread, current: nil, target: first.id)
+        let old = try await preview.versions(using: server)
+        try check(old.map(\.id) == [first.id] && !model.history.messages.contains(where: { $0.id == first.id }),
+                  "Opening an older search match leaves the active branch unchanged")
+        model.draft = Draft(text: "留在输入框")
+        try await model.selectVersion(first.id, in: preview)
+        try await wait("Switch to the first branch and its response") {
+            !model.loading && model.history.messages.contains { $0.id == reply.id } &&
+                !model.history.messages.contains { $0.id == second.id } && model.focus?.message == first.rowID
+        }
+        try await model.selectVersion(second.id, in: Branch(peer: peer, thread: thread, current: first, target: first.id))
+        try await wait("Restore the edited branch, preserve the new draft") {
+            !model.loading && model.history.messages.contains { $0.id == second.id } &&
+                model.draft.text == "留在输入框" && model.focus?.message == second.rowID
+        }
+        let other = Workspace(server: server, file: nil)
+        other.connect()
+        defer { other.suspend() }
+        try await wait("A second view is connected") { other.online }
+        other.open(peer, thread: thread)
+        try await wait("The other view starts on the edited branch") {
+            !other.loading && other.history.messages.contains { $0.id == second.id }
+        }
+        other.draft = Draft(text: "独立的草稿")
+        try await model.selectVersion(first.id, in: preview)
+        try await wait("Branch changes propagate over SSE without moving another draft") {
+            !other.loading && other.draft.text == "独立的草稿" && other.history.messages.contains { $0.id == first.id }
+                && !other.history.messages.contains { $0.id == second.id }
+        }
+        let image = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=")!
+        let prepared = try await Upload.photo(image)
+        let photo = try await server.upload(prepared.data, name: "验收.png", mime: prepared.mime,
+                                            image: true, uploadID: UUID().uuidString)
+        let bytes = try await server.download(photo, thread: thread, message: "")
+        try check(!bytes.isEmpty && Upload.thumbnail(bytes, bound: 64) != nil, "Image upload and authenticated preview")
+        let thumbnail = try await model.thumbnails.load(photo, thread: thread, message: "", using: server)
+        try check(thumbnail.width == 1 && model.thumbnails.cached(photo, thread: thread, message: "saved") === thumbnail,
+                  "A committed image can reuse the decoded draft thumbnail")
+        try check(other.thumbnails.cached(photo, thread: thread, message: "") == nil, "No thumbnail crosses workspace boundaries")
+        model.suspend()
+        try check(model.thumbnails.cached(photo, thread: thread, message: "") == nil, "Suspending releases the thumbnail cache")
+    }
+
+    @MainActor static func recovery(_ model: Workspace) async throws {
+        let scenarios = ["HTTP before replay", "SSE before delayed HTTP", "Dropped receipt", "Failure followed by explicit retry"]
+        let thread = model.thread
+        var keys = Set<String>()
+        for index in 1...20 {
+            let scenario = (index - 1) % scenarios.count
+            let expected = "已完成测试 \(index)"
+            model.notice = nil
+            model.draft = Draft(text: "网络测试 \(index)")
+            model.send()
+            guard let sent = model.pending.first, keys.insert(sent.id).inserted else { throw CheckFailed("Expected a new pending send") }
+            model.draft = Draft(text: "下一条 \(index)")
+            if scenario == 0 || scenario == 2 {
+                model.suspend()
+                try await wait(scenarios[scenario] + " recovers with SSE paused") {
+                    !model.sending.contains(sent.id) && model.pending.isEmpty &&
+                        model.history.messages.contains { $0.sendId == sent.id }
+                }
+                model.connect()
+            } else if scenario == 1 {
+                try await wait("SSE commits before the slow receipt") {
+                    model.sending.contains(sent.id) && model.pending.isEmpty &&
+                        model.history.messages.contains { $0.sendId == sent.id }
+                }
+            } else {
+                try await wait("Unavailable service leaves one retryable row") {
+                    model.pending == [sent] && !model.sending.contains(sent.id)
+                }
+                model.deliver(sent)
+                model.deliver(sent)
+            }
+            try await wait("Recovery round \(index) received one completed reply", seconds: 15) {
+                model.online && !model.working && model.pending.isEmpty && !model.sending.contains(sent.id) &&
+                    model.history.messages.contains { $0.kind == "text" && $0.text == expected }
+            }
+            let duplicate = try await sent.send(using: model.server)
+            guard duplicate.message?.sendId == sent.id, model.draft.text == "下一条 \(index)",
+                  model.history.messages.filter({ $0.sendId == sent.id }).count == 1
+            else { throw CheckFailed("Late receipt duplicated the turn or changed the next draft") }
+        }
+        let saved = try await model.server.history(thread)
+        let accepted = saved.messages.filter(\.isMine)
+        let replies = saved.messages.filter { !$0.isMine && $0.kind == "text" }
+        try check(accepted.count == 20 && Set(accepted.compactMap(\.sendId)) == keys, "20 unique sends persisted on the server")
+        try check(replies.count == 20 && Set(replies.compactMap(\.text)).count == 20, "20 real fake-engine turns without duplicate execution")
+        let ids = saved.messages.map(\.id)
+        do {
+            try await wait("Server and client agree on the complete ordered transcript", seconds: 3) {
+                ids == model.history.messages.map(\.id)
+            }
+        } catch {
+            let client = model.history.messages
+            let order = Dictionary(uniqueKeysWithValues: ids.enumerated().map { ($1, $0) })
+            print("Expected", ids.count, "got", client.count)
+            print("Order", client.map { order[$0.id].map(String.init) ?? $0.kind }.joined(separator: ","))
+            print("Missing", saved.messages.enumerated().filter { !client.map(\.id).contains($0.element.id) }.map { "\($0.offset) " + $0.element.kind })
+            throw error
+        }
+    }
+
+    @MainActor static func group(_ server: Server, peer: Peer, member: Peer) async throws {
+        let id = peer.threadId
+        var first: Message?
+        for index in 1...90 {
+            let line = Outgoing(peer: peer, thread: id, draft: Draft(text: "历史 \(index)"))
+            let receipt = try await line.send(using: server)
+            guard let saved = receipt.message else { throw CheckFailed("Group receipt missing for row \(index)") }
+            if index == 2 { first = saved }
+        }
+        guard let first else { throw CheckFailed("Missing group line") }
+        let model = Workspace(server: server, file: nil)
+        defer { model.suspend() }
+        model.connect()
+        try await wait("Group appears in fleet") { model.online && model.peers.contains(where: { $0.id == peer.id }) }
+        model.open(peer)
+        try await wait("History limited to 80 messages") { model.history.messages.count == 80 && model.history.hasMore }
+        await model.setPin(first.id, pinned: true, in: id)
+        try check(model.pinnedMessages == [first.id], "Direct group pin")
+        await model.setPin(first.id, pinned: false, in: id)
+        try check(model.pinnedMessages.isEmpty, "Direct group unpin")
+        try await model.older()
+        try check(model.history.messages.count == 90 && !model.history.hasMore, "No duplicates after prepending earlier messages")
+        try await model.loadPage(message: first.id)
+        try check(model.browsing && model.focus?.message == first.rowID && model.history.messages.last?.text == "历史 90", "Jump directly to an old result without losing the live tail")
+        let next = Outgoing(peer: peer, thread: id, draft: Draft(text: "新的消息"))
+        _ = try await next.send(using: server)
+        try await wait("Live arrival while reading an older page") { model.history.messages.last?.sendId == next.id }
+        try check(!model.displayed.messages.contains { $0.sendId == next.id } && !model.atBottom, "Old page remains stable and unread")
+        try check(model.readTarget(visible: true) == nil, "History window suppresses the new read cursor")
+        model.showLatest()
+        try check(!model.browsing && model.displayed.messages.last?.sendId == next.id, "Return to latest")
+        model.draft = Draft(text: "@" + member.name + " 帮我核对", mentions: [member.id: member.name])
+        model.send()
+        try await wait("Group mention and response") {
+            model.pending.isEmpty && model.history.messages.contains { $0.from?.botId == member.id && $0.kind == "text" }
+        }
+    }
+}
+
+extension Smoke {
+    @MainActor static func live(_ model: Workspace, mode: String) async throws {
+        model.draft = Draft(text: "验证 " + mode)
+        model.send()
+        try await wait("Turn begins — " + mode) { model.working && model.pending.isEmpty }
+        if mode == "stream" {
+            try await wait("Partial response rendered before commit") { model.history.live.first?.text?.isEmpty == false }
+            let partial = model.history.live.first!.text!
+            let expected = String(repeating: "Swift 流式测试 🐭 ", count: 8) + "完成。"
+            try check(expected.hasPrefix(partial) && partial != expected, "Unicode stream assembled in order")
+            try await wait("Final answer replaces the stream, exactly once") {
+                model.history.messages.filter { $0.text == expected }.count == 1 && !model.working && model.history.live.isEmpty
+            }
+        } else {
+            try await wait("Permission card received") { !model.history.openCards.isEmpty }
+            let request = model.history.openCards[0]
+            try check(request.card?.permission == true && request.card?.needsDesktop == false, "Permission and persistent proposals are distinct")
+            try await model.respond(request, behavior: "deny", answer: nil)
+            try await wait("Answered card leaves the action dock") { model.history.openCards.isEmpty }
+            do {
+                try await model.respond(request, behavior: "allow", answer: nil)
+                throw CheckFailed("Stale approval accepted")
+            } catch ClientError.server(409, _) { try check(true, "Stale action prevented") }
+            model.draft = Draft(text: "在运行时补充要求")
+            model.send()
+            let steer = model.lastSendID
+            try await wait("Busy send uses native steering when supported") {
+                model.history.messages.contains { $0.sendId == steer } && model.pending.isEmpty
+            }
+            // The host queues non-steerable API input but immediately records the same input from a person.
+            let fixture = Server(connection: Connection(origin: model.server.connection.origin,
+                                                        token: "", deviceID: "", serverName: "Fixture"))
+            let queuedLine = Outgoing(peer: model.selected!, thread: model.thread, draft: Draft(text: "我在哪里？"))
+            let result = try await queuedLine.send(using: fixture)
+            try check(result.queued == true && result.queueId != nil, "Harness queued an API message")
+            try await wait("Phone received the queue update") { model.queue.first?.id == result.queueId }
+            let queued = model.queue[0]
+            await model.queueAction(queued, steer: false)
+            try await wait("Queued message cancelled") { model.queue.isEmpty }
+            await model.stop()
+            try await wait("Interrupted turn stops") { !model.working }
+        }
+    }
+}
+
+extension Smoke {
+    static func relay(qr: String, local: String) async throws {
+        let invite = try Invitation(address: qr, code: "")
+        guard let routes = invite.routes, routes.candidates.map(\.route) == [.relay],
+              let url = URL(string: local + "/v1/phone"), url.host == "127.0.0.1", url.scheme == "ws",
+              url.user == nil, url.password == nil, url.port != nil, url.path == "/v1/phone" else {
+            throw CheckFailed("Expected a loopback relay")
+        }
+        try check(routes.candidates.first?.url.absoluteString == "wss://relay1.openmausbot.com/v1/phone",
+                  "Hosted addresses are never used for encrypted HTTP")
+        let transport = Server.makeTransport(local: true)
+        defer { transport.invalidateAndCancel() }
+        func connect(_ credential: String) async throws -> PhonePipe {
+            let target = PhoneTarget(url: url, route: .relay)
+            let (socket, records) = try await target.open(identity: routes.identity, token: credential, transport: transport)
+            let pipe = try PhonePipe(socket: socket, records: records, relay: true)
+            try await pipe.start()
+            return pipe
+        }
+        let link = try await connect(invite.credential)
+        let endpoint = Server(connection: Connection(origin: invite.origin, token: "", deviceID: "", serverName: "Fixture"))
+        let pair = try endpoint.request("pair", method: "POST", body: JSONSerialization.data(withJSONObject: [
+            "deviceName": "Fixture iPhone", "credential": invite.credential, "pairRequestId": UUID().uuidString
+        ]))
+        let access = try await link.access(pair)
+        let (data, status) = try await access.session.data(for: access.request)
+        await link.stop()
+        guard let http = status as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            let body = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+            throw CheckFailed("Relay HTTP \((status as? HTTPURLResponse)?.statusCode ?? -1): \(body?["error"] as? String ?? "unknown")")
+        }
+        try check(true, "Paired through an isolated relay")
+        struct Response: Decodable { var token: String; var e2e: TransportIdentity }
+        let saved = try JSONDecoder().decode(Response.self, from: data)
+        try routes.identity.validate(saved.e2e)
+        let authenticated = try await connect(saved.token)
+        var list = try endpoint.request("bots")
+        list.setValue("Bearer " + saved.token, forHTTPHeaderField: "Authorization")
+        let roster = try await authenticated.access(list)
+        let (snapshot, response) = try await roster.session.data(for: roster.request)
+        await authenticated.stop()
+        try check((response as? HTTPURLResponse)?.statusCode == 200, "Relay accepts the new device session")
+        let fleet = try JSONDecoder().decode(Fleet.self, from: snapshot)
+        try check(!fleet.bots.isEmpty, "Fleet received after the relay reconnects")
+    }
+}

@@ -1,0 +1,78 @@
+# MausBot for iPhone
+
+一个独立的 iOS 18+ 客户端。SwiftUI 负责页面和形象，UIKit、PhotosUI、VisionKit、Quick Look 和 Speech 负责系统交互。电脑继续运行现有 MausBot 服务，负责 Bot、任务、工具和工作目录。手机离开前台后，电脑仍可执行任务，重新打开 App 时同步结果。
+
+## 先看界面
+
+在仓库根目录运行以下命令。Mac 预览使用同一套页面和状态管理，窗口可缩到 320 点宽。它需要 macOS 15+、Swift 工具链、Node 24+ 和仓库依赖。首次使用新检出的仓库可执行 `pnpm install --frozen-lockfile`。
+
+```sh
+apps/ios/Verification/preview.sh
+```
+
+预览在本机回环地址启动独立的临时服务，提供五个 Bot、一个群和样例消息。点 MausBot 查看产品走查对话，右滑引用，输入新问题看逐字回复。试试更改形象、群里输入 @、在输入框键入 `/`、搜索对话标题、归档和恢复。关闭窗口后清理临时工作区。预览不连接自己的电脑会话，也不需要 Apple 账户。相机、键盘、安全区和系统权限以 iPhone 为准。
+
+## 安装到自己的 iPhone
+
+1. 从 [Mac App Store 安装 Xcode](https://apps.apple.com/app/xcode/id497799835)，打开一次，按提示完成组件安装。使用支持手机系统的 Xcode。可在 Xcode 的 Settings → Components 安装 iOS Simulator，也可用 `xcodebuild -downloadPlatform iOS`。[Apple 的组件说明](https://developer.apple.com/documentation/xcode/downloading-and-installing-additional-xcode-components)
+2. 打开 [MausBot.xcodeproj](MausBot.xcodeproj)，选择 MausBot scheme 和 iPhone 模拟器，按 ⌘R。工程已生成，无需安装 XcodeGen、Node 或额外的 Swift 包。正常启动进入配对页。只看内置界面样例，可在 Debug 的 Run → Arguments 添加 `--ui-fixture`，体验后移除。
+3. 上真机时，在 Xcode 的 Settings → Accounts 登录 Apple 账户，在 MausBot 应用目标的 Signing & Capabilities 选自己的 Personal Team，保留自动签名。把默认 Bundle Identifier `app.mausbot.personal` 改成自己唯一且固定的值。个人 Team 和证书留在本地。如果后续需要重新生成工程，可以按下方说明把签名配置独立保存。
+4. 连接 iPhone，完成信任和配对，按系统提示[开启开发者模式](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device)。在 Xcode 选择这台手机并按 ⌘R。
+5. 个人自用可用免费账户。按 [Apple 的 Personal Team 说明](https://developer.apple.com/help/account/basics/about-your-developer-account/)，免费描述文件自签发起 7 天失效，届时用相同的 Apple 账户和 Bundle ID 再构建安装。直接覆盖，保留本地数据。无需购买开发者会员或分发到商店。
+
+如果使用 XcodeGen，在 `apps/ios` 下创建只保留在本机的 `Signing.local.xcconfig`。用自己的唯一标识和 Xcode 显示的 Team ID 替换下面两项。工程会自动读取该文件，重新生成时继续保留这些值。普通的模拟器调试可跳过。
+
+```xcconfig
+MAUSBOT_APP_ID = com.example.mymausbot
+DEVELOPMENT_TEAM = YOURTEAMID
+```
+
+## 连接自己的工作区
+
+- 电脑端打开「设置 → 手机和设备 → 配对手机」，在 iPhone 扫码，核对目标，再按「连接」。二维码也可从相册选择。仅使用自己生成且仍在有效期内的配对信息。
+- 桌面加密配对需要完整邀请，保留其中的设备公钥和可用线路。短码适用于提供短码的服务。直连可用服务根地址与配对码，也可粘贴完整的配对链接。手机上的 localhost 指向手机本身。
+- 首次连接同网段电脑时允许本地网络访问。优先使用桌面加密配对或 HTTPS。普通局域网 HTTP 仅限可信网络，内容和授权信息在传输中没有加密。不要把明文服务暴露到公网。
+- 首页的「设备与连接」显示当前连接。断开配对会清理本机授权、缓存、草稿和未发送消息。要吊销远端设备授权，在电脑的设备列表操作。不要把二维码、配对码和访问令牌放进截图或日志。
+
+## 日常操作与边界
+
+| 入口 | 可以做什么 |
+| --- | --- |
+| 首页 | 首席助理、Bot 和群聊、分组与未读、置顶对话、下拉刷新、新建 Bot 或群聊、修改名称与形象 |
+| 设备与连接 | 查看授权范围和传输方式，选择跟随系统、浅色或深色，可选启动时继续上次打开的对话 |
+| 聊天 | 消息流、Markdown、引用、复制、表情、置顶列表、编辑和历史版本、停止生成、排队消息插话或撤回。点 Bot 的文字回复，可用系统语音朗读、暂停或停止 |
+| 输入区 | 多行草稿、群聊 @、相册、相机、粘贴图片、文件、设备端普通话听写。识别结果先进入草稿，确认后再发送 |
+| 命令 | 在 Bot 对话或群聊开头输入 `/goal 汇总本周进展并列出待确认项`，可查看轮次、进展和停止目标。设备具备相应权限时，输入 `/` 可查找当前 Bot 启用的技能 |
+| 附件 | 用户图片方形裁切，Bot 图片按比例显示，点开缩放或左右切换。支持打开回复中的本地文件链接，文件通过系统预览或分享。图片最多 10 张，每张 10 MB、合计 40 MB，单个普通文件上限 100 MB |
+| 标题栏 | 点头像看资料，打开模型菜单、全部对话或消息查找。模型选择作用于整个 Bot，包含已有对话，保留服务端的简单消息快速路由 |
+| 对话管理 | 新建、切换、重命名、置顶、归档、恢复、按标题或消息内容搜索。点搜索可集中找回草稿和未确认发送的记录，跳转后可回到最新。向上阅读历史时保留位置 |
+| 任务 | 审批与提问卡、跟进事项、收件箱、今日概览、定时任务。可新建或编辑一次、每天、每周的基础计划，也可启停或手动运行 |
+| 手势 | 从聊天左边缘右滑返回列表，在气泡上右滑引用、左滑看时间，也可从消息操作菜单选择。系统「减弱动态效果」可减少动作 |
+
+实际能力由原服务授权决定。桌面 Companion 支持专用模型接口。直连服务修改模型或新建 Bot 需要管理员权限。普通配对可以查看当前模型。桌面加密通道不提供群聊置顶写入。桌面通道未开放完整收件箱和今日接口时，首页使用 Bot 与对话的未读、待确认和活跃状态。复杂任务规则、引擎和密钥配置、插件管理、文件系统和完整工作台继续使用电脑端。
+
+### 数据与恢复
+
+- 配对凭据写入设备 Keychain。工作区用服务地址和设备标识分区。草稿、待确认发送记录、列表和最近打开对话末尾最多 60 条已加载消息存放在受 iOS 文件保护的本地文件中，排除备份。锁屏等原因导致状态无法读取时暂停写入。
+- 断网可以继续写草稿、搜索本机列表和当前已加载或缓存的对话。发送前持久化请求标识，回执丢失时用相同标识核对和重试，避免重复发送。失败内容可取回编辑。切换 Wi-Fi 与蜂窝数据、恢复联网或切回前台后从事件游标恢复，每次重连都核对会话列表和队列。游标过期时重新加载历史。
+- 朗读使用系统语音，跳过整段代码，只在主动选择后播放。离开当前对话、开始输入或切换到后台即停止。听写和朗读都不调用云端语音提供商。
+- 没有常驻后台连接、远程推送、共享扩展或小组件。iOS 可能挂起网络操作。照片和文件在加入草稿时即可上传到所选服务。听写只在设备支持[本地识别](https://developer.apple.com/documentation/speech/sfspeechrecognitionrequest/requiresondevicerecognition)时工作。
+- 授权被撤销会退出工作区。若桌面加密身份变化，需要重新核实并配对。不要用明文连接绕过设备身份校验。
+
+## 维护与回归
+
+在仓库根目录运行。`verify.sh` 额外需要 XcodeGen 和根工程的开发依赖，`--motion` 需要 ffmpeg 与 ffprobe。`--speech` 使用 Mac 上可用的中文和英文系统语音，在内存中合成两句示例，不播放或保存音频。测试仅使用临时数据和假引擎，禁止对个人工作区执行写入验证。
+
+```sh
+apps/ios/Verification/verify.sh --ui --motion --speech
+apps/ios/Verification/simulator.sh
+```
+
+第一条完成设计同步检查、工程再生成比对、语法与并发检查、共享代码编译、Swift 契约、加密互操作、长会话和隔离服务测试，再输出 SwiftUI 与 UIKit 快照、角色动效短片和界面操作演示。`--no-fixture` 可跳过本地服务。第二条需要完整 Xcode 和 iOS 18+ 运行时，构建未签名的 Release，创建临时模拟器执行两个测试目标，导出附件后清理本次创建的模拟器。也可在第一条末尾添加 `--ios`。默认产物位于 `apps/ios/.build/review`，可用 `MAUS_IOS_OUTPUT` 指定其他目录。
+
+```sh
+node apps/ios/Verification/web-design.mjs --write
+(cd apps/ios && xcodegen generate)
+```
+
+Web 点阵、配色或模型图标变化时运行第一条，并审查生成差异。增删 Swift 文件或调整目标时编辑 [project.yml](project.yml)，运行第二条，同步提交工程和共享 scheme。字体许可随资源保留。实现依据、验收分层和待验证的真机路径见 [REVIEW.md](REVIEW.md)。

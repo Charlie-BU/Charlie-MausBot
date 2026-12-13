@@ -1,0 +1,72 @@
+import CryptoKit
+import Foundation
+
+enum Appearance: String, Codable, CaseIterable {
+    case system, light, dark
+}
+
+struct LocalState: Codable {
+    var drafts: [String: Draft] = [:]
+    var pending: [Outgoing] = []
+    var peers: [Peer] = []
+    var recentThread: String?
+    var recentMessages: [Message] = []
+    var appearance: Appearance = .system
+    var resumeOnLaunch = false
+    var activeThread: String?
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        drafts = try fields.decodeIfPresent([String: Draft].self, forKey: .drafts) ?? [:]
+        pending = try fields.decodeIfPresent([Outgoing].self, forKey: .pending) ?? []
+        peers = (try? fields.decode([Peer].self, forKey: .peers)) ?? []
+        recentThread = try? fields.decode(String.self, forKey: .recentThread)
+        recentMessages = (try? fields.decode([Message].self, forKey: .recentMessages)) ?? []
+        appearance = (try? fields.decode(Appearance.self, forKey: .appearance)) ?? .system
+        resumeOnLaunch = (try? fields.decode(Bool.self, forKey: .resumeOnLaunch)) ?? false
+        activeThread = try? fields.decode(String.self, forKey: .activeThread)
+    }
+
+    mutating func accept(_ messages: [Message], in thread: String) {
+        let received = Set(messages.compactMap(\.sendId))
+        pending.removeAll { $0.thread == thread && received.contains($0.id) }
+    }
+}
+
+struct LocalFile {
+    private let url: URL
+
+    init(connection: Connection, directory: URL = .applicationSupportDirectory) {
+        let key = connection.origin.absoluteString + ":" + connection.deviceID
+        let digest = SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined()
+        url = directory.appending(path: digest + ".json")
+    }
+
+    func load() throws -> LocalState {
+        do { return try JSONDecoder().decode(LocalState.self, from: Data(contentsOf: url)) }
+        catch CocoaError.fileReadNoSuchFile { return LocalState() }
+    }
+
+    func write(_ state: LocalState) throws {
+        try commit(JSONEncoder().encode(state))
+    }
+
+    func commit(_ data: Data) throws {
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        #if os(iOS)
+        try data.write(to: url, options: [.atomic, .completeFileProtection])
+        #else
+        try data.write(to: url, options: .atomic)
+        #endif
+        var file = url
+        var settings = URLResourceValues()
+        settings.isExcludedFromBackup = true
+        try file.setResourceValues(settings)
+    }
+
+    func clear() throws {
+        if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
+    }
+}

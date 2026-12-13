@@ -1,0 +1,65 @@
+import Foundation
+
+@main @MainActor
+private enum Load {
+    static func main() throws {
+        let clock = ContinuousClock()
+        let start = clock.now
+        var messages = [Message]()
+        for n in 0..<200 {
+            let turn = "turn-\(n)"
+            let at = Double(n * 5000)
+            let prompt = Message(id: "u\(n)", role: "user", kind: "text", text: "整理第 \(n) 份测试材料",
+                                 at: at, sendId: "send-\(n)", attachments: [.init(kind: "file", path: "report\(n).pdf")])
+            let call = Message(id: "c\(n)", role: "bot", kind: "activity", at: at + 1, parentId: prompt.id,
+                               turnId: turn, tool: .init(name: "Search", label: "搜索材料"))
+            let step = Message(id: "s\(n)", role: "bot", kind: "activity", at: at + 2, parentId: call.id,
+                               turnId: turn, tool: .init(name: "Read", label: "核对内容", ok: true))
+            let text = "## 汇总 \(n)\n\n" + String(repeating: "- **已确认** 文件、清单与日期。\n", count: 8)
+                + "\n```swift\nprint(\(n))\n```\n\n| 编号 | 结果 |\n| --- | --- |\n| \(n) | 完成 |"
+            let reply = Message(id: "r\(n)", role: "bot", kind: "text", text: text, at: at + 3,
+                                parentId: step.id, turnId: turn, itemId: "i",
+                                attachments: [.init(kind: "image", path: "report\(n).png")])
+            let receipt = Message(id: "d\(n)", role: "bot", kind: "digest", at: at + 4,
+                                  parentId: reply.id, turnId: turn, turnSucceeded: true)
+            messages.append(contentsOf: [prompt, call, step, reply, receipt])
+        }
+        let connection = Connection(origin: URL(string: "https://ios-fixture.invalid")!, token: "", deviceID: "load", serverName: "")
+        let workspace = Workspace(server: Server(connection: connection), file: nil)
+        workspace.thread = "long"
+        let end = messages.count
+        var index = end - 80
+        workspace.history.replace(Page(messages: Array(messages[index...]), hasMore: true))
+        while index > 0 {
+            let first = max(0, index - 79)
+            let page = Page(messages: Array(messages[first...index]), hasMore: first > 0)
+            workspace.history.prepend(page)
+            index = first
+        }
+        let loaded = clock.now
+        precondition(workspace.history.messages == messages && !workspace.history.hasMore)
+        let rows = workspace.rows
+        precondition(rows.count == 600 && Set(rows.map(\.id)).count == 600)
+        let blocks = messages.reduce(0) { sum, message in
+            guard message.kind == "text" else { return sum }
+            let content = MessageContent(message)
+            return sum + MarkdownBlock.parse(content.text).count
+        }
+        precondition(blocks == 1000)
+        let parsed = clock.now
+        workspace.history.apply(.init(type: "turn.started", turnId: "live"), sender: nil)
+        for i in 0..<300 {
+            let event = RuntimeChange(type: "content.delta", eventId: "chunk\(i)", itemId: "next",
+                                      turnId: "live", streamKind: "assistant_text", delta: "好🐭")
+            workspace.history.apply(event, sender: nil)
+            workspace.history.apply(event, sender: nil)
+            let current = workspace.rows
+            precondition(current.count == 601 && current.last?.id == "reply:live:next")
+        }
+        let streamed = clock.now
+        precondition(workspace.history.live.first?.text == String(repeating: "好🐭", count: 300))
+        precondition(workspace.history.messages == messages)
+        print("✓ 1,000 messages, 600 visible rows, 1,000 Markdown blocks, 300 Unicode deltas replayed twice")
+        print("Optimized Mac run: load \(start.duration(to: loaded)), parse \(loaded.duration(to: parsed)), stream \(parsed.duration(to: streamed))")
+    }
+}
