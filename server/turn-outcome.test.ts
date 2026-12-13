@@ -126,6 +126,17 @@ const row = (tool: NonNullable<Message["tool"]>, extra: Partial<Message> = {}): 
 const call = (name: string, ok: boolean, fields: Partial<NonNullable<Message["tool"]>> = {}) => row({ name, ok, itemId: `i-${Math.random()}`, ...fields });
 
 describe("outwardActions", () => {
+  it("ignores encoded words in old command titles but keeps real actions after a payload", () => {
+    const data = "aPaySomethingSendMessage".repeat(5000);
+    const local = `/bin/bash -lc 'echo ${data} | base64 -d > report.png'`;
+    expect(outwardActions([call(local, true), call("Bash", true, { input: local })])).toEqual([]);
+    expect(outwardActions([call(local + " && git push origin main", true)])).toEqual(["git push"]);
+    expect(outwardActions([call(local + " && sendmail person", true)])).toEqual(["send or publish command"]);
+    expect(outwardActions([call(local + " && GMAIL_SEND_EMAIL", true)])).toEqual(["send or publish command"]);
+    expect(outwardActions([call(local + " && stripe charge", true)])).toEqual(["charge"]);
+    expect(outwardActions([call("[command too large to verify] #012345", true)])).toEqual(["unverified shell command"]);
+  });
+
   it("names the sends, posts and payments a turn completed, once each, in order", () => {
     const rows = [call("GMAIL_SEND_EMAIL", true), call("GMAIL_FETCH_EMAILS", true), call("mcp__composio__SLACK_SEND_MESSAGE", true),
       call("GMAIL_SEND_EMAIL", true), call("COMPOSIO_PROXY_EXECUTE", true), call("Read", true), call("mcp__agents__coordinate_bots", true)];

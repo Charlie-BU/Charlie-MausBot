@@ -1,4 +1,5 @@
 {
+  "chat.error.restartCheck": "服务器重启了。为避免重复发送或执行，任务未自动继续。请先核实上一步是否成功，再决定是否重试。",
   "chat.proactive.caption": "主动式",
   "followups.title": "跟进事项",
   "followups.active": "跟进中",

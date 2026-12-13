@@ -62,7 +62,7 @@ import { MAX_QUESTION_TEXT, parseAskQuestions, parseChoices, questionAnswersByQu
 import { appendNative } from "../native.ts";
 import { acpSessionOperationKey, acpShellRequest, answersAlone, permissionLaunchCwd } from "../permission-command.ts"; import { acpReadPaths } from "../../own-file-reads.ts";
 import { openQuestionRequest, questionRequestFor } from "./question-requests.ts";
-import { commandSummary, toolDetailPreview } from "../../tool-summary.ts";
+import { commandSummary, commandTitle, toolDetailPreview } from "../../tool-summary.ts";
 import { acpToolEndEvents } from "./tool-items.ts";
 import { AcpHost } from "./host.ts"; import { SignInRequests } from "./driver-hooks.ts";
 import { exitBeforeResult } from "./exit-report.ts"; import { readNodeVersion } from "./node-version.ts";
@@ -706,7 +706,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
                 type: "item.started",
                 itemType: "tool",
                 itemId,
-                title: String(u.rawInput?.command ?? u.title ?? "tool").slice(0, 80),
+                title: u.rawInput?.command != null ? commandTitle(String(u.rawInput.command)) : String(u.title ?? "tool").slice(0, 80),
                 summary: commandSummary(u.rawInput),
                 input: toolDetailPreview(u.rawInput),
               });

@@ -1,3 +1,5 @@
+import { nameIsCommand } from "../shared/tool-name.ts";
+import { OMITTED_COMMAND, omitBinary } from "./command-preview.ts";
 import { errorTranscript } from "../shared/client-cancel.ts";
 import { isOutboundTool } from "../shared/outbound.ts";
 import type { RuntimeEvent } from "./contracts.ts";
@@ -90,6 +92,7 @@ export function stoppedTurnOutcome(input: {
 const SHELL_TOOL = /^(?:mcp__[\w-]+?__)?(?:bash|shell|exec|run_command|execute_command|run_shell_command|run_terminal_cmd|terminal|COMPOSIO_REMOTE_BASH_TOOL)$/i;
 const GIT_OUTWARD = /\bgit\s+(commit|push)\b/g;
 const MONEY_OUTWARD = /\b(pay|payment|charge|refund|transfer)\b/gi;
+const SEND_OUTWARD = /(?:^|[^a-z0-9])(?:sends?|sendmail|sendMessage|sendEmail|post|publish|reply|respond|forward|invite|share|tweet|retweet|broadcast|purchase|buy|dial|payout)(?=$|[^a-z0-9])/i;
 const ERROR_CHARS = 200;
 const ERRORS_KEPT = 3;
 
@@ -103,22 +106,27 @@ export function outwardActions(rows: readonly Message[]): string[] {
   for (const row of toolRows(rows)) {
     const tool = row.tool!;
     if (tool.ok === false) continue;
-    if (isOutboundTool(tool.name)) { add(tool.name); continue; }
-    if (!SHELL_TOOL.test(tool.name)) continue;
-    const command = [tool.input, tool.summary].filter((text): text is string => typeof text === "string").join("\n");
+    const title = nameIsCommand(tool.name);
+    if (!title && tool.name.length > 4096) { add("unverified tool"); continue; }
+    if (!title && isOutboundTool(tool.name)) { add(tool.name); continue; }
+    if (!title && !SHELL_TOOL.test(tool.name)) continue;
+    const command = [title ? tool.name : undefined, tool.input, tool.summary]
+      .filter((text): text is string => typeof text === "string").map(omitBinary).join("\n");
+    if (command.includes(OMITTED_COMMAND) || command.length > 32_768) { add("unverified shell command"); continue; }
     for (const git of command.matchAll(GIT_OUTWARD)) add(`git ${git[1]}`);
     for (const money of command.matchAll(MONEY_OUTWARD)) add(money[1]!.toLowerCase());
+    if (SEND_OUTWARD.test(command)) add("send or publish command");
   }
   return labels;
 }
 
 export function turnEvidence(rows: readonly Message[]): TurnEvidence {
   const tools = toolRows(rows);
-  const errors = tools.filter((row) => row.tool!.ok === false).map((row) => {
+  const errors = tools.filter((row) => row.tool!.ok === false).slice(-ERRORS_KEPT).map((row) => {
     const tool = row.tool!;
     const output = tool.itemId && typeof tool.output === "string" ? tool.output.split("\n").find((line) => line.trim()) : undefined;
     return clip(output ? `${tool.name}: ${output}` : tool.name, ERROR_CHARS);
-  }).slice(-ERRORS_KEPT);
+  });
   const okToolCalls = tools.filter((row) => row.tool!.ok !== false && row.tool!.itemId !== undefined).length;
   const outward = outwardActions(rows);
   return { toolCalls: tools.filter((row) => row.tool!.itemId !== undefined).length, okToolCalls, errors, ...(outward.length ? { outward } : {}) };

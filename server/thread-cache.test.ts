@@ -5,7 +5,7 @@ import { DATA_DIR } from "./config.ts";
 import type { ModelSelection } from "./contracts.ts";
 import { closeMessageDb } from "./message-db.ts";
 import { Store } from "./store.ts";
-import { approxBytes, ThreadCache, THREAD_IDLE_MS } from "./thread-cache.ts";
+import { activeThreadPath, approxBytes, ThreadCache, THREAD_IDLE_MS } from "./thread-cache.ts";
 import type { Message } from "./store.ts";
 
 const selection = (): ModelSelection => ({ instanceId: "claude", model: "claude-sonnet-5" });
@@ -126,6 +126,20 @@ describe("ThreadCache byte cap", () => {
   const rows = (id: string, size: number) => ({ messages: [text(`${id}-1`, size)], activeLeafId: null });
   beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(1_000_000); });
   afterEach(() => { vi.useRealTimers(); });
+
+  it("stops at a repeated message even if the stored parent chain is cyclic", () => {
+    const a = { ...text("a", 1), parentId: "b" };
+    const b = { ...text("b", 1), parentId: "a" };
+    expect(activeThreadPath({ messages: [a, b], activeLeafId: "b" })).toEqual([a, b]);
+  });
+
+  it("releases recently loaded idle threads under heap pressure but protects running work", () => {
+    const cache = new ThreadCache(() => new Set(["busy"]), 40_000, () => true);
+    for (const id of ["busy", "idle", "current"]) cache.load(id, rows(id, 8_000));
+    expect(cache.get("busy")).toBeDefined();
+    expect(cache.get("current")).toBeDefined();
+    expect(cache.get("idle")).toBeUndefined();
+  });
 
   it("gives back the least recently used transcripts past the cap, never a busy one, the one just read, or one read moments ago", () => {
     const busy = new Set<string>();

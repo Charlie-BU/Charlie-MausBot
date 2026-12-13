@@ -1,6 +1,9 @@
+import { commandTitle, omitBinary } from "./command-preview.ts";
 // Redacted before it is cut: a key sliced in half would slip past the shapes redaction knows.
 import { MAX_QUESTION_TEXT } from "../shared/ask-question.ts";
 import { HELD_SECRET_MASK, redactSecrets, redactSecretsInText } from "./redact.ts";
+
+export { commandTitle } from "./command-preview.ts";
 
 export function toolDetailPreview(value: unknown): string | undefined {
   if (value === undefined) return undefined;
@@ -16,21 +19,24 @@ export function toolDetailPreview(value: unknown): string | undefined {
         catch {}
       }
       textBudget -= item.length;
-      return item;
+      return omitBinary(item);
     }
     if (typeof item === "bigint") return String(item);
     if (item === null || typeof item !== "object") return item;
     if (Array.isArray(item)) return item.slice(0, 40).map((child) => bounded(child, depth + 1)).concat(item.length > 40 ? ["[additional items omitted]"] : []);
-    const entries = Object.entries(item);
+    let count = 0;
     const result: Record<string, unknown> = Object.create(null);
-    for (const [key, child] of entries.slice(0, 40)) {
+    for (const key in item) {
+      if (!Object.hasOwn(item, key)) continue;
+      if (++count > 40) { result["…"] = "[additional fields omitted]"; break; }
+      if (key.length > 512) { result["…"] = "[additional fields omitted]"; continue; }
+      const child = (item as Record<string, unknown>)[key];
       result[key] = /token|secret|password|passwd|cookie|authorization|api.?key|(^|[_.-])keys?$/i.test(key)
         ? "[redacted]"
         : /^(data|base64|blob)$/i.test(key) && typeof child === "string"
           ? "[binary content omitted]"
           : bounded(child, depth + 1);
     }
-    if (entries.length > 40) result["…"] = "[additional fields omitted]";
     return result;
   };
   const safe = redactSecrets(bounded(value));
@@ -59,7 +65,7 @@ const cut = (text: string, limit: number) => redactSecretsInText(text).trim().sl
 export function commandSummary(input: unknown): string | undefined {
   const command = fieldsOf(input)?.command;
   if (typeof command !== "string") return undefined;
-  return cut(command.replace(/\s*[\r\n]+\s*/g, " "), LIMIT);
+  return cut(commandTitle(command).replace(/\s*[\r\n]+\s*/g, " "), LIMIT);
 }
 
 export function askInputSummary(input: unknown): string | undefined {

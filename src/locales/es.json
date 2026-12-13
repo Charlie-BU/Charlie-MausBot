@@ -1,4 +1,5 @@
 {
+  "chat.error.restartCheck": "El servidor se reinició. La tarea se detuvo para no repetir una acción que quizá ya se completó. Comprueba el resultado antes de reintentar.",
   "composer.takePhoto": "Tomar foto",
   "voice.gemini.keyPlaceholder": "Pega tu clave de API de Google AI Studio",
   "voice.gemini.model": "Modelo de voz de Gemini",

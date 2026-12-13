@@ -48,7 +48,7 @@ import { augmentedPath } from "../env-path.ts";
 import { classifyError, computeBackoff, interruptibleDelay, RETRY_MAX_ATTEMPTS } from "./retry.ts";
 import { appendNative } from "./native.ts";
 import { answersAlone, permissionLaunchCwd, shellRequest } from "./permission-command.ts";
-import { commandSummary, toolDetailPreview } from "../tool-summary.ts";
+import { commandSummary, commandTitle, toolDetailPreview } from "../tool-summary.ts";
 import { codexDeveloperInstructions, syncCodexInstructions } from "./codex-instructions.ts";
 import { volatileContextNote, withContextNote } from "./prompt-split.ts";
 import type { ApprovalMode } from "../../shared/approval-mode.ts";
@@ -1087,7 +1087,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
               ? directoryCallTarget(CALL_TOOL, item.arguments) : undefined;
             const title =
               item.type === "commandExecution"
-                ? String(item.command ?? "shell")
+                ? commandTitle(String(item.command ?? "shell"))
                 : item.type === "fileChange"
                   ? "edit"
                   : item.type === "mcpToolCall"

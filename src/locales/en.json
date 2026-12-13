@@ -1,4 +1,5 @@
 {
+  "chat.error.restartCheck": "The server restarted. An action may already have completed, so this task paused to avoid repeating it. Check the result before retrying.",
   "chat.proactive.caption": "Proactive",
   "followups.title": "Follow-ups",
   "followups.active": "Active",

@@ -1,3 +1,4 @@
+import { getHeapStatistics } from "node:v8";
 import type { ThreadRows } from "./message-db.ts";
 import type { Message } from "./store.ts";
 
@@ -12,6 +13,7 @@ export function activeThreadPath(thread: ThreadState): Message[] {
   const path: Message[] = [];
   let current = thread.activeLeafId ? byId.get(thread.activeLeafId) : undefined;
   while (current) {
+    byId.delete(current.id);
     path.push(current);
     current = current.parentId ? byId.get(current.parentId) : undefined;
   }
@@ -48,17 +50,24 @@ export function approxBytes(value: unknown, depth = 0): number {
 
 interface Entry { state: ThreadState; usedAt: number; bytes: number }
 
+function heapPressure(): boolean {
+  const heap = getHeapStatistics();
+  return heap.used_heap_size >= heap.heap_size_limit * 0.75;
+}
+
 export class ThreadCache {
   private entries = new Map<string, Entry>();
   private sweptAt = Date.now();
   private nextBudgetRetryAt = 0;
   private bytes = 0;
+  private readonly pressured: () => boolean;
   private readonly busyThreadIds: () => ReadonlySet<string>;
   private readonly maxBytes: number;
 
-  constructor(busyThreadIds: () => ReadonlySet<string>, maxBytes = THREAD_CACHE_MAX_BYTES) {
+  constructor(busyThreadIds: () => ReadonlySet<string>, maxBytes = THREAD_CACHE_MAX_BYTES, pressured = heapPressure) {
     this.busyThreadIds = busyThreadIds;
     this.maxBytes = maxBytes;
+    this.pressured = pressured;
   }
 
   get(threadId: string): ThreadState | undefined {
@@ -90,7 +99,7 @@ export class ThreadCache {
     this.delete(threadId);
     this.entries.set(threadId, { state, usedAt: Date.now(), bytes });
     this.bytes += bytes;
-    this.shrink(threadId);
+    this.shrink(threadId, this.entries.size > 1 && this.pressured());
     return state;
   }
 
@@ -120,15 +129,16 @@ export class ThreadCache {
     return this.bytes;
   }
 
-  private shrink(keep: string): void {
-    if (this.bytes <= this.maxBytes) return;
+  private shrink(keep: string, pressure = false): void {
+    const budget = pressure ? this.maxBytes / 4 : this.maxBytes;
+    if (this.bytes <= budget) return;
     const now = Date.now();
     // Keep repeated reads cheap while every remaining entry is protected.
     this.nextBudgetRetryAt = now + MIN_RESIDENCY_MS;
     const busy = this.busyThreadIds();
     for (const [threadId, entry] of this.entries) {
-      if (this.bytes <= this.maxBytes) break;
-      if (threadId === keep || busy.has(threadId) || now - entry.usedAt < MIN_RESIDENCY_MS) continue;
+      if (this.bytes <= budget) break;
+      if (threadId === keep || busy.has(threadId) || (!pressure && now - entry.usedAt < MIN_RESIDENCY_MS)) continue;
       this.delete(threadId);
     }
   }

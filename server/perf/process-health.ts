@@ -1,3 +1,4 @@
+import { getHeapStatistics } from "node:v8";
 // How close this server is to the limits on what it may run, for the next report of "out of processes": what process 1 is,
 // the container's limits, how many processes, threads, zombies and open files there are now and at their most, and how
 // often turns had to wait or a spawn was refused. Privacy invariant: numbers and the fixed words below only. Never a
@@ -85,6 +86,7 @@ function peakOf(peak: ProcessTally | null, now: ProcessTally): ProcessTally {
 
 export interface ProcessHealthDeps {
   limits?: () => ProcessLimits;
+  heap?: () => Pick<ReturnType<typeof getHeapStatistics>, "used_heap_size" | "heap_size_limit">;
   memoryLimitBytes?: () => number | null;
   /** What counts against the container's memory limit now; null where none is set or readable. */
   memoryUsedBytes?: () => number | null;
@@ -106,6 +108,7 @@ export function limitsLine(health: Pick<ProcessHealth, "pid1" | "reaper" | "limi
 }
 
 export function createProcessHealth(deps: ProcessHealthDeps = {}) {
+  const heap = deps.heap ?? getHeapStatistics;
   const platform = deps.platform ?? process.platform;
   const limits = deps.limits ?? (() => readProcessLimits({ platform }));
   const memoryLimit = deps.memoryLimitBytes ?? (() => boxMemory().cgroupLimit);
@@ -141,6 +144,11 @@ export function createProcessHealth(deps: ProcessHealthDeps = {}) {
         told.add("near");
         deps.warn?.("processes:near", `this server runs ${now.pidsUsed} processes and threads of the ${limit} its container allows (${now.zombies === "unknown" ? "?" : now.zombies} of them zombies). Past the limit nothing new can start; turns wait for room before that. See ${PROCESS_HEALTH_DOCS}.`);
       }
+      const { used_heap_size: usedHeap, heap_size_limit: heapLimit } = heap();
+      if (usedHeap >= heapLimit * NEAR_LIMIT && !told.has("heap")) {
+        told.add("heap");
+        deps.warn?.("processes:heap", `Node.js heap uses ${Math.round(usedHeap / MB)} of ${Math.round(heapLimit / MB)} MiB. Check the server heap separately from the container memory limit.`);
+      }
       const memLimit = platform === "linux" ? memoryLimit() : null, used = memLimit === null ? null : memoryUsed();
       if (memLimit !== null && used !== null && used >= memLimit * NEAR_LIMIT && !told.has("memory")) {
         told.add("memory");
@@ -152,7 +160,7 @@ export function createProcessHealth(deps: ProcessHealthDeps = {}) {
       }
     },
     report,
-    startLine: () => `processes: ${limitsLine(report())}`,
+    startLine: () => `processes: ${limitsLine(report())}, Node.js heap limit ${Math.round(heap().heap_size_limit / MB)} MiB`,
   };
 }
 export type ProcessHealthRecorder = ReturnType<typeof createProcessHealth>;

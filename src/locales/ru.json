@@ -1,4 +1,5 @@
 {
+  "chat.error.restartCheck": "Сервер перезапустился. Задача остановлена, чтобы не повторить действие, которое могло уже завершиться. Проверьте результат перед повторной попыткой.",
   "composer.takePhoto": "Сделать фото",
   "voice.gemini.keyPlaceholder": "Вставьте свой API-ключ Google AI Studio",
   "voice.gemini.model": "Модель синтеза речи Gemini",

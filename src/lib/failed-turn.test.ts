@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { Bot, InstanceInfo } from "@/state/store";
 
 vi.hoisted(() => vi.stubGlobal("window", {}));
-const { activityPreview, botEngine, failedTurnCause, signedOutEngine } = await import("./failed-turn");
+const { failedTurnNotice, activityPreview, botEngine, failedTurnCause, signedOutEngine } = await import("./failed-turn");
 const { setLocale } = await import("./i18n");
 
 const engine = (patch: Partial<InstanceInfo> = {}, snapshot: Partial<InstanceInfo["snapshot"]> = {}): InstanceInfo => ({
@@ -101,4 +101,15 @@ describe("a failed turn the server words as a notice", () => {
       setLocale("en");
     }
   });
+});
+
+it("explains a restart without displaying old command payloads", () => {
+  const tool = { name: "error: Interrupted by an OpenMausBot restart after it already completed an outward action (/bin/bash -lc echo iVBOR)", ok: false };
+  setLocale("zh");
+  try {
+    const preview = activityPreview(tool, undefined);
+    expect(preview).toContain("请先核实");
+    expect(preview).not.toContain("iVBOR");
+    expect(failedTurnNotice(tool).notice).toBe(preview);
+  } finally { setLocale("en"); }
 });

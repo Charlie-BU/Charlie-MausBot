@@ -71,7 +71,7 @@ describe("the process-room record", () => {
     expect(said.map(([kind]) => kind)).toEqual(["processes:near", "processes:zombies"]);
     expect(said[0]![1]).toBe('this server runs 420 processes and threads of the 512 its container allows (25 of them zombies). Past the limit nothing new can start; turns wait for room before that. See docs/self-hosting.md, "Running on a container platform".');
     expect(said[1]![1]).toContain("25 exited processes are waiting to be collected and nothing collects them");
-    expect(health.startLine()).toBe("processes: process 1 is this app, with no init; limits: processes and threads 512, memory none, ulimit -u unlimited, /dev/shm 64 MB");
+    expect(health.startLine()).toContain("processes: process 1 is this app, with no init; limits: processes and threads 512, memory none, ulimit -u unlimited, /dev/shm 64 MB");
     const calm = createProcessHealth({ platform: "linux", limits: () => limits({ pidsCurrent: 100 }), memoryLimitBytes: () => null, fds: () => 30, turns: () => quiet, counts: () => none,
       warn: () => { throw new Error("nothing to say"); } });
     calm.sample(rows(), classifyProcesses(rows(), SERVER, true));
@@ -159,4 +159,16 @@ describe("the process-room record", () => {
     const list = rows();
     expect(tally(list, new Map([[SERVER, "server"]]), 1, 2)).toMatchObject({ procs: 15, other: 14, browser: 0, mcp: 0, shell: 0, engines: {} });
   });
+});
+
+it("reports a full Node heap even with container memory available, once per process", () => {
+  const warnings: string[] = [];
+  const health = createProcessHealth({
+    heap: () => ({ used_heap_size: 950 * MB, heap_size_limit: 1024 * MB }),
+    memoryLimitBytes: () => 8192 * MB, memoryUsedBytes: () => 1700 * MB,
+    warn: kind => warnings.push(kind),
+  });
+  expect(health.startLine()).toContain("Node.js heap limit 1024 MiB");
+  for (let i = 0; i < 2; i++) health.sample([], new Map());
+  expect(warnings.filter(k => k === "processes:heap")).toHaveLength(1);
 });

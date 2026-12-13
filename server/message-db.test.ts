@@ -56,6 +56,18 @@ describe("message-db", () => {
     mkdirSync(DATA_DIR, { recursive: true });
   });
 
+  it("bounds old activity titles on full and paged reads without changing message content", () => {
+    const data = "aPaySend".repeat(20_000);
+    const name = `/bin/bash -lc 'echo ${data} | base64 -d > report.png'`;
+    insertMessage("big", msg("a", name));
+    insertMessage("big", msg("b", "", { role: "bot", kind: "activity", tool: { name, ok: true, input: name } }));
+    for (const { messages } of [readThread("big", legacy("big")), readThreadTail("big", legacy("big"), 5)]) {
+      expect(messages[0]?.text).toBe(name);
+      expect(messages[1]?.tool?.name).toContain("report.png");
+      expect(JSON.stringify(messages[1]?.tool).length).toBeLessThan(500);
+    }
+  });
+
   it.each(["bot", "channel"] as const)("commits the visible message and %s follow-up together", (kind) => {
     const followup = { id: "queue", kind, ownerId: "owner", threadId: "thread", payload: { text: "first" } };
     saveChatFollowup(followup, msg("first", "first"));

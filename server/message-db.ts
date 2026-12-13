@@ -1,3 +1,5 @@
+import { decodeMessagePage, rowToMessage } from "./message-decode.ts";
+export { decodeMessagePage } from "./message-decode.ts";
 import { randomUUID } from "node:crypto";
 import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync } from "node:fs";
 import { join } from "node:path";
@@ -382,8 +384,6 @@ export function cancelledChatFollowup(kind: ChatFollowup["kind"], ownerId: strin
   ).get(kind, ownerId, threadId, sendId));
 }
 
-const rowToMessage = (row: { json: string }): Message => JSON.parse(row.json) as Message;
-
 export interface ThreadRows {
   messages: Message[];
   activeLeafId: string | null;
@@ -394,9 +394,12 @@ export function readStoredActiveLeaf(threadId: string): string | null {
 }
 
 export function readThread(threadId: string, legacyFile: string): ThreadRows {
-  const rows = prepared("SELECT json FROM messages WHERE thread_id = ? ORDER BY rowid").all(threadId) as Array<{ json: string }>;
-  if (rows.length) {
-    return { messages: rows.map(rowToMessage), activeLeafId: readStoredActiveLeaf(threadId) };
+  const messages: Message[] = [];
+  for (const row of prepared("SELECT json FROM messages WHERE thread_id = ? ORDER BY rowid").iterate(threadId)) {
+    messages.push(rowToMessage(row as { json: string }));
+  }
+  if (messages.length) {
+    return { messages, activeLeafId: readStoredActiveLeaf(threadId) };
   }
   return importLegacy(threadId, legacyFile);
 }
@@ -408,12 +411,6 @@ export function readMessage(threadId: string, messageId: string): Message | null
 
 export interface ThreadTailRows extends ThreadRows {
   hasMore?: boolean;
-}
-
-export function decodeMessagePage(rows: Array<{ json: string }>, limit: number): { messages: Message[]; hasMore: boolean } {
-  const hasMore = rows.length > limit;
-  if (hasMore) rows.length = limit;
-  return { messages: rows.reverse().map(rowToMessage), hasMore };
 }
 
 export function readThreadTail(threadId: string, legacyFile: string, limit: number): ThreadTailRows {
@@ -495,7 +492,7 @@ export function workingGoalRunMessages(): Array<{ threadId: string; message: Mes
       "WHERE kind = 'goal.run' AND json_extract(json, '$.goalRun.status') = 'working'",
     )
     .all() as Array<{ thread_id: string; json: string }>;
-  return rows.map((row) => ({ threadId: row.thread_id, message: JSON.parse(row.json) as Message }));
+  return rows.map((row) => ({ threadId: row.thread_id, message: rowToMessage(row) }));
 }
 
 /** First-reply rescue rows that never settled or ended: at boot, every one of them belongs to a turn that is gone. */
@@ -506,7 +503,7 @@ export function openRescueMessages(): Array<{ threadId: string; message: Message
       "AND json_extract(json, '$.tool.rescue.settled') IS NULL AND json_extract(json, '$.tool.rescue.over') IS NULL",
     )
     .all() as Array<{ thread_id: string; json: string }>;
-  return rows.map((row) => ({ threadId: row.thread_id, message: JSON.parse(row.json) as Message }));
+  return rows.map((row) => ({ threadId: row.thread_id, message: rowToMessage(row) }));
 }
 
 const MULTI_EXECUTE_INPUT = "CASE WHEN json_extract(json, '$.tool.name') LIKE '%MULTI\\_EXECUTE%' ESCAPE '\\' THEN json_extract(json, '$.tool.input') END AS input";
@@ -626,7 +623,7 @@ export function threadRowsFrom(threadId: string, after: number, upTo: { limit: n
   const rows = ("limit" in upTo
     ? db().prepare("SELECT rowid AS at, json FROM messages WHERE thread_id = ? AND rowid > ? ORDER BY rowid LIMIT ?").all(threadId, after, upTo.limit)
     : db().prepare("SELECT rowid AS at, json FROM messages WHERE thread_id = ? AND rowid > ? AND rowid <= ? ORDER BY rowid").all(threadId, after, upTo.through)) as Array<{ at: number; json: string }>;
-  return rows.map((row) => ({ at: Number(row.at), bytes: Buffer.byteLength(row.json, "utf8"), message: rowToMessage(row) }));
+  return rows.map((row) => ({ at: Number(row.at), bytes: Buffer.byteLength(row.json, "utf8"), message: JSON.parse(row.json) as Message }));
 }
 
 /** Each of a conversation's stored rows by id, with its row number. */

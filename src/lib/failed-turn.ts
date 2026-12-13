@@ -29,13 +29,17 @@ export function botEngine(bot: Bot | undefined, instances: InstanceInfo[]): Inst
   return bot && instances.find((instance) => instance.instanceId === bot.modelSelection.instanceId);
 }
 
+function restartNotice(cause: string) {
+  return cause.startsWith("Interrupted by an OpenMausBot restart after it already ") ? t("chat.error.restartCheck") : null;
+}
+
 export function failedTurnNotice(tool: ActivityTool): { cause: string; notice: string | null } {
   const cause = failedTurnCause(tool.name) ?? tool.name;
-  return { cause, notice: isNoticeCode(tool.nameCode) ? activityText(tool, cause) : null };
+  return { cause, notice: isNoticeCode(tool.nameCode) ? activityText(tool, cause) : restartNotice(cause) };
 }
 
 export function failedTurnText(tool: ActivityTool, cause: string): string {
-  return isNoticeCode(tool.nameCode) ? activityText(tool, cause) : plainErrorLine(cause) ?? cause;
+  return isNoticeCode(tool.nameCode) ? activityText(tool, cause) : restartNotice(cause) ?? plainErrorLine(cause) ?? cause;
 }
 
 export function activityPreview(tool: ActivityTool, engine: InstanceInfo | undefined, dataResult?: Message["dataResult"], advanced = false): string {

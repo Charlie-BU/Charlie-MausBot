@@ -1,4 +1,5 @@
 {
+  "chat.error.restartCheck": "Serwer uruchomił się ponownie. Zadanie zatrzymano, aby nie powtórzyć wykonanej już czynności. Przed ponowną próbą sprawdź wynik.",
   "composer.takePhoto": "Zrób zdjęcie",
   "voice.gemini.keyPlaceholder": "Wklej swój klucz API Google AI Studio",
   "voice.gemini.model": "Model syntezy mowy Gemini",

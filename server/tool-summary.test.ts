@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { HELD_SECRET_MASK } from "./redact.ts";
-import { COMMAND_SUMMARY_MAX, askInputSummary, commandSummary, previewIsPartial, toolDetailPreview } from "./tool-summary.ts";
+import { commandTitle, COMMAND_SUMMARY_MAX, askInputSummary, commandSummary, previewIsPartial, toolDetailPreview } from "./tool-summary.ts";
 
 describe("toolDetailPreview", () => {
   it("keeps useful input and results while removing nested credentials and binary data", () => {
@@ -14,7 +14,7 @@ describe("toolDetailPreview", () => {
   });
   it("redacts before shortening and bounds recursive or oversized payloads", () => {
     const token = `ghp_${"a".repeat(36)}`;
-    const preview = toolDetailPreview(`${"x".repeat(5998)} ${token}`)!;
+    const preview = toolDetailPreview(`${"abcd ".repeat(1200)} ${token}`)!;
     expect(preview).not.toContain("ghp_");
     expect(preview).toContain("preview shortened");
     expect(preview.length).toBeLessThan(6050);
@@ -128,4 +128,20 @@ describe("previewIsPartial", () => {
   it("names the cut a command summary gets", () => {
     expect(commandSummary({ command: "x".repeat(260) })).toHaveLength(COMMAND_SUMMARY_MAX);
   });
+});
+
+it("keeps binary data out of title, summary and detail without merging two different commands", () => {
+  const data = "abCD12+/".repeat(20_000);
+  const command = `/bin/bash -lc 'echo ${data} | base64 -d > file.png'`;
+  const preview = toolDetailPreview({ command })!;
+  expect(previewIsPartial(preview)).toBe(true);
+  for (const text of [commandTitle(command), commandSummary({ command })!, preview]) {
+    expect(text).toContain("file.png");
+    expect(text).not.toContain(data.slice(0, 20));
+    expect(text.length).toBeLessThan(220);
+  }
+  expect(commandTitle(command)).not.toBe(commandTitle(command.replace("abCD", "XxYy")));
+  expect(commandTitle(command)).toBe(commandTitle(commandTitle(command)));
+  expect(commandTitle("ls -la")).toBe("ls -la");
+  expect(commandTitle("echo hello ".repeat(10_000))).toContain("[command too large to verify]");
 });

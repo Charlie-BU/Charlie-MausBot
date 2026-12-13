@@ -1,4 +1,5 @@
 {
+  "chat.error.restartCheck": "Máy chủ đã khởi động lại. Tác vụ dừng để tránh lặp lại thao tác có thể đã hoàn tất. Hãy kiểm tra kết quả trước khi thử lại.",
   "composer.takePhoto": "Chụp ảnh",
   "voice.gemini.keyPlaceholder": "Dán khóa API Google AI Studio của bạn",
   "voice.gemini.model": "Mô hình giọng nói Gemini",
