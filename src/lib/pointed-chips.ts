@@ -76,3 +76,7 @@ export function takePointedChips(threadId: string): { pointed: PointedElement[];
 export function forgetPointedChips(): void {
   set({});
 }
+
+export function hasPointedChips(): boolean {
+  return Object.values(chips).some(list => list.length > 0);
+}

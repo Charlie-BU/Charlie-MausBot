@@ -579,3 +579,27 @@ export function useComposerDraft(
   );
   return [text, setText, attachments, setAttachments];
 }
+
+let sending = 0;
+
+export function beginDraftSend() {
+  sending++;
+  return () => { sending--; };
+}
+
+export function draftsReadyForReload(hasMentions: (id: string, text: string) => boolean = () => false): boolean {
+  if (sending || replyDrafts.size || failedSends.size || attachmentPendingCounts.size || restoredSends.size) return false;
+  saveDrafts();
+  const store = getStore();
+  if (!store || unsavedDrafts.size || [...fallbackTextDrafts.values()].some(Boolean) ||
+      [...fallbackAttachmentDrafts.values()].some(list => list.length)) return false;
+  const texts = read(store, KEY);
+  const modes = read(store, CHANNEL_MODES_KEY);
+  for (const [id, text] of textDraftsByStore.get(store) ?? []) {
+    if (text && (texts[id] !== text || hasMentions(id, text))) return false;
+  }
+  for (const [id, mode] of channelModesByStore.get(store) ?? []) {
+    if ((modes[id] ?? "chat") !== mode) return false;
+  }
+  return ![...attachmentDraftsByStore.get(store)?.values() ?? []].some(list => list.length);
+}

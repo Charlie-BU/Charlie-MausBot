@@ -610,7 +610,7 @@ export function Composer({
   );
 
   return (
-    <div data-composer-footer className="pointer-events-none relative px-5 pb-3 max-md:px-3 [[data-phone-keyboard]_&]:pb-0">
+    <div data-composer-footer data-recording={recording || undefined} className="pointer-events-none relative px-5 pb-3 max-md:px-3 [[data-phone-keyboard]_&]:pb-0">
       {speechError && (
         <div className="pointer-events-auto mb-2 w-full py-1 font-mono text-[12px] text-warning">
           {speechError}

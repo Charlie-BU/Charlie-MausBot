@@ -1,3 +1,4 @@
+import { beginDraftSend } from "@/lib/drafts";
 import { cloudAsleep, onCloudPower } from "../lib/cloud-power";
 import { api, ApiError, retryRequest, snapshotArrays } from "./api";
 import { loadOlderPage, MESSAGE_PAGE_SIZE, reduceHistoryReady, reduceOlderMessages } from "./message-history";
@@ -2273,6 +2274,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           const arrived = () => sendArrived(
             stateRef.current.bots.find(bot => bot.id === action.botId && bot.threadId === threadId)?.messages, sendId,
           );
+          const finishSend = beginDraftSend();
           void waitForExecutionSettings(botBeforeSend ? [botBeforeSend] : [], threadId)
             .then(() => sendReconciled(() => api(`/api/bots/${action.botId}/messages`, {
                 method: "POST",
@@ -2310,7 +2312,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
               }
               showError(error);
               action.onError?.();
-            });
+            }).finally(finishSend);
           break;
         }
         case "editMessage": {
@@ -2522,6 +2524,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             return sendArrived(panel?.kind === "group" && panel.ownerId === action.groupId && panel.threadId === threadId
               ? panel.messages : stateRef.current.groups.find((group) => group.id === action.groupId && group.threadId === threadId)?.messages, sendId);
           };
+          const finishSend = beginDraftSend();
           void waitForExecutionSettings(executionBotsBeforeAction)
             .then(() => sendReconciled(() => api(`/api/groups/${action.groupId}/messages`, {
               method: "POST",
@@ -2564,7 +2567,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
               }
               showError(error);
               action.onError?.();
-            });
+            }).finally(finishSend);
           break;
         }
         case "patchGroup":

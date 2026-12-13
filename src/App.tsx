@@ -1,3 +1,4 @@
+import { watchWebBuild } from "@/lib/web-build";
 import { useBotListSwipe } from "@/hooks/use-bot-list-swipe";
 import { SettingsDialog } from "@/components/settings/SettingsDialog";
 import { useMenuMotion } from "@/components/MenuMotion";
@@ -97,6 +98,9 @@ import { usePhoneViewport } from "@/hooks/use-phone-viewport";
 
 function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   const { state, dispatch } = useStore();
+  useEffect(() => {
+    if (state.hydrated && state.connected && !state.liveCall && !window.ogb) return watchWebBuild();
+  }, [state.hydrated, state.connected, state.liveCall]);
   const chief = state.bots.find(bot => bot.chiefOfStaff && !bot.hidden);
   useLayoutEffect(() => { if (chief) showLaunchChief(chief); }, [chief]);
   const { phoneLayout } = state;
