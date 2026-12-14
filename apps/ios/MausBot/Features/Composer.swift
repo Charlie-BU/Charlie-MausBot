@@ -153,6 +153,7 @@ struct Composer: View {
                 expandedSelection = nil
             }) {
                 DraftEditor(thread: model.thread, peer: peer, members: members, text: entry, selection: $expandedSelection)
+                    .environment(model).environment(navigation)
                     .presentationDetents([.large])
                     .zoomSheet(from: reduced ? nil : SheetOrigin(space: editorSpace))
                     #if os(macOS)
@@ -163,6 +164,7 @@ struct Composer: View {
                 ComposerDetails(peer: peer, hasFiles: hasFiles, detailID: detailID) {
                     if hasFiles { files }
                 }
+                .environment(model).environment(navigation)
                 .onChange(of: !hasFiles && model.queue.isEmpty) { if !hasFiles && model.queue.isEmpty { details = false } }
             }
     }
@@ -479,6 +481,7 @@ struct Composer: View {
             }
             #if os(iOS)
             Button("照片", systemImage: "photo") { importingFor = model.thread; pickPhotos = true }
+            #if !INTERACTIVE_PREVIEW
             if UIImagePickerController.isSourceTypeAvailable(.camera) {
                 Button("拍照", systemImage: "camera") {
                     importingFor = model.thread
@@ -488,6 +491,7 @@ struct Composer: View {
                     }
                 }
             }
+            #endif
             #endif
             Button("文件", systemImage: "paperclip") { importingFor = model.thread; pickFiles = true }
             Button("展开输入框", systemImage: "arrow.up.left.and.arrow.down.right", action: expand)

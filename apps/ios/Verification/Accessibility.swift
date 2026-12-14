@@ -83,6 +83,81 @@ enum AccessibilityCheck {
         try check(action.actionHandler?(action) == true, "Message actions on " + prefix)
     }
 
+    // Give SwiftUI a real presentation hierarchy. Testing a preconfigured sheet's
+    // contents alone cannot catch a lost session when the composer presents it.
+    static func presentations() async throws {
+        guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first
+        else { throw Failure("No window scene") }
+        scene.title = "MausBot · 本地弹层测试"
+        scene.sizeRestrictions?.minimumSize = CGSize(width: 360, height: 680)
+        scene.sizeRestrictions?.maximumSize = CGSize(width: 393, height: 780)
+        let model = Showcase.make()
+        let root = WorkspaceView(workspace: model, disconnect: {})
+            .mausStyle().environment(\.locale, Locale(identifier: "zh-Hans"))
+        let host = UIHostingController(rootView: root)
+        host.traitOverrides.horizontalSizeClass = .compact
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true; window.windowScene = nil }
+
+        func presented() async throws -> UIView {
+            let deadline = ContinuousClock.now + .seconds(4)
+            repeat {
+                try await Task.sleep(for: .milliseconds(80))
+                if let sheet = host.presentedViewController, !sheet.isBeingPresented,
+                   let view = sheet.viewIfLoaded, view.window != nil { return view }
+            } while .now < deadline
+            throw Failure("No sheet presented by the chat")
+        }
+
+        func close(_ button: String, in sheet: UIView) async throws {
+            try await activate(button, in: sheet)
+            let deadline = ContinuousClock.now + .seconds(4)
+            repeat {
+                try await Task.sleep(for: .milliseconds(80))
+                if host.presentedViewController == nil { return }
+            } while .now < deadline
+            throw Failure("Sheet didn't close after " + button)
+        }
+
+        try await activate("MausBot", in: host.view)
+        _ = try await find("给 MausBot 发消息", in: host.view)
+        let draft = Draft(text: "## 会前准备\n- 把走查议程放在前面\n- 结尾留下讨论时间\n\n请保留原先的时间段。", replyID: "agenda")
+        model.draft = draft
+        try await activate("展开输入框", in: host.view)
+        let editor = try await presented()
+        _ = try await find("消息正文", in: editor)
+        try await activate("预览", in: editor)
+        _ = try await find("会前准备", in: editor)
+        try await activate("继续编辑", in: editor)
+        _ = try await find("消息正文", in: editor)
+        try await close("完成", in: editor)
+        try check(model.draft == draft, "Presented editor preserves Markdown and reply after preview")
+
+        let file = Attachment(kind: "file", path: "讨论记录.pdf")
+        model.draft = Draft(files: [file])
+        let queued = QueueEntry(queueId: "review", text: "请补充负责人。")
+        model.queues[model.thread] = [queued]
+        try await activate("查看排队消息", in: host.view)
+        let details = try await presented()
+        _ = try await find("取消排队", in: details)
+        _ = try await find("移除 讨论记录.pdf", in: details)
+        try await close("关闭", in: details)
+        try check(model.queue == [queued] && model.draft.files == [file], "Closing details keeps the queue and attachment")
+
+        guard let original = model.selected?.modelSelection else { throw Failure("Missing current model") }
+        try await activate(original.model, in: host.view)
+        let models = try await presented()
+        let initial = try await find("应用到全部对话", in: models)
+        try check(initial.accessibilityTraits.contains(.notEnabled), "Current model cannot be reapplied")
+        try await activate("Claude Opus 5", in: models)
+        let updated = try await find("应用到全部对话", in: models)
+        try check(!updated.accessibilityTraits.contains(.notEnabled), "Changed model can be applied")
+        try await close("关闭", in: models)
+        try check(model.selected?.modelSelection == original, "Dismissed model choice stays local")
+    }
+
     static func run() async throws {
         let model = Showcase.make()
         let bounds = CGRect(x: 0, y: 0, width: 390, height: 764)

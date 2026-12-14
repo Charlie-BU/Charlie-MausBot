@@ -4,6 +4,7 @@ cd "$(dirname "$0")/.."
 root="$PWD"
 fixture=1
 ui=0
+presentations=0
 motion=0
 speech=0
 ios=0
@@ -11,10 +12,11 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --no-fixture) fixture=0 ;;
     --ui) ui=1 ;;
+    --presentations) ui=1; presentations=1 ;;
     --motion) motion=1 ;;
     --speech) speech=1 ;;
     --ios) ios=1 ;;
-    *) echo 'Usage: Verification/verify.sh [--no-fixture] [--ui] [--motion] [--speech] [--ios]' >&2; exit 2 ;;
+    *) echo 'Usage: Verification/verify.sh [--no-fixture] [--ui] [--presentations] [--motion] [--speech] [--ios]' >&2; exit 2 ;;
   esac
   shift
 done
@@ -103,6 +105,10 @@ if (( ui )); then
   codesign --sign - --force "$bundle"
   echo 'Checking navigation, marked text, message actions and editing using the UIKit controls'
   "$runner" "$scratch" --accessibility | tee "$output/accessibility.log"
+  if (( presentations )); then
+    echo 'Checking live presentations in a temporary visible UIKit window'
+    "$runner" "$scratch" --presentations | tee "$output/presentations.log"
+  fi
   "$runner" "$output/UIKit"
   if (( fixture )); then
     "$runner" "$output/Sample" "$scratch/sample.json"

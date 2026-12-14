@@ -17,7 +17,7 @@ final class Dictation {
     @ObservationIgnored private var deliver: ((String) -> Void)?
 
     func start(receive: @escaping (String) -> Void) {
-        #if os(macOS) && INTERACTIVE_PREVIEW
+        #if INTERACTIVE_PREVIEW
         problem = "听写需在 iPhone 上体验。"
         return
         #else

@@ -58,7 +58,8 @@
 4. **长会话和动效**。`Load.swift` 载入 1,000 条记录并重复回放 300 个 Unicode 增量。只计数据处理，不代表手机滚动帧率。`Render.swift` 使用真实页面与隔离数据导出 macOS、Mac Catalyst 两套快照。`Motion.swift` 用同一绘制路径按 60 帧每秒离线输出视频。`Walkthrough.swift` 与 `Effects.swift` 在隐藏的 UIWindow 中分别演示日间聊天、夜间展开和滚动，每段 480 帧。`MausBot-stream.mp4` 以 192 帧展示真实 `MessageView` 收到分批 Markdown 的过程。`walkthrough.csv`、`effects.csv` 和 `stream.csv` 记录自每段开始的采样时间，单位为毫秒，导出后核对帧数与时间顺序。离屏抓取速度随机器变化，按帧导出的视频用于查看顺序和空间关系，不能推断真机帧率或绝对时长。`Reveal` 和 `reveal.log` 记录实时采样的 Markdown 像素对照，检查渐变方向、旧字稳定、最后一批收尾、静态结果和辅助功能标签。另逐个补齐加粗分隔符，比较前后标题像素并验证未闭合标记在完成后还原。
 5. **语音**。用 `--speech` 在 Mac 上将两段中英文样例合成到内存，核对有效音频帧、完成回调和取消状态。没有录音或保存音频。
 6. **控件操作**。在 Mac Catalyst 的隐藏窗口中，`Verification/Accessibility.swift` 调用 UIKit 控件和自定义辅助功能操作，在 390 × 646 点下让会话从一屏以内展开到需要滚动，检查折叠还原、两次流式增长跟随底部和搜索定位不被抢走。另检查快速展开和收起、隐藏工作步骤、打开对话、阅读原文与排版、取消引用、切群、长文工具栏、逐条取消与整队插话入口、离线时的控件状态。通过 `UITextView` 的标记文本接口模拟拼音到中文的转换，检查草稿未自动发送。预览状态下编辑控件应从辅助功能树隐藏。没有驱动系统输入法、触控或 VoiceOver 朗读。
-7. **iOS 验收**。完整 Xcode 可用后运行 `Verification/simulator.sh`。要求 Release 构建、XCTest、XCUITest 全部通过，在输出目录检查 `Tests.xcresult` 和附件。没有 iOS SDK 时脚本必须明确失败，不能把语法解析或 Catalyst 快照视为 iOS 验收。
+7. **弹层与草稿**。运行 `Verification/preview.sh --uikit` 能在 Mac 上用真实输入框手动验证。这条路径曾发现，单独挂载的编辑器测试能通过，从聊天页展开却会因缺失会话对象而退出。现在长文编辑器和附件详情都显式接收当前工作区和导航状态。用 `Verification/verify.sh --presentations` 在真实窗口中从聊天入口进入并返回，检查预览后的原文和引用、排队消息与附件保留，以及模型变更的可应用状态和关闭时放弃修改。测试在 SwiftUI 真正呈现的控制器上操作，临时窗口会自动关闭。
+8. **iOS 验收**。完整 Xcode 可用后运行 `Verification/simulator.sh`。要求 Release 构建、XCTest、XCUITest 全部通过，在输出目录检查 `Tests.xcresult` 和附件。没有 iOS SDK 时脚本必须明确失败，不能把语法解析或 Catalyst 快照视为 iOS 验收。
 
 ## 已复现并修复的边界
 
