@@ -165,6 +165,8 @@ describe("a deleted conversation's engine sessions", () => {
       put(join(claude, "debug", `${SESSION}.txt`)),
       put(join(home, ".codex", "sessions", "2026", "11", "10", `rollout-2026-11-10T10-00-00-${SESSION}.jsonl`)),
       put(join(home, ".codex", "archived_sessions", `rollout-2026-11-09T10-00-00-${LOGGED}.jsonl`)),
+      put(join(home, ".codex", ".omb-cold-v1", LOGGED, "object.gz")),
+      put(join(home, ".codex", ".omb-cold-index", LOGGED)),
     ];
     const others = [
       put(join(claude, "projects", "-work-site", `${SHARED}.jsonl`)),
@@ -172,6 +174,8 @@ describe("a deleted conversation's engine sessions", () => {
       put(join(claude, "history.jsonl")),
       put(join(home, ".codex", "sessions", "2026", "11", "10", `rollout-2026-11-10T11-00-00-${SHARED}.jsonl`)),
       put(join(home, ".codex", "auth.json")),
+      put(join(home, ".codex", ".omb-cold-v1", SHARED, "object.gz")),
+      put(join(home, ".codex", ".omb-cold-index", SHARED)),
     ];
     deleteThreads("t1");
     expect(mine.filter(existsSync)).toEqual([]);

@@ -16,7 +16,7 @@ const SHARED_FOLDERS = ["worktrees", "skills", "plugins", "cache", "logs", "mcp-
 /** A plan's own sign-in and model list: always real files in its own home, never links. */
 const PRIVATE = new Set(["auth.json", "auth.lock", "models_cache.json"]);
 /** Where Codex keeps its chats and the list the apps show (codex-cli 0.167.2): never linked, so each home has its own. */
-const CHATS = new Set(["sessions", "archived_sessions", "sqlite", "shell_snapshots", "thread-writer-locks", "history.jsonl",
+const CHATS = new Set([".omb-cold-index", ".omb-cold-v1", "sessions", "archived_sessions", "sqlite", "shell_snapshots", "thread-writer-locks", "history.jsonl",
   "session_index.jsonl", "session_index.jsonl.lock", ".sqlite-maintenance.lock"]);
 /** Codex's databases (state_5.sqlite holds the chat list) sit in the home unless config.toml moves them. */
 const DATABASE = /\.sqlite$/;

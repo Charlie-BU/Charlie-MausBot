@@ -17,6 +17,7 @@ import { ChatGptPlanAuthController } from "./chatgpt-plan-auth.ts";
 import { recordEvents, type EventRecorder } from "../testing/events.ts";
 import { publishedMessages, replyProblems } from "../harness/text-items.testkit.ts";
 import { caseTokens, LIVE_REPLY_CASES, liveReplyScripts } from "../testing/live-reply-cases.ts";
+import { maintainCodex, coldFolder } from "./codex-cold.ts";
 import { CodexDriver, codexNativeIncomingLogMessage, codexUpdateCommand } from "./codex.ts";
 import { codexCliOverrides } from "./codex-process.ts";
 import { codexReleaseUpdate } from "./codex-update.ts";
@@ -179,6 +180,33 @@ describe("CodexDriver turns (fake app-server)", () => {
   beforeEach(() => {
     chmodSync(FAKE_CLI, 0o755);
     scratch = mkdtempSync(join(tmpdir(), "omb-codex-test-"));
+  });
+
+  it.runIf(process.platform === "linux").each([false, true])("restores before native resume and fails closed on damage (%s)", async damaged => {
+    const home = join(scratch, ".codex"), folder = join(home, "sessions/2026/01/02");
+    const id = "01234567-1234-4321-9876-123456789012";
+    const file = join(folder, `rollout-2026-01-02T11-00-00-${id}.jsonl`);
+    const data = JSON.stringify({ type: "session_meta", payload: { id } }) + "\n";
+    mkdirSync(folder, { recursive: true });
+    mkdirSync(join(home, coldFolder));
+    writeFileSync(file, data);
+    await maintainCodex(home, "apply", 0);
+    expect(existsSync(file)).toBe(false);
+    if (damaged) writeFileSync(join(home, coldFolder, id, "invalid"), "");
+    const dump = join(scratch, "resume.json");
+    process.env.FAKE_CODEX_DUMP = dump;
+    await create({ environment: { HOME: scratch, CODEX_HOME: home } });
+    await instance.adapter.sendTurn({ threadId: "cold", resumeCursor: id, text: "Continue", recoveryText: "Never rebuild" });
+    const result = await recorder.until(event => event.type === "turn.completed");
+    if (damaged) {
+      expect(result).toMatchObject({ ok: false, stopReason: "storage_error" });
+      expect(existsSync(file)).toBe(false);
+      expect(existsSync(dump)).toBe(false);
+    } else {
+      expect(readFileSync(file, "utf8")).toBe(data);
+      const calls = JSON.parse(readFileSync(dump, "utf8")).calls;
+      expect(calls).toContainEqual(expect.objectContaining({ method: "thread/resume", params: expect.objectContaining({ threadId: id }) }));
+    }
   });
 
   it("says once when its team tools did not start", async () => {

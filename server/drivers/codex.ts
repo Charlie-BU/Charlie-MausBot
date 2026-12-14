@@ -53,6 +53,7 @@ import { codexDeveloperInstructions, syncCodexInstructions } from "./codex-instr
 import { volatileContextNote, withContextNote } from "./prompt-split.ts";
 import type { ApprovalMode } from "../../shared/approval-mode.ts";
 import { CodexDeviceAuthController } from "./codex-device-auth.ts"; import { messageItem } from "../harness/text-items.ts";
+import { managedCodexHome, prepareCodexTurn } from "./codex-cold.ts";
 import { codexAccountEmail, codexHome } from "./codex-identity.ts";
 import { keepChatsOutOfCodexHistory, linkSharedCodexHome } from "./codex-shared-home.ts";
 import { containsControlCharacter, mcpAppApprovalForm, mcpAppApprovalText, mcpElicitationDeclined, plainRecord } from "./codex-app-approval.ts";
@@ -656,12 +657,35 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
         const commandCwd = permissionLaunchCwd(turn.cwd ?? homedir());
         const releaseSlot = tryCodexLaunchSlot() ?? await waitForLaunchSlot(attempt);
         if (!releaseSlot) return;
-        const child = spawnHoldingSlot(releaseSlot, () => spawnCli(...codexLaunch(config.cli, appServerArgs), {
-          cwd: turn.cwd ?? homedir(),
-          env,
-          stdio: ["pipe", "pipe", "pipe"], ...customBox,
-        }, "bot"));
-
+        const home = codexHome(env);
+        let releaseHome: (() => void) | undefined;
+        let child: ReturnType<typeof spawnCli>;
+        let spawning = false;
+        try {
+          if (managedCodexHome(home)) {
+            active.set(threadId, { stop: async () => { stopRequested = true; return true; }, turnId, asks: new Map() });
+            if (!announced) emit({ ...base(threadId, turnId), type: "turn.started" });
+            announced = true;
+            releaseHome = await prepareCodexTurn(home, turn.resumeCursor);
+            if (stopRequested) throw Error("Interrupted");
+          }
+          spawning = true;
+          child = spawnHoldingSlot(releaseSlot, () => spawnCli(...codexLaunch(config.cli, appServerArgs), {
+            cwd: turn.cwd ?? homedir(),
+            env,
+            stdio: ["pipe", "pipe", "pipe"], ...customBox,
+          }, "bot"));
+          if (releaseHome) child.once("close", releaseHome);
+        } catch {
+          releaseHome?.();
+          releaseSlot();
+          authBridge?.close();
+          if (active.get(threadId)?.turnId === turnId) active.delete(threadId);
+          if (!announced) emit({ ...base(threadId, turnId), type: "turn.started" });
+          if (!stopRequested) emit({ ...base(threadId, turnId), type: "runtime.error", message: spawning ? "Cannot start Codex." : "Codex storage is busy or the archive could not be restored. Check storage and retry." });
+          emit({ ...base(threadId, turnId), type: "turn.completed", ok: false, stopReason: stopRequested ? "interrupted" : spawning ? "spawn_error" : "storage_error", cost: null });
+          return;
+        }
       let abandoned = false, resumedNativeThread = false;
       let codexThreadId: string | null = null;
       let codexTurnId: string | null = null;

@@ -125,6 +125,12 @@ function removeCodexSessions(root: string, sessions: ReadonlySet<string>): numbe
       if (id && sessions.has(id) && removeUnder(root, path)) removed++;
     }
   };
+  for (const id of sessions) {
+    if (!WHOLE_SESSION_ID.test(id)) continue;
+    for (const folder of [".omb-cold-index", ".omb-cold-v1"]) {
+      if (removeUnder(root, join(root, folder, id))) removed++;
+    }
+  }
   for (const folder of CODEX_SESSION_FOLDERS) walk(join(root, folder), 0);
   return removed;
 }
