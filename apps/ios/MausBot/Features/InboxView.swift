@@ -26,7 +26,7 @@ struct InboxView: View {
                 Spacer()
                 if model.inbox?.rows.contains(where: { $0.unread == true }) == true {
                     Button("全部已读") { mark("read-all") }
-                        .font(.maus(14)).foregroundStyle(Palette.accentText).frame(minHeight: 44)
+                        .font(.subheadline).foregroundStyle(Palette.accentText).frame(minHeight: 44)
                 }
             }.padding(.horizontal, 18)
             ScrollView {
@@ -39,7 +39,7 @@ struct InboxView: View {
                                 if model.open(peer, thread: task?.id) { dismiss() }
                             } label: {
                                 PanelRow(peer: peer, title: peer.name, detail: task?.label) {
-                                    Image(systemName: "chevron.right").font(.maus(12))
+                                    Image(systemName: "chevron.right").font(.caption)
                                 }
                             }
                         }
@@ -71,7 +71,7 @@ struct InboxView: View {
             } label: {
                 PanelRow(peer: model.peers.first { $0.id == item.from.botId }, symbol: "envelope", title: item.from.name,
                          detail: item.text.nonempty ?? item.card?.title, unread: item.unread == true) {
-                    Text(item.at.date, style: .time).font(.maus(12)).foregroundStyle(Palette.inkSecondary)
+                    Text(item.at.date, style: .time).font(.caption).foregroundStyle(Palette.inkSecondary)
                 }
             }
             if item.tab == "info" {
@@ -158,7 +158,7 @@ struct CompanionActivityView: View {
                         rows("未读消息", symbol: "envelope", items: picked.filter { !$0.waiting })
                     }
                     if let failed {
-                        Text(failed).font(.maus(14)).foregroundStyle(Palette.danger).padding()
+                        Text(failed).font(.subheadline).foregroundStyle(Palette.danger).padding()
                     } else if picked.isEmpty {
                         BlankSlate(symbol: today ? "sun.max" : "tray", title: today ? "今天还没有新对话" : "消息都读完了")
                     }
@@ -177,7 +177,7 @@ struct CompanionActivityView: View {
                     PanelRow(peer: item.peer, title: item.peer.name, detail: item.task.label, unread: item.unread) {
                         if let at = item.timestamp {
                             Text(at.date, style: Calendar.current.isDateInToday(at.date) ? .time : .date)
-                                .font(.maus(12)).foregroundStyle(Palette.inkSecondary)
+                                .font(.caption).foregroundStyle(Palette.inkSecondary)
                         }
                     }
                 }

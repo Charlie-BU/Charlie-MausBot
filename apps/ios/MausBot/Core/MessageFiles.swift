@@ -8,15 +8,6 @@ extension Attachment {
         return ["avif", "bmp", "gif", "heic", "heif", "jpeg", "jpg", "png", "tiff", "tif", "webp"].contains(ext)
     }
 
-    init(from decoder: Decoder) throws {
-        let fields = try decoder.container(keyedBy: CodingKeys.self)
-        kind = try fields.decodeIfPresent(String.self, forKey: .kind) ?? "image"
-        path = try fields.decode(String.self, forKey: .path)
-        name = try fields.decodeIfPresent(String.self, forKey: .name)
-        mime = try fields.decodeIfPresent(String.self, forKey: .mime)
-        size = try fields.decodeIfPresent(Int.self, forKey: .size)
-    }
-
     // Keep the encoded link spelling for the server's exact-message file check.
     static func links(in text: String, excluding files: [Attachment]) -> [Attachment] {
         guard text.contains("]"), text.utf8.count < 1_000_000,

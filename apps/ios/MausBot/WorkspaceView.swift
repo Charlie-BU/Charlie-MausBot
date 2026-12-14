@@ -69,7 +69,7 @@ struct WorkspaceView: View {
             let progress = drawer.progress ?? (workspace.listVisible ? 1 : 0)
             let sign: CGFloat = direction == .rightToLeft ? -1 : 1
             ZStack {
-                HomeView(visible: workspace.listVisible || swiping)
+                HomeView(visible: workspace.listVisible || swiping, compact: geo.size.height < 700)
                     .overlay { Color.black.opacity(reduced ? 0 : 0.22 * (1 - progress)).allowsHitTesting(false) }
                     .offset(x: reduced ? 0 : -0.28 * width * (1 - progress) * sign)
                     .opacity(reduced ? progress : 1)
@@ -135,7 +135,7 @@ struct WorkspaceView: View {
         return ZStack {
             if let message = notice {
                 HStack {
-                    Text(message).font(.maus(13, .medium)).fixedSize(horizontal: false, vertical: true)
+                    Text(message).font(.footnote).fixedSize(horizontal: false, vertical: true)
                     IconButton("xmark", "关闭提示", size: 12) { workspace.notice = nil; navigation.banner = nil }
                 }
                 .padding(.leading, 14).plate(16).padding(12)
@@ -227,9 +227,9 @@ struct ConnectionStrip: View {
                     Text(workspace.status == .connecting ? "连接中" : "重试中")
                 }
                 Spacer(minLength: 0)
-                Text("重新连接").font(.maus(13, .medium)).fixedSize(horizontal: true, vertical: false)
+                Text("重新连接").font(.footnote).fixedSize(horizontal: true, vertical: false)
             }
-            .font(.maus(13)).foregroundStyle(Palette.inkSecondary)
+            .font(.footnote).foregroundStyle(Palette.inkSecondary)
             .padding(.horizontal, 16).frame(minHeight: 44).background(Palette.panel)
         }
         .accessibilityHint(workspace.lastError ?? "")

@@ -1,4 +1,5 @@
 import Foundation
+import CoreImage
 import Vision
 
 enum PairPhoto {
@@ -18,9 +19,20 @@ enum PairPhoto {
         try Task.checkCancellation()
         let request = VNDetectBarcodesRequest()
         request.symbologies = [.qr]
-        try VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
+        let payloads: [String]
+        do {
+            try VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
+            payloads = request.results?.compactMap(\.payloadStringValue) ?? []
+        } catch {
+            try Task.checkCancellation()
+            // Vision can fail to initialize its barcode model on the iOS 27.2 simulator.
+            let context = CIContext(options: [.useSoftwareRenderer: true])
+            guard let detector = CIDetector(ofType: CIDetectorTypeQRCode, context: context,
+                                            options: [CIDetectorAccuracy: CIDetectorAccuracyHigh]) else { throw error }
+            payloads = detector.features(in: CIImage(cgImage: image)).compactMap { ($0 as? CIQRCodeFeature)?.messageString }
+        }
         try Task.checkCancellation()
-        return try select(request.results?.compactMap(\.payloadStringValue) ?? [])
+        return try select(payloads)
     }
 
     static func select(_ values: [String]) throws -> Invitation {

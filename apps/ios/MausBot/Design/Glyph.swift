@@ -9,20 +9,15 @@ struct Glyph: Equatable, Hashable {
         self.ink = ink
     }
 
-    init(body: String?, color: String?, original: Bool = false) {
-        let parts = (body ?? "").split(separator: "-").map(String.init)
-        if parts.count == 3, parts[0] == "glyph", Palette.shapes.contains(parts[1]), Palette.inks.contains(parts[2]) {
-            self.init(parts[1], parts[2])
-        } else if original {
-            self = .maus
-        } else {
-            let legacy = ["cursor": "wedge", "blob": "cloud", "circle": "blob", "squircle": "square",
-                          "capsule": "tablet", "drop": "teardrop", "shield": "house", "hexagon": "hex",
-                          "diamond": "sparkle", "star": "star"]
-            self.init(legacy[body ?? ""] ?? "blob", Palette.legacy[color ?? ""] ?? "purple")
-        }
+    init?(value: String) {
+        let parts = value.components(separatedBy: "-")
+        guard parts.count == 3, parts[0] == "glyph",
+              Palette.shapes.contains(parts[1]), Palette.inks.contains(parts[2]) else { return nil }
+        self.init(parts[1], parts[2])
     }
+
     static let maus = Glyph("wedge", "orange")
+    static let placeholder = Glyph("blob", "gray")
     var value: String { "glyph-\(shape)-\(ink)" }
     var color: Color { Color(rgba: Palette.inkValues[ink] ?? Palette.inkValues["purple"]!) }
     var botColor: String {

@@ -226,8 +226,14 @@ struct MessageSwipe {
 
     static func accepts(_ message: Message, start: CGFloat, translation: CGSize) -> Bool {
         guard start > 24, abs(translation.width) > abs(translation.height) * 1.4 else { return false }
-        guard !message.isMine, let text = message.text else { return true }
-        return !text.contains("```") && !text.contains("~~~") && !text.contains("|")
+        guard let text = message.text,
+              text.contains("```") || text.contains("~~~") || text.contains("|") else { return true }
+        return !MarkdownBlock.parse(text).contains { block in
+            switch block {
+            case .code, .table: true
+            default: false
+            }
+        }
     }
 }
 

@@ -24,7 +24,7 @@ struct VersionsView: View {
             ScrollView {
                 VStack(spacing: 10) {
                     if let issue {
-                        Text(issue).font(.maus(14)).foregroundStyle(Palette.danger)
+                        Text(issue).font(.subheadline).foregroundStyle(Palette.danger)
                         Button("重新加载") { retry += 1 }.frame(minHeight: 44)
                     } else if items.isEmpty { ProgressView().padding() }
                     ForEach(items) { item in
@@ -40,22 +40,22 @@ struct VersionsView: View {
                                     }
                                     Spacer()
                                     if chosen { Image(systemName: "checkmark.circle.fill").foregroundStyle(Palette.accentText) }
-                                }.font(.maus(13, .medium))
+                                }.font(.footnote)
                                 Text(verbatim: body.text.nonempty ?? body.files.first?.filename ?? item.summary)
-                                    .multilineTextAlignment(.leading).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
+                                    .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                             }
                             .padding(14).background(Palette.panel, in: RoundedRectangle(cornerRadius: 16))
                             .overlay(RoundedRectangle(cornerRadius: 16).stroke(chosen ? Palette.accent : Color.clear, lineWidth: 1.5))
                         }.accessibilityAddTraits(chosen ? .isSelected : [])
                     }
                     if items.count == 1 && branch.current != nil {
-                        Text("这条消息只有一个版本。").font(.maus(14)).foregroundStyle(Palette.inkSecondary)
+                        Text("这条消息只有一个版本。").font(.subheadline).foregroundStyle(Palette.inkSecondary)
                     }
                 }.padding(.horizontal, 20).padding(.vertical, 4)
             }
             if choice != nil && choice != branch.current?.id {
                 Text(blocked ?? "切换后，手机和电脑都会显示此版本的后续对话。")
-                    .font(.maus(13)).foregroundStyle(Palette.inkSecondary).padding(.horizontal, 20)
+                    .font(.footnote).foregroundStyle(Palette.inkSecondary).padding(.horizontal, 20)
                 Button(action: submit) {
                     Text(switching ? "正在切换…" : "切换到此版本").frame(maxWidth: .infinity)
                 }.buttonStyle(InkButton()).disabled(switching || !model.online || blocked != nil)

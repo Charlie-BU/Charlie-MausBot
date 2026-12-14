@@ -26,7 +26,7 @@ info="$bundle/Contents/Info.plist"
 mkdir -p "$(dirname "$binary")"
 export CLANG_MODULE_CACHE_PATH="$PWD/.build/modules"
 if [[ ! -x "$binary" || ! -f "$info" ]] ||
-   [[ -n "$(find MausBot Verification/Preview.swift Verification/PreviewSeed.swift Verification/preview.sh -newer "$binary" -print -quit)" ]] ||
+   [[ -n "$(find MausBot Verification/Preview.swift Verification/PreviewSeed.swift Verification/preview.sh Verification/marks.sh -newer "$binary" -print -quit)" ]] ||
    ! codesign --verify "$bundle" 2>/dev/null; then
   echo "Compiling ${name}…"
   swiftc "${target[@]}" -swift-version 6 -strict-concurrency=complete \
@@ -41,12 +41,10 @@ if [[ ! -x "$binary" || ! -f "$info" ]] ||
   plutil -insert LSMinimumSystemVersion -string 15.0 "$info"
   plutil -insert NSHighResolutionCapable -bool true "$info"
   if [[ "$name" == MausBotUIKitPreview ]]; then
+    plutil -insert UIApplicationSceneManifest -json '{"UIApplicationSupportsMultipleScenes":false,"UISceneConfigurations":{"UIWindowSceneSessionRoleApplication":[{"UISceneDelegateClassName":"MausPreviewScene"}]}}' "$info"
     images=MausBot/Resources/Images.xcassets
     resources="$bundle/Contents/Resources"
-    mkdir -p "$resources"
-    for mark in MarkClaude MarkCodex MarkGrok; do
-      sips -s format png -Z 128 "$images/$mark.imageset/mark.svg" --out "$resources/$mark.png" >/dev/null
-    done
+    bash Verification/marks.sh "$resources"
     icons="$PWD/.build/preview/MausBot.iconset"
     mkdir -p "$icons"
     for n in 16 32 128 256 512; do

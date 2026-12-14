@@ -4,6 +4,25 @@
 
 ## 先看界面
 
+### iPhone 模拟器
+
+用 Xcode 26 或更新版本打开 [MausBot.xcodeproj](MausBot.xcodeproj)，选择 MausBot scheme 和 iPhone 模拟器。工程已生成，运行 iOS 目标无需安装 XcodeGen、Node 或第三方 Swift 包。建议先选支持 Liquid Glass 的系统。
+
+使用 Xcode 27 时，模拟器显示在 [Device Hub](https://developer.apple.com/documentation/xcode/interacting-with-your-app-in-device-hub)。需要切换设备时，从 Xcode 菜单选择 Open Developer Tool → Device Hub，再在侧栏选择目标模拟器。手动检查输入时，若能用 Mac 键盘打字但屏幕上没有按键，请关闭 Simulate Hardware Keyboard，再用 Toggle Software Keyboard 显示屏幕键盘。
+
+在 **Edit Scheme → Run → Arguments** 添加以下启动参数，按 ⌘R。
+
+| Debug 启动参数 | 体验路径 |
+| --- | --- |
+| `--ui-fixture` | 打开 MausBot，展开工作过程，点按消息添加或更换表情。点标题栏的形象，换色并保存，返回查看历史气泡。发送一条消息，观察逐词淡入、换行上移、停止和重发 |
+| 再加 `--ui-type` | 打开小满，对照中英混排、时间、列表和代码。切换系统的粗体文本，展开键盘检查最后一行和表情 |
+| 再加 `--ui-reactions` | 使用此项时移除 `--ui-type`。打开小满查看短句、链接和多表情，打开 MausBot 查看竖图、单文件和多文件的角标 |
+| 再加 `--ui-history` | 打开 MausBot，接收回复时向上翻历史，然后点向下箭头回到最新 |
+
+样例在内存中播放固定回复，重新启动会重置修改。切换对话会重建样例历史。移除这些参数后正常启动，进入配对页。模型、附件等服务操作需要配对。
+
+### 在 Mac 上连接临时服务
+
 在仓库根目录运行以下命令。Mac 预览使用同一套页面和状态管理，窗口可缩到 320 点宽。它需要 macOS 15+、Swift 工具链、Node 24+ 和仓库依赖。首次使用新检出的仓库可执行 `pnpm install --frozen-lockfile`。
 
 ```sh
@@ -18,12 +37,12 @@ apps/ios/Verification/preview.sh --uikit
 
 先展开某个 Bot 的对话，再进入聊天，点开“工作过程”。点气泡可打开表情和操作，右滑引用。连续输入几行后展开编辑器，可以在编辑和 Markdown 预览之间切换。接收回复时只有新增词语淡入，代码和链接直接显示。上滑看历史时，浮动顶栏和输入框能透出下方内容。
 
-在 iOS 26 或以上、使用对应 SDK 构建时启用 Liquid Glass。iOS 18 使用系统模糊材质。App 读取系统的减弱动态效果、降低透明度和增强对比度设置。详见 [交互实现与对照](REVIEW.md#手机上如何呈现动效)。
+用户消息的玻璃底色随 Bot 形象变化。表情贴在对应气泡右下角，多个回应合并显示。中英文、标点、数字由系统排版，正文使用系统正文样式，代码使用系统等宽样式。标题和 Markdown 强调保留层级。App 跟随动态字体大小、粗体文本、减弱动态效果、降低透明度和增强对比度。iOS 26 及以上启用 Liquid Glass，iOS 18 使用系统模糊材质。详见 [交互实现与对照](REVIEW.md#手机上如何呈现动效)。
 
 ## 安装到自己的 iPhone
 
 1. 从 [Mac App Store 安装 Xcode](https://apps.apple.com/app/xcode/id497799835)，打开一次，按提示完成组件安装。使用支持手机系统的 Xcode。可在 Xcode 的 Settings → Components 安装 iOS Simulator，也可用 `xcodebuild -downloadPlatform iOS`。[Apple 的组件说明](https://developer.apple.com/documentation/xcode/downloading-and-installing-additional-xcode-components)
-2. 打开 [MausBot.xcodeproj](MausBot.xcodeproj)，选择 MausBot scheme 和 iPhone 模拟器，按 ⌘R。工程已生成，无需安装 XcodeGen、Node 或额外的 Swift 包。正常启动进入配对页。体验内置样例时，在 Debug 的 Run → Arguments 添加 `--ui-fixture`。进入 MausBot，输入一条消息，点发送。内置样例会在本地逐字播放一份固定的会前提醒，支持随时停止和重新发送。它使用临时数据，切换对话会重置示例历史，模型和附件等服务操作需要正式配对。体验后移除该参数。
+2. 按上文在模拟器里试用，确认移除 Debug 样例参数后能进入配对页。
 3. 上真机时，在 Xcode 的 Settings → Accounts 登录 Apple 账户，在 MausBot 应用目标的 Signing & Capabilities 选自己的 Personal Team，保留自动签名。把默认 Bundle Identifier `app.mausbot.personal` 改成自己唯一且固定的值。个人 Team 和证书留在本地。如果后续需要重新生成工程，可以按下方说明把签名配置独立保存。
 4. 连接 iPhone，完成信任和配对，按系统提示[开启开发者模式](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device)。在 Xcode 选择这台手机并按 ⌘R。
 5. 个人自用可用免费账户。按 [Apple 的 Personal Team 说明](https://developer.apple.com/help/account/basics/about-your-developer-account/)，免费描述文件自签发起 7 天失效，届时用相同的 Apple 账户和 Bundle ID 再构建安装。直接覆盖，保留本地数据。无需购买开发者会员或分发到商店。
@@ -79,13 +98,14 @@ DEVELOPMENT_TEAM = YOURTEAMID
 ```sh
 apps/ios/Verification/verify.sh --ui --motion --speech
 apps/ios/Verification/simulator.sh
+MAUS_IOS_DEVICE='iPhone SE (3rd generation)' MAUS_IOS_APPEARANCE=dark apps/ios/Verification/simulator.sh
 ```
 
-第一条完成设计同步检查、工程再生成比对、语法与并发检查、共享代码编译、Swift 契约、加密互操作、长会话和隔离服务测试，再输出 SwiftUI 与 UIKit 快照、角色动效短片和界面操作演示。加上 `--ui` 后还会在 Mac Catalyst 的隐藏窗口中通过辅助功能接口操作真实控件，结果见 `accessibility.log`。希望验证实际弹层时再加 `--presentations`，它临时打开一个可见的 UIKit 窗口，检查长文往返、附件、排队、切换模型和样例回复的停止与重发，结果见 `presentations.log`。`--ui --motion` 同时输出 `MausBot-flow.mp4`、`MausBot-effects.mp4`、`MausBot-stream.mp4`、`MausBot-motion.mp4` 和流式文字逐帧对照 `Reveal/`、`reveal.log`。建议先看 6.4 秒的 `MausBot-stream.mp4`，再看深色模式的 `MausBot-effects.mp4`。离屏录像按帧编码，`walkthrough.csv`、`effects.csv`、`stream.csv` 记录每帧实际采样毫秒数，动画时长以代码和实时采样为准。`--no-fixture` 可跳过本地服务。第二条需要完整 Xcode 和 iOS 18+ 运行时，构建未签名的 Release，创建临时模拟器执行两个测试目标，导出附件后清理本次创建的模拟器。也可在第一条末尾添加 `--ios`。默认产物位于 `apps/ios/.build/review`，可用 `MAUS_IOS_OUTPUT` 指定其他目录。
+第一条完成设计同步检查、工程再生成比对、语法与并发检查、共享代码编译、Swift 契约、加密互操作、长会话和隔离服务测试，再用 Mac Catalyst 的 UIKit 窗口生成 SwiftUI 界面快照，并输出角色动效短片和界面操作演示。加上 `--ui` 后还会在 Mac Catalyst 的隐藏窗口中通过辅助功能接口操作真实控件，结果见 `accessibility.log`。希望验证实际弹层时再加 `--presentations`，它临时打开一个可见的 UIKit 窗口，检查长文往返、附件、排队、切换模型和样例回复的停止与重发，结果见 `presentations.log`。`--ui --motion` 同时输出 `MausBot-flow.mp4`、`MausBot-effects.mp4`、`MausBot-stream.mp4`、`MausBot-motion.mp4` 和流式文字逐帧对照 `Reveal/`、`reveal.log`。建议先看 6.4 秒的 `MausBot-stream.mp4`，再看深色模式的 `MausBot-effects.mp4`。离屏录像按帧编码，`walkthrough.csv`、`effects.csv`、`stream.csv` 记录每帧实际采样毫秒数，动画时长以代码和实时采样为准。`--no-fixture` 可跳过本地服务。后两条需要完整 Xcode 26 或更高版本及 iOS 18+ 运行时，构建未签名的 Release，创建临时模拟器执行两个测试目标，导出附件后清理本次创建的模拟器。第三条指定小屏设备和深色外观，需要所选运行时支持该设备。也可在第一条末尾添加 `--ios`。默认产物位于 `apps/ios/.build/review`，可用 `MAUS_IOS_OUTPUT` 指定其他目录。
 
 ```sh
 node apps/ios/Verification/web-design.mjs --write
 (cd apps/ios && xcodegen generate)
 ```
 
-Web 点阵、配色或模型图标变化时运行第一条，并审查生成差异。增删 Swift 文件或调整目标时编辑 [project.yml](project.yml)，运行第二条，同步提交工程和共享 scheme。字体许可随资源保留。实现依据、验收分层和待验证的真机路径见 [REVIEW.md](REVIEW.md)。
+Web 形象、配色或模型图标变化时运行第一条，并审查生成差异。增删 Swift 文件或调整目标时编辑 [project.yml](project.yml)，运行第二条，同步提交工程和共享 scheme。字体由系统提供。详见 [实现与验收说明](REVIEW.md)。

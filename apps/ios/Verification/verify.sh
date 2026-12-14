@@ -61,8 +61,8 @@ catalyst=(-target "$(uname -m)-apple-ios18.0-macabi" -sdk "$sdk"
   -Fsystem "$sdk/System/iOSSupport/System/Library/Frameworks" -I "$sdk/System/iOSSupport/usr/include"
   -strict-concurrency=complete -warnings-as-errors -parse-as-library -j 6)
 swiftc "${catalyst[@]}" -swift-version 6 -DDEBUG -typecheck "${sources[@]}"
-echo 'Checking Release in the Xcode target language mode'
-swiftc "${catalyst[@]}" -swift-version 5 -typecheck "${sources[@]}"
+echo 'Checking the Release path with Swift 6'
+swiftc "${catalyst[@]}" -swift-version 6 -typecheck "${sources[@]}"
 echo 'Typechecking the shared Debug code and compiling an optimized macOS library'
 swiftc "${flags[@]}" -DDEBUG -typecheck "${sources[@]}"
 swiftc "${flags[@]}" -O -emit-library -module-name MausBot "${sources[@]}" -o "$scratch/libMausBot.dylib"
@@ -84,16 +84,13 @@ if (( fixture )); then
   (cd "$root/../.." && node --experimental-strip-types apps/ios/Verification/fixture.mjs "$scratch/smoke") | tee "$output/fixture.log"
 fi
 if (( ui )); then
-  echo 'Rendering shared SwiftUI views on macOS'
-  swiftc "${flags[@]}" -DVERIFICATION "${sources[@]}" Verification/PreviewSeed.swift Verification/Render.swift -o "$scratch/render"
-  "$scratch/render" "$output/SwiftUI"
-  echo 'Rendering compact UIKit layouts with Mac Catalyst'
+  echo 'Rendering SwiftUI layouts in a UIKit window with Mac Catalyst'
   bundle="$scratch/MausUIKitQA.app"
   mkdir -p "$bundle/Contents/MacOS"
   runner="$bundle/Contents/MacOS/MausUIKitQA"
   swiftc "${catalyst[@]}" -swift-version 6 -DVERIFICATION "${sources[@]}" Verification/PreviewSeed.swift \
     Verification/Walkthrough.swift Verification/Effects.swift Verification/Accessibility.swift Verification/Render.swift -o "$runner"
-  "$scratch/render" --marks "$bundle/Contents/Resources"
+  bash Verification/marks.sh "$bundle/Contents/Resources"
   info="$bundle/Contents/Info.plist"
   plutil -create xml1 "$info"
   plutil -insert CFBundleIdentifier -string app.mausbot.qa-catalyst "$info"
@@ -102,6 +99,7 @@ if (( ui )); then
   plutil -insert CFBundlePackageType -string APPL "$info"
   plutil -insert CFBundleVersion -string 1 "$info"
   plutil -insert LSUIElement -bool true "$info"
+  plutil -insert UIApplicationSceneManifest -json '{"UIApplicationSupportsMultipleScenes":false,"UISceneConfigurations":{"UIWindowSceneSessionRoleApplication":[{"UISceneDelegateClassName":"MausVerificationScene"}]}}' "$info"
   codesign --sign - --force "$bundle"
   echo 'Checking navigation, marked text, message actions and editing using the UIKit controls'
   "$runner" "$scratch" --accessibility | tee "$output/accessibility.log"
@@ -122,9 +120,11 @@ if (( ui )); then
       flag="--$take"
       if [[ "$take" == flow ]]; then flag="--walkthrough"; fi
       if [[ "$take" == stream ]]; then size=780x688; expected=192; fi
+      arguments=("$flag")
+      if [[ "$take" == effects ]]; then arguments+=(--ui-history); fi
       video="$output/MausBot-$take.mp4"
       echo "Recording the scripted UIKit walkthrough ($take)"
-      "$runner" "$output" "$flag" | ffmpeg -y -loglevel error -nostdin -f rawvideo -pixel_format rgba \
+      "$runner" "$output" "${arguments[@]}" | ffmpeg -y -loglevel error -nostdin -f rawvideo -pixel_format rgba \
         -video_size "$size" -framerate 30 -i pipe:0 -c:v libx264 -crf 17 -preset veryfast -pix_fmt yuv420p \
         -threads 3 -movflags +faststart "$video"
       frames="$(ffprobe -loglevel error -select_streams v:0 -show_entries stream=nb_frames -of csv=p=0 "$video")"

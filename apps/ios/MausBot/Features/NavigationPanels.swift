@@ -50,9 +50,9 @@ struct PanelRow<Trailing: View>: View {
                 Image(systemName: symbol).foregroundStyle(Palette.inkSecondary).frame(width: 27)
             }
             VStack(alignment: .leading, spacing: 4) {
-                marked(title).font(.maus(15, unread ? .semibold : .medium)).lineLimit(2)
+                marked(title).font(unread ? .headline : .body).lineLimit(2)
                 if let detail = detail?.nonempty {
-                    marked(detail).font(.maus(13)).foregroundStyle(Palette.inkSecondary).lineLimit(3)
+                    marked(detail).font(.footnote).foregroundStyle(Palette.inkSecondary).lineLimit(3)
                 }
             }
             Spacer(minLength: 3)
@@ -96,7 +96,7 @@ struct SearchView: View {
                 LazyVStack(alignment: .leading, spacing: 2) {
                     if !scope.online && !scope.query.isEmpty {
                         Label("仅搜索本机已有的列表和消息", systemImage: "iphone")
-                            .font(.maus(13)).foregroundStyle(Palette.inkSecondary).padding(10)
+                            .font(.footnote).foregroundStyle(Palette.inkSecondary).padding(10)
                     }
                     if !drafts.isEmpty { HomeLabel("草稿和未确认发送") }
                     ForEach(drafts) { item in
@@ -111,7 +111,7 @@ struct SearchView: View {
                                         .fixedSize(horizontal: true, vertical: false)
                                     Text(item.pendingID == nil ? "草稿" : "未确认")
                                 }
-                                .font(.maus(12, .medium)).frame(maxWidth: 70, alignment: .trailing)
+                                .font(.caption).frame(maxWidth: 70, alignment: .trailing)
                                 .foregroundStyle(item.pendingID == nil ? Palette.accentText : Palette.danger)
                                 .accessibilityLabel(item.pendingID == nil ? "草稿" : "未确认送达")
                             }
@@ -131,7 +131,7 @@ struct SearchView: View {
                         }.accessibilityIdentifier("result-" + item.task.id)
                     }
                     if fetching { ProgressView().padding().frame(maxWidth: .infinity) }
-                    if let failure { Text(failure).font(.maus(14)).foregroundStyle(Palette.danger).padding() }
+                    if let failure { Text(failure).font(.subheadline).foregroundStyle(Palette.danger).padding() }
                     if !hits.isEmpty { HomeLabel("消息") }
                     ForEach(hits) { hit in
                         Button {
@@ -141,7 +141,7 @@ struct SearchView: View {
                             PanelRow(peer: model.peers.first { $0.id == (hit.groupId ?? hit.botId) },
                                      symbol: "bubble.left", title: [hit.name, hit.task].compactMap { $0 }.joined(separator: " · "),
                                      detail: hit.snippet.previewLine, highlight: scope.query) {
-                                if hit.onActivePath == false { Text("旧版本").font(.maus(12)).foregroundStyle(Palette.inkTertiary) }
+                                if hit.onActivePath == false { Text("旧版本").font(.caption).foregroundStyle(Palette.inkTertiary) }
                             }
                         }.disabled(hit.onActivePath == false && hit.botId == nil)
                     }
@@ -220,7 +220,7 @@ struct ThreadsView: View {
                 } label: { Label("新对话", systemImage: "square.and.pencil") }
                     .disabled(!model.online || model.updating.contains("new-" + peer.id))
                     .foregroundStyle(Palette.accentText).frame(minHeight: 44)
-            }.padding(.horizontal, 20).font(.maus(14, .medium))
+            }.padding(.horizontal, 20).font(.subheadline)
             ScrollView {
                 LazyVStack(spacing: 1) {
                     ForEach(conversations) { task in
@@ -293,28 +293,28 @@ struct AccountView: View {
             ScrollView {
                 VStack(spacing: 16) {
                     Avatar(glyph: .maus, size: 65, state: model.online ? .happy : .error)
-                    Text(model.server.connection.serverName).font(.maus(18, .semibold))
-                    Text(model.server.connection.origin.host == "relay-only.invalid" ? "MausBot 中继" : model.server.connection.origin.absoluteString).font(.maus(13))
+                    Text(model.server.connection.serverName).font(.title3.bold())
+                    Text(model.server.connection.origin.host == "relay-only.invalid" ? "MausBot 中继" : model.server.connection.origin.absoluteString).font(.footnote)
                         .foregroundStyle(Palette.inkSecondary).textSelection(.enabled)
                     Label(model.online ? "已连接" : "正在重连", systemImage: model.online ? "checkmark.circle" : "wifi.exclamationmark")
-                        .foregroundStyle(model.online ? Palette.success : Palette.warning).font(.maus(14, .medium))
+                        .foregroundStyle(model.online ? Palette.success : Palette.warning).font(.subheadline)
                     Text(model.admin ? "管理员配对" : (model.companion ? "电脑配对" : "普通设备配对"))
-                        .font(.maus(13)).foregroundStyle(Palette.inkSecondary)
+                        .font(.footnote).foregroundStyle(Palette.inkSecondary)
                     if model.server.connection.routes != nil {
-                        Label("端到端加密", systemImage: "lock.shield").font(.maus(13)).foregroundStyle(Palette.success)
+                        Label("端到端加密", systemImage: "lock.shield").font(.footnote).foregroundStyle(Palette.success)
                     } else if model.server.connection.origin.scheme == "http" {
                         Text("当前为未加密的本地连接，请仅在受信任的网络使用。")
-                            .font(.maus(13)).foregroundStyle(Palette.warning)
+                            .font(.footnote).foregroundStyle(Palette.warning)
                     }
                     VStack(alignment: .leading, spacing: 12) {
-                        Text("外观").font(.maus(14, .medium))
+                        Text("外观").font(.subheadline)
                         Picker("外观", selection: $state.local.appearance) {
                             Text("跟随系统").tag(Appearance.system)
                             Text("浅色").tag(Appearance.light)
                             Text("深色").tag(Appearance.dark)
                         }.pickerStyle(.segmented).accessibilityIdentifier("appearance")
                         Toggle("启动时继续上次对话", isOn: $state.local.resumeOnLaunch)
-                            .font(.maus(14, .medium)).accessibilityIdentifier("resume-last")
+                            .font(.subheadline).accessibilityIdentifier("resume-last")
                     }
                     .padding(14).background(Palette.panel, in: RoundedRectangle(cornerRadius: 18))
                     Button("重新连接") { model.reconnect() }.buttonStyle(InkButton())

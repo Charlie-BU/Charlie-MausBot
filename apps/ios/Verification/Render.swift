@@ -1,7 +1,4 @@
-import CoreText
 import SwiftUI
-
-#if targetEnvironment(macCatalyst)
 import UIKit
 
 @MainActor
@@ -35,22 +32,21 @@ final class CaptureHost<Content: View> {
 }
 
 @main @MainActor
-private final class Host: NSObject, UIApplicationDelegate {
-    func application(_ app: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+private final class Host: NSObject, UIApplicationDelegate {}
+
+@objc(MausVerificationScene) @MainActor
+private final class VerificationScene: NSObject, UIWindowSceneDelegate {
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
         Task { @MainActor in
             do {
                 switch CommandLine.arguments.dropFirst(2).first {
                 case "--walkthrough", "--effects", "--stream":
-                    Render.registerFonts()
                     try await Walkthrough.record(take: CommandLine.arguments[2])
                 case "--reveal":
-                    Render.registerFonts()
                     try await Walkthrough.reveal()
                 case "--presentations":
-                    Render.registerFonts()
                     try await AccessibilityCheck.presentations()
                 case "--accessibility":
-                    Render.registerFonts()
                     try await AccessibilityCheck.run()
                 default: try Render.run()
                 }
@@ -60,43 +56,8 @@ private final class Host: NSObject, UIApplicationDelegate {
                 exit(1)
             }
         }
-        return true
     }
 }
-#else
-import AppKit
-
-private final class PreviewWindow: NSWindow {
-    override var backingScaleFactor: CGFloat { 2 }
-}
-
-@main @MainActor
-private enum Host {
-    static func main() throws {
-        NSApplication.shared.setActivationPolicy(.prohibited)
-        if CommandLine.arguments.count == 3 && CommandLine.arguments[1] == "--marks" {
-            let root = URL(filePath: CommandLine.arguments[2], directoryHint: .isDirectory)
-            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-            for name in ["MarkClaude", "MarkCodex", "MarkGrok"] {
-                let path = "MausBot/Resources/Images.xcassets/" + name + ".imageset/mark.svg"
-                guard let source = NSImage(contentsOfFile: path),
-                      let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 128, pixelsHigh: 128,
-                         bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
-                         colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
-                else { throw ClientError.invalidFile }
-                NSGraphicsContext.saveGraphicsState()
-                NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
-                source.draw(in: NSRect(x: 0, y: 0, width: 128, height: 128))
-                NSGraphicsContext.restoreGraphicsState()
-                guard let png = rep.representation(using: .png, properties: [:]) else { throw ClientError.invalidFile }
-                try png.write(to: root.appending(path: name + ".png"))
-            }
-            return
-        }
-        try Render.run()
-    }
-}
-#endif
 
 extension Showcase {
     static var permission: Message {
@@ -116,17 +77,9 @@ extension Showcase {
 }
 
 @MainActor private enum Render {
-    static func registerFonts() {
-        for name in ["geist", "geist-mono"] {
-            let file = URL(filePath: "MausBot/Resources/\(name).ttf")
-            CTFontManagerRegisterFontsForURL(file as CFURL, .process, nil)
-        }
-    }
-
     static func run() throws {
         let root = URL(filePath: CommandLine.arguments[1], directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        registerFonts()
         let snapshot = try CommandLine.arguments.dropFirst(2).first.map {
             try JSONDecoder().decode(PreviewSeed.Snapshot.self, from: Data(contentsOf: URL(filePath: $0)))
         }
@@ -296,15 +249,7 @@ extension Showcase {
     private static func media(_ model: Workspace) throws -> Page {
         func poster(_ glyph: Glyph, _ name: String, id: String, tall: Bool) throws -> Attachment {
             let file = Attachment(kind: "image", path: name + ".png", mime: "image/png")
-            let face = GlyphFrame(glyph: glyph, size: 94, state: .happy, elapsed: 1, pose: Pose(),
-                                  previous: .happy, previousTime: 0, previousPose: Pose())
-            let art = face.frame(width: tall ? 180 : 240, height: tall ? 240 : 180)
-                .background(LinearGradient(colors: [.white, glyph.color.opacity(0.24)],
-                                           startPoint: .topLeading, endPoint: .bottomTrailing))
-                .background(.white)
-            let renderer = ImageRenderer(content: art)
-            renderer.scale = 2
-            guard let image = renderer.cgImage else { throw ClientError.invalidFile }
+            guard let image = Showcase.poster(glyph, tall: tall) else { throw ClientError.invalidFile }
             model.thumbnails.store(image, for: file, thread: model.thread, message: id)
             return file
         }
@@ -319,7 +264,6 @@ extension Showcase {
 
     static func capture(_ content: some View, size: CGSize, dark: Bool, settle: Double) throws -> Data {
         let bounds = CGRect(origin: .zero, size: size)
-        #if targetEnvironment(macCatalyst)
         let host = try CaptureHost(content, bounds: bounds, dark: dark)
         defer { host.detach() }
         let format = UIGraphicsImageRendererFormat()
@@ -335,31 +279,5 @@ extension Showcase {
         RunLoop.main.run(until: Date().addingTimeInterval(settle))
         host.view.layoutIfNeeded()
         return try draw()
-        #else
-        let appearance = NSAppearance(named: dark ? .darkAqua : .aqua)!
-        NSApplication.shared.appearance = appearance
-        var png: Data?
-        appearance.performAsCurrentDrawingAppearance {
-            let host = NSHostingView(rootView: content)
-            host.frame = bounds
-            let window = PreviewWindow(contentRect: bounds, styleMask: .borderless, backing: .buffered, defer: false)
-            window.appearance = appearance
-            window.contentView = host
-            window.makeFirstResponder(nil)
-            host.layoutSubtreeIfNeeded()
-            RunLoop.main.run(until: Date().addingTimeInterval(settle))
-            host.layoutSubtreeIfNeeded()
-            host.displayIfNeeded()
-            guard let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width) * 2, pixelsHigh: Int(size.height) * 2,
-                bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
-                colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return }
-            bitmap.size = bounds.size
-            host.cacheDisplay(in: bounds, to: bitmap)
-            png = bitmap.representation(using: .png, properties: [:])
-            window.contentView = nil
-        }
-        guard let png else { throw ClientError.invalidFile }
-        return png
-        #endif
     }
 }

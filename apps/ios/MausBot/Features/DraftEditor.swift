@@ -20,7 +20,7 @@ struct MentionStrip: View {
                         Button { pick(member) } label: {
                             HStack(spacing: 6) {
                                 Avatar(glyph: member.glyph, size: 26, animates: false)
-                                Text(member.name).font(.maus(14, .medium))
+                                Text(member.name).font(.subheadline)
                             }.frame(minHeight: 44).padding(.horizontal, 12)
                                 .contentShape(Capsule())
                         }
@@ -101,7 +101,7 @@ struct DraftEditor: View {
             }.fixedSize()
             Text(draft.files.isEmpty ? compact : "\(draft.files.count) 个附件")
         }
-        .font(.maus(12)).foregroundStyle(Palette.inkSecondary).lineLimit(1)
+        .font(.caption).foregroundStyle(Palette.inkSecondary).lineLimit(1)
         .accessibilityElement(children: .ignore).accessibilityLabel(details)
     }
 
@@ -131,7 +131,7 @@ struct DraftEditor: View {
             focused = !previewing
         } label: {
             Label(previewing ? "继续编辑" : "预览", systemImage: previewing ? "pencil" : "eye")
-                .font(.maus(14, .medium)).lineLimit(1).fixedSize()
+                .font(.subheadline).lineLimit(1).fixedSize()
                 .padding(.horizontal, 12).frame(minWidth: 44, minHeight: 44)
                 .foregroundStyle(Palette.accentText).contentShape(Capsule())
         }.accessibilityIdentifier("toggle-preview")
@@ -177,20 +177,20 @@ struct DraftEditor: View {
             HStack(spacing: 12) {
                 Identity(peer: peer, size: 38, state: .idle, peers: model.peers, animated: false)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(peer.name).font(.maus(16, .semibold)).lineLimit(1).accessibilityAddTraits(.isHeader)
+                    Text(peer.name).font(.headline).lineLimit(1).accessibilityAddTraits(.isHeader)
                     ZStack(alignment: .leading) {
                         subtitle.id(previewing).transition(textTransition(isSource: !previewing))
                     }.animation(textMotion, value: previewing)
                 }
                 Spacer(minLength: 0)
                 Button("完成") { dismiss() }.fixedSize()
-                    .font(.maus(15, .semibold)).foregroundStyle(Palette.accentText)
+                    .font(.headline).foregroundStyle(Palette.accentText)
                     .frame(minWidth: 44, minHeight: 44).accessibilityIdentifier("collapse-editor")
             }.padding(.leading, 19).padding(.trailing, 13).padding(.top, 16).padding(.bottom, 9)
             Palette.hairline.frame(height: 0.5)
             ZStack(alignment: .topLeading) {
                 TextEditor(text: $text, selection: $selection)
-                    .font(.maus(16)).lineSpacing(6).scrollContentBackground(.hidden)
+                    .font(.body).scrollContentBackground(.hidden)
                     .focused($focused).scrollDismissesKeyboard(.interactively)
                     .autocorrectionDisabled()
                     #if os(iOS)
@@ -201,7 +201,7 @@ struct DraftEditor: View {
                     .accessibilityHidden(previewing).allowsHitTesting(!previewing)
                     .modifier(DraftFade(visible: !previewing, isSource: true))
                 if text.isEmpty {
-                    Text("给 \(peer.name) 发消息").font(.maus(16)).foregroundStyle(Palette.inkSecondary)
+                    Text("给 \(peer.name) 发消息").font(.body).foregroundStyle(Palette.inkSecondary)
                         .padding(.top, 17).padding(.horizontal, 19).allowsHitTesting(false).accessibilityHidden(true)
                 }
                 if previewing {

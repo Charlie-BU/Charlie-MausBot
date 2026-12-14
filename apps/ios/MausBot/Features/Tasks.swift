@@ -21,7 +21,7 @@ struct RoutineView: View {
                         Button {
                             editor = Editor(botID: model.selected.flatMap { $0.isGroup ? nil : $0.id } ?? bot.id)
                         } label: {
-                            Label("新建定时任务", systemImage: "plus").font(.maus(15, .medium))
+                            Label("新建定时任务", systemImage: "plus").font(.callout)
                                 .foregroundStyle(Palette.accentText)
                                 .frame(maxWidth: .infinity, minHeight: 46).plate()
                         }.accessibilityIdentifier("new-routine").disabled(!model.online)
@@ -34,7 +34,7 @@ struct RoutineView: View {
                         ForEach(schedule.routines) { item in
                             VStack(alignment: .leading, spacing: 4) {
                                 HStack(spacing: 8) {
-                                    Text(item.name).font(.maus(16, .semibold))
+                                    Text(item.name).font(.headline)
                                     Spacer()
                                     Toggle("启用", isOn: Binding(get: { item.enabled }, set: { enabled in
                                         update(item, enabled: enabled)
@@ -43,10 +43,10 @@ struct RoutineView: View {
                                 if let timing = item.schedule {
                                     let name = model.peers.first { $0.id == (item.groupId ?? item.botId) }?.name
                                     Text([name, timing.label].compactMap { $0 }.joined(separator: " · "))
-                                        .font(.maus(13, .medium)).foregroundStyle(Palette.inkSecondary)
+                                        .font(.footnote).foregroundStyle(Palette.inkSecondary)
                                 }
                                 if let prompt = item.prompt {
-                                    Text(prompt).font(.maus(14)).foregroundStyle(Palette.inkSecondary).lineLimit(4)
+                                    Text(prompt).font(.subheadline).foregroundStyle(Palette.inkSecondary).lineLimit(4)
                                 }
                                 HStack {
                                     if item.enabled, let next = item.nextRunAt {
@@ -58,7 +58,7 @@ struct RoutineView: View {
                                             .foregroundStyle(Palette.inkSecondary).frame(minWidth: 44, minHeight: 44)
                                     }
                                     Button("立即运行") { run = item }.foregroundStyle(Palette.accentText).frame(minHeight: 44)
-                                }.font(.maus(13, .medium))
+                                }.font(.footnote)
                             }.padding(.horizontal, 15).padding(.top, 14).padding(.bottom, 4)
                                 .background(Palette.panel, in: RoundedRectangle(cornerRadius: 18))
                                 .disabled(!model.online || model.updating.contains(item.id))
@@ -71,7 +71,7 @@ struct RoutineView: View {
                                 } label: {
                                     PanelRow(peer: model.peers.first { $0.id == (item.groupId ?? item.botId) },
                                              symbol: "clock", title: item.routineName, detail: item.startedAt?.date.formatted()) {
-                                        Text(item.label).font(.maus(13)).foregroundStyle(Palette.inkSecondary)
+                                        Text(item.label).font(.footnote).foregroundStyle(Palette.inkSecondary)
                                     }
                                 }.disabled(item.destination == nil)
                             }

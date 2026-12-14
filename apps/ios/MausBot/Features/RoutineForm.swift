@@ -35,16 +35,16 @@ struct RoutineForm: View {
                         if plan.frequency == .weekly { dayPicker }
                         DatePicker(plan.frequency == .once ? "开始" : "运行时间", selection: $plan.date,
                                    displayedComponents: plan.frequency == .once ? [.date, .hourAndMinute] : .hourAndMinute)
-                            .font(.maus(15)).frame(minHeight: 48)
+                            .font(.body).frame(minHeight: 48)
                         Text(plan.frequency == .once ? "按手机当前时区设置。"
                              : "重复任务按电脑或服务器的时区执行。")
-                            .font(.maus(13)).foregroundStyle(Palette.inkSecondary)
+                            .font(.footnote).foregroundStyle(Palette.inkSecondary)
                     } else {
                         Text((plan.original?.schedule?.label ?? "") + " · 请在电脑上更改时间规则。")
-                            .font(.maus(13)).foregroundStyle(Palette.inkSecondary)
+                            .font(.footnote).foregroundStyle(Palette.inkSecondary)
                     }
                     if let issue = plan.problem ?? failure {
-                        Text(issue).font(.maus(14)).foregroundStyle(Palette.danger)
+                        Text(issue).font(.subheadline).foregroundStyle(Palette.danger)
                     }
                 }
                 .textFieldStyle(.plain).padding(.horizontal, 20).padding(.vertical, 8)
@@ -63,7 +63,7 @@ struct RoutineForm: View {
     private var ownerLabel: some View {
         HStack(spacing: 10) {
             if let current { Avatar(glyph: current.glyph, size: 30, animates: false) }
-            Text(current?.name ?? "选择 Bot").font(.maus(15, .medium))
+            Text(current?.name ?? "选择 Bot").font(.callout)
             Spacer()
             if plan.original == nil { Image(systemName: "chevron.up.chevron.down") }
         }.frame(minHeight: 44)
@@ -77,7 +77,7 @@ struct RoutineForm: View {
                 Button {
                     if !plan.weekdays.insert(day).inserted { plan.weekdays.remove(day) }
                 } label: {
-                    Text(names[day]).font(.maus(14, .medium)).frame(width: 34, height: 34)
+                    Text(names[day]).font(.subheadline).frame(width: 34, height: 34)
                         .foregroundStyle(selected ? Palette.app : Palette.ink)
                         .background(selected ? Palette.ink : Palette.panel, in: Circle())
                         .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())

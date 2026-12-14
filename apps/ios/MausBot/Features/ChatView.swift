@@ -8,9 +8,9 @@ struct ChatView: View {
     @Environment(Navigation.self) private var navigation
     @Environment(\.accessibilityReduceMotion) private var reduced
     @Environment(\.scenePhase) private var scenePhase
-    @GestureState private var swiping = false
     @State private var phase: ScrollPhase = .idle
     @State private var bottomDistance: CGFloat = 0
+    @State private var timelineTravel: CGFloat = 0
     @State private var follow = true
     @State private var pendingCount = 0
     @State private var revealLatest = false
@@ -34,7 +34,6 @@ struct ChatView: View {
     }
     private var showsToolbar: Bool { availableHeight >= 208 && timelineHeight >= minimumHeightForToolbar }
     private var showsPin: Bool { showsToolbar && timelineHeight >= minimumHeightForToolbar + 50 && !model.pinnedMessages.isEmpty }
-    private var topInset: CGFloat { showsToolbar ? (showsPin ? 118 : 70) : 12 }
 
     private var needsProgress: Bool {
         !model.browsing && model.working && model.history.live.isEmpty && model.history.openCards.isEmpty &&
@@ -64,21 +63,19 @@ struct ChatView: View {
     var body: some View {
         VStack(spacing: 0) {
             ConnectionStrip()
-            VStack(spacing: 0) {
-                ZStack(alignment: .top) {
-                    timeline
+            timeline
+                .floatingBar(.top) {
                     if showsToolbar { topBar.transition(reduced ? .identity : .unfold) }
                 }
                 .animation(reduced ? nil : MausMotion.menu, value: showsToolbar)
-                Composer(peer: peer, height: availableHeight, toolbarHidden: !showsToolbar)
-                    .layoutPriority(1)
-                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(coordinateSpace)) } action: { frame in
-                        var update = Transaction()
-                        update.disablesAnimations = draftFrame.height == 0
-                        withTransaction(update) { draftFrame = frame }
-                    }
-            }
-            .clipped()
+                .floatingBar(.bottom) {
+                    Composer(peer: peer, height: availableHeight, toolbarHidden: !showsToolbar)
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(coordinateSpace)) } action: { frame in
+                            var update = Transaction()
+                            update.disablesAnimations = draftFrame.height == 0
+                            withTransaction(update) { draftFrame = frame }
+                        }
+                }
         }
         .coordinateSpace(name: coordinateSpace)
         .onAppear { observedThread = model.thread }
@@ -95,7 +92,6 @@ struct ChatView: View {
             await model.markRead(target)
         }
         .sensoryFeedback(.selection, trigger: swipe.distance >= MessageSwipe.replyThreshold) { _, crossed in crossed }
-        .onChange(of: swiping) { if !swiping { releaseSwipe() } }
         .onChange(of: model.listVisible) { if model.listVisible { actions = nil } }
         .onChange(of: model.history.lastID) {
             if let actions, !model.rows.contains(where: { $0.id == actions }) { self.actions = nil }
@@ -147,9 +143,9 @@ struct ChatView: View {
                 }
                 Button { navigation.panel = peer.isGroup ? .threads(peer) : .profile(peer) } label: {
                     HStack(spacing: 5) {
-                        Identity(peer: peer, size: 24, state: expression, peers: model.peers, typed: navigation.typed,
+                        Identity(peer: peer, size: 26, state: expression, peers: model.peers, typed: navigation.typed,
                                  animated: !model.listVisible)
-                        Text(peer.name).font(.maus(13, .medium)).lineLimit(1).minimumScaleFactor(0.8)
+                        Text(peer.name).font(.headline).lineLimit(1).minimumScaleFactor(0.8)
                     }
                     .padding(.horizontal, 11).frame(minHeight: 44)
                     .fixedSize(horizontal: false, vertical: true).contentShape(Capsule())
@@ -162,11 +158,11 @@ struct ChatView: View {
                 HStack(spacing: 4) {
                     Button { model.reload(message: pin) } label: {
                         Label(model.history.messages.first { $0.id == pin }?.shortText ?? "置顶消息", systemImage: "pin.fill")
-                            .lineLimit(1).font(.maus(13)).frame(maxWidth: .infinity, minHeight: 42, alignment: .leading)
+                            .lineLimit(1).font(.footnote).frame(maxWidth: .infinity, minHeight: 42, alignment: .leading)
                     }
                     if count > 1 {
                         Button { navigation.panel = .pins(id) } label: {
-                            Text("全部 \(count) 条").font(.maus(13, .medium)).lineLimit(1)
+                            Text("全部 \(count) 条").font(.footnote).lineLimit(1)
                                 .foregroundStyle(Palette.accentText).frame(minWidth: 44, minHeight: 44)
                                 .padding(.horizontal, 12).contentShape(Rectangle())
                         }.accessibilityIdentifier("all-pins")
@@ -179,8 +175,7 @@ struct ChatView: View {
             }
         }
         .glassGroup()
-        .padding(.horizontal, 10).padding(.top, 10)
-        .edgeFade(.top)
+        .padding(.horizontal, 10).padding(.top, 10).padding(.bottom, 8)
         .animation(reduced ? nil : MausMotion.panel, value: showsPin)
     }
 
@@ -211,7 +206,7 @@ struct ChatView: View {
                             }
                         } label: {
                             Text(model.loadingOlder ? "正在加载…" : "加载更早的消息")
-                                .font(.maus(13)).foregroundStyle(Palette.inkSecondary)
+                                .font(.footnote).foregroundStyle(Palette.inkSecondary)
                                 .frame(maxWidth: .infinity, minHeight: 44)
                         }.disabled(model.loadingOlder || model.loading)
                     }
@@ -229,7 +224,8 @@ struct ChatView: View {
                     }
                     timelineEnd
                 }
-                .padding(.horizontal, 12).padding(.top, topInset)
+                .padding(.horizontal, 12).padding(.top, showsToolbar ? 8 : 12)
+                .modifier(TimelineGlide(timelineTravel))
             }
             .background {
                 Color.clear.contentShape(Rectangle()).onTapGesture {
@@ -237,16 +233,15 @@ struct ChatView: View {
                     navigation.hideKeyboard = UUID()
                 }
             }
-            .scrollClipDisabled()
             .contentShape(Rectangle())
             .scrollIndicators(.hidden)
             .scrollDismissesKeyboard(.interactively)
             .defaultScrollAnchor(.bottom, for: .initialOffset)
             .defaultScrollAnchor(anchorsBottom ? .bottom : nil, for: .sizeChanges)
             .defaultScrollAnchor(.top, for: .alignment)
-            .onScrollGeometryChange(for: CGFloat.self) { geo in
-                geo.contentSize.height + geo.contentInsets.bottom - geo.visibleRect.maxY
-            } action: { _, gap in
+            .onScrollGeometryChange(for: ScrollGeometry.self) { $0 } action: { previous, current in
+                let gap = current.contentSize.height + current.contentInsets.bottom - current.visibleRect.maxY
+                smoothScroll(from: previous, to: current, gap: gap)
                 bottomDistance = gap
                 if phase == .interacting || phase == .decelerating {
                     follow = gap < 8
@@ -293,11 +288,12 @@ struct ChatView: View {
                     model.atBottom = true
                 }
             }
-            // A nonanimated expansion can cross from fitting to scrolling without adjusting the size-change anchor.
-            .task(id: needsBottomCorrection) {
-                guard needsBottomCorrection else { return }
-                do { try await Task.sleep(for: .milliseconds(reduced ? 16 : 260)) } catch { return }
-                if needsBottomCorrection { proxy.scrollTo(tail, anchor: .bottom) }
+            // iOS can leave a short thread top-aligned as the keyboard makes it scrollable.
+            .onChange(of: needsBottomCorrection) { _, adjust in
+                guard adjust else { return }
+                withTransaction(Transaction(animation: nil)) {
+                    proxy.scrollTo(tail, anchor: .bottom)
+                }
             }
             .task(id: bottomDistance > 80 && !follow) {
                 if bottomDistance > 80 && !follow {
@@ -320,13 +316,27 @@ struct ChatView: View {
                     else {
                         VStack(spacing: 8) {
                             Identity(peer: peer, size: 52, state: .idle, peers: model.peers, animated: false)
-                            Text(peer.name).font(.maus(17, .semibold))
+                            Text(peer.name).font(.headline)
                             Text(model.online ? "开始一段新对话" : "联网后加载消息，可以先写草稿")
-                                .font(.maus(13)).foregroundStyle(Palette.inkSecondary)
+                                .font(.footnote).foregroundStyle(Palette.inkSecondary)
                         }.allowsHitTesting(false)
                     }
                 }
             }
+        }
+    }
+
+    private func smoothScroll(from previous: ScrollGeometry, to current: ScrollGeometry, gap: CGFloat) {
+        guard !reduced, phase == .idle, anchorsBottom, !model.loading,
+              previous.containerSize.width == current.containerSize.width else { return }
+        let advance = current.contentOffset.y - previous.contentOffset.y
+        if previous.contentSize == current.contentSize, abs(advance) > 0, abs(advance) < timelineHeight,
+           (bottomDistance > 2 && abs(gap) <= 2 && advance > 0 ||
+            abs(bottomDistance) <= 2 && gap < -2 && advance < 0) {
+            withAnimation(MausMotion.panel) { timelineTravel += advance }
+        } else if !model.history.live.isEmpty, advance > 0, advance <= 80, gap <= 8, bottomDistance <= 8,
+                  previous.containerSize == current.containerSize, previous.contentInsets == current.contentInsets {
+            withAnimation(MausMotion.streamLine) { timelineTravel += advance }
         }
     }
 
@@ -337,7 +347,7 @@ struct ChatView: View {
             if visible {
                 HStack(spacing: 7) {
                     Avatar(glyph: peer.glyph, size: 34, state: expression, animates: !model.listVisible)
-                    Text(expression.label).font(.maus(13)).foregroundStyle(Palette.inkSecondary)
+                    Text(expression.label).font(.footnote).foregroundStyle(Palette.inkSecondary)
                         .contentTransition(.opacity)
                 }
                 .transition(reduced ? .identity : .lift)
@@ -368,10 +378,10 @@ struct ChatView: View {
                 } label: {
                     HStack {
                         Image(systemName: "arrow.down")
-                        if model.browsing { Text("回到最新消息").font(.maus(13)) }
-                        else if pendingCount > 0 { Text("\(pendingCount) 条新消息").font(.maus(13)) }
+                        if model.browsing { Text("回到最新消息").font(.footnote) }
+                        else if pendingCount > 0 { Text("\(pendingCount) 条新消息").font(.footnote) }
                     }.padding(.horizontal, 15).frame(minHeight: 44).plate(interactive: true)
-                }.accessibilityLabel("回到最新消息").padding(.bottom, 10)
+                }.accessibilityLabel("回到最新消息").accessibilityIdentifier("jump-to-latest").padding(.bottom, 10)
                 .transition(reduced ? .identity : .lift)
             }
         }
@@ -415,7 +425,7 @@ struct ChatView: View {
         .overlay(alignment: .trailing) {
             if swipe.distance < 0 {
                 Text(message.at.date, format: .dateTime.hour().minute())
-                    .font(.maus(12)).foregroundStyle(Palette.inkTertiary).opacity(min(1, -dx / 56))
+                    .font(.caption).foregroundStyle(Palette.inkTertiary).opacity(min(1, -dx / 56))
             }
         }
         .overlay(alignment: .leading) {
@@ -425,26 +435,127 @@ struct ChatView: View {
                     .opacity(min(1, dx / 54)).padding(.leading, 9)
             }
         }
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 12, coordinateSpace: .named(coordinateSpace))
-                .updating($swiping) { _, value, _ in value = true }
-                .onChanged { event in
-                    guard canRespond, !navigation.dragging else { return }
-                    let start = sign > 0 ? event.startLocation.x : width - event.startLocation.x
-                    let movement = CGSize(width: sign * event.translation.width, height: event.translation.height)
-                    swipe.update(message, start: start, translation: movement)
-                }
-                .onEnded { event in
-                    let movement = CGSize(width: sign * event.translation.width, height: event.translation.height)
-                    if !navigation.dragging && swipe.replies(to: message, ending: movement) {
-                        model.reply(to: message)
-                        navigation.keyboard = UUID()
-                    }
-                    releaseSwipe()
-                }
-        )
+        .modifier(MessagePan(space: space, accepts: { x, movement in
+            canRespond && !navigation.dragging &&
+                MessageSwipe.accepts(message, start: sign > 0 ? x : width - x, translation: movement)
+        }, changed: { x, movement in
+            swipe.update(message, start: sign > 0 ? x : width - x,
+                         translation: CGSize(width: sign * movement.width, height: movement.height))
+        }, ended: { movement in
+            let delta = CGSize(width: sign * movement.width, height: movement.height)
+            if !navigation.dragging && swipe.replies(to: message, ending: delta) {
+                model.reply(to: message)
+                navigation.keyboard = UUID()
+            }
+            releaseSwipe()
+        }))
         .modifier(SendLift(sent: message.isMine && message.sendId == model.lastSendID ? model.arrivedAt : nil,
                            origin: draftFrame))
+    }
+}
+
+private struct MessagePan: ViewModifier {
+    let space: String
+    let accepts: (CGFloat, CGSize) -> Bool
+    let changed: (CGFloat, CGSize) -> Void
+    let ended: (CGSize) -> Void
+
+    #if os(iOS)
+    func body(content: Content) -> some View {
+        content.gesture(HorizontalPan(action: self))
+    }
+
+    // On iOS, even a simultaneous SwiftUI drag on a row can take the vertical
+    // gesture from its parent scroll view. Reject it before recognition begins.
+    private struct HorizontalPan: UIGestureRecognizerRepresentable {
+        let action: MessagePan
+
+        final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+            var action: MessagePan
+            let converter: CoordinateSpaceConverter
+            private var origin = CGPoint.zero
+            var start: CGFloat = 0
+
+            init(_ action: MessagePan, converter: CoordinateSpaceConverter) {
+                self.action = action
+                self.converter = converter
+            }
+
+            func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+                guard gestureRecognizer.numberOfTouches == 0 else { return false }
+                origin = touch.location(in: nil)
+                return true
+            }
+
+            // UIKit can reset translation to zero as a pan begins. Measure from
+            // touch-down in the window so the moving bubble and edge stay independent.
+            func movement(_ recognizer: UIGestureRecognizer) -> CGSize {
+                let point = recognizer.location(in: nil)
+                return CGSize(width: point.x - origin.x, height: point.y - origin.y)
+            }
+
+            func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+                let delta = movement(recognizer)
+                start = converter.location(in: .named(action.space)).x - delta.width
+                return action.accepts(start, delta)
+            }
+        }
+
+        func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator {
+            Coordinator(action, converter: converter)
+        }
+
+        func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+            let pan = UIPanGestureRecognizer()
+            pan.delegate = context.coordinator
+            pan.maximumNumberOfTouches = 1
+            return pan
+        }
+
+        func updateUIGestureRecognizer(_ recognizer: UIPanGestureRecognizer, context: Context) {
+            context.coordinator.action = action
+        }
+
+        func handleUIGestureRecognizerAction(_ recognizer: UIPanGestureRecognizer, context: Context) {
+            let translation = context.coordinator.movement(recognizer)
+            switch recognizer.state {
+            case .began, .changed: action.changed(context.coordinator.start, translation)
+            case .ended: action.ended(translation)
+            case .failed, .cancelled: action.ended(.zero)
+            default: break
+            }
+        }
+    }
+    #else
+    @GestureState private var active = false
+    func body(content: Content) -> some View {
+        content.simultaneousGesture(
+            DragGesture(minimumDistance: 12, coordinateSpace: .named(space))
+                .updating($active) { _, value, _ in value = true }
+                .onChanged { event in
+                    if accepts(event.startLocation.x, event.translation) {
+                        changed(event.startLocation.x, event.translation)
+                    }
+                }
+                .onEnded { ended($0.translation) }
+        )
+        .onChange(of: active) { if !active { ended(.zero) } }
+    }
+    #endif
+}
+
+// SwiftUI's bottom anchor applies each new line's entire height in one frame.
+private struct TimelineGlide: GeometryEffect {
+    let destination: CGFloat
+    var animatableData: CGFloat
+
+    init(_ position: CGFloat) {
+        destination = position
+        animatableData = position
+    }
+
+    func effectValue(size: CGSize) -> ProjectionTransform {
+        ProjectionTransform(CGAffineTransform(translationX: 0, y: destination - animatableData))
     }
 }
 
@@ -456,7 +567,7 @@ private struct UnreadDivider: View {
     var body: some View {
         HStack(spacing: 12) {
             LinearGradient(colors: [.clear, Palette.accent.opacity(0.55)], startPoint: .leading, endPoint: .trailing).frame(height: 0.5)
-            Text("新消息").font(.maus(12, .medium)).fixedSize().foregroundStyle(Palette.accentText)
+            Text("新消息").font(.caption).fixedSize().foregroundStyle(Palette.accentText)
             LinearGradient(colors: [Palette.accent.opacity(0.55), .clear], startPoint: .leading, endPoint: .trailing).frame(height: 0.5)
         }
         .opacity(faded ? 0 : 1)

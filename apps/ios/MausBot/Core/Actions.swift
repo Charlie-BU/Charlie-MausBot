@@ -38,9 +38,11 @@ extension Workspace {
     }
 
     var pinnedMessages: [String] {
-        if let ids = currentTask?.pinnedMessageIds, !ids.isEmpty { return ids }
-        let legacy = currentTask?.pinnedMessageId ?? (selected?.threadId == thread ? selected?.pinnedMessageId : nil)
-        return legacy.map { [$0] } ?? []
+        guard let peer = selected else { return [] }
+        let task = peer.thread(thread)
+        guard peer.isGroup else { return task?.pinnedMessageIds ?? [] }
+        let pin = thread == peer.threadId ? peer.pinnedMessageId : task?.pinnedMessageId
+        return pin.map { [$0] } ?? []
     }
 
     var canPinMessages: Bool {
@@ -54,8 +56,6 @@ extension Workspace {
             if peer.isGroup {
                 try await server.change(peer.route, ["pinnedMessageId": pinned ? target : ""], method: "PATCH")
                 try await refresh()
-            } else if !pinned && currentTask?.pinnedMessageIds?.isEmpty != false {
-                try await updateThread(peer, id, ["pinnedMessageId": ""])
             } else {
                 try await updateThread(peer, id, ["messagePin": ["id": target, "pinned": pinned] as [String: any Sendable]])
             }
@@ -92,6 +92,17 @@ extension Workspace {
 
     func react(to message: Message, emoji: String) async {
         let id = thread
+        #if DEBUG || VERIFICATION
+        if preview {
+            var updated = message
+            let existing = (message.reactions ?? []).first { $0.by == "user" }
+            var reactions = (message.reactions ?? []).filter { $0.by != "user" }
+            if existing?.emoji != emoji { reactions.append(.init(emoji: emoji, by: "user")) }
+            updated.reactions = reactions
+            accept(updated, in: id, patch: true)
+            return
+        }
+        #endif
         await perform("react-" + message.id) {
             struct Response: Decodable { let message: Message }
             let response: Response = try await server.post("threads/\(id)/messages/\(message.id)/reactions",

@@ -44,10 +44,13 @@ struct ModelView: View {
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 9) {
                     EngineMark(selection: original)
-                    Text(title).font(.maus(16, .semibold)).lineLimit(2)
+                    Text(title).font(.headline).lineLimit(2)
+                    Text("当前").font(.caption).foregroundStyle(Palette.inkSecondary)
+                        .padding(.horizontal, 8).padding(.vertical, 4)
+                        .background(Palette.inset, in: Capsule()).fixedSize()
                 }
                 Text(model.working ? "等本轮结束后即可切换。" : "切换会应用到 \(peer.name) 的全部对话，包括已有对话。")
-                    .font(.maus(13)).foregroundStyle(Palette.inkSecondary)
+                    .font(.footnote).foregroundStyle(Palette.inkSecondary)
             }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20)
             if model.admin || model.companion {
                 if engines.contains(where: { $0.models?.options.isEmpty == false }) {
@@ -140,6 +143,7 @@ struct ModelView: View {
                         .accessibilityHidden(true)
                 }
             }
+            .background(Palette.accent.opacity(active ? 0.09 : 0), in: RoundedRectangle(cornerRadius: 14))
         }
         .accessibilityIdentifier("model-" + item.id)
         .disabled(hint != nil || updating).accessibilityAddTraits(active ? .isSelected : [])

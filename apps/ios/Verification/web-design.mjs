@@ -4,21 +4,23 @@ import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const swift = new URL("../MausBot/Design/WebDesign.swift", import.meta.url);
+// The Web white-text algorithm is internal to user-bubble-tone.ts.
+const tone = readFileSync(root + "src/lib/user-bubble-tone.ts", "utf8");
 const { outputFiles } = buildSync({
   stdin: {
-    contents: `export { userBubbleStyle } from "./src/lib/user-bubble-tone";
-      export { MAUS_COLORS } from "./src/lib/mascot";
-      export { SHAPES, INKS, chooseGlyph } from "./shared/glyph"`,
-    resolveDir: root,
+    contents: `${tone}
+      export { MAUS_COLORS, whiteInkTone };
+      export { SHAPES, INKS } from "../../shared/glyph"`,
+    resolveDir: root + "src/lib", loader: "ts",
   },
   bundle: true, write: false, format: "esm", platform: "node",
 });
-const { userBubbleStyle, MAUS_COLORS, SHAPES, INKS, chooseGlyph } =
+const { whiteInkTone, MAUS_COLORS, SHAPES, INKS } =
   await import("data:text/javascript;base64," + Buffer.from(outputFiles[0].contents).toString("base64"));
 const css = readFileSync(root + "src/styles.css", "utf8");
 const avatar = readFileSync(root + "src/components/GlyphAvatar.tsx", "utf8");
 const paths = Object.fromEntries([...avatar.matchAll(/^  (\w+): "(M[^"]+)"/gm)].map(([, shape, path]) => [shape, path]));
-const palette = ["app", "panel", "card", "raised", "composer", "composer-ring", "inset", "control", "ink", "ink-secondary",
+const palette = ["app", "panel", "card", "raised", "composer", "inset", "control", "ink", "ink-secondary",
   "ink-tertiary", "hairline", "accent", "accent-text", "success", "danger", "warning"];
 
 function rgba(hex) {
@@ -74,7 +76,12 @@ function shapeBody(name) {
   return lines.join("\n            ");
 }
 
-const entries = Object.keys(MAUS_COLORS);
+function bubbles(palette) {
+  return Object.entries(palette).map(([name, hue]) => {
+    const { background, deep } = whiteInkTone(hue);
+    return `        "${name}": (${rgba(background)}, ${rgba(deep)}),`;
+  }).join("\n");
+}
 const output = `import SwiftUI
 
 // Generated from the Web design tokens and GlyphAvatar by Verification/web-design.mjs.
@@ -84,11 +91,11 @@ enum WebDesign {
     static let inkValues: [String: UInt32] = [
 ${Object.entries(INKS).map(([k,v]) => '        "' + k + '": ' + rgba(v) + ',').join("\n")}
     ]
-    static let legacy: [String: String] = [
-${entries.map(k => '        "' + k + '": "' + chooseGlyph({color:k}).ink + '",').join("\n")}
-    ]
     static let bubbles: [String: (UInt32, UInt32)] = [
-${entries.map(k => '        "' + k + '": (' + userBubbleStyle(k,{whiteInk:true}).backgroundImage.match(/#\w+/g).map(rgba).join(", ") + '),').join("\n")}
+${bubbles(MAUS_COLORS)}
+    ]
+    static let glyphBubbles: [String: (UInt32, UInt32)] = [
+${bubbles(INKS)}
     ]
 ${palette.map(k => '    static let ' + k.replace(/-(.)/g, (_, c) => c.toUpperCase()) + ' = Color.themed(' + color("daylight",k) + ', ' + color("midnight",k) + ')').join("\n")}
 

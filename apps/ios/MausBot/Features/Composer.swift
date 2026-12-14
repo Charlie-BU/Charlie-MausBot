@@ -215,7 +215,7 @@ struct Composer: View {
                     }.padding(.horizontal, 12).frame(minHeight: 44)
                 }.plate().accessibilityIdentifier("composer-details")
             }
-        }.font(.maus(14, .medium))
+        }.font(.subheadline)
     }
 
     private var controls: some View {
@@ -234,8 +234,8 @@ struct Composer: View {
                             Image(systemName: "hand.raised")
                             Text(request.card?.title ?? "等你确认").lineLimit(1)
                             Spacer()
-                            Text("查看").font(.maus(14, .medium))
-                        }.font(.maus(14)).foregroundStyle(Palette.accentText)
+                            Text("查看").font(.subheadline)
+                        }.font(.subheadline).foregroundStyle(Palette.accentText)
                             .padding(.horizontal, 14).frame(minHeight: 44).plate(16)
                     }.accessibilityIdentifier("pending-action").transition(insertion)
                 }
@@ -253,7 +253,7 @@ struct Composer: View {
                 else if let goal = model.draft.goal(for: peer), height >= 252 {
                     Label(model.working ? "等本轮结束后即可发送目标" : (goal.isEmpty ? "输入目标，Bot 会持续推进" : "以目标模式发送"),
                           systemImage: "flag.fill")
-                        .font(.maus(13, .medium)).foregroundStyle(Palette.accentText)
+                        .font(.footnote).foregroundStyle(Palette.accentText)
                         .transition(insertion)
                 }
                 if showPaste && focused && !model.draft.ready && height >= 252 {
@@ -274,18 +274,26 @@ struct Composer: View {
         .onChange(of: phase) { _, value in
             if value == .background || (value == .inactive && dictation.phase == .recording) { dictation.stop() }
         }
-        .onChange(of: model.listVisible) { if model.listVisible { dictation.stop() } }
+        .onChange(of: model.listVisible) { _, open in
+            if open {
+                focused = false
+                selection = nil
+                dictation.stop()
+            }
+        }
         .onChange(of: navigation.panel?.id) { if navigation.panel != nil { dictation.stop() } }
         .onChange(of: dictation.problem) { _, error in if let error { model.notice = error } }
         .onChange(of: picking) { navigation.picking = picking }
         .onDisappear { dictation.stop(); navigation.picking = false }
         .padding(.horizontal, 10).padding(.top, 5).padding(.bottom, 8)
-        .edgeFade(.bottom)
         .onChange(of: navigation.keyboard) { focused = true }
         .onChange(of: focused) { if focused { navigation.reader.stop() } }
         .onChange(of: navigation.reader.message) { if navigation.reader.message != nil { focused = false } }
         .onChange(of: navigation.hideKeyboard) { focused = false }
-        .onChange(of: model.draft.text.isEmpty) { _, empty in if empty { tall = false } }
+        .onChange(of: model.draft.text.isEmpty) { _, empty in
+            if empty { tall = false }
+            else { showPaste = false }
+        }
     }
 
     private var filePicker: some View {
@@ -305,10 +313,10 @@ struct Composer: View {
         filePicker
         #if os(iOS)
         .onChange(of: focused) { _, hasFocus in
-            showPaste = hasFocus && UIPasteboard.general.hasImages
+            showPaste = hasFocus && !model.draft.ready && UIPasteboard.general.hasImages
         }
         .onChange(of: phase) { _, new in
-            if new == .active && focused { showPaste = UIPasteboard.general.hasImages }
+            if new == .active && focused { showPaste = !model.draft.ready && UIPasteboard.general.hasImages }
         }
         .photosPicker(isPresented: $pickPhotos, selection: $photos, maxSelectionCount: 10,
                       selectionBehavior: .ordered, matching: .images)
@@ -339,7 +347,7 @@ struct Composer: View {
     private var pasteImage: some View {
         HStack(spacing: 9) {
             Image(systemName: "photo").foregroundStyle(Palette.inkSecondary)
-            Text("剪贴板图片").font(.maus(14))
+            Text("剪贴板图片").font(.subheadline)
             Spacer()
             PasteButton(payloadType: PastedImage.self) { images in
                 let id = model.thread
@@ -361,14 +369,16 @@ struct Composer: View {
             HStack(alignment: .bottom, spacing: 0) {
                 let placeholder = "给 \(peer.name) 发消息"
                 TextField("", text: entry, selection: $selection, axis: .vertical)
-                    .textFieldStyle(.plain).font(.maus(16)).focused($focused)
+                    .textFieldStyle(.plain).font(.body).focused($focused)
+                    .id(model.listVisible)
                     .accessibilityLabel(placeholder)
+                    .accessibilityIdentifier("composer")
                     .overlay(alignment: .leading) {
                         if model.draft.text.isEmpty {
                             ViewThatFits(in: .horizontal) {
                                 Text(verbatim: placeholder).fixedSize()
                                 Text("发消息").lineLimit(1)
-                            }.font(.maus(16)).foregroundStyle(Palette.inkSecondary)
+                            }.font(.body).foregroundStyle(Palette.inkSecondary)
                                 .allowsHitTesting(false).accessibilityHidden(true)
                                 .transition(.opacity)
                         }
@@ -376,6 +386,8 @@ struct Composer: View {
                     .lineLimit(1...lines).fixedSize(horizontal: false, vertical: true)
                     .padding(.vertical, 9).padding(.leading, 16)
                     .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                    .onTapGesture { focused = true }
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { value in
                         var change = Transaction()
                         change.disablesAnimations = fieldHeight == 0
@@ -384,7 +396,6 @@ struct Composer: View {
                             fieldHeight = value
                         }
                     }
-                    .accessibilityIdentifier("composer")
                     .transaction { $0.animation = nil }
                 trailingControls
             }
@@ -446,11 +457,15 @@ struct Composer: View {
     }
 
     private func actionIcon(_ icon: String, active: Bool) -> some View {
-        Image(systemName: icon).font(.system(size: icon == "stop.fill" ? 12 : 17, weight: .medium))
-            .contentTransition(reduced ? .identity : .symbolEffect(.replace))
-            .foregroundStyle(Palette.app).frame(width: 36, height: 36)
-            .background(Palette.ink.opacity(active ? 1 : 0.3), in: Circle())
-            .frame(width: 44, height: 44).contentShape(Rectangle())
+        ZStack {
+            Image(systemName: icon).font(.system(size: icon == "stop.fill" ? 12 : 17, weight: .semibold))
+                .id(icon)
+                .transition(reduced ? .identity : .opacity.combined(with: .offset(y: icon == "arrow.up" ? 3 : -3)))
+        }
+        .animation(reduced ? nil : MausMotion.press, value: icon)
+        .foregroundStyle(Palette.app).frame(width: 36, height: 36)
+        .background(Palette.ink.opacity(active ? 1 : 0.3), in: Circle())
+        .frame(width: 44, height: 44).contentShape(Rectangle())
     }
 
     private var recordingBar: some View {
@@ -520,7 +535,7 @@ struct Composer: View {
                             FileThumbnail(file: file, thread: model.thread, message: "", mine: true, maximum: 55)
                         } else {
                             Label(file.filename, systemImage: file.symbol).lineLimit(1).truncationMode(.middle)
-                                .font(.maus(13)).frame(maxWidth: 140).padding(.leading, 12)
+                                .font(.footnote).frame(maxWidth: 140).padding(.leading, 12)
                         }
                         IconButton("xmark.circle.fill", "移除 " + file.filename, size: 16) { model.removeFile(file) }
                     }.background(Palette.panel, in: RoundedRectangle(cornerRadius: 11))
@@ -546,7 +561,7 @@ struct Composer: View {
             Text(model.history.messages.first { $0.id == id }?.shortText ?? "原消息").lineLimit(1)
             Spacer()
             clearReference
-        }.padding(.leading, 14).font(.maus(13)).plate(16)
+        }.padding(.leading, 14).font(.footnote).plate(16)
     }
 
     @ViewBuilder private func commands(_ query: SlashQuery) -> some View {
@@ -564,9 +579,9 @@ struct Composer: View {
                             focused = true
                         } label: {
                             VStack(alignment: .leading, spacing: 1) {
-                                Text("/" + skill.name).font(.maus(14, .semibold)).lineLimit(1)
+                                Text("/" + skill.name).font(.subheadline.bold()).lineLimit(1)
                                 if let detail = skill.description?.nonempty {
-                                    Text(verbatim: detail).lineLimit(1).font(.maus(12)).foregroundStyle(Palette.inkSecondary)
+                                    Text(verbatim: detail).lineLimit(1).font(.caption).foregroundStyle(Palette.inkSecondary)
                                 }
                             }
                             .frame(maxWidth: 216, minHeight: 44, alignment: .leading)
@@ -602,17 +617,20 @@ private struct UsageMeter: View {
     var body: some View {
         Button { detail = true } label: {
             ZStack {
-                Circle().stroke(Palette.inkSecondary.opacity(0.5), lineWidth: 1.6)
                 if let progress {
-                    Circle().trim(from: 0, to: progress).stroke(progress > 0.85 ? Palette.warning : Palette.ink,
+                    Circle().stroke(Palette.inkSecondary.opacity(0.5), lineWidth: 1.6)
+                    Circle().trim(from: 0, to: max(0.04, progress)).stroke(progress > 0.85 ? Palette.warning : Palette.ink,
                         style: StrokeStyle(lineWidth: 1.7, lineCap: .round))
                         .rotationEffect(.degrees(-90))
+                } else {
+                    Image(systemName: "speedometer").font(.system(size: 16)).foregroundStyle(Palette.inkSecondary)
                 }
-            }.frame(width: 13, height: 13).frame(width: 44, height: 44).contentShape(Rectangle())
+            }.frame(width: 15, height: 15).frame(width: 44, height: 44).contentShape(Rectangle())
         }.accessibilityLabel(label)
+            .accessibilityIdentifier("context-usage")
             .popover(isPresented: $detail) {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(label).font(.maus(15, .semibold))
+                    Text(label).font(.headline)
                     if let usage {
                         if let context = usage.context {
                             Text("当前 " + context.tokens.formatted() + (context.window.map { " / " + $0.formatted() } ?? ""))

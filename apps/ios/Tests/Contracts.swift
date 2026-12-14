@@ -349,9 +349,11 @@ private enum Contracts {
         let documents = Attachment.links(in: links, excluding: [known])
         try require(documents.map(\.filename) == ["日 A.pdf", "promo.png"] && documents.allSatisfy(\.linked),
                     "Only distinct local Markdown files become attachments")
-        let legacy = try JSONDecoder().decode(Attachment.self, from: Data(#"{"path":"old.png"}"#.utf8))
-        let gallery = MessageFiles(thread: "work", message: "reply", files: [legacy, known] + documents + [legacy])
-        try require(legacy.visual && gallery.gallery(for: legacy).map(\.filename) == ["old.png", "promo.png"] &&
+        let photo = try JSONDecoder().decode(Attachment.self, from: Data(#"{"kind":"image","path":"cover.png","mime":"image/png"}"#.utf8))
+        let untyped = Data(#"{"path":"cover.png","mime":"image/png"}"#.utf8)
+        try require((try? JSONDecoder().decode(Attachment.self, from: untyped)) == nil, "Attachments require an explicit kind")
+        let gallery = MessageFiles(thread: "work", message: "reply", files: [photo, known] + documents + [photo])
+        try require(photo.visual && gallery.gallery(for: photo).map(\.filename) == ["cover.png", "promo.png"] &&
                     gallery.gallery(for: known) == [known], "Gallery preserves photo order and keeps files separate")
         let userLink = Message(id: "user", role: "user", kind: "text", text: links, at: 1)
         try require(MessageContent(userLink).files.isEmpty, "Draft Markdown cannot create downloadable Bot files")
@@ -390,6 +392,10 @@ private enum Contracts {
         try require(form.response([["A"], ["第一行\nQ: 内容"]])?.contains("Answers (JSON):") == true, "Multiline answers use unambiguous JSON")
         let proposal = Card(title: "Review", requestId: "r1", skillRequest: Card.Proposal())
         try require(proposal.isOpen && proposal.needsDesktop, "Skill approval requires a reviewed digest on the desktop")
+        let unversioned = Data(#"{"questions":[]}"#.utf8)
+        try require((try? JSONDecoder().decode(Questionnaire.self, from: unversioned)) == nil, "Questionnaires require a version")
+        let unknown = Questionnaire(version: 2, questions: form.questions)
+        try require(Card(title: "Question", questionRequest: unknown).needsDesktop, "Unrecognized questions stay on the desktop")
         let stale = Card(title: "Review", requestId: "r2", expired: true)
         try require(!stale.isOpen, "Expired permission cannot be answered")
         let activity = Message(id: "tool-a", role: "bot", kind: "activity", at: 1)
@@ -430,8 +436,13 @@ private enum Contracts {
                     !pull.replies(to: second, ending: CGSize(width: 59, height: 88)),
                     "Reply follows the release point and belongs to the original row")
         var table = second
-        table.text = "| a | b |"
-        try require(!MessageSwipe.accepts(table, start: 32, translation: swipe), "Horizontal content keeps its gesture")
+        table.text = "上午 | 下午"
+        try require(MessageSwipe.accepts(table, start: 32, translation: swipe), "A pipe in plain text still allows a reply")
+        table.text = "| a | b |\n| --- | --- |\n| 1 | 2 |"
+        try require(!MessageSwipe.accepts(table, start: 32, translation: swipe), "A table keeps horizontal scrolling")
+        var code = first
+        code.text = "~~~swift\nlet count = 3\n~~~"
+        try require(!MessageSwipe.accepts(code, start: 32, translation: swipe), "A code block keeps horizontal scrolling")
         try require(MessageSwipe.offset(-120) == -82 && MessageSwipe.offset(56) == 56 && MessageSwipe.offset(80) == 62 &&
                     MessageSwipe.offset(220) == 76, "Reply resistance and timestamp limits")
         var demo = peer
@@ -484,16 +495,30 @@ private enum Contracts {
             _ = try PairPhoto.select(["https://example.org/hello"])
             throw ContractError(description: "A non-pairing QR was accepted")
         } catch PairPhoto.Problem.missing { try require(true, "Ordinary QR links cannot become pairing requests") }
-        let generator = CIFilter.qrCodeGenerator()
-        generator.message = Data(link.utf8)
-        guard let code = generator.outputImage else { throw ContractError(description: "QR generator") }
-        let background = CIImage(color: .white).cropped(to: code.extent.insetBy(dx: -4, dy: -4))
-        let image = code.composited(over: background).transformed(by: CGAffineTransform(scaleX: 10, y: 10))
         let renderer = CIContext(options: [.useSoftwareRenderer: true])
-        guard let data = renderer.pngRepresentation(of: image, format: .RGBA8, colorSpace: CGColorSpaceCreateDeviceRGB())
-        else { throw ContractError(description: "Sample fixture PNG") }
-        let decoded = try await PairPhoto.read(data)
-        try require(decoded == invite, "Vision decodes a generated pairing QR from image bytes")
+        func photo(_ links: [String]) throws -> Data {
+            let bounds = CGRect(x: 0, y: 0, width: 56 * links.count, height: 56)
+            var image = CIImage(color: .white).cropped(to: bounds)
+            for (i, value) in links.enumerated() {
+                let generator = CIFilter.qrCodeGenerator()
+                generator.message = Data(value.utf8)
+                guard let code = generator.outputImage else { throw ContractError(description: "QR generator") }
+                let offset = CGAffineTransform(translationX: CGFloat(56 * i + 8), y: 8)
+                image = code.transformed(by: offset).composited(over: image)
+            }
+            image = image.transformed(by: CGAffineTransform(scaleX: 10, y: 10))
+            guard let data = renderer.pngRepresentation(of: image, format: .RGBA8, colorSpace: CGColorSpaceCreateDeviceRGB())
+            else { throw ContractError(description: "Sample fixture PNG") }
+            return data
+        }
+        let decoded = try await PairPhoto.read(photo([link]))
+        try require(decoded == invite, "Decode a generated pairing QR from image bytes")
+        do {
+            _ = try await PairPhoto.read(photo([link, "https://maus.example/pair#code=5678-2345-DCBA"]))
+            throw ContractError(description: "An image with two distinct pairing codes was accepted")
+        } catch PairPhoto.Problem.multiple {
+            try require(true, "Photo recognition rejects an ambiguous pair of QR codes")
+        }
     }
 
     static func routines() throws {
@@ -588,8 +613,20 @@ private enum Contracts {
         try file.clear()
         let workspace = Workspace(server: server, file: file)
         workspace.thread = "work"
-        workspace.peers = [peer]
         workspace.selectedID = peer.id
+        var owner = peer
+        owner.tasks = [Conversation(threadId: "work", pinnedMessageIds: [], pinnedMessageId: "stale"),
+                       Conversation(threadId: "notes", pinnedMessageId: "note")]
+        owner.pinnedMessageId = "room"
+        workspace.peers = [owner]
+        try require(workspace.pinnedMessages.isEmpty, "A cleared Bot pin list stays empty")
+        owner.memberIds = ["reader"]
+        workspace.peers = [owner]
+        try require(workspace.pinnedMessages == ["room"], "Group pins belong to the active room")
+        workspace.thread = "notes"
+        try require(workspace.pinnedMessages == ["note"], "Other group conversations have their own pin")
+        workspace.thread = "work"
+        workspace.peers = [peer]
         workspace.draft = Draft(text: "第一份")
         let item = Outgoing(peer: peer, thread: "work", draft: workspace.draft)
         workspace.local.pending = [item]
@@ -671,8 +708,22 @@ private enum Contracts {
             let bounds = Palette.path(shape).boundingRect
             try require(!bounds.isEmpty && bounds.width <= 105 && bounds.height <= 105, "Vector bounds " + shape)
         }
-        try require(Glyph(body: "glyph-heart-pink", color: nil, original: true).value == "glyph-heart-pink", "Explicit glyph wins over the default")
-        try require(Glyph(body: nil, color: "purple", original: true) == .maus, "Original Bot fallback")
+        try require(Glyph(value: "glyph-heart-pink") == Glyph("heart", "pink"), "The glyph identifier carries the shape and ink")
+        try require(Glyph(value: "glyph--heart-pink") == nil && Glyph(value: "glyph-heart-missing") == nil,
+                    "Only valid combinations of shape and ink are accepted")
+        var bot = Peer(defaultBot: .init(), id: "qa", threadId: "qa", name: "MausBot", color: "blue")
+        try require(bot.outgoingColors == Glyph.maus.outgoingColors, "The original glyph wins over the bot color field")
+        try require(Peer(id: "other", threadId: "other", name: "Bot", color: "green").glyph == .placeholder,
+                    "A missing identity uses a neutral placeholder")
+        try require(Palette.inks.allSatisfy { ink in
+            bot.mascotBody = "glyph-clover-" + ink
+            guard let pair = Palette.glyphBubbles[ink] else { return false }
+            return bot.outgoingColors == pair
+        }, "Every glyph ink supplies its own outgoing message color")
+        bot.memberIds = ["a", "b"]
+        try require(bot.outgoingColors == Palette.bubbles["blue"]!, "Rooms use their own color")
+        bot.color = nil
+        try require(bot.outgoingColors == Palette.bubbles["chrome"]!, "Rooms without a color stay neutral")
         for state in Expression.allCases {
             let poses = (0...720).map { Pose.sample(state, elapsed: Double($0) / 60, typing: 3, seed: 0.45) }
             try require(poses.allSatisfy { $0.eyes > 0 && $0.eyes <= 1 && abs($0.rotation) < 12 &&

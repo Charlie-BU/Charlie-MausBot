@@ -36,29 +36,14 @@ struct BotForm: View {
     var body: some View {
         VStack(spacing: 6) {
             SheetTitle(peer == nil ? "新建 Bot" : "Bot 资料", busy: saving)
-            if typing == nil {
-                Button {
-                    let modes: [Expression] = [.happy, .thinking, .searching, .working, .speaking, .waiting]
-                    animate(modes[demonstration % modes.count])
-                    demonstration += 1
-                } label: {
-                    Avatar(glyph: look, size: 88, state: mood)
-                        .phaseAnimator([false, true], trigger: look) { view, accent in
-                            view.scaleEffect(accent && !reduced ? 0.93 : 1)
-                        } animation: { accent in
-                            reduced ? nil : (accent ? .easeOut(duration: 0.08) : .spring(duration: 0.27, bounce: 0.2))
-                        }
-                        .padding(.vertical, 6)
-                }.accessibilityLabel("预览形象动画").accessibilityValue(mood.label)
-                    .accessibilityIdentifier("profile-preview")
-            }
+            if typing == nil { preview.transition(reduced ? .identity : .unfold) }
             ScrollView {
                 VStack(alignment: .leading, spacing: 11) {
                     TextField("Bot 名称", text: $name).textFieldStyle(.plain).focused($typing, equals: .name).fieldSurface()
                         .accessibilityIdentifier("bot-name")
                     TextField("简单介绍一下这个 Bot", text: $about, axis: .vertical)
                         .lineLimit(1...5).textFieldStyle(.plain).focused($typing, equals: .about).padding(.vertical, 10).fieldSurface()
-                    if let validation { Text(validation).font(.maus(13)).foregroundStyle(Palette.danger) }
+                    if let validation { Text(validation).font(.footnote).foregroundStyle(Palette.danger) }
                     HomeLabel("形象")
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 44, maximum: 58), spacing: 6)], spacing: 6) {
                         ForEach(Palette.shapes, id: \.self) { shape in
@@ -103,6 +88,32 @@ struct BotForm: View {
         .onDisappear { gesture?.cancel() }
     }
 
+    private var preview: some View {
+        HStack(spacing: 16) {
+            Button {
+                let modes: [Expression] = [.happy, .thinking, .searching, .working, .speaking, .waiting]
+                animate(modes[demonstration % modes.count])
+                demonstration += 1
+            } label: {
+                Avatar(glyph: look, size: 88, state: mood)
+                    .phaseAnimator([false, true], trigger: look) { view, accent in
+                        view.scaleEffect(accent && !reduced ? 0.93 : 1)
+                    } animation: { accent in
+                        reduced ? nil : (accent ? .easeOut(duration: 0.08) : .spring(duration: 0.27, bounce: 0.2))
+                    }
+                    .padding(.vertical, 6)
+            }.accessibilityLabel("预览形象动画").accessibilityValue(mood.label)
+                .accessibilityIdentifier("profile-preview")
+            Text(verbatim: "你好，" + (name.nonempty ?? "新朋友"))
+                .font(.body).foregroundStyle(.white).lineLimit(1)
+                .padding(.horizontal, 16).padding(.vertical, 13)
+                .background { OutgoingSurface(colors: look.outgoingColors) }
+                .animation(reduced ? nil : MausMotion.message, value: look.ink)
+                .accessibilityLabel("消息气泡预览").accessibilityValue(inkName(look.ink))
+                .accessibilityIdentifier("bubble-preview")
+        }.padding(.horizontal, 24)
+    }
+
     private func shapeName(_ shape: String) -> String {
         ["blob": "圆形", "cloud": "云朵", "square": "方块", "sparkle": "闪光", "clover": "四叶草", "heart": "爱心",
          "flower": "花朵", "teardrop": "水滴", "tablet": "胶囊", "wedge": "三角", "house": "小屋", "star": "星星",
@@ -125,6 +136,16 @@ struct BotForm: View {
     }
 
     private func save() {
+        #if DEBUG || VERIFICATION
+        if model.preview, let peer, let index = model.peers.firstIndex(where: { $0.id == peer.id }) {
+            model.peers[index].name = name.trimmed
+            model.peers[index].description = about.trimmed
+            model.peers[index].mascotBody = look.value
+            model.peers[index].color = look.botColor
+            dismiss()
+            return
+        }
+        #endif
         let values = ["name": name.trimmed, "description": about.trimmed]
         let lookFields = ["mascotBody": look.value, "color": look.botColor]
         saving = true
@@ -181,7 +202,7 @@ struct RoomForm: View {
                     }
                 }.padding(.horizontal, 10)
             }
-            Text("默认由被 @ 提及的成员回复。").font(.maus(13)).foregroundStyle(Palette.inkSecondary)
+            Text("默认由被 @ 提及的成员回复。").font(.footnote).foregroundStyle(Palette.inkSecondary)
             Button(action: create) {
                 Text(saving ? "创建中…" : "创建群聊").frame(maxWidth: .infinity)
             }.buttonStyle(InkButton()).padding(.horizontal, 20).padding(.bottom, 12)

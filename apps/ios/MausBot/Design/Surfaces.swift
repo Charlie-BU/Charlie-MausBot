@@ -1,5 +1,63 @@
 import SwiftUI
 
+struct OutgoingSurface: View {
+    let colors: (UInt32, UInt32)
+    @Environment(\.accessibilityReduceTransparency) private var opaque
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.colorScheme) private var scheme
+
+    private let shape = UnevenRoundedRectangle(topLeadingRadius: 20, bottomLeadingRadius: 20,
+                                                bottomTrailingRadius: 8, topTrailingRadius: 20)
+    private var light: Color { Color(rgba: colors.0) }
+    private var deep: Color { Color(rgba: colors.1) }
+
+    private var shade: Double {
+        let rgb = [colors.0 >> 24, (colors.0 >> 16) & 255, (colors.0 >> 8) & 255]
+        return (rgb.max()! - rgb.min()!) < 32 ? 0.13 : 0.03
+    }
+
+    var body: some View {
+        let tint = LinearGradient(colors: [light, deep], startPoint: .topTrailing, endPoint: .bottomLeading)
+        if opaque || contrast == .increased {
+            shape.fill(tint).overlay(shape.fill(.black.opacity(contrast == .increased ? 0.21 : 0)))
+        } else {
+            glass
+                .overlay(shape.fill(tint.opacity(0.68)))
+                .overlay {
+                    GeometryReader { geometry in
+                        let rim = min(0.45, 9 / max(1, geometry.size.height))
+                        let body = Color.black.opacity(shade)
+                        shape.fill(LinearGradient(stops: [
+                            .init(color: .white.opacity(0.22), location: 0),
+                            .init(color: body, location: rim),
+                            .init(color: body, location: 1 - rim),
+                            .init(color: .white.opacity(0.1), location: 1)
+                        ], startPoint: .top, endPoint: .bottom))
+                    }
+                }
+                .overlay {
+                    let edge = LinearGradient(colors: [.white.opacity(0.61), .white.opacity(0.06),
+                                                       .white.opacity(0.04), .white.opacity(0.42)],
+                                              startPoint: .topLeading, endPoint: .bottomTrailing)
+                    shape.strokeBorder(edge, lineWidth: 0.75)
+                }
+        }
+    }
+
+    @ViewBuilder private var glass: some View {
+        if #available(iOS 26, macOS 26, *) {
+            Color.clear.glassEffect(.regular.tint(deep.opacity(0.84)), in: shape)
+        } else {
+            frosted
+        }
+    }
+
+    private var frosted: some View {
+        shape.fill(.thinMaterial)
+            .overlay(shape.fill(deep.opacity(scheme == .dark ? 0.56 : 0.8)))
+    }
+}
+
 private struct FloatingSurface: ViewModifier {
     let radius: CGFloat
     let interactive: Bool
@@ -18,7 +76,6 @@ private struct FloatingSurface: ViewModifier {
                 .overlay(shape.strokeBorder(Palette.ink.opacity(contrast == .increased ? 0.52 : 0.19),
                                             lineWidth: contrast == .increased ? 1 : 1 / scale).allowsHitTesting(false))
         } else {
-            #if compiler(>=6.2)
             if #available(iOS 26, macOS 26, *) {
                 let panel = content
                     .background(Palette.composer.opacity(interactive ? 0 : 0.61), in: shape)
@@ -33,9 +90,6 @@ private struct FloatingSurface: ViewModifier {
             } else {
                 frosted(content)
             }
-            #else
-            frosted(content)
-            #endif
         }
     }
 
@@ -93,16 +147,19 @@ extension View {
     }
 
     @ViewBuilder func glassGroup() -> some View {
-        #if compiler(>=6.2)
         if #available(iOS 26, macOS 26, *) {
             GlassEffectContainer(spacing: 2) { self }
         } else { self }
-        #else
-        self
-        #endif
     }
 
-    func edgeFade(_ edge: VerticalEdge) -> some View { modifier(EdgeFade(edge: edge)) }
+    @ViewBuilder func floatingBar<Bar: View>(_ edge: VerticalEdge, @ViewBuilder content: () -> Bar) -> some View {
+        if #available(iOS 26, macOS 26, *) {
+            safeAreaBar(edge: edge, spacing: 0, content: content)
+                .scrollEdgeEffectStyle(.soft, for: edge == .top ? .top : .bottom)
+        } else {
+            safeAreaInset(edge: edge, spacing: 0) { content().modifier(EdgeFade(edge: edge)) }
+        }
+    }
 
     func sheetSurface() -> some View { modifier(SheetSurface()) }
 }

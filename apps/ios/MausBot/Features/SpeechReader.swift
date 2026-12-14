@@ -108,7 +108,7 @@ struct ReadingStrip: View {
                     .foregroundStyle(Palette.accentText).accessibilityIdentifier("pause-reading")
             }
             Text(verbatim: excerpt.isEmpty ? "准备朗读…" : excerpt).lineLimit(1)
-                .font(.maus(13, .medium)).foregroundStyle(Palette.inkSecondary)
+                .font(.footnote).foregroundStyle(Palette.inkSecondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
             IconButton("xmark", "停止朗读", size: 13, action: stop).accessibilityIdentifier("stop-reading")
         }

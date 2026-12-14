@@ -18,20 +18,6 @@ enum WebDesign {
         "pink": 0xFF3399FF,
         "gray": 0x959595FF,
     ]
-    static let legacy: [String: String] = [
-        "green": "green",
-        "blue": "blue",
-        "red": "red",
-        "orange": "amber",
-        "purple": "purple",
-        "cyan": "teal",
-        "pink": "pink",
-        "yellow": "yellow",
-        "teal": "teal",
-        "coral": "orange",
-        "silver": "gray",
-        "chrome": "gray",
-    ]
     static let bubbles: [String: (UInt32, UInt32)] = [
         "green": (0x008739FF, 0x00674BFF),
         "blue": (0x0076D4FF, 0x3344D1FF),
@@ -46,12 +32,25 @@ enum WebDesign {
         "silver": (0x70757CFF, 0x575B63FF),
         "chrome": (0x6E767FFF, 0x575B67FF),
     ]
+    static let glyphBubbles: [String: (UInt32, UInt32)] = [
+        "black": (0x000000FF, 0x000000FF),
+        "brown": (0xA0692AFF, 0x8C4913FF),
+        "red": (0xEB0016FF, 0xBA003CFF),
+        "orange": (0xC15400FF, 0xA92B00FF),
+        "amber": (0xAA6400FF, 0x904600FF),
+        "yellow": (0x927000FF, 0x645E00FF),
+        "green": (0x00873EFF, 0x00674DFF),
+        "teal": (0x00846FFF, 0x006564FF),
+        "blue": (0x0078CBFF, 0x223EE1FF),
+        "purple": (0x9648F6FF, 0x5B16FFFF),
+        "pink": (0xE40072FF, 0xAF0080FF),
+        "gray": (0x757575FF, 0x5B5B5BFF),
+    ]
     static let app = Color.themed(0xFCFCFCFF, 0x141414FF)
     static let panel = Color.themed(0xF5F5F5FF, 0x1C1C1EFF)
     static let card = Color.themed(0xEFEFEFFF, 0x242426FF)
     static let raised = Color.themed(0xE4E4E4FF, 0x2C2C2EFF)
     static let composer = Color.themed(0xFFFFFFFF, 0x2C2C2EFF)
-    static let composerRing = Color.themed(0x1C1C1C1F, 0x3A3A3CFF)
     static let inset = Color.themed(0xE9E9E9FF, 0x1C1C1EFF)
     static let control = Color.themed(0xE3E3E3FF, 0x2C2C2EFF)
     static let ink = Color.themed(0x1C1C1CFF, 0xF5F5F5FF)

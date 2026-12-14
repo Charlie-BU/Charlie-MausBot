@@ -7,6 +7,7 @@ enum MausMotion {
 
     static let press = Animation.easeOut(duration: 0.12)
     static let message = settle(0.18)
+    static let streamLine = Animation.timingCurve(0.24, 0.54, 0.28, 1, duration: 0.20)
     static let menu = settle(0.20)
     static let panel = settle(0.24)
 }

@@ -38,17 +38,23 @@ enum Effects {
         case 396: model.focus = Workspace.Focus(thread: "plan", message: "reply:review:reply")
         case 402...464:
             guard let scroll = transcript(in: view, minimumOverflow: 170) else { throw ClientError.invalidResponse }
-            let extent = scroll.contentSize.height - scroll.bounds.height + scroll.adjustedContentInset.bottom
+            let travel = verticalTravel(of: scroll)
             let t = Double(frame - 402) / 62
             let movement = pow(sin(.pi * t), 2)
-            scroll.setContentOffset(CGPoint(x: 0, y: extent - min(285, extent) * movement), animated: false)
+            let y = travel - scroll.adjustedContentInset.top - min(285, travel) * movement
+            scroll.setContentOffset(CGPoint(x: 0, y: y), animated: false)
         default: break
         }
     }
 
+    private static func verticalTravel(of scroll: UIScrollView) -> CGFloat {
+        let edges = scroll.adjustedContentInset
+        return scroll.contentSize.height + edges.top + edges.bottom - scroll.bounds.height
+    }
+
     static func transcript(in view: UIView, minimumOverflow: CGFloat? = nil) -> UIScrollView? {
         if let scroll = view as? UIScrollView, scroll.bounds.width > 300, scroll.bounds.height > 400,
-           minimumOverflow.map({ scroll.contentSize.height - scroll.bounds.height > $0 }) ?? true { return scroll }
+           minimumOverflow.map({ verticalTravel(of: scroll) > $0 }) ?? true { return scroll }
         for child in view.subviews {
             if let match = transcript(in: child, minimumOverflow: minimumOverflow) { return match }
         }

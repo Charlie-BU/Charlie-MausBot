@@ -28,23 +28,23 @@ struct MarkdownView: View, Equatable {
         let frame = StreamReveal.updating(text, previous: reveal, streamAge: streamBegan.map { (Double.nowMS - $0) / 1_000 },
                                           now: CACurrentMediaTime(), reduced: reduced)
         let blocks = frame?.blocks ?? MarkdownBlock.parse(text, streaming: streamBegan != nil)
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
                 let slot = StreamReveal.Slot(block: index)
                 switch block {
                 case let .text(value):
-                    rich(value, frame, slot).lineSpacing(5)
+                    rich(value, frame, slot)
                 case let .heading(value, level):
-                    rich(value, frame, slot).font(.maus([19, 17, 16][min(level, 3) - 1], .semibold)).accessibilityAddTraits(.isHeader)
+                    rich(value, frame, slot).font(level == 1 ? .title2.bold() : level == 2 ? .title3.bold() : .headline).accessibilityAddTraits(.isHeader)
                 case let .quote(value):
                     HStack(spacing: 10) {
                         Capsule().fill(onTint ? .white.opacity(0.55) : Palette.hairline).frame(width: 3)
-                        rich(value, frame, slot).lineSpacing(4).foregroundStyle(secondary)
+                        rich(value, frame, slot).foregroundStyle(secondary)
                     }.fixedSize(horizontal: false, vertical: true)
                 case let .code(language, source):
                     VStack(alignment: .leading, spacing: 0) {
                         HStack {
-                            Text(language.nonempty ?? "代码").lineLimit(1).font(.code)
+                            Text(language.nonempty ?? "代码").lineLimit(1).font(.system(.subheadline, design: .monospaced))
                             Spacer()
                             IconButton("doc.on.doc", "复制代码", size: 14) {
                                 copyText(source)
@@ -52,7 +52,7 @@ struct MarkdownView: View, Equatable {
                             }
                         }.padding(.leading, 12).foregroundStyle(secondary)
                         ScrollView(.horizontal) {
-                            Text(verbatim: source).font(.code).lineSpacing(4).fixedSize()
+                            Text(verbatim: source).font(.system(.subheadline, design: .monospaced)).fixedSize()
                                 .textSelection(.enabled).padding(.horizontal, 12).padding(.bottom, 12)
                         }
                     }.background(inset, in: RoundedRectangle(cornerRadius: 12))
@@ -62,7 +62,7 @@ struct MarkdownView: View, Equatable {
                             ForEach(rows.indices, id: \.self) { i in
                                 GridRow {
                                     ForEach(rows[i].indices, id: \.self) { c in
-                                        rich(rows[i][c], frame, .init(block: index, row: i, column: c)).font(.maus(14, i == 0 ? .semibold : .regular))
+                                        rich(rows[i][c], frame, .init(block: index, row: i, column: c)).font(i == 0 ? .subheadline.bold() : .subheadline)
                                             .frame(maxWidth: 228, alignment: .leading).fixedSize(horizontal: false, vertical: true)
                                     }
                                 }
@@ -81,7 +81,7 @@ struct MarkdownView: View, Equatable {
             try? await Task.sleep(for: .seconds(max(0, frame.deadline - CACurrentMediaTime())))
             if !Task.isCancelled { reveal = nil }
         }
-        .font(.maus(15))
+        .font(.body)
         .tint(onTint ? .white : Palette.accentText)
         .fixedSize(horizontal: false, vertical: true)
         .environment(\.openURL, OpenURLAction { url in

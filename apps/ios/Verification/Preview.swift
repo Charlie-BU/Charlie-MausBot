@@ -1,4 +1,3 @@
-import CoreText
 import SwiftUI
 
 #if os(macOS)
@@ -7,8 +6,6 @@ import AppKit
 @main
 struct PreviewApp: App {
     @NSApplicationDelegateAdaptor(PreviewDelegate.self) private var delegate
-
-    init() { registerFonts() }
 
     var body: some Scene {
         Window("MausBot · iOS 界面预览 · 本地样例", id: "preview") {
@@ -34,41 +31,28 @@ private final class PreviewDelegate: NSObject, NSApplicationDelegate {
 import UIKit
 
 @main @MainActor
-private final class PreviewDelegate: NSObject, UIApplicationDelegate {
+private final class PreviewDelegate: NSObject, UIApplicationDelegate {}
+
+@objc(MausPreviewScene) @MainActor
+private final class PreviewScene: NSObject, UIWindowSceneDelegate {
     var window: UIWindow?
 
-    func application(_ app: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
-        Task { @MainActor in
-            guard let scene = app.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else {
-                FileHandle.standardError.write(Data("No UIKit window scene available.\n".utf8))
-                exit(1)
-            }
-            registerFonts()
-            scene.title = "MausBot · iPhone 界面预览 · 本地样例"
-            scene.sizeRestrictions?.minimumSize = CGSize(width: 320, height: 510)
-            scene.sizeRestrictions?.maximumSize = CGSize(width: 430, height: 844)
-            let host = UIHostingController(rootView: PreviewSession().environment(\.locale, Locale(identifier: "zh-Hans")))
-            host.traitOverrides.horizontalSizeClass = .compact
-            let window = UIWindow(windowScene: scene)
-            window.rootViewController = host
-            self.window = window
-            NotificationCenter.default.addObserver(self, selector: #selector(closed),
-                                                   name: UIScene.didDisconnectNotification, object: scene)
-            window.makeKeyAndVisible()
-        }
-        return true
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
+        guard let scene = scene as? UIWindowScene else { return }
+        scene.title = "MausBot · iPhone 界面预览 · 本地样例"
+        scene.sizeRestrictions?.minimumSize = CGSize(width: 320, height: 510)
+        scene.sizeRestrictions?.maximumSize = CGSize(width: 430, height: 844)
+        let host = UIHostingController(rootView: PreviewSession().environment(\.locale, Locale(identifier: "zh-Hans")))
+        host.traitOverrides.horizontalSizeClass = .compact
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = host
+        self.window = window
+        window.makeKeyAndVisible()
     }
 
-    @objc private func closed() { exit(0) }
+    func sceneDidDisconnect(_ scene: UIScene) { exit(0) }
 }
 #endif
-
-private func registerFonts() {
-    for name in ["geist", "geist-mono"] {
-        let path = URL(filePath: "MausBot/Resources/\(name).ttf")
-        CTFontManagerRegisterFontsForURL(path as CFURL, .process, nil)
-    }
-}
 
 private struct PreviewSession: View {
     @State private var model: Workspace?
@@ -83,7 +67,7 @@ private struct PreviewSession: View {
             } else {
                 VStack(spacing: 18) {
                     Avatar(glyph: .maus, size: 92, state: .thinking)
-                    Text("正在准备本地样例…").font(.maus(15)).foregroundStyle(Palette.inkSecondary)
+                    Text("正在准备本地样例…").font(.body).foregroundStyle(Palette.inkSecondary)
                 }
             }
         }

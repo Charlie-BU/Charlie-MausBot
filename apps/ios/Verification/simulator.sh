@@ -28,8 +28,9 @@ pair="$(xcrun simctl list -j | node -e '
     process.exit(2);
   }
   const phones = (ios.supportedDeviceTypes ?? devicetypes).filter(d => d.name.startsWith("iPhone"));
-  const phone = phones.find(d => d.name === "iPhone 16") ?? phones.find(d => d.name === "iPhone 16 Pro") ?? phones[0];
-  if (!phone) { console.error("This iOS runtime lists no iPhone."); process.exit(2) }
+  const requested = process.env.MAUS_IOS_DEVICE;
+  const phone = requested ? phones.find(d => d.name === requested) : phones.find(d => d.name === "iPhone 16") ?? phones[0];
+  if (!phone) { console.error("Choose an available iPhone:", phones.map(d => d.name).join(", ")); process.exit(2) }
   console.log(ios.identifier + " " + phone.identifier);
 ')"
 read -r runtime device <<< "$pair"
@@ -41,7 +42,15 @@ cleanupSimulator() {
 }
 trap cleanupSimulator EXIT
 echo "Testing on $device, $runtime"
+# Avoid compiling Swift while the fresh simulator is migrating its data.
+tests=("${build[@]}" -configuration Debug -destination "platform=iOS Simulator,id=$udid" -parallel-testing-enabled NO)
+xcodebuild "${tests[@]}" build-for-testing | tee "$report/build-for-testing.log"
 xcrun simctl bootstatus "$udid" -b
-xcodebuild "${build[@]}" -configuration Debug -destination "platform=iOS Simulator,id=$udid" \
-  -parallel-testing-enabled NO -resultBundlePath "$report/Tests.xcresult" test | tee "$report/tests.log"
-xcrun xcresulttool export attachments --path "$report/Tests.xcresult" --output-path "$report/Attachments"
+xcrun simctl ui "$udid" appearance "${MAUS_IOS_APPEARANCE:-light}"
+result=0
+xcodebuild "${tests[@]}" -resultBundlePath "$report/Tests.xcresult" test-without-building \
+  | tee "$report/tests.log" || result=$?
+if [[ -d "$report/Tests.xcresult" ]]; then
+  xcrun xcresulttool export attachments --path "$report/Tests.xcresult" --output-path "$report/Attachments"
+fi
+exit "$result"

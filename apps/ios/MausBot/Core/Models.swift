@@ -20,7 +20,6 @@ struct Usage: Codable, Equatable {
     var input: Int?
     var output: Int?
     var turns: Int?
-    var costUsd: Double?
 }
 
 struct Conversation: Codable, Identifiable, Equatable {
@@ -114,7 +113,7 @@ struct ChoiceQuestion: Codable, Equatable {
 }
 
 struct Questionnaire: Codable, Equatable {
-    var version: Int?
+    var version: Int
     var questions: [ChoiceQuestion]
 
     func response(_ answers: [[String]]) -> String? {
@@ -170,9 +169,10 @@ struct Card: Codable, Equatable {
     var outboundRequest: Proposal?
     var yourComputer: Proposal?
     var needsDesktop: Bool {
+        if let questionRequest, questionRequest.version != 1 { return true }
         let special = [routineRequest, webhookRequest, appTriggerRequest, profileRequest, modelRequest,
                        teamSetupRequest, mcpRequest, skillRequest, quotaSwitch, teamMemoryRequest, outboundRequest, yourComputer]
-        return special.contains { $0 != nil } || (questionRequest?.version ?? 1) != 1
+        return special.contains { $0 != nil }
     }
     var isOpen: Bool {
         requestId?.nonempty != nil && answered == nil && answeredText == nil &&
@@ -182,7 +182,6 @@ struct Card: Codable, Equatable {
 }
 
 struct Attachment: Codable, Hashable {
-    enum CodingKeys: String, CodingKey { case kind, path, name, mime, size }
     var kind: String
     var path: String
     var name: String?
@@ -414,12 +413,10 @@ struct Schedule: Decodable {
         var botId: String?
         var groupId: String?
         var schedule: Pattern?
-        var runOn: String?
         var updatedAt: Double?
     }
     struct Run: Decodable, Identifiable {
         var id: String
-        var routineId: String
         var routineName: String
         var status: String
         var startedAt: Double?

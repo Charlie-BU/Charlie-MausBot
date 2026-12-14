@@ -11,6 +11,7 @@ struct HomeView: View {
     @State private var landing = true
     @State private var launched = false
     let visible: Bool
+    let compact: Bool
 
     private var arriving: Bool { landing && visible && phase == .active && !reduced }
 
@@ -74,14 +75,14 @@ struct HomeView: View {
                     }
                 }
                 .padding(.horizontal, 8).padding(.bottom, 12)
-                .padding(.top, chief == nil ? 60 : 0)
+                .padding(.top, chief == nil ? 6 : 0)
                 .animation(reduced ? nil : MausMotion.panel, value: showUnread)
             }
             .onScrollGeometryChange(for: Bool.self) { geo in
                 geo.contentOffset.y + geo.contentInsets.top > 36
             } action: { _, value in scrolled = value }
-            .safeAreaInset(edge: .bottom, spacing: 0) { footer }
-            .overlay(alignment: .topTrailing) { toolbar }
+            .floatingBar(.bottom) { footer }
+            .floatingBar(.top) { toolbar }
             .scrollIndicators(.hidden)
             .refreshable {
                 do { try await model.refresh(); model.refreshExtras() }
@@ -95,7 +96,7 @@ struct HomeView: View {
         let heading = scrolled || chief == nil
         return HStack(spacing: 8) {
             if heading {
-                Text(showUnread ? "未读" : "对话").font(.maus(20, .semibold))
+                Text(showUnread ? "未读" : "对话").font(.title3.bold())
                     .lineLimit(1).padding(.leading, 18).accessibilityAddTraits(.isHeader)
                     .transition(reduced ? .identity : .unfold)
             }
@@ -120,12 +121,6 @@ struct HomeView: View {
         }
         .glassGroup()
         .frame(minHeight: 44).padding(.trailing, 12).padding(.top, 10)
-        .background {
-            LinearGradient(stops: [.init(color: Palette.app, location: 0),
-                                   .init(color: Palette.app.opacity(0.97), location: 0.67),
-                                   .init(color: Palette.app.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
-                .padding(.bottom, -14).opacity(heading ? 1 : 0).allowsHitTesting(false)
-        }
         .animation(reduced ? nil : MausMotion.menu, value: heading)
         .animation(reduced ? nil : MausMotion.menu, value: showUnread)
     }
@@ -139,7 +134,7 @@ struct HomeView: View {
             model.open(peer)
         } label: {
             VStack(spacing: 4) {
-                Identity(peer: peer, size: 88, state: .status(of: peer), peers: model.peers, animated: visible)
+                Identity(peer: peer, size: compact ? 76 : 88, state: .status(of: peer), peers: model.peers, animated: visible)
                     .overlay(alignment: .bottomTrailing) {
                         Image(systemName: "crown").font(.system(size: 12, weight: .medium))
                             .foregroundStyle(Palette.accentText).padding(6).background(Palette.raised, in: Circle())
@@ -150,25 +145,25 @@ struct HomeView: View {
                     .scaleEffect(arriving ? 1.09 : 1)
                 VStack(spacing: 4) {
                     HStack(spacing: 5) {
-                        Text(peer.name).font(.maus(17, .medium)).lineLimit(1)
+                        Text(peer.name).font(.headline).lineLimit(1)
                         if peer.unread == true { UnreadDot() }
                     }
                     Text(peer.waiting ? "等你确认" : model.unsentStatus(in: peer.threadId) ??
                          (peer.active ? "正在处理" : "总协调机器人"))
-                        .font(.maus(13)).foregroundStyle(Palette.inkSecondary)
+                        .font(.footnote).foregroundStyle(Palette.inkSecondary)
                 }
                 .opacity(arriving ? 0 : 1)
                 .animation(reduced ? nil : .easeOut(duration: 0.17).delay(0.34), value: landing)
             }
             .frame(maxWidth: .infinity)
-            .padding(.top, 80).padding(.bottom, 16)
+            .padding(.top, compact ? 10 : 26).padding(.bottom, compact ? 8 : 16)
             .contentShape(Rectangle())
         }
         .accessibilityIdentifier("chief")
         .contextMenu { actions(peer) }
         .overlay(alignment: .top) {
             IconMenu(symbol: "ellipsis", label: "首席助理操作") { actions(peer) }
-                .foregroundStyle(Palette.inkSecondary).offset(x: 54, y: 72)
+                .foregroundStyle(Palette.inkSecondary).offset(x: compact ? 48 : 54, y: compact ? 2 : 18)
         }
         .onAppear {
             guard !launched else { return }
@@ -188,17 +183,17 @@ struct HomeView: View {
                         .frame(width: peer.isGroup ? 34 : 44)
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 6) {
-                            Text(peer.name).font(.maus(peer.isGroup ? 15 : 16, .medium)).lineLimit(1)
+                            Text(peer.name).font(peer.isGroup ? .callout : .body).lineLimit(1)
                             if peer.pinned == true { Image(systemName: "pin.fill").font(.caption2) }
                             if peer.unread == true || peer.waiting { UnreadDot() }
                             Spacer(minLength: 0)
                             if let time = peer.previewMessageAt?.date {
-                                Text(time, format: stamp(for: time)).font(.maus(12)).monospacedDigit()
+                                Text(time, format: stamp(for: time)).font(.caption).monospacedDigit()
                                     .foregroundStyle(Palette.inkSecondary).lineLimit(1).layoutPriority(-1)
                             }
                         }
                         HStack(spacing: 8) {
-                            Text(verbatim: subtitle).font(.maus(peer.isGroup ? 13 : 15))
+                            Text(verbatim: subtitle).font(peer.isGroup ? .footnote : .subheadline)
                                 .foregroundStyle(peer.waiting ? Palette.warning : Palette.inkSecondary)
                                 .lineLimit(1).truncationMode(.tail)
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -237,7 +232,7 @@ struct HomeView: View {
             ForEach(peer.threads.prefix(5)) { task in conversation(task, peer: peer) }
             if peer.threads.count > 5 {
                 Button("全部对话") { navigation.panel = .threads(peer) }
-                    .font(.maus(13)).foregroundStyle(Palette.inkSecondary)
+                    .font(.footnote).foregroundStyle(Palette.inkSecondary)
                     .padding(.leading, 62).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             }
         }
@@ -247,9 +242,9 @@ struct HomeView: View {
         Button { model.open(peer, thread: thread.id) } label: {
             HStack {
                 if let status = model.unsentStatus(in: thread.id) {
-                    Text(status).font(.maus(12, .medium)).foregroundStyle(Palette.accentText)
+                    Text(status).font(.caption).foregroundStyle(Palette.accentText)
                 }
-                Text(thread.label).lineLimit(1).font(.maus(14))
+                Text(thread.label).lineLimit(1).font(.subheadline)
                 Spacer()
                 if thread.unread == true { UnreadDot() }
             }
@@ -284,16 +279,15 @@ struct HomeView: View {
             Button { navigation.panel = .search(nil) } label: {
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass")
-                    Text("搜索").font(.maus(14))
+                    Text("搜索").font(.body)
                     Spacer()
                 }
+                .foregroundStyle(Palette.inkSecondary)
                 .frame(minHeight: 44).padding(.horizontal, 15).contentShape(Capsule())
             }.plate(interactive: true).accessibilityIdentifier("search")
         }
         .glassGroup()
-        .foregroundStyle(Palette.inkSecondary)
         .padding(.horizontal, 14).padding(.vertical, 9)
-        .edgeFade(.bottom)
     }
 }
 
@@ -306,7 +300,7 @@ struct HomeLabel: View {
             if let systemImage { Image(systemName: systemImage) }
             Text(text).lineLimit(1)
         }
-        .font(.maus(13, .medium)).foregroundStyle(Palette.inkSecondary)
+        .font(.footnote).foregroundStyle(Palette.inkSecondary)
         .padding(.top, 12).padding(.bottom, 4).padding(.leading, 12)
         .accessibilityAddTraits(.isHeader)
     }

@@ -1,5 +1,55 @@
 import SwiftUI
 
+private struct ReactionBadge: View {
+    let items: [Message.Reaction]
+    let react: (String) -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduced
+
+    var body: some View {
+        let groups = Dictionary(grouping: items, by: \.emoji)
+        let symbols = groups.keys.sorted()
+        Group {
+            if let emoji = symbols.first, symbols.count == 1 {
+                Button { react(emoji) } label: { face([emoji]) }
+                    .accessibilityLabel("\(emoji)，\(items.count) 个回应")
+                    .accessibilityAddTraits(items.contains { $0.by == "user" } ? .isSelected : [])
+            } else {
+                Menu {
+                    ForEach(symbols, id: \.self) { emoji in
+                        Button { react(emoji) } label: {
+                            let title = "\(emoji)  \(groups[emoji]?.count ?? 0)"
+                            if groups[emoji]?.contains(where: { $0.by == "user" }) == true {
+                                Label(title, systemImage: "checkmark")
+                            } else { Text(title) }
+                        }
+                    }
+                } label: { face(symbols) }
+                .menuIndicator(.hidden)
+                .accessibilityLabel("\(items.count) 个回应，查看表情")
+            }
+        }
+        .buttonStyle(TouchStyle())
+    }
+
+    private func face(_ symbols: [String]) -> some View {
+        HStack(spacing: 3) {
+            Text(symbols.prefix(2).joined()).font(.system(size: 14))
+                .contentTransition(reduced ? .identity : .opacity)
+            if items.count > 1 {
+                Text(items.count > 99 ? "99+" : String(items.count)).font(.caption).dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                    .monospacedDigit().foregroundStyle(Palette.inkSecondary)
+                    .contentTransition(reduced ? .identity : .numericText())
+            }
+        }
+        .padding(.horizontal, 5).frame(minWidth: 28, minHeight: 26)
+        .background(Palette.composer, in: Capsule())
+        .overlay(Capsule().strokeBorder(Palette.hairline.opacity(0.48), lineWidth: 1))
+        .shadow(color: .black.opacity(0.05), radius: 2, y: 1)
+        .padding(8).frame(minWidth: 44, minHeight: 44)
+        .fixedSize().contentShape(Capsule())
+    }
+}
+
 struct MessageView: View {
     let message: Message
     let peer: Peer
@@ -23,80 +73,62 @@ struct MessageView: View {
             if let from = message.from, !mine && (peer.isGroup || from.botId != peer.id) {
                 HStack(spacing: 6) {
                     if let author { Avatar(glyph: author.glyph, size: 23, animates: false) }
-                    Text(from.name).font(.maus(13, .medium)).foregroundStyle(Palette.inkSecondary)
+                    Text(from.name).font(.footnote).foregroundStyle(Palette.inkSecondary)
                 }.padding(.horizontal, 4)
             }
             if mine && !content.files.isEmpty { attachments(content) }
-            if let run = message.goalRun {
-                goalCard(run)
-            } else if let failure = message.failure {
-                Label {
-                    Text(verbatim: failure).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
-                } icon: {
-                    Image(systemName: "exclamationmark.circle")
-                }.font(.maus(14)).foregroundStyle(Palette.danger).padding(.horizontal, 8)
-            } else if let target = message.threadRef {
-                Button {
-                    _ = model.jump(owner: target.botId, thread: target.threadId)
-                } label: {
-                    Label(target.title, systemImage: "bubble.left.and.bubble.right").font(.maus(14, .medium))
-                        .frame(minHeight: 44).foregroundStyle(Palette.accentText)
+            Group {
+                if let run = message.goalRun {
+                    goalCard(run)
+                } else if let failure = message.failure {
+                    Label {
+                        Text(verbatim: failure).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                    } icon: {
+                        Image(systemName: "exclamationmark.circle")
+                    }.font(.subheadline).foregroundStyle(Palette.danger).padding(.horizontal, 8)
+                } else if let target = message.threadRef {
+                    Button {
+                        _ = model.jump(owner: target.botId, thread: target.threadId)
+                    } label: {
+                        Label(target.title, systemImage: "bubble.left.and.bubble.right").font(.subheadline)
+                            .frame(minHeight: 44).foregroundStyle(Palette.accentText)
+                    }
+                } else if let target = message.comm {
+                    Button {
+                        _ = model.jump(owner: target.groupId, thread: target.threadId)
+                    } label: {
+                        Label("与 " + target.withName + " 的协作", systemImage: "person.2")
+                            .font(.subheadline).frame(minHeight: 44).foregroundStyle(Palette.accentText)
+                    }
+                } else if message.kind == "activity" {
+                    Button { navigation.panel = .trace(message) } label: {
+                        Label(message.dataResult?.title ?? message.stepLabel, systemImage: "arrow.up.forward.square")
+                            .font(.subheadline).frame(minHeight: 44).foregroundStyle(Palette.accentText)
+                    }
+                } else if message.helperIntro == true {
+                    introduction
+                } else if let card = message.card {
+                    cardView(card)
+                        .animation(reduced ? nil : MausMotion.menu, value: compactRequest)
+                } else if let text = content.text.nonempty ?? (content.files.isEmpty ? fallback : nil) {
+                    bubble(showSource ? content.text : text, files: content.files)
+                } else if let reply = message.replyToId {
+                    quotation(reply, onTint: false)
                 }
-            } else if let target = message.comm {
-                Button {
-                    _ = model.jump(owner: target.groupId, thread: target.threadId)
-                } label: {
-                    Label("与 " + target.withName + " 的协作", systemImage: "person.2")
-                        .font(.maus(14, .medium)).frame(minHeight: 44).foregroundStyle(Palette.accentText)
-                }
-            } else if message.kind == "activity" {
-                Button { navigation.panel = .trace(message) } label: {
-                    Label(message.dataResult?.title ?? message.stepLabel, systemImage: "arrow.up.forward.square")
-                        .font(.maus(14)).frame(minHeight: 44).foregroundStyle(Palette.accentText)
-                }
-            } else if message.helperIntro == true {
-                introduction
-            } else if let card = message.card {
-                cardView(card)
-                    .animation(reduced ? nil : MausMotion.menu, value: compactRequest)
-            } else if let text = content.text.nonempty ?? (content.files.isEmpty ? fallback : nil) {
-                bubble(showSource ? content.text : text, files: content.files)
-            } else if let reply = message.replyToId {
-                quotation(reply, onTint: false)
+            }
+            .overlay(alignment: .bottomTrailing) {
+                if content.files.isEmpty || content.text.nonempty != nil { reactions }
             }
             if !mine && !content.files.isEmpty { attachments(content) }
-            if let reactions = message.reactions, !reactions.isEmpty {
-                let groups = Dictionary(grouping: reactions, by: \.emoji)
-                ScrollView(.horizontal) {
-                    HStack(spacing: 2) {
-                        ForEach(groups.keys.sorted(), id: \.self) { emoji in
-                            let count = groups[emoji]?.count ?? 1
-                            Button {
-                                Task { await model.react(to: message, emoji: emoji) }
-                            } label: {
-                                Text(emoji + (count == 1 ? "" : " \(count)"))
-                                    .font(.maus(13)).padding(.horizontal, 8).padding(.vertical, 4)
-                                    .background(Palette.inset, in: Capsule())
-                                    .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
-                            }
-                            .disabled(!model.online || model.updating.contains("react-" + message.id))
-                            .transition(reduced ? .identity : .appear(from: .center))
-                        }
-                    }
-                }
-                .scrollIndicators(.hidden).scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-                .defaultScrollAnchor(mine ? .trailing : .leading, for: .alignment)
-                .transition(reduced ? .identity : .unfold)
-            }
             if message.requestCancelled == true {
-                Text("已停止").font(.maus(12)).foregroundStyle(Palette.inkSecondary)
+                Text("已停止").font(.caption).foregroundStyle(Palette.inkSecondary)
             }
             if let item = pending { sendStatus(item) }
             if expanded { actions(content) }
         }
         .animation(reduced ? nil : MausMotion.menu, value: expanded)
         .animation(reduced ? nil : MausMotion.message, value: showSource)
-        .animation(reduced ? nil : MausMotion.message, value: message.reactions?.count)
+        .animation(reduced ? nil : MausMotion.message, value: message.reactions)
         .padding(mine ? .leading : .trailing, mine ? 32 : 0)
         .frame(maxWidth: .infinity, alignment: mine ? .trailing : .leading)
     }
@@ -113,9 +145,31 @@ struct MessageView: View {
     }
 
     private func attachments(_ content: MessageContent) -> some View {
-        AttachmentStrip(files: content.files, thread: model.thread, message: message.id, mine: mine)
+        let showBadge = content.text.nonempty == nil && message.reactions?.isEmpty == false
+        return AttachmentStrip(files: content.files, thread: model.thread, message: message.id, mine: mine,
+                               badge: showBadge ? reactions : nil)
             .simultaneousGesture(LongPressGesture(minimumDuration: 0.45).onEnded { _ in action() })
             .accessibilityAction(named: "消息操作", action)
+    }
+
+    @ViewBuilder private var reactions: some View {
+        if let items = message.reactions, !items.isEmpty {
+            ReactionBadge(items: items) { emoji in
+                Task { await model.react(to: message, emoji: emoji) }
+            }
+            .disabled(!model.online || model.updating.contains("react-" + message.id))
+            .accessibilityIdentifier("reactions-" + message.id)
+            .offset(x: 14, y: 15)
+            .transition(reduced ? .identity : .scale(scale: 0.64, anchor: .center).combined(with: .opacity))
+        }
+    }
+
+    private var badgeClearance: CGFloat {
+        message.reactions?.isEmpty == false ? 8 : 0
+    }
+
+    private var bubbleMinimum: CGFloat? {
+        (message.reactions?.count ?? 0) > 1 ? 76 : nil
     }
 
     private func quotation(_ reply: String, onTint: Bool) -> some View {
@@ -124,20 +178,20 @@ struct MessageView: View {
             HStack(spacing: 6) {
                 Image(systemName: "arrowshape.turn.up.left")
                 if let source {
-                    Text(source.isMine ? "你" : source.from?.name ?? peer.name).font(.maus(12, .semibold)).lineLimit(1)
+                    Text(source.isMine ? "你" : source.from?.name ?? peer.name).font(.caption).lineLimit(1)
                     Text(verbatim: source.shortText).lineLimit(1)
                 } else {
                     Text("查看引用")
                 }
-            }.font(.maus(12)).foregroundStyle(onTint ? Color.white : Palette.inkSecondary)
+            }.font(.caption).foregroundStyle(onTint ? Color.white : Palette.inkSecondary)
                 .padding(.horizontal, 9).padding(.vertical, 6)
-                .background(onTint ? Color.white.opacity(0.16) : Palette.inset, in: RoundedRectangle(cornerRadius: 11))
+                .background(onTint ? Color.black.opacity(0.17) : Palette.inset, in: RoundedRectangle(cornerRadius: 11))
         }.accessibilityHint("跳转到原消息")
     }
 
     @ViewBuilder private func formatted(_ text: String, files: [Attachment]) -> some View {
         if showSource {
-            Text(verbatim: text).font(.code).lineSpacing(4).textSelection(.enabled)
+            Text(verbatim: text).font(.system(.subheadline, design: .monospaced)).textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("source-" + message.id)
         } else {
@@ -151,7 +205,7 @@ struct MessageView: View {
         if mine {
             VStack(alignment: .leading, spacing: 7) {
                 if message.channelMode == "goal" {
-                    Label("目标", systemImage: "flag.fill").font(.maus(12, .medium)).foregroundStyle(.white.opacity(0.88))
+                    Label("目标", systemImage: "flag.fill").font(.caption).foregroundStyle(.white.opacity(0.88))
                 }
                 if let reply = message.replyToId { quotation(reply, onTint: true) }
                 formatted(text, files: files).foregroundStyle(.white)
@@ -159,8 +213,10 @@ struct MessageView: View {
                     .accessibilityIdentifier("user-" + message.id)
             }
             .padding(.horizontal, 16).padding(.vertical, 13)
-            .background(peer.gradient, in: UnevenRoundedRectangle(topLeadingRadius: 20, bottomLeadingRadius: 20,
-                                                                   bottomTrailingRadius: 8, topTrailingRadius: 20))
+            .padding(.bottom, badgeClearance)
+            .frame(minWidth: bubbleMinimum, alignment: .leading)
+            .background { OutgoingSurface(colors: peer.outgoingColors).allowsHitTesting(false) }
+            .contentShape(.rect)
             .onLongPressGesture(minimumDuration: 0.45, perform: action)
             .accessibilityAction(named: "消息操作", action)
         } else {
@@ -170,6 +226,8 @@ struct MessageView: View {
                     .accessibilityIdentifier("reply-" + message.id)
             }
             .padding(.horizontal, 16).padding(.vertical, 12)
+            .padding(.bottom, badgeClearance)
+            .frame(minWidth: bubbleMinimum, alignment: .leading)
             .background { replySurface }
             .onLongPressGesture(minimumDuration: 0.45, perform: action)
             .accessibilityAction(named: "消息操作", action)
@@ -192,13 +250,13 @@ struct MessageView: View {
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Image(systemName: run.running ? "flag.fill" : (run.status == "completed" ? "checkmark.circle.fill" : "flag"))
-                Text(run.label).font(.maus(14, .medium))
+                Text(run.label).font(.subheadline)
                 Spacer()
-                Text(run.progress).font(.maus(13)).monospacedDigit()
+                Text(run.progress).font(.footnote).monospacedDigit()
             }.foregroundStyle(run.running ? Palette.accentText : Palette.inkSecondary)
-            Text(verbatim: run.goal).font(.maus(16, .semibold)).lineLimit(4)
+            Text(verbatim: run.goal).font(.headline).lineLimit(4)
             if let detail = run.detail?.nonempty {
-                Text(verbatim: detail).lineSpacing(3).lineLimit(4).foregroundStyle(Palette.inkSecondary)
+                Text(verbatim: detail).lineLimit(4).foregroundStyle(Palette.inkSecondary)
             }
             HStack(spacing: 5) {
                 Text(run.coordinatorName).lineLimit(1)
@@ -216,7 +274,7 @@ struct MessageView: View {
                 }
             }.foregroundStyle(Palette.inkSecondary)
         }
-        .font(.maus(13)).padding(14).background(Palette.panel, in: RoundedRectangle(cornerRadius: 18))
+        .font(.footnote).padding(14).background(Palette.panel, in: RoundedRectangle(cornerRadius: 18))
     }
 
     private var introduction: some View {
@@ -224,14 +282,14 @@ struct MessageView: View {
             model.displayed.messages.contains { $0.isMine && $0.at >= message.at }
         return VStack(alignment: .leading, spacing: 9) {
             VStack(alignment: .leading, spacing: 6) {
-                Text("你好，我是 \(peer.name)，这里一切事务的助手。").font(.maus(15, .medium))
+                Text("你好，我是 \(peer.name)，这里一切事务的助手。").font(.callout)
                 Text("我可以帮你设置新的机器人、应用和例行任务，也能告诉你各个机器人在忙什么。")
                 if peer.chiefOfStaff == true {
                     Text("作为你的总协调机器人，我还会关注你的一天，并给你发一份简短摘要。")
                 }
                 if !answered { Text("试试下面这些，或者直接说你需要什么。").foregroundStyle(Palette.inkSecondary) }
             }
-            .font(.maus(15)).lineSpacing(5).fixedSize(horizontal: false, vertical: true)
+            .font(.body).fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 16).padding(.vertical, 12)
             .background(Palette.card, in: RoundedRectangle(cornerRadius: 16))
             .frame(maxWidth: 312, alignment: .leading)
@@ -242,7 +300,7 @@ struct MessageView: View {
                         model.draft.text = option
                         navigation.keyboard = UUID()
                     }
-                    .font(.maus(14)).padding(.horizontal, 13).frame(minHeight: 44)
+                    .font(.subheadline).padding(.horizontal, 13).frame(minHeight: 44)
                     .overlay(Capsule().strokeBorder(Palette.hairline.opacity(0.6)))
                 }
             }
@@ -253,12 +311,12 @@ struct MessageView: View {
         if compactRequest {
             Button { navigation.panel = .approval(message) } label: {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(verbatim: card.title).font(.maus(16, .medium)).lineLimit(1)
+                    Text(verbatim: card.title).font(.body).lineLimit(1)
                     HStack(spacing: 4) {
                         Text(card.permission ? "查看权限请求" : "查看并回复")
-                        Image(systemName: "chevron.right").font(.maus(11, .semibold))
+                        Image(systemName: "chevron.right").font(.caption2)
                     }
-                    .font(.maus(14, .medium)).foregroundStyle(Palette.accentText)
+                    .font(.subheadline).foregroundStyle(Palette.accentText)
                 }
                 .padding(.horizontal, 14).padding(.vertical, 10)
                 .background(Palette.card, in: RoundedRectangle(cornerRadius: 17))
@@ -274,15 +332,15 @@ struct MessageView: View {
         VStack(alignment: .leading, spacing: 8) {
             MarkdownView(text: card.title)
             if let detail = card.subtitle?.nonempty, detail != card.title {
-                Text(detail).font(.maus(14)).foregroundStyle(Palette.inkSecondary).lineLimit(5)
+                Text(detail).font(.subheadline).foregroundStyle(Palette.inkSecondary).lineLimit(5)
             }
             if card.isOpen {
                 Button(card.permission ? "查看权限请求" : "查看并回复") { navigation.panel = .approval(message) }
                     .buttonStyle(InkButton())
             } else if let answer = card.answeredText ?? card.answered {
-                Label(answer, systemImage: "checkmark.circle").font(.maus(13)).foregroundStyle(Palette.inkSecondary)
+                Label(answer, systemImage: "checkmark.circle").font(.footnote).foregroundStyle(Palette.inkSecondary)
             } else if card.expired == true || card.stopped == true {
-                Text(card.expired == true ? "已过期" : "已停止").font(.maus(13)).foregroundStyle(Palette.inkSecondary)
+                Text(card.expired == true ? "已过期" : "已停止").font(.footnote).foregroundStyle(Palette.inkSecondary)
             }
         }
         .padding(14).background(Palette.card, in: RoundedRectangle(cornerRadius: 17))
@@ -291,7 +349,7 @@ struct MessageView: View {
     @ViewBuilder private func sendStatus(_ item: Outgoing) -> some View {
         if model.sending.contains(item.id) {
             Group {
-                if delayed { Text("发送中…").font(.maus(12)).foregroundStyle(Palette.inkSecondary) }
+                if delayed { Text("发送中…").font(.caption).foregroundStyle(Palette.inkSecondary) }
                 else { Color.clear.frame(width: 1, height: 0) }
             }.task(id: item.id) {
                 delayed = false
@@ -311,7 +369,7 @@ struct MessageView: View {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 12) { status; recovery }.fixedSize(horizontal: true, vertical: false)
                 VStack(alignment: .trailing, spacing: 0) { status; recovery }
-            }.font(.maus(13, .medium))
+            }.font(.footnote)
         }
     }
 
@@ -332,7 +390,7 @@ struct MessageView: View {
                         Task { await model.react(to: message, emoji: emoji) }
                     } label: {
                         Text(emoji).font(.system(size: 21)).frame(maxWidth: 44, minHeight: 44)
-                    }
+                    }.accessibilityIdentifier("react-" + message.id + "-" + emoji)
                 }
             }
             HStack(spacing: 0) {
@@ -397,7 +455,7 @@ struct MessageView: View {
                                 .frame(maxWidth: .infinity, minHeight: 44)
                         }
                     }
-                }.font(.maus(13, .medium)).foregroundStyle(Palette.inkSecondary)
+                }.font(.footnote).foregroundStyle(Palette.inkSecondary)
             }
         }
         .frame(maxWidth: 264).padding(.horizontal, 5).plate(19)
@@ -446,7 +504,7 @@ struct WorkBlock: View {
                 .transition(reduced ? .identity : .revealRows)
             }
         }
-        .font(.maus(13)).foregroundStyle(Palette.inkSecondary).padding(.horizontal, 10)
+        .font(.footnote).foregroundStyle(Palette.inkSecondary).padding(.horizontal, 10)
         .animation(reduced ? nil : MausMotion.panel, value: expanded)
         .animation(reduced ? nil : MausMotion.message, value: steps.last?.id)
         .animation(reduced ? nil : MausMotion.message, value: active)
@@ -473,14 +531,14 @@ struct TraceView: View {
             SheetTitle("工作过程")
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    Text(message.stepLabel).font(.maus(17, .semibold))
+                    Text(message.stepLabel).font(.headline)
                     Text(message.at.date, format: .dateTime.year().month().day().hour().minute())
-                        .font(.maus(13)).foregroundStyle(Palette.inkSecondary)
+                        .font(.footnote).foregroundStyle(Palette.inkSecondary)
                     if let text = message.text, text != message.stepLabel { Text(verbatim: text).textSelection(.enabled) }
                     if let text = output ?? (message.tool?.clipped == true ? nil : message.tool?.output) {
                         Button(copied ? "已复制" : "复制输出") { copyText(text); copied = true }
                             .foregroundStyle(Palette.accentText).frame(minHeight: 44)
-                        Text(verbatim: text).font(.code).textSelection(.enabled)
+                        Text(verbatim: text).font(.system(.subheadline, design: .monospaced)).textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(12).background(Palette.panel, in: RoundedRectangle(cornerRadius: 12))
                     } else if let problem { Text(problem).foregroundStyle(Palette.inkSecondary) }

@@ -18,9 +18,9 @@ struct ComposerDetails<Attachments: View>: View {
             SheetTitle(title)
             if !model.online && !model.queue.isEmpty {
                 Label("重新连接后可操作排队消息", systemImage: "wifi.slash")
-                    .font(.maus(13)).foregroundStyle(Palette.inkSecondary)
+                    .font(.footnote).foregroundStyle(Palette.inkSecondary)
             } else if let notice = model.notice {
-                Text(notice).font(.maus(13, .medium)).padding(.horizontal, 20)
+                Text(notice).font(.footnote).padding(.horizontal, 20)
             }
             ScrollViewReader { proxy in
                 ScrollView {
@@ -90,7 +90,7 @@ struct QueuedMessages: View {
                 }
                 .padding(.leading, 14)
                 .frame(height: CGFloat(Self.rows(count: model.queue.count, group: peer.isGroup) * 44))
-                .font(.maus(13)).foregroundStyle(Palette.inkSecondary).plate(15)
+                .font(.footnote).foregroundStyle(Palette.inkSecondary).plate(15)
                 .animation(reduced ? nil : MausMotion.menu, value: model.queue.map(\.id))
             } else {
                 LazyVStack(spacing: 12) {
@@ -98,16 +98,16 @@ struct QueuedMessages: View {
                         VStack(alignment: .leading, spacing: 10) {
                             Label("第 \(index + 1) 条，共 \(model.queue.count) 条",
                                   systemImage: highlightedID == item.id ? "arrow.right.circle.fill" : "clock")
-                                .font(.maus(13, .medium))
+                                .font(.footnote)
                                 .foregroundStyle(highlightedID == item.id ? Palette.accentText : Palette.inkSecondary)
                                 .accessibilityAddTraits(highlightedID == item.id ? .isSelected : [])
-                            Text(verbatim: item.displayText).font(.maus(16)).lineSpacing(5)
+                            Text(verbatim: item.displayText).font(.body)
                                 .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
                                 .fixedSize(horizontal: false, vertical: true)
                             if let why = item.why?.nonempty {
-                                Text(verbatim: why).font(.maus(13)).lineSpacing(2).foregroundStyle(Palette.inkSecondary)
+                                Text(verbatim: why).font(.footnote).foregroundStyle(Palette.inkSecondary)
                             }
-                            actions(item).font(.maus(14, .medium))
+                            actions(item).font(.subheadline)
                                 .frame(maxWidth: .infinity, alignment: .trailing)
                         }
                         .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 4)
@@ -132,15 +132,14 @@ struct QueuedMessages: View {
         }
         .onChange(of: model.online) { if !model.online { queuePrompt = nil } }
         .onDisappear { queuePrompt = nil }
-        .confirmationDialog(queuePrompt?.title ?? "", isPresented: dialog,
-                            titleVisibility: .visible, presenting: queuePrompt) { action in
+        .alert(queuePrompt?.title ?? "", isPresented: dialog, presenting: queuePrompt) { action in
+            Button("继续排队", role: .cancel) {}
             switch action {
             case .cancel:
                 Button("取消排队", role: .destructive) { Task { await model.queueAction(action) } }
             case .steer:
                 Button("确认插话") { Task { await model.queueAction(action) } }
             }
-            Button("返回", role: .cancel) {}
         } message: { action in
             Text(verbatim: action.explanation)
         }
@@ -149,7 +148,7 @@ struct QueuedMessages: View {
     private var batchBar: some View {
         HStack(spacing: 8) {
             Label("\(model.queue.count) 条排队消息", systemImage: "clock")
-                .font(.maus(13, .medium)).foregroundStyle(Palette.inkSecondary)
+                .font(.footnote).foregroundStyle(Palette.inkSecondary)
             Spacer(minLength: 0)
             steer
         }
@@ -157,7 +156,7 @@ struct QueuedMessages: View {
 
     private var steer: some View {
         Button { queuePrompt = .steer(model.queue) } label: {
-            Text(batch ? "全部插话" : "插话").font(.maus(14, .medium)).foregroundStyle(Palette.accentText)
+            Text(batch ? "全部插话" : "插话").font(.subheadline).foregroundStyle(Palette.accentText)
                 .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
         }
         .accessibilityIdentifier("queue-steer")
@@ -196,7 +195,7 @@ private extension QueueAction {
     var explanation: String {
         switch self {
         case .cancel(let entry): return entry.excerpt
-        case .steer: return "电脑收到请求后，会将这个对话里所有排队消息一起提交。刚加入的消息也会包含在内。"
+        case .steer: return "电脑会一并提交此对话的所有排队消息，包括刚刚加入的消息。"
         }
     }
 }

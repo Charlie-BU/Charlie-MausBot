@@ -44,11 +44,6 @@
 	<string>按下听写按钮时使用麦克风，把语音转换为消息草稿。</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>使用设备上的普通话语音识别生成可编辑的消息草稿。</string>
-	<key>UIAppFonts</key>
-	<array>
-		<string>geist.ttf</string>
-		<string>geist-mono.ttf</string>
-	</array>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

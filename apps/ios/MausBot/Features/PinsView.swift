@@ -12,7 +12,7 @@ struct PinsView: View {
         VStack(spacing: 8) {
             SheetTitle("置顶消息")
             if let issue {
-                Text(issue).font(.maus(13)).foregroundStyle(Palette.inkSecondary).padding(.horizontal)
+                Text(issue).font(.footnote).foregroundStyle(Palette.inkSecondary).padding(.horizontal)
             }
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 4) {
@@ -29,10 +29,10 @@ struct PinsView: View {
                                         HStack {
                                             Text(saved.isMine ? "我" : model.selected?.name ?? "Bot")
                                             Text(saved.at.date, format: .dateTime.month().day().hour().minute())
-                                        }.font(.maus(12)).foregroundStyle(Palette.inkSecondary)
-                                        Text(verbatim: saved.shortText).font(.maus(15)).lineLimit(3)
+                                        }.font(.caption).foregroundStyle(Palette.inkSecondary)
+                                        Text(verbatim: saved.shortText).font(.body).lineLimit(3)
                                     } else {
-                                        Text(loading ? "正在读取…" : "前往置顶消息").font(.maus(14))
+                                        Text(loading ? "正在读取…" : "前往置顶消息").font(.subheadline)
                                     }
                                 }
                                 .multilineTextAlignment(.leading).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)

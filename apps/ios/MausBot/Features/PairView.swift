@@ -14,19 +14,30 @@ struct PairView: View {
     @State private var photo: PhotosPickerItem?
     @State private var manual = false
     @Environment(\.accessibilityReduceMotion) private var reduced
+    @Environment(\.dynamicTypeSize) private var textSize
     @FocusState private var focus: Field?
     private enum Field { case host, code }
 
     var body: some View {
         GeometryReader { geometry in
+            let compact = manual && geometry.size.height < 520
             ScrollView {
                 VStack(spacing: 0) {
-                    Spacer(minLength: 32)
-                    Avatar(glyph: .maus, size: manual ? 84 : 110, state: working ? .thinking : .idle)
-                    Text("MausBot").font(.maus(29, .semibold)).padding(.top, 16)
-                    Text("连接你的工作区").font(.maus(15)).foregroundStyle(Palette.inkSecondary)
-                        .padding(.top, 6)
-                    Spacer(minLength: 36)
+                    Spacer(minLength: compact ? 12 : 32)
+                    if compact {
+                        HStack(spacing: 9) {
+                            Avatar(glyph: .maus, size: 35, state: working ? .thinking : .idle)
+                            Text("连接工作区").font(.title3.bold())
+                        }.transition(reduced ? .identity : .opacity)
+                    } else {
+                        VStack(spacing: 0) {
+                            Avatar(glyph: .maus, size: manual ? 84 : 110, state: working ? .thinking : .idle)
+                            Text("MausBot").font(.title.bold()).padding(.top, 16)
+                            Text("连接你的工作区").font(.body).foregroundStyle(Palette.inkSecondary)
+                                .padding(.top, 6)
+                        }.transition(reduced ? .identity : .opacity)
+                    }
+                    Color.clear.frame(height: compact ? 18 : (manual ? 36 : 64))
                     VStack(spacing: 12) {
                         if let scanned { confirmation(scanned).transition(reduced ? .identity : .lift) }
                         else if manual { form.transition(reduced ? .identity : .lift) }
@@ -36,15 +47,15 @@ struct PairView: View {
                                     .fixedSize(horizontal: true, vertical: false)
                                 Text("在电脑端打开设置\n进入「手机和设备」\n选择「配对手机」")
                             }
-                            .font(.maus(14)).foregroundStyle(Palette.inkSecondary).lineSpacing(4)
+                            .font(.subheadline).foregroundStyle(Palette.inkSecondary)
                             .multilineTextAlignment(.center).padding(.bottom, 12)
                         }
                         if let error = validation ?? issue {
-                            Text(error).font(.maus(13)).foregroundStyle(Palette.danger).fixedSize(horizontal: false, vertical: true)
+                            Text(error).font(.footnote).foregroundStyle(Palette.danger).fixedSize(horizontal: false, vertical: true)
                         }
                         if scanned?.routes == nil, (try? Invitation.origin(address))?.scheme == "http" {
                             Text("局域网 HTTP 不加密，只在受信任的网络中连接。")
-                                .font(.maus(13)).foregroundStyle(Palette.warning)
+                                .font(.footnote).foregroundStyle(Palette.warning)
                         }
                         if manual || scanned != nil {
                             Button(action: submit) {
@@ -72,15 +83,22 @@ struct PairView: View {
                             }.buttonStyle(InkButton()).accessibilityIdentifier("pair-scan")
                         }
                         if scanned == nil {
-                            ViewThatFits(in: .horizontal) {
-                                HStack(spacing: 18) { alternatives }.fixedSize(horizontal: true, vertical: false)
-                                VStack(spacing: 0) { alternatives }
+                            if manual {
+                                Button(action: switchMode) {
+                                    Text("返回扫码配对").font(.callout)
+                                        .frame(minHeight: 46).contentShape(Rectangle())
+                                }.accessibilityIdentifier("pair-manual")
+                            } else {
+                                let stack = textSize >= .xxLarge || geometry.size.width < 355
+                                let layout = stack ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
+                                layout { alternatives }.glassGroup()
+                                    .transition(reduced ? .identity : .lift)
                             }
                         }
                     }.textFieldStyle(.plain).disabled(working || photo != nil)
                         .animation(reduced ? nil : MausMotion.menu, value: validation ?? issue)
                         .animation(reduced ? nil : MausMotion.panel, value: scanned != nil)
-                    Spacer(minLength: 24)
+                    Spacer(minLength: compact ? 8 : 24)
                 }
                 .frame(maxWidth: 408, minHeight: geometry.size.height)
                 .padding(.horizontal, 24).frame(maxWidth: .infinity)
@@ -119,17 +137,20 @@ struct PairView: View {
     }
 
     @ViewBuilder private var alternatives: some View {
-        if !manual {
-            let reading = photo != nil
-            PhotosPicker(selection: $photo, matching: .images) {
-                if reading { ProgressView().controlSize(.small).frame(minHeight: 46) }
-                else { Text("从相册识别").font(.maus(15, .medium)).frame(minHeight: 46).contentShape(Rectangle()) }
-            }.accessibilityIdentifier("pair-photo")
-        }
+        let reading = photo != nil
+        PhotosPicker(selection: $photo, matching: .images) {
+            Group {
+                if reading { ProgressView().controlSize(.small) }
+                else { Label("相册识别", systemImage: "photo") }
+            }
+                .font(.callout).frame(maxWidth: .infinity, minHeight: 46)
+                .contentShape(Capsule())
+        }.plate(23, interactive: true).accessibilityIdentifier("pair-photo")
         Button(action: switchMode) {
-            Text(manual ? "返回扫码配对" : "使用配对码或链接")
-                .font(.maus(15, .medium)).frame(minHeight: 46).contentShape(Rectangle())
-        }.accessibilityIdentifier("pair-manual")
+            Label("配对码或链接", systemImage: "keyboard")
+                .font(.callout).frame(maxWidth: .infinity, minHeight: 46)
+                .contentShape(Capsule())
+        }.plate(23, interactive: true).accessibilityIdentifier("pair-manual")
     }
 
     private func confirmation(_ scanned: Invitation) -> some View {
@@ -138,9 +159,9 @@ struct PairView: View {
                 .font(.system(size: 23)).foregroundStyle(Palette.inkSecondary)
             VStack(alignment: .leading, spacing: 4) {
                 Text(scanned.routes == nil ? "已读取配对链接" : "端到端加密配对")
-                    .font(.maus(15, .semibold))
+                    .font(.headline)
                 Text(scanned.origin.host == "relay-only.invalid" ? "MausBot 中继" : scanned.origin.absoluteString)
-                    .lineLimit(2).font(.maus(13)).foregroundStyle(Palette.inkSecondary)
+                    .lineLimit(2).font(.footnote).foregroundStyle(Palette.inkSecondary)
             }
             Spacer(minLength: 0)
             IconButton("xmark", "更换配对链接", size: 13) {

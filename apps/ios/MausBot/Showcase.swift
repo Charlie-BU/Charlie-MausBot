@@ -1,5 +1,5 @@
 #if DEBUG || VERIFICATION
-import Foundation
+import SwiftUI
 
 @MainActor enum Showcase {
     static func stamp(_ minute: Int) -> Double {
@@ -38,7 +38,24 @@ import Foundation
             ]))
         ])
         if CommandLine.arguments.contains("--ui-queue") { model.queues["plan"] = queue }
+        if CommandLine.arguments.contains("--ui-reactions"), let image = poster(Glyph("flower", "pink"), tall: true) {
+            model.thumbnails.store(image, for: portrait, thread: "plan", message: "poster")
+        }
         return model
+    }
+
+    private static let portrait = Attachment(kind: "image", path: "portrait.png", name: "花朵.png", mime: "image/png")
+
+    static func poster(_ glyph: Glyph, tall: Bool) -> CGImage? {
+        let face = GlyphFrame(glyph: glyph, size: 94, state: .happy, elapsed: 1, pose: Pose(),
+                              previous: .happy, previousTime: 0, previousPose: Pose())
+        let art = face.frame(width: tall ? 180 : 240, height: tall ? 240 : 180)
+            .background(LinearGradient(colors: [.white, glyph.color.opacity(0.24)],
+                                       startPoint: .topLeading, endPoint: .bottomTrailing))
+            .background(.white)
+        let renderer = ImageRenderer(content: art)
+        renderer.scale = 2
+        return renderer.cgImage
     }
 
     static let response = """
@@ -70,13 +87,13 @@ import Foundation
         model.accept(prompt, in: item.thread)
         model.history.apply(.init(type: "turn.started", turnId: turn), sender: nil)
         Task { @MainActor [weak model] in
-            try await Task.sleep(for: .milliseconds(550))
+            do { try await Task.sleep(for: .milliseconds(550)) } catch { return }
             for character in response {
                 // Stopping, changing conversations, and sending again retire the old turn.
                 guard let model, model.online, model.thread == item.thread, model.history.turnID == turn else { return }
                 model.history.apply(.init(type: "content.delta", itemId: "reply", turnId: turn,
                                           streamKind: "assistant_text", delta: String(character)), sender: nil)
-                try await Task.sleep(for: .milliseconds(character.isNewline ? 90 : 32))
+                do { try await Task.sleep(for: .milliseconds(character.isNewline ? 90 : 32)) } catch { return }
             }
             guard let model, model.online, model.thread == item.thread, model.history.turnID == turn else { return }
             finish(in: model, cancelled: false)
@@ -112,6 +129,56 @@ import Foundation
                    ])))
 
     static func page(_ id: String) -> Page {
+        if id == "plan", CommandLine.arguments.contains("--ui-reactions") {
+            return Page(messages: [
+                Message(id: "poster", role: "bot", kind: "text", at: stamp(1), attachments: [portrait],
+                        reactions: [.init(emoji: "❤️", by: "user")]),
+                Message(id: "document", role: "user", kind: "text", at: stamp(2),
+                        attachments: [.init(kind: "file", path: "walk.pdf", name: "走查.pdf")],
+                        reactions: [.init(emoji: "👍", by: "maus"), .init(emoji: "❤️", by: "user")]),
+                Message(id: "files", role: "bot", kind: "text", at: stamp(3),
+                        attachments: ["封面", "排版", "配色"].map { .init(kind: "file", path: $0 + ".pdf") },
+                        reactions: [.init(emoji: "👍", by: "user")])
+            ])
+        }
+        if id == "notes", CommandLine.arguments.contains("--ui-type") {
+            return Page(messages: [
+                Message(id: "brief", role: "user", kind: "text",
+                        text: "小满，帮我整理一下 Design Review 的要点。", at: stamp(1)),
+                Message(id: "minutes", role: "bot", kind: "text", text: """
+                    ## 周五走查 · Design Review
+                    14:00 到 15:00，在 3 楼的 Studio A 见。
+
+                    **开始之前**，请先在 iPhone 上打开小组对话，把最新的设计稿放到共享目录。
+
+                    - 14:00 体验第一次登录和发送消息
+                    - 14:30 对照浅色与深色两套界面
+
+                    打开项目时，可以从 Terminal 运行这条命令。
+
+                    ```sh
+                    open MausBot.xcodeproj
+                    ```
+
+                    最后留 10 分钟，一起确认下一步。
+                    """, at: stamp(2), reactions: [.init(emoji: "👍", by: "user")])
+            ])
+        }
+        if id == "notes", CommandLine.arguments.contains("--ui-reactions") {
+            return Page(messages: [
+                Message(id: "short", role: "user", kind: "text", text: "好", at: stamp(1),
+                        reactions: [.init(emoji: "👍", by: "read")]),
+                Message(id: "many", role: "bot", kind: "text", text: "收到", at: stamp(2),
+                        reactions: [.init(emoji: "👍", by: "user"), .init(emoji: "🎉", by: "art"),
+                                    .init(emoji: "👍", by: "flow"), .init(emoji: "❤️", by: "trip")]),
+                Message(id: "long", role: "user", kind: "text",
+                        text: "请把设计走查的记录、演示稿和下周的时间安排放在一起，方便大家从手机上查看。", at: stamp(3),
+                        reactions: [.init(emoji: "👀", by: "read"), .init(emoji: "👀", by: "art")]),
+                Message(id: "link", role: "bot", kind: "text",
+                        text: "## 走查记录\n我给首页和会话页各留了十分钟。\n\n[打开本周的产品走查记录](https://example.org/notes)", at: stamp(4),
+                        reactions: [.init(emoji: "👍", by: "user")])
+            ])
+        }
         if id == "room" {
             return Page(messages: [
                 Message(id: "design", role: "bot", kind: "text",
@@ -125,7 +192,8 @@ import Foundation
         }
         if id == "cover" { return Page(messages: [question]) }
         guard id == "plan" else { return Page(messages: []) }
-        return Page(messages: [
+        let earlier = CommandLine.arguments.contains("--ui-history") ? previousMessages : []
+        return Page(messages: earlier + [
             Message(id: "ask", role: "user", kind: "text", text: "周五的走查，大家都能参加吗？", at: stamp(1)),
             Message(id: "calendar", role: "bot", kind: "activity", at: stamp(2),
                     tool: .init(name: "Calendar", output: "周五 14:00 – 15:00", label: "检查团队日历", ok: true)),
@@ -139,5 +207,25 @@ import Foundation
                     reactions: [.init(emoji: "👍", by: "user")])
         ])
     }
+
+    private static let previousMessages = [
+        Message(id: "scope", role: "user", kind: "text", text: "这次走查重点看什么？", at: stamp(-5)),
+        Message(id: "goals", role: "bot", kind: "text", text: """
+            **先用手机走一遍**
+            - 连接工作区，找到上次的对话。
+            - 在群聊里提及小绘，请她发一份预览。
+            - 写一段比较长的消息，检查键盘有没有挡住最后一行。
+            """, at: stamp(-4)),
+        Message(id: "review", role: "user", kind: "text", text: "手机上阅读长回复的体验也很重要。", at: stamp(-3)),
+        Message(id: "reading", role: "bot", kind: "text", text: """
+            我会给大家留出时间试试这两个动作。
+
+            **往回翻**
+            新内容出现时，刚才读到的那句话应该留在原位。
+
+            **回到最新消息**
+            点一下向下的箭头，应该能直接接着读。
+            """, at: stamp(-2))
+    ]
 }
 #endif

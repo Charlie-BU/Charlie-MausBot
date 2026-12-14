@@ -345,14 +345,17 @@ enum AccessibilityCheck {
         func distance() -> CGFloat {
             scroll.contentSize.height - scroll.bounds.height + scroll.adjustedContentInset.bottom - scroll.contentOffset.y
         }
+        func distanceFromTop() -> CGFloat {
+            scroll.contentOffset.y + scroll.adjustedContentInset.top
+        }
         let initial = distance()
         try perform("工作过程", in: view)
         try await settle()
-        try check(initial < 0 && scroll.contentOffset.y > 0 && abs(distance()) < 2,
+        try check(initial < 0 && distanceFromTop() > 0 && abs(distance()) < 2,
                   "Opening work at 390 × 646 crosses the scroll boundary and settles at the bottom")
         try perform("工作过程", in: view)
         try await settle()
-        try check(abs(distance() - initial) < 2 && abs(scroll.contentOffset.y) < 2,
+        try check(abs(distance() - initial) < 2 && abs(distanceFromTop()) < 2,
                   "Closing work restores the short transcript without overscrolling")
         model.history.apply(.init(type: "turn.started", turnId: "anchor"), sender: nil)
         func append(_ text: String) {
@@ -361,10 +364,10 @@ enum AccessibilityCheck {
         }
         append(String(repeating: "现在继续。\n", count: 8))
         try await settle()
-        let first = scroll.contentOffset.y
+        let first = distanceFromTop()
         append(String(repeating: "下一段。\n", count: 8))
         try await settle()
-        try check(first > 0 && scroll.contentOffset.y > first && abs(distance()) < 2,
+        try check(first > 0 && distanceFromTop() > first && abs(distance()) < 2,
                   "Streaming growth follows the bottom across multiple size changes")
         model.focus = Workspace.Focus(thread: "plan", message: "availability")
         try await settle()

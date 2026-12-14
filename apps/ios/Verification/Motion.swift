@@ -1,6 +1,5 @@
 #if os(macOS)
 import AppKit
-import CoreText
 import SwiftUI
 
 private struct MotionBoard: View {
@@ -17,8 +16,8 @@ private struct MotionBoard: View {
         VStack(spacing: 0) {
             Spacer()
             character(.maus, size: 162, offset: 0)
-            Text("MausBot").font(.maus(26, .semibold)).padding(.top, 20)
-            Text(title).font(.maus(15, .medium)).foregroundStyle(Palette.inkSecondary)
+            Text("MausBot").font(.title.bold()).padding(.top, 20)
+            Text(title).font(.callout).foregroundStyle(Palette.inkSecondary)
                 .padding(.top, 6).frame(height: 30)
             Spacer()
             HStack(spacing: 22) {
@@ -54,7 +53,6 @@ struct Motion {
         let app = NSApplication.shared
         app.setActivationPolicy(.prohibited)
         app.appearance = NSAppearance(named: .aqua)
-        CTFontManagerRegisterFontsForURL(URL(filePath: "MausBot/Resources/geist.ttf") as CFURL, .process, nil)
         let width = 720, height = 900, fps = 60
         let colorSpace = CGColorSpace(name: CGColorSpace.sRGB)!
         let length = width * height * 4

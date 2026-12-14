@@ -27,17 +27,9 @@ extension Color {
     }
 }
 
-extension Font {
-    static func maus(_ size: CGFloat = 15, _ weight: Weight = .regular) -> Font {
-        let family = weight == .semibold ? "Geist-SemiBold" : (weight == .medium ? "Geist-Medium" : "Geist-Regular")
-        return .custom(family, size: size, relativeTo: .body)
-    }
-    static var code: Font { .custom("GeistMono-Regular", size: 13, relativeTo: .body) }
-}
-
 extension View {
     func mausStyle() -> some View {
-        font(.maus()).foregroundStyle(Palette.ink).tint(Palette.accentText).buttonStyle(TouchStyle())
+        font(.body).foregroundStyle(Palette.ink).tint(Palette.accentText).buttonStyle(TouchStyle())
     }
 
     func fieldSurface() -> some View {
@@ -50,7 +42,7 @@ struct InkButton: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
     @Environment(\.accessibilityReduceMotion) private var reduced
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.font(.maus(15, .semibold)).padding(.horizontal, 18)
+        configuration.label.font(.headline).padding(.horizontal, 18)
             .frame(minHeight: 46).foregroundStyle(enabled ? Palette.app : Palette.inkSecondary)
             .background(enabled ? Palette.ink : Palette.inset, in: Capsule())
             .opacity(enabled && configuration.isPressed ? 0.85 : 1)
@@ -86,7 +78,7 @@ struct SheetTitle: View {
     init(_ text: String, busy: Bool = false) { self.text = text; self.busy = busy }
     var body: some View {
         HStack {
-            Text(text).font(.maus(20, .semibold)).accessibilityAddTraits(.isHeader)
+            Text(text).font(.title3.bold()).accessibilityAddTraits(.isHeader)
             Spacer()
             IconButton("xmark", "关闭", size: 15) { dismiss() }
                 .plate(interactive: true).accessibilityIdentifier("close-panel").disabled(busy)
@@ -102,20 +94,27 @@ struct BlankSlate: View {
     var body: some View {
         VStack(spacing: 9) {
             Image(systemName: symbol).font(.system(size: 26)).foregroundStyle(Palette.inkTertiary)
-            Text(title).font(.maus(17, .semibold))
-            if let hint { Text(hint).font(.maus(13)).foregroundStyle(Palette.inkSecondary) }
+            Text(title).font(.headline)
+            if let hint { Text(hint).font(.footnote).foregroundStyle(Palette.inkSecondary) }
         }
         .multilineTextAlignment(.center).padding(26).frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
-extension Peer {
-    var gradient: LinearGradient {
-        let pair = Palette.bubbles[color ?? ""] ?? Palette.bubbles["chrome"]!
-        return LinearGradient(colors: [Color(rgba: pair.0), Color(rgba: pair.1)],
-                              startPoint: .topTrailing, endPoint: .bottomLeading)
+extension Glyph {
+    var outgoingColors: (UInt32, UInt32) {
+        Palette.glyphBubbles[ink] ?? Palette.glyphBubbles["purple"]!
     }
-    var glyph: Glyph { Glyph(body: mascotBody, color: color, original: defaultBot != nil) }
+}
+
+extension Peer {
+    var outgoingColors: (UInt32, UInt32) {
+        if !isGroup { return glyph.outgoingColors }
+        return Palette.bubbles[color ?? ""] ?? Palette.bubbles["chrome"]!
+    }
+    var glyph: Glyph {
+        mascotBody.flatMap(Glyph.init(value:)) ?? (defaultBot == nil ? .placeholder : .maus)
+    }
 }
 
 func copyText(_ value: String) {

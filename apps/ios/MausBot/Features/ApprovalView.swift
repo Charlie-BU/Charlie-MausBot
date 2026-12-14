@@ -43,13 +43,13 @@ struct ApprovalView: View {
                             PanelRow(peer: peer, title: peer.name, detail: model.currentTask?.label) { EmptyView() }
                         }
                         if card.needsDesktop || card.permission || card.questionRequest != nil {
-                            Text(verbatim: card.title).font(.maus(18, .semibold)).textSelection(.enabled)
+                            Text(verbatim: card.title).font(.title3.bold()).textSelection(.enabled)
                         }
                         if let tool = card.tool, card.permission {
-                            Text(verbatim: tool).font(.code).foregroundStyle(Palette.inkSecondary)
+                            Text(verbatim: tool).font(.system(.subheadline, design: .monospaced)).foregroundStyle(Palette.inkSecondary)
                         }
                         if let detail = card.subtitle?.nonempty, card.title != detail {
-                            Text(verbatim: detail).lineSpacing(4).textSelection(.enabled)
+                            Text(verbatim: detail).textSelection(.enabled)
                         }
                         if let note = card.held { Text(note).foregroundStyle(Palette.warning) }
                         if card.approvalScope == "local-computer" {
@@ -57,7 +57,7 @@ struct ApprovalView: View {
                         }
                         if card.needsDesktop {
                             Label("此请求需要审阅完整变更，请在电脑端确认。", systemImage: "macbook")
-                                .font(.maus(14)).foregroundStyle(Palette.inkSecondary)
+                                .font(.subheadline).foregroundStyle(Palette.inkSecondary)
                         } else if !card.permission {
                             ForEach(questions.indices, id: \.self) { i in choices(questions[i], i) }
                         }
@@ -92,8 +92,8 @@ struct ApprovalView: View {
 
     private func choices(_ question: ChoiceQuestion, _ i: Int) -> some View {
         VStack(alignment: .leading, spacing: 7) {
-            Text(question.question).font(.maus(17, .semibold)).padding(.bottom, 5)
-            if question.multiSelect == true { Text("可多选").font(.maus(13)).foregroundStyle(Palette.inkSecondary) }
+            Text(question.question).font(.headline).padding(.bottom, 5)
+            if question.multiSelect == true { Text("可多选").font(.footnote).foregroundStyle(Palette.inkSecondary) }
             ForEach(question.options.indices, id: \.self) { j in
                 let option = question.options[j]
                 let on = selected[i]?.contains(j) == true
@@ -121,7 +121,7 @@ struct ApprovalView: View {
                 }), axis: .vertical)
                 .textFieldStyle(.plain).lineLimit(1...5).padding(.vertical, 9).fieldSurface()
                 if (custom[i]?.utf16.count ?? 0) > 2000 {
-                    Text("回答不能超过 2000 个字符。").font(.maus(13)).foregroundStyle(Palette.danger)
+                    Text("回答不能超过 2000 个字符。").font(.footnote).foregroundStyle(Palette.danger)
                 }
             }
         }

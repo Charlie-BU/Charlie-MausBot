@@ -16,12 +16,10 @@
 		217160704054953ED4D84B20 /* InboxView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1516AD6E238628342FD523C /* InboxView.swift */; };
 		2824DB16BCDFE864F3A10E84 /* MessageFiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = 665F4D5422D83E550407B32E /* MessageFiles.swift */; };
 		2838C6A6B54AE551FEA86BEB /* MessageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 966D25221201237522487261 /* MessageView.swift */; };
-		29456C7C589370C611113768 /* geist-mono-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = DE2FC0A14BAB443225AA820C /* geist-mono-LICENSE.txt */; };
 		2D994C6F220E6EB246A76D04 /* IdentityForms.swift in Sources */ = {isa = PBXBuildFile; fileRef = E55862CA7FE813C64ED1462A /* IdentityForms.swift */; };
 		379E09ADD0E76308125D512E /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6DC167793BCC0D95D72B41D0 /* Models.swift */; };
 		3BD71AFD83CAA32283D1A299 /* Versions.swift in Sources */ = {isa = PBXBuildFile; fileRef = E00F975A213CA0FE1EF216C8 /* Versions.swift */; };
 		3C0D3A3E6A355728144D5CBA /* Server.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1EAD50D789D029DB33A01A9B /* Server.swift */; };
-		408DD87B189B850ADDA39938 /* geist-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 9E6F27F28254F4304D5ABE22 /* geist-LICENSE.txt */; };
 		411463E1B1AE73F4E2807AC3 /* Showcase.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5E22E99BC8EDC25299BA37C /* Showcase.swift */; };
 		436DF8A485D83F1B7B26CC91 /* ApprovalView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7E91C0FF396F711EED7BB42 /* ApprovalView.swift */; };
 		4B4A1D2A7322B9E2057F2109 /* StreamReveal.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6471E0E9D8C6238E93A39EF5 /* StreamReveal.swift */; };
@@ -35,7 +33,6 @@
 		7A55980A619BDA3F13FDA1C3 /* Search.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD7788BF2B9FF3920546C1B0 /* Search.swift */; };
 		7CEFC70223A7B1310B2D1F52 /* ChatView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D84FA3C65582999A3020EEB /* ChatView.swift */; };
 		7E736EC963F66360FEE801AD /* MarkdownView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 454264EA9935F337524DAAF4 /* MarkdownView.swift */; };
-		816BAF9981E6D5B58A4FCBA4 /* geist.ttf in Resources */ = {isa = PBXBuildFile; fileRef = C6B6154969EE94382ADBEA71 /* geist.ttf */; };
 		8E9060D6B2D20D94ABADCCB1 /* DraftEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A5876BE90B60B0E5FDE425F /* DraftEditor.swift */; };
 		963C8BB77D670F4D3D9FF68A /* VersionsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F093C2E34C43CC54326D7794 /* VersionsView.swift */; };
 		971FF560064F67FCB61C630D /* StreamingText.swift in Sources */ = {isa = PBXBuildFile; fileRef = 086DE71283015E0ECEAF8FDE /* StreamingText.swift */; };
@@ -63,7 +60,6 @@
 		F7B5AF2F36EE463C5C23B565 /* Workspace.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2C0CA40AC26EDB4E6CEA1DA /* Workspace.swift */; };
 		F804CA2225CE33C951AC508A /* Composer.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3D9E651FFA2F34FAB7AE603 /* Composer.swift */; };
 		FC9371799AC5162554940006 /* Mentions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35F48832D5E87CB56277D3D7 /* Mentions.swift */; };
-		FE8D507623FA7B7396C0BD25 /* geist-mono.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 2740E6CAC7345D0F546FEE63 /* geist-mono.ttf */; };
 		FF8A75EFF73D4775E13A4F74 /* MausMotion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A7044AD31C2D2D52236F6B5 /* MausMotion.swift */; };
 /* End PBXBuildFile section */
 
@@ -98,7 +94,6 @@
 		1D07E7D842B602475F8AC597 /* Style.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Style.swift; sourceTree = "<group>"; };
 		1EAD50D789D029DB33A01A9B /* Server.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Server.swift; sourceTree = "<group>"; };
 		24584E4652699933E2D60C00 /* Attachments.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Attachments.swift; sourceTree = "<group>"; };
-		2740E6CAC7345D0F546FEE63 /* geist-mono.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "geist-mono.ttf"; sourceTree = "<group>"; };
 		2DF377E1B5EC0716998C9AF5 /* Surfaces.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Surfaces.swift; sourceTree = "<group>"; };
 		3419AB47C8E7CED0F3CE8A35 /* PinsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PinsView.swift; sourceTree = "<group>"; };
 		35F48832D5E87CB56277D3D7 /* Mentions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Mentions.swift; sourceTree = "<group>"; };
@@ -121,7 +116,6 @@
 		966D25221201237522487261 /* MessageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageView.swift; sourceTree = "<group>"; };
 		973F8A1F67E280D596B2769D /* Commands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Commands.swift; sourceTree = "<group>"; };
 		98C2EE5BF407BFF13EE9E8BE /* Transcript.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Transcript.swift; sourceTree = "<group>"; };
-		9E6F27F28254F4304D5ABE22 /* geist-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "geist-LICENSE.txt"; sourceTree = "<group>"; };
 		9FEB3B777A59E495960F59CD /* LocalState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalState.swift; sourceTree = "<group>"; };
 		A1516AD6E238628342FD523C /* InboxView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InboxView.swift; sourceTree = "<group>"; };
 		A2C0CA40AC26EDB4E6CEA1DA /* Workspace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Workspace.swift; sourceTree = "<group>"; };
@@ -134,14 +128,12 @@
 		B023C92114E168820DCA4641 /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
 		B3D9E651FFA2F34FAB7AE603 /* Composer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Composer.swift; sourceTree = "<group>"; };
 		C5E22E99BC8EDC25299BA37C /* Showcase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Showcase.swift; sourceTree = "<group>"; };
-		C6B6154969EE94382ADBEA71 /* geist.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = geist.ttf; sourceTree = "<group>"; };
 		CA73507B32A256821B9E3C12 /* Media.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Media.swift; sourceTree = "<group>"; };
 		CD41C7E33A52FB3119B462F2 /* ModelView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelView.swift; sourceTree = "<group>"; };
 		CD7788BF2B9FF3920546C1B0 /* Search.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Search.swift; sourceTree = "<group>"; };
 		CFDA40A8ABEF89DF7851ABAC /* PairPhoto.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairPhoto.swift; sourceTree = "<group>"; };
 		D58072A67B0BA48329864E57 /* Tasks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Tasks.swift; sourceTree = "<group>"; };
 		D7E91C0FF396F711EED7BB42 /* ApprovalView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApprovalView.swift; sourceTree = "<group>"; };
-		DE2FC0A14BAB443225AA820C /* geist-mono-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "geist-mono-LICENSE.txt"; sourceTree = "<group>"; };
 		E00F975A213CA0FE1EF216C8 /* Versions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Versions.swift; sourceTree = "<group>"; };
 		E312A4EC25B53923748015D8 /* PhoneRoutes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneRoutes.swift; sourceTree = "<group>"; };
 		E55862CA7FE813C64ED1462A /* IdentityForms.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IdentityForms.swift; sourceTree = "<group>"; };
@@ -255,10 +247,6 @@
 		F54B0DF423C90349C9A965B1 /* Resources */ = {
 			isa = PBXGroup;
 			children = (
-				9E6F27F28254F4304D5ABE22 /* geist-LICENSE.txt */,
-				DE2FC0A14BAB443225AA820C /* geist-mono-LICENSE.txt */,
-				2740E6CAC7345D0F546FEE63 /* geist-mono.ttf */,
-				C6B6154969EE94382ADBEA71 /* geist.ttf */,
 				89CE9F9E3EEFCFF60618C84B /* Images.xcassets */,
 			);
 			path = Resources;
@@ -397,10 +385,6 @@
 			buildActionMask = 2147483647;
 			files = (
 				0B85EF55628739B619187094 /* Images.xcassets in Resources */,
-				408DD87B189B850ADDA39938 /* geist-LICENSE.txt in Resources */,
-				29456C7C589370C611113768 /* geist-mono-LICENSE.txt in Resources */,
-				FE8D507623FA7B7396C0BD25 /* geist-mono.ttf in Resources */,
-				816BAF9981E6D5B58A4FCBA4 /* geist.ttf in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -510,7 +494,7 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = "$(MAUSBOT_APP_ID)";
 				SDKROOT = iphoneos;
-				TARGETED_DEVICE_FAMILY = "1,2";
+				TARGETED_DEVICE_FAMILY = 1;
 			};
 			name = Debug;
 		};
@@ -583,8 +567,7 @@
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_STRICT_CONCURRENCY = complete;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = 1;
+				SWIFT_VERSION = 6.0;
 			};
 			name = Debug;
 		};
@@ -601,7 +584,7 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = "$(MAUSBOT_APP_ID)";
 				SDKROOT = iphoneos;
-				TARGETED_DEVICE_FAMILY = "1,2";
+				TARGETED_DEVICE_FAMILY = 1;
 			};
 			name = Release;
 		};
@@ -616,7 +599,7 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = "app.mausbot.personal.ui-tests";
 				SDKROOT = iphoneos;
-				TARGETED_DEVICE_FAMILY = "1,2";
+				TARGETED_DEVICE_FAMILY = 1;
 				TEST_TARGET_NAME = MausBot;
 			};
 			name = Release;
@@ -632,7 +615,7 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = "app.mausbot.personal.ui-tests";
 				SDKROOT = iphoneos;
-				TARGETED_DEVICE_FAMILY = "1,2";
+				TARGETED_DEVICE_FAMILY = 1;
 				TEST_TARGET_NAME = MausBot;
 			};
 			name = Debug;
@@ -648,7 +631,7 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = app.mausbot.personal.tests;
 				SDKROOT = iphoneos;
-				TARGETED_DEVICE_FAMILY = "1,2";
+				TARGETED_DEVICE_FAMILY = 1;
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/MausBot.app/MausBot";
 			};
 			name = Debug;
@@ -664,7 +647,7 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = app.mausbot.personal.tests;
 				SDKROOT = iphoneos;
-				TARGETED_DEVICE_FAMILY = "1,2";
+				TARGETED_DEVICE_FAMILY = 1;
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/MausBot.app/MausBot";
 			};
 			name = Release;
@@ -731,8 +714,7 @@
 				SWIFT_COMPILATION_MODE = wholemodule;
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				SWIFT_STRICT_CONCURRENCY = complete;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = 1;
+				SWIFT_VERSION = 6.0;
 			};
 			name = Release;
 		};

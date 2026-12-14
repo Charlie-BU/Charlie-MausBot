@@ -12,18 +12,21 @@ extension Attachment {
     }
 }
 
-struct AttachmentStrip: View {
+struct AttachmentStrip<Badge: View>: View {
     let files: [Attachment]
     let thread: String
     let message: String
     let mine: Bool
+    let badge: Badge?
     @Environment(Navigation.self) private var navigation
     @Namespace private var mediaSpace
     var body: some View {
-        let columns = Array(repeating: GridItem(.flexible(), spacing: 5), count: min(2, max(1, files.count)))
+        let column = GridItem(.flexible(), spacing: 5, alignment: mine ? .bottomTrailing : .bottomLeading)
+        let columns = Array(repeating: column, count: min(2, max(1, files.count)))
         LazyVGrid(columns: columns, alignment: mine ? .trailing : .leading, spacing: 5) {
             ForEach(Array(files.enumerated()), id: \.offset) { index, file in
                 let origin = SheetOrigin(space: mediaSpace, index: index)
+                let corner = index == files.count - 1 ? badge : nil
                 Button {
                     let context = MessageFiles(thread: thread, message: message, files: files)
                     navigation.panel = .attachment(file, context, origin: origin)
@@ -35,14 +38,17 @@ struct AttachmentStrip: View {
                         HStack(spacing: 9) {
                             Image(systemName: file.symbol)
                             VStack(alignment: .leading, spacing: 3) {
-                                Text(file.filename).font(.maus(14, .medium)).lineLimit(2).truncationMode(.middle)
-                                Text(file.imageFile ? "查看图片" : (file.kind == "audio" ? "语音" : "查看文件")).font(.maus(12)).foregroundStyle(Palette.inkSecondary)
+                                Text(file.filename).font(.subheadline).lineLimit(2).truncationMode(.middle)
+                                Text(file.imageFile ? "查看图片" : (file.kind == "audio" ? "语音" : "查看文件")).font(.caption).foregroundStyle(Palette.inkSecondary)
                             }
-                        }.padding(12).background(Palette.inset, in: RoundedRectangle(cornerRadius: 14))
+                        }
+                        .padding(12).padding(.bottom, corner == nil ? 0 : 8)
+                        .background(Palette.inset, in: RoundedRectangle(cornerRadius: 14))
                     }
                 }
                 .zoomSource(origin)
                 .accessibilityLabel("打开 " + file.filename)
+                .overlay(alignment: .bottomTrailing) { corner }
             }
         }.frame(maxWidth: files.count == 1 ? (files[0].visual ? (mine ? 150 : 192) : 256) : 270)
     }
@@ -128,7 +134,7 @@ struct AttachmentView: View {
             if items.count > 1 {
                 HStack(spacing: 18) {
                     IconButton("chevron.backward", "上一张", size: 15) { step(-1) }.disabled(index == 0)
-                    Text("\(index + 1) / \(items.count)").font(.maus(14, .medium)).monospacedDigit()
+                    Text("\(index + 1) / \(items.count)").font(.subheadline).monospacedDigit()
                         .accessibilityLabel("第 \(index + 1) 张，共 \(items.count) 张")
                     IconButton("chevron.forward", "下一张", size: 15) { step(1) }.disabled(index == items.count - 1)
                 }.padding(.bottom, 6)
