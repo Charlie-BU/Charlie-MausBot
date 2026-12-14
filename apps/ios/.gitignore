@@ -1,0 +1,9 @@
+DerivedData/
+.build/
+xcuserdata/
+*.xcuserstate
+*.xcresult
+*.xcarchive
+*.ipa
+*.mobileprovision
+*.local.xcconfig

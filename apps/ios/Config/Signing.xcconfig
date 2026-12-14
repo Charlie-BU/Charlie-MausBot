@@ -1,0 +1,2 @@
+MAUSBOT_APP_ID = app.mausbot.personal
+#include? "../Signing.local.xcconfig"

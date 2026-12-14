@@ -1,0 +1,559 @@
+import SwiftUI
+
+private struct ReactionBadge: View {
+    let items: [Message.Reaction]
+    let react: (String) -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduced
+
+    var body: some View {
+        let groups = Dictionary(grouping: items, by: \.emoji)
+        let symbols = groups.keys.sorted()
+        Group {
+            if let emoji = symbols.first, symbols.count == 1 {
+                Button { react(emoji) } label: { face([emoji]) }
+                    .accessibilityLabel("\(emoji)，\(items.count) 个回应")
+                    .accessibilityAddTraits(items.contains { $0.by == "user" } ? .isSelected : [])
+            } else {
+                Menu {
+                    ForEach(symbols, id: \.self) { emoji in
+                        Button { react(emoji) } label: {
+                            let title = "\(emoji)  \(groups[emoji]?.count ?? 0)"
+                            if groups[emoji]?.contains(where: { $0.by == "user" }) == true {
+                                Label(title, systemImage: "checkmark")
+                            } else { Text(title) }
+                        }
+                    }
+                } label: { face(symbols) }
+                .menuIndicator(.hidden)
+                .accessibilityLabel("\(items.count) 个回应，查看表情")
+            }
+        }
+        .buttonStyle(TouchStyle())
+    }
+
+    private func face(_ symbols: [String]) -> some View {
+        HStack(spacing: 3) {
+            Text(symbols.prefix(2).joined()).font(.system(size: 14))
+                .contentTransition(reduced ? .identity : .opacity)
+            if items.count > 1 {
+                Text(items.count > 99 ? "99+" : String(items.count)).font(.caption).dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                    .monospacedDigit().foregroundStyle(Palette.inkSecondary)
+                    .contentTransition(reduced ? .identity : .numericText())
+            }
+        }
+        .padding(.horizontal, 5).frame(minWidth: 28, minHeight: 26)
+        .background(Palette.composer, in: Capsule())
+        .overlay(Capsule().strokeBorder(Palette.hairline.opacity(0.48), lineWidth: 1))
+        .shadow(color: .black.opacity(0.05), radius: 2, y: 1)
+        .padding(8).frame(minWidth: 44, minHeight: 44)
+        .fixedSize().contentShape(Capsule())
+    }
+}
+
+struct MessageView: View {
+    let message: Message
+    let peer: Peer
+    let expanded: Bool
+    var compactRequest = false
+    let action: () -> Void
+    @Environment(Workspace.self) private var model
+    @Environment(Navigation.self) private var navigation
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @State private var delayed = false
+    @State private var arrived = false
+    @State var showSource = false
+    private var mine: Bool { message.isMine }
+    private var streamBegan: Double? { !mine && message.id.hasPrefix("stream-") ? message.at : nil }
+    private var author: Peer? { model.peers.first { $0.id == message.from?.botId } }
+    private var pending: Outgoing? { model.pending.first { $0.id == message.sendId } }
+
+    var body: some View {
+        let content = MessageContent(message)
+        VStack(alignment: mine ? .trailing : .leading, spacing: 5) {
+            if let from = message.from, !mine && (peer.isGroup || from.botId != peer.id) {
+                HStack(spacing: 6) {
+                    if let author { Avatar(glyph: author.glyph, size: 23, animates: false) }
+                    Text(from.name).font(.footnote).foregroundStyle(Palette.inkSecondary)
+                }.padding(.horizontal, 4)
+            }
+            if mine && !content.files.isEmpty { attachments(content) }
+            Group {
+                if let run = message.goalRun {
+                    goalCard(run)
+                } else if let failure = message.failure {
+                    Label {
+                        Text(verbatim: failure).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                    } icon: {
+                        Image(systemName: "exclamationmark.circle")
+                    }.font(.subheadline).foregroundStyle(Palette.danger).padding(.horizontal, 8)
+                } else if let target = message.threadRef {
+                    Button {
+                        _ = model.jump(owner: target.botId, thread: target.threadId)
+                    } label: {
+                        Label(target.title, systemImage: "bubble.left.and.bubble.right").font(.subheadline)
+                            .frame(minHeight: 44).foregroundStyle(Palette.accentText)
+                    }
+                } else if let target = message.comm {
+                    Button {
+                        _ = model.jump(owner: target.groupId, thread: target.threadId)
+                    } label: {
+                        Label("与 " + target.withName + " 的协作", systemImage: "person.2")
+                            .font(.subheadline).frame(minHeight: 44).foregroundStyle(Palette.accentText)
+                    }
+                } else if message.kind == "activity" {
+                    Button { navigation.panel = .trace(message) } label: {
+                        Label(message.dataResult?.title ?? message.stepLabel, systemImage: "arrow.up.forward.square")
+                            .font(.subheadline).frame(minHeight: 44).foregroundStyle(Palette.accentText)
+                    }
+                } else if message.helperIntro == true {
+                    introduction
+                } else if let card = message.card {
+                    cardView(card)
+                        .animation(reduced ? nil : MausMotion.menu, value: compactRequest)
+                } else if let text = content.text.nonempty ?? (content.files.isEmpty ? fallback : nil) {
+                    bubble(showSource ? content.text : text, files: content.files)
+                } else if let reply = message.replyToId {
+                    quotation(reply, onTint: false)
+                }
+            }
+            .overlay(alignment: .bottomTrailing) {
+                if content.files.isEmpty || content.text.nonempty != nil { reactions }
+            }
+            if !mine && !content.files.isEmpty { attachments(content) }
+            if message.requestCancelled == true {
+                Text("已停止").font(.caption).foregroundStyle(Palette.inkSecondary)
+            }
+            if let item = pending { sendStatus(item) }
+            if expanded { actions(content) }
+        }
+        .animation(reduced ? nil : MausMotion.menu, value: expanded)
+        .animation(reduced ? nil : MausMotion.message, value: showSource)
+        .animation(reduced ? nil : MausMotion.message, value: message.reactions)
+        .padding(mine ? .leading : .trailing, mine ? 32 : 0)
+        .frame(maxWidth: .infinity, alignment: mine ? .trailing : .leading)
+    }
+
+    private var fallback: String {
+        switch message.kind {
+        case "signin": "请在电脑上完成登录"
+        case "secret": "请在电脑上提供所需凭据"
+        case "connector": "请在电脑上连接应用"
+        case "call": "通话记录"
+        case "routine.run": "例行任务"
+        default: "在电脑上查看这条消息"
+        }
+    }
+
+    private func attachments(_ content: MessageContent) -> some View {
+        let showBadge = content.text.nonempty == nil && message.reactions?.isEmpty == false
+        return AttachmentStrip(files: content.files, thread: model.thread, message: message.id, mine: mine,
+                               badge: showBadge ? reactions : nil)
+            .simultaneousGesture(LongPressGesture(minimumDuration: 0.45).onEnded { _ in action() })
+            .accessibilityAction(named: "消息操作", action)
+    }
+
+    @ViewBuilder private var reactions: some View {
+        if let items = message.reactions, !items.isEmpty {
+            ReactionBadge(items: items) { emoji in
+                Task { await model.react(to: message, emoji: emoji) }
+            }
+            .disabled(!model.online || model.updating.contains("react-" + message.id))
+            .accessibilityIdentifier("reactions-" + message.id)
+            .offset(x: 14, y: 15)
+            .transition(reduced ? .identity : .scale(scale: 0.64, anchor: .center).combined(with: .opacity))
+        }
+    }
+
+    private var badgeClearance: CGFloat {
+        message.reactions?.isEmpty == false ? 8 : 0
+    }
+
+    private var bubbleMinimum: CGFloat? {
+        (message.reactions?.count ?? 0) > 1 ? 76 : nil
+    }
+
+    private func quotation(_ reply: String, onTint: Bool) -> some View {
+        let source = model.displayed.messages.first { $0.id == reply }
+        return Button { model.reload(message: reply) } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "arrowshape.turn.up.left")
+                if let source {
+                    Text(source.isMine ? "你" : source.from?.name ?? peer.name).font(.caption).lineLimit(1)
+                    Text(verbatim: source.shortText).lineLimit(1)
+                } else {
+                    Text("查看引用")
+                }
+            }.font(.caption).foregroundStyle(onTint ? Color.white : Palette.inkSecondary)
+                .padding(.horizontal, 9).padding(.vertical, 6)
+                .background(onTint ? Color.black.opacity(0.17) : Palette.inset, in: RoundedRectangle(cornerRadius: 11))
+        }.accessibilityHint("跳转到原消息")
+    }
+
+    @ViewBuilder private func formatted(_ text: String, files: [Attachment]) -> some View {
+        if showSource {
+            Text(verbatim: text).font(.system(.subheadline, design: .monospaced)).textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("source-" + message.id)
+        } else {
+            MarkdownView(text: text, context: MessageFiles(thread: model.thread, message: message.id, files: files),
+                         onTint: mine, streamBegan: streamBegan)
+                .equatable()
+        }
+    }
+
+    @ViewBuilder private func bubble(_ text: String, files: [Attachment]) -> some View {
+        if mine {
+            VStack(alignment: .leading, spacing: 7) {
+                if message.channelMode == "goal" {
+                    Label("目标", systemImage: "flag.fill").font(.caption).foregroundStyle(.white.opacity(0.88))
+                }
+                if let reply = message.replyToId { quotation(reply, onTint: true) }
+                formatted(text, files: files).foregroundStyle(.white)
+                    .onTapGesture(perform: action)
+                    .accessibilityIdentifier("user-" + message.id)
+            }
+            .padding(.horizontal, 16).padding(.vertical, 13)
+            .padding(.bottom, badgeClearance)
+            .frame(minWidth: bubbleMinimum, alignment: .leading)
+            .background { OutgoingSurface(colors: peer.outgoingColors).allowsHitTesting(false) }
+            .contentShape(.rect)
+            .onLongPressGesture(minimumDuration: 0.45, perform: action)
+            .accessibilityAction(named: "消息操作", action)
+        } else {
+            VStack(alignment: .leading, spacing: 7) {
+                if let reply = message.replyToId { quotation(reply, onTint: false) }
+                formatted(text, files: files).onTapGesture(perform: action)
+                    .accessibilityIdentifier("reply-" + message.id)
+            }
+            .padding(.horizontal, 16).padding(.vertical, 12)
+            .padding(.bottom, badgeClearance)
+            .frame(minWidth: bubbleMinimum, alignment: .leading)
+            .background { replySurface }
+            .onLongPressGesture(minimumDuration: 0.45, perform: action)
+            .accessibilityAction(named: "消息操作", action)
+        }
+    }
+
+    private var replySurface: some View {
+        let appearing = !reduced && !arrived && streamBegan.map { Double.nowMS - $0 < 180 } == true
+        return UnevenRoundedRectangle(topLeadingRadius: 8, bottomLeadingRadius: 17, bottomTrailingRadius: 17, topTrailingRadius: 17)
+            .fill(Palette.panel)
+            .opacity(appearing ? 0 : 1)
+            .scaleEffect(appearing ? 0.96 : 1, anchor: .topLeading)
+            .onAppear {
+                if appearing { withAnimation(MausMotion.message) { arrived = true } }
+            }
+    }
+
+    private func goalCard(_ run: GoalRun) -> some View {
+        let current = model.history.messages.contains { $0.id == message.id && $0.goalRun?.running == true }
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Image(systemName: run.running ? "flag.fill" : (run.status == "completed" ? "checkmark.circle.fill" : "flag"))
+                Text(run.label).font(.subheadline)
+                Spacer()
+                Text(run.progress).font(.footnote).monospacedDigit()
+            }.foregroundStyle(run.running ? Palette.accentText : Palette.inkSecondary)
+            Text(verbatim: run.goal).font(.headline).lineLimit(4)
+            if let detail = run.detail?.nonempty {
+                Text(verbatim: detail).lineLimit(4).foregroundStyle(Palette.inkSecondary)
+            }
+            HStack(spacing: 5) {
+                Text(run.coordinatorName).lineLimit(1)
+                Spacer()
+                if current && run.running && !model.browsing {
+                    Button("停止目标") {
+                        Task {
+                            guard model.history.messages.contains(where: { $0.goalRun?.runId == run.runId && $0.goalRun?.running == true }) else { return }
+                            await model.stop()
+                        }
+                    }
+                    .foregroundStyle(Palette.accentText).frame(minHeight: 44)
+                    .disabled(!model.online || model.updating.contains("stop-" + model.thread))
+                    .accessibilityIdentifier("stop-goal")
+                }
+            }.foregroundStyle(Palette.inkSecondary)
+        }
+        .font(.footnote).padding(14).background(Palette.panel, in: RoundedRectangle(cornerRadius: 18))
+    }
+
+    private var introduction: some View {
+        let answered = message.card?.dismissed == true || message.card?.answered != nil ||
+            model.displayed.messages.contains { $0.isMine && $0.at >= message.at }
+        return VStack(alignment: .leading, spacing: 9) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("你好，我是 \(peer.name)，这里一切事务的助手。").font(.callout)
+                Text("我可以帮你设置新的机器人、应用和例行任务，也能告诉你各个机器人在忙什么。")
+                if peer.chiefOfStaff == true {
+                    Text("作为你的总协调机器人，我还会关注你的一天，并给你发一份简短摘要。")
+                }
+                if !answered { Text("试试下面这些，或者直接说你需要什么。").foregroundStyle(Palette.inkSecondary) }
+            }
+            .font(.body).fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 16).padding(.vertical, 12)
+            .background(Palette.card, in: RoundedRectangle(cornerRadius: 16))
+            .frame(maxWidth: 312, alignment: .leading)
+            if !answered {
+                ForEach(["我的机器人在忙什么？", "给我做一个早间例行任务", "怎么连接我的邮箱？"], id: \.self) { option in
+                    Button(option) {
+                        guard !model.draft.ready else { model.notice = "请先处理输入框里的草稿。"; return }
+                        model.draft.text = option
+                        navigation.keyboard = UUID()
+                    }
+                    .font(.subheadline).padding(.horizontal, 13).frame(minHeight: 44)
+                    .overlay(Capsule().strokeBorder(Palette.hairline.opacity(0.6)))
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func cardView(_ card: Card) -> some View {
+        if compactRequest {
+            Button { navigation.panel = .approval(message) } label: {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(verbatim: card.title).font(.body).lineLimit(1)
+                    HStack(spacing: 4) {
+                        Text(card.permission ? "查看权限请求" : "查看并回复")
+                        Image(systemName: "chevron.right").font(.caption2)
+                    }
+                    .font(.subheadline).foregroundStyle(Palette.accentText)
+                }
+                .padding(.horizontal, 14).padding(.vertical, 10)
+                .background(Palette.card, in: RoundedRectangle(cornerRadius: 17))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(TouchStyle())
+        } else {
+            fullCard(card)
+        }
+    }
+
+    private func fullCard(_ card: Card) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            MarkdownView(text: card.title)
+            if let detail = card.subtitle?.nonempty, detail != card.title {
+                Text(detail).font(.subheadline).foregroundStyle(Palette.inkSecondary).lineLimit(5)
+            }
+            if card.isOpen {
+                Button(card.permission ? "查看权限请求" : "查看并回复") { navigation.panel = .approval(message) }
+                    .buttonStyle(InkButton())
+            } else if let answer = card.answeredText ?? card.answered {
+                Label(answer, systemImage: "checkmark.circle").font(.footnote).foregroundStyle(Palette.inkSecondary)
+            } else if card.expired == true || card.stopped == true {
+                Text(card.expired == true ? "已过期" : "已停止").font(.footnote).foregroundStyle(Palette.inkSecondary)
+            }
+        }
+        .padding(14).background(Palette.card, in: RoundedRectangle(cornerRadius: 17))
+    }
+
+    @ViewBuilder private func sendStatus(_ item: Outgoing) -> some View {
+        if model.sending.contains(item.id) {
+            Group {
+                if delayed { Text("发送中…").font(.caption).foregroundStyle(Palette.inkSecondary) }
+                else { Color.clear.frame(width: 1, height: 0) }
+            }.task(id: item.id) {
+                delayed = false
+                try? await Task.sleep(for: .seconds(2))
+                if !Task.isCancelled { delayed = true }
+            }
+        } else {
+            let status = Text("未确认送达").foregroundStyle(Palette.danger)
+            let recovery = HStack(spacing: 12) {
+                Button { model.deliver(item) } label: {
+                    Text("重试").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                }.disabled(!model.online)
+                Button { model.recover(item); navigation.keyboard = UUID() } label: {
+                    Text("放回草稿").frame(minHeight: 44).contentShape(Rectangle())
+                }
+            }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) { status; recovery }.fixedSize(horizontal: true, vertical: false)
+                VStack(alignment: .trailing, spacing: 0) { status; recovery }
+            }.font(.footnote)
+        }
+    }
+
+    private var sourceIcon: String { showSource ? "eye" : "chevron.left.forwardslash.chevron.right" }
+    private var sourceTitle: String { showSource ? "查看排版" : "查看原文" }
+
+    private func toggleSource() {
+        showSource.toggle()
+        action()
+    }
+
+    private func actions(_ content: MessageContent) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                ForEach(["👍", "👎", "❤️", "😂", "🎉", "👀"], id: \.self) { emoji in
+                    Button {
+                        action()
+                        Task { await model.react(to: message, emoji: emoji) }
+                    } label: {
+                        Text(emoji).font(.system(size: 21)).frame(maxWidth: 44, minHeight: 44)
+                    }.accessibilityIdentifier("react-" + message.id + "-" + emoji)
+                }
+            }
+            HStack(spacing: 0) {
+                IconButton("arrowshape.turn.up.left", "引用回复") {
+                    model.reply(to: message)
+                    navigation.keyboard = UUID()
+                    action()
+                }
+                if content.text.nonempty != nil {
+                    IconButton("doc.on.doc", "复制") {
+                        copyText(content.text)
+                        navigation.banner = "已复制"
+                        action()
+                    }
+                }
+                if !mine, let text = content.text.nonempty {
+                    let speaking = navigation.reader.message == message.id
+                    IconButton(speaking ? "stop.fill" : "speaker.wave.2", speaking ? "停止朗读" : "朗读这条") {
+                        action()
+                        if speaking { navigation.reader.stop() }
+                        else { navigation.reader.read(text, message: message.id) }
+                    }
+                    .accessibilityIdentifier("read-" + message.id)
+                }
+                if mine && !peer.isGroup && message.channelMode != "goal" {
+                    IconButton("pencil", "编辑并重新发送") { model.edit(message); navigation.keyboard = UUID(); action() }
+                }
+                if model.canPinMessages && message.kind == "text" {
+                    let pinned = model.pinnedMessages.contains(message.id)
+                    let thread = model.thread
+                    IconButton(pinned ? "pin.slash" : "pin", pinned ? "取消置顶" : "置顶消息") {
+                        action()
+                        Task { await model.setPin(message.id, pinned: !pinned, in: thread) }
+                    }
+                    .accessibilityIdentifier("message-pin-" + message.id)
+                    .disabled(!model.online || model.updating.contains("pin-" + message.id))
+                }
+                if content.text.nonempty != nil {
+                    ShareLink(item: content.text) {
+                        Image(systemName: "square.and.arrow.up").frame(width: 44, height: 44)
+                    }.accessibilityLabel("分享文本")
+                }
+                if !mine && content.text.nonempty != nil {
+                    IconButton(sourceIcon, sourceTitle, action: toggleSource)
+                        .accessibilityIdentifier("toggle-source-" + message.id)
+                }
+            }
+            if mine {
+                HStack(spacing: 0) {
+                    if content.text.nonempty != nil {
+                        Button(action: toggleSource) {
+                            Label(sourceTitle, systemImage: sourceIcon)
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                        }.accessibilityIdentifier("toggle-source-" + message.id)
+                    }
+                    if !peer.isGroup {
+                        Button {
+                            action()
+                            navigation.panel = .versions(Branch(peer: peer, thread: model.thread, current: message, target: message.id))
+                        } label: {
+                            Label("消息版本", systemImage: "clock.arrow.circlepath")
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                    }
+                }.font(.footnote).foregroundStyle(Palette.inkSecondary)
+            }
+        }
+        .frame(maxWidth: 264).padding(.horizontal, 5).plate(19)
+        .transition(reduced ? .identity : .appear(from: mine ? .topTrailing : .topLeading))
+    }
+}
+
+struct WorkBlock: View {
+    let steps: [Message]
+    let active: Bool
+    @State private var opened: Bool?
+    @Environment(Navigation.self) private var navigation
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    private var expanded: Bool { opened ?? active }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Button {
+                withAnimation(reduced ? nil : MausMotion.panel) { opened = !expanded }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: active ? "ellipsis" : "checkmark.circle")
+                        .contentTransition(reduced ? .identity : .symbolEffect(.replace))
+                    Text(active ? "正在处理" : "工作过程 · \(steps.count) 步")
+                    Image(systemName: "chevron.right").font(.system(size: 10, weight: .medium))
+                        .rotationEffect(.degrees(expanded ? 90 : 0))
+                }.frame(minHeight: 44).contentShape(Rectangle())
+            }
+            .accessibilityIdentifier("work-steps")
+            .accessibilityValue(expanded ? "已展开" : "已收起")
+            if expanded {
+                VStack(spacing: 2) {
+                    ForEach(steps) { step in
+                        Button { navigation.panel = .trace(step) } label: {
+                            HStack(spacing: 9) {
+                                Circle().fill(step.tool?.ok == false ? Palette.warning : Palette.inkTertiary).frame(width: 5, height: 5)
+                                Text(step.stepLabel).lineLimit(2).multilineTextAlignment(.leading)
+                                Spacer()
+                                Image(systemName: "chevron.right").font(.system(size: 11))
+                            }.frame(minHeight: 44).contentShape(Rectangle())
+                        }
+                        .accessibilityIdentifier("work-step-" + step.id)
+                        .transition(reduced ? .identity : .unfold)
+                    }
+                }
+                .transition(reduced ? .identity : .revealRows)
+            }
+        }
+        .font(.footnote).foregroundStyle(Palette.inkSecondary).padding(.horizontal, 10)
+        .animation(reduced ? nil : MausMotion.panel, value: expanded)
+        .animation(reduced ? nil : MausMotion.message, value: steps.last?.id)
+        .animation(reduced ? nil : MausMotion.message, value: active)
+    }
+}
+
+private extension Message {
+    var stepLabel: String {
+        if kind == "compaction" { return "已整理上下文" }
+        if kind == "digest" { return text?.nonempty ?? "工作摘要" }
+        return tool?.label?.nonempty ?? tool?.name?.nonempty ?? summary
+    }
+}
+
+struct TraceView: View {
+    let message: Message
+    @Environment(Workspace.self) private var model
+    @State private var output: String?
+    @State private var problem: String?
+    @State private var copied = false
+
+    var body: some View {
+        VStack(spacing: 8) {
+            SheetTitle("工作过程")
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text(message.stepLabel).font(.headline)
+                    Text(message.at.date, format: .dateTime.year().month().day().hour().minute())
+                        .font(.footnote).foregroundStyle(Palette.inkSecondary)
+                    if let text = message.text, text != message.stepLabel { Text(verbatim: text).textSelection(.enabled) }
+                    if let text = output ?? (message.tool?.clipped == true ? nil : message.tool?.output) {
+                        Button(copied ? "已复制" : "复制输出") { copyText(text); copied = true }
+                            .foregroundStyle(Palette.accentText).frame(minHeight: 44)
+                        Text(verbatim: text).font(.system(.subheadline, design: .monospaced)).textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(12).background(Palette.panel, in: RoundedRectangle(cornerRadius: 12))
+                    } else if let problem { Text(problem).foregroundStyle(Palette.inkSecondary) }
+                    else if message.tool != nil { ProgressView() }
+                }.frame(maxWidth: .infinity, alignment: .leading).padding(20)
+            }
+        }.sheetSurface()
+        .task {
+            guard message.tool != nil, message.tool?.clipped == true || message.tool?.output == nil else { return }
+            struct ToolResponse: Decodable { let output: String }
+            do {
+                let result: ToolResponse = try await model.server.get("threads/\(model.thread)/messages/\(message.id)/tool")
+                output = result.output
+            } catch ClientError.server(404, _) { problem = "这个步骤没有更多输出。" }
+            catch { problem = error.localizedDescription }
+        }
+    }
+}
