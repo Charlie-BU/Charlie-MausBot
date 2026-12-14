@@ -47,7 +47,7 @@
 - [Surfaces](MausBot/Design/Surfaces.swift) 把玻璃优先留给导航、输入框、搜索、编辑工具栏和临时操作。时间线可在浮动控件下方滚动，边缘渐隐和输入框内衬保持文字对比度。消息正文沿用 Web 的实色气泡和品牌渐变。
 - 使用带 iOS 26 SDK 的 Swift 6.2 及以上工具链构建并在 iOS 26 及以上系统运行时启用原生 Liquid Glass。同一排相邻操作放入玻璃容器。iOS 18 和旧工具链使用系统 Material、浅色轮廓与柔和阴影。提高对比度或降低透明度时，浮层改用不透明背景和明确边界。
 - [Motion](MausBot/Design/MausMotion.swift) 的按压明暗反馈为 120 毫秒，系统交互玻璃自行处理按压形变，消息、菜单、面板分别为 180、200、240 毫秒。收起列表和工作过程时，遮罩与行位移同步。表情操作从对应气泡一侧展开。语音与发送保持同一个按钮位置，文本编辑控件保持身份。提示、引用、队列和提及候选按结构变化进出。思考提示只在等待时间超过 260 毫秒时出现。第一批正文接替提示，气泡背景独立入场，避免遮挡首行。
-- 长文编辑器从输入框展开，缩略图预览从点击位置展开。预览 Markdown 时，编辑工具栏收拢为继续编辑按钮。启用“减弱动态效果”时取消自定义位移、缩放、逐词淡入和交互玻璃反馈，抽屉使用短淡变。弹窗和键盘仍由系统管理。
+- 长文编辑器从输入框展开，缩略图预览从点击位置展开。预览 Markdown 时，编辑工具栏收拢为继续编辑按钮。原文和预览的行距不同，用 190 毫秒交替显示两种排版。前半程原文稍微虚化，在中点切换内容，再让排版文字清晰，反向同理。保留原有编辑控件、选区与引用。启用“减弱动态效果”时取消自定义位移、缩放、逐词淡入和交互玻璃反馈，抽屉使用短淡变。弹窗和键盘仍由系统管理。
 - 原生实现参考 [Apple 玻璃控件](https://developer.apple.com/documentation/swiftui/applying-liquid-glass-to-custom-views)、[Apple 缩放转场](https://developer.apple.com/videos/play/wwdc2024/10145/)、Ice Cubes 的[会话输入区](https://github.com/Dimillian/IceCubesApp/blob/98098b9c4b5928f89f338203193c2bf40ab7f38c/Packages/Conversations/Sources/Conversations/Detail/ConversationInputView.swift)与[提示层](https://github.com/Dimillian/IceCubesApp/blob/98098b9c4b5928f89f338203193c2bf40ab7f38c/Packages/DesignSystem/Sources/DesignSystem/Views/ToastOverlayView.swift)、[Signal 会话顶栏](https://github.com/signalapp/Signal-iOS/blob/6303e7f2a1b82e98584639bcdddbf238344f0b73/Signal/ConversationView/ConversationHeaderView.swift)及 [Telegram 材质回退](https://github.com/TelegramMessenger/Telegram-iOS/blob/4334a025cfdfcbf10ed5d98d5f07914797e7c19f/submodules/TelegramUI/Components/GlassBackgroundComponent/Sources/GlassBackgroundComponent.swift)。保留 MausBot 原有角色和设计资源，未加入第三方 App 代码或运行时依赖。
 
 ## 验收方法
@@ -65,6 +65,7 @@
 
 | 之前的表现 | 复查方法 |
 | --- | --- |
+| 编辑和预览互相淡入时，两种行高的字叠在一起 | 单独采样原文和预览独有的笔画。先验证两种字形不会同时显现，再确认交接时也不会出现全空帧。复测浅色往返、深色连续切换 12 次、返回时的原文和引用 |
 | 停止后仍有部分回复时，角色可能会做出完成动作 | 服务端在原请求上设置 `requestCancelled`，见 [interruptDirectThread](../../server/index.ts)。完成反馈检查最近的用户请求，并跳过正在停止的对话。回放写入一半和首字到达前两种情况，核对停止标记、正文和后续新请求 |
 | 追加“确认”后，“下午三点”中的“三点”也跟着重新变淡 | 用连续文字位置继承出现时间。对比最初四字的前景像素，分别测量新增区域与上一批文字，避免把旧字的字体栅格变化算成新词的明暗波动。最终每一行都和静态成稿逐像素比对 |
 | 前两颗星号单独抵达时，标题会先出现星号，转粗时文字再次淡入 | 逐字追加标题，验证加粗状态、首词出现时间和两颗结尾星号前后的像素。截断标记后按原文结束，检查最终排版 |

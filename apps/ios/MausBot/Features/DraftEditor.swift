@@ -36,6 +36,25 @@ struct MentionStrip: View {
     }
 }
 
+private struct DraftFade: Animatable, ViewModifier {
+    nonisolated var animatableData: Double
+    let isSource: Bool
+
+    init(visible: Bool, isSource: Bool) {
+        self.animatableData = visible ? 1 : 0
+        self.isSource = isSource
+    }
+
+    func body(content: Content) -> some View {
+        // Source and rendered Markdown rarely share line breaks. Hand off at
+        // the midpoint so two incompatible layouts don't print over each other.
+        let visible = isSource ? animatableData >= 0.5 : animatableData > 0.5
+        let focus = min(1, max(0, animatableData * 2 - 1))
+        content.blur(radius: (1 - focus) * 1.6)
+            .opacity(visible ? 0.55 + 0.45 * focus : 0)
+    }
+}
+
 struct DraftEditor: View {
     let thread: String
     let peer: Peer
@@ -55,6 +74,13 @@ struct DraftEditor: View {
     }
 
     private var draft: Draft { model.local.drafts[thread] ?? Draft() }
+
+    private func textTransition(isSource: Bool) -> AnyTransition {
+        reduced ? .identity : .modifier(active: DraftFade(visible: false, isSource: isSource),
+                                        identity: DraftFade(visible: true, isSource: isSource))
+    }
+
+    private var textMotion: Animation? { reduced ? nil : .easeInOut(duration: 0.19) }
 
     private var details: String {
         var parts = [previewing ? "Markdown 预览" : draft.editID != nil ? "编辑消息" : draft.replyID != nil ? "回复消息" : "消息草稿"]
@@ -152,7 +178,9 @@ struct DraftEditor: View {
                 Identity(peer: peer, size: 38, state: .idle, peers: model.peers, animated: false)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(peer.name).font(.maus(16, .semibold)).lineLimit(1).accessibilityAddTraits(.isHeader)
-                    subtitle
+                    ZStack(alignment: .leading) {
+                        subtitle.id(previewing).transition(textTransition(isSource: !previewing))
+                    }.animation(textMotion, value: previewing)
                 }
                 Spacer(minLength: 0)
                 Button("完成") { dismiss() }.fixedSize()
@@ -170,7 +198,8 @@ struct DraftEditor: View {
                     #endif
                     .padding(.horizontal, 14).padding(.top, 9)
                     .accessibilityLabel("消息正文").accessibilityIdentifier("draft-editor")
-                    .accessibilityHidden(previewing).allowsHitTesting(!previewing).opacity(previewing ? 0 : 1)
+                    .accessibilityHidden(previewing).allowsHitTesting(!previewing)
+                    .modifier(DraftFade(visible: !previewing, isSource: true))
                 if text.isEmpty {
                     Text("给 \(peer.name) 发消息").font(.maus(16)).foregroundStyle(Palette.inkSecondary)
                         .padding(.top, 17).padding(.horizontal, 19).allowsHitTesting(false).accessibilityHidden(true)
@@ -179,9 +208,10 @@ struct DraftEditor: View {
                     ScrollView {
                         MarkdownView(text: text).equatable().frame(maxWidth: .infinity, alignment: .leading).padding(19)
                     }.accessibilityIdentifier("draft-preview")
-                        .transition(reduced ? .identity : .opacity)
+                        .transition(textTransition(isSource: false))
                 }
             }
+            .animation(textMotion, value: previewing)
             if !previewing, let query = current.mention {
                 MentionStrip(matches: query.matches(members), pick: pick).padding(.horizontal, 12)
                     .transition(reduced ? .identity : .lift)
