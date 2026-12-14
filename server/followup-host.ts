@@ -61,20 +61,29 @@ export function createFollowupHost(deps: Dependencies) {
       return (wake.requires ?? []).every(w => !!w.account && reader.permitsAll(botId, followupAccount(w.source), w.account, w.requiredTools, w.principal, w.githubMode));
     },
     changed: () => followupReviews.poke(),
-    deliver(botId, matter, wake, key) {
-      const bot = store.bot(botId);
-      const threadId = matter.threadId;
-      if (!bot || !privateFollowupChat(botId, threadId) || deps.frozen() || deps.maintenance() ||
-        deps.held(botId) || deps.busy(botId, threadId)) return false;
-      const kind = "proactive.deliver";
-      if (commandReceipt(kind, key)) return true;
-      store.appendMessage(threadId, { role: "bot", kind: "text", text: wake.text, proactive: true }, { kind, key });
-      deps.updated(bot, threadId);
-      store.patchTask(botId, threadId, { unread: true });
-      deps.notify(buildNotification("followup", bot, threadId, wake.text, { avatarUrl: bot.avatarUrl }));
-      return true;
-    },
+    deliver: (botId, matter, wake, key) => deliver(botId, matter.threadId, wake.text, key),
   });
+  function deliver(botId: string, threadId: string, text: string, key: string) {
+    const bot = store.bot(botId);
+    if (!bot || !privateFollowupChat(botId, threadId) || deps.frozen() || deps.maintenance() ||
+      deps.held(botId) || deps.busy(botId, threadId)) return false;
+    const kind = "proactive.deliver";
+    if (commandReceipt(kind, key)) return true;
+    store.appendMessage(threadId, { role: "bot", kind: "text", text, proactive: true }, { kind, key });
+    deps.updated(bot, threadId);
+    store.patchTask(botId, threadId, { unread: true });
+    deps.notify(buildNotification("followup", bot, threadId, text, { avatarUrl: bot.avatarUrl }));
+    return true;
+  }
+  function outcome({ botId, threadId }: { botId: string; threadId: string }, key: string, success: boolean) {
+    if (!privateFollowupChat(botId, threadId) || deps.frozen() || deps.maintenance() || deps.held(botId)) return;
+    try {
+      followupMatters.checkOutcome(botId, threadId, key, success, receipt =>
+        deliver(botId, threadId, "部分主动跟进已连续检查失败，提醒可能延迟。我会自动重试，请先手动核对重要更新。", receipt));
+    } catch {
+      console.warn("[followups] health check unavailable");
+    }
+  }
   const followupAccount = (source: string) => source === "calendar" ? "googlecalendar" as const : source === "github" ? "github" as const : "gmail" as const;
   const readFollowupSource = (m: { botId: string; threadId: string }, w: ProactiveWatch, since: number, until: number, signal: AbortSignal, headersOnly = false) => followupReader(m.botId, m.threadId).poll(m.botId, {
     since, until, headersOnly, object: w.object, repositories: w.source === "github" && w.repository ? [w.repository] : [], headSha: w.ref && /^[a-f\d]{7,40}$/i.test(w.ref) ? w.ref : undefined,
@@ -104,7 +113,7 @@ export function createFollowupHost(deps: Dependencies) {
     },
     accounts: (t, w) => followupReader(t.botId, t.threadId).accounts(t.botId, followupAccount(w.source), w.requiredTools, w.principal, w.githubMode),
     principal: (t, s) => followupReader(t.botId, t.threadId).principal(t.botId, followupAccount(s)),
-    list: t => followupMatters.list(t.botId, { threadId: t.threadId }), read: (t, w, since, until, signal) => readFollowupSource(t, w, since, until, signal, true), generate: generateFollowup,
+    list: t => followupMatters.list(t.botId, { threadId: t.threadId }), read: (t, w, since, until, signal) => readFollowupSource(t, w, since, until, signal, true), generate: generateFollowup, outcome,
     apply: followupMatters.apply, cursor: followupMatters.discoveryCursor, setCursor: followupMatters.setDiscoveryCursor,
     linked: (bot, source, account) => followupReviews.sourceChanged(bot, followupAccount(source), account),
   });
@@ -115,7 +124,7 @@ export function createFollowupHost(deps: Dependencies) {
     recordCheck: followupMatters.recordCheck, cursor: followupMatters.cursor, setCursor: followupMatters.setCursor, preferences: followupMatters.preferences,
     eligible: matter => privateFollowupChat(matter.botId, matter.threadId) && !deps.held(matter.botId) && !deps.frozen() && !deps.maintenance(),
     accounts: (m, w) => followupReader(m.botId, m.threadId).accounts(m.botId, followupAccount(w.source), w.requiredTools, w.principal, w.githubMode),
-    read: readFollowupSource, generate: generateFollowup,
+    read: readFollowupSource, generate: generateFollowup, outcome,
     discovery: followupDiscovery,
 
   });

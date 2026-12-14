@@ -25,6 +25,7 @@ interface Dependencies {
   cursor(botId: string, threadId: string, key: string): number | null;
   setCursor(botId: string, threadId: string, key: string, until: number): void;
   linked(botId: string, source: DiscoverySource, account: string): void;
+  outcome?(target: { botId: string; threadId: string }, key: string, success: boolean): void;
   now?(): number;
 }
 const DAY = 86_400_000;
@@ -188,23 +189,45 @@ export function createFollowupDiscovery(deps: Dependencies) {
       const target = roster[(start + n) % roster.length]!;
       const current = () => !signal.aborted && deps.targets().some(t => t.botId === target.botId && signature(t) === signature(target));
       try {
-        for (const filter of await filters(target, signal)) {
+        const planned = await filters(target, signal);
+        if (!current()) continue;
+        deps.outcome?.(target, "plan", true);
+        for (const filter of planned) {
           if (!current() || event && event.app !== filter.source) continue;
           const principal = deps.principal(target, filter.source);
           if (!principal) continue;
           const selector = { source: filter.source, ...(filter.source === "github" ? { githubMode: "actions" as const } : {}), query: filter.query, repository: filter.repository, principal };
           let accounts: string[];
           try { accounts = await deps.accounts(target, selector); }
-          catch (error) { if (!signal.aborted) logFollowupFailure(filter.source, "accounts", error); continue; }
+          catch (error) {
+            if (current()) {
+              logFollowupFailure(filter.source, "accounts", error);
+              deps.outcome?.(target, hash(["accounts", selector]), false);
+            }
+            continue;
+          }
+          if (!current()) break;
+          deps.outcome?.(target, hash(["accounts", selector]), true);
           for (const account of accounts.filter(a => !event || a === event.account)) {
             if (!current()) break;
             const watch = { ...selector, account };
-            try { await scanAccount(target, filter, watch, signal, current); }
-            catch (error) { if (!signal.aborted) logFollowupFailure(filter.source, "discovery", error); }
+            const key = hash(["discovery", watch]);
+            try {
+              await scanAccount(target, filter, watch, signal, current);
+              if (current()) deps.outcome?.(target, key, true);
+            } catch (error) {
+              if (current()) {
+                logFollowupFailure(filter.source, "discovery", error);
+                deps.outcome?.(target, key, false);
+              }
+            }
           }
         }
       } catch (error) {
-        if (!signal.aborted) logFollowupFailure(undefined, "plan", error);
+        if (current()) {
+          logFollowupFailure(undefined, "plan", error);
+          deps.outcome?.(target, "plan", false);
+        }
       }
     }
   }

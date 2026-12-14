@@ -58,6 +58,7 @@ it("retries unavailable existing watches without losing their window and keeps i
     watches: [{ source: "gmail", account: "work" }],
   };
   const recorded = vi.fn();
+  const outcome = vi.fn();
   const read = vi.fn().mockRejectedValueOnce(new Error("temporary provider failure")).mockResolvedValue([{
     source: "gmail", id: "minor", account: "work", object: "ticket", at: 75_000, text: "Routine receipt",
   }]);
@@ -65,7 +66,7 @@ it("retries unavailable existing watches without losing their window and keeps i
   const apply = vi.fn(() => { throw Error("Ignored evidence cannot create an update"); });
   const reviewer = createFollowupReview({
     bots: () => [matter.botId], list: () => [matter], get: () => matter, eligible: () => true,
-    accounts: async () => ["work"], read, generate, apply, now: () => now, cursor: () => cursor,
+    accounts: async () => ["work"], outcome, read, generate, apply, now: () => now, cursor: () => cursor,
     recordCheck: recorded, setCursor: (_bot, _id, _watch, through) => { cursor = through; }, preferences: () => "",
   });
   const signal = new AbortController().signal;
@@ -78,6 +79,7 @@ it("retries unavailable existing watches without losing their window and keeps i
   now += 1;
   await reviewer.review(signal);
   expect(read.mock.lastCall?.[2]).toBe(50_000);
+  expect(outcome.mock.calls.map(call => call.slice(1))).toEqual([[expect.any(String), false], [outcome.mock.calls[0]?.[1], true]]);
   expect(generate).toHaveBeenCalledTimes(1);
   expect(apply).not.toHaveBeenCalled();
   expect(cursor).toBe(now);

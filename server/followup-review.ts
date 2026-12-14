@@ -27,6 +27,7 @@ export interface FollowupReviewDependencies {
   accounts(matter: ProactiveMatter, watch: ProactiveWatch): Promise<string[]>;
   read(matter: ProactiveMatter, watch: ProactiveWatch, since: number, until: number, signal: AbortSignal): Promise<Observation[]>;
   generate(bot: string, prompt: string, signal: AbortSignal): Promise<string | undefined>;
+  outcome?(target: { botId: string; threadId: string }, key: string, success: boolean): void;
   now?(): number;
 }
 const PERIOD = 5 * 60_000;
@@ -156,6 +157,7 @@ export function createFollowupReview(deps: FollowupReviewDependencies) {
       try {
         await check(m, w, signal);
         failures.delete(key);
+        if (!signal.aborted) deps.outcome?.(m, key, true);
       } catch (error) {
         if (signal.aborted) return;
         logFollowupFailure(w.source, "review", error);
@@ -163,7 +165,11 @@ export function createFollowupReview(deps: FollowupReviewDependencies) {
         const at = now();
         const retry = at + PERIOD * 2 ** (count - 1);
         failures.set(key, { count, retry });
-        if (deps.eligible(m)) deps.recordCheck(m.botId, m.id, watchKey, { at, retryAt: retry, status: "unavailable", detail: w.source });
+        const live = deps.get(m.botId, m.id);
+        if (live?.status === "active" && live.watches.some(item => proactiveWatchKey(item) === watchKey) && deps.eligible(live)) {
+          deps.recordCheck(m.botId, m.id, watchKey, { at, retryAt: retry, status: "unavailable", detail: w.source });
+          deps.outcome?.(live, key, false);
+        }
       }
     }
   }

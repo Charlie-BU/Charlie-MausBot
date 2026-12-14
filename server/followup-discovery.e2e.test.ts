@@ -105,3 +105,24 @@ it("considers organization token requests without Gmail's Important label in a p
   await discovery.discover(new AbortController().signal);
   expect(read).not.toHaveBeenCalled();
 });
+
+it("separates plan and scan failures and ignores cancelled work", async () => {
+  const outcome = vi.fn();
+  const controller = new AbortController();
+  const discovery = createFollowupDiscovery({
+    targets: () => [{ botId: "owner", threadId: "private", role: "Mail", preferences: "", sources: ["gmail"], personalAssistant: true }],
+    accounts: async () => ["mine"], principal: () => "owner", outcome,
+    generate: vi.fn().mockRejectedValueOnce(Error("private")).mockResolvedValue('{"importantInbox":true,"filters":[]}'),
+    read: vi.fn().mockRejectedValueOnce(Error("private")).mockResolvedValueOnce([]).mockImplementation(async () => {
+      controller.abort();
+      throw Error("cancelled");
+    }),
+    list: () => [], apply: () => { throw Error("unexpected matter"); }, cursor: () => null, setCursor: () => {}, linked: () => {},
+  });
+  for (let i = 0; i < 4; i++) await discovery.discover(controller.signal);
+  const results = outcome.mock.calls.map(([, key, ok]) => [key, ok]);
+  const failures = results.filter(([, ok]) => !ok);
+  expect(failures).toEqual([["plan", false], [expect.stringMatching(/^[a-f0-9]{64}$/), false]]);
+  const scanKey = failures[1]![0];
+  expect(results.filter(([key]) => key === scanKey)).toEqual([[scanKey, false], [scanKey, true]]);
+});

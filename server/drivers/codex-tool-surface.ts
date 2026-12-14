@@ -14,7 +14,7 @@ export function codexToolSurfaceArgs(): string[] {
     // Desktop-only state and turn-blocking sleep (codex-cli 0.175.0); bots pace waits with `wait_until`.
     "-c", "features.sleep_tool=false",
     "-c", "features.goals=false",
-    "-c", "features.pets=false",
+    "--disable", "pets",
     // An inline table: some CLIs read quoted dotted keys literally.
     "-c", 'plugins={ "browser@openai-bundled" = { enabled = false }, "computer-use@openai-bundled" = { enabled = false }, "unified-computer-use@openai-bundled" = { enabled = false } }',
     // Native web search needs no desktop browser connection; keep the user's/provider's mode.

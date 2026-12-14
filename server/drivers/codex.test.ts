@@ -2082,7 +2082,8 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
     expect(seen.argv).toContain("features.apps=false");
     expect(seen.argv).toContain("features.sleep_tool=false");
     expect(seen.argv).toContain("features.goals=false");
-    expect(seen.argv).toContain("features.pets=false");
+    expect(seen.argv).not.toContain("features.pets=false");
+    expect(seen.argv[seen.argv.indexOf("pets") - 1]).toBe("--disable");
     expect(seen.argv.some((arg: string) => arg.startsWith("web_search="))).toBe(false);
     expect(seen.argv).toContain('plugins={ "browser@openai-bundled" = { enabled = false }, "computer-use@openai-bundled" = { enabled = false }, "unified-computer-use@openai-bundled" = { enabled = false } }');
     expect(seen.argv).toContain('mcp_servers.browser.default_tools_approval_mode="auto"');

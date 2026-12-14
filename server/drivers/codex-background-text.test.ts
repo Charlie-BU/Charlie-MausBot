@@ -181,6 +181,8 @@ describe("codexBackgroundArgs", () => {
     expect(after("--sandbox")).toBe("read-only");
     expect(after("--cd")).toBe("/tmp/empty");
     expect(after("--model")).toBe("gpt-6-luna");
+    expect(argv).not.toContain("features.pets=false");
+    expect(argv[argv.indexOf("pets") - 1]).toBe("--disable");
     const overrides = argv.filter((_, index) => argv[index - 1] === "-c");
     expect(overrides).toEqual(expect.arrayContaining([
       `model_reasoning_effort="${CODEX_BACKGROUND_EFFORT}"`, 'approval_policy="never"', 'web_search="disabled"', 'model_provider="openai"',

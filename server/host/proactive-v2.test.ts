@@ -350,3 +350,37 @@ describe("bot-private proactive follow-ups", () => {
     expect(f.core.list("beta")).toHaveLength(1);
   });
 });
+
+it("groups persistent failures by private thread, retries busy alerts and rearms after recovery", () => {
+  const f = fixture();
+  let core = f.core;
+  const alert = vi.fn((_receipt: string) => true).mockReturnValueOnce(false);
+  const check = (key: string, ok = false, thread = "private") => core.checkOutcome("alpha", thread, key, ok, alert);
+  check("mail");
+  check("mail");
+  check("plan");
+  expect(alert).not.toHaveBeenCalled();
+  core.stop();
+  core = f.boot();
+  check("mail");
+  check("mail");
+  expect(alert).toHaveBeenCalledTimes(2);
+  expect(alert.mock.calls[0]).toEqual(alert.mock.calls[1]);
+  expect(alert.mock.calls[0]?.[0]).toMatch(/^followup-health\/[\da-f-]{36}$/);
+  core.stop();
+  core = f.boot();
+  check("mail");
+  check("plan");
+  check("plan");
+  expect(alert).toHaveBeenCalledTimes(2);
+  for (let i = 0; i < 3; i++) check("plan", false, "other");
+  expect(alert).toHaveBeenCalledTimes(3);
+  check("mail", true);
+  check("plan", true);
+  check("mail");
+  check("mail");
+  expect(alert).toHaveBeenCalledTimes(3);
+  check("mail");
+  expect(alert).toHaveBeenCalledTimes(4);
+  expect(alert.mock.lastCall).not.toEqual(alert.mock.calls[0]);
+});

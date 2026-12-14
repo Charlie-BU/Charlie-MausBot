@@ -66,6 +66,10 @@ const schema = `
     PRIMARY KEY(matterId, key)
   );
   CREATE INDEX IF NOT EXISTS due_wakes ON wakes(due);
+  CREATE TABLE IF NOT EXISTS followup_failures (
+    threadId TEXT NOT NULL, key TEXT NOT NULL, attempts INTEGER NOT NULL, lastAt INTEGER NOT NULL,
+    incident TEXT NOT NULL, alerted INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(threadId,key)
+  );
   CREATE TABLE IF NOT EXISTS source_checks (
     matterId TEXT NOT NULL REFERENCES matters(id) ON DELETE CASCADE, watchKey TEXT NOT NULL, at INTEGER NOT NULL,
     status TEXT NOT NULL, detail TEXT NOT NULL, retryAt INTEGER, PRIMARY KEY(matterId,watchKey)
@@ -459,6 +463,25 @@ export function createProactiveV2(deps: ProactiveV2Deps) {
       const value = open(botId, false)?.prepare("SELECT until FROM cursors WHERE matterId=? AND watchKey=?").get(matterId, watchKey)?.until;
       return typeof value === "number" ? value : null;
     },
+    checkOutcome(botId: string, threadId: string, key: string, success: boolean, alert: (receipt: string) => boolean) {
+      if (!owns(botId)) return;
+      const db = open(botId, !success);
+      if (!db) return;
+      if (success) {
+        db.prepare("DELETE FROM followup_failures WHERE threadId=? AND key=?").run(threadId, key);
+        return;
+      }
+      const at = now();
+      db.prepare("DELETE FROM followup_failures WHERE threadId=? AND lastAt<?").run(threadId, at - 86_400_000);
+      const row = db.prepare(`INSERT INTO followup_failures(threadId,key,attempts,lastAt,incident) VALUES(?,?,1,?,?)
+        ON CONFLICT(threadId,key) DO UPDATE SET attempts=attempts+1,lastAt=excluded.lastAt
+        RETURNING attempts,incident,alerted`).get(threadId, key, at, randomUUID())!;
+      if (Number(row.attempts) < 3 || row.alerted) return;
+      const warned = db.prepare("SELECT 1 FROM followup_failures WHERE threadId=? AND alerted=1").get(threadId);
+      if (warned || alert("followup-health/" + row.incident)) {
+        db.prepare("UPDATE followup_failures SET alerted=1 WHERE threadId=? AND key=?").run(threadId, key);
+      }
+    },
     recordCheck(botId: string, matterId: string, watchKey: string, input: Omit<ProactiveCheck, "watchKey">) {
       const parsed = checkSchema.safeParse(input);
       if (!parsed.success) throw new ProactiveV2Error(400, "Invalid source check");
@@ -504,6 +527,7 @@ export function createProactiveV2(deps: ProactiveV2Deps) {
         db.prepare("DELETE FROM matters WHERE threadId=?").run(threadId);
         db.prepare("DELETE FROM preferences WHERE threadId=?").run(threadId);
         db.prepare("DELETE FROM discovery_cursors WHERE threadId=?").run(threadId);
+        db.prepare("DELETE FROM followup_failures WHERE threadId=?").run(threadId);
         db.prepare("DELETE FROM deleted_changes WHERE threadId=?").run(threadId);
       });
       timer?.poke();
