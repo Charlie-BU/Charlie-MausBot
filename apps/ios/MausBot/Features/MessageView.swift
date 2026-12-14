@@ -4,6 +4,7 @@ struct MessageView: View {
     let message: Message
     let peer: Peer
     let expanded: Bool
+    var compactRequest = false
     let action: () -> Void
     @Environment(Workspace.self) private var model
     @Environment(Navigation.self) private var navigation
@@ -57,6 +58,7 @@ struct MessageView: View {
                 introduction
             } else if let card = message.card {
                 cardView(card)
+                    .animation(reduced ? nil : MausMotion.menu, value: compactRequest)
             } else if let text = content.text.nonempty ?? (content.files.isEmpty ? fallback : nil) {
                 bubble(showSource ? content.text : text, files: content.files)
             } else if let reply = message.replyToId {
@@ -247,7 +249,28 @@ struct MessageView: View {
         }
     }
 
-    private func cardView(_ card: Card) -> some View {
+    @ViewBuilder private func cardView(_ card: Card) -> some View {
+        if compactRequest {
+            Button { navigation.panel = .approval(message) } label: {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(verbatim: card.title).font(.maus(16, .medium)).lineLimit(1)
+                    HStack(spacing: 4) {
+                        Text(card.permission ? "查看权限请求" : "查看并回复")
+                        Image(systemName: "chevron.right").font(.maus(11, .semibold))
+                    }
+                    .font(.maus(14, .medium)).foregroundStyle(Palette.accentText)
+                }
+                .padding(.horizontal, 14).padding(.vertical, 10)
+                .background(Palette.card, in: RoundedRectangle(cornerRadius: 17))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(TouchStyle())
+        } else {
+            fullCard(card)
+        }
+    }
+
+    private func fullCard(_ card: Card) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             MarkdownView(text: card.title)
             if let detail = card.subtitle?.nonempty, detail != card.title {

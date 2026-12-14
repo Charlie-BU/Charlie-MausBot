@@ -21,6 +21,7 @@ struct ChatView: View {
     @State private var celebrate = false
     @State private var visibleProgress = false
     @State private var draftFrame: CGRect = .zero
+    @ScaledMetric(relativeTo: .body) private var requestHeight: CGFloat = 160
     @State private var resultJob: Task<Void, Never>?
     @State private var observedThread = ""
     private let tail = "latest-row"
@@ -28,8 +29,11 @@ struct ChatView: View {
 
     private var availableHeight: CGFloat { height - (model.online ? 0 : 44) }
     private var timelineHeight: CGFloat { availableHeight - draftFrame.height }
-    private var showsToolbar: Bool { availableHeight >= 208 && timelineHeight >= 126 }
-    private var showsPin: Bool { showsToolbar && timelineHeight >= 176 && !model.pinnedMessages.isEmpty }
+    private var minimumHeightForToolbar: CGFloat {
+        model.displayed.messages.last?.card?.isOpen == true ? 70 + requestHeight : 126
+    }
+    private var showsToolbar: Bool { availableHeight >= 208 && timelineHeight >= minimumHeightForToolbar }
+    private var showsPin: Bool { showsToolbar && timelineHeight >= minimumHeightForToolbar + 50 && !model.pinnedMessages.isEmpty }
     private var topInset: CGFloat { showsToolbar ? (showsPin ? 118 : 70) : 12 }
 
     private var needsProgress: Bool {
@@ -388,7 +392,8 @@ struct ChatView: View {
         let expanded = actions == message.rowID
         let draftTop = draftFrame.minY
         let space = coordinateSpace
-        return MessageView(message: message, peer: peer, expanded: expanded) {
+        let compactRequest = message.card?.isOpen == true && timelineHeight < requestHeight
+        return MessageView(message: message, peer: peer, expanded: expanded, compactRequest: compactRequest) {
             guard canRespond else { return }
             if !expanded && availableHeight < 315 { navigation.hideKeyboard = UUID() }
             withAnimation(reduced ? nil : MausMotion.menu) {

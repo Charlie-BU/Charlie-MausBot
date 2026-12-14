@@ -157,6 +157,40 @@ enum AccessibilityCheck {
         try check(model.local.drafts["plan"]?.text == "再看看日历", "Editing in the room preserves the original draft")
         try await checkQueue(room: peer)
         try await checkBottomAnchor()
+        try await checkCompactRequest(width: 393, height: 336)
+        try await checkCompactRequest(width: 320, height: 272)
+        try await checkCompactRequest(width: 674, height: 292)
+    }
+
+    private static func checkCompactRequest(width: CGFloat, height: CGFloat) async throws {
+        let model = Showcase.make()
+        model.open(model.peers[0])
+        let request = Showcase.permission
+        guard let card = request.card else { throw Failure("Missing request fixture") }
+        Showcase.prepareCompact(model, request: request)
+        let draft = model.draft
+        let navigation = Navigation()
+        let bounds = CGRect(x: 0, y: 0, width: width, height: height)
+        let chat = ChatView(peer: model.peers[0], width: width, height: height)
+            .environment(model).environment(navigation).mausStyle()
+            .frame(width: width, height: height)
+            .environment(\.displayScale, 2).environment(\.scenePhase, .active)
+            .environment(\.locale, Locale(identifier: "zh-Hans"))
+        let host = try CaptureHost(chat, bounds: bounds, dark: false)
+        defer { host.detach() }
+        try await Task.sleep(for: .milliseconds(520))
+        host.view.layoutIfNeeded()
+        let names = labels(in: host.view)
+        let size = "\(Int(width)) × \(Int(height))"
+        try check(!names.contains("Bot 列表") && names.contains("对话与附件") && names.contains("发送") &&
+                  names.contains(where: { $0.contains(card.title) }),
+                  "The request has room above the draft with navigation in the menu at \(size)")
+        guard let action = elements(in: host.view).first(where: { $0.accessibilityLabel?.contains("查看权限请求") == true }),
+              action.accessibilityActivate(), case .approval(let presented) = navigation.panel else {
+            throw Failure("Missing request action at \(size): " + names.joined(separator: " | "))
+        }
+        try check(presented.id == request.id && presented.card == request.card && model.draft == draft,
+                  "The request opens with all details without losing the draft at \(size)")
     }
 
     private static func checkBottomAnchor() async throws {

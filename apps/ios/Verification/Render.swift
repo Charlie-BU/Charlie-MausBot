@@ -95,6 +95,23 @@ private enum Host {
 }
 #endif
 
+extension Showcase {
+    static var permission: Message {
+        Message(id: "review", role: "bot", kind: "options", at: Showcase.stamp(1),
+            card: Card(title: "可以读取走查记录吗？", subtitle: "只读取本周的记录，用于整理周五的议程。",
+                       requestId: "review-only", requestType: "permission", tool: "Read · Notes/走查记录.md"))
+    }
+
+    static func prepareCompact(_ model: Workspace, request: Message) {
+        model.history.replace(Page(messages: [request]))
+        model.queues[model.thread] = ["请补充负责人。", "附上上周的时间表。", "再发我一份简短版。"].enumerated().map {
+            QueueEntry(queueId: "q" + String($0.offset), text: $0.element)
+        }
+        model.draft = Draft(text: "再补充几条。\n\n这份资料里还包括了大家刚才提到的几个疑问，请按照优先级排一下。\n谢谢。",
+                            files: [Attachment(kind: "file", path: "讨论记录.pdf")], replyID: request.id)
+    }
+}
+
 @MainActor private enum Render {
     static func registerFonts() {
         for name in ["geist", "geist-mono"] {
@@ -193,9 +210,7 @@ private enum Host {
         model.draft.text = "另外，周五走查时请带上最新版的动效，\n一起确认一下。"
         try save("reply", main)
         model.open(primary)
-        let request = Message(id: "review", role: "bot", kind: "options", at: Showcase.stamp(1),
-            card: Card(title: "可以读取走查记录吗？", subtitle: "只读取本周的记录，用于整理周五的议程。",
-                       requestId: "review-only", requestType: "permission", tool: "Read · Notes/走查记录.md"))
+        let request = Showcase.permission
         model.history.replace(Page(messages: [request]))
         try save("permission", ApprovalView(message: request))
         model.history.replace(Page(messages: []))
@@ -268,12 +283,7 @@ private enum Host {
             model.history.replace(Page(messages: [formatted]))
             try save("actions-compact", ChatView(peer: primary, width: 393, height: 310, actions: formatted.rowID),
                      viewport: CGSize(width: 393, height: 310))
-            model.history.replace(Page(messages: [request]))
-            model.queues[model.thread] = ["请补充负责人。", "附上上周的时间表。", "再发我一份简短版。"].enumerated().map {
-                QueueEntry(queueId: "q" + String($0.offset), text: $0.element)
-            }
-            model.draft = Draft(text: "再补充几条。\n\n这份资料里还包括了大家刚才提到的几个疑问，请按照优先级排一下。\n谢谢。",
-                                files: [Attachment(kind: "file", path: "讨论记录.pdf")], replyID: request.id)
+            Showcase.prepareCompact(model, request: request)
             try save("compact", main, viewport: CGSize(width: 393, height: 336))
             if scheme == .light { try save("compact", main, viewport: CGSize(width: 320, height: 272)) }
             try save("landscape", main, viewport: CGSize(width: 674, height: 292))
