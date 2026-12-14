@@ -4,6 +4,7 @@ struct ApprovalView: View {
     let message: Message
     @Environment(Workspace.self) private var model
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduced
     @State private var selected: [Int: [Int]] = [:]
     @State private var custom: [Int: String] = [:]
     @State private var sending = false
@@ -106,11 +107,12 @@ struct ApprovalView: View {
                     }
                 } label: {
                     PanelRow(title: option.label, detail: option.description) {
-                        Image(systemName: on ? "checkmark.circle.fill" : "circle")
-                            .foregroundStyle(on ? Palette.accentText : Palette.inkSecondary)
+                        SelectionMark(selected: on)
                     }.background(on ? Palette.accent.opacity(0.11) : Palette.panel, in: RoundedRectangle(cornerRadius: 14))
-                }.accessibilityAddTraits(on ? .isSelected : [])
-                    .accessibilityIdentifier("answer-\(i)-\(j)")
+                }
+                .animation(reduced ? nil : MausMotion.message, value: on)
+                .accessibilityAddTraits(on ? .isSelected : [])
+                .accessibilityIdentifier("answer-\(i)-\(j)")
             }
             if question.custom != false {
                 TextField("填写回答", text: Binding(get: { custom[i] ?? "" }, set: { value in

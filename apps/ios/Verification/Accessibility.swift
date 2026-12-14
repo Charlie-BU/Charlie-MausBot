@@ -18,10 +18,11 @@ enum AccessibilityCheck {
     private static func elements(in root: UIView) -> [NSObject] {
         var found: [NSObject] = []
         var seen = Set<ObjectIdentifier>()
-        func walk(_ node: NSObject) {
+        @MainActor func walk(_ node: NSObject) {
             guard seen.insert(ObjectIdentifier(node)).inserted, !node.accessibilityElementsHidden else { return }
             // UIKit may represent the text view as a container for its own text ranges.
-            if node.isAccessibilityElement || node is UITextView { found.append(node) }
+            let editor = node is UITextView
+            if node.isAccessibilityElement || editor { found.append(node) }
             if let children = node.accessibilityElements {
                 for case let child as NSObject in children { walk(child) }
             } else {
@@ -40,6 +41,22 @@ enum AccessibilityCheck {
         return found
     }
 
+    static func labels(in view: UIView) -> [String] {
+        elements(in: view).compactMap(\.accessibilityLabel)
+    }
+
+    static func perform(_ prefix: String, in view: UIView, custom: String? = nil) throws {
+        view.layoutIfNeeded()
+        let controls = elements(in: view)
+        guard let match = controls.first(where: { $0.accessibilityLabel?.hasPrefix(prefix) == true }) else {
+            throw Failure("Missing \(prefix) in " + controls.compactMap(\.accessibilityLabel).joined(separator: " | "))
+        }
+        if let custom {
+            guard let action = match.accessibilityCustomActions?.first(where: { $0.name == custom }),
+                  action.actionHandler?(action) == true else { throw Failure("Cannot activate " + custom) }
+        } else if !match.accessibilityActivate() { throw Failure("Cannot activate " + prefix) }
+    }
+
     private static func find(_ prefix: String, in view: UIView) async throws -> NSObject {
         let deadline = ContinuousClock.now + .seconds(4)
         repeat {
@@ -49,7 +66,7 @@ enum AccessibilityCheck {
                 return match
             }
         } while .now < deadline
-        let available = elements(in: view).compactMap(\.accessibilityLabel).joined(separator: " | ")
+        let available = labels(in: view).joined(separator: " | ")
         throw Failure("Missing \(prefix) in \(available)")
     }
 
@@ -75,7 +92,18 @@ enum AccessibilityCheck {
         let host = try CaptureHost(root, bounds: bounds, dark: false)
         defer { host.detach() }
         let view = host.view
+        try await activate("展开小满的对话", in: view)
+        try await activate("收起小满的对话", in: view)
+        try await activate("展开小满的对话", in: view)
+        try await activate("收起小满的对话", in: view)
+        _ = try await find("展开小满的对话", in: view)
         try await activate("MausBot", in: view)
+        try await activate("工作过程", in: view)
+        _ = try await find("检查团队日历", in: view)
+        try await activate("工作过程", in: view)
+        try await Task.sleep(for: .milliseconds(320))
+        try check(!labels(in: view).contains { $0.hasPrefix("检查团队日历") },
+                  "Closed tool steps do not remain accessible")
         try await menu("产品走查", in: view)
         try await activate("查看原文", in: view)
         try await menu("## 产品走查", in: view)
@@ -85,7 +113,10 @@ enum AccessibilityCheck {
             $0.accessibilityLabel == "给 MausBot 发消息"
         }) else { throw Failure("Missing the multiline composer") }
         composer.insertText("再看看")
+        _ = try await find("发送", in: view)
+        try check(elements(in: view).contains { $0 === composer }, "Changing from dictation to send keeps the same text view")
         composer.setMarkedText("ri li", selectedRange: NSRange(location: 5, length: 0))
+        try await Task.sleep(for: .milliseconds(90))
         try check(composer.markedTextRange != nil, "Composer retains marked text")
         composer.setMarkedText("日历", selectedRange: NSRange(location: 2, length: 0))
         composer.unmarkText()
@@ -125,6 +156,71 @@ enum AccessibilityCheck {
         try check(!elements(in: page).contains { $0.accessibilityLabel == "发送" }, "Editor cannot send by mistake")
         try check(model.local.drafts["plan"]?.text == "再看看日历", "Editing in the room preserves the original draft")
         try await checkQueue(room: peer)
+        try await checkBottomAnchor()
+    }
+
+    private static func checkBottomAnchor() async throws {
+        let watchdog = Task.detached {
+            do { try await Task.sleep(for: .seconds(20)) } catch { return }
+            FileHandle.standardError.write(Data("Chat layout timed out at the scrolling threshold\n".utf8))
+            exit(2)
+        }
+        defer { watchdog.cancel() }
+
+        let model = Showcase.make()
+        model.open(model.peers[0])
+        let bounds = CGRect(x: 0, y: 0, width: 390, height: 646)
+        let chat = ChatView(peer: model.peers[0], width: bounds.width, height: bounds.height)
+            .environment(model).environment(Navigation()).mausStyle()
+            .frame(width: bounds.width, height: bounds.height)
+            .environment(\.displayScale, 2).environment(\.scenePhase, .active)
+            .environment(\.locale, Locale(identifier: "zh-Hans"))
+        let host = try CaptureHost(chat, bounds: bounds, dark: true)
+        defer { host.detach() }
+        let view = host.view
+        let renderer = UIGraphicsImageRenderer(bounds: bounds)
+        func draw() {
+            view.layoutIfNeeded()
+            _ = renderer.image { _ in view.drawHierarchy(in: bounds, afterScreenUpdates: true) }
+        }
+        func settle() async throws {
+            draw()
+            try await Task.sleep(for: .milliseconds(420))
+            draw()
+        }
+        try await settle()
+        guard let scroll = Effects.transcript(in: view) else { throw Failure("Missing transcript") }
+        func distance() -> CGFloat {
+            scroll.contentSize.height - scroll.bounds.height + scroll.adjustedContentInset.bottom - scroll.contentOffset.y
+        }
+        let initial = distance()
+        try perform("工作过程", in: view)
+        try await settle()
+        try check(initial < 0 && scroll.contentOffset.y > 0 && abs(distance()) < 2,
+                  "Opening work at 390 × 646 crosses the scroll boundary and settles at the bottom")
+        try perform("工作过程", in: view)
+        try await settle()
+        try check(abs(distance() - initial) < 2 && abs(scroll.contentOffset.y) < 2,
+                  "Closing work restores the short transcript without overscrolling")
+        model.history.apply(.init(type: "turn.started", turnId: "anchor"), sender: nil)
+        func append(_ text: String) {
+            model.history.apply(.init(type: "content.delta", itemId: "reply", turnId: "anchor",
+                                      streamKind: "assistant_text", delta: text), sender: nil)
+        }
+        append(String(repeating: "现在继续。\n", count: 8))
+        try await settle()
+        let first = scroll.contentOffset.y
+        append(String(repeating: "下一段。\n", count: 8))
+        try await settle()
+        try check(first > 0 && scroll.contentOffset.y > first && abs(distance()) < 2,
+                  "Streaming growth follows the bottom across multiple size changes")
+        model.focus = Workspace.Focus(thread: "plan", message: "availability")
+        try await settle()
+        let reading = scroll.contentOffset.y
+        append(String(repeating: "继续输出。\n", count: 4))
+        try await settle()
+        try check(distance() > 100 && abs(scroll.contentOffset.y - reading) < 2,
+                  "Streaming growth keeps an earlier search result in place")
     }
 
     private static func checkQueue(room: Peer) async throws {

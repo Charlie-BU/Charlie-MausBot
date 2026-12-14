@@ -36,7 +36,7 @@ private extension StreamReveal.Fragment {
         }
         for word in words where word.start + StreamReveal.duration > now {
             if let start, word.start >= start, word.start - start < 1.0 / 240,
-               rich[end..<word.range.lowerBound].characters.allSatisfy(\.isWhitespace) {
+               end == word.range.lowerBound || rich[end..<word.range.lowerBound].characters.allSatisfy(\.isWhitespace) {
                 end = word.range.upperBound
                 continue
             }

@@ -10,6 +10,7 @@ extension TextSelection {
 struct MentionStrip: View {
     let matches: [Peer]
     let pick: (Peer) -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduced
 
     var body: some View {
         if !matches.isEmpty {
@@ -21,11 +22,16 @@ struct MentionStrip: View {
                                 Avatar(glyph: member.glyph, size: 26, animates: false)
                                 Text(member.name).font(.maus(14, .medium))
                             }.frame(minHeight: 44).padding(.horizontal, 12)
-                                .background(Palette.panel, in: Capsule())
-                        }.accessibilityIdentifier("mention-" + member.id)
+                                .contentShape(Capsule())
+                        }
+                        .plate(interactive: true)
+                        .accessibilityIdentifier("mention-" + member.id)
+                        .transition(reduced ? .identity : .appear(from: .bottom))
                     }
                 }
-            }.scrollIndicators(.hidden).fixedSize(horizontal: false, vertical: true)
+                .glassGroup()
+                .animation(reduced ? nil : MausMotion.menu, value: matches.map(\.id))
+            }.scrollIndicators(.hidden).scrollClipDisabled().fixedSize(horizontal: false, vertical: true)
         }
     }
 }
@@ -38,6 +44,8 @@ struct DraftEditor: View {
     @Binding var selection: TextSelection?
     @Environment(Workspace.self) private var model
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @Namespace private var formatSpace
     @State var previewing = false
     @FocusState private var focused: Bool
     @State private var atLimit = false
@@ -120,17 +128,21 @@ struct DraftEditor: View {
             Spacer(minLength: 0)
             if compact { previewButton.labelStyle(.iconOnly) }
             else { previewButton }
-        }.padding(.horizontal, 3).plate()
+        }.padding(.horizontal, 3)
     }
 
     @ViewBuilder private var bar: some View {
         if previewing {
-            previewButton.padding(.horizontal, 5).plate().frame(maxWidth: .infinity, alignment: .trailing)
+            previewButton.padding(.horizontal, 5).plate(interactive: true, morph: formatSpace)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .transition(reduced ? .identity : .appear(from: .trailing))
         } else {
             ViewThatFits(in: .horizontal) {
                 toolbar(compact: false)
                 toolbar(compact: true)
             }
+            .plate(morph: formatSpace)
+            .transition(reduced ? .identity : .appear(from: .trailing))
         }
     }
 
@@ -167,13 +179,17 @@ struct DraftEditor: View {
                     ScrollView {
                         MarkdownView(text: text).equatable().frame(maxWidth: .infinity, alignment: .leading).padding(19)
                     }.accessibilityIdentifier("draft-preview")
+                        .transition(reduced ? .identity : .opacity)
                 }
             }
             if !previewing, let query = current.mention {
                 MentionStrip(matches: query.matches(members), pick: pick).padding(.horizontal, 12)
+                    .transition(reduced ? .identity : .lift)
             }
-            bar.padding(.horizontal, 12).padding(.top, 7).padding(.bottom, 9)
+            bar.glassGroup().padding(.horizontal, 12).padding(.top, 7).padding(.bottom, 9)
         }
+        .animation(reduced ? nil : MausMotion.menu, value: previewing)
+        .animation(reduced ? nil : MausMotion.menu, value: current.mention != nil)
         .sheetSurface()
         .onAppear { focused = !previewing }
         .onChange(of: model.thread) { if model.thread != thread { dismiss() } }

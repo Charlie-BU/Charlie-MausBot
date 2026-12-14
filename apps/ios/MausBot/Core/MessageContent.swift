@@ -86,7 +86,22 @@ enum MarkdownBlock: Equatable {
         return clean.hasPrefix(marker) && clean.allSatisfy { $0 == marker.first }
     }
 
-    static func parse(_ value: String) -> [MarkdownBlock] {
+    private static func provisionalLine(_ line: String) -> String {
+        let clean = line.trimmed
+        if ["-", "+", "*", ">"].contains(clean) ||
+            (clean.first == "#" && clean.utf8.count < 7 && clean.allSatisfy({ $0 == "#" })) { return "" }
+        guard line.contains("**"), !clean.hasPrefix("~~~"), !line.contains("***"), !line.contains("\\"), !line.contains("\u{60}"),
+              !line.contains("]("), !line.contains("|") else { return line }
+        let parts = line.components(separatedBy: "**")
+        guard parts.count.isMultiple(of: 2), let tail = parts.last else { return line }
+        if let prior = parts[parts.count - 2].last, prior.isASCII && (prior.isLetter || prior.isNumber) { return line }
+        if tail.isEmpty { return String(line.dropLast(2)) }
+        guard tail.first?.isWhitespace == false, tail.last?.isWhitespace == false,
+              !tail.dropLast().contains("*") else { return line }
+        return line + (tail.last == "*" ? "*" : "**")
+    }
+
+    static func parse(_ value: String, streaming: Bool = false) -> [MarkdownBlock] {
         let lines = value.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
         var result: [MarkdownBlock] = []
         var body: [String] = []
@@ -103,8 +118,11 @@ enum MarkdownBlock: Equatable {
             return row.components(separatedBy: "|").map(\.trimmed)
         }
         var i = 0
+        func currentLine() -> String {
+            streaming && i == lines.count - 1 ? provisionalLine(lines[i]) : lines[i]
+        }
         while i < lines.count {
-            let line = lines[i]
+            let line = currentLine()
             let clean = line.trimmed
             i += 1
             if clean.isEmpty { flush(); continue }
@@ -120,7 +138,7 @@ enum MarkdownBlock: Equatable {
             if line.hasPrefix("> ") {
                 flush()
                 var quote = [String(line.dropFirst(2))]
-                while i < lines.count && lines[i].hasPrefix("> ") { quote.append(String(lines[i].dropFirst(2))); i += 1 }
+                while i < lines.count && lines[i].hasPrefix("> ") { quote.append(String(currentLine().dropFirst(2))); i += 1 }
                 result.append(.quote(quote.joined(separator: "\n")))
                 continue
             }

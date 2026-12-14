@@ -175,9 +175,7 @@ struct RoomForm: View {
                             if !selected.insert(peer.id).inserted { selected.remove(peer.id) }
                         } label: {
                             PanelRow(peer: peer, title: peer.name, detail: peer.description) {
-                                let on = selected.contains(peer.id)
-                                Image(systemName: on ? "checkmark.circle.fill" : "circle")
-                                    .foregroundStyle(on ? Palette.accentText : Palette.inkTertiary)
+                                SelectionMark(selected: selected.contains(peer.id), inactive: Palette.inkTertiary)
                             }
                         }.accessibilityAddTraits(selected.contains(peer.id) ? .isSelected : [])
                     }

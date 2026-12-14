@@ -37,28 +37,12 @@ extension Font {
 
 extension View {
     func mausStyle() -> some View {
-        font(.maus()).foregroundStyle(Palette.ink).tint(Palette.accentText).buttonStyle(.plain)
-    }
-
-    func plate(_ radius: CGFloat = 22) -> some View {
-        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        return background {
-            shape.fill(Palette.composerRing)
-                .overlay(shape.inset(by: 0.8).fill(Palette.composer))
-                .allowsHitTesting(false)
-        }
-            .shadow(color: .black.opacity(0.055), radius: 6, y: 2)
+        font(.maus()).foregroundStyle(Palette.ink).tint(Palette.accentText).buttonStyle(TouchStyle())
     }
 
     func fieldSurface() -> some View {
         padding(.horizontal, 14).frame(minHeight: 48)
             .background(Palette.panel, in: RoundedRectangle(cornerRadius: 14))
-    }
-
-    func sheetSurface() -> some View {
-        frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .background(Palette.app.ignoresSafeArea()).mausStyle()
-            .presentationDragIndicator(.visible)
     }
 }
 
@@ -70,7 +54,7 @@ struct InkButton: ButtonStyle {
             .frame(minHeight: 46).foregroundStyle(enabled ? Palette.app : Palette.inkSecondary)
             .background(enabled ? Palette.ink : Palette.inset, in: Capsule())
             .opacity(enabled && configuration.isPressed ? 0.85 : 1)
-            .scaleEffect(configuration.isPressed && !reduced ? 0.97 : 1)
+            .animation(reduced ? nil : MausMotion.press, value: configuration.isPressed)
     }
 }
 
@@ -105,9 +89,9 @@ struct SheetTitle: View {
             Text(text).font(.maus(20, .semibold)).accessibilityAddTraits(.isHeader)
             Spacer()
             IconButton("xmark", "关闭", size: 15) { dismiss() }
-                .accessibilityIdentifier("close-panel").disabled(busy)
+                .plate(interactive: true).accessibilityIdentifier("close-panel").disabled(busy)
         }
-        .padding(.leading, 20).padding(.trailing, 8).padding(.top, 14)
+        .padding(.leading, 20).padding(.trailing, 14).padding(.top, 14)
     }
 }
 

@@ -140,6 +140,38 @@ final class MausBotUITests: XCTestCase {
         XCTAssertFalse(visible("submit-answer").isEnabled)
     }
 
+    func testConversationAndToolDisclosure() {
+        launch()
+        let disclosure = visible("conversations-read")
+        disclosure.tap()
+        XCTAssertTrue(visible("thread-notes").isHittable)
+        disclosure.tap()
+        XCTAssertTrue(element("thread-notes").waitForNonExistence(timeout: 3))
+        visible("chief").tap()
+        let steps = visible("work-steps")
+        steps.tap()
+        XCTAssertTrue(visible("work-step-calendar").isHittable)
+        capture("展开工作过程")
+        steps.tap()
+        XCTAssertTrue(element("work-step-calendar").waitForNonExistence(timeout: 3))
+        XCTAssertTrue(visible("reply-agenda").isHittable)
+    }
+
+    func testComposerKeepsFocusAcrossActionChanges() {
+        launch()
+        visible("chief").tap()
+        visible("dictate")
+        let input = visible("composer")
+        input.tap()
+        input.typeText("A")
+        XCTAssertTrue(visible("send").isEnabled)
+        input.typeText("BC")
+        XCTAssertEqual(input.value as? String, "ABC")
+        input.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 3))
+        XCTAssertTrue(visible("dictate").isHittable)
+        XCTAssertFalse(element("send").exists)
+    }
+
     func testSwitchBetweenMarkdownAndSource() {
         launch()
         visible("chief").tap()

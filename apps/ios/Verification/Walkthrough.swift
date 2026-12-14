@@ -4,28 +4,39 @@ import UIKit
 
 @MainActor
 enum Walkthrough {
-    static func record() async throws {
+    static func record(take: String) async throws {
+        let effects = take == "--effects"
+        let closeUp = take == "--stream"
         let model = Showcase.make()
-        let bounds = CGRect(x: 0, y: 0, width: 390, height: 764)
-        let root = WorkspaceView(workspace: model, disconnect: {})
+        let navigation = Navigation()
+        if closeUp { StreamingExchange.prepare(model) }
+        let bounds = CGRect(x: 0, y: 0, width: 390, height: closeUp ? 344 : 764)
+        let root = Group {
+            if closeUp { StreamingExchange(model: model).environment(navigation) }
+            else { WorkspaceView(workspace: model, disconnect: {}) }
+        }
             .frame(width: bounds.width, height: bounds.height)
             .background(Palette.app)
             .environment(\.displayScale, 2)
-            .environment(\.colorScheme, .light)
+            .environment(\.colorScheme, effects ? .dark : .light)
             .environment(\.scenePhase, .active)
             .environment(\.locale, Locale(identifier: "zh-Hans"))
-        let host = try CaptureHost(root, bounds: bounds, dark: false)
+        let host = try CaptureHost(root, bounds: bounds, dark: effects)
         defer { host.detach() }
         let scale: CGFloat = 2
         let width = Int(bounds.width * scale)
         let height = Int(bounds.height * scale)
         let color = CGColorSpaceCreateDeviceRGB()
         var bytes = Data(count: width * height * 4)
-        let start = Date.now
-        for frame in 0..<480 {
-            let finish = start.addingTimeInterval(Double(frame + 1) / 30)
-            update(model, frame: frame)
-            try await Task.sleep(for: .seconds(max(finish.timeIntervalSinceNow - 0.011, 0.001)))
+        let frames = closeUp ? 192 : 480
+        var samples: [Double] = []
+        let start = CACurrentMediaTime()
+        for frame in 0..<frames {
+            let finish = start + Double(frame + 1) / 30
+            if closeUp { StreamingExchange.update(model, frame: frame) }
+            else if effects { try Effects.update(model, view: host.view, frame: frame) }
+            else { update(model, frame: frame) }
+            try await Task.sleep(for: .seconds(max(finish - CACurrentMediaTime() - 0.011, 0.001)))
             try autoreleasepool {
                 host.view.layoutIfNeeded()
                 try bytes.withUnsafeMutableBytes { raw in
@@ -39,9 +50,13 @@ enum Walkthrough {
                     defer { UIGraphicsPopContext() }
                     guard host.view.drawHierarchy(in: bounds, afterScreenUpdates: true) else { throw ClientError.invalidFile }
                 }
+                samples.append(CACurrentMediaTime() - start)
                 try FileHandle.standardOutput.write(contentsOf: bytes)
             }
         }
+        let times = samples.enumerated().map { index, elapsed in "\(index),\(Int(elapsed * 1_000))" }
+        let path = URL(filePath: CommandLine.arguments[1]).appending(path: String(take.dropFirst(2)) + ".csv")
+        try (["frame,elapsed_ms"] + times).joined(separator: "\n").write(to: path, atomically: true, encoding: .utf8)
     }
 
     private static func update(_ model: Workspace, frame: Int) {
@@ -91,6 +106,7 @@ enum Walkthrough {
 @Observable @MainActor
 private final class RevealSample {
     var text = "下午三点"
+    var reference: String?
     var start: Double? = Double.nowMS - 10_000
 }
 
@@ -100,7 +116,7 @@ private struct RevealLines: View {
         VStack(alignment: .leading, spacing: 0) {
             MarkdownView(text: sample.text, streamBegan: sample.start).equatable()
                 .frame(height: 48)
-            MarkdownView(text: sample.text)
+            MarkdownView(text: sample.reference ?? sample.text)
                 .frame(height: 48)
         }
         .foregroundStyle(.black)
@@ -154,27 +170,71 @@ extension Walkthrough {
         var passes = true
         for batch in 0..<2 {
             let previous = try capture(batch * 20 + 1)
+            let width = Int(bounds.width * format.scale)
+            let lastColumn = previous.reference.indices.lazy.filter { previous.reference[$0] > 16 }.map { $0 % width }.max() ?? 0
+            let retained = previous.reference.indices.filter { $0 % width <= lastColumn + 2 }
+            func areas(_ pixels: [Int]) -> (old: Int, added: Int) {
+                let old = retained.reduce(0) { $0 + pixels[$1] }
+                return (old, pixels.reduce(0, +) - old)
+            }
+            let before = areas(previous.reference).old
+            var stable = true
             sample.text += batch == 0 ? "  **确认** 文档  👋🏽 nova" : " 完成 [链接](https://example.org)"
             let start = CACurrentMediaTime()
             var ratios = [Double]()
-            let priorInk = previous.ink.reduce(0, +)
             for step in 2...20 {
                 if step == 4 && batch == 1 { sample.start = nil }
                 try await Task.sleep(for: .milliseconds(17))
                 let current = try capture(batch * 20 + step)
+                if step == 3 {
+                    let labels = AccessibilityCheck.labels(in: host.view)
+                    try check(labels.count == 2 && labels.first == labels.last && labels.first?.contains("确认") == true,
+                              "Batch \(batch + 1) exposes one continuous accessibility label like the static paragraph")
+                }
                 let elapsed = Int((CACurrentMediaTime() - start) * 1000)
                 let difference = prefix.reduce(0) { $0 + abs(current.ink[$1] - current.reference[$1]) }
                 worst = max(worst, difference)
-                let ratio = Double(current.ink.reduce(0, +) - priorInk) / Double(max(1, current.reference.reduce(0, +) - priorInk))
+                let live = areas(current.ink)
+                let target = areas(current.reference)
+                stable = stable && live.old * 100 >= min(before, target.old) * 99 &&
+                    live.old * 100 <= max(before, target.old) * 101 && target.added > 1_000
+                let ratio = Double(live.added) / Double(max(1, target.added))
                 ratios.append(ratio)
                 print("Batch \(batch + 1), frame \(batch * 20 + step), \(elapsed) ms, relative ink \(String(format: "%.4f", ratio))")
                 if step == 20 { passes = passes && current.ink == current.reference }
             }
+            try check(stable, "Batch \(batch + 1) keeps the entire preceding text visible")
             try check(ratios.contains { $0 > 0.05 && $0 < 0.97 } && zip(ratios, ratios.dropFirst()).allSatisfy { $0 <= $1 + 0.015 },
                       "Batch \(batch + 1) fades progressively without flashing")
         }
         try check(worst == 0, "Zero changed foreground pixels in the prefix across both updates")
         try check(passes, "Both batches settle to the exact static Markdown raster")
+        sample.start = Double.nowMS - 10_000
+        sample.text = "**会前准备"
+        sample.reference = "**会前准备**"
+        try await Task.sleep(for: .milliseconds(160))
+        let opened = try capture(41)
+        try check(opened.ink == opened.reference && opened.ink.reduce(0, +) > 1_000,
+                  "A partial strong title matches the closed title without visible asterisks")
+        for step in 42...43 {
+            sample.text += "*"
+            try await Task.sleep(for: .milliseconds(36))
+            let next = try capture(step)
+            try check(next.ink == opened.ink && next.ink == next.reference,
+                      "Closing delimiter \(step - 41) changes no title pixels")
+        }
+        sample.text = "**原样"
+        sample.reference = "**原样**"
+        try await Task.sleep(for: .milliseconds(500))
+        let pending = try capture(44)
+        try check(pending.ink == pending.reference && pending.ink != opened.ink,
+                  "A replacement remains provisional while the stream is active")
+        sample.reference = nil
+        sample.start = nil
+        try await Task.sleep(for: .milliseconds(500))
+        let raw = try capture(45)
+        try check(raw.ink == raw.reference && raw.ink != pending.ink,
+                  "An unfinished title settles to its literal saved text")
     }
 
     private static func check(_ ok: Bool, _ label: String) throws {

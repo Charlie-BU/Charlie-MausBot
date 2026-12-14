@@ -90,7 +90,7 @@ if (( ui )); then
   mkdir -p "$bundle/Contents/MacOS"
   runner="$bundle/Contents/MacOS/MausUIKitQA"
   swiftc "${catalyst[@]}" -swift-version 6 -DVERIFICATION "${sources[@]}" Verification/PreviewSeed.swift \
-    Verification/Walkthrough.swift Verification/Accessibility.swift Verification/Render.swift -o "$runner"
+    Verification/Walkthrough.swift Verification/Effects.swift Verification/Accessibility.swift Verification/Render.swift -o "$runner"
   "$scratch/render" --marks "$bundle/Contents/Resources"
   info="$bundle/Contents/Info.plist"
   plutil -create xml1 "$info"
@@ -110,12 +110,22 @@ if (( ui )); then
   if (( motion )); then
     echo 'Comparing live and static Markdown in the same UIKit window'
     "$runner" "$output/Reveal" --reveal | tee "$output/reveal.log"
-    echo 'Recording the scripted UIKit walkthrough'
-    "$runner" "$scratch" --walkthrough | ffmpeg -y -loglevel error -nostdin -f rawvideo -pixel_format rgba \
-      -video_size 780x1528 -framerate 30 -i pipe:0 -c:v libx264 -crf 17 -preset veryfast -pix_fmt yuv420p \
-      -threads 3 -movflags +faststart "$output/MausBot-flow.mp4"
-    frames="$(ffprobe -loglevel error -select_streams v:0 -show_entries stream=nb_frames -of csv=p=0 "$output/MausBot-flow.mp4")"
-    [[ "$frames" = 480 ]] || { echo "Incomplete walkthrough: $frames frames" >&2; exit 1; }
+    for take in flow effects stream; do
+      size=780x1528
+      expected=480
+      flag="--$take"
+      if [[ "$take" == flow ]]; then flag="--walkthrough"; fi
+      if [[ "$take" == stream ]]; then size=780x688; expected=192; fi
+      video="$output/MausBot-$take.mp4"
+      echo "Recording the scripted UIKit walkthrough ($take)"
+      "$runner" "$output" "$flag" | ffmpeg -y -loglevel error -nostdin -f rawvideo -pixel_format rgba \
+        -video_size "$size" -framerate 30 -i pipe:0 -c:v libx264 -crf 17 -preset veryfast -pix_fmt yuv420p \
+        -threads 3 -movflags +faststart "$video"
+      frames="$(ffprobe -loglevel error -select_streams v:0 -show_entries stream=nb_frames -of csv=p=0 "$video")"
+      [[ "$frames" = "$expected" ]] || { echo "Incomplete $take walkthrough: $frames frames" >&2; exit 1; }
+      awk -F, -v count="$expected" 'NR>1 {if ($1!=NR-2 || $2<=last) bad=1; last=$2}
+        END { print count " frames captured in " last " ms"; exit (bad || NR!=count+1) }' "$output/${flag#--}.csv"
+    done
   fi
 fi
 if (( speech )); then

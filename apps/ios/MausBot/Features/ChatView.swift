@@ -27,6 +27,10 @@ struct ChatView: View {
     private let coordinateSpace = "chat"
 
     private var availableHeight: CGFloat { height - (model.online ? 0 : 44) }
+    private var timelineHeight: CGFloat { availableHeight - draftFrame.height }
+    private var showsToolbar: Bool { availableHeight >= 208 && timelineHeight >= 126 }
+    private var showsPin: Bool { showsToolbar && timelineHeight >= 176 && !model.pinnedMessages.isEmpty }
+    private var topInset: CGFloat { showsToolbar ? (showsPin ? 118 : 70) : 12 }
 
     private var needsProgress: Bool {
         !model.browsing && model.working && model.history.live.isEmpty && model.history.openCards.isEmpty &&
@@ -34,8 +38,9 @@ struct ChatView: View {
     }
 
     private var readTarget: Workspace.ReadTarget? {
-        model.readTarget(visible: availableHeight >= 250 && scenePhase == .active && navigation.panel == nil && !navigation.dragging && !navigation.picking && actions == nil &&
-                        phase == .idle && follow && bottomDistance <= 8)
+        model.readTarget(visible: availableHeight >= 250 && draftFrame.height > 0 && showsToolbar &&
+                         scenePhase == .active && navigation.panel == nil && !navigation.dragging &&
+                         !navigation.picking && actions == nil && phase == .idle && follow && bottomDistance <= 8)
     }
 
     private var expression: Expression {
@@ -55,14 +60,21 @@ struct ChatView: View {
     var body: some View {
         VStack(spacing: 0) {
             ConnectionStrip()
-            ZStack(alignment: .top) {
-                timeline
-                if availableHeight >= 208 { topBar }
+            VStack(spacing: 0) {
+                ZStack(alignment: .top) {
+                    timeline
+                    if showsToolbar { topBar.transition(reduced ? .identity : .unfold) }
+                }
+                .animation(reduced ? nil : MausMotion.menu, value: showsToolbar)
+                Composer(peer: peer, height: availableHeight, toolbarHidden: !showsToolbar)
+                    .layoutPriority(1)
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(coordinateSpace)) } action: { frame in
+                        var update = Transaction()
+                        update.disablesAnimations = draftFrame.height == 0
+                        withTransaction(update) { draftFrame = frame }
+                    }
             }
             .clipped()
-            Composer(peer: peer, height: availableHeight)
-                .layoutPriority(1)
-                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(coordinateSpace)) } action: { draftFrame = $0 }
         }
         .coordinateSpace(name: coordinateSpace)
         .onAppear { observedThread = model.thread }
@@ -107,12 +119,12 @@ struct ChatView: View {
             ZStack {
                 HStack(spacing: 6) {
                     IconButton("chevron.backward", "Bot 列表", size: 15) { model.listVisible = true }
-                        .plate().accessibilityIdentifier("open-list")
+                        .plate(interactive: true).accessibilityIdentifier("open-list")
                     if !peer.isGroup {
                         Button { navigation.panel = .models(peer) } label: {
                             EngineMark(selection: peer.modelSelection)
                                 .frame(width: 44, height: 44).contentShape(Circle())
-                        }.plate().accessibilityIdentifier("model")
+                        }.plate(interactive: true).accessibilityIdentifier("model")
                             .accessibilityLabel(peer.modelSelection?.model ?? "模型")
                     }
                     Spacer()
@@ -120,11 +132,14 @@ struct ChatView: View {
                         Button("新对话", systemImage: "square.and.pencil") { Task { await model.newThread(peer) } }
                         Button("全部对话", systemImage: "bubble.left.and.bubble.right") { navigation.panel = .threads(peer) }
                         Button("查找消息", systemImage: "magnifyingglass") { navigation.panel = .search(model.thread) }
+                        if !showsPin && !model.pinnedMessages.isEmpty {
+                            Button("置顶消息", systemImage: "pin") { navigation.panel = .pins(model.thread) }
+                        }
                         if !peer.isGroup {
                             Button("Bot 资料", systemImage: "person.crop.circle") { navigation.panel = .profile(peer) }
                             Button("跟进", systemImage: "bookmark") { navigation.panel = .followUps(peer) }
                         }
-                    }.foregroundStyle(Palette.inkSecondary)
+                    }.plate(interactive: true)
                 }
                 Button { navigation.panel = peer.isGroup ? .threads(peer) : .profile(peer) } label: {
                     HStack(spacing: 5) {
@@ -134,10 +149,10 @@ struct ChatView: View {
                     }
                     .padding(.horizontal, 11).frame(minHeight: 44)
                     .fixedSize(horizontal: false, vertical: true).contentShape(Capsule())
-                }.plate().frame(maxWidth: min(196, max(70, available))).offset(x: shift).accessibilityLabel(peer.name + "，" + expression.label)
+                }.plate(interactive: true).frame(maxWidth: min(196, max(70, available))).offset(x: shift).accessibilityLabel(peer.name + "，" + expression.label)
                     .accessibilityIdentifier("identity")
             }
-            if let pin = model.pinnedMessages.first {
+            if showsPin, let pin = model.pinnedMessages.first {
                 let id = model.thread
                 let count = model.pinnedMessages.count
                 HStack(spacing: 4) {
@@ -156,15 +171,25 @@ struct ChatView: View {
                             .disabled(!model.online || model.updating.contains("pin-" + pin))
                     }
                 }.padding(.leading, 14).plate(14)
+                    .transition(reduced ? .identity : .unfold)
             }
         }
-        .padding(.horizontal, 8).padding(.top, 10)
-        .background {
-            LinearGradient(stops: [.init(color: Palette.app, location: 0),
-                                   .init(color: Palette.app.opacity(0.96), location: 0.56),
-                                   .init(color: Palette.app.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
-                .padding(.bottom, -17).ignoresSafeArea(edges: .top).allowsHitTesting(false)
-        }
+        .glassGroup()
+        .padding(.horizontal, 10).padding(.top, 10)
+        .edgeFade(.top)
+        .animation(reduced ? nil : MausMotion.panel, value: showsPin)
+    }
+
+    private var anchorsBottom: Bool {
+        follow && !model.browsing && model.focus == nil && !model.loadingOlder
+    }
+
+    private var needsBottomCorrection: Bool {
+        anchorsBottom && !model.loading && phase == .idle && bottomDistance > 2
+    }
+
+    private var latestVisible: Bool {
+        (revealLatest || model.browsing) && !model.listVisible && actions == nil
     }
 
     private var timeline: some View {
@@ -198,16 +223,9 @@ struct ChatView: View {
                                 .background { if flash == row.id { RoundedRectangle(cornerRadius: 18).fill(Palette.accent.opacity(0.13)) } }
                         }
                     }
-                    if visibleProgress && needsProgress {
-                        HStack(spacing: 7) {
-                            Avatar(glyph: peer.glyph, size: 34, state: expression, animates: !model.listVisible)
-                            Text(expression.label).font(.maus(13)).foregroundStyle(Palette.inkSecondary)
-                        }
-                    }
-                    Color.clear.frame(height: model.browsing ? 54 : 1).id(tail)
+                    timelineEnd
                 }
-                .padding(.horizontal, 12).padding(.top, model.pinnedMessages.isEmpty ? 70 : 118)
-                .padding(.bottom, 4)
+                .padding(.horizontal, 12).padding(.top, topInset)
             }
             .background {
                 Color.clear.contentShape(Rectangle()).onTapGesture {
@@ -215,9 +233,12 @@ struct ChatView: View {
                     navigation.hideKeyboard = UUID()
                 }
             }
+            .scrollClipDisabled()
+            .contentShape(Rectangle())
             .scrollIndicators(.hidden)
             .scrollDismissesKeyboard(.interactively)
             .defaultScrollAnchor(.bottom, for: .initialOffset)
+            .defaultScrollAnchor(anchorsBottom ? .bottom : nil, for: .sizeChanges)
             .defaultScrollAnchor(.top, for: .alignment)
             .onScrollGeometryChange(for: CGFloat.self) { geo in
                 geo.contentSize.height + geo.contentInsets.bottom - geo.visibleRect.maxY
@@ -228,9 +249,6 @@ struct ChatView: View {
                     model.atBottom = follow
                 }
                 if follow && gap <= 8 { pendingCount = 0 }
-                if follow && !model.browsing && model.focus == nil && phase == .idle && gap > 1 && !model.loadingOlder && !model.loading {
-                    proxy.scrollTo(tail, anchor: .bottom)
-                }
             }
             .onScrollPhaseChange { _, next in
                 phase = next
@@ -271,6 +289,12 @@ struct ChatView: View {
                     model.atBottom = true
                 }
             }
+            // A nonanimated expansion can cross from fitting to scrolling without adjusting the size-change anchor.
+            .task(id: needsBottomCorrection) {
+                guard needsBottomCorrection else { return }
+                do { try await Task.sleep(for: .milliseconds(reduced ? 16 : 260)) } catch { return }
+                if needsBottomCorrection { proxy.scrollTo(tail, anchor: .bottom) }
+            }
             .task(id: bottomDistance > 80 && !follow) {
                 if bottomDistance > 80 && !follow {
                     try? await Task.sleep(for: .milliseconds(150))
@@ -285,29 +309,7 @@ struct ChatView: View {
                     proxy.scrollTo(tail, anchor: .bottom)
                 }
             }
-            .overlay(alignment: .bottom) {
-                if (revealLatest || model.browsing) && !model.listVisible && actions == nil {
-                    Button {
-                        follow = true
-                        if model.browsing {
-                            model.showLatest()
-                            Task { @MainActor in
-                                await Task.yield()
-                                proxy.scrollTo(tail, anchor: .bottom)
-                            }
-                        } else {
-                            model.atBottom = true
-                            withAnimation(reduced ? nil : .snappy) { proxy.scrollTo(tail, anchor: .bottom) }
-                        }
-                    } label: {
-                        HStack {
-                            Image(systemName: "arrow.down")
-                            if model.browsing { Text("回到最新消息").font(.maus(13)) }
-                            else if pendingCount > 0 { Text("\(pendingCount) 条新消息").font(.maus(13)) }
-                        }.padding(.horizontal, 15).frame(minHeight: 44).plate()
-                    }.accessibilityLabel("回到最新消息").padding(.bottom, 10)
-                }
-            }
+            .overlay(alignment: .bottom) { latestButton(proxy) }
             .overlay {
                 if model.displayed.messages.isEmpty && !model.working && model.pending.isEmpty {
                     if model.loading { ProgressView() }
@@ -324,8 +326,57 @@ struct ChatView: View {
         }
     }
 
+    private var timelineEnd: some View {
+        let visible = visibleProgress && needsProgress
+        let motion = visible && !reduced ? MausMotion.message : nil
+        return VStack(alignment: .leading, spacing: 12) {
+            if visible {
+                HStack(spacing: 7) {
+                    Avatar(glyph: peer.glyph, size: 34, state: expression, animates: !model.listVisible)
+                    Text(expression.label).font(.maus(13)).foregroundStyle(Palette.inkSecondary)
+                        .contentTransition(.opacity)
+                }
+                .transition(reduced ? .identity : .lift)
+            }
+            Color.clear.frame(height: model.browsing ? 54 : 1)
+        }
+        .padding(.bottom, 4)
+        .id(tail)
+        .animation(motion, value: visible)
+        .animation(motion, value: expression.label)
+    }
+
+    private func latestButton(_ proxy: ScrollViewProxy) -> some View {
+        ZStack {
+            if latestVisible {
+                Button {
+                    follow = true
+                    if model.browsing {
+                        model.showLatest()
+                        Task { @MainActor in
+                            await Task.yield()
+                            proxy.scrollTo(tail, anchor: .bottom)
+                        }
+                    } else {
+                        model.atBottom = true
+                        withAnimation(reduced ? nil : MausMotion.panel) { proxy.scrollTo(tail, anchor: .bottom) }
+                    }
+                } label: {
+                    HStack {
+                        Image(systemName: "arrow.down")
+                        if model.browsing { Text("回到最新消息").font(.maus(13)) }
+                        else if pendingCount > 0 { Text("\(pendingCount) 条新消息").font(.maus(13)) }
+                    }.padding(.horizontal, 15).frame(minHeight: 44).plate(interactive: true)
+                }.accessibilityLabel("回到最新消息").padding(.bottom, 10)
+                .transition(reduced ? .identity : .lift)
+            }
+        }
+        .animation(reduced ? nil : MausMotion.menu, value: latestVisible)
+        .animation(reduced ? nil : MausMotion.message, value: pendingCount)
+    }
+
     private func releaseSwipe() {
-        withAnimation(reduced ? nil : .spring(duration: 0.435, bounce: 0.22)) {
+        withAnimation(reduced ? nil : .spring(duration: 0.30, bounce: 0.18)) {
             swipe = MessageSwipe()
         }
     }
@@ -340,7 +391,7 @@ struct ChatView: View {
         return MessageView(message: message, peer: peer, expanded: expanded) {
             guard canRespond else { return }
             if !expanded && availableHeight < 315 { navigation.hideKeyboard = UUID() }
-            withAnimation(reduced ? nil : .easeInOut(duration: 0.18)) {
+            withAnimation(reduced ? nil : MausMotion.menu) {
                 actions = expanded ? nil : message.rowID
             }
         }
@@ -348,7 +399,7 @@ struct ChatView: View {
             expanded && draftTop > 0 && geometry.frame(in: .named(space)).maxY > draftTop + 1
         } action: { clipped in
             guard clipped, actions == message.rowID, !follow || model.browsing else { return }
-            withAnimation(reduced ? nil : .easeOut(duration: 0.18)) {
+            withAnimation(reduced ? nil : MausMotion.message) {
                 proxy.scrollTo(message.rowID, anchor: .bottom)
             }
         }
@@ -407,8 +458,8 @@ private struct UnreadDivider: View {
         .task(id: model.listVisible) {
             guard !model.listVisible, model.foreground else { return }
             do { try await Task.sleep(for: .seconds(1.2)) } catch { return }
-            withAnimation(reduced ? nil : .easeOut(duration: 0.48)) { faded = true }
-            do { try await Task.sleep(for: .milliseconds(480)) } catch { return }
+            withAnimation(reduced ? nil : .easeOut(duration: 0.24)) { faded = true }
+            do { try await Task.sleep(for: .milliseconds(240)) } catch { return }
             model.unreadStart = nil
         }
     }

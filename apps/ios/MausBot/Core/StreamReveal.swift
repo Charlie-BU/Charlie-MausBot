@@ -20,15 +20,24 @@ struct StreamReveal {
         private let visible: String
         var words: [Word]
 
-        init(_ source: String, previous: Fragment?) {
+        init(_ source: String, previous: Fragment?, now: TimeInterval) {
             self.source = source
             let rich = Self.parse(source)
             self.rich = rich
             var result: [Word] = []
             let string = String(rich.characters)
             visible = string
-            for run in rich.runs where run.link == nil && run.inlinePresentationIntent?.contains(.code) != true {
-                guard let span = Range(run.range, in: string) else { continue }
+            let common = previous.map {
+                string.utf8.starts(with: $0.visible.utf8) ? $0.visible.utf8.count :
+                    string.commonPrefix(with: $0.visible, options: .literal).utf8.count
+            } ?? 0
+            let active = previous?.words.first { $0.start + StreamReveal.duration > now }?.offset ?? common
+            let scanFrom = Self.scanStart(in: string, before: min(active, common))
+            typealias Attributes = AttributeScopes.FoundationAttributes
+            for run in rich.runs where run[Attributes.LinkAttribute.self] == nil &&
+                run[Attributes.InlinePresentationIntentAttribute.self]?.contains(.code) != true {
+                guard let runSpan = Range(run.range, in: string), runSpan.upperBound > scanFrom else { continue }
+                let span = max(runSpan.lowerBound, scanFrom)..<runSpan.upperBound
                 var cursor = span.lowerBound
                 func append(_ range: Range<String.Index>) {
                     guard !range.isEmpty, !string[range].allSatisfy(\.isWhitespace),
@@ -55,15 +64,15 @@ struct StreamReveal {
             if let previous {
                 // Foundation can change CJK word boundaries when more characters arrive.
                 let old = previous.words
-                let common = string.utf8.starts(with: previous.visible.utf8) ? previous.visible.utf8.count :
-                    string.commonPrefix(with: previous.visible, options: .literal).utf8.count
                 var prefix = 0
                 var index = 0
-                while prefix < result.count, result[prefix].offset < common, index < old.count {
+                while prefix < result.count, result[prefix].offset < common {
                     let offset = result[prefix].offset
                     while index + 1 < old.count && old[index + 1].offset <= offset { index += 1 }
-                    if offset >= old[index].offset && offset < old[index].offset + old[index].value.utf8.count {
+                    if index < old.count, offset >= old[index].offset, offset < old[index].offset + old[index].value.utf8.count {
                         result[prefix].start = old[index].start
+                    } else {
+                        result[prefix].start = now - StreamReveal.duration
                     }
                     prefix += 1
                 }
@@ -78,6 +87,12 @@ struct StreamReveal {
             words = result
         }
 
+        private static func scanStart(in text: String, before offset: Int) -> String.Index {
+            let anchor = text.utf8.index(text.startIndex, offsetBy: offset)
+            guard let position = anchor.samePosition(in: text) else { return text.startIndex }
+            return text.index(position, offsetBy: -24, limitedBy: text.startIndex) ?? text.startIndex
+        }
+
         static func parse(_ value: String) -> AttributedString {
             let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace,
                                                                   failurePolicy: .returnPartiallyParsedIfPossible)
@@ -90,6 +105,7 @@ struct StreamReveal {
     private static let horizon = 0.096
 
     let source: String
+    private let streaming: Bool
     let blocks: [MarkdownBlock]
     private(set) var parts: [Slot: Fragment]
     private(set) var lastStart: TimeInterval
@@ -98,15 +114,16 @@ struct StreamReveal {
     static func updating(_ text: String, previous: Self?, streamAge: TimeInterval?, now: TimeInterval,
                          reduced: Bool) -> Self? {
         guard !reduced else { return nil }
-        if let previous, previous.source == text { return previous }
+        if let previous, previous.source == text, previous.streaming == (streamAge != nil) { return previous }
         guard streamAge != nil || previous != nil else { return nil }
         let elapsed = previous == nil ? max(0, streamAge ?? 0) : 0
-        return Self(text, previous: previous, now: now - elapsed)
+        return Self(text, previous: previous, now: now - elapsed, streaming: streamAge != nil)
     }
 
-    init(_ text: String, previous: Self?, now: TimeInterval) {
+    init(_ text: String, previous: Self?, now: TimeInterval, streaming: Bool = true) {
         source = text
-        let parsed = MarkdownBlock.parse(text)
+        self.streaming = streaming
+        let parsed = MarkdownBlock.parse(text, streaming: streaming)
         blocks = parsed
         var fragments: [Slot: Fragment] = [:]
         var changed: [Slot] = []
@@ -117,7 +134,7 @@ struct StreamReveal {
                 fragments[slot] = old
                 return
             }
-            let fragment = Fragment(value, previous: old)
+            let fragment = Fragment(value, previous: old, now: now)
             fragments[slot] = fragment
             changed.append(slot)
             fresh += fragment.words.count(where: { $0.start.isInfinite })

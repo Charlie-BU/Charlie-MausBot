@@ -49,6 +49,7 @@ struct QueuedMessages: View {
     var highlightedID: String?
     var showDetails: ((QueueEntry) -> Void)?
     @Environment(Workspace.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduced
 
     private var dialog: Binding<Bool> {
         Binding(get: { queuePrompt != nil }, set: { if !$0 { queuePrompt = nil } })
@@ -82,6 +83,7 @@ struct QueuedMessages: View {
                                     .accessibilityIdentifier("queue-open-" + item.id)
                                     actions(item)
                                 }
+                                .transition(reduced ? .identity : .lift)
                             }
                         }
                     }
@@ -89,6 +91,7 @@ struct QueuedMessages: View {
                 .padding(.leading, 14)
                 .frame(height: CGFloat(Self.rows(count: model.queue.count, group: peer.isGroup) * 44))
                 .font(.maus(13)).foregroundStyle(Palette.inkSecondary).plate(15)
+                .animation(reduced ? nil : MausMotion.menu, value: model.queue.map(\.id))
             } else {
                 LazyVStack(spacing: 12) {
                     ForEach(Array(model.queue.enumerated()), id: \.element.id) { index, item in

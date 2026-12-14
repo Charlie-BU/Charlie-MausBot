@@ -9,7 +9,7 @@
 | 问题 | 对照与实现 |
 | --- | --- |
 | 品牌和移动视图 | 以仓库的 `DESIGN.md`、`src/styles.css`、`src/components/GlyphAvatar.tsx` 和共享字形为准。`Verification/web-design.mjs` 提取日夜配色、轮廓和图标，包含手机端的覆盖规则。`Design/WebDesign.swift` 由脚本生成。保留 Geist、等宽字体和系统中文回退 |
-| 首页和导航 | `HomeView`、`WorkspaceView` 保留首席助理 88 点主形象和 80 点顶部留白。新建与筛选收进同一菜单，列表行优先展示草稿、未读和最近内容。对话页横移时底层产生 28% 视差、22% 遮罩，收尾 315 毫秒 |
+| 首页和导航 | `HomeView`、`WorkspaceView` 保留首席助理 88 点主形象和 80 点顶部留白。新建与筛选收进同一菜单，列表行优先展示草稿、未读和最近内容。对话页横移时底层产生 28% 视差、22% 遮罩，收尾 300 毫秒 |
 | 聊天 | `ChatView`、`MessageView`、`Composer` 使用原生滚动、可增长输入框和系统图片/文件入口。用户消息靠右，Bot 正文靠左。已读需同时满足前台、真正可见、无弹层、未拖动、读到底部和短暂停留 |
 | 消息编辑 | 对照 `src/components/ComposerEditor.tsx`、`composer-markdown.ts` 和 `chat-v2/ChatV2.tsx`。短消息直接输入，长消息在 `DraftEditor` 中使用原生选区和 Markdown 快捷格式，`DraftMarkup` 保留光标与组合字符边界。双方消息共用 `MarkdownView`，可切回原文。未引入桌面富文本编辑器或实时公式排版 |
 | 状态 | `Workspace` 管理当前会话和事件游标。`Transcript` 处理实时增量、去重、编辑分支、工具临时行和历史分页。远端历史定位单独保留窗口，持续接收当前对话的新消息 |
@@ -26,26 +26,49 @@
 | --- | --- | --- |
 | `index.eager-common-DZW8WKOm.js` 437526–462468，462468–508113 | 身体姿态和脸部各自过渡。姿态约 280 毫秒，眼部约 350 毫秒。眨眼分为 95、33、132 毫秒三段，空闲动作之间留出数秒 | `Design/Glyph.swift` 用时间采样、独立姿态和 Canvas 路径绘制。不同 Bot 错开节奏，微笑从原来的眼睛连续展开，避免两张脸叠影 |
 | 同文件 625494–629678，`index.eager-app-CUWpadg2.js` 124196–125483，898876–902969 | 可见性与状态决定是否需要动作，输入时短暂看向输入区，完成时只做一次反馈 | 八种表情、输入视线约 1.2 秒、完成点头、等待优先。列表和对话只在可见时更新，支持系统减弱动态效果 |
-| `index.eager-app-CUWpadg2.js` 2598440–2603959 | 右滑引用，约 56 像素触发，超过阈值渐增阻尼。反方向可看时间，约 435 毫秒回位 | 换算为原生点数，左缘保留给返回，避开冲突的消息类型，同时提供无需手势的操作 |
+| `index.eager-app-CUWpadg2.js` 2598440–2603959 | 右滑引用，约 56 像素触发，超过阈值渐增阻尼。反方向可看时间，约 435 毫秒回位 | 换算为原生点数，回位收敛到 300 毫秒。左缘保留给返回，避开冲突的消息类型，同时提供无需手势的操作 |
 | 同文件 908436–909530，911540，2437098，2459637–2460305 | 输入框从单行胶囊展开到最多六行，展开后保持到清空。较慢的操作延迟显示进度 | 原生多行文本、草稿按对话隔离、发送过渡与失败恢复。错误处理不覆盖正在写的新草稿 |
-| 同文件 2519183，`index.eager-platform-CL6xatcQ.js` 2440760–2443472 | 用户主动滚动时暂停自动跟随，贴近底部才恢复 | 用 SwiftUI 的滚动阶段与距离决定是否跟随，离开底部出现新消息入口，历史搜索避免抢焦点 |
+| 同文件 2519183，`index.eager-platform-CL6xatcQ.js` 2440760–2443472 | 用户主动滚动时暂停自动跟随，贴近底部才恢复 | 用滚动阶段与距离决定是否跟随。内容和键盘改变尺寸时，用 SwiftUI 的底部锚点跟随，滚动距离回调只记录位置。离开底部出现新消息入口，历史搜索避免抢焦点 |
 
 这些结论限于这个桌面构建的实现线索。时长是源码参数，未实测原产品的设备帧率，也没有假设 Grok 的 iOS 客户端与桌面端使用同一套代码。
+
+## 手机上如何呈现动效
+
+### 流式回复
+
+[Electron 的分词和排期](../../src/components/StreamingText.tsx)与 [Markdown 渲染](../../src/components/ChatMarkdown.tsx)是视觉基准。iPhone 使用 Foundation 分词，保留空格和完整字形。系统词典与浏览器的词典可能给同一句中文划出不同的词界。单词追加、中文重新分词、Markdown 加粗闭合时，用已显示文字的位置继承出现时间。仅为新词安排 300 毫秒的 `ease-in-out` 淡入，相邻新词最多错开 16 毫秒，连续多批的最晚开场也限制在当前时刻后 96 毫秒。
+
+[StreamReveal](MausBot/Core/StreamReveal.swift) 按段落、标题、引用和表格单元格保留状态。已完成的段落沿用解析结果，长段落只重新划分尚在变化的尾部及少量上下文。行内代码、代码块与链接直接显示。末行尚未发完的加粗标题会先按粗体排版，避免星号和正文交替闪现。这个处理只影响流式展示。消息结束后重新按保存的原文解析，未闭合的标记仍可见。[StreamingText](MausBot/Design/StreamingText.swift) 在同一个原生 Text 上标出新词，由 TextRenderer 绘制透明度。最后一个词完成后停止刷新并回到普通 Text。最终消息接替流式行时保留尚未结束的淡入。历史消息、滚回旧段落和开启“减弱动态效果”时都不会从头播放。
+
+参考了 [Apple 的 TextRenderer 示例](https://developer.apple.com/videos/play/wwdc2024/10151/)、Microsoft SwiftStreamingMarkdown 的[字形透明度绘制](https://github.com/microsoft/SwiftStreamingMarkdown/blob/95bb755a9b23a1aea8682b9ebc912cb72b176c95/Sources/MarkdownText/TextTransition/FadeInTextTransition.swift)和[段落更新](https://github.com/microsoft/SwiftStreamingMarkdown/blob/95bb755a9b23a1aea8682b9ebc912cb72b176c95/Sources/MarkdownText/UI/Paragraph/UIKit/ParagraphUIView.swift)。时间曲线和消息生命周期在本工程实现，无需引入外部渲染库。
+
+### 材质与交互
+
+- [Surfaces](MausBot/Design/Surfaces.swift) 把玻璃优先留给导航、输入框、搜索、编辑工具栏和临时操作。时间线可在浮动控件下方滚动，边缘渐隐和输入框内衬保持文字对比度。消息正文沿用 Web 的实色气泡和品牌渐变。
+- 使用带 iOS 26 SDK 的 Swift 6.2 及以上工具链构建并在 iOS 26 及以上系统运行时启用原生 Liquid Glass。同一排相邻操作放入玻璃容器。iOS 18 和旧工具链使用系统 Material、浅色轮廓与柔和阴影。提高对比度或降低透明度时，浮层改用不透明背景和明确边界。
+- [Motion](MausBot/Design/MausMotion.swift) 的按压明暗反馈为 120 毫秒，系统交互玻璃自行处理按压形变，消息、菜单、面板分别为 180、200、240 毫秒。收起列表和工作过程时，遮罩与行位移同步。表情操作从对应气泡一侧展开。语音与发送保持同一个按钮位置，文本编辑控件保持身份。提示、引用、队列和提及候选按结构变化进出。思考提示只在等待时间超过 260 毫秒时出现。第一批正文接替提示，气泡背景独立入场，避免遮挡首行。
+- 长文编辑器从输入框展开，缩略图预览从点击位置展开。预览 Markdown 时，编辑工具栏收拢为继续编辑按钮。启用“减弱动态效果”时取消自定义位移、缩放、逐词淡入和交互玻璃反馈，抽屉使用短淡变。弹窗和键盘仍由系统管理。
+- 原生实现参考 [Apple 玻璃控件](https://developer.apple.com/documentation/swiftui/applying-liquid-glass-to-custom-views)、[Apple 缩放转场](https://developer.apple.com/videos/play/wwdc2024/10145/)、Ice Cubes 的[会话输入区](https://github.com/Dimillian/IceCubesApp/blob/98098b9c4b5928f89f338203193c2bf40ab7f38c/Packages/Conversations/Sources/Conversations/Detail/ConversationInputView.swift)与[提示层](https://github.com/Dimillian/IceCubesApp/blob/98098b9c4b5928f89f338203193c2bf40ab7f38c/Packages/DesignSystem/Sources/DesignSystem/Views/ToastOverlayView.swift)、[Signal 会话顶栏](https://github.com/signalapp/Signal-iOS/blob/6303e7f2a1b82e98584639bcdddbf238344f0b73/Signal/ConversationView/ConversationHeaderView.swift)及 [Telegram 材质回退](https://github.com/TelegramMessenger/Telegram-iOS/blob/4334a025cfdfcbf10ed5d98d5f07914797e7c19f/submodules/TelegramUI/Components/GlassBackgroundComponent/Sources/GlassBackgroundComponent.swift)。保留 MausBot 原有角色和设计资源，未加入第三方 App 代码或运行时依赖。
 
 ## 验收方法
 
 1. **设计比对**。用独立临时服务构造五个 Bot、一个群与相同的中文对话。在 375 × 667、390 × 764、430 × 844 的浅色和深色视口下比对实际 Web 与 Mac Catalyst 里的 SwiftUI 页面。列表的移动端背景、摘要、头像留白和消息边界按手机 Web 调整。原生可点控件保留至少 44 点的主要操作区域，弹层、滚动与系统文字布局允许不同。截图只反映给定样本与尺寸。
 2. **工程与逻辑**。`Verification/verify.sh` 从临时目录重建项目，比较 Info.plist、工程和 scheme，解析 iOS 专用分支，以 Swift 6 严格并发检查共享部分与 Catalyst 可用的 UIKit 分支，用工程设置的 Swift 5 语言模式再检查 Release 路径，编译优化后的共享代码。`Tests/Contracts.swift` 既可独立运行，也接入 XCTest。
 3. **通信与恢复**。`Verification/Transport.swift` 读取仓库 Companion 固定向量。`fixture.mjs` 通过 `launchVerificationServer` 建立隔离工作区，使用实际服务路由和假引擎。`companion.mjs` 验证桌面注册、加密连接及回环中继。`receipts.mjs` 对 HTTP 和 SSE 分别引入失败、丢回执、延迟和过期游标，核对服务端与 Swift 端的消息标识和顺序。没有访问个人工作区，没有调用付费模型。
-4. **长会话和动效**。`Load.swift` 载入 1,000 条记录并重复回放 300 个 Unicode 增量。只计数据处理，不代表手机滚动帧率。`Render.swift` 使用真实页面与隔离数据导出 macOS、Mac Catalyst 两套快照。`Motion.swift` 用同一绘制路径按 60 帧每秒离线输出视频。`Walkthrough.swift` 把脚本驱动的首页、发送、逐字回复、引用、返回和群聊提及保留在同一个隐藏的 UIWindow 中，输出 480 帧。两个视频的采样率都不能视为手机实测帧率。
+4. **长会话和动效**。`Load.swift` 载入 1,000 条记录并重复回放 300 个 Unicode 增量。只计数据处理，不代表手机滚动帧率。`Render.swift` 使用真实页面与隔离数据导出 macOS、Mac Catalyst 两套快照。`Motion.swift` 用同一绘制路径按 60 帧每秒离线输出视频。`Walkthrough.swift` 与 `Effects.swift` 在隐藏的 UIWindow 中分别演示日间聊天、夜间展开和滚动，每段 480 帧。`MausBot-stream.mp4` 以 192 帧展示真实 `MessageView` 收到分批 Markdown 的过程。`walkthrough.csv`、`effects.csv` 和 `stream.csv` 记录自每段开始的采样时间，单位为毫秒，导出后核对帧数与时间顺序。离屏抓取速度随机器变化，按帧导出的视频用于查看顺序和空间关系，不能推断真机帧率或绝对时长。`Reveal` 和 `reveal.log` 记录实时采样的 Markdown 像素对照，检查渐变方向、旧字稳定、最后一批收尾、静态结果和辅助功能标签。另逐个补齐加粗分隔符，比较前后标题像素并验证未闭合标记在完成后还原。
 5. **语音**。用 `--speech` 在 Mac 上将两段中英文样例合成到内存，核对有效音频帧、完成回调和取消状态。没有录音或保存音频。
-6. **控件操作**。在 Mac Catalyst 的隐藏窗口中，`Verification/Accessibility.swift` 调用 UIKit 控件和自定义辅助功能操作，检查打开对话、阅读原文与排版、取消引用、切群、长文工具栏、逐条取消与整队插话入口、离线时的控件状态。通过 `UITextView` 的标记文本接口模拟拼音到中文的转换，检查草稿未自动发送。预览状态下编辑控件应从辅助功能树隐藏。没有驱动系统输入法、触控或 VoiceOver 朗读。
+6. **控件操作**。在 Mac Catalyst 的隐藏窗口中，`Verification/Accessibility.swift` 调用 UIKit 控件和自定义辅助功能操作，在 390 × 646 点下让会话从一屏以内展开到需要滚动，检查折叠还原、两次流式增长跟随底部和搜索定位不被抢走。另检查快速展开和收起、隐藏工作步骤、打开对话、阅读原文与排版、取消引用、切群、长文工具栏、逐条取消与整队插话入口、离线时的控件状态。通过 `UITextView` 的标记文本接口模拟拼音到中文的转换，检查草稿未自动发送。预览状态下编辑控件应从辅助功能树隐藏。没有驱动系统输入法、触控或 VoiceOver 朗读。
 7. **iOS 验收**。完整 Xcode 可用后运行 `Verification/simulator.sh`。要求 Release 构建、XCTest、XCUITest 全部通过，在输出目录检查 `Tests.xcresult` 和附件。没有 iOS SDK 时脚本必须明确失败，不能把语法解析或 Catalyst 快照视为 iOS 验收。
 
 ## 已复现并修复的边界
 
 | 之前的表现 | 复查方法 |
 | --- | --- |
+| 追加“确认”后，“下午三点”中的“三点”也跟着重新变淡 | 用连续文字位置继承出现时间。对比最初四字的前景像素，分别测量新增区域与上一批文字，避免把旧字的字体栅格变化算成新词的明暗波动。最终每一行都和静态成稿逐像素比对 |
+| 前两颗星号单独抵达时，标题会先出现星号，转粗时文字再次淡入 | 逐字追加标题，验证加粗状态、首词出现时间和两颗结尾星号前后的像素。截断标记后按原文结束，检查最终排版 |
+| 思考提示消失时短暂挡住首词 | 录制提示切换到第一批文字的过程。提示不继承离场布局动画，回复底色独立淡入 |
+| 390 × 646 点下展开步骤刚好使内容超出一屏，滚动回调在 75 与 4 点之间反复触发 | 把底部留白包含在定位目标内，内容变化使用原生尺寸锚点。无动画展开可能漏掉定位，在页面空闲且仍应跟随时执行一次可取消的校正。复查展开、收起、增量增长与搜索旧消息 |
+| 320 × 272 点并放大字体时，顶部操作会遮住权限请求 | 根据输入区实际占用的高度折叠顶栏和置顶条，保留收键盘、回到列表和查看置顶的入口 |
 | 首次进入聊天时，标题和消息比白色背景先出现，短暂叠在首页上 | 抽屉把聊天页作为整体移动。按帧检查首次打开、返回、换群，另测滑回取消和竖向优先 |
 | 权限、引用、多条排队消息和附件同时出现时，紧凑高度下发送键会越界 | 在 320 × 272、393 × 336 和 674 × 292 点下检查，折叠次要操作，保留草稿、附件数量和发送键 |
 | 在窄屏放大字体后，未确认送达的文字按钮拆成多行 | 先按内容宽度摆放，超宽时把状态文字移到操作行上方。Mac 宿主的字号设置对部分自定义字体不生效，另用临时副本按 1.65 倍字号复核。真机还需启用系统大字号测试 |
@@ -63,6 +86,8 @@
 
 ## 合入前仍要在苹果设备确认的事项
 
+- 在 iOS 18 与支持 Liquid Glass 的系统上各看一次浅色、深色、降低透明度、增强对比度和减弱动态效果。键盘打开后滚动消息，注意顶栏和输入框透出的背景是否干扰阅读。快速往返长文预览和附件预览，检查正文、选择范围与已输入的文字是否保留。
+- 在测试对话接收包含中文、英文、代码和链接的连续回复。检查新词逐批渐显，旧词保持清晰，停止或完成后无闪烁。上滑阅读历史时保持位置，点击向下箭头回到末尾。把控件变化与系统键盘、交互式下拉关闭放在一起测试。
 - 模拟器检查刘海与安全区、中文输入法组字和候选栏、横竖屏、键盘交互收起、边缘返回与气泡手势优先级、长按和系统分享。
 - 在真机核对相机扫码、从相册读取 QR、麦克风和本地语音支持，分别测试拒绝权限后能否继续使用手动路径。检查大字号、VoiceOver、减弱动态效果、深浅模式和低电量。
 - 仅在专用测试工作区完成一次加密扫码、切换网络、掉线重连、锁屏后恢复、服务端移除设备与重新配对。不要在日常对话里触发测试审批、上传、改模型或运行定时任务。

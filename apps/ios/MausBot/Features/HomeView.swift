@@ -62,45 +62,47 @@ struct HomeView: View {
                     ForEach(sections, id: \.self) { section in
                         if section != "Bot" { HomeLabel(section == "群聊" ? "群组聊天" : section) }
                         ForEach(filtered.filter { ($0.section?.nonempty ?? ($0.isGroup ? "群聊" : "Bot")) == section }) { peer in
-                            botRow(peer)
-                            if expanded.contains(peer.id) {
-                                ForEach(peer.threads.prefix(5)) { task in conversation(task, peer: peer) }
-                                if peer.threads.count > 5 {
-                                    Button("全部对话") { navigation.panel = .threads(peer) }
-                                        .font(.maus(13)).foregroundStyle(Palette.inkSecondary)
-                                        .padding(.leading, 56).frame(minHeight: 44)
+                            VStack(spacing: 0) {
+                                botRow(peer)
+                                if expanded.contains(peer.id) {
+                                    conversations(peer)
+                                        .transition(reduced ? .identity : .revealRows)
                                 }
                             }
+                            .transition(reduced ? .identity : .opacity)
                         }
                     }
                 }
                 .padding(.horizontal, 8).padding(.bottom, 12)
                 .padding(.top, chief == nil ? 60 : 0)
+                .animation(reduced ? nil : MausMotion.panel, value: showUnread)
             }
             .onScrollGeometryChange(for: Bool.self) { geo in
                 geo.contentOffset.y + geo.contentInsets.top > 36
             } action: { _, value in scrolled = value }
+            .safeAreaInset(edge: .bottom, spacing: 0) { footer }
             .overlay(alignment: .topTrailing) { toolbar }
             .scrollIndicators(.hidden)
             .refreshable {
                 do { try await model.refresh(); model.refreshExtras() }
                 catch { model.report(error) }
             }
-            footer
         }
         .background(Palette.app.ignoresSafeArea())
     }
 
     private var toolbar: some View {
         let heading = scrolled || chief == nil
-        return HStack(spacing: 0) {
+        return HStack(spacing: 8) {
             if heading {
                 Text(showUnread ? "未读" : "对话").font(.maus(20, .semibold))
                     .lineLimit(1).padding(.leading, 18).accessibilityAddTraits(.isHeader)
+                    .transition(reduced ? .identity : .unfold)
             }
             Spacer(minLength: 0)
             if model.selected != nil {
                 IconButton("chevron.forward", "回到当前对话", size: 15) { model.listVisible = false }
+                    .plate(interactive: true)
             }
             if model.online {
                 IconMenu(symbol: "plus", label: "新建与筛选") {
@@ -113,17 +115,19 @@ struct HomeView: View {
                     if !model.peers.isEmpty {
                         Button("新建群聊", systemImage: "person.2.badge.plus") { navigation.panel = .newRoom }
                     }
-                }
+                }.plate(interactive: true)
             }
         }
-        .frame(minHeight: 44).padding(.trailing, 10).padding(.top, 10)
+        .glassGroup()
+        .frame(minHeight: 44).padding(.trailing, 12).padding(.top, 10)
         .background {
             LinearGradient(stops: [.init(color: Palette.app, location: 0),
                                    .init(color: Palette.app.opacity(0.97), location: 0.67),
                                    .init(color: Palette.app.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
                 .padding(.bottom, -14).opacity(heading ? 1 : 0).allowsHitTesting(false)
         }
-        .animation(reduced ? nil : .easeOut(duration: 0.16), value: heading)
+        .animation(reduced ? nil : MausMotion.menu, value: heading)
+        .animation(reduced ? nil : MausMotion.menu, value: showUnread)
     }
 
     private var pinnedOwners: [Peer] {
@@ -169,7 +173,7 @@ struct HomeView: View {
         .onAppear {
             guard !launched else { return }
             launched = true
-            withAnimation(reduced ? nil : .timingCurve(0.35, 0.05, 0.2, 1, duration: 0.32).delay(0.1)) { landing = false }
+            withAnimation(reduced ? nil : .timingCurve(0.35, 0.05, 0.2, 1, duration: 0.30).delay(0.1)) { landing = false }
         }
     }
 
@@ -208,12 +212,16 @@ struct HomeView: View {
                 .frame(minHeight: peer.isGroup ? 58 : 73).contentShape(Rectangle())
             }.accessibilityIdentifier("peer-" + peer.id)
             if hasThreads {
-                IconButton(expanded.contains(peer.id) ? "chevron.up" : "chevron.down",
-                           (expanded.contains(peer.id) ? "收起" : "展开") + peer.name + "的对话", size: 12) {
-                    withAnimation(reduced ? nil : .snappy(duration: 0.22)) {
+                let open = expanded.contains(peer.id)
+                IconButton("chevron.down", (open ? "收起" : "展开") + peer.name + "的对话", size: 12) {
+                    withAnimation(reduced ? nil : MausMotion.panel) {
                         if !expanded.insert(peer.id).inserted { expanded.remove(peer.id) }
                     }
-                }.foregroundStyle(Palette.inkSecondary)
+                }
+                .foregroundStyle(Palette.inkSecondary)
+                .rotationEffect(.degrees(open ? -180 : 0))
+                .accessibilityIdentifier("conversations-" + peer.id)
+                .sensoryFeedback(.selection, trigger: open)
             }
         }
         .background(model.selectedID == peer.id ? Palette.raised : .clear, in: RoundedRectangle(cornerRadius: 17))
@@ -222,6 +230,17 @@ struct HomeView: View {
 
     private func stamp(for date: Date) -> Date.FormatStyle {
         Calendar.current.isDateInToday(date) ? .dateTime.hour().minute() : .dateTime.month(.defaultDigits).day()
+    }
+
+    private func conversations(_ peer: Peer) -> some View {
+        VStack(spacing: 2) {
+            ForEach(peer.threads.prefix(5)) { task in conversation(task, peer: peer) }
+            if peer.threads.count > 5 {
+                Button("全部对话") { navigation.panel = .threads(peer) }
+                    .font(.maus(13)).foregroundStyle(Palette.inkSecondary)
+                    .padding(.leading, 62).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            }
+        }
     }
 
     private func conversation(_ thread: Conversation, peer: Peer) -> some View {
@@ -236,7 +255,7 @@ struct HomeView: View {
             }
             .padding(.leading, 62).padding(.trailing, 17)
             .frame(minHeight: 44).contentShape(Rectangle())
-        }
+        }.accessibilityIdentifier("thread-" + thread.id)
     }
 
     @ViewBuilder private func actions(_ peer: Peer) -> some View {
@@ -251,33 +270,30 @@ struct HomeView: View {
     private var footer: some View {
         HStack(spacing: 8) {
             IconButton("person.crop.circle", "设备与连接", size: 21) { navigation.panel = .account }
-                .ring().accessibilityIdentifier("account")
+                .plate(interactive: true).accessibilityIdentifier("account")
             IconButton("tray", "收件箱", size: 19) { navigation.panel = .inbox }
-                .ring().overlay(alignment: .topTrailing) {
+                .overlay(alignment: .topTrailing) {
                     if model.inbox?.rows.contains(where: { $0.unread == true }) == true ||
-                        model.peers.contains(where: { $0.waiting || (model.companion && $0.unread == true) }) { UnreadDot().padding(4) }
+                        model.peers.contains(where: { $0.waiting || (model.companion && $0.unread == true) }) { UnreadDot().padding(6).allowsHitTesting(false) }
                 }
+                .plate(interactive: true)
             IconMenu(symbol: "square.grid.2x2", label: "工具") {
                 Button("今日", systemImage: "sun.max") { navigation.panel = .today }
                 Button("定时任务", systemImage: "clock.arrow.circlepath") { navigation.panel = .routines }
-            }.ring()
+            }.plate(interactive: true)
             Button { navigation.panel = .search(nil) } label: {
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass")
                     Text("搜索").font(.maus(14))
                     Spacer()
                 }
-                .frame(minHeight: 44).padding(.horizontal, 15).contentShape(Capsule()).ring()
-            }.accessibilityIdentifier("search")
+                .frame(minHeight: 44).padding(.horizontal, 15).contentShape(Capsule())
+            }.plate(interactive: true).accessibilityIdentifier("search")
         }
+        .glassGroup()
         .foregroundStyle(Palette.inkSecondary)
         .padding(.horizontal, 14).padding(.vertical, 9)
-    }
-}
-
-private extension View {
-    func ring() -> some View {
-        background { Capsule().fill(Palette.hairline.opacity(0.7)).overlay(Capsule().inset(by: 1).fill(Palette.app)) }
+        .edgeFade(.bottom)
     }
 }
 

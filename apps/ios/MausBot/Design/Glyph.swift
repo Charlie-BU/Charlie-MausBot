@@ -170,12 +170,12 @@ struct Avatar: View {
                        previous: active ? previous : state, previousTime: previousTime, previousPose: previousPose)
         }
         .frame(width: size, height: size)
-        .scaleEffect(active && !pop ? 0.92 : 1)
+        .scaleEffect(active && !pop ? 0.96 : 1)
         .onAppear {
             visible = true
             previous = state
             since = .now
-            withAnimation(!reduced && animates ? .spring(duration: 0.46, bounce: 0.32) : nil) { pop = true }
+            withAnimation(!reduced && animates ? .spring(duration: 0.30, bounce: 0.25) : nil) { pop = true }
         }
         .onDisappear { visible = false }
         .onChange(of: state) { old, _ in

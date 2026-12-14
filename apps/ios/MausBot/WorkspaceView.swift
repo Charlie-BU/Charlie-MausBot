@@ -4,7 +4,7 @@ enum Panel: Identifiable {
     case versions(Branch), pins(String)
     case search(String?), inbox, today, routines, account, newBot, newRoom
     case threads(Peer), profile(Peer), models(Peer), followUps(Peer)
-    case approval(Message), attachment(Attachment, MessageFiles), trace(Message)
+    case approval(Message), attachment(Attachment, MessageFiles, origin: SheetOrigin? = nil), trace(Message)
     var id: String {
         switch self {
         case .versions: "versions"
@@ -59,7 +59,7 @@ struct WorkspaceView: View {
     }
 
     private var drawerMotion: Animation {
-        reduced ? .linear(duration: 0.12) : .timingCurve(0.25, 0.5, 0.35, 1, duration: 0.315)
+        reduced ? .linear(duration: 0.12) : .timingCurve(0.25, 0.5, 0.35, 1, duration: 0.30)
     }
 
     var body: some View {
@@ -111,27 +111,12 @@ struct WorkspaceView: View {
             if open { navigation.hideKeyboard = UUID(); navigation.reader.stop() }
             else { navigation.panel = nil }
         }
-        .overlay(alignment: .top) {
-            if navigation.panel == nil, let message = workspace.notice ?? navigation.banner {
-                HStack {
-                    Text(message).font(.maus(13, .medium)).fixedSize(horizontal: false, vertical: true)
-                    IconButton("xmark", "关闭提示", size: 12) { workspace.notice = nil; navigation.banner = nil }
-                }
-                .padding(.leading, 14).plate(16).padding(12)
-                .task(id: message) {
-                    try? await Task.sleep(for: .seconds(5))
-                    guard !Task.isCancelled else { return }
-                    if workspace.notice == message { workspace.notice = nil }
-                    if navigation.banner == message { navigation.banner = nil }
-                }
-            }
-        }
+        .overlay(alignment: .top) { banner }
         .sheet(item: $router.panel) { panel in
             screen(panel)
                 #if os(macOS)
                 .frame(minWidth: 350, idealWidth: 382, minHeight: 420, idealHeight: 610)
                 #endif
-                .presentationBackground(Palette.app)
                 .environment(workspace).environment(navigation)
                 .alert("提示", isPresented: Binding(get: { workspace.notice != nil }, set: { if !$0 { workspace.notice = nil } })) {
                     Button("知道了") { workspace.notice = nil }
@@ -143,6 +128,28 @@ struct WorkspaceView: View {
         .onChange(of: workspace.local.resumeOnLaunch) { workspace.scheduleSave() }
         .onChange(of: workspace.listVisible) { workspace.scheduleSave() }
         .mausStyle()
+    }
+
+    private var banner: some View {
+        let notice = navigation.panel == nil ? workspace.notice ?? navigation.banner : nil
+        return ZStack {
+            if let message = notice {
+                HStack {
+                    Text(message).font(.maus(13, .medium)).fixedSize(horizontal: false, vertical: true)
+                    IconButton("xmark", "关闭提示", size: 12) { workspace.notice = nil; navigation.banner = nil }
+                }
+                .padding(.leading, 14).plate(16).padding(12)
+                .id(message)
+                .transition(reduced ? .identity : .unfold)
+                .task(id: message) {
+                    try? await Task.sleep(for: .seconds(5))
+                    guard !Task.isCancelled else { return }
+                    if workspace.notice == message { workspace.notice = nil }
+                    if navigation.banner == message { navigation.banner = nil }
+                }
+            }
+        }
+        .animation(reduced ? nil : MausMotion.menu, value: notice)
     }
 
     @ViewBuilder private func screen(_ panel: Panel) -> some View {
@@ -163,8 +170,9 @@ struct WorkspaceView: View {
         case .models(let peer): ModelView(peer: peer).presentationDetents([.medium, .large])
         case .followUps(let peer): FollowUpView(peer: peer)
         case .approval(let message): ApprovalView(message: message)
-        case .attachment(let file, let context):
+        case .attachment(let file, let context, let origin):
             AttachmentView(file: file, context: context)
+                .zoomSheet(from: reduced ? nil : origin)
         case .trace(let message): TraceView(message: message)
         }
     }
@@ -196,25 +204,34 @@ struct WorkspaceView: View {
 
 struct ConnectionStrip: View {
     @Environment(Workspace.self) private var workspace
+    @Environment(\.accessibilityReduceMotion) private var reduced
+
     var body: some View {
-        if !workspace.online {
-            Button {
-                workspace.reconnect()
-            } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "wifi.exclamationmark")
-                    ViewThatFits(in: .horizontal) {
-                        Text(workspace.status == .connecting ? "正在连接…" : "连接中断，正在重试")
-                            .fixedSize(horizontal: true, vertical: false)
-                        Text(workspace.status == .connecting ? "连接中" : "重试中")
-                    }
-                    Spacer(minLength: 0)
-                    Text("重新连接").font(.maus(13, .medium)).fixedSize(horizontal: true, vertical: false)
-                }
-                .font(.maus(13)).foregroundStyle(Palette.inkSecondary)
-                .padding(.horizontal, 16).frame(minHeight: 44).background(Palette.panel)
+        ZStack {
+            if !workspace.online {
+                reconnect.transition(reduced ? .identity : .unfold)
             }
-            .accessibilityHint(workspace.lastError ?? "")
         }
+        .animation(reduced ? nil : MausMotion.menu, value: workspace.status)
+    }
+
+    private var reconnect: some View {
+        Button {
+            workspace.reconnect()
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "wifi.exclamationmark")
+                ViewThatFits(in: .horizontal) {
+                    Text(workspace.status == .connecting ? "正在连接…" : "连接中断，正在重试")
+                        .fixedSize(horizontal: true, vertical: false)
+                    Text(workspace.status == .connecting ? "连接中" : "重试中")
+                }
+                Spacer(minLength: 0)
+                Text("重新连接").font(.maus(13, .medium)).fixedSize(horizontal: true, vertical: false)
+            }
+            .font(.maus(13)).foregroundStyle(Palette.inkSecondary)
+            .padding(.horizontal, 16).frame(minHeight: 44).background(Palette.panel)
+        }
+        .accessibilityHint(workspace.lastError ?? "")
     }
 }

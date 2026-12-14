@@ -18,13 +18,15 @@ struct AttachmentStrip: View {
     let message: String
     let mine: Bool
     @Environment(Navigation.self) private var navigation
+    @Namespace private var mediaSpace
     var body: some View {
         let columns = Array(repeating: GridItem(.flexible(), spacing: 5), count: min(2, max(1, files.count)))
         LazyVGrid(columns: columns, alignment: mine ? .trailing : .leading, spacing: 5) {
-            ForEach(Array(files.enumerated()), id: \.offset) { _, file in
+            ForEach(Array(files.enumerated()), id: \.offset) { index, file in
+                let origin = SheetOrigin(space: mediaSpace, index: index)
                 Button {
                     let context = MessageFiles(thread: thread, message: message, files: files)
-                    navigation.panel = .attachment(file, context)
+                    navigation.panel = .attachment(file, context, origin: origin)
                 } label: {
                     if file.visual {
                         FileThumbnail(file: file, thread: thread, message: message, mine: mine,
@@ -38,7 +40,9 @@ struct AttachmentStrip: View {
                             }
                         }.padding(12).background(Palette.inset, in: RoundedRectangle(cornerRadius: 14))
                     }
-                }.accessibilityLabel("打开 " + file.filename)
+                }
+                .zoomSource(origin)
+                .accessibilityLabel("打开 " + file.filename)
             }
         }.frame(maxWidth: files.count == 1 ? (files[0].visual ? (mine ? 150 : 192) : 256) : 270)
     }
@@ -54,6 +58,7 @@ struct FileThumbnail: View {
     @State private var failed: Key?
     @Environment(Workspace.self) private var model
     @Environment(\.scenePhase) private var phase
+    @Environment(\.accessibilityReduceMotion) private var reduced
 
     private struct Key: Equatable {
         let file: Attachment
@@ -73,6 +78,7 @@ struct FileThumbnail: View {
             if let pixels {
                 Image(decorative: pixels, scale: 1)
                     .resizable().aspectRatio(contentMode: mine ? .fill : .fit)
+                    .transition(.opacity)
             } else if failed == key || request == nil {
                 Image(systemName: "photo.badge.exclamationmark").foregroundStyle(Palette.inkSecondary)
             } else { ProgressView().controlSize(.small) }
@@ -84,7 +90,7 @@ struct FileThumbnail: View {
             do {
                 let image = try await model.thumbnails.load(file, thread: thread, message: message, using: model.server)
                 try Task.checkCancellation()
-                loaded = (key, image)
+                withAnimation(reduced ? nil : MausMotion.message) { loaded = (key, image) }
             } catch {
                 if !Task.isCancelled {
                     failed = key

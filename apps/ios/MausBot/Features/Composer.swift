@@ -8,6 +8,7 @@ import AVFoundation
 struct Composer: View {
     let peer: Peer
     let height: CGFloat
+    let toolbarHidden: Bool
     @State private var details = false
     @State private var detailID: String?
     @Environment(Workspace.self) private var model
@@ -18,6 +19,7 @@ struct Composer: View {
     @State private var dictation = Dictation()
     @State private var tall = false
     @State private var fieldHeight: CGFloat = 0
+    @Namespace private var editorSpace
     @State private var expanded = false
     @State private var expandedSelection: TextSelection?
     @State private var selection: TextSelection?
@@ -59,7 +61,13 @@ struct Composer: View {
             (hasFiles ? 1 : 0) + (model.displayed.openCards.isEmpty ? 0 : 1)
         return height < 460 || height < CGFloat(330 + 54 * rows)
     }
-    private var lines: Int { height < 252 ? 1 : (height < 375 ? 3 : (compact ? 4 : 6)) }
+    private var short: Bool { height < 310 }
+    private var lines: Int {
+        if height < 252 { return 1 }
+        if short { return 2 }
+        if height < 375 { return 3 }
+        return compact ? 4 : 6
+    }
     private var caret: String.Index? {
         guard focused, let selection else { return model.draft.text.endIndex }
         guard case .selection(let range) = selection.indices, range.isEmpty,
@@ -108,9 +116,28 @@ struct Composer: View {
         focused = true
     }
 
-    private var entryMotion: Animation? {
-        reduced ? nil : .timingCurve(0.2, 0.8, 0.25, 1, duration: 0.3)
+    private struct Tray: Equatable {
+        var compact: Bool
+        var reading: Bool
+        var request: String?
+        var reference: String?
+        var files: Int
+        var uploading: Bool
+        var queued: Int
+        var suggestion: Bool
+        var paste: Bool
+        var phase: Dictation.Phase
     }
+
+    private var tray: Tray {
+        Tray(compact: compact, reading: navigation.reader.message != nil, request: model.displayed.openCards.first?.id,
+             reference: reference, files: model.draft.files.count, uploading: model.uploading[model.thread] != nil,
+             queued: details ? 0 : model.queue.count,
+             suggestion: slash != nil || token != nil || model.draft.goal(for: peer) != nil,
+             paste: showPaste && focused && !model.draft.ready, phase: dictation.phase)
+    }
+
+    private var insertion: AnyTransition { reduced ? .identity : .lift }
 
     var body: some View {
         mediaPicker
@@ -127,6 +154,7 @@ struct Composer: View {
             }) {
                 DraftEditor(thread: model.thread, peer: peer, members: members, text: entry, selection: $expandedSelection)
                     .presentationDetents([.large])
+                    .zoomSheet(from: reduced ? nil : SheetOrigin(space: editorSpace))
                     #if os(macOS)
                     .frame(minWidth: 320, idealWidth: 395, minHeight: 340, idealHeight: 618)
                     #endif
@@ -146,7 +174,7 @@ struct Composer: View {
                 contextActions(pending, symbolsOnly: false).fixedSize()
                 ScrollView(.horizontal) {
                     contextActions(pending, symbolsOnly: true)
-                }.scrollIndicators(.hidden)
+                }.scrollIndicators(.hidden).scrollClipDisabled()
             }.frame(maxWidth: .infinity, alignment: .leading)
         }
     }
@@ -193,9 +221,10 @@ struct Composer: View {
             if navigation.reader.message != nil {
                 ReadingStrip(excerpt: navigation.reader.excerpt, paused: navigation.reader.paused,
                              pause: navigation.reader.togglePause, stop: navigation.reader.stop)
+                    .transition(insertion)
             }
             if compact {
-                if height >= 208 || (slash == nil && (token?.matches(members).isEmpty ?? true)) { contextRow }
+                if height >= 208 || (slash == nil && (token?.matches(members).isEmpty ?? true)) { contextRow.transition(insertion) }
             } else {
                 if let request = model.displayed.openCards.first {
                     Button { navigation.panel = .approval(request) } label: {
@@ -206,37 +235,40 @@ struct Composer: View {
                             Text("查看").font(.maus(14, .medium))
                         }.font(.maus(14)).foregroundStyle(Palette.accentText)
                             .padding(.horizontal, 14).frame(minHeight: 44).plate(16)
-                    }.accessibilityIdentifier("pending-action")
+                    }.accessibilityIdentifier("pending-action").transition(insertion)
                 }
                 if !model.queue.isEmpty && !details {
                     QueuedMessages(peer: peer, queuePrompt: $queuePrompt) { item in
                         detailID = item.id
                         details = true
-                    }
+                    }.transition(insertion)
                 }
-                if let reference { quotation(reference) }
+                if let reference { quotation(reference).id(reference).transition(insertion) }
             }
             if dictation.phase == .idle {
-                if let slash { commands(slash) }
-                else if token != nil { suggestions }
+                if let slash { commands(slash).transition(insertion) }
+                else if token != nil { suggestions.transition(insertion) }
                 else if let goal = model.draft.goal(for: peer), height >= 252 {
                     Label(model.working ? "等本轮结束后即可发送目标" : (goal.isEmpty ? "输入目标，Bot 会持续推进" : "以目标模式发送"),
                           systemImage: "flag.fill")
                         .font(.maus(13, .medium)).foregroundStyle(Palette.accentText)
+                        .transition(insertion)
                 }
                 if showPaste && focused && !model.draft.ready && height >= 252 {
-                    pasteImage
+                    pasteImage.transition(insertion)
                 }
-                HStack(alignment: .bottom, spacing: 3) {
-                    if focused && height < 252 {
-                        IconButton("keyboard.chevron.compact.down", "收起键盘") { focused = false }.padding(.bottom, 3)
-                    } else { picker.padding(.bottom, 3) }
+                HStack(alignment: .bottom, spacing: 7) {
+                    if focused && (height < 252 || toolbarHidden) {
+                        IconButton("keyboard.chevron.compact.down", "收起键盘") { focused = false }
+                            .plate(interactive: true).padding(.bottom, 3)
+                    } else { picker.plate(interactive: true).padding(.bottom, 3) }
                     field
-                }
+                }.transition(reduced ? .identity : .opacity)
             } else {
-                recordingBar
+                recordingBar.transition(reduced ? .identity : .appear(from: .trailing))
             }
         }
+        .animation(reduced ? nil : MausMotion.panel, value: tray)
         .onChange(of: phase) { _, value in
             if value == .background || (value == .inactive && dictation.phase == .recording) { dictation.stop() }
         }
@@ -246,7 +278,7 @@ struct Composer: View {
         .onChange(of: picking) { navigation.picking = picking }
         .onDisappear { dictation.stop(); navigation.picking = false }
         .padding(.horizontal, 10).padding(.top, 5).padding(.bottom, 8)
-        .background(Palette.app.ignoresSafeArea(edges: .bottom))
+        .edgeFade(.bottom)
         .onChange(of: navigation.keyboard) { focused = true }
         .onChange(of: focused) { if focused { navigation.reader.stop() } }
         .onChange(of: navigation.reader.message) { if navigation.reader.message != nil { focused = false } }
@@ -323,7 +355,7 @@ struct Composer: View {
 
     private var field: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if hasFiles && !compact { files }
+            if hasFiles && !compact { files.transition(reduced ? .identity : .unfold) }
             HStack(alignment: .bottom, spacing: 0) {
                 let placeholder = "给 \(peer.name) 发消息"
                 TextField("", text: entry, selection: $selection, axis: .vertical)
@@ -336,54 +368,84 @@ struct Composer: View {
                                 Text("发消息").lineLimit(1)
                             }.font(.maus(16)).foregroundStyle(Palette.inkSecondary)
                                 .allowsHitTesting(false).accessibilityHidden(true)
+                                .transition(.opacity)
                         }
                     }
-                    .lineLimit(1...lines).padding(.vertical, 9).padding(.leading, 16)
+                    .lineLimit(1...lines).fixedSize(horizontal: false, vertical: true)
+                    .padding(.vertical, 9).padding(.leading, 16)
                     .frame(minHeight: 44)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { value in
-                        if value > 54 && model.draft.text.nonempty != nil { tall = true }
-                        fieldHeight = value
+                        var change = Transaction()
+                        change.disablesAnimations = fieldHeight == 0
+                        withTransaction(change) {
+                            if value > 54 && model.draft.text.nonempty != nil { tall = true }
+                            fieldHeight = value
+                        }
                     }
                     .accessibilityIdentifier("composer")
-                if !model.draft.ready && !model.working {
-                    UsageMeter(usage: model.currentTask?.usage ?? (model.thread == peer.threadId ? peer.usage : nil))
-                    Button {
-                        focused = false
-                        let id = model.thread
-                        navigation.reader.stop()
-                        dictation.start { text in
-                            guard id == model.thread else { return }
-                            if !model.draft.text.isEmpty { model.draft.text += " " }
-                            model.draft.text += text
-                        }
-                    } label: { actionIcon("waveform", active: true) }
-                    .accessibilityLabel("语音听写").accessibilityIdentifier("dictate")
-                }
-                if model.working {
-                    Button { Task { await model.stop() } } label: { actionIcon("stop.fill", active: true) }
-                        .accessibilityLabel("停止生成").accessibilityIdentifier("stop")
-                        .disabled(!model.online || model.updating.contains("stop-" + model.thread))
-                }
-                if model.draft.ready {
-                    VStack(spacing: max(0, fieldHeight - 88)) {
-                        if fieldHeight >= 76 && height >= 252 {
-                            IconButton("arrow.up.left.and.arrow.down.right", "展开输入框", size: 14, action: expand)
-                                .foregroundStyle(Palette.inkSecondary).transition(.identity)
-                                .accessibilityIdentifier("expand-editor")
-                        }
-                        Button(action: model.send) { actionIcon("arrow.up", active: model.canSend) }
-                            .accessibilityLabel(model.working ? "发送补充消息" : "发送")
-                            .accessibilityIdentifier("send").disabled(!model.canSend)
-                    }
-                }
+                    .transaction { $0.animation = nil }
+                trailingControls
             }
         }
         .padding(.vertical, 3).padding(.trailing, 3)
-        .plate(spacious ? 18 : 25).animation(entryMotion, value: spacious)
+        .plate(spacious ? 18 : 25)
+        .zoomSource(SheetOrigin(space: editorSpace))
+        .animation(reduced ? nil : MausMotion.panel, value: spacious)
+        .animation(reduced ? nil : MausMotion.message, value: model.draft.ready)
+        .animation(reduced ? nil : MausMotion.menu, value: model.working)
+        .animation(reduced ? nil : MausMotion.message, value: showsExpand)
+    }
+
+    private var showsExpand: Bool { model.draft.ready && fieldHeight >= (short ? 54 : 76) && height >= 252 }
+
+    @ViewBuilder private var trailingControls: some View {
+        let send = model.draft.ready
+        let working = model.working
+        if !send && !working {
+            UsageMeter(usage: model.currentTask?.usage ?? (model.thread == peer.threadId ? peer.usage : nil))
+                .transition(reduced ? .identity : .appear(from: .trailing))
+        }
+        if working {
+            Button { Task { await model.stop() } } label: { actionIcon("stop.fill", active: true) }
+                .accessibilityLabel("停止生成").accessibilityIdentifier("stop")
+                .disabled(!model.online || model.updating.contains("stop-" + model.thread))
+                .transition(reduced ? .identity : .appear(from: .trailing))
+        }
+        if send || !working {
+            let layout = short ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: max(0, fieldHeight - 88)))
+            layout {
+                if showsExpand {
+                    IconButton("arrow.up.left.and.arrow.down.right", "展开输入框", size: 14, action: expand)
+                        .foregroundStyle(Palette.inkSecondary)
+                        .accessibilityIdentifier("expand-editor")
+                        .transition(insertion)
+                }
+                Button {
+                    if send { model.send() } else { dictate() }
+                } label: {
+                    actionIcon(send ? "arrow.up" : "waveform", active: !send || model.canSend)
+                }
+                .accessibilityLabel(send ? (working ? "发送补充消息" : "发送") : "语音听写")
+                .accessibilityIdentifier(send ? "send" : "dictate")
+                .disabled(send && !model.canSend)
+            }.transition(reduced ? .identity : .appear(from: .bottomTrailing))
+        }
+    }
+
+    private func dictate() {
+        focused = false
+        let id = model.thread
+        navigation.reader.stop()
+        dictation.start { text in
+            guard id == model.thread else { return }
+            if !model.draft.text.isEmpty { model.draft.text += " " }
+            model.draft.text += text
+        }
     }
 
     private func actionIcon(_ icon: String, active: Bool) -> some View {
         Image(systemName: icon).font(.system(size: icon == "stop.fill" ? 12 : 17, weight: .medium))
+            .contentTransition(reduced ? .identity : .symbolEffect(.replace))
             .foregroundStyle(Palette.app).frame(width: 36, height: 36)
             .background(Palette.ink.opacity(active ? 1 : 0.3), in: Circle())
             .frame(width: 44, height: 44).contentShape(Rectangle())
@@ -407,7 +469,14 @@ struct Composer: View {
     }
 
     private var picker: some View {
-        IconMenu(symbol: "plus", label: "添加附件或提及") {
+        IconMenu(symbol: toolbarHidden ? "ellipsis" : "plus", label: toolbarHidden ? "对话与附件" : "添加附件或提及") {
+            if toolbarHidden {
+                Button("Bot 列表", systemImage: "chevron.backward") { model.listVisible = true }
+                if !model.pinnedMessages.isEmpty {
+                    Button("置顶消息", systemImage: "pin") { navigation.panel = .pins(model.thread) }
+                }
+                Divider()
+            }
             #if os(iOS)
             Button("照片", systemImage: "photo") { importingFor = model.thread; pickPhotos = true }
             if UIImagePickerController.isSourceTypeAvailable(.camera) {
@@ -451,6 +520,7 @@ struct Composer: View {
                         }
                         IconButton("xmark.circle.fill", "移除 " + file.filename, size: 16) { model.removeFile(file) }
                     }.background(Palette.panel, in: RoundedRectangle(cornerRadius: 11))
+                        .transition(reduced ? .identity : .appear(from: .leading))
                 }
                 if let count = model.uploading[model.thread], count > 0 {
                     ProgressView().controlSize(.small).padding(12)
@@ -496,11 +566,11 @@ struct Composer: View {
                                 }
                             }
                             .frame(maxWidth: 216, minHeight: 44, alignment: .leading)
-                            .padding(.horizontal, 12).background(Palette.panel, in: RoundedRectangle(cornerRadius: 14))
+                            .padding(.horizontal, 12).plate(16, interactive: true)
                         }.accessibilityIdentifier("command-" + skill.name)
                     }
                 }
-            }.frame(height: 48).scrollIndicators(.hidden)
+            }.frame(height: 48).scrollIndicators(.hidden).scrollClipDisabled()
         }
     }
 

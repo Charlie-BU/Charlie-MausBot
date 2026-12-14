@@ -12,6 +12,12 @@ apps/ios/Verification/preview.sh
 
 预览在本机回环地址启动独立的临时服务，提供五个 Bot、一个群和样例消息。点 MausBot 查看产品走查对话，右滑引用，输入新问题看逐字回复。试试更改形象、群里输入 @、在输入框键入 `/`、搜索对话标题、归档和恢复。关闭窗口后清理临时工作区。预览不连接自己的电脑会话，也不需要 Apple 账户。相机、键盘、安全区和系统权限以 iPhone 为准。
 
+### 体验动效和玻璃材质
+
+先展开某个 Bot 的对话，再进入聊天，点开“工作过程”。点气泡可打开表情和操作，右滑引用。连续输入几行后展开编辑器，可以在编辑和 Markdown 预览之间切换。接收回复时只有新增词语淡入，代码和链接直接显示。上滑看历史时，浮动顶栏和输入框能透出下方内容。
+
+在 iOS 26 或以上、使用对应 SDK 构建时启用 Liquid Glass。iOS 18 使用系统模糊材质。App 读取系统的减弱动态效果、降低透明度和增强对比度设置。详见 [交互实现与对照](REVIEW.md#手机上如何呈现动效)。
+
 ## 安装到自己的 iPhone
 
 1. 从 [Mac App Store 安装 Xcode](https://apps.apple.com/app/xcode/id497799835)，打开一次，按提示完成组件安装。使用支持手机系统的 Xcode。可在 Xcode 的 Settings → Components 安装 iOS Simulator，也可用 `xcodebuild -downloadPlatform iOS`。[Apple 的组件说明](https://developer.apple.com/documentation/xcode/downloading-and-installing-additional-xcode-components)
@@ -73,7 +79,7 @@ apps/ios/Verification/verify.sh --ui --motion --speech
 apps/ios/Verification/simulator.sh
 ```
 
-第一条完成设计同步检查、工程再生成比对、语法与并发检查、共享代码编译、Swift 契约、加密互操作、长会话和隔离服务测试，再输出 SwiftUI 与 UIKit 快照、角色动效短片和界面操作演示。加上 `--ui` 后还会在 Mac Catalyst 的隐藏窗口中通过辅助功能接口操作真实控件，结果见 `accessibility.log`。`--no-fixture` 可跳过本地服务。第二条需要完整 Xcode 和 iOS 18+ 运行时，构建未签名的 Release，创建临时模拟器执行两个测试目标，导出附件后清理本次创建的模拟器。也可在第一条末尾添加 `--ios`。默认产物位于 `apps/ios/.build/review`，可用 `MAUS_IOS_OUTPUT` 指定其他目录。
+第一条完成设计同步检查、工程再生成比对、语法与并发检查、共享代码编译、Swift 契约、加密互操作、长会话和隔离服务测试，再输出 SwiftUI 与 UIKit 快照、角色动效短片和界面操作演示。加上 `--ui` 后还会在 Mac Catalyst 的隐藏窗口中通过辅助功能接口操作真实控件，结果见 `accessibility.log`。`--ui --motion` 同时输出 `MausBot-flow.mp4`、`MausBot-effects.mp4`、`MausBot-stream.mp4`、`MausBot-motion.mp4` 和流式文字逐帧对照 `Reveal/`、`reveal.log`。建议先看 6.4 秒的 `MausBot-stream.mp4`，再看深色模式的 `MausBot-effects.mp4`。离屏录像按帧编码，`walkthrough.csv`、`effects.csv`、`stream.csv` 记录每帧实际采样毫秒数，动画时长以代码和实时采样为准。`--no-fixture` 可跳过本地服务。第二条需要完整 Xcode 和 iOS 18+ 运行时，构建未签名的 Release，创建临时模拟器执行两个测试目标，导出附件后清理本次创建的模拟器。也可在第一条末尾添加 `--ios`。默认产物位于 `apps/ios/.build/review`，可用 `MAUS_IOS_OUTPUT` 指定其他目录。
 
 ```sh
 node apps/ios/Verification/web-design.mjs --write

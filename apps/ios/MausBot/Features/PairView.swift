@@ -28,8 +28,8 @@ struct PairView: View {
                         .padding(.top, 6)
                     Spacer(minLength: 36)
                     VStack(spacing: 12) {
-                        if let scanned { confirmation(scanned) }
-                        else if manual { form }
+                        if let scanned { confirmation(scanned).transition(reduced ? .identity : .lift) }
+                        else if manual { form.transition(reduced ? .identity : .lift) }
                         else {
                             ViewThatFits(in: .horizontal) {
                                 Text("在电脑端打开「设置 → 手机和设备」\n选择「配对手机」")
@@ -78,6 +78,8 @@ struct PairView: View {
                             }
                         }
                     }.textFieldStyle(.plain).disabled(working || photo != nil)
+                        .animation(reduced ? nil : MausMotion.menu, value: validation ?? issue)
+                        .animation(reduced ? nil : MausMotion.panel, value: scanned != nil)
                     Spacer(minLength: 24)
                 }
                 .frame(maxWidth: 408, minHeight: geometry.size.height)
@@ -173,7 +175,7 @@ struct PairView: View {
     private func switchMode() {
         focus = nil
         validation = nil
-        withAnimation(reduced ? nil : .snappy(duration: 0.28)) { manual.toggle() }
+        withAnimation(reduced ? nil : MausMotion.panel) { manual.toggle() }
     }
 
     private func show(_ value: Invitation) {

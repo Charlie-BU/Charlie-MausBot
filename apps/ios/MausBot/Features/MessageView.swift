@@ -7,9 +7,12 @@ struct MessageView: View {
     let action: () -> Void
     @Environment(Workspace.self) private var model
     @Environment(Navigation.self) private var navigation
+    @Environment(\.accessibilityReduceMotion) private var reduced
     @State private var delayed = false
+    @State private var arrived = false
     @State var showSource = false
     private var mine: Bool { message.isMine }
+    private var streamBegan: Double? { !mine && message.id.hasPrefix("stream-") ? message.at : nil }
     private var author: Peer? { model.peers.first { $0.id == message.from?.botId } }
     private var pending: Outgoing? { model.pending.first { $0.id == message.sendId } }
 
@@ -75,11 +78,13 @@ struct MessageView: View {
                                     .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
                             }
                             .disabled(!model.online || model.updating.contains("react-" + message.id))
+                            .transition(reduced ? .identity : .appear(from: .center))
                         }
                     }
                 }
                 .scrollIndicators(.hidden).scrollBounceBehavior(.basedOnSize, axes: .horizontal)
                 .defaultScrollAnchor(mine ? .trailing : .leading, for: .alignment)
+                .transition(reduced ? .identity : .unfold)
             }
             if message.requestCancelled == true {
                 Text("已停止").font(.maus(12)).foregroundStyle(Palette.inkSecondary)
@@ -87,6 +92,9 @@ struct MessageView: View {
             if let item = pending { sendStatus(item) }
             if expanded { actions(content) }
         }
+        .animation(reduced ? nil : MausMotion.menu, value: expanded)
+        .animation(reduced ? nil : MausMotion.message, value: showSource)
+        .animation(reduced ? nil : MausMotion.message, value: message.reactions?.count)
         .padding(mine ? .leading : .trailing, mine ? 32 : 0)
         .frame(maxWidth: .infinity, alignment: mine ? .trailing : .leading)
     }
@@ -132,7 +140,7 @@ struct MessageView: View {
                 .accessibilityIdentifier("source-" + message.id)
         } else {
             MarkdownView(text: text, context: MessageFiles(thread: model.thread, message: message.id, files: files),
-                         onTint: mine, streamBegan: !mine && message.id.hasPrefix("stream-") ? message.at : nil)
+                         onTint: mine, streamBegan: streamBegan)
                 .equatable()
         }
     }
@@ -160,11 +168,21 @@ struct MessageView: View {
                     .accessibilityIdentifier("reply-" + message.id)
             }
             .padding(.horizontal, 16).padding(.vertical, 12)
-            .background(Palette.panel, in: UnevenRoundedRectangle(topLeadingRadius: 8, bottomLeadingRadius: 17,
-                                                                   bottomTrailingRadius: 17, topTrailingRadius: 17))
+            .background { replySurface }
             .onLongPressGesture(minimumDuration: 0.45, perform: action)
             .accessibilityAction(named: "消息操作", action)
         }
+    }
+
+    private var replySurface: some View {
+        let appearing = !reduced && !arrived && streamBegan.map { Double.nowMS - $0 < 180 } == true
+        return UnevenRoundedRectangle(topLeadingRadius: 8, bottomLeadingRadius: 17, bottomTrailingRadius: 17, topTrailingRadius: 17)
+            .fill(Palette.panel)
+            .opacity(appearing ? 0 : 1)
+            .scaleEffect(appearing ? 0.96 : 1, anchor: .topLeading)
+            .onAppear {
+                if appearing { withAnimation(MausMotion.message) { arrived = true } }
+            }
     }
 
     private func goalCard(_ run: GoalRun) -> some View {
@@ -358,7 +376,9 @@ struct MessageView: View {
                     }
                 }.font(.maus(13, .medium)).foregroundStyle(Palette.inkSecondary)
             }
-        }.frame(maxWidth: 264).padding(.horizontal, 5).plate(19).transition(.opacity.combined(with: .scale(scale: 0.96)))
+        }
+        .frame(maxWidth: 264).padding(.horizontal, 5).plate(19)
+        .transition(reduced ? .identity : .appear(from: mine ? .topTrailing : .topLeading))
     }
 }
 
@@ -373,28 +393,40 @@ struct WorkBlock: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Button {
-                withAnimation(reduced ? nil : .easeInOut(duration: 0.23)) { opened = !expanded }
+                withAnimation(reduced ? nil : MausMotion.panel) { opened = !expanded }
             } label: {
                 HStack(spacing: 6) {
                     Image(systemName: active ? "ellipsis" : "checkmark.circle")
+                        .contentTransition(reduced ? .identity : .symbolEffect(.replace))
                     Text(active ? "正在处理" : "工作过程 · \(steps.count) 步")
                     Image(systemName: "chevron.right").font(.system(size: 10, weight: .medium))
                         .rotationEffect(.degrees(expanded ? 90 : 0))
                 }.frame(minHeight: 44).contentShape(Rectangle())
             }
+            .accessibilityIdentifier("work-steps")
+            .accessibilityValue(expanded ? "已展开" : "已收起")
             if expanded {
-                ForEach(steps) { step in
-                    Button { navigation.panel = .trace(step) } label: {
-                        HStack(spacing: 9) {
-                            Circle().fill(step.tool?.ok == false ? Palette.warning : Palette.inkTertiary).frame(width: 5, height: 5)
-                            Text(step.stepLabel).lineLimit(2).multilineTextAlignment(.leading)
-                            Spacer()
-                            Image(systemName: "chevron.right").font(.system(size: 11))
-                        }.frame(minHeight: 44).contentShape(Rectangle())
+                VStack(spacing: 2) {
+                    ForEach(steps) { step in
+                        Button { navigation.panel = .trace(step) } label: {
+                            HStack(spacing: 9) {
+                                Circle().fill(step.tool?.ok == false ? Palette.warning : Palette.inkTertiary).frame(width: 5, height: 5)
+                                Text(step.stepLabel).lineLimit(2).multilineTextAlignment(.leading)
+                                Spacer()
+                                Image(systemName: "chevron.right").font(.system(size: 11))
+                            }.frame(minHeight: 44).contentShape(Rectangle())
+                        }
+                        .accessibilityIdentifier("work-step-" + step.id)
+                        .transition(reduced ? .identity : .unfold)
                     }
                 }
+                .transition(reduced ? .identity : .revealRows)
             }
-        }.font(.maus(13)).foregroundStyle(Palette.inkSecondary).padding(.horizontal, 10)
+        }
+        .font(.maus(13)).foregroundStyle(Palette.inkSecondary).padding(.horizontal, 10)
+        .animation(reduced ? nil : MausMotion.panel, value: expanded)
+        .animation(reduced ? nil : MausMotion.message, value: steps.last?.id)
+        .animation(reduced ? nil : MausMotion.message, value: active)
     }
 }
 

@@ -5,16 +5,22 @@ struct PanelFilter: View {
     @Binding var value: String
     var focus = false
     @FocusState private var typing: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduced
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: "magnifyingglass").foregroundStyle(Palette.inkSecondary)
             TextField(title, text: $value).textFieldStyle(.plain).focused($typing)
                 .accessibilityIdentifier("filter")
+                .transaction { $0.animation = nil }
             if !value.isEmpty {
                 IconButton("xmark.circle.fill", "清空", size: 15) { value = "" }
+                    .transition(reduced ? .identity : .appear(from: .trailing))
             }
-        }.padding(.leading, 14).frame(minHeight: 46).background(Palette.panel, in: Capsule())
-            .padding(.horizontal, 16).onAppear { if focus { typing = true } }
+        }
+        .padding(.leading, 14).padding(.trailing, value.isEmpty ? 14 : 0)
+        .frame(minHeight: 46).plate(23)
+        .animation(reduced ? nil : MausMotion.message, value: value.isEmpty)
+        .padding(.horizontal, 16).onAppear { if focus { typing = true } }
     }
 }
 

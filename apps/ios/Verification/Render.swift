@@ -40,9 +40,9 @@ private final class Host: NSObject, UIApplicationDelegate {
         Task { @MainActor in
             do {
                 switch CommandLine.arguments.dropFirst(2).first {
-                case "--walkthrough":
+                case "--walkthrough", "--effects", "--stream":
                     Render.registerFonts()
-                    try await Walkthrough.record()
+                    try await Walkthrough.record(take: CommandLine.arguments[2])
                 case "--reveal":
                     Render.registerFonts()
                     try await Walkthrough.reveal()

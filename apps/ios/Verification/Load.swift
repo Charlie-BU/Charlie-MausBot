@@ -69,6 +69,18 @@ private enum Load {
         print("✓ \(text.utf8.count) UTF-8 bytes, 240 rich text updates, 48 paragraphs in \(streamed.duration(to: clock.now))")
         precondition(workspace.history.live.first?.text == String(repeating: "好🐭", count: 300))
         precondition(workspace.history.messages == messages)
+        let long = String(repeating: "苹果和橙子都准备好了，优先确认时间。", count: 1_000)
+        var paragraph = StreamReveal(long, previous: nil, now: 0)
+        let ready = clock.now
+        for index in 0..<20 {
+            let appended = paragraph.source + " 明天见 👋🏽"
+            paragraph = StreamReveal(appended, previous: paragraph, now: 1 + Double(index) / 30)
+        }
+        let advanced = clock.now
+        let tail = paragraph.parts[.init(block: 0)]
+        precondition(tail?.words.last?.value == "👋🏽" && paragraph.lastStart >= 1 + 19.0 / 30)
+        precondition((tail?.words.count ?? Int.max) < 128 && String(tail!.rich.characters) == paragraph.source)
+        print("✓ \(long.count) existing CJK characters, 20 appends in \(ready.duration(to: advanced)), \(tail!.words.count) timed tail segments")
         print("✓ 1,000 messages, 600 visible rows, 1,000 Markdown blocks, 300 Unicode deltas replayed twice")
         print("Optimized Mac run: load \(start.duration(to: loaded)), parse \(loaded.duration(to: parsed)), stream \(parsed.duration(to: streamed))")
     }

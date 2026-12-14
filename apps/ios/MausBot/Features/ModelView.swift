@@ -4,6 +4,7 @@ struct ModelView: View {
     let peer: Peer
     @Environment(Workspace.self) private var model
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduced
     @State private var query = ""
     @State private var chosen: ModelChoice?
     @State private var failure: String?
@@ -97,6 +98,7 @@ struct ModelView: View {
                                 .disabled(updating || !model.online || model.working || original == choice ||
                                           option == nil || option?.needsCliUpdate != nil || option?.orgBlocked == true)
                         }.padding(.horizontal, 20).padding(.bottom, 12)
+                            .transition(reduced ? .identity : .lift)
                     }
                 } else if let failure {
                     BlankSlate(symbol: "cpu", title: "无法加载模型", hint: failure)
@@ -108,6 +110,8 @@ struct ModelView: View {
                 BlankSlate(symbol: "lock", title: "此设备只能查看当前模型", hint: "模型管理需要电脑端授权。")
             }
         }
+        .animation(reduced ? nil : MausMotion.menu, value: chosen)
+        .sensoryFeedback(.selection, trigger: chosen)
         .sheetSurface().interactiveDismissDisabled(updating)
         .task(id: attempt) {
             guard model.admin || model.companion, model.engines == nil else { return }
@@ -130,7 +134,11 @@ struct ModelView: View {
             chosen = next
         } label: {
             PanelRow(title: item.label, detail: hint) {
-                if active { Image(systemName: "checkmark").foregroundStyle(Palette.accentText) }
+                if active {
+                    Image(systemName: "checkmark").foregroundStyle(Palette.accentText)
+                        .transition(reduced ? .identity : .appear(from: .center))
+                        .accessibilityHidden(true)
+                }
             }
         }
         .accessibilityIdentifier("model-" + item.id)

@@ -154,7 +154,7 @@ private enum Contracts {
         guard let rich = mixed.parts[first] else { throw ContractError(description: "Missing inline content") }
         try require(rich.words.map(\.value).joined() == "Abolde\u{301}👩🏽‍💻。" &&
                     rich.words.allSatisfy { String(rich.rich[$0.range].characters) == $0.value } &&
-                    rich.rich.runs.contains { $0.link != nil }, "Grapheme ranges and rich text survive, skipping code, links and whitespace")
+                    rich.rich.runs.contains { $0[AttributeScopes.FoundationAttributes.LinkAttribute.self] != nil }, "Grapheme ranges and rich text survive, skipping code, links and whitespace")
         let next = StreamReveal("A B C D E F G H I J", previous: nil, now: 5)
         let batch = StreamReveal(next.source + " K L M N O P", previous: next, now: 5.005)
         let times = batch.parts[first]?.words.map(\.start) ?? []
@@ -175,6 +175,40 @@ private enum Contracts {
                     StreamReveal.updating("history", previous: nil, streamAge: nil, now: 12, reduced: false) == nil &&
                     StreamReveal.updating("reply", previous: added, streamAge: 0, now: 12, reduced: true) == nil,
                     "Finalization retains in-flight words, history, remounts and Reduce Motion skip replay")
+        let lead = String(repeating: "已经显示。", count: 48)
+        let oldLead = StreamReveal(lead, previous: nil, now: 0)
+        let later = StreamReveal(lead + " 继续 👨‍👩‍👧‍👦", previous: oldLead, now: 20)
+        let tail = later.parts[first]?.words ?? []
+        try require(tail.count < 45 && tail.last?.value == "👨‍👩‍👧‍👦" &&
+                    tail.filter { $0.start >= 20 }.map(\.value).joined() == "继续👨‍👩‍👧‍👦" &&
+                    later.parts[first].map { String($0.rich.characters) == later.source } == true,
+                    "Only the active tail is timed and a long paragraph keeps every settled character")
+        let raw = "摘要\n\n**会前准备**"
+        var partial: StreamReveal?
+        var stamp: TimeInterval?
+        var stabilized = true
+        let heading = StreamReveal.Slot(block: 1)
+        for (index, letter) in raw.enumerated() {
+            partial = StreamReveal((partial?.source ?? "") + String(letter), previous: partial, now: 18 + Double(index) * 0.1)
+            guard let fragment = partial?.parts[heading] else { continue }
+            let display = String(fragment.rich.characters)
+            if !display.isEmpty {
+                stamp = stamp ?? fragment.words.first?.start
+                let intent = fragment.rich.runs.first?[AttributeScopes.FoundationAttributes.InlinePresentationIntentAttribute.self]
+                stabilized = stabilized && "会前准备".hasPrefix(display) && fragment.words.first?.start == stamp &&
+                    intent?.contains(.stronglyEmphasized) == true
+            }
+        }
+        try require(stabilized && partial?.source == raw && partial?.parts[heading].map { String($0.rich.characters) } == "会前准备",
+                    "Split strong delimiters never flash or restart the title")
+        let incomplete = StreamReveal("**原样", previous: nil, now: 23)
+        let done = StreamReveal.updating(incomplete.source, previous: incomplete, streamAge: nil, now: 23.1, reduced: false)
+        try require(incomplete.parts[first].map { String($0.rich.characters) } == "原样" &&
+                    done?.parts[first].map { String($0.rich.characters) } == "**原样", "Malformed syntax reverts to the exact final text")
+        let literal = ["2 ** 3", "2 * 3", "\\**测试", "\u{60}**示例\u{60}", "a***b", "x**2", "2**3", "A [**文本](https://example.org)",
+                       "\u{60}\u{60}\u{60}\nswift **literal", "~~~\n*", "~~~\n##", "~~~\n+", "~~~swift **代码", "**已经闭合**", "***"]
+        try require(literal.allSatisfy { StreamReveal($0, previous: nil, now: 25).blocks == MarkdownBlock.parse($0) },
+                    "Live stabilization leaves code, escapes, links, operators and complete emphasis intact")
         let values = (-1...31).map { StreamReveal.opacity(age: Double($0) / 100) }
         try require(values == values.sorted() && values.first == 0 && values.last == 1 &&
                     abs(values[16] - 0.5) < 0.000_001 && abs(StreamReveal.opacity(age: 0.075) - 0.129162) < 0.000_01,

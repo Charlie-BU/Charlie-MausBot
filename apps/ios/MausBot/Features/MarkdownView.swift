@@ -27,7 +27,7 @@ struct MarkdownView: View, Equatable {
     var body: some View {
         let frame = StreamReveal.updating(text, previous: reveal, streamAge: streamBegan.map { (Double.nowMS - $0) / 1_000 },
                                           now: CACurrentMediaTime(), reduced: reduced)
-        let blocks = frame?.blocks ?? MarkdownBlock.parse(text)
+        let blocks = frame?.blocks ?? MarkdownBlock.parse(text, streaming: streamBegan != nil)
         VStack(alignment: .leading, spacing: 10) {
             ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
                 let slot = StreamReveal.Slot(block: index)
@@ -77,6 +77,7 @@ struct MarkdownView: View, Equatable {
         .onChange(of: frame?.source, initial: true) { reveal = frame }
         .task(id: streamBegan == nil ? frame?.deadline : nil) {
             guard streamBegan == nil, let frame else { return }
+            reveal = frame
             try? await Task.sleep(for: .seconds(max(0, frame.deadline - CACurrentMediaTime())))
             if !Task.isCancelled { reveal = nil }
         }
