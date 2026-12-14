@@ -146,10 +146,13 @@ struct ChatView: View {
                         Identity(peer: peer, size: 26, state: expression, peers: model.peers, typed: navigation.typed,
                                  animated: !model.listVisible)
                         Text(peer.name).font(.headline).lineLimit(1).minimumScaleFactor(0.8)
+                            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                     }
                     .padding(.horizontal, 11).frame(minHeight: 44)
                     .fixedSize(horizontal: false, vertical: true).contentShape(Capsule())
-                }.plate(interactive: true).frame(maxWidth: min(196, max(70, available))).offset(x: shift).accessibilityLabel(peer.name + "，" + expression.label)
+                }.plate(interactive: true).frame(maxWidth: min(196, max(70, available))).offset(x: shift)
+                    .accessibilityShowsLargeContentViewer { Text(peer.name) }
+                    .accessibilityLabel(peer.name + "，" + expression.label)
                     .accessibilityIdentifier("identity")
             }
             if showsPin, let pin = model.pinnedMessages.first {

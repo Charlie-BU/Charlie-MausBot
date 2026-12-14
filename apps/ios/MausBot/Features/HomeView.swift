@@ -4,6 +4,7 @@ struct HomeView: View {
     @Environment(Workspace.self) private var model
     @Environment(Navigation.self) private var navigation
     @Environment(\.accessibilityReduceMotion) private var reduced
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.scenePhase) private var phase
     @State private var showUnread = false
     @State private var scrolled = false
@@ -160,6 +161,7 @@ struct HomeView: View {
             .contentShape(Rectangle())
         }
         .accessibilityIdentifier("chief")
+        .accessibilityValue(peer.unread == true ? "未读" : "")
         .contextMenu { actions(peer) }
         .overlay(alignment: .top) {
             IconMenu(symbol: "ellipsis", label: "首席助理操作") { actions(peer) }
@@ -174,6 +176,7 @@ struct HomeView: View {
 
     private func botRow(_ peer: Peer) -> some View {
         let hasThreads = !peer.threads.isEmpty
+        let unread = peer.unread == true || peer.waiting
         let subtitle = peer.preview(draft: model.local.drafts[peer.threadId])
         return HStack(spacing: 0) {
             Button { model.open(peer) } label: {
@@ -185,7 +188,7 @@ struct HomeView: View {
                         HStack(spacing: 6) {
                             Text(peer.name).font(peer.isGroup ? .callout : .body).lineLimit(1)
                             if peer.pinned == true { Image(systemName: "pin.fill").font(.caption2) }
-                            if peer.unread == true || peer.waiting { UnreadDot() }
+                            if unread { UnreadDot() }
                             Spacer(minLength: 0)
                             if let time = peer.previewMessageAt?.date {
                                 Text(time, format: stamp(for: time)).font(.caption).monospacedDigit()
@@ -195,7 +198,9 @@ struct HomeView: View {
                         HStack(spacing: 8) {
                             Text(verbatim: subtitle).font(peer.isGroup ? .footnote : .subheadline)
                                 .foregroundStyle(peer.waiting ? Palette.warning : Palette.inkSecondary)
-                                .lineLimit(1).truncationMode(.tail)
+                                .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
+                                .multilineTextAlignment(.leading)
+                                .fixedSize(horizontal: false, vertical: true)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             if let choice = peer.modelSelection {
                                 EngineMark(selection: choice, size: 14).accessibilityLabel(choice.model)
@@ -206,6 +211,7 @@ struct HomeView: View {
                 .padding(.leading, 8).padding(.trailing, hasThreads ? 0 : 8)
                 .frame(minHeight: peer.isGroup ? 58 : 73).contentShape(Rectangle())
             }.accessibilityIdentifier("peer-" + peer.id)
+                .accessibilityValue(unread ? "未读" : "")
             if hasThreads {
                 let open = expanded.contains(peer.id)
                 IconButton("chevron.down", (open ? "收起" : "展开") + peer.name + "的对话", size: 12) {
@@ -251,6 +257,7 @@ struct HomeView: View {
             .padding(.leading, 62).padding(.trailing, 17)
             .frame(minHeight: 44).contentShape(Rectangle())
         }.accessibilityIdentifier("thread-" + thread.id)
+            .accessibilityValue(thread.unread == true ? "未读" : "")
     }
 
     @ViewBuilder private func actions(_ peer: Peer) -> some View {
@@ -263,14 +270,16 @@ struct HomeView: View {
     }
 
     private var footer: some View {
-        HStack(spacing: 8) {
+        let unread = model.inbox?.rows.contains(where: { $0.unread == true }) == true ||
+            model.peers.contains { $0.waiting || (model.companion && $0.unread == true) }
+        return HStack(spacing: 8) {
             IconButton("person.crop.circle", "设备与连接", size: 21) { navigation.panel = .account }
                 .plate(interactive: true).accessibilityIdentifier("account")
-            IconButton("tray", "收件箱", size: 19) { navigation.panel = .inbox }
-                .overlay(alignment: .topTrailing) {
-                    if model.inbox?.rows.contains(where: { $0.unread == true }) == true ||
-                        model.peers.contains(where: { $0.waiting || (model.companion && $0.unread == true) }) { UnreadDot().padding(6).allowsHitTesting(false) }
-                }
+            IconButton(unread ? "tray.badge" : "tray", "收件箱", size: 19) { navigation.panel = .inbox }
+                .symbolRenderingMode(.palette)
+                .foregroundStyle(unread ? Palette.accent : Palette.ink, Palette.ink)
+                .accessibilityValue(unread ? "未读" : "")
+                .accessibilityIdentifier("inbox")
                 .plate(interactive: true)
             IconMenu(symbol: "square.grid.2x2", label: "工具") {
                 Button("今日", systemImage: "sun.max") { navigation.panel = .today }
@@ -279,12 +288,16 @@ struct HomeView: View {
             Button { navigation.panel = .search(nil) } label: {
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass")
-                    Text("搜索").font(.body)
-                    Spacer()
+                    Text("搜索").lineLimit(1)
+                    Spacer(minLength: 0)
                 }
+                .font(.body)
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 .foregroundStyle(Palette.inkSecondary)
                 .frame(minHeight: 44).padding(.horizontal, 15).contentShape(Capsule())
-            }.plate(interactive: true).accessibilityIdentifier("search")
+            }.plate(interactive: true)
+                .accessibilityShowsLargeContentViewer { Label("搜索", systemImage: "magnifyingglass") }
+                .accessibilityIdentifier("search")
         }
         .glassGroup()
         .padding(.horizontal, 14).padding(.vertical, 9)
@@ -306,8 +319,9 @@ struct HomeLabel: View {
     }
 }
 
-struct UnreadDot: View {
+private struct UnreadDot: View {
     var body: some View {
-        Circle().fill(Palette.accent).frame(width: 8, height: 8).accessibilityLabel("未读")
+        Circle().fill(Palette.accent).frame(width: 8, height: 8)
+            .allowsHitTesting(false).accessibilityHidden(true)
     }
 }

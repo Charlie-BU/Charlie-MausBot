@@ -14,6 +14,7 @@ struct Composer: View {
     @Environment(Workspace.self) private var model
     @Environment(Navigation.self) private var navigation
     @Environment(\.accessibilityReduceMotion) private var reduced
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.scenePhase) private var phase
     @FocusState private var focused: Bool
     @State private var dictation = Dictation()
@@ -368,21 +369,13 @@ struct Composer: View {
             if hasFiles && !compact { files.transition(reduced ? .identity : .unfold) }
             HStack(alignment: .bottom, spacing: 0) {
                 let placeholder = "给 \(peer.name) 发消息"
-                TextField("", text: entry, selection: $selection, axis: .vertical)
+                let prompt = Text(verbatim: typeSize.isAccessibilitySize ? "发消息" : placeholder)
+                    .foregroundStyle(Palette.inkSecondary)
+                TextField("", text: entry, selection: $selection, prompt: prompt, axis: .vertical)
                     .textFieldStyle(.plain).font(.body).focused($focused)
                     .id(model.listVisible)
                     .accessibilityLabel(placeholder)
                     .accessibilityIdentifier("composer")
-                    .overlay(alignment: .leading) {
-                        if model.draft.text.isEmpty {
-                            ViewThatFits(in: .horizontal) {
-                                Text(verbatim: placeholder).fixedSize()
-                                Text("发消息").lineLimit(1)
-                            }.font(.body).foregroundStyle(Palette.inkSecondary)
-                                .allowsHitTesting(false).accessibilityHidden(true)
-                                .transition(.opacity)
-                        }
-                    }
                     .lineLimit(1...lines).fixedSize(horizontal: false, vertical: true)
                     .padding(.vertical, 9).padding(.leading, 16)
                     .frame(minHeight: 44)

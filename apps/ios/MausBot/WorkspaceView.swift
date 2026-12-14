@@ -167,7 +167,7 @@ struct WorkspaceView: View {
         case .newRoom: RoomForm()
         case .threads(let peer): ThreadsView(peer: peer)
         case .profile(let peer): BotForm(peer: peer)
-        case .models(let peer): ModelView(peer: peer).presentationDetents([.medium, .large])
+        case .models(let peer): ModelView(peer: peer)
         case .followUps(let peer): FollowUpView(peer: peer)
         case .approval(let message): ApprovalView(message: message)
         case .attachment(let file, let context, let origin):

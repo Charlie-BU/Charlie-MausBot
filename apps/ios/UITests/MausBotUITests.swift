@@ -33,6 +33,10 @@ final class MausBotUITests: XCTestCase {
         add(shot)
     }
 
+    private func auditControls() throws {
+        try app.performAccessibilityAudit(for: [.hitRegion, .textClipped, .sufficientElementDescription, .trait])
+    }
+
     private func checkKeyboardEdge(_ input: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
         let keyboard = app.keyboards.firstMatch
         // The Pinyin keyboard exposes its left padding as a key. Test a real letter.
@@ -105,9 +109,8 @@ final class MausBotUITests: XCTestCase {
         let composer = visible("composer")
         capture("聊天")
         XCTAssertTrue(visible("dictate").isEnabled)
-        composer.tap()
-        composer.typeText("Keep this draft")
-        XCTAssertTrue(visible("send").isEnabled)
+        let send = enterDraft("Keep this draft", in: composer)
+        XCTAssertTrue(send.isEnabled)
         capture("草稿和键盘")
         visible("open-list").tap()
         visible("search").tap()
@@ -127,10 +130,11 @@ final class MausBotUITests: XCTestCase {
         launch()
         visible("chief").tap()
         let input = visible("composer")
-        input.tap()
         let lines = "Review\nFirst item\nSecond item\nLast item\nFinish"
-        input.typeText(lines)
-        visible("expand-editor").tap()
+        enterDraft(lines, in: input)
+        let expand = visible("expand-editor")
+        XCTAssertTrue(expand.wait(for: \.isHittable, toEqual: true, timeout: 3))
+        expand.tap()
         let editor = visible("draft-editor")
         XCTAssertEqual(editor.value as? String, lines)
         visible("format-bullets").tap()
@@ -197,14 +201,17 @@ final class MausBotUITests: XCTestCase {
         capture("取消换色")
     }
 
-    func testModelSelectionNeedsAChange() {
+    func testModelSelectionNeedsAChange() throws {
         launch()
         visible("chief").tap()
         visible("model").tap()
         XCTAssertFalse(visible("apply-model").isEnabled)
-        visible("model-claude-opus-5").tap()
+        let option = visible("model-claude-opus-5")
+        option.tap()
+        XCTAssertTrue(option.isSelected)
         XCTAssertTrue(visible("apply-model").isEnabled)
         capture("为整个 Bot 选择模型")
+        try auditControls()
     }
 
     func testQuestionRequiresAnAnswer() {
@@ -262,15 +269,20 @@ final class MausBotUITests: XCTestCase {
         let send = enterDraft("帮我写一条给小满的提醒。", in: input)
         capture("发送前")
         send.tap()
+        checkReplyAboveComposer(input)
+        capture("流式样例完成")
+    }
+
+    private func checkReplyAboveComposer(_ input: XCUIElement) {
         let ending = app.descendants(matching: .any)
             .matching(NSPredicate(format: "label CONTAINS %@", "负责人记下来")).firstMatch
         XCTAssertTrue(ending.waitForExistence(timeout: 25))
         XCTAssertTrue(element("stop").waitForNonExistence(timeout: 3))
         XCTAssertTrue(visible("dictate").isHittable)
+        checkKeyboardEdge(input)
         XCTAssertTrue(ending.isHittable)
         XCTAssertFalse(app.staticTexts["剪贴板图片"].exists)
         XCTAssertLessThan(ending.frame.maxY, input.frame.minY)
-        capture("流式样例完成")
     }
 
     func testReadEarlierMessagesWhileStreaming() {
@@ -355,8 +367,11 @@ final class MausBotUITests: XCTestCase {
         visible("chief").tap()
         let input = visible("composer")
         capture("大字对话")
-        enterDraft("走查改到下午两点。", in: input)
+        let send = enterDraft("走查改到下午两点。", in: input)
         capture("大字输入")
+        send.tap()
+        checkReplyAboveComposer(input)
+        capture("大字收发完成")
     }
 
     func testMixedLanguageAndCode() {
@@ -444,8 +459,7 @@ final class MausBotUITests: XCTestCase {
         start.press(forDuration: 0.1, thenDragTo: end)
         let cancel = visible("cancel-reference")
         let input = visible("composer")
-        input.tap()
-        input.typeText("Follow up")
+        enterDraft("Follow up", in: input)
         capture("右滑引用")
         cancel.tap()
         XCTAssertFalse(element("cancel-reference").exists)
@@ -550,9 +564,7 @@ final class MausBotUITests: XCTestCase {
         visible("chief")
         openPeer("team")
         let composer = visible("composer")
-        composer.tap()
-        composer.typeText("@")
-        checkKeyboardEdge(composer)
+        enterDraft("@", in: composer)
         capture("群聊成员建议")
         visible("mention-art").tap()
         let draft = visible("composer").value as? String
@@ -567,11 +579,11 @@ final class MausBotUITests: XCTestCase {
         launch()
         visible("chief").tap()
         let composer = visible("composer")
-        composer.tap()
-        composer.typeText("/")
+        enterDraft("/", in: composer)
         visible("command-goal").tap()
         XCTAssertFalse(visible("send").isEnabled)
         composer.typeText("Check Friday")
+        checkKeyboardEdge(composer)
         XCTAssertEqual(composer.value as? String, "/goal Check Friday")
         XCTAssertTrue(visible("send").isEnabled)
         capture("目标模式")
@@ -608,12 +620,33 @@ final class MausBotUITests: XCTestCase {
         visible("chief")
     }
 
-    func testSearchAndReturn() {
-        launch(extra: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])
-        visible("search").tap()
+    func testSearchAndReturn() throws {
+        launch(extra: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        let inbox = visible("inbox")
+        XCTAssertTrue(inbox.isHittable)
+        XCTAssertEqual(inbox.value as? String, "未读")
+        let search = visible("search")
+        XCTAssertEqual(search.frame.height, 44, accuracy: 2)
+        capture("最大字号工作区")
+        try auditControls()
+        search.tap()
         visible("filter")
         capture("大字搜索")
+        try auditControls()
         visible("close-panel").tap()
-        XCTAssertTrue(visible("chief").exists)
+        visible("chief").tap()
+        let identity = visible("identity")
+        XCTAssertTrue(identity.label.contains("MausBot"))
+        XCTAssertEqual(identity.frame.height, 44, accuracy: 2)
+        capture("最大字号对话")
+        try auditControls()
+        identity.tap()
+        visible("bot-name")
+        try auditControls()
+        visible("close-panel").tap()
+        visible("model").tap()
+        XCTAssertFalse(visible("apply-model").isEnabled)
+        capture("最大字号模型")
+        try auditControls()
     }
 }

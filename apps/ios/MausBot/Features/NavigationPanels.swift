@@ -6,10 +6,13 @@ struct PanelFilter: View {
     var focus = false
     @FocusState private var typing: Bool
     @Environment(\.accessibilityReduceMotion) private var reduced
+    @Environment(\.dynamicTypeSize) private var typeSize
     var body: some View {
         HStack(spacing: 6) {
-            Image(systemName: "magnifyingglass").foregroundStyle(Palette.inkSecondary)
-            TextField(title, text: $value).textFieldStyle(.plain).focused($typing)
+            Image(systemName: "magnifyingglass").dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                .foregroundStyle(Palette.inkSecondary).accessibilityHidden(true)
+            TextField(title, text: $value, prompt: typeSize.isAccessibilitySize ? Text("搜索") : nil)
+                .textFieldStyle(.plain).focused($typing)
                 .accessibilityIdentifier("filter")
                 .transaction { $0.animation = nil }
             if !value.isEmpty {
@@ -33,6 +36,7 @@ struct PanelRow<Trailing: View>: View {
     var highlight: String = ""
     @ViewBuilder var trailing: () -> Trailing
     @Environment(Workspace.self) private var model
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private func marked(_ value: String) -> Text {
         guard !highlight.isEmpty,
@@ -50,7 +54,7 @@ struct PanelRow<Trailing: View>: View {
                 Image(systemName: symbol).foregroundStyle(Palette.inkSecondary).frame(width: 27)
             }
             VStack(alignment: .leading, spacing: 4) {
-                marked(title).font(unread ? .headline : .body).lineLimit(2)
+                marked(title).font(unread ? .headline : .body).lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                 if let detail = detail?.nonempty {
                     marked(detail).font(.footnote).foregroundStyle(Palette.inkSecondary).lineLimit(3)
                 }
