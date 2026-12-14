@@ -2,6 +2,8 @@
 
 一个独立的 iOS 18+ 客户端。SwiftUI 负责页面和形象，UIKit、PhotosUI、VisionKit、Quick Look 和 Speech 负责系统交互。电脑继续运行现有 MausBot 服务，负责 Bot、任务、工具和工作目录。手机离开前台后，电脑仍可执行任务，重新打开 App 时同步结果。
 
+**[把 MausBot 装到自己的 iPhone](docs/iphone/install.html)** · 个人签名、构建安装、连接电脑、续签和报错排查。可以直接在浏览器打开。在线浏览仓库时先下载 `install.html` 原文件，正文和截图均已内嵌。
+
 ## 先看界面
 
 ### iPhone 模拟器
@@ -42,12 +44,12 @@ apps/ios/Verification/preview.sh --uikit
 ## 安装到自己的 iPhone
 
 1. 从 [Mac App Store 安装 Xcode](https://apps.apple.com/app/xcode/id497799835)，打开一次，按提示完成组件安装。使用支持手机系统的 Xcode。可在 Xcode 的 Settings → Components 安装 iOS Simulator，也可用 `xcodebuild -downloadPlatform iOS`。[Apple 的组件说明](https://developer.apple.com/documentation/xcode/downloading-and-installing-additional-xcode-components)
-2. 按上文在模拟器里试用，确认移除 Debug 样例参数后能进入配对页。
-3. 上真机时，在 Xcode 的 Settings → Accounts 登录 Apple 账户，在 MausBot 应用目标的 Signing & Capabilities 选自己的 Personal Team，保留自动签名。把默认 Bundle Identifier `app.mausbot.personal` 改成自己唯一且固定的值。个人 Team 和证书留在本地。如果后续需要重新生成工程，可以按下方说明把签名配置独立保存。
+2. 模拟器试用可跳过。若运行过离线样例，在 Edit Scheme → Run → Arguments 取消勾选样例启动参数。
+3. 上真机时，在 Xcode 的 Settings → Apple Accounts（部分版本为 Accounts）登录 Apple 账户，在 MausBot 应用目标的 Signing & Capabilities 选自己的 Personal Team，保留自动签名。把默认 Bundle Identifier `app.mausbot.personal` 改成自己唯一且固定的值。个人 Team 和证书留在本地。如果后续需要重新生成工程，可以按下方说明把签名配置独立保存。
 4. 连接 iPhone，完成信任和配对，按系统提示[开启开发者模式](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device)。在 Xcode 选择这台手机并按 ⌘R。
-5. 个人自用可用免费账户。按 [Apple 的 Personal Team 说明](https://developer.apple.com/help/account/basics/about-your-developer-account/)，免费描述文件自签发起 7 天失效，届时用相同的 Apple 账户和 Bundle ID 再构建安装。直接覆盖，保留本地数据。无需购买开发者会员或分发到商店。
+5. 个人自用可用免费账户。按 [Apple 的 Personal Team 说明](https://developer.apple.com/help/account/basics/about-your-developer-account/)，免费描述文件自签发起 7 天失效，届时用相同的 Apple 账户和 Bundle ID 再构建安装。先保护重要草稿，保留原 App 并覆盖安装。无需购买开发者会员或分发到商店。
 
-如果使用 XcodeGen，在 `apps/ios` 下创建只保留在本机的 `Signing.local.xcconfig`。用自己的唯一标识和 Xcode 显示的 Team ID 替换下面两项。工程会自动读取该文件，重新生成时继续保留这些值。普通的模拟器调试可跳过。
+也可以保留工程里的变量设置，在 `apps/ios` 下创建只保留在本机的 `Signing.local.xcconfig`。用自己的唯一标识和 Xcode 显示的 Team ID 替换下面两项。工程会自动读取该文件，重新生成时继续保留这些值。普通的模拟器调试可跳过。
 
 ```xcconfig
 MAUSBOT_APP_ID = com.example.mymausbot
@@ -93,6 +95,8 @@ DEVELOPMENT_TEAM = YOURTEAMID
 - 授权被撤销会退出工作区。若桌面加密身份变化，需要重新核实并配对。不要用明文连接绕过设备身份校验。
 
 ## 维护与回归
+
+安装教程位于 [docs/iphone](docs/iphone/)。更新时编辑 [正文](docs/iphone/install.content.html) 和同目录的 `shots/` 示例图，用 `report-html` 的 `publish_report.py --offline` 生成候选文件，复查桌面和手机截图后用 `--accept` 发布。文档不参与应用编译。
 
 在仓库根目录运行。`verify.sh` 额外需要 XcodeGen 和根工程的开发依赖，`--motion` 需要 ffmpeg 与 ffprobe。`--speech` 使用 Mac 上可用的中文和英文系统语音，在内存中合成两句示例，不播放或保存音频。测试仅使用临时数据和假引擎，禁止对个人工作区执行写入验证。
 
