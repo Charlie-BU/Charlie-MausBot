@@ -668,6 +668,9 @@ final class Workspace {
         guard canSend, let peer = selected else { return }
         if browsing { showLatest() }
         let item = Outgoing(peer: peer, thread: thread, draft: draft)
+        #if DEBUG || VERIFICATION
+        if preview { Showcase.send(item, in: self); return }
+        #endif
         local.pending.append(item)
         draft = Draft()
         guard save() else {
@@ -719,6 +722,9 @@ final class Workspace {
     }
 
     func stop() async {
+        #if DEBUG || VERIFICATION
+        if preview { Showcase.finish(in: self, cancelled: true); return }
+        #endif
         guard let peer = selected else { return }
         let id = thread
         let turn = history.turnID

@@ -131,6 +131,13 @@ private enum Contracts {
         repeated.id = "m3"
         transcript.upsert(repeated)
         try require(transcript.live.isEmpty && transcript.messages.count == 2, "Distinct turns keep distinct reply bubbles")
+        transcript.replace(Page(messages: [first, second]))
+        var stopped = first
+        stopped.requestCancelled = true
+        transcript.upsert(stopped, patch: true)
+        try require(transcript.latestRequestStopped, "Cancellation on the original request suppresses a completion gesture after partial output")
+        transcript.upsert(Message(id: "retry", role: "user", kind: "text", text: "再试一次", at: 4))
+        try require(!transcript.latestRequestStopped, "An earlier cancellation does not suppress a new completion gesture")
         var parser = EventParser()
         try require(try parser.receive(": heartbeat") == nil, "SSE comment ignored")
         _ = try parser.receive("id: c1")

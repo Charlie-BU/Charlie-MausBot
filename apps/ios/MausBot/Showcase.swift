@@ -41,6 +41,61 @@ import Foundation
         return model
     }
 
+    static let response = """
+    小满，周五下午两点我们一起走查新版，预计一小时。
+
+    **会前准备**
+    - 带上一份可以直接演示的设计稿。
+    - 准备好小屏和深色模式的截图。
+
+    **现场一起看**
+    - 首次配对时，步骤够不够清楚？
+    - 从群聊切回会话，草稿还在吗？
+    - 输入框收起时，最后一条消息能不能看全？
+
+    结束前留出 **15 分钟**，把需要跟进的问题和负责人记下来。
+    """
+
+    // The Debug sample exercises the same transcript and renderer as a live reply.
+    // No pairing, persistence, or network delivery is involved in this exchange.
+    static func send(_ item: Outgoing, in model: Workspace) {
+        finish(in: model, cancelled: true)
+        let turn = "sample-" + item.id
+        var prompt = item.optimistic
+        prompt.id = "prompt-" + item.id
+        prompt.turnId = turn
+        model.draft = Draft()
+        model.arrivedAt = .now
+        model.lastSendID = item.id
+        model.accept(prompt, in: item.thread)
+        model.history.apply(.init(type: "turn.started", turnId: turn), sender: nil)
+        Task { @MainActor [weak model] in
+            try await Task.sleep(for: .milliseconds(550))
+            for character in response {
+                // Stopping, changing conversations, and sending again retire the old turn.
+                guard let model, model.online, model.thread == item.thread, model.history.turnID == turn else { return }
+                model.history.apply(.init(type: "content.delta", itemId: "reply", turnId: turn,
+                                          streamKind: "assistant_text", delta: String(character)), sender: nil)
+                try await Task.sleep(for: .milliseconds(character.isNewline ? 90 : 32))
+            }
+            guard let model, model.online, model.thread == item.thread, model.history.turnID == turn else { return }
+            finish(in: model, cancelled: false)
+        }
+    }
+
+    static func finish(in model: Workspace, cancelled: Bool) {
+        guard let turn = model.history.turnID, turn.hasPrefix("sample-") else { return }
+        if cancelled, var prompt = model.history.messages.last(where: { $0.isMine && $0.turnId == turn }) {
+            prompt.requestCancelled = true
+            model.accept(prompt, in: model.thread, patch: true)
+        }
+        if var reply = model.history.live.first(where: { $0.turnId == turn }) {
+            reply.id = "answer-" + turn
+            model.accept(reply, in: model.thread)
+        }
+        model.history.apply(.init(type: "turn.completed", turnId: turn), sender: nil)
+    }
+
     static let queue = [
         QueueEntry(queueId: "agenda", text: "请把周五的走查安排整理成一份清单，先给我会议版。\n每一项列出负责人和预计用时。",
                    why: "已排入队列——等这个机器人有空闲的对话名额时就会开始。"),

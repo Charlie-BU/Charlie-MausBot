@@ -69,6 +69,11 @@ struct Transcript {
     var openCards: [Message] { messages.filter { $0.card?.isOpen == true } }
     var lastID: String? { messages.last?.id }
 
+    // The server marks the original request, which can precede a partial reply.
+    var latestRequestStopped: Bool {
+        messages.last?.requestCancelled == true || messages.last(where: \.isMine)?.requestCancelled == true
+    }
+
     mutating func replace(_ page: Page, preservingChangesSince previous: [Message]? = nil) {
         let old = Dictionary((previous ?? []).map { ($0.id, $0) }, uniquingKeysWith: { _, new in new })
         let arrivals = messages.filter { !$0.id.hasPrefix("local-") && $0 != old[$0.id] }

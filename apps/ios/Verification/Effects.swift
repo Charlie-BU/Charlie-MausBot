@@ -5,20 +5,7 @@ import UIKit
 @MainActor
 enum Effects {
     private static let question = "给小满也写一份会前提醒吧。"
-    private static let response = """
-    小满，周五下午两点我们一起走查新版，预计一小时。
-
-    **会前准备**
-    - 带上一份可以直接演示的设计稿。
-    - 准备好小屏和深色模式的截图。
-
-    **现场一起看**
-    - 首次配对时，步骤够不够清楚？
-    - 从群聊切回会话，草稿还在吗？
-    - 输入框收起时，最后一条消息能不能看全？
-
-    结束前留出 **15 分钟**，把需要跟进的问题和负责人记下来。
-    """
+    private static let response = Showcase.response
 
     static func update(_ model: Workspace, view: UIView, frame: Int) throws {
         switch frame {

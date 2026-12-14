@@ -156,6 +156,49 @@ enum AccessibilityCheck {
         try check(!updated.accessibilityTraits.contains(.notEnabled), "Changed model can be applied")
         try await close("关闭", in: models)
         try check(model.selected?.modelSelection == original, "Dismissed model choice stays local")
+        try await sampleReplies(model, view: host.view)
+    }
+
+    private static func sampleReplies(_ model: Workspace, view: UIView) async throws {
+        let thread = model.thread
+        model.queues[thread] = nil
+        model.draft = Draft(text: "给小满写一份会前提醒。", replyID: "agenda")
+        try await activate("发送", in: view)
+        _ = try await find("停止生成", in: view)
+        try check(model.pending.isEmpty && model.history.messages.last?.replyToId == "agenda" &&
+                  model.draft == Draft(), "Local sample sends the reply without an outbox")
+        _ = try await find("小满，周五", in: view)
+        try await activate("停止生成", in: view)
+        _ = try await find("已停止", in: view)
+        let partial = model.history.messages.last
+        try check(model.history.latestRequestStopped && partial?.text?.nonempty != nil &&
+                  partial?.text != Showcase.response && !model.working, "Stopped stream keeps the visible prefix")
+
+        model.draft = Draft(text: "请再来一次。")
+        try await activate("发送", in: view)
+        _ = try await find("停止生成", in: view)
+        let deadline = ContinuousClock.now + .seconds(18)
+        while model.working && .now < deadline { try await Task.sleep(for: .milliseconds(100)) }
+        _ = try await find("结束前留出", in: view)
+        try check(!model.working && !model.history.latestRequestStopped && model.history.live.isEmpty &&
+                  model.history.messages.last?.text == Showcase.response &&
+                  model.history.messages.dropLast(2).last == partial, "Retry completes once without extending the stopped reply")
+
+        let count = model.history.messages.count
+        model.draft = Draft(text: "请稍等。")
+        model.send()
+        await model.stop()
+        try check(model.history.messages.count == count + 1 && model.history.latestRequestStopped &&
+                  !model.working, "Stopping before the first delta leaves no empty response")
+
+        model.draft = Draft(text: "再发一份。")
+        try await activate("发送", in: view)
+        _ = try await find("停止生成", in: view)
+        _ = model.open(model.peers[1])
+        let other = model.history.messages
+        try await Task.sleep(for: .milliseconds(800))
+        try check(model.thread != thread && !model.working && model.history.messages == other &&
+                  model.history.live.isEmpty, "Leaving during the lead-in prevents cross-thread sample text")
     }
 
     static func run() async throws {

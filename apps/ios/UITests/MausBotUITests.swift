@@ -172,6 +172,22 @@ final class MausBotUITests: XCTestCase {
         XCTAssertFalse(element("send").exists)
     }
 
+    func testLocalStreamFinishesAtTheLatestMessage() {
+        launch()
+        visible("chief").tap()
+        let input = visible("composer")
+        input.tap()
+        input.typeText("Reminder")
+        visible("send").tap()
+        let ending = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS %@", "负责人记下来")).firstMatch
+        XCTAssertTrue(ending.waitForExistence(timeout: 25))
+        XCTAssertTrue(element("stop").waitForNonExistence(timeout: 3))
+        XCTAssertTrue(visible("dictate").isHittable)
+        XCTAssertTrue(ending.isHittable)
+        capture("流式样例完成")
+    }
+
     func testSwitchBetweenMarkdownAndSource() {
         launch()
         visible("chief").tap()

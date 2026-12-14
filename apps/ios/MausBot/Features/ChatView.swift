@@ -58,7 +58,7 @@ struct ChatView: View {
             return .thinking
         }
         if model.history.messages.last?.turnSucceeded == false { return .error }
-        return celebrate ? .happy : .idle
+        return celebrate && !model.history.latestRequestStopped ? .happy : .idle
     }
 
     var body: some View {
@@ -104,8 +104,8 @@ struct ChatView: View {
         .onChange(of: navigation.panel?.id) { if navigation.panel != nil { actions = nil } }
         .onChange(of: model.working) { before, after in
             resultJob?.cancel()
-            celebrate = before && !after && !model.listVisible && observedThread == model.thread &&
-                model.history.messages.last?.requestCancelled != true
+            celebrate = before && !after && model.online && !model.listVisible && observedThread == model.thread &&
+                !model.updating.contains("stop-" + model.thread)
             if celebrate {
                 resultJob = Task {
                     try? await Task.sleep(for: .milliseconds(900))
