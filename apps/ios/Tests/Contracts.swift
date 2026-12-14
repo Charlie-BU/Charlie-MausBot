@@ -142,6 +142,45 @@ private enum Contracts {
         try rejects(.invalidResponse, "Broken event forces a fresh snapshot") { _ = try parser.receive("") }
     }
 
+    static func streaming() throws {
+        let first = StreamReveal.Slot(block: 0)
+        let start = StreamReveal("下午三点", previous: nil, now: 1)
+        let added = StreamReveal("下午三点  **确认** 文档  👋🏽 nova", previous: start, now: 2)
+        let words = added.parts[first]?.words ?? []
+        let old = words.prefix { $0.offset < "下午三点".utf8.count }
+        try require(old.map(\.value).joined() == "下午三点" && old.allSatisfy { $0.start <= start.lastStart } &&
+                    words.dropFirst(old.count).first?.start == 2, "CJK resegmentation never replays the visible prefix")
+        let mixed = StreamReveal("A **bold** [link](https://example.org) `code` e\u{301} 👩🏽‍💻。", previous: nil, now: 4)
+        guard let rich = mixed.parts[first] else { throw ContractError(description: "Missing inline content") }
+        try require(rich.words.map(\.value).joined() == "Abolde\u{301}👩🏽‍💻。" &&
+                    rich.words.allSatisfy { String(rich.rich[$0.range].characters) == $0.value } &&
+                    rich.rich.runs.contains { $0.link != nil }, "Grapheme ranges and rich text survive, skipping code, links and whitespace")
+        let next = StreamReveal("A B C D E F G H I J", previous: nil, now: 5)
+        let batch = StreamReveal(next.source + " K L M N O P", previous: next, now: 5.005)
+        let times = batch.parts[first]?.words.map(\.start) ?? []
+        try require(times.count == 16 && times == times.sorted() && abs(next.lastStart - 5.096) < 0.000_001 &&
+                    abs(batch.deadline - 5.401) < 0.000_001, "Successive bursts respect Electron's 96 ms scheduling horizon")
+        let tiny = StreamReveal("one tw", previous: nil, now: 6)
+        let extensionText = StreamReveal("one two three", previous: tiny, now: 6.3)
+        try require(abs(tiny.lastStart - 6.016) < 0.000_001 && extensionText.parts[first]?.words.dropFirst().first?.start == tiny.lastStart &&
+                    extensionText.lastStart == 6.3, "Words stagger by at most 16 ms and completing a token does not restart its fade")
+        let blocks = StreamReveal("## 标题\n\n> 说明\n\n```swift\ncall()\n```\n\nA | B\n-- | --\n1 | 2", previous: nil, now: 7)
+        try require(blocks.parts.count == 6 && blocks.parts[first]?.source == "标题" &&
+                    blocks.parts[.init(block: 1)]?.source == "说明" && blocks.parts[.init(block: 2)] == nil &&
+                    blocks.parts[.init(block: 3, row: 1, column: 1)]?.source == "2",
+                    "Headings, quotes and table cells get individual spans, fenced code stays immediate")
+        let settled = StreamReveal.updating(added.source, previous: added, streamAge: nil, now: 2.035, reduced: false)
+        let revisit = StreamReveal.updating(added.source, previous: nil, streamAge: 5, now: 10, reduced: false)
+        try require(settled?.deadline == added.deadline && (revisit?.deadline ?? 10) < 10 &&
+                    StreamReveal.updating("history", previous: nil, streamAge: nil, now: 12, reduced: false) == nil &&
+                    StreamReveal.updating("reply", previous: added, streamAge: 0, now: 12, reduced: true) == nil,
+                    "Finalization retains in-flight words, history, remounts and Reduce Motion skip replay")
+        let values = (-1...31).map { StreamReveal.opacity(age: Double($0) / 100) }
+        try require(values == values.sorted() && values.first == 0 && values.last == 1 &&
+                    abs(values[16] - 0.5) < 0.000_001 && abs(StreamReveal.opacity(age: 0.075) - 0.129162) < 0.000_01,
+                    "The 300 ms ease-in-out ramp matches the Web curve")
+    }
+
     static func composing() throws {
         let message = "👨‍👩‍👦 复盘\n照片 🐭\n附件\n第四行"
         let selection = DraftSelection(message, selection: message.range(of: "照片 🐭\n附件\n"))
@@ -621,6 +660,7 @@ struct RunContracts {
             try Contracts.messages()
             try Contracts.formatting()
             try Contracts.composing()
+            try Contracts.streaming()
             try await Contracts.qrPhoto()
             try Contracts.routines()
             try Contracts.limits()
@@ -635,6 +675,7 @@ final class MausBotTests: XCTestCase {
     func testEventsAndSnapshots() throws { try Contracts.messages() }
     func testChatContentAndRequests() throws { try Contracts.formatting() }
     func testEditingLongDrafts() throws { try Contracts.composing() }
+    func testStreamingText() throws { try Contracts.streaming() }
     func testQRImage() async throws { try await Contracts.qrPhoto() }
     func testRoutineValidation() throws { try Contracts.routines() }
     func testMediaAndAttention() throws { try Contracts.limits() }

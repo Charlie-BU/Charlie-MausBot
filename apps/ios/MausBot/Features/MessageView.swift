@@ -131,7 +131,8 @@ struct MessageView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("source-" + message.id)
         } else {
-            MarkdownView(text: text, context: MessageFiles(thread: model.thread, message: message.id, files: files), onTint: mine)
+            MarkdownView(text: text, context: MessageFiles(thread: model.thread, message: message.id, files: files),
+                         onTint: mine, streamBegan: !mine && message.id.hasPrefix("stream-") ? message.at : nil)
                 .equatable()
         }
     }

@@ -57,6 +57,16 @@ private enum Load {
             precondition(current.count == 601 && current.last?.id == "reply:live:next")
         }
         let streamed = clock.now
+        var frame: StreamReveal?
+        var text = ""
+        for index in 0..<240 {
+            text += index.isMultiple(of: 5) ? "\n\n**下一步** " : "确认时间和参会人，"
+            let now = Double(index) / 30
+            frame = StreamReveal(text, previous: frame, now: now)
+            precondition(frame!.deadline <= now + 0.397)
+        }
+        precondition(frame?.source == text && frame?.parts.count == 48)
+        print("✓ \(text.utf8.count) UTF-8 bytes, 240 rich text updates, 48 paragraphs in \(streamed.duration(to: clock.now))")
         precondition(workspace.history.live.first?.text == String(repeating: "好🐭", count: 300))
         precondition(workspace.history.messages == messages)
         print("✓ 1,000 messages, 600 visible rows, 1,000 Markdown blocks, 300 Unicode deltas replayed twice")

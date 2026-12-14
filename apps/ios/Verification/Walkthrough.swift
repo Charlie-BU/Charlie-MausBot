@@ -87,4 +87,99 @@ enum Walkthrough {
         }
     }
 }
+
+@Observable @MainActor
+private final class RevealSample {
+    var text = "下午三点"
+    var start: Double? = Double.nowMS - 10_000
+}
+
+private struct RevealLines: View {
+    let sample: RevealSample
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            MarkdownView(text: sample.text, streamBegan: sample.start).equatable()
+                .frame(height: 48)
+            MarkdownView(text: sample.text)
+                .frame(height: 48)
+        }
+        .foregroundStyle(.black)
+        .padding(.leading, 12)
+        .frame(width: 360, height: 96, alignment: .leading)
+        .background(.white)
+    }
+}
+
+extension Walkthrough {
+    static func reveal() async throws {
+        let sample = RevealSample()
+        let root = RevealLines(sample: sample)
+            .environment(Navigation())
+            .environment(\.displayScale, 2)
+            .environment(\.colorScheme, .light)
+            .environment(\.scenePhase, .active)
+            .environment(\.locale, Locale(identifier: "zh-Hans"))
+        let bounds = CGRect(x: 0, y: 0, width: 360, height: 96)
+        let host = try CaptureHost(root, bounds: bounds, dark: false)
+        defer { host.detach() }
+        let target = URL(filePath: CommandLine.arguments[1], directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 2
+        format.opaque = true
+        let canvas = UIGraphicsImageRenderer(bounds: bounds, format: format)
+
+        func capture(_ index: Int) throws -> (ink: [Int], reference: [Int]) {
+            host.view.layoutIfNeeded()
+            let image = canvas.image { _ in
+                host.view.drawHierarchy(in: bounds, afterScreenUpdates: true)
+            }
+            guard let cg = image.cgImage, let png = image.pngData(),
+                  let context = CGContext(data: nil, width: cg.width, height: cg.height, bitsPerComponent: 8,
+                                          bytesPerRow: cg.width, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0),
+                  let bytes = context.data?.assumingMemoryBound(to: UInt8.self) else { throw ClientError.invalidFile }
+            try png.write(to: target.appending(path: "line-\(index).png"))
+            context.draw(cg, in: CGRect(x: 0, y: 0, width: cg.width, height: cg.height))
+            let half = cg.width * cg.height / 2
+            let ink = UnsafeBufferPointer(start: bytes, count: half * 2).map { 255 - Int($0) }
+            return (Array(ink[..<half]), Array(ink[half...]))
+        }
+
+        try await Task.sleep(for: .milliseconds(160))
+        let initial = try capture(0)
+        let baseline = initial.reference.reduce(0, +)
+        try check(initial.ink == initial.reference && baseline > 1_000, "A remounted live message is immediately visible")
+        let prefix = initial.reference.indices.filter { initial.reference[$0] > 0 }
+        var worst = 0
+        var passes = true
+        for batch in 0..<2 {
+            let previous = try capture(batch * 20 + 1)
+            sample.text += batch == 0 ? "  **确认** 文档  👋🏽 nova" : " 完成 [链接](https://example.org)"
+            let start = CACurrentMediaTime()
+            var ratios = [Double]()
+            let priorInk = previous.ink.reduce(0, +)
+            for step in 2...20 {
+                if step == 4 && batch == 1 { sample.start = nil }
+                try await Task.sleep(for: .milliseconds(17))
+                let current = try capture(batch * 20 + step)
+                let elapsed = Int((CACurrentMediaTime() - start) * 1000)
+                let difference = prefix.reduce(0) { $0 + abs(current.ink[$1] - current.reference[$1]) }
+                worst = max(worst, difference)
+                let ratio = Double(current.ink.reduce(0, +) - priorInk) / Double(max(1, current.reference.reduce(0, +) - priorInk))
+                ratios.append(ratio)
+                print("Batch \(batch + 1), frame \(batch * 20 + step), \(elapsed) ms, relative ink \(String(format: "%.4f", ratio))")
+                if step == 20 { passes = passes && current.ink == current.reference }
+            }
+            try check(ratios.contains { $0 > 0.05 && $0 < 0.97 } && zip(ratios, ratios.dropFirst()).allSatisfy { $0 <= $1 + 0.015 },
+                      "Batch \(batch + 1) fades progressively without flashing")
+        }
+        try check(worst == 0, "Zero changed foreground pixels in the prefix across both updates")
+        try check(passes, "Both batches settle to the exact static Markdown raster")
+    }
+
+    private static func check(_ ok: Bool, _ label: String) throws {
+        guard ok else { throw NSError(domain: "StreamReveal", code: 1, userInfo: [NSLocalizedDescriptionKey: label]) }
+        print("✓", label)
+    }
+}
 #endif

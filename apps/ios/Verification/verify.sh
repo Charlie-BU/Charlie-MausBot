@@ -108,6 +108,8 @@ if (( ui )); then
     "$runner" "$output/Sample" "$scratch/sample.json"
   fi
   if (( motion )); then
+    echo 'Comparing live and static Markdown in the same UIKit window'
+    "$runner" "$output/Reveal" --reveal | tee "$output/reveal.log"
     echo 'Recording the scripted UIKit walkthrough'
     "$runner" "$scratch" --walkthrough | ffmpeg -y -loglevel error -nostdin -f rawvideo -pixel_format rgba \
       -video_size 780x1528 -framerate 30 -i pipe:0 -c:v libx264 -crf 17 -preset veryfast -pix_fmt yuv420p \

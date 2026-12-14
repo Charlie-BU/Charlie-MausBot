@@ -1,36 +1,45 @@
 import SwiftUI
+import QuartzCore
 
 struct MarkdownView: View, Equatable {
     let text: String
     var context: MessageFiles?
     var onTint = false
+    var streamBegan: Double?
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @State private var reveal: StreamReveal?
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.text == rhs.text && lhs.context == rhs.context && lhs.onTint == rhs.onTint
+        lhs.text == rhs.text && lhs.context == rhs.context && lhs.onTint == rhs.onTint && lhs.streamBegan == rhs.streamBegan
     }
 
     private var secondary: Color { onTint ? .white.opacity(0.92) : Palette.inkSecondary }
     private var inset: Color { onTint ? .black.opacity(0.16) : Palette.inset }
     @Environment(Navigation.self) private var navigation
 
-    private func rich(_ value: String) -> Text {
-        let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace,
-                                                               failurePolicy: .returnPartiallyParsedIfPossible)
-        guard let result = try? AttributedString(markdown: value, options: options) else { return Text(verbatim: value) }
-        return Text(result)
+    @ViewBuilder private func rich(_ value: String, _ frame: StreamReveal?, _ slot: StreamReveal.Slot) -> some View {
+        if let fragment = frame?.parts[slot] {
+            StreamingText(fragment: fragment)
+        } else {
+            Text(StreamReveal.Fragment.parse(value))
+        }
     }
 
     var body: some View {
+        let frame = StreamReveal.updating(text, previous: reveal, streamAge: streamBegan.map { (Double.nowMS - $0) / 1_000 },
+                                          now: CACurrentMediaTime(), reduced: reduced)
+        let blocks = frame?.blocks ?? MarkdownBlock.parse(text)
         VStack(alignment: .leading, spacing: 10) {
-            ForEach(Array(MarkdownBlock.parse(text).enumerated()), id: \.offset) { _, block in
+            ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
+                let slot = StreamReveal.Slot(block: index)
                 switch block {
                 case let .text(value):
-                    rich(value).lineSpacing(5)
+                    rich(value, frame, slot).lineSpacing(5)
                 case let .heading(value, level):
-                    rich(value).font(.maus([19, 17, 16][min(level, 3) - 1], .semibold)).accessibilityAddTraits(.isHeader)
+                    rich(value, frame, slot).font(.maus([19, 17, 16][min(level, 3) - 1], .semibold)).accessibilityAddTraits(.isHeader)
                 case let .quote(value):
                     HStack(spacing: 10) {
                         Capsule().fill(onTint ? .white.opacity(0.55) : Palette.hairline).frame(width: 3)
-                        rich(value).lineSpacing(4).foregroundStyle(secondary)
+                        rich(value, frame, slot).lineSpacing(4).foregroundStyle(secondary)
                     }.fixedSize(horizontal: false, vertical: true)
                 case let .code(language, source):
                     VStack(alignment: .leading, spacing: 0) {
@@ -53,7 +62,7 @@ struct MarkdownView: View, Equatable {
                             ForEach(rows.indices, id: \.self) { i in
                                 GridRow {
                                     ForEach(rows[i].indices, id: \.self) { c in
-                                        rich(rows[i][c]).font(.maus(14, i == 0 ? .semibold : .regular))
+                                        rich(rows[i][c], frame, .init(block: index, row: i, column: c)).font(.maus(14, i == 0 ? .semibold : .regular))
                                             .frame(maxWidth: 228, alignment: .leading).fixedSize(horizontal: false, vertical: true)
                                     }
                                 }
@@ -64,6 +73,12 @@ struct MarkdownView: View, Equatable {
                 case .rule: Divider().overlay(onTint ? .white.opacity(0.45) : Palette.hairline)
                 }
             }
+        }
+        .onChange(of: frame?.source, initial: true) { reveal = frame }
+        .task(id: streamBegan == nil ? frame?.deadline : nil) {
+            guard streamBegan == nil, let frame else { return }
+            try? await Task.sleep(for: .seconds(max(0, frame.deadline - CACurrentMediaTime())))
+            if !Task.isCancelled { reveal = nil }
         }
         .font(.maus(15))
         .tint(onTint ? .white : Palette.accentText)

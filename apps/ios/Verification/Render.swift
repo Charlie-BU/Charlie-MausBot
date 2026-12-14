@@ -43,6 +43,9 @@ private final class Host: NSObject, UIApplicationDelegate {
                 case "--walkthrough":
                     Render.registerFonts()
                     try await Walkthrough.record()
+                case "--reveal":
+                    Render.registerFonts()
+                    try await Walkthrough.reveal()
                 case "--accessibility":
                     Render.registerFonts()
                     try await AccessibilityCheck.run()
