@@ -52,6 +52,29 @@ final class MausBotUITests: XCTestCase {
         XCTAssertTrue(input.isHittable, file: file, line: line)
     }
 
+    @discardableResult
+    private func enterDraft(_ text: String, in input: XCUIElement,
+                            file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+        input.tap()
+        input.typeText(text)
+        // typeText temporarily connects a hardware keyboard and moves the composer.
+        checkKeyboardEdge(input, file: file, line: line)
+        XCTAssertEqual(input.value as? String, text, file: file, line: line)
+        let send = visible("send", file: file, line: line)
+        XCTAssertTrue(send.wait(for: \.isHittable, toEqual: true, timeout: 3), file: file, line: line)
+        return send
+    }
+
+    private func openPeer(_ id: String, file: StaticString = #filePath, line: UInt = #line) {
+        let search = visible("search", file: file, line: line)
+        let row = element("peer-" + id)
+        // A row behind the floating footer can report a hit point that opens Search.
+        if !row.exists || !row.isHittable || row.frame.maxY > search.frame.minY { app.swipeUp() }
+        XCTAssertTrue(row.isHittable, file: file, line: line)
+        XCTAssertLessThan(row.frame.midY, search.frame.minY, file: file, line: line)
+        row.tap()
+    }
+
     func testPairOnlyAfterBothFields() {
         launch("--ui-pair")
         visible("pair-scan")
@@ -187,9 +210,7 @@ final class MausBotUITests: XCTestCase {
     func testQuestionRequiresAnAnswer() {
         launch()
         visible("chief")
-        let artist = element("peer-art")
-        if !artist.isHittable { app.swipeUp() }
-        visible("peer-art").tap()
+        openPeer("art")
         visible("pending-action").tap()
         XCTAssertFalse(visible("submit-answer").isEnabled)
         visible("answer-0-0").tap()
@@ -238,9 +259,7 @@ final class MausBotUITests: XCTestCase {
         launch()
         visible("chief").tap()
         let input = visible("composer")
-        input.tap()
-        input.typeText("帮我写一条给小满的提醒。")
-        let send = visible("send")
+        let send = enterDraft("帮我写一条给小满的提醒。", in: input)
         capture("发送前")
         send.tap()
         let ending = app.descendants(matching: .any)
@@ -258,9 +277,7 @@ final class MausBotUITests: XCTestCase {
         launch(extra: ["--ui-history"])
         visible("chief").tap()
         let input = visible("composer")
-        input.tap()
-        input.typeText("请起草一条提醒。")
-        visible("send").tap()
+        enterDraft("请起草一条提醒。", in: input).tap()
         visible("stop")
         let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.24))
         let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.54))
@@ -289,16 +306,12 @@ final class MausBotUITests: XCTestCase {
         launch()
         visible("chief").tap()
         let input = visible("composer")
-        input.tap()
-        input.typeText("先写一条短消息。")
-        visible("send").tap()
+        enterDraft("先写一条短消息。", in: input).tap()
         visible("stop").tap()
         XCTAssertTrue(app.staticTexts["已停止"].waitForExistence(timeout: 4))
         XCTAssertFalse(element("stop").exists)
         capture("中途停止")
-        input.tap()
-        input.typeText("再写一版。")
-        visible("send").tap()
+        enterDraft("再写一版。", in: input).tap()
         visible("stop")
         XCTAssertTrue(element("stop").waitForNonExistence(timeout: 23))
         XCTAssertTrue(visible("dictate").isHittable)
@@ -311,11 +324,8 @@ final class MausBotUITests: XCTestCase {
         launch()
         visible("chief").tap()
         let input = visible("composer")
-        input.tap()
         let draft = "周五下午两点见。"
-        input.typeText(draft)
-        let send = visible("send")
-        checkKeyboardEdge(input)
+        let send = enterDraft(draft, in: input)
         XCUIDevice.shared.press(.home)
         app.activate()
         XCTAssertEqual(visible("composer").value as? String, draft)
@@ -345,10 +355,7 @@ final class MausBotUITests: XCTestCase {
         visible("chief").tap()
         let input = visible("composer")
         capture("大字对话")
-        input.tap()
-        input.typeText("走查改到下午两点。")
-        XCTAssertTrue(visible("send").isHittable)
-        checkKeyboardEdge(input)
+        enterDraft("走查改到下午两点。", in: input)
         capture("大字输入")
     }
 
@@ -364,10 +371,7 @@ final class MausBotUITests: XCTestCase {
         XCTAssertLessThanOrEqual(end.frame.maxY, input.frame.minY)
         XCTAssertTrue(visible("reactions-minutes").isHittable)
         capture("中英混排与代码")
-        input.tap()
-        input.typeText("周五 14:00，Studio A 见。")
-        XCTAssertTrue(visible("send").isHittable)
-        checkKeyboardEdge(input)
+        enterDraft("周五 14:00，Studio A 见。", in: input)
         let badge = visible("reactions-minutes")
         XCTAssertTrue(end.isHittable && badge.isHittable)
         let clearance = input.frame.minY - badge.frame.midY
@@ -544,19 +548,18 @@ final class MausBotUITests: XCTestCase {
     func testRoomMentionsAndDraftRestore() {
         launch()
         visible("chief")
-        if !element("peer-team").isHittable { app.swipeUp() }
-        visible("peer-team").tap()
+        openPeer("team")
         let composer = visible("composer")
         composer.tap()
         composer.typeText("@")
+        checkKeyboardEdge(composer)
         capture("群聊成员建议")
         visible("mention-art").tap()
         let draft = visible("composer").value as? String
         XCTAssertTrue(draft?.hasPrefix("@小绘") == true)
         XCTAssertFalse(element("mention-art").exists)
         visible("open-list").tap()
-        if !element("peer-team").isHittable { app.swipeUp() }
-        visible("peer-team").tap()
+        openPeer("team")
         XCTAssertEqual(visible("composer").value as? String, draft)
     }
 
