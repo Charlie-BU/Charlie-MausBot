@@ -9,17 +9,17 @@ struct ChatView: View {
     @Environment(\.accessibilityReduceMotion) private var reduced
     @Environment(\.scenePhase) private var scenePhase
     @State private var phase: ScrollPhase = .idle
-    @State private var bottomDistance: CGFloat = 0
-    @State private var timelineTravel: CGFloat = 0
+    @State private var scrollBand: ScrollBand?
+    @State private var endVisible = false
+    private var atTail: Bool { endVisible || scrollBand?.bottom == true }
+    @State private var position = TimelinePosition()
     @State private var follow = true
     @State private var pendingCount = 0
-    @State private var revealLatest = false
     @State var actions: String? = nil
     @State private var flash: String?
     @Environment(\.layoutDirection) private var direction
     @State private var swipe = MessageSwipe()
     @State private var celebrate = false
-    @State private var visibleProgress = false
     @State private var draftFrame: CGRect = .zero
     @ScaledMetric(relativeTo: .body) private var requestHeight: CGFloat = 160
     @State private var resultJob: Task<Void, Never>?
@@ -27,7 +27,7 @@ struct ChatView: View {
     private let tail = "latest-row"
     private let coordinateSpace = "chat"
 
-    private var availableHeight: CGFloat { height - (model.online ? 0 : 44) }
+    private var availableHeight: CGFloat { height }
     private var timelineHeight: CGFloat { availableHeight - draftFrame.height }
     private var minimumHeightForToolbar: CGFloat {
         model.displayed.messages.last?.card?.isOpen == true ? 70 + requestHeight : 126
@@ -36,14 +36,15 @@ struct ChatView: View {
     private var showsPin: Bool { showsToolbar && timelineHeight >= minimumHeightForToolbar + 50 && !model.pinnedMessages.isEmpty }
 
     private var needsProgress: Bool {
-        !model.browsing && model.working && model.history.live.isEmpty && model.history.openCards.isEmpty &&
-            model.history.messages.last?.goalRun?.running != true
+        !model.listVisible && model.working && !model.history.latestRequestStopped &&
+            !model.updating.contains("stop-" + model.thread) && model.history.openCards.isEmpty &&
+            model.currentTask?.activity != "waiting-on-you" && (model.thread != peer.threadId || peer.activity != "waiting-on-you")
     }
 
     private var readTarget: Workspace.ReadTarget? {
         model.readTarget(visible: availableHeight >= 250 && draftFrame.height > 0 && showsToolbar &&
-                         scenePhase == .active && navigation.panel == nil && !navigation.dragging &&
-                         !navigation.picking && actions == nil && phase == .idle && follow && bottomDistance <= 8)
+                         scenePhase == .active && navigation.panel == nil && navigation.previewing == nil && !navigation.dragging &&
+                         !navigation.picking && actions == nil && phase == .idle && follow && atTail)
     }
 
     private var expression: Expression {
@@ -62,14 +63,19 @@ struct ChatView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ConnectionStrip()
             timeline
                 .floatingBar(.top) {
                     if showsToolbar { topBar.transition(reduced ? .identity : .unfold) }
                 }
                 .animation(reduced ? nil : MausMotion.menu, value: showsToolbar)
                 .floatingBar(.bottom) {
-                    Composer(peer: peer, height: availableHeight, toolbarHidden: !showsToolbar)
+                    VStack(spacing: 0) {
+                        if needsProgress {
+                            WorkPresence(peer: peer, expression: expression, started: model.workStartedAt)
+                                .transition(reduced ? .identity : .lift)
+                        }
+                        Composer(peer: peer, height: availableHeight, toolbarHidden: !showsToolbar)
+                    }.animation(reduced ? nil : MausMotion.panel, value: needsProgress)
                         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(coordinateSpace)) } action: { frame in
                             var update = Transaction()
                             update.disablesAnimations = draftFrame.height == 0
@@ -78,21 +84,49 @@ struct ChatView: View {
                 }
         }
         .coordinateSpace(name: coordinateSpace)
-        .onAppear { observedThread = model.thread }
-        .task(id: needsProgress) {
-            visibleProgress = false
-            guard needsProgress else { return }
-            do { try await Task.sleep(for: .milliseconds(260)) } catch { return }
-            if !Task.isCancelled && needsProgress { visibleProgress = true }
+        .overlayPreferenceValue(BubbleActionKey.self) { menu in
+            if let menu, actions != nil {
+                FloatingBubbleActions(menu: menu, bottom: draftFrame.minY, top: showsToolbar ? (showsPin ? 114 : 64) : 0) {
+                    withAnimation(reduced ? nil : MausMotion.menu) { actions = nil }
+                }
+            }
         }
+        .onAppear { observedThread = model.thread }
+        .task(id: model.displayed.revision) {
+            let thread = model.thread
+            let snapshot = model.displayed
+            let job = Task.detached(priority: .utility) {
+                ImageInventory(thread: thread, messages: snapshot.messages)
+            }
+            let index = await withTaskCancellationHandler { await job.value } onCancel: { job.cancel() }
+            guard !Task.isCancelled, thread == model.thread else { return }
+            navigation.images = index
+            if model.online && !model.listVisible {
+                model.thumbnails.prefetch(index.nearVisible(position.appearedIDs), using: model.server)
+            }
+        }
+        .onChange(of: readTarget != nil, initial: true) { _, reading in model.readingLatest = reading }
         .task(id: readTarget) {
             guard let target = readTarget else { return }
             do { try await Task.sleep(for: .milliseconds(360)) } catch { return }
             guard readTarget == target else { return }
+            #if os(iOS)
+            let through = Date.now
+            if await model.markRead(target) {
+                await PhoneAlerts.shared.clearDelivered(in: target.thread, through: through, for: model)
+            }
+            #else
             await model.markRead(target)
+            #endif
         }
         .sensoryFeedback(.selection, trigger: swipe.distance >= MessageSwipe.replyThreshold) { _, crossed in crossed }
-        .onChange(of: model.listVisible) { if model.listVisible { actions = nil } }
+        .onChange(of: model.listVisible) {
+            if model.listVisible { actions = nil; navigation.selectedPassage = nil }
+        }
+        .onChange(of: navigation.focusedComposer) {
+            if navigation.focusedComposer != nil { navigation.selectedPassage = nil }
+        }
+        .onChange(of: actions) { if actions != nil { navigation.selectedPassage = nil } }
         .onChange(of: model.history.lastID) {
             if let actions, !model.rows.contains(where: { $0.id == actions }) { self.actions = nil }
         }
@@ -112,14 +146,27 @@ struct ChatView: View {
         .onDisappear { resultJob?.cancel() }
     }
 
+    private var chatTitle: some View {
+        HStack(spacing: 5) {
+            Identity(peer: peer, size: 26, state: expression, peers: model.peers, typed: navigation.typed,
+                     animated: !model.listVisible)
+            Text(peer.name).font(.headline).lineLimit(1).minimumScaleFactor(0.8)
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        }
+        .padding(.horizontal, 11).frame(minHeight: 44)
+        .fixedSize(horizontal: false, vertical: true).contentShape(Capsule())
+    }
+
     private var topBar: some View {
         let shift = peer.isGroup ? 0 : min(24, max(0, (344 - width) / 2))
         let available = peer.isGroup ? width - 126 : width - 216 + 2 * shift
         return VStack(spacing: 6) {
             ZStack {
                 HStack(spacing: 6) {
-                    IconButton("chevron.backward", "Bot 列表", size: 15) { model.listVisible = true }
-                        .plate(interactive: true).accessibilityIdentifier("open-list")
+                    IconButton("chevron.backward", "Bot 列表", size: 15) {
+                        navigation.endComposerEditing()
+                        model.listVisible = true
+                    }.plate(interactive: true).accessibilityIdentifier("open-list")
                     if !peer.isGroup {
                         Button { navigation.panel = .models(peer) } label: {
                             EngineMark(selection: peer.modelSelection)
@@ -129,28 +176,22 @@ struct ChatView: View {
                     }
                     Spacer()
                     IconMenu(symbol: "ellipsis", label: "更多操作") {
-                        Button("新对话", systemImage: "square.and.pencil") { Task { await model.newThread(peer) } }
-                        Button("全部对话", systemImage: "bubble.left.and.bubble.right") { navigation.panel = .threads(peer) }
                         Button("查找消息", systemImage: "magnifyingglass") { navigation.panel = .search(model.thread) }
-                        if !showsPin && !model.pinnedMessages.isEmpty {
-                            Button("置顶消息", systemImage: "pin") { navigation.panel = .pins(model.thread) }
-                        }
                         if !peer.isGroup {
-                            Button("Bot 资料", systemImage: "person.crop.circle") { navigation.panel = .profile(peer) }
+                            Button("定时任务", systemImage: "clock.arrow.circlepath") { navigation.panel = .routines(peer) }
+                            Button("Skills", systemImage: "sparkles") { navigation.panel = .skills(peer) }
+                            Button("记忆", systemImage: "brain") { navigation.panel = .memory(peer) }
                             Button("跟进", systemImage: "bookmark") { navigation.panel = .followUps(peer) }
                         }
-                    }.plate(interactive: true)
+                    }.plate(interactive: true).accessibilityIdentifier("chat-tools")
                 }
-                Button { navigation.panel = peer.isGroup ? .threads(peer) : .profile(peer) } label: {
-                    HStack(spacing: 5) {
-                        Identity(peer: peer, size: 26, state: expression, peers: model.peers, typed: navigation.typed,
-                                 animated: !model.listVisible)
-                        Text(peer.name).font(.headline).lineLimit(1).minimumScaleFactor(0.8)
-                            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                Group {
+                    if peer.isGroup {
+                        chatTitle.accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
+                    } else {
+                        Button { navigation.panel = .profile(peer) } label: { chatTitle }
                     }
-                    .padding(.horizontal, 11).frame(minHeight: 44)
-                    .fixedSize(horizontal: false, vertical: true).contentShape(Capsule())
-                }.plate(interactive: true).frame(maxWidth: min(196, max(70, available))).offset(x: shift)
+                }.plate(interactive: !peer.isGroup).frame(maxWidth: min(196, max(70, available))).offset(x: shift)
                     .accessibilityShowsLargeContentViewer { Text(peer.name) }
                     .accessibilityLabel(peer.name + "，" + expression.label)
                     .accessibilityIdentifier("identity")
@@ -162,7 +203,7 @@ struct ChatView: View {
                     Button { model.reload(message: pin) } label: {
                         Label(model.history.messages.first { $0.id == pin }?.shortText ?? "置顶消息", systemImage: "pin.fill")
                             .lineLimit(1).font(.footnote).frame(maxWidth: .infinity, minHeight: 42, alignment: .leading)
-                    }
+                    }.accessibilityIdentifier("pinned-jump")
                     if count > 1 {
                         Button { navigation.panel = .pins(id) } label: {
                             Text("全部 \(count) 条").font(.footnote).lineLimit(1)
@@ -186,199 +227,280 @@ struct ChatView: View {
         follow && !model.browsing && model.focus == nil && !model.loadingOlder
     }
 
-    private var needsBottomCorrection: Bool {
-        anchorsBottom && !model.loading && phase == .idle && bottomDistance > 2
+    private var shouldRecheckTail: Bool {
+        !follow && endVisible && phase == .idle && !model.browsing && model.focus == nil &&
+            !model.loadingOlder && !position.reloading && !model.listVisible
     }
 
     private var latestVisible: Bool {
-        (revealLatest || model.browsing) && !model.listVisible && actions == nil
+        (model.browsing || (!follow && scrollBand?.away == true && !endVisible)) && !model.listVisible && actions == nil
+    }
+
+    private var jumpMotion: Animation? {
+        reduced ? nil : .timingCurve(0.21, 0.76, 0.3, 1, duration: 0.36)
     }
 
     private var timeline: some View {
         ScrollViewReader { proxy in
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 12) {
-                    if model.displayed.hasMore && model.online {
-                        Button {
-                            let first = model.rows.first?.id
-                            Task {
-                                do {
-                                    try await model.older()
-                                    if let first { proxy.scrollTo(first, anchor: .top) }
-                                } catch { model.report(error) }
-                            }
-                        } label: {
-                            Text(model.loadingOlder ? "正在加载…" : "加载更早的消息")
-                                .font(.footnote).foregroundStyle(Palette.inkSecondary)
-                                .frame(maxWidth: .infinity, minHeight: 44)
-                        }.disabled(model.loadingOlder || model.loading)
+            messageScroll(proxy)
+                .id(model.displayed.identity)
+                .transition(reduced ? .identity :
+                    .asymmetric(insertion: .opacity.combined(with: .offset(y: model.browsing ? -72 : 72)),
+                                removal: .opacity.combined(with: .offset(y: model.browsing ? 72 : -72))))
+                .animation(jumpMotion, value: model.displayed.identity)
+                .overlay(alignment: .bottom) { latestButton(proxy) }
+                .overlay(alignment: .top) {
+                    if model.loadingOlder {
+                        ProgressView().controlSize(.small).padding(8).plate().allowsHitTesting(false)
                     }
-                    ForEach(model.rows) { row in
+                }
+                .overlay { empty }
+                // A disclosure changes content height, not the user's scroll intent.
+                .onChange(of: navigation.workDisclosureID) {
+                    actions = nil
+                    guard (follow || atTail), !model.browsing, model.focus == nil, !model.loadingOlder,
+                          phase != .interacting, phase != .decelerating else { return }
+                    resumeFollowing()
+                    withAnimation(reduced ? nil : MausMotion.panel) { proxy.scrollTo(tail, anchor: .bottom) }
+                }
+                // A lazy stack can overestimate its height after a long swipe. Trust
+                // the visible tail once the last layout from the drag has settled.
+                .task(id: shouldRecheckTail) {
+                    guard shouldRecheckTail else { return }
+                    #if os(iOS)
+                    await position.nextFrame()
+                    #else
+                    await Task.yield()
+                    #endif
+                    if !Task.isCancelled && shouldRecheckTail { resumeFollowing() }
+                }
+                .onChange(of: navigation.resumeLatest) { toLatest(proxy) }
+                .onChange(of: model.lastSendID) { _, id in
+                    guard id != nil else { return }
+                    if anchorsBottom { keepLatest(proxy) } else { toLatest(proxy) }
+                }
+                .onChange(of: model.history.lastID) {
+                    if anchorsBottom { keepLatest(proxy) }
+                    if !follow && !model.loading, let latest = model.history.messages.last, !latest.isMine,
+                       latest.kind == "text" || latest.card != nil { pendingCount += 1 }
+                }
+                .task(id: model.focus?.id) {
+                    guard let target = model.focus, target.thread == model.thread else { flash = nil; return }
+                    follow = false
+                    position.cancelFollowing()
+                    position.release()
+                    model.atBottom = false
+                    await Task.yield()
+                    guard !Task.isCancelled, model.focus == target else { return }
+                    let rows = model.rows
+                    let anchor: UnitPoint = rows.prefix(2).contains(where: { $0.id == target.message }) ? .top :
+                        rows.suffix(2).contains(where: { $0.id == target.message }) ? .bottom : .center
+                    withAnimation(jumpMotion) { proxy.scrollTo(target.message, anchor: anchor) }
+                    withAnimation(reduced ? nil : MausMotion.message) { flash = target.message }
+                    do { try await Task.sleep(for: .seconds(1.65)) } catch { return }
+                    guard model.focus == target else { return }
+                    withAnimation(reduced ? nil : MausMotion.menu) { flash = nil }
+                    model.focus = nil
+                    if !model.browsing && atTail && phase == .idle { resumeFollowing() }
+                }
+                .onDisappear { position.loadingTask?.cancel(); position.cancelFollowing(); position.release() }
+        }
+    }
+
+    @ViewBuilder private var empty: some View {
+        if model.displayed.messages.isEmpty && !model.working && model.pending.isEmpty && model.history.live.isEmpty {
+            if model.loading { ProgressView() }
+            else {
+                VStack(spacing: 8) {
+                    Identity(peer: peer, size: 52, state: .idle, peers: model.peers, animated: false)
+                    Text(peer.name).font(.headline)
+                    Text(model.online ? "开始一段新对话" : "联网后加载消息，可以先写草稿")
+                        .font(.footnote).foregroundStyle(Palette.inkSecondary)
+                }.allowsHitTesting(false)
+            }
+        }
+    }
+
+    private func messageScroll(_ proxy: ScrollViewProxy) -> some View {
+        let rows = model.rows
+        let space = coordinateSpace
+        let bottomEdge = draftFrame.minY
+        let canPage = model.displayed.hasMore
+        let needsOffsets = ScrollBand.needsOffsets(following: anchorsBottom, phase: phase)
+        let anchorIDs = position.anchorIDs(rows, hasMore: canPage)
+        return ScrollView {
+            LazyVStack(alignment: .leading, spacing: 12) {
+                ForEach(rows) { row in
+                    let measure = anchorIDs.contains(row.anchor)
+                    VStack(alignment: .leading, spacing: 12) {
                         switch row {
                         case .message(let message):
-                            if model.unreadStart == message.id && !model.browsing {
-                                UnreadDivider()
-                            }
-                            bubble(message, proxy: proxy)
-                        case .work(let steps):
-                            WorkBlock(steps: steps, active: !model.browsing && model.working && steps.last?.id == model.history.lastID)
+                            if model.unreadStart == message.id && !model.browsing { UnreadDivider() }
+                            bubble(message)
+                        case .work(let run):
+                            WorkBlock(run: run)
                                 .background { if flash == row.id { RoundedRectangle(cornerRadius: 18).fill(Palette.accent.opacity(0.13)) } }
                         }
                     }
-                    timelineEnd
+                    .onGeometryChange(for: CGRect?.self) { geometry in
+                        measure ? geometry.frame(in: .named(space)) : nil
+                    } action: { frame in
+                        position.record(row.anchor, frame: frame)
+                    }
+                    .onAppear {
+                        position.appear(row.anchor)
+                        guard model.online, !model.listVisible, navigation.images.thread == model.thread else { return }
+                        model.thumbnails.prefetch(navigation.images.near(row.anchor), using: model.server)
+                    }
+                    .onDisappear { position.forget(row.anchor) }
+                    .id(row.id)
                 }
-                .padding(.horizontal, 12).padding(.top, showsToolbar ? 8 : 12)
-                .modifier(TimelineGlide(timelineTravel))
+                Color.clear.frame(height: model.browsing ? 54 : 5)
+                    // Lazy estimates can temporarily overstate the remaining distance after a work step expands.
+                    .onGeometryChange(for: Bool.self) { geometry in
+                        let end = geometry.frame(in: .named(space)).maxY
+                        return bottomEdge > 0 && end > 0 && end <= bottomEdge + 8
+                    } action: { endVisible = $0 }
+                    .onDisappear { endVisible = false }
+                    .id(tail)
             }
-            .background {
-                Color.clear.contentShape(Rectangle()).onTapGesture {
-                    actions = nil
-                    navigation.hideKeyboard = UUID()
-                }
+            .padding(.horizontal, 12).padding(.top, showsToolbar ? 0 : 12)
+            #if os(iOS)
+            .background(TimelineProbe(position: position))
+            #endif
+        }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            actions = nil
+            if navigation.focusedComposer != nil { navigation.endComposerEditing() }
+        }
+        .scrollIndicators(.hidden)
+        .scrollDismissesKeyboard(.interactively)
+        .defaultScrollAnchor(.bottom, for: .initialOffset)
+        .defaultScrollAnchor(anchorsBottom ? .bottom : nil, for: .sizeChanges)
+        .defaultScrollAnchor(.top, for: .alignment)
+        .onChange(of: model.displayed.messages.first?.id) { position.positionAfterPrepend(rows, proxy: proxy) }
+        .onChange(of: endVisible) {
+            if !endVisible && anchorsBottom && phase == .idle { keepLatest(proxy) }
+        }
+        .onScrollGeometryChange(for: ScrollBand?.self) { geometry in
+            needsOffsets ? ScrollBand(geometry, canPage: canPage) : nil
+        } action: { previous, current in
+            guard let current else { return }
+            scrollBand = current
+            if phase == .interacting || phase == .decelerating {
+                follow = current.bottom && !model.browsing
+                model.atBottom = follow
             }
-            .contentShape(Rectangle())
-            .scrollIndicators(.hidden)
-            .scrollDismissesKeyboard(.interactively)
-            .defaultScrollAnchor(.bottom, for: .initialOffset)
-            .defaultScrollAnchor(anchorsBottom ? .bottom : nil, for: .sizeChanges)
-            .defaultScrollAnchor(.top, for: .alignment)
-            .onScrollGeometryChange(for: ScrollGeometry.self) { $0 } action: { previous, current in
-                let gap = current.contentSize.height + current.contentInsets.bottom - current.visibleRect.maxY
-                smoothScroll(from: previous, to: current, gap: gap)
-                bottomDistance = gap
-                if phase == .interacting || phase == .decelerating {
-                    follow = gap < 8
-                    model.atBottom = follow
-                }
-                if follow && gap <= 8 { pendingCount = 0 }
+            if phase == .idle && previous?.bottom == false && current.bottom && !model.browsing && model.focus == nil {
+                resumeFollowing()
             }
-            .onScrollPhaseChange { _, next in
-                phase = next
-                if next == .interacting { actions = nil }
-                if next == .idle && bottomDistance < 8 && !model.browsing {
-                    follow = true
-                    model.atBottom = true
-                }
-            }
-            .onChange(of: model.history.lastID) { _, _ in
-                if follow && !model.browsing && model.focus == nil {
-                    if phase == .idle || phase == .animating { proxy.scrollTo(tail, anchor: .bottom) }
-                } else if !model.loading, let latest = model.history.messages.last, !latest.isMine,
-                          latest.kind == "text" || latest.card != nil {
-                    pendingCount += 1
-                }
-            }
-            .onChange(of: model.lastSendID) { _, id in
-                guard id != nil else { return }
-                follow = true
-                model.atBottom = true
-                proxy.scrollTo(tail, anchor: .bottom)
-            }
-            .task(id: model.focus?.id) {
-                guard let target = model.focus, target.thread == model.thread else { return }
+            if current.bottom && follow { pendingCount = 0 }
+            if current.nearTop { loadEarlier(proxy) }
+        }
+        .onScrollPhaseChange { previous, next, context in
+            phase = next
+            if next == .interacting {
                 follow = false
                 model.atBottom = false
-                try? await Task.sleep(for: .milliseconds(50))
-                if Task.isCancelled { return }
-                proxy.scrollTo(target.message, anchor: .center)
-                flash = target.message
-                try? await Task.sleep(for: .seconds(1.6))
-                guard !Task.isCancelled, model.focus == target else { return }
-                flash = nil
-                model.focus = nil
-                if !model.browsing && bottomDistance <= 8 && phase == .idle {
-                    follow = true
-                    model.atBottom = true
+                scrollBand = ScrollBand(context.geometry, canPage: canPage)
+                actions = nil
+                position.release()
+                position.cancelFollowing()
+                position.movedByHand = true
+                if model.focus != nil { model.focus = nil }
+                if scrollBand?.nearTop == true { loadEarlier(proxy) }
+            }
+            if next == .idle && (previous == .interacting || previous == .decelerating) {
+                // With coalesced geometry updates, the last drag can end in the same band where it started.
+                let settled = ScrollBand(context.geometry, canPage: canPage)
+                scrollBand = settled
+                if !settled.bottom && (!endVisible || settled.away) {
+                    follow = false
+                    model.atBottom = false
+                    if settled.nearTop { loadEarlier(proxy) }
+                    return
                 }
             }
-            // iOS can leave a short thread top-aligned as the keyboard makes it scrollable.
-            .onChange(of: needsBottomCorrection) { _, adjust in
-                guard adjust else { return }
-                withTransaction(Transaction(animation: nil)) {
-                    proxy.scrollTo(tail, anchor: .bottom)
-                }
+            if next == .idle && atTail && !model.browsing && model.focus == nil { resumeFollowing() }
+            if next == .idle && anchorsBottom && !atTail { keepLatest(proxy) }
+        }
+    }
+
+    private func keepLatest(_ proxy: ScrollViewProxy) {
+        position.pinTail(tail, proxy: proxy) {
+            anchorsBottom && phase == .idle && !endVisible && !model.listVisible
+        }
+    }
+
+    private func loadEarlier(_ proxy: ScrollViewProxy) {
+        guard model.online, !model.listVisible, model.displayed.hasMore,
+              !model.loading, !model.loadingOlder, model.focus == nil, !position.reloading,
+              position.movedByHand, scrollBand?.nearTop == true,
+              let before = model.displayed.messages.first?.id, position.requestedBefore != before else { return }
+        position.reloading = true
+        position.requestedBefore = before
+        follow = false
+        model.atBottom = false
+        position.loadingTask = Task { @MainActor in
+            defer {
+                position.reloading = false
+                position.loadingTask = nil
             }
-            .task(id: bottomDistance > 80 && !follow) {
-                if bottomDistance > 80 && !follow {
-                    try? await Task.sleep(for: .milliseconds(150))
-                    if !Task.isCancelled { revealLatest = true }
-                } else { revealLatest = false }
-            }
-            .onChange(of: model.browsing) { _, earlier in
-                if earlier { follow = false; model.atBottom = false }
-                else if model.focus == nil {
-                    follow = true
-                    model.atBottom = true
-                    proxy.scrollTo(tail, anchor: .bottom)
+            do {
+                try await model.older {
+                    await position.waitForRest { phase == .idle || model.listVisible }
+                    guard !Task.isCancelled, !model.listVisible, !follow, model.focus == nil,
+                          scrollBand?.nearTop == true else { return false }
+                    position.hold(top: showsToolbar ? (showsPin ? 114 : 64) : 0,
+                                  bottom: draftFrame.minY > 0 ? draftFrame.minY : timelineHeight,
+                                  first: model.rows.first?.anchor ?? before)
+                    return true
                 }
-            }
-            .overlay(alignment: .bottom) { latestButton(proxy) }
-            .overlay {
-                if model.displayed.messages.isEmpty && !model.working && model.pending.isEmpty {
-                    if model.loading { ProgressView() }
-                    else {
-                        VStack(spacing: 8) {
-                            Identity(peer: peer, size: 52, state: .idle, peers: model.peers, animated: false)
-                            Text(peer.name).font(.headline)
-                            Text(model.online ? "开始一段新对话" : "联网后加载消息，可以先写草稿")
-                                .font(.footnote).foregroundStyle(Palette.inkSecondary)
-                        }.allowsHitTesting(false)
-                    }
-                }
+                try Task.checkCancellation()
+                if model.displayed.messages.first?.id == before { position.requestedBefore = nil }
+                await position.restore(model.rows, proxy: proxy)
+            } catch {
+                position.requestedBefore = nil
+                position.movedByHand = false
+                if !Task.isCancelled { model.report(error) }
             }
         }
     }
 
-    private func smoothScroll(from previous: ScrollGeometry, to current: ScrollGeometry, gap: CGFloat) {
-        guard !reduced, phase == .idle, anchorsBottom, !model.loading,
-              previous.containerSize.width == current.containerSize.width else { return }
-        let advance = current.contentOffset.y - previous.contentOffset.y
-        if previous.contentSize == current.contentSize, abs(advance) > 0, abs(advance) < timelineHeight,
-           (bottomDistance > 2 && abs(gap) <= 2 && advance > 0 ||
-            abs(bottomDistance) <= 2 && gap < -2 && advance < 0) {
-            withAnimation(MausMotion.panel) { timelineTravel += advance }
-        } else if !model.history.live.isEmpty, advance > 0, advance <= 80, gap <= 8, bottomDistance <= 8,
-                  previous.containerSize == current.containerSize, previous.contentInsets == current.contentInsets {
-            withAnimation(MausMotion.streamLine) { timelineTravel += advance }
-        }
+    private func resumeFollowing() {
+        follow = true
+        model.atBottom = true
+        pendingCount = 0
     }
 
-    private var timelineEnd: some View {
-        let visible = visibleProgress && needsProgress
-        let motion = visible && !reduced ? MausMotion.message : nil
-        return VStack(alignment: .leading, spacing: 12) {
-            if visible {
-                HStack(spacing: 7) {
-                    Avatar(glyph: peer.glyph, size: 34, state: expression, animates: !model.listVisible)
-                    Text(expression.label).font(.footnote).foregroundStyle(Palette.inkSecondary)
-                        .contentTransition(.opacity)
-                }
-                .transition(reduced ? .identity : .lift)
+    private func toLatest(_ proxy: ScrollViewProxy) {
+        position.release()
+        position.movedByHand = false
+        let ticket = UUID()
+        position.jumping = ticket
+        model.showLatest()
+        resumeFollowing()
+        Task { @MainActor in
+            await Task.yield()
+            guard follow, !model.browsing, model.focus == nil, phase != .interacting, position.jumping == ticket else {
+                if position.jumping == ticket { position.jumping = nil }
+                return
             }
-            Color.clear.frame(height: model.browsing ? 54 : 1)
+            withAnimation(jumpMotion) {
+                proxy.scrollTo(tail, anchor: .bottom)
+            } completion: {
+                guard position.jumping == ticket else { return }
+                position.jumping = nil
+                keepLatest(proxy)
+            }
         }
-        .padding(.bottom, 4)
-        .id(tail)
-        .animation(motion, value: visible)
-        .animation(motion, value: expression.label)
     }
 
     private func latestButton(_ proxy: ScrollViewProxy) -> some View {
         ZStack {
             if latestVisible {
-                Button {
-                    follow = true
-                    if model.browsing {
-                        model.showLatest()
-                        Task { @MainActor in
-                            await Task.yield()
-                            proxy.scrollTo(tail, anchor: .bottom)
-                        }
-                    } else {
-                        model.atBottom = true
-                        withAnimation(reduced ? nil : MausMotion.panel) { proxy.scrollTo(tail, anchor: .bottom) }
-                    }
-                } label: {
+                Button { toLatest(proxy) } label: {
                     HStack {
                         Image(systemName: "arrow.down")
                         if model.browsing { Text("回到最新消息").font(.footnote) }
@@ -398,27 +520,19 @@ struct ChatView: View {
         }
     }
 
-    private func bubble(_ message: Message, proxy: ScrollViewProxy) -> some View {
-        let canRespond = message.kind == "text" && !message.id.hasPrefix("local-") && !message.id.hasPrefix("stream-")
+    private func bubble(_ message: Message) -> some View {
+        let sent = !message.id.hasPrefix("local-") && !message.id.hasPrefix("stream-")
+        let canRespond = sent && message.kind == "text"
         let sign: CGFloat = direction == .rightToLeft ? -1 : 1
         let dx = swipe.distance < 0 || swipe.message == message.id ? swipe.distance : 0
         let expanded = actions == message.rowID
-        let draftTop = draftFrame.minY
         let space = coordinateSpace
         let compactRequest = message.card?.isOpen == true && timelineHeight < requestHeight
         return MessageView(message: message, peer: peer, expanded: expanded, compactRequest: compactRequest) {
             guard canRespond else { return }
-            if !expanded && availableHeight < 315 { navigation.hideKeyboard = UUID() }
+            if !expanded && timelineHeight < 340 { navigation.focusedComposer = nil }
             withAnimation(reduced ? nil : MausMotion.menu) {
                 actions = expanded ? nil : message.rowID
-            }
-        }
-        .onGeometryChange(for: Bool.self) { geometry in
-            expanded && draftTop > 0 && geometry.frame(in: .named(space)).maxY > draftTop + 1
-        } action: { clipped in
-            guard clipped, actions == message.rowID, !follow || model.browsing else { return }
-            withAnimation(reduced ? nil : MausMotion.message) {
-                proxy.scrollTo(message.rowID, anchor: .bottom)
             }
         }
         .background {
@@ -427,8 +541,13 @@ struct ChatView: View {
         .offset(x: sign * dx)
         .overlay(alignment: .trailing) {
             if swipe.distance < 0 {
-                Text(message.at.date, format: .dateTime.hour().minute())
-                    .font(.caption).foregroundStyle(Palette.inkTertiary).opacity(min(1, -dx / 56))
+                Text(verbatim: MessageStamp.string(message.at.date))
+                    .font(.caption).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
+                    .foregroundStyle(Palette.inkTertiary)
+                    .frame(width: MessageSwipe.timestampTravel - 12, alignment: .trailing)
+                    .offset(x: sign * (MessageSwipe.timestampTravel + dx))
+                    .opacity(min(1, -dx / 56))
+                    .transition(reduced ? .opacity : .move(edge: .trailing).combined(with: .opacity))
             }
         }
         .overlay(alignment: .leading) {
@@ -439,16 +558,17 @@ struct ChatView: View {
             }
         }
         .modifier(MessagePan(space: space, accepts: { x, movement in
-            canRespond && !navigation.dragging &&
+            sent && navigation.selectedPassage?.id != message.id && (canRespond || sign * movement.width < 0) && !navigation.dragging &&
                 MessageSwipe.accepts(message, start: sign > 0 ? x : width - x, translation: movement)
         }, changed: { x, movement in
+            let distance = sign * movement.width
             swipe.update(message, start: sign > 0 ? x : width - x,
-                         translation: CGSize(width: sign * movement.width, height: movement.height))
+                         translation: CGSize(width: canRespond ? distance : min(0, distance), height: movement.height))
         }, ended: { movement in
             let delta = CGSize(width: sign * movement.width, height: movement.height)
-            if !navigation.dragging && swipe.replies(to: message, ending: delta) {
+            if canRespond && !navigation.dragging && swipe.replies(to: message, ending: delta) {
                 model.reply(to: message)
-                navigation.keyboard = UUID()
+                navigation.focusedComposer = model.thread
             }
             releaseSwipe()
         }))
@@ -545,21 +665,6 @@ private struct MessagePan: ViewModifier {
         .onChange(of: active) { if !active { ended(.zero) } }
     }
     #endif
-}
-
-// SwiftUI's bottom anchor applies each new line's entire height in one frame.
-private struct TimelineGlide: GeometryEffect {
-    let destination: CGFloat
-    var animatableData: CGFloat
-
-    init(_ position: CGFloat) {
-        destination = position
-        animatableData = position
-    }
-
-    func effectValue(size: CGSize) -> ProjectionTransform {
-        ProjectionTransform(CGAffineTransform(translationX: 0, y: destination - animatableData))
-    }
 }
 
 private struct UnreadDivider: View {

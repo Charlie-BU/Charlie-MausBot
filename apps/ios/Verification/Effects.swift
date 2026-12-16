@@ -9,10 +9,10 @@ enum Effects {
 
     static func update(_ model: Workspace, view: UIView, frame: Int) throws {
         switch frame {
-        case 32: try AccessibilityCheck.perform("展开小满的对话", in: view)
-        case 58: try AccessibilityCheck.perform("收起小满的对话", in: view)
+        case 32: try AccessibilityCheck.perform("小满", in: view)
+        case 58: try AccessibilityCheck.perform("Bot 列表", in: view)
         case 75: try AccessibilityCheck.perform("MausBot", in: view)
-        case 105, 133: try AccessibilityCheck.perform("工作过程", in: view)
+        case 105, 133: try AccessibilityCheck.perform("已工作", in: view)
         case 150: try AccessibilityCheck.perform("产品走查", in: view, custom: "消息操作")
         case 180: try AccessibilityCheck.perform("引用回复", in: view)
         case 201...225:

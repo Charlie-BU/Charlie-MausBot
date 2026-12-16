@@ -12,6 +12,7 @@ func check(_ passed: Bool, _ label: String) throws {
 
 @main
 struct Smoke {
+    struct SeedThread: Decodable { var task: Conversation? }
     @MainActor static func wait(_ label: String, seconds: Int = 12, until done: () -> Bool) async throws {
         let clock = ContinuousClock()
         let end = clock.now.advanced(by: .seconds(seconds))
@@ -79,6 +80,30 @@ struct Smoke {
         }
         guard let peer = workspace.peers.first else { throw CheckFailed("Missing bot") }
         let id = peer.threadId
+        if mode == "voice" {
+            workspace.open(peer)
+            try await wait("Live test has a primary chat") { !workspace.loading && workspace.admin }
+            let configuration: ClientConfig = try await server.get("config")
+            try check(configuration.live?.configured == true && configuration.live?.peerConnection == true, "iOS can check the configured call provider")
+            let before: LiveLine = try await server.get("live/call")
+            try check(before.call == nil, "The voice line starts free")
+            let start = try await server.startLive(bot: peer.id, thread: id, sdp: "v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\n")
+            let key = start.call.callId
+            try check(start.transport.type == "webrtc" && start.transport.sdp?.nonempty != nil, "iOS exchanged SDP with the isolated fake audio provider")
+            try await wait("SSE confirms the iOS call is live") { workspace.liveLine?.call?.callId == key && workspace.liveLine?.call?.status == "live" }
+            do {
+                _ = try await server.startLive(bot: peer.id, thread: id, sdp: "v=0\r\n")
+                throw CheckFailed("Another call displaced the active user")
+            } catch ClientError.server(409, _) { try check(true, "A busy voice line cannot be taken over") }
+            try await server.endLive(key)
+            try await server.endLive(key)
+            try await wait("Hangup persisted one record even with a repeated end request") {
+                workspace.history.messages.filter { $0.call?.callId == key }.count == 1
+            }
+            let after: LiveLine = try await server.get("live/call")
+            try check(after.call?.active != true, "No orphan call is left on the server")
+            return
+        }
         if encrypted {
             let skills: SkillMenu = try await server.get(peer.route + "/skills", ["threadId": id])
             try check(skills.enabled.allSatisfy { $0.enabled == true }, "Companion can read enabled skills")
@@ -108,6 +133,31 @@ struct Smoke {
             let editor = Server(connection: admin)
             let menu: SkillMenu = try await editor.get(peer.route + "/skills", ["threadId": id])
             try check(menu.enabled.allSatisfy { $0.enabled == true }, "Skill suggestions use the current thread")
+            try await botMemory(editor, peer: peer)
+            let cancelled = try await editor.offer(administrator: false)
+            try check(try await editor.offerOpen(cancelled.id), "An admin phone can issue an ordinary one-use invitation")
+            try await editor.cancelOffer(cancelled.id)
+            try check(try await !editor.offerOpen(cancelled.id), "Refreshing retires the original invitation")
+            let next = try await editor.offer(administrator: false)
+            let known = try await editor.deviceSessions()
+            let invitation = try Invitation(address: address, code: next.code)
+            let second = try await Server.pair(invitation, attempt: UUID())
+            let devices = try await editor.deviceSessions()
+            try check(devices.count == known.count + 1 && next.id != cancelled.id, "A fresh code connects one new phone")
+            try check(try await !editor.offerOpen(next.id), "Redeemed offer no longer listed")
+            do {
+                _ = try await Server.pair(invitation, attempt: UUID())
+                throw CheckFailed("Pairing replay succeeded")
+            } catch ClientError.server(401, _) { try check(true, "One-use code cannot be redeemed twice") }
+            let phone = Server(connection: second)
+            do {
+                _ = try await phone.offer(administrator: true)
+                throw CheckFailed("Client-only privilege escalation")
+            } catch ClientError.server(403, _) { try check(true, "Client-only phone cannot issue invitations") }
+            let disabled = try await phone.registerPush(Data(repeating: 27, count: 32), environment: "sandbox", bundleID: "app.mausbot.fixture")
+            try check(disabled.push != "on" && disabled.relay == "off", "A signed-out relay cannot be presented as a working push service")
+            try await phone.change("push/device", method: "DELETE")
+            try await phone.change("auth/logout")
             try await editor.change("auth/logout")
             workspace.draft = Draft(text: "/goal ")
             try check(!workspace.canSend, "Goal without an instruction stays a draft")
@@ -151,8 +201,16 @@ struct Smoke {
             defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
             let body = try String(contentsOf: url, encoding: .utf8)
             try check(url.lastPathComponent == "资料 A.txt" && body == "周五下午两点。", "Download preserves Chinese filenames and spaces")
-            let pixels = try await server.thumbnail(art, thread: id, message: message.id)
-            try check(pixels.width == 640 && pixels.height == 640, "Linked illustration uses the authorized message file route")
+            let inventory = ImageInventory(thread: id, messages: workspace.history.messages)
+            workspace.thumbnails.prefetch(inventory.near(user.id), using: server)
+            try await wait("Nearby linked illustration is decoded before scrolling into view") {
+                workspace.thumbnails.cached(art, thread: id, message: message.id) != nil
+            }
+            let pixels = try await workspace.thumbnails.load(art, thread: id, message: message.id, using: server, online: false)
+            try check(pixels.width == 720 && pixels.height == 720, "Linked illustration uses the authorized message file route")
+            let offline = try await workspace.thumbnails.originals.data(for: ChatImage(file: art, thread: id, message: message.id),
+                                                                        using: server, online: false)
+            try check(Upload.thumbnail(offline, bound: 1024)?.width == 1024, "A preloaded thumbnail keeps the complete original")
             do {
                 _ = try await server.download(note, thread: id, message: user.id)
                 throw CheckFailed("Wrong message context could download a linked file")
@@ -277,9 +335,8 @@ struct Smoke {
         let _: Inbox = try await server.get("inbox")
         try check(true, "Routines and inbox decoded")
         try await wait("Bot returns to idle") { !workspace.working }
-        let _: Today = try await server.get("today", ["since": String(Int(Double.nowMS) - 86400000)])
         let _: FollowUps = try await server.get(peer.route + "/followups", ["view": "summary"])
-        try check(true, "Today and follow-ups decoded")
+        try check(true, "Follow-up overview decoded")
         do {
             let _: Engines = try await server.get("instances")
             throw CheckFailed("Client received admin-only engines")
@@ -296,6 +353,24 @@ struct Smoke {
 }
 
 extension Smoke {
+    private static func botMemory(_ server: Server, peer: Peer) async throws {
+        let overview: BotMemory = try await server.get(peer.route + "/memory")
+        try check(overview.botId == peer.id && overview.index.maxBytes > 0, "Memory overview scoped to the requested Bot")
+        let original = try await server.memoryFile("MEMORY.md", peer: peer)
+        let text = original.text + "\n验证记忆保存与冲突检查"
+        let edited = try await server.saveMemory(original, text: text, peer: peer)
+        try check(edited.hash != original.hash && edited.text == text, "An admin can edit the temporary Bot's memory")
+        do {
+            _ = try await server.saveMemory(original, text: "stale edit", peer: peer)
+            throw CheckFailed("Stale memory overwrote the current revision")
+        } catch ClientError.server(409, _) {
+            try check(try await server.memoryFile(original.path, peer: peer).text == text, "A stale editor cannot overwrite a later memory revision")
+        }
+        let changes: BotMemory.Journal = try await server.get(peer.route + "/memory/journal", ["limit": "80"])
+        try check(changes.entries.contains { $0.path == original.path && $0.actor == "person" && $0.added > 0 },
+                  "The memory journal returns the saved edit and diff")
+    }
+
     private static func scheduling(on server: Server, owner: String) async throws {
         struct Response: Decodable { let routine: Schedule.Routine }
         var plan = RoutinePlan(owner: owner)
@@ -344,11 +419,12 @@ extension Smoke {
         try await wait("New bot opens") { workspace.selectedID == peer.id && !workspace.loading }
         let old = peer.threadId
         workspace.draft = Draft(text: "草稿")
-        await workspace.newThread(peer)
-        let id = workspace.thread
-        try check(old != id && workspace.draft == Draft() && workspace.local.drafts[old]?.text == "草稿", "New conversation keeps the old draft separate")
-        try await workspace.updateThread(peer, old, ["pinned": true, "title": "旧对话"])
-        try check(workspace.selected?.thread(old)?.pinned == true && workspace.selected?.thread(old)?.title == "旧对话", "Rename and pin a conversation")
+        let seed: SeedThread = try await client.post(peer.route + "/tasks", [:])
+        try await workspace.refresh()
+        guard let id = seed.task?.id, let current = workspace.selected else { throw CheckFailed("Missing inbox example") }
+        try check(workspace.open(current, thread: id, fromInbox: true) && old != id && workspace.draft == Draft() &&
+                  workspace.local.drafts[old]?.text == "草稿", "Opening an inbox thread keeps the main draft separate")
+        try await wait("Inbox conversation loads") { workspace.thread == id && !workspace.loading }
         guard let engine = workspace.engines?.instances.first, let option = engine.models?.options.first(where: {
             $0.id != peer.modelSelection?.model && $0.needsCliUpdate == nil && $0.orgBlocked != true && !$0.id.contains("[")
         }) else { throw CheckFailed("No additional model") }
@@ -357,10 +433,6 @@ extension Smoke {
         let changed = try await server.fleet().bots.first { $0.id == peer.id }
         try check(changed?.modelSelection?.model == pick.model && changed?.thread(old)?.modelSelection?.model == pick.model
                   && changed?.thread(id)?.modelSelection?.model == pick.model, "A model switch covers the Bot and both threads")
-        try await workspace.updateThread(peer, old, ["archivedAt": Double.nowMS])
-        try check(workspace.selected?.thread(old)?.archivedAt != nil, "Archive conversation")
-        try await workspace.updateThread(peer, old, ["archivedAt": NSNull()])
-        try check(workspace.selected?.threads.contains { $0.id == old } == true, "Restore conversation")
         try await conversation(workspace, peer: peer, thread: id)
         workspace.suspend()
         let room = try await RoomRequest(name: "测试群聊", memberIDs: [peer.id, first.id]).submit(on: client)
@@ -463,8 +535,7 @@ extension Smoke {
         try await wait("First page ready for cold launch") { before.readTarget(visible: true) != nil }
         let upload = try await server.upload(Data("附件内容".utf8), name: "说明.txt", mime: "text/plain",
                                              image: false, uploadID: UUID().uuidString)
-        let note = Draft(text: "下一条 @朋友", files: [upload], replyID: before.history.lastID, mentions: ["peer": "朋友"])
-        before.local.resumeOnLaunch = true
+        let note = Draft(text: "下一条 @朋友", files: [upload], replyID: before.history.lastID, nodes: [.init(id: "peer", name: "朋友", start: 4)])
         before.draft = Draft(text: "收到回执前关闭")
         before.send()
         guard let sent = before.pending.first else { throw CheckFailed("Missing durable outgoing item") }
@@ -494,14 +565,14 @@ extension Smoke {
         try check(recovered.pending.isEmpty && recovered.drafts[peer.threadId] == note &&
                   recovered.recentMessages.filter { $0.sendId == sent.id }.count == 1,
                   "Reconciled receipt survives another suspension without replay")
-        let added: Workspace.UpdatedOwner = try await editor.post(peer.route + "/tasks", [:])
+        let added: SeedThread = try await editor.post(peer.route + "/tasks", [:])
         guard let id = added.task?.id, id != peer.threadId else { throw CheckFailed("Missing temporary thread") }
         after.connect()
         try await wait("Second conversation arrives from the desktop") {
             after.online && after.selected?.thread(id) != nil
         }
         guard let owner = after.selected else { throw CheckFailed("Missing thread owner") }
-        after.open(owner, thread: id)
+        after.open(owner, thread: id, fromInbox: true)
         try await wait("Temporary conversation loads") { after.thread == id && !after.loading && after.draft == Draft() }
         try await after.loadPage()
         after.draft = Draft(text: "保留在原位置")
@@ -514,7 +585,7 @@ extension Smoke {
         }
         try check(after.local.drafts[id]?.text == "保留在原位置" && after.local.drafts[peer.threadId] == note &&
                   after.local.recentThread != id, "Invalidated history is evicted without overwriting drafts")
-        try check(after.jump(owner: peer.id, thread: peer.threadId) && after.draft == note,
+        try check(after.jump(owner: peer.id, thread: peer.threadId, fromInbox: true) && after.draft == note,
                   "Surviving conversation still opens with its own draft")
         after.suspend()
         try await server.change("auth/logout")
@@ -625,7 +696,7 @@ extension Smoke {
         try check(model.readTarget(visible: true) == nil, "History window suppresses the new read cursor")
         model.showLatest()
         try check(!model.browsing && model.displayed.messages.last?.sendId == next.id, "Return to latest")
-        model.draft = Draft(text: "@" + member.name + " 帮我核对", mentions: [member.id: member.name])
+        model.draft = Draft(text: "@" + member.name + " 帮我核对", nodes: [.init(id: member.id, name: member.name, start: 0)])
         model.send()
         try await wait("Group mention and response") {
             model.pending.isEmpty && model.history.messages.contains { $0.from?.botId == member.id && $0.kind == "text" }
@@ -692,7 +763,7 @@ extension Smoke {
         model.open(room)
         let id = room.threadId
         try await wait("Group opened for queued follow-ups") { model.thread == id && !model.loading }
-        model.draft = Draft(text: "@" + member.name + " 请核对", mentions: [member.id: member.name])
+        model.draft = Draft(text: "@" + member.name + " 请核对", nodes: [.init(id: member.id, name: member.name, start: 0)])
         model.send()
         try await wait("The room started a member turn") { model.working && model.pending.isEmpty }
 

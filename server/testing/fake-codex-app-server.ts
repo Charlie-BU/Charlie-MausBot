@@ -460,7 +460,7 @@ const playStreamScript = (script: NonNullable<ReturnType<typeof streamScriptFor>
     }
     const text = step.say ?? step.think ?? "";
     const id = `m${index}`;
-    if (step.say !== undefined) notify("item/started", { item: { id, type: "agentMessage", text: "" } });
+    if (step.say !== undefined) notify("item/started", { item: { id, type: "agentMessage", text: "", phase: step.phase } });
     let at = 0;
     const send = () => {
       if (!live()) return;

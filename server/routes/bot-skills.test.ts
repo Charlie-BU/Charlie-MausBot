@@ -129,10 +129,12 @@ describe("removing a skill from one bot", () => {
       return { status: response.status, body: await response.json() as { error?: string; skills?: Array<{ name: string }> } };
     };
 
+    expect((await call("DELETE", `/api/bots/${first}/skills/${owned}?origin=library`)).status).toBe(409);
+    expect(listSkills(first).some((skill) => skill.name === owned)).toBe(true);
     expect((await call("DELETE", `/api/bots/${first}/skills/${owned}`)).status).toBe(200);
     expect(listSkills(first).map((skill) => skill.name)).not.toContain(owned);
 
-    expect((await call("DELETE", `/api/bots/${first}/skills/${shared}`)).status).toBe(200);
+    expect((await call("DELETE", `/api/bots/${first}/skills/${shared}?origin=library`)).status).toBe(200);
     expect(bots.get(first)!.assignedSkills).toEqual([]);
     expect(bots.get(second)!.assignedSkills).toEqual([shared]);
     expect(readLibrarySkillFile(shared)).toBe(text);

@@ -18,6 +18,103 @@ extension Schedule.Pattern {
     }
 }
 
+struct RoutineProposal: Codable, Equatable {
+    struct Definition: Codable, Equatable {
+        var name: String?
+        var instructions: String?
+        var schedule: Schedule.Pattern?
+    }
+    struct Operation: Codable, Equatable {
+        struct Target: Codable, Equatable { var botId: String }
+        var action: String
+        var routine: Definition?
+        var changes: Definition?
+        var routineId: String?
+        var forBot: Target?
+    }
+    var version: Int?
+    var botId: String?
+    var operation: Operation?
+    var resultId: String?
+    var undo: Definition?
+}
+
+struct ChatRoutine: Equatable {
+    let owner: String
+    let id: String?
+    var run: String?
+    let name: String
+    var status: String?
+    var schedule: String?
+    var instructions: String?
+    var note: String?
+
+    init?(_ card: Card) {
+        guard let request = card.routineRequest, request.version == 1, let op = request.operation,
+              let bot = (op.forBot?.botId ?? request.botId)?.nonempty else { return nil }
+        let source = op.action == "create" ? op.routine : op.changes
+        owner = bot
+        name = source?.name?.nonempty ?? request.undo?.name?.nonempty ?? card.title
+        schedule = (source?.schedule ?? request.undo?.schedule)?.label
+        instructions = source?.instructions?.nonempty
+        note = card.subtitle?.nonempty
+        // Automatic approvals dismiss the prompt before the scheduler records its result.
+        let approved = card.answered == "allow" || (card.answered == nil && card.autoApplied == true)
+        guard approved, card.undone != true, card.expired != true, card.stopped != true else {
+            id = nil
+            if card.undone == true { status = "已撤销" }
+            else if card.expired == true { status = "已过期" }
+            else if card.stopped == true || card.dismissed == true { status = "已取消" }
+            else { status = card.answered != nil ? "未批准" : "待确认" }
+            return
+        }
+        status = op.action == "delete" ? "已删除" : "已确认"
+        switch op.action {
+        case "create": id = request.resultId?.nonempty
+        case "update", "pause", "resume": id = op.routineId?.nonempty
+        case "run_now":
+            // A run_now resultId identifies the run. The task ID remains on the operation.
+            id = op.routineId?.nonempty
+            run = request.resultId?.nonempty
+        default: id = nil
+        }
+    }
+
+    init(_ receipt: RunReceipt, owner: String) {
+        self.owner = owner
+        id = receipt.routineId.nonempty
+        run = receipt.runId
+        name = receipt.routineName?.nonempty ?? "定时任务"
+        status = receipt.status.map { Schedule.Run.statusLabel($0) }
+        note = receipt.error?.nonempty ?? receipt.summary?.nonempty
+    }
+
+    init(_ line: AutomationLine, owner: String, text: String?) {
+        self.owner = owner
+        id = line.routineId.nonempty
+        run = line.runId
+        name = line.name
+        note = text?.nonempty
+    }
+}
+
+extension Schedule.Run {
+    var label: String { Self.statusLabel(status) }
+
+    static func statusLabel(_ status: String) -> String {
+        switch status {
+        case "running": "运行中"
+        case "queued": "排队中"
+        case "waiting": "等你确认"
+        case "completed": "已完成"
+        case "failed": "失败"
+        case "missed": "已错过"
+        case "cancelled": "已取消"
+        default: status
+        }
+    }
+}
+
 struct RoutinePlan {
     enum Frequency: String, CaseIterable, Identifiable {
         case once = "仅一次", daily = "每天", weekly = "每周"
@@ -26,14 +123,14 @@ struct RoutinePlan {
 
     var name = ""
     var prompt = ""
-    var owner: String
+    let owner: String
     var frequency: Frequency = .once
     var date: Date
     var weekdays = Set(1...5)
     let original: Schedule.Routine?
 
     init(owner: String, original: Schedule.Routine? = nil, now: Date = .now) {
-        self.owner = original?.botId ?? owner
+        self.owner = owner
         self.original = original
         name = original?.name ?? ""
         prompt = original?.prompt ?? ""
@@ -93,7 +190,7 @@ struct RoutinePlan {
     }
 
     var ready: Bool {
-        !owner.isEmpty && !name.trimmed.isEmpty && !prompt.trimmed.isEmpty && problem == nil && !fields.isEmpty
+        !owner.isEmpty && (original == nil || (original?.botId == owner && original?.groupId == nil)) && !name.trimmed.isEmpty && !prompt.trimmed.isEmpty && problem == nil && !fields.isEmpty
     }
 
     func save(on server: Server) async throws -> Schedule.Routine {
@@ -102,7 +199,7 @@ struct RoutinePlan {
         if let original {
             let snapshot: Schedule = try await server.get("routines")
             guard let latest = snapshot.routines.first(where: { $0.id == original.id }),
-                  latest.updatedAt == original.updatedAt, latest.botId == original.botId,
+                  latest.updatedAt == original.updatedAt, latest.botId == owner, latest.groupId == nil,
                   latest.name == original.name, latest.prompt == original.prompt, latest.schedule == original.schedule
             else { throw ClientError.server(409, "") }
         }

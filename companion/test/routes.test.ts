@@ -14,6 +14,18 @@ it("lets a paired client request deletion of one follow-up through the host", ()
   expect(allowed("DELETE", "/api/bots/atlas/followups")).toBe(false);
 });
 
+it("scopes context controls to authenticated requests and individual targets", () => {
+  for (const path of ["/api/bots/one/context", "/api/bots/one/start-fresh", "/api/groups/room/members/one/compact"]) {
+    expect(ask("POST", path, false)?.status).toBe(401);
+    expect(allowed("POST", path)).toBe(true);
+    for (const verb of ["GET", "PUT", "DELETE", "PATCH"]) expect(allowed(verb, path)).toBe(false);
+    expect(allowed("POST", path + "/more")).toBe(false);
+  }
+  for (const suffix of ["compact", "start-fresh", "members/one/start-fresh", "members/../compact"]) {
+    expect(allowed("POST", "/api/groups/room/" + suffix)).toBe(false);
+  }
+});
+
 describe("credentials", () => {
   it("lets an unpaired device pair, and do nothing else", () => {
     expect(ask("POST", "/api/pair", false)).toBeNull();
@@ -121,6 +133,7 @@ describe("what the app may do", () => {
     ["POST", "/api/tts/prepare"],
     ["POST", "/api/tts/speak"],
     ["POST", "/api/live/session"],
+    ["POST", "/api/live/relay"],
     ["POST", "/api/live/call/end"],
     ["GET", "/api/live/call"],
     ["PATCH", "/api/live/settings"],
@@ -385,6 +398,8 @@ describe("what it may not", () => {
     expect(allowed("PUT", "/api/live/settings")).toBe(false);
     expect(allowed("GET", "/api/live/settings")).toBe(false);
     expect(allowed("GET", "/api/live/session")).toBe(false);
+    expect(allowed("GET", "/api/live/relay")).toBe(false);
+    expect(allowed("POST", "/api/live/relay/extra")).toBe(false);
     expect(allowed("POST", "/api/live/call")).toBe(false);
     expect(allowed("POST", "/api/live/call/end/extra")).toBe(false);
   });

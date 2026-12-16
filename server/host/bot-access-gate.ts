@@ -63,7 +63,7 @@ export function createBotAccessGate(deps: BotAccessGateDeps) {
 
   /** Null to let the request through; else why a member may not. Body fields are checked as the route reads them. */
   return function accessRefusal(req: IncomingMessage, auth: RequestAuth, method: string, path: string, visible: VisibleSet): ReturnType<typeof refusalFor> | null {
-    if (auth.kind !== "session" || !visible.member || !visible.filtersThreads) return null;
+    if (auth.kind !== "session" || !visible.member || !visible.teamChats) return null;
     const needed = levelNeeded(method, path);
     const subject = pathSubject(path);
     const named = !subject ? [] : subject.kind === "bot" ? [subject.id] : subject.kind === "thread" ? ownerBots(deps.threadOwner(subject.id))

@@ -103,7 +103,9 @@ export function createBotSkillsRoutes(deps: BotSkillsRouteDeps): RouteHandler {
       const bot = store.bot(m[1]!);
       if (!bot) return json(res, 404, { error: "no such bot" });
       const name = m[2]!;
-      const removed = removeSkill(bot.id, name);
+      const removed = url.searchParams.get("origin") === "library"
+        ? { error: "The skill is no longer assigned from the library." }
+        : removeSkill(bot.id, name);
       if (!("error" in removed)) return json(res, 200, { ok: true });
       if (listSkills(bot.id).some((skill) => skill.name === name)) return json(res, 409, { error: removed.error });
       const unassigned = unassignLibrarySkill(bot.id, name, bot.assignedSkills);

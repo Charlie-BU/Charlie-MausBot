@@ -535,6 +535,8 @@ export interface WireMessage extends ServerTextLine, HelperIntroField, SetupCard
   requestPending?: boolean;
   /** The last assistant text item from a settled provider turn. */
   turnTerminal?: boolean;
+  /** An interim message addressed to the user, as marked by the engine. A terminal answer always takes precedence. */
+  commentary?: true;
   turnCompletedAt?: number; savedSteps?: SavedStepsMark;
   /** screen messages: a frame of the bot's computer (base64 image) */
   png?: string;

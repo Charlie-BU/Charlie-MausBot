@@ -6,9 +6,11 @@ struct HomeView: View {
     @Environment(\.accessibilityReduceMotion) private var reduced
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.scenePhase) private var phase
-    @State private var showUnread = false
+    @State private var pendingDeletion: String?
+    @State private var moving: Peer?
+    @State private var newSection = ""
+    @State private var now = Date.now
     @State private var scrolled = false
-    @State private var expanded: Set<String> = []
     @State private var landing = true
     @State private var launched = false
     let visible: Bool
@@ -16,101 +18,63 @@ struct HomeView: View {
 
     private var arriving: Bool { landing && visible && phase == .active && !reduced }
 
-    private var chief: Peer? {
-        model.peers.first { $0.chiefOfStaff == true && $0.section?.nonempty == nil && $0.sidebarHidden != true }
-    }
-    private var filtered: [Peer] {
-        model.peers.filter { peer in
-            peer.sidebarHidden != true && peer.id != chief?.id &&
-                (!showUnread || peer.unread == true || peer.waiting || peer.id == model.selectedID)
-        }
-    }
-    private var sections: [String] {
-        var seen = Set<String>()
-        return filtered.map { $0.section?.nonempty ?? ($0.isGroup ? "群聊" : "Bot") }
-            .filter { seen.insert($0).inserted }
-    }
-
     var body: some View {
-        VStack(spacing: 0) {
-            ConnectionStrip()
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 4) {
-                    if let chief { hero(chief) }
-                    if model.peers.isEmpty {
-                        if model.online {
-                            BlankSlate(symbol: "bubble.left.and.bubble.right", title: "还没有 Bot",
-                                       hint: model.admin || model.companion ? "点右上角的加号新建 Bot。" : "在电脑上新建一个 Bot，或下拉刷新。")
-                        } else if model.status == .connecting {
-                            Avatar(glyph: .maus, size: 72, state: .thinking, animates: visible)
-                                .frame(maxWidth: .infinity).padding(.top, 44)
-                        } else {
-                            BlankSlate(symbol: "desktopcomputer", title: "暂时无法连接电脑",
-                                       hint: "请确认 MausBot 正在运行，并检查网络连接。")
-                        }
-                    } else if showUnread && filtered.isEmpty {
-                        BlankSlate(symbol: "checkmark.circle", title: "消息都读完了")
-                    }
-                    if !showUnread && !pinnedOwners.isEmpty {
-                        HomeLabel("置顶对话", systemImage: "pin")
-                        ForEach(pinnedOwners) { peer in
-                            ForEach(peer.threads.filter { $0.pinned == true }) { task in
-                                Button { model.open(peer, thread: task.id) } label: {
-                                    PanelRow(peer: peer, title: task.label, detail: peer.name, unread: task.unread == true) { EmptyView() }
-                                }
-                            }
-                        }
-                    }
-                    ForEach(sections, id: \.self) { section in
-                        if section != "Bot" { HomeLabel(section == "群聊" ? "群组聊天" : section) }
-                        ForEach(filtered.filter { ($0.section?.nonempty ?? ($0.isGroup ? "群聊" : "Bot")) == section }) { peer in
-                            VStack(spacing: 0) {
-                                botRow(peer)
-                                if expanded.contains(peer.id) {
-                                    conversations(peer)
-                                        .transition(reduced ? .identity : .revealRows)
-                                }
-                            }
-                            .transition(reduced ? .identity : .opacity)
-                        }
+        let list = Sidebar(model.peers)
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 4) {
+                if let chief = list.hero { withMenu(hero(chief), for: chief) }
+                if list.hero == nil && list.bots.isEmpty && list.rooms.isEmpty {
+                    if model.online {
+                        BlankSlate(symbol: "bubble.left.and.bubble.right", title: "还没有 Bot",
+                                   hint: model.admin || model.companion ? "点右上角的加号新建 Bot。" : "在电脑上新建一个 Bot，或下拉刷新。")
+                    } else {
+                        Avatar(glyph: .maus, size: 72, state: .idle, animates: visible)
+                            .frame(maxWidth: .infinity).padding(.top, 44)
                     }
                 }
-                .padding(.horizontal, 8).padding(.bottom, 12)
-                .padding(.top, chief == nil ? 6 : 0)
-                .animation(reduced ? nil : MausMotion.panel, value: showUnread)
+                ForEach(list.bots) { peer in
+                    withMenu(botRow(peer), for: peer)
+                }
+                if !list.rooms.isEmpty {
+                    HomeLabel("群组聊天")
+                    ForEach(list.rooms) { peer in botRow(peer) }
+                }
             }
-            .onScrollGeometryChange(for: Bool.self) { geo in
-                geo.contentOffset.y + geo.contentInsets.top > 36
-            } action: { _, value in scrolled = value }
-            .floatingBar(.bottom) { footer }
-            .floatingBar(.top) { toolbar }
-            .scrollIndicators(.hidden)
-            .refreshable {
-                do { try await model.refresh(); model.refreshExtras() }
-                catch { model.report(error) }
-            }
+            .padding(.horizontal, 8).padding(.bottom, 12)
+            .padding(.top, list.hero == nil ? 6 : 0)
+            .animation(visible && !reduced ? MausMotion.panel : nil, value: list.bots.map(\.id))
+        }
+        .onScrollGeometryChange(for: Bool.self) { geo in
+            geo.contentOffset.y + geo.contentInsets.top > 36
+        } action: { _, value in scrolled = value }
+        .floatingBar(.bottom) { footer }
+        .floatingBar(.top) { toolbar(heading: scrolled || list.hero == nil) }
+        .scrollIndicators(.hidden)
+        .refreshable {
+            do { try await model.refresh(); model.refreshExtras() }
+            catch { model.report(error) }
         }
         .background(Palette.app.ignoresSafeArea())
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in now = .now }
+        .onChange(of: phase) { if phase == .active { now = .now } }
+        .alert("移至新部门", isPresented: Binding(get: { moving != nil }, set: { if !$0 { moving = nil } }), presenting: moving) { peer in
+            TextField("部门名称", text: $newSection)
+            Button("取消", role: .cancel) {}
+            Button("移动") { apply(.move(newSection.trimmed), peer) }
+                .disabled(newSection.trimmed.isEmpty || newSection.trimmed.utf16.count > 60)
+        }
     }
 
-    private var toolbar: some View {
-        let heading = scrolled || chief == nil
-        return HStack(spacing: 8) {
+    private func toolbar(heading: Bool) -> some View {
+        HStack(spacing: 8) {
             if heading {
-                Text(showUnread ? "未读" : "对话").font(.title3.bold())
+                Text("对话").font(.title3.bold())
                     .lineLimit(1).padding(.leading, 18).accessibilityAddTraits(.isHeader)
                     .transition(reduced ? .identity : .unfold)
             }
             Spacer(minLength: 0)
-            if model.selected != nil {
-                IconButton("chevron.forward", "回到当前对话", size: 15) { model.listVisible = false }
-                    .plate(interactive: true)
-            }
-            if model.online {
-                IconMenu(symbol: "plus", label: "新建与筛选") {
-                    Button(showUnread ? "显示全部" : "只看未读", systemImage: showUnread ? "tray.full" : "envelope") {
-                        showUnread.toggle()
-                    }
+            if model.online && (model.admin || model.companion || !model.peers.isEmpty) {
+                IconMenu(symbol: "plus", label: "新建") {
                     if model.admin || model.companion {
                         Button("新建 Bot", systemImage: "plus.circle") { navigation.panel = .newBot }
                     }
@@ -120,18 +84,13 @@ struct HomeView: View {
                 }.plate(interactive: true)
             }
         }
-        .glassGroup()
-        .frame(minHeight: 44).padding(.trailing, 12).padding(.top, 10)
+        .padding(.horizontal, 12).padding(.vertical, 8)
         .animation(reduced ? nil : MausMotion.menu, value: heading)
-        .animation(reduced ? nil : MausMotion.menu, value: showUnread)
-    }
-
-    private var pinnedOwners: [Peer] {
-        model.peers.filter { $0.sidebarHidden != true && $0.threads.contains { $0.pinned == true } }
     }
 
     private func hero(_ peer: Peer) -> some View {
-        Button {
+        let unsent = model.unsentStatus(in: peer.primaryThread)
+        return Button {
             model.open(peer)
         } label: {
             VStack(spacing: 4) {
@@ -149,9 +108,13 @@ struct HomeView: View {
                         Text(peer.name).font(.headline).lineLimit(1)
                         if peer.unread == true { UnreadDot() }
                     }
-                    Text(peer.waiting ? "等你确认" : model.unsentStatus(in: peer.threadId) ??
-                         (peer.active ? "正在处理" : "总协调机器人"))
+                    Text(peer.waiting ? "等你确认" : unsent ?? (peer.active ? "正在处理" : "总协调机器人"))
+                        .workingShimmer(visible && peer.active && !peer.waiting && unsent == nil)
                         .font(.footnote).foregroundStyle(Palette.inkSecondary)
+                    if let date = peer.previewMessageAt?.date {
+                        Text(verbatim: MessageStamp.string(date, now: now))
+                            .font(.caption).monospacedDigit().foregroundStyle(Palette.inkSecondary)
+                    }
                 }
                 .opacity(arriving ? 0 : 1)
                 .animation(reduced ? nil : .easeOut(duration: 0.17).delay(0.34), value: landing)
@@ -162,11 +125,6 @@ struct HomeView: View {
         }
         .accessibilityIdentifier("chief")
         .accessibilityValue(peer.unread == true ? "未读" : "")
-        .contextMenu { actions(peer) }
-        .overlay(alignment: .top) {
-            IconMenu(symbol: "ellipsis", label: "首席助理操作") { actions(peer) }
-                .foregroundStyle(Palette.inkSecondary).offset(x: compact ? 48 : 54, y: compact ? 2 : 18)
-        }
         .onAppear {
             guard !launched else { return }
             launched = true
@@ -175,98 +133,79 @@ struct HomeView: View {
     }
 
     private func botRow(_ peer: Peer) -> some View {
-        let hasThreads = !peer.threads.isEmpty
         let unread = peer.unread == true || peer.waiting
-        let subtitle = peer.preview(draft: model.local.drafts[peer.threadId])
-        return HStack(spacing: 0) {
-            Button { model.open(peer) } label: {
-                HStack(spacing: 12) {
-                    Identity(peer: peer, size: peer.isGroup ? 34 : 50, state: .status(of: peer), peers: model.peers,
-                             animated: visible && (peer.active || peer.waiting))
-                        .frame(width: peer.isGroup ? 34 : 44)
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack(spacing: 6) {
-                            Text(peer.name).font(peer.isGroup ? .callout : .body).lineLimit(1)
-                            if peer.pinned == true { Image(systemName: "pin.fill").font(.caption2) }
-                            if unread { UnreadDot() }
-                            Spacer(minLength: 0)
-                            if let time = peer.previewMessageAt?.date {
-                                Text(time, format: stamp(for: time)).font(.caption).monospacedDigit()
-                                    .foregroundStyle(Palette.inkSecondary).lineLimit(1).layoutPriority(-1)
-                            }
+        let draft = model.local.drafts[peer.primaryThread]
+        let subtitle = peer.preview(draft: draft)
+        return Button { model.open(peer) } label: {
+            HStack(spacing: 12) {
+                Identity(peer: peer, size: peer.isGroup ? 34 : 50, state: .status(of: peer), peers: model.peers,
+                         animated: visible && (peer.active || peer.waiting))
+                    .frame(width: peer.isGroup ? 34 : 44)
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 6) {
+                        Text(peer.name).font(peer.isGroup ? .callout : .body).lineLimit(1)
+                        if peer.pinned == true { Image(systemName: "pin.fill").font(.caption2) }
+                        if unread { UnreadDot() }
+                        Spacer(minLength: 0)
+                        if let time = peer.previewMessageAt?.date {
+                            Text(verbatim: MessageStamp.string(time, now: now)).font(.caption).monospacedDigit()
+                                .foregroundStyle(Palette.inkSecondary).lineLimit(1).fixedSize(horizontal: true, vertical: false)
                         }
-                        HStack(spacing: 8) {
-                            Text(verbatim: subtitle).font(peer.isGroup ? .footnote : .subheadline)
-                                .foregroundStyle(peer.waiting ? Palette.warning : Palette.inkSecondary)
-                                .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
-                                .multilineTextAlignment(.leading)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                            if let choice = peer.modelSelection {
-                                EngineMark(selection: choice, size: 14).accessibilityLabel(choice.model)
-                            }
+                    }
+                    HStack(spacing: 8) {
+                        Text(verbatim: subtitle).font(peer.isGroup ? .footnote : .subheadline)
+                            .workingShimmer(visible && peer.active && !peer.waiting && draft?.ready != true)
+                            .foregroundStyle(peer.waiting ? Palette.warning : Palette.inkSecondary)
+                            .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        if let choice = peer.modelSelection {
+                            EngineMark(selection: choice, size: 14).accessibilityLabel(choice.model)
                         }
                     }
                 }
-                .padding(.leading, 8).padding(.trailing, hasThreads ? 0 : 8)
-                .frame(minHeight: peer.isGroup ? 58 : 73).contentShape(Rectangle())
-            }.accessibilityIdentifier("peer-" + peer.id)
-                .accessibilityValue(unread ? "未读" : "")
-            if hasThreads {
-                let open = expanded.contains(peer.id)
-                IconButton("chevron.down", (open ? "收起" : "展开") + peer.name + "的对话", size: 12) {
-                    withAnimation(reduced ? nil : MausMotion.panel) {
-                        if !expanded.insert(peer.id).inserted { expanded.remove(peer.id) }
-                    }
-                }
-                .foregroundStyle(Palette.inkSecondary)
-                .rotationEffect(.degrees(open ? -180 : 0))
-                .accessibilityIdentifier("conversations-" + peer.id)
-                .sensoryFeedback(.selection, trigger: open)
             }
-        }
-        .background(model.selectedID == peer.id ? Palette.raised : .clear, in: RoundedRectangle(cornerRadius: 17))
-        .contextMenu { actions(peer) }
+            .padding(.horizontal, 8)
+            .frame(minHeight: peer.isGroup ? 58 : 73).contentShape(Rectangle())
+        }.accessibilityIdentifier("peer-" + peer.id)
+            .accessibilityValue(unread ? "未读" : "")
     }
 
-    private func stamp(for date: Date) -> Date.FormatStyle {
-        Calendar.current.isDateInToday(date) ? .dateTime.hour().minute() : .dateTime.month(.defaultDigits).day()
+    private func withMenu(_ trigger: some View, for peer: Peer) -> some View {
+        trigger.contextMenu { actions(peer) }
+            .confirmAction("删除「\(peer.name)」及其对话？", isPresented: $pendingDeletion.presenting(peer.id),
+                           message: "这项操作无法撤销。", confirm: "删除", destructive: true) { apply(.delete, peer) }
     }
 
-    private func conversations(_ peer: Peer) -> some View {
-        VStack(spacing: 2) {
-            ForEach(peer.threads.prefix(5)) { task in conversation(task, peer: peer) }
-            if peer.threads.count > 5 {
-                Button("全部对话") { navigation.panel = .threads(peer) }
-                    .font(.footnote).foregroundStyle(Palette.inkSecondary)
-                    .padding(.leading, 62).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-            }
-        }
-    }
-
-    private func conversation(_ thread: Conversation, peer: Peer) -> some View {
-        Button { model.open(peer, thread: thread.id) } label: {
-            HStack {
-                if let status = model.unsentStatus(in: thread.id) {
-                    Text(status).font(.caption).foregroundStyle(Palette.accentText)
-                }
-                Text(thread.label).lineLimit(1).font(.subheadline)
-                Spacer()
-                if thread.unread == true { UnreadDot() }
-            }
-            .padding(.leading, 62).padding(.trailing, 17)
-            .frame(minHeight: 44).contentShape(Rectangle())
-        }.accessibilityIdentifier("thread-" + thread.id)
-            .accessibilityValue(thread.unread == true ? "未读" : "")
+    private func apply(_ action: BotAction, _ peer: Peer) {
+        Task { await model.apply(action, to: peer) }
     }
 
     @ViewBuilder private func actions(_ peer: Peer) -> some View {
-        Button("新对话", systemImage: "square.and.pencil") { Task { await model.newThread(peer) } }
-        Button("全部对话", systemImage: "bubble.left.and.bubble.right") { navigation.panel = .threads(peer) }
-        if !peer.isGroup {
-            Button("Bot 资料", systemImage: "person.crop.circle") { navigation.panel = .profile(peer) }
-            Button("跟进", systemImage: "bookmark") { navigation.panel = .followUps(peer) }
-        }
+        let pinned = peer.pinned == true
+        let chief = peer.chiefOfStaff == true
+        let canManage = model.admin && model.online && !model.updating.contains("bot-" + peer.id)
+        Button(pinned ? "取消置顶" : "置顶", systemImage: pinned ? "pin.slash" : "pin") {
+            apply(.pin(!pinned), peer)
+        }.disabled(!canManage)
+        Button(chief ? "取消总协调机器人" : "设为总协调机器人", systemImage: chief ? "crown.fill" : "crown") {
+            apply(.coordinate(!chief), peer)
+        }.disabled(!canManage || !model.canCoordinate(peer))
+        Menu("移至部门", systemImage: "folder") {
+            let names = model.sections + Set(model.peers.compactMap(\.section)).subtracting(model.sections).sorted()
+            ForEach(names, id: \.self) { name in
+                Button { apply(.move(name), peer) } label: {
+                    if name == peer.section { Label(name, systemImage: "checkmark") } else { Text(name) }
+                }.disabled(peer.section == name)
+            }
+            if peer.section != nil { Button("移出部门", systemImage: "folder.badge.minus") { apply(.move(nil), peer) } }
+            Button("新建部门", systemImage: "folder.badge.plus") { newSection = ""; moving = peer }
+        }.disabled(!canManage)
+        Button("标记为未读", systemImage: "envelope.badge") { apply(.unread, peer) }
+            .disabled(!model.online || model.companion || peer.unread == true)
+        Button("删除", systemImage: "trash", role: .destructive) { pendingDeletion = peer.id }
+            .disabled(!canManage || peer.defaultBot != nil)
     }
 
     private var footer: some View {
@@ -275,16 +214,12 @@ struct HomeView: View {
         return HStack(spacing: 8) {
             IconButton("person.crop.circle", "设备与连接", size: 21) { navigation.panel = .account }
                 .plate(interactive: true).accessibilityIdentifier("account")
-            IconButton(unread ? "tray.badge" : "tray", "收件箱", size: 19) { navigation.panel = .inbox }
+            IconButton(unread ? "tray.badge" : "tray", "收件箱", size: 19) { navigation.panel = .inbox(nil) }
                 .symbolRenderingMode(.palette)
                 .foregroundStyle(unread ? Palette.accent : Palette.ink, Palette.ink)
                 .accessibilityValue(unread ? "未读" : "")
                 .accessibilityIdentifier("inbox")
                 .plate(interactive: true)
-            IconMenu(symbol: "square.grid.2x2", label: "工具") {
-                Button("今日", systemImage: "sun.max") { navigation.panel = .today }
-                Button("定时任务", systemImage: "clock.arrow.circlepath") { navigation.panel = .routines }
-            }.plate(interactive: true)
             Button { navigation.panel = .search(nil) } label: {
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass")

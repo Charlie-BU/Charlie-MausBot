@@ -61,20 +61,23 @@ private extension StreamReveal.Fragment {
 
 struct StreamingText: View {
     let fragment: StreamReveal.Fragment
-    @State private var finished: TimeInterval = -.infinity
 
     var body: some View {
         let last = fragment.words.lazy.map(\.start).max() ?? -.infinity
         let deadline = last + StreamReveal.duration
         let now = CACurrentMediaTime()
-        if finished < deadline && now < deadline {
+        if now < deadline {
             let marked = fragment.markedText(at: now)
-            TimelineView(.animation(minimumInterval: 1.0 / 60)) { _ in
-                marked.textRenderer(WordRenderer(now: CACurrentMediaTime()))
-            }
-            .task(id: deadline) {
-                try? await Task.sleep(for: .seconds(max(0, deadline - CACurrentMediaTime())))
-                if !Task.isCancelled { finished = deadline }
+            let origin = Date.now
+            let ticks = Int(ceil((deadline - now) * 60))
+            let dates = (0...ticks).lazy.map { origin.addingTimeInterval(Double($0) / 60) }
+            TimelineView(.explicit(dates)) { _ in
+                let time = CACurrentMediaTime()
+                if time >= deadline {
+                    Text(fragment.rich)
+                } else {
+                    marked.textRenderer(WordRenderer(now: time))
+                }
             }
         } else {
             Text(fragment.rich)

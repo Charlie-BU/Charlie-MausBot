@@ -1,5 +1,6 @@
 import SwiftUI
 #if os(iOS)
+import PDFKit
 import QuickLook
 #endif
 
@@ -12,12 +13,57 @@ extension Attachment {
     }
 }
 
+struct AttachmentPreview: Identifiable {
+    let id = UUID()
+    let file: Attachment
+    let context: MessageFiles
+    var origin: SheetOrigin?
+    var inventory: ImageInventory?
+
+    var gallery: Gallery {
+        let items = inventory?.gallery(file: file, context: context) ??
+            context.gallery(for: file).map { ChatImage(file: $0, thread: context.thread, message: context.message) }
+        let index = items.firstIndex { $0.message == context.message && $0.file == file } ?? 0
+        return Gallery(items: items, index: index)
+    }
+}
+
+private struct PreviewPresenter: ViewModifier {
+    @Binding var selection: AttachmentPreview?
+    @Environment(Workspace.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduced
+
+    func body(content: Content) -> some View {
+        #if os(iOS)
+        content.fullScreenCover(item: $selection) { item in
+            viewer(item).environment(model).zoomSheet(from: reduced ? nil : item.origin)
+        }
+        #else
+        content.sheet(item: $selection) { item in
+            viewer(item).environment(model).frame(minWidth: 540, minHeight: 440)
+        }
+        #endif
+    }
+
+    @ViewBuilder private func viewer(_ item: AttachmentPreview) -> some View {
+        if item.file.imageFile { ImageGallery(gallery: item.gallery) }
+        else { AttachmentView(file: item.file, context: item.context) }
+    }
+}
+
+extension View {
+    func attachmentPreview(_ selection: Binding<AttachmentPreview?>) -> some View {
+        modifier(PreviewPresenter(selection: selection))
+    }
+}
+
 struct AttachmentStrip<Badge: View>: View {
     let files: [Attachment]
     let thread: String
     let message: String
     let mine: Bool
     let badge: Badge?
+    var present: ((AttachmentPreview) -> Void)?
     @Environment(Navigation.self) private var navigation
     @Namespace private var mediaSpace
     var body: some View {
@@ -28,10 +74,14 @@ struct AttachmentStrip<Badge: View>: View {
                 let origin = SheetOrigin(space: mediaSpace, index: index)
                 let corner = index == files.count - 1 ? badge : nil
                 Button {
-                    let context = MessageFiles(thread: thread, message: message, files: files)
-                    navigation.panel = .attachment(file, context, origin: origin)
+                    let context = MessageFiles(thread: thread, message: message, files: files, ownUpload: mine)
+                    if let present {
+                        present(AttachmentPreview(file: file, context: context, origin: origin))
+                    } else {
+                        navigation.preview(file, in: context, origin: origin)
+                    }
                 } label: {
-                    if file.visual {
+                    if file.imageFile {
                         FileThumbnail(file: file, thread: thread, message: message, mine: mine,
                                       maximum: files.count == 1 ? (mine ? 150 : 192) : 132)
                     } else {
@@ -42,7 +92,7 @@ struct AttachmentStrip<Badge: View>: View {
                                 Text(file.imageFile ? "查看图片" : (file.kind == "audio" ? "语音" : "查看文件")).font(.caption).foregroundStyle(Palette.inkSecondary)
                             }
                         }
-                        .padding(12).padding(.bottom, corner == nil ? 0 : 8)
+                        .multilineTextAlignment(.leading).padding(12).padding(.bottom, corner == nil ? 0 : 8)
                         .background(Palette.inset, in: RoundedRectangle(cornerRadius: 14))
                     }
                 }
@@ -50,7 +100,7 @@ struct AttachmentStrip<Badge: View>: View {
                 .accessibilityLabel("打开 " + file.filename)
                 .overlay(alignment: .bottomTrailing) { corner }
             }
-        }.frame(maxWidth: files.count == 1 ? (files[0].visual ? (mine ? 150 : 192) : 256) : 270)
+        }.frame(maxWidth: files.count == 1 ? (files[0].imageFile ? (mine ? 150 : 192) : 256) : 270)
     }
 }
 
@@ -74,7 +124,7 @@ struct FileThumbnail: View {
 
     var body: some View {
         let key = Key(file: file, thread: thread, message: message)
-        let request = phase != .background && model.online ? key : nil
+        let request = phase != .background ? key : nil
         let pixels = loaded?.key == key ? loaded?.image : model.thumbnails.cached(file, thread: thread, message: message)
         let tall = (pixels?.height ?? 0) > (pixels?.width ?? 0)
         let width = mine || !tall ? maximum : maximum * 0.75
@@ -89,12 +139,12 @@ struct FileThumbnail: View {
                 Image(systemName: "photo.badge.exclamationmark").foregroundStyle(Palette.inkSecondary)
             } else { ProgressView().controlSize(.small) }
         }.frame(width: width, height: height).clipShape(RoundedRectangle(cornerRadius: min(14, maximum * 0.16)))
-        .task(id: request) {
+        .task(id: request.map { $0.file.path + ":" + $0.message + (model.online ? "/online" : "/local") }) {
             if loaded?.key != key || phase == .background { loaded = nil }
             guard request != nil, loaded == nil else { return }
             failed = nil
             do {
-                let image = try await model.thumbnails.load(file, thread: thread, message: message, using: model.server)
+                let image = try await model.thumbnails.load(file, thread: thread, message: message, using: model.server, online: model.online)
                 try Task.checkCancellation()
                 withAnimation(reduced ? nil : MausMotion.message) { loaded = (key, image) }
             } catch {
@@ -108,106 +158,133 @@ struct FileThumbnail: View {
     }
 }
 
-struct AttachmentView: View {
-    let context: MessageFiles
-    private let items: [Attachment]
-    @State private var index: Int
-    @State private var forward = true
-    @Environment(\.accessibilityReduceMotion) private var reduced
-
-    init(file: Attachment, context: MessageFiles) {
-        self.context = context
-        items = context.gallery(for: file)
-        _index = State(initialValue: items.firstIndex(of: file) ?? 0)
-    }
-
-    var body: some View {
-        VStack(spacing: 0) {
-            SheetTitle(items[index].filename).lineLimit(1).truncationMode(.middle)
-            AttachmentPage(file: items[index], thread: context.thread, message: context.message, step: step)
-                .id(index)
-                .transition(reduced ? .opacity : .asymmetric(
-                    insertion: .move(edge: forward ? .trailing : .leading),
-                    removal: .move(edge: forward ? .leading : .trailing)))
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .clipped()
-            if items.count > 1 {
-                HStack(spacing: 18) {
-                    IconButton("chevron.backward", "上一张", size: 15) { step(-1) }.disabled(index == 0)
-                    Text("\(index + 1) / \(items.count)").font(.subheadline).monospacedDigit()
-                        .accessibilityLabel("第 \(index + 1) 张，共 \(items.count) 张")
-                    IconButton("chevron.forward", "下一张", size: 15) { step(1) }.disabled(index == items.count - 1)
-                }.padding(.bottom, 6)
-            }
-        }.sheetSurface()
-    }
-
-    private func step(_ change: Int) {
-        guard items.indices.contains(index + change) else { return }
-        forward = change > 0
-        withAnimation(reduced ? nil : .snappy(duration: 0.28)) { index += change }
-    }
-}
-
 private final class DownloadedFile {
     let url: URL
     init(_ url: URL) { self.url = url }
     deinit { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
 }
 
-private struct AttachmentPage: View {
+#if os(iOS)
+private struct PDFReader: UIViewRepresentable {
+    let document: PDFDocument
+
+    func makeUIView(context: Context) -> PDFView {
+        let view = PDFView()
+        view.displayMode = .singlePageContinuous
+        view.displayDirection = .vertical
+        view.backgroundColor = UIColor(Palette.app)
+        view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        view.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
+        view.document = document
+        view.autoScales = true
+        return view
+    }
+
+    func updateUIView(_ view: PDFView, context: Context) {}
+
+    @concurrent static func read(_ url: URL) async -> sending PDFDocument? {
+        guard let document = PDFDocument(url: url), !document.isLocked, document.pageCount > 0 else { return nil }
+        return document
+    }
+}
+
+private struct FileReader: UIViewControllerRepresentable {
+    let file: DownloadedFile
+
+    static func supports(_ url: URL) -> Bool {
+        #if targetEnvironment(macCatalyst)
+        QLPreviewController.canPreviewItem(url as NSURL)
+        #else
+        QLPreviewController.canPreview(url as NSURL)
+        #endif
+    }
+
+    final class Source: NSObject, QLPreviewControllerDataSource {
+        let file: DownloadedFile
+        init(file: DownloadedFile) { self.file = file }
+        func numberOfPreviewItems(in controller: QLPreviewController) -> Int { 1 }
+        func previewController(_ controller: QLPreviewController, previewItemAt index: Int) -> any QLPreviewItem {
+            file.url as NSURL
+        }
+    }
+
+    func makeCoordinator() -> Source { Source(file: file) }
+
+    func makeUIViewController(context: Context) -> QLPreviewController {
+        let controller = QLPreviewController()
+        controller.dataSource = context.coordinator
+        return controller
+    }
+
+    func updateUIViewController(_ controller: QLPreviewController, context: Context) {}
+}
+#endif
+
+private struct AttachmentView: View {
     let file: Attachment
-    let thread: String
-    let message: String
-    let step: (Int) -> Void
+    let context: MessageFiles
     @Environment(Workspace.self) private var model
     @State private var download: DownloadedFile?
-    @State private var preview: URL?
+    #if os(iOS)
+    @State private var pdf: PDFDocument?
+    #endif
     @State private var failure: String?
     @State private var attempt = 0
-    @State private var full: CGImage?
 
     var body: some View {
-        VStack(spacing: 0) {
+        VStack(spacing: 10) {
+            SheetTitle(file.filename) {
+                if let download {
+                    ShareLink(item: download.url) {
+                        Image(systemName: "square.and.arrow.up").frame(width: 44, height: 44)
+                    }.plate(interactive: true).accessibilityLabel("保存或分享")
+                }
+            }.lineLimit(1).truncationMode(.middle)
             if let failure {
                 BlankSlate(symbol: "arrow.down.doc", title: "无法打开", hint: failure)
-                Button("重新下载") { attempt += 1 }.buttonStyle(InkButton()).padding()
-            } else if let url = download?.url {
-                if let full {
-                    ZoomableImage(pixels: full, step: step).accessibilityLabel(file.filename)
+                Button("重试") { attempt += 1 }.buttonStyle(InkButton()).padding()
+            } else if let download {
+                #if os(iOS)
+                if let pdf {
+                    PDFReader(document: pdf)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .accessibilityIdentifier("file-preview")
+                } else if FileReader.supports(download.url) {
+                    FileReader(file: download).accessibilityIdentifier("file-preview")
                 } else {
-                    BlankSlate(symbol: file.symbol, title: file.filename)
+                    BlankSlate(symbol: file.symbol, title: "无法预览此格式", hint: "可以通过右上角的分享按钮在其他 App 中打开。")
                 }
-                HStack(spacing: 18) {
-                    #if os(iOS)
-                    if full == nil || url.pathExtension.lowercased() == "gif" {
-                        Button("预览") { preview = url }.buttonStyle(InkButton())
-                    }
-                    #endif
-                    ShareLink(item: url) { Label("保存或分享", systemImage: "square.and.arrow.up") }
-                        .buttonStyle(InkButton())
-                }.padding()
+                #else
+                BlankSlate(symbol: file.symbol, title: file.filename)
+                #endif
             } else {
-                ProgressView("正在下载…").frame(maxWidth: .infinity, maxHeight: .infinity)
+                ProgressView("正在打开…").frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        #if os(iOS)
-        .quickLookPreview($preview)
-        #endif
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Palette.app.ignoresSafeArea()).mausStyle()
         .task(id: attempt) {
             guard download == nil else { return }
             failure = nil
             do {
-                let target = try await model.server.export(file, thread: thread, message: message)
-                let retained = DownloadedFile(target)
-                try Task.checkCancellation()
-                if file.imageFile {
-                    let image = await Task.detached(priority: .userInitiated) {
-                        Upload.thumbnail(target, bound: 4096)
-                    }.value
-                    try Task.checkCancellation()
-                    full = image
+                let temporary: URL
+                if context.ownUpload, let local = try await model.documents.export(file, in: context.thread) {
+                    temporary = local
+                } else if context.message.isEmpty || context.message.hasPrefix("local-") {
+                    failure = "本地预览已不可用。可以重新选择文件，或在消息送达后再打开。"
+                    return
+                } else {
+                    temporary = try await model.server.export(file, thread: context.thread, message: context.message)
                 }
+                let retained = DownloadedFile(temporary)
+                #if os(iOS)
+                if file.mime == "application/pdf" || temporary.pathExtension.lowercased() == "pdf" {
+                    let document = await PDFReader.read(temporary)
+                    try Task.checkCancellation()
+                    pdf = document
+                }
+                #endif
+                try Task.checkCancellation()
                 download = retained
             } catch {
                 guard !Task.isCancelled else { return }
@@ -215,52 +292,5 @@ private struct AttachmentPage: View {
                 failure = error.localizedDescription
             }
         }
-    }
-}
-
-private struct ZoomableImage: View {
-    let pixels: CGImage
-    var step: (Int) -> Void
-    @State private var scale: CGFloat = 1
-    @State private var pan = CGSize.zero
-    @GestureState private var zoom: CGFloat = 1
-    @GestureState private var move = CGSize.zero
-    @Environment(\.accessibilityReduceMotion) private var reduced
-
-    var body: some View {
-        GeometryReader { geo in
-            let factor = min(6, max(1, scale * zoom))
-            let end = clamp(geo.size, factor, move)
-            Image(decorative: pixels, scale: 1).resizable().scaledToFit()
-                .frame(width: geo.size.width, height: geo.size.height)
-                .scaleEffect(factor).offset(end).contentShape(Rectangle())
-                .gesture(MagnifyGesture()
-                    .updating($zoom) { value, state, _ in state = value.magnification }
-                    .onEnded { value in
-                        scale = min(6, max(1, scale * value.magnification))
-                        pan = clamp(geo.size, scale, .zero)
-                    })
-                .simultaneousGesture(DragGesture().updating($move) { value, state, _ in state = value.translation }
-                    .onEnded { value in
-                        let delta = value.translation
-                        if scale == 1, zoom == 1, abs(delta.width) > max(48, abs(delta.height) * 1.4) {
-                            step(delta.width < 0 ? 1 : -1)
-                        } else { pan = clamp(geo.size, scale, delta) }
-                    })
-                .onTapGesture(count: 2) {
-                    withAnimation(reduced ? nil : .snappy) {
-                        scale = scale == 1 ? 2.5 : 1
-                        pan = .zero
-                    }
-                }
-        }.clipped()
-    }
-
-    private func clamp(_ size: CGSize, _ factor: CGFloat, _ delta: CGSize) -> CGSize {
-        let w = CGFloat(pixels.width), h = CGFloat(pixels.height)
-        let fit = min(size.width / w, size.height / h) * factor
-        let x = max(0, (w * fit - size.width) / 2)
-        let y = max(0, (h * fit - size.height) / 2)
-        return CGSize(width: min(x, max(-x, pan.width + delta.width)), height: min(y, max(-y, pan.height + delta.height)))
     }
 }

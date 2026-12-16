@@ -2,27 +2,29 @@ import SwiftUI
 
 enum Panel: Identifiable {
     case versions(Branch), pins(String)
-    case search(String?), inbox, today, routines, account, newBot, newRoom
-    case threads(Peer), profile(Peer), models(Peer), followUps(Peer)
-    case approval(Message), attachment(Attachment, MessageFiles, origin: SheetOrigin? = nil), trace(Message)
+    case search(String?), inbox(MessageAlert?), routines(Peer), account, newBot, newRoom
+    case skills(Peer), memory(Peer), profile(Peer), models(Peer), followUps(Peer)
+    case comment(Citation), routine(ChatRoutine, Peer)
+    case approval(Message), callHistory(Message, String)
     var id: String {
         switch self {
         case .versions: "versions"
         case .pins: "pins"
         case .search: "search"
-        case .inbox: "inbox"
-        case .today: "today"
+        case .inbox(let target): "inbox-" + (target?.id ?? "")
+        case .skills: "skills"
+        case .memory: "memory"
         case .routines: "routines"
+        case .routine: "routine"
         case .account: "account"
         case .newBot: "newBot"
         case .newRoom: "newRoom"
-        case .threads: "threads"
         case .profile: "profile"
         case .models: "models"
         case .followUps: "followUps"
+        case .comment: "comment"
         case .approval: "approval"
-        case .attachment: "attachment"
-        case .trace: "trace"
+        case .callHistory: "callHistory"
         }
     }
 }
@@ -31,12 +33,30 @@ enum Panel: Identifiable {
 final class Navigation {
     let reader = SpeechReader()
     var panel: Panel?
+    var previewing: AttachmentPreview?
+    @ObservationIgnored var images = ImageInventory(thread: "", messages: [])
+    func preview(_ file: Attachment, in context: MessageFiles, origin: SheetOrigin? = nil) {
+        previewing = AttachmentPreview(file: file, context: context, origin: origin, inventory: images)
+    }
     var banner: String?
-    var keyboard = UUID()
-    var hideKeyboard = UUID()
+    var cited: Citation?
+    var selectedPassage: (id: String, text: String)?
+    var focusedComposer: String?
     var typed = TypingGlance()
     var dragging = false
     var picking = false
+    var workDisclosureID = UUID()
+    var resumeLatest = UUID()
+    @ObservationIgnored var searches: [String: String] = [:]
+    func workDisclosureChanged() { workDisclosureID = UUID() }
+
+    @MainActor func endComposerEditing() {
+        focusedComposer = nil
+        #if os(iOS)
+        // UIKit can restore the first responder when an offscreen safe-area bar reappears.
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        #endif
+    }
 }
 
 struct WorkspaceView: View {
@@ -45,6 +65,8 @@ struct WorkspaceView: View {
     @State private var navigation = Navigation()
     @GestureState private var tracking = false
     @State private var drawer = DrawerSwipe()
+    @State private var offlineNotice = false
+    private var disconnected: Bool { !workspace.online && workspace.status != .revoked && phase == .active }
     private var swiping: Bool { drawer.progress != nil }
     @Environment(\.scenePhase) private var phase
     @Environment(\.accessibilityReduceMotion) private var reduced
@@ -105,13 +127,35 @@ struct WorkspaceView: View {
         .onChange(of: workspace.thread) {
             cancelSwipe()
             navigation.reader.stop()
+            navigation.focusedComposer = nil
             navigation.typed = TypingGlance()
+            navigation.cited = nil
+            navigation.selectedPassage = nil
+            navigation.previewing = nil
         }
         .onChange(of: workspace.listVisible) { _, open in
-            if open { navigation.hideKeyboard = UUID(); navigation.reader.stop() }
+            if open { navigation.focusedComposer = nil; navigation.reader.stop() }
             else { navigation.panel = nil }
         }
         .overlay(alignment: .top) { banner }
+        #if os(iOS)
+        .task(id: workspace.online && phase == .active) {
+            guard workspace.online, phase == .active else { return }
+            showOpenedAlert()
+            await PhoneAlerts.shared.connect(workspace)
+        }
+        .onChange(of: PhoneAlerts.shared.opened?.id) { showOpenedAlert() }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
+            workspace.thumbnails.releaseMemory()
+        }
+        #endif
+        .task(id: disconnected) {
+            offlineNotice = false
+            guard disconnected else { return }
+            do { try await Task.sleep(for: .seconds(10)) } catch { return }
+            if disconnected { offlineNotice = true }
+        }
+        .attachmentPreview($router.previewing)
         .sheet(item: $router.panel) { panel in
             screen(panel)
                 #if os(macOS)
@@ -125,7 +169,6 @@ struct WorkspaceView: View {
         .environment(workspace).environment(navigation)
         .preferredColorScheme(scheme)
         .onChange(of: workspace.local.appearance) { workspace.scheduleSave() }
-        .onChange(of: workspace.local.resumeOnLaunch) { workspace.scheduleSave() }
         .onChange(of: workspace.listVisible) { workspace.scheduleSave() }
         .mausStyle()
     }
@@ -147,33 +190,87 @@ struct WorkspaceView: View {
                     if workspace.notice == message { workspace.notice = nil }
                     if navigation.banner == message { navigation.banner = nil }
                 }
+            } else if let alert = workspace.incomingAlert, navigation.panel == nil {
+                HStack(spacing: 6) {
+                    Button { openAlert(alert) } label: {
+                        HStack(spacing: 12) {
+                            Avatar(glyph: workspace.peers.first { $0.id == alert.botId }?.glyph ?? .maus,
+                                   size: 36, state: .happy)
+                            Text(verbatim: alert.label).font(.subheadline.weight(.medium))
+                                .lineLimit(2).multilineTextAlignment(.leading)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }.frame(minHeight: 52).contentShape(Rectangle())
+                    }.buttonStyle(.plain).accessibilityIdentifier("new-message-alert")
+                    IconButton("xmark", "忽略此提醒", size: 12) { workspace.incomingAlert = nil }
+                }.padding(.leading, 14).padding(.trailing, 4).padding(.vertical, 4)
+                    .plate(22).padding(.horizontal, 12).padding(.top, 8).id(alert.id)
+                    .transition(reduced ? .identity : .unfold)
+                    .task(id: alert.id) {
+                        do { try await Task.sleep(for: .seconds(6)) } catch { return }
+                        if workspace.incomingAlert?.id == alert.id { workspace.incomingAlert = nil }
+                    }
+            } else if disconnected && offlineNotice && navigation.panel == nil {
+                Button { workspace.reconnect() } label: {
+                    Label("连接中断 · 重试", systemImage: "wifi.exclamationmark")
+                        .font(.subheadline.weight(.medium)).padding(.horizontal, 16).frame(minHeight: 44)
+                }
+                .plate(interactive: true).padding(.top, 8)
+                .accessibilityHint(workspace.lastError ?? "")
+                .transition(reduced ? .identity : .unfold)
             }
         }
+        .animation(reduced ? nil : MausMotion.menu, value: workspace.incomingAlert?.id)
+        .animation(reduced ? nil : MausMotion.menu, value: offlineNotice)
         .animation(reduced ? nil : MausMotion.menu, value: notice)
+    }
+
+    #if os(iOS)
+    private func showOpenedAlert() {
+        guard workspace.online, phase == .active, let alert = PhoneAlerts.shared.opened else { return }
+        PhoneAlerts.shared.opened = nil
+        guard alert.pairing == workspace.server.connection.notificationKey else { return }
+        _ = workspace.alertHistory.record(alert, sequence: nil, pairing: workspace.server.connection.notificationKey)
+        openAlert(alert)
+    }
+    #endif
+
+    private func openAlert(_ alert: MessageAlert) {
+        workspace.incomingAlert = nil
+        navigation.previewing = nil
+        if let peer = workspace.alertPeer(alert) {
+            navigation.panel = nil
+            let same = workspace.thread == alert.threadId
+            if workspace.open(peer, message: alert.messageId), same && alert.messageId == nil {
+                navigation.resumeLatest = UUID()
+            }
+        } else {
+            navigation.panel = .inbox(alert)
+        }
     }
 
     @ViewBuilder private func screen(_ panel: Panel) -> some View {
         switch panel {
         case .versions(let branch): VersionsView(branch: branch)
         case .pins(let id): PinsView(thread: id).presentationDetents([.medium, .large])
-        case .search(let thread): SearchView(thread: thread)
-        case .inbox:
-            if workspace.companion { CompanionActivityView(today: false) } else { InboxView() }
-        case .today:
-            if workspace.companion { CompanionActivityView(today: true) } else { TodayView() }
-        case .routines: RoutineView()
+        case .search(let thread):
+            SearchView(thread: thread, query: navigation.searches[thread ?? ""] ?? "") { query in
+                navigation.searches[thread ?? ""] = query.nonempty
+            }
+        case .inbox(let target):
+            if workspace.companion { CompanionActivityView(target: target) } else { InboxView(target: target) }
+        case .routines(let peer): RoutineView(peer: peer)
+        case .routine(let link, let source): ChatRoutineSheet(link: link, source: source)
+        case .skills(let peer): SkillsView(peer: peer)
+        case .memory(let peer): MemoryView(peer: peer)
         case .account: AccountView(disconnect: disconnect)
         case .newBot: BotForm(peer: nil)
         case .newRoom: RoomForm()
-        case .threads(let peer): ThreadsView(peer: peer)
         case .profile(let peer): BotForm(peer: peer)
         case .models(let peer): ModelView(peer: peer)
         case .followUps(let peer): FollowUpView(peer: peer)
+        case .comment(let citation): CitationCommentView(citation: citation).presentationDetents([.medium, .large])
         case .approval(let message): ApprovalView(message: message)
-        case .attachment(let file, let context, let origin):
-            AttachmentView(file: file, context: context)
-                .zoomSheet(from: reduced ? nil : origin)
-        case .trace(let message): TraceView(message: message)
+        case .callHistory(let message, let thread): CallHistoryView(message: message, thread: thread)
         }
     }
 
@@ -185,12 +282,13 @@ struct WorkspaceView: View {
         DragGesture(minimumDistance: 10)
             .updating($tracking) { _, value, _ in value = true }
             .onChanged { drag in
-                guard workspace.selected != nil, navigation.panel == nil else { return }
+                guard let selected = workspace.selected, navigation.panel == nil,
+                      !workspace.listVisible || selected.primaryThread == workspace.thread else { return }
                 let start = sign == 1 ? drag.startLocation.x : width - drag.startLocation.x
                 let delta = CGSize(width: sign * drag.translation.width, height: drag.translation.height)
                 let began = swiping
                 drawer.update(listVisible: workspace.listVisible, start: start, translation: delta, width: width)
-                if !began && swiping { navigation.hideKeyboard = UUID() }
+                if !began && swiping { navigation.endComposerEditing() }
             }
             .onEnded { drag in
                 let destination = drawer.destination(velocity: sign * drag.velocity.width, distance: drag.translation.width)
@@ -199,39 +297,5 @@ struct WorkspaceView: View {
                     drawer = DrawerSwipe()
                 }
             }
-    }
-}
-
-struct ConnectionStrip: View {
-    @Environment(Workspace.self) private var workspace
-    @Environment(\.accessibilityReduceMotion) private var reduced
-
-    var body: some View {
-        ZStack {
-            if !workspace.online {
-                reconnect.transition(reduced ? .identity : .unfold)
-            }
-        }
-        .animation(reduced ? nil : MausMotion.menu, value: workspace.status)
-    }
-
-    private var reconnect: some View {
-        Button {
-            workspace.reconnect()
-        } label: {
-            HStack(spacing: 8) {
-                Image(systemName: "wifi.exclamationmark")
-                ViewThatFits(in: .horizontal) {
-                    Text(workspace.status == .connecting ? "正在连接…" : "连接中断，正在重试")
-                        .fixedSize(horizontal: true, vertical: false)
-                    Text(workspace.status == .connecting ? "连接中" : "重试中")
-                }
-                Spacer(minLength: 0)
-                Text("重新连接").font(.footnote).fixedSize(horizontal: true, vertical: false)
-            }
-            .font(.footnote).foregroundStyle(Palette.inkSecondary)
-            .padding(.horizontal, 16).frame(minHeight: 44).background(Palette.panel)
-        }
-        .accessibilityHint(workspace.lastError ?? "")
     }
 }

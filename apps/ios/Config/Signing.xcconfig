@@ -1,2 +1,9 @@
 MAUSBOT_APP_ID = app.mausbot.personal
+MAUSBOT_APS_ENTITLEMENT =
+MAUSBOT_ENTITLEMENTS_development = Config/Push.entitlements
+MAUSBOT_ENTITLEMENTS_production = Config/Push.entitlements
+CODE_SIGN_ENTITLEMENTS = $(MAUSBOT_ENTITLEMENTS_$(MAUSBOT_APS_ENTITLEMENT))
+MAUSBOT_PUSH_development = sandbox
+MAUSBOT_PUSH_production = production
+MAUSBOT_PUSH_ENVIRONMENT = $(MAUSBOT_PUSH_$(MAUSBOT_APS_ENTITLEMENT))
 #include? "../Signing.local.xcconfig"

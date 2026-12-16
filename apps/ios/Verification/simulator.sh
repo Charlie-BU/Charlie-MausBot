@@ -15,7 +15,7 @@ output="${MAUS_IOS_OUTPUT:-$PWD/.build/review}"
 mkdir -p "$output"
 report="$(mktemp -d "$output/Simulator.XXXXXXXX")"
 echo "Build logs and test results: $report"
-build=(-project MausBot.xcodeproj -scheme MausBot -derivedDataPath "$PWD/.build/DerivedData")
+build=(-jobs "${MAUS_IOS_JOBS:-2}" -project MausBot.xcodeproj -scheme MausBot -derivedDataPath "$PWD/.build/DerivedData")
 xcodebuild "${build[@]}" -configuration Release -destination 'generic/platform=iOS' \
   CODE_SIGNING_ALLOWED=NO build | tee "$report/release.log"
 
@@ -29,7 +29,7 @@ pair="$(xcrun simctl list -j | node -e '
   }
   const phones = (ios.supportedDeviceTypes ?? devicetypes).filter(d => d.name.startsWith("iPhone"));
   const requested = process.env.MAUS_IOS_DEVICE;
-  const phone = requested ? phones.find(d => d.name === requested) : phones.find(d => d.name === "iPhone 16") ?? phones[0];
+  const phone = requested ? phones.find(d => d.name === requested) : phones.find(d => d.name === "iPhone 17") ?? phones[0];
   if (!phone) { console.error("Choose an available iPhone:", phones.map(d => d.name).join(", ")); process.exit(2) }
   console.log(ios.identifier + " " + phone.identifier);
 ')"

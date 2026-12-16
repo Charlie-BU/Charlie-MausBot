@@ -80,6 +80,8 @@ const run = async (routineId: string, prompt: string, token?: string) => {
     runId = started.body.run.id;
   });
   const threadId = (await api("GET", "/api/routines")).body.runs.find((one: { id: string }) => one.id === runId).threadId as string;
+  expect(threadId).toMatch(/^[\w-]+$/);
+  expect((await api("GET", `/api/threads/${threadId}/messages`)).status).toBe(404);
   return { servers, threadId };
 };
 const routine = async (name: string, token?: string) => {

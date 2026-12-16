@@ -25,7 +25,7 @@ struct VersionsView: View {
                 VStack(spacing: 10) {
                     if let issue {
                         Text(issue).font(.subheadline).foregroundStyle(Palette.danger)
-                        Button("重新加载") { retry += 1 }.frame(minHeight: 44)
+                        Button("重新加载") { retry += 1 }.textButton()
                     } else if items.isEmpty { ProgressView().padding() }
                     ForEach(items) { item in
                         let chosen = item.id == choice

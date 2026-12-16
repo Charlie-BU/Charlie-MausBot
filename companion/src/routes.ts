@@ -117,7 +117,8 @@ const ALLOWED: ReadonlyArray<{ method: string; path: RegExp }> = [
   // the conversation's own person may answer it.
   { method: "POST", path: /^\/api\/bots\/[\w-]+\/secret-cards\/[\w-]+\/save$/ },
   { method: "POST", path: /^\/api\/bots\/[\w-]+\/active-branch$/ },
-  { method: "POST", path: /^\/api\/bots\/[\w-]+\/compact$/ },
+  { method: "POST", path: /^\/api\/bots\/[\w-]+\/(?:compact|context|start-fresh)$/ },
+  { method: "POST", path: /^\/api\/groups\/[\w-]+\/members\/[\w-]+\/compact$/ },
   // Set me up under a new bot's greeting and the x on its chip: no more than a typed /setup.
   { method: "POST", path: /^\/api\/bots\/[\w-]+\/setup-request$/ },
   { method: "DELETE", path: /^\/api\/bots\/[\w-]+\/setup-request$/ },
@@ -209,6 +210,7 @@ const ALLOWED: ReadonlyArray<{ method: string; path: RegExp }> = [
   // The phone holds its own WebRTC audio; the Mac creates the session, so the
   // key never leaves it.
   { method: "POST", path: /^\/api\/live\/session$/ },
+  { method: "POST", path: /^\/api\/live\/relay$/ },
   { method: "POST", path: /^\/api\/live\/call\/end$/ },
   { method: "GET", path: /^\/api\/live\/call$/ },
   { method: "PATCH", path: /^\/api\/live\/settings$/ },

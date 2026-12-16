@@ -120,6 +120,28 @@ describe("what a request needs", () => {
     expect(setupCardRefusal({}, bot, level("chat"))).toBeNull();
   });
 
+  it("keeps routine edit rights stable when a private execution thread appears", () => {
+    const auth: RequestAuth = {
+      kind: "session", via: "bearer", scopes: ["client"],
+      session: { id: "desk", email: BOB, tokenHash: "0".repeat(64), label: "Desk", scopes: ["client"], createdAt: 0, lastSeenAt: 0, expiresAt: 1 },
+    };
+    const gate = createBotAccessGate({
+      botName: () => "Office", roomBots: () => undefined, threadOwner: () => ({ bot: "office" }),
+      routine: () => ({ botId: "office" }), run: () => undefined, routineWriter: () => "someone-else",
+    });
+    for (const tasks of [[], [{ threadId: "run", routineRunId: "exec" }]]) {
+      const bots = [{ id: "office", threadId: "chat", tasks }];
+      const user = { kind: "member" as const, email: BOB };
+      const personal = new VisibleSet(bots, [], user);
+      const team = new VisibleSet(bots, [], user, undefined, { of: () => undefined, person: null });
+      const edit = (visible: VisibleSet) =>
+        gate(new PassThrough() as unknown as IncomingMessage, auth, "PATCH", "/api/routines/r1", visible);
+      expect(edit(personal)).toBeNull();
+      expect(edit(team)).toMatchObject({ error: "Only people who can edit Office can change this." });
+      if (tasks.length) expect(personal.thread("run")).toBe(false);
+    }
+  });
+
   it("keeps a view-only refusal's key and bot name on both path and parsed-body checks", async () => {
     const bot = { id: "pay", threadId: "t-pay", visibility: { people: [BOB] }, access: { everyone: "none" as const, people: { [BOB]: "view" as const } } };
     const visible = new VisibleSet([bot], [], { kind: "member", email: BOB }, undefined, { of: () => undefined, person: null });

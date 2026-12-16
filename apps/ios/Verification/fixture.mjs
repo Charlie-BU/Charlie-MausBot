@@ -4,6 +4,7 @@ import { spawn } from "node:child_process";
 import { copyFile, mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { once } from "node:events";
+import { startFakeOpenAiLive } from "../../../server/testing/fake-openai-live.ts";
 import { launchVerificationServer } from "../../../scripts/control-omb.ts";
 
 const binary = process.argv[2];
@@ -14,6 +15,7 @@ process.once("SIGINT", stop);
 process.once("SIGTERM", stop);
 
 const modes = {
+  voice: { FAKE_CLAUDE_MODE: "happy" },
   companion: { FAKE_CLAUDE_MODE: "happy" },
   basic: { FAKE_CLAUDE_MODE: "happy" },
   relaunch: { FAKE_CLAUDE_MODE: "happy" },
@@ -62,7 +64,10 @@ for (const entry of process.argv.slice(3).length ? process.argv.slice(3) : Objec
 
 async function test(entry) {
   const environment = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("FAKE_") && !key.startsWith("OMB_")));
-  const fixture = await launchVerificationServer({ ...environment, ...modes[entry] }, controller.signal);
+  const live = entry === "voice" ? await startFakeOpenAiLive() : null;
+  const audio = live ? { OMB_OPENAI_LIVE_URL: live.url, OMB_OPENAI_LIVE_KEY: "sk-fake-local-ios", OMB_PRO_PLAN: "1" } : {};
+  const fixture = await launchVerificationServer({ ...environment, ...modes[entry], ...audio }, controller.signal)
+    .catch(async error => { await live?.stop(); throw error; });
   const { url } = fixture.info;
 
   async function code(scopes) {
@@ -107,7 +112,7 @@ async function test(entry) {
       await run(url, await code(["client", "admin"]), "", "sample");
       console.log("Sample is ready for Web comparison at " + url + ". Press Ctrl+C to stop.");
       if (!controller.signal.aborted) await once(controller.signal, "abort");
-    } else if (entry === "preview" || entry === "sample") {
+    } else if (entry === "preview" || entry === "sample" || entry === "voice") {
       await run(url, await code(["client", "admin"]), "", entry);
     } else if (entry === "companion") {
       await withCompanion(url, (qr, relay) => run(url, qr, relay ?? "", relay ? "relay" : entry));
@@ -116,6 +121,7 @@ async function test(entry) {
     }
   } finally {
     await fixture.close();
+    await live?.stop();
   }
 }
 

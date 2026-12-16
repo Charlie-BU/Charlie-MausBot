@@ -22,6 +22,19 @@ extension String {
 struct MessageContent: Equatable {
     var text: String
     var files: [Attachment]
+    var citations: [Citation] = []
+
+    @MainActor final class Cache {
+        private var previous: (source: Message, content: MessageContent)?
+
+        func content(for message: Message) -> MessageContent {
+            guard message.kind == "text", !message.id.hasPrefix("stream-") else { return MessageContent(message) }
+            if let previous, previous.source == message { return previous.content }
+            let content = MessageContent(message)
+            previous = (message, content)
+            return content
+        }
+    }
 
     private static let tag = try! NSRegularExpression(
         pattern: #"^<attached-(image|file)[\t ]+path="([^"\r\n]+)"(?:[\t ]+name="([^"\r\n]*)")?[\t ]*/>[\t ]*$"#
@@ -29,6 +42,7 @@ struct MessageContent: Equatable {
 
     init(_ message: Message) {
         text = message.text ?? ""
+        if message.isMine && text.contains(Citation.marker) { (text, citations) = Citation.split(text) }
         files = message.attachments ?? []
         if message.png != nil || message.kind == "screen" {
             files.append(Attachment(kind: "screen", path: "screen.png"))
@@ -71,7 +85,8 @@ enum MarkdownBlock: Equatable {
     case heading(String, Int)
     case quote(String)
     case code(String, String)
-    case table([[String]])
+    enum Column: Equatable { case left, center, right }
+    case table([[String]], align: [Column])
     case rule
 
     static func fence(_ line: String) -> String? {
@@ -112,10 +127,29 @@ enum MarkdownBlock: Equatable {
             }
         }
         func cells(_ line: String) -> [String] {
-            var row = line.trimmed
-            if row.hasPrefix("|") { row.removeFirst() }
-            if row.hasSuffix("|") { row.removeLast() }
-            return row.components(separatedBy: "|").map(\.trimmed)
+            let trimmed = line.trimmed
+            var row: [String] = []
+            var cell = ""
+            var escaped = false
+            var code = false
+            for char in trimmed.dropFirst(trimmed.first == "|" ? 1 : 0) {
+                if escaped {
+                    if char != "|" { cell.append("\\") }
+                    cell.append(char)
+                    escaped = false
+                } else if char == "\\" {
+                    escaped = true
+                } else if char == "|" && !code {
+                    row.append(cell.trimmed)
+                    cell = ""
+                } else {
+                    if char == "\u{60}" { code.toggle() }
+                    cell.append(char)
+                }
+            }
+            if escaped { cell.append("\\") }
+            if !cell.isEmpty || trimmed.last != "|" { row.append(cell.trimmed) }
+            return row
         }
         var i = 0
         func currentLine() -> String {
@@ -151,19 +185,30 @@ enum MarkdownBlock: Equatable {
             if line.contains("|"), i < lines.count, lines[i].contains("|") {
                 let head = cells(line)
                 let delimiters = cells(lines[i])
-                if head.count == delimiters.count, delimiters.allSatisfy({ $0.range(of: #"^:?-{2,}:?$"#, options: .regularExpression) != nil }) {
+                if !head.isEmpty, head.count == delimiters.count, delimiters.allSatisfy({ $0.range(of: #"^:?-{2,}:?$"#, options: .regularExpression) != nil }) {
                     flush()
                     i += 1
                     var rows = [head]
                     while i < lines.count && lines[i].contains("|") {
-                        rows.append(cells(lines[i]))
+                        let row = cells(lines[i])
+                        let partial = streaming && i == lines.count - 1 && (row.count < head.count || row.last?.isEmpty == true)
+                        if !partial {
+                            rows.append(Array(row.prefix(head.count)) + Array(repeating: "", count: max(0, head.count - row.count)))
+                        }
                         i += 1
                     }
-                    result.append(.table(rows))
+                    let align = delimiters.map { value -> Column in
+                        if !value.hasSuffix(":") { return .left }
+                        return value.hasPrefix(":") ? .center : .right
+                    }
+                    result.append(.table(rows, align: align))
                     continue
                 }
             }
-            if ["- ", "* ", "+ "].contains(String(clean.prefix(2))) {
+            if line.hasPrefix("["), clean.hasSuffix(")"), clean.contains("](") {
+                flush()
+                result.append(.text(clean))
+            } else if ["- ", "* ", "+ "].contains(String(clean.prefix(2))) {
                 body.append(String(line.prefix { $0.isWhitespace }) + "•  " + clean.dropFirst(2))
             } else { body.append(line) }
         }
@@ -200,6 +245,7 @@ struct DrawerSwipe {
 
 struct MessageSwipe {
     static let replyThreshold: CGFloat = 56
+    static let timestampTravel: CGFloat = 134
     private(set) var message: String?
     private(set) var distance: CGFloat = 0
     private var rejected = false
@@ -220,7 +266,7 @@ struct MessageSwipe {
     }
 
     static func offset(_ x: CGFloat) -> CGFloat {
-        if x < 0 { return max(-82, x) }
+        if x < 0 { return max(-timestampTravel, x) }
         return min(76, min(x, replyThreshold) + max(0, x - replyThreshold) * 0.25)
     }
 
@@ -250,7 +296,7 @@ extension String {
             let value: String
             switch block {
             case .text(let body), .heading(let body, _), .quote(let body): value = body
-            case .table(let rows): value = rows.map { $0.joined(separator: "，") }.joined(separator: "\n")
+            case .table(let rows, _): value = rows.map { $0.joined(separator: "，") }.joined(separator: "\n")
             case .rule, .code: continue
             }
             for line in value.split(whereSeparator: \.isNewline) {
@@ -275,18 +321,19 @@ extension Peer {
     func preview(draft: Draft?) -> String {
         if waiting { return "等你确认" }
         if let draft, draft.ready {
-            let text = draft.text.nonempty ?? draft.files.first?.filename ?? "附件"
+            let text = draft.text.nonempty ?? draft.files.first?.filename ?? draft.citations?.first?.quote ?? "附件"
             return "草稿 · " + text
         }
         if active { return "正在处理…" }
         if let preview = previewText?.nonempty {
             let content = MessageContent(Message(id: "", role: "user", kind: "text", text: preview, at: 0))
-            if let text = content.text.nonempty {
+            if let text = content.text.components(separatedBy: Citation.marker).first?.nonempty {
                 return text.previewLine
             }
+            if preview.contains(Citation.marker) { return content.citations.first?.quote ?? "引用消息" }
             if let file = content.files.first { return file.visual ? "图片" : file.filename }
         }
-        if let title = thread(threadId)?.title?.nonempty,
+        if let title = thread(primaryThread)?.title?.nonempty,
            !["New task", "New thread", "New conversation", "新对话", "新任务"].contains(title) { return title }
         return "还没有消息"
     }

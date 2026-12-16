@@ -70,6 +70,11 @@ export function createVisibilityHost(deps: VisibilityHostDeps) {
     const cached = attachmentThreads.get(name);
     if (cached && Date.now() - cached.at < 60_000) return cached.threads;
     const threads = deps.threadsReferencing(name);
+    // An unreferenced upload can become private as soon as its first message is sent.
+    if (!threads.length) {
+      attachmentThreads.delete(name);
+      return threads;
+    }
     if (attachmentThreads.size >= 2_000) attachmentThreads.clear();
     attachmentThreads.set(name, { at: Date.now(), threads });
     return threads;

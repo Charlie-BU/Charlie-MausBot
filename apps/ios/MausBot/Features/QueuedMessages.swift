@@ -46,14 +46,11 @@ struct ComposerDetails<Attachments: View>: View {
 struct QueuedMessages: View {
     let peer: Peer
     @Binding var queuePrompt: QueueAction?
+    @State private var preview: AttachmentPreview?
     var highlightedID: String?
     var showDetails: ((QueueEntry) -> Void)?
     @Environment(Workspace.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduced
-
-    private var dialog: Binding<Bool> {
-        Binding(get: { queuePrompt != nil }, set: { if !$0 { queuePrompt = nil } })
-    }
 
     static func rows(count: Int, group: Bool) -> Int {
         min(3, count + (count > 1 && !group ? 1 : 0))
@@ -101,9 +98,16 @@ struct QueuedMessages: View {
                                 .font(.footnote)
                                 .foregroundStyle(highlightedID == item.id ? Palette.accentText : Palette.inkSecondary)
                                 .accessibilityAddTraits(highlightedID == item.id ? .isSelected : [])
-                            Text(verbatim: item.displayText).font(.body)
-                                .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
-                                .fixedSize(horizontal: false, vertical: true)
+                            let content = item.content
+                            if let text = content.text.nonempty {
+                                MarkdownView(text: text).textSelection(.enabled)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            if !content.files.isEmpty {
+                                AttachmentStrip<EmptyView>(files: content.files, thread: model.thread, message: "", mine: true,
+                                                           badge: nil, present: { preview = $0 })
+                            }
+                            ForEach(content.citations) { CitationCard(citation: $0) }
                             if let why = item.why?.nonempty {
                                 Text(verbatim: why).font(.footnote).foregroundStyle(Palette.inkSecondary)
                             }
@@ -125,6 +129,7 @@ struct QueuedMessages: View {
                 }
             }
         }
+        .attachmentPreview($preview)
         .onChange(of: model.queue) {
             if let queuePrompt, queuePrompt.target(in: model.queue, group: peer.isGroup) == nil {
                 self.queuePrompt = nil
@@ -132,17 +137,6 @@ struct QueuedMessages: View {
         }
         .onChange(of: model.online) { if !model.online { queuePrompt = nil } }
         .onDisappear { queuePrompt = nil }
-        .alert(queuePrompt?.title ?? "", isPresented: dialog, presenting: queuePrompt) { action in
-            Button("继续排队", role: .cancel) {}
-            switch action {
-            case .cancel:
-                Button("取消排队", role: .destructive) { Task { await model.queueAction(action) } }
-            case .steer:
-                Button("确认插话") { Task { await model.queueAction(action) } }
-            }
-        } message: { action in
-            Text(verbatim: action.explanation)
-        }
     }
 
     private var batchBar: some View {
@@ -155,19 +149,23 @@ struct QueuedMessages: View {
     }
 
     private var steer: some View {
-        Button { queuePrompt = .steer(model.queue) } label: {
+        let action = QueueAction.steer(model.queue)
+        return Button { queuePrompt = action } label: {
             Text(batch ? "全部插话" : "插话").font(.subheadline).foregroundStyle(Palette.accentText)
                 .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
         }
         .accessibilityIdentifier("queue-steer")
         .accessibilityHint("将全部排队消息补充到正在进行的任务")
         .disabled(unavailable)
+        .confirmAction(action.title, isPresented: $queuePrompt.presenting(action), message: action.explanation,
+                       confirm: "确认插话", cancel: "继续排队") { Task { await model.queueAction(action) } }
     }
 
     private func actions(_ item: QueueEntry) -> some View {
         HStack(spacing: showDetails == nil ? 20 : 0) {
             if !peer.isGroup && !batch { steer }
-            Button { queuePrompt = .cancel(item) } label: {
+            let action = QueueAction.cancel(item)
+            Button { queuePrompt = action } label: {
                 if showDetails == nil {
                     Text("取消排队").foregroundStyle(Palette.danger)
                         .frame(minHeight: 44).contentShape(Rectangle())
@@ -180,6 +178,8 @@ struct QueuedMessages: View {
             .accessibilityIdentifier((showDetails == nil ? "queue-remove-" : "queue-dismiss-") + item.id)
             .accessibilityValue(item.excerpt)
             .disabled(unavailable)
+            .confirmAction(action.title, isPresented: $queuePrompt.presenting(action), message: action.explanation,
+                           confirm: "取消排队", destructive: true, cancel: "继续排队") { Task { await model.queueAction(action) } }
         }
     }
 }
@@ -201,7 +201,12 @@ private extension QueueAction {
 }
 
 private extension QueueEntry {
-    var displayText: String { text.trimmed.isEmpty ? "附件" : text }
+    var content: MessageContent { MessageContent(Message(id: id, role: "user", kind: "text", text: text, at: 0)) }
+    var displayText: String {
+        guard text.contains("<attached-") || text.contains(Citation.marker) else { return text.nonempty ?? "附件" }
+        let body = content
+        return body.text.nonempty ?? body.files.first?.filename ?? body.citations.first?.quote ?? "附件"
+    }
     var summary: String { displayText.split(whereSeparator: \.isNewline).joined(separator: " ") }
     var excerpt: String {
         let value = displayText

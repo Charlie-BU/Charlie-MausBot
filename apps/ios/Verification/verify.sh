@@ -35,7 +35,7 @@ fi
 swiftc --version
 node --version
 flags=(-target "$(uname -m)-apple-macos15" -swift-version 6 -strict-concurrency=complete
-  -warnings-as-errors -parse-as-library -j 6)
+  -warnings-as-errors -parse-as-library -j "${MAUS_IOS_JOBS:-3}")
 sources=(MausBot/*.swift MausBot/*/*.swift)
 core=(MausBot/Core/*.swift)
 design=(MausBot/Design/*.swift)
@@ -59,7 +59,7 @@ echo 'Typechecking the UIKit paths supported by Mac Catalyst'
 sdk="$(xcrun --sdk macosx --show-sdk-path)"
 catalyst=(-target "$(uname -m)-apple-ios18.0-macabi" -sdk "$sdk"
   -Fsystem "$sdk/System/iOSSupport/System/Library/Frameworks" -I "$sdk/System/iOSSupport/usr/include"
-  -strict-concurrency=complete -warnings-as-errors -parse-as-library -j 6)
+  -strict-concurrency=complete -warnings-as-errors -parse-as-library -j "${MAUS_IOS_JOBS:-3}")
 swiftc "${catalyst[@]}" -swift-version 6 -DDEBUG -typecheck "${sources[@]}"
 echo 'Checking the Release path with Swift 6'
 swiftc "${catalyst[@]}" -swift-version 6 -typecheck "${sources[@]}"

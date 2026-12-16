@@ -16,14 +16,12 @@ struct Composer: View {
     @Environment(\.accessibilityReduceMotion) private var reduced
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.scenePhase) private var phase
-    @FocusState private var focused: Bool
-    @State private var dictation = Dictation()
+    @State private var calling = false
     @State private var tall = false
     @State private var fieldHeight: CGFloat = 0
     @Namespace private var editorSpace
     @State private var expanded = false
-    @State private var expandedSelection: TextSelection?
-    @State private var selection: TextSelection?
+    @State private var session = EditorSession()
     @State private var skills: [SkillMenu.Skill] = []
     @State private var showPaste = false
     @State private var pickFiles = false
@@ -35,6 +33,20 @@ struct Composer: View {
     @State private var camera = false
     #endif
 
+    // A chat may be detached from the window during the drawer animation.
+    // Keep focus with the navigation state so reopening cannot replay a request.
+    private var focused: Bool {
+        get { !model.listVisible && navigation.focusedComposer == model.thread }
+        nonmutating set { navigation.focusedComposer = newValue && !model.listVisible ? model.thread : nil }
+    }
+
+    private var editorFocus: Binding<Bool> {
+        let owner = model.thread
+        return Binding(get: { model.thread == owner && focused }, set: {
+            if model.thread == owner { focused = $0 }
+        })
+    }
+
     private var picking: Bool {
         #if os(iOS)
         if pickPhotos || camera { return true }
@@ -42,19 +54,8 @@ struct Composer: View {
         return pickFiles || queuePrompt != nil || details || expanded
     }
 
-    private var entry: Binding<String> {
-        let id = model.thread
-        return Binding(
-            get: { model.local.drafts[id]?.text ?? "" },
-            set: { text in
-                guard model.thread == id else { return }
-                model.draft.text = text
-                if text.isEmpty { tall = false; selection = nil; model.draft.mentions = [:] }
-                if !text.isEmpty && !expanded { navigation.typed.note() }
-            })
-    }
-    private var hasFiles: Bool { !model.draft.files.isEmpty || (model.uploading[model.thread] ?? 0) > 0 }
-    private var spacious: Bool { tall || (hasFiles && !compact) }
+    private var hasFiles: Bool { model.draft.citations?.isEmpty == false || !model.draft.files.isEmpty || (model.uploading[model.thread] ?? 0) > 0 }
+    private var spacious: Bool { tall }
     private var reference: String? { model.draft.editID ?? model.draft.replyID }
     private var compact: Bool {
         let rows = QueuedMessages.rows(count: model.queue.count, group: peer.isGroup) +
@@ -69,12 +70,7 @@ struct Composer: View {
         if height < 375 { return 3 }
         return compact ? 4 : 6
     }
-    private var caret: String.Index? {
-        guard focused, let selection else { return model.draft.text.endIndex }
-        guard case .selection(let range) = selection.indices, range.isEmpty,
-              range.lowerBound <= model.draft.text.endIndex else { return nil }
-        return range.lowerBound.samePosition(in: model.draft.text)
-    }
+    private var caret: String.Index? { session.caret(in: model.draft) }
     private var token: MentionQuery? {
         guard let caret else { return nil }
         return MentionQuery(model.draft.text, caret: caret)
@@ -91,17 +87,9 @@ struct Composer: View {
     }
 
     private func expand() {
-        expandedSelection = selection ?? TextSelection(insertionPoint: model.draft.text.endIndex)
         focused = false
         navigation.reader.stop()
         expanded = true
-    }
-
-    private func beginMention() {
-        let input = DraftSelection(model.draft.text, selection: selection?.singleRange).applying(.mention)
-        entry.wrappedValue = input.text
-        selection = TextSelection(insertionPoint: input.range.lowerBound)
-        focused = true
     }
 
     private func pick(_ member: Peer) {
@@ -111,8 +99,7 @@ struct Composer: View {
             model.notice = "每条消息最多提及 20 个 Bot。"
             return
         }
-        model.draft = draft
-        selection = TextSelection(insertionPoint: cursor)
+        session.change(draft, in: model, to: cursor)
         navigation.typed.note()
         focused = true
     }
@@ -127,21 +114,21 @@ struct Composer: View {
         var queued: Int
         var suggestion: Bool
         var paste: Bool
-        var phase: Dictation.Phase
     }
 
     private var tray: Tray {
         Tray(compact: compact, reading: navigation.reader.message != nil, request: model.displayed.openCards.first?.id,
-             reference: reference, files: model.draft.files.count, uploading: model.uploading[model.thread] != nil,
+             reference: reference, files: model.draft.files.count + (model.draft.citations?.count ?? 0), uploading: model.uploading[model.thread] != nil,
              queued: details ? 0 : model.queue.count,
              suggestion: slash != nil || token != nil || model.draft.goal(for: peer) != nil,
-             paste: showPaste && focused && !model.draft.ready, phase: dictation.phase)
+             paste: showPaste && focused && !model.draft.ready)
     }
 
     private var insertion: AnyTransition { reduced ? .identity : .lift }
 
     var body: some View {
         mediaPicker
+            .accessibilityHidden(expanded || details)
             .task(id: skillsThread) {
                 skills = []
                 guard let id = skillsThread else { return }
@@ -149,11 +136,13 @@ struct Composer: View {
                 guard !Task.isCancelled, skillsThread == id else { return }
                 skills = result?.enabled ?? []
             }
-            .sheet(isPresented: $expanded, onDismiss: {
-                selection = expandedSelection
-                expandedSelection = nil
-            }) {
-                DraftEditor(thread: model.thread, peer: peer, members: members, text: entry, selection: $expandedSelection)
+            #if os(iOS)
+            .fullScreenCover(isPresented: $calling) {
+                LiveCallView(peer: peer, thread: model.thread).environment(model)
+            }
+            #endif
+            .sheet(isPresented: $expanded) {
+                DraftEditor(thread: model.thread, peer: peer, members: members, session: session)
                     .environment(model).environment(navigation)
                     .presentationDetents([.large])
                     .zoomSheet(from: reduced ? nil : SheetOrigin(space: editorSpace))
@@ -163,7 +152,7 @@ struct Composer: View {
             }
             .sheet(isPresented: $details, onDismiss: { detailID = nil }) {
                 ComposerDetails(peer: peer, hasFiles: hasFiles, detailID: detailID) {
-                    if hasFiles { files }
+                    if hasFiles { DraftFiles() }
                 }
                 .environment(model).environment(navigation)
                 .onChange(of: !hasFiles && model.queue.isEmpty) { if !hasFiles && model.queue.isEmpty { details = false } }
@@ -172,7 +161,7 @@ struct Composer: View {
 
     @ViewBuilder private var contextRow: some View {
         let pending = model.displayed.openCards.first
-        if pending != nil || reference != nil || hasFiles || !model.queue.isEmpty {
+        if pending != nil || reference != nil || !model.queue.isEmpty {
             ViewThatFits(in: .horizontal) {
                 contextActions(pending, symbolsOnly: false).fixedSize()
                 ScrollView(.horizontal) {
@@ -200,14 +189,9 @@ struct Composer: View {
                     clearReference
                 }.plate()
             }
-            if hasFiles || !model.queue.isEmpty {
+            if !model.queue.isEmpty {
                 Button { details = true } label: {
                     HStack(spacing: 10) {
-                        if hasFiles {
-                            if model.uploading[model.thread] != nil { ProgressView().controlSize(.small) }
-                            Label("\(model.draft.files.count)", systemImage: "paperclip")
-                                .accessibilityLabel("\(model.draft.files.count) 个附件")
-                        }
                         if !model.queue.isEmpty {
                             Label("\(model.queue.count)", systemImage: "clock")
                                 .accessibilityLabel("\(model.queue.count) 条排队消息")
@@ -219,7 +203,7 @@ struct Composer: View {
         }.font(.subheadline)
     }
 
-    private var controls: some View {
+    private var content: some View {
         VStack(spacing: 6) {
             if navigation.reader.message != nil {
                 ReadingStrip(excerpt: navigation.reader.excerpt, paused: navigation.reader.paused,
@@ -248,49 +232,52 @@ struct Composer: View {
                 }
                 if let reference { quotation(reference).id(reference).transition(insertion) }
             }
-            if dictation.phase == .idle {
-                if let slash { commands(slash).transition(insertion) }
-                else if token != nil { suggestions.transition(insertion) }
-                else if let goal = model.draft.goal(for: peer), height >= 252 {
-                    Label(model.working ? "等本轮结束后即可发送目标" : (goal.isEmpty ? "输入目标，Bot 会持续推进" : "以目标模式发送"),
-                          systemImage: "flag.fill")
-                        .font(.footnote).foregroundStyle(Palette.accentText)
-                        .transition(insertion)
-                }
-                if showPaste && focused && !model.draft.ready && height >= 252 {
-                    pasteImage.transition(insertion)
-                }
-                HStack(alignment: .bottom, spacing: 7) {
-                    if focused && (height < 252 || toolbarHidden) {
-                        IconButton("keyboard.chevron.compact.down", "收起键盘") { focused = false }
-                            .plate(interactive: true).padding(.bottom, 3)
-                    } else { picker.plate(interactive: true).padding(.bottom, 3) }
-                    field
-                }.transition(reduced ? .identity : .opacity)
-            } else {
-                recordingBar.transition(reduced ? .identity : .appear(from: .trailing))
+            if let slash { commands(slash).transition(insertion) }
+            else if token != nil { suggestions.transition(insertion) }
+            else if let goal = model.draft.goal(for: peer), height >= 252 {
+                Label(model.working ? "等本轮结束后即可发送目标" : (goal.isEmpty ? "输入目标，Bot 会持续推进" : "以目标模式发送"),
+                      systemImage: "flag.fill")
+                    .font(.footnote).foregroundStyle(Palette.accentText)
+                    .transition(insertion)
             }
+            if model.draft.editorMode == "/learn", height >= 252 {
+                Label(model.supportsLearn(peer) ? "学习并整理为技能" : "当前模型不支持创建技能", systemImage: "graduationcap")
+                    .font(.footnote).foregroundStyle(Palette.accentText).transition(insertion)
+            }
+            if showPaste && focused && !model.draft.ready && height >= 252 {
+                pasteImage.transition(insertion)
+            }
+            if hasFiles { DraftFiles().transition(reduced ? .identity : .unfold) }
+            HStack(alignment: .bottom, spacing: 7) {
+                if focused && (height < 252 || toolbarHidden) {
+                    IconButton("keyboard.chevron.compact.down", "收起键盘") { focused = false }
+                        .plate(interactive: true).padding(.bottom, 3)
+                } else { picker.plate(interactive: true).padding(.bottom, 3) }
+                field
+            }.transition(reduced ? .identity : .opacity)
         }
         .animation(reduced ? nil : MausMotion.panel, value: tray)
-        .onChange(of: phase) { _, value in
-            if value == .background || (value == .inactive && dictation.phase == .recording) { dictation.stop() }
-        }
-        .onChange(of: model.listVisible) { _, open in
+    }
+
+    private var inputStack: some View {
+        content.onChange(of: model.listVisible) { _, open in
             if open {
                 focused = false
-                selection = nil
-                dictation.stop()
+                session.selection = nil
             }
         }
-        .onChange(of: navigation.panel?.id) { if navigation.panel != nil { dictation.stop() } }
-        .onChange(of: dictation.problem) { _, error in if let error { model.notice = error } }
         .onChange(of: picking) { navigation.picking = picking }
-        .onDisappear { dictation.stop(); navigation.picking = false }
+        .onDisappear { navigation.picking = false }
         .padding(.horizontal, 10).padding(.top, 5).padding(.bottom, 8)
-        .onChange(of: navigation.keyboard) { focused = true }
-        .onChange(of: focused) { if focused { navigation.reader.stop() } }
-        .onChange(of: navigation.reader.message) { if navigation.reader.message != nil { focused = false } }
-        .onChange(of: navigation.hideKeyboard) { focused = false }
+    }
+
+    private var controls: some View {
+        inputStack.onChange(of: focused) { if focused { navigation.reader.stop() } }
+        .onChange(of: navigation.reader.message) { _, message in if message != nil { focused = false } }
+        .onChange(of: model.thread) { session.reset(); focused = false }
+        .onChange(of: model.draft.text) { _, text in
+            if !expanded && !text.isEmpty && focused { navigation.typed.note() }
+        }
         .onChange(of: model.draft.text.isEmpty) { _, empty in
             if empty { tall = false }
             else { showPaste = false }
@@ -366,21 +353,14 @@ struct Composer: View {
 
     private var field: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if hasFiles && !compact { files.transition(reduced ? .identity : .unfold) }
             HStack(alignment: .bottom, spacing: 0) {
                 let placeholder = "给 \(peer.name) 发消息"
-                let prompt = Text(verbatim: typeSize.isAccessibilitySize ? "发消息" : placeholder)
-                    .foregroundStyle(Palette.inkSecondary)
-                TextField("", text: entry, selection: $selection, prompt: prompt, axis: .vertical)
-                    .textFieldStyle(.plain).font(.body).focused($focused)
-                    .id(model.listVisible)
-                    .accessibilityLabel(placeholder)
-                    .accessibilityIdentifier("composer")
-                    .lineLimit(1...lines).fixedSize(horizontal: false, vertical: true)
-                    .padding(.vertical, 9).padding(.leading, 16)
-                    .frame(minHeight: 44)
-                    .contentShape(Rectangle())
-                    .onTapGesture { focused = true }
+                MessageEditor(thread: model.thread, session: session, members: members,
+                              prompt: typeSize.isAccessibilitySize ? "发消息" : placeholder, lines: lines, focused: editorFocus)
+                    .id(model.thread)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.leading, 16)
+                    .layoutPriority(1)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { value in
                         var change = Transaction()
                         change.disablesAnimations = fieldHeight == 0
@@ -407,8 +387,8 @@ struct Composer: View {
     @ViewBuilder private var trailingControls: some View {
         let send = model.draft.ready
         let working = model.working
-        if !send && !working {
-            UsageMeter(usage: model.currentTask?.usage ?? (model.thread == peer.threadId ? peer.usage : nil))
+        if !send {
+            UsageMeter(peer: peer)
                 .transition(reduced ? .identity : .appear(from: .trailing))
         }
         if working {
@@ -417,7 +397,7 @@ struct Composer: View {
                 .disabled(!model.online || model.updating.contains("stop-" + model.thread))
                 .transition(reduced ? .identity : .appear(from: .trailing))
         }
-        if send || !working {
+        if send || (!working && !peer.isGroup) {
             let layout = short ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: max(0, fieldHeight - 88)))
             layout {
                 if showsExpand {
@@ -427,25 +407,22 @@ struct Composer: View {
                         .transition(insertion)
                 }
                 Button {
-                    if send { model.send() } else { dictate() }
+                    if send { model.send(); session.reset() } else {
+                        focused = false
+                        navigation.reader.stop()
+                        #if os(iOS)
+                        calling = true
+                        #else
+                        model.notice = "请在 iPhone 上发起实时通话。"
+                        #endif
+                    }
                 } label: {
                     actionIcon(send ? "arrow.up" : "waveform", active: !send || model.canSend)
                 }
-                .accessibilityLabel(send ? (working ? "发送补充消息" : "发送") : "语音听写")
-                .accessibilityIdentifier(send ? "send" : "dictate")
-                .disabled(send && !model.canSend)
+                .accessibilityLabel(send ? (working ? "发送补充消息" : "发送") : "实时通话")
+                .accessibilityIdentifier(send ? "send" : "live-call")
+                .disabled(session.composing || (send ? !model.canSend : !model.online))
             }.transition(reduced ? .identity : .appear(from: .bottomTrailing))
-        }
-    }
-
-    private func dictate() {
-        focused = false
-        let id = model.thread
-        navigation.reader.stop()
-        dictation.start { text in
-            guard id == model.thread else { return }
-            if !model.draft.text.isEmpty { model.draft.text += " " }
-            model.draft.text += text
         }
     }
 
@@ -461,84 +438,49 @@ struct Composer: View {
         .frame(width: 44, height: 44).contentShape(Rectangle())
     }
 
-    private var recordingBar: some View {
-        HStack(spacing: 7) {
-            IconButton("xmark", "取消听写", size: 13) { dictation.stop() }
-            if dictation.phase == .recording {
-                Image(systemName: "waveform").foregroundStyle(Palette.danger)
-                    .symbolEffect(.variableColor.iterative, isActive: !reduced)
-                Text(dictation.transcript.nonempty ?? "正在听写…").lineLimit(4).truncationMode(.head)
-                Spacer()
-                IconButton("checkmark", "结束听写") { dictation.finish() }
-            } else {
-                ProgressView().controlSize(.small)
-                Text(dictation.phase == .preparing ? "正在准备听写…" : "正在整理…")
-                Spacer()
-            }
-        }.padding(.vertical, 3).plate(22)
-    }
-
     private var picker: some View {
-        IconMenu(symbol: toolbarHidden ? "ellipsis" : "plus", label: toolbarHidden ? "对话与附件" : "添加附件或提及") {
-            if toolbarHidden {
-                Button("Bot 列表", systemImage: "chevron.backward") { model.listVisible = true }
-                if !model.pinnedMessages.isEmpty {
-                    Button("置顶消息", systemImage: "pin") { navigation.panel = .pins(model.thread) }
-                }
-                Divider()
-            }
+        IconMenu(symbol: "plus", label: "添加附件或切换模式") {
             #if os(iOS)
-            Button("照片", systemImage: "photo") { importingFor = model.thread; pickPhotos = true }
-            #if !INTERACTIVE_PREVIEW
-            if UIImagePickerController.isSourceTypeAvailable(.camera) {
-                Button("拍照", systemImage: "camera") {
-                    importingFor = model.thread
-                    Task {
-                        if await AVCaptureDevice.requestAccess(for: .video) { camera = true }
-                        else { model.notice = "请在系统设置中允许访问相机。" }
-                    }
+            Button("拍照", systemImage: "camera") {
+                #if !INTERACTIVE_PREVIEW
+                guard UIImagePickerController.isSourceTypeAvailable(.camera) else {
+                    model.notice = "此设备无法拍照，可从相册选择图片。"
+                    return
                 }
+                importingFor = model.thread
+                Task {
+                    if await AVCaptureDevice.requestAccess(for: .video) { camera = true }
+                    else { model.notice = "请在系统设置中允许访问相机。" }
+                }
+                #endif
             }
+            Button("选择图片", systemImage: "photo.on.rectangle") { importingFor = model.thread; pickPhotos = true }
             #endif
-            #endif
-            Button("文件", systemImage: "paperclip") { importingFor = model.thread; pickFiles = true }
+            Button("选择文件", systemImage: "doc") { importingFor = model.thread; pickFiles = true }
+            Divider()
+            Button("Goal 模式", systemImage: model.draft.editorMode == "/goal" ? "checkmark" : "flag") { setMode("/goal") }
+            Button("Learn 模式", systemImage: model.draft.editorMode == "/learn" ? "checkmark" : "graduationcap") { setMode("/learn") }
             Button("展开输入框", systemImage: "arrow.up.left.and.arrow.down.right", action: expand)
                 .accessibilityIdentifier("expand-from-menu")
-            if peer.dm != true && reference == nil {
-                let active = model.draft.goal(for: peer)
-                Button(active == nil ? "设定目标" : "取消目标模式", systemImage: "flag") {
-                    entry.wrappedValue = active ?? "/goal " + model.draft.text
-                    selection = TextSelection(insertionPoint: model.draft.text.endIndex)
-                    focused = true
-                }
-            }
-            if !members.isEmpty {
-                Button("提及 Bot", systemImage: "at", action: beginMention)
-            }
         }
-            .accessibilityIdentifier("add")
+        .accessibilityIdentifier("add")
     }
 
-    private var files: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: 8) {
-                ForEach(model.draft.files, id: \.path) { file in
-                    HStack(spacing: 0) {
-                        if file.visual {
-                            FileThumbnail(file: file, thread: model.thread, message: "", mine: true, maximum: 55)
-                        } else {
-                            Label(file.filename, systemImage: file.symbol).lineLimit(1).truncationMode(.middle)
-                                .font(.footnote).frame(maxWidth: 140).padding(.leading, 12)
-                        }
-                        IconButton("xmark.circle.fill", "移除 " + file.filename, size: 16) { model.removeFile(file) }
-                    }.background(Palette.panel, in: RoundedRectangle(cornerRadius: 11))
-                        .transition(reduced ? .identity : .appear(from: .leading))
-                }
-                if let count = model.uploading[model.thread], count > 0 {
-                    ProgressView().controlSize(.small).padding(12)
-                }
-            }.padding(.horizontal, 10).padding(.top, 10)
-        }.scrollIndicators(.hidden)
+    private func setMode(_ name: String) {
+        if model.draft.editorMode != name {
+            guard peer.dm != true && reference == nil else {
+                model.notice = "私聊、回复或编辑消息时无法切换模式。"
+                return
+            }
+            guard name != "/learn" || model.supportsLearn(peer) else {
+                model.notice = "当前服务或模型不支持创建技能。"
+                return
+            }
+        }
+        var draft = model.draft
+        draft.toggleMode(name)
+        session.change(draft, in: model, to: NSRange(location: draft.text.utf16.count, length: 0))
+        focused = true
     }
 
     private var clearReference: some View {
@@ -559,16 +501,16 @@ struct Composer: View {
 
     @ViewBuilder private func commands(_ query: SlashQuery) -> some View {
         let goal = peer.dm != true && reference == nil && query.range.lowerBound == model.draft.text.startIndex
-        let matches = query.matches(skills, goal: goal)
+        let matches = query.matches(skills, goal: goal, learn: goal && model.supportsLearn(peer))
         if !matches.isEmpty {
             ScrollView(.horizontal) {
                 LazyHStack(spacing: 8) {
                     ForEach(matches) { skill in
                         Button {
                             guard let active = slash else { return }
-                            let result = active.insert(skill.name, in: model.draft.text)
-                            entry.wrappedValue = result.text
-                            selection = TextSelection(insertionPoint: result.caret)
+                            var draft = model.draft
+                            guard let next = draft.pick(command: skill.name, for: active) else { return }
+                            session.change(draft, in: model, to: next)
                             focused = true
                         } label: {
                             VStack(alignment: .leading, spacing: 1) {
@@ -595,45 +537,5 @@ private struct PastedImage: Transferable {
     let data: Data
     static var transferRepresentation: some TransferRepresentation {
         DataRepresentation(importedContentType: .image) { data in PastedImage(data: data) }
-    }
-}
-
-private struct UsageMeter: View {
-    var usage: Usage?
-    @State private var detail = false
-    private var progress: Double? { usage?.context?.fraction }
-    private var label: String {
-        if let progress { return "上下文已用 " + progress.formatted(.percent.precision(.fractionLength(0))) }
-        return "上下文用量"
-    }
-
-    var body: some View {
-        Button { detail = true } label: {
-            ZStack {
-                if let progress {
-                    Circle().stroke(Palette.inkSecondary.opacity(0.5), lineWidth: 1.6)
-                    Circle().trim(from: 0, to: max(0.04, progress)).stroke(progress > 0.85 ? Palette.warning : Palette.ink,
-                        style: StrokeStyle(lineWidth: 1.7, lineCap: .round))
-                        .rotationEffect(.degrees(-90))
-                } else {
-                    Image(systemName: "speedometer").font(.system(size: 16)).foregroundStyle(Palette.inkSecondary)
-                }
-            }.frame(width: 15, height: 15).frame(width: 44, height: 44).contentShape(Rectangle())
-        }.accessibilityLabel(label)
-            .accessibilityIdentifier("context-usage")
-            .popover(isPresented: $detail) {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(label).font(.headline)
-                    if let usage {
-                        if let context = usage.context {
-                            Text("当前 " + context.tokens.formatted() + (context.window.map { " / " + $0.formatted() } ?? ""))
-                        }
-                        if let input = usage.input, let output = usage.output {
-                            Text("输入 " + input.formatted() + " · 输出 " + output.formatted())
-                        }
-                        if let turns = usage.turns { Text("共 " + turns.formatted() + " 轮") }
-                    } else { Text("引擎尚未提供这段对话的用量。") }
-                }.mausStyle().padding(18).presentationCompactAdaptation(.popover)
-            }
     }
 }

@@ -143,7 +143,7 @@ extension Showcase {
             }.padding(12))
         }
         try save("profile", BotForm(peer: primary))
-        try save("inbox", CompanionActivityView(today: false))
+        try save("inbox", CompanionActivityView())
         try save("routine", RoutineForm(owner: primary.id, original: .init(
             id: "sample", name: "产品进展周报", enabled: true,
             prompt: "梳理本周已完成的需求和需要确认的问题，整理成一页周报。",
@@ -155,7 +155,7 @@ extension Showcase {
         try save("pins", PinsView(thread: model.thread))
         model.peers[0] = primary
         if let step = model.history.messages.first(where: { $0.tool != nil }) {
-            try save("trace", TraceView(message: step))
+            try save("step", WorkStep(message: step, thread: model.thread))
         }
         try save("models", ModelView(peer: primary))
         model.open(model.peers[4])
@@ -210,12 +210,10 @@ extension Showcase {
             演示结束前请提醒我，问问大家还有哪些细节需要调整。
             """, files: [Attachment(kind: "file", path: "走查清单.pdf")])
         try save("long-draft", main)
-        func editor(_ preview: Bool) -> some View {
-            DraftEditor(thread: model.thread, peer: primary, members: [model.peers[1]],
-                        text: .constant(model.draft.text), selection: .constant(nil), previewing: preview)
+        func editor() -> some View {
+            DraftEditor(thread: model.thread, peer: primary, members: [model.peers[1]], session: EditorSession())
         }
-        try save("editor", editor(false))
-        try save("markdown-preview", editor(true))
+        try save("editor", editor())
         let formatted = Message(id: "format", role: "user", kind: "text",
                                 text: model.draft.text, at: Showcase.stamp(3))
         try save("my-message", VStack {
@@ -234,7 +232,7 @@ extension Showcase {
             try save("queue-strip", main)
             model.draft = longDraft
             model.queues[model.thread] = nil
-            try save("editor-landscape", editor(false), viewport: CGSize(width: 674, height: 292))
+            try save("editor-landscape", editor(), viewport: CGSize(width: 674, height: 292))
             model.draft = Draft()
             model.history.replace(Page(messages: [formatted]))
             try save("actions-compact", ChatView(peer: primary, width: 393, height: 310, actions: formatted.rowID),

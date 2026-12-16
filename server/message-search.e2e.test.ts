@@ -71,6 +71,10 @@ it("keeps independent fixture chats and health requests usable during queued his
       const body = await response.json() as { hits: { threadId: string; onActivePath: boolean }[] };
       expect(body.hits.length).toBeGreaterThan(0);
       expect(body.hits.every(hit => hit.threadId === bot.threadId && hit.onActivePath)).toBe(true);
+      const scoped = await fetch(`${fixture.info.url}/api/search?q=concurrent-search-probe&threadIds=${bot.threadId},missing&limit=1`);
+      expect(await scoped.json()).toMatchObject({ hits: [{ threadId: bot.threadId }] });
+      const invalid = await fetch(`${fixture.info.url}/api/search?q=probe&threadIds=&threadId=${bot.threadId}`);
+      expect(invalid.status).toBe(400);
       evidence.push({ search: body });
     }
   } finally {

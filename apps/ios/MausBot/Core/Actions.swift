@@ -1,6 +1,6 @@
 import Foundation
 
-enum QueueAction {
+enum QueueAction: Equatable {
     case cancel(QueueEntry)
     case steer([QueueEntry])
 
@@ -16,20 +16,7 @@ extension Workspace {
     struct UpdatedOwner: Decodable {
         var bot: Peer?
         var group: Peer?
-        var task: Conversation?
         var peer: Peer? { bot ?? group }
-    }
-
-    func newThread(_ peer: Peer) async {
-        await perform("new-" + peer.id) {
-            let result: UpdatedOwner = try await server.post(peer.route + "/tasks", [:])
-            guard let owner = result.peer else { throw ClientError.invalidResponse }
-            guard !closed else { return }
-            rosterOrder.invalidate()
-            if let index = peers.firstIndex(where: { $0.id == owner.id }) { peers[index] = owner }
-            open(owner, thread: result.task?.id ?? owner.threadId)
-            try await refresh()
-        }
     }
 
     func updateThread(_ peer: Peer, _ task: String, _ patch: [String: any Sendable]) async throws {
@@ -62,13 +49,13 @@ extension Workspace {
         }
     }
 
-    func jump(owner: String?, thread id: String?, message: String? = nil) -> Bool {
+    func jump(owner: String?, thread id: String?, message: String? = nil, fromInbox: Bool = false) -> Bool {
         let match = peers.first { peer in
             if let id { return peer.ownsThread(id) }
             return peer.id == owner
         }
         guard let match else { notice = "未找到对应的对话，请刷新列表。"; return false }
-        return open(match, thread: id, message: message)
+        return open(match, thread: id, message: message, fromInbox: fromInbox)
     }
 
     func reply(to message: Message) {
@@ -79,7 +66,7 @@ extension Workspace {
     func edit(_ message: Message) {
         guard draft == Draft(), uploading[thread] == nil, message.text != nil else { notice = "请先处理输入框里的草稿。"; return }
         let body = MessageContent(message)
-        draft = Draft(text: body.text, files: body.files, editID: message.id)
+        draft = Draft(text: body.text, files: body.files, editID: message.id, citations: body.citations.isEmpty ? nil : body.citations)
     }
 
     func recover(_ item: Outgoing) {
@@ -140,7 +127,7 @@ extension Workspace {
             accept(resolved, in: id, patch: true)
             reload()
         }
-        refreshExtras()
+        requestInbox()
     }
 
     func queueAction(_ action: QueueAction) async {
@@ -171,24 +158,60 @@ extension Workspace {
         queues[id]?.removeAll { $0.id == target }
     }
 
-    func changeModel(_ peer: Peer, to choice: ModelChoice) async throws {
-        guard !updating.contains("model"), !working else { throw ClientError.server(409, "") }
+    func changeModel(_ peer: Peer, to choice: ModelChoice, resetApproval: Bool = false) async throws {
+        guard online, !updating.contains("model"), let owner = selected, owner.id == peer.id, !owner.isGroup,
+              owner.ownsThread(thread), let engines,
+              let instance = engines.instances.first(where: { $0.id == choice.instanceId }),
+              instance.policy == nil, admin || companion else { throw ClientError.server(403, "") }
+        let current = owner.modelSelection
+        let same = current?.instanceId == choice.instanceId && current?.model == choice.model
+        if working || owner.active {
+            guard same, (instance.capabilities?.effortLevels?.isEmpty == false ||
+                         instance.variants(for: choice, reported: modelSessions[thread])?.options.isEmpty == false) else {
+                throw ClientError.server(409, "")
+            }
+        }
+        guard resetApproval || !engines.needsAsk(owner, movingTo: instance) else { throw ClientError.server(403, "") }
+        guard current != choice else { return }
+        let target = thread
         updating.insert("model")
         defer { updating.remove("model") }
         var selection = ["model": choice.model, "instanceId": choice.instanceId]
         selection["effort"] = choice.effort
         selection["variant"] = choice.variant
-        if companion {
-            try await server.change(peer.route + "/model", selection, method: "PATCH")
-        } else {
-            try await server.change(peer.route, ["modelSelection": selection, "threadId": thread], method: "PATCH")
+        var fields: [String: any Sendable] = ["modelSelection": selection]
+        if resetApproval { fields["resetApprovalToAsk"] = true }
+        #if DEBUG || VERIFICATION
+        if preview {
+            if let i = peers.firstIndex(where: { $0.id == owner.id }) {
+                peers[i].modelSelection = choice
+                for j in peers[i].tasks?.indices ?? 0..<0 { peers[i].tasks?[j].modelSelection = choice }
+            }
+            return
         }
-        try await refresh()
+        #endif
+        do {
+            let saved: UpdatedOwner = try await server.post(owner.route + "/tasks/" + target, fields, method: "PATCH")
+            guard let updated = saved.bot, updated.id == owner.id else { throw ClientError.invalidResponse }
+            rosterOrder.invalidate()
+            if let i = peers.firstIndex(where: { $0.id == updated.id }) {
+                peers[i].modelSelection = updated.modelSelection
+                peers[i].tasks = updated.tasks
+                peers[i].approvalMode = updated.approvalMode
+            }
+            if !same { modelSessions = modelSessions.filter { !owner.ownsThread($0.key) } }
+        } catch {
+            try? await refresh()
+            throw error
+        }
+        try? await refresh()
     }
 
     func removeFile(_ attachment: Attachment) {
         draft.files.removeAll { $0.path == attachment.path }
-        guard let asset = attachment.assetName, draft.editID == nil else { return }
+        guard draft.editID == nil else { return }
+        if attachment.kind == "file" { Task { [documents, thread] in await documents.remove(attachment, in: thread) } }
+        guard hasLiveServer, let asset = attachment.assetName else { return }
         Task { try? await server.change("attachments/" + asset, method: "DELETE") }
     }
 }

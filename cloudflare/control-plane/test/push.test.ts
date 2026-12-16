@@ -157,6 +157,19 @@ describe("phone push relay", () => {
     expect(apns.calls).toHaveLength(1);
   });
 
+  it("rejects an iOS build for a different APNs topic before storing its token", async () => {
+    const key = await apnsKey();
+    const testEnv = await pushEnv(key.privateKeyPem);
+    const worker = createWorker(fetch, fakeApns().fetch);
+    const { credential } = await installation(worker, testEnv, "app@example.test");
+    const enroll = (topic: string) => call(worker, testEnv, "/v1/installations/self/push/register", {
+      token: credential, body: { v: 1, token: TOKEN_A, platform: "apns", environment: "production", topic },
+    });
+    expect((await enroll("com.example.different")).status).toBe(400);
+    expect((await send(worker, testEnv, credential)).status).toBe(404);
+    expect((await enroll("com.example.mausbot")).status).toBe(200);
+  });
+
   it("signs an ES256 provider token and sends a content-free alert", async () => {
     const key = await apnsKey();
     const testEnv = await pushEnv(key.privateKeyPem);

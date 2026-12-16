@@ -264,7 +264,12 @@ struct Server: Sendable {
     }
 
     func get<T: Decodable>(_ path: String, _ query: [String: String] = [:]) async throws -> T {
-        try await decode(request(path, query: query))
+        #if DEBUG || VERIFICATION
+        if connection.origin.host == "ios-fixture.invalid", let sample = Showcase.tools(path: path, query: query) {
+            return try JSONDecoder().decode(T.self, from: sample)
+        }
+        #endif
+        return try await decode(request(path, query: query))
     }
 
     func post<T: Decodable>(_ path: String, _ fields: [String: any Sendable], method: String = "POST") async throws -> T {
@@ -278,8 +283,9 @@ struct Server: Sendable {
         catch { throw ClientError.invalidResponse }
     }
 
-    func change(_ path: String, _ fields: [String: any Sendable] = [:], method: String = "POST") async throws {
-        _ = try await checked(request(path, method: method, body: JSONSerialization.data(withJSONObject: fields)))
+    func change(_ path: String, _ fields: [String: any Sendable] = [:], method: String = "POST",
+                query: [String: String] = [:]) async throws {
+        _ = try await checked(request(path, method: method, query: query, body: JSONSerialization.data(withJSONObject: fields)))
     }
 
     func fleet() async throws -> Fleet {
@@ -306,6 +312,10 @@ struct Server: Sendable {
     private func assetRequest(_ file: Attachment, thread: String, message: String) throws -> URLRequest {
         let root = "threads/\(thread)/messages/\(message)"
         if file.kind == "screen" { return try request(root + "/image") }
+        if file.kind == "remoteImage" {
+            guard let ref = file.imageReference, ref >= 0, !message.isEmpty else { throw ClientError.invalidFile }
+            return try request(root + "/file", query: ["preview": "1", "ref": String(ref)])
+        }
         if (file.kind == "image" || file.kind == "audio"), let name = file.assetName {
             return try request("attachments/" + name)
         }
@@ -323,11 +333,15 @@ struct Server: Sendable {
         guard let http = response as? HTTPURLResponse else { throw ClientError.invalidResponse }
         guard (200..<300).contains(http.statusCode) else { throw ClientError.server(http.statusCode, "") }
         try Task.checkCancellation()
+        return try Self.previewFile(file) { try FileManager.default.moveItem(at: source, to: $0) }
+    }
+
+    static func previewFile(_ file: Attachment, prepare: (URL) throws -> Void) throws -> URL {
         let folder = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
         let target = folder.appending(component: file.filename)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
         do {
-            try FileManager.default.moveItem(at: source, to: target)
+            try prepare(target)
             #if os(iOS)
             try FileManager.default.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: target.path)
             #endif

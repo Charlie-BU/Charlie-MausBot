@@ -81,10 +81,15 @@ function memorySeedFor(language?: string): string {
   return MEMORY_SEEDS[normalized] ?? MEMORY_SEEDS.en;
 }
 
-export function ensureWorkspace(botId: string, language?: string): string {
-  const dir = join(WORKSPACES_DIR, botId);
+export function ensureWorkspaceDirectories(botId: string): string {
+  const dir = workspaceDir(botId);
   // Memories can hold personal details: other local accounts must not read them.
   mkdirSync(join(dir, "memory"), { recursive: true, mode: 0o700 });
+  return dir;
+}
+
+export function ensureWorkspace(botId: string, language?: string): string {
+  const dir = ensureWorkspaceDirectories(botId);
   const memoryFile = join(dir, "MEMORY.md");
   if (!existsSync(memoryFile)) writeFileAtomic(memoryFile, memorySeedFor(language), { mode: 0o600 });
   return dir;

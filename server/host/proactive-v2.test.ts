@@ -59,6 +59,7 @@ describe("bot-private proactive follow-ups", () => {
     expect(() => restarted.apply("alpha", a.threadId, change("late-review", { matterId: a.id, expectedVersion: a.version }))).toThrow("not found");
     expect(restarted.list("alpha")).toEqual([kept]);
     expect(restarted.nextWakeAt()).toBe(125);
+    expect(restarted.listSummaries("alpha")).toMatchObject([{ id: kept.id, nextWakeAt: 125 }]);
     f.time(125);
     await restarted.tick();
     expect(f.deliver.mock.calls.map(([, , item]) => item.key)).toEqual(["kept"]);

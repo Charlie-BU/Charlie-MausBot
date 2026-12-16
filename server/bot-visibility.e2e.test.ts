@@ -110,7 +110,7 @@ function openStream(as: string, lastEventId?: string) {
   return { frames, state, ready: () => waitFor(() => state.hello, 10_000), close: () => controller.abort() };
 }
 
-const ids = { pub: "", pubThread: "", hr: "", hrThread: "", board: "", roomPub: "", roomMixed: "", roomMixedThread: "", hrRoutine: "", hrHook: "", hrImage: "", avatar: "", fresh: "" };
+const ids = { pub: "", pubThread: "", hr: "", hrThread: "", board: "", roomPub: "", roomMixed: "", roomMixedThread: "", hrRoutine: "", hrHook: "", hrImage: "", roomImage: "", fresh: "" };
 
 async function makeBot(name: string, section?: string) {
   const created = await api("POST", "/api/bots", { name, ...(section ? { section } : {}) }, BOSS);
@@ -174,18 +174,18 @@ posixOnly("per-bot visibility on a shared workspace", () => {
     expect(hook.status, JSON.stringify(hook.body)).toBe(201);
     ids.hrHook = hook.body.webhook.id;
 
-    // An image sent in Payroll's thread, Payroll's avatar, and an image nothing uses yet.
+    expect((await api("PATCH", `/api/bots/${board.id}`, { visibility: "admins" }, BOSS)).status).toBe(200);
     const inThread = await upload();
     ids.hrImage = nameOf(inThread);
+    expect(await status("GET", `/api/attachments/${ids.hrImage}`, ADA)).toBe(200);
     const sent = await api("POST", `/api/bots/${hr.id}/messages`, { text: `Salary sheet <attached-image path="${inThread}" />`, threadId: hr.threadId }, BOSS);
     expect(sent.status, JSON.stringify(sent.body)).toBe(202);
     expect(await settledReply(hr.threadId, "Salary sheet"), log.slice(-2_000)).not.toBeNull();
-    const avatar = await upload();
-    ids.avatar = nameOf(avatar);
-    expect((await api("PATCH", `/api/bots/${hr.id}`, { avatarUrl: `/api/attachments/${ids.avatar}` }, BOSS)).status).toBe(200);
+    const inRoom = await upload();
+    ids.roomImage = nameOf(inRoom);
     ids.fresh = nameOf(await upload());
     // The helpdesk and Payroll talk in their shared room before Payroll is restricted.
-    expect((await api("POST", `/api/groups/${ids.roomMixed}/messages`, { text: "SECRET-ROOM-42 layoffs list" }, BOSS)).status).toBe(202);
+    expect((await api("POST", `/api/groups/${ids.roomMixed}/messages`, { text: `SECRET-ROOM-42 layoffs list <attached-image path="${inRoom}" />` }, BOSS)).status).toBe(202);
     expect(await waitFor(async () => {
       const { body } = await api("GET", `/api/threads/${roomMixed.body.group.threadId}/messages`, undefined, BOSS);
       return (body.messages ?? []).some((m: any) => m.role === "bot" && m.from?.botId === pub.id && m.text);
@@ -195,7 +195,6 @@ posixOnly("per-bot visibility on a shared workspace", () => {
     const restricted = await api("PATCH", `/api/bots/${hr.id}`, { visibility: { people: [" Ada@Example.test "] } }, BOSS);
     expect(restricted.status, JSON.stringify(restricted.body)).toBe(200);
     expect(restricted.body.bot.visibility).toEqual({ people: [ADA] });
-    expect((await api("PATCH", `/api/bots/${board.id}`, { visibility: "admins" }, BOSS)).status).toBe(200);
   }, 90_000);
 
   afterAll(async () => {
@@ -253,7 +252,7 @@ posixOnly("per-bot visibility on a shared workspace", () => {
       ["POST", `/api/routines/${ids.hrRoutine}/run`],
       ["DELETE", `/api/routines/${ids.hrRoutine}`],
       ["GET", `/api/attachments/${ids.hrImage}`],
-      ["GET", `/api/attachments/${ids.avatar}`],
+      ["GET", `/api/attachments/${ids.roomImage}`],
       ["GET", `/api/search?q=Zebra&threadId=${ids.hrThread}`],
     ];
     for (const [method, path, body] of refused) {
@@ -271,8 +270,14 @@ posixOnly("per-bot visibility on a shared workspace", () => {
     expect(await status("GET", `/api/attachments/${ids.hrImage}`, ADA)).toBe(200);
     const hrImage = await fetch(`${BASE}/api/attachments/${ids.hrImage}`, { headers: headers(ADA, false) });
     expect(hrImage.status).toBe(200);
-    expect(hrImage.headers.get("cache-control")).toBe("private, no-store");
-    expect(await status("GET", `/api/attachments/${ids.avatar}`, ADA)).toBe(200);
+    expect(hrImage.headers.get("cache-control")).toBe("private, no-cache");
+    expect(hrImage.headers.get("vary")).toBe("Authorization, Cookie");
+    const etag = hrImage.headers.get("etag");
+    expect(etag).toBeTruthy();
+    const revalidate = (email: string) => fetch(hrImage.url, { headers: { ...headers(email, false), "if-none-match": etag! } });
+    expect((await revalidate(ADA)).status).toBe(304);
+    expect((await revalidate(BOB)).status).toBe(404);
+    expect(await status("GET", `/api/attachments/${ids.roomImage}`, ADA)).toBe(200);
     expect(await status("GET", `/api/threads/${ids.hrThread}/messages`, ADA)).toBe(200);
     expect(await status("GET", `/api/threads/${ids.hrThread}/messages`, BOSS)).toBe(200);
     expect(await status("GET", `/api/attachments/${ids.fresh}`, BOB)).toBe(200);

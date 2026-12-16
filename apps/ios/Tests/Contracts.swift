@@ -107,10 +107,14 @@ private enum Contracts {
         let start = RuntimeChange(type: "turn.started", eventId: "start", turnId: "t")
         let delta = RuntimeChange(type: "content.delta", eventId: "one", itemId: "i", turnId: "t", streamKind: "assistant_text", delta: "答")
         transcript.apply(start, sender: peer)
+        let started = transcript.observedTurnStart
+        transcript.apply(.init(type: "turn.started", turnId: "t"), sender: peer)
+        try require(started != nil && transcript.observedTurnStart == started, "A repeated start does not reset elapsed time")
         transcript.apply(delta, sender: peer)
         transcript.apply(delta, sender: peer)
         try require(transcript.live.map(\.text) == ["答"], "Duplicate SSE IDs are idempotent")
         transcript.gap()
+        try require(transcript.observedTurnStart == nil, "A gap clears the elapsed time of a previous turn")
         var next = delta
         next.delta = "复"
         next.eventId = "two"
@@ -157,6 +161,15 @@ private enum Contracts {
         let old = words.prefix { $0.offset < "下午三点".utf8.count }
         try require(old.map(\.value).joined() == "下午三点" && old.allSatisfy { $0.start <= start.lastStart } &&
                     words.dropFirst(old.count).first?.start == 2, "CJK resegmentation never replays the visible prefix")
+        let cjk = StreamReveal.Fragment.parse("**检查完成。 ** 已同步。**明天复核！**下周[查看](https://example.org)。")
+        try require(String(cjk.characters) == "检查完成。 已同步。明天复核！下周查看。" &&
+                    cjk.runs.filter { $0.inlinePresentationIntent == .stronglyEmphasized }.count == 2 &&
+                    cjk.runs.contains { $0.link?.host == "example.org" },
+                    "CJK sentences with a stray space or no gap keep strong emphasis and links")
+        let literalCJK = StreamReveal.Fragment.parse("`**字形。**示例` [**链接。**不变](https://example.org)")
+        try require(String(literalCJK.characters) == "**字形。**示例 **链接。**不变" &&
+                    String(StreamReveal.Fragment.parse("\\*\\*示例。**不加粗").characters) == "**示例。**不加粗",
+                    "Escaped delimiters, code and links keep literal stars")
         let mixed = StreamReveal("A **bold** [link](https://example.org) `code` e\u{301} 👩🏽‍💻。", previous: nil, now: 4)
         guard let rich = mixed.parts[first] else { throw ContractError(description: "Missing inline content") }
         try require(rich.words.map(\.value).joined() == "Abolde\u{301}👩🏽‍💻。" &&
@@ -182,6 +195,17 @@ private enum Contracts {
                     StreamReveal.updating("history", previous: nil, streamAge: nil, now: 12, reduced: false) == nil &&
                     StreamReveal.updating("reply", previous: added, streamAge: 0, now: 12, reduced: true) == nil,
                     "Finalization retains in-flight words, history, remounts and Reduce Motion skip replay")
+        let playback = StreamReveal.Playback()
+        let origin = playback.frame("正在", streamAge: 0, now: 10, reduced: false)
+        let again = playback.frame("正在", streamAge: 0.01, now: 10.01, reduced: false)
+        let latest = playback.frame("正在核对", streamAge: 0.02, now: 10.02, reduced: false)
+        let last = playback.frame("正在核对", streamAge: nil, now: 10.03, reduced: false)
+        try require(origin?.deadline == again?.deadline && origin != nil &&
+                    (latest?.deadline ?? 0) > (origin?.deadline ?? 0) && last?.deadline == latest?.deadline,
+                    "Repeated layouts do not restart fades and finalization preserves the latest arrivals")
+        playback.discardFinished(at: 11)
+        try require(playback.frame("正在核对", streamAge: nil, now: 11, reduced: false) == nil,
+                    "A settled transcript releases the animation state")
         let lead = String(repeating: "已经显示。", count: 48)
         let oldLead = StreamReveal(lead, previous: nil, now: 0)
         let later = StreamReveal(lead + " 继续 👨‍👩‍👧‍👦", previous: oldLead, now: 20)
@@ -222,78 +246,66 @@ private enum Contracts {
                     "The 300 ms ease-in-out ramp matches the Web curve")
     }
 
-    static func composing() throws {
-        let message = "👨‍👩‍👦 复盘\n照片 🐭\n附件\n第四行"
-        let selection = DraftSelection(message, selection: message.range(of: "照片 🐭\n附件\n"))
-        let bold = DraftSelection(message, selection: message.range(of: "照片 🐭")).applying(.bold)
-        try require(bold.text == "👨‍👩‍👦 复盘\n**照片 🐭**\n附件\n第四行" && bold.text[bold.range] == "照片 🐭" &&
-                    bold.applying(.bold).text == message, "Toggle bold without splitting a selected emoji sequence")
-        let list = selection.applying(.bullets)
-        try require(list.text == "👨‍👩‍👦 复盘\n- 照片 🐭\n- 附件\n第四行" && list.applying(.bullets).text == message,
-                    "A selection ending at the next line does not format that line")
-        let heading = DraftSelection(message, selection: message.startIndex..<message.startIndex).applying(.heading)
-        try require(heading.text.hasPrefix("## 👨‍👩‍👦") && heading.range.isEmpty &&
-                    heading.text[heading.range.upperBound...] == message, "Applying a heading keeps the insertion point after its prefix")
-        let quote = DraftSelection("", selection: nil).applying(.quote)
-        try require(quote.text == "> " && quote.range.lowerBound == quote.text.endIndex &&
-                    quote.applying(.quote).text.isEmpty, "A blank quoted line can be toggled off")
-        let sample = "令牌 `字符`"
-        let ticks = DraftSelection(sample, selection: sample.range(of: "`字符`")).applying(.code)
-        try require(ticks.text == "令牌 `` `字符` ``" && ticks.applying(.code).text == sample,
-                    "Inline backticks use a longer delimiter and retain the selected text")
-        let code = "a\n```\nb"
-        let block = DraftSelection(code, selection: code.startIndex..<code.endIndex).applying(.code)
-        try require(MarkdownBlock.parse(block.text) == [.code("", code)] && block.applying(.code).text == code,
-                    "Code containing a fence previews as a single reversible block")
-        let text = "请核对。"
-        let end = text.index(before: text.endIndex)
-        let added = DraftSelection(text, selection: end..<end).applying(.mention)
-        guard let query = added.mention else { throw ContractError(description: "Missing mention after toolbar action") }
-        var draft = Draft(text: added.text, replyID: "a", mentions: ["old": "清除"])
-        let cursor = draft.pick(peer, for: query)
-        try require(draft.text == "请核对 @试用 。" && draft.mentions == [peer.id: peer.name] &&
-                    draft.pickedIDs == [peer.id] && draft.replyID == "a" && cursor == draft.text.firstIndex(of: "。"),
-                    "Expanded editor shares the inline mention and reply model")
-        let fallback = DraftSelection("短", selection: selection.range)
-        try require(fallback.range.lowerBound == fallback.text.endIndex, "An outdated selection falls back to the end of the draft")
-        try selectionBoundaries()
+    static func contextUsage() throws {
+        let report = ContextReport.Breakdown(tokens: 795, window: 1000, categories: [
+            .init(id: "system_tools", kind: "used", tokens: 71),
+            .init(id: "mcp_instructions", kind: "used", tokens: 4),
+            .init(id: "messages", kind: "used", tokens: 700),
+            .init(id: "unreported", kind: "used", tokens: 20),
+            .init(id: "autocompact_buffer", kind: "buffer", tokens: 100),
+            .init(id: "free_space", kind: "free", tokens: 105)
+        ], messages: .init(toolCalls: 120, toolResults: 380))
+        try require(report.reading?.percent == 80 && report.rows.map(\.tokens) == [75, 500, 200, 20, 100, 105],
+                    "Web context buckets count calls once, including reserved space and unknown categories")
+        let reset = Message(id: "fresh", role: "system", kind: "compaction", at: 1, compaction: .init(fresh: true))
+        let next = Message(id: "request", role: "user", kind: "text", at: 2)
+        let answer = Message(id: "answer", role: "bot", kind: "text", at: 3)
+        let fresh = ContextMoment(thread: "p", messages: [reset], busy: false)
+        let active = ContextMoment(thread: "p", messages: [reset, next, answer], busy: true)
+        let finished = ContextMoment(thread: "p", messages: [reset, next, answer], busy: false)
+        try require(fresh.withheld && !fresh.canReset && active.withheld && !active.canCompact &&
+                    !finished.withheld && finished.canCompact && finished.canReset, "After a fresh start wait for the next complete turn")
     }
 
-    private static func selectionBoundaries() throws {
-        let corpus = [
-            "", "无空格🐭test", "汉字。*\n*test* \\\u{60}", "👨‍👨‍👦\r\n# 🌈\n\nA", "가나다라🇨🇳🇺🇸\n1\u{20E3}", "A  \n\nB ",
-            "🇸🇬abc🇨🇳", "e\u{301}\u{200c}f", " \n\r\n\n", "~~~\nsnippet\n~~~", "🍎 🐻‍❄️ ✨", "\u{200e}עבְרִית \nعربي",
-            "@小绘\n> **提到**\n- 🐦‍🔥", "学校\t\t\n$6 *3*"
-        ]
-        let styles: [DraftSelection.Style] = [.bold, .code, .bullets, .quote, .heading, .mention]
-        var ranges = 0, toggles = 0
-        for source in corpus {
-            let stops = Array(source.indices) + [source.endIndex]
-            for start in stops {
-                for end in stops where start <= end {
-                    let selection = DraftSelection(source, selection: start..<end)
-                    for style in styles {
-                        let once = selection.applying(style)
-                        let twice = once.applying(style)
-                        for result in [once, twice] {
-                            let bounds = result.range
-                            guard bounds.lowerBound.samePosition(in: result.text) != nil,
-                                  bounds.upperBound.samePosition(in: result.text) != nil else {
-                                throw ContractError(description: "Invalid selection after \(style) in \(source.debugDescription)")
-                            }
-                        }
-                        ranges += 1
-                        if style == .bold || (style == .code && !source[start..<end].contains(where: \.isNewline)) {
-                            guard twice.text.utf8.elementsEqual(source.utf8) else {
-                                throw ContractError(description: "Could not toggle \(style) in \(source.debugDescription)")
-                            }
-                            toggles += 1
-                        }
-                    }
-                }
-            }
+    static func composing() throws {
+        var draft = Draft(text: "请核对 @。", replyID: "a")
+        guard let query = MentionQuery(draft.text, caret: draft.text.index(before: draft.text.endIndex)),
+              let cursor = draft.pick(peer, for: query) else { throw ContractError(description: "Mention insertion failed") }
+        try require(draft.text == "请核对 @试用 。" && draft.pickedIDs == [peer.id] && draft.replyID == "a" &&
+                    cursor == NSRange(location: 8, length: 0), "Mention insertion at the caret preserves following text and reply")
+        draft.toggleMode("/learn")
+        draft.toggleMode("/goal")
+        try require(draft.pickedIDs == [peer.id] && draft.text == "/goal 请核对 @试用 。", "Mode changes keep one prefix and move mention spans")
+        draft.toggleMode("/goal")
+        let layout = DraftLayout(draft)
+        let chip = layout.displayed(NSRange(location: 4, length: 3))
+        try require(layout.text == "请核对 \u{fffc} 。" && chip == NSRange(location: 4, length: 1) &&
+                    layout.rawRange(chip) == NSRange(location: 4, length: 3), "A mention occupies one visible position")
+        let restored = try JSONDecoder().decode(Draft.self, from: JSONEncoder().encode(draft))
+        try require(restored == draft && restored.pickedIDs == [peer.id], "Saved drafts preserve mention nodes")
+        draft.replace(NSRange(location: 5, length: 1), with: "")
+        try require(draft.text == "请核对  。" && draft.pickedIDs.isEmpty, "Deletion touching a name removes its whole token")
+        draft.replace(NSRange(location: 4, length: 0), with: "@试用")
+        try require(draft.pickedIDs.isEmpty, "Pasting plain text cannot impersonate a picked Bot")
+        let duplicate = Draft(text: "@同名@同名 @同名", nodes: [.init(id: "B", name: "同名", start: 0), .init(id: "A", name: "同名", start: 3)])
+        try require(duplicate.pickedIDs == ["B", "A"] && DraftLayout(duplicate).text == "\u{fffc}\u{fffc} @同名",
+                    "Adjacent identical names preserve independent IDs and do not tag other words")
+        let source = "## 👨‍👩‍👦 复盘\n**照片 🐭** 和 *附件* [跳转](https://example.org)\n- 事项\n> ~~略~~\n\u{60}行内\u{60}\n~~~\n- **原样**\n~~~"
+        let projected = DraftLayout(Draft(text: source))
+        try require(projected.text == "👨‍👩‍👦 复盘\n照片 🐭 和 附件 跳转\n• 事项\n▏ 略\n行内\n~~~\n- **原样**\n~~~",
+                    "Live headings, emphasis, links, lists, quotes and code share raw Markdown")
+        let selection = (projected.text as NSString).range(of: "照片 🐭")
+        try require((source as NSString).substring(with: projected.rawRange(selection, editing: true)) == "**照片 🐭**",
+                    "Deleting an entire styled span removes its delimiters")
+        for pos in projected.text.indices {
+            let range = NSRange(pos..<projected.text.index(after: pos), in: projected.text)
+            try require(projected.displayed(projected.rawRange(range)) == range, "Visible grapheme ranges survive Markdown projection")
         }
-        try require(ranges > 0 && toggles > 0, "Valid Unicode selections in \(ranges) edits and \(toggles) exact inline round trips")
+        let list = DraftLayout(Draft(text: "## 周末\n1. 早起"))
+        let blank = DraftLayout(Draft(text: "1. 早起\n2. "))
+        try require(list.continuing(at: list.source.utf16.count)?.1 == "\n2. " &&
+                    blank.continuing(at: blank.source.utf16.count)?.1 == "" &&
+                    projected.continuing(at: source.utf16.count - 4) == nil, "Return continues a list, exits an empty item, leaves code alone")
     }
 
     static func formatting() throws {
@@ -306,8 +318,9 @@ private enum Contracts {
             .init(name: "visual", enabled: true), .init(name: "hidden", enabled: false),
             .init(name: "goal", enabled: true), .init(name: "bad--name", enabled: true)
         ])
+        var commandDraft = Draft(text: slashText)
         try require(query.matches(skills.enabled, goal: false).map(\.name) == ["visual"] &&
-                    query.insert("visual", in: slashText).text == "请用 /visual  画图",
+                    commandDraft.pick(command: "visual", for: query) != nil && commandDraft.text == "请用 /visual 画图",
                     "Slash menu respects enabled skills, built-ins and the current selection")
         let example = "`code /visible"
         try require(SlashQuery(example, caret: example.endIndex) == nil, "Slash suggestions stay out of code")
@@ -322,8 +335,10 @@ private enum Contracts {
         let sentence = "安排一下 🐭【@小】的日程"
         guard let caret = sentence.firstIndex(of: "】"),
               let active = MentionQuery(sentence, caret: caret) else { throw ContractError(description: "Missing caret mention") }
-        let result = active.inserting("小满", in: sentence)
-        try require(result.text == "安排一下 🐭【@小满 】的日程" && result.text[result.caret...] == "】的日程",
+        var mention = Draft(text: sentence)
+        let cursor = mention.pick(Peer(id: "read", threadId: "notes", name: "小满"), for: active)
+        try require(mention.text == "安排一下 🐭【@小满 】的日程" && mention.pickedIDs == ["read"] &&
+                    cursor?.location == "安排一下 🐭【@小满 ".utf16.count,
                     "Mention inserts at the caret without changing following Chinese or emoji")
         for invalid in ["mail@me", "https://example.com/@test", "```swift\n@bot", "    @bot", "`let @bot", "@new\nline", "@" + String(repeating: "a", count: 25)] {
             try require(MentionQuery(invalid, caret: invalid.endIndex) == nil, "Ignore code, addresses, newlines and long mention fragments")
@@ -331,8 +346,8 @@ private enum Contracts {
         let complete = "请 @试用 "
         try require(MentionQuery(complete, caret: complete.endIndex)?.matches([peer]).isEmpty == true,
                     "Suggestions close after a completed pick")
-        var picked = Draft(text: "(@Team Lead) 找 **@试用** 再找 @team lead", mentions: ["s": "Team", "l": "Team Lead", "c": "试用"])
-        try require(picked.pickedIDs == ["l", "c"], "Mention IDs follow text order, longest name and case")
+        var picked = Draft(text: "(@Team Lead) 找 **@试用** 再找 @team lead", nodes: [.init(id: "l", name: "Team Lead", start: 1), .init(id: "c", name: "试用", start: 17)])
+        try require(picked.pickedIDs == ["l", "c"], "Mention IDs follow node order, including inside emphasis")
         picked.text = "test@Team @试用版 @Team_2 /@Team"
         try require(picked.pickedIDs.isEmpty, "No stale IDs for longer names, paths or email addresses")
         let links = """
@@ -372,7 +387,20 @@ private enum Contracts {
                     "Example upload tags inside a code block stay literal")
         line.text = "## 列表\n\n- 第一项\n- 第二项\n\n> 引用\n\n| 名称 | 值 |\n|---|---|\n| 键 | 2 |"
         try require(MarkdownBlock.parse(line.text!) == [.heading("列表", 2), .text("•  第一项\n•  第二项"), .quote("引用"),
-                    .table([["名称", "值"], ["键", "2"]])], "Markdown headings, lists, quotes and tables")
+                    .table([["名称", "值"], ["键", "2"]], align: [.left, .left])], "Markdown headings, lists, quotes and tables")
+        let cells = "名称|大小|笔记\n:--|--:|:--:\nA\\|B|12|中\n第二行|3\n第三行|"
+        try require(MarkdownBlock.parse(cells, streaming: true) ==
+                    [.table([["名称", "大小", "笔记"], ["A|B", "12", "中"], ["第二行", "3", ""]],
+                            align: [.left, .right, .center])], "Table alignment, escaped pipes and incomplete cells")
+        try require(MarkdownBlock.parse("A|B\n--|--\n1|", streaming: true) ==
+                    [.table([["A", "B"]], align: [.left, .left])], "Do not animate an unstable last row")
+        let recordLink = "[查看记录](https://example.org/brief)"
+        let report = "- **下一步** 检查周五安排。\n" + recordLink
+        try require([true, false].allSatisfy {
+            MarkdownBlock.parse(report, streaming: $0) == [.text("•  **下一步** 检查周五安排。"), .text(recordLink)]
+        }, "A link on its own line has paragraph spacing below a list")
+        try require(MarkdownBlock.parse("请" + recordLink + "\n  " + recordLink) == [.text("请" + recordLink + "\n  " + recordLink)],
+                    "Inline and indented links keep their original paragraph")
         try require(line.text!.speechSegments == ["列表", "第一项", "第二项", "引用", "名称，值", "键，2"],
                     "Reading a Markdown answer uses its text and table cells")
         let reading = "**查看**[说明](https://example.com)\n" + ticks + "swift\nlet sample = 12\n" + ticks
@@ -443,7 +471,7 @@ private enum Contracts {
         var code = first
         code.text = "~~~swift\nlet count = 3\n~~~"
         try require(!MessageSwipe.accepts(code, start: 32, translation: swipe), "A code block keeps horizontal scrolling")
-        try require(MessageSwipe.offset(-120) == -82 && MessageSwipe.offset(56) == 56 && MessageSwipe.offset(80) == 62 &&
+        try require(MessageSwipe.offset(-160) == -134 && MessageSwipe.offset(56) == 56 && MessageSwipe.offset(80) == 62 &&
                     MessageSwipe.offset(220) == 76, "Reply resistance and timestamp limits")
         var demo = peer
         demo.previewText = "## 新版本\n\n**周五** [发布](https://maus.example) 与 `v1`"
@@ -481,6 +509,324 @@ private enum Contracts {
         try require(history.messages == [late, newer], "Replayed parent arrives before its already acknowledged child")
         let rows = TimelineRow.group([first, activity, other, second])
         try require(rows.count == 3 && rows[1].contains("tool-b"), "Folded work remains a search target")
+        let request = Message(id: "req", role: "user", kind: "text", text: "查资料", at: 1000, callId: "c")
+        let step = Message(id: "step", role: "bot", kind: "activity", at: 2000, turnId: "t",
+                           tool: .init(name: "搜索", itemId: "a"), requestMessageId: "req")
+        var more = step; more.id = "step-b"; more.at = 5000
+        var answer = second; answer.turnTerminal = true; answer.at = 16000; answer.requestMessageId = "req"
+        var receipt = digest; receipt.at = 17000; receipt.digest = TurnDigest(turnId: "t", durationMs: 16000)
+        guard case .work(let run) = TimelineRow.group([request, step, more, answer, receipt])[1],
+              case .work(let summary) = TimelineRow.group([request, step, receipt])[1],
+              case .work(let partial) = TimelineRow.group([more, answer])[0] else {
+            throw ContractError(description: "Work groups missing")
+        }
+        try require(run.duration == 15000 && summary.duration == 16000 && partial.id == run.id && partial.duration == 11000 &&
+                    WorkTime.label(run.duration) == "已工作 15 秒" && WorkTime.label(65000) == "已工作 1 分 05 秒" &&
+                    WorkTime.label(20) == "已工作", "Stable work identity, answer time, digest fallback and seconds")
+        let record = CallRecord(callId: "c", startedAt: 1000, endedAt: 16000, seconds: 15,
+                               spoken: [.init(at: 3000, text: "找到了")])
+        let lines = record.conversation([request, step, more, answer, receipt])
+        try require(lines.map(\.kind) == [.request, .tool, .spoken, .tool, .answer], "Spoken lines arrive between associated tools")
+        try workNarration(request: request, tool: step)
+        var timed = second
+        timed.automation = AutomationLine(routineId: "weekly", name: "周报", scheduledFor: 500, failed: true, partial: true)
+        try require(timed.origin(hidden: [], lastUserAt: nil)?.status == "部分完成" &&
+                    timed.origin(hidden: [], lastUserAt: nil)?.at == 500 &&
+                    timed.origin(hidden: ["weekly"], lastUserAt: nil) == nil, "Scheduled badge uses schedule time and excludes hidden runs")
+        timed.automation = nil; timed.proactive = true
+        try require(timed.origin(hidden: [], lastUserAt: nil)?.at == timed.at, "Proactive badge uses the actual message time")
+    }
+
+    private static func workNarration(request: Message, tool: Message) throws {
+        var transcript = Transcript()
+        transcript.upsert(request)
+        transcript.apply(.init(type: "turn.started", turnId: "t"), sender: nil)
+        transcript.apply(.init(type: "content.delta", itemId: "hidden", turnId: "t", streamKind: "reasoning_text",
+                               delta: "private"), sender: nil)
+        try require(transcript.live.isEmpty, "Reasoning streams are not public progress")
+        let change = RuntimeChange(type: "content.delta", itemId: "p", turnId: "t", streamKind: "assistant_text",
+                                   commentary: true, delta: "核对")
+        transcript.apply(change, sender: nil)
+        var timeline = TimelineIndex()
+        func rows() -> [TimelineRow] { timeline.rows(transcript, pending: [], busy: true, focus: nil, hidden: []) }
+        guard case .work(let start) = rows()[1] else { throw ContractError(description: "Live narration was a separate reply") }
+        var more = change
+        more.delta = "时间"
+        transcript.apply(more, sender: nil)
+        guard case .work(let next) = rows()[1] else { throw ContractError(description: "Lost progress") }
+        try require(start.steps.first?.text == "核对" && next.steps.first?.text == "核对时间" && start.id == next.id,
+                    "Cached work rows replace just the streaming text step on a delta")
+        var settled = Message(id: "saved", role: "bot", kind: "text", text: "核对时间", at: 1500, turnId: "t", itemId: "p")
+        transcript.upsert(settled)
+        transcript.upsert(tool)
+        guard case .work(let complete) = rows()[1] else { throw ContractError(description: "Tool and public progress were split") }
+        try require(complete.steps.map(\.id) == ["saved", "step"] && rows().count == 2 && transcript.live.isEmpty,
+                    "A following tool groups the preceding untagged reply on older servers")
+        let note = Message(id: "notice", role: "bot", kind: "activity", text: "继续核对", at: 2100, turnId: "t")
+        transcript.upsert(note)
+        transcript.apply(.init(type: "content.delta", itemId: "answer", turnId: "t", streamKind: "assistant_text", delta: "已确认"), sender: nil)
+        try require(rows().count == 3 && rows()[1].contains("notice"), "A plain activity with text is kept and the answer stays separate")
+        settled.turnTerminal = true
+        settled.commentary = true
+        let terminal = TimelineRow.group([request, settled], busy: true)
+        guard case .message = terminal[1] else { throw ContractError(description: "A terminal reply must stay visible") }
+    }
+
+    static func citationsAndCache() async throws {
+        let body = "周五   下午两点 🐭\n  看一下表格，下午两点"
+        let selected = (body as NSString).range(of: "下午两点", options: .backwards)
+        guard let quote = Citation(peer: peer, thread: "work", message: "m", text: body, selected: selected),
+              let note = quote.annotated("  看这个  ") else { throw ContractError(description: "Citation creation") }
+        try require(note.range(in: body) == selected && note.quote == "下午两点" && note.comment == "看这个" &&
+                    note.size == 21 && note.annotated(String(repeating: "x", count: 4001)) == nil,
+                    "Repeated quotes use normalized surrounding text and UTF-8 size")
+        let overlap = "🐭   aaa   结束"
+        let tail = (overlap as NSString).range(of: "aa   ", options: .backwards)
+        let exact = Citation(peer: peer, thread: "work", message: "m", text: overlap, selected: tail)
+        try require(exact?.range(in: overlap) == tail && exact?.range(in: "🐭 a aa 结束") == NSRange(location: 5, length: 3),
+                    "Selections keep trailing whitespace and UTF-16 boundaries after Markdown normalisation")
+        let repeats = String(repeating: "a", count: 512)
+        let uncertain = Citation(peer: peer, thread: "work", message: "m", text: repeats, selected: NSRange(location: 100, length: 2))
+        try require(uncertain?.range(in: repeats) == nil, "An ambiguous repeated selection never targets an arbitrary occurrence")
+        let draft = Draft(text: "周五", citations: [note])
+        let composed = draft.composed
+        let output = MessageContent(Message(id: "sent", role: "user", kind: "text", text: composed, at: 1))
+        try require(composed.contains("<!--omb-citation-v1:") && composed.hasSuffix("> Quoted message:\n> 下午两点\n\nComment:\n看这个") &&
+                    output.citations == [note] && output.text == draft.text && Draft(citations: [note]).ready,
+                    "Web citation wire marker and readable fallback survive posting and editing")
+        try require(Citation.split(String(composed.dropLast())).citations.isEmpty &&
+                    Citation.split("<!--omb-citation-v1:abcd-->").citations.isEmpty, "Damaged citation markers do not hide real text")
+        let remote = "已完成 👋🏻\n![示例](https://cdn.example.org/images/1.png)"
+        let links = Attachment.links(in: remote, excluding: [])
+        try require(links.count == 1 && links[0].kind == "remoteImage" && links[0].imageReference == ("已完成 👋🏻\n" as NSString).length,
+                    "A displayed remote image uses the message's UTF-16 offset, never an authenticated external URL")
+        let actual = "![](https://cdn.example.org/chart_(1).png)"
+        let reference = "![资料][plot]"
+        let gallery = "`\(actual)` 🐭 \(actual) \(reference) \(reference)\n\n[plot]: https://cdn.example.org/images/2.png"
+        let references = Attachment.links(in: gallery, excluding: [])
+        try require(references.map(\.imageReference) == [
+            (gallery as NSString).range(of: actual, options: .backwards).location,
+            (gallery as NSString).range(of: reference).location
+        ], "Empty alt text, a repeated code sample, URL parentheses and a named image preserve original source positions")
+        let item = ChatImage(file: Attachment(kind: "image", path: "1.png"), thread: "work", message: "post")
+        let inventory = ImageInventory(thread: "work", messages: [first, Message(id: "post", role: "bot", kind: "text", at: 2,
+                                                                     attachments: [item.file]), second])
+        try require(inventory.near(first.id) == [item] && inventory.near(second.id) == [item], "Prefetch considers both scroll directions")
+        try require(inventory.nearVisible([first.id, "stale"]) == [item] &&
+                    inventory.nearVisible([second.id]) == [item] && inventory.nearVisible([]).isEmpty &&
+                    inventory.nearVisible([first.id, second.id]).isEmpty,
+                    "Preload outside both visible edges without depending on every message's frame")
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let image = CIImage(color: .white).cropped(to: CGRect(x: 0, y: 0, width: 120, height: 160))
+        let context = CIContext(options: [.useSoftwareRenderer: true])
+        guard let png = context.pngRepresentation(of: image, format: .RGBA8, colorSpace: CGColorSpaceCreateDeviceRGB()) else {
+            throw ContractError(description: "Cache sample generation")
+        }
+        actor Source {
+            var count = 0
+            func fetch(_ data: Data) async throws -> Data {
+                count += 1
+                try await Task.sleep(for: .milliseconds(60))
+                return data
+            }
+        }
+        let source = Source()
+        let cache = ImageStore(connection: example, root: folder)
+        async let a = cache.data(for: item) { try await source.fetch(png) }
+        async let b = cache.data(for: item) { try await source.fetch(png) }
+        let result = try await (a, b)
+        let count = await source.count
+        try require(count == 1 && result.0 == png && result.1 == png, "Concurrent thumbnails and full previews share one download")
+        let reopened = ImageStore(connection: example, root: folder)
+        let cached = try await reopened.data(for: item, online: false) { throw ClientError.invalidFile }
+        try require(cached == png, "An offline relaunch reads the protected original without downloading")
+        let secondDevice = Connection(origin: example.origin, token: "second", deviceID: example.deviceID, serverName: "")
+        let separate = ImageStore(connection: secondDevice, root: folder)
+        let miss = try? await separate.data(for: item, online: false) { throw ClientError.invalidFile }
+        try require(miss == nil, "Rotating authorization cannot read an old original")
+        await reopened.erase()
+        let cleared = ImageStore(connection: example, root: folder)
+        let deleted = try? await cleared.data(for: item, online: false) { throw ClientError.invalidFile }
+        try require(deleted == nil, "Unpairing removes the image cache from disk")
+        let doc = Attachment(kind: "file", path: "upload/8.pdf", name: "../清单.pdf")
+        let documents = UploadPreviews(connection: example, root: folder)
+        let contents = Data("%PDF-1.6".utf8)
+        try await documents.insert(contents, for: doc, in: "plan")
+        let other = UploadPreviews(connection: secondDevice, root: folder)
+        try require(try await documents.export(doc, in: "other") == nil, "A document preview stays in its original thread")
+        try require(try await other.export(doc, in: "plan") == nil, "A new pairing cannot open draft documents")
+        let restored = UploadPreviews(connection: example, root: folder)
+        guard let temporary = try await restored.export(doc, in: "plan") else { throw ContractError(description: "Missing draft PDF") }
+        defer { try? FileManager.default.removeItem(at: temporary.deletingLastPathComponent()) }
+        await documents.remove(doc, in: "plan")
+        try require(try await restored.export(doc, in: "plan") == nil && temporary.lastPathComponent == "清单.pdf" &&
+                    (try Data(contentsOf: temporary)) == contents, "Quick Look retains a safe copy until the preview closes")
+        try await documents.insert(contents, for: doc, in: "plan")
+        await documents.erase()
+        try require(try await restored.export(doc, in: "plan") == nil, "Disconnecting erases document previews")
+        try await imagePrefetch(png, root: folder)
+    }
+
+    @MainActor private static func imagePrefetch(_ png: Data, root: URL) async throws {
+        let items = (1...7).map { index in
+            ChatImage(file: .init(kind: "image", path: "\(index).png"), thread: "work", message: "m\(index)")
+        }
+        let images = Thumbnails(connection: example, root: root)
+        for image in items { await images.originals.insert(png, for: image) }
+        await images.originals.trimMemory()
+        let server = Server(connection: example)
+        images.prefetch(Array(items.prefix(3)), using: server)
+        images.prefetch(Array(items.suffix(5)), using: server)
+        func ready() -> Bool {
+            items.allSatisfy { images.cached($0.file, thread: $0.thread, message: $0.message)?.height == 160 }
+        }
+        for _ in 0..<150 where !ready() { try await Task.sleep(for: .milliseconds(20)) }
+        try require(ready(), "All seven nearby images warm up, including a second batch while three slots are full")
+        let small = ImageStore(connection: example, root: root, limit: png.count * 2)
+        await small.insert(png, for: items[0])
+        try await Task.sleep(for: .milliseconds(5))
+        await small.insert(png, for: items[1])
+        try await Task.sleep(for: .milliseconds(5))
+        await small.insert(png, for: items[2])
+        await small.trimMemory()
+        let first = try? await small.data(for: items[0], online: false) { throw ClientError.invalidFile }
+        let last = try await small.data(for: items[2], online: false) { throw ClientError.invalidFile }
+        try require(first == nil && last == png, "Exceeding the disk budget evicts older images")
+        let directory = root.appending(path: "MausBot-Images")
+        guard let list = FileManager.default.enumerator(at: directory, includingPropertiesForKeys: [.isRegularFileKey]) else {
+            throw ContractError(description: "Image directory unavailable")
+        }
+        let files = list.allObjects.compactMap { $0 as? URL }.filter { !$0.hasDirectoryPath }
+        try require(files.count == 2, "The permanent image budget also holds after reopening")
+        for file in files {
+            try FileManager.default.setAttributes([.modificationDate: Date.now.addingTimeInterval(-31 * 86400)], ofItemAtPath: file.path)
+        }
+        let expired = ImageStore(connection: example, root: root)
+        let previous = try? await expired.data(for: items[2], online: false) { throw ClientError.invalidFile }
+        try require(previous == nil && files.allSatisfy { !FileManager.default.fileExists(atPath: $0.path) },
+                    "Originals unused for over thirty days are removed on the next open")
+    }
+
+    @MainActor static func alertsAndModels() throws {
+        let data = Data(#"{"kind":"notify","seq":99,"notification":{"id":"n1","botId":"b","botName":"MausBot","threadId":"t","kind":"done","title":"新回复","body":"No inline body"}}"#.utf8)
+        let notification = try JSONDecoder().decode(Event.self, from: data)
+        guard var alert = notification.notification else { throw ContractError(description: "A notification was silently discarded") }
+        let example = Connection(origin: try Invitation.origin("https://demo.example"), token: "first", deviceID: "phone", serverName: "bot")
+        let model = Workspace(server: Server(connection: example), file: nil)
+        var peer = Peer(id: "b", threadId: "t", name: "MausBot", tasks: [Conversation(threadId: "t"), Conversation(threadId: "secondary")])
+        model.peers = [peer]
+        model.status = .online
+        model.receive(alert, sequence: notification.seq)
+        try require(model.incomingAlert?.id == "n1" && model.alertPeer(alert)?.id == "b", "A foreground tap locates the primary conversation")
+        model.incomingAlert = nil
+        model.receive(alert, sequence: 99)
+        try require(model.incomingAlert == nil, "SSE replay cannot repeat an alert")
+        let payload: [String: Any] = ["v": 1, "pairing": example.notificationKey, "threadId": "t",
+                                      "botId": "b", "botName": "MausBot", "kind": "done"]
+        let display = ["aps": ["alert": ["title": "MausBot 有新回复", "body": "Private"]], "omb": payload] as [AnyHashable: Any]
+        guard let remote = MessageAlert.remote(display, identifier: "openmaus.t.99") else {
+            throw ContractError(description: "System notification payload")
+        }
+        try require(remote.label == "MausBot 有新回复", "The foreground banner mirrors the system title without the body")
+        model.receive(remote, sequence: nil)
+        try require(model.incomingAlert == nil && remote.collapseSequence == 99, "SSE and APNs share the same collapse sequence")
+        try require(MessageAlert.remote(["omb": payload], identifier: "openmaus.other.99")?.collapseSequence == nil &&
+                    MessageAlert.remote(["omb": payload.filter { $0.key != "pairing" }], identifier: "openmaus.t.99") == nil,
+                    "The system notification requires pairing and only trusts its own thread's sequence")
+        model.listVisible = false
+        model.thread = "t"
+        model.readingLatest = true
+        alert.id = "n3"
+        model.receive(alert, sequence: 102)
+        try require(model.incomingAlert == nil, "An open conversation following the tail is quiet")
+        alert.id = "n4"
+        model.atBottom = false
+        model.receive(alert, sequence: 103)
+        try require(model.incomingAlert?.id == "n4", "Reading earlier history still allows a new-message alert")
+        let secondary = try JSONDecoder().decode(MessageAlert.self, from: Data(#"{"kind":"done","botId":"b","botName":"Bot","threadId":"secondary"}"#.utf8))
+        try require(model.alertPeer(secondary) == nil, "An alert for a side conversation must go through the inbox")
+        alert.id = "n5"
+        alert.pairing = "other-device"
+        model.receive(alert, sequence: 104)
+        try require(model.incomingAlert?.id == "n4", "Other pairing payloads are discarded")
+        try require(example.notificationKey.count == 43 && !example.notificationKey.contains("first"), "Push tag never discloses the credential")
+        model.selectedID = peer.id
+        model.history.apply(.init(type: "turn.started", turnId: "elapsed"), sender: peer)
+        try require(model.workStartedAt != nil, "A turn starts its timer before the fleet snapshot arrives")
+        model.peers[0].tasks?[0].turnStartedAt = 1234
+        try require(model.workStartedAt == 1234, "The task snapshot calibrates the local timer")
+        model.peers[0].tasks?[0].turnStartedAt = nil
+        model.history.apply(.init(type: "turn.completed", turnId: "elapsed"), sender: peer)
+        try require(!model.working && model.workStartedAt == nil, "Finishing a turn retires its local timer")
+        let old = Message(id: "old-tool", role: "bot", kind: "activity", at: 1, tool: .init(name: "Search"))
+        let newer = Message(id: "later", role: "user", kind: "text", text: "下一项", at: 2)
+        model.history.replace(Page(messages: [old, newer]))
+        try require(!model.rows.contains { $0.contains(old.id) }, "The Web timeline hides old tool output by default")
+        model.reload(message: old.id)
+        try require(model.focus?.source == old.id, "An old tool search result resolves without an extra network round trip")
+        model.focus = nil
+        try require(model.rows.contains { $0.contains(old.id) }, "Dismissing the highlight cannot make a search result disappear")
+        model.showLatest()
+        try require(!model.rows.contains { $0.contains(old.id) }, "Returning to the latest messages restores normal grouping")
+        let config = Data(#"{"instances":[{"instanceId":"go","driverKind":"opencodeGo","capabilities":{"modelVariants":true},"models":{"options":[{"id":"valid/base","label":"Base","variants":[{"id":"max","label":"Max"}]}]}},{"instanceId":"codex","driverKind":"codex"},{"instanceId":"other","driverKind":"claudeAgent"}]}"#.utf8)
+        let engines = try JSONDecoder().decode(Engines.self, from: config)
+        let go = engines.instances[0]
+        try require(go.typed("valid/other:one")?.id == "typed::valid/other:one" && go.typed("foreign/other") == nil &&
+                    go.typed("valid/raw\\key") == nil && go.typed("valid/base") == nil, "Typed selections require a known provider, a valid ID and no duplicate")
+        let choice = ModelChoice(instanceId: "go", model: "valid/base")
+        let open = RuntimeChange(type: "turn.started", turnId: "one", providerInstanceId: "go", createdAt: "2026-01")
+        let initial = ModelSession.reduce(nil, event: open, choice: choice)
+        let update = RuntimeChange(type: "session.model-variants", turnId: "one", providerInstanceId: "go", model: choice.model,
+                                   variants: ReportedVariants(options: [.init(id: "fast", label: "Fast")]))
+        let active = ModelSession.reduce(initial, event: update, choice: choice)
+        try require(go.variants(for: choice, reported: active)?.options.first?.id == "fast", "Fresh provider variants can supersede static ones")
+        let next = RuntimeChange(type: "turn.started", turnId: "two", providerInstanceId: "go", createdAt: "2026-02")
+        let current = ModelSession.reduce(active, event: next, choice: choice)
+        let late = ModelSession.reduce(current, event: update, choice: choice)
+        try require(go.variants(for: choice, reported: late)?.options.first?.id == "max", "Late variant reports cannot cross a turn")
+        peer.tasks?[1].approvalMode = "custom"
+        peer.tasks?[1].modelSelection = ModelChoice(instanceId: "codex", model: "x")
+        try require(engines.needsAsk(peer, movingTo: go) && !engines.needsAsk(peer, movingTo: engines.instances[1]), "A Bot-wide model switch checks approvals in old conversations")
+        let denied = ProviderAccess(phase: "waiting", authorizationUrl: "https://auth.openai.com.invalid/codex/device")
+        try require(denied.address(for: "codex") == nil, "Provider login cannot be redirected to an unrelated host")
+    }
+
+    static func providerMarks() throws {
+        func mark(_ provider: Engines.Instance) -> String? { WebDesign.providerMark(instance: provider) }
+        let local = Engines.Instance(instanceId: "local", displayName: "Ollama", driverKind: "openai-compat")
+        var renamed = local
+        renamed.displayName = "Studio"
+        renamed.serverKind = "ollama"
+        try require(mark(local) == "Ollama" && mark(renamed) == "Ollama", "Recognize both the local sample and a renamed Ollama server")
+        let payload = Data(#"{"instanceId":"lab","driverKind":"codex","icon":{"kind":"preset","preset":"moonshot"}}"#.utf8)
+        let override = try JSONDecoder().decode(Engines.Instance.self, from: payload)
+        try require(mark(override) == "Kimi", "A configured Web preset wins over the driver")
+        let drivers = ["kimiAgent", "museCode", "mistralVibeAgent", "cursorAgent", "antigravityAgent", "openai",
+                       "qwenAgent", "clineAgent", "opencodeGo", "ompAgent", "cerebras", "groq"]
+        try require(drivers.allSatisfy { mark(.init(instanceId: "local", driverKind: $0)) != nil }, "Agent and vendor marks survive custom account names")
+        let choice = ModelChoice(instanceId: "local", model: "deepseek-ai/DeepSeek-V3.2")
+        try require(WebDesign.providerMark(instance: nil, selection: choice) == WebDesign.providerMarks["deepseek"] &&
+                    WebDesign.providerMark(instance: local, selection: choice) == "Ollama", "Model family is a fallback until the provider is known")
+        try require(mark(.init(instanceId: "unlisted", driverKind: "openai-compat")) == nil,
+                    "Protocol compatibility alone does not imply an OpenAI provider")
+        let sample = CIImage(color: .white).cropped(to: CGRect(x: 0, y: 0, width: 192, height: 96))
+        let image = CIContext(options: [.useSoftwareRenderer: true]).pngRepresentation(
+            of: sample, format: .RGBA8, colorSpace: CGColorSpaceCreateDeviceRGB())
+        guard let encoded = image?.base64EncodedString() else { throw ContractError(description: "Provider PNG") }
+        func custom(_ url: String) throws -> Engines.Instance {
+            let data = try JSONSerialization.data(withJSONObject: ["instanceId": "codex", "icon": ["kind": "custom", "dataUrl": url]])
+            return try JSONDecoder().decode(Engines.Instance.self, from: data)
+        }
+        guard case let .custom(pixels) = try custom("data:image/png;base64," + encoded).icon else {
+            throw ContractError(description: "Discarded a valid custom icon")
+        }
+        try require(pixels.width == 96 && pixels.height == 48, "Custom provider icons are decoded once at display resolution")
+        for url in ["https://example.org/logo.png", "data:image/jpeg;base64," + encoded, "data:image/png;base64,invalid"] {
+            let entry = try custom(url)
+            guard case .unavailable = entry.icon else { throw ContractError(description: "Accepted an invalid custom icon") }
+            try require(mark(entry) == "Codex", "Invalid icon data falls back without losing the provider")
+        }
     }
 
     static func qrPhoto() async throws {
@@ -511,6 +857,11 @@ private enum Contracts {
             else { throw ContractError(description: "Sample fixture PNG") }
             return data
         }
+        let offer = DeviceOffer(id: UUID().uuidString, code: "2345-6789-ABCD", expiresAt: Double.nowMS + 90_000, inviteUrl: link, url: link)
+        guard let cg = await offer.qr(),
+              let bytes = renderer.pngRepresentation(of: CIImage(cgImage: cg), format: .RGBA8, colorSpace: CGColorSpaceCreateDeviceRGB())
+        else { throw ContractError(description: "Cannot render the iOS device pairing card") }
+        try require(try await PairPhoto.read(bytes) == invite, "The iOS camera can read a generated device invitation without dropping its credential")
         let decoded = try await PairPhoto.read(photo([link]))
         try require(decoded == invite, "Decode a generated pairing QR from image bytes")
         do {
@@ -522,6 +873,41 @@ private enum Contracts {
     }
 
     static func routines() throws {
+        let request = Data(#"{"title":"Schedule?","answered":"allow","routineRequest":{"version":1,"botId":"maus","operation":{"action":"create","routine":{"name":"复核","instructions":"核实结果","schedule":{"type":"once","at":218000000}}},"resultId":"scheduled"}}"#.utf8)
+        var confirmation = try JSONDecoder().decode(Card.self, from: request)
+        let link = ChatRoutine(confirmation)
+        try require(confirmation.needsDesktop && link?.id == "scheduled" && link?.instructions == "核实结果" && link?.name == "复核",
+                    "A confirmed scheduled card targets its actual task even if the title has changed")
+        confirmation.routineRequest?.operation = .init(action: "run_now", routineId: "correct", forBot: .init(botId: "other"))
+        let run = ChatRoutine(confirmation)
+        try require(run?.id == "correct" && run?.owner == "other" && run?.run == "scheduled",
+                    "The selected run and the target routine use distinct ids and respect forBot")
+        confirmation.answered = "deny"
+        try require(ChatRoutine(confirmation)?.id == nil, "Rejected cards only show a snapshot")
+        confirmation.autoApplied = true
+        try require(ChatRoutine(confirmation)?.id == nil && ChatRoutine(confirmation)?.status == "未批准",
+                    "A rejected task cannot be reopened by an automatic receipt flag")
+        confirmation.answered = "allow"
+        confirmation.dismissed = true
+        try require(ChatRoutine(confirmation)?.id == "correct" && ChatRoutine(confirmation)?.status == "已确认",
+                    "An automatic approval with a dismissed prompt still opens the confirmed routine")
+        var pending = confirmation
+        pending.answered = nil
+        pending.autoApplied = nil
+        try require(ChatRoutine(pending)?.id == nil && ChatRoutine(pending)?.status == "已取消",
+                    "A dismissed prompt without approval stays read only")
+        for field in [\Card.expired, \Card.stopped, \Card.undone] {
+            var historical = confirmation
+            historical[keyPath: field] = true
+            let snapshot = ChatRoutine(historical)
+            try require(snapshot != nil && snapshot?.id == nil && snapshot?.run == nil,
+                        "A stale or revoked task receipt must remain read only")
+        }
+        confirmation.routineRequest?.operation?.action = "delete"
+        try require(ChatRoutine(confirmation)?.id == nil && ChatRoutine(confirmation)?.status == "已删除",
+                    "Deleted task receipts never reopen live management")
+        confirmation.routineRequest?.version = 2
+        try require(ChatRoutine(confirmation) == nil && confirmation.needsDesktop, "Unsupported proposals do not open or mutate tasks")
         var plan = RoutinePlan(owner: "bot")
         try require(!plan.ready, "An empty routine cannot be saved")
         plan.name = String(repeating: "🙂", count: 41)
@@ -554,6 +940,31 @@ private enum Contracts {
         try require(budget.reserve(1, existing: Array(repeating: small, count: 9)), "Released reservation becomes available")
         try require(!budget.reserve(1, existing: [Attachment(kind: "image", path: "bad", size: .max)]),
                     "Untrusted size cannot overflow the budget")
+        let hero = Peer(defaultBot: .init(), id: "hero", threadId: "primary", name: "MausBot")
+        let earlyPin = Peer(id: "2", threadId: "2", name: "早", section: "乙", pinned: true, previewMessageAt: 10)
+        let latePin = Peer(id: "1", threadId: "1", name: "晚", section: "甲", pinned: true, previewMessageAt: 20)
+        var fresh = Peer(id: "3", threadId: "3", name: "新", previewMessageAt: 50)
+        fresh.applyPreview([Message(id: "tool", role: "bot", kind: "activity", at: 1000)])
+        try require(fresh.previewMessageAt == 50, "An activity does not advance the sidebar clock")
+        fresh.applyPreview([first, Message(id: "call", role: "bot", kind: "call", at: 100),
+                            Message(id: "tool", role: "bot", kind: "activity", at: 101)])
+        let same = Peer(id: "4", threadId: "4", name: "同时间", previewMessageAt: 100)
+        let list = Sidebar([peer, earlyPin, fresh, hero, latePin, same])
+        try require(list.hero?.id == hero.id && list.bots.map(\.id) == ["1", "2", "3", "4", "bot"] && fresh.previewMessageAt == 100,
+                    "Primary, pinned and ordinary bots use stable last non-activity order irrespective of section")
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 28800)!
+        let morning = calendar.date(from: DateComponents(year: 2026, month: 12, day: 15, hour: 8, minute: 5))!
+        try require(MessageStamp.string(morning, now: morning, calendar: calendar) == "08:05" &&
+                    MessageStamp.string(morning, now: morning.addingTimeInterval(86400), calendar: calendar) == "12/15 08:05" &&
+                    MessageStamp.string(morning, now: morning.addingTimeInterval(31 * 86400), calendar: calendar) == "2026/12/15 08:05",
+                    "Home and swipe timestamps include time and only show dates outside today")
+        let scopedTasks = Schedule(routines: [.init(id: "mine", name: "1", enabled: true, botId: "bot"),
+                                            .init(id: "other", name: "2", enabled: true, botId: "other")],
+                                 runs: [.init(id: "room", routineName: "1", status: "running", botId: "bot", groupId: "g"),
+                                        .init(id: "only", routineName: "1", status: "running", botId: "bot")]).scoped(to: "bot")
+        try require(scopedTasks.routines.map(\.id) == ["mine"] && scopedTasks.runs?.map(\.id) == ["only"],
+                    "Routine records and runs stay in one Bot and exclude room tasks")
         var active = peer
         active.unread = true
         active.activity = "waiting-on-you"
@@ -564,11 +975,11 @@ private enum Contracts {
         var hidden = Peer(id: "hidden", threadId: "private", name: "隐藏", tasks: [Conversation(threadId: "private", title: "iPhone")])
         hidden.sidebarHidden = true
         let search = SearchScope(query: "iphone", thread: nil, online: false)
-        try require(search.titles(in: [active, hidden]).map(\.task.id) == ["older"],
-                    "Title matches skip archived and hidden conversations")
         var long = second
         long.text = String(repeating: "🙂", count: 160) + "和 iPhone 的中文输入" + String(repeating: "。", count: 120)
-        let result = search.localHits(in: [long], owner: active, conversation: "older")
+        try require(search.localHits(in: [long], owner: active, conversation: "older").isEmpty,
+                    "Global results are limited to each Bot's main conversation")
+        let result = search.localHits(in: [long], owner: active, conversation: "work")
         try require(result.first?.snippet.contains("和 iPhone 的中文输入") == true &&
                     result.first?.snippet.first == "…" && result.first?.snippet.last == "…",
                     "Offline snippet centers a match without splitting emoji")
@@ -578,15 +989,20 @@ private enum Contracts {
                     "Scoped offline search respects thread and archive boundaries")
         var stored = LocalState()
         stored.drafts = ["older": Draft(text: "iPhone 的测试清单"), "private": Draft(text: "iPhone 私信"),
-                         "hidden": Draft(text: "iPhone 已归档"), "work": Draft(text: "临时内容")]
-        let attempt = Outgoing(peer: active, thread: "older", draft: Draft(text: "第一次发送"))
+                         "hidden": Draft(text: "iPhone 已归档"), "work": Draft(text: "iPhone 主对话")]
+        let attempt = Outgoing(peer: active, thread: "work", draft: Draft(text: "iPhone 第一次发送"))
         stored.pending = [attempt]
         let notes = search.drafts(in: [active, hidden], local: stored, sending: [])
-        try require(notes.count == 2 && notes.first?.pendingID == attempt.id && notes.last?.detail == "iPhone 的测试清单" &&
-                    Set(notes.map(\.id)).count == 2, "Restore both an unconfirmed send and its newer draft by title")
+        try require(notes.count == 2 && notes.first?.pendingID == attempt.id && notes.last?.detail == "iPhone 主对话" && notes.allSatisfy { $0.thread == "work" } &&
+                    Set(notes.map(\.id)).count == 2, "Only main conversation drafts and pending messages are searchable")
         try require(search.drafts(in: [active, hidden], local: stored, sending: [attempt.id]).count == 1 &&
                     scoped.drafts(in: [active], local: stored, sending: []).isEmpty,
                     "In-flight sends and other conversations stay out of scoped search")
+        active.mainThreadId = "older"
+        try require(active.primaryThread == "older" && search.drafts(in: [active], local: stored, sending: []).first?.thread == "older",
+                    "A designated main thread wins over the active server thread")
+        active.mainThreadId = "hidden"
+        try require(active.primaryThread == "work", "Archived main thread falls back to the active thread")
         let summary = AttentionItem.collect([active])
         try require(summary.count == 2 && summary.first?.task.id == "older" &&
                     summary.filter({ $0.unread || $0.waiting }).count == 1, "Companion prioritizes the actual waiting conversation")
@@ -667,7 +1083,8 @@ private enum Contracts {
         room.tasks = [Conversation(threadId: "agenda", title: "议程")]
         offline.peers.append(room)
         offline.draft = Draft(text: "仅限原对话")
-        try require(offline.jump(owner: peer.id, thread: "agenda") && offline.selectedID == room.id &&
+        try require(!offline.jump(owner: peer.id, thread: "agenda"), "Non-main threads require an inbox action")
+        try require(offline.jump(owner: peer.id, thread: "agenda", fromInbox: true) && offline.selectedID == room.id &&
                     offline.thread == "agenda" && offline.draft == Draft(),
                     "An explicit thread takes precedence over an earlier sender in the roster")
         try require(!offline.jump(owner: peer.id, thread: "removed", message: "m") &&
@@ -678,15 +1095,15 @@ private enum Contracts {
         offline.open(room, thread: peer.threadId)
         try require(offline.selectedID == peer.id && offline.thread == peer.threadId,
                     "A stale panel cannot open the current conversation under another title")
-        workspace.local.resumeOnLaunch = true
-        try require(workspace.save(), "Save reading preference")
+        workspace.open(peer)
+        try require(workspace.save(), "Save the last main conversation")
         let resumed = Workspace(server: server, file: file)
         try require(!resumed.listVisible && resumed.thread == "work" && resumed.local.appearance == .dark &&
                     resumed.history.messages == [saved] && resumed.readTarget(visible: true) == nil,
-                    "Opt-in cold resume uses cached messages without advancing a read cursor")
+                    "Automatic cold resume uses cached messages without advancing a read cursor")
         workspace.listVisible = true
-        try require(workspace.save() && Workspace(server: server, file: file).selectedID == nil,
-                    "Returning to the list overrides resume on the next launch")
+        try require(workspace.save() && Workspace(server: server, file: file).thread == "work",
+                    "Returning to the list keeps the last main conversation for the next launch")
         workspace.listVisible = false
         workspace.peers[0].tasks = [Conversation(threadId: "work", archivedAt: 100)]
         try require(workspace.save() && Workspace(server: server, file: file).selectedID == nil,
@@ -751,8 +1168,12 @@ struct RunContracts {
             try Contracts.pairing()
             try Contracts.messages()
             try Contracts.formatting()
+            try Contracts.providerMarks()
             try Contracts.composing()
+            try Contracts.contextUsage()
+            try Contracts.alertsAndModels()
             try Contracts.streaming()
+            try await Contracts.citationsAndCache()
             try await Contracts.qrPhoto()
             try Contracts.routines()
             try Contracts.limits()
@@ -763,11 +1184,26 @@ struct RunContracts {
 }
 #else
 final class MausBotTests: XCTestCase {
+    #if DEBUG && os(iOS)
+    func testRailwayOnlyFromDebugRunScheme() {
+        XCTAssertNil(RailwayDebug(environment: [:]))
+        XCTAssertNil(RailwayDebug(environment: ["OMB_RAILWAY_ORIGIN": "https://example.com"]))
+        for value in ["http://example.com", "https://other@example.com", "https://example.com/pair#code=test"] {
+            XCTAssertNil(RailwayDebug(environment: ["MAUSBOT_XCODE_RAILWAY": value]))
+        }
+        XCTAssertEqual(RailwayDebug(environment: ["MAUSBOT_XCODE_RAILWAY": "https://example.com/"])?.origin.host, "example.com")
+    }
+    #endif
+
     func testInvitationAndOrigin() throws { try Contracts.pairing() }
     func testEventsAndSnapshots() throws { try Contracts.messages() }
     func testChatContentAndRequests() throws { try Contracts.formatting() }
+    func testProviderMarks() throws { try Contracts.providerMarks() }
+    func testContextReading() throws { try Contracts.contextUsage() }
     func testEditingLongDrafts() throws { try Contracts.composing() }
     func testStreamingText() throws { try Contracts.streaming() }
+    func testCitationAndImageStorage() async throws { try await Contracts.citationsAndCache() }
+    @MainActor func testAlertsAndModels() async throws { try Contracts.alertsAndModels() }
     func testQRImage() async throws { try await Contracts.qrPhoto() }
     func testRoutineValidation() throws { try Contracts.routines() }
     func testMediaAndAttention() throws { try Contracts.limits() }

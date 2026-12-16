@@ -209,7 +209,7 @@ describe("a team bot shared with a level per person", () => {
     expect((await botOf("dan", payroll.id))?.soul).toBe("Answer pay questions briefly.");
   });
 
-  it("lets Admins and the bot's editors manage its Bot API, and its calls run as outside work the team can read", async () => {
+  it("lets Admins and editors manage the Bot API without publishing its private execution threads", async () => {
     const path = `/api/bots/${mirror.id}/bot-api`;
     expect((await as("eve", "GET", path)).status).toBe(404);
     for (const who of ["bob", "cara"]) {
@@ -228,9 +228,12 @@ describe("a team bot shared with a level per person", () => {
     const body = await answered.json() as { reply?: string; thread: string };
     expect(answered.status, JSON.stringify(body)).toBe(200);
     expect(body.reply).toBeTruthy();
-    const task = (await botOf("cara", mirror.id) as unknown as { tasks: Array<{ threadId: string; botApi?: boolean; approvalMode?: string }> }).tasks.find((one) => one.threadId === body.thread);
-    expect(task).toMatchObject({ botApi: true, approvalMode: "ask" });
-    expect((await as("cara", "GET", `/api/threads/${body.thread}/messages`)).body.messages.find((line: { role: string }) => line.role === "user")).toMatchObject({ text: "What is the pay date?", via: "api" });
+    expect(body.thread).toMatch(/^[\w-]+$/);
+    for (const who of ["cara", "dan", "ada"]) {
+      const bot = await botOf(who, mirror.id);
+      expect(JSON.stringify(bot)).not.toContain(body.thread);
+      expect((await as(who, "GET", `/api/threads/${body.thread}/messages`)).status).toBe(404);
+    }
     expect((await as("cara", "GET", path)).body.calls).toEqual([]);
     expect((await as("dan", "GET", path)).body.calls[0]).toMatchObject({ statusCode: 200, preview: "What is the pay date?" });
     const activity = JSON.stringify((await as("ada", "GET", "/api/admin-activity?what=bot-api")).body);

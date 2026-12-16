@@ -122,12 +122,13 @@ export type RuntimeEvent = RuntimeEventBase &
      * the bus coalesces it and never writes it to the event log; nothing stores it. */
     | Omit<TurnProgressFields, "itemId">
     | { type: "item.completed"; itemType: "tool"; ok: boolean; output?: string }
-    | { type: "item.completed"; itemType: "assistant_text"; text: string }
+    /** Public progress narrated to the user may carry commentary. Reasoning is a separate stream. */
+    | { type: "item.completed"; itemType: "assistant_text"; text: string; commentary?: true }
     /** Provider-generated raster bytes, folded into the private attachment
      * store and never forwarded to renderer SSE. `fromTool`: a tool's result
      * returned the image to the engine; the bot did not make or send it. */
     | { type: "item.completed"; itemType: "assistant_image"; data: string; alt?: string; fromTool?: true }
-    | { type: "content.delta"; streamKind: "assistant_text" | "reasoning_text"; delta: string; /** A room reply as it goes out: the member speaking. */ botId?: string }
+    | { type: "content.delta"; streamKind: "assistant_text" | "reasoning_text"; delta: string; commentary?: true; /** A room reply as it goes out: the member speaking. */ botId?: string }
     | {
         type: "request.opened";
         requestType: "permission" | "question";

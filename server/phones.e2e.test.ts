@@ -204,6 +204,8 @@ it("a confined run has no device integration", async () => {
       runId = started.body.run.id;
     });
     const threadId = (await api("GET", "/api/routines")).body.runs.find((one: { id: string }) => one.id === runId).threadId as string;
+    expect(threadId).toMatch(/^[\w-]+$/);
+    expect((await api("GET", `/api/threads/${threadId}/messages`)).status).toBe(404);
     return { launch, threadId };
   };
   // The same routine at the bot's own level reaches the phone, so the read-and-draft run below loses it to the fence alone.
@@ -214,6 +216,13 @@ it("a confined run has no device integration", async () => {
   expect(look.systemPrompt).not.toContain(PHONE_PLACE_PROMPT.computer);
   const confined = await run(await routine("Calendar watch", "read-and-draft"), "Calendar watch");
   expect(Object.keys(confined.launch.mcpConfig.mcpServers)).not.toContain(PHONE_MCP_SERVER);
+  const target = { kind: "device", botId: chief.id, threadId: confined.threadId };
+  expect((await api("POST", "/api/testing/internal-capability", target)).status).toBe(404);
+  const wrongBot = await fetch(url + "/api/testing/internal-capability", {
+    method: "POST", headers: { "content-type": "application/json", "x-openmausbot-test-capability": key },
+    body: JSON.stringify({ ...target, botId: "other" }),
+  });
+  expect(wrongBot.status).toBe(404);
   const refused = await rpc(await mint(chief.id, confined.threadId), "tools/list");
   expect(refused).toEqual({ status: 403, body: { error: READ_AND_DRAFT_REFUSAL } });
 }, 60_000);
@@ -297,6 +306,7 @@ it("a thread a webhook's run opens has no phone; one the owner's turn opens does
 
 it("a conversation an outside event's run reported into loses the phone", async () => {
   await settle();
+  expect((await api("PATCH", `/api/bots/${chief.id}`, { mainThreadChoice: chief.threadId })).status).toBe(200);
   const own = (await api("POST", `/api/bots/${chief.id}/tasks`, { title: "Leads" })).body.task.threadId as string;
   const before = await turn({ id: chief.id, threadId: own }, "Anything new today?");
   expect(before.mcpConfig.mcpServers).toHaveProperty(PHONE_MCP_SERVER);
@@ -311,6 +321,7 @@ it("a conversation an outside event's run reported into loses the phone", async 
     rmSync(release, { force: true });
   }
   const results = (await runOf(runId)).report.threadId as string;
+  expect(results).toBe(chief.threadId);
   expect(results).not.toBe(own);
   expect((await api("GET", `/api/threads/${results}/messages?limit=200`)).body.messages
     .some((line: { automation?: { routineId?: string; trigger?: string } }) => line.automation?.routineId === digest.id && line.automation.trigger === "webhook")).toBe(true);

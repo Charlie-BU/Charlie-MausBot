@@ -93,10 +93,52 @@ struct StreamReveal {
             return text.index(position, offsetBy: -24, limitedBy: text.startIndex) ?? text.startIndex
         }
 
+        // CommonMark treats a closing delimiter after CJK punctuation as literal before the next sentence.
+        private static let cjkStrong = try! NSRegularExpression(
+            pattern: #"(?<!\*)\*\*(?![\s*])([^*\r\n]*[。！？；：，、」』）》】])(?:[ \t]+\*\*(?!\*)|\*\*(?=[\p{Han}\p{Hiragana}\p{Katakana}\p{Hangul}]))"#
+        )
+
         static func parse(_ value: String) -> AttributedString {
             let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace,
                                                                   failurePolicy: .returnPartiallyParsedIfPossible)
-            return (try? AttributedString(markdown: value, options: options)) ?? AttributedString(value)
+            guard let parsed = try? AttributedString(markdown: value, options: options) else { return AttributedString(value) }
+            guard value.contains("**"), !value.contains("\\*") else { return parsed }
+            var repaired = AttributedString()
+            var start = parsed.startIndex
+            for run in parsed.runs where run.inlinePresentationIntent == nil && run.link == nil {
+                let part = String(parsed[run.range].characters)
+                let matches = cjkStrong.matches(in: part, range: NSRange(part.startIndex..., in: part))
+                guard !matches.isEmpty else { continue }
+                repaired.append(AttributedString(parsed[start..<run.range.lowerBound]))
+                var cursor = part.startIndex
+                for match in matches {
+                    guard let span = Range(match.range, in: part), let content = Range(match.range(at: 1), in: part) else { continue }
+                    repaired.append(AttributedString(part[cursor..<span.lowerBound], attributes: run.attributes))
+                    var strong = AttributedString(part[content], attributes: run.attributes)
+                    strong.inlinePresentationIntent = .stronglyEmphasized
+                    repaired.append(strong)
+                    cursor = span.upperBound
+                }
+                repaired.append(AttributedString(part[cursor...], attributes: run.attributes))
+                start = run.range.upperBound
+            }
+            guard start != parsed.startIndex else { return parsed }
+            repaired.append(AttributedString(parsed[start...]))
+            return repaired
+        }
+    }
+
+    final class Playback {
+        private var previous: StreamReveal?
+
+        func frame(_ text: String, streamAge: TimeInterval?, now: TimeInterval, reduced: Bool) -> StreamReveal? {
+            if streamAge == nil { discardFinished(at: now) }
+            previous = StreamReveal.updating(text, previous: previous, streamAge: streamAge, now: now, reduced: reduced)
+            return previous
+        }
+
+        func discardFinished(at now: TimeInterval) {
+            if let previous, !previous.streaming, previous.deadline <= now { self.previous = nil }
         }
     }
 
@@ -143,7 +185,7 @@ struct StreamReveal {
             switch block {
             case .text(let value), .quote(let value), .heading(let value, _):
                 record(value, Slot(block: index))
-            case .table(let rows):
+            case .table(let rows, _):
                 for (r, row) in rows.enumerated() {
                     for (c, value) in row.enumerated() { record(value, Slot(block: index, row: r, column: c)) }
                 }

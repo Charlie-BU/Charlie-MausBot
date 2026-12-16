@@ -36,7 +36,7 @@ struct BotForm: View {
     var body: some View {
         VStack(spacing: 6) {
             SheetTitle(peer == nil ? "新建 Bot" : "Bot 资料", busy: saving)
-            if typing == nil { preview.transition(reduced ? .identity : .unfold) }
+            preview.animation(reduced ? nil : MausMotion.panel, value: typing == nil)
             ScrollView {
                 VStack(alignment: .leading, spacing: 11) {
                     TextField("Bot 名称", text: $name).textFieldStyle(.plain).focused($typing, equals: .name).fieldSurface()
@@ -95,7 +95,7 @@ struct BotForm: View {
                 animate(modes[demonstration % modes.count])
                 demonstration += 1
             } label: {
-                Avatar(glyph: look, size: 88, state: mood)
+                Avatar(glyph: look, size: typing == nil ? 88 : 48, state: mood)
                     .phaseAnimator([false, true], trigger: look) { view, accent in
                         view.scaleEffect(accent && !reduced ? 0.93 : 1)
                     } animation: { accent in

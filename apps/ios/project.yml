@@ -1,5 +1,12 @@
 name: MausBot
 fileGroups: [Config]
+packages:
+  LiveKit:
+    url: https://github.com/livekit/client-sdk-swift.git
+    exactVersion: 2.21.0
+  LiveKitWebRTC:
+    url: https://github.com/livekit/webrtc-xcframework.git
+    exactVersion: 150.7871.10
 options:
   createIntermediateGroups: true
   deploymentTarget:
@@ -23,6 +30,11 @@ targets:
     type: application
     platform: iOS
     sources: [MausBot]
+    dependencies:
+      - package: LiveKit
+        product: LiveKit
+      - package: LiveKitWebRTC
+        product: LiveKitWebRTC
     configFiles:
       Debug: Config/Signing.xcconfig
       Release: Config/Signing.xcconfig
@@ -35,6 +47,7 @@ targets:
       path: MausBot/Info.plist
       properties:
         CFBundleDisplayName: MausBot
+        MausPushEnvironment: "$(MAUSBOT_PUSH_ENVIRONMENT)"
         CFBundleURLTypes:
           - CFBundleURLName: "$(PRODUCT_BUNDLE_IDENTIFIER).pair"
             CFBundleURLSchemes: [openmausbot]
@@ -45,9 +58,9 @@ targets:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
+        NSPhotoLibraryAddUsageDescription: "保存你在图片预览中选择的图片到照片。"
         NSCameraUsageDescription: "扫描电脑上的配对二维码，或拍摄要发给 Bot 的照片。"
-        NSMicrophoneUsageDescription: "按下听写按钮时使用麦克风，把语音转换为消息草稿。"
-        NSSpeechRecognitionUsageDescription: "使用设备上的普通话语音识别生成可编辑的消息草稿。"
+        NSMicrophoneUsageDescription: "与 Bot 实时通话时，使用麦克风发送你的声音。"
         NSLocalNetworkUsageDescription: "连接你选择的本地 MausBot 电脑。"
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true

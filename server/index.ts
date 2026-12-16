@@ -4699,12 +4699,24 @@ function teamConfigFrame(client: SseClient, seq: number, payload: Record<string,
 
 const streamFor = (client: Pick<SseClient, "person">, person: string | undefined) => !person || (client.person !== undefined && personKey(client.person) === person);
 /** What a stream for `auth` is shown; a phone with no stream open is judged by the same view (pushReaches). */
-function streamView(auth: RequestAuth, viewer: Viewer = viewerFor(auth)): StreamView { const visibleNow = visibleTo(viewer); return { admin: auth.scopes.includes("admin"), viewer, ask: teamOwners.viewer(auth), seen: viewer.kind === "all" && !visibleNow.filtersThreads ? { bots: new Set(), groups: new Set() } : { bots: new Set(store.bots.filter((bot) => visibleNow.bot(bot.id)).map((bot) => bot.id)), groups: new Set(store.groups.filter((group) => visibleNow.group(group.id)).map((group) => group.id)) }, ...(CLOUD_TEAM && auth.kind === "session" ? { person: auth.session } : {}) }; }
+function streamView(auth: RequestAuth, target: Viewer | "push"): StreamView {
+  const viewer = target === "push" ? viewerFor(auth) : target;
+  const visible = visibleTo(viewer);
+  return {
+    admin: auth.scopes.includes("admin"), viewer, ask: teamOwners.viewer(auth),
+    // The first private run switches an open stream to filtered frames. Already visible bots must not resend their chat history.
+    seen: target === "push" ? { bots: new Set(), groups: new Set() } : {
+      bots: new Set(store.bots.filter((bot) => visible.bot(bot.id)).map((bot) => bot.id)),
+      groups: new Set(store.groups.filter((group) => visible.group(group.id)).map((group) => group.id)),
+    },
+    ...(CLOUD_TEAM && auth.kind === "session" ? { person: auth.session } : {}),
+  };
+}
 /** Whether the phone behind `key` would have been sent this frame had its stream been open: broadcast's own rule. */
 function pushReaches(key: string, payload: Record<string, unknown>, seq: number, options: { adminOnly?: boolean; person?: string }): boolean {
   const session = key.startsWith("session:") ? sessions.record(key.slice("session:".length)) : null;
   const auth: RequestAuth | null = key.startsWith("companion:") ? { kind: "loopback", scopes: ["admin", "client"], companionDevice: key.slice("companion:".length) } : session ? { kind: "session", session, via: "bearer", scopes: session.scopes } : null;
-  const view = auth && streamView(auth); return view !== null && teamOwners.reaches(view.ask, payload) && streamFor(view, options.person) && memberFrame(view, seq, payload, view.admin || !options.adminOnly ? "" : null) !== null; }
+  const view = auth && streamView(auth, "push"); return view !== null && teamOwners.reaches(view.ask, payload) && streamFor(view, options.person) && memberFrame(view, seq, payload, view.admin || !options.adminOnly ? "" : null) !== null; }
 
 /** `clientFrame` is the frame this client would get unnarrowed: an admin's is the admin frame, narrowed on a Team Cloud.
  * `ownGroups` keeps each person's room for one frame. */
@@ -4712,7 +4724,7 @@ function memberFrame(client: StreamView, seq: number, payload: Record<string, un
   const own = client.person && clientFrame !== null ? personRooms.ownGroupFrame(ownGroups, personKey(client.person), payload, (mine) => `id: ${STREAM_ID}:${seq}\ndata: ${JSON.stringify({ ...mine, seq })}\n\n`) : null;
   if (own) { payload = own.payload; clientFrame = own.frame; }
   const visible = visibleTo(client.viewer);
-  if (clientFrame === null || (client.viewer.kind === "all" && !visible.filtersThreads)) return clientFrame;
+  if (clientFrame === null) return null;
   if (visible.everything) {
     noteSeen(payload, client.seen);
     return clientFrame;
@@ -6337,7 +6349,9 @@ bus.subscribe((event: RuntimeEvent) => {
       pushStoppedTurn(turnId);
       return;
     }
-    pushMessage({ role: "bot", kind: "text", text: spoken.text, turnId, ...(event.type === "item.completed" && event.itemId ? { itemId: event.itemId } : {}) });
+    pushMessage({ role: "bot", kind: "text", text: spoken.text, turnId,
+      ...(event.type === "item.completed" && event.itemId ? { itemId: event.itemId } : {}),
+      ...(event.type === "item.completed" && event.itemType === "assistant_text" && event.commentary ? { commentary: true } : {}) });
     lastReply.set(event.threadId, spoken.text);
   };
   const landParkedFiles = () => {
@@ -12593,9 +12607,23 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
     const internalPath = isInternalApiPath(path);
     const internalCapability: InternalCapability | null = internalPath ?
       authorizedInternalCapability(req.headers.authorization) ?? lateToolResults.endedTurnCapability(req.headers.authorization) : null;
+    const testMint = method === "POST" && path === "/api/testing/internal-capability";
+    if (testMint) {
+      const expected = process.env.OMB_TEST_INTERNAL_CAPABILITY_KEY ?? "";
+      const actual = Array.isArray(req.headers["x-openmausbot-test-capability"])
+        ? ""
+        : String(req.headers["x-openmausbot-test-capability"] ?? "");
+      const expectedBytes = Buffer.from(expected);
+      const actualBytes = Buffer.from(actual);
+      if (
+        auth.kind !== "loopback" || !expected ||
+        actualBytes.length !== expectedBytes.length ||
+        !timingSafeEqual(actualBytes, expectedBytes)
+      ) return json(res, 404, { error: "not found" });
+    }
     const subject = visible.everything ? null : pathSubject(path);
     const hidden = subject && !subjectVisible(subject, visible) ? notFoundFor(subject) :
-      hiddenThreadRefusal(req, path, url.searchParams, visible, (botId) => store.bot(botId)?.threadId, internalCapability?.threadId);
+      hiddenThreadRefusal(req, path, url.searchParams, visible, (botId) => store.bot(botId)?.threadId, internalCapability?.threadId, testMint);
     if (hidden) return json(res, 404, { error: hidden }); const refused = botAccess.accessRefusal(req, auth, method, path, visible); if (refused) return json(res, 403, refused);
     // Every bot a member is sent (on a Team Cloud an admin's too) comes narrowed to what they may see once the request is done (memberBot).
     if (viewer.kind === "member" || visible.filtersThreads) onJsonBody(res, (body) => memberBody(body, visibleTo(viewer)));
@@ -12722,18 +12750,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
       await orgLibrary.settled();
       return json(res, applied.ok ? 200 : 400, { ...applied, report: orgLibrary.lastReport() });
     }
-    if (method === "POST" && path === "/api/testing/internal-capability") {
-      const expected = process.env.OMB_TEST_INTERNAL_CAPABILITY_KEY ?? "";
-      const actual = Array.isArray(req.headers["x-openmausbot-test-capability"])
-        ? ""
-        : String(req.headers["x-openmausbot-test-capability"] ?? "");
-      const expectedBytes = Buffer.from(expected);
-      const actualBytes = Buffer.from(actual);
-      if (
-        !expected ||
-        actualBytes.length !== expectedBytes.length ||
-        !timingSafeEqual(actualBytes, expectedBytes)
-      ) return json(res, 404, { error: "not found" });
+    if (testMint) {
       const parsed = z.object({
         botId: z.string().regex(/^[\w-]{1,128}$/),
         threadId: z.string().regex(/^[\w-]{1,128}$/),
@@ -12742,9 +12759,13 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         skillAuthoring: z.boolean().default(false),
         deliversSavedFiles: z.boolean().default(false),
       }).strict().safeParse(await readBody(req));
-      if (!parsed.success || !store.bot(parsed.data.botId)) {
+      if (!parsed.success) {
         return json(res, 400, { error: "invalid test capability" });
       }
+      if (visible.hides(parsed.data.threadId) && store.botByThread(parsed.data.threadId)?.id !== parsed.data.botId) {
+        return json(res, 404, { error: "not found" });
+      }
+      if (!store.bot(parsed.data.botId)) return json(res, 400, { error: "invalid test capability" });
       const live = activeInternalGenerationByThread.get(parsed.data.threadId);
       const liveRoot = live ? coordinator.node(live) : undefined;
       const generation = liveRoot && !ENDED.has(liveRoot.status) && !standInRoots.has(live!) ? live! : beginInternalCapabilityGeneration(parsed.data.threadId);

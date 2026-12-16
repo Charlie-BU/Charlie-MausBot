@@ -51,36 +51,81 @@ struct MentionQuery: Equatable {
         if filter.last?.isWhitespace == true && members.contains(where: { $0.name.lowercased() == query.lowercased() }) { return [] }
         return members.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }
     }
+}
 
-    func inserting(_ name: String, in text: String) -> (text: String, caret: String.Index) {
-        let before = String(text[..<range.lowerBound]) + "@" + name + " "
-        let result = before + text[range.upperBound...]
-        let cursor = result.utf8.index(result.utf8.startIndex, offsetBy: before.utf8.count)
-        return (result, cursor.samePosition(in: result) ?? result.endIndex)
-    }
+struct MentionNode: Codable, Equatable {
+    let id: String
+    let name: String
+    var start: Int
+    var range: NSRange { NSRange(location: start, length: 1 + name.utf16.count) }
 }
 
 extension Draft {
-    var pickedIDs: [String] {
-        guard !mentions.isEmpty else { return [] }
-        let names = Dictionary(grouping: mentions, by: { $0.value.lowercased() }).mapValues { $0.map(\.key).sorted() }
-        let choices = names.keys.filter { !$0.isEmpty }.sorted { $0.utf16.count > $1.utf16.count }
-        var result: [String] = []
-        var seen = Set<String>()
-        for i in text.indices where text[i] == "@" && MentionQuery.boundary(text, at: i) {
-            let rest = text[text.index(after: i)...]
-            for name in choices {
-                let candidate = rest.prefix(name.count)
-                guard candidate.lowercased() == name else { continue }
-                if candidate.endIndex != rest.endIndex,
-                   let next = rest[candidate.endIndex].unicodeScalars.first,
-                   next == "_" || CharacterSet.alphanumerics.contains(next) || CharacterSet.nonBaseCharacters.contains(next) {
-                    continue
-                }
-                if seen.insert(name).inserted { result += names[name] ?? [] }
-                break
-            }
+    var validNodes: [MentionNode] {
+        guard let nodes else { return [] }
+        let length = text.utf16.count
+        var end = 0
+        return nodes.filter {
+            guard $0.start >= end, $0.start < length, $0.name.utf16.count < length - $0.start,
+                  !$0.name.isEmpty, !$0.id.isEmpty,
+                  let span = Range($0.range, in: text), text[span] == "@" + $0.name else { return false }
+            end = NSMaxRange($0.range)
+            return true
         }
-        return Array(result.prefix(MentionQuery.maxPicks))
+    }
+
+    var pickedIDs: [String] {
+        var seen = Set<String>()
+        return Array(validNodes.compactMap { seen.insert($0.id).inserted ? $0.id : nil }.prefix(MentionQuery.maxPicks))
+    }
+
+    @discardableResult mutating func replace(_ range: NSRange, with value: String) -> NSRange? {
+        guard Range(range, in: text) != nil else { return nil }
+        let tokens = validNodes
+        var target = range
+        for token in tokens where NSIntersectionRange(token.range, range).length > 0 ||
+            (range.length == 0 && range.location > token.start && range.location < NSMaxRange(token.range)) {
+            target = NSUnionRange(target, token.range)
+        }
+        guard let span = Range(target, in: text) else { return nil }
+        text.replaceSubrange(span, with: value)
+        let n = value.utf16.count
+        if !tokens.isEmpty {
+            let updated = tokens.compactMap { node -> MentionNode? in
+                guard NSIntersectionRange(node.range, target).length == 0 else { return nil }
+                var shifted = node
+                if node.start >= NSMaxRange(target) { shifted.start += n - target.length }
+                return shifted
+            }
+            nodes = updated.isEmpty ? nil : updated
+        }
+        return NSRange(location: target.location + n, length: 0)
+    }
+
+    mutating func pick(_ member: Peer, for query: MentionQuery) -> NSRange? {
+        let existing = Set(pickedIDs)
+        guard existing.count < MentionQuery.maxPicks || existing.contains(member.id),
+              !member.name.isEmpty, query.range.upperBound <= text.endIndex,
+              let check = MentionQuery(text, caret: query.range.upperBound), check == query else { return nil }
+        let range = NSRange(check.range, in: text)
+        guard let cursor = replace(range, with: "@" + member.name + " ") else { return nil }
+        let node = MentionNode(id: member.id, name: member.name, start: range.location)
+        nodes = ((nodes ?? []) + [node]).sorted { $0.start < $1.start }
+        return cursor
+    }
+
+    var editorMode: String? {
+        for prefix in ["/goal", "/learn"] where text.lowercased().hasPrefix(prefix) {
+            let rest = text.dropFirst(prefix.count)
+            if rest.isEmpty || rest.first?.isWhitespace == true { return prefix }
+        }
+        return nil
+    }
+
+    mutating func toggleMode(_ mode: String) {
+        let previous = editorMode
+        let prefix = previous?.utf16.count ?? 0
+        let spaces = text.dropFirst(prefix).prefix { $0 == " " || $0 == "\t" }
+        replace(NSRange(location: 0, length: prefix + spaces.utf16.count), with: previous == mode ? "" : mode + " ")
     }
 }

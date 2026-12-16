@@ -71,10 +71,11 @@ export function phonePushEnabled(cfg: { features?: { phonePush?: boolean } }, en
   return cfg.features?.phonePush === true;
 }
 
+const apnsTopic = z.string().max(155).regex(/^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/);
 const kindsSchema = z.array(z.enum(PUSH_KINDS)).max(PUSH_KINDS.length);
 
 export const registrationSchema = z.discriminatedUnion("platform", [
-  z.object({ platform: z.literal("apns"), token: z.string().trim().toLowerCase().regex(APNS_TOKEN), environment: z.enum(["production", "sandbox"]).default("production"), pairing: z.string().regex(PAIRING_TAG).optional(), kinds: kindsSchema.optional() }).strict(),
+  z.object({ platform: z.literal("apns"), token: z.string().trim().toLowerCase().regex(APNS_TOKEN), environment: z.enum(["production", "sandbox"]).default("production"), topic: apnsTopic.optional(), pairing: z.string().regex(PAIRING_TAG).optional(), kinds: kindsSchema.optional() }).strict(),
   z.object({ platform: z.literal("fcm"), token: z.string().trim().regex(FCM_TOKEN), environment: z.literal("production").optional(), pairing: z.string().regex(PAIRING_TAG).optional(), kinds: kindsSchema.optional() }).strict(),
 ]);
 
@@ -83,6 +84,7 @@ const storedDevice = z.object({
   platform: z.enum(["apns", "fcm"]),
   token: z.string(),
   environment: z.enum(["production", "sandbox"]),
+  topic: apnsTopic.optional(),
   pairing: z.string().regex(PAIRING_TAG).optional(),
   kinds: kindsSchema,
   createdAt: z.number(),
@@ -240,7 +242,7 @@ export class PhonePush {
 
   /** The phone behind `key` registers or updates its token. Switched off, nothing is kept. A token belongs to one app on
    * one phone, so the same token under another key (a phone that paired again) moves to this key. */
-  async register(key: string, input: PhonePushRegistration): Promise<PhonePushAnswer & { relay: "registered" | "pending" | "off" }> {
+  async register(key: string, input: PhonePushRegistration): Promise<PhonePushAnswer & { relay: "registered" | "pending" | "off" | "incompatible" }> {
     if (!PUSH_DEVICE_KEY.test(key)) throw new Error("not a phone");
     if (!this.options.enabled()) return { ...this.answer(key), relay: "off" };
     const now = this.now();
@@ -254,6 +256,7 @@ export class PhonePush {
       platform: input.platform,
       token: input.token,
       environment: input.platform === "apns" ? input.environment ?? "production" : "production",
+      ...(input.platform === "apns" && input.topic ? { topic: input.topic } : {}),
       ...(input.pairing ? { pairing: input.pairing } : {}),
       kinds: [...new Set(input.kinds ?? PUSH_KINDS)],
       createdAt: previous?.createdAt ?? now,
@@ -264,6 +267,13 @@ export class PhonePush {
     if (previous && previous.token !== next.token) this.dropFromRelay(previous);
     if (this.status() !== "on") return { ...this.answer(key), relay: "off" };
     const answer = await this.relay(PHONE_PUSH_RELAY_PATHS.register, this.registerBody(next));
+    if (next.topic && answer?.status === 400) {
+      if (this.devices.includes(next)) {
+        this.devices = this.devices.filter((device) => device !== next);
+        this.persist();
+      }
+      return { ...this.answer(key), relay: "incompatible" };
+    }
     return { ...this.answer(key), relay: answer && answer.status < 300 ? "registered" : "pending" };
   }
 
@@ -290,7 +300,7 @@ export class PhonePush {
 
   private registerBody(device: StoredDevice) {
     return device.platform === "apns"
-      ? { v: PHONE_PUSH_WIRE_VERSION, platform: "apns", token: device.token, environment: device.environment }
+      ? { v: PHONE_PUSH_WIRE_VERSION, platform: "apns", token: device.token, environment: device.environment, ...(device.topic ? { topic: device.topic } : {}) }
       : { v: PHONE_PUSH_WIRE_VERSION, platform: "fcm", token: device.token };
   }
 

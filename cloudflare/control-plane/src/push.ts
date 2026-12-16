@@ -82,6 +82,7 @@ const registerSchema = z.union([
     v: z.literal(1),
     platform: z.literal("apns").optional(),
     purpose: z.enum(["alert", "activity", "activity-start"]).optional(),
+    topic: z.string().max(155).regex(BUNDLE_ID).optional(),
     token: z.string().regex(TOKEN),
     environment: z.enum(["production", "sandbox"]),
   }),
@@ -293,6 +294,7 @@ export async function registerPushDevice(request: Request, env: Env): Promise<Re
   if (platform === "fcm" && !config.fcm) unavailable();
   if (platform === "apns") {
     const apns = config.apns ?? unavailable();
+    if (body.platform !== "fcm" && body.topic && body.topic !== apns.bundleId) throw new HTTPError(400, "push_topic_not_allowed");
     if (!apns.environments.has(environment)) throw new HTTPError(400, "push_environment_not_allowed");
   }
   const now = Date.now();

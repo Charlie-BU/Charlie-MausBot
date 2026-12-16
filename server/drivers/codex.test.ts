@@ -2196,7 +2196,7 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
 
   it("keeps each streamed message under Codex's own item id, scoped to its turn", async () => {
     const scripts = join(scratch, "scripts.json");
-    writeFileSync(scripts, JSON.stringify({ "#ids": [{ say: "First message." }, { tool: "ls" }, { say: "Second, after the command." }, { say: "Third." }] }));
+    writeFileSync(scripts, JSON.stringify({ "#ids": [{ say: "First message.", phase: "commentary" }, { tool: "ls" }, { say: "Second, after the command." }, { say: "Third." }] }));
     process.env.FAKE_STREAM_SCRIPT = scripts;
     process.env.FAKE_STREAM_CADENCE = "4:0";
     try {
@@ -2209,6 +2209,11 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
     }
     const deltas = recorder.events.filter((e: any) => e.type === "content.delta" && e.streamKind === "assistant_text");
     expect(new Set(deltas.map((e) => e.itemId))).toEqual(new Set(["m1", "m3", "m4"]));
+    const publicText = recorder.events.filter((e) => (e.type === "content.delta" && e.streamKind === "assistant_text") ||
+      (e.type === "item.completed" && e.itemType === "assistant_text"));
+    for (const event of publicText) {
+      expect("commentary" in event && event.commentary === true).toBe(event.itemId === "m1");
+    }
     const messages = publishedMessages(recorder.events);
     expect(messages.map(({ streamed, completed }) => ({ streamed, completed }))).toEqual([
       { streamed: "First message.", completed: "First message." },

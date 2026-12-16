@@ -129,6 +129,19 @@ describe("unifiedDiff", () => {
 });
 
 describe("journalMemoryWrite / readMemoryJournal", () => {
+  it("saves an unopened Bot's empty index once and rejects a later edit based on that empty revision", async () => {
+    const bot = freshBot();
+    const original = readMemoryDoc(bot, MEMORY_INDEX);
+    expect(original.exists).toBe(false);
+    const options = { actor: "person", via: "ui", expectedHash: original.hash } as const;
+    const first = journalMemoryWrite(bot, MEMORY_INDEX, "周五下午两点\n", options);
+    expect(first.entry).toMatchObject({ kind: "created", before: null, added: 1 });
+    expect(() => journalMemoryWrite(bot, MEMORY_INDEX, "stale", options)).toThrow(/changed since/);
+    expect(readMemoryDoc(bot, MEMORY_INDEX).text).toBe(first.doc.text);
+    await flushMemoryJournal(bot);
+    expect(readMemoryJournal(bot, 10).map(row => row.id)).toEqual([first.entry?.id]);
+  });
+
   it("appends one 0600 row outside the workspace, newest first", async () => {
     const bot = freshBot();
     const first = journalMemoryWrite(bot, "memory/a.md", "one\n", { actor: "person", via: "ui" });

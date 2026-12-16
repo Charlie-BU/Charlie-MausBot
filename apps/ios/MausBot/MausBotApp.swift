@@ -3,6 +3,7 @@ import SwiftUI
 #if os(iOS) && !VERIFICATION
 @main
 struct MausBotApp: App {
+    @UIApplicationDelegateAdaptor(NotificationDelegate.self) private var notificationDelegate
     var body: some Scene {
         WindowGroup { SessionView() }
     }
@@ -20,6 +21,10 @@ struct SessionView: View {
     @State private var incoming: Invitation?
     @State private var keychainUnavailable = false
     @State private var manageStorage = false
+    #if DEBUG && os(iOS)
+    @State private var railway: RailwayDebug?
+    @State private var matchingCode: String?
+    #endif
 
     var body: some View {
         Group {
@@ -43,8 +48,12 @@ struct SessionView: View {
                     Button("重新配对") { keychainUnavailable = false }.frame(minHeight: 44)
                 }.padding(24)
             } else if checking {
-                Avatar(glyph: .maus, size: 96, state: .idle)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                #if DEBUG && os(iOS)
+                if let railway { debugSignIn(railway) }
+                else { launchAvatar }
+                #else
+                launchAvatar
+                #endif
             } else {
                 PairView(working: connecting, issue: issue ?? workspace?.notice, incoming: incoming) { invite in
                     #if DEBUG
@@ -71,7 +80,8 @@ struct SessionView: View {
         .background(Palette.app.ignoresSafeArea())
         .mausStyle()
         .task {
-            defer { checking = false }
+            guard checking else { return }
+            checking = false
             #if DEBUG
             if CommandLine.arguments.contains("--ui-pair") { return }
             if CommandLine.arguments.contains("--ui-fixture") ||
@@ -81,6 +91,12 @@ struct SessionView: View {
             }
             #endif
             restore()
+            #if DEBUG && os(iOS)
+            if workspace == nil, !keychainUnavailable, incoming == nil, let target = RailwayDebug() {
+                railway = target
+                checking = true
+            }
+            #endif
         }
         .onOpenURL { url in
             guard !connecting, url.scheme?.lowercased() == "openmausbot", url.host == "pair" else { return }
@@ -90,11 +106,17 @@ struct SessionView: View {
             }
             do {
                 incoming = try Invitation(address: url.absoluteString, code: "")
+                #if DEBUG && os(iOS)
+                if railway != nil { cancelDebugSignIn() }
+                #endif
                 issue = nil
             } catch { issue = error.localizedDescription }
         }
         .onChange(of: workspace?.status) { _, state in
             guard state == .revoked, workspace?.file != nil else { return }
+            #if os(iOS)
+            PhoneAlerts.shared.detach()
+            #endif
             do { try CredentialStore.clear() }
             catch { issue = error.localizedDescription }
         }
@@ -106,6 +128,47 @@ struct SessionView: View {
             else { workspace.save() }
         }
     }
+
+    private var launchAvatar: some View {
+        Avatar(glyph: .maus, size: 96, state: .idle)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    #if DEBUG && os(iOS)
+    private func cancelDebugSignIn() {
+        railway = nil
+        matchingCode = nil
+        checking = false
+    }
+
+    private func debugSignIn(_ target: RailwayDebug) -> some View {
+        VStack(spacing: 18) {
+            Avatar(glyph: .maus, size: 78, state: .thinking)
+            Text("连接 Railway").font(.title2.bold())
+            Text(target.origin.host ?? "").foregroundStyle(.secondary).font(.footnote)
+            if let matchingCode {
+                Text(matchingCode).font(.title.monospaced().bold())
+                Text("请在电脑的 MausBot 网页核对上方代码，允许此设备以管理员身份登录。此后将自动连接。")
+                    .font(.callout).foregroundStyle(.secondary)
+            } else { ProgressView() }
+            Button("改用手动配对", action: cancelDebugSignIn).frame(minHeight: 44)
+        }
+        .multilineTextAlignment(.center).padding(28)
+        .task {
+            defer { cancelDebugSignIn() }
+            do {
+                let connection = try await target.login { matchingCode = $0 }
+                try Task.checkCancellation()
+                guard railway != nil, workspace == nil, try CredentialStore.load() == nil else { return }
+                try CredentialStore.save(connection)
+                enter(connection)
+            } catch {
+                guard !Task.isCancelled, railway != nil else { return }
+                issue = "Railway 调试授权未完成。请重新运行，或使用配对码连接。"
+            }
+        }
+    }
+    #endif
 
     private func restore() {
         do {
@@ -131,6 +194,9 @@ struct SessionView: View {
             current.report(error)
             return
         }
+        #if os(iOS)
+        PhoneAlerts.shared.detach()
+        #endif
         do { try current.close() }
         catch { issue = "已断开连接，但无法清理缓存。请解锁设备后重试。" }
         manageStorage = false

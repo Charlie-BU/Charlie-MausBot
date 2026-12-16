@@ -12,7 +12,6 @@ struct RoutineForm: View {
         _plan = State(initialValue: RoutinePlan(owner: owner, original: original))
     }
 
-    private var bots: [Peer] { model.peers.filter { !$0.isGroup && $0.sidebarHidden != true } }
     private var current: Peer? { model.peers.first { $0.id == plan.owner } }
 
     var body: some View {
@@ -20,18 +19,14 @@ struct RoutineForm: View {
             SheetTitle(plan.original == nil ? "新建定时任务" : "编辑定时任务", busy: saving)
             ScrollView {
                 VStack(alignment: .leading, spacing: 9) {
-                    if plan.original == nil {
-                        Menu {
-                            ForEach(bots) { peer in Button(peer.name) { plan.owner = peer.id } }
-                        } label: { ownerLabel.fieldSurface() }
-                    } else { ownerLabel }
+                    ownerLabel
                     TextField("任务名称", text: $plan.name).fieldSurface().accessibilityIdentifier("routine-name")
                     TextField("希望 Bot 做什么？", text: $plan.prompt, axis: .vertical)
                         .lineLimit(3...12).padding(.vertical, 12).fieldSurface().accessibilityIdentifier("routine-prompt")
                     if plan.editableTime {
                         Picker("重复", selection: $plan.frequency) {
                             ForEach(RoutinePlan.Frequency.allCases) { frequency in Text(frequency.rawValue).tag(frequency) }
-                        }.pickerStyle(.segmented).padding(.top, 6)
+                        }.segmentedControl().accessibilityIdentifier("routine-frequency").padding(.top, 6)
                         if plan.frequency == .weekly { dayPicker }
                         DatePicker(plan.frequency == .once ? "开始" : "运行时间", selection: $plan.date,
                                    displayedComponents: plan.frequency == .once ? [.date, .hourAndMinute] : .hourAndMinute)
@@ -63,9 +58,8 @@ struct RoutineForm: View {
     private var ownerLabel: some View {
         HStack(spacing: 10) {
             if let current { Avatar(glyph: current.glyph, size: 30, animates: false) }
-            Text(current?.name ?? "选择 Bot").font(.callout)
+            Text(current?.name ?? "Bot 已不可用").font(.callout)
             Spacer()
-            if plan.original == nil { Image(systemName: "chevron.up.chevron.down") }
         }.frame(minHeight: 44)
     }
 
@@ -88,19 +82,14 @@ struct RoutineForm: View {
     }
 
     private func submit() {
-        guard !saving, model.online, plan.ready else { return }
+        guard let current, !current.isGroup, !saving, model.online, plan.ready else { return }
         saving = true
         failure = nil
         let submitted = plan
         Task {
             defer { saving = false }
             do {
-                let saved = try await submitted.save(on: model.server)
-                if var latest = model.schedule {
-                    latest.routines.removeAll { $0.id == saved.id }
-                    latest.routines.insert(saved, at: 0)
-                    model.schedule = latest
-                }
+                _ = try await submitted.save(on: model.server)
                 dismiss()
             } catch {
                 if case ClientError.server(401, _) = error { model.report(error) }

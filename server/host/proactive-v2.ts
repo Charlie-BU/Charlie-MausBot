@@ -345,14 +345,15 @@ export function createProactiveV2(deps: ProactiveV2Deps) {
       }
       changed(botId, "");
     },
-    listSummaries(botId: string): Array<Pick<ProactiveMatter, "id" | "botId" | "threadId" | "title" | "status" | "version" | "updatedAt"> & { sourceUnavailable: boolean }> {
+    listSummaries(botId: string): Array<Pick<ProactiveMatter, "id" | "botId" | "threadId" | "title" | "status" | "version" | "updatedAt"> & { sourceUnavailable: boolean; nextWakeAt?: number }> {
       const db = open(botId, false);
       return (db?.prepare(`SELECT id,threadId,title,status,version,updatedAt,
+        CASE WHEN status='active' THEN (SELECT min(due) FROM wakes WHERE matterId=matters.id) END AS nextWakeAt,
         status='active' AND EXISTS (SELECT 1 FROM source_checks WHERE matterId=matters.id AND status='unavailable') AS sourceUnavailable
         FROM matters ORDER BY updatedAt DESC,rowid DESC`).all() ?? [])
         .map(row => ({ botId, id: String(row.id), threadId: String(row.threadId), title: String(row.title),
           status: row.status as ProactiveStatus, version: Number(row.version), updatedAt: Number(row.updatedAt),
-          sourceUnavailable: Boolean(row.sourceUnavailable) }));
+          sourceUnavailable: Boolean(row.sourceUnavailable), ...(row.nextWakeAt == null ? {} : { nextWakeAt: Number(row.nextWakeAt) }) }));
     },
     hasWatches(botId: string, eligible: (threadId: string) => boolean): boolean {
       const db = open(botId, false);

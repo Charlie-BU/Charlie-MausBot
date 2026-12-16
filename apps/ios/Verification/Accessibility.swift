@@ -127,13 +127,9 @@ enum AccessibilityCheck {
         model.draft = draft
         try await activate("展开输入框", in: host.view)
         let editor = try await presented()
-        _ = try await find("消息正文", in: editor)
-        try await activate("预览", in: editor)
-        _ = try await find("会前准备", in: editor)
-        try await activate("继续编辑", in: editor)
-        _ = try await find("消息正文", in: editor)
-        try await close("完成", in: editor)
-        try check(model.draft == draft, "Presented editor preserves Markdown and reply after preview")
+        _ = try await find("给 MausBot 发消息", in: editor)
+        try await close("收起输入框", in: editor)
+        try check(model.draft == draft, "Presented editor preserves Markdown and reply")
 
         let file = Attachment(kind: "file", path: "讨论记录.pdf")
         model.draft = Draft(files: [file])
@@ -149,13 +145,10 @@ enum AccessibilityCheck {
         guard let original = model.selected?.modelSelection else { throw Failure("Missing current model") }
         try await activate(original.model, in: host.view)
         let models = try await presented()
-        let initial = try await find("应用到全部对话", in: models)
-        try check(initial.accessibilityTraits.contains(.notEnabled), "Current model cannot be reapplied")
         try await activate("Claude Opus 5", in: models)
-        let updated = try await find("应用到全部对话", in: models)
-        try check(!updated.accessibilityTraits.contains(.notEnabled), "Changed model can be applied")
+        try check(model.selected?.modelSelection?.model == "claude-opus-5", "Picking a model immediately changes the Bot")
         try await close("关闭", in: models)
-        try check(model.selected?.modelSelection == original, "Dismissed model choice stays local")
+        try check(model.selected?.modelSelection != original, "Model selection survives closing the panel")
         try await sampleReplies(model, view: host.view)
     }
 
@@ -210,15 +203,11 @@ enum AccessibilityCheck {
         let host = try CaptureHost(root, bounds: bounds, dark: false)
         defer { host.detach() }
         let view = host.view
-        try await activate("展开小满的对话", in: view)
-        try await activate("收起小满的对话", in: view)
-        try await activate("展开小满的对话", in: view)
-        try await activate("收起小满的对话", in: view)
-        _ = try await find("展开小满的对话", in: view)
+        try check(!labels(in: view).contains { $0.contains("小满的对话") }, "No branch controls in the Bot list")
         try await activate("MausBot", in: view)
-        try await activate("工作过程", in: view)
+        try await activate("已工作", in: view)
         _ = try await find("检查团队日历", in: view)
-        try await activate("工作过程", in: view)
+        try await activate("已工作", in: view)
         try await Task.sleep(for: .milliseconds(320))
         try check(!labels(in: view).contains { $0.hasPrefix("检查团队日历") },
                   "Closed tool steps do not remain accessible")
@@ -232,7 +221,7 @@ enum AccessibilityCheck {
         }) else { throw Failure("Missing the multiline composer") }
         composer.insertText("再看看")
         _ = try await find("发送", in: view)
-        try check(elements(in: view).contains { $0 === composer }, "Changing from dictation to send keeps the same text view")
+        try check(elements(in: view).contains { $0 === composer }, "Changing from Live to send keeps the same text view")
         composer.setMarkedText("ri li", selectedRange: NSRange(location: 5, length: 0))
         try await Task.sleep(for: .milliseconds(90))
         try check(composer.markedTextRange != nil, "Composer retains marked text")
@@ -258,20 +247,19 @@ enum AccessibilityCheck {
         let narrow = try CaptureHost(editor, bounds: CGRect(x: 0, y: 0, width: 320, height: 548), dark: false)
         defer { narrow.detach() }
         let page = narrow.view
-        _ = try await find("消息正文", in: page)
-        try await activate("项目符号列表", in: page)
-        try check(model.draft.text == "走查\n- 演示", "List action at the current caret")
-        try await activate("预览", in: page)
-        _ = try await find("继续编辑", in: page)
-        try check(!elements(in: page).contains { $0.accessibilityLabel == "消息正文" }, "Preview hides the source editor")
-        try await activate("继续编辑", in: page)
-        try await activate("项目符号列表", in: page)
-        try check(model.draft.text == text, "Preview keeps the list toggle reversible")
-        try await activate("提及 Bot", in: page)
+        _ = try await find("给 发布小组 发消息", in: page)
+        guard let document = elements(in: page).compactMap({ $0 as? UITextView }).first else {
+            throw Failure("Missing the expanded editor")
+        }
+        document.insertText("\n- 复核")
+        document.insertText("\n")
+        try check(model.draft.text == text + "\n- 复核\n- ", "Return continues the list")
+        document.insertText("\n")
+        document.insertText("@")
         try await activate("小绘", in: page)
         try check(model.draft.pickedIDs == ["art"] && model.draft.text.hasSuffix("@小绘 "), "Mention keeps the member ID")
-        _ = try await find("完成", in: page)
-        try check(!elements(in: page).contains { $0.accessibilityLabel == "发送" }, "Editor cannot send by mistake")
+        _ = try await find("收起输入框", in: page)
+        _ = try await find("发送", in: page)
         try check(model.local.drafts["plan"]?.text == "再看看日历", "Editing in the room preserves the original draft")
         try await checkQueue(room: peer)
         try await checkBottomAnchor()
@@ -349,11 +337,11 @@ enum AccessibilityCheck {
             scroll.contentOffset.y + scroll.adjustedContentInset.top
         }
         let initial = distance()
-        try perform("工作过程", in: view)
+        try perform("已工作", in: view)
         try await settle()
         try check(initial < 0 && distanceFromTop() > 0 && abs(distance()) < 2,
                   "Opening work at 390 × 646 crosses the scroll boundary and settles at the bottom")
-        try perform("工作过程", in: view)
+        try perform("已工作", in: view)
         try await settle()
         try check(abs(distance() - initial) < 2 && abs(distanceFromTop()) < 2,
                   "Closing work restores the short transcript without overscrolling")
@@ -433,11 +421,9 @@ enum AccessibilityCheck {
         let model: Workspace
         let peer: Peer
         let members: [Peer]
-        @State private var selection: TextSelection?
+        @State private var session = EditorSession()
         var body: some View {
-            @Bindable var workspace = model
-            DraftEditor(thread: model.thread, peer: peer, members: members,
-                        text: $workspace.draft.text, selection: $selection)
+            DraftEditor(thread: model.thread, peer: peer, members: members, session: session)
         }
     }
 }

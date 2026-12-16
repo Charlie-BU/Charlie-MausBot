@@ -45,6 +45,8 @@ export interface PhonePushRegistration {
   token: string;
   /** APNs only: `sandbox` for a development build. */
   environment?: ApnsEnvironment;
+  /** An APNs registration can constrain the relay to this app's Bundle ID. */
+  topic?: string;
   pairing?: string;
   /** The kinds this phone wants pushed, from its own notification switches. Absent: all of `PUSH_KINDS`. Empty: none,
    * the registration is kept. */

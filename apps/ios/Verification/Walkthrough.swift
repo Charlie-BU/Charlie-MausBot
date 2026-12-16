@@ -96,7 +96,7 @@ enum Walkthrough {
         case 375: model.open(model.peers[5])
         case 406: model.draft.text = "@"
         case 430:
-            model.draft = Draft(text: "@小绘 把新版封面也带上吧。", mentions: ["art": "小绘"])
+            model.draft = Draft(text: "@小绘 把新版封面也带上吧。", nodes: [.init(id: "art", name: "小绘", start: 0)])
         case 465: model.listVisible = true
         default: break
         }

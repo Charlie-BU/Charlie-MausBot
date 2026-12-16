@@ -141,6 +141,16 @@ describe("registering a phone", () => {
     expect(new PhonePush({ dataDir, access: () => ACCESS, enabled: () => true, live: () => false, room: () => undefined, fetchImpl: relay.fetchImpl, log: () => {} }).answer(PHONE).device?.environment).toBe("sandbox");
   });
 
+  it("forwards the app topic and does not keep a token the relay cannot deliver to", async () => {
+    const { push, relay } = harness();
+    relay.answers.push({ status: 400, error: "push_topic_not_allowed" });
+    const input = { platform: "apns", token: APNS, environment: "sandbox", topic: "app.example.unrelated" } as const;
+    expect(registrationSchema.safeParse(input).success).toBe(true);
+    expect(await push.register(PHONE, input)).toMatchObject({ device: null, relay: "incompatible" });
+    expect(relay.calls[0].body).toMatchObject({ topic: input.topic });
+    expect(push.deviceOf(PHONE)).toBeUndefined();
+  });
+
   it("registers an FCM token with no environment, and says when there is no account to push with", async () => {
     const { push, relay } = harness({ access: () => null });
     expect(await push.register(OTHER, { platform: "fcm", token: FCM, kinds: ["approval"] })).toMatchObject({ push: "no-account", relay: "off", device: { platform: "fcm", environment: "production", kinds: ["approval"] } });

@@ -10,6 +10,7 @@ import {
   MEMORY_MAX_BYTES,
   MEMORY_MAX_LINES,
   ensureWorkspace,
+  ensureWorkspaceDirectories,
   isMemoryTopicName,
   workspaceDir,
 } from "./workspace.ts";
@@ -228,8 +229,10 @@ export function writeMemoryDoc(
   text: string,
   opts: { expectedHash?: string } = {},
 ): MemoryWriteResult {
+  assertBotId(botId);
   const ref = parseMemoryPath(path);
-  ensureWorkspace(botId);
+  if (ref.kind === "index") ensureWorkspaceDirectories(botId);
+  else ensureWorkspace(botId);
   if (ref.kind === "log") mkdirSync(join(workspaceDir(botId), "memory", "log"), { recursive: true, mode: 0o700 });
   const absolute = resolveMemoryPath(botId, path);
   const after = redactSecretsInText(text);

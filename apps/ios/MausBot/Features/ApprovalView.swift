@@ -67,9 +67,11 @@ struct ApprovalView: View {
                     HStack {
                         if card.permission {
                             Button("拒绝", role: .destructive) { submit("deny") }
-                                .foregroundStyle(Palette.danger).frame(minWidth: 88, minHeight: 44)
+                                .foregroundStyle(Palette.danger).textButton(minWidth: 88)
                             Spacer()
                             Button("允许一次") { confirming = true }.buttonStyle(InkButton())
+                                .confirmAction("允许 \(model.selected?.name ?? "Bot") 执行这一次操作？", isPresented: $confirming,
+                                               message: message.card?.title, confirm: "允许一次") { submit("allow") }
                         } else {
                             Button {
                                 submit("answer")
@@ -84,10 +86,6 @@ struct ApprovalView: View {
                 BlankSlate(symbol: "checkmark.circle", title: "请求已结束", hint: "这条请求已失效或已在其他设备上处理。")
             }
         }.sheetSurface().interactiveDismissDisabled(sending)
-            .confirmationDialog("允许 \(model.selected?.name ?? "Bot") 执行这一次操作？", isPresented: $confirming, titleVisibility: .visible) {
-                Button("允许一次") { submit("allow") }
-                Button("取消", role: .cancel) {}
-            } message: { Text(message.card?.title ?? "") }
     }
 
     private func choices(_ question: ChoiceQuestion, _ i: Int) -> some View {

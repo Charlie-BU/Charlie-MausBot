@@ -566,13 +566,19 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
       if (threadId && ((!store.botByThread(threadId) && !store.groupByThread(threadId)) || !visible.thread(threadId))) {
         return json(res, 404, { error: "no such conversation" });
       }
+      const rawThreads = url.searchParams.get("threadIds");
+      const requested = rawThreads === null ? undefined : [...new Set(rawThreads.split(","))];
+      if (requested && (threadId || requested.length > 80 || requested.some(id => !/^[\w-]{1,128}$/.test(id)))) {
+        return json(res, 400, { error: "Invalid search scope" });
+      }
+      const scoped = requested?.filter(id => visible.thread(id));
       const activePaths = new Map<string, Set<string>>();
       const onActivePath = (threadId: string, messageId: string) => {
         let ids = activePaths.get(threadId);
         if (!ids) activePaths.set(threadId, (ids = new Set(store.activePath(threadId).map((m) => m.id))));
         return ids.has(messageId);
       };
-      const found = await searchMessagesAsync(q, visible.everything ? limit : Math.min(limit * 10, 1_000), threadId);
+      const found = await searchMessagesAsync(q, visible.everything || scoped ? limit : Math.min(limit * 10, 1_000), threadId ?? scoped);
       // A scan may outlive a revocation or audience edit: authorize again after the await.
       if (HOSTED_WORKSPACE && auth.kind === "session") {
         const failure = workspaceAccess ? await workspaceAccess.authorize(req, auth)

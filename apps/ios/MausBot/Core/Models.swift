@@ -11,6 +11,7 @@ struct Usage: Codable, Equatable {
     struct Context: Codable, Equatable {
         var tokens: Int
         var window: Int?
+        var compactRequested: Bool?
         var fraction: Double? {
             guard let window, window > 0 else { return nil }
             return min(1, max(0, Double(tokens) / Double(window)))
@@ -26,9 +27,9 @@ struct Conversation: Codable, Identifiable, Equatable {
     var threadId: String
     var title: String?
     var unread: Bool?
-    var pinned: Bool?
     var busy: Bool?
     var working: Bool?
+    var turnStartedAt: Double?
     var busyBotId: String?
     var activity: String?
     var updatedAt: Double?
@@ -40,6 +41,7 @@ struct Conversation: Codable, Identifiable, Equatable {
     var lastReadMessageId: String?
     var usage: Usage?
     var modelSelection: ModelChoice?
+    var approvalMode: String?
     var id: String { threadId }
     var label: String { title?.nonempty ?? "新对话" }
     var isWorking: Bool { busy == true || working == true || busyBotId != nil }
@@ -51,6 +53,7 @@ struct Peer: Codable, Identifiable, Equatable {
     var sidebarHidden: Bool?
     let id: String
     var threadId: String
+    var mainThreadId: String?
     var name: String
     var color: String?
     var mascotBody: String?
@@ -61,12 +64,15 @@ struct Peer: Codable, Identifiable, Equatable {
     var unread: Bool?
     var busy: Bool?
     var working: Bool?
+    var turnStartedAt: Double?
     var activity: String?
     var memberIds: [String]?
+    var memberContext: [String: Usage.Context]?
     var dm: Bool?
     var busyBotId: String?
     var tasks: [Conversation]?
     var modelSelection: ModelChoice?
+    var approvalMode: String?
     var description: String?
     var previewMessageAt: Double?
     var previewText: String?
@@ -77,12 +83,7 @@ struct Peer: Codable, Identifiable, Equatable {
     var route: String { (isGroup ? "groups/" : "bots/") + id }
     var active: Bool { busy == true || working == true || busyBotId != nil || tasks?.contains { $0.isWorking } == true }
     var waiting: Bool { activity == "waiting-on-you" || tasks?.contains { $0.activity == "waiting-on-you" } == true }
-    var threads: [Conversation] {
-        (tasks ?? []).filter { $0.archivedAt == nil }.sorted {
-            if ($0.pinned == true) != ($1.pinned == true) { return $0.pinned == true }
-            return ($0.lastThreadOrderAt ?? $0.updatedAt ?? 0) > ($1.lastThreadOrderAt ?? $1.updatedAt ?? 0)
-        }
-    }
+    var inboxThreads: [Conversation] { (tasks ?? []).filter { $0.archivedAt == nil } }
     func thread(_ id: String) -> Conversation? { tasks?.first { $0.threadId == id } }
     func ownsThread(_ id: String) -> Bool { !id.isEmpty && (threadId == id || thread(id) != nil) }
 }
@@ -97,6 +98,7 @@ struct QueueEntry: Codable, Identifiable, Equatable {
 
 struct Fleet: Decodable {
     var bots: [Peer]
+    var sections: [String]?
     var groups: [Peer]?
     var botQueuedMessages: [String: [QueueEntry]]?
 }
@@ -156,7 +158,7 @@ struct Card: Codable, Equatable {
     var autoApplied: Bool?
     var undone: Bool?
     struct Proposal: Codable, Equatable {}
-    var routineRequest: Proposal?
+    var routineRequest: RoutineProposal?
     var webhookRequest: Proposal?
     var appTriggerRequest: Proposal?
     var profileRequest: Proposal?
@@ -170,7 +172,8 @@ struct Card: Codable, Equatable {
     var yourComputer: Proposal?
     var needsDesktop: Bool {
         if let questionRequest, questionRequest.version != 1 { return true }
-        let special = [routineRequest, webhookRequest, appTriggerRequest, profileRequest, modelRequest,
+        if routineRequest != nil { return true }
+        let special = [webhookRequest, appTriggerRequest, profileRequest, modelRequest,
                        teamSetupRequest, mcpRequest, skillRequest, quotaSwitch, teamMemoryRequest, outboundRequest, yourComputer]
         return special.contains { $0 != nil }
     }
@@ -187,8 +190,9 @@ struct Attachment: Codable, Hashable {
     var name: String?
     var mime: String?
     var size: Int?
+    var imageReference: Int?
     var filename: String { name?.safeFilename ?? path.safeFilename ?? "文件" }
-    var visual: Bool { ["image", "screen"].contains(kind) }
+    var visual: Bool { ["image", "screen", "remoteImage"].contains(kind) }
     var markup: String {
         let tag = kind == "image" ? "image" : "file"
         return "<attached-\(tag) path=\"\(path.escapedAttribute)\" name=\"\(filename.escapedAttribute)\" />"
@@ -210,6 +214,10 @@ struct Message: Codable, Equatable, Identifiable {
         var output: String?
         var label: String?
         var clipped: Bool?
+        var input: String?
+        var itemId: String?
+        var problem: String?
+        var fullResult: Bool?
         var ok: Bool?
     }
     struct Reaction: Codable, Equatable {
@@ -257,6 +265,19 @@ struct Message: Codable, Equatable, Identifiable {
     var roomRequest: Request?
     var threadRef: Reference?
     var reaction: String?
+    var turnTerminal: Bool?
+    var commentary: Bool?
+    struct Compaction: Codable, Equatable { var fresh: Bool? }
+    var compaction: Compaction?
+    var digest: TurnDigest?
+    var call: CallRecord?
+    var callId: String?
+    var requestMessageId: String?
+    var proactive: Bool?
+    var automation: AutomationLine?
+    var automated: Bool?
+    var routineRun: RunReceipt?
+    var hasImage: Bool?
     var isMine: Bool { role == "user" }
     var failure: String? {
         guard kind == "activity", let name = tool?.name, name.hasPrefix("error:") else { return nil }
@@ -264,7 +285,7 @@ struct Message: Codable, Equatable, Identifiable {
     }
     var ordinaryStep: Bool {
         kind == "activity" && failure == nil && dataResult == nil && comm == nil &&
-            relay == nil && roomRequest == nil && threadRef == nil
+            relay == nil && roomRequest == nil && threadRef == nil && routineRun == nil && card == nil && automation == nil
     }
     var rowID: String {
         if let sendId, isMine { return "send:" + sendId }
@@ -297,10 +318,20 @@ struct RuntimeChange: Decodable {
     var turnId: String?
     var botId: String?
     var streamKind: String?
+    var commentary: Bool?
     var itemType: String?
     var delta: String?
     var text: String?
     var terminal: Bool?
+    var providerInstanceId: String?
+    var createdAt: String?
+    var model: String?
+    var variants: ReportedVariants?
+}
+
+struct ReportedVariants: Decodable {
+    let options: [Engines.Instance.Menu.Option.Variant]
+    var currentValue: String?
 }
 
 struct EndpointReport: Decodable {
@@ -318,8 +349,11 @@ struct Event: Decodable {
     var event: RuntimeChange?
     var queues: [String: [QueueEntry]]?
     var report: EndpointReport?
+    var live: LiveLine?
+    var notification: MessageAlert?
+    var seq: Int?
 
-    enum Fields: CodingKey { case kind, resumed, cursor, threadId, message, event, queues }
+    enum Fields: CodingKey { case kind, resumed, cursor, threadId, message, event, queues, notification, seq }
 
     init(from decoder: Decoder) throws {
         let value = try decoder.container(keyedBy: Fields.self)
@@ -334,6 +368,10 @@ struct Event: Decodable {
         case "thread": threadId = try value.decodeIfPresent(String.self, forKey: .threadId)
         case "runtime": event = try value.decodeIfPresent(RuntimeChange.self, forKey: .event)
         case "bot.queued": queues = try value.decodeIfPresent([String: [QueueEntry]].self, forKey: .queues)
+        case "live.call": live = try? LiveLine(from: decoder)
+        case "notify":
+            notification = try? value.decode(MessageAlert.self, forKey: .notification)
+            seq = try? value.decode(Int.self, forKey: .seq)
         case "companion.endpoints":
             do { report = try EndpointReport(from: decoder) }
             catch { throw LinkFailure.unverified }
@@ -348,10 +386,10 @@ struct ResultPage: Decodable {
         let messageId: String
         var snippet: String
         var name: String
-        var task: String?
         var botId: String?
         var groupId: String?
         var onActivePath: Bool?
+        var at: Double?
         var id: String { threadId + "/" + messageId }
     }
     var hits: [Hit]
@@ -379,25 +417,13 @@ struct Inbox: Decodable {
     var botId: String?
 }
 
-struct Today: Decodable {
-    struct Entry: Decodable, Identifiable {
-        var id: String
-        var at: Double
-        var botId: String
-        var threadId: String?
-        var title: String
-        var ok: Bool
-        var error: String?
-    }
-    var lines: [Entry]
-}
-
 struct SessionInfo: Decodable {
     var scopes: [String]?
+    var cloudHome: Bool?
 }
 
 struct Schedule: Decodable {
-    struct Pattern: Decodable, Equatable {
+    struct Pattern: Codable, Equatable {
         var type: String
         var at: Double?
         var time: String?
@@ -418,6 +444,12 @@ struct Schedule: Decodable {
     struct Run: Decodable, Identifiable {
         var id: String
         var routineName: String
+        var routineId: String?
+        var output: String?
+        var error: String?
+        var attention: String?
+        var scheduledFor: Double?
+        var finishedAt: Double?
         var status: String
         var startedAt: Double?
         var threadId: String?
@@ -429,18 +461,11 @@ struct Schedule: Decodable {
     }
     var routines: [Routine]
     var runs: [Run]?
-}
 
-struct FollowUps: Decodable {
-    struct Matter: Decodable, Identifiable {
-        var id: String
-        var threadId: String
-        var title: String
-        var status: String
-        var version: Int
+    func scoped(to owner: String) -> Schedule {
+        Schedule(routines: routines.filter { $0.botId == owner && $0.groupId == nil },
+                 runs: runs?.filter { $0.botId == owner && $0.groupId == nil })
     }
-    var matters: [Matter]
-    var canManage: Bool?
 }
 
 struct Engines: Decodable {
@@ -456,15 +481,54 @@ struct Engines: Decodable {
                 }
                 var orgBlocked: Bool?
                 var variants: [Variant]?
+                var custom: Bool?
+                var loaded: Bool?
+                var provider: String?
             }
             var options: [Option]
+            var `default`: String?
         }
         var instanceId: String
-        struct Capabilities: Decodable { var effortLevels: [String]? }
+        struct Capabilities: Decodable {
+            var effortLevels: [String]?
+            var agentsMcp: Bool?
+            var modelVariants: Bool?
+        }
         var displayName: String?
         var driverKind: String?
+        var icon: EngineIcon?
         var models: Menu?
         var capabilities: Capabilities?
+        struct Snapshot: Decodable {
+            struct Account: Decodable { var email: String?; var organization: String?; var method: String? }
+            struct Notice: Decodable { var title: String?; var message: String?; var serverInstall: Bool? }
+            var state: String?
+            var reason: String?
+            var authenticated: Bool?
+            var chatgptPlan: Bool?
+            var authenticationUnavailableReason: String?
+            var account: Account?
+            var version: String?
+            var update: Notice?
+            var warning: Notice?
+            var billing: String?
+        }
+        struct Policy: Decodable { var organizationName: String?; var reason: String? }
+        struct SignIn: Decodable { var method: String; var signOut: Bool? }
+        struct Installer: Decodable {
+            struct ServerPlan: Decodable {}
+            var docsUrl: String?
+            var npmPackage: String?
+            var server: ServerPlan?
+        }
+        var snapshot: Snapshot?
+        var access: String?
+        var serverKind: String?
+        var policy: Policy?
+        var authentication: SignIn?
+        var install: Installer?
+        var readOnly: Bool?
+        var url: String?
         var id: String { instanceId }
     }
     var instances: [Instance]
@@ -494,27 +558,24 @@ struct AttentionItem: Identifiable {
     let task: Conversation
     let waiting: Bool
     let unread: Bool
-    let active: Bool
     let timestamp: Double?
     var id: String { peer.id + "/" + task.id }
 
     static func collect(_ peers: [Peer]) -> [Self] {
         var items = [Self]()
         for peer in peers {
-            var tasks = peer.threads
+            var tasks = peer.inboxThreads
             if tasks.isEmpty && peer.tasks?.isEmpty != false {
                 tasks = [Conversation(threadId: peer.threadId)]
             }
             let marked = tasks.contains { $0.unread == true }
             let paused = tasks.contains { $0.activity == "waiting-on-you" }
-            let busy = tasks.contains { $0.isWorking }
             for task in tasks {
                 let current = task.id == peer.threadId
                 let waiting = task.activity == "waiting-on-you" || (current && !paused && peer.waiting)
                 let unread = task.unread == true || (current && !marked && peer.unread == true)
-                let active = task.isWorking || (current && !busy && peer.active)
                 let timestamp = task.lastThreadOrderAt ?? task.updatedAt ?? (current ? peer.previewMessageAt : nil)
-                items.append(Self(peer: peer, task: task, waiting: waiting, unread: unread, active: active, timestamp: timestamp))
+                items.append(Self(peer: peer, task: task, waiting: waiting, unread: unread, timestamp: timestamp))
             }
         }
         return items.sorted { ($0.timestamp ?? 0) > ($1.timestamp ?? 0) }

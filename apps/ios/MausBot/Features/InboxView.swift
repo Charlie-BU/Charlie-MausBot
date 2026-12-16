@@ -1,12 +1,49 @@
 import SwiftUI
 
+private struct InboxTarget: View {
+    let alert: MessageAlert
+    var entry: Inbox.Row?
+    @Environment(Workspace.self) private var model
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        if let peer = model.peers.first(where: { $0.ownsThread(alert.threadId) }) {
+            HomeLabel("来自通知", systemImage: "bell.badge")
+            Button {
+                let message = alert.messageId ?? entry?.origin?.messageId
+                guard model.open(peer, thread: alert.threadId, message: message, fromInbox: true) else { return }
+                if let entry, entry.unread == true {
+                    Task { await model.perform("inbox-" + entry.id) { try await model.markInbox(entry.id + "/read") } }
+                }
+                dismiss()
+            } label: {
+                PanelRow(peer: peer, title: peer.name, detail: entry?.text.nonempty ?? alert.label, unread: entry?.unread == true) {
+                    Image(systemName: "chevron.forward").font(.caption)
+                }
+            }.accessibilityIdentifier("inbox-target")
+                .background(Palette.accentText.opacity(0.08), in: RoundedRectangle(cornerRadius: 18))
+        } else {
+            Label("该通知对应的对话已无法访问。", systemImage: "bell.slash")
+                .font(.subheadline).foregroundStyle(Palette.inkSecondary).padding()
+        }
+    }
+}
+
 struct InboxView: View {
+    var target: MessageAlert?
     @Environment(Workspace.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var settled = false
     @State private var failed: String?
+    private var selected: Inbox.Row? {
+        guard let target, !settled else { return nil }
+        return model.inbox?.rows.first { item in
+            item.origin?.threadId == target.threadId && (target.messageId == nil || item.origin?.messageId == target.messageId)
+        }
+    }
     private var rows: [Inbox.Row] {
-        (model.inbox?.rows ?? []).filter { ($0.tab == "done") == settled }
+        let excluded = selected?.id
+        return (model.inbox?.rows ?? []).filter { ($0.tab == "done") == settled && $0.id != excluded }
     }
     private var waiting: [Peer] {
         guard !settled else { return [] }
@@ -17,26 +54,27 @@ struct InboxView: View {
 
     var body: some View {
         VStack(spacing: 6) {
-            SheetTitle("收件箱")
-            HStack {
-                Picker("显示", selection: $settled) {
-                    Text("待处理").tag(false)
-                    Text("已完成").tag(true)
-                }.pickerStyle(.segmented).frame(maxWidth: 188)
-                Spacer()
+            SheetTitle("收件箱") {
                 if model.inbox?.rows.contains(where: { $0.unread == true }) == true {
                     Button("全部已读") { mark("read-all") }
-                        .font(.subheadline).foregroundStyle(Palette.accentText).frame(minHeight: 44)
+                        .font(.subheadline).foregroundStyle(Palette.accentText).textButton()
                 }
-            }.padding(.horizontal, 18)
+            }
+            Picker("显示", selection: $settled) {
+                Text("待处理").tag(false)
+                Text("已完成").tag(true)
+            }
+            .segmentedControl().accessibilityIdentifier("inbox-tabs")
+            .padding(.horizontal, 18).padding(.vertical, 6)
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 4) {
+                    if let target, !settled { InboxTarget(alert: target, entry: selected) }
                     if !waiting.isEmpty || rows.contains(where: { $0.tab == "needs-you" }) {
                         HomeLabel("等你确认", systemImage: "hand.raised")
                         ForEach(waiting) { peer in
-                            let task = peer.threads.first { $0.activity == "waiting-on-you" }
+                            let task = peer.inboxThreads.first { $0.activity == "waiting-on-you" }
                             Button {
-                                if model.open(peer, thread: task?.id) { dismiss() }
+                                if model.open(peer, thread: task?.id, fromInbox: true) { dismiss() }
                             } label: {
                                 PanelRow(peer: peer, title: peer.name, detail: task?.label) {
                                     Image(systemName: "chevron.right").font(.caption)
@@ -49,7 +87,7 @@ struct InboxView: View {
                     ForEach(rows.filter { $0.tab != "needs-you" }) { item in entry(item) }
                     if let failed {
                         Text(failed).foregroundStyle(Palette.danger).padding()
-                    } else if rows.isEmpty && waiting.isEmpty {
+                    } else if rows.isEmpty && waiting.isEmpty && (target == nil || settled) {
                         BlankSlate(symbol: "tray", title: settled ? "暂无已完成的消息" : "已全部处理")
                     }
                 }.padding(.horizontal, 10)
@@ -64,7 +102,7 @@ struct InboxView: View {
                 let target = item.origin
                 if model.jump(owner: target?.groupId ?? target?.botId ?? model.inbox?.botId ?? item.from.botId,
                               thread: target?.threadId ?? model.inbox?.threadId,
-                              message: target?.messageId ?? (target == nil ? item.id : nil)) {
+                              message: target?.messageId ?? (target == nil ? item.id : nil), fromInbox: true) {
                     if item.unread == true { mark(item.id + "/read") }
                     dismiss()
                 }
@@ -83,84 +121,39 @@ struct InboxView: View {
     private func mark(_ route: String) {
         Task {
             await model.perform("inbox-" + route) {
-                model.inbox = try await model.server.post("inbox/" + route, [:]) as Inbox
+                try await model.markInbox(route)
             }
         }
     }
 
     private func reload() async {
         do {
-            model.inbox = try await model.server.get("inbox") as Inbox
-            failed = nil
-        } catch { if !Task.isCancelled { failed = error.localizedDescription } }
-    }
-}
-
-struct TodayView: View {
-    @Environment(Workspace.self) private var model
-    @Environment(\.dismiss) private var dismiss
-    @State private var failed: String?
-    var body: some View {
-        VStack(spacing: 8) {
-            SheetTitle("今日")
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 4) {
-                    if let failed { Text(failed).foregroundStyle(Palette.danger).padding() }
-                    if let today = model.today {
-                        if today.lines.isEmpty { BlankSlate(symbol: "sun.max", title: "今天还没有完成的工作") }
-                        ForEach(today.lines) { entry in
-                            Button {
-                                if model.jump(owner: entry.botId, thread: entry.threadId) { dismiss() }
-                            } label: {
-                                PanelRow(peer: model.peers.first { $0.id == entry.botId }, symbol: "clock", title: entry.title,
-                                         detail: entry.error ?? entry.at.date.formatted(date: .omitted, time: .shortened)) {
-                                    Image(systemName: entry.ok ? "checkmark.circle" : "exclamationmark.circle")
-                                        .foregroundStyle(entry.ok ? Palette.success : Palette.warning)
-                                }
-                            }
-                        }
-                    }
-                }.padding(.horizontal, 10)
-            }.refreshable { await load() }
-        }.sheetSurface().task { await load() }
-    }
-
-    private func load() async {
-        let start = Calendar.current.startOfDay(for: Date()).timeIntervalSince1970
-        do {
-            model.today = try await model.server.get("today", ["since": String(Int(start * 1000))]) as Today
+            try await model.refreshInbox()
             failed = nil
         } catch { if !Task.isCancelled { failed = error.localizedDescription } }
     }
 }
 
 struct CompanionActivityView: View {
-    let today: Bool
+    var target: MessageAlert?
     @Environment(Workspace.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var failed: String?
 
     var body: some View {
         let items = AttentionItem.collect(model.peers)
-        let picked = items.filter { item in
-            if today { return item.active || item.timestamp.map { Calendar.current.isDateInToday($0.date) } == true }
-            return item.waiting || item.unread
-        }
+        let picked = items.filter { ($0.waiting || $0.unread) && $0.task.id != target?.threadId }
         VStack(spacing: 8) {
-            SheetTitle(today ? "今日" : "收件箱")
+            SheetTitle("收件箱")
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 5) {
-                    if today {
-                        rows("进行中", symbol: "ellipsis.bubble", items: picked.filter(\.active))
-                        rows("今天更新的对话", symbol: "clock", items: picked.filter { !$0.active })
-                    } else {
-                        rows("等你确认", symbol: "hand.raised", items: picked.filter(\.waiting))
-                        rows("未读消息", symbol: "envelope", items: picked.filter { !$0.waiting })
-                    }
+                    if let target { InboxTarget(alert: target) }
+                    rows("等你确认", symbol: "hand.raised", items: picked.filter(\.waiting))
+                    rows("未读消息", symbol: "envelope", items: picked.filter { !$0.waiting })
                     if let failed {
                         Text(failed).font(.subheadline).foregroundStyle(Palette.danger).padding()
-                    } else if picked.isEmpty {
-                        BlankSlate(symbol: today ? "sun.max" : "tray", title: today ? "今天还没有新对话" : "消息都读完了")
+                    } else if picked.isEmpty && target == nil {
+                        BlankSlate(symbol: "tray", title: "消息都读完了")
                     }
                 }.padding(.horizontal, 10)
             }.refreshable { await refresh() }
@@ -172,11 +165,11 @@ struct CompanionActivityView: View {
             HomeLabel(title, systemImage: symbol)
             ForEach(items) { item in
                 Button {
-                    if model.open(item.peer, thread: item.task.id) { dismiss() }
+                    if model.open(item.peer, thread: item.task.id, fromInbox: true) { dismiss() }
                 } label: {
                     PanelRow(peer: item.peer, title: item.peer.name, detail: item.task.label, unread: item.unread) {
                         if let at = item.timestamp {
-                            Text(at.date, style: Calendar.current.isDateInToday(at.date) ? .time : .date)
+                            Text(verbatim: MessageStamp.string(at.date))
                                 .font(.caption).foregroundStyle(Palette.inkSecondary)
                         }
                     }

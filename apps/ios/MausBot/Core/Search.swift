@@ -15,10 +15,37 @@ struct SearchScope: Equatable {
     let thread: String?
     let online: Bool
 
-    func titles(in peers: [Peer]) -> [AttentionItem] {
-        guard thread == nil, !query.isEmpty else { return [] }
-        return AttentionItem.collect(peers.filter { $0.sidebarHidden != true && $0.hidden != true })
-            .filter { $0.task.title?.localizedCaseInsensitiveContains(query) == true }
+    struct Day: Identifiable {
+        let id: Date?
+        var hits: [ResultPage.Hit]
+        var title: String {
+            guard let date = id else { return "消息" }
+            if Calendar.current.isDateInToday(date) { return "今天" }
+            if Calendar.current.isDateInYesterday(date) { return "昨天" }
+            return date.formatted(date: .abbreviated, time: .omitted)
+        }
+    }
+
+    static func group(_ hits: [ResultPage.Hit]) -> [Day] {
+        let calendar = Calendar.current
+        let days = Dictionary(grouping: hits) { $0.at.map { calendar.startOfDay(for: $0.date) } }
+        return days.map { Day(id: $0.key, hits: $0.value) }.sorted { ($0.id ?? .distantPast) > ($1.id ?? .distantPast) }
+    }
+
+    func fetch(_ server: Server, primary: Set<String>) async throws -> [ResultPage.Hit] {
+        let ids = thread.map { [$0] } ?? primary.sorted()
+        let allowed = Set(ids)
+        var rows = [ResultPage.Hit]()
+        var seen = Set<String>()
+        for index in stride(from: 0, to: ids.count, by: 32) {
+            try Task.checkCancellation()
+            var fields = ["q": query, "limit": "60"]
+            if let thread { fields["threadId"] = thread }
+            else { fields["threadIds"] = ids[index...].prefix(32).joined(separator: ",") }
+            let result: ResultPage = try await server.get("search", fields)
+            for hit in result.hits where allowed.contains(hit.threadId) && seen.insert(hit.id).inserted { rows.append(hit) }
+        }
+        return Array(rows.sorted { ($0.at ?? 0) > ($1.at ?? 0) }.prefix(60))
     }
 
     private func excerpt(_ value: String) -> String? {
@@ -33,13 +60,13 @@ struct SearchScope: Equatable {
         guard thread == nil, !local.drafts.isEmpty || !local.pending.isEmpty else { return [] }
         let pending = Dictionary(grouping: local.pending.filter { !sending.contains($0.id) }, by: \.thread)
         var results = [DraftHit]()
-        for row in AttentionItem.collect(peers.filter { $0.hidden != true && $0.sidebarHidden != true }) {
-            let id = row.task.id
-            let title = [row.peer.name, row.task.title?.nonempty].compactMap { $0 }.joined(separator: " · ")
+        for peer in peers where peer.canResume {
+            let id = peer.primaryThread
+            let title = peer.name
             func include(_ draft: Draft, pending: String?) {
-                let text = draft.text.nonempty ?? draft.files.first?.filename ?? (draft.editID == nil ? "引用回复" : "编辑消息")
+                let text = draft.text.nonempty ?? draft.files.first?.filename ?? draft.citations?.first?.quote ?? (draft.editID == nil ? "引用回复" : "编辑消息")
                 guard let detail = excerpt(text) ?? (title.localizedCaseInsensitiveContains(query) ? String(text.prefix(80)) : nil) else { return }
-                results.append(DraftHit(peer: row.peer, thread: id, title: title, detail: detail, pendingID: pending))
+                results.append(DraftHit(peer: peer, thread: id, title: title, detail: detail, pendingID: pending))
             }
             for item in pending[id] ?? [] { include(item.draft, pending: item.id) }
             if let draft = local.drafts[id], draft != Draft() { include(draft, pending: nil) }
@@ -49,14 +76,15 @@ struct SearchScope: Equatable {
 
     func localHits(in messages: [Message], owner: Peer, conversation: String) -> [ResultPage.Hit] {
         guard !query.isEmpty, thread == nil || thread == conversation, owner.hidden != true, owner.sidebarHidden != true,
-              owner.ownsThread(conversation),
+              owner.ownsThread(conversation), thread != nil || conversation == owner.primaryThread,
               owner.thread(conversation)?.archivedAt == nil else { return [] }
         var results: [ResultPage.Hit] = []
         for message in messages.reversed() {
             guard let snippet = excerpt(message.summary) else { continue }
             results.append(ResultPage.Hit(threadId: conversation, messageId: message.id, snippet: snippet,
-                                          name: owner.name, task: owner.thread(conversation)?.title,
-                                          botId: owner.isGroup ? nil : owner.id, groupId: owner.isGroup ? owner.id : nil))
+                                          name: owner.name,
+                                          botId: owner.isGroup ? nil : owner.id, groupId: owner.isGroup ? owner.id : nil,
+                                          at: message.at))
             if results.count == 60 { break }
         }
         return results

@@ -37,17 +37,25 @@ final class Workspace {
     struct Focus: Equatable, Identifiable {
         let thread: String
         let message: String
+        var source: String?
         let id = UUID()
     }
 
     let server: Server
-    @ObservationIgnored let thumbnails = Thumbnails()
+    @ObservationIgnored let thumbnails: Thumbnails
+    @ObservationIgnored let documents: UploadPreviews
     #if DEBUG || VERIFICATION
     var preview = false
     #endif
     var status: Status = .connecting
     var notice: String?
+    var liveLine: LiveLine?
+    var incomingAlert: MessageAlert?
+    @ObservationIgnored var readingLatest = false
+    @ObservationIgnored var alertHistory = AlertHistory()
     var peers: [Peer] = []
+    var sections: [String] = []
+    var oneShots = Set<String>()
     var queues: [String: [QueueEntry]] = [:]
     var selectedID: String?
     var thread = ""
@@ -59,12 +67,22 @@ final class Workspace {
     var loading = false
     var loadingOlder = false
     var inbox: Inbox?
-    var schedule: Schedule?
     var engines: Engines?
-    var today: Today?
+    var modelSessions = [String: ModelSession]()
+    @ObservationIgnored var engineOrder = RefreshOrder()
+    var authoringEnabled = true
+    func supportsLearn(_ peer: Peer) -> Bool {
+        guard authoringEnabled else { return false }
+        let ids = peer.isGroup ? peers.filter { peer.memberIds?.contains($0.id) == true }.compactMap { $0.modelSelection?.instanceId } :
+            [peer.modelSelection?.instanceId].compactMap { $0 }
+        return engines?.instances.contains { ids.contains($0.instanceId) && $0.capabilities?.agentsMcp == true } == true
+    }
     var admin = false
+    var pairingCodes = true
+    var cloudHome = false
     var companion = false
     var focus: Focus?
+    private var revealedMessage: String?
     var sending: Set<String> = []
     var updating: Set<String> = []
     var local = LocalState()
@@ -87,7 +105,10 @@ final class Workspace {
     @ObservationIgnored private var rosterJob: Task<Void, Never>?
     @ObservationIgnored private var historyJob: Task<Void, Never>?
     @ObservationIgnored private var saveJob: Task<Void, Never>?
+    private enum Extra { case inbox, routines, settings }
     @ObservationIgnored private var extrasJob: Task<Void, Never>?
+    @ObservationIgnored private var pendingExtras = Set<Extra>()
+    @ObservationIgnored private var inboxOrder = RefreshOrder()
     @ObservationIgnored var rosterOrder = RefreshOrder()
     @ObservationIgnored var queueVersion = 0
     @ObservationIgnored private var restoringConversation = false
@@ -100,6 +121,8 @@ final class Workspace {
 
     init(server: Server, file: LocalFile?) {
         self.server = server
+        self.thumbnails = Thumbnails(connection: server.connection)
+        self.documents = UploadPreviews(connection: server.connection)
         self.routes = server.connection.routes
         self.companion = !server.connection.token.hasPrefix("omb_sess_") && !server.connection.token.isEmpty
         self.file = file
@@ -112,7 +135,7 @@ final class Workspace {
             local = try file.load()
             storageUnavailable = false
             peers = local.peers
-            if local.resumeOnLaunch, let id = local.activeThread, !id.isEmpty, let owner = resumableOwner(for: id) {
+            if let id = local.activeThread, !id.isEmpty, let owner = resumableOwner(for: id) {
                 _ = select(owner, destination: id)
                 restoringConversation = true
             }
@@ -123,15 +146,18 @@ final class Workspace {
 
     private func resumableOwner(for id: String) -> Peer? {
         peers.first { peer in
-            peer.hidden != true && peer.sidebarHidden != true &&
-                peer.ownsThread(id) && peer.thread(id)?.archivedAt == nil
+            peer.canResume && peer.primaryThread == id
         }
     }
 
     var selected: Peer? { peers.first { $0.id == selectedID } }
     var currentTask: Conversation? { selected?.thread(thread) }
+    var workStartedAt: Double? {
+        let selectedStart = selected.flatMap { $0.threadId == thread ? $0.turnStartedAt : nil }
+        return currentTask?.turnStartedAt ?? selectedStart ?? history.observedTurnStart ?? history.live.first?.at ?? history.activeGoalAt
+    }
     var working: Bool {
-        if history.turnID != nil || !history.live.isEmpty || history.messages.contains(where: { $0.goalRun?.running == true }) { return true }
+        if history.turnID != nil || !history.live.isEmpty || history.activeGoalAt != nil { return true }
         guard let peer = selected else { return false }
         if thread == peer.threadId { return peer.busy == true || peer.working == true || peer.busyBotId != nil || currentTask?.isWorking == true }
         return currentTask?.isWorking == true
@@ -160,12 +186,18 @@ final class Workspace {
     var canSend: Bool {
         guard online, let selected, draft.ready, (uploading[thread] ?? 0) == 0,
               !updating.contains("model"), !updating.contains("version") else { return false }
+        if draft.editorMode == "/learn" {
+            return supportsLearn(selected) && draft.editID == nil && draft.replyID == nil && selected.dm != true &&
+                !String(draft.text.dropFirst(6)).trimmed.isEmpty
+        }
         if let goal = draft.goal(for: selected) { return !goal.isEmpty && !working }
         return true
     }
+    @ObservationIgnored private var timeline = TimelineIndex()
     var rows: [TimelineRow] {
-        if let window { return TimelineRow.group(window.messages) }
-        return TimelineRow.group(history.messages + pending.map(\.optimistic) + history.live)
+        let snapshot = displayed
+        return timeline.rows(snapshot, pending: browsing ? [] : pending, busy: !browsing && working,
+                             focus: revealedMessage, hidden: oneShots)
     }
 
     func report(_ error: Error) {
@@ -177,6 +209,8 @@ final class Workspace {
             status = .revoked
             suspend()
             closed = true
+            thumbnails.erase()
+            Task { [documents] in await documents.erase() }
             if removed { try? file?.clear() }
             local = LocalState()
             peers = []
@@ -197,7 +231,7 @@ final class Workspace {
 
     private func snapshot() -> LocalState {
         local.peers = peers
-        local.activeThread = local.resumeOnLaunch && !listVisible && selected != nil ? thread : nil
+        if let active = local.activeThread, resumableOwner(for: active) == nil { local.activeThread = nil }
         if !thread.isEmpty && (loadedThread == thread || !history.messages.isEmpty) {
             local.recentThread = thread
             local.recentMessages = Array(history.messages.suffix(60))
@@ -237,6 +271,7 @@ final class Workspace {
 
     func suspend() {
         foreground = false
+        incomingAlert = nil
         thumbnails.clear()
         if status != .revoked { status = .connecting }
         if routes != nil {
@@ -258,18 +293,24 @@ final class Workspace {
         rosterJob = nil
         extrasJob?.cancel()
         extrasJob = nil
+        pendingExtras.removeAll()
+        inboxOrder.invalidate()
         save()
     }
 
     func close() throws {
         suspend()
+        thumbnails.erase()
+        Task { [documents] in await documents.erase() }
         closed = true
-        if server.connection.token.hasPrefix("omb_sess_") {
+        let unregister = local.remoteAlerts || local.pushRemovalPending
+        if server.connection.token.hasPrefix("omb_sess_") || unregister {
             let remote = server
             let wait = shuttingDown
             Task {
                 await wait?.value
-                try? await remote.change("auth/logout")
+                if unregister { try? await remote.change("push/device", method: "DELETE") }
+                if remote.connection.token.hasPrefix("omb_sess_") { try? await remote.change("auth/logout") }
                 await remote.disconnect()
             }
         }
@@ -387,7 +428,9 @@ final class Workspace {
         let fleet = try await server.fleet()
         try Task.checkCancellation()
         guard !closed, rosterOrder.commit(ticket) else { return }
-        peers = (fleet.bots + (fleet.groups ?? [])).filter { $0.hidden != true }
+        let fresh = (fleet.bots + (fleet.groups ?? [])).filter { $0.hidden != true }
+        if fresh != peers { peers = fresh }
+        sections = fleet.sections ?? []
         if queueSnapshot == queueVersion { replaceBotQueues(fleet.botQueuedMessages ?? [:]) }
         if let recent = local.recentThread, !peers.contains(where: { $0.ownsThread(recent) }) {
             local.recentThread = nil
@@ -402,6 +445,7 @@ final class Workspace {
             loadedThread = nil
             requestedMessage = nil
             focus = nil
+            revealedMessage = nil
             window = nil
             loading = false
             loadingOlder = false
@@ -413,22 +457,83 @@ final class Workspace {
         scheduleSave()
     }
 
-    func refreshExtras() {
-        extrasJob?.cancel()
+    func refreshExtras() { requestExtras([.inbox, .routines, .settings], immediate: true) }
+
+    func refreshInbox() async throws {
+        let ticket = inboxOrder.begin()
+        let result: Inbox = try await server.get("inbox")
+        try Task.checkCancellation()
+        if !closed && inboxOrder.commit(ticket) { inbox = result }
+    }
+
+    func markInbox(_ route: String) async throws {
+        let result: Inbox = try await server.post("inbox/" + route, [:])
+        try Task.checkCancellation()
+        guard !closed else { return }
+        inboxOrder.invalidate()
+        inbox = result
+    }
+
+    func requestInbox() { requestExtras([.inbox]) }
+
+    private func requestExtras(_ fields: Set<Extra>, immediate: Bool = false) {
+        guard !closed else { return }
+        pendingExtras.formUnion(fields)
+        if companion { pendingExtras.remove(.inbox) }
+        guard !pendingExtras.isEmpty, extrasJob == nil else { return }
         extrasJob = Task { [weak self] in
             guard let self else { return }
-            let sidecar = companion
-            async let news: Inbox? = sidecar ? nil : try? server.get("inbox")
-            async let plans: Schedule? = try? server.get("routines")
-            let midnight = Calendar.current.startOfDay(for: Date()).timeIntervalSince1970
-            async let overview: Today? = sidecar ? nil : try? server.get("today", ["since": String(Int(midnight * 1000))])
-            let session: SessionInfo? = sidecar ? nil : try? await server.get("auth/session")
-            let manager = session?.scopes?.contains("admin") == true
-            let options: Engines? = manager || sidecar ? try? await server.get("instances") : nil
-            let result = await (news, plans, options, overview)
-            guard !Task.isCancelled, !closed else { return }
-            (inbox, schedule, engines, today) = result
-            admin = manager
+            var delay = !immediate
+            while !Task.isCancelled && !closed && !pendingExtras.isEmpty {
+                if delay {
+                    do { try await Task.sleep(for: .milliseconds(220)) } catch { return }
+                }
+                let fields = pendingExtras
+                pendingExtras.removeAll()
+                await withTaskGroup(of: Void.self) { group in
+                    for field in fields {
+                        group.addTask { [self] in await loadExtra(field) }
+                    }
+                }
+                delay = true
+            }
+            if !Task.isCancelled { extrasJob = nil }
+        }
+    }
+
+    private func loadExtra(_ field: Extra) async {
+        guard !Task.isCancelled, !closed else { return }
+        do {
+            switch field {
+            case .inbox:
+                try await refreshInbox()
+            case .routines:
+                let schedule: Schedule = try await server.get("routines")
+                try Task.checkCancellation()
+                let ids = Set(schedule.routines.filter { $0.schedule?.type == "once" }.map(\.id))
+                if oneShots != ids { oneShots = ids }
+            case .settings:
+                let ticket = engineOrder.begin()
+                let session: SessionInfo? = companion ? nil : try await server.get("auth/session")
+                try Task.checkCancellation()
+                admin = session?.scopes?.contains("admin") == true
+                cloudHome = session?.cloudHome == true
+                guard admin || companion else {
+                    if engineOrder.commit(ticket) { engines = nil }
+                    return
+                }
+                async let features: ClientConfig? = try? server.get("config")
+                let options: Engines? = try? await server.get("instances")
+                let client = await features
+                try Task.checkCancellation()
+                if let catalog = options, engineOrder.commit(ticket) { engines = catalog }
+                if let client {
+                    authoringEnabled = client.features?.skillAuthoring != false
+                    pairingCodes = client.membership?.pairingCodes != false
+                }
+            }
+        } catch {
+            if case ClientError.server(401, _) = error, !Task.isCancelled { report(error) }
         }
     }
 
@@ -447,15 +552,23 @@ final class Workspace {
         case "message", "message.patch":
             guard let id = frame.threadId, let message = frame.message else { return }
             accept(message, in: id, patch: frame.kind == "message.patch")
-            if message.card != nil { refreshExtras() }
+            if message.card != nil { requestInbox() }
         case "runtime":
-            guard let change = frame.event, change.threadId == thread else { return }
+            guard let change = frame.event, let id = change.threadId else { return }
+            if ["turn.started", "session.model-variants", "turn.completed"].contains(change.type),
+               let owner = peers.first(where: { $0.ownsThread(id) }), let selection = owner.modelSelection,
+               engines?.instances.first(where: { $0.id == selection.instanceId })?.capabilities?.modelVariants == true {
+                modelSessions[id] = ModelSession.reduce(modelSessions[id], event: change, choice: selection)
+            }
+            guard id == thread else { return }
             let sender = change.botId.flatMap { id in peers.first { $0.id == id } }
             history.apply(change, sender: sender)
         case "thread":
+            requestRoster()
             if frame.threadId == thread {
                 window = nil
                 focus = nil
+                revealedMessage = nil
                 loadedThread = nil
                 reload(message: requestedMessage, force: true)
             }
@@ -466,8 +579,13 @@ final class Workspace {
             }
         case "bot", "bot.deleted", "group", "group.deleted", "groups.order", "sections":
             requestRoster()
-        case "notify", "notifications.read", "inbox", "routine", "routine.run", "routine.deleted", "config":
-            refreshExtras()
+        case "live.call": if let line = frame.live { liveLine = line }
+        case "notify":
+            if let alert = frame.notification { receive(alert, sequence: frame.seq) }
+            requestInbox()
+        case "notifications.read", "inbox": requestInbox()
+        case "routine", "routine.run", "routine.deleted": requestExtras([.routines])
+        case "config": requestExtras([.settings])
         default: break
         }
     }
@@ -476,6 +594,7 @@ final class Workspace {
         let changed = thread != destination
         listVisible = false
         selectedID = peer.id
+        if peer.primaryThread == destination, peer.canResume { local.activeThread = destination }
         if changed {
             pageVersion += 1
             historyJob?.cancel()
@@ -492,6 +611,7 @@ final class Workspace {
             window = nil
             marked = nil
             focus = nil
+            revealedMessage = nil
             history = Transcript()
             loadingOlder = false
             atBottom = true
@@ -503,23 +623,24 @@ final class Workspace {
     }
 
     @discardableResult
-    func open(_ peer: Peer, thread requested: String? = nil, message: String? = nil) -> Bool {
+    func open(_ peer: Peer, thread requested: String? = nil, message: String? = nil, fromInbox: Bool = false) -> Bool {
         guard !closed else { return false }
-        guard let current = peers.first(where: { $0.id == peer.id }), current.ownsThread(requested ?? current.threadId) else {
+        guard let current = peers.first(where: { $0.id == peer.id }), current.ownsThread(requested ?? current.primaryThread) else {
             notice = "未找到对应的对话，请刷新列表。"
             return false
         }
-        let destination = requested ?? current.threadId
+        let destination = requested ?? current.primaryThread
+        guard fromInbox || destination == current.primaryThread || (destination == thread && !listVisible) else {
+            notice = "其他对话请从收件箱打开。"
+            return false
+        }
         restoringConversation = false
         let changed = select(current, destination: destination)
         #if DEBUG || VERIFICATION
         if preview && changed { history.replace(Showcase.page(destination)) }
         #endif
         if !hasLiveServer {
-            if let message, let row = rows.first(where: { $0.contains(message) }) {
-                atBottom = false
-                focus = Focus(thread: thread, message: row.id)
-            }
+            if let message { reveal(message) }
             return true
         }
         if message != nil { atBottom = false }
@@ -527,14 +648,23 @@ final class Workspace {
         return true
     }
 
+    private func reveal(_ message: String) {
+        revealedMessage = message
+        guard let row = rows.first(where: { $0.contains(message) }) else {
+            revealedMessage = nil
+            return
+        }
+        atBottom = false
+        focus = Focus(thread: thread, message: row.id, source: message)
+    }
+
     func reload(message: String? = nil, force: Bool = false) {
-        if !force, let message, let row = rows.first(where: { $0.contains(message) }) {
+        if !force, let message, displayed.messages.contains(where: { $0.id == message }) {
             if requestedMessage != nil {
                 historyJob?.cancel()
                 requestedMessage = nil
             }
-            atBottom = false
-            focus = Focus(thread: thread, message: row.id)
+            reveal(message)
             return
         }
         historyJob?.cancel()
@@ -562,6 +692,9 @@ final class Workspace {
         guard version == pageVersion, id == thread, !closed else { return }
         try Task.checkCancellation()
         history.replace(page, preservingChangesSince: before)
+        if let index = peers.firstIndex(where: { $0.threadId == id }) {
+            peers[index].applyPreview(history.messages)
+        }
         if loadedThread != id, let peer = selected {
             let task = peer.thread(id)
             if task?.routineRunId == nil && (task?.unread ?? (peer.threadId == id && peer.unread == true)) {
@@ -591,9 +724,7 @@ final class Workspace {
                 return
             }
         }
-        if let row = rows.first(where: { $0.contains(message) }) {
-            focus = Focus(thread: id, message: row.id)
-        }
+        reveal(message)
     }
 
     private func locateBoundary() {
@@ -602,14 +733,27 @@ final class Workspace {
         pendingBoundary = history.hasMore && unreadStart == nil
     }
 
-    func older() async throws {
+    func older(willPrepend: @MainActor () async -> Bool = { true }) async throws {
         guard displayed.hasMore, !loadingOlder, !loading, let before = displayed.messages.first?.id else { return }
         let id = thread
         let version = pageVersion
         let earlier = browsing
         loadingOlder = true
         defer { if id == thread && version == pageVersion { loadingOlder = false } }
-        let page = try await server.history(id, before: before)
+        let page: Page
+        #if DEBUG || VERIFICATION
+        if preview {
+            let first = before == "row-1"
+            page = Page(messages: Showcase.history(first ? -11...0 : -23 ... -12), hasMore: first)
+        } else {
+            page = try await server.history(id, before: before)
+        }
+        #else
+        page = try await server.history(id, before: before)
+        #endif
+        try Task.checkCancellation()
+        guard id == thread, pageVersion == version, !closed, browsing == earlier else { return }
+        guard await willPrepend() else { return }
         try Task.checkCancellation()
         guard id == thread, pageVersion == version, !closed, browsing == earlier else { return }
         if earlier { window?.prepend(page) }
@@ -618,6 +762,7 @@ final class Workspace {
     }
 
     func showLatest() {
+        revealedMessage = nil
         window = nil
         focus = nil
         atBottom = true
@@ -634,12 +779,19 @@ final class Workspace {
         return ReadTarget(thread: thread, last: newest)
     }
 
-    func markRead(_ target: ReadTarget) async {
-        guard !Task.isCancelled, readTarget(visible: true) == target, marked != target, let peer = selected else { return }
+    @discardableResult
+    func markRead(_ target: ReadTarget) async -> Bool {
+        guard !Task.isCancelled, readTarget(visible: true) == target, marked != target, let peer = selected else { return false }
         do {
             try await server.change(peer.route + "/read", ["threadId": target.thread])
-            if thread == target.thread { marked = target }
-        } catch { report(error) }
+            guard !closed, thread == target.thread, history.lastID == target.last else { return false }
+            marked = target
+            if incomingAlert?.threadId == target.thread { incomingAlert = nil }
+            return true
+        } catch {
+            report(error)
+            return false
+        }
     }
 
     @discardableResult
@@ -657,6 +809,10 @@ final class Workspace {
     func accept(_ message: Message, in id: String, patch: Bool = false) {
         guard !closed else { return }
         reconcile([message], in: id, live: true)
+        if let index = peers.firstIndex(where: { $0.threadId == id }) {
+            if !patch { peers[index].applyPreview([message]) }
+            else if message.at == peers[index].previewMessageAt { peers[index].applyPreview([message]) }
+        }
         if thread == id {
             history.upsert(message, patch: patch)
             window?.upsert(message, patch: true)

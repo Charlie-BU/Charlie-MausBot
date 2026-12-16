@@ -20,10 +20,11 @@ struct PairView: View {
 
     var body: some View {
         GeometryReader { geometry in
-            let compact = manual && geometry.size.height < 520
+            let compact = manual && (focus != nil || geometry.size.height < 520)
             ScrollView {
                 VStack(spacing: 0) {
                     Spacer(minLength: compact ? 12 : 32)
+                        .frame(height: compact ? (geometry.size.height < 360 ? 12 : 56) : nil)
                     if compact {
                         HStack(spacing: 9) {
                             Avatar(glyph: .maus, size: 35, state: working ? .thinking : .idle)
@@ -53,7 +54,7 @@ struct PairView: View {
                         if let error = validation ?? issue {
                             Text(error).font(.footnote).foregroundStyle(Palette.danger).fixedSize(horizontal: false, vertical: true)
                         }
-                        if scanned?.routes == nil, (try? Invitation.origin(address))?.scheme == "http" {
+                        if manual || scanned != nil, scanned?.routes == nil, (try? Invitation.origin(address))?.scheme == "http" {
                             Text("局域网 HTTP 不加密，只在受信任的网络中连接。")
                                 .font(.footnote).foregroundStyle(Palette.warning)
                         }
@@ -196,6 +197,7 @@ struct PairView: View {
     private func switchMode() {
         focus = nil
         validation = nil
+        if manual { code = "" }
         withAnimation(reduced ? nil : MausMotion.panel) { manual.toggle() }
     }
 

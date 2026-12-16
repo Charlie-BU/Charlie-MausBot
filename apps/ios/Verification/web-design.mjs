@@ -1,3 +1,5 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { buildSync } from "esbuild";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -82,10 +84,93 @@ function bubbles(palette) {
     return `        "${name}": (${rgba(background)}, ${rgba(deep)}),`;
   }).join("\n");
 }
+const source = readFileSync(root + "src/components/ProviderIcons.tsx", "utf8");
+const drivers = [...source.split("export function ProviderMark(")[1].split("default:")[0].matchAll(/case "(\w+)":/g)]
+  .map(match => match[1]);
+const { outputFiles: components } = buildSync({
+  stdin: {
+    contents: 'export { ProviderMark, PresetProviderMark } from "./src/components/ProviderIcons";\n' +
+      'export { PROVIDER_ICON_PRESETS } from "./shared/provider-icon";',
+    resolveDir: root, loader: "ts",
+  },
+  bundle: true, write: false, format: "esm", platform: "node", jsx: "automatic",
+  alias: { "@": root + "src" }, external: ["react"],
+});
+const moduleCode = components[0].text.replace(/from "(react(?:\/jsx-runtime)?)"/g, (_, name) =>
+  'from "' + import.meta.resolve(name) + '"');
+const { ProviderMark, PresetProviderMark, PROVIDER_ICON_PRESETS } =
+  await import("data:text/javascript;base64," + Buffer.from(moduleCode).toString("base64"));
+
+function normalizeMark(svg) {
+  return svg.replace(/^<svg width="\d+" height="\d+"/, '<svg xmlns="http://www.w3.org/2000/svg"')
+    .replace(/ (?:width|height)="1em"| style="[^"]*"|<title>[^<]*<\/title>/g, "")
+    .replace(/ class="fill-\[(#[a-f\d]{6})\]"/i, ' fill="$1"')
+    .replace(/ (?:class|aria-hidden|preserveAspectRatio)="[^"]*"/g, "")
+    .replaceAll("currentColor", "var(--color-ink)")
+    // CoreSVG needs separators between compact SVG arc flags and endpoint coordinates.
+    .replace(/[Aa][\d., +-]+/g, arcs => arcs.replace(/ 0 ([01])([01])/g, " 0 $1 $2 "))
+    .replace(/><\/(path|rect|circle|stop)>/g, "/>")
+    .replaceAll("><", ">\n  <").replace("  </svg>", "</svg>\n");
+}
+
+function renderMark(component, props) {
+  const svg = renderToStaticMarkup(createElement(component, props));
+  if (!svg.startsWith("<svg ")) throw Error("Missing Web mark for " + JSON.stringify(props));
+  return normalizeMark(svg);
+}
+
+const marks = new Map();
+const lookup = new Map();
+function register(key, svg) {
+  const short = key.replace(/Agent$/, "");
+  const name = marks.get(svg) ?? short[0].toUpperCase() + short.slice(1);
+  marks.set(svg, name);
+  for (const alias of [key, short]) lookup.set(alias.toLowerCase(), name);
+}
+for (const driverKind of drivers) register(driverKind, renderMark(ProviderMark, { driverKind }));
+for (const preset of PROVIDER_ICON_PRESETS) register(preset, renderMark(PresetProviderMark, { preset }));
+const supplements = JSON.parse(readFileSync(root + "third_party/provider-icons/lobe-ios.json", "utf8"));
+for (const [name, svg] of Object.entries(supplements)) {
+  if (!lookup.has(name.toLowerCase())) register(name, normalizeMark(svg));
+}
+if (!lookup.has("omp")) register("Omp", readFileSync(root + "third_party/provider-icons/omp.svg", "utf8"));
+if (!drivers.length || new Set(marks.values()).size !== marks.size) throw Error("Check provider mark names");
+
+const originals = [];
+for (const [svg, name] of marks) {
+  const original = /#[0-9a-f]{3,6}\b|var\(--color-panel\)/i.test(svg);
+  if (original) originals.push(name);
+  const themed = skin => svg.replace(/var\(--color-(ink|panel)\)/g, (_, role) =>
+    original ? "#" + color(skin, role).slice(2, 8) : "#000000");
+  const light = themed("daylight"), dark = themed("midnight");
+  const images = [{ filename: "mark.svg", idiom: "universal" }];
+  const files = { "mark.svg": light };
+  if (light !== dark) {
+    images.push({ filename: "mark-dark.svg", idiom: "universal", appearances: [{ appearance: "luminosity", value: "dark" }] });
+    files["mark-dark.svg"] = dark;
+  }
+  files["Contents.json"] = JSON.stringify({
+    images, info: { author: "xcode", version: 1 },
+    properties: { "preserves-vector-representation": true, "template-rendering-intent": original ? "original" : "template" },
+  }, null, 2) + "\n";
+  const folder = new URL("../MausBot/Resources/Images.xcassets/Mark" + name + ".imageset/", import.meta.url);
+  if (process.argv.includes("--write")) mkdirSync(folder, { recursive: true });
+  for (const [file, data] of Object.entries(files)) {
+    const url = new URL(file, folder);
+    if (process.argv.includes("--write")) writeFileSync(url, data);
+    else if (readFileSync(url, "utf8") !== data) throw Error("Update " + name + "Mark");
+  }
+}
+
 const output = `import SwiftUI
 
-// Generated from the Web design tokens and GlyphAvatar by Verification/web-design.mjs.
+// Generated from Web design tokens, provider icons and GlyphAvatar by Verification/web-design.mjs.
 enum WebDesign {
+    static let providerMarks: [String: String] = [
+${[...lookup].sort().map(([key, name]) => '        "' + key + '": "' + name + '",').join("\n")}
+    ]
+    static let originalMarks: Set<String> = ${JSON.stringify(originals.sort())}
+
     static let shapes = ${JSON.stringify(SHAPES)}
     static let inks = ${JSON.stringify(Object.keys(INKS))}
     static let inkValues: [String: UInt32] = [
@@ -111,26 +196,3 @@ ${SHAPES.map(k => '        case "' + k + '":\n            ' + shapeBody(k)).join
 `;
 if (process.argv.includes("--write")) writeFileSync(swift, output);
 else if (readFileSync(swift,"utf8") !== output) throw Error("Refresh the iOS glyphs and colors with node apps/ios/Verification/web-design.mjs --write");
-
-const icons = readFileSync(root + "src/components/ProviderIcons.tsx", "utf8");
-for (const key of ["Claude", "Codex", "Grok"]) {
-  const mark = icons.split("export function " + key + "Mark(")[1].split("</svg>")[0];
-  const viewBox = mark.match(/viewBox="([^"]+)"/)[1];
-  const paths = Array.from(mark.matchAll(/<path d="([^"]+)"/g), m => '  <path d="' + m[1] + '"/>');
-  if (!paths.length || paths.length !== mark.match(/<path/g).length) throw Error("Check " + key + "Mark");
-  const folder = new URL("../MausBot/Resources/Images.xcassets/Mark" + key + ".imageset/", import.meta.url);
-  const files = {
-    "Contents.json": JSON.stringify({
-      images: [{ filename: "mark.svg", idiom: "universal" }],
-      info: { author: "xcode", version: 1 },
-      properties: { "preserves-vector-representation": true, "template-rendering-intent": "template" },
-    }, null, 2) + "\n",
-    "mark.svg": '<svg xmlns="http://www.w3.org/2000/svg" viewBox="' + viewBox + '">\n' + paths.join("\n") + '\n</svg>\n',
-  };
-  if (process.argv.includes("--write")) mkdirSync(folder, { recursive: true });
-  for (const [name, data] of Object.entries(files)) {
-    const url = new URL(name, folder);
-    if (process.argv.includes("--write")) writeFileSync(url, data);
-    else if (readFileSync(url, "utf8") !== data) throw Error("Update " + key + "Mark");
-  }
-}

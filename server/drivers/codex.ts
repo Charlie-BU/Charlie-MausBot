@@ -878,6 +878,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
       };
 
       const seenReviews = new Set<string>();
+      const progressItems = new Set<string>();
       let reviewWarning = false;
       let teamToolsNoticed = false;
       let rolloutAt: RolloutMark | null = null; // where the native rollout ended when this turn began: a refused call's only trace
@@ -981,7 +982,8 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
             const delta = typeof p.delta === "string" ? p.delta : "";
             if (delta) {
               state.sawStreamDelta = true;
-              emit({ ...base(threadId, turnId), ...messageItem({ id: p.itemId }), type: "content.delta", streamKind: "assistant_text", delta });
+              emit({ ...base(threadId, turnId), ...messageItem({ id: p.itemId }), type: "content.delta", streamKind: "assistant_text", delta,
+                ...(progressItems.has(p.itemId) ? { commentary: true } : {}) });
             }
             break;
           }
@@ -994,6 +996,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
           case "item/commandExecution/outputDelta": { const output = codexCommandOutput(p); if (output) emit({ ...base(threadId, turnId), ...output }); break; }
           case "item/started": {
             const item = p.item ?? {};
+            if (item.type === "agentMessage" && item.phase === "commentary" && typeof item.id === "string") progressItems.add(item.id);
             const runs = item.type === "mcpToolCall" && item.tool === CALL_TOOL && typeof item.server === "string" && directoryMounts.has(item.server)
               ? directoryCallTarget(CALL_TOOL, item.arguments) : undefined;
             const title =
@@ -1022,13 +1025,16 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
           case "item/completed": {
             const item = p.item ?? {};
             if (item.type === "agentMessage") {
+              const startedAsProgress = progressItems.delete(item.id);
+              const progress = (item.phase ?? (startedAsProgress ? "commentary" : undefined)) === "commentary";
+              const textItem = { ...messageItem(item), ...(progress ? { commentary: true as const } : {}) };
               if (item.text?.trim()) {
                 state.lastText = item.text;
                 if (!state.sawStreamDelta) {
-                  emit({ ...base(threadId, turnId), ...messageItem(item), type: "content.delta", streamKind: "assistant_text", delta: item.text });
+                  emit({ ...base(threadId, turnId), ...textItem, type: "content.delta", streamKind: "assistant_text", delta: item.text });
                 }
                 state.sawStreamDelta = false;
-                emit({ ...base(threadId, turnId), ...messageItem(item), type: "item.completed", itemType: "assistant_text", text: item.text });
+                emit({ ...base(threadId, turnId), ...textItem, type: "item.completed", itemType: "assistant_text", text: item.text });
               }
               openAsyncQuestion(item, asks, steerActiveTurn, (event) => emit({ ...base(threadId, turnId), ...event }));
             } else if (item.type === "imageGeneration" && item.status !== "failed") {

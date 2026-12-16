@@ -38,6 +38,19 @@ Electron 加载本地 React 页面，API 通过同一个 Vite 代理连接 Railw
 
 本地浏览器和 Electron 如果出现登录页，各自使用生产服务生成的新配对码。在 Railway 容器里运行 `openmausbot pair` 可生成配对码。发消息、运行 Bot 或修改设置会作用于生产数据。
 
+### iOS 真机或模拟器调试
+
+在仓库根目录生成当前 Mac 专用的 Xcode Scheme。首次使用或更换 Railway 地址后运行一次。
+
+```bash
+python3 apps/ios/Verification/railway.py
+open apps/ios/MausBot.xcodeproj
+```
+
+选择 **MausBot Railway** 和手机或模拟器，按 **⌘R**。已有配对会优先恢复，不会覆盖另一台服务器的授权。新设备第一次运行时，在已登录的 [Railway 网页](https://openmausbot-server-production.up.railway.app) 核对调试设备上的代码，确认是自己的 **MausBot · Xcode iOS** 后允许管理员登录。此后凭据保存在该设备的钥匙串，重启自动连接。拒绝或超时后可以手动配对或重新运行。
+
+该 Scheme 只把 `OMB_RAILWAY_ORIGIN` 的 HTTPS 地址交给 Debug 启动进程，不需要 Web 代理。调试操作会影响真实数据。常规 **MausBot** Scheme 不发起调试授权，仍会恢复已保存的配对。
+
 ### 直接使用已部署版本
 
 - **浏览器**直接打开 [Railway 生产站点](https://openmausbot-server-production.up.railway.app)。

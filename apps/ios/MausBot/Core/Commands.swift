@@ -1,10 +1,23 @@
 import Foundation
 
+struct ClientConfig: Decodable {
+    struct Features: Decodable { var skillAuthoring: Bool? }
+    struct Membership: Decodable { var pairingCodes: Bool? }
+    var live: LiveSettings?
+    var features: Features?
+    var membership: Membership?
+}
+
 struct SkillMenu: Decodable {
     struct Skill: Decodable, Identifiable {
         let name: String
         var description: String?
         var enabled: Bool?
+        var origin: String?
+        var source: String?
+        var warnings: [String]?
+        var compatibility: String?
+        var everyBot: Bool?
         var id: String { name }
 
         var offered: Bool {
@@ -15,6 +28,8 @@ struct SkillMenu: Decodable {
     }
 
     let skills: [Skill]
+    var library: [Skill]?
+    var assignedSkills: [String]?
     var enabled: [Skill] {
         var seen = Set<String>()
         return skills.filter { $0.offered && seen.insert($0.name).inserted }.sorted { $0.name < $1.name }
@@ -37,8 +52,9 @@ struct SlashQuery {
         self.query = String(query).lowercased()
     }
 
-    func matches(_ skills: [SkillMenu.Skill], goal: Bool) -> [SkillMenu.Skill] {
+    func matches(_ skills: [SkillMenu.Skill], goal: Bool, learn: Bool = false) -> [SkillMenu.Skill] {
         var options = skills
+        if learn { options.insert(.init(name: "learn", description: "让 Bot 将本次经验整理成技能"), at: 0) }
         if goal {
             options.insert(.init(name: "goal", description: "设定需要持续推进的目标"), at: 0)
         }
@@ -46,16 +62,16 @@ struct SlashQuery {
             query.isEmpty || $0.name.hasPrefix(query) || $0.description?.localizedCaseInsensitiveContains(query) == true
         }
     }
-
-    func insert(_ command: String, in text: String) -> (text: String, caret: String.Index) {
-        let before = String(text[..<range.lowerBound]) + "/" + command + " "
-        let result = before + text[range.upperBound...]
-        let cursor = result.utf8.index(result.utf8.startIndex, offsetBy: before.utf8.count)
-        return (result, cursor.samePosition(in: result) ?? result.endIndex)
-    }
 }
 
 extension Draft {
+    mutating func pick(command: String, for token: SlashQuery) -> NSRange? {
+        guard let match = SlashQuery(text, caret: token.range.upperBound),
+              match.range == token.range, match.query == token.query else { return nil }
+        let space = text[match.range.upperBound...].first?.isWhitespace == true ? "" : " "
+        return replace(NSRange(match.range, in: text), with: "/" + command + space)
+    }
+
     func goal(for peer: Peer) -> String? {
         guard peer.dm != true, editID == nil, replyID == nil, text.prefix(5).lowercased() == "/goal" else { return nil }
         let rest = text.dropFirst(5)
