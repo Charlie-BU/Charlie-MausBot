@@ -98,6 +98,7 @@ extension String {
 struct SelectablePassage: UIViewRepresentable {
     let text: String
     let mine: Bool
+    var darkText = false
     @Binding var selection: NSRange
     var perform: (NSRange, Bool) -> Void
 
@@ -131,8 +132,6 @@ struct SelectablePassage: UIViewRepresentable {
         view.textContainer.lineFragmentPadding = 0
         view.textContainerInset = .zero
         view.text = text
-        view.textColor = mine ? .white : UIColor(Palette.ink)
-        view.tintColor = mine ? .white : UIColor(Palette.accentText)
         view.font = .preferredFont(forTextStyle: .body)
         view.selectedRange = selection
         view.delegate = context.coordinator
@@ -148,6 +147,9 @@ struct SelectablePassage: UIViewRepresentable {
 
     func updateUIView(_ view: UITextView, context: Context) {
         context.coordinator.parent = self
+        let ink: UIColor = darkText ? .black : .white
+        view.textColor = mine ? ink : UIColor(Palette.ink)
+        view.tintColor = mine ? ink : UIColor(Palette.accentText)
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextView, context: Context) -> CGSize? {

@@ -29,6 +29,7 @@ import { isLiveReply, priorLiveReplyId, StreamingReplyContext, useLiveTranscript
 import { useTranscriptViewport } from "@/hooks/use-transcript-viewport";
 import { useUnreadDivider } from "@/hooks/use-unread-divider";
 import { useCanWriteIn } from "@/lib/cloud-guest";
+import { chooseGlyph } from "../../../shared/glyph";
 import { userBubbleStyle } from "@/lib/user-bubble-tone";
 import { CitationSelectionToolbar, SentCitations } from "../CitationUI";
 import { splitTranscriptCitations, type CitationAttachment } from "@/lib/citations";
@@ -270,7 +271,8 @@ export function ChatV2({ profile, phoneLayout = false }: { profile: Bot; phoneLa
       messages: [], chatPatches: undefined, activeLeafId: null, awaitingThreadSnapshot: true };
   }, [profile]);
   const imagePreloads = useMemo(() => new Set<string>(), [bot.id, bot.threadId]);
-  const ownBubbleStyle = useMemo(() => userBubbleStyle(bot.color, { whiteInk: true }), [bot.color]);
+  const { ink } = chooseGlyph(bot);
+  const ownBubbleStyle = useMemo(() => userBubbleStyle({ ink }), [ink]);
   const dispatch = useStoreDispatch();
   const writable = useCanWriteIn(bot.threadId, bot.yourAccess) !== false;
   const [findOpen, setFindOpen] = useState(false);

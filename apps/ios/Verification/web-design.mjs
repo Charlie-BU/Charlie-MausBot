@@ -17,7 +17,7 @@ const { outputFiles } = buildSync({
   },
   bundle: true, write: false, format: "esm", platform: "node",
 });
-const { whiteInkTone, MAUS_COLORS, SHAPES, INKS } =
+const { whiteInkTone, glyphBubbleTone, MAUS_COLORS, SHAPES, INKS } =
   await import("data:text/javascript;base64," + Buffer.from(outputFiles[0].contents).toString("base64"));
 const css = readFileSync(root + "src/styles.css", "utf8");
 const avatar = readFileSync(root + "src/components/GlyphAvatar.tsx", "utf8");
@@ -78,9 +78,9 @@ function shapeBody(name) {
   return lines.join("\n            ");
 }
 
-function bubbles(palette) {
+function bubbles(palette, toneFor) {
   return Object.entries(palette).map(([name, hue]) => {
-    const { background, deep } = whiteInkTone(hue);
+    const { background, deep } = toneFor(name, hue);
     return `        "${name}": (${rgba(background)}, ${rgba(deep)}),`;
   }).join("\n");
 }
@@ -177,10 +177,11 @@ ${[...lookup].sort().map(([key, name]) => '        "' + key + '": "' + name + '"
 ${Object.entries(INKS).map(([k,v]) => '        "' + k + '": ' + rgba(v) + ',').join("\n")}
     ]
     static let bubbles: [String: (UInt32, UInt32)] = [
-${bubbles(MAUS_COLORS)}
+${bubbles(MAUS_COLORS, (_, hue) => whiteInkTone(hue))}
     ]
+    static let darkTextGlyphs: Set<String> = ${JSON.stringify(Object.keys(INKS).filter(key => glyphBubbleTone(key).ink === "#000000"))}
     static let glyphBubbles: [String: (UInt32, UInt32)] = [
-${bubbles(INKS)}
+${bubbles(INKS, glyphBubbleTone)}
     ]
 ${palette.map(k => '    static let ' + k.replace(/-(.)/g, (_, c) => c.toUpperCase()) + ' = Color.themed(' + color("daylight",k) + ', ' + color("midnight",k) + ')').join("\n")}
 

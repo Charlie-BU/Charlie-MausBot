@@ -68,6 +68,8 @@ struct MessageView: View {
     }
     @State private var parsed = MessageContent.Cache()
     @State private var selection = NSRange(location: 0, length: 0)
+    private var darkText: Bool { !peer.isGroup && Palette.darkTextGlyphs.contains(peer.glyph.ink) }
+    private var outgoingInk: Color { darkText ? .black : .white }
     private var mine: Bool { message.isMine }
     private var streamBegan: Double? { !mine && message.id.hasPrefix("stream-") ? message.at : nil }
     private var author: Peer? { model.peers.first { $0.id == message.from?.botId } }
@@ -219,9 +221,9 @@ struct MessageView: View {
                 } else {
                     Text("查看引用")
                 }
-            }.font(.caption).foregroundStyle(onTint ? Color.white : Palette.inkSecondary)
+            }.font(.caption).foregroundStyle(onTint ? outgoingInk : Palette.inkSecondary)
                 .padding(.horizontal, 9).padding(.vertical, 6)
-                .background(onTint ? Color.black.opacity(0.17) : Palette.inset, in: RoundedRectangle(cornerRadius: 11))
+                .background(onTint ? (darkText ? Color.white : Color.black).opacity(0.17) : Palette.inset, in: RoundedRectangle(cornerRadius: 11))
         }.accessibilityHint("跳转到原消息")
     }
 
@@ -229,7 +231,7 @@ struct MessageView: View {
         if let passage {
             #if os(iOS)
             VStack(alignment: .leading, spacing: 4) {
-                SelectablePassage(text: passage, mine: mine, selection: $selection, perform: cite)
+                SelectablePassage(text: passage, mine: mine, darkText: darkText, selection: $selection, perform: cite)
                     .accessibilityIdentifier("selected-passage")
                     .id(passage)
                 Divider()
@@ -239,7 +241,7 @@ struct MessageView: View {
                     Spacer(minLength: 8)
                     Button("完成") { navigation.selectedPassage = nil }.textButton()
                 }
-                .font(.subheadline.weight(.medium)).foregroundStyle(mine ? .white : Palette.accentText)
+                .font(.subheadline.weight(.medium)).foregroundStyle(mine ? outgoingInk : Palette.accentText)
                 .accessibilityElement(children: .contain).accessibilityIdentifier("selection-actions")
             }
             .transition(reduced ? .identity : .opacity)
@@ -252,7 +254,7 @@ struct MessageView: View {
                 .accessibilityIdentifier("source-" + message.id)
         } else {
             MarkdownView(text: text, context: MessageFiles(thread: model.thread, message: message.id, files: files, ownUpload: mine),
-                         onTint: mine, streamBegan: streamBegan)
+                         onTint: mine, darkText: mine && darkText, streamBegan: streamBegan)
                 .equatable()
                 .accessibilityIdentifier((mine ? "user-" : "reply-") + message.id)
         }
@@ -262,16 +264,16 @@ struct MessageView: View {
         if mine {
             VStack(alignment: .leading, spacing: 7) {
                 if message.channelMode == "goal" {
-                    Label("目标", systemImage: "flag.fill").font(.caption).foregroundStyle(.white.opacity(0.88))
+                    Label("目标", systemImage: "flag.fill").font(.caption).foregroundStyle(darkText ? Color.black : Color.white.opacity(0.88))
                 }
                 if let reply = message.replyToId { quotation(reply, onTint: true) }
-                formatted(text, files: files).foregroundStyle(.white)
+                formatted(text, files: files).foregroundStyle(outgoingInk)
                     .onTapGesture { if passage == nil { action() } }
             }
             .padding(.horizontal, 16).padding(.vertical, 13)
             .padding(.bottom, badgeClearance)
             .frame(minWidth: bubbleMinimum, alignment: .leading)
-            .background { OutgoingSurface(colors: peer.outgoingColors).allowsHitTesting(false) }
+            .background { OutgoingSurface(colors: peer.outgoingColors, solidTint: !peer.isGroup).allowsHitTesting(false) }
             .contentShape(.rect)
             .simultaneousGesture(LongPressGesture(minimumDuration: 0.45).onEnded { _ in select(text) }, isEnabled: passage == nil)
             .accessibilityAction(named: "消息操作", action)

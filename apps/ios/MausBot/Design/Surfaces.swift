@@ -2,6 +2,7 @@ import SwiftUI
 
 struct OutgoingSurface: View {
     let colors: (UInt32, UInt32)
+    var solidTint = false
     @Environment(\.accessibilityReduceTransparency) private var opaque
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.colorScheme) private var scheme
@@ -18,7 +19,9 @@ struct OutgoingSurface: View {
 
     var body: some View {
         let tint = LinearGradient(colors: [light, deep], startPoint: .topTrailing, endPoint: .bottomLeading)
-        if opaque || contrast == .increased {
+        if solidTint {
+            shape.fill(tint)
+        } else if opaque || contrast == .increased {
             shape.fill(tint).overlay(shape.fill(.black.opacity(contrast == .increased ? 0.21 : 0)))
         } else {
             glass
