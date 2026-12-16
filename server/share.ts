@@ -3,6 +3,7 @@
 // approval level, folders or access lists, and every text passes redactPackageSecrets. An imported folder is untrusted:
 // it is read through parsePackageDocument (trust "file") and added by the package importer, additively, with routines
 // paused and connections left for the person to set up.
+import { textPrefix } from "../shared/text-prefix.ts";
 import { randomBytes } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
@@ -95,7 +96,7 @@ const skipWords = (skip: TeamExportSkip) => `${SKIP_WORDS[skip.reason] ?? "an it
 const slugOf = (name: string) => name.normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 48) || "template";
 const firstLine = (text: string | undefined, max: number) => {
   const line = (text ?? "").split(/\r?\n/).map((part) => part.trim()).find(Boolean) ?? "";
-  return line.length > max ? `${line.slice(0, max - 1).trimEnd()}…` : line;
+  return line.length > max ? `${textPrefix(line, max - 1).trimEnd()}…` : line;
 };
 
 /** Inside `root` (both already resolved): the path itself or below it. */
@@ -213,7 +214,7 @@ function templateDocument(document: PackageDocument, bots: readonly BotRecord[],
       if (slugs.has(slug) || apps.length >= 30) continue;
       slugs.add(slug);
       const users = bots.filter((each) => uses(each).includes(name)).map((each) => each.name);
-      apps.push({ slug, label: (name.charAt(0).toUpperCase() + name.slice(1)).slice(0, 100), reason: `Used by ${users.join(", ")}`.slice(0, 240), optional: true });
+      apps.push({ slug, label: textPrefix((name.charAt(0).toUpperCase() + name.slice(1)), 100), reason: textPrefix(`Used by ${users.join(", ")}`, 240), optional: true });
     }
   }
   pkg.requirements = { ...pkg.requirements, apps };
@@ -338,7 +339,7 @@ export function createShareHost(deps: ShareHostDeps) {
         team: target.scope === "bot" ? "" : target.section,
         name: lead ? lead.name : target.scope === "department" ? target.section : undefined,
         tagline: lead ? firstLine(lead.title || lead.description, 160) || undefined : firstLine(brief, 160) || undefined,
-        summary: lead ? (lead.description?.trim().slice(0, 2_000) || undefined) : brief?.slice(0, 2_000) || undefined,
+        summary: textPrefix((lead ? lead.description?.trim() : brief) ?? "", 2_000) || undefined,
         authorName: "MausBot user",
         bots,
         groups: target.scope === "bot" ? [] : deps.groups(),

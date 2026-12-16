@@ -3,6 +3,7 @@
 // step counter and its reset on a skill change, the review after a delivered
 // reply, the bounded replay with a digest of older turns, and the review
 // prompt below.
+import { textPrefix } from "../shared/text-prefix.ts";
 import { mkdirSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
 
@@ -66,11 +67,11 @@ export function turnToolSteps(messages: readonly ReviewMessage[], turnId: string
 
 const oneLine = (text: string, max: number) => {
   const flat = text.replace(/\s+/g, " ").trim();
-  return flat.length > max ? `${flat.slice(0, max)}…` : flat;
+  return flat.length > max ? `${textPrefix(flat, max)}…` : flat;
 };
 const clip = (text: string, max: number) => {
   const trimmed = text.trim();
-  return trimmed.length > max ? `${trimmed.slice(0, max)}…` : trimmed;
+  return trimmed.length > max ? `${textPrefix(trimmed, max)}…` : trimmed;
 };
 
 interface Entry {

@@ -1,3 +1,4 @@
+import { textPrefix } from "../shared/text-prefix.ts";
 import { instructionsUpdateRefusal } from "./automation-instructions.ts";
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
@@ -1154,7 +1155,7 @@ export class RoutineRequestService {
           return cannot("This change can't be undone here.");
       }
     } catch (error) {
-      return cannot(redactSecretsInText(error instanceof Error ? error.message : String(error)).slice(0, 500));
+      return cannot(textPrefix(redactSecretsInText(error instanceof Error ? error.message : String(error)), 500));
     }
     this.store.patchMessage(args.threadId, message.id, { card: { ...card, undone: true } });
     return {
@@ -1221,7 +1222,7 @@ export class RoutineRequestService {
       }
       const detail = schemaIssue(parsedPayload.error, "This routine request is invalid");
       this.store.patchMessage(args.threadId, message.id, {
-        card: { ...card, held: redactSecretsInText(detail).slice(0, 500) },
+        card: { ...card, held: textPrefix(redactSecretsInText(detail), 500) },
       });
       return { claimed: true, state: "invalid", error: detail, status: 400 };
     }
@@ -1296,7 +1297,7 @@ export class RoutineRequestService {
       const detail = error instanceof Error ? error.message : String(error);
       const expired = error instanceof RoutineRequestError && error.terminal;
       this.store.patchMessage(args.threadId, message.id, {
-        card: { ...card, ...(expired ? { expired: true, options: [] } : {}), held: redactSecretsInText(detail).slice(0, 500) },
+        card: { ...card, ...(expired ? { expired: true, options: [] } : {}), held: textPrefix(redactSecretsInText(detail), 500) },
       });
       return {
         claimed: true,

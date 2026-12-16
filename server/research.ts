@@ -2,6 +2,7 @@
 // person's own treg key the calls go straight to treg, billed to their treg balance, with no limits from this side;
 // otherwise they go through the MausBot Cloud Admin's research relay (its `/research/*` routes under the plan's X relay
 // URL), within the plan's monthly research budget.
+import { textPrefix } from "../shared/text-prefix.ts";
 import { createHash, randomUUID } from "node:crypto";
 
 import type { ServiceCredential } from "./included-services.ts";
@@ -65,14 +66,14 @@ export function endpointView(row: Row, options: { maxParamsChars?: number } = {}
   return {
     id,
     name: text(row.name) ?? text(row.summary) ?? id,
-    ...(text(row.summary) && row.summary !== row.name ? { summary: String(row.summary).slice(0, 600) } : {}),
+    ...(text(row.summary) && row.summary !== row.name ? { summary: textPrefix(String(row.summary), 600) } : {}),
     platform: text(row.platform_label) ?? text(row.platform) ?? "",
     ...(text(row.capability) ? { capability: row.capability } : {}),
     method: method.toUpperCase(),
     cost: {
       estimatedUsd: typeof cost.display_usd === "number" ? cost.display_usd : typeof cost.usd === "number" ? cost.usd : null,
       ...(text(cost.type) ? { type: cost.type } : {}), ...(text(cost.unit) ? { unit: cost.unit } : {}),
-      ...(text(cost.note) ? { note: String(cost.note).slice(0, 300) } : {}),
+      ...(text(cost.note) ? { note: textPrefix(String(cost.note), 300) } : {}),
     },
     ...(params === null ? { paramsOmitted: true } : params === undefined ? {} : { params }),
     ...(example === undefined || example === null ? {} : { example }),
@@ -125,7 +126,7 @@ const costOf = (value: string | null, scale: number) => {
 
 /** The relay's own refusals carry a sentence in `message`; a 404 on its research routes means research isn't on yet. */
 function relayError(status: number, body: unknown): XResearchError {
-  const said = isRow(body) && typeof body.message === "string" ? body.message.slice(0, 400) : undefined;
+  const said = isRow(body) && typeof body.message === "string" ? textPrefix(body.message, 400) : undefined;
   const code = isRow(body) ? body.error : undefined;
   if (status === 404 && (code === "not_found" || !said)) return new XResearchError("off", RESEARCH_MESSAGES.notOffered);
   if (researchIsOff(status, body)) return new XResearchError("off", status === 402 && said ? `${said} ${RESEARCH_INSTEAD}` : RESEARCH_MESSAGES.off);

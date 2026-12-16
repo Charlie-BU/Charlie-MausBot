@@ -1,3 +1,4 @@
+import { textPrefix } from "../shared/text-prefix.ts";
 import { redactSecretsInText } from "./redact.ts";
 import type { Message } from "./store.ts";
 import { toolResultPrefix } from "./tool-results.ts";
@@ -44,7 +45,7 @@ export function threadTitlePrompt(text: string, source: ThreadTitleSource = "fir
     ask,
     "Reply with only a short title: 3 to 6 words, plain text, no quotes, no trailing period.",
     label,
-    text.trim().slice(0, TITLE_INPUT_MAX_CHARS),
+    textPrefix(text.trim(), TITLE_INPUT_MAX_CHARS),
   ].join("\n");
 }
 
@@ -60,7 +61,7 @@ function excerptLines(candidates: Iterable<ExcerptCandidate>, maxLines = Infinit
   for (const { label, text } of candidates) {
     const clean = redactSecretsInText(text.replace(ATTACHMENT_TAG, " ")).replace(/\s+/g, " ").trim();
     if (!clean) continue;
-    const clipped = clean.length > EXCERPT_LINE_MAX_CHARS ? `${clean.slice(0, EXCERPT_LINE_MAX_CHARS - 1)}…` : clean;
+    const clipped = clean.length > EXCERPT_LINE_MAX_CHARS ? `${textPrefix(clean, EXCERPT_LINE_MAX_CHARS - 1)}…` : clean;
     const line = label ? `${label}: ${clipped}` : clipped;
     if (length + line.length + 1 > TITLE_INPUT_MAX_CHARS) break;
     lines.push(line);

@@ -2,6 +2,7 @@
 // read-and-draft fence its runs work inside, the brief its results become, and the proactive bot's default "Keep an eye
 // on my day" routine, created once with no button on a personal install or a personal Cloud that can reach connected
 // apps, and never on a team's. The brief is there only while that routine is on.
+import { textPrefix } from "../../shared/text-prefix.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
@@ -294,7 +295,7 @@ export function createProactive(deps: ProactiveDeps) {
 
 function briefNotification(bot: BotRecord, threadId: string, detail: string): Notification | null {
   if (bot.notifications === false) return null;
-  return { kind: "brief", botId: bot.id, botName: bot.name, threadId, title: bot.name, body: detail.slice(0, 200), ...(bot.avatarUrl ? { avatarUrl: bot.avatarUrl } : {}) };
+  return { kind: "brief", botId: bot.id, botName: bot.name, threadId, title: bot.name, body: textPrefix(detail, 200), ...(bot.avatarUrl ? { avatarUrl: bot.avatarUrl } : {}) };
 }
 
 export type Proactive = ReturnType<typeof createProactive>;

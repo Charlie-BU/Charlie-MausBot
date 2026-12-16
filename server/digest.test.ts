@@ -29,6 +29,15 @@ const base = {
 };
 
 describe("buildTurnDigest", () => {
+  it("keeps complete characters at the reply limit in both stored digest fields", () => {
+    const digest = (reply: string) => buildTurnDigest({ ...base, activities: [], memory: [], reply });
+    const cut = digest("中".repeat(199) + "📱提醒");
+    expect(cut.reply).toBe("中".repeat(199));
+    expect(renderDigest(cut)).toContain(cut.reply);
+    expect(renderDigest(cut)).not.toMatch(/[\ud800-\udfff]/u);
+    expect(digest("中".repeat(198) + "📱提醒").reply).toBe("中".repeat(198) + "📱");
+  });
+
   it("counts tool calls by name with failures, keeping one sample per tool", () => {
     const d = buildTurnDigest({
       ...base,

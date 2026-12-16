@@ -1,3 +1,4 @@
+import { textPrefix } from "../shared/text-prefix.ts";
 import { botOwner } from "../shared/bot-owner.ts";
 import { sameAudience } from "./bot-visibility.ts"; import type { DefaultBotFields } from "../shared/default-bot.ts";
 import type { BotActivity } from "./store.ts";
@@ -271,7 +272,7 @@ const oneLine = (value: string): string => {
 
 export const clip = (value: string, max: number): string => {
   const flat = oneLine(value);
-  return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
+  return flat.length > max ? `${textPrefix(flat, max - 1)}…` : flat;
 };
 
 /** Brackets go too: "Scout]" would close the provenance note early and forge a speaker. */

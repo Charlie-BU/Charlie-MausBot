@@ -1,3 +1,4 @@
+import { textPrefix } from "../../shared/text-prefix.ts";
 import { userError } from "../user-errors.ts";
 // The secure credential cards request_credential adds: the card on the conversation's visible branch, settling it,
 // resuming the turn it paused, and the value a paired phone sealed for this computer. No card, message or log holds the value.
@@ -156,7 +157,7 @@ function outgoingFields(fields: Record<string, unknown>): EmailOutgoingFields {
 
 function customRequest(body: Record<string, unknown>): { label: string; reason: string; placeholder: string; delivery: SecretDelivery; replace: boolean } | { error: string } {
   const text = (value: unknown, max: number) => typeof value === "string"
-    ? [...value].map((ch) => (ch.charCodeAt(0) < 0x20 || ch === "\u007f" ? " " : ch)).join("").trim().slice(0, max)
+    ? textPrefix([...value].map((ch) => (ch.charCodeAt(0) < 0x20 || ch === "\u007f" ? " " : ch)).join("").trim(), max)
     : "";
   const label = text(body.label, CUSTOM_SECRET_LABEL_MAX);
   const reason = text(body.reason, CUSTOM_SECRET_REASON_MAX);
@@ -542,7 +543,7 @@ export function createSecretCards(deps: SecretCardsDeps) {
     }
     if (deps.providerKeysRefused && isProviderCredentialTarget(credentialId)) return { status: 403, body: { error: HOSTED_PROVIDER_SETTINGS_ERROR } };
     // A later request supersedes pending cards; the fresh card is appended FIRST, so a failed save leaves the prior cards actionable.
-    const reason = typeof body.reason === "string" ? body.reason.trim().slice(0, 240) : "";
+    const reason = typeof body.reason === "string" ? textPrefix(body.reason.trim(), 240) : "";
     const language = deps.threadLanguage?.(fromThreadId);
     const message = store.appendMessage(fromThreadId, {
       role: "bot",
@@ -579,7 +580,7 @@ export function createSecretCards(deps: SecretCardsDeps) {
     const refusal = deps.email ? deps.email.refusal() : "Email can't be connected here.";
     if (refusal || !deps.email) return { status: 403, body: { error: refusal } };
     const named = typeof body.address === "string" && /^[^\s@]+@[^\s@]+$/u.test(body.address.trim()) ? body.address.trim() : undefined;
-    const reason = typeof body.reason === "string" ? body.reason.trim().slice(0, CUSTOM_SECRET_REASON_MAX) : "";
+    const reason = typeof body.reason === "string" ? textPrefix(body.reason.trim(), CUSTOM_SECRET_REASON_MAX) : "";
     const language = deps.threadLanguage?.(threadId);
     if (named && deps.email.connected(named)) {
       const sending = deps.email.sendingProblem(named);

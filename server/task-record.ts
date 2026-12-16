@@ -1,3 +1,4 @@
+import { textPrefix } from "../shared/text-prefix.ts";
 import { approvalModeFor } from "../shared/approval-mode.ts";
 import type { TaskOpenedBy } from "../shared/wire.ts";
 import { newId } from "./contracts.ts";
@@ -7,7 +8,7 @@ export const UNTITLED_THREAD = "New thread";
 const TASK_TITLE_MAX = 80;
 
 export function threadTitleFrom(title?: string): string {
-  return title?.trim().slice(0, TASK_TITLE_MAX) || UNTITLED_THREAD;
+  return textPrefix(title?.trim() ?? "", TASK_TITLE_MAX) || UNTITLED_THREAD;
 }
 
 export function buildTask(bot: BotRecord, title?: string, projectId?: string, openedBy?: TaskOpenedBy,

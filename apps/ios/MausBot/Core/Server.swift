@@ -1,6 +1,43 @@
 import Foundation
 import Security
 
+// Old servers could clip an emoji between UTF-16 units in a stored preview.
+// Only retry failed decodes. Leave escaped backslashes and complete pairs intact.
+enum WireJSON {
+    static func decode<T: Decodable>(_ type: T.Type, from data: Data) throws -> T {
+        do { return try JSONDecoder().decode(type, from: data) }
+        catch let error as DecodingError {
+            guard case .dataCorrupted = error, let repaired = repairSurrogates(data) else { throw error }
+            return try JSONDecoder().decode(type, from: repaired)
+        }
+    }
+
+    private static func repairSurrogates(_ data: Data) -> Data? {
+        var bytes = Array(data)
+        let slash = UInt8(ascii: "\\")
+        func surrogate(at i: Int) -> UInt16? {
+            guard i + 6 <= bytes.count, bytes[i] == slash, bytes[i + 1] == UInt8(ascii: "u"),
+                  let unit = UInt16(String(decoding: bytes[(i + 2)..<(i + 6)], as: UTF8.self), radix: 16),
+                  (0xD800...0xDFFF).contains(unit) else { return nil }
+            return unit
+        }
+        var changed = false
+        var i = 0
+        while i < bytes.count {
+            guard bytes[i] == slash else { i += 1; continue }
+            guard let unit = surrogate(at: i) else { i += 2; continue }
+            if unit <= 0xDBFF, let next = surrogate(at: i + 6), next >= 0xDC00 {
+                i += 12
+                continue
+            }
+            bytes.replaceSubrange((i + 2)..<(i + 6), with: "fffd".utf8)
+            changed = true
+            i += 6
+        }
+        return changed ? Data(bytes) : nil
+    }
+}
+
 enum ClientError: LocalizedError, Equatable {
     case invalidAddress, untrusted, invalidCode, invalidResponse, invalidFile, keychain, interrupted
     case server(Int, String)
@@ -266,7 +303,7 @@ struct Server: Sendable {
     func get<T: Decodable>(_ path: String, _ query: [String: String] = [:]) async throws -> T {
         #if DEBUG || VERIFICATION
         if connection.origin.host == "ios-fixture.invalid", let sample = Showcase.tools(path: path, query: query) {
-            return try JSONDecoder().decode(T.self, from: sample)
+            return try WireJSON.decode(T.self, from: sample)
         }
         #endif
         return try await decode(request(path, query: query))
@@ -278,7 +315,7 @@ struct Server: Sendable {
 
     private func decode<T: Decodable>(_ request: URLRequest) async throws -> T {
         let data = try await checked(request)
-        do { return try JSONDecoder().decode(T.self, from: data) }
+        do { return try WireJSON.decode(T.self, from: data) }
         catch let error as LinkFailure { throw error }
         catch { throw ClientError.invalidResponse }
     }
@@ -400,7 +437,7 @@ struct EventParser {
         guard line.isEmpty && !lines.isEmpty else { return nil }
         defer { lines.removeAll(keepingCapacity: true); size = 0; id = nil }
         let data = Data(lines.joined(separator: "\n").utf8)
-        do { return try (JSONDecoder().decode(Event.self, from: data), id) }
+        do { return try (WireJSON.decode(Event.self, from: data), id) }
         catch let error as LinkFailure { throw error }
         catch { throw ClientError.invalidResponse }
     }

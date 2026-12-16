@@ -1,3 +1,4 @@
+import { textPrefix } from "../shared/text-prefix.ts";
 import { parseJson, type JsonValue } from "./schema.ts";
 import { isBotPackage, parseBotPackage, parsePackageDocument, upgradeV1, type PackageDocument, type ParsedBotPackage } from "./bot-package.ts";
 import { PACKAGE_V1_VERSION } from "../shared/package-format.ts";
@@ -196,7 +197,7 @@ export interface LibraryTeamRoles { name: string; summary: string; roles: Librar
 
 const oneLine = (text: string, max: number): string => {
   const line = text.replace(/\s+/g, " ").trim();
-  return line.length > max ? `${line.slice(0, max - 1).trimEnd()}…` : line;
+  return line.length > max ? `${textPrefix(line, max - 1).trimEnd()}…` : line;
 };
 
 function libraryRoles(team: ParsedShareableTeam): LibraryRole[] {

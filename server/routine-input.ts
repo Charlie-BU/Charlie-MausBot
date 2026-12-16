@@ -1,4 +1,5 @@
 // A routine as a person, a bot or an import asked for it, checked and cleaned before RoutineManager keeps it.
+import { textPrefix } from "../shared/text-prefix.ts";
 import { runsOnce } from "../shared/limit-reset.ts";
 import { cleanAttachments, cleanTimeoutMinutes } from "./routine-attachments.ts";
 import { loadChecks } from "./routine-load.ts";
@@ -7,8 +8,8 @@ import type { Routine, RoutineInput } from "./routines.ts";
 import { userErrorThrown } from "./user-errors.ts";
 
 export function sanitizeInput(input: RoutineInput, after: number): Omit<Routine, "id" | "createdAt" | "updatedAt" | "nextRunAt"> {
-  const name = String(input.name ?? "").trim().slice(0, 80);
-  const prompt = String(input.prompt ?? "").trim().slice(0, 20_000);
+  const name = textPrefix(String(input.name ?? "").trim(), 80);
+  const prompt = textPrefix(String(input.prompt ?? "").trim(), 20_000);
   const botId = String(input.botId ?? "").trim();
   if (!name) throw new Error("Give the routine a name");
   if (!prompt) throw new Error("Tell the bot what to do");

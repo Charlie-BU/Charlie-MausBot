@@ -1,3 +1,4 @@
+import { textPrefix } from "../shared/text-prefix.ts";
 import type { WireMessage as Message } from "../shared/wire.ts";
 import { envWhole } from "./env-limits.ts";
 import { HOST_FAULT_WHY, hostFaultOf, retryCannotFix } from "./host-fault.ts";
@@ -132,7 +133,7 @@ export class IncidentLedger {
 
 const fold = (text: string, max: number): string => {
   const line = text.replace(/```[\s\S]*?```/g, " ").replace(/\s+/g, " ").trim();
-  return line.length > max ? `${line.slice(0, max - 1).trimEnd()}…` : line;
+  return line.length > max ? `${textPrefix(line, max - 1).trimEnd()}…` : line;
 };
 
 const ordinal = (n: number): string => (n === 1 ? "first" : n === 2 ? "second" : n === 3 ? "third" : `${n}th`);

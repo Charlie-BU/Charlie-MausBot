@@ -734,3 +734,9 @@ describe("automation reports", () => {
     expect(f.lines().map((line: Message) => line.text)).toEqual(["Acme replied."]);
   });
 });
+
+it("clips run messages without leaving half an emoji before a closing question", () => {
+  expect(clipRunOutput("结果📱", 3)).toBe("结果");
+  const tail = "NEEDS INPUT: Send it?";
+  expect(clipRunOutput("结果📱 long report\n" + tail, tail.length + 6)).toBe("结果\n…\n" + tail);
+});

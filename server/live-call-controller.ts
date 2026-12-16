@@ -1,4 +1,5 @@
 // Nothing said on the call is logged; the summary line has counters only.
+import { textPrefix } from "../shared/text-prefix.ts";
 import { randomUUID } from "node:crypto";
 import { spokenConsent } from "../shared/call-consent.ts";
 import {
@@ -559,7 +560,7 @@ export class LiveCallController {
         this.append(call, "thinking", LIVE_COPY.answerPassed, id);
       } else if (call.question === question) {
         question.submitted = false;
-        this.append(call, "commentary", LIVE_COPY.saveFailed(result.error.trim().slice(0, 200)), id);
+        this.append(call, "commentary", LIVE_COPY.saveFailed(textPrefix(result.error.trim(), 200)), id);
       }
       return;
     }
@@ -588,7 +589,7 @@ export class LiveCallController {
         this.endSignedOut(call, id);
         return;
       }
-      const detail = error instanceof Error ? error.message.trim().slice(0, 200) : "";
+      const detail = error instanceof Error ? textPrefix(error.message.trim(), 200) : "";
       this.recordError(call, "send-failed");
       if (call.goodbye) return;
       this.append(call, "commentary", `The request could not be sent to ${call.botName}${detail ? `: ${detail}` : "."}`, id);
@@ -620,7 +621,7 @@ export class LiveCallController {
     if (!result || call.goodbye) return;
     if (!result.ok && call.approval === open) {
       open.submitted = false;
-      this.append(call, "commentary", LIVE_COPY.saveFailed(result.error.trim().slice(0, 200)), delegationId);
+      this.append(call, "commentary", LIVE_COPY.saveFailed(textPrefix(result.error.trim(), 200)), delegationId);
     }
   }
 

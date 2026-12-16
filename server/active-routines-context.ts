@@ -1,3 +1,4 @@
+import { textPrefix } from "../shared/text-prefix.ts";
 import { redactSecretsInText } from "./redact.ts";
 import type { Routine } from "./routines.ts";
 
@@ -7,7 +8,7 @@ const INTRO = "\n\nYour enabled automations (bounded previews, not permission to
 
 function preview(text: string, limit: number): string {
   const safe = redactSecretsInText(text).replace(/\s+/g, " ").trim();
-  return safe.length > limit ? `${safe.slice(0, limit - 1)}…` : safe;
+  return safe.length > limit ? `${textPrefix(safe, limit - 1)}…` : safe;
 }
 
 type EventMonitor = Pick<Routine, "id" | "botId" | "name" | "prompt" | "enabled" | "createdAt" | "sourceThreadId" | "resultsThreadId">;

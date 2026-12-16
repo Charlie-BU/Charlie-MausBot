@@ -1,3 +1,4 @@
+import { textPrefix } from "../shared/text-prefix.ts";
 import { decodeMessagePage, rowToMessage } from "./message-decode.ts";
 export { decodeMessagePage } from "./message-decode.ts";
 import { randomUUID } from "node:crypto";
@@ -885,7 +886,7 @@ export function recentMessages(threadIds: readonly string[], range: RecallRange,
       messageId: row.id,
       at: row.at,
       role: row.role,
-      snippet: folded.length > RECENT_HEAD_CHARS ? `${folded.slice(0, RECENT_HEAD_CHARS)}…` : folded,
+      snippet: folded.length > RECENT_HEAD_CHARS ? `${textPrefix(folded, RECENT_HEAD_CHARS)}…` : folded,
       ...(row.from_name ? { from: row.from_name } : {}),
       ...(peer ? { peer } : {}),
     };

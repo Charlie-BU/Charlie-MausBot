@@ -10,6 +10,7 @@
 //
 // The person sees it the way they see compaction today: one activity line for Claude Code's summary, the summary note for
 // OpenMausBot's fold.
+import { textPrefix } from "../../shared/text-prefix.ts";
 import type { IdleCompactResult } from "../contracts.ts";
 import { isContextMessage, type HandedState } from "../delta-context.ts";
 import { sinceFreshStart } from "../fresh-start.ts";
@@ -67,7 +68,7 @@ export interface WarmSummaryHostDeps {
 export function summaryInstructions(messages: readonly Message[]): string {
   const open = messages.filter((m) => m.kind === "options" && m.card?.requestType === "question" && !m.card.answered &&
     !m.card.dismissed && !m.card.expired && !m.card.stopped)
-    .map((m) => [m.card!.title, m.card!.subtitle].filter((part) => part?.trim()).join(": ").replace(/\s+/g, " ").trim().slice(0, 300))
+    .map((m) => textPrefix([m.card!.title, m.card!.subtitle].filter((part) => part?.trim()).join(": ").replace(/\s+/g, " ").trim(), 300))
     .filter(Boolean).slice(-5);
   return [
     "Keep the person's latest requests, corrections and decisions in their own words, and every question still waiting for an answer, theirs and yours.",

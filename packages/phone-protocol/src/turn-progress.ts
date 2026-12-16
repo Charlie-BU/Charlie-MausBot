@@ -1,3 +1,4 @@
+import { textPrefix } from "./text-prefix.ts";
 // The live status line's vocabulary, shared by the drivers that report it, the bus that coalesces it and the chat that
 // shows it. A turn.progress event is live only: it is never written to the event log or the message log.
 
@@ -56,7 +57,7 @@ export function progressFile(path: unknown): string | undefined {
   if (typeof path !== "string") return undefined;
   const name = path.replace(/[\\/]+$/, "").split(/[\\/]/).pop()?.replace(/\p{Cc}/gu, "").trim();
   if (!name) return undefined;
-  return name.length > 60 ? `${name.slice(0, 57)}…` : name;
+  return name.length > 60 ? `${textPrefix(name, 57)}…` : name;
 }
 
 /** Two reports that read the same on screen share a key, so only a visible change is worth a frame. */

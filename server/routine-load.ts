@@ -1,5 +1,6 @@
 // Routines and runs as routines.json holds them, read back into the shapes RoutineManager works with: anything a hand
 // edit or an older version left out of range is dropped, never trusted.
+import { textPrefix } from "../shared/text-prefix.ts";
 import { z } from "zod";
 
 import type { RoutineRequestOperation } from "../shared/routine-request.ts";
@@ -98,7 +99,7 @@ export function loadRoutine(routine: Routine, now: number): Routine | null {
     lastSkippedAt: Number.isSafeInteger(routine.lastSkippedAt) && routine.lastSkippedAt! >= 0 && routine.lastSkippedAt! <= MAX_DATE_MS ? routine.lastSkippedAt : undefined,
     installedPackage: loadInstalledPackage(routine.installedPackage),
     checkedAt: instant(routine.checkedAt),
-    checkTrouble: typeof routine.checkTrouble === "string" && routine.checkTrouble ? routine.checkTrouble.slice(0, 300) : undefined,
+    checkTrouble: typeof routine.checkTrouble === "string" && routine.checkTrouble ? textPrefix(routine.checkTrouble, 300) : undefined,
     checkTroubleCode: typeof routine.checkTrouble === "string" && routine.checkTrouble && typeof routine.checkTroubleCode === "string" ? routine.checkTroubleCode.slice(0, 80) : undefined,
     wakeAt: instant(routine.wakeAt),
     heldFor: isRoutineHoldCause(routine.heldFor) ? routine.heldFor : undefined,

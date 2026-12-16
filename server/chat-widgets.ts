@@ -1,4 +1,5 @@
 // A bot's widget tree is normalised, scrubbed of secrets and given its text fallback here, once; everything after reads the stored message.
+import { textPrefix } from "../shared/text-prefix.ts";
 import { tagsDevs } from "../shared/devs-mention.ts";
 import {
   parseWidgetInput, resolveWidgetAction, widgetActions, widgetFieldOptions, widgetFields, widgetToText, WIDGET_LIMITS,
@@ -86,7 +87,7 @@ function stable(value: unknown): string {
 }
 
 function clip(text: string): string {
-  return text.length <= WIDGET_LIMITS.fallback ? text : `${text.slice(0, WIDGET_LIMITS.fallback - 1).trimEnd()}…`;
+  return text.length <= WIDGET_LIMITS.fallback ? text : `${textPrefix(text, WIDGET_LIMITS.fallback - 1).trimEnd()}…`;
 }
 
 type CanonicalWidget =

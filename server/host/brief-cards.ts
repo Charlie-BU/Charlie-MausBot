@@ -1,3 +1,4 @@
+import { textPrefix } from "../../shared/text-prefix.ts";
 import type { ServerText } from "../../shared/server-text.ts";
 import { inboxNoteWords } from "./inbox-words.ts";
 // The server-built cards of the brief: the daily brief itself, meeting prep and the 10-minute reminder. Each is a widget
@@ -161,7 +162,7 @@ export interface BriefFacts {
 const BRIEF_TEXT = { line: 120, note: 160, sender: 40, label: 32, link: 600 } as const;
 
 function senderName(rawFrom: string): string {
-  const from = rawFrom.slice(0, 300);
+  const from = textPrefix(rawFrom, 300);
   const match = /^\s*"?([^"<]*?)"?\s*<([^>]*)>\s*$/.exec(from);
   return match ? match[1]!.trim() || match[2]!.trim() : from.trim();
 }

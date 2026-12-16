@@ -1,3 +1,4 @@
+import { textPrefix } from "../shared/text-prefix.ts";
 import { FollowupReadError } from "./followup-diagnostics.ts";
 import { z } from "zod";
 import type { ProactiveMatter, ProactiveWatch } from "../shared/proactive-v2.ts";
@@ -43,14 +44,13 @@ const SUMMARY_INSTRUCTIONS = [
 ].join(" ");
 
 function cleanText(value: string | undefined, max: number): string {
-  return value
-    ?.replace(/https?:\/\/\S+/gi, "")
+  return textPrefix((value ?? "")
+    .replace(/https?:\/\/\S+/gi, "")
     .replace(/https?:\/\//gi, "")
     .replace(/[\p{Cc}]+/gu, " ")
     .replace(/\]\s*\(/g, "] (")
     .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, max) ?? "";
+    .trim(), max);
 }
 
 const cleanCode = (value: string | undefined, max: number): string => cleanText(value?.replace(/`/g, ""), max);
@@ -106,7 +106,7 @@ export function factualSummary(text: string, fallback?: { repository?: string; b
 
   const paths = [
     ...new Set((comparison.files ?? [])
-      .map(f => f.filename.replace(/https?:\/\/\S+/gi, "").replace(/[^\p{L}\p{N}._/-]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 120))
+      .map(f => textPrefix(f.filename.replace(/https?:\/\/\S+/gi, "").replace(/[^\p{L}\p{N}._/-]/gu, " ").replace(/\s+/g, " ").trim(), 120))
       .filter(Boolean)),
   ];
   const shownPaths = paths.slice(0, 4);
@@ -176,7 +176,7 @@ export async function reviewCommitBranch(deps: FollowupReviewDependencies, matte
     const evidenceText = row.text.length <= 7000 ? row.text : JSON.stringify({
       attribution: parsedComparison && typeof parsedComparison === "object" && "attribution" in parsedComparison
         ? (parsedComparison as { attribution?: unknown }).attribution : undefined,
-      comparisonPreview: row.text.slice(0, 2000),
+      comparisonPreview: textPrefix(row.text, 2000),
     });
     deps.apply(botId, threadId, {
       matterId: id, expectedVersion: matter.version, eventId: change ?? "branch-anchor/" + key + "/" + matter.version,

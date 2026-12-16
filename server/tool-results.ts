@@ -1,4 +1,5 @@
 // Short-lived overflow for agents tool results: authorize the live turn first; ownership is both bot and conversation.
+import { textPrefix } from "../shared/text-prefix.ts";
 import { randomUUID } from "node:crypto";
 import { redactSecretsInText } from "../shared/redact.ts";
 
@@ -10,11 +11,7 @@ const MAX_RESULTS_PER_OWNER = 16;
 const MAX_BYTES = 16 * 1024 * 1024;
 const MAX_OWNER_BYTES = 2 * 1024 * 1024;
 
-export function toolResultPrefix(text: string, chars: number): string {
-  const prefix = text.slice(0, chars);
-  const last = prefix.charCodeAt(prefix.length - 1);
-  return last >= 0xd800 && last <= 0xdbff ? prefix.slice(0, -1) : prefix;
-}
+export const toolResultPrefix = textPrefix;
 
 type Owner = { botId: string; threadId: string };
 type SavedResult = Owner & { text: string; bytes: number; expiresAt: number; truncated: boolean };

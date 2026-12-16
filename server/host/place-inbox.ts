@@ -5,6 +5,7 @@
 // when it finishes: that is the asking bot's news, and its own answer to the person is what lands here.
 // Security: a guest's conversation stays out of the owner's lines, and the owner's stays out of a guest's. An ask is listed
 // only for someone who may answer it, so a guest's questions reach the owner labelled with who asked, never as their own.
+import { textPrefix } from "../../shared/text-prefix.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
@@ -229,7 +230,7 @@ export function createPlaceInbox(deps: PlaceInboxDeps) {
     const guest = deps.guestOf(threadId);
     const wire: InboxItem = { kind: "message", from: { name: bot.name, botId: bot.id }, replies: true };
     const posted = store.appendMessage(threadId, { role: "bot", kind: "text", text, inbox: wire, ...(group ? { from: { botId: bot.id, name: bot.name, color: bot.color } } : {}) });
-    addLine({ id: posted.id, botId: bot.id, threadId, ...(group ? { groupId: group.id } : {}), kind: "message", from: bot.name.slice(0, 200), ...(handed ? { workingFor: handed } : {}),
+    addLine({ id: posted.id, botId: bot.id, threadId, ...(group ? { groupId: group.id } : {}), kind: "message", from: textPrefix(bot.name, 200), ...(handed ? { workingFor: handed } : {}),
       ...(guest ? { guest } : {}), ...(group ? { untilReply: true } : {}), text: clip(text, NOTICE_TEXT_MAX), at: now() });
     if (group) store.patchGroup(group.id, { unread: true });
     else store.patchTask(bot.id, threadId, { unread: true });
@@ -252,7 +253,7 @@ export function createPlaceInbox(deps: PlaceInboxDeps) {
     if (bot) {
       const handed = workingFor(threadId);
       const guest = deps.guestOf(threadId);
-      addLine({ id: crypto.randomUUID(), botId: bot.id, threadId, ...(notification.groupId ? { groupId: notification.groupId } : {}), kind: result ? "result" : "notice", from: bot.name.slice(0, 200),
+      addLine({ id: crypto.randomUUID(), botId: bot.id, threadId, ...(notification.groupId ? { groupId: notification.groupId } : {}), kind: result ? "result" : "notice", from: textPrefix(bot.name, 200),
         ...(handed ? { workingFor: handed } : {}), ...(guest ? { guest } : {}), text: clip(notification.body || notification.title, NOTICE_TEXT_MAX), at: now(), ...(how.summary ? { job: threadId } : {}) });
     }
     return notification;

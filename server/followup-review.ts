@@ -1,3 +1,4 @@
+import { textPrefix } from "../shared/text-prefix.ts";
 import { FollowupReadError, logFollowupFailure } from "./followup-diagnostics.ts";
 import { createHash } from "node:crypto";
 import { z } from "zod";
@@ -51,10 +52,10 @@ export function reviewPrompt(matter: ProactiveMatter, fresh: Observation[], now:
     JSON.stringify({
       now: new Date(now).toISOString(), localTimeZone: currentTimeZone(), standingAttentionPreferences: preferences, matter: {
         title: matter.title, summary: matter.summary, draft: matter.draft,
-        wakes: matter.wakes.filter(wake => !wake.key.startsWith("update-") && !wake.key.startsWith("github-commits/")), previousEvidence: matter.evidence.slice(-8).map(e => e.text.slice(0, 450)),
-        recentDeliveries: matter.trace.filter(t => t.kind === "delivered").slice(-5).map(t => t.detail.slice(0, 400))
+        wakes: matter.wakes.filter(wake => !wake.key.startsWith("update-") && !wake.key.startsWith("github-commits/")), previousEvidence: matter.evidence.slice(-8).map(e => textPrefix(e.text, 450)),
+        recentDeliveries: matter.trace.filter(t => t.kind === "delivered").slice(-5).map(t => textPrefix(t.detail, 400))
       },
-      fresh: fresh.map(({ id, at, text, source, object, url }, i) => ({ i, id, at, text: text.slice(0, 3000), source, object, url }))
+      fresh: fresh.map(({ id, at, text, source, object, url }, i) => ({ i, id, at, text: textPrefix(text, 3000), source, object, url }))
     }),
   ].join("\n");
 }
@@ -116,7 +117,7 @@ export function createFollowupReview(deps: FollowupReviewDependencies) {
       const relevant = [...new Set(decision.evidence)].map(index => fresh[index]);
       if (!relevant.length || relevant.some(row => !row) || !decision.summary?.trim() || !decision.reason.trim() ||
         (decision.action === "notify" && !decision.message?.trim())) throw Error("Incomplete follow-up decision");
-      const evidence = relevant.map(row => ({ id: hash([row.account, row.id]), source: row.source, requires: [provenance(row)], text: row.text.slice(0, 7000), at: row.at, ...(row.url ? { url: row.url } : {}) }));
+      const evidence = relevant.map(row => ({ id: hash([row.account, row.id]), source: row.source, requires: [provenance(row)], text: textPrefix(row.text, 7000), at: row.at, ...(row.url ? { url: row.url } : {}) }));
       const eventId = "review-" + hash([id, watchKey, evidence.map(row => row.id)]);
       const completed = decision.action === "complete";
       const wakes: ProactiveWake[] = completed ? [] : (decision.wakes?.map(w => {

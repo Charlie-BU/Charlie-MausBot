@@ -1,3 +1,4 @@
+import { clientJSON } from "./harness/client-json.ts";
 // Google answers 403 ACCESS_TOKEN_SCOPE_INSUFFICIENT when a grant lacks a scope (gmail.settings.basic for a filter), and
 // Composio's default auth config never asks for it, so reconnecting cannot help: the fix is the person's own auth config.
 // Only failed calls count: Composio's successful answers quote the same wording (COMPOSIO_SEARCH_TOOLS known_pitfalls).
@@ -116,12 +117,12 @@ export function withFailedCallHint(
         const frame = JSON.parse(line.slice(5));
         if (!annotateFailedCall(frame, pattern, hint, slugs)) return line;
         changed = true;
-        return `data: ${JSON.stringify(frame)}`;
+        return `data: ${clientJSON(frame)}`;
       });
       return changed ? new TextEncoder().encode(lines.join("\n")) : bytes;
     }
     const frame = JSON.parse(text);
-    return annotateFailedCall(frame, pattern, hint, slugs) ? new TextEncoder().encode(JSON.stringify(frame)) : bytes;
+    return annotateFailedCall(frame, pattern, hint, slugs) ? new TextEncoder().encode(clientJSON(frame)) : bytes;
   } catch {
     return bytes;
   }

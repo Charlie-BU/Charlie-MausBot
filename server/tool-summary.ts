@@ -1,3 +1,4 @@
+import { textPrefix } from "../shared/text-prefix.ts";
 import { commandTitle, omitBinary } from "./command-preview.ts";
 // Redacted before it is cut: a key sliced in half would slip past the shapes redaction knows.
 import { MAX_QUESTION_TEXT } from "../shared/ask-question.ts";
@@ -42,7 +43,7 @@ export function toolDetailPreview(value: unknown): string | undefined {
   const safe = redactSecrets(bounded(value));
   const text = typeof safe === "string" ? safe : JSON.stringify(safe, null, 2);
   if (!text?.trim() || text === "{}" || text === "[]") return undefined;
-  return text.length > 6_000 ? `${text.slice(0, 6_000)}\n[… preview shortened]` : text;
+  return text.length > 6_000 ? `${textPrefix(text, 6_000)}\n[… preview shortened]` : text;
 }
 
 export const COMMAND_SUMMARY_MAX = 200;
@@ -60,7 +61,7 @@ function fieldsOf(input: unknown): Record<string, unknown> | undefined {
   return input as Record<string, unknown>;
 }
 
-const cut = (text: string, limit: number) => redactSecretsInText(text).trim().slice(0, limit);
+const cut = (text: string, limit: number) => textPrefix(redactSecretsInText(text).trim(), limit);
 
 export function commandSummary(input: unknown): string | undefined {
   const command = fieldsOf(input)?.command;

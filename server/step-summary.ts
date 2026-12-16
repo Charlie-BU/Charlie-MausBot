@@ -1,6 +1,7 @@
 // Security: every word here comes from the call's display summary and input preview, which are already redacted, and is
 // redacted again before it is cut. An environment assignment's value never leaves: the target skips assignments and the
 // detail masks their values.
+import { textPrefix } from "../shared/text-prefix.ts";
 import { progressFile, type LiveStep } from "../shared/turn-progress.ts";
 import { redactSecretsInText } from "./redact.ts";
 import { COMMAND_SUMMARY_MAX } from "./tool-summary.ts";
@@ -10,7 +11,7 @@ const ARG_MAX = 40;
 
 const cut = (text: string, limit: number): string => {
   const clean = redactSecretsInText(text.replace(/\p{Cc}+/gu, " ").replace(/\s+/g, " ").trim());
-  return clean.length > limit ? `${clean.slice(0, limit - 1).trimEnd()}…` : clean;
+  return clean.length > limit ? `${textPrefix(clean, limit - 1).trimEnd()}…` : clean;
 };
 
 const ASSIGNMENT = /(^|[\s;&|(`])([A-Za-z_][A-Za-z0-9_]*)=(?:«redacted \d+ chars»|"(?:[^"\\]|\\.)*"|'[^']*'|[^\s;&|)`]*)/g;
@@ -143,7 +144,7 @@ function shortArg(word: string): string {
   const site = siteOf(word);
   if (site) return site;
   const name = /[\\/]/.test(word) ? baseName(word) : word;
-  return name.length > ARG_MAX ? `${name.slice(0, ARG_MAX - 1)}…` : name;
+  return name.length > ARG_MAX ? `${textPrefix(name, ARG_MAX - 1)}…` : name;
 }
 
 const INLINE_SCRIPT: Record<string, RegExp> = { pwsh: /^-(?:c|command)$/i, powershell: /^-(?:c|command)$/i, cmd: /^\/c$/i };

@@ -1,5 +1,6 @@
 // What a bot's turn is told about its teammates' open work: the assignments it still waits on, and, for a Chief, the
 // questions teammates it manages wait on the person for.
+import { textPrefix } from "../../shared/text-prefix.ts";
 import type { PersonWait } from "../../shared/person-wait.ts";
 import { chiefLevel } from "../chief-level.ts";
 import type { HandoffView } from "../coordinator.ts";
@@ -59,11 +60,11 @@ export function createTeammatePrompts(deps: TeammatePromptDeps) {
     if (!pending.length) return "";
     const listed = pending.map((node) => {
       const card = node.status === "queued" ? undefined : deps.openPersonCard(node.threadId);
-      return { requestId: node.id, bot: store.bot(node.botId)?.name ?? "Teammate", threadId: node.threadId, assignment: node.text.slice(0, 1_000),
+      return { requestId: node.id, bot: store.bot(node.botId)?.name ?? "Teammate", threadId: node.threadId, assignment: textPrefix(node.text, 1_000),
         status: node.status === "queued" ? deps.queuedStatus(node)
           : card?.kind === "question" ? "stopped on its question in that teammate's thread; once you have the answer, send it there with coordinate_bots, or tell the person to open it"
           : card ? "stopped on a card waiting for the person in that teammate's thread; tell the person to open it" : "working on it now",
-        ...(card?.kind === "question" && card.label ? { question: escapeNotes(card.label).slice(0, 400) } : {}) };
+        ...(card?.kind === "question" && card.label ? { question: textPrefix(escapeNotes(card.label), 400) } : {}) };
     });
     return ` Assignments you already sent are still outstanding, and nothing in this conversation cancelled them: ${JSON.stringify(listed)}. Do not resend them, do not poll or wait for them, and do not tell the user they were lost. Each result returns to this conversation on its own and resumes you then. To change or add to one, send the change to the same teammate with coordinate_bots, with its threadId as thread: it goes into that work, answering the question it waits on or reaching the turn running it. Answer the message above with that work still in flight.`;
   }
@@ -85,7 +86,7 @@ export function createTeammatePrompts(deps: TeammatePromptDeps) {
     const now = deps.now?.() ?? waitNow();
     const readable = deps.readableFrom(threadId), asked = deps.asksActingPerson(threadId);
     const waiting = deps.waitingForPerson(bot, teammates, (other, botId) => readable(other) && asked(other, botId))
-      .map(({ since, ...one }) => ({ ...one, thread: escapeNotes(one.thread).slice(0, 120), question: escapeNotes(one.question).slice(0, 400),
+      .map(({ since, ...one }) => ({ ...one, thread: textPrefix(escapeNotes(one.thread), 120), question: textPrefix(escapeNotes(one.question), 400),
         ...(waitedLong(since, now) ? { waited: waitedWords(since, now) } : {}) }));
     if (!waiting.length) return "";
     const said = waiting.some((one) => one.waited) ? ` Those with "waited" have waited more than a day. ${SAY_LONG_WAIT}` : "";

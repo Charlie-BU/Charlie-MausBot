@@ -1,3 +1,4 @@
+import { textPrefix } from "../shared/text-prefix.ts";
 import { createProactiveV2 } from "./host/proactive-v2.ts";
 import { createFollowupDiscovery, type DiscoverySource } from "./followup-discovery.ts";
 import { createFollowupReview } from "./followup-review.ts";
@@ -98,7 +99,7 @@ export function createFollowupHost(deps: Dependencies) {
       return store.bots.flatMap(bot => {
         if (bot.composio === false || deps.held(bot.id) || !privateFollowupChat(bot.id, bot.threadId)) return [];
         const personalAssistant = !!bot.defaultBot;
-        const role = [bot.title, bot.description, bot.soul].filter(Boolean).join("\n").slice(0, 4000);
+        const role = textPrefix([bot.title, bot.description, bot.soul].filter(Boolean).join("\n"), 4000);
         const preferences = followupMatters.preferences(bot.id, bot.threadId);
         if (!personalAssistant && !role.trim() && !preferences.trim()) return [];
         const sources = (["gmail", "calendar", "github"] as DiscoverySource[]).filter(source => {

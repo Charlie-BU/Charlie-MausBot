@@ -12,6 +12,7 @@
 // Security: the link joins only servers the same person signs in to as owner (server/routes/bot-link.ts), and work that
 // crosses it counts as the person's own, as it does between two bots of one place. Open risk: whoever controls one side
 // can have the other side's bots act at their own approval levels; turning the link off on the computer ends that.
+import { textPrefix } from "../../shared/text-prefix.ts";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
@@ -207,7 +208,7 @@ export function createBotLink(deps: BotLinkDeps) {
   const isOnline = (peer: string) => live.get(peer)?.online === true;
   const placeName = (peer: string) => state?.peers[peer]?.place.name ?? "the other place";
   const directory = (): LinkedBot[] => deps.bots().filter((bot) => !bot.hidden && !bot.movedTo && /^[\w-]{1,128}$/u.test(bot.id)).map((bot) => ({
-    id: bot.id, name: bot.name, ...(bot.title ? { title: bot.title.slice(0, 200) } : {}), ...(bot.description ? { description: bot.description.slice(0, 400) } : {}),
+    id: bot.id, name: bot.name, ...(bot.title ? { title: textPrefix(bot.title, 200) } : {}), ...(bot.description ? { description: textPrefix(bot.description, 400) } : {}),
     ...(deps.model?.(bot) ? { model: deps.model(bot)!.slice(0, 200) } : {}), level: deps.level(bot),
     ...(bot.color ? { color: bot.color.slice(0, 64) } : {}), ...(bot.mascotBody ? { mascotBody: bot.mascotBody.slice(0, 64) } : {}), ...(bot.mascotFaceColor ? { mascotFaceColor: bot.mascotFaceColor.slice(0, 64) } : {}),
     ...(bot.chiefOfStaff ? { chief: true } : {}), ...(bot.threadId ? { threadId: bot.threadId } : {}),
@@ -348,17 +349,17 @@ export function createBotLink(deps: BotLinkDeps) {
     const origin = record?.origin;
     const frame: HandoffFrame = {
       t: "handoff", id: node.id, to: address.botId,
-      from: { botId: parent?.botId ?? "unknown", name: (sender?.name ?? "Teammate").slice(0, 120), threadId: parent?.threadId ?? node.threadId },
-      thread: node.threadId, text: node.text.slice(0, BRIEF_MAX), mode: node.mode,
-      origin: { kind: origin?.kind ?? "outside", ...(origin?.kind === "person" && origin.quote ? { quote: origin.quote.slice(0, 2_000) } : {}) },
-      ...(parent && deps.personName(parent.threadId) ? { person: deps.personName(parent.threadId)!.slice(0, 120) } : {}),
-      ...(record?.doneWhen ? { doneWhen: record.doneWhen.slice(0, 2_000) } : {}),
+      from: { botId: parent?.botId ?? "unknown", name: textPrefix((sender?.name ?? "Teammate"), 120), threadId: parent?.threadId ?? node.threadId },
+      thread: node.threadId, text: textPrefix(node.text, BRIEF_MAX), mode: node.mode,
+      origin: { kind: origin?.kind ?? "outside", ...(origin?.kind === "person" && origin.quote ? { quote: textPrefix(origin.quote, 2_000) } : {}) },
+      ...(parent && deps.personName(parent.threadId) ? { person: textPrefix(deps.personName(parent.threadId)!, 120) } : {}),
+      ...(record?.doneWhen ? { doneWhen: textPrefix(record.doneWhen, 2_000) } : {}),
     };
     const room = deps.rooms?.brief(node);
     if (room) {
-      frame.from = { botId: room.from.botId.slice(0, 200), name: room.from.name.trim().slice(0, 120) || "Room", threadId: frame.from.threadId };
-      frame.text = room.text.slice(0, BRIEF_MAX);
-      if (room.person) frame.person = room.person.slice(0, 120); else delete frame.person;
+      frame.from = { botId: room.from.botId.slice(0, 200), name: textPrefix(room.from.name.trim(), 120) || "Room", threadId: frame.from.threadId };
+      frame.text = textPrefix(room.text, BRIEF_MAX);
+      if (room.person) frame.person = textPrefix(room.person, 120); else delete frame.person;
     }
     const files = deps.files?.carried(node.id, "sent") ?? [];
     if (files.length) frame.files = metaOf(files);
@@ -401,7 +402,7 @@ export function createBotLink(deps: BotLinkDeps) {
   function resultFrame(id: string, work: Work): ResultFrame | null {
     if (!work.done) return null;
     const text = work.done.text ?? (work.child ? deps.coordinator().status(work.child)?.assignment.result : undefined) ?? (work.done.ok ? GONE : "");
-    return { t: "result", id, ok: work.done.ok, text: text.slice(0, 200_000), ...(work.done.outcome ? { outcome: work.done.outcome } : {}) };
+    return { t: "result", id, ok: work.done.ok, text: textPrefix(text, 200_000), ...(work.done.outcome ? { outcome: work.done.outcome } : {}) };
   }
   /** The files a finished assignment here returns to its requester. */
   const returned = (work: Work): readonly PassedFile[] => (work.done?.ok && work.child && work.ackedAt === undefined ? deps.files?.carried(work.child, "returned") ?? [] : []);
@@ -428,7 +429,7 @@ export function createBotLink(deps: BotLinkDeps) {
     const work = state.work[id];
     if (!work || work.done) return;
     if (childId) work.child = childId;
-    work.done = { ok: result.ok, ...(result.outcome ? { outcome: result.outcome } : {}), ...(result.text !== undefined ? { text: result.text.slice(0, 2_000) } : {}) };
+    work.done = { ok: result.ok, ...(result.outcome ? { outcome: result.outcome } : {}), ...(result.text !== undefined ? { text: textPrefix(result.text, 2_000) } : {}) };
     save();
     dispatchResult(id);
   }
@@ -628,7 +629,7 @@ export function createBotLink(deps: BotLinkDeps) {
   }
 
   function receipt(remote: Remote, outcome: PeerDeliveryReceipt["outcome"], detail: string, more: Partial<PeerDeliveryReceipt> = {}): PeerDeliveryReceipt {
-    return { botId: linkedId(remote.peer, remote.bot.id), botName: remote.bot.name, outcome, detail: detail.slice(0, 400), ...more };
+    return { botId: linkedId(remote.peer, remote.bot.id), botName: remote.bot.name, outcome, detail: textPrefix(detail, 400), ...more };
   }
 
   /** coordinate_bots for targets that live in another place; the rest go on as they always did (`local`). */

@@ -3,6 +3,7 @@ import { EventEmitter } from "node:events";
 import { Readable } from "node:stream";
 import { describe, expect, it } from "vitest";
 
+import { clientJSON } from "./client-json.ts";
 import { onParsedBody, parsedBodyOf, readBody } from "./http.ts";
 
 const request = (chunks: Buffer[]) => Readable.from(chunks) as unknown as IncomingMessage;
@@ -12,6 +13,16 @@ function splitInsideCharacter(bytes: Buffer, from: number): [Buffer, Buffer] {
   while ((bytes[cut]! & 0xc0) !== 0x80) cut += 1;
   return [bytes.subarray(0, cut), bytes.subarray(cut)];
 }
+
+it("keeps old broken previews readable without rewriting literal escapes or stored messages", () => {
+  const text = "📱\\ud83d\\\\\ud83d-\udc00";
+  const message = { text, digest: { reply: "报告\ud83d" }, code: JSON.stringify({ text }) };
+  expect(JSON.parse(clientJSON({ messages: [message] })).messages).toEqual([
+    { text: "📱\\ud83d\\\\�-�", digest: { reply: "报告�" }, code: message.code },
+  ]);
+  expect(message.digest.reply).toBe("报告\ud83d");
+  expect(clientJSON({ text: "📱\\ud83d" })).toBe(JSON.stringify({ text: "📱\\ud83d" }));
+});
 
 describe("readBody", () => {
   it("rejects a throwing body check without letting the exception escape the end callback", async () => {

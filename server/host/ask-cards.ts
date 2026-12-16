@@ -4,6 +4,7 @@
 // the person's inbox, which has the card itself. At Full access a teammate's question goes to its requester instead: its
 // card says who decides and what was picked, and blocks nothing. A card whose work ended, or that a newer question
 // replaced, closes, so nothing stale waits on the person.
+import { textPrefix } from "../../shared/text-prefix.ts";
 import { formatQuestionAnswers, isPersistentQuestionCard } from "../../shared/ask-question.ts";
 import { liveCardKind } from "../../shared/live-approval.ts";
 import { allowsTool, type ToolIdentity } from "../../shared/tool-scope.ts";
@@ -146,7 +147,7 @@ export function createAskCards(deps: AskCardsDeps) {
     }
     const parent = node.parentId ? deps.node(node.parentId) : undefined;
     const title = store.taskByThread(bot.id, node.threadId)?.title ?? "Teammate work";
-    const chip = `${bot.name} needs your input: ${withDefault(question).question.slice(0, 180)}`;
+    const chip = `${bot.name} needs your input: ${textPrefix(withDefault(question).question, 180)}`;
     const group = parent?.groupId ? store.group(parent.groupId) : undefined;
     let liveParent: HandoffView | undefined;
     if (parent?.groupId) liveParent = group && store.groupTaskByThread(group.id, parent.threadId) ? parent : undefined;
@@ -158,7 +159,7 @@ export function createAskCards(deps: AskCardsDeps) {
       store.appendMessage(liveParent.threadId, {
         role: "bot", kind: "activity",
         from: { botId: bot.id, name: bot.name, color: bot.color },
-        tool: { name: chip, ok: true, nameCode: "chat.notice.teammateNeedsInput", nameParams: { name: bot.name, question: withDefault(question).question.slice(0, 180) } },
+        tool: { name: chip, ok: true, nameCode: "chat.notice.teammateNeedsInput", nameParams: { name: bot.name, question: textPrefix(withDefault(question).question, 180) } },
         ...(node.groupId ? { comm: { groupId: node.groupId, threadId: node.threadId, withBotId: bot.id, withName: bot.name, withColor: bot.color } }
           : { threadRef: { botId: bot.id, threadId: node.threadId, title } }),
       });
@@ -182,7 +183,7 @@ export function createAskCards(deps: AskCardsDeps) {
     const language = conversationLanguage(node.threadId);
     const room = node.groupId ? store.group(node.groupId) : undefined;
     const body = node.cards?.length ? serverLine(language, "server.teammates.stillWaitingCard", { days })
-      : serverLine(language, "server.teammates.stillWaiting", { days, question: withDefault(node.question ?? "").question.slice(0, 180) });
+      : serverLine(language, "server.teammates.stillWaiting", { days, question: textPrefix(withDefault(node.question ?? "").question, 180) });
     notify(buildNotification("question", bot, node.threadId, body, { avatarUrl: bot.avatarUrl, ...(room ? { group: { id: room.id, name: room.name } } : {}) }));
     if (room) store.patchGroup(room.id, { unread: true });
     else store.patchTask(bot.id, node.threadId, { unread: true });

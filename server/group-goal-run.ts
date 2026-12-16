@@ -1,3 +1,4 @@
+import { textPrefix } from "../shared/text-prefix.ts";
 import type { ServerText } from "../shared/server-text.ts";
 import { noticeFailure } from "./chat-notices.ts";
 import type { GroupGoalRunStatus } from "../shared/group-goal-run.ts";
@@ -36,7 +37,7 @@ export function groupGoalCompletionTurnId(
 }
 
 const bounded = (value: unknown, max: number): string =>
-  typeof value === "string" ? value.trim().slice(0, max) : "";
+  typeof value === "string" ? textPrefix(value.trim(), max) : "";
 
 /** A reply without its private goal envelopes; a turn outside the goal's own (a teammate's result waking the lead) can write one too. */
 export function visibleCoordinatorText(text: string): string {
@@ -347,7 +348,7 @@ export async function runGoalRun<Bot extends GoalRunMember>(deps: GoalRunDeps<Bo
       return;
     }
     if (!coordinatorResult.ran || coordinatorResult.outcome !== "settled") {
-      const reason = coordinatorResult.stopReason?.trim().slice(0, 120);
+      const reason = textPrefix(coordinatorResult.stopReason?.trim() ?? "", 120);
       deps.finish("failed", `${coordinator.name} could not complete the coordination step${reason ? ` — ${reason}` : ""}.`);
       return;
     }
@@ -408,16 +409,16 @@ export async function runGoalRun<Bot extends GoalRunMember>(deps: GoalRunDeps<Bo
         deps.finish("blocked", `Teammates stayed busy past the wait limit ${waitExhaustions} times — try again when the team is free.`);
         return;
       }
-      const reason = workerResult.stopReason?.trim().slice(0, 120) ?? `${workerBot.name} stayed busy`;
+      const reason = workerResult.stopReason == null ? `${workerBot.name} stayed busy` : textPrefix(workerResult.stopReason.trim(), 120);
       deps.note(`${reason} — asking ${coordinator.name} to reassign`);
       deps.progress(`${reason}. ${coordinator.name} is reassigning.`);
       coordinatorNote =
-        `${reason} and could not take the assignment "${decision.instruction.slice(0, 160)}". ` +
+        `${reason} and could not take the assignment "${textPrefix(decision.instruction, 160)}". ` +
         "Reassign it to another available member, do it yourself if you can, or report blocked.";
       continue;
     }
     if (!workerResult.ran || workerResult.outcome !== "settled" || !workerResult.replyText.trim()) {
-      const reason = workerResult.stopReason?.trim().slice(0, 120);
+      const reason = textPrefix(workerResult.stopReason?.trim() ?? "", 120);
       deps.finish("failed", `${workerBot.name} could not return a result to ${coordinator.name}${reason ? ` — ${reason}` : ""}.`);
       return;
     }

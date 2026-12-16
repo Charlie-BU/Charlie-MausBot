@@ -1,3 +1,4 @@
+import { textPrefix } from "../shared/text-prefix.ts";
 import { nameIsCommand } from "../shared/tool-name.ts";
 import { OMITTED_COMMAND, omitBinary } from "./command-preview.ts";
 import { errorTranscript } from "../shared/client-cancel.ts";
@@ -134,7 +135,7 @@ export function turnEvidence(rows: readonly Message[]): TurnEvidence {
 
 function clip(text: string, max: number): string {
   const flat = text.replace(/\s+/g, " ").trim();
-  return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
+  return flat.length > max ? `${textPrefix(flat, max - 1)}…` : flat;
 }
 
 function sentence(text: string): string {

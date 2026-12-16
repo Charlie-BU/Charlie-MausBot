@@ -1,3 +1,4 @@
+import { textPrefix } from "../shared/text-prefix.ts";
 import { redactParams, redactSecretsInText } from "../shared/redact.ts";
 import { formatServerText, isReferenceParam, type ServerText, type ServerTextParams } from "../shared/server-text.ts";
 import { CHAT_NOTICE } from "./chat-notices.ts";
@@ -90,14 +91,14 @@ export type RoutineLine = { text: string; codes: RoutineLineCodes };
 
 /** The code is kept only when its params rebuild the stored text byte for byte. */
 export function fittedLine(field: "error" | "attention", english: string, text: ServerText | undefined): RoutineLine {
-  const full = redactSecretsInText(english), stored = full.slice(0, RUN_LINE_MAX);
+  const full = redactSecretsInText(english), stored = textPrefix(full, RUN_LINE_MAX);
   const none: RoutineLine = { text: stored, codes: { [`${field}Code`]: undefined, [`${field}Params`]: undefined } };
   if (!text || template(text.key) === undefined) return none;
   let params = text.params && redactParams(text.params);
   const last = /\{(\w+)\}$/.exec(template(text.key)!)?.[1];
   const value = last ? params?.[last] : undefined;
   if (stored !== full && last && typeof value === "string" && !isReferenceParam(last, value)) {
-    params = { ...params, [last]: value.slice(0, Math.max(0, value.length - (full.length - stored.length))) };
+    params = { ...params, [last]: textPrefix(value, Math.max(0, value.length - (full.length - stored.length))) };
   }
   if (composed(text.key, params) !== stored) return none;
   return { text: stored, codes: { [`${field}Code`]: text.key, [`${field}Params`]: params } };
@@ -116,7 +117,7 @@ export function runLineFields(field: "error" | "attention", english: string, tex
 export function applyCheckResult(routine: RoutineTroubleCode & { checkTrouble?: string; wakeAt?: number; checkedAt?: number }, result: RoutineCheckResult, now: number): void {
   for (const field of ["wakeAt", "checkTrouble", "checkTroubleCode"] as const) delete routine[field];
   Object.assign(routine, result.wakeAt === undefined ? {} : { wakeAt: result.wakeAt },
-    result.trouble ? { checkTrouble: result.trouble.slice(0, 300), ...(result.troubleCode ? { checkTroubleCode: result.troubleCode } : {}) } : {},
+    result.trouble ? { checkTrouble: textPrefix(result.trouble, 300), ...(result.troubleCode ? { checkTroubleCode: result.troubleCode } : {}) } : {},
     result.trouble || result.run ? {} : { checkedAt: now });
 }
 
@@ -131,15 +132,15 @@ export function clipRunOutput(text: string, max: number): string {
   const at = lines.findLastIndex((line) => CLOSING_QUESTION.test(line));
   const after = at < 0 ? [] : lines.slice(at + 1).filter((line) => line.trim());
   const closing = at >= 0 && (after.length === 0 || (after.length === 1 && /^default:/i.test(after[0]!.trim())));
-  if (!closing) return text.slice(0, max);
+  if (!closing) return textPrefix(text, max);
   const tail = lines.slice(at).join("\n").trim();
   if (tail.length > max) {
     const question = lines[at]!.trim();
     // A bare NEEDS INPUT: line asks through its default: line, so that line is kept (cut) with it.
     // Blank lines between them and the default: line's own indent say nothing, so they go first; otherwise they could push it out.
-    if (!question.replace(CLOSING_QUESTION, "").trim()) return `${[question, ...after.map((line) => line.trim())].join("\n").slice(0, max - 1)}…`;
-    return question.length <= max ? question : `${question.slice(0, max - 1)}…`;
+    if (!question.replace(CLOSING_QUESTION, "").trim()) return `${textPrefix([question, ...after.map((line) => line.trim())].join("\n"), max - 1)}…`;
+    return question.length <= max ? question : `${textPrefix(question, max - 1)}…`;
   }
   const room = max - tail.length - 3;
-  return room > 0 ? `${text.slice(0, room).trimEnd()}\n…\n${tail}` : tail;
+  return room > 0 ? `${textPrefix(text, room).trimEnd()}\n…\n${tail}` : tail;
 }

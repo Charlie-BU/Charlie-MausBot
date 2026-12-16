@@ -5,6 +5,7 @@
 // (resolved, so `..` and links out land outside and are refused); files are read without following links and each one is
 // re-checked to be inside the folder when it is opened; dotfiles, env files, keys and node_modules never go. The relay
 // token stays in included-hosting.ts: nothing here sees it, so no answer or record can carry it.
+import { textPrefix } from "../../shared/text-prefix.ts";
 import { createHash, randomBytes } from "node:crypto";
 import { lstat, readdir, realpath, rename, stat, unlink, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
@@ -87,7 +88,7 @@ export async function collectAppFiles(folder: string, limits: HostingAllowance["
   return { files, bytes: files.reduce((sum, file) => sum + file.data.byteLength, 0), skipped };
 }
 
-const oneLine = (value: string, max: number) => value.replace(/[\p{Cc}\s]+/gu, " ").trim().slice(0, max);
+const oneLine = (value: string, max: number) => textPrefix(value.replace(/[\p{Cc}\s]+/gu, " ").trim(), max);
 const iso = (at: number) => new Date(at).toISOString();
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 

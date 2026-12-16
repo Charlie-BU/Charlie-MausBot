@@ -1,3 +1,4 @@
+import { textPrefix } from "../../shared/text-prefix.ts";
 import { piModelId } from "./pi-model-id.ts";
 import { RuntimeNoticeError, runtimeErrorText } from "./runtime-notice-error.ts";
 // The pi coding agent (@earendil-works/pi-coding-agent) over its own stdio JSON-RPC mode
@@ -15,11 +16,10 @@ import { instanceEnvNames } from "../bot-box/env.ts";
 import {
   deletePromptSplitReceipt,
   promptHalves,
-  readPromptSplitReceipt,
+  readPromptSplitReceipt, type PromptSplitReceipt,
   splitSessionPrompt,
   writePromptSplitReceipt,
 } from "./prompt-split.ts";
-import type { PromptSplitReceipt } from "./prompt-split.ts";
 import { SPAWNED_PROXIES } from "../proxy-paths.ts";
 import { commandSummary, toolDetailPreview } from "../tool-summary.ts";
 
@@ -579,7 +579,7 @@ export const PiDriver: ProviderDriver<PiConfig> = {
           emit({
             ...base(threadId, turnId),
             type: "runtime.error",
-            message: String(endErrorMessage ?? "pi turn failed").slice(0, 2_000),
+            message: textPrefix(String(endErrorMessage ?? "pi turn failed"), 2_000),
           });
           settle(false, "failed", runUsage.usage);
           return;
@@ -648,7 +648,7 @@ export const PiDriver: ProviderDriver<PiConfig> = {
               type: "item.started",
               itemType: "tool",
               itemId: evt.toolCallId,
-              title: String(evt.toolName ?? "tool").slice(0, 80),
+              title: textPrefix(String(evt.toolName ?? "tool"), 80),
               summary: commandSummary(evt.args),
               input: toolDetailPreview(evt.args),
             });
@@ -674,7 +674,7 @@ export const PiDriver: ProviderDriver<PiConfig> = {
               const isQuestion = isSelect || evt.method === "input";
               const selectOptions: string[] = isSelect && Array.isArray(evt.options)
                 ? evt.options.filter((option): option is string => typeof option === "string") : [];
-              const summary = String(evt.title ?? (isQuestion ? "pi has a question" : "pi wants confirmation")).slice(0, isQuestion ? MAX_QUESTION_TEXT : 200);
+              const summary = textPrefix(String(evt.title ?? (isQuestion ? "pi has a question" : "pi wants confirmation")), isQuestion ? MAX_QUESTION_TEXT : 200);
               const question = isSelect
                 ? (parseAskQuestions({
                     questions: [{ question: summary, options: selectOptions }],
@@ -916,7 +916,7 @@ export const PiDriver: ProviderDriver<PiConfig> = {
             emit({
               ...base(threadId, turnId),
               type: "runtime.error",
-              message: String(err?.message ?? err).slice(0, 2_000),
+              message: textPrefix(String(err?.message ?? err), 2_000),
             });
             settle(false);
           },
@@ -925,7 +925,7 @@ export const PiDriver: ProviderDriver<PiConfig> = {
         emit({
           ...base(threadId, turnId),
           type: "runtime.error",
-          message: String((err as Error)?.message ?? err).slice(0, 2_000),
+          message: textPrefix(String((err as Error)?.message ?? err), 2_000),
         });
         settle(false);
       }

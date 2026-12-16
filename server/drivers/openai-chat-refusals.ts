@@ -1,4 +1,5 @@
 // How a chat-completions provider says no to a request, and what that means for the turn.
+import { textPrefix } from "../../shared/text-prefix.ts";
 import { ChatProtocolError, object } from "./openai-chat-protocol.ts";
 
 export interface ProviderBody {
@@ -26,10 +27,10 @@ export function httpErrorDetail(body: string, limit = 500): string {
   let json: ProviderBody | undefined;
   try { json = object(JSON.parse(body)); } catch { json = undefined; }
   const message = json ? providerError(json) : null;
-  if (!message || message === "unknown error") return body.slice(0, limit);
+  if (!message || message === "unknown error") return textPrefix(body, limit);
   const code = object(json?.error)?.code;
   const suffix = typeof code === "string" && MACHINE_CODE.test(code) ? ` (${code})` : "";
-  return message.slice(0, limit) + suffix;
+  return textPrefix(message, limit) + suffix;
 }
 
 export class UnsupportedChatToolsError extends Error {}
@@ -94,13 +95,13 @@ export function refusedToolCallFailure(error: RejectedToolCallError, earlierStep
   const next = earlierSteps
     ? "The steps before it already ran, so ask only for what's left."
     : "Nothing ran. Retry; if it keeps happening, rephrase the request or choose another model.";
-  return `The model ${what}. ${next} Provider: ${words.slice(0, 200)}`;
+  return `The model ${what}. ${next} Provider: ${textPrefix(words, 200)}`;
 }
 
 export function completionError(json: ProviderBody, label: string): ChatProtocolError | null {
   const message = providerError(json);
   if (!message) return null;
-  const text = `provider returned a ${label}: ${message.slice(0, 200)}`;
+  const text = `provider returned a ${label}: ${textPrefix(message, 200)}`;
   const refusal = toolCallRefusal(json.error);
   return refusal ? new RejectedToolCallError(text, refusal) : new ChatProtocolError(text);
 }

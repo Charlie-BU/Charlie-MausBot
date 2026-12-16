@@ -2,6 +2,7 @@
 // through the connected-apps relay, with no AI turn, as the default connected account of each app, or the one the host
 // names when an app has several. Tool names, arguments and answer shapes follow Composio's documentation; the fixtures are
 // not yet checked against the live service, so an answer of any other shape is an error, never an empty list.
+import { textPrefix } from "../shared/text-prefix.ts";
 import { findMeetingLink } from "../shared/meetings.ts";
 import { parseMcpResponse } from "./connector-tools-list.ts";
 
@@ -130,7 +131,7 @@ async function inParallel<T, R>(items: readonly T[], limit: number, run: (item: 
 export function toolData(slug: string, frame: Record<string, unknown> | null): unknown {
   if (!frame) throw new Error(`${slug}: no answer`);
   const rpcError = record(frame.error)?.message;
-  if (typeof rpcError === "string") throw new Error(rpcError.slice(0, 300));
+  if (typeof rpcError === "string") throw new Error(textPrefix(rpcError, 300));
   const result = record(frame.result);
   const parts = Array.isArray(result?.content) ? result.content : [];
   const text = parts.map(record).find((part) => typeof part?.text === "string")?.text as string | undefined;
@@ -143,14 +144,14 @@ export function toolData(slug: string, frame: Record<string, unknown> | null): u
     throw new Error(`${slug}: the answer was not JSON`);
   }
   if (!body) throw new Error(`${slug}: the answer was not an object`);
-  if (body.successful === false) throw new Error(String(body.error ?? `${slug} failed`).slice(0, 300));
+  if (body.successful === false) throw new Error(textPrefix(String(body.error ?? `${slug} failed`), 300));
   const results = record(body.data)?.results;
   if (Array.isArray(results)) {
     const response = record(results.map(record).find((item) => item?.tool_slug === slug)?.response);
     if (!response) throw new Error(`${slug}: missing from the answer`);
     if (response.successful === false) {
       const status = record(response.data)?.status_code;
-      throw new ToolAnswerError(String(response.error ?? `${slug} failed`).slice(0, 300), typeof status === "number" ? status : undefined);
+      throw new ToolAnswerError(textPrefix(String(response.error ?? `${slug} failed`), 300), typeof status === "number" ? status : undefined);
     }
     if (!("data" in response)) {
       if ("data_preview" in response) throw new ShortenedAnswerError(`${slug}: the answer was too large and came back shortened; ask for fewer`);
@@ -274,7 +275,7 @@ function emailHeader(raw: unknown): EmailHeader | null {
     at: sentAt(item),
     from: senderOf(item),
     subject: flat(item.subject ?? preview?.subject ?? headerValue(item, "subject")),
-    preview: flat(preview?.body ?? item.snippet ?? item.messageText).slice(0, PREVIEW_MAX),
+    preview: textPrefix(flat(preview?.body ?? item.snippet ?? item.messageText), PREVIEW_MAX),
   };
 }
 

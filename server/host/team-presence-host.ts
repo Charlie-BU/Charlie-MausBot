@@ -5,6 +5,7 @@
 // Security: the one rule is `reads`. A conversation counts only when more than one person can read it (a bot's shared
 // chat, a group chat) and the person can; anything else, a private chat above all, is taken as "no conversation", so
 // nobody, an admin included, learns that it is open, which bot it is with or that it exists.
+import { clientJSON } from "../harness/client-json.ts";
 import { ownerEmail } from "../../shared/bot-owner.ts";
 import { PRESENCE_HERE_PATH, type PersonPresence, type PresenceFrame } from "../../shared/team-presence.ts";
 import { audienceMember, type Audience } from "../audience.ts";
@@ -44,7 +45,7 @@ function teamPerson(session: PresenceStream["person"] | undefined): string | nul
   return session?.membershipAuthority === "team" && session.email && !session.moveIn ? ownerEmail(session.email) : null;
 }
 
-const frameOf = (frame: PresenceFrame) => `data: ${JSON.stringify(frame)}\n\n`;
+const frameOf = (frame: PresenceFrame) => `data: ${clientJSON(frame)}\n\n`;
 
 /** Sends a presence frame, cutting loose a stream that cannot take it, as every other frame does. */
 function send(stream: SseFanoutClient, frame: string): void {

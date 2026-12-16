@@ -1,3 +1,4 @@
+import { textPrefix } from "../../shared/text-prefix.ts";
 import { callFollowupTool } from "./agents-followup-tool.ts";
 // Runs one agents tool: check arguments, call the harness, render the model's text. Stateless;
 // per-turn limits are the harness's, since one proxy can serve many turns of a warm engine.
@@ -101,7 +102,7 @@ function renderAssignmentStatus(r: Json, id: string): string {
     lines.push(`It is parked on a question for the person: ${JSON.stringify(question)}. Nothing moves until the person answers it in that thread; tell them and do not keep checking.`);
   }
   const result = typeof a.result === "string" ? a.result.trim() : "";
-  if (result) lines.push(`Result${result.length > RESULT_HEAD ? " (first part)" : ""}: ${result.slice(0, RESULT_HEAD)}`);
+  if (result) lines.push(`Result${result.length > RESULT_HEAD ? " (first part)" : ""}: ${textPrefix(result, RESULT_HEAD)}`);
   const children = Array.isArray(r.children) ? r.children.filter(jsonRecord) : [];
   if (children.length) lines.push("Its own hand-offs:", ...children.map((child) => `- ${assignmentLine(child)}`));
   const settled = a.status === "completed" || a.status === "failed" || a.status === "cancelled" || a.status === "done";
@@ -161,7 +162,7 @@ const SKILL_SEARCH_HITS = 8;
 function skillSearchResult(query: string, rows: unknown[]): { text: string } {
   const enabled = rows.filter(jsonRecord).filter((row) => row.enabled === true && typeof row.name === "string").map((row) => ({
     name: String(row.name),
-    description: typeof row.description === "string" ? row.description.replace(/\s+/g, " ").slice(0, 300) : "",
+    description: typeof row.description === "string" ? textPrefix(row.description.replace(/\s+/g, " "), 300) : "",
     file: typeof row.file === "string" ? row.file : "",
   }));
   const hits = rankSkills(enabled, query).slice(0, SKILL_SEARCH_HITS);
@@ -360,7 +361,7 @@ export async function callTool(called: string, input: Json, context: ToolCallCon
     if (!bots.length) return { text: "No other bots you can reach yet." };
     const lines = bots.map((b) => {
       const role = b.title ? ` — ${b.title}` : "";
-      const about = b.description ? ` (${String(b.description).slice(0, 120)})` : "";
+      const about = b.description ? ` (${textPrefix(String(b.description), 120)})` : "";
       const state = typeof b.statusText === "string"
         ? (b.status === "available" ? "" : b.statusText)
         : (b.busy ? "busy" : "");
@@ -605,7 +606,7 @@ export async function callTool(called: string, input: Json, context: ToolCallCon
     if (!isCredentialTargetId(credentialId)) {
       return { text: "request_credential needs a supported credential_id.", isError: true };
     }
-    const reason = typeof args.reason === "string" ? args.reason.trim().slice(0, 240) : "";
+    const reason = typeof args.reason === "string" ? textPrefix(args.reason.trim(), 240) : "";
     const r = await api("/api/internal/request-credential", {
       method: "POST",
       body: JSON.stringify({
@@ -628,7 +629,7 @@ export async function callTool(called: string, input: Json, context: ToolCallCon
   if (name === "request_sign_in") {
     const site = typeof args.site === "string" ? args.site.trim() : "";
     if (!site) return { text: "request_sign_in needs site: the page's address or its domain, such as example.com.", isError: true };
-    const reason = typeof args.reason === "string" ? args.reason.trim().slice(0, 240) : "";
+    const reason = typeof args.reason === "string" ? textPrefix(args.reason.trim(), 240) : "";
     const r = await api("/api/internal/request-sign-in", {
       method: "POST",
       body: JSON.stringify({ fromBotId: BOT_ID, fromThreadId: THREAD_ID, site, ...(reason ? { reason } : {}) }),

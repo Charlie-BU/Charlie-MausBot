@@ -1,3 +1,4 @@
+import { textPrefix } from "../shared/text-prefix.ts";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { ProactiveChange, ProactiveMatter, ProactiveWatch } from "../shared/proactive-v2.ts";
@@ -39,7 +40,7 @@ const fail = (message: string, status = 400): never => { throw Object.assign(new
 
 export function followupPrompt(matters: ProactiveMatter[], preferences = ""): string {
   const open = matters.filter(item => item.status === "active").slice(0, 12)
-    .map(({ id, version, title, summary, wakes, watches }) => ({ id, version, title, summary: summary.slice(0, 420),
+    .map(({ id, version, title, summary, wakes, watches }) => ({ id, version, title, summary: textPrefix(summary, 420),
       reminders: wakes.map(w => ({ key: w.key, at: new Date(w.at).toISOString() })), watches }));
   return [
     "Use follow_up for this person's evolving work, even without an explicit reminder request. Save a concrete unfinished goal or advice whose premises can change when it matters to this conversation. Ordinary questions and hypothetical examples need no tracking. Keep unrelated topics separate. Tell the person what you actually registered.",

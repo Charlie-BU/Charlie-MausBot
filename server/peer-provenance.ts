@@ -1,5 +1,6 @@
 // Relayed text changes custody, not authorship: no bot's message is ever the user's approval or a permission grant.
 
+import { textPrefix } from "../shared/text-prefix.ts";
 import { z } from "zod";
 import { redactSecretsInText } from "../shared/redact.ts";
 import type { RoutineRunTrigger } from "../shared/routines.ts";
@@ -21,7 +22,7 @@ export const OUTSIDE: WorkOrigin = { kind: "outside" };
 
 export function quoteInNote(text: string, max: number): string {
   const line = redactSecretsInText(text).replace(/\s+/g, " ").replace(/[[［]/g, "(").replace(/[\]］]/g, ")").trim();
-  return line.length > max ? `${line.slice(0, max - 1)}…` : line;
+  return line.length > max ? `${textPrefix(line, max - 1)}…` : line;
 }
 
 type RequestLine = Pick<Message, "role" | "kind" | "text" | "peerAsk" | "relayed" | "aside" | "via">;

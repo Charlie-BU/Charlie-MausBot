@@ -1,6 +1,7 @@
 // index.ts's wiring of the link between a person's computer and their Cloud (server/bot-link/link.ts): the link over this
 // server's store and coordinator, the computer's end that asks the Cloud, and the routes. With the link off (no
 // bot-link.json in the data folder) `start` asks nobody and every hook here answers as if the link did not exist.
+import { textPrefix } from "../../shared/text-prefix.ts";
 import { dirname } from "node:path";
 
 import { createDialer } from "../bot-link/dial.ts";
@@ -106,7 +107,7 @@ export function createBotLinkHost(deps: BotLinkHostDeps) {
       const done = child.status === "completed";
       store.appendMessage(parent.threadId, { role: "bot", kind: "activity", roomRequest: { id: child.id, phase: "result" }, ...deps.files.returnedWith(child, parent),
         tool: { name: teammateResultRow(deps.language(parent.threadId), child, name, undefined, undefined), ok: done,
-          ...(done && child.result.trim() ? { output: redactSecretsInText(child.result.trim()).slice(0, 2_000) } : {}) } });
+          ...(done && child.result.trim() ? { output: textPrefix(redactSecretsInText(child.result.trim()), 2_000) } : {}) } });
       if (room) store.markGroupThreadUnread(room.id, parent.threadId, true);
       else if (!parent.parentId && parent.reply !== "poll") store.patchTask(parent.botId, parent.threadId, { unread: true });
     },

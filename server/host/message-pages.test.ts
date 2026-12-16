@@ -70,6 +70,8 @@ it("returns just the latest text preview for a metadata list", () => {
   const pages = messagePages({ activePath: vi.fn(), activePathIndex: vi.fn(), activeLeaf: vi.fn(), messagesFor: vi.fn(), messagesBefore: vi.fn(),
     messagesTail: () => ({ messages: [text, tool], activeLeafId: tool.id, hasMore: false }) });
   expect(pages.messagePage("t", 0, false, true)).toEqual({ messages: [], previewText: "Saved", previewMessageAt: text.at, activeLeafId: tool.id });
+  text.text = "文".repeat(239) + "📱";
+  expect(pages.messagePage("t", 0, false, true)).toMatchObject({ previewText: "文".repeat(239) });
 });
 
 it("finds the actual conversation timestamp beyond an activity-only tail", () => {

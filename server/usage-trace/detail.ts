@@ -1,5 +1,6 @@
 // The one short line a trace shows beside a tool: the query, the page, the action. Typed text, messages and file bodies are
 // never kept, and every line passes the secret redaction before it is stored.
+import { textPrefix } from "../../shared/text-prefix.ts";
 import { redactSecretsInText } from "../../shared/redact.ts";
 import { TOOL_NAMESPACE } from "../../shared/tool-surface.ts";
 
@@ -9,7 +10,7 @@ export const ERROR_MAX = 120;
 const clip = (text: string, max: number): string | undefined => {
   const flat = redactSecretsInText(text.replace(/\s+/g, " ").trim());
   if (!flat) return undefined;
-  return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
+  return flat.length > max ? `${textPrefix(flat, max - 1)}…` : flat;
 };
 
 function fieldsOf(input: unknown): Record<string, unknown> | null {

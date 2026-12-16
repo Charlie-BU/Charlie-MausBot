@@ -1,3 +1,4 @@
+import { clientJSON } from "./harness/client-json.ts";
 import { userError, userErrorFields } from "./user-errors.ts";
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -340,7 +341,7 @@ export class BrowserLive {
     if (viewer.blocked) return;
     const { type, ...data } = message;
     let written: boolean;
-    try { written = viewer.res.write(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`); }
+    try { written = viewer.res.write(`event: ${type}\ndata: ${clientJSON(data)}\n\n`); }
     catch { this.close(viewer, true, true); return; }
     if (!written) {
       viewer.blocked = true;
@@ -421,7 +422,7 @@ export class BrowserLive {
     if (viewer.socket?.readyState !== WebSocket.OPEN || viewer.socket.bufferedAmount > 64 * 1024) {
       throw new BrowserLiveError("The browser connection closed. Reopen the browser panel.", 409);
     }
-    viewer.socket.send(JSON.stringify(message));
+    viewer.socket.send(clientJSON(message));
   }
 
   /** `dropped`: the person's stream was lost, not closed on purpose, so a hold they have waits for their panel to reconnect. */

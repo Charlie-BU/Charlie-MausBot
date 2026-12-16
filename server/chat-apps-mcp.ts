@@ -1,3 +1,4 @@
+import { textPrefix } from "../shared/text-prefix.ts";
 import { approvalModeFor } from "../shared/approval-mode.ts";
 import { APP_LIMITS, APP_MIME, appBlockedText, appDoneOf, mcpAppFallbackText, oneLine, type AppBlockedReason, type AppCan, type AppDocument, type AppDoneState, type AppPayload, type AppToolResult } from "../shared/app.ts";
 import { mcpAppNetwork } from "../shared/app-frame/csp.ts";
@@ -95,7 +96,7 @@ function loopbackServer(server: McpServerSpec): boolean {
 }
 
 function clip(text: string, limit: number): string {
-  return text.length <= limit ? text : `${text.slice(0, limit - 1)}…`;
+  return text.length <= limit ? text : `${textPrefix(text, limit - 1)}…`;
 }
 
 type ResourceRead =
@@ -105,7 +106,7 @@ type ResourceRead =
 function mcpToolTitle(definition: Json): string {
   const name = String(definition.name);
   const annotations = isRecord(definition.annotations) ? definition.annotations : {};
-  return oneLine(String((typeof definition.title === "string" && definition.title) || (typeof annotations.title === "string" && annotations.title) || name)).slice(0, APP_LIMITS.title) || name.slice(0, APP_LIMITS.title);
+  return textPrefix(oneLine(String((typeof definition.title === "string" && definition.title) || (typeof annotations.title === "string" && annotations.title) || name)), APP_LIMITS.title) || textPrefix(name, APP_LIMITS.title);
 }
 
 /** The note is stored and shown, so a secret in the result never is; a link a secret was found in is dropped. */
@@ -205,7 +206,7 @@ export function createChatAppsMcp(deps: ChatAppsMcpDeps): ChatAppsMcp {
     const spec = await signedIn(name, server);
     const read: ResourceRead = spec ? await readResource(name, spec, resourceUri) : { ok: false, reason: "signed-out" };
     const info = isRecord(input.serverInfo) ? input.serverInfo : (spec ? await connections.serverInfo(name, spec) : undefined);
-    const serverTitle = oneLine(String((typeof info?.title === "string" && info.title) || (typeof info?.name === "string" && info.name) || name)).slice(0, 80);
+    const serverTitle = textPrefix(oneLine(String((typeof info?.title === "string" && info.title) || (typeof info?.name === "string" && info.name) || name)), 80);
     const toolTitle = mcpToolTitle(definition);
     const toolResult: AppToolResult = {
       content: result.content,
@@ -277,7 +278,7 @@ export function createChatAppsMcp(deps: ChatAppsMcpDeps): ChatAppsMcp {
 
   /** Nothing configured and nothing secret-shaped reaches the view. */
   const serverErrorText = (detail: string, server: McpServerSpec): string => {
-    let text = detail.slice(0, REMOTE_ERROR_CHARS * 4);
+    let text = textPrefix(detail, REMOTE_ERROR_CHARS * 4);
     const configured = "url" in server ? [server.url, ...Object.values(server.headers)] : Object.values(server.env);
     for (const value of configured) if (value && value.length >= 4) text = text.split(value).join("«redacted»");
     return clip(redactSecretsInText(text).trim(), REMOTE_ERROR_CHARS) || "The app's server refused this.";
@@ -341,7 +342,7 @@ export function createChatAppsMcp(deps: ChatAppsMcpDeps): ChatAppsMcp {
   async function rpc(request: McpRpcRequest): Promise<McpRpcAnswer> {
     const { bot, threadId, row, method, params } = request;
     const ref = row.app.mcp;
-    const tool = method === "tools/call" && typeof params.name === "string" ? ` tool=${params.name.slice(0, 120)}` : "";
+    const tool = method === "tools/call" && typeof params.name === "string" ? ` tool=${textPrefix(params.name, 120)}` : "";
     const done = (answer: McpRpcAnswer): McpRpcAnswer => {
       // Every app-initiated call is logged; its arguments never are.
       log(`rpc bot=${bot.id} server=${ref?.server ?? "-"} method=${method}${tool} → ${answer.status}`);

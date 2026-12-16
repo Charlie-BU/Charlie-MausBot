@@ -1,4 +1,5 @@
 // A routine run as its source conversation shows it: the card, and the plain text clients without cards read.
+import { textPrefix } from "../shared/text-prefix.ts";
 import type { Message } from "./store.ts";
 import { redactSecretsInText } from "./redact.ts";
 import type { RoutineRun } from "./routines.ts";
@@ -6,8 +7,8 @@ import { serverLine, type ServerLineKey } from "./server-lines.ts";
 
 export function routineRunCard(run: RoutineRun): NonNullable<Message["routineRun"]> {
   const visibleSummary = run.status === "waiting" ? run.attention : run.output;
-  const summary = visibleSummary ? redactSecretsInText(visibleSummary).slice(0, 2_000) : undefined;
-  const error = run.error ? redactSecretsInText(run.error).slice(0, 500) : undefined;
+  const summary = visibleSummary ? textPrefix(redactSecretsInText(visibleSummary), 2_000) : undefined;
+  const error = run.error ? textPrefix(redactSecretsInText(run.error), 500) : undefined;
   const card: NonNullable<Message["routineRun"]> = {
     ...(run.oneShot ? { oneShot: true } : {}),
     runId: run.id,

@@ -1,3 +1,4 @@
+import { textPrefix } from "../shared/text-prefix.ts";
 import { assignGlyph, migrateGlyphs } from "./glyph.ts";
 import { existsSync, mkdirSync, rmSync, unlinkSync } from "node:fs";
 import { join } from "node:path"; import { isDeepStrictEqual } from "node:util";
@@ -932,7 +933,7 @@ export class Store {
     const createdAt = Date.now();
     const task: GroupTaskRecord = {
       threadId: newId(),
-      title: title?.trim().slice(0, 80) || UNTITLED_TASK,
+      title: textPrefix(title?.trim() ?? "", 80) || UNTITLED_TASK,
       createdAt,
       updatedAt: createdAt,
     };
@@ -968,7 +969,7 @@ export class Store {
     const task = this.groupTaskByThread(groupId, threadId);
     if (!group || !task) return null;
     this.commitGroupChange(group, "the thread change", () => {
-      if (patch.title !== undefined) task.title = patch.title.trim().slice(0, 80) || UNTITLED_TASK;
+      if (patch.title !== undefined) task.title = textPrefix(patch.title.trim(), 80) || UNTITLED_TASK;
       if (patch.pinned) task.pinned = true; else if (patch.pinned === false) delete task.pinned;
       if (patch.activity) task.activity = patch.activity; else if (patch.activity === null) delete task.activity;
       for (const key of ["turnTimeoutMinutes", "archivedAt"] as const) if (patch[key] === null) delete task[key]; else if (patch[key] !== undefined) task[key] = patch[key];
@@ -1874,7 +1875,7 @@ export class Store {
     const bot = this.own(botId);
     if (!bot || !name.trim() || (emoji != null && !isProjectEmoji(emoji))) return null;
     const project: BotProjectRecord = {
-      id: newId(), name: name.trim().slice(0, 80),
+      id: newId(), name: textPrefix(name.trim(), 80),
       ...(emoji == null ? {} : { emoji }),
     };
     bot.projects = [...(bot.projects ?? []), project];
@@ -1886,7 +1887,7 @@ export class Store {
   patchProject(botId: string, projectId: string, patch: { name?: string; emoji?: string | null }): BotProjectRecord | null {
     const project = this.project(botId, projectId);
     if (!project || (patch.name !== undefined && !patch.name.trim()) || (patch.emoji != null && !isProjectEmoji(patch.emoji))) return null;
-    if (patch.name !== undefined) project.name = patch.name.trim().slice(0, 80);
+    if (patch.name !== undefined) project.name = textPrefix(patch.name.trim(), 80);
     if (patch.emoji === null) delete project.emoji;
     else if (patch.emoji !== undefined) project.emoji = patch.emoji;
     this.saveBots();
@@ -1978,7 +1979,7 @@ export class Store {
         }
       }
       if (task.snoozedUntil === 0 && patch.unread === true) task.snoozedUntil = undefined;
-      if (typeof patch.title === "string") task.title = patch.title.trim().slice(0, 80) || UNTITLED_THREAD;
+      if (typeof patch.title === "string") task.title = textPrefix(patch.title.trim(), 80) || UNTITLED_THREAD;
       if (Object.prototype.hasOwnProperty.call(patch, "pinned") && task.pinned !== true) delete task.pinned;
       if (task.routineRunId) task.unread = false;
       if (bot.threadId === threadId) this.mirrorActiveTask(bot, task);
@@ -2017,7 +2018,7 @@ export class Store {
     if (!bot || !task) return null;
     const approval = resetApprovalToAsk ? structuredClone(ASK_NOW) : {};
     const nextTask = persistedPin({ ...task, ...this.resetModelSession?.(bot.modelSelection, selection), ...taskPatch, ...approval,
-      ...(typeof taskPatch.title === "string" ? { title: taskPatch.title.trim().slice(0, 80) || UNTITLED_THREAD } : {}) });
+      ...(typeof taskPatch.title === "string" ? { title: textPrefix(taskPatch.title.trim(), 80) || UNTITLED_THREAD } : {}) });
     const others = this.withDefaultModel(bot, selection)!;
     const nextTasks = bot.tasks!.map((candidate, index) => candidate === task ? nextTask : others[index]!);
     const botPatch = { modelSelection: structuredClone(selection), ...approval };

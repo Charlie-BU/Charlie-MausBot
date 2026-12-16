@@ -7,6 +7,7 @@
 // Security: a line carries only what was addressed to the person, and links its conversation only when they may read
 // it. The state is ids, names and short excerpts, in person-inbox.json. Off a team nothing here exists: place-inbox.ts is
 // the inbox there.
+import { textPrefix } from "../../shared/text-prefix.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
@@ -306,7 +307,7 @@ export function createPersonInbox(deps: PersonInboxDeps) {
       ? { role: "bot", kind: "options", text: delivery.text, card: { ...delivery.card }, inbox: wire }
       : { role: "bot", kind: "text", text: delivery.text, inbox: wire });
     const item: Item = {
-      id: posted.id, person: to, botId: at.bot.id, threadId: at.threadId, kind: delivery.kind, from: delivery.from.name.slice(0, 200),
+      id: posted.id, person: to, botId: at.bot.id, threadId: at.threadId, kind: delivery.kind, from: textPrefix(delivery.from.name, 200),
       ...(delivery.from.email ? { fromEmail: delivery.from.email } : {}), ...(delivery.from.botId ? { fromBot: delivery.from.botId } : {}),
       ...(delivery.to ? { to: delivery.to } : {}), ...(delivery.asker ? { asker: delivery.asker } : {}),
       ...(origin ? { origin } : {}),
@@ -463,7 +464,7 @@ export function createPersonInbox(deps: PersonInboxDeps) {
         return item ? { item, created: true } : null;
       }
       store.patchMessage(open.threadId, open.id, { text: delivery.text, ...(posted.inbox ? { inbox: { ...posted.inbox, from: delivery.from, ...(posted.inbox.origin ? { origin: { ...posted.inbox.origin, ...delivery.origin } } : {}) } } : {}) });
-      Object.assign(open, { text: oneLine(delivery.text, 400), from: delivery.from.name.slice(0, 200), origin: delivery.origin, at: now(), seen: false });
+      Object.assign(open, { text: oneLine(delivery.text, 400), from: textPrefix(delivery.from.name, 200), origin: delivery.origin, at: now(), seen: false });
       if (delivery.from.email) open.fromEmail = delivery.from.email; else delete open.fromEmail;
       save();
       touch(open.threadId);

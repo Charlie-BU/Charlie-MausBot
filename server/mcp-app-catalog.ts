@@ -1,6 +1,7 @@
 // Which of the person's MCP servers have apps, persisted to DATA_DIR/mcp-app-catalog.json. An entry belongs
 // to the configuration it was learned from, so an edited server is a server never seen, and a server never
 // probed or observed is mounted unchanged.
+import { textPrefix } from "../shared/text-prefix.ts";
 import { createHash, randomBytes } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
@@ -59,7 +60,7 @@ export function catalogTool(tool: unknown): McpAppCatalogTool | null {
   const annotations = isRecord(tool.annotations) ? tool.annotations : {};
   const title = typeof tool.title === "string" ? tool.title : typeof annotations.title === "string" ? annotations.title : undefined;
   return {
-    ...(title ? { title: title.slice(0, 200) } : {}),
+    ...(title ? { title: textPrefix(title, 200) } : {}),
     visibility: toolVisibility(tool),
     ...(resourceUri ? { resourceUri } : {}),
     readOnly: annotations.readOnlyHint === true,

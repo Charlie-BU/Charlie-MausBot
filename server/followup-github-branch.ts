@@ -1,3 +1,4 @@
+import { textPrefix } from "../shared/text-prefix.ts";
 import { ShortenedAnswerError, ToolAnswerError } from "./connected-reads.ts";
 import { GITHUB_TOOLS } from "./share-github-repo.ts";
 
@@ -65,13 +66,13 @@ export async function compareBranch(target: { owner: string; repo: string }, wat
     const { sha, commit } = row(value);
     const message = row(commit).message;
     if (!fullSha(sha) || typeof message !== "string") throw new Error("Invalid GitHub comparison commit");
-    return { sha, title: message.split("\n", 1)[0]!.slice(0, 240) };
+    return { sha, title: textPrefix(message.split("\n", 1)[0]!, 240) };
   });
   if (!metadataOnly && total_commits > 0 && total_commits <= 10 && commitSample.at(-1)?.sha.toLowerCase() !== branchHead) throw new Error("Invalid GitHub comparison head");
   // The branch lookup already supplied the current head, including its title.
   const headMessage = row(row(ref.commit).commit).message;
   if (metadataOnly && ahead_by > 0 && typeof headMessage === "string" && !commitSample.some(c => c.sha === branchHead)) {
-    commitSample.push({ sha: branchHead, title: headMessage.split("\n", 1)[0]!.slice(0, 240) });
+    commitSample.push({ sha: branchHead, title: textPrefix(headMessage.split("\n", 1)[0]!, 240) });
   }
   async function supplement(slug: string, args: Record<string, string | number>): Promise<Row> {
     try {
@@ -148,7 +149,7 @@ export async function compareBranch(target: { owner: string; repo: string }, wat
   const fileSample = !metadataOnly && Array.isArray(files) ? files.slice(0, 15).map(value => {
     const { filename, status, additions, deletions } = row(value);
     if (typeof filename !== "string" || typeof status !== "string") throw new Error("Invalid GitHub comparison file");
-    return { filename: filename.slice(0, 256), status, additions, deletions };
+    return { filename: textPrefix(filename, 256), status, additions, deletions };
   }) : undefined;
   return { object, branchName: branch, branchHead, branchBase, url: urlRoot + "/compare/" + branchBase + "..." + branchHead,
     text: JSON.stringify({ repository, branch, base: branchBase, head: branchHead, status, ahead_by, behind_by,

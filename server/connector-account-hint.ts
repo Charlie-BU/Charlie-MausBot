@@ -6,6 +6,7 @@
 // something the bot can act on; this one names the other accounts of the same app, so the bot tries them before it
 // tells the person it has no access.
 
+import { clientJSON } from "./harness/client-json.ts";
 import { toolkitOf } from "../shared/connector-scopes.ts";
 import { annotateFailedCall } from "./connector-scope-hint.ts";
 
@@ -104,14 +105,14 @@ export async function withAccountHint(
         const frame = JSON.parse(line.slice(5));
         if (!annotateFailedCall(frame, ACCOUNT_ERROR, hint, slugs)) return line;
         noted = unmarked(frame) || noted;
-        return `data: ${JSON.stringify(frame)}`;
+        return `data: ${clientJSON(frame)}`;
       });
       return noted ? new TextEncoder().encode(lines.join("\n")) : bytes;
     }
     const frame = JSON.parse(text);
     if (!annotateFailedCall(frame, ACCOUNT_ERROR, hint, slugs)) return bytes;
     if (!unmarked(frame)) return bytes;
-    return new TextEncoder().encode(JSON.stringify(frame));
+    return new TextEncoder().encode(clientJSON(frame));
   } catch {
     return bytes;
   }

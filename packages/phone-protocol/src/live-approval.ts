@@ -1,6 +1,7 @@
 // What the harness tells GPT-Live about the bot's cards during a Live call.
 // English only (the voice speaks the user's language on its own), mirroring
 // src/locales/en.json approval.voice.* and approval.tool.*.
+import { textPrefix } from "./text-prefix.ts";
 import type { OptionCardData } from "./wire.ts";
 
 export type LiveCardKind = "approval" | "review" | "question";
@@ -83,7 +84,7 @@ export function liveStepLabel(tool: { name: string; spoken?: string }): string {
 
 function brief(text: string, limit = DETAIL_LIMIT): string {
   const flat = text.replace(/\s+/g, " ").trim().replace(/[.!?]+$/, "");
-  return flat.length <= limit ? flat : `${flat.slice(0, limit).replace(/\s+\S*$/, "")}…`;
+  return flat.length <= limit ? flat : `${textPrefix(flat, limit).replace(/\s+\S*$/, "")}…`;
 }
 
 // The voice IS the bot to the person on the call: say everything as the bot

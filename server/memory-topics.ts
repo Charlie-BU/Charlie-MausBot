@@ -1,4 +1,5 @@
 // A memory/<topic>.md may begin with YAML frontmatter: `title`, `description`, `aliases`.
+import { textPrefix } from "../shared/text-prefix.ts";
 import { closeSync, openSync, readSync } from "node:fs";
 
 import { hasCjk } from "./cjk-search.ts";
@@ -25,7 +26,7 @@ export function parseTopicHeader(text: string): TopicHeader {
   const heading = /^#{1,6}[ \t]+([^\r\n]+)/m.exec(lead)?.[1]?.trim();
   const m = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text.slice(lead.length));
   if (!m) {
-    if (heading) header.title = heading.slice(0, 160);
+    if (heading) header.title = textPrefix(heading, 160);
     return header;
   }
   const lines = m[1].split(/\r?\n/);
@@ -34,7 +35,7 @@ export function parseTopicHeader(text: string): TopicHeader {
     if (!field) continue;
     const [, key, value] = field;
     if (key === "title" || key === "description") {
-      if (value.trim()) header[key] = unquote(value).slice(0, 160);
+      if (value.trim()) header[key] = textPrefix(unquote(value), 160);
       continue;
     }
     const items: string[] = [];
@@ -46,11 +47,11 @@ export function parseTopicHeader(text: string): TopicHeader {
       while (i + 1 < lines.length && /^\s*-\s+/.test(lines[i + 1])) items.push(lines[(i += 1)].replace(/^\s*-\s+/, ""));
     }
     for (const item of items.map(unquote).filter(Boolean)) {
-      if (!header.aliases.includes(item)) header.aliases.push(item.slice(0, 40));
+      if (!header.aliases.includes(item)) header.aliases.push(textPrefix(item, 40));
     }
   }
   header.aliases = header.aliases.slice(0, 12);
-  if (!header.title && heading) header.title = heading.slice(0, 160);
+  if (!header.title && heading) header.title = textPrefix(heading, 160);
   return header;
 }
 

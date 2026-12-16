@@ -1,11 +1,11 @@
+import { textPrefix } from "../../shared/text-prefix.ts";
 import { RuntimeNoticeError, runtimeErrorText } from "./runtime-notice-error.ts";
 import { createHash } from "node:crypto";
 import type {
   DriverCreateInput,
   ModelCatalog,
   ProviderInstance, ProviderSnapshot,
-  RuntimeEvent,
-  RuntimeEventListener,
+  RuntimeEvent, RuntimeEventListener,
   SendTurnInput,
   TextGenerationOptions,
 } from "../contracts.ts";
@@ -868,7 +868,7 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
               if (error instanceof ChatToolSessionError) fatal = error;
               result = { ok: false, text: abort.signal.aborted
                 ? "Tool interrupted; an operation already dispatched may have taken effect. Verify its state before retrying."
-                : safeText(asError(error).message).slice(0, 2_000) };
+                : textPrefix(safeText(asError(error).message), 2_000) };
             }
             if (!started) emit({ ...base(turn.threadId, turnId), type: "item.started", itemType: "tool", itemId: call.id, title: call.function.name });
             const repeatNote = skipRepeatCount ? undefined : repeats?.noteAfter(call.function.name, call.function.arguments, result);
@@ -886,7 +886,7 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
         }
       } catch (value) {
         stopReason = abort.signal.aborted ? "interrupted" : stopReason ?? "error";
-        failure = safeText(asError(value).message).slice(0, 2_000);
+        failure = textPrefix(safeText(asError(value).message), 2_000);
         failureText = runtimeErrorText(value);
       } finally {
         turnEntry.ending = true;

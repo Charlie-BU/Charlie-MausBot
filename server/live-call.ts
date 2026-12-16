@@ -1,4 +1,5 @@
 // The provider key never leaves the harness: the renderer only ever holds the SDP answer and its media connection.
+import { textPrefix } from "../shared/text-prefix.ts";
 import { CLOUD_HOME_PLACE } from "./system-prompt.ts";
 import type { LiveProvider } from "../shared/wire.ts";
 import type { Message } from "./store.ts";
@@ -172,7 +173,7 @@ export class LiveSessionError extends Error {
 export function liveInstructions(bot: LiveBot, { cloudHome = false }: { cloudHome?: boolean } = {}): string {
   const name = oneLine(bot.name) || "the agent";
   const title = oneLine(bot.title ?? "");
-  const description = oneLine(bot.description ?? "").slice(0, 400);
+  const description = textPrefix(oneLine(bot.description ?? ""), 400);
   const where = cloudHome ? `runs on ${CLOUD_HOME_PLACE}` : "runs in OpenMausBot on the user's own computer";
   const changes = cloudHome ? "My Cloud" : "the computer";
   return [
@@ -222,7 +223,7 @@ export function liveInitialInput(history: LiveHistoryMessage[]) {
   let total = 0;
   for (const message of [...history].reverse()) {
     if (picked.length >= HISTORY_MESSAGES) break;
-    const text = message.text.replace(/\s+/g, " ").trim().slice(0, HISTORY_MESSAGE_CHARS);
+    const text = textPrefix(message.text.replace(/\s+/g, " ").trim(), HISTORY_MESSAGE_CHARS);
     if (!text) continue;
     if (total + text.length > HISTORY_TOTAL_CHARS) break;
     total += text.length;

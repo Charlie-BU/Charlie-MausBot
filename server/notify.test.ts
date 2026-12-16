@@ -188,3 +188,8 @@ describe("unaskedBotThread", () => {
     expect(unaskedBotThread(undefined, [])).toBe(false);
   });
 });
+
+it("preserves complete Unicode characters before a notification ellipsis", () => {
+  expect(summarize("提醒📱明天", 4)).toBe("提醒…");
+  expect(summarize("提醒📱明天", 5)).toBe("提醒📱…");
+});

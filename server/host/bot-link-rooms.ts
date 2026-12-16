@@ -14,6 +14,7 @@
 // has it): it is named as it was last known, takes no turn, and works again when the link is back. It leaves a room only
 // when the person removes it, or when its place's link ends for good. What each member was sent, and what each far
 // member is called, is kept in `bot-link-rooms.json`, which exists only while a room has such a member.
+import { textPrefix } from "../../shared/text-prefix.ts";
 import { randomUUID } from "node:crypto";
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -148,7 +149,7 @@ export function createLinkedRooms(deps: LinkedRoomsDeps) {
     const lines: string[] = [];
     let size = 0;
     for (const entry of window.lines.filter((one) => since.has(one.id)).slice(-LINES_MAX).reverse()) {
-      const line = entry.text.trim().slice(0, LINE_MAX);
+      const line = textPrefix(entry.text.trim(), LINE_MAX);
       if (lines.length > 0 && size + line.length > WORDS_MAX) break;
       lines.unshift(line);
       size += line.length;
@@ -221,8 +222,8 @@ export function createLinkedRooms(deps: LinkedRoomsDeps) {
         const opener = deps.opener?.(seatHere.botId, threadId);
         const origin = workOrigin(path.findLast((message) => message.role === "user" && message.kind === "text" && Boolean(message.text)));
         try {
-          coordinator.beginTurn({ id: root, address: seatHere, brief: latest.slice(0, 2_000), level: "full", ...(opener ? { opener } : {}), origin });
-          const { node } = coordinator.enqueue(seatHere, root, undefined, { botId: member.id, threadId: thread }, latest.slice(0, 2_000) || `Your turn in the room ${group.name}`, { mode: "work", reply: "poll", thread: "standing" });
+          coordinator.beginTurn({ id: root, address: seatHere, brief: textPrefix(latest, 2_000), level: "full", ...(opener ? { opener } : {}), origin });
+          const { node } = coordinator.enqueue(seatHere, root, undefined, { botId: member.id, threadId: thread }, textPrefix(latest, 2_000) || `Your turn in the room ${group.name}`, { mode: "work", reply: "poll", thread: "standing" });
           kept.turns[node.id] = { seat: thread, hop, at: now() };
           save();
           coordinator.endTurn(root, { ok: true, text: "" });
@@ -230,7 +231,7 @@ export function createLinkedRooms(deps: LinkedRoomsDeps) {
           try { coordinator.endTurn(root, { ok: false, text: "" }); } catch { /* the root never began */ }
           const why = error instanceof Error ? error.message : String(error);
           deps.log?.(`bot link: ${member.name}'s room turn was not handed over (${why})`);
-          note(threadId, member.id, "server.rooms.linkedNotSent", { output: redactSecretsInText(why).slice(0, 400) });
+          note(threadId, member.id, "server.rooms.linkedNotSent", { output: textPrefix(redactSecretsInText(why), 400) });
           return true;
         }
       }
@@ -295,7 +296,7 @@ export function createLinkedRooms(deps: LinkedRoomsDeps) {
       }
       if (child.status === "cancelled") return true;
       note(at.threadId, at.linked, child.status === "completed" ? "server.rooms.linkedNoAnswer" : "server.rooms.linkedFailed",
-        { receipt: child.id, ...(child.status !== "completed" && child.result.trim() ? { output: redactSecretsInText(child.result.trim()).slice(0, 2_000) } : {}) });
+        { receipt: child.id, ...(child.status !== "completed" && child.result.trim() ? { output: textPrefix(redactSecretsInText(child.result.trim()), 2_000) } : {}) });
       return true;
     },
 

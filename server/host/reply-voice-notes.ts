@@ -1,5 +1,6 @@
 // "Voice note with every reply": the harness, not the model, speaks a settled reply in the bot's voice and attaches
 // it the way a send_voice_note clip lands, so every engine gets it.
+import { textPrefix } from "../../shared/text-prefix.ts";
 import { failedTurnCause } from "../../shared/failed-turn.ts";
 import { lastNonReceipt } from "../../src/lib/receipts.ts";
 import type { AppConfig } from "../config.ts";
@@ -21,7 +22,7 @@ export function wantsReplyVoiceNote(bot: Pick<BotRecord, "voiceNoteEveryReply">,
 export function replyNoteWords(reply: string, max = VOICE_NOTE_MAX_CHARS): string {
   const text = speakable(reply);
   if (text.length <= max) return text;
-  const head = text.slice(0, max);
+  const head = textPrefix(text, max);
   const sentence = Math.max(...[...head.matchAll(/[.!?。！？](?=\s|$)/gu)].map((match) => match.index! + 1), 0);
   if (sentence >= max / 2) return head.slice(0, sentence).trim();
   const word = head.lastIndexOf(" ");
@@ -104,7 +105,7 @@ export function createReplyVoiceNotes(deps: ReplyVoiceNoteDeps) {
       const spoken = await deps.speak(cfg, words, turn.bot.voice);
       saved = deps.save(Buffer.from(spoken.bytes), spoken.mime);
     } catch (error) {
-      return tellOnce(turn.bot, turn.threadId, "server.voice.noNoteFailed", { reason: (error instanceof Error ? error.message : String(error)).slice(0, 200) });
+      return tellOnce(turn.bot, turn.threadId, "server.voice.noNoteFailed", { reason: textPrefix((error instanceof Error ? error.message : String(error)), 200) });
     }
     if (lines().some(audio)) return deps.remove(saved.path);
     landTurnFiles(deps.store, { threadId: turn.threadId, turnId: turn.turnId }, [{ kind: "audio", path: saved.path, mime: saved.mime, text: deps.redact(words) }],

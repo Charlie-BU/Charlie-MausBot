@@ -2,6 +2,7 @@
 // sign-in request or a finished reply would reach a phone that holds no live event stream, this asks the push relay in
 // the hosted control plane to wake it, with the installation credential this server already has. The push is
 // content-free: kind, a title from names alone, opaque ids. Off unless `features.phonePush` (or OMB_PHONE_PUSH=1).
+import { clientJSON } from "./harness/client-json.ts";
 import { mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { z } from "zod";
@@ -431,7 +432,7 @@ export class PhonePush {
       const response = await this.fetchImpl(`${access.controlPlane}${path}`, {
         method: "POST",
         headers: { authorization: `Bearer ${access.credential}`, "content-type": "application/json" },
-        body: JSON.stringify(body),
+        body: clientJSON(body),
         redirect: "error",
         signal: AbortSignal.timeout(RELAY_TIMEOUT_MS),
       });

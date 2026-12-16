@@ -1,3 +1,4 @@
+import { textPrefix } from "../shared/text-prefix.ts";
 import { FollowupReadError, followupStage } from "./followup-diagnostics.ts";
 import { createHash } from "node:crypto";
 import { parse as parseYaml } from "yaml";
@@ -157,7 +158,7 @@ export async function readFollowupWindow(source: ObservationSource, account: str
           if (!(error instanceof ShortenedAnswerError)) throw error;
         }
         // Some notifications are image-only. Their subject and preview still carry evidence.
-        try { excerpt = gmailBodyFromData(data).slice(0, 6000); } catch { /* use the provider preview */ }
+        try { excerpt = textPrefix(gmailBodyFromData(data), 6000); } catch { /* use the provider preview */ }
       }
       emit(mail.threadId, mail.id, mail.at, [mail.from, mail.subject, excerpt].join("\n"), "https://mail.google.com/mail/#all/" + encodeURIComponent(mail.threadId));
     }
@@ -174,7 +175,7 @@ export async function readFollowupWindow(source: ObservationSource, account: str
           const at = Date.parse(String(event.updated));
           if (!Number.isFinite(at) || !event.id) throw new Error("Calendar event lacks its revision");
           if (at < window.since || at > window.until) continue;
-          const text = JSON.stringify({ calendarId, id: event.id, title: event.summary, status: event.status, start: event.start, end: event.end, location: event.location, description: String(event.description ?? "").slice(0, 1600) });
+          const text = JSON.stringify({ calendarId, id: event.id, title: event.summary, status: event.status, start: event.start, end: event.end, location: event.location, description: textPrefix(String(event.description ?? ""), 1600) });
           emit(calendarId + "/" + event.id, String(event.etag ?? event.updated), at, text, typeof event.htmlLink === "string" && event.htmlLink.startsWith("https://calendar.google.com/") ? event.htmlLink : undefined);
         }
       }, "pageToken");

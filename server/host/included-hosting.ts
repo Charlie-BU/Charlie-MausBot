@@ -4,6 +4,7 @@
 // Security: the relay token is read from the server's held credential for each call and goes only to the relay address
 // the Admin gave this home. It is never in what these functions return or throw, in a record, or in a log line. What the
 // relay says is read as data: a refusal becomes this module's own sentence, with only the relay's numbers in it.
+import { textPrefix } from "../../shared/text-prefix.ts";
 import { createHash } from "node:crypto";
 import { realpath } from "node:fs/promises";
 import { isAbsolute, relative, sep } from "node:path";
@@ -53,7 +54,7 @@ export const megabytes = (bytes: number) => `${Math.round((bytes / 1024 / 1024) 
 const count = (value: unknown) => (typeof value === "number" && Number.isFinite(value) && value >= 0 ? Math.floor(value) : null);
 const time = (value: unknown) => { const at = typeof value === "string" ? Date.parse(value) : NaN; return Number.isFinite(at) ? at : null; };
 const day = (at: number | null) => (at === null ? "the 1st of next month" : new Date(at).toISOString().slice(0, 10));
-const shownPath = (value: unknown) => (typeof value === "string" ? JSON.stringify(value.replace(/\p{Cc}/gu, "").slice(0, 200)) : "A file");
+const shownPath = (value: unknown) => (typeof value === "string" ? JSON.stringify(textPrefix(value.replace(/\p{Cc}/gu, ""), 200)) : "A file");
 
 const STATES: ReadonlySet<string> = new Set(["creating", "uploading", "processing", "ready", "failed", "taken_down"]);
 const appSchema = z.object({
@@ -86,7 +87,7 @@ function readApp(value: unknown, standIn: string | null): HostedApp | null {
   if (!parsed.success) return null;
   const app = parsed.data;
   return {
-    key: app.key, title: (app.title ?? "").replace(/[\p{Cc}\s]+/gu, " ").trim().slice(0, 200), url: appAddress(app.url, standIn),
+    key: app.key, title: textPrefix((app.title ?? "").replace(/[\p{Cc}\s]+/gu, " ").trim(), 200), url: appAddress(app.url, standIn),
     state: STATES.has(app.state ?? "") ? app.state as HostedAppState : "processing",
     ...(app.visibility === "private" || app.visibility === "public" ? { visibility: app.visibility } : {}),
     createdAt: time(app.createdAt), publishedAt: time(app.publishedAt),

@@ -1,3 +1,4 @@
+import { textPrefix } from "../shared/text-prefix.ts";
 import { createHash } from "node:crypto";
 
 import { redactSecretsInText } from "./redact.ts";
@@ -74,7 +75,7 @@ export async function importedSkillRequest<T extends Record<string, unknown>>(bo
     .slice(0, MAX_SKILL_REFERENCES);
   const left = [...skill.files.filter((file) => file !== skillMd && !references.includes(file)).map((file) => file.path), ...skill.skipped.map((file) => file.path)];
   const gist = left.length
-    ? `Imported from ${skill.source}. Not brought in (only SKILL.md and references/*.md are): ${left.join(", ")}`.slice(0, STAGED_GIST_MAX)
+    ? textPrefix(`Imported from ${skill.source}. Not brought in (only SKILL.md and references/*.md are): ${left.join(", ")}`, STAGED_GIST_MAX)
     : body.gist;
   return {
     ...body,

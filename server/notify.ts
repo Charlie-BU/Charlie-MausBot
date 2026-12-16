@@ -1,3 +1,4 @@
+import { textPrefix } from "../shared/text-prefix.ts";
 import type { Notification, NotifyKind } from "../shared/notification.ts";
 import { personMentionExcerpt } from "../shared/person-mention.ts";
 import { plainPreviewText } from "../shared/plain-preview.ts";
@@ -8,7 +9,7 @@ export type { Notification, NotifyKind } from "../shared/notification.ts";
 /** Fenced code stays out of a banner, as before; the rest of the Markdown becomes the readable line a lock screen shows. */
 export function summarize(text: string, max = 140): string {
   const line = plainPreviewText(text.replace(/```[\s\S]*?```/g, " "));
-  return line.length > max ? `${line.slice(0, max - 1).trimEnd()}…` : line;
+  return line.length > max ? `${textPrefix(line, max - 1).trimEnd()}…` : line;
 }
 
 export interface NotifyBot {

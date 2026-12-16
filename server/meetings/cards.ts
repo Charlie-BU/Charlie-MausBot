@@ -1,4 +1,5 @@
 // The two cards a meeting puts in its conversation: the live one (waiting, in the meeting, ended, with Leave) and the notes.
+import { textPrefix } from "../../shared/text-prefix.ts";
 import { END_REASON_TEXT, MEETING_PLATFORM_NAMES, type MeetingEndReason } from "../../shared/meetings.ts";
 import type { WidgetText } from "../../shared/widget-text.ts";
 import type { ServerLineKey } from "../server-lines.ts";
@@ -19,7 +20,7 @@ export const END_LINE = {
 } as const satisfies Record<MeetingEndReason, ServerLineKey>;
 
 const words = (key: string, params?: WidgetText["params"]): WidgetText => ({ key, ...(params ? { params } : {}) });
-const clip = (value: string, max: number) => (value.length <= max ? value : `${value.slice(0, max - 1)}…`);
+const clip = (value: string, max: number) => (value.length <= max ? value : `${textPrefix(value, max - 1)}…`);
 const text = (value: string, said?: WidgetText, weight?: "medium"): Node => ({ type: "Text", value: clip(value, WIDGET_LIMITS.text), ...(weight ? { weight } : {}), ...(said ? { i18n: { value: said } } : {}) });
 const caption = (value: string, said?: WidgetText): Node => ({ type: "Caption", value: clip(value, 160), ...(said ? { i18n: { value: said } } : {}) });
 const title = (value: string, said: WidgetText): Node => ({ type: "Title", value, size: "sm", i18n: { value: said } });

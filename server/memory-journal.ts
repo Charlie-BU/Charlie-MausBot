@@ -1,5 +1,6 @@
 // Kept outside the workspace on purpose: an audit trail the audited bot can rewrite is not an audit trail.
 // A journal write must never fail the change it records.
+import { textPrefix } from "../shared/text-prefix.ts";
 import { randomUUID } from "node:crypto";
 import { closeSync, fstatSync, mkdirSync, openSync, readFileSync, readSync } from "node:fs";
 import { appendFile } from "node:fs/promises";
@@ -152,7 +153,7 @@ export function unifiedDiff(before: string, after: string, path: string, cap = D
   let text = lines.join("\n");
   let truncated = false;
   if (text.length > cap) {
-    text = `${text.slice(0, cap)}\n… (diff cut here)`;
+    text = `${textPrefix(text, cap)}\n… (diff cut here)`;
     truncated = true;
   }
   return { text, added, removed, truncated };

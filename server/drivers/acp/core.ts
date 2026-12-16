@@ -1,3 +1,4 @@
+import { textPrefix } from "../../../shared/text-prefix.ts";
 import "../../../shared/server-text.ts";
 import type { AcpConfig, AcpSupport, AccountErrorCode, McpInitRetryState } from "./support-types.ts";
 export type { AcpConfig, AcpSupport, AccountErrorCode } from "./support-types.ts";
@@ -543,7 +544,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
           const tool = kind === "execute" ? "shell" : kind === "edit" ? "edit" : kind || "tool";
           const isShellCommand = !isQuestion && kind === "execute" && !/^mcp(?:__|[.:])/i.test(String(toolCall.title ?? ""));
           const rawSummary = String(toolCall.rawInput?.command ?? toolCall.title ?? tool);
-          const summary = rawSummary.slice(0, isQuestion ? MAX_QUESTION_TEXT : 200);
+          const summary = textPrefix(rawSummary, isQuestion ? MAX_QUESTION_TEXT : 200);
           const questionChoices = isQuestion
             ? options.flatMap((option) => typeof option.name === "string" && option.name.trim() ? [option.name.trim()] : [])
             : [];
@@ -706,7 +707,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
                 type: "item.started",
                 itemType: "tool",
                 itemId,
-                title: u.rawInput?.command != null ? commandTitle(String(u.rawInput.command)) : String(u.title ?? "tool").slice(0, 80),
+                title: u.rawInput?.command != null ? commandTitle(String(u.rawInput.command)) : textPrefix(String(u.title ?? "tool"), 80),
                 summary: commandSummary(u.rawInput),
                 input: toolDetailPreview(u.rawInput),
               });

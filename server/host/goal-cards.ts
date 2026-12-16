@@ -1,3 +1,4 @@
+import { textPrefix } from "../../shared/text-prefix.ts";
 import type { ServerText } from "../../shared/server-text.ts";
 import { fittedLine } from "../routine-lines.ts";
 // The goal run card: one receipt per run in the conversation it runs in, a room's or a one-on-one chat's.
@@ -94,7 +95,7 @@ export function createGoalCards(deps: GoalCardDeps) {
     if (!run || run.finished) return;
     run.finished = true;
     const finishedAt = Date.now();
-    const safeDetail = redactSecretsInText(detail.trim()).slice(0, 500);
+    const safeDetail = textPrefix(redactSecretsInText(detail.trim()), 500);
     const card: GroupGoalRunCardData = {
       runId: run.runId,
       goal: redactSecretsInText(run.goal),
@@ -144,7 +145,7 @@ export function createGoalCards(deps: GoalCardDeps) {
 
   function progress(threadId: string, run: LiveGoalRun | undefined, detail: string, text?: ServerText): void {
     if (!run || run.finished) return;
-    const safeDetail = redactSecretsInText(detail.trim()).slice(0, 500);
+    const safeDetail = textPrefix(redactSecretsInText(detail.trim()), 500);
     const current = store.messagesFor(threadId).find((message: Message) => message.id === run.cardMessageId);
     const fields = detailFields(safeDetail, text);
     if (current?.goalRun?.status === "working" && current.goalRun.detail === safeDetail && current.goalRun.detailCode === fields.detailCode

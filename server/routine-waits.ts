@@ -1,5 +1,6 @@
 // A routine run that asks the person something waits for them: its run limit bounds active work only, and an
 // approval nobody answered ends the run with that reason. The engines' own prompts stay the only gates.
+import { textPrefix } from "../shared/text-prefix.ts";
 import type { RuntimeEvent } from "../shared/runtime-events.ts";
 import { redactSecretsInText } from "./redact.ts";
 import type { RoutineRun } from "./routines.ts";
@@ -22,7 +23,7 @@ const SHELL_TOOLS = new Set(["shell", "bash", "execute"]);
 
 const plain = (text: string, max: number) => {
   const line = redactSecretsInText(text).replace(/\s+/g, " ").trim();
-  return line.length > max ? `${line.slice(0, max - 1).trimEnd()}…` : line;
+  return line.length > max ? `${textPrefix(line, max - 1).trimEnd()}…` : line;
 };
 
 function approvalSubject(tool: string, summary: string): string {

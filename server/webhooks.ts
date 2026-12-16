@@ -1,3 +1,4 @@
+import { textPrefix } from "../shared/text-prefix.ts";
 import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -259,8 +260,8 @@ export function unmatchedPayloadField(filter: Record<string, string> | undefined
 }
 
 function cleanInput(input: WebhookTriggerInput): CleanWebhookInput {
-  const name = input.name.trim().slice(0, 80);
-  const prompt = input.prompt.trim().slice(0, 20_000);
+  const name = textPrefix(input.name.trim(), 80);
+  const prompt = textPrefix(input.prompt.trim(), 20_000);
   const botId = input.botId.trim();
   const runOn = input.runOn ?? "maus";
   if (!name) fail(400, "Give the webhook a name");
@@ -321,18 +322,18 @@ function serializePayload(payload: JsonValue): string {
     }
   }
   if (text.length <= MAX_EVENT_CHARS) return text;
-  return `${text.slice(0, MAX_EVENT_CHARS)}\n\n[Payload truncated by OpenMausBot]`;
+  return `${textPrefix(text, MAX_EVENT_CHARS)}\n\n[Payload truncated by OpenMausBot]`;
 }
 
 function previewPayload(payload: JsonValue): string {
-  return serializePayload(payload).replace(/\s+/g, " ").trim().slice(0, 2_000);
+  return textPrefix(serializePayload(payload).replace(/\s+/g, " ").trim(), 2_000);
 }
 
 function taskFromPayload(payload: JsonValue): string {
   const parsed = taskPayloadSchema.safeParse(payload);
   if (!parsed.success) return "";
   const task = parsed.data.task ?? parsed.data.message ?? "";
-  return task.trim().slice(0, 20_000);
+  return textPrefix(task.trim(), 20_000);
 }
 
 export const WEBHOOK_EVENT_DATA = "[UNTRUSTED WEBHOOK EVENT DATA]";
@@ -345,7 +346,7 @@ function eventPrompt(trigger: StoredWebhookTrigger, event: WebhookEvent, receive
   const metadata = [
     `Received: ${new Date(receivedAt).toISOString()}`,
     `Delivery ID: ${deliveryId}`,
-    event.eventName && `Event: ${event.eventName.slice(0, 200)}`,
+    event.eventName && `Event: ${textPrefix(event.eventName, 200)}`,
     event.contentType && `Content-Type: ${event.contentType.slice(0, 200)}`,
     event.userAgent && `Sender: ${event.userAgent.slice(0, 300)}`,
   ].filter(Boolean);
@@ -809,7 +810,7 @@ export class WebhookManager {
       const raw = event.payload as { text?: unknown } | null;
       const text =
         raw && typeof raw === "object" && typeof raw.text === "string" && raw.text.trim() ? raw.text : serializePayload(event.payload);
-      this.options.post(trigger.botId, threadId, text.slice(0, 20000));
+      this.options.post(trigger.botId, threadId, textPrefix(text, 20000));
       this.deliveries.push({ key: `${trigger.endpointId}:${deliveryId}`, runId: "post", at: now });
       if (this.deliveries.length > MAX_DELIVERIES) this.deliveries.splice(0, this.deliveries.length - MAX_DELIVERIES);
       trigger.lastReceivedAt = now;
@@ -861,7 +862,7 @@ export class WebhookManager {
       receivedAt,
       preview: previewPayload(event.payload),
     };
-    if (event.eventName) sample.eventName = event.eventName.slice(0, 200);
+    if (event.eventName) sample.eventName = textPrefix(event.eventName, 200);
     if (event.contentType) sample.contentType = event.contentType.slice(0, 200);
     trigger.verificationSample = sample;
     this.appendAttempt(trigger, event, {
@@ -879,7 +880,7 @@ export class WebhookManager {
     const attempt = this.appendAttempt(trigger, event, {
       outcome: "rejected",
       statusCode,
-      reason: reason.slice(0, 500),
+      reason: textPrefix(reason, 500),
       deliveryId: event.deliveryId,
     });
     this.save();
@@ -911,7 +912,7 @@ export class WebhookManager {
       outcome: details.outcome,
       statusCode: details.statusCode,
     };
-    if (event.eventName) attempt.eventName = event.eventName.slice(0, 200);
+    if (event.eventName) attempt.eventName = textPrefix(event.eventName, 200);
     if (event.payload !== undefined) attempt.preview = previewPayload(event.payload);
     if (details.deliveryId) attempt.deliveryId = details.deliveryId.slice(0, 200);
     if (details.runId) attempt.runId = details.runId;

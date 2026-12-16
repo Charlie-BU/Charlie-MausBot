@@ -1,3 +1,4 @@
+import { textPrefix } from "../../shared/text-prefix.ts";
 import { inChatHistory } from "../../shared/chat-history.ts";
 import type { Message, Store } from "../store.ts";
 import { toolResultPrefix } from "../tool-results.ts";
@@ -78,7 +79,7 @@ export function messagePages(store: Pick<Store, "activePath" | "activePathIndex"
         latest ??= path.findLast(m => m.kind !== "activity");
         text = path.findLast(m => m.kind === "text" && m.text?.trim());
       }
-      return { messages: [], activeLeafId: tail.activeLeafId, previewText: text?.text?.slice(0, 240), previewMessageAt: latest?.at ?? null };
+      return { messages: [], activeLeafId: tail.activeLeafId, previewText: text?.text === undefined ? undefined : textPrefix(text.text, 240), previewMessageAt: latest?.at ?? null };
     }
     if (chat) return chatPage(threadId, limit)!;
     if (limit === undefined) {

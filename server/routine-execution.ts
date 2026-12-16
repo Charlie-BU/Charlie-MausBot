@@ -1,3 +1,4 @@
+import { textPrefix } from "../shared/text-prefix.ts";
 import { stopCause } from "./drivers/engine-errors.ts";
 import { redactSecretsInText } from "./redact.ts";
 import { waitsToWakeAgain } from "./routine-wake-retry.ts";
@@ -58,7 +59,7 @@ export function continuityCarry(run: RoutineRun, routines: readonly Pick<Routine
   const truncated = redacted.length > CONTINUITY_CHARS;
   return {
     finishedAt: latest.finishedAt ?? latest.createdAt,
-    output: truncated ? `${redacted.slice(0, CONTINUITY_CHARS - 1).trimEnd()}…` : redacted,
+    output: truncated ? `${textPrefix(redacted, CONTINUITY_CHARS - 1).trimEnd()}…` : redacted,
     truncated,
   };
 }

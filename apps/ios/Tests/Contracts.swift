@@ -142,7 +142,18 @@ private enum Contracts {
         try require(transcript.latestRequestStopped, "Cancellation on the original request suppresses a completion gesture after partial output")
         transcript.upsert(Message(id: "retry", role: "user", kind: "text", text: "再试一次", at: 4))
         try require(!transcript.latestRequestStopped, "An earlier cancellation does not suppress a new completion gesture")
+        let clipped = #"{"id":"cut","kind":"digest","role":"bot","at":1,"text":"摘要\ud83d"}"#
+        let intact = #"{"id":"ok","kind":"text","role":"bot","at":2,"text":"\uD83D\uDCF1 \\ud83d \uDC00 \uD800\uD83D\uDCF1"}"#
+        let pageData = Data(#"{"messages":[\#(clipped),\#(intact)],"hasMore":true}"#.utf8)
+        let repaired = try WireJSON.decode(Page.self, from: pageData)
+        try require(repaired.messages.map(\.text) == ["摘要�", #"📱 \ud83d � �📱"#] && repaired.hasMore == true,
+                    "Repair only isolated surrogates without losing history or changing literal escapes")
+        try require((try? WireJSON.decode(String.self, from: Data(#""\ud83d\uZZZZ""#.utf8))) == nil,
+                    "Reject malformed JSON even beside an isolated surrogate")
         var parser = EventParser()
+        _ = try parser.receive(#"data: {"kind":"message","message":\#(clipped)}"#)
+        try require(try parser.receive("")?.event.message?.text == "摘要�", "Repair old truncated SSE text")
+
         try require(try parser.receive(": heartbeat") == nil, "SSE comment ignored")
         _ = try parser.receive("id: c1")
         _ = try parser.receive("data: {\"kind\":\"hello\",")

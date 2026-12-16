@@ -1,3 +1,4 @@
+import { textPrefix } from "../shared/text-prefix.ts";
 import type { NotificationLogEntry, NotifyKind } from "../shared/notification.ts";
 import { holdsMausBotTools } from "./chief-level.ts";
 import type { BotRecord } from "./store.ts";
@@ -43,7 +44,7 @@ const BODY_CHARS = 240;
 const leanOf = (kind: string): Lean | "unrecognised" => (Object.hasOwn(LEAN, kind) ? LEAN[kind as NotifyKind] : "unrecognised");
 const trim = (text: unknown, max: number): string => {
   const flat = String(text ?? "").replace(/\s+/g, " ").trim();
-  return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
+  return flat.length > max ? `${textPrefix(flat, max - 1)}…` : flat;
 };
 
 function age(ms: number): string {

@@ -1,3 +1,4 @@
+import { textPrefix } from "../shared/text-prefix.ts";
 import { createHash } from "node:crypto";
 import { botOwner, chiefScope } from "../shared/bot-owner.ts";
 import { z } from "zod";
@@ -479,7 +480,7 @@ export class TeamSetupRequestService {
       }
       for (const entry of before) if (entry.managedSections !== undefined) this.options.store.patchBot(entry.botId, { managedSections: entry.managedSections ?? undefined });
     } catch (error) {
-      return cannot(redactSecretsInText(error instanceof Error ? error.message : String(error)).slice(0, 500));
+      return cannot(textPrefix(redactSecretsInText(error instanceof Error ? error.message : String(error)), 500));
     }
     this.options.store.patchMessage(args.threadId, message.id, { card: { ...card, undone: true } });
     return { claimed: true, state: "undone" };

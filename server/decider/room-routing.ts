@@ -1,3 +1,4 @@
+import { textPrefix } from "../../shared/text-prefix.ts";
 import type { Decider } from "./index.ts";
 import type { DeciderFailure, DeciderProvider } from "./types.ts";
 
@@ -39,7 +40,7 @@ export type RoomRoute =
 
 function clip(value: string, max: number): string {
   const flat = value.replace(/\s+/g, " ").trim();
-  return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
+  return flat.length > max ? `${textPrefix(flat, max - 1)}…` : flat;
 }
 
 export function memberOption(member: RoomRoutingMember): string {
@@ -74,7 +75,7 @@ export function roomRoutingRequest(input: RoomRoutingInput) {
     humans_in_room: input.humans.map((human) => clip(human, NAME_MAX)),
     bots_in_room: input.members.map((member) => clip(member.name, NAME_MAX)),
     ...(recent.length ? { recent_messages: recent } : {}),
-    new_message: { from: clip(input.message.from, NAME_MAX), text: input.message.text.trim().slice(0, 8_000) },
+    new_message: { from: clip(input.message.from, NAME_MAX), text: textPrefix(input.message.text.trim(), 8_000) },
   };
   return { state, question: { instructions: ROOM_ROUTING_INSTRUCTIONS, options } };
 }

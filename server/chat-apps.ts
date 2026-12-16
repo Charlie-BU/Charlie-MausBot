@@ -1,3 +1,4 @@
+import { textPrefix } from "../shared/text-prefix.ts";
 import type { IncomingMessage, ServerResponse } from "node:http";
 
 import {
@@ -42,7 +43,7 @@ export function appOrigin(payload: AppPayload): string {
 
 function scrubbed(html: string, title: string): { html: string; title: string; masked: boolean } {
   const cleanHtml = redactSecretsInText(html);
-  const cleanTitle = oneLine(redactSecretsInText(title)).slice(0, APP_LIMITS.title) || "Page";
+  const cleanTitle = textPrefix(oneLine(redactSecretsInText(title)), APP_LIMITS.title) || "Page";
   return { html: cleanHtml, title: cleanTitle, masked: cleanHtml !== html || cleanTitle !== title };
 }
 
@@ -307,7 +308,7 @@ export function showPublishedPage(args: {
 export type AppRouteResult = { ok: true } | { ok: false; status: 400 | 404 | 409 | 429; error: string };
 
 function clip(text: string, limit: number): string {
-  return text.length <= limit ? text : `${text.slice(0, limit - 1).trimEnd()}…`;
+  return text.length <= limit ? text : `${textPrefix(text, limit - 1).trimEnd()}…`;
 }
 
 export function appContextText(content: unknown, structuredContent: unknown): string {

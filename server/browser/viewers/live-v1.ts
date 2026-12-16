@@ -1,6 +1,7 @@
 // The v1 live view the phone apps and the companion speak (GET …/browser/live as server-sent events, POST
 // …/browser/action), served from the new browser. Its events and actions are frozen: the same names, fields and limits
 // as the agent-browser engine's, so a phone built against that keeps working unchanged.
+import { clientJSON } from "../../harness/client-json.ts";
 import type { ServerResponse } from "node:http";
 
 import { BROWSER_HELD_ELSEWHERE } from "../../../shared/browser-held.ts";
@@ -96,7 +97,7 @@ export class LiveV1 {
     if (viewer.res.writableLength > MAX_BUFFER) { this.#close(viewer); return; }
     const { type, ...data } = message;
     let written: boolean;
-    try { written = viewer.res.write(`event: ${String(type)}\ndata: ${JSON.stringify(data)}\n\n`); } catch { this.#close(viewer); return; }
+    try { written = viewer.res.write(`event: ${String(type)}\ndata: ${clientJSON(data)}\n\n`); } catch { this.#close(viewer); return; }
     if (!written) {
       viewer.blocked = true;
       viewer.drainTimer = setTimeout(() => this.#close(viewer), HEARTBEAT_MS);
