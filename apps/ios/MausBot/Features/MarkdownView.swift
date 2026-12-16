@@ -5,19 +5,16 @@ struct MarkdownView: View, Equatable {
     let text: String
     var context: MessageFiles?
     var onTint = false
-    var darkText = false
     var streamBegan: Double?
     var style: Font.TextStyle = .body
     @Environment(\.accessibilityReduceMotion) private var reduced
     @State private var playback = StreamReveal.Playback()
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.text == rhs.text && lhs.context == rhs.context && lhs.onTint == rhs.onTint && lhs.darkText == rhs.darkText
-            && lhs.streamBegan == rhs.streamBegan && lhs.style == rhs.style
+        lhs.text == rhs.text && lhs.context == rhs.context && lhs.onTint == rhs.onTint && lhs.streamBegan == rhs.streamBegan && lhs.style == rhs.style
     }
 
-    private var bubbleInk: Color { darkText ? .black : .white }
-    private var secondary: Color { onTint ? (darkText ? .black : .white.opacity(0.92)) : Palette.inkSecondary }
-    private var inset: Color { onTint ? (darkText ? Color.white : Color.black).opacity(0.16) : Palette.inset }
+    private var secondary: Color { onTint ? .white.opacity(0.92) : Palette.inkSecondary }
+    private var inset: Color { onTint ? .black.opacity(0.16) : Palette.inset }
     @Environment(Navigation.self) private var navigation
 
     @ViewBuilder private func rich(_ value: String, _ frame: StreamReveal?, _ slot: StreamReveal.Slot) -> some View {
@@ -42,7 +39,7 @@ struct MarkdownView: View, Equatable {
                     rich(value, frame, slot).font(level == 1 ? .title2.bold() : level == 2 ? .title3.bold() : .headline).accessibilityAddTraits(.isHeader)
                 case let .quote(value):
                     HStack(spacing: 10) {
-                        Capsule().fill(onTint ? bubbleInk.opacity(0.55) : Palette.hairline).frame(width: 3)
+                        Capsule().fill(onTint ? .white.opacity(0.55) : Palette.hairline).frame(width: 3)
                         rich(value, frame, slot).foregroundStyle(secondary)
                     }.fixedSize(horizontal: false, vertical: true)
                 case let .code(language, source):
@@ -65,7 +62,7 @@ struct MarkdownView: View, Equatable {
                         rich(rows[row][column], frame, .init(block: index, row: row, column: column))
                     }
                     .padding(.bottom, index + 1 < blocks.count ? 4 : 0)
-                case .rule: Divider().overlay(onTint ? bubbleInk.opacity(0.45) : Palette.hairline)
+                case .rule: Divider().overlay(onTint ? .white.opacity(0.45) : Palette.hairline)
                 }
             }
         }
@@ -79,7 +76,7 @@ struct MarkdownView: View, Equatable {
         }
         .font(.system(style))
         .multilineTextAlignment(.leading)
-        .tint(onTint ? bubbleInk : Palette.accentText)
+        .tint(onTint ? .white : Palette.accentText)
         .fixedSize(horizontal: false, vertical: true)
         .environment(\.openURL, OpenURLAction { url in
             if let context, let file = context.link(url) {

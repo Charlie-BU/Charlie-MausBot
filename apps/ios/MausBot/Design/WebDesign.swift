@@ -109,20 +109,19 @@ enum WebDesign {
         "silver": (0x70757CFF, 0x575B63FF),
         "chrome": (0x6E767FFF, 0x575B67FF),
     ]
-    static let darkTextGlyphs: Set<String> = ["brown","red","orange","amber","yellow","green","teal","blue","purple","pink","gray"]
     static let glyphBubbles: [String: (UInt32, UInt32)] = [
         "black": (0x000000FF, 0x000000FF),
-        "brown": (0xAD7A4AFF, 0xA46B36FF),
-        "red": (0xFF4253FF, 0xFF2D40FF),
-        "orange": (0xFF7827FF, 0xFF690FFF),
-        "amber": (0xFF9E26FF, 0xFF930EFF),
-        "yellow": (0xFFD81AFF, 0xFFD400FF),
-        "green": (0x23C682FF, 0x0BC074FF),
-        "teal": (0x28C0AFFF, 0x10B9A6FF),
-        "blue": (0x3697FFFF, 0x208BFFFF),
-        "purple": (0x9B6BFFFF, 0x905AFFFF),
-        "pink": (0xFF47A3FF, 0xFF3399FF),
-        "gray": (0xA0A0A0FF, 0x959595FF),
+        "brown": (0xA0692AFF, 0x8C4913FF),
+        "red": (0xEB0016FF, 0xBA003CFF),
+        "orange": (0xC15400FF, 0xA92B00FF),
+        "amber": (0xAA6400FF, 0x904600FF),
+        "yellow": (0x927000FF, 0x645E00FF),
+        "green": (0x00873EFF, 0x00674DFF),
+        "teal": (0x00846FFF, 0x006564FF),
+        "blue": (0x0078CBFF, 0x223EE1FF),
+        "purple": (0x9648F6FF, 0x5B16FFFF),
+        "pink": (0xE40072FF, 0xAF0080FF),
+        "gray": (0x757575FF, 0x5B5B5BFF),
     ]
     static let app = Color.themed(0xFCFCFCFF, 0x141414FF)
     static let panel = Color.themed(0xF5F5F5FF, 0x1C1C1EFF)

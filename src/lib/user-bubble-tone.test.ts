@@ -8,7 +8,6 @@ import { MAUS_COLORS, MAUS_COLOR_NAMES } from "./mascot";
 import { SKIN_IDS } from "./skins";
 import {
   BUBBLE_TEXT_MIN,
-  glyphBubbleTone,
   mentionChipBackground,
   quoteSurface,
   selectionBackground,
@@ -36,20 +35,21 @@ function hueDistance(a: number, b: number): number {
 describe("user bubble tone", () => {
   it("follows the selected glyph even when the legacy color has not changed", () => {
     const bot = { color: "orange" } as const;
-    for (const ink of ["amber", "orange", "brown"] as const) {
+    const backgrounds = ["amber", "orange", "brown"].map((ink) => {
       const glyph = chooseGlyph({ ...bot, mascotBody: `glyph-wedge-${ink}` });
-      expect(userBubbleStyle(glyph).backgroundImage).toContain(INKS[ink]);
-    }
+      return userBubbleStyle(glyph).backgroundColor;
+    });
+    expect(new Set(backgrounds).size).toBe(3);
   });
 
-  it.each(INK_NAMES)("keeps the exact %s glyph color and readable text at both ends", (ink) => {
-    const tone = glyphBubbleTone(ink);
-    expect([tone.background, tone.deep]).toContain(INKS[ink]);
-    expect(userBubbleStyle({ ink })).toMatchObject({ backgroundImage: tone.gradient, "--color-bubble-user-ink": tone.ink });
-    for (const fill of [tone.background, tone.deep, tone.inset, quoteSurface(tone.inset, tone.deep)]) {
-      for (const text of [tone.ink, tone.secondary, tone.tertiary, tone.accent, tone.danger, tone.success]) {
-        expect(contrastRatio(text, fill)).toBeGreaterThanOrEqual(BUBBLE_TEXT_MIN);
-      }
+  it.each(INK_NAMES)("keeps white text readable on the %s glyph gradient", (ink) => {
+    const style = userBubbleStyle({ ink });
+    expect(style).toMatchObject({ "--color-bubble-user-ink": "#ffffff", "--color-ink": "#ffffff" });
+    const stops = style.backgroundImage?.match(/#[0-9a-f]{6}/gi) ?? [];
+    expect(stops).toHaveLength(2);
+    for (const fill of stops) expect(contrastRatio("#ffffff", fill)).toBeGreaterThanOrEqual(BUBBLE_TEXT_MIN);
+    if (ink !== "black" && ink !== "gray") {
+      expect(hueDistance(toOklch(style.backgroundColor!).h, toOklch(INKS[ink]).h)).toBeLessThanOrEqual(8);
     }
   });
 

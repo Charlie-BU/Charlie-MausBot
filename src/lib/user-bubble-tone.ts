@@ -61,6 +61,7 @@ function reach(target: string, hue: string, on: string, min: number): string {
 }
 
 const lightEnough = (hue: string, on: string, min: number) => reach(WHITE, hue, on, min);
+const darkEnough = (hue: string, on: string, min: number) => reach(INK, hue, on, min);
 
 function quiet(ink: string, background: string, min: number): string {
   let lo = 0;
@@ -152,30 +153,19 @@ function darkInkTone(palette: string): UserBubbleTone {
   const { c, h } = toOklch(palette);
   const background = fromOklch({ l: 0.8, c: c * 1.1, h: h + 2 });
   const deep = fromOklch({ l: 0.72, c: c * 1.25, h: h - 16 });
-  return lightSurface(palette, background, deep, INK);
-}
-
-export function glyphBubbleTone(ink: Ink): UserBubbleTone {
-  const fill = INKS[ink];
-  if (contrastRatio(WHITE, fill) >= BUBBLE_TEXT_MIN) return whiteInkTone(fill);
-  return lightSurface(fill, mixSrgb(WHITE, fill, 0.1), fill, "#000000");
-}
-
-function lightSurface(palette: string, background: string, deep: string, ink: string): UserBubbleTone {
-  const readable = (color: string, min: number) => reach(ink, color, deep, min);
-  const secondary = quiet(ink, deep, Math.min(6.2, Math.max(BUBBLE_TEXT_MIN, contrastRatio(ink, deep) - 0.6)));
-  let tertiary = quiet(ink, deep, BUBBLE_TEXT_MIN);
+  const secondary = quiet(INK, deep, Math.min(6.2, Math.max(BUBBLE_TEXT_MIN, contrastRatio(INK, deep) - 0.6)));
+  let tertiary = quiet(INK, deep, BUBBLE_TEXT_MIN);
   if (contrastRatio(tertiary, deep) > contrastRatio(secondary, deep)) tertiary = secondary;
   const inset = mixSrgb(WHITE, deep, 0.35);
   const raised = mixSrgb(WHITE, deep, 0.18);
-  const accent = readable(palette, BUBBLE_TEXT_MIN);
-  const danger = readable("#c02b3a", BUBBLE_TEXT_MIN);
-  const success = readable("#1f7a4d", BUBBLE_TEXT_MIN);
+  const accent = darkEnough(palette, deep, BUBBLE_TEXT_MIN);
+  const danger = darkEnough("#c02b3a", deep, BUBBLE_TEXT_MIN);
+  const success = darkEnough("#1f7a4d", deep, BUBBLE_TEXT_MIN);
   return {
     background,
     deep,
     gradient: gradientOf(background, deep),
-    ink,
+    ink: INK,
     secondary,
     tertiary,
     panel: mixSrgb(inset, deep, 0.45),
@@ -183,7 +173,7 @@ function lightSurface(palette: string, background: string, deep: string, ink: st
     raised,
     raisedHover: mixSrgb(WHITE, deep, 0.28),
     control: raised,
-    hairline: readable(mixSrgb(ink, deep, 0.35), UI_MIN),
+    hairline: darkEnough(mixSrgb(INK, deep, 0.35), deep, UI_MIN),
     accent,
     accentText: accent,
     accentInk: darkInkOn(accent),
@@ -193,7 +183,7 @@ function lightSurface(palette: string, background: string, deep: string, ink: st
     success,
     successInk: darkInkOn(success),
     selection: mixSrgb(WHITE, background, SELECTION_WHITE_MIX),
-    selectionInk: ink,
+    selectionInk: INK,
   };
 }
 
@@ -216,7 +206,7 @@ export function quoteSurface(inset: string, background: string): string {
 }
 
 export function userBubbleStyle(color: MausColor | { ink: Ink }): CSSProperties {
-  const tone = typeof color === "string" ? userBubbleTone(color) : glyphBubbleTone(color.ink);
+  const tone = typeof color === "string" ? userBubbleTone(color) : whiteInkTone(INKS[color.ink]);
   return {
     backgroundColor: tone.background,
     backgroundImage: tone.gradient,
