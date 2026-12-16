@@ -14,6 +14,7 @@ import { rm as removeDirectory } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { ToolResults, TOOL_RESULT_MAX_CHARS } from "./tool-results.ts";
 import { basename, join } from "node:path";
+import { allowsTestMint, parseTestMint } from "./host/test-capability.ts";
 import { type InternalCapability, MAX_ATTACHED_FILES_PER_TURN, MAX_ROOM_POSTS_PER_TURN, MAX_CREATED_BOTS_PER_TURN, MAX_CREATED_BOT_INSTRUCTIONS, INTERNAL_CAPABILITY_ORPHAN_MS, MAX_COMMS_DEPTH, MAX_WORKSPACE_BOTS, MAX_THREADS_OPENED_PER_TURN } from "./internal-capability.ts";
 import { authorizeExternalRuntime, externalRuntimeIsActive, type ExternalRuntimeGrant } from "./external-runtime.ts";
 import { z } from "zod";
@@ -12608,18 +12609,8 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
     const internalCapability: InternalCapability | null = internalPath ?
       authorizedInternalCapability(req.headers.authorization) ?? lateToolResults.endedTurnCapability(req.headers.authorization) : null;
     const testMint = method === "POST" && path === "/api/testing/internal-capability";
-    if (testMint) {
-      const expected = process.env.OMB_TEST_INTERNAL_CAPABILITY_KEY ?? "";
-      const actual = Array.isArray(req.headers["x-openmausbot-test-capability"])
-        ? ""
-        : String(req.headers["x-openmausbot-test-capability"] ?? "");
-      const expectedBytes = Buffer.from(expected);
-      const actualBytes = Buffer.from(actual);
-      if (
-        auth.kind !== "loopback" || !expected ||
-        actualBytes.length !== expectedBytes.length ||
-        !timingSafeEqual(actualBytes, expectedBytes)
-      ) return json(res, 404, { error: "not found" });
+    if (testMint && !allowsTestMint(auth.kind, req.headers["x-openmausbot-test-capability"])) {
+      return json(res, 404, { error: "not found" });
     }
     const subject = visible.everything ? null : pathSubject(path);
     const hidden = subject && !subjectVisible(subject, visible) ? notFoundFor(subject) :
@@ -12751,21 +12742,8 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
       return json(res, applied.ok ? 200 : 400, { ...applied, report: orgLibrary.lastReport() });
     }
     if (testMint) {
-      const parsed = z.object({
-        botId: z.string().regex(/^[\w-]{1,128}$/),
-        threadId: z.string().regex(/^[\w-]{1,128}$/),
-        kind: z.enum(["agents", "connectors", "computer", "data", "email", "device"]).default("agents"),
-        depth: z.number().int().min(0).max(MAX_COMMS_DEPTH).default(0),
-        skillAuthoring: z.boolean().default(false),
-        deliversSavedFiles: z.boolean().default(false),
-      }).strict().safeParse(await readBody(req));
-      if (!parsed.success) {
-        return json(res, 400, { error: "invalid test capability" });
-      }
-      if (visible.hides(parsed.data.threadId) && store.botByThread(parsed.data.threadId)?.id !== parsed.data.botId) {
-        return json(res, 404, { error: "not found" });
-      }
-      if (!store.bot(parsed.data.botId)) return json(res, 400, { error: "invalid test capability" });
+      const parsed = parseTestMint(await readBody(req), visible, store);
+      if (!parsed.success) return json(res, parsed.status, { error: parsed.error });
       const live = activeInternalGenerationByThread.get(parsed.data.threadId);
       const liveRoot = live ? coordinator.node(live) : undefined;
       const generation = liveRoot && !ENDED.has(liveRoot.status) && !standInRoots.has(live!) ? live! : beginInternalCapabilityGeneration(parsed.data.threadId);
