@@ -562,7 +562,15 @@ private enum Contracts {
         let photo = try JSONDecoder().decode(Attachment.self, from: Data(#"{"kind":"image","path":"cover.png","mime":"image/png"}"#.utf8))
         let untyped = Data(#"{"path":"cover.png","mime":"image/png"}"#.utf8)
         try require((try? JSONDecoder().decode(Attachment.self, from: untyped)) == nil, "Attachments require an explicit kind")
-        let gallery = MessageFiles(thread: "work", message: "reply", files: [photo, known] + documents + [photo])
+        let movie = Attachment(kind: "file", path: "upload", name: "Clip.MOV")
+        let clips = [movie, Attachment(kind: "linked", path: "clip.MP4"),
+                     Attachment(kind: "file", path: "upload", mime: "video/quicktime")]
+        try require(clips.allSatisfy { $0.hasThumbnail && $0.videoFile && !$0.imageFile },
+                    "Videos get thumbnails without entering the photo decoder")
+        try require(!known.hasThumbnail && !photo.videoFile && !Attachment(kind: "audio", path: "audio.mp4").videoFile &&
+                    !Attachment(kind: "linked", path: "clip.mp4.html").videoFile,
+                    "Documents and audio keep their own previews")
+        let gallery = MessageFiles(thread: "work", message: "reply", files: [photo, movie, known] + documents + [photo])
         try require(photo.visual && gallery.gallery(for: photo).map(\.filename) == ["cover.png", "promo.png"] &&
                     gallery.gallery(for: known) == [known], "Gallery preserves photo order and keeps files separate")
         let userLink = Message(id: "user", role: "user", kind: "text", text: links, at: 1)

@@ -50,7 +50,7 @@ struct DraftFiles: View {
                             let context = MessageFiles(thread: model.thread, message: message, files: files, ownUpload: true)
                             preview = AttachmentPreview(file: file, context: context, origin: origin)
                         } label: {
-                            if file.imageFile {
+                            if file.hasThumbnail {
                                 FileThumbnail(file: file, thread: model.thread, message: message, mine: true, maximum: 55)
                             } else {
                                 Label(file.filename, systemImage: file.symbol).lineLimit(1).truncationMode(.middle)

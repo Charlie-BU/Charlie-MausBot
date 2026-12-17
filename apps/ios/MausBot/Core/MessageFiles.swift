@@ -2,6 +2,15 @@ import Foundation
 
 extension Attachment {
     var linked: Bool { kind == "linked" }
+    var videoFile: Bool {
+        guard !visual, kind != "audio" else { return false }
+        let ext = (filename as NSString).pathExtension.lowercased()
+        if ["mp4", "m4v", "mov", "webm"].contains(ext) { return true }
+        return ext.isEmpty && ["video/mp4", "video/x-m4v", "video/quicktime", "video/webm"].contains(mime?.lowercased() ?? "")
+    }
+
+    var hasThumbnail: Bool { imageFile || videoFile }
+
     var imageFile: Bool {
         if visual { return true }
         let ext = (filename as NSString).pathExtension.lowercased()

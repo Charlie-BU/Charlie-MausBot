@@ -1,5 +1,7 @@
 import SwiftUI
+import AVFoundation
 #if os(iOS)
+import AVKit
 import PDFKit
 import QuickLook
 #endif
@@ -81,7 +83,7 @@ struct AttachmentStrip<Badge: View>: View {
                         navigation.preview(file, in: context, origin: origin)
                     }
                 } label: {
-                    if file.imageFile {
+                    if file.hasThumbnail {
                         FileThumbnail(file: file, thread: thread, message: message, mine: mine,
                                       maximum: files.count == 1 ? (mine ? 150 : 192) : 132)
                     } else {
@@ -89,7 +91,7 @@ struct AttachmentStrip<Badge: View>: View {
                             Image(systemName: file.symbol)
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(file.filename).font(.subheadline).lineLimit(2).truncationMode(.middle)
-                                Text(file.imageFile ? "查看图片" : (file.kind == "audio" ? "语音" : "查看文件")).font(.caption).foregroundStyle(Palette.inkSecondary)
+                                Text(file.kind == "audio" ? "语音" : "查看文件").font(.caption).foregroundStyle(Palette.inkSecondary)
                             }
                         }
                         .multilineTextAlignment(.leading).padding(12).padding(.bottom, corner == nil ? 0 : 8)
@@ -100,7 +102,7 @@ struct AttachmentStrip<Badge: View>: View {
                 .accessibilityLabel("打开 " + file.filename)
                 .overlay(alignment: .bottomTrailing) { corner }
             }
-        }.frame(maxWidth: files.count == 1 ? (files[0].imageFile ? (mine ? 150 : 192) : 256) : 270)
+        }.frame(maxWidth: files.count == 1 ? (files[0].hasThumbnail ? (mine ? 150 : 192) : 256) : 270)
     }
 }
 
@@ -135,13 +137,29 @@ struct FileThumbnail: View {
                 Image(decorative: pixels, scale: 1)
                     .resizable().aspectRatio(contentMode: mine ? .fill : .fit)
                     .transition(.opacity)
+            } else if file.videoFile {
+                Image(systemName: "film").font(.system(size: maximum * 0.5)).foregroundStyle(Palette.hairline)
             } else if failed == key || request == nil {
                 Image(systemName: "photo.badge.exclamationmark").foregroundStyle(Palette.inkSecondary)
             } else { ProgressView().controlSize(.small) }
+            if file.videoFile {
+                Image(systemName: "play.fill").font(.system(size: min(20, maximum * 0.22)))
+                    .foregroundStyle(.white).padding(min(14, maximum * 0.12))
+                    .background(.black.opacity(0.58), in: Circle())
+            }
         }.frame(width: width, height: height).clipShape(RoundedRectangle(cornerRadius: min(14, maximum * 0.16)))
         .task(id: request.map { $0.file.path + ":" + $0.message + (model.online ? "/online" : "/local") }) {
             if loaded?.key != key || phase == .background { loaded = nil }
             guard request != nil, loaded == nil else { return }
+            if file.videoFile {
+                guard pixels == nil, mine, let url = try? await model.documents.export(file, in: thread) else { return }
+                let local = DownloadedFile(url)
+                defer { withExtendedLifetime(local) {} }
+                guard let frame = await videoFrame(url), !Task.isCancelled else { return }
+                model.thumbnails.store(frame, for: file, thread: thread, message: message)
+                loaded = (key, frame)
+                return
+            }
             failed = nil
             do {
                 let image = try await model.thumbnails.load(file, thread: thread, message: message, using: model.server, online: model.online)
@@ -156,6 +174,13 @@ struct FileThumbnail: View {
         }
         .onChange(of: phase) { if phase == .background { loaded = nil } }
     }
+}
+
+@concurrent private func videoFrame(_ url: URL) async -> CGImage? {
+    let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+    generator.appliesPreferredTrackTransform = true
+    generator.maximumSize = CGSize(width: 576, height: 576)
+    return try? await generator.image(at: .zero).image
 }
 
 private final class DownloadedFile {
@@ -227,6 +252,7 @@ private struct AttachmentView: View {
     @State private var download: DownloadedFile?
     #if os(iOS)
     @State private var pdf: PDFDocument?
+    @State private var player: AVPlayer?
     #endif
     @State private var failure: String?
     @State private var attempt = 0
@@ -245,7 +271,14 @@ private struct AttachmentView: View {
                 Button("重试") { attempt += 1 }.buttonStyle(InkButton()).padding()
             } else if let download {
                 #if os(iOS)
-                if let pdf {
+                if let player {
+                    VideoPlayer(player: player)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(.black)
+                        .onAppear { player.play() }
+                        .onDisappear { player.pause() }
+                        .accessibilityIdentifier("video-preview")
+                } else if let pdf {
                     PDFReader(document: pdf)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .accessibilityIdentifier("file-preview")
@@ -278,7 +311,14 @@ private struct AttachmentView: View {
                 }
                 let retained = DownloadedFile(temporary)
                 #if os(iOS)
-                if file.mime == "application/pdf" || temporary.pathExtension.lowercased() == "pdf" {
+                if file.videoFile {
+                    let asset = AVURLAsset(url: temporary)
+                    if (try? await asset.load(.isPlayable)) == true,
+                       let tracks = try? await asset.loadTracks(withMediaType: .video), !tracks.isEmpty {
+                        try Task.checkCancellation()
+                        player = AVPlayer(playerItem: AVPlayerItem(asset: asset))
+                    }
+                } else if file.mime == "application/pdf" || temporary.pathExtension.lowercased() == "pdf" {
                     let document = await PDFReader.read(temporary)
                     try Task.checkCancellation()
                     pdf = document
@@ -286,6 +326,10 @@ private struct AttachmentView: View {
                 #endif
                 try Task.checkCancellation()
                 download = retained
+                if file.videoFile, model.thumbnails.cached(file, thread: context.thread, message: context.message) == nil,
+                   let frame = await videoFrame(temporary), !Task.isCancelled {
+                    model.thumbnails.store(frame, for: file, thread: context.thread, message: context.message)
+                }
             } catch {
                 guard !Task.isCancelled else { return }
                 if case ClientError.server(401, _) = error { model.report(error) }
