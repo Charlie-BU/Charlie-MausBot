@@ -352,6 +352,18 @@ extension Message {
 }
 
 extension Message {
+    var replyExcerpt: String {
+        let body = MessageContent(self)
+        if let text = body.text.nonempty { return String(text.prefix(240)).previewLine }
+        if let file = body.files.first {
+            if file.visual { return body.files.allSatisfy(\.visual) && body.files.count > 1 ? "[图片] \(body.files.count) 张" : "[图片]" }
+            if file.mime?.hasPrefix("audio/") == true { return "[语音]" }
+            return "[文件] " + file.filename
+        }
+        if let quote = body.citations.first?.quote { return String(quote.prefix(240)).previewLine }
+        return call?.title ?? card?.title ?? "原消息"
+    }
+
     var shortText: String {
         let body = MessageContent(self)
         return body.text.nonempty.map { String($0.prefix(600)).previewLine } ?? body.files.first?.filename ?? summary

@@ -4,6 +4,7 @@ struct Draft: Codable, Equatable {
     var text = ""
     var files: [Attachment] = []
     var replyID: String?
+    var replyPreview: String?
     var editID: String?
     var nodes: [MentionNode]?
     var citations: [Citation]?
@@ -58,6 +59,19 @@ struct Outgoing: Codable, Equatable, Identifiable {
     }
 }
 
+struct TurnEnd: Equatable {
+    let id: String
+    let state: WorkRun.State
+    let at: Double?
+    let speaker: String?
+
+    func covers(start: Double?, speaker next: String?) -> Bool {
+        if let start, let at, start > at { return false }
+        if let speaker, let next, next != speaker { return false }
+        return true
+    }
+}
+
 struct Transcript {
     let identity = UUID()
     private(set) var revision = UUID()
@@ -79,6 +93,15 @@ struct Transcript {
         }
     }
     private(set) var observedTurnStart: Double?
+    private(set) var completion: TurnEnd?
+    private var retired: [String] = []
+    private var serverStart: Double?
+    var streaming: Bool {
+        turnID != nil || live.contains { item in
+            guard let id = item.turnId else { return true }
+            return !retired.contains(id)
+        }
+    }
     private(set) var activeGoalAt: Double?
     private var recent: Set<String> = []
     private var order: [String] = []
@@ -97,6 +120,9 @@ struct Transcript {
         messages = page.messages.filter { seen.insert($0.rowID).inserted }
         for change in arrivals { upsert(change, patch: old[change.id] != nil) }
         settleLive()
+        if let last = tail, last.turnId == turnID || last.turnCompletedAt != nil {
+            settle(last)
+        }
     }
 
     mutating func prepend(_ page: Page) {
@@ -117,8 +143,12 @@ struct Transcript {
                 messages.insert(message, at: child)
             } else {
                 if message.isMine, messages.contains(where: \.ordinaryStep) { messages.removeAll(where: \.ordinaryStep) }
+                if message.isMine { completion = nil }
                 messages.append(message)
             }
+        }
+        if message.turnTerminal == true || message.turnSucceeded != nil || message.digest != nil {
+            settle(message)
         }
         if !message.isMine, message.kind == "text" {
             live.removeAll {
@@ -128,8 +158,52 @@ struct Transcript {
         }
     }
 
+    private var tail: Message? {
+        messages.last { $0.isMine || $0.turnId != nil || $0.digest != nil }
+    }
+
+    private mutating func retire(_ turn: String) {
+        if retired.contains(turn) { return }
+        retired.append(turn)
+        if retired.count > 32 { retired.removeFirst() }
+    }
+
+    private mutating func settle(_ message: Message) {
+        guard message.turnTerminal == true || message.turnSucceeded != nil || message.digest != nil,
+              let turn = message.digest?.turnId ?? message.turnId,
+              let latest = tail, !latest.isMine, (latest.digest?.turnId ?? latest.turnId) == turn else { return }
+        let state: WorkRun.State
+        if message.requestCancelled == true { state = .stopped }
+        else if let ok = message.turnSucceeded { state = ok ? .finished : .failed }
+        else { state = message.digest == nil ? .ended : .finished }
+        finish(turn, state: state, at: message.turnCompletedAt ?? message.digest.map { _ in message.at },
+               speaker: message.from?.botId)
+    }
+
+    // A runtime terminal can precede the saved answer and the roster's idle frame.
+    private mutating func finish(_ turn: String, state: WorkRun.State, at: Double?, speaker: String?) {
+        if let current = turnID ?? live.last?.turnId, turn != current { return }
+        if let start = serverStart, let at, at < start { return }
+        if retired.contains(turn) && completion?.id != turn { return }
+        let previous = completion.flatMap { $0.id == turn ? $0 : nil }
+        let final: WorkRun.State
+        if latestRequestStopped || state == .stopped || previous?.state == .stopped { final = .stopped }
+        else if state == .failed || previous?.state == .failed { final = .failed }
+        else if state == .finished || previous?.state == .finished { final = .finished }
+        else { final = .ended }
+        completion = TurnEnd(id: turn, state: final, at: previous?.at ?? at, speaker: previous?.speaker ?? speaker)
+        retire(turn)
+        turnID = nil
+        serverStart = nil
+        live.removeAll { $0.turnId == turn && (final == .failed || final == .stopped || $0.commentary == true) }
+        skippedBeginning = false
+    }
+
     mutating func gap() {
         skippedBeginning = true
+        completion = nil
+        serverStart = nil
+        retired.removeAll()
         live = []
         turnID = nil
     }
@@ -149,9 +223,21 @@ struct Transcript {
                 order.removeFirst(1024)
             }
         }
+        let turn = update.turnId
+        let ending = ["turn.completed", "cap.exhausted", "session.exited", "runtime.error"].contains(update.type)
+        if let turn, retired.contains(turn), !(ending && completion?.id == turn) { return }
+        if let turn, let current = turnID, current != turn && update.type != "turn.started" { return }
         switch update.type {
         case "turn.started":
-            turnID = update.turnId
+            let start = update.timestamp
+            if let start, let prior = serverStart ?? completion?.at, start < prior { return }
+            if let current = turnID, current != turn {
+                guard turn != nil else { return }
+                retire(current)
+            }
+            if turn == nil { completion = nil }
+            serverStart = start ?? (turnID == turn ? serverStart : nil)
+            turnID = turn
             skippedBeginning = false
             live.removeAll { $0.turnId != update.turnId }
         case "item.started":
@@ -164,25 +250,41 @@ struct Transcript {
             guard (completed ? update.itemType : update.streamKind) == "assistant_text",
                   !skippedBeginning || completed, let fragment = completed ? update.text : update.delta,
                   !fragment.isEmpty else { return }
-            if let i = live.lastIndex(where: { $0.itemId == update.itemId && $0.turnId == update.turnId }) {
+            let source = update.turnId ?? turnID
+            if source == nil && completion != nil { return }
+            if let i = live.lastIndex(where: { $0.itemId == update.itemId && $0.turnId == source }) {
                 if update.commentary == true { live[i].commentary = true }
                 if completed { live[i].text = fragment }
                 else { live[i].text?.append(fragment) }
             } else {
                 if let item = update.itemId, messages.contains(where: {
-                    $0.itemId == item && $0.turnId == update.turnId && !$0.isMine && $0.kind == "text"
+                    $0.itemId == item && $0.turnId == source && !$0.isMine && $0.kind == "text"
                 }) { return }
                 let key = update.itemId ?? update.eventId ?? UUID().uuidString
                 let author = sender.map { Message.Sender(name: $0.name, botId: $0.id) }
-                live.append(Message(id: "stream-" + (update.turnId ?? "") + "-" + key, role: "bot", kind: "text", text: fragment,
-                                    at: .nowMS, turnId: update.turnId, itemId: update.itemId, from: author, commentary: update.commentary))
+                live.append(Message(id: "stream-" + (source ?? "") + "-" + key, role: "bot", kind: "text", text: fragment,
+                                    at: .nowMS, turnId: source, itemId: update.itemId, from: author, commentary: update.commentary))
             }
             if completed { skippedBeginning = false }
         case "turn.completed", "cap.exhausted", "session.exited", "runtime.error":
             guard update.type != "runtime.error" || update.terminal == true else { return }
-            if turnID == update.turnId || update.turnId == nil { turnID = nil }
-            live.removeAll { update.turnId == nil || $0.turnId == update.turnId }
-            skippedBeginning = false
+            if update.type == "session.exited", turnID == nil, completion != nil { return }
+            let at = update.timestamp
+            let current = turnID ?? live.last?.turnId
+            guard let id = turn ?? current else {
+                live.removeAll { $0.turnId == nil }
+                skippedBeginning = false
+                return
+            }
+            if turn == nil && (serverStart == nil || at == nil) { return }
+            if current == nil, completion?.id != id, let last = tail,
+               last.isMine || (last.digest?.turnId ?? last.turnId) != id { return }
+            let stopped = ["interrupted", "cancelled", "canceled"].contains(update.stopReason ?? "")
+            let state: WorkRun.State
+            if stopped { state = .stopped }
+            else if update.type != "turn.completed" || update.ok == false { state = .failed }
+            else { state = update.ok == true ? .finished : .ended }
+            finish(id, state: state, at: at ?? .nowMS, speaker: update.botId)
         default: break
         }
     }

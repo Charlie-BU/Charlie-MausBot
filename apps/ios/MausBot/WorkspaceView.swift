@@ -97,11 +97,22 @@ struct WorkspaceView: View {
                     .opacity(reduced ? progress : 1)
                     .accessibilityHidden(!workspace.listVisible)
                     .allowsHitTesting(workspace.listVisible)
-                ZStack {
-                    if let peer = workspace.selected {
-                        ChatView(peer: peer, width: width, height: geo.size.height)
-                            .id(workspace.thread).transition(.identity)
-                    }
+                NavigationStack(path: Binding(get: { workspace.linkedPath }, set: { path in
+                    if path.count < workspace.previousChats.count { workspace.returnToChat(at: path.count) }
+                })) {
+                    chat(workspace.previousChats.first ?? workspace)
+                        #if os(iOS)
+                        .toolbar(.hidden, for: .navigationBar)
+                        #endif
+                        .navigationDestination(for: String.self) { id in
+                            let source = workspace.previousChats.first { $0.thread == id }
+                            if let presentation = source ?? (id == workspace.thread ? workspace : nil) {
+                                chat(presentation)
+                                    #if os(iOS)
+                                    .toolbar(.visible, for: .navigationBar)
+                                    #endif
+                            }
+                        }
                 }
                 .frame(width: width, height: geo.size.height)
                 .background(Palette.app.ignoresSafeArea())
@@ -171,6 +182,17 @@ struct WorkspaceView: View {
         .onChange(of: workspace.local.appearance) { workspace.scheduleSave() }
         .onChange(of: workspace.listVisible) { workspace.scheduleSave() }
         .mausStyle()
+    }
+
+    private func chat(_ presentation: Workspace) -> some View {
+        GeometryReader { geo in
+            if let peer = presentation.selected {
+                ChatView(peer: peer, width: geo.size.width, height: geo.size.height)
+                    .environment(presentation).environment(navigation)
+                    .id(presentation.thread)
+            }
+        }
+        .background(Palette.app.ignoresSafeArea())
     }
 
     private var banner: some View {
@@ -282,7 +304,7 @@ struct WorkspaceView: View {
         DragGesture(minimumDistance: 10)
             .updating($tracking) { _, value, _ in value = true }
             .onChanged { drag in
-                guard let selected = workspace.selected, navigation.panel == nil,
+                guard workspace.previousChats.isEmpty, let selected = workspace.selected, navigation.panel == nil,
                       !workspace.listVisible || selected.primaryThread == workspace.thread else { return }
                 let start = sign == 1 ? drag.startLocation.x : width - drag.startLocation.x
                 let delta = CGSize(width: sign * drag.translation.width, height: drag.translation.height)

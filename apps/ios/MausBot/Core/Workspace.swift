@@ -57,6 +57,8 @@ final class Workspace {
     var sections: [String] = []
     var oneShots = Set<String>()
     var queues: [String: [QueueEntry]] = [:]
+    private(set) var previousChats: [Workspace] = []
+    private(set) var linkedTitle: String?
     var selectedID: String?
     var thread = ""
     var history = Transcript()
@@ -129,6 +131,84 @@ final class Workspace {
         restoreLocal()
     }
 
+    private init(pausing source: Workspace) {
+        server = source.server
+        thumbnails = source.thumbnails
+        documents = source.documents
+        file = nil
+        peers = source.peers
+        selectedID = source.selectedID
+        thread = source.thread
+        linkedTitle = source.linkedTitle
+        history = source.history
+        window = source.window
+        loadedThread = source.loadedThread
+        revealedMessage = source.revealedMessage
+        unreadStart = source.unreadStart
+        atBottom = source.atBottom
+        oneShots = source.oneShots
+        local = source.local
+        queues = source.queues
+        engines = source.engines
+        listVisible = false
+        status = source.status
+        #if DEBUG || VERIFICATION
+        preview = source.preview
+        #endif
+    }
+
+    var linkedPath: [String] {
+        guard !previousChats.isEmpty else { return [] }
+        return previousChats.dropFirst().map(\.thread) + [thread]
+    }
+
+    func follow(_ link: Message.ChatLink) async {
+        let origin = thread
+        guard !closed, !listVisible, !origin.isEmpty else { return }
+        func owner() -> Peer? {
+            peers.first { peer in
+                if let target = link.thread { return peer.ownsThread(target) }
+                return peer.isGroup && peer.id == link.owner
+            }
+        }
+        if owner() == nil && hasLiveServer {
+            do { try await refresh() } catch { report(error); return }
+        }
+        guard !closed, !listVisible, origin == thread, !Task.isCancelled else { return }
+        guard let peer = owner() else { notice = "对话已移除或当前账号无法查看。"; return }
+        let destination = link.thread ?? peer.primaryThread
+        guard destination != origin else { notice = "已在这段对话中。"; return }
+        if let index = previousChats.firstIndex(where: { $0.thread == destination }) {
+            returnToChat(at: index)
+            return
+        }
+        previousChats.append(Workspace(pausing: self))
+        linkedTitle = peer.thread(destination)?.title?.nonempty ?? link.title
+        openConversation(peer, destination: destination, message: nil)
+    }
+
+    func returnToChat(at depth: Int) {
+        guard !closed, previousChats.indices.contains(depth) else { return }
+        let source = previousChats[depth]
+        previousChats.removeSubrange(depth...)
+        guard let peer = peers.first(where: { $0.id == source.selectedID && $0.ownsThread(source.thread) }) else {
+            previousChats.removeAll()
+            linkedTitle = nil
+            listVisible = true
+            notice = "原对话已移除。"
+            return
+        }
+        linkedTitle = source.linkedTitle
+        _ = select(peer, destination: source.thread)
+        history = source.history
+        window = source.window
+        loadedThread = source.loadedThread
+        revealedMessage = source.revealedMessage
+        unreadStart = source.unreadStart
+        atBottom = source.atBottom
+        if loadedThread != thread && hasLiveServer { reload(force: true) }
+    }
+
     func restoreLocal() {
         guard !closed, status != .revoked, let file else { return }
         do {
@@ -152,15 +232,26 @@ final class Workspace {
 
     var selected: Peer? { peers.first { $0.id == selectedID } }
     var currentTask: Conversation? { selected?.thread(thread) }
+    private var rosterStart: Double? {
+        if let task = currentTask, let start = task.turnStartedAt { return start }
+        guard let peer = selected, peer.threadId == thread, peer.isGroup || currentTask == nil else { return nil }
+        return peer.turnStartedAt
+    }
+    private var rosterTurnFinished: Bool {
+        history.completion?.covers(start: rosterStart, speaker: currentTask?.busyBotId ?? selected?.busyBotId) == true
+    }
     var workStartedAt: Double? {
-        let selectedStart = selected.flatMap { $0.threadId == thread ? $0.turnStartedAt : nil }
-        return currentTask?.turnStartedAt ?? selectedStart ?? history.observedTurnStart ?? history.live.first?.at ?? history.activeGoalAt
+        guard working else { return nil }
+        if !rosterTurnFinished, let start = rosterStart { return start }
+        return history.observedTurnStart ?? history.activeGoalAt ?? history.live.first?.at
     }
     var working: Bool {
-        if history.turnID != nil || !history.live.isEmpty || history.activeGoalAt != nil { return true }
+        if history.streaming || history.activeGoalAt != nil { return true }
         guard let peer = selected else { return false }
-        if thread == peer.threadId { return peer.busy == true || peer.working == true || peer.busyBotId != nil || currentTask?.isWorking == true }
-        return currentTask?.isWorking == true
+        let task = currentTask
+        // Peer busy is an aggregate across every thread, including off-screen collaborations.
+        let busy = task?.isWorking ?? (peer.tasks?.isEmpty != false && thread == peer.threadId && peer.active)
+        return busy && !rosterTurnFinished
     }
     var draft: Draft {
         get { local.drafts[thread] ?? Draft() }
@@ -214,6 +305,8 @@ final class Workspace {
             if removed { try? file?.clear() }
             local = LocalState()
             peers = []
+            previousChats.removeAll()
+            linkedTitle = nil
             history = Transcript()
             window = nil
             selectedID = nil
@@ -232,9 +325,10 @@ final class Workspace {
     private func snapshot() -> LocalState {
         local.peers = peers
         if let active = local.activeThread, resumableOwner(for: active) == nil { local.activeThread = nil }
-        if !thread.isEmpty && (loadedThread == thread || !history.messages.isEmpty) {
-            local.recentThread = thread
-            local.recentMessages = Array(history.messages.suffix(60))
+        let root = previousChats.first ?? self
+        if !root.thread.isEmpty && (root.loadedThread == root.thread || !root.history.messages.isEmpty) {
+            local.recentThread = root.thread
+            local.recentMessages = Array(root.history.messages.suffix(60))
         }
         return local
     }
@@ -364,7 +458,13 @@ final class Workspace {
                                 guard generation == self.streamVersion else { throw CancellationError() }
                                 try await self.adopt(report)
                             }
-                            if gap && (self.cursor != nil || self.working) { self.history.gap() }
+                            if gap && (self.cursor != nil || self.working) {
+                                self.history.gap()
+                                for chat in self.previousChats {
+                                    chat.history.gap()
+                                    chat.loadedThread = nil
+                                }
+                            }
                             // Backgrounding can cancel a deferred roster fetch after the event cursor advances.
                             try await self.refresh()
                             guard generation == self.streamVersion else { throw CancellationError() }
@@ -429,7 +529,10 @@ final class Workspace {
         try Task.checkCancellation()
         guard !closed, rosterOrder.commit(ticket) else { return }
         let fresh = (fleet.bots + (fleet.groups ?? [])).filter { $0.hidden != true }
-        if fresh != peers { peers = fresh }
+        if fresh != peers {
+            peers = fresh
+            for chat in previousChats { chat.peers = fresh }
+        }
         sections = fleet.sections ?? []
         if queueSnapshot == queueVersion { replaceBotQueues(fleet.botQueuedMessages ?? [:]) }
         if let recent = local.recentThread, !peers.contains(where: { $0.ownsThread(recent) }) {
@@ -449,6 +552,8 @@ final class Workspace {
             window = nil
             loading = false
             loadingOlder = false
+            previousChats.removeAll()
+            linkedTitle = nil
             selectedID = nil
             thread = ""
             history = Transcript()
@@ -547,7 +652,34 @@ final class Workspace {
         }
     }
 
-    private func consume(_ frame: Event) {
+    // A tasksPartial frame can contain just one changed task, even when the bot has several.
+    private func applyActivity(_ incoming: Peer) {
+        guard let index = peers.firstIndex(where: { $0.id == incoming.id }) else { return }
+        var peer = peers[index]
+        peer.busy = incoming.busy
+        peer.working = incoming.working
+        peer.activity = incoming.activity
+        peer.turnStartedAt = incoming.turnStartedAt
+        peer.busyBotId = incoming.busyBotId
+        if var tasks = peer.tasks, let updates = incoming.tasks {
+            let byThread = Dictionary(updates.map { ($0.threadId, $0) }, uniquingKeysWith: { _, new in new })
+            for i in tasks.indices {
+                guard let update = byThread[tasks[i].threadId] else { continue }
+                tasks[i].busy = update.busy
+                tasks[i].working = update.working
+                tasks[i].activity = update.activity
+                tasks[i].turnStartedAt = update.turnStartedAt
+                tasks[i].busyBotId = update.busyBotId
+            }
+            peer.tasks = tasks
+        }
+        guard peer != peers[index] else { return }
+        rosterOrder.invalidate()
+        peers[index] = peer
+        for chat in previousChats where chat.selectedID == peer.id { chat.peers = peers }
+    }
+
+    func consume(_ frame: Event) {
         switch frame.kind {
         case "message", "message.patch":
             guard let id = frame.threadId, let message = frame.message else { return }
@@ -560,11 +692,23 @@ final class Workspace {
                engines?.instances.first(where: { $0.id == selection.instanceId })?.capabilities?.modelVariants == true {
                 modelSessions[id] = ModelSession.reduce(modelSessions[id], event: change, choice: selection)
             }
-            guard id == thread else { return }
+            guard let chat = id == thread ? self : previousChats.last(where: { $0.thread == id }) else { return }
             let sender = change.botId.flatMap { id in peers.first { $0.id == id } }
-            history.apply(change, sender: sender)
+            chat.history.apply(change, sender: sender)
+            #if MAUSBOT_TURN_TIMING
+            if change.type == "turn.completed" {
+                let elapsed = (ProcessInfo.processInfo.systemUptime - frame.receivedAt) * 1000
+                let age = change.timestamp.map { String(format: "%.1f", Double.nowMS - $0) } ?? "unknown"
+                print("turn.completed source age \(age) ms, decode to state \(String(format: "%.2f", elapsed)) ms, " +
+                      "task busy \(chat.currentTask?.isWorking == true), chat busy \(chat.working)")
+            }
+            #endif
         case "thread":
             requestRoster()
+            if let paused = previousChats.last(where: { $0.thread == frame.threadId }) {
+                paused.loadedThread = nil
+                paused.window = nil
+            }
             if frame.threadId == thread {
                 window = nil
                 focus = nil
@@ -577,7 +721,10 @@ final class Workspace {
                 queueVersion += 1
                 replaceBotQueues(queues)
             }
-        case "bot", "bot.deleted", "group", "group.deleted", "groups.order", "sections":
+        case "bot", "group":
+            if let peer = frame.peer { applyActivity(peer) }
+            if hasLiveServer { requestRoster() }
+        case "bot.deleted", "group.deleted", "groups.order", "sections":
             requestRoster()
         case "live.call": if let line = frame.live { liveLine = line }
         case "notify":
@@ -594,7 +741,7 @@ final class Workspace {
         let changed = thread != destination
         listVisible = false
         selectedID = peer.id
-        if peer.primaryThread == destination, peer.canResume { local.activeThread = destination }
+        if linkedTitle == nil, peer.primaryThread == destination, peer.canResume { local.activeThread = destination }
         if changed {
             pageVersion += 1
             historyJob?.cancel()
@@ -631,9 +778,18 @@ final class Workspace {
         }
         let destination = requested ?? current.primaryThread
         guard fromInbox || destination == current.primaryThread || (destination == thread && !listVisible) else {
-            notice = "其他对话请从收件箱打开。"
+            notice = "请从收件箱或聊天中的协作链接打开其他对话。"
             return false
         }
+        if destination != thread {
+            previousChats.removeAll()
+            linkedTitle = nil
+        }
+        openConversation(current, destination: destination, message: message)
+        return true
+    }
+
+    private func openConversation(_ current: Peer, destination: String, message: String?) {
         restoringConversation = false
         let changed = select(current, destination: destination)
         #if DEBUG || VERIFICATION
@@ -641,11 +797,10 @@ final class Workspace {
         #endif
         if !hasLiveServer {
             if let message { reveal(message) }
-            return true
+            return
         }
         if message != nil { atBottom = false }
         if changed || message != nil || history.messages.isEmpty { reload(message: message, force: changed) }
-        return true
     }
 
     private func reveal(_ message: String) {
@@ -813,9 +968,9 @@ final class Workspace {
             if !patch { peers[index].applyPreview([message]) }
             else if message.at == peers[index].previewMessageAt { peers[index].applyPreview([message]) }
         }
-        if thread == id {
-            history.upsert(message, patch: patch)
-            window?.upsert(message, patch: true)
+        if let chat = thread == id ? self : previousChats.last(where: { $0.thread == id }) {
+            chat.history.upsert(message, patch: patch)
+            chat.window?.upsert(message, patch: true)
         }
         scheduleSave()
     }

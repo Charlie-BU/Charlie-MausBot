@@ -6,6 +6,7 @@ final class EditorSession {
     var composing = false
     private(set) var generation = 0
     @ObservationIgnored let undo = UndoManager()
+    @ObservationIgnored var pendingReply: String?
     @ObservationIgnored private var lastTyped: Date?
 
     init() {
@@ -16,6 +17,7 @@ final class EditorSession {
         generation &+= 1
         undo.removeAllActions()
         lastTyped = nil
+        pendingReply = nil
         selection = nil
         composing = false
     }
@@ -314,7 +316,6 @@ private struct NativeEditor: UIViewRepresentable {
         private var expected: (NSRange, String)?
         private var reveal: Int?
         private var lastSelection: NSRange?
-        private var chips: [String: UIImage] = [:]
 
         init(_ parent: NativeEditor) { self.parent = parent }
 
@@ -414,7 +415,6 @@ private struct NativeEditor: UIViewRepresentable {
             guard force || lastSelection != target || layout.source != draft.text || rendered != draft.nodes else { return }
             editing = true
             defer { editing = false }
-            if force { chips.removeAll() }
             let active = target.length == 0 && target.location < draft.text.utf16.count ? target.location : nil
             let styleChanged = force || lastSelection == nil || rendered != draft.nodes
             let sourceChanged = layout.source != draft.text
@@ -480,26 +480,12 @@ private struct NativeEditor: UIViewRepresentable {
         }
 
         private func chip(_ node: MentionNode, font: UIFont, view: DocumentView) -> UIImage {
-            let width = min(178, max(106, view.bounds.width - 14))
-            let key = node.id + node.name + String(Int(width))
-            if let previous = chips[key] { return previous }
             let glyph = parent.members.first(where: { $0.id == node.id })?.glyph ?? .placeholder
-            let size = max(17, font.pointSize + 1)
-            let content = HStack(spacing: 4) {
-                Avatar(glyph: glyph, size: size, animates: false)
-                Text(verbatim: node.name).font(.system(size: size * 0.86, weight: .medium))
-                    .lineLimit(1).truncationMode(.tail).foregroundStyle(Palette.accentText)
-            }
-            .padding(.leading, 5).padding(.trailing, 8).frame(height: ceil(size + 6))
-            .frame(maxWidth: width, alignment: .leading).fixedSize(horizontal: true, vertical: true)
-            .background(Palette.accent.opacity(0.13), in: Capsule())
-            .environment(\.colorScheme, parent.scheme)
-            let renderer = ImageRenderer(content: content)
-            renderer.scale = max(2, view.traitCollection.displayScale)
-            let output = renderer.uiImage ?? UIImage()
-            if chips.count > 60 { chips.removeAll() }
-            chips[key] = output
-            return output
+            let scale = max(2, view.traitCollection.displayScale)
+            let chip = MentionChip(name: node.name, glyph: glyph, fontSize: font.pointSize,
+                                   maxWidth: min(178, max(106, view.bounds.width - 14)), scheme: parent.scheme, scale: scale)
+            guard let image = chip.image else { return UIImage() }
+            return UIImage(cgImage: image, scale: scale, orientation: .up)
         }
     }
 }

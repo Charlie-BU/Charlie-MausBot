@@ -278,6 +278,190 @@ private enum Contracts {
                     !finished.withheld && finished.canCompact && finished.canReset, "After a fresh start wait for the next complete turn")
     }
 
+    @MainActor static func turnCompletion() throws {
+        let model = Workspace(server: Server(connection: example), file: nil)
+        var bot = peer
+        bot.busy = true
+        bot.tasks = [Conversation(threadId: "work", title: "主对话", busy: false),
+                     Conversation(threadId: "meal", busy: true)]
+        model.peers = [bot]
+        model.open(bot)
+        func receive(_ json: String) throws {
+            model.consume(try JSONDecoder().decode(Event.self, from: Data(json.utf8)))
+        }
+        func runtime(_ event: String) throws { try receive(#"{"kind":"runtime","event":\#(event)}"#) }
+        func block() -> WorkRun? {
+            for row in model.rows { if case .work(let work) = row { return work } }
+            return nil
+        }
+        let busy = #"{"kind":"bot","tasksPartial":true,"bot":{"id":"bot","threadId":"work","name":"试用","busy":true,"tasks":[{"threadId":"work","busy":true,"turnStartedAt":1000}]}}"#
+        let idle = #"{"kind":"bot","tasksPartial":true,"bot":{"id":"bot","threadId":"work","name":"试用","busy":true,"tasks":[{"threadId":"work","busy":false}]}}"#
+        let finish = #"{"type":"turn.completed","threadId":"work","turnId":"t","createdAt":"1970-01-01T00:00:05.000Z","ok":true}"#
+        try require(!model.working && model.selected?.active == true, "A busy collaboration cannot keep the main chat working")
+        let fetch = model.rosterOrder.begin()
+        try receive(busy)
+        try require(model.working && model.workStartedAt == 1000 && model.currentTask?.title == "主对话" &&
+                    model.selected?.thread("meal")?.busy == true && !model.rosterOrder.commit(fetch),
+                    "A partial activity push wins over an older fetch without replacing metadata or siblings")
+        var step = Message(id: "tool", role: "bot", kind: "activity", at: 1100, turnId: "t", tool: .init(name: "核对"))
+        model.history.replace(Page(messages: [first, step]))
+        try runtime(#"{"type":"turn.started","threadId":"work","turnId":"t","createdAt":"1970-01-01T00:00:01Z"}"#)
+        try runtime(#"{"type":"content.delta","threadId":"work","turnId":"t","itemId":"i","streamKind":"assistant_text","delta":"答复"}"#)
+        try runtime(#"{"type":"turn.completed","threadId":"meal","turnId":"t","ok":true}"#)
+        try runtime(#"{"type":"turn.completed","threadId":"work","turnId":"old","ok":true}"#)
+        try require(model.working && block()?.state == .active && model.history.live.count == 1,
+                    "Completions from another thread or turn cannot interrupt the stream")
+        let identity = block()?.id
+        try runtime(finish)
+        try require(model.currentTask?.busy == true && !model.working && model.workStartedAt == nil &&
+                    block()?.state == .finished && block()?.id == identity && block()?.duration == 4999,
+                    "The matching terminal settles the same work row immediately even while the roster says busy")
+        try require(model.history.live.first?.text == "答复", "An answer remains visible until its persisted row arrives")
+        try runtime(#"{"type":"content.delta","threadId":"work","turnId":"t","itemId":"i","streamKind":"assistant_text","delta":"迟到"}"#)
+        model.accept(second, in: "work")
+        var answer = second
+        answer.turnTerminal = true
+        answer.turnCompletedAt = 6250
+        model.accept(answer, in: "work", patch: true)
+        answer.turnSucceeded = true
+        model.accept(answer, in: "work", patch: true)
+        try require(block()?.duration == 4999, "A later save timestamp cannot advance the already stopped work timer")
+        try receive(idle)
+        try receive(busy)
+        try runtime(finish)
+        try runtime(#"{"type":"turn.started","threadId":"work","turnId":"t"}"#)
+        try require(!model.working && model.history.live.isEmpty && block()?.state == .finished &&
+                    model.rows.filter { $0.contains("m2") }.count == 1,
+                    "Late deltas, duplicate terminals, replayed starts and stale busy frames cannot reopen a settled turn")
+        try receive(busy.replacingOccurrences(of: "1000", with: "6000"))
+        try require(model.working && model.workStartedAt == 6000, "A newer server start is not masked by the previous completion")
+        try runtime(#"{"type":"turn.started","threadId":"work","turnId":"next","createdAt":"1970-01-01T00:00:06Z"}"#)
+        try require(model.working && block()?.state == .finished, "A new start cannot animate the last tool as working again")
+        try receive(busy)
+        try require(model.workStartedAt == model.history.observedTurnStart && model.workStartedAt != nil,
+                    "A late roster snapshot cannot reset the new timer to the previous turn's start")
+        try receive(busy.replacingOccurrences(of: "1000", with: "6000"))
+        step.id = "next-tool"
+        step.turnId = "next"
+        model.accept(step, in: "work")
+        try runtime(finish)
+        try runtime(#"{"type":"turn.completed","threadId":"work","createdAt":"1970-01-01T00:00:05.250Z","ok":true}"#)
+        try runtime(#"{"type":"turn.completed","threadId":"work","ok":true}"#)
+        model.accept(answer, in: "work", patch: true)
+        try require(model.working && model.history.turnID == "next" && block()?.state == .active,
+                    "A later turn survives an old runtime completion, an old untagged exit and an old terminal patch")
+        try runtime(#"{"type":"turn.completed","threadId":"work","turnId":"next","stopReason":"interrupted","ok":false}"#)
+        try require(!model.working && block()?.state == .stopped, "An interrupted run never shows a success check")
+        try runtime(#"{"type":"turn.started","threadId":"work","turnId":"bad"}"#)
+        step.turnId = "bad"
+        model.accept(step, in: "work")
+        try runtime(#"{"type":"runtime.error","threadId":"work","turnId":"bad","terminal":false}"#)
+        try require(model.working, "A recoverable error does not stop a turn")
+        try runtime(#"{"type":"turn.completed","threadId":"work","turnId":"bad","ok":false}"#)
+        try require(!model.working && block()?.state == .failed, "Failure is visible before the roster and saved reply catch up")
+        model.history.gap()
+        try require(model.working, "A stream gap invalidates local assumptions and trusts the refreshed task")
+        try receive(idle)
+        try require(!model.working, "A thread idle push updates the chat without polling for the roster")
+        try receive(busy)
+        model.history = Transcript()
+        step.turnId = "t"
+        model.history.replace(Page(messages: [first, step, second]))
+        try runtime(#"{"type":"turn.started","threadId":"work","turnId":"t"}"#)
+        answer.turnSucceeded = nil
+        model.accept(answer, in: "work", patch: true)
+        try require(!model.working && model.history.turnID == nil && block()?.state == .ended,
+                    "A terminal patch retires the timer without drawing a check before the verdict")
+        answer.turnSucceeded = false
+        model.accept(answer, in: "work", patch: true)
+        try require(block()?.state == .failed, "A delayed failure verdict transitions directly to failure")
+        var legacy = Transcript()
+        legacy.apply(.init(type: "content.delta", itemId: "i", streamKind: "assistant_text", delta: "临时"), sender: nil)
+        legacy.apply(.init(type: "turn.completed", ok: true), sender: nil)
+        try require(!legacy.streaming && legacy.live.isEmpty, "Untagged stream content can still settle without a known turn")
+        legacy.apply(.init(type: "turn.started", turnId: "t"), sender: nil)
+        legacy.apply(.init(type: "content.delta", itemId: "i", streamKind: "assistant_text", delta: "答复"), sender: nil)
+        legacy.apply(.init(type: "turn.completed", turnId: "t", ok: true), sender: nil)
+        try require(!legacy.streaming && legacy.live.first?.rowID == second.rowID,
+                    "An untagged fragment inherits its turn and settles without leaving the timer running")
+        legacy.upsert(second)
+        try require(legacy.live.isEmpty, "A saved answer replaces the untagged fragment in place")
+        model.history = Transcript()
+        var goal = Message(id: "goal", role: "bot", kind: "goal.run", text: "目标进行中", at: 1000,
+                           goalRun: .init(runId: "r", goal: "核对", status: "working", coordinatorName: "试用", turnCount: 1, maxTurns: 3))
+        model.accept(goal, in: "work")
+        try runtime(#"{"type":"turn.started","threadId":"work","turnId":"t"}"#)
+        try runtime(finish)
+        try require(model.working, "A goal spanning multiple turns keeps its own progress")
+        goal.goalRun?.status = "completed"
+        model.accept(goal, in: "work", patch: true)
+        try require(!model.working, "Goal completion releases the progress indicator despite a stale busy snapshot")
+        let group = Peer(id: "g", threadId: "main", name: "群", working: true, memberIds: ["bot", "other"],
+                         tasks: [Conversation(threadId: "main", working: true, busyBotId: "bot")])
+        model.peers.append(group)
+        model.open(group)
+        try runtime(#"{"type":"turn.started","threadId":"main","turnId":"room","botId":"bot"}"#)
+        try runtime(#"{"type":"turn.completed","threadId":"main","turnId":"room","botId":"bot","ok":true}"#)
+        try require(!model.working, "A group member's terminal overrides its own stale speaking state")
+        try receive(#"{"kind":"group","group":{"id":"g","threadId":"main","name":"群","working":true,"tasks":[{"threadId":"main","working":true,"busyBotId":"other"}]}}"#)
+        try require(model.working, "A different group speaker can continue immediately")
+    }
+
+    @MainActor static func chatLinks() async throws {
+        let tracker = Peer(id: "health", threadId: "main", name: "Health Tracker",
+                           tasks: [Conversation(threadId: "meal", title: "晚餐")])
+        let shorter = Peer(id: "other", threadId: "short", name: "Health")
+        let room = Peer(id: "team", threadId: "group", name: "组", memberIds: [peer.id, tracker.id])
+        let roster = [peer, shorter, tracker, room]
+        let text = "今晚 **@Health Tracker** 还有 (@health) 和 @试用。 a@Health /@Health @Healthier @试用中 @Health_2 [@Health](https://maus.example) `@试用`"
+        let rich = StreamReveal.Fragment.parse(text)
+        let matches = BotMention.matches(in: rich, peers: roster)
+        try require(matches.map(\.peer.id) == ["health", "other", "bot"] &&
+                    matches.map { String(rich[$0.range].characters) } == ["@Health Tracker", "@health", "@试用"],
+                    "Match whole visible bot names inside rich text without changing case, links or code")
+        let model = Workspace(server: Server(connection: example), file: nil)
+        model.peers = roster
+        model.open(peer)
+        model.history.replace(Page(messages: [first, second]))
+        let original = model.history.identity
+        model.draft = Draft(text: "保留草稿")
+        model.reply(to: second)
+        try require(model.draft.replyPreview == "答复" && model.draft.composed == "保留草稿" &&
+                    model.draft.replyID == second.id, "Reply preview stays local and preserves the original ID")
+        model.reload(message: second.id)
+        try require(model.focus?.source == second.id && model.draft.text == "保留草稿" && model.draft.replyID == second.id,
+                    "Following the reply preview focuses the source without leaving reply mode or changing the draft")
+        var photo = first
+        photo.text = nil
+        photo.attachments = [.init(kind: "image", path: "photo.jpg")]
+        try require(photo.replyExcerpt == "[图片]", "Media replies use a readable label")
+        let link = Message(id: "ref", role: "bot", kind: "activity", at: 3,
+                           threadRef: .init(botId: "health", threadId: "meal", title: "晚餐"))
+        let group = Message(id: "room", role: "bot", kind: "activity", at: 4, tool: .init(name: "Sent"),
+                            comm: .init(groupId: "team", withName: "小组"))
+        guard let dest = link.chatLink, let nested = group.chatLink,
+              case .message = TimelineRow.group([first, group], busy: true).last else {
+            throw ContractError(description: "Both collaboration formats must stay outside folded work")
+        }
+        try require(!model.open(tracker, thread: "meal"), "A generic open cannot bypass the main conversation")
+        await model.follow(dest)
+        try require(model.linkedPath == ["meal"] && model.selectedID == tracker.id && model.draft == Draft() &&
+                    model.linkedTitle == "晚餐", "Thread link selects the specified conversation, not the main one")
+        model.draft = Draft(text: "另一个草稿")
+        await model.follow(nested)
+        try require(model.linkedPath == ["meal", "group"] && model.selectedID == room.id, "Legacy group links resolve the owning room")
+        model.accept(Message(id: "late", role: "bot", kind: "text", text: "新消息", at: 5), in: peer.threadId)
+        await model.follow(dest)
+        try require(model.linkedPath == ["meal"] && model.draft.text == "另一个草稿", "A reverse reference pops to its existing page")
+        model.returnToChat(at: 0)
+        try require(model.linkedPath.isEmpty && model.history.identity == original && model.history.lastID == "late" &&
+                    model.draft.text == "保留草稿" && model.draft.replyID == second.id,
+                    "Back restores the same transcript, newer events and reply draft")
+        await model.follow(.init(owner: "health", thread: "gone", title: "已移除"))
+        try require(model.thread == peer.threadId && model.linkedPath.isEmpty && model.notice != nil,
+                    "A missing link does not open an unrelated primary thread")
+    }
+
     static func composing() throws {
         var draft = Draft(text: "请核对 @。", replyID: "a")
         guard let query = MentionQuery(draft.text, caret: draft.text.index(before: draft.text.endIndex)),
@@ -1181,6 +1365,8 @@ struct RunContracts {
             try Contracts.formatting()
             try Contracts.providerMarks()
             try Contracts.composing()
+            try await Contracts.chatLinks()
+            try Contracts.turnCompletion()
             try Contracts.contextUsage()
             try Contracts.alertsAndModels()
             try Contracts.streaming()
@@ -1211,6 +1397,8 @@ final class MausBotTests: XCTestCase {
     func testChatContentAndRequests() throws { try Contracts.formatting() }
     func testProviderMarks() throws { try Contracts.providerMarks() }
     func testContextReading() throws { try Contracts.contextUsage() }
+    @MainActor func testTurnCompletionOrdering() throws { try Contracts.turnCompletion() }
+    @MainActor func testChatLinksAndReply() async throws { try await Contracts.chatLinks() }
     func testEditingLongDrafts() throws { try Contracts.composing() }
     func testStreamingText() throws { try Contracts.streaming() }
     func testCitationAndImageStorage() async throws { try await Contracts.citationsAndCache() }
