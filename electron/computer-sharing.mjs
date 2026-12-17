@@ -558,9 +558,8 @@ export function createComputerSharing({ file, fetch: fetchImpl, environments, lo
               continue;
             }
             if (executing) { await call("result", { jobId: job.id, result: sharedComputerError(new Error("This computer is busy with another server")) }); continue; }
-            const began = performance.now();
             const by = actingBot(job.by);
-            executing = { env: env.id, action: job.operation.action };
+            const began = performance.now(); executing = { env: env.id, action: job.operation.action };
             if (by) actedFor(env.id, by, true);
             changed();
             const jobAbort = new AbortController();
@@ -611,8 +610,7 @@ export function createComputerSharing({ file, fetch: fetchImpl, environments, lo
             }
             activity.record({
               env, action: job.operation.action, detail: describeSharedOperation(grant, job.operation), ok: result?.isError !== true,
-              error: result?.isError === true ? result?.content?.[0]?.text : undefined,
-              ms: performance.now() - began,
+              error: result?.isError === true ? result?.content?.[0]?.text : undefined, ms: performance.now() - began,
             });
             // Never retry an action if the result delivery fails.
             await call("result", { jobId: job.id, result });
