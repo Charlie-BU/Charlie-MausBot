@@ -530,6 +530,10 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
     process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: m.id, result: { protocolVersion: "2025-06-18", capabilities: {} } }) + "\\n");
     return;
   }
+  if (m.method === "tools/list") {
+    process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: m.id, result: { tools: [] } }) + "\\n");
+    return;
+  }
   if (m.method !== "tools/call") return;
   if (m.params.name === "start_session") {
     setTimeout(() => {
@@ -557,6 +561,8 @@ runMcpBridge({
       expect(JSON.parse((await lines.next()).value as string).id).toBe(1);
       bridge.stdin!.write('{not-json "initialized"\n');
       bridge.stdin!.write('{"jsonrpc":"2.0","method":"notifications\\/initialized"}\n');
+      bridge.stdin!.write('{"jsonrpc":"2.0","id":10,"method":"tools/list","params":{}}\n');
+      expect(JSON.parse((await lines.next()).value as string).id).toBe(10);
       bridge.stdin!.write('{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_apps","arguments":{}}}\n');
       const reply = JSON.parse((await lines.next()).value as string);
       expect(reply.id).toBe(2);
@@ -564,6 +570,7 @@ runMcpBridge({
         "initialize",
         'raw:{not-json "initialized"',
         "notifications/initialized",
+        "tools/list",
         "tools/call:start_session",
         "done:start_session",
         "tools/call:list_apps",

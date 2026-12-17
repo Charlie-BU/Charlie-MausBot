@@ -125,7 +125,7 @@ export interface BridgeOptions {
   ownTools?: readonly Record<string, unknown>[];
   /** Child tools to expose on tools/list and accept on tools/call; ownTools always stay available. */
   listsTool?: (name: string) => boolean;
-  /** Runs once per child after its handshake (or before its first stateless 2026-07-28 tools/call), including after respawn. */
+  /** Runs once per child right before its first non-own tools/call (after the handshake or with stateless 2026-07-28 _meta), including after respawn. */
   onChildReady?: (calls: ChildCalls) => void | Promise<unknown>;
   /** The child can die and come back behind this bridge (the app restarts the driver), so the agent's connection stays up:
    * calls that were waiting are answered with `stopped`, and the next call starts a new child. */
@@ -286,13 +286,8 @@ export function blockedToolCall(
   ownNames: ReadonlySet<unknown>,
   listsTool: (name: string) => boolean,
 ): { id: unknown; name: string; meta: unknown } | null {
-  let frame: unknown;
-  try {
-    frame = JSON.parse(line);
-  } catch {
-    return null;
-  }
-  if (!isObject(frame) || frame.method !== "tools/call" || !isObject(frame.params) || typeof frame.params.name !== "string") return null;
+  const frame = parseFrame(line);
+  if (!frame || frame.method !== "tools/call" || !isObject(frame.params) || typeof frame.params.name !== "string") return null;
   const name = frame.params.name;
   if (ownNames.has(name) || listsTool(name)) return null;
   return { id: frame.id, name, meta: frame.params._meta };
@@ -508,14 +503,9 @@ export function runMcpBridge(options: BridgeOptions): void {
     }
     const parsed = options.onChildReady && !isOwn ? parseFrame(line) : null;
     if (parsed?.method === "notifications/initialized") {
-      if (respawn) noteRequest(line);
-      child.stdin.write(line + "\n");
       handshakeDone = true;
-      await runChildReady(perRequestMeta(parsed));
-      return;
-    }
-    if (options.onChildReady && !childReady && !isOwn) {
-      const meta = handshakeDone ? undefined : parsed?.method === "tools/call" ? perRequestMeta(parsed) : undefined;
+    } else if (options.onChildReady && !childReady && !isOwn && parsed?.method === "tools/call") {
+      const meta = perRequestMeta(parsed);
       if (handshakeDone || meta !== undefined) {
         await runChildReady(meta);
         if (respawn && childGone) {

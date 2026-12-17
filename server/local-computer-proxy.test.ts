@@ -483,9 +483,14 @@ const called = [];
 const tool = (name) => ({ name, inputSchema: { type: "object", properties: {} } });
 readline.createInterface({input: process.stdin}).on("line", (line) => {
   const message = JSON.parse(line);
+  if (message.method === "initialize") {
+    process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: message.id, result: { protocolVersion: "2025-06-18", capabilities: { tools: {} } } }) + "\\n");
+    return;
+  }
+  if (message.method === "notifications/initialized") return;
   if (message.method === "tools/list") {
     process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: message.id, result: { tools: [
-      tool("click"), tool("browser_click"), tool("set_config"), tool("run_steps"), tool("run_script"), tool("install_extension"),
+      tool("click"), tool("browser_click"), tool("start_session"), tool("set_config"), tool("run_steps"), tool("run_script"), tool("install_extension"),
     ] } }) + "\\n");
     return;
   }
@@ -520,14 +525,21 @@ readline.createInterface({input: process.stdin}).on("line", (line) => {
         expect(answer.id).toBe(id);
         return answer.result;
       };
+      await rpc(0, "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "agent", version: "1" } });
+      child.stdin!.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n');
       const listed = (await rpc(1, "tools/list")).tools.map((tool: { name: string }) => tool.name);
       expect(listed).toContain("click");
       expect(listed).toContain("browser_click");
       expect(listed).toContain("list_files");
+      expect(listed).not.toContain("start_session");
       expect(listed).not.toContain("set_config");
       expect(listed).not.toContain("run_steps");
       expect(listed).not.toContain("run_script");
       expect(listed).not.toContain("install_extension");
+
+      const refusedSession = await rpc(19, "tools/call", { name: "start_session", arguments: { session: "custom" } });
+      expect(refusedSession.isError).toBe(true);
+      expect(refusedSession.content[0].text).toContain("start_session is not available on this computer.");
 
       const refused = await rpc(2, "tools/call", { name: "run_script", arguments: { script: "1+1" } });
       expect(refused.isError).toBe(true);
@@ -552,7 +564,7 @@ readline.createInterface({input: process.stdin}).on("line", (line) => {
       expect(gateHits).toBe(1);
 
       const probe = await rpc(4, "tools/call", { name: "click", arguments: {} });
-      expect(JSON.parse(probe.content[0].text).called).toEqual(["click"]);
+      expect(JSON.parse(probe.content[0].text).called).toEqual(["start_session", "click"]);
     } finally {
       child.kill("SIGKILL");
       await new Promise<void>((resolve) => server.close(() => resolve()));

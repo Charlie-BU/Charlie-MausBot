@@ -60,7 +60,7 @@ runMcpBridge({
   ...(journal === "1" ? { journal: { url: journalUrl(url!), token: token! } } : {}),
   rewriteResponse: localComputerResultLine,
   relay: fileRelay ? (call, child) => fileRelay(call) ?? screenRelay(call, child) : screenRelay,
-  listsTool: (name) => listsComputerTool(name, false),
+  listsTool: (name) => name !== "start_session" && listsComputerTool(name, false),
   onChildReady: paceCursor,
   ...(fileRelay ? { ownTools: HOST_FILE_TOOLS } : {}),
   respawn: { stopped: COMPUTER_HELPER_STOPPED },
