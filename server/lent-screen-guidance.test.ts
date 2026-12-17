@@ -41,6 +41,9 @@ describe("a lent screen's answers carry the fix", () => {
     expect(texts(lentScreenResult(call("click"), failed("Computer-control transport closed")))[0]).toMatch(/^Computer control stopped on this computer because .*try the action once more/);
     expect(texts(lentScreenResult(call("click"), failed("Computer control is unavailable. Enable it in the local app and grant OS permissions first.")))[0]).toMatch(/^Computer control is not running on this computer\./);
     expect(texts(lentScreenResult(call("click"), failed("fetch failed")))[0]).toMatch(/restart OpenMausBot on that computer/);
+    expect(texts(lentScreenResult(call("list_windows"), failed("list_windows: app is not allowed on a lent screen")))).toEqual([
+      "This computer runs an older OpenMausBot: list_windows takes no app there. Call list_apps on this computer, then pass the matching numeric pid to list_windows.",
+    ]);
   });
   it("answers a click that was sent but whose after-check failed as sent; the same words from typing stay a failure", () => {
     const after = failed("foreground_unavailable: exact target HWND 0x30a5c or a verified same-process post-action window was not foreground after the click (actual foreground HWND 0x1f00)");

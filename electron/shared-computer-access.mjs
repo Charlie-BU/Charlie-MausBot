@@ -5,7 +5,7 @@ import path from "node:path";
 import { createHash } from "node:crypto";
 import { spawn } from "node:child_process";
 import readline from "node:readline";
-import { AGENT_CURSOR_MOTION, lentScreenArguments, lentScreenToolListing } from "./lent-screen-tools.mjs";
+import { AGENT_CURSOR_MOTION, lentScreenCall, lentScreenToolListing } from "./lent-screen-tools.mjs";
 import { typeOneCharacterAtATime, typesInOneBurst } from "./paced-typing.mjs";
 import { helperMissing } from "./lent-screen-failures.mjs";
 import { commandPath } from "./shell-path.mjs";
@@ -294,15 +294,69 @@ export function createSharedCua(connection, { platform = process.platform, t, cu
       }
       if (typeof operation.tool_name !== "string" || !operation.tool_name) throw new Error("Choose a tool from computer_tools first");
       // Every tool and argument is checked here: nothing the server sends reaches the driver unless a lent screen accepts it.
-      const lent = lentScreenArguments(operation.tool_name, operation.arguments);
+      const lent = lentScreenCall(operation.tool_name, operation.arguments);
       if (lent.error) throw new Error(lent.error);
       await ready; signal.throwIfAborted();
       await (paced ??= paceCursor()); signal.throwIfAborted();
-      if (typesInOneBurst(platform, driver?.version, operation.tool_name, lent.arguments)) {
-        return typeOneCharacterAtATime((name, args) => request("tools/call", { name, arguments: args }, signal), lent.arguments);
+      const toolCall = (name, args) => request("tools/call", { name, arguments: args }, signal);
+      if (operation.tool_name === "get_window_state" && lent.extras.app !== undefined) {
+        const listed = await toolCall("list_windows", { app: lent.extras.app });
+        if (listed?.isError) return listed;
+        const raw = Array.isArray(listed?.structuredContent?.windows) ? listed.structuredContent.windows : [];
+        const needle = lent.extras.window?.toLowerCase();
+        const matches = raw.filter(win =>
+          win && typeof win === "object" && Number.isSafeInteger(win.pid) && Number.isSafeInteger(win.window_id) &&
+          (needle === undefined || (typeof win.title === "string" && win.title.toLowerCase().includes(needle))),
+        );
+        if (matches.length === 0) {
+          return {
+            ...text(`No open window of ${lent.extras.app}${lent.extras.window ? ` matching "${lent.extras.window}"` : ""} was found; check it is running (list_apps) or pass pid and window_id.`),
+            isError: true,
+          };
+        }
+        if (matches.length > 1) {
+          return text({
+            windows: matches.map(({ window_id, pid, app_name, title, is_on_screen }) => ({ window_id, pid, app_name, title, is_on_screen })),
+            note: "Several windows match: call get_window_state again with pid and window_id, or add window.",
+          });
+        }
+        return toolCall("get_window_state", { ...lent.arguments, pid: matches[0].pid, window_id: matches[0].window_id });
       }
-      return request("tools/call", { name: operation.tool_name, arguments: lent.arguments }, signal);
+      const result = typesInOneBurst(platform, driver?.version, operation.tool_name, lent.arguments)
+        ? await typeOneCharacterAtATime(toolCall, lent.arguments)
+        : await toolCall(operation.tool_name, lent.arguments);
+      if (lent.extras.observe_after !== true || result?.isError) return result;
+      const base = result && typeof result === "object" ? result : {};
+      const baseContent = Array.isArray(base.content) ? base.content : [];
+      const observeFailure = msg => ({
+        ...base,
+        content: [...baseContent, { type: "text", text: `The action ran; reading the window afterwards failed: ${basenameMessage(msg || "unknown error")}. Read it with get_window_state before acting again.` }],
+      });
+      try {
+        const obs = await toolCall("get_window_state", {
+          pid: lent.arguments.pid, window_id: lent.arguments.window_id, since: "latest", include_screenshot: false,
+          ...(lent.arguments.session !== undefined ? { session: lent.arguments.session } : {}),
+        });
+        if (obs?.isError) {
+          const msg = (Array.isArray(obs.content) ? obs.content : [])
+            .map(part => (part?.type === "text" && typeof part.text === "string" ? part.text : "")).join(" ").trim();
+          return observeFailure(msg);
+        }
+        const sid = typeof obs?.structuredContent?.snapshot_id === "string" && obs.structuredContent.snapshot_id ? obs.structuredContent.snapshot_id : "";
+        const textParts = (Array.isArray(obs?.content) ? obs.content : []).filter(part => part?.type === "text" && typeof part.text === "string");
+        return {
+          ...base,
+          content: [
+            ...baseContent,
+            { type: "text", text: `After the action this window reads${sid ? ` (snapshot_id ${sid}: use it in element tokens)` : ""}:` },
+            ...textParts,
+          ],
+        };
+      } catch (error) {
+        return observeFailure(error?.message);
+      }
     },
+    get closed() { return closed; },
     close() { lines.close(); fail(new Error("Computer sharing stopped"), true); },
   };
 }

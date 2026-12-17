@@ -44,7 +44,7 @@
     },
     {
       "name": "shared_computer",
-      "description": "Use a desktop the user explicitly shared. Get computer_id and folder_id from list_shared_computers. File actions stay in chosen folders; paths are relative. read_file returns sha256, needed as expected_sha256 to overwrite or delete_file. edit_file swaps old_text (once) for new_text; append_file adds content. Binary files: base64 encoding. run_command requires a SEPARATE unrestricted terminal grant and stops after timeout_seconds (default 120, at most 900), returning what it printed so far: run longer jobs in the background with output to a file, then read it. computer_tools lists desktop tools; computer_call needs a separate screen grant. For one app, use list_apps then list_windows with its numeric pid (never app). To browse there, open pages with launch_app urls (the person's own browser) and use get_window_state, click and type_text: the browser_* tools need a DevTools endpoint most browsers lack. Never substitute the server's filesystem when this desktop is offline. Actions are not retried: inspect an uncertain outcome before retrying.",
+      "description": "Use a desktop the user explicitly shared. Get computer_id and folder_id from list_shared_computers. File actions stay in chosen folders; paths are relative. read_file returns sha256, needed as expected_sha256 to overwrite or delete_file. edit_file swaps old_text (once) for new_text; append_file adds content. Binary files: base64 encoding. run_command requires a SEPARATE unrestricted terminal grant and stops after timeout_seconds (default 120, at most 900), returning what it printed so far: run longer jobs in the background with output to a file, then read it. computer_tools lists desktop tools; computer_call needs a separate screen grant. For one app's windows, call list_windows with app (on an older OpenMausBot: list_apps, then list_windows with the numeric pid). To browse there, open pages with launch_app urls (the person's own browser) and use get_window_state, click and type_text: the browser_* tools need a DevTools endpoint most browsers lack. Never substitute the server's filesystem when this desktop is offline. Actions are not retried: inspect an uncertain outcome before retrying.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -1982,7 +1982,7 @@
     },
     {
       "name": "follow_up",
-      "description": "List or save your private follow-up matters in this chat. Save an evolving plan, its evidence, reminders and source watches. For save, provide key and either title and summary for a new matter or matterId and expectedVersion for an update.",
+      "description": "List or save your private follow-up matters in this chat. Save an evolving plan, its evidence, reminders and source watches. For scheduled work or a recheck that needs an actual bot turn, use trigger with when=schedule. For save, provide key and either title and summary for a new matter or matterId and expectedVersion for an update.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -2039,7 +2039,7 @@
           },
           "wakes": {
             "type": "array",
-            "description": "Complete replacement reminder list. Omit to preserve. Times are ISO 8601 with UTC offset.",
+            "description": "Complete replacement list of messages sent verbatim at the specified time. Omit to preserve. Times are ISO 8601 with UTC offset.",
             "items": {
               "type": "object",
               "additionalProperties": false,
@@ -2056,7 +2056,8 @@
                   "type": "string"
                 },
                 "text": {
-                  "type": "string"
+                  "type": "string",
+                  "description": "The exact message to send to the person. This text is delivered verbatim and never executed."
                 },
                 "expiresAt": {
                   "type": "string"

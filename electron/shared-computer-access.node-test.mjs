@@ -585,6 +585,153 @@ if (m.params?.name === 'start_session') process.exit(1); });`);
   );
 });
 
+test("get_window_state({ app, window }) resolves unique windows in one call, reports 0 or multiple without auto-picking, and never forwards extras", async t => {
+  const { dir } = await fixture(t);
+  const script = path.join(dir, "cua-app-lookup-fixture.mjs");
+  await writeFile(script, `import readline from 'node:readline'; const calls = [];
+const windowsByApp = {
+  Notes: [{ window_id: 101, pid: 50, app_name: 'Notes', title: 'Daily Plan', is_on_screen: true }],
+  Finder: [
+    { window_id: 201, pid: 60, app_name: 'Finder', title: 'Desktop', is_on_screen: true },
+    { window_id: 202, pid: 60, app_name: 'Finder', title: 'Documents', is_on_screen: false },
+    { window_id: 'bad', pid: 60, app_name: 'Finder', title: 'Broken', is_on_screen: true },
+  ],
+  Empty: [],
+};
+readline.createInterface({ input: process.stdin }).on('line', line => {
+  const m = JSON.parse(line); if (!m.id) return;
+  if (m.method === 'initialize') return process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: m.id, result: { protocolVersion: '2024-11-05', capabilities: { tools: {} } } }) + '\\n');
+  if (m.method === 'tools/list') {
+    return process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: m.id, result: { tools: [
+      { name: 'list_windows', inputSchema: { type: 'object', properties: { pid: { type: 'integer' } } } },
+      { name: 'get_window_state', inputSchema: { type: 'object', properties: { pid: { type: 'integer' }, window_id: { type: 'integer' } }, required: ['pid', 'window_id'] } },
+      { name: 'click', inputSchema: { type: 'object', properties: { pid: { type: 'integer' }, window_id: { type: 'integer' } } } },
+    ] } }) + '\\n');
+  }
+  const { name, arguments: args } = m.params;
+  calls.push({ name, arguments: args });
+  if (name === 'start_session') return process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: m.id, result: { content: [{ type: 'text', text: 'started' }] } }) + '\\n');
+  if (name === 'list_windows') {
+    if (args.app === 'BrokenDriver') return process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: m.id, result: { isError: true, content: [{ type: 'text', text: 'driver list failed' }] } }) + '\\n');
+    return process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: m.id, result: { content: [], structuredContent: { windows: windowsByApp[args.app] ?? [] } } }) + '\\n');
+  }
+  if (name === 'get_window_state') {
+    return process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: m.id, result: { content: [{ type: 'text', text: JSON.stringify({ args, calls }) }, { type: 'image', data: 'aGVsbG8=', mimeType: 'image/png' }], structuredContent: { snapshot_id: 'snap-1', pid: args.pid, window_id: args.window_id } } }) + '\\n');
+  }
+  process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: m.id, result: { content: [{ type: 'text', text: JSON.stringify(calls) }] } }) + '\\n');
+});`);
+  const cua = createSharedCua({ mcpCommand: process.execPath, mcpArgs: [script] });
+  t.after(() => cua.close());
+  const signal = new AbortController().signal;
+
+  const listed = payload(await cua.call({ action: "computer_tools" }, signal)).tools;
+  const gws = listed.find(tool => tool.name === "get_window_state");
+  assert.deepEqual(Object.keys(gws.inputSchema.properties), ["pid", "window_id"]);
+  assert.deepEqual(gws.inputSchema.required, ["pid", "window_id"]);
+  assert.equal("observe_after" in listed.find(tool => tool.name === "click").inputSchema.properties, false);
+
+  await assert.rejects(cua.call({ action: "computer_call", tool_name: "get_window_state", arguments: { app: "Notes", pid: 50 } }, signal), /not both/);
+  await assert.rejects(cua.call({ action: "computer_call", tool_name: "get_window_state", arguments: { window: "Daily" } }, signal), /window requires app/);
+  await assert.rejects(cua.call({ action: "computer_call", tool_name: "get_window_state", arguments: { app: "   " } }, signal), /must not be empty/);
+  await assert.rejects(cua.call({ action: "computer_call", tool_name: "click", arguments: { observe_after: true, x: 1, y: 2 } }, signal), /observe_after needs pid and window_id/);
+  await assert.rejects(cua.call({ action: "computer_call", tool_name: "drag", arguments: { pid: 1, window_id: 2, observe_after: true } }, signal), /not allowed/);
+
+  const unique = await cua.call({ action: "computer_call", tool_name: "get_window_state", arguments: { app: "Notes", query: "Plan", screenshot_format: "jpeg", screenshot_quality: 75 } }, signal);
+  assert.equal(unique.isError, undefined);
+  assert.equal(unique.content[1].type, "image");
+  assert.deepEqual(unique.structuredContent, { snapshot_id: "snap-1", pid: 50, window_id: 101 });
+  const uniqueBody = JSON.parse(unique.content[0].text);
+  assert.deepEqual(uniqueBody.args, { pid: 50, window_id: 101, query: "Plan", screenshot_format: "jpeg", screenshot_quality: 75 });
+  assert.deepEqual(uniqueBody.calls.map(c => c.name), ["start_session", "list_windows", "get_window_state"]);
+  assert.equal("app" in uniqueBody.args, false);
+  assert.equal("window" in uniqueBody.args, false);
+
+  const multi = await cua.call({ action: "computer_call", tool_name: "get_window_state", arguments: { app: "Finder" } }, signal);
+  assert.equal(multi.isError, undefined);
+  const multiBody = payload(multi);
+  assert.deepEqual(multiBody.windows, [
+    { window_id: 201, pid: 60, app_name: "Finder", title: "Desktop", is_on_screen: true },
+    { window_id: 202, pid: 60, app_name: "Finder", title: "Documents", is_on_screen: false },
+  ]);
+  assert.match(multiBody.note, /Several windows match/);
+
+  const filtered = await cua.call({ action: "computer_call", tool_name: "get_window_state", arguments: { app: "Finder", window: "docu" } }, signal);
+  assert.equal(filtered.isError, undefined);
+  assert.deepEqual(filtered.structuredContent, { snapshot_id: "snap-1", pid: 60, window_id: 202 });
+
+  const empty = await cua.call({ action: "computer_call", tool_name: "get_window_state", arguments: { app: "Empty" } }, signal);
+  assert.equal(empty.isError, true);
+  assert.match(empty.content[0].text, /No open window of Empty/);
+
+  const driverErr = await cua.call({ action: "computer_call", tool_name: "get_window_state", arguments: { app: "BrokenDriver" } }, signal);
+  assert.equal(driverErr.isError, true);
+  assert.equal(driverErr.content[0].text, "driver list failed");
+});
+
+test("observe_after appends a text-only diff read after successful actions, skips on action error, and warns without failing on observe failure", async t => {
+  const { dir } = await fixture(t);
+  const script = path.join(dir, "cua-observe-after-fixture.mjs");
+  await writeFile(script, `import readline from 'node:readline'; const calls = [];
+readline.createInterface({ input: process.stdin }).on('line', line => {
+  const m = JSON.parse(line); if (!m.id) return;
+  if (m.method === 'initialize') return process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: m.id, result: { protocolVersion: '2024-11-05', capabilities: { tools: {} } } }) + '\\n');
+  const { name, arguments: args } = m.params;
+  calls.push({ name, arguments: args });
+  if (name === 'start_session') return process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: m.id, result: { content: [{ type: 'text', text: 'started' }] } }) + '\\n');
+  if (name === 'click' && args.element_token === 'fail-click') {
+    return process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: m.id, result: { isError: true, content: [{ type: 'text', text: 'element_not_found' }] } }) + '\\n');
+  }
+  if (name === 'click') {
+    return process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: m.id, result: { content: [{ type: 'text', text: 'clicked' }], structuredContent: { acted: true, route: 'ax' } } }) + '\\n');
+  }
+  if (name === 'get_window_state') {
+    if (args.window_id === 20) return process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: m.id, result: { isError: true, content: [{ type: 'text', text: 'window_id_not_found' }] } }) + '\\n');
+    if (args.window_id === 30) return process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: m.id, error: { code: -32000, message: 'failed at /Users/alice/secret/state.json' } }) + '\\n');
+    return process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: m.id, result: { content: [{ type: 'text', text: '+ [4] Button "Saved"' }, { type: 'image', data: 'ignored', mimeType: 'image/png' }], structuredContent: { snapshot_id: 'snap-2' } } }) + '\\n');
+  }
+  process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: m.id, result: { content: [{ type: 'text', text: JSON.stringify(calls) }] } }) + '\\n');
+});`);
+  const cua = createSharedCua({ mcpCommand: process.execPath, mcpArgs: [script] });
+  t.after(() => cua.close());
+  const signal = new AbortController().signal;
+
+  const ok = await cua.call({ action: "computer_call", tool_name: "click", arguments: { pid: 10, window_id: 11, element_token: "snap-1:3", observe_after: true } }, signal);
+  assert.equal(ok.isError, undefined);
+  assert.deepEqual(ok.structuredContent, { acted: true, route: "ax" });
+  assert.deepEqual(ok.content, [
+    { type: "text", text: "clicked" },
+    { type: "text", text: "After the action this window reads (snapshot_id snap-2: use it in element tokens):" },
+    { type: "text", text: '+ [4] Button "Saved"' },
+  ]);
+
+  const err = await cua.call({ action: "computer_call", tool_name: "click", arguments: { pid: 10, window_id: 11, element_token: "fail-click", observe_after: true } }, signal);
+  assert.equal(err.isError, true);
+  assert.equal(err.content[0].text, "element_not_found");
+
+  const obsErr = await cua.call({ action: "computer_call", tool_name: "click", arguments: { pid: 10, window_id: 20, element_token: "snap-1:3", observe_after: true } }, signal);
+  assert.equal(obsErr.isError, undefined);
+  assert.deepEqual(obsErr.structuredContent, { acted: true, route: "ax" });
+  assert.match(obsErr.content[1].text, /The action ran; reading the window afterwards failed: window_id_not_found\. Read it with get_window_state before acting again\./);
+
+  const obsThrow = await cua.call({ action: "computer_call", tool_name: "click", arguments: { pid: 10, window_id: 30, element_token: "snap-1:3", observe_after: true } }, signal);
+  assert.equal(obsThrow.isError, undefined);
+  assert.match(obsThrow.content[1].text, /The action ran; reading the window afterwards failed: failed at state\.json\. Read it with get_window_state before acting again\./);
+  assert.equal(obsThrow.content[1].text.includes("/Users/alice"), false);
+
+  const recorded = JSON.parse((await cua.call({ action: "computer_call", tool_name: "list_apps" }, signal)).content[0].text);
+  assert.deepEqual(recorded, [
+    { name: "start_session", arguments: { cursor_motion: { glide_duration_ms: 240 } } },
+    { name: "click", arguments: { pid: 10, window_id: 11, element_token: "snap-1:3" } },
+    { name: "get_window_state", arguments: { pid: 10, window_id: 11, since: "latest", include_screenshot: false } },
+    { name: "click", arguments: { pid: 10, window_id: 11, element_token: "fail-click" } },
+    { name: "click", arguments: { pid: 10, window_id: 20, element_token: "snap-1:3" } },
+    { name: "get_window_state", arguments: { pid: 10, window_id: 20, since: "latest", include_screenshot: false } },
+    { name: "click", arguments: { pid: 10, window_id: 30, element_token: "snap-1:3" } },
+    { name: "get_window_state", arguments: { pid: 10, window_id: 30, since: "latest", include_screenshot: false } },
+    { name: "list_apps", arguments: {} },
+  ]);
+});
+
 test("a protected directory spelled in another case is still refused", async t => {
   const { dir, folder, grant, run } = await fixture(t);
   if (!(await spellings(dir)).case) return t.skip("this filesystem is case-sensitive, so no case variant names the same directory");

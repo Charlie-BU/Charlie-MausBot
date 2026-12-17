@@ -590,7 +590,7 @@ export function createComputerSharing({ file, fetch: fetchImpl, environments, lo
                 jobSignal.throwIfAborted();
               }
               result = await executeSharedOperation(effectiveGrant, job.operation, jobSignal, async () => {
-                if (!live.cua) {
+                if (!live.cua || live.cua.closed) { live.cua?.close(); live.cua = null;
                   const connection = await cuaConnection();
                   jobSignal.throwIfAborted();
                   const mcp = sharedCuaConnection(connection);

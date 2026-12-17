@@ -31,6 +31,8 @@ const RAW_FAILURES: ReadonlyArray<[RegExp, string]> = [
     "This computer did not let this call use its screen, so it was not performed. Another bot on it may be using the screen, or OpenMausBot on it could not check; it is not necessarily a person. Try again in a minute; if it keeps saying this, tell the person to update OpenMausBot on that computer, or quit and reopen it."],
   [/^fetch failed$/u,
     "OpenMausBot on this computer is not answering its own screen-control check. Tell the person to restart OpenMausBot on that computer, then try again."],
+  [/^list_windows: app is not allowed on a lent screen$/u,
+    "This computer runs an older OpenMausBot: list_windows takes no app there. Call list_apps on this computer, then pass the matching numeric pid to list_windows."],
 ];
 
 function textOf(result: ToolResult): string {

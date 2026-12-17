@@ -36,8 +36,8 @@ export const LENT_SCREEN_ARGUMENTS = Object.freeze({
   set_value: { ...target, ...element, value: TEXT },
   launch_app: { bundle_id: ID, name: ID, creates_new_application_instance: BOOLEAN, urls: WEB_URLS },
   list_apps: {},
-  list_windows: { on_screen_only: BOOLEAN, pid: INTEGER },
-  get_window_state: { ...target, capture_mode: oneOf("ax", "vision"), include_screenshot: BOOLEAN, max_depth: INTEGER, max_elements: INTEGER, query: LABEL },
+  list_windows: { app: ID, on_screen_only: BOOLEAN, pid: INTEGER },
+  get_window_state: { ...target, capture_mode: oneOf("ax", "vision"), include_screenshot: BOOLEAN, max_depth: INTEGER, max_elements: INTEGER, query: LABEL, screenshot_format: oneOf("png", "jpeg"), screenshot_quality: INTEGER, since: ID },
   get_accessibility_tree: {},
   get_desktop_state: { session: ID },
   get_screen_size: { session: ID },
@@ -59,6 +59,20 @@ export const LENT_SCREEN_ARGUMENTS = Object.freeze({
   browser_pointer: { ...tab, ...at, action: oneOf("hover", "right_click", "double_click", "scroll", "drag"), delta_x: NUMBER, delta_y: NUMBER, destination_ref: ID, input_route: INPUT_ROUTE, ref: ID, to_x: NUMBER, to_y: NUMBER },
   browser_dialog: { ...tab, action: oneOf("inspect", "accept", "dismiss"), delivery_mode: DELIVERY, dialog_id: ID, prompt_text: TEXT },
   get_browser_state: { ...target, ...tab, continuation: LABEL, include_screenshot: BOOLEAN, query: LABEL, scope_ref: ID, snapshot_format: oneOf("dom_refs_v1", "semantic_v2") },
+});
+
+const OBSERVE_AFTER = Object.freeze({ observe_after: BOOLEAN });
+/** Arguments a lent screen accepts beyond cua-driver's own; the desktop resolves them itself and never forwards them to the driver. */
+export const LENT_SCREEN_EXTRAS = Object.freeze({
+  get_window_state: Object.freeze({ app: ID, window: LABEL }),
+  click: OBSERVE_AFTER,
+  double_click: OBSERVE_AFTER,
+  right_click: OBSERVE_AFTER,
+  type_text: OBSERVE_AFTER,
+  set_value: OBSERVE_AFTER,
+  press_key: OBSERVE_AFTER,
+  hotkey: OBSERVE_AFTER,
+  scroll: OBSERVE_AFTER,
 });
 
 export const LENT_SCREEN_TOOLS = Object.freeze(new Set(Object.keys(LENT_SCREEN_ARGUMENTS)));
@@ -100,6 +114,39 @@ export function lentScreenArguments(name, input) {
   return { arguments: forwarded };
 }
 
+/** Validates a lent screen call, splitting desktop-handled extras from driver arguments. */
+export function lentScreenCall(name, input) {
+  const allowed = Object.hasOwn(LENT_SCREEN_ARGUMENTS, name) ? LENT_SCREEN_ARGUMENTS[name] : null;
+  if (!allowed) return { error: `${String(name).slice(0, 100)} is not part of lent apps and screen` };
+  const given = input ?? {};
+  if (typeof given !== "object" || Array.isArray(given)) return { error: "Tool arguments must be an object" };
+  const extraSpecs = Object.hasOwn(LENT_SCREEN_EXTRAS, name) ? LENT_SCREEN_EXTRAS[name] : null;
+  const extras = {};
+  const base = Object.create(null);
+  for (const key of Object.keys(given)) {
+    if (extraSpecs && Object.hasOwn(extraSpecs, key)) {
+      if (!acceptable(extraSpecs[key], given[key])) return { error: `${name}: ${key} has a value a lent screen does not accept` };
+      extras[key] = given[key];
+    } else {
+      base[key] = given[key];
+    }
+  }
+  const checked = lentScreenArguments(name, base);
+  if (checked.error) return checked;
+  if (name === "get_window_state") {
+    if (extras.app !== undefined && !extras.app.trim()) return { error: "get_window_state: app must not be empty" };
+    if (extras.window !== undefined && !extras.window.trim()) return { error: "get_window_state: window must not be empty" };
+    if (extras.window !== undefined && extras.app === undefined) return { error: "get_window_state: window requires app" };
+    if (extras.app !== undefined && (checked.arguments.pid !== undefined || checked.arguments.window_id !== undefined)) {
+      return { error: "get_window_state: pass either app or pid and window_id, not both" };
+    }
+  }
+  if (extras.observe_after === true && (checked.arguments.pid === undefined || checked.arguments.window_id === undefined)) {
+    return { error: "observe_after needs pid and window_id" };
+  }
+  return { arguments: checked.arguments, extras };
+}
+
 const UNLISTED = new Set([
   "start_session", "end_session", "get_session_state", "escalate_session",
   "get_agent_cursor_state", "set_agent_cursor_enabled", "set_agent_cursor_motion",
@@ -119,17 +166,33 @@ function stripUnavailableHints(description) {
   return kept.join("\n").replace(/\n{3,}/g, "\n\n").trim();
 }
 
+const hasSchemaProperty = (tools, toolName, prop) => {
+  const props = tools.find(tool => tool?.name === toolName)?.inputSchema?.properties;
+  return Boolean(props && typeof props === "object" && Object.hasOwn(props, prop));
+};
+
 export function lentScreenToolListing(tools) {
   if (!Array.isArray(tools)) return [];
+  const supportsAppLookup = hasSchemaProperty(tools, "list_windows", "app");
+  const supportsSince = hasSchemaProperty(tools, "get_window_state", "since");
   return tools.filter(tool => typeof tool?.name === "string" && LENT_SCREEN_TOOLS.has(tool.name) && !UNLISTED.has(tool.name)).map(tool => {
     const allowed = LENT_SCREEN_ARGUMENTS[tool.name];
     const schema = tool.inputSchema && typeof tool.inputSchema === "object" ? tool.inputSchema : {};
     const properties = schema.properties && typeof schema.properties === "object" ? schema.properties : {};
     const kept = Object.fromEntries(Object.entries(properties).filter(([key]) => Object.hasOwn(allowed, key)));
-    const required = Array.isArray(schema.required) ? schema.required.filter(key => Object.hasOwn(allowed, key)) : undefined;
-    const description = tool.name === "list_windows"
-      ? "For a specific app's windows, call list_apps on this computer and pass the matching numeric pid to list_windows. The app argument is unsupported."
-      : stripUnavailableHints(tool.description);
-    return { ...tool, description, inputSchema: { ...schema, type: "object", properties: kept, ...(required ? { required } : {}), additionalProperties: false } };
+    let required = Array.isArray(schema.required) ? schema.required.filter(key => Object.hasOwn(allowed, key)) : undefined;
+    if (tool.name === "get_window_state" && supportsAppLookup) {
+      kept.app = { type: "string", description: "App name or bundle id to find and read its window in one call (omit pid/window_id)." };
+      kept.window = { type: "string", description: "Case-insensitive title filter used with app." };
+      required = [];
+    }
+    if (supportsSince && Object.hasOwn(LENT_SCREEN_EXTRAS, tool.name) && Object.hasOwn(LENT_SCREEN_EXTRAS[tool.name], "observe_after")) {
+      kept.observe_after = { type: "boolean", description: "Also return window changes (since:\"latest\", no screenshot); needs pid and window_id." };
+    }
+    return {
+      ...tool,
+      description: stripUnavailableHints(tool.description),
+      inputSchema: { ...schema, type: "object", properties: kept, ...(required ? { required } : {}), additionalProperties: false },
+    };
   });
 }
