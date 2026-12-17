@@ -185,7 +185,7 @@ describe("message gallery", () => {
     }));
     expect(markup).toContain("3 attachments");
     expect(markup).toContain("Overview.png");
-    expect(markup).toContain("Load video");
+    expect(markup).toContain("Preview demo.mp4");
     expect(markup).toContain("Save a copy of demo.mp4");
     expect(markup).toContain("Save a copy of report.pdf");
     expect(markup).toContain("loading=\"lazy\"");
@@ -211,7 +211,7 @@ describe("message gallery", () => {
     expect(markup).toContain("Old.png");
     expect(markup).toContain("demo.mp4");
     expect(markup).toContain("Unavailable");
-    expect(markup).not.toContain("Load video");
+    expect(markup).not.toContain("Preview demo.mp4");
     expect(markup).not.toContain("<button");
     expect(markup).not.toContain("<img");
   });

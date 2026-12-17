@@ -12,6 +12,9 @@ import {
   AttachedFileChip,
   AttachmentPreviewDialog,
   AttachmentThumbnail,
+  CHAT_IMAGE_THUMBNAIL,
+  useLocalFileSave,
+  saveFailureText,
   previewImage,
   messageImagePreviewUrl,
   requestMessageFile,
@@ -19,7 +22,9 @@ import {
   type MessageAttachmentContext,
   type PreviewImage,
 } from "./AttachmentPreview";
-import { useHeldMenuMotion } from "./MenuMotion";
+import { useModalDialog } from "@/hooks/use-modal-dialog";
+import { overlayPortal } from "./ModalPresence";
+import { SaveIconButton } from "./HtmlFilePreview";
 import { useRevealOriginalMenu } from "./RevealOriginalMenu";
 
 export interface GalleryFile extends TranscriptFileAttachment {
@@ -264,105 +269,107 @@ export function previewTooLarge(bytes: number): Error {
   return Object.assign(new Error(message), { code: "file_too_large" });
 }
 
-function VideoAttachment({ file, message }: { file: GalleryFile; message: MessageAttachmentContext }) {
-  const [preview, setPreview] = useState<string | null>(null);
-  const previewMotion = useHeldMenuMotion(preview);
-  const shownSource = previewMotion.shown ? previewMotion.value : null;
-  const [loading, setLoading] = useState(false);
+function VideoAttachment({ file, message, layout }: {
+  file: GalleryFile;
+  message: MessageAttachmentContext;
+  layout?: "square" | "oriented" | "beneath";
+}) {
+  const [open, setOpen] = useState(false);
+  const save = useLocalFileSave(file.path, file.name, message);
+  const size = layout === "beneath" ? "h-24 w-32" : layout === "oriented" ? "aspect-[4/3] w-48" : CHAT_IMAGE_THUMBNAIL;
+  return (
+    <div className={cn("group/video relative min-w-0 max-w-full", size)}>
+      <button type="button" aria-haspopup="dialog" title={file.name}
+        aria-label={t("attach.previewVideo", { name: file.name })} onClick={() => setOpen(true)}
+        className={cn("absolute inset-0 flex size-full items-center justify-center overflow-hidden bg-gradient-to-br from-raised to-inset text-ink shadow-sm ring-1 ring-inset ring-hairline/40 focus-visible:outline-2 focus-visible:outline-focus",
+          layout === "beneath" ? "rounded-2xl" : "rounded-lg")}>
+        <span className="flex size-10 items-center justify-center rounded-full bg-black/60 text-white motion-safe:transition-transform motion-safe:group-hover/video:scale-105">
+          <Play size={18} className="ms-0.5" fill="currentColor" aria-hidden="true" />
+        </span>
+        <span className="absolute bottom-2 start-2 flex items-center gap-1 text-[11px] font-medium text-ink-secondary" aria-hidden="true">
+          <Film size={12} />{fileIdentity(file.path).split(".").pop()?.toUpperCase()}
+        </span>
+      </button>
+      <div className="absolute end-1 top-1 rounded-full bg-panel/90 [@media(hover:hover)]:opacity-0 group-hover/video:opacity-100 group-focus-within/video:opacity-100">
+        <SaveIconButton name={file.name} save={save} retryable={save.retryable} />
+      </div>
+      {save.state === "failed" && <p role="alert" title={saveFailureText(save)} className="pointer-events-none absolute inset-x-0 bottom-0 truncate rounded-b-lg bg-panel p-1 text-xs text-danger">{saveFailureText(save)}</p>}
+      {open && <VideoPreviewDialog file={file} message={message} onClose={() => setOpen(false)} />}
+    </div>
+  );
+}
+
+function VideoPreviewDialog({ file, message, onClose }: {
+  file: GalleryFile;
+  message: MessageAttachmentContext;
+  onClose: () => void;
+}) {
+  const dialog = useRef<HTMLDivElement>(null);
+  const video = useRef<HTMLVideoElement>(null);
+  const [preview, setPreview] = useState<string>();
   const [error, setError] = useState("");
   const [tooLarge, setTooLarge] = useState(false);
-  const request = useRef<AbortController | null>(null);
-  const playButton = useRef<HTMLButtonElement>(null);
-  const videoRef = useRef<HTMLVideoElement>(null);
-  useEffect(() => () => request.current?.abort(), []);
+  const [attempt, setAttempt] = useState(0);
+  const { path, name } = file;
+  const { threadId, messageId } = message;
+  useModalDialog(dialog, onClose);
   useEffect(() => {
-    if (preview) videoRef.current?.focus();
-  }, [preview]);
-  useEffect(() => () => { if (shownSource?.startsWith("blob:")) URL.revokeObjectURL(shownSource); }, [shownSource]);
-
-  const load = async () => {
-    if (request.current) return;
     const controller = new AbortController();
-    request.current = controller;
-    setLoading(true);
-    setError("");
-    setPreview(null);
-    try {
-      const source = await loadMessageVideo(file, message, controller.signal);
-      if (!controller.signal.aborted) setPreview(typeof source === "string" ? source : URL.createObjectURL(source));
-    } catch (reason) {
-      if (!controller.signal.aborted) {
-        setError(reason instanceof Error ? reason.message : t("attach.videoUnavailable"));
-        setTooLarge((reason as { code?: unknown } | null)?.code === "file_too_large");
+    let blobUrl: string | undefined;
+    loadMessageVideo({ path, name }, { threadId, messageId }, controller.signal).then(source => {
+      if (controller.signal.aborted) return;
+      if (typeof source === "string") setPreview(source);
+      else {
+        blobUrl = URL.createObjectURL(source);
+        setPreview(blobUrl);
       }
-    } finally {
-      if (!controller.signal.aborted) setLoading(false);
-      if (request.current === controller) request.current = null;
-    }
-  };
-  const close = () => {
-    videoRef.current?.pause();
-    request.current?.abort();
-    request.current = null;
-    setLoading(false);
-    setPreview(null);
-    setError("");
-    setTooLarge(false);
-    requestAnimationFrame(() => playButton.current?.focus());
-  };
+    }).catch((reason: unknown) => {
+      if (controller.signal.aborted) return;
+      setError(reason instanceof Error ? reason.message : t("attach.videoUnavailable"));
+      setTooLarge((reason as { code?: unknown } | null)?.code === "file_too_large");
+    });
+    return () => {
+      controller.abort();
+      if (blobUrl) URL.revokeObjectURL(blobUrl);
+    };
+  }, [path, name, threadId, messageId, attempt]);
+  useEffect(() => {
+    const player = video.current;
+    if (player) player.focus();
+    else dialog.current?.focus();
+    return () => player?.pause();
+  }, [preview, error]);
 
-  return (
-    <div className="min-w-0 overflow-hidden rounded-xl border border-hairline/40 bg-inset/40">
-      <div className="relative flex aspect-[4/3] items-center justify-center bg-inset">
-        {preview && error ? (
-          <div className="flex size-full flex-col items-center justify-center gap-2 p-3 text-center">
-            <Film size={24} className="text-ink-tertiary" aria-hidden="true" />
-            <p role="alert" className="text-[12px] text-ink-secondary">{error}</p>
-            <a href={preview} download={file.name} aria-label={t("attach.downloadAria", { name: file.name })}
-              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[13px] text-accent-text interaction:bg-raised/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">
-              <Download size={14} aria-hidden="true" />{t("attach.download")}
-            </a>
-          </div>
-        ) : null}
-        {shownSource && (!error || previewMotion.closing) && (
-          <div {...previewMotion.exitProps} data-overlay-fade={previewMotion.closing ? "out" : "in"} className="absolute inset-0 z-10 flex items-center justify-center bg-inset">
-            <video
-              ref={videoRef}
-              src={shownSource}
-              tabIndex={0}
-              controls
-              playsInline
-              preload="metadata"
-              aria-label={t("attach.previewVideo", { name: file.name })}
-              className="max-h-full max-w-full"
-              onError={() => { if (preview) setError(t("attach.videoUnavailable")); }}
-            />
-          </div>
-        )}
-        {!preview && (
-          <button
-            ref={playButton}
-            type="button"
-            disabled={loading || tooLarge}
-            onClick={() => void load()}
-            aria-label={t("attach.previewVideo", { name: file.name })}
-            className={`flex size-full flex-col items-center justify-center gap-2 p-3 text-center text-ink-secondary transition-colors interaction:bg-raised/50 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60 ${tooLarge ? "disabled:cursor-default" : "disabled:cursor-wait"} disabled:hover:bg-transparent`}
-          >
-            {loading ? <LoaderCircle size={24} className="animate-spin" /> : <Play size={24} />}
-            <span className="text-[12px]">{loading ? t("attach.videoLoading") : error && !tooLarge ? t("chat.retry") : t("attach.loadVideo")}</span>
-            {!error && !loading && <span className="text-[11px]">{t("attach.videoHintStreams")}</span>}
-          </button>
-        )}
-        {(preview || loading || error) && (
-          <button type="button" aria-label={t("attach.closeVideo")} onClick={close} className="absolute right-2 top-2 z-20 flex size-7 items-center justify-center rounded-full bg-panel/90 text-ink-secondary interaction:bg-raised/50 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60">
-            <X size={14} />
-          </button>
-        )}
-        {!preview && !loading && <Film size={13} className="pointer-events-none absolute left-2 top-2 text-ink-secondary/50" />}
+  const label = t("attach.previewVideo", { name });
+  return overlayPortal(
+    <div ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-label={label} data-overlay-fade="in"
+      className="fixed inset-0 z-[70] flex items-center justify-center overflow-hidden overscroll-none bg-black text-white outline-none"
+      onClick={event => {
+        event.stopPropagation();
+        if (event.target === event.currentTarget) onClose();
+      }}>
+      {error ? (
+        <div className="flex max-w-sm flex-col items-center gap-3 p-4 text-center text-sm">
+          <p role="alert">{error}</p>
+          {!preview && !tooLarge && <button type="button" onClick={() => { setError(""); setAttempt(value => value + 1); }}>{t("chat.retry")}</button>}
+          {!preview && <AttachedFileChip file={file} linked={file.linked} message={message} />}
+        </div>
+      ) : preview ? (
+        <video ref={video} src={preview} controls autoPlay playsInline tabIndex={0} aria-label={label}
+          className="h-[calc(100dvh-7rem)] w-full object-contain"
+          onError={() => setError(t("attach.videoUnavailable"))} />
+      ) : (
+        <span role="status" className="flex items-center gap-2 text-sm"><LoaderCircle className="animate-spin" size={18} />{t("attach.videoLoading")}</span>
+      )}
+      <div className="absolute end-3 top-3 flex items-center gap-2">
+        {preview && <a href={preview} download={name} aria-label={t("attach.downloadAria", { name })}
+          className="flex h-10 items-center gap-2 rounded-full bg-white/10 px-3 text-sm hover:bg-white/20">
+          <Download size={16} />{t("attach.download")}
+        </a>}
+        <button type="button" aria-label={t("attach.closeVideo")} onClick={onClose}
+          className="flex size-10 items-center justify-center rounded-full bg-white/10 hover:bg-white/20"><X size={20} /></button>
       </div>
-      {error && !preview && <p role="alert" className="px-3 py-2 text-[11px] text-danger">{error}</p>}
-      <AttachedFileChip file={file} linked={file.linked} message={message} className="max-w-none rounded-none border-0 border-t border-hairline/30 bg-transparent" />
-    </div>
+    </div>, document.body,
   );
 }
 
@@ -520,7 +527,7 @@ export function AttachmentGallery({ images = [], files = [], originals, message,
   const limit = beneath ? BENEATH_LIMIT : 4;
   const shown = expanded ? items : items.slice(0, limit);
   const media = shown.filter((item) => item.kind === "image" || item.kind === "video");
-  const compactPhotos = photoStrip && media.length > 0 && media.every((item) => item.kind === "image");
+  const compactMedia = media.length > 0 && (photoStrip !== undefined || media.every((item) => item.kind === "video"));
   const documents = shown.filter((item) => item.kind === "file" || item.kind === "audio");
   const previews = items.flatMap((item) => item.kind === "image" ? [item.image] : []);
   const label = items.length === 1 ? t("attach.gallerySingle") : t("attach.galleryCount", { count: items.length });
@@ -544,9 +551,9 @@ export function AttachmentGallery({ images = [], files = [], originals, message,
           </div>
         )}
         {videos.length > 0 && message && (
-          <div className={cn("grid w-[min(34rem,88vw)] md:w-[min(34rem,70vw)] max-w-full gap-2", videos.length === 1 ? "grid-cols-1" : "grid-cols-2")}>
+          <div className="flex max-w-full flex-wrap gap-2">
             {videos.map((item) => item.kind === "video" && (
-              <span key={`${message.threadId}:${message.messageId}:${item.key}`} className="contents" {...reveal.targetProps(item.source)}><VideoAttachment file={item.file} message={message} /></span>
+              <span key={`${message.threadId}:${message.messageId}:${item.key}`} className="contents" {...reveal.targetProps(item.source)}><VideoAttachment layout="beneath" file={item.file} message={message} /></span>
             ))}
           </div>
         )}
@@ -568,15 +575,15 @@ export function AttachmentGallery({ images = [], files = [], originals, message,
   }
 
   return (
-    <section aria-label={label} className={cn("mb-1 max-w-full space-y-1.5 text-start whitespace-normal", compactPhotos && !documents.length ? "w-fit" : "mb-1.5 w-[min(34rem,88vw)] md:w-[min(34rem,70vw)]", className)}>
+    <section aria-label={label} className={cn("mb-1 max-w-full space-y-1.5 text-start whitespace-normal", compactMedia && !documents.length ? "w-fit" : "mb-1.5 w-[min(34rem,88vw)] md:w-[min(34rem,70vw)]", className)}>
       {media.length > 0 && (
-        <div className={cn("max-w-full gap-2", compactPhotos ? cn("flex flex-wrap", alignEnd && "justify-end") : cn("grid", media.length === 1 ? "grid-cols-1" : "grid-cols-2"))}>
+        <div className={cn("max-w-full gap-2", compactMedia ? cn("flex flex-wrap", alignEnd && "justify-end") : cn("grid", media.length === 1 ? "grid-cols-1" : "grid-cols-2"))}>
           {media.map((item) => item.kind === "image" ? (
             <div key={item.key} className="min-w-0 max-w-full" title={item.image.name} {...reveal.targetProps(item.source)}>
               <AttachmentThumbnail key={item.image.src} image={item.image} fallback={item.fallback && <AttachedFileChip file={item.fallback} linked={item.fallback.linked} message={message} compact />} eager={eager} gallery={previews} onPreview={(items) => setSelected({ image: item.image, items })} layout={photoStrip} className={cn("max-h-72 max-w-full border-0 bg-transparent", !photoStrip && "rounded-2xl")} />
             </div>
           ) : item.kind === "video" && message ? (
-            <span key={`${message.threadId}:${message.messageId}:${item.key}`} className="contents" {...reveal.targetProps(item.source)}><VideoAttachment file={item.file} message={message} /></span>
+            <span key={`${message.threadId}:${message.messageId}:${item.key}`} className="contents" {...reveal.targetProps(item.source)}><VideoAttachment layout={photoStrip} file={item.file} message={message} /></span>
           ) : null)}
         </div>
       )}
