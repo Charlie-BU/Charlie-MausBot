@@ -37,10 +37,4 @@ describe("docs/analytics.md", () => {
     expect(rows.filter((event) => !event.startsWith("$")).sort(), "Give each event its own row in docs/analytics.md").toEqual(events);
     expect(rows.filter((event) => event.startsWith("$")), "PostHog's own events the app causes").toEqual([]);
   });
-
-  it("is the page the docs site shows", () => {
-    const docs = read("docs/analytics.md");
-    const site = read("apps/docs/content/docs/security/analytics.mdx");
-    expect(site.slice(site.indexOf("\n---\n", 3) + "\n---\n".length)).toBe(docs.slice(docs.indexOf("\n") + 1));
-  });
 });

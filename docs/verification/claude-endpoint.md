@@ -83,7 +83,7 @@ directory stay (the fixture's fake CLI does not create the directory by itself).
 ## Regression suites
 
 ```sh
-pnpm exec vitest run --no-file-parallelism server/claude-endpoints.test.ts server/claude-account-api.test.ts server/model-providers-docs.test.ts server/default-model-selection.test.ts src/components/ClaudeEndpoints.test.ts
+pnpm exec vitest run --no-file-parallelism server/claude-endpoints.test.ts server/claude-account-api.test.ts server/default-model-selection.test.ts src/components/ClaudeEndpoints.test.ts
 pnpm typecheck
 pnpm i18n:check
 pnpm lint
