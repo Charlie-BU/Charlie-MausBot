@@ -240,7 +240,10 @@ test("the lent screen's arguments are allow-listed: no tool argument ever names 
     assert.equal(result.isError, true, `${call.tool_name} ${JSON.stringify(call.arguments)}`);
   }
   const received = await driver.received();
-  assert.deepEqual(received, allowedCalls.map(call => ({ name: call.tool_name, arguments: call.arguments })));
+  assert.deepEqual(received, [
+    { name: "start_session", arguments: { cursor_motion: { glide_duration_ms: 240 } } },
+    ...allowedCalls.map(call => ({ name: call.tool_name, arguments: call.arguments })),
+  ]);
   for (const [name, file] of Object.entries(targets)) {
     if (name === "log") continue;
     await assert.rejects(stat(file), { code: "ENOENT" }, file);
@@ -392,7 +395,7 @@ test("a locked screen is refused in one plain sentence before the driver is reac
   assert.equal(results[0].isError, true);
   assert.equal(text(results[0]), SCREEN_LOCKED);
   assert.equal(results[1].isError, undefined);
-  assert.deepEqual((await driver.received()).map(call => call.name), ["get_desktop_state"]);
+  assert.deepEqual((await driver.received()).map(call => call.name), ["start_session", "get_desktop_state"]);
 });
 
 test("a missing or quarantined driver says how to restore it, and names no path", async t => {

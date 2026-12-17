@@ -307,7 +307,7 @@ test("while the person uses this computer, background screen calls run and one t
     assert.equal(refused.content[0].text, personActiveText("click"));
   }
   assert.equal(leases.filter(entry => entry.startsWith("acquire:")).length, 1, "a refused call never takes the screen");
-  assert.equal((await readFile(driver.calls, "utf8")).trim().split("\n").length, 1, "nor reaches the driver");
+  assert.deepEqual((await readFile(driver.calls, "utf8")).trim().split("\n"), ["start_session", "click"], "nor reaches the driver");
   idle = PERSON_AWAY_SECONDS;
   assert.notEqual((await run({ action: "computer_call", tool_name: "click", arguments: { x: 5, y: 5 } })).isError, true);
 });
@@ -359,7 +359,7 @@ test("Pause is instant: the Cloud is told, running work is cancelled, nothing mo
   assert.deepEqual(home.disconnectBodies, [{}], "the Cloud hears it is no longer lent, not that it waits for a sign-in");
   home.push({ action: "computer_call", tool_name: "click", arguments: {} });
   await delay(300);
-  assert.equal((await readFile(driver.calls, "utf8")).trim(), "drag");
+  assert.equal((await readFile(driver.calls, "utf8")).trim(), "start_session\ndrag");
   assert.deepEqual(summaries.at(-1), { lending: [], clouds: ["My Cloud"], waiting: [], using: [], paused: true, terminal: false, terminalSwitch: true, busy: null, screen: null });
   assert.equal(sharing.cloudState(env).problem, "paused");
 });

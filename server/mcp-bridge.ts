@@ -125,6 +125,8 @@ export interface BridgeOptions {
   ownTools?: readonly Record<string, unknown>[];
   /** Child tools to expose on tools/list and accept on tools/call; ownTools always stay available. */
   listsTool?: (name: string) => boolean;
+  /** Runs once per child after its handshake (or before its first stateless 2026-07-28 tools/call), including after respawn. */
+  onChildReady?: (calls: ChildCalls) => void | Promise<unknown>;
   /** The child can die and come back behind this bridge (the app restarts the driver), so the agent's connection stays up:
    * calls that were waiting are answered with `stopped`, and the next call starts a new child. */
   respawn?: { stopped: string };
@@ -263,6 +265,21 @@ export function completeFor(meta: unknown, result: unknown): unknown {
   return { ...result, resultType: "complete" };
 }
 
+function parseFrame(line: string): Record<string, unknown> | null {
+  try {
+    const frame: unknown = JSON.parse(line);
+    return isObject(frame) ? frame : null;
+  } catch {
+    return null;
+  }
+}
+
+function perRequestMeta(frame: Record<string, unknown> | null): unknown {
+  const meta = isObject(frame?.params) ? frame.params._meta : undefined;
+  const version = isObject(meta) ? meta[PROTOCOL_VERSION_META] : undefined;
+  return typeof version === "string" && version >= "2026-07-28" ? meta : undefined;
+}
+
 /** A tools/call blocked by `listsTool`, catching escaped method names, `id: null`, and notifications without `id`. */
 export function blockedToolCall(
   line: string,
@@ -386,6 +403,8 @@ export function runMcpBridge(options: BridgeOptions): void {
   let children = newChildCalls();
 
   let childGone = false;
+  let childReady = false;
+  let handshakeDone = false;
   let stopping = false;
   let revival: Promise<boolean> | null = null;
   let initializeParams: unknown;
@@ -432,10 +451,12 @@ export function runMcpBridge(options: BridgeOptions): void {
     };
     const timer = setTimeout(() => finish(false), RESPAWN_INITIALIZE_MS);
     timer.unref?.();
-    const adopt = () => {
+    const adopt = (initialized: boolean) => {
       child = proc;
       children = newChildCalls();
       childGone = false;
+      childReady = false;
+      handshakeDone = initialized;
       watchChild(proc);
       finish(true);
     };
@@ -444,12 +465,12 @@ export function runMcpBridge(options: BridgeOptions): void {
     wireChildOutput(proc, (line) => {
       if (!line.includes(handshake)) return false;
       proc.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n');
-      adopt();
+      adopt(true);
       children.take(line);
       return true;
     });
     if (initializeParams === undefined) {
-      adopt();
+      adopt(false);
       return;
     }
     proc.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: handshake, method: "initialize", params: initializeParams }) + "\n");
@@ -466,13 +487,42 @@ export function runMcpBridge(options: BridgeOptions): void {
   const childAlive = () => (childGone ? (revival ??= reviveChild().finally(() => { revival = null; })) : Promise.resolve(true));
 
   const ownNames = new Set((options.ownTools ?? []).map((tool) => tool.name));
+  const runChildReady = async (meta: unknown) => {
+    if (!options.onChildReady || childReady) return;
+    childReady = true;
+    try {
+      await options.onChildReady(children.forCall(meta));
+    } catch {}
+  };
+  const stopWaiting = (line: string) => {
+    const request = noteRequest(line);
+    if (request) answerStopped(request.id, request.method, request.params?._meta, respawn!.stopped);
+    waitingOnChild.clear();
+  };
   const send = async (line: string) => {
     const frame = line.includes('"tools/call"') ? relayableCall(line) : null;
-    if (respawn && !(frame && ownNames.has(frame.call.name)) && !(await childAlive())) {
-      const request = noteRequest(line);
-      if (request) answerStopped(request.id, request.method, request.params?._meta, respawn.stopped);
-      waitingOnChild.clear();
+    const isOwn = Boolean(frame && ownNames.has(frame.call.name));
+    if (respawn && !isOwn && !(await childAlive())) {
+      stopWaiting(line);
       return;
+    }
+    const parsed = options.onChildReady && !isOwn ? parseFrame(line) : null;
+    if (parsed?.method === "notifications/initialized") {
+      if (respawn) noteRequest(line);
+      child.stdin.write(line + "\n");
+      handshakeDone = true;
+      await runChildReady(perRequestMeta(parsed));
+      return;
+    }
+    if (options.onChildReady && !childReady && !isOwn) {
+      const meta = handshakeDone ? undefined : parsed?.method === "tools/call" ? perRequestMeta(parsed) : undefined;
+      if (handshakeDone || meta !== undefined) {
+        await runChildReady(meta);
+        if (respawn && childGone) {
+          stopWaiting(line);
+          return;
+        }
+      }
     }
     const relayed = frame && options.relay?.(frame.call, children.forCall(frame.meta));
     if (!frame || !relayed) {
@@ -488,7 +538,7 @@ export function runMcpBridge(options: BridgeOptions): void {
   };
   let sending: Promise<void> = Promise.resolve();
   const forward = (line: string): void | Promise<void> => {
-    if (!options.relay && !respawn) {
+    if (!options.relay && !respawn && !options.onChildReady) {
       child.stdin.write(line + "\n");
       return;
     }

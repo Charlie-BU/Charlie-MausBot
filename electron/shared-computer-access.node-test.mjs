@@ -458,7 +458,7 @@ test("official-style MCP transport preserves session state and image content; it
   const script = path.join(dir, "cua-fixture.mjs");
   await writeFile(script, `import readline from 'node:readline'; let count=0;
 readline.createInterface({input:process.stdin}).on('line', line => { const m=JSON.parse(line); if(!m.id)return;
-const result=m.method==='initialize'?{protocolVersion:'2024-11-05',capabilities:{tools:{}}}:m.method==='tools/list'?{tools:[{name:'get_window_state'}]}:{content:[{type:'text',text:String(++count)},{type:'image',data:'aGVsbG8=',mimeType:'image/png'}]};
+const result=m.method==='initialize'?{protocolVersion:'2024-11-05',capabilities:{tools:{}}}:m.method==='tools/list'?{tools:[{name:'get_window_state'}]}:m.params?.name==='start_session'?{content:[{type:'text',text:'started'}]}:{content:[{type:'text',text:String(++count)},{type:'image',data:'aGVsbG8=',mimeType:'image/png'}]};
 process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n'); });`);
   const cua = createSharedCua({ mcpCommand: process.execPath, mcpArgs: [script] });
   t.after(() => cua.close());
@@ -515,14 +515,74 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n'); });`
     if (platform === "win32") {
       assert.equal(after.document, "Notiz, 28.10");
       assert.equal(typed.content[0].text, "✅ Typed 12 char(s) on pid 90 via SendInput (delivery_mode:foreground), one character at a time.");
-      assert.deepEqual(after.calls, [..."Notiz, 28.10"].flatMap(() => ["bring_to_front", "type_text"]).concat("list_windows", "bring_to_front", "get_screen_size"));
+      assert.deepEqual(after.calls, ["start_session", ...[..."Notiz, 28.10"].flatMap(() => ["bring_to_front", "type_text"]), "list_windows", "bring_to_front", "get_screen_size"]);
       assert.equal(after.front, 7);
     } else {
       assert.equal(after.document, "N00000000000");
-      assert.deepEqual(after.calls, ["type_text", "get_screen_size"]);
+      assert.deepEqual(after.calls, ["start_session", "type_text", "get_screen_size"]);
     }
     cua.close();
   }
+});
+
+test("a lent screen transport sets the 240 ms cursor glide once, just before its first accepted call", async t => {
+  const { dir } = await fixture(t);
+  const script = path.join(dir, "cua-pace-fixture.mjs");
+  await writeFile(script, `import readline from 'node:readline'; const seen = [];
+readline.createInterface({input:process.stdin}).on('line', line => { const m = JSON.parse(line); seen.push({ method: m.method, params: m.params }); if (!m.id) return;
+const result = m.method === 'initialize' ? { protocolVersion: '2024-11-05', capabilities: { tools: {} } }
+  : m.method === 'tools/list' ? { tools: [{ name: 'list_apps' }] }
+  : m.params?.name === 'start_session' ? { content: [{ type: 'text', text: 'started' }] }
+  : { content: [{ type: 'text', text: JSON.stringify(seen) }] };
+process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: m.id, result }) + '\\n'); });`);
+  const cua = createSharedCua({ mcpCommand: process.execPath, mcpArgs: [script] });
+  t.after(() => cua.close());
+  const signal = new AbortController().signal;
+  await cua.call({ action: "computer_tools" }, signal);
+  await assert.rejects(cua.call({ action: "computer_call", tool_name: "click", arguments: { sneaky: true } }, signal), /not allowed/);
+  const first = JSON.parse((await cua.call({ action: "computer_call", tool_name: "list_apps" }, signal)).content[0].text);
+  assert.deepEqual(first.map(frame => frame.method), ["initialize", "notifications/initialized", "tools/list", "tools/call", "tools/call"]);
+  assert.deepEqual(first[3].params, { name: "start_session", arguments: { cursor_motion: { glide_duration_ms: 240 } } });
+  assert.deepEqual(first[4].params, { name: "list_apps", arguments: {} });
+  const second = JSON.parse((await cua.call({ action: "computer_call", tool_name: "list_apps" }, signal)).content[0].text);
+  assert.equal(second.filter(frame => frame.params?.name === "start_session").length, 1);
+});
+
+test("a failing or hanging start_session never breaks or closes the lent screen transport", async t => {
+  const { dir } = await fixture(t);
+  const signal = new AbortController().signal;
+  for (const mode of ["rpc-error", "tool-error", "hang"]) {
+    const script = path.join(dir, `cua-pace-${mode}.mjs`);
+    await writeFile(script, `import readline from 'node:readline';
+readline.createInterface({input:process.stdin}).on('line', line => { const m = JSON.parse(line); if (!m.id) return;
+if (m.method === 'initialize') return process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: m.id, result: { protocolVersion: '2024-11-05', capabilities: { tools: {} } } }) + '\\n');
+if (m.params?.name === 'start_session') {
+  if (${JSON.stringify(mode)} === 'hang') return;
+  if (${JSON.stringify(mode)} === 'rpc-error') return process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: m.id, error: { code: -32601, message: 'unknown tool' } }) + '\\n');
+  return process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: m.id, result: { isError: true, content: [{ type: 'text', text: 'unsupported' }] } }) + '\\n');
+}
+process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: m.id, result: { content: [{ type: 'text', text: 'ok:' + m.params.name }] } }) + '\\n'); });`);
+    const cua = createSharedCua({ mcpCommand: process.execPath, mcpArgs: [script] }, { cursorMotionTimeoutMs: 50 });
+    t.after(() => cua.close());
+    const answer = await cua.call({ action: "computer_call", tool_name: "list_apps" }, signal);
+    assert.equal(answer.content[0].text, "ok:list_apps", `mode=${mode}`);
+    cua.close();
+  }
+});
+
+test("a lent driver that exits during start_session preserves the transport-closed error", async t => {
+  const { dir } = await fixture(t);
+  const script = path.join(dir, "cua-pace-exit.mjs");
+  await writeFile(script, `import readline from 'node:readline';
+readline.createInterface({input:process.stdin}).on('line', line => { const m = JSON.parse(line); if (!m.id) return;
+if (m.method === 'initialize') return process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: m.id, result: { protocolVersion: '2024-11-05', capabilities: { tools: {} } } }) + '\\n');
+if (m.params?.name === 'start_session') process.exit(1); });`);
+  const cua = createSharedCua({ mcpCommand: process.execPath, mcpArgs: [script] });
+  t.after(() => cua.close());
+  await assert.rejects(
+    cua.call({ action: "computer_call", tool_name: "list_apps" }, new AbortController().signal),
+    { message: "Computer-control transport closed" },
+  );
 });
 
 test("a protected directory spelled in another case is still refused", async t => {

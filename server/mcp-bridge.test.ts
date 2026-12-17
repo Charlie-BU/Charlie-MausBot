@@ -1,4 +1,10 @@
 // Unit level: the 45 s e2e wait is too slow for the suite, and what matters is the decision table, not the constant.
+import { spawn } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { createInterface } from "node:readline";
+import { pathToFileURL } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 
 import { CONTROL_REFUSAL_PLAIN, CONTROL_UNCONFIRMED, CONTROL_WAITED, type ControlState } from "./control-client.ts";
@@ -506,5 +512,65 @@ describe("blockedToolCall", () => {
       .toBeNull();
     expect(blockedToolCall('{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"click","arguments":{}}}', own, lists))
       .toBeNull();
+  });
+});
+
+describe("runMcpBridge onChildReady", () => {
+  it("runs without relay or respawn, handles escaped notifications/initialized and malformed lines, and awaits ready before forwarding", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "omb-bridge-ready-"));
+    const childScript = join(dir, "child.mjs");
+    const entry = join(dir, "entry.ts");
+    writeFileSync(childScript, `
+import readline from "node:readline";
+const seen = [];
+readline.createInterface({ input: process.stdin }).on("line", (line) => {
+  let m; try { m = JSON.parse(line); } catch { seen.push("raw:" + line); return; }
+  seen.push(m.method + (m.params?.name ? ":" + m.params.name : ""));
+  if (m.method === "initialize") {
+    process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: m.id, result: { protocolVersion: "2025-06-18", capabilities: {} } }) + "\\n");
+    return;
+  }
+  if (m.method !== "tools/call") return;
+  if (m.params.name === "start_session") {
+    setTimeout(() => {
+      seen.push("done:start_session");
+      process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: m.id, error: { code: -32601, message: "unsupported" } }) + "\\n");
+    }, 30);
+    return;
+  }
+  process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: m.id, result: { content: [{ type: "text", text: JSON.stringify(seen) }] } }) + "\\n");
+});
+`);
+    writeFileSync(entry, `
+import { runMcpBridge } from ${JSON.stringify(pathToFileURL(resolve("server/mcp-bridge.ts")).href)};
+runMcpBridge({
+  command: process.execPath,
+  args: [${JSON.stringify(childScript)}],
+  label: "ready-fixture",
+  onChildReady: (calls) => calls.call("start_session", { cursor_motion: { glide_duration_ms: 240 } }),
+});
+`);
+    const bridge = spawn(process.execPath, ["--experimental-strip-types", "--no-warnings", entry], { stdio: ["pipe", "pipe", "pipe"] });
+    try {
+      const lines = createInterface({ input: bridge.stdout! })[Symbol.asyncIterator]();
+      bridge.stdin!.write('{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}\n');
+      expect(JSON.parse((await lines.next()).value as string).id).toBe(1);
+      bridge.stdin!.write('{not-json "initialized"\n');
+      bridge.stdin!.write('{"jsonrpc":"2.0","method":"notifications\\/initialized"}\n');
+      bridge.stdin!.write('{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_apps","arguments":{}}}\n');
+      const reply = JSON.parse((await lines.next()).value as string);
+      expect(reply.id).toBe(2);
+      expect(JSON.parse(reply.result.content[0].text)).toEqual([
+        "initialize",
+        'raw:{not-json "initialized"',
+        "notifications/initialized",
+        "tools/call:start_session",
+        "done:start_session",
+        "tools/call:list_apps",
+      ]);
+    } finally {
+      bridge.kill("SIGKILL");
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

@@ -560,6 +560,150 @@ readline.createInterface({input: process.stdin}).on("line", (line) => {
     }
   });
 
+  it("sets the 240 ms cursor glide after notifications/initialized and on respawn without leaking replies or hitting the gate", async () => {
+    const driver = `
+const readline = require("node:readline");
+const calls = [];
+readline.createInterface({ input: process.stdin }).on("line", (line) => {
+  const m = JSON.parse(line);
+  if (m.method === "initialize") {
+    process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: m.id, result: { protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "cua-driver", version: "0.45.4" } } }) + "\\n");
+    return;
+  }
+  if (m.method === "notifications/initialized") return;
+  if (m.method === "tools/call") {
+    calls.push({ name: m.params.name, arguments: m.params.arguments });
+    if (m.params.name === "crash") process.exit(1);
+    const text = m.params.name === "list_apps" ? JSON.stringify(calls) : "ok";
+    process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: m.id, result: { content: [{ type: "text", text }] } }) + "\\n");
+  }
+});
+`;
+    let gateHits = 0;
+    const server = createServer((_request, response) => {
+      gateHits += 1;
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(JSON.stringify({ held: false, helpOpen: false }));
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const connection = gatedLocalComputer(
+      { command: process.execPath, args: ["-e", driver], env: {}, platform: "darwin", scope: "local-computer" },
+      { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/control`, token: "pace-fixture-token" },
+    );
+    const child = spawn(connection.command, connection.args, { env: { ...process.env, ...connection.env }, stdio: ["pipe", "pipe", "pipe"] });
+    try {
+      const lines = createInterface({ input: child.stdout! })[Symbol.asyncIterator]();
+      const rpc = async (id: number, method: string, params: Record<string, unknown> = {}) => {
+        child.stdin!.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n");
+        const answer = JSON.parse((await lines.next()).value as string);
+        expect(answer.id).toBe(id);
+        return answer.result;
+      };
+      await rpc(1, "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "agent", version: "1" } });
+      child.stdin!.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n');
+
+      const first = JSON.parse((await rpc(2, "tools/call", { name: "list_apps", arguments: {} })).content[0].text);
+      expect(first).toEqual([
+        { name: "start_session", arguments: { cursor_motion: { glide_duration_ms: 240 } } },
+        { name: "list_apps", arguments: {} },
+      ]);
+      expect(gateHits).toBe(1);
+
+      const crashed = await rpc(3, "tools/call", { name: "crash", arguments: {} });
+      expect(crashed.isError).toBe(true);
+
+      const afterRespawn = JSON.parse((await rpc(4, "tools/call", { name: "list_apps", arguments: {} })).content[0].text);
+      expect(afterRespawn).toEqual([
+        { name: "start_session", arguments: { cursor_motion: { glide_duration_ms: 240 } } },
+        { name: "list_apps", arguments: {} },
+      ]);
+      expect(gateHits).toBe(3);
+    } finally {
+      child.kill("SIGKILL");
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
+  it("paces 2026-07-28 stateless turns with per-request _meta before the first tools/call and after respawn, without journalling start_session", async () => {
+    const driver = `
+const readline = require("node:readline");
+const log = [];
+readline.createInterface({ input: process.stdin }).on("line", (line) => {
+  const m = JSON.parse(line);
+  if (m.method !== "tools/call") return;
+  const meta = m.params && m.params._meta;
+  if (!meta || meta["io.modelcontextprotocol/protocolVersion"] !== "2026-07-28") {
+    process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: m.id, error: { code: -32602, message: "Missing required per-request MCP metadata" } }) + "\\n");
+    return;
+  }
+  log.push({ name: m.params.name, arguments: m.params.arguments, meta });
+  if (m.params.name === "start_session") {
+    setTimeout(() => {
+      log.push({ done: "start_session" });
+      process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: m.id, result: { resultType: "complete", content: [{ type: "text", text: "started" }] } }) + "\\n");
+    }, 30);
+    return;
+  }
+  if (m.params.name === "crash") process.exit(1);
+  process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: m.id, result: { resultType: "complete", content: [{ type: "text", text: JSON.stringify(log) }] } }) + "\\n");
+});
+`;
+    const journal = new ComputerJournal();
+    const scope = { botId: "b1", threadId: "t1", generation: "g1" };
+    const server = createServer((request, response) => {
+      let raw = "";
+      request.on("data", (chunk) => { raw += chunk; });
+      request.on("end", () => {
+        if (request.method === "POST") {
+          const entry = parseJournalEntry(JSON.parse(raw));
+          if (entry) journal.record(scope, entry);
+        } else journal.gateChecked(scope);
+        response.writeHead(200, { "content-type": "application/json" });
+        response.end(JSON.stringify(request.method === "POST" ? { ok: true } : { held: false, helpOpen: false }));
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const connection = gatedLocalComputer(
+      { command: process.execPath, args: ["-e", driver], env: {}, platform: "darwin", scope: "local-computer" },
+      { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/control`, token: "pace-2026-token" },
+      true,
+    );
+    const child = spawn(connection.command, connection.args, { env: { ...process.env, ...connection.env }, stdio: ["pipe", "pipe", "pipe"] });
+    try {
+      const lines = createInterface({ input: child.stdout! })[Symbol.asyncIterator]();
+      const meta = { "io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {} };
+      const callTool = async (id: number, name: string) => {
+        child.stdin!.write(JSON.stringify({ jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: {}, _meta: meta } }) + "\n");
+        const answer = JSON.parse((await lines.next()).value as string);
+        expect(answer.id).toBe(id);
+        return answer.result;
+      };
+
+      const first = JSON.parse((await callTool(1, "list_apps")).content[0].text);
+      expect(first).toEqual([
+        { name: "start_session", arguments: { cursor_motion: { glide_duration_ms: 240 } }, meta },
+        { done: "start_session" },
+        { name: "list_apps", arguments: {}, meta },
+      ]);
+
+      const crashed = await callTool(2, "crash");
+      expect(crashed.isError).toBe(true);
+
+      const second = JSON.parse((await callTool(3, "list_apps")).content[0].text);
+      expect(second).toEqual([
+        { name: "start_session", arguments: { cursor_motion: { glide_duration_ms: 240 } }, meta },
+        { done: "start_session" },
+        { name: "list_apps", arguments: {}, meta },
+      ]);
+
+      const recorded = journal.take("t1", new Set(["g1"]))!;
+      expect(recorded.calls.map((entry) => entry.tool)).toEqual(["list_apps", "crash", "list_apps"]);
+    } finally {
+      child.kill("SIGKILL");
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
   it("rejects malformed environment and missing authority without printing connection secrets", () => {
     for (const overrides of [
       { OMB_CUA_ARGS: "not-json-private-value" },

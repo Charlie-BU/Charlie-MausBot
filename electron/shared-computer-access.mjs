@@ -5,7 +5,7 @@ import path from "node:path";
 import { createHash } from "node:crypto";
 import { spawn } from "node:child_process";
 import readline from "node:readline";
-import { lentScreenArguments, lentScreenToolListing } from "./lent-screen-tools.mjs";
+import { AGENT_CURSOR_MOTION, lentScreenArguments, lentScreenToolListing } from "./lent-screen-tools.mjs";
 import { typeOneCharacterAtATime, typesInOneBurst } from "./paced-typing.mjs";
 import { helperMissing } from "./lent-screen-failures.mjs";
 import { commandPath } from "./shell-path.mjs";
@@ -230,21 +230,22 @@ export async function sharedCommand(command, cwd, signal, seconds = COMMAND_SECO
 }
 
 /** Persistent transport: Cua observation references survive to the next call. Ending sharing closes this, not the app's daemon. */
-export function createSharedCua(connection, { platform = process.platform, t } = {}) {
+export function createSharedCua(connection, { platform = process.platform, t, cursorMotionTimeoutMs = 2_000 } = {}) {
   const child = spawn(connection.mcpCommand, connection.mcpArgs, {
     stdio: ["pipe", "pipe", "ignore"], windowsHide: true,
     env: { ...driverEnvironment(), ...connection.mcpEnv },
   });
-  let sequence = 0; let closed = false; let bytes = 0;
+  let sequence = 0; let closed = false; let closeError = null; let bytes = 0;
   const pending = new Map();
-  const fail = error => {
-    closed = true;
+  const fail = (error, expected = false) => {
     const reason = child.pid === undefined ? new Error(helperMissing(platform, t)) : error;
+    if (!closed && !expected) closeError = reason;
+    closed = true;
     for (const item of pending.values()) item.reject(reason);
     pending.clear(); child.kill();
   };
-  child.on("error", fail);
-  child.stdin.on("error", fail);
+  child.on("error", error => fail(error));
+  child.stdin.on("error", error => fail(error));
   child.on("exit", () => fail(new Error("Computer-control transport closed")));
   child.stdout.on("data", chunk => { bytes += chunk.length; if (bytes > 4_000_000) fail(new Error("Computer-control response exceeded limit")); });
   const lines = readline.createInterface({ input: child.stdout });
@@ -256,7 +257,7 @@ export function createSharedCua(connection, { platform = process.platform, t } =
     if (message.error) waiting.reject(new Error(message.error.message)); else waiting.resolve(message.result);
   });
   const request = (method, params, signal) => new Promise((resolve, reject) => {
-    if (closed || signal?.aborted) return reject(new Error("Computer control is disconnected"));
+    if (closed || signal?.aborted) return reject((closed && closeError) || new Error("Computer control is disconnected"));
     const id = ++sequence;
     const abort = () => fail(new Error("Computer control stopped. An action already admitted by the driver may have completed."));
     const timer = setTimeout(abort, 30_000);
@@ -265,7 +266,20 @@ export function createSharedCua(connection, { platform = process.platform, t } =
     signal?.addEventListener("abort", abort, { once: true });
     child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n");
   });
+  const paceCursor = () => new Promise(resolve => {
+    if (closed) return resolve();
+    const id = ++sequence;
+    const done = () => { clearTimeout(timer); pending.delete(id); resolve(); };
+    const timer = setTimeout(done, cursorMotionTimeoutMs);
+    timer.unref?.();
+    pending.set(id, { resolve: done, reject: done });
+    child.stdin.write(JSON.stringify({
+      jsonrpc: "2.0", id, method: "tools/call",
+      params: { name: "start_session", arguments: { cursor_motion: AGENT_CURSOR_MOTION } },
+    }) + "\n");
+  });
   let driver;
+  let paced = null;
   const ready = request("initialize", { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "omb-shared-desktop", version: "1" } }).then(answer => {
     driver = answer?.serverInfo;
     child.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n');
@@ -273,8 +287,8 @@ export function createSharedCua(connection, { platform = process.platform, t } =
   ready.catch(() => {});
   return {
     async call(operation, signal) {
-      await ready; signal.throwIfAborted();
       if (operation.action === "computer_tools") {
+        await ready; signal.throwIfAborted();
         const listed = await request("tools/list", {}, signal);
         return text({ ...listed, tools: lentScreenToolListing(listed?.tools) });
       }
@@ -282,12 +296,14 @@ export function createSharedCua(connection, { platform = process.platform, t } =
       // Every tool and argument is checked here: nothing the server sends reaches the driver unless a lent screen accepts it.
       const lent = lentScreenArguments(operation.tool_name, operation.arguments);
       if (lent.error) throw new Error(lent.error);
+      await ready; signal.throwIfAborted();
+      await (paced ??= paceCursor()); signal.throwIfAborted();
       if (typesInOneBurst(platform, driver?.version, operation.tool_name, lent.arguments)) {
         return typeOneCharacterAtATime((name, args) => request("tools/call", { name, arguments: args }, signal), lent.arguments);
       }
       return request("tools/call", { name: operation.tool_name, arguments: lent.arguments }, signal);
     },
-    close() { lines.close(); fail(new Error("Computer sharing stopped")); },
+    close() { lines.close(); fail(new Error("Computer sharing stopped"), true); },
   };
 }
 

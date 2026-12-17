@@ -1,11 +1,12 @@
 // The descriptor and turn token travel in environment variables, never argv or logs.
 import { homedir } from "node:os";
-import { runMcpBridge } from "./mcp-bridge.ts";
+import { runMcpBridge, type ChildCalls } from "./mcp-bridge.ts";
 import { augmentedPath } from "./env-path.ts";
 import { listsComputerTool } from "./computer-tool-list.ts";
 import { HOST_FILE_TOOLS, hostFileRelay } from "./host-file-tools.ts";
 import { localComputerCallQuery, localComputerRelay, localComputerResultLine } from "./local-computer-guidance.ts";
 import { journalUrl } from "./saved-steps/journal-tap.ts";
+import { AGENT_CURSOR_MOTION } from "../electron/lent-screen-tools.mjs";
 import { COMPUTER_HELPER_STOPPED } from "../shared/your-computer.ts";
 
 const {
@@ -35,6 +36,18 @@ try {
   process.exit(2);
 }
 
+const CURSOR_MOTION_TIMEOUT_MS = 2_000;
+function paceCursor(calls: ChildCalls): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, CURSOR_MOTION_TIMEOUT_MS);
+    timer.unref?.();
+    void calls.call("start_session", { cursor_motion: AGENT_CURSOR_MOTION }).finally(() => {
+      clearTimeout(timer);
+      resolve();
+    });
+  });
+}
+
 const screenRelay = localComputerRelay(platform ?? process.platform);
 const fileRelay = hostFiles === "1" ? hostFileRelay(homedir()) : null;
 
@@ -48,6 +61,7 @@ runMcpBridge({
   rewriteResponse: localComputerResultLine,
   relay: fileRelay ? (call, child) => fileRelay(call) ?? screenRelay(call, child) : screenRelay,
   listsTool: (name) => listsComputerTool(name, false),
+  onChildReady: paceCursor,
   ...(fileRelay ? { ownTools: HOST_FILE_TOOLS } : {}),
   respawn: { stopped: COMPUTER_HELPER_STOPPED },
 });

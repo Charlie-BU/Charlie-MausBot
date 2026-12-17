@@ -63,6 +63,9 @@ export const LENT_SCREEN_ARGUMENTS = Object.freeze({
 
 export const LENT_SCREEN_TOOLS = Object.freeze(new Set(Object.keys(LENT_SCREEN_ARGUMENTS)));
 
+// cua-driver 0.45.4 defaults to a >=600 ms steady glide when glide_duration_ms is 0; 240 ms fixes it for the transport's session.
+export const AGENT_CURSOR_MOTION = Object.freeze({ glide_duration_ms: 240 });
+
 const webAddress = (value, schemes) => {
   if (typeof value !== "string" || value.length > 2048) return false;
   try { return schemes.includes(new URL(value).protocol); } catch { return false; }
