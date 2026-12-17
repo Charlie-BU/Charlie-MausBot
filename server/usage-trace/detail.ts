@@ -57,6 +57,9 @@ export function toolDetail(name: string, input: unknown, summary?: string): stri
   }
   if (text("command")) return clip(text("command")!, DETAIL_MAX);
   const bare = name.replace(TOOL_NAMESPACE, "");
+  const action = text("action")?.trim();
+  const toolName = text("tool_name")?.trim();
+  if (action && toolName) return clip(`${action.replace(/[_-]+/g, " ")}: ${toolName}`, DETAIL_MAX);
   for (const key of ACTION_KEYS) if (text(key)) return clip(text(key)!.replace(/[_-]+/g, " "), DETAIL_MAX);
   if (typeof fields.name === "string" && /^(?:use_tool|call_tool)$/.test(bare)) return clip(fields.name, DETAIL_MAX);
   if (Array.isArray(fields.coordinate) && fields.coordinate.length === 2) return clip(`at ${fields.coordinate.join(", ")}`, DETAIL_MAX);

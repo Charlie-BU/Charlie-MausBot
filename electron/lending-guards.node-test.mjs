@@ -94,6 +94,7 @@ test("a read-only folder never reaches a shell, a write or the screen, whatever 
   assert.equal(log[0].detail, "Docs/plan.md");
   assert.equal(log.at(-1).detail.startsWith("echo pwned"), true);
   assert.ok(log.every(entry => entry.server === "Fixture Cloud" && entry.origin === "https://cloud.fixture.test"));
+  assert.ok(log.every(entry => typeof entry.ms === "number" && Number.isInteger(entry.ms) && entry.ms >= 0));
   assert.doesNotMatch(JSON.stringify(log), /original|changed|planted|rm -rf/);
 });
 
@@ -325,6 +326,8 @@ test("the activity log is append-only, owner-only, bounded and survives a restar
   assert.equal(entries.at(-1).detail, "n0");
   reopened.record({ env: { name: "Cloud\u0000\n", origin: "x" }, action: "run_command", detail: "a\nb", ok: false, error: "boom" });
   assert.deepEqual({ ...reopened.list(1)[0], at: 0 }, { at: 0, server: "Cloud ", origin: "x", action: "run_command", detail: "a b", ok: false, error: "boom" });
+  reopened.record({ env: cloud, action: "computer_call", detail: "click", ok: true, ms: 42.6 });
+  assert.equal(reopened.list(1)[0].ms, 43);
   if (process.platform !== "win32") {
     const planted = path.join(dir, "planted");
     const elsewhere = path.join(dir, "elsewhere.txt");

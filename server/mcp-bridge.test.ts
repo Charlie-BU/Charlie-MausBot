@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { CONTROL_REFUSAL_PLAIN, CONTROL_UNCONFIRMED, CONTROL_WAITED, type ControlState } from "./control-client.ts";
 import {
+  blockedToolCall,
   completeFor,
   createChildCalls,
   createGateInterceptor,
@@ -487,5 +488,23 @@ describe("completeFor", () => {
   it("keeps a resultType the driver already sent", () => {
     const asked = { content: [], resultType: "input_required" };
     expect(completeFor(on("2026-07-28"), asked)).toBe(asked);
+  });
+});
+
+describe("blockedToolCall", () => {
+  const own = new Set(["read_file"]);
+  const lists = (name: string) => name === "click";
+
+  it("blocks escaped tools/call methods, id: null, and id-less notifications, while allowing ownTools rejected by listsTool", () => {
+    expect(blockedToolCall('{"jsonrpc":"2.0","id":2,"method":"tools\\/call","params":{"name":"run_script","arguments":{}}}', own, lists))
+      .toEqual({ id: 2, name: "run_script", meta: undefined });
+    expect(blockedToolCall('{"jsonrpc":"2.0","id":null,"method":"tools/call","params":{"name":"set_config","arguments":{}}}', own, lists))
+      .toEqual({ id: null, name: "set_config", meta: undefined });
+    expect(blockedToolCall('{"jsonrpc":"2.0","method":"tools/call","params":{"name":"run_steps","arguments":{}}}', own, lists))
+      .toEqual({ id: undefined, name: "run_steps", meta: undefined });
+    expect(blockedToolCall('{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"read_file","arguments":{}}}', own, lists))
+      .toBeNull();
+    expect(blockedToolCall('{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"click","arguments":{}}}', own, lists))
+      .toBeNull();
   });
 });

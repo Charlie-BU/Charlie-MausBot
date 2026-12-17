@@ -45,11 +45,12 @@ export function createLendingActivity(file, { now = Date.now, keep = KEEP } = {}
   };
   return {
     /** Never throws: a full disk must not stop an operation's answer or the stop switch. */
-    record({ env, action, detail, ok, error }) {
+    record({ env, action, detail, ok, error, ms }) {
       const entry = {
         at: now(), server: clean(env?.name, 120) ?? "", origin: clean(env?.origin, 300) ?? "",
         action: clean(action, 40) ?? "", detail: clean(detail, 300) ?? "", ok: ok === true,
         ...(ok === true ? {} : { error: clean(error, 200) ?? "" }),
+        ...(Number.isFinite(ms) ? { ms: Math.max(0, Math.round(ms)) } : {}),
       };
       try { append(JSON.stringify(entry)); } catch { count = null; }
       return entry;

@@ -143,7 +143,12 @@ export function fitToolListResult(result: unknown, profile: ToolSchemaProfile | 
 
 /** Every listed schema gets a plain object root; under a profile each is also fitted to it. */
 /** `ownTools`: listed after the child's on its last page, in place of any child tool of the same name. */
-export function createToolListNormalizer(profile?: ToolSchemaProfile, log?: (line: string) => void, ownTools: readonly JsonObject[] = []): {
+export function createToolListNormalizer(
+  profile?: ToolSchemaProfile,
+  log?: (line: string) => void,
+  ownTools: readonly JsonObject[] = [],
+  keeps?: (name: string) => boolean,
+): {
   observeRequest: (line: string) => void;
   rewriteResponse: (line: string) => string;
 } {
@@ -174,11 +179,14 @@ export function createToolListNormalizer(profile?: ToolSchemaProfile, log?: (lin
       if (!isObject(frame) || "method" in frame || !pending.delete(idKey(frame.id))) return line;
       if (!isObject(frame.result) || !Array.isArray(frame.result.tools)) return line;
 
+      const kept = keeps
+        ? frame.result.tools.filter((tool: unknown) => !isObject(tool) || typeof tool.name !== "string" || keeps(tool.name))
+        : frame.result.tools;
       const own = frame.result.nextCursor ? [] : ownTools;
       const ownNames = new Set(ownTools.map((tool) => tool.name));
       const listed: unknown[] = ownNames.size
-        ? [...frame.result.tools.filter((tool: unknown) => !isObject(tool) || !ownNames.has(tool.name)), ...own]
-        : frame.result.tools;
+        ? [...kept.filter((tool: unknown) => !isObject(tool) || !ownNames.has(tool.name)), ...own]
+        : kept;
       const tools = profile ? fitToolList(listed, profile, log) : listed.map((tool: unknown) => {
         if (!isObject(tool)) return tool;
         const inputSchema = providerSafeInputSchema(tool.inputSchema);

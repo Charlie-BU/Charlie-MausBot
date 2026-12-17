@@ -60,7 +60,11 @@ export function agentsMcp(env: NodeJS.ProcessEnv): (msg: Json) => Promise<Json |
         const startedAt = Date.now();
         try {
           const { text, isError, passthrough } = await callTool(name, args, context);
-          await sendToolReceipt(context, name, args, startedAt, { ok: !isError, error: text });
+          const forwardedError = passthrough?.isError === true;
+          await sendToolReceipt(context, name, args, startedAt, {
+            ok: !isError && !forwardedError,
+            error: forwardedError ? "The delegated tool returned an error." : text,
+          });
           if (passthrough) return ok(id, passthrough);
           return textResult(id, name === "tool_result_read" ? text : await capResult(text, context), isError);
         } catch (e) {

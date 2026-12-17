@@ -23,6 +23,7 @@ export interface LendingActivityEntry {
   detail: string;
   ok: boolean;
   error?: string;
+  ms?: number;
 }
 /** What this computer lends to a Cloud of the person's own. */
 export interface CloudLendingState {

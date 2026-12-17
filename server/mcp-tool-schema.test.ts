@@ -265,4 +265,23 @@ describe("owned tools across paginated catalogs", () => {
     normalizer.observeRequest(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call" }));
     expect(normalizer.rewriteResponse(input)).toBe(input);
   });
+
+  it("filters child tools with keeps across paginated pages while keeping ownTools even when keeps rejects them", () => {
+    const hidden = { name: "set_config", inputSchema: { type: "object" } };
+    const keeps = (name: string) => name === "search";
+    const normalizer = createToolListNormalizer(undefined, undefined, [own], keeps);
+
+    observe(normalizer, 1);
+    const cleanIntermediate = page(1, [other], "p2");
+    expect(normalizer.rewriteResponse(cleanIntermediate)).toBe(cleanIntermediate);
+
+    observe(normalizer, 2);
+    const filteredIntermediate = JSON.parse(normalizer.rewriteResponse(page(2, [hidden, other], "p3"))).result;
+    expect(filteredIntermediate.nextCursor).toBe("p3");
+    expect(filteredIntermediate.tools).toEqual([other]);
+
+    observe(normalizer, 3);
+    const finalPage = JSON.parse(normalizer.rewriteResponse(page(3, [hidden]))).result;
+    expect(finalPage.tools).toEqual([own]);
+  });
 });

@@ -123,6 +123,8 @@ export interface BridgeOptions {
   relay?: (call: ToolCall, child: ChildCalls) => Promise<unknown> | null;
   /** Tools the bridge lists beside the child's, which `relay` answers. */
   ownTools?: readonly Record<string, unknown>[];
+  /** Child tools to expose on tools/list and accept on tools/call; ownTools always stay available. */
+  listsTool?: (name: string) => boolean;
   /** The child can die and come back behind this bridge (the app restarts the driver), so the agent's connection stays up:
    * calls that were waiting are answered with `stopped`, and the next call starts a new child. */
   respawn?: { stopped: string };
@@ -261,6 +263,24 @@ export function completeFor(meta: unknown, result: unknown): unknown {
   return { ...result, resultType: "complete" };
 }
 
+/** A tools/call blocked by `listsTool`, catching escaped method names, `id: null`, and notifications without `id`. */
+export function blockedToolCall(
+  line: string,
+  ownNames: ReadonlySet<unknown>,
+  listsTool: (name: string) => boolean,
+): { id: unknown; name: string; meta: unknown } | null {
+  let frame: unknown;
+  try {
+    frame = JSON.parse(line);
+  } catch {
+    return null;
+  }
+  if (!isObject(frame) || frame.method !== "tools/call" || !isObject(frame.params) || typeof frame.params.name !== "string") return null;
+  const name = frame.params.name;
+  if (ownNames.has(name) || listsTool(name)) return null;
+  return { id: frame.id, name, meta: frame.params._meta };
+}
+
 /** A tools/call request the agent waits on, as a relay sees it; anything else is not the relay's to answer. */
 function relayableCall(line: string): { id: unknown; call: ToolCall; meta: unknown } | null {
   let frame: any = null;
@@ -358,7 +378,7 @@ export function runMcpBridge(options: BridgeOptions): void {
     : null;
   const reply = createReplyQueue(tap, (written) => process.stdout.write(written + "\n"));
   const answer = (line: string) => reply(line, line);
-  const toolLists = createToolListNormalizer(toolSchemaProfileFromEnv(), (line) => process.stderr.write(`${options.label}: ${line}\n`), options.ownTools);
+  const toolLists = createToolListNormalizer(toolSchemaProfileFromEnv(), (line) => process.stderr.write(`${options.label}: ${line}\n`), options.ownTools, options.listsTool);
   // Injected responses must never land inside one of the child's half-written frames.
   const rewrite = options.rewriteResponse ?? ((line: string) => line);
   const respond = (line: string) => reply(line, textOnlyErrorResultLine(rewrite(toolLists.rewriteResponse(line))));
@@ -482,6 +502,19 @@ export function runMcpBridge(options: BridgeOptions): void {
   });
   let pendingInput = Promise.resolve();
   const inbound = createLineSplitter((line) => {
+    if (options.listsTool) {
+      const blocked = blockedToolCall(line, ownNames, options.listsTool);
+      if (blocked) {
+        if (blocked.id !== undefined) {
+          answer(JSON.stringify({
+            jsonrpc: "2.0",
+            id: blocked.id,
+            result: completeFor(blocked.meta, failed(`${blocked.name} is not available on this computer.`)),
+          }));
+        }
+        return;
+      }
+    }
     toolLists.observeRequest(line);
     tap?.request(line);
     const completion = intercept(line);

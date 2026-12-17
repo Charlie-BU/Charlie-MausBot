@@ -476,6 +476,90 @@ readline.createInterface({input: process.stdin}).on("line", (line) => {
     }
   });
 
+  it("hides driver upkeep and batch runners from tools/list, refuses calling them before gate and journal, and keeps host file tools", async () => {
+    const driver = `
+const readline = require("node:readline");
+const called = [];
+const tool = (name) => ({ name, inputSchema: { type: "object", properties: {} } });
+readline.createInterface({input: process.stdin}).on("line", (line) => {
+  const message = JSON.parse(line);
+  if (message.method === "tools/list") {
+    process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: message.id, result: { tools: [
+      tool("click"), tool("browser_click"), tool("set_config"), tool("run_steps"), tool("run_script"), tool("install_extension"),
+    ] } }) + "\\n");
+    return;
+  }
+  if (message.method === "tools/call") called.push(message.params.name);
+  process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: message.id, result: { content: [{ type: "text", text: JSON.stringify({ called }) }] } }) + "\\n");
+});
+`;
+    let gateHits = 0;
+    let journalHits = 0;
+    const server = createServer((request, response) => {
+      if (request.method === "POST") journalHits += 1;
+      else gateHits += 1;
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(JSON.stringify(request.method === "POST" ? { ok: true } : { held: false, helpOpen: false }));
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const home = mkdtempSync(join(tmpdir(), "omb-host-filter-"));
+    const connection = gatedLocalComputer(
+      { command: process.execPath, args: ["-e", driver], env: {}, platform: "darwin", scope: "local-computer" },
+      { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/control`, token: "filter-fixture-token" },
+      true,
+    );
+    const child = spawn(connection.command, connection.args, {
+      env: { ...process.env, ...connection.env, HOME: home, USERPROFILE: home, OMB_HOST_FILES: "1" },
+      stdio: ["pipe", "pipe", "pipe"],
+    });
+    try {
+      const lines = createInterface({ input: child.stdout! })[Symbol.asyncIterator]();
+      const rpc = async (id: number, method: string, params: Record<string, unknown> = {}) => {
+        child.stdin!.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n");
+        const answer = JSON.parse((await lines.next()).value as string);
+        expect(answer.id).toBe(id);
+        return answer.result;
+      };
+      const listed = (await rpc(1, "tools/list")).tools.map((tool: { name: string }) => tool.name);
+      expect(listed).toContain("click");
+      expect(listed).toContain("browser_click");
+      expect(listed).toContain("list_files");
+      expect(listed).not.toContain("set_config");
+      expect(listed).not.toContain("run_steps");
+      expect(listed).not.toContain("run_script");
+      expect(listed).not.toContain("install_extension");
+
+      const refused = await rpc(2, "tools/call", { name: "run_script", arguments: { script: "1+1" } });
+      expect(refused.isError).toBe(true);
+      expect(refused.content[0].text).toContain("run_script is not available on this computer.");
+
+      child.stdin!.write('{"jsonrpc":"2.0","id":20,"method":"tools\\/call","params":{"name":"run_script","arguments":{}}}\n');
+      const escaped = JSON.parse((await lines.next()).value as string);
+      expect(escaped.id).toBe(20);
+      expect(escaped.result.isError).toBe(true);
+
+      child.stdin!.write('{"jsonrpc":"2.0","id":null,"method":"tools/call","params":{"name":"set_config","arguments":{}}}\n');
+      const nullId = JSON.parse((await lines.next()).value as string);
+      expect(nullId.id).toBeNull();
+      expect(nullId.result.isError).toBe(true);
+
+      child.stdin!.write('{"jsonrpc":"2.0","method":"tools/call","params":{"name":"run_steps","arguments":{}}}\n');
+      expect(gateHits).toBe(0);
+      expect(journalHits).toBe(0);
+
+      const files = await rpc(3, "tools/call", { name: "list_files", arguments: { path: home } });
+      expect(files.isError).toBeUndefined();
+      expect(gateHits).toBe(1);
+
+      const probe = await rpc(4, "tools/call", { name: "click", arguments: {} });
+      expect(JSON.parse(probe.content[0].text).called).toEqual(["click"]);
+    } finally {
+      child.kill("SIGKILL");
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
   it("rejects malformed environment and missing authority without printing connection secrets", () => {
     for (const overrides of [
       { OMB_CUA_ARGS: "not-json-private-value" },
