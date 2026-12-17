@@ -16,7 +16,8 @@ struct HomeView: View {
     let visible: Bool
     let compact: Bool
 
-    private var arriving: Bool { landing && visible && phase == .active && !reduced }
+    @Environment(\.launchInFlight) private var launchInFlight
+    private var arriving: Bool { !launchInFlight && landing && visible && phase == .active && !reduced }
 
     var body: some View {
         let list = Sidebar(model.peers)
@@ -73,16 +74,26 @@ struct HomeView: View {
                     .transition(reduced ? .identity : .unfold)
             }
             Spacer(minLength: 0)
-            if model.online && (model.admin || model.companion || !model.peers.isEmpty) {
-                IconMenu(symbol: "plus", label: "新建") {
+            IconMenu(symbol: "plus", label: "新建") {
+                if !model.online {
+                    Text(model.status == .connecting ? "正在连接…" : "连接恢复后即可新建")
+                } else if !model.admin && !model.companion && model.peers.isEmpty {
+                    Text("当前没有可用的新建操作")
+                } else {
                     if model.admin || model.companion {
-                        Button("新建 Bot", systemImage: "plus.circle") { navigation.panel = .newBot }
+                        Button("新建 Bot", systemImage: "plus.circle") {
+                            guard model.online, model.admin || model.companion else { return }
+                            navigation.panel = .newBot
+                        }
                     }
                     if !model.peers.isEmpty {
-                        Button("新建群聊", systemImage: "person.2.badge.plus") { navigation.panel = .newRoom }
+                        Button("新建群聊", systemImage: "person.2.badge.plus") {
+                            guard model.online, !model.peers.isEmpty else { return }
+                            navigation.panel = .newRoom
+                        }
                     }
-                }.plate(interactive: true)
-            }
+                }
+            }.plate(interactive: true)
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
         .animation(reduced ? nil : MausMotion.menu, value: heading)
@@ -100,6 +111,8 @@ struct HomeView: View {
                             .foregroundStyle(Palette.accentText).padding(6).background(Palette.raised, in: Circle())
                             .overlay(Circle().stroke(Palette.app, lineWidth: 2))
                     }
+                    .anchorPreference(key: LaunchTarget.self, value: .bounds) { launchInFlight && visible ? $0 : nil }
+                    .opacity(launchInFlight && !reduced ? 0 : 1)
                     .offset(y: arriving ? 54 : 0)
                     .rotationEffect(.degrees(arriving ? -12 : 0))
                     .scaleEffect(arriving ? 1.09 : 1)

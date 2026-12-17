@@ -13,6 +13,7 @@ struct LocalState: Codable {
     var recentMessages: [Message] = []
     var appearance: Appearance = .system
     var activeThread: String?
+    private var navigationVersion = 1
     var alertsEnabled = true
     var remoteAlerts = false
     var pushRemovalPending = false
@@ -30,7 +31,9 @@ struct LocalState: Codable {
         alertsEnabled = (try? fields.decode(Bool.self, forKey: .alertsEnabled)) ?? true
         remoteAlerts = (try? fields.decode(Bool.self, forKey: .remoteAlerts)) ?? false
         pushRemovalPending = (try? fields.decode(Bool.self, forKey: .pushRemovalPending)) ?? false
-        activeThread = try? fields.decode(String.self, forKey: .activeThread)
+        if (try? fields.decode(Int.self, forKey: .navigationVersion)) == navigationVersion {
+            activeThread = try? fields.decode(String.self, forKey: .activeThread)
+        }
     }
 
     @discardableResult

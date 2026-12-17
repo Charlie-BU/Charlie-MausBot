@@ -65,7 +65,14 @@ final class Workspace {
     private(set) var window: Transcript?
     var browsing: Bool { window != nil }
     var displayed: Transcript { window ?? history }
-    var listVisible = true
+    var listVisible = true {
+        didSet {
+            guard listVisible != oldValue else { return }
+            navigationVersion += 1
+            if listVisible { restoringConversation = false }
+            updateVisibleThread()
+        }
+    }
     var loading = false
     var loadingOlder = false
     var inbox: Inbox?
@@ -114,6 +121,7 @@ final class Workspace {
     @ObservationIgnored var rosterOrder = RefreshOrder()
     @ObservationIgnored var queueVersion = 0
     @ObservationIgnored private var restoringConversation = false
+    @ObservationIgnored private var navigationVersion = 0
     @ObservationIgnored private var pageVersion = 0
     @ObservationIgnored private var requestedMessage: String?
     @ObservationIgnored private var streamVersion = 0
@@ -121,14 +129,14 @@ final class Workspace {
     @ObservationIgnored private(set) var closed = false
     @ObservationIgnored private var marked: ReadTarget?
 
-    init(server: Server, file: LocalFile?) {
+    init(server: Server, file: LocalFile?, initial: Result<LocalState, Error>? = nil) {
         self.server = server
         self.thumbnails = Thumbnails(connection: server.connection)
         self.documents = UploadPreviews(connection: server.connection)
         self.routes = server.connection.routes
         self.companion = !server.connection.token.hasPrefix("omb_sess_") && !server.connection.token.isEmpty
         self.file = file
-        restoreLocal()
+        restoreLocal(initial)
     }
 
     private init(pausing source: Workspace) {
@@ -172,7 +180,9 @@ final class Workspace {
             }
         }
         if owner() == nil && hasLiveServer {
+            let version = navigationVersion
             do { try await refresh() } catch { report(error); return }
+            guard version == navigationVersion else { return }
         }
         guard !closed, !listVisible, origin == thread, !Task.isCancelled else { return }
         guard let peer = owner() else { notice = "对话已移除或当前账号无法查看。"; return }
@@ -209,10 +219,10 @@ final class Workspace {
         if loadedThread != thread && hasLiveServer { reload(force: true) }
     }
 
-    func restoreLocal() {
+    func restoreLocal(_ initial: Result<LocalState, Error>? = nil) {
         guard !closed, status != .revoked, let file else { return }
         do {
-            local = try file.load()
+            local = try initial?.get() ?? file.load()
             storageUnavailable = false
             peers = local.peers
             if let id = local.activeThread, !id.isEmpty, let owner = resumableOwner(for: id) {
@@ -322,9 +332,23 @@ final class Workspace {
         catch { report(error) }
     }
 
+    private var resumableThread: String? {
+        let root = previousChats.first ?? self
+        guard !listVisible, !root.thread.isEmpty, let id = root.selectedID,
+              resumableOwner(for: root.thread)?.id == id else { return nil }
+        return root.thread
+    }
+
+    private func updateVisibleThread() {
+        let destination = resumableThread
+        guard local.activeThread != destination else { return }
+        local.activeThread = destination
+        scheduleSave()
+    }
+
     private func snapshot() -> LocalState {
         local.peers = peers
-        if let active = local.activeThread, resumableOwner(for: active) == nil { local.activeThread = nil }
+        local.activeThread = resumableThread
         let root = previousChats.first ?? self
         if !root.thread.isEmpty && (root.loadedThread == root.thread || !root.history.messages.isEmpty) {
             local.recentThread = root.thread
@@ -739,10 +763,9 @@ final class Workspace {
 
     private func select(_ peer: Peer, destination: String) -> Bool {
         let changed = thread != destination
-        listVisible = false
         selectedID = peer.id
-        if linkedTitle == nil, peer.primaryThread == destination, peer.canResume { local.activeThread = destination }
         if changed {
+            navigationVersion += 1
             pageVersion += 1
             historyJob?.cancel()
             historyJob = nil
@@ -766,6 +789,7 @@ final class Workspace {
                 history.replace(Page(messages: local.recentMessages, hasMore: true))
             }
         }
+        if listVisible { listVisible = false } else { updateVisibleThread() }
         return changed
     }
 

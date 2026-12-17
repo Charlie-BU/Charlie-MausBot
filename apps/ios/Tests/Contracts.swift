@@ -1271,9 +1271,8 @@ private enum Contracts {
         workspace.accept(saved, in: "work")
         try require(workspace.pending.isEmpty && workspace.rows.count == 1, "Matching acknowledgment resolves a pending send")
         workspace.local.appearance = .dark
-        workspace.listVisible = false
         try require(workspace.save() && Workspace(server: server, file: file).listVisible,
-                    "Default launch shows the workspace list")
+                    "A cached conversation alone does not open a chat")
         let offline = Workspace(server: server, file: file)
         let scope = SearchScope(query: "你好", thread: nil, online: false)
         let hits = offline.localHits(for: scope)
@@ -1304,10 +1303,22 @@ private enum Contracts {
         try require(!resumed.listVisible && resumed.thread == "work" && resumed.local.appearance == .dark &&
                     resumed.history.messages == [saved] && resumed.readTarget(visible: true) == nil,
                     "Automatic cold resume uses cached messages without advancing a read cursor")
+        let legacy = try String(contentsOf: paths[0], encoding: .utf8)
+            .replacingOccurrences(of: "\"navigationVersion\"", with: "\"ignored\"")
+        try file.commit(Data(legacy.utf8))
+        let migrated = Workspace(server: server, file: file)
+        try require(migrated.listVisible && migrated.local.recentMessages == [saved] && migrated.local.drafts == data.drafts,
+                    "Ambiguous legacy navigation does not reopen a chat or discard cached data")
         workspace.listVisible = true
-        try require(workspace.save() && Workspace(server: server, file: file).thread == "work",
-                    "Returning to the list keeps the last main conversation for the next launch")
+        try require(workspace.local.activeThread == nil, "Returning home clears the launch target immediately")
+        workspace.suspend()
+        let home = Workspace(server: server, file: file)
+        try require(home.listVisible && home.selectedID == nil && home.local.recentThread == "work" &&
+                    home.local.recentMessages == [saved] && home.local.drafts == data.drafts,
+                    "Suspending on the list preserves drafts and history without restoring the chat")
         workspace.listVisible = false
+        try require(workspace.save() && Workspace(server: server, file: file).thread == "work",
+                    "Swiping back into the main conversation restores its launch target")
         workspace.peers[0].tasks = [Conversation(threadId: "work", archivedAt: 100)]
         try require(workspace.save() && Workspace(server: server, file: file).selectedID == nil,
                     "An archived conversation never reopens automatically")

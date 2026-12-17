@@ -143,7 +143,8 @@ private struct WorkMark: View {
     var body: some View {
         ZStack {
             WorkCheck().trim(from: 0, to: state == .finished ? 1 : 0)
-                .stroke(style: StrokeStyle(lineWidth: side * 0.13, lineCap: .round, lineJoin: .round))
+                .stroke(style: StrokeStyle(lineWidth: side * 0.11, lineCap: .round, lineJoin: .round))
+                .frame(width: side * 0.87, height: side * 0.87)
                 .animation(reduced ? nil : .easeInOut(duration: 0.24).delay(0.055), value: state)
             if state == .active { WorkingDots().transition(.opacity) }
             if state == .stopped { Image(systemName: "stop.fill").font(.caption) }
@@ -178,7 +179,7 @@ struct WorkBlock: View {
                 navigation.workDisclosureChanged()
                 withAnimation(reduced ? nil : MausMotion.panel) { opened = !expanded }
             } label: {
-                HStack(spacing: 7) {
+                HStack(spacing: 6) {
                     WorkMark(state: run.state)
                     Text(label).monospacedDigit()
                         .workingShimmer(run.active)
@@ -189,18 +190,19 @@ struct WorkBlock: View {
                     Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold))
                         .rotationEffect(.degrees(expanded ? 90 : 0))
                         .animation(reduced ? nil : MausMotion.panel, value: expanded)
-                }.frame(minHeight: 44).contentShape(Rectangle())
+                }.padding(.top, 12).padding(.bottom, expanded && !run.steps.isEmpty ? 6 : 12).contentShape(Rectangle())
                     .animation(reduced ? nil : MausMotion.fade, value: run.state)
             }
             .accessibilityIdentifier("work-steps")
             .accessibilityValue(expanded ? "已展开" : "已收起")
             WorkDisclosure(expanded: expanded) {
-                VStack(alignment: .leading, spacing: 1) {
+                VStack(alignment: .leading, spacing: 0) {
                     ForEach(run.steps, id: \.rowID) { step in
                         WorkStep(message: step, thread: model.thread)
                             .transition(reduced ? .identity : .opacity)
                     }
                 }
+                .padding(.bottom, run.steps.isEmpty ? 0 : 6)
                 .animation(reduced ? nil : MausMotion.fade, value: run.steps.last?.rowID)
             }
         }
@@ -252,7 +254,7 @@ private struct InlineStep: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 0) {
             Button {
                 navigation.workDisclosureChanged()
                 withAnimation(reduced ? nil : MausMotion.panel) { open.toggle() }
@@ -264,7 +266,8 @@ private struct InlineStep: View {
                     Spacer(minLength: 4)
                     Image(systemName: "chevron.right").font(.system(size: 11, weight: .medium))
                         .rotationEffect(.degrees(open ? 90 : 0))
-                }.foregroundStyle(Palette.inkSecondary).frame(minHeight: 44).contentShape(Rectangle())
+                }.foregroundStyle(Palette.inkSecondary)
+                    .padding(.vertical, 6).contentShape(Rectangle())
             }.accessibilityIdentifier("work-step-" + message.id)
                 .accessibilityValue(open ? "已展开" : "已收起")
             if open {
@@ -281,7 +284,7 @@ private struct InlineStep: View {
                         }
                     } else if shouldFetch { ProgressView().controlSize(.small) }
                 }
-                .font(.subheadline).toolCard()
+                .font(.subheadline).toolCard().padding(.bottom, 6)
                 .transition(reduced ? .identity : .revealRows)
                 .task(id: attempt) { await fetch() }
             }

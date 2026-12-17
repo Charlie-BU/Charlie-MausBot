@@ -351,6 +351,11 @@ struct ChatView: View {
         }
     }
 
+    private func messageGap(before index: Int, in rows: [TimelineRow]) -> CGFloat {
+        guard index > 0, case .message = rows[index - 1], case .message = rows[index] else { return 0 }
+        return 12
+    }
+
     private func messageScroll(_ proxy: ScrollViewProxy) -> some View {
         let rows = model.rows
         let space = coordinateSpace
@@ -359,8 +364,8 @@ struct ChatView: View {
         let needsOffsets = ScrollBand.needsOffsets(following: anchorsBottom, phase: phase)
         let anchorIDs = position.anchorIDs(rows, hasMore: canPage)
         return ScrollView {
-            LazyVStack(alignment: .leading, spacing: 12) {
-                ForEach(rows) { row in
+            LazyVStack(alignment: .leading, spacing: 0) {
+                ForEach(rows.indices.lazy.map { (index: $0, row: rows[$0]) }, id: \.row.id) { index, row in
                     let measure = anchorIDs.contains(row.anchor)
                     VStack(alignment: .leading, spacing: 12) {
                         switch row {
@@ -372,6 +377,7 @@ struct ChatView: View {
                                 .background { if flash == row.id { RoundedRectangle(cornerRadius: 18).fill(Palette.accent.opacity(0.13)) } }
                         }
                     }
+                    .padding(.top, messageGap(before: index, in: rows))
                     .onGeometryChange(for: CGRect?.self) { geometry in
                         measure ? geometry.frame(in: .named(space)) : nil
                     } action: { frame in
@@ -386,6 +392,7 @@ struct ChatView: View {
                     .id(row.id)
                 }
                 Color.clear.frame(height: model.browsing ? 54 : 5)
+                    .padding(.top, rows.last.map { if case .work = $0 { CGFloat(0) } else { CGFloat(12) } } ?? 0)
                     // Lazy estimates can temporarily overstate the remaining distance after a work step expands.
                     .onGeometryChange(for: Bool.self) { geometry in
                         let end = geometry.frame(in: .named(space)).maxY

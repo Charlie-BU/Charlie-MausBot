@@ -10,10 +10,63 @@ struct MausBotApp: App {
 }
 #endif
 
+extension EnvironmentValues {
+    @Entry var launchInFlight = false
+}
+
+struct LaunchTarget: PreferenceKey {
+    static var defaultValue: Anchor<CGRect>? { nil }
+    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
+        if let next = nextValue() { value = next }
+    }
+}
+
+private struct LaunchFace: View {
+    let ready: Bool
+    let target: CGRect?
+    let size: CGSize
+    let glyph: Glyph
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @State private var start = Date.now
+    @State private var departure: Date?
+
+    var body: some View {
+        TimelineView(.animation) { clock in
+            let elapsed = max(0, clock.date.timeIntervalSince(start))
+            let t = departure.map { min(1, max(0, clock.date.timeIntervalSince($0) / (reduced ? 0.12 : 0.32))) } ?? 0
+            let p = t * t * (3 - 2 * t)
+            let center = CGPoint(x: size.width / 2, y: size.height / 2)
+            let end = reduced ? nil : target.flatMap { CGRect(origin: .zero, size: size).contains($0) ? $0 : nil }
+            let hop = reduced ? 0 : (1 - cos(elapsed * .pi / 0.56)) * 0.5 * (1 - p)
+            let arc = end == nil ? 0 : sin(p * .pi)
+            let x = center.x + ((end?.midX ?? center.x) - center.x) * p
+            let y = center.y + ((end?.midY ?? center.y) - center.y) * p - 8 * hop - 24 * arc
+            ZStack {
+                Palette.app.ignoresSafeArea().opacity(1 - p)
+                Avatar(glyph: glyph, size: 96, state: reduced || ready ? .idle : expression(elapsed), animates: !reduced)
+                    .rotationEffect(.degrees(-2 * hop + 5 * arc))
+                    .scaleEffect(1 + ((end?.width ?? 96) / 96 - 1) * p)
+                    .position(x: x, y: y)
+                    .opacity(end == nil ? 1 - p : 1)
+            }
+            .contentShape(Rectangle())
+        }
+        .onChange(of: ready, initial: true) { if ready { departure = .now } }
+    }
+
+    private func expression(_ elapsed: Double) -> Expression {
+        if elapsed.truncatingRemainder(dividingBy: 2.1) > 1.6 { return .idle }
+        return [Expression.happy, .searching, .thinking][Int(elapsed / 2.1) % 3]
+    }
+}
+
 struct SessionView: View {
     @Environment(\.scenePhase) private var phase
     @State private var workspace: Workspace?
     @State private var checking = true
+    @State private var launching = false
+    @State private var skippedLaunch = false
+    @Environment(\.accessibilityReduceMotion) private var reduced
     @State private var issue: String?
     @State private var retry = UUID()
     @State private var invitation: Invitation?
@@ -27,7 +80,7 @@ struct SessionView: View {
     #endif
 
     var body: some View {
-        Group {
+        ZStack {
             if let workspace, workspace.storageUnavailable {
                 VStack(spacing: 12) {
                     BlankSlate(symbol: "lock.doc", title: "暂时无法读取本机草稿", hint: "为保留原来的草稿，已暂停写入。请检查设备是否已解锁。")
@@ -50,9 +103,9 @@ struct SessionView: View {
             } else if checking {
                 #if DEBUG && os(iOS)
                 if let railway { debugSignIn(railway) }
-                else { launchAvatar }
+                else { Palette.app.ignoresSafeArea() }
                 #else
-                launchAvatar
+                Palette.app.ignoresSafeArea()
                 #endif
             } else {
                 PairView(working: connecting, issue: issue ?? workspace?.notice, incoming: incoming) { invite in
@@ -79,20 +132,48 @@ struct SessionView: View {
         }
         .background(Palette.app.ignoresSafeArea())
         .mausStyle()
+        .environment(\.launchInFlight, launching)
+        .accessibilityHidden(launching)
+        .overlayPreferenceValue(LaunchTarget.self) { anchor in
+            if launching {
+                GeometryReader { geo in
+                    LaunchFace(ready: !checking, target: anchor.map { geo[$0] }, size: geo.size,
+                               glyph: workspace.flatMap { Sidebar($0.peers).hero?.glyph } ?? .maus)
+                }
+                .accessibilityHidden(true)
+            }
+        }
         .task {
             guard checking else { return }
-            checking = false
+            let delay = Task { @MainActor in
+                try await Task.sleep(for: .milliseconds(150))
+                if checking && !skippedLaunch && phase != .background { launching = true }
+            }
+            defer { delay.cancel() }
             #if DEBUG
-            if CommandLine.arguments.contains("--ui-pair") { return }
+            if CommandLine.arguments.contains("--ui-pair") { checking = false; return }
             if CommandLine.arguments.contains("--ui-fixture") ||
                 ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
+                if CommandLine.arguments.contains("--review-launch") { try? await Task.sleep(for: .seconds(2)) }
+                guard !Task.isCancelled else { return }
                 workspace = Showcase.make()
+                checking = false
                 return
             }
             #endif
-            restore()
+            do {
+                let saved = try await Task.detached(priority: .userInitiated) {
+                    try CredentialStore.load().map { connection in
+                        (connection, Result { try LocalFile(connection: connection).load() })
+                    }
+                }.value
+                guard !Task.isCancelled else { return }
+                if let (connection, local) = saved { enter(connection, initial: local) }
+            } catch { keychainUnavailable = true }
+            checking = false
             #if DEBUG && os(iOS)
             if workspace == nil, !keychainUnavailable, incoming == nil, let target = RailwayDebug() {
+                launching = false
                 railway = target
                 checking = true
             }
@@ -120,18 +201,19 @@ struct SessionView: View {
             do { try CredentialStore.clear() }
             catch { issue = error.localizedDescription }
         }
+        .task(id: checking) {
+            guard !checking, launching else { return }
+            try? await Task.sleep(for: .milliseconds(reduced ? 120 : 320))
+            if !Task.isCancelled { launching = false }
+        }
         .onChange(of: phase) { _, value in
+            if value == .background { skippedLaunch = true; launching = false }
             if value == .active && keychainUnavailable { restore(); return }
             guard let workspace, workspace.file != nil else { return }
             if value == .active { workspace.connect() }
             else if value == .background { workspace.suspend() }
             else { workspace.save() }
         }
-    }
-
-    private var launchAvatar: some View {
-        Avatar(glyph: .maus, size: 96, state: .idle)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     #if DEBUG && os(iOS)
@@ -178,12 +260,12 @@ struct SessionView: View {
         } catch { keychainUnavailable = true }
     }
 
-    private func enter(_ connection: Connection) {
+    private func enter(_ connection: Connection, initial: Result<LocalState, Error>? = nil) {
         incoming = nil
         issue = nil
-        let model = Workspace(server: Server(connection: connection), file: LocalFile(connection: connection))
+        let model = Workspace(server: Server(connection: connection), file: LocalFile(connection: connection), initial: initial)
         workspace = model
-        model.connect()
+        if phase != .background { model.connect() }
     }
 
     private func disconnect() {
