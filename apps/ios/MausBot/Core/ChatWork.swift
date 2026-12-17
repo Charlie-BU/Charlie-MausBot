@@ -48,8 +48,24 @@ extension Message {
         return nil
     }
 
+    struct ChatLink: Equatable {
+        let owner: String
+        let thread: String?
+        let title: String
+    }
+
+    var chatLink: ChatLink? {
+        if let ref = threadRef {
+            return ChatLink(owner: ref.botId, thread: ref.threadId, title: ref.title)
+        }
+        if let comm {
+            return ChatLink(owner: comm.groupId, thread: comm.threadId, title: "与 " + comm.withName + " 的协作")
+        }
+        return nil
+    }
+
     var isToolStep: Bool {
-        guard kind == "activity", let tool, failure == nil, relay == nil, threadRef == nil, dataResult == nil else { return false }
+        guard kind == "activity", let tool, failure == nil, relay == nil, threadRef == nil, comm == nil, dataResult == nil else { return false }
         return !["recovery:", "notice:", "stopped:"].contains { tool.name?.hasPrefix($0) == true }
     }
 
@@ -84,7 +100,9 @@ enum WorkTime {
 struct WorkRun: Identifiable {
     var id: String
     let turn: String
-    let active: Bool
+    enum State { case active, ended, finished, stopped, failed }
+    let state: State
+    var active: Bool { state == .active }
     let duration: Double?
     var steps: [Message]
 }
@@ -111,13 +129,15 @@ indirect enum TimelineRow: Identifiable {
         }
     }
 
-    static func group(_ messages: [Message], busy: Bool = false, focus: String? = nil,
+    static func group(_ messages: [Message], busy: Bool = false, completion: TurnEnd? = nil, focus: String? = nil,
                       hidden: Set<String> = [], calendar: Calendar = .current) -> [TimelineRow] {
         let latest = messages.lastIndex(where: \.isMine)
         let latestTurn = messages.suffix(from: latest.map { $0 + 1 } ?? 0).last(where: { $0.turnId != nil })?.turnId
         var terminal: [String: Message] = [:]
         var reply: [String: String] = [:]
+        var failed = Set<String>()
         for message in messages {
+            if let turn = message.turnId, message.turnSucceeded == false || message.failure != nil { failed.insert(turn) }
             if let turn = message.turnId, message.role == "bot" && message.kind == "text" {
                 reply[turn] = message.id
                 if message.turnTerminal == true { terminal[turn] = message }
@@ -153,7 +173,7 @@ indirect enum TimelineRow: Identifiable {
                 continue
             }
             if request != latest || (message.turnId != nil && latestTurn != nil && message.turnId != latestTurn) {
-                if message.comm != nil || message.id == focus {
+                if message.id == focus {
                     flush()
                     rows.append(.message(message))
                 }
@@ -163,9 +183,17 @@ indirect enum TimelineRow: Identifiable {
             let key = message.turnId ?? message.requestMessageId ?? prompt?.id ?? "unassigned"
             if current?.turn != key || current?.steps.first.map({ !calendar.isDate($0.at.date, inSameDayAs: message.at.date) }) == true {
                 flush()
-                let elapsed = end?.digest?.durationMs ?? max(0, (end?.at ?? message.at) - (prompt?.at ?? message.at))
+                let result = completion?.id == key ? completion : nil
+                let ended = result?.at ?? end?.turnCompletedAt ?? end?.at ?? message.at
+                let elapsed = end?.digest?.durationMs ?? max(0, ended - (prompt?.at ?? message.at))
                 let id = folded.insert(key).inserted ? "work:" + key : "work-step:" + message.id
-                current = WorkRun(id: id, turn: key, active: busy && end == nil && message.turnId == latestTurn,
+                let state: WorkRun.State
+                if prompt?.requestCancelled == true || end?.requestCancelled == true || result?.state == .stopped { state = .stopped }
+                else if failed.contains(key) { state = .failed }
+                else if let result { state = result.state }
+                else if busy && end == nil && message.turnId == latestTurn { state = .active }
+                else { state = .finished }
+                current = WorkRun(id: id, turn: key, state: state,
                                   duration: elapsed, steps: [])
             }
             current?.steps.append(message)
@@ -185,6 +213,7 @@ struct TimelineIndex {
         var pending: [String]
         var live: [StreamIdentity]
         var busy: Bool
+        var completion: TurnEnd?
         var focus: String?
         var hidden: Set<String>
     }
@@ -199,12 +228,12 @@ struct TimelineIndex {
     mutating func rows(_ source: Transcript, pending: [Outgoing], busy: Bool, focus: String?, hidden: Set<String>) -> [TimelineRow] {
         let identities = source.live.map { StreamIdentity(id: $0.id, commentary: $0.commentary == true) }
         let signature = Signature(revision: source.revision, pending: pending.map(\.id), live: identities,
-                                  busy: busy, focus: focus, hidden: hidden)
+                                  busy: busy, completion: source.completion, focus: focus, hidden: hidden)
         if signature != key {
             var items = source.messages
             if !pending.isEmpty { items += pending.map(\.optimistic) }
             if !source.live.isEmpty { items += source.live }
-            cached = TimelineRow.group(items, busy: busy, focus: focus, hidden: hidden)
+            cached = TimelineRow.group(items, busy: busy, completion: source.completion, focus: focus, hidden: hidden)
             streamLocations.removeAll(keepingCapacity: true)
             if !source.live.isEmpty {
                 for (index, row) in cached.enumerated() {

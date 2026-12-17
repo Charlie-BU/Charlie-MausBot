@@ -119,6 +119,15 @@ struct DraftEditor: View {
                         .frame(width: 44, height: 44).contentShape(Rectangle())
                 }.disabled(!model.canSend || session.composing).accessibilityLabel("发送").accessibilityIdentifier("draft-send")
             }.padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 8)
+            if let reply = model.draft.replyID {
+                ReplyCard(id: reply) {
+                    session.pendingReply = reply
+                    dismiss()
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 14).padding(.bottom, 6)
+                .transition(reduced ? .identity : .lift)
+            }
             if !model.draft.files.isEmpty || model.draft.citations?.isEmpty == false || model.uploading[thread] != nil {
                 DraftFiles(expanded: true).padding(.horizontal, 14).padding(.bottom, 6)
             }
@@ -130,6 +139,7 @@ struct DraftEditor: View {
             }
         }
         .animation(reduced ? nil : MausMotion.panel, value: token != nil)
+        .animation(reduced ? nil : MausMotion.panel, value: model.draft.replyID)
         .sheetSurface()
         .onChange(of: model.thread) { dismiss() }
         .alert("每条消息最多提及 20 个 Bot", isPresented: $atLimit) { Button("好", role: .cancel) {} }

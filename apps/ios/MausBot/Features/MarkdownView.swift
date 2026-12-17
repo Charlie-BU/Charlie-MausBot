@@ -19,7 +19,9 @@ struct MarkdownView: View, Equatable {
 
     @ViewBuilder private func rich(_ value: String, _ frame: StreamReveal?, _ slot: StreamReveal.Slot) -> some View {
         if let fragment = frame?.parts[slot] {
-            StreamingText(fragment: fragment)
+            StreamingText(rich: fragment.rich, words: fragment.words, onTint: onTint)
+        } else if value.contains("@") {
+            StreamingText(rich: StreamReveal.Fragment.parse(value), words: [], onTint: onTint)
         } else {
             Text(StreamReveal.Fragment.parse(value))
         }

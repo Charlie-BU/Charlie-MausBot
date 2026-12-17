@@ -266,6 +266,7 @@ struct Message: Codable, Equatable, Identifiable {
     var threadRef: Reference?
     var reaction: String?
     var turnTerminal: Bool?
+    var turnCompletedAt: Double?
     var commentary: Bool?
     struct Compaction: Codable, Equatable { var fresh: Bool? }
     var compaction: Compaction?
@@ -323,10 +324,18 @@ struct RuntimeChange: Decodable {
     var delta: String?
     var text: String?
     var terminal: Bool?
+    var ok: Bool?
+    var stopReason: String?
     var providerInstanceId: String?
     var createdAt: String?
     var model: String?
     var variants: ReportedVariants?
+
+    var timestamp: Double? {
+        guard let createdAt else { return nil }
+        let style = Date.ISO8601FormatStyle(includingFractionalSeconds: createdAt.contains("."))
+        return (try? style.parse(createdAt)).map { $0.timeIntervalSince1970 * 1000 }
+    }
 }
 
 struct ReportedVariants: Decodable {
@@ -341,19 +350,23 @@ struct EndpointReport: Decodable {
 }
 
 struct Event: Decodable {
+    #if MAUSBOT_TURN_TIMING
+    let receivedAt = ProcessInfo.processInfo.systemUptime
+    #endif
     var kind: String
     var resumed: Bool?
     var cursor: String?
     var threadId: String?
     var message: Message?
     var event: RuntimeChange?
+    var peer: Peer?
     var queues: [String: [QueueEntry]]?
     var report: EndpointReport?
     var live: LiveLine?
     var notification: MessageAlert?
     var seq: Int?
 
-    enum Fields: CodingKey { case kind, resumed, cursor, threadId, message, event, queues, notification, seq }
+    enum Fields: CodingKey { case kind, resumed, cursor, threadId, message, event, bot, group, queues, notification, seq }
 
     init(from decoder: Decoder) throws {
         let value = try decoder.container(keyedBy: Fields.self)
@@ -367,6 +380,8 @@ struct Event: Decodable {
             message = try value.decodeIfPresent(Message.self, forKey: .message)
         case "thread": threadId = try value.decodeIfPresent(String.self, forKey: .threadId)
         case "runtime": event = try value.decodeIfPresent(RuntimeChange.self, forKey: .event)
+        case "bot", "group":
+            peer = try? value.decode(Peer.self, forKey: kind == "bot" ? .bot : .group)
         case "bot.queued": queues = try value.decodeIfPresent([String: [QueueEntry]].self, forKey: .queues)
         case "live.call": live = try? LiveLine(from: decoder)
         case "notify":

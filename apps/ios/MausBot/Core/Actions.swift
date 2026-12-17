@@ -60,7 +60,10 @@ extension Workspace {
 
     func reply(to message: Message) {
         guard draft.editID == nil else { notice = "请先完成或取消这次编辑。"; return }
-        draft.replyID = message.id
+        var changed = draft
+        changed.replyID = message.id
+        changed.replyPreview = message.replyExcerpt
+        draft = changed
     }
 
     func edit(_ message: Message) {

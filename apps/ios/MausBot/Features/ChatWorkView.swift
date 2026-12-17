@@ -1,9 +1,64 @@
 import SwiftUI
 
+private struct WorkHeight: Layout {
+    var fraction: CGFloat
+    var animatableData: CGFloat {
+        get { fraction }
+        set { fraction = newValue }
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let child = subviews.first else { return .zero }
+        let full = child.sizeThatFits(.init(width: proposal.width, height: nil))
+        return CGSize(width: full.width, height: full.height * fraction)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, anchor: .topLeading, proposal: .init(width: bounds.width, height: nil))
+    }
+}
+
+struct WorkDisclosure<Content: View>: View {
+    let expanded: Bool
+    let content: () -> Content
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @State private var retained: Bool
+    @State private var visible: Bool
+
+    init(expanded: Bool, @ViewBuilder content: @escaping () -> Content) {
+        self.expanded = expanded
+        self.content = content
+        _retained = State(initialValue: expanded)
+        _visible = State(initialValue: expanded)
+    }
+
+    var body: some View {
+        WorkHeight(fraction: visible ? 1 : 0) {
+            if retained { content() }
+        }
+        .clipped()
+        .animation(reduced ? nil : (visible ? .easeOut(duration: 0.15).delay(0.11) : .easeIn(duration: 0.10))) { content in
+            content.opacity(visible ? 1 : 0)
+        }
+        .allowsHitTesting(expanded)
+        .accessibilityHidden(!expanded)
+        .onChange(of: expanded) {
+            if expanded { retained = true }
+            let resize = Animation.easeInOut(duration: expanded ? 0.25 : 0.21).delay(expanded ? 0 : 0.055)
+            withAnimation(reduced ? nil : resize) {
+                visible = expanded
+            } completion: {
+                if !visible { retained = false }
+            }
+        }
+    }
+}
+
 struct WorkPresence: View {
     let peer: Peer
     let expression: Expression
     let started: Double?
+    @State private var lastStart: Double?
     @Environment(\.accessibilityReduceMotion) private var reduced
     @Environment(\.scenePhase) private var phase
     @ScaledMetric(relativeTo: .footnote) private var timerSize: CGFloat = 14
@@ -13,13 +68,13 @@ struct WorkPresence: View {
             Avatar(glyph: peer.glyph, size: 36, state: expression, animates: phase == .active)
                 .accessibilityHidden(true)
             TimelineView(.periodic(from: .now, by: 1)) { tick in
-                let seconds = started.map { WorkTime.seconds(tick.date.timeIntervalSince1970 * 1000 - $0) } ?? 0
+                let seconds = (started ?? lastStart).map { WorkTime.seconds(tick.date.timeIntervalSince1970 * 1000 - $0) } ?? 0
                 let thinking = reduced || (seconds / 5).isMultiple(of: 2)
                 HStack(spacing: 6) {
                     Text(thinking ? "思考中" : "正在琢磨").font(.callout.weight(.medium))
                         .contentTransition(.opacity).animation(reduced ? nil : MausMotion.menu, value: thinking)
                         .workingShimmer()
-                    if started != nil {
+                    if started != nil || lastStart != nil {
                         Text("·")
                         Text(WorkTime.clock(seconds)).font(.system(size: timerSize)).monospacedDigit()
                             .contentTransition(reduced ? .identity : .numericText(countsDown: false))
@@ -30,6 +85,7 @@ struct WorkPresence: View {
             }
         }
         .padding(.vertical, 1)
+        .onChange(of: started, initial: true) { if let started { lastStart = started } }
         .accessibilityElement(children: .combine).accessibilityIdentifier("working")
         .padding(.leading, 16).frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -69,6 +125,36 @@ private struct WorkingDots: View {
     }
 }
 
+private struct WorkCheck: Shape {
+    func path(in rect: CGRect) -> Path {
+        Path { path in
+            path.move(to: CGPoint(x: rect.width * 0.12, y: rect.height * 0.52))
+            path.addLine(to: CGPoint(x: rect.width * 0.39, y: rect.height * 0.79))
+            path.addLine(to: CGPoint(x: rect.width * 0.89, y: rect.height * 0.19))
+        }
+    }
+}
+
+private struct WorkMark: View {
+    let state: WorkRun.State
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @ScaledMetric(relativeTo: .subheadline) private var side: CGFloat = 17
+
+    var body: some View {
+        ZStack {
+            WorkCheck().trim(from: 0, to: state == .finished ? 1 : 0)
+                .stroke(style: StrokeStyle(lineWidth: side * 0.13, lineCap: .round, lineJoin: .round))
+                .animation(reduced ? nil : .easeInOut(duration: 0.24).delay(0.055), value: state)
+            if state == .active { WorkingDots().transition(.opacity) }
+            if state == .stopped { Image(systemName: "stop.fill").font(.caption) }
+            if state == .failed { Image(systemName: "exclamationmark.triangle").foregroundStyle(Palette.warning) }
+        }
+        .frame(width: side, height: side)
+        .animation(reduced ? nil : MausMotion.press, value: state)
+        .accessibilityHidden(true)
+    }
+}
+
 struct WorkBlock: View {
     let run: WorkRun
     @State private var opened: Bool?
@@ -77,6 +163,14 @@ struct WorkBlock: View {
     @Environment(Navigation.self) private var navigation
     @Environment(\.accessibilityReduceMotion) private var reduced
     private var expanded: Bool { opened ?? run.active }
+    private var label: String {
+        switch run.state {
+        case .active: "工作中"
+        case .ended, .finished: WorkTime.label(run.duration)
+        case .stopped: "已停止"
+        case .failed: "未完成"
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -85,20 +179,22 @@ struct WorkBlock: View {
                 withAnimation(reduced ? nil : MausMotion.panel) { opened = !expanded }
             } label: {
                 HStack(spacing: 7) {
-                    if run.active {
-                        WorkingDots()
-                    } else {
-                        Image(systemName: "checkmark.circle")
-                    }
-                    Text(run.active ? "工作中" : WorkTime.label(run.duration)).monospacedDigit()
+                    WorkMark(state: run.state)
+                    Text(label).monospacedDigit()
                         .workingShimmer(run.active)
+                        .id(label)
+                        .transition(reduced ? .identity : .asymmetric(
+                            insertion: .opacity.animation(.easeOut(duration: 0.15).delay(0.10)),
+                            removal: .opacity.animation(.easeIn(duration: 0.09))))
                     Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold))
                         .rotationEffect(.degrees(expanded ? 90 : 0))
+                        .animation(reduced ? nil : MausMotion.panel, value: expanded)
                 }.frame(minHeight: 44).contentShape(Rectangle())
+                    .animation(reduced ? nil : MausMotion.fade, value: run.state)
             }
             .accessibilityIdentifier("work-steps")
             .accessibilityValue(expanded ? "已展开" : "已收起")
-            if expanded {
+            WorkDisclosure(expanded: expanded) {
                 VStack(alignment: .leading, spacing: 1) {
                     ForEach(run.steps, id: \.rowID) { step in
                         WorkStep(message: step, thread: model.thread)
@@ -106,7 +202,6 @@ struct WorkBlock: View {
                     }
                 }
                 .animation(reduced ? nil : MausMotion.fade, value: run.steps.last?.rowID)
-                .transition(reduced ? .identity : .revealRows)
             }
         }
         .font(.subheadline).foregroundStyle(Palette.inkSecondary).padding(.horizontal, 10)
@@ -115,7 +210,6 @@ struct WorkBlock: View {
             guard !arrived else { return }
             withAnimation(reduced ? nil : MausMotion.fade) { arrived = true }
         }
-        .animation(reduced ? nil : MausMotion.panel, value: expanded)
         .onChange(of: model.focus?.id, initial: true) {
             if let source = model.focus?.source, run.steps.contains(where: { $0.id == source }) { opened = true }
         }

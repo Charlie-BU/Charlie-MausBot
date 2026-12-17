@@ -129,3 +129,39 @@ extension Draft {
         replace(NSRange(location: 0, length: prefix + spaces.utf16.count), with: previous == mode ? "" : mode + " ")
     }
 }
+
+struct BotMention {
+    let peer: Peer
+    let range: Range<AttributedString.Index>
+
+    static func matches(in rich: AttributedString, peers: [Peer]) -> [Self] {
+        guard rich.characters.contains("@") else { return [] }
+        let candidates = peers.filter { !$0.isGroup && $0.hidden != true && $0.name.nonempty != nil }
+            .sorted { $0.name.utf16.count > $1.name.utf16.count }
+        guard !candidates.isEmpty else { return [] }
+        let text = String(rich.characters)
+        var result: [Self] = []
+        var cursor = text.startIndex
+        while let start = text[cursor...].firstIndex(of: "@") {
+            cursor = text.index(after: start)
+            guard MentionQuery.boundary(text, at: start) else { continue }
+            for peer in candidates {
+                guard let match = text.range(of: peer.name, options: [.anchored, .caseInsensitive], range: cursor..<text.endIndex),
+                      !continuesName(text[match.upperBound...].unicodeScalars.first),
+                      let lower = AttributedString.Index(start, within: rich),
+                      let upper = AttributedString.Index(match.upperBound, within: rich) else { continue }
+                let range = lower..<upper
+                guard rich[range].runs.allSatisfy({ $0.link == nil && $0.inlinePresentationIntent?.contains(.code) != true }) else { break }
+                result.append(Self(peer: peer, range: range))
+                cursor = match.upperBound
+                break
+            }
+        }
+        return result
+    }
+
+    private static func continuesName(_ scalar: Unicode.Scalar?) -> Bool {
+        guard let scalar else { return false }
+        return scalar == "_" || CharacterSet.alphanumerics.contains(scalar) || CharacterSet.nonBaseCharacters.contains(scalar)
+    }
+}

@@ -141,7 +141,11 @@ struct Composer: View {
                 LiveCallView(peer: peer, thread: model.thread).environment(model)
             }
             #endif
-            .sheet(isPresented: $expanded) {
+            .sheet(isPresented: $expanded, onDismiss: {
+                guard let id = session.pendingReply else { return }
+                session.pendingReply = nil
+                if model.draft.replyID == id { model.reload(message: id) }
+            }) {
                 DraftEditor(thread: model.thread, peer: peer, members: members, session: session)
                     .environment(model).environment(navigation)
                     .presentationDetents([.large])
@@ -161,7 +165,7 @@ struct Composer: View {
 
     @ViewBuilder private var contextRow: some View {
         let pending = model.displayed.openCards.first
-        if pending != nil || reference != nil || !model.queue.isEmpty {
+        if pending != nil || model.draft.editID != nil || !model.queue.isEmpty {
             ViewThatFits(in: .horizontal) {
                 contextActions(pending, symbolsOnly: false).fixedSize()
                 ScrollView(.horizontal) {
@@ -183,9 +187,9 @@ struct Composer: View {
                     .accessibilityLabel("待确认")
                 }.plate().accessibilityIdentifier("pending-action")
             }
-            if reference != nil {
+            if model.draft.editID != nil {
                 HStack(spacing: 0) {
-                    Text(model.draft.editID == nil ? "回复" : "编辑").padding(.leading, 14)
+                    Text("编辑").padding(.leading, 14)
                     clearReference
                 }.plate()
             }
@@ -230,7 +234,10 @@ struct Composer: View {
                         details = true
                     }.transition(insertion)
                 }
-                if let reference { quotation(reference).id(reference).transition(insertion) }
+                if let edit = model.draft.editID { quotation(edit).id(edit).transition(insertion) }
+            }
+            if let reply = model.draft.replyID {
+                ReplyCard(id: reply).frame(maxWidth: .infinity, alignment: .leading).id(reply).transition(insertion)
             }
             if let slash { commands(slash).transition(insertion) }
             else if token != nil { suggestions.transition(insertion) }
@@ -484,15 +491,14 @@ struct Composer: View {
     }
 
     private var clearReference: some View {
-        IconButton("xmark", "取消引用或编辑", size: 13) {
-            if model.draft.editID != nil { model.draft = Draft() }
-            else { model.draft.replyID = nil }
+        IconButton("xmark", "取消编辑", size: 13) {
+            model.draft = Draft()
         }.accessibilityIdentifier("cancel-reference")
     }
 
     private func quotation(_ id: String) -> some View {
         HStack(spacing: 8) {
-            Text(model.draft.editID == nil ? "回复" : "编辑").foregroundStyle(Palette.accentText)
+            Text("编辑").foregroundStyle(Palette.accentText)
             Text(model.history.messages.first { $0.id == id }?.shortText ?? "原消息").lineLimit(1)
             Spacer()
             clearReference

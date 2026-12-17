@@ -55,6 +55,7 @@ struct MessageView: View {
     let peer: Peer
     let expanded: Bool
     var compactRequest = false
+    var highlighted = false
     let action: () -> Void
     @Environment(Workspace.self) private var model
     @Environment(Navigation.self) private var navigation
@@ -122,10 +123,25 @@ struct MessageView: View {
                     } icon: {
                         Image(systemName: "exclamationmark.circle")
                     }.font(.subheadline).foregroundStyle(Palette.danger).padding(.horizontal, 8)
-                } else if let target = message.threadRef {
-                    Label(target.title, systemImage: "bubble.left.and.bubble.right").font(.subheadline)
-                } else if let target = message.comm {
-                    Label("与 " + target.withName + " 的协作", systemImage: "person.2").font(.subheadline)
+                } else if let link = message.chatLink {
+                    Button {
+                        navigation.endComposerEditing()
+                        Task { await model.follow(link) }
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "bubble.left.and.bubble.right")
+                            Text(verbatim: link.title).lineLimit(2).multilineTextAlignment(.leading)
+                            Image(systemName: "chevron.forward").font(.caption.weight(.semibold))
+                                .foregroundStyle(Palette.inkSecondary)
+                        }
+                        .font(.subheadline.weight(.medium))
+                        .padding(.horizontal, 12).frame(minHeight: 44)
+                        .background(Palette.panel, in: RoundedRectangle(cornerRadius: 16))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(TouchStyle())
+                    .accessibilityLabel("打开对话 " + link.title)
+                    .accessibilityIdentifier("thread-link-" + message.id)
                 } else if message.kind == "activity" {
                     WorkStep(message: message, thread: model.thread)
                 } else if message.helperIntro == true {
@@ -147,6 +163,14 @@ struct MessageView: View {
                 Text("已停止").font(.caption).foregroundStyle(Palette.inkSecondary)
             }
             if let item = pending { sendStatus(item) }
+        }
+        .overlay {
+            if highlighted {
+                RoundedRectangle(cornerRadius: 18)
+                    .strokeBorder(mine ? Color.white.opacity(0.62) : Palette.accent.opacity(0.58), lineWidth: 1)
+                    .background(RoundedRectangle(cornerRadius: 18).fill(Palette.accent.opacity(0.13)))
+                    .padding(-2).allowsHitTesting(false)
+            }
         }
         .anchorPreference(key: BubbleActionKey.self, value: .bounds) { bounds in
             expanded ? BubbleActionKey.Menu(anchor: bounds, trailing: mine, content: AnyView(actions(content))) : nil
@@ -209,15 +233,15 @@ struct MessageView: View {
     }
 
     private func quotation(_ reply: String, onTint: Bool) -> some View {
-        let source = model.displayed.messages.first { $0.id == reply }
+        let source = model.displayed.messages.last { $0.id == reply } ?? model.history.messages.last { $0.id == reply }
         return Button { model.reload(message: reply) } label: {
             HStack(spacing: 6) {
                 Image(systemName: "arrowshape.turn.up.left")
                 if let source {
                     Text(source.isMine ? "你" : source.from?.name ?? peer.name).font(.caption).lineLimit(1)
-                    Text(verbatim: source.shortText).lineLimit(1)
+                    Text(verbatim: source.replyExcerpt).lineLimit(1)
                 } else {
-                    Text("查看引用")
+                    Text("查看原消息")
                 }
             }.font(.caption).foregroundStyle(onTint ? Color.white : Palette.inkSecondary)
                 .padding(.horizontal, 9).padding(.vertical, 6)

@@ -38,7 +38,7 @@ struct ChatView: View {
     private var needsProgress: Bool {
         !model.listVisible && model.working && !model.history.latestRequestStopped &&
             !model.updating.contains("stop-" + model.thread) && model.history.openCards.isEmpty &&
-            model.currentTask?.activity != "waiting-on-you" && (model.thread != peer.threadId || peer.activity != "waiting-on-you")
+            (model.currentTask == nil ? peer.activity : model.currentTask?.activity) != "waiting-on-you"
     }
 
     private var readTarget: Workspace.ReadTarget? {
@@ -49,7 +49,7 @@ struct ChatView: View {
 
     private var expression: Expression {
         if !model.history.openCards.isEmpty || model.currentTask?.activity == "waiting-on-you" { return .waiting }
-        if !model.history.live.isEmpty || (navigation.reader.message != nil && !navigation.reader.paused) { return .speaking }
+        if (model.history.streaming && !model.history.live.isEmpty) || (navigation.reader.message != nil && !navigation.reader.paused) { return .speaking }
         if model.working {
             if let tool = model.history.messages.last?.tool {
                 let name = tool.name?.lowercased() ?? ""
@@ -57,7 +57,7 @@ struct ChatView: View {
             }
             return .thinking
         }
-        if model.history.messages.last?.turnSucceeded == false { return .error }
+        if model.history.completion?.state == .failed || model.history.messages.last?.turnSucceeded == false { return .error }
         return celebrate && !model.history.latestRequestStopped ? .happy : .idle
     }
 
@@ -65,23 +65,44 @@ struct ChatView: View {
         VStack(spacing: 0) {
             timeline
                 .floatingBar(.top) {
-                    if showsToolbar { topBar.transition(reduced ? .identity : .unfold) }
+                    if showsToolbar && (model.linkedTitle == nil || showsPin) { topBar.transition(reduced ? .identity : .unfold) }
                 }
                 .animation(reduced ? nil : MausMotion.menu, value: showsToolbar)
                 .floatingBar(.bottom) {
                     VStack(spacing: 0) {
-                        if needsProgress {
+                        WorkDisclosure(expanded: needsProgress) {
                             WorkPresence(peer: peer, expression: expression, started: model.workStartedAt)
-                                .transition(reduced ? .identity : .lift)
                         }
                         Composer(peer: peer, height: availableHeight, toolbarHidden: !showsToolbar)
-                    }.animation(reduced ? nil : MausMotion.panel, value: needsProgress)
+                    }
                         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(coordinateSpace)) } action: { frame in
                             var update = Transaction()
                             update.disablesAnimations = draftFrame.height == 0
                             withTransaction(update) { draftFrame = frame }
                         }
                 }
+        }
+        #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarRole(.editor)
+        #endif
+        .toolbar {
+            if let title = model.linkedTitle {
+                ToolbarItem(placement: .principal) {
+                    HStack(spacing: 7) {
+                        Identity(peer: peer, size: 28, state: expression, peers: model.peers, animated: true)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(verbatim: title).font(.subheadline.weight(.semibold))
+                            Text(verbatim: peer.name).font(.caption).foregroundStyle(Palette.inkSecondary)
+                        }
+                    }.lineLimit(1).accessibilityElement(children: .combine)
+                        .accessibilityAddTraits(.isHeader).accessibilityIdentifier("thread-title")
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    Menu { chatActions } label: { Image(systemName: "ellipsis").frame(width: 44, height: 44) }
+                        .accessibilityLabel("更多操作").accessibilityIdentifier("chat-tools")
+                }
+            }
         }
         .coordinateSpace(name: coordinateSpace)
         .overlayPreferenceValue(BubbleActionKey.self) { menu in
@@ -132,9 +153,10 @@ struct ChatView: View {
         }
         .onChange(of: model.focus?.id) { actions = nil }
         .onChange(of: navigation.panel?.id) { if navigation.panel != nil { actions = nil } }
-        .onChange(of: model.working) { before, after in
+        .onChange(of: model.working || model.history.completion?.state == .ended) { before, after in
             resultJob?.cancel()
             celebrate = before && !after && model.online && !model.listVisible && observedThread == model.thread &&
+                model.history.completion?.state == .finished && !model.history.latestRequestStopped &&
                 !model.updating.contains("stop-" + model.thread)
             if celebrate {
                 resultJob = Task {
@@ -143,7 +165,7 @@ struct ChatView: View {
                 }
             }
         }
-        .onDisappear { resultJob?.cancel() }
+        .onDisappear { resultJob?.cancel(); celebrate = false }
     }
 
     private var chatTitle: some View {
@@ -157,44 +179,50 @@ struct ChatView: View {
         .fixedSize(horizontal: false, vertical: true).contentShape(Capsule())
     }
 
+    @ViewBuilder private var chatActions: some View {
+        Button("查找消息", systemImage: "magnifyingglass") { navigation.panel = .search(model.thread) }
+        if !peer.isGroup {
+            Button("定时任务", systemImage: "clock.arrow.circlepath") { navigation.panel = .routines(peer) }
+            Button("Skills", systemImage: "sparkles") { navigation.panel = .skills(peer) }
+            Button("记忆", systemImage: "brain") { navigation.panel = .memory(peer) }
+            Button("跟进", systemImage: "bookmark") { navigation.panel = .followUps(peer) }
+        }
+    }
+
     private var topBar: some View {
         let shift = peer.isGroup ? 0 : min(24, max(0, (344 - width) / 2))
         let available = peer.isGroup ? width - 126 : width - 216 + 2 * shift
         return VStack(spacing: 6) {
-            ZStack {
-                HStack(spacing: 6) {
-                    IconButton("chevron.backward", "Bot 列表", size: 15) {
-                        navigation.endComposerEditing()
-                        model.listVisible = true
-                    }.plate(interactive: true).accessibilityIdentifier("open-list")
-                    if !peer.isGroup {
-                        Button { navigation.panel = .models(peer) } label: {
-                            EngineMark(selection: peer.modelSelection)
-                                .frame(width: 44, height: 44).contentShape(Circle())
-                        }.plate(interactive: true).accessibilityIdentifier("model")
-                            .accessibilityLabel(peer.modelSelection?.model ?? "模型")
-                    }
-                    Spacer()
-                    IconMenu(symbol: "ellipsis", label: "更多操作") {
-                        Button("查找消息", systemImage: "magnifyingglass") { navigation.panel = .search(model.thread) }
+            if model.linkedTitle == nil {
+                ZStack {
+                    HStack(spacing: 6) {
+                        IconButton("chevron.backward", "Bot 列表", size: 15) {
+                            navigation.endComposerEditing()
+                            model.listVisible = true
+                        }.plate(interactive: true).accessibilityIdentifier("open-list")
                         if !peer.isGroup {
-                            Button("定时任务", systemImage: "clock.arrow.circlepath") { navigation.panel = .routines(peer) }
-                            Button("Skills", systemImage: "sparkles") { navigation.panel = .skills(peer) }
-                            Button("记忆", systemImage: "brain") { navigation.panel = .memory(peer) }
-                            Button("跟进", systemImage: "bookmark") { navigation.panel = .followUps(peer) }
+                            Button { navigation.panel = .models(peer) } label: {
+                                EngineMark(selection: peer.modelSelection)
+                                    .frame(width: 44, height: 44).contentShape(Circle())
+                            }.plate(interactive: true).accessibilityIdentifier("model")
+                                .accessibilityLabel(peer.modelSelection?.model ?? "模型")
                         }
-                    }.plate(interactive: true).accessibilityIdentifier("chat-tools")
-                }
-                Group {
-                    if peer.isGroup {
-                        chatTitle.accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
-                    } else {
-                        Button { navigation.panel = .profile(peer) } label: { chatTitle }
+                        Spacer()
+                        IconMenu(symbol: "ellipsis", label: "更多操作") {
+                            chatActions
+                        }.plate(interactive: true).accessibilityIdentifier("chat-tools")
                     }
-                }.plate(interactive: !peer.isGroup).frame(maxWidth: min(196, max(70, available))).offset(x: shift)
-                    .accessibilityShowsLargeContentViewer { Text(peer.name) }
-                    .accessibilityLabel(peer.name + "，" + expression.label)
-                    .accessibilityIdentifier("identity")
+                    Group {
+                        if peer.isGroup {
+                            chatTitle.accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
+                        } else {
+                            Button { navigation.panel = .profile(peer) } label: { chatTitle }
+                        }
+                    }.plate(interactive: !peer.isGroup).frame(maxWidth: min(196, max(70, available))).offset(x: shift)
+                        .accessibilityShowsLargeContentViewer { Text(peer.name) }
+                        .accessibilityLabel(peer.name + "，" + expression.label)
+                        .accessibilityIdentifier("identity")
+                }
             }
             if showsPin, let pin = model.pinnedMessages.first {
                 let id = model.thread
@@ -233,7 +261,8 @@ struct ChatView: View {
     }
 
     private var latestVisible: Bool {
-        (model.browsing || (!follow && scrollBand?.away == true && !endVisible)) && !model.listVisible && actions == nil
+        if !model.browsing, let target = model.focus, target.message == model.rows.last?.id { return false }
+        return (model.browsing || (!follow && scrollBand?.away == true && !endVisible)) && !model.listVisible && actions == nil
     }
 
     private var jumpMotion: Animation? {
@@ -295,7 +324,8 @@ struct ChatView: View {
                     let rows = model.rows
                     let anchor: UnitPoint = rows.prefix(2).contains(where: { $0.id == target.message }) ? .top :
                         rows.suffix(2).contains(where: { $0.id == target.message }) ? .bottom : .center
-                    withAnimation(jumpMotion) { proxy.scrollTo(target.message, anchor: anchor) }
+                    let destination = !model.browsing && rows.last?.id == target.message ? tail : target.message
+                    withAnimation(jumpMotion) { proxy.scrollTo(destination, anchor: destination == tail ? .bottom : anchor) }
                     withAnimation(reduced ? nil : MausMotion.message) { flash = target.message }
                     do { try await Task.sleep(for: .seconds(1.65)) } catch { return }
                     guard model.focus == target else { return }
@@ -528,15 +558,13 @@ struct ChatView: View {
         let expanded = actions == message.rowID
         let space = coordinateSpace
         let compactRequest = message.card?.isOpen == true && timelineHeight < requestHeight
-        return MessageView(message: message, peer: peer, expanded: expanded, compactRequest: compactRequest) {
+        return MessageView(message: message, peer: peer, expanded: expanded, compactRequest: compactRequest,
+                           highlighted: flash == message.rowID) {
             guard canRespond else { return }
             if !expanded && timelineHeight < 340 { navigation.focusedComposer = nil }
             withAnimation(reduced ? nil : MausMotion.menu) {
                 actions = expanded ? nil : message.rowID
             }
-        }
-        .background {
-            if flash == message.rowID { RoundedRectangle(cornerRadius: 18).fill(Palette.accent.opacity(0.13)) }
         }
         .offset(x: sign * dx)
         .overlay(alignment: .trailing) {

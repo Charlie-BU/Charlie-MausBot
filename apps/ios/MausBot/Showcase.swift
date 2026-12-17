@@ -80,6 +80,13 @@ import UserNotifications
                 }
             }
         }
+        if CommandLine.arguments.contains("--ui-chat-links") {
+            model.peers[0].name = "Daymark"
+            model.peers[0].mascotBody = "glyph-flower-teal"
+            model.peers[1].name = "Health Tracker"
+            model.peers[1].tasks?.append(Conversation(threadId: "dinner", title: "晚餐与照片"))
+            model.setDraft(Draft(text: "还有明天的早餐"), in: "plan")
+        }
         if CommandLine.arguments.contains("--ui-work-stream") {
             model.setDraft(Draft(text: "帮我确认周五的走查安排。"), in: "plan")
         }
@@ -223,7 +230,7 @@ import UserNotifications
             model.history.apply(.init(type: "item.completed", itemId: id, turnId: turn, commentary: commentary,
                                       itemType: "assistant_text", text: text), sender: nil)
             model.accept(Message(id: "saved-" + id, role: "bot", kind: "text", text: text, at: .nowMS, turnId: turn,
-                                 itemId: id, turnTerminal: !commentary, commentary: commentary), in: thread)
+                                 itemId: id, turnSucceeded: commentary ? nil : true, turnTerminal: !commentary, commentary: commentary), in: thread)
         }
         await write("我会先核对周五的会议时间，再检查参会人的日程，确认设计走查和产品评审之间是否有冲突。", id: "progress", commentary: true)
         guard active() else { return }
@@ -245,7 +252,8 @@ import UserNotifications
             reply.id = "answer-" + turn
             model.accept(reply, in: model.thread)
         }
-        model.history.apply(.init(type: "turn.completed", turnId: turn), sender: nil)
+        model.history.apply(.init(type: "turn.completed", turnId: turn, ok: !cancelled,
+                                  stopReason: cancelled ? "interrupted" : nil), sender: nil)
     }
 
     static let queue = [
@@ -276,6 +284,25 @@ import UserNotifications
     }
 
     static func page(_ id: String) -> Page {
+        if CommandLine.arguments.contains("--ui-chat-links") {
+            if id == "plan" {
+                return Page(messages: history(1...18) + [
+                    Message(id: "dinner-request", role: "user", kind: "text", text: "晚餐相关的信息和图片需要汇报给 @Health Tracker ，今天大概两点半睡觉。", at: stamp(19)),
+                    Message(id: "handoff", role: "bot", kind: "activity", at: stamp(20), turnId: "meal",
+                            tool: .init(name: "Sent", ok: true), threadRef: .init(botId: "read", threadId: "dinner", title: "晚餐与照片")),
+                    Message(id: "check", role: "bot", kind: "activity", at: stamp(20), turnId: "meal", tool: .init(name: "核对饮食记录", ok: true)),
+                    Message(id: "dinner", role: "bot", kind: "text", text: "已通知 **@Health Tracker** 同步更正饮食日志。", at: stamp(21),
+                            turnId: "meal", turnSucceeded: true, turnTerminal: true)
+                ])
+            }
+            if id == "dinner" {
+                return Page(messages: [
+                    Message(id: "handoff-in", role: "bot", kind: "text", text: "请把晚餐补进今天的饮食日志。", at: stamp(20),
+                            from: .init(name: "Daymark", botId: "maus")),
+                    Message(id: "handoff-out", role: "bot", kind: "text", text: "已补上晚餐记录和两张照片。", at: stamp(21))
+                ])
+            }
+        }
         if id == "plan" && CommandLine.arguments.contains("--ui-work-stream") {
             return Page(messages: [Message(id: "start", role: "bot", kind: "text", text: "日历已同步，可以查看本周的会议。", at: .nowMS)])
         }
