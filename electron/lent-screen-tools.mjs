@@ -97,15 +97,36 @@ export function lentScreenArguments(name, input) {
   return { arguments: forwarded };
 }
 
+const UNLISTED = new Set([
+  "start_session", "end_session", "get_session_state", "escalate_session",
+  "get_agent_cursor_state", "set_agent_cursor_enabled", "set_agent_cursor_motion",
+  "browser_click", "browser_type", "browser_navigate", "browser_pointer", "browser_dialog", "get_browser_state",
+]);
+
+const UNAVAILABLE_HINT = /\b(?:run_steps|run_script|get_guide)\b/;
+
+function stripUnavailableHints(description) {
+  if (typeof description !== "string" || !UNAVAILABLE_HINT.test(description)) return description;
+  const kept = [];
+  for (const line of description.split(/\r?\n/)) {
+    if (!line.trim()) { kept.push(""); continue; }
+    const next = line.split(/(?<=\.)[ \t]+/).filter(sentence => !UNAVAILABLE_HINT.test(sentence)).join(" ").trim();
+    if (next) kept.push(next);
+  }
+  return kept.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+
 export function lentScreenToolListing(tools) {
   if (!Array.isArray(tools)) return [];
-  return tools.filter(tool => typeof tool?.name === "string" && LENT_SCREEN_TOOLS.has(tool.name)).map(tool => {
+  return tools.filter(tool => typeof tool?.name === "string" && LENT_SCREEN_TOOLS.has(tool.name) && !UNLISTED.has(tool.name)).map(tool => {
     const allowed = LENT_SCREEN_ARGUMENTS[tool.name];
     const schema = tool.inputSchema && typeof tool.inputSchema === "object" ? tool.inputSchema : {};
     const properties = schema.properties && typeof schema.properties === "object" ? schema.properties : {};
     const kept = Object.fromEntries(Object.entries(properties).filter(([key]) => Object.hasOwn(allowed, key)));
     const required = Array.isArray(schema.required) ? schema.required.filter(key => Object.hasOwn(allowed, key)) : undefined;
-    const description = tool.name === "list_windows" ? "For a specific app's windows, call list_apps on this computer and pass the matching numeric pid to list_windows. The app argument is unsupported." : tool.description;
+    const description = tool.name === "list_windows"
+      ? "For a specific app's windows, call list_apps on this computer and pass the matching numeric pid to list_windows. The app argument is unsupported."
+      : stripUnavailableHints(tool.description);
     return { ...tool, description, inputSchema: { ...schema, type: "object", properties: kept, ...(required ? { required } : {}), additionalProperties: false } };
   });
 }

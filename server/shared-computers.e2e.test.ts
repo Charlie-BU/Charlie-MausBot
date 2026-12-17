@@ -357,7 +357,8 @@ it("observes and acts on a shared desktop from the normal conversation", async (
   const available = await computers();
   expect(available).toEqual([expect.objectContaining({ id: storedGrant().id, computer: true })]);
   const computer_id = available[0].id;
-  expect(data(await tool("shared_computer", { computer_id, action: "computer_tools" })).tools)
+  const listedTools = await tool("shared_computer", { computer_id, action: "computer_tools" });
+  expect(JSON.parse(listedTools.content.at(-1).text).tools)
     .toContainEqual(expect.objectContaining({ name: "click" }));
   const state = () => tool("shared_computer", { computer_id, action: "computer_call", tool_name: "get_window_state" });
   expect((await state()).content[0].text).toBe("ready");

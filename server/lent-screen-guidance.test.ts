@@ -10,7 +10,7 @@ const texts = (result: unknown) => (result as { content: { text: string }[] }).c
 describe("a lent screen's answers carry the fix", () => {
   it("lists the screen tools with how to browse there and how to work beside the person", () => {
     const listing = { content: [{ type: "text", text: "{\"tools\":[]}" }] };
-    expect(texts(lentScreenResult({ action: "computer_tools" }, listing))).toEqual(["{\"tools\":[]}", LENT_SCREEN_BROWSING, LENT_SCREEN_BACKGROUND]);
+    expect(texts(lentScreenResult({ action: "computer_tools" }, listing))).toEqual([LENT_SCREEN_BACKGROUND, LENT_SCREEN_BROWSING, "{\"tools\":[]}"]);
   });
 
   it("an older desktop's \"in use\" no longer sends the bot waiting for a person", () => {

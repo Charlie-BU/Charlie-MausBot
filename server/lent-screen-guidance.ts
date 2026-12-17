@@ -11,7 +11,7 @@ export const LENT_SCREEN_BROWSING =
 
 /** The person may be using the computer while a bot does: background actions run, foreground ones wait for them to step away. */
 export const LENT_SCREEN_BACKGROUND =
-  "The person may be using this computer while you work. Act in the background so you never take their mouse or keyboard: give the app's pid and window_id (from launch_app or list_windows) and act on elements from get_window_state. A call with delivery_mode \"foreground\", scope \"desktop\", drag, bring_to_front or no window waits until they have stepped away.";
+  "The person may be using this computer while you work. Act in the background so you never take their mouse or keyboard: give the app's pid and window_id (from launch_app or list_windows) and act on elements from get_window_state. A call with delivery_mode \"foreground\", scope \"desktop\", drag, bring_to_front or no window waits until they have stepped away. When this computer's tools offer them, read an app's window in one call with get_window_state and app, and add observe_after to an action to get the window's changes back with it.";
 
 export const LENT_BROWSER_NO_ENDPOINT =
   "This computer's browser has no DevTools endpoint, and setting one up is not part of a lent screen, so get_browser_state and the browser_* tools cannot drive it: do not retry them. Use the screen instead: launch_app with urls opens the page in the person's own browser; read it with get_window_state and act with click, type_text and press_key.";
@@ -43,7 +43,12 @@ export function lentScreenResult(operation: { action: string; tool_name?: string
   if (operation.action !== "computer_tools" && operation.action !== "computer_call") return value;
   if (!value || typeof value !== "object" || !Array.isArray((value as ToolResult).content)) return value;
   const result = textOnlyErrorResult(value as ToolResult);
-  if (operation.action === "computer_tools") return result.isError ? result : withPart(withPart(result, LENT_SCREEN_BROWSING), LENT_SCREEN_BACKGROUND);
+  if (operation.action === "computer_tools") {
+    return result.isError ? result : {
+      ...result,
+      content: [{ type: "text", text: LENT_SCREEN_BACKGROUND }, { type: "text", text: LENT_SCREEN_BROWSING }, ...(result.content ?? [])],
+    };
+  }
   const sent = CLICK_TOOLS.has(operation.tool_name ?? "") ? unconfirmedClickResult(result) : null;
   if (sent) return sent;
   if (result.isError) {
