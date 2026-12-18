@@ -2,6 +2,7 @@ import { userError } from "../user-errors.ts";
 // /api/phones: a paired phone offering its own apps (calendar, contacts, ...) to this server's bots. The phone is known by
 // what authenticated it (a Cloud session, or the companion sidecar's device header), never by anything in the body.
 import { phoneJobOutcome, type PhoneJobs } from "../phones/jobs.ts";
+import { PHONE_UPLOAD_MAX_BYTES, readMediaBytes, type PhoneMediaStore } from "../phones/media.ts";
 import { phoneRegistration, type PhoneRegistry } from "../phones/registry.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { responseGone } from "../shared-computers.ts";
@@ -25,6 +26,7 @@ export function isLongPollPath(path: string): boolean {
 export interface PhoneRouteDeps {
   registry: PhoneRegistry;
   jobs: PhoneJobs;
+  media?: PhoneMediaStore;
   /** The owner this phone belongs to, or null when phones are not offered here (team Cloud, hosted workspace, guest session). */
   owner: (auth: RequestAuth) => string | null;
   isAdmin: (auth: RequestAuth) => boolean;
@@ -83,6 +85,28 @@ export function createPhoneRoutes(deps: PhoneRouteDeps): RouteHandler {
         if (!outcome.success) return json(res, 400, { error: "Send { ok: true, result } or { ok: false, error, code? }." });
         jobs.complete(key, id!, outcome.data);
         return json(res, 200, { ok: true });
+      }
+      const mediaAct = /^\/api\/phones\/self\/media\/([a-f0-9]{16,64})$/.exec(path);
+      if (mediaAct && deps.media) {
+        const token = mediaAct[1]!;
+        if (method === "GET") {
+          const asset = deps.media.getDownload(key, token);
+          if (!asset) return json(res, 404, { error: "Media ticket expired or not found." });
+          res.writeHead(200, {
+            "Content-Type": asset.mime,
+            "Content-Length": String(asset.bytes.length),
+            "Cache-Control": "no-store",
+          });
+          res.end(asset.bytes);
+          return;
+        }
+        if (method === "POST") {
+          const bytes = await readMediaBytes(req, PHONE_UPLOAD_MAX_BYTES);
+          if (!deps.live(auth)) return json(res, 401, { error: "Session expired" });
+          const stored = deps.media.putUpload(key, token, bytes);
+          if (!stored.ok) return json(res, stored.status, { error: stored.error });
+          return json(res, 200, { ok: true, mime: stored.mime, bytes: stored.bytes });
+        }
       }
       return json(res, 404, { error: "not found" });
     }

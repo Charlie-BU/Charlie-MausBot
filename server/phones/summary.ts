@@ -8,6 +8,8 @@ const WRITES = new Set<PhoneToolName>([
   "PHONE_CREATE_EVENT", "PHONE_UPDATE_EVENT", "PHONE_DELETE_EVENT",
   "PHONE_CREATE_ALARM", "PHONE_UPDATE_ALARM", "PHONE_DELETE_ALARM",
   "PHONE_SEND_MESSAGE",
+  "PHONE_SAVE_PHOTO", "PHONE_UPDATE_PHOTO", "PHONE_DELETE_PHOTOS",
+  "PHONE_RUN_SHORTCUT",
 ]);
 
 export function phoneWriteSummary(name: PhoneToolName, phone: string): { summary: string; summaryCode?: ChatNoticeKey; summaryParams?: Record<string, string> } {

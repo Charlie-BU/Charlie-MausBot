@@ -1,9 +1,9 @@
 import { isReadOnlyAction } from "./connector-scopes.ts";
 
-export const PHONE_CAPABILITIES = ["calendar", "alarms", "location", "messages"] as const;
+export const PHONE_CAPABILITIES = ["calendar", "alarms", "location", "messages", "photos", "shortcuts"] as const;
 export type PhoneCapability = (typeof PHONE_CAPABILITIES)[number];
 /** Capabilities exposed as PHONE_* tools on the `device` MCP server (`location` routes through built-in `get_user_location`). */
-export const PHONE_MCP_CAPABILITIES = ["calendar", "alarms", "messages"] as const;
+export const PHONE_MCP_CAPABILITIES = ["calendar", "alarms", "messages", "photos", "shortcuts"] as const;
 export const PHONE_INTERNAL_LOCATION_TOOL = "PHONE_READ_LOCATION" as const;
 export type PhoneGrant = "read" | "write";
 /** Per-bot grant; an absent key is off. */
@@ -19,6 +19,9 @@ export const PHONE_TOOL_NAMES = [
   "PHONE_CREATE_EVENT", "PHONE_UPDATE_EVENT", "PHONE_DELETE_EVENT",
   "PHONE_LIST_ALARMS", "PHONE_GET_ALARM", "PHONE_CREATE_ALARM", "PHONE_UPDATE_ALARM", "PHONE_DELETE_ALARM",
   "PHONE_SEND_MESSAGE",
+  "PHONE_LIST_ALBUMS", "PHONE_LIST_PHOTOS", "PHONE_GET_PHOTO",
+  "PHONE_SAVE_PHOTO", "PHONE_UPDATE_PHOTO", "PHONE_DELETE_PHOTOS",
+  "PHONE_LIST_SHORTCUTS", "PHONE_RUN_SHORTCUT",
 ] as const;
 export type PhoneToolName = (typeof PHONE_TOOL_NAMES)[number];
 
@@ -29,7 +32,20 @@ const TOOL_CAPABILITY: Record<PhoneToolName, PhoneCapability> = {
   PHONE_LIST_ALARMS: "alarms", PHONE_GET_ALARM: "alarms", PHONE_CREATE_ALARM: "alarms",
   PHONE_UPDATE_ALARM: "alarms", PHONE_DELETE_ALARM: "alarms",
   PHONE_SEND_MESSAGE: "messages",
+  PHONE_LIST_ALBUMS: "photos", PHONE_LIST_PHOTOS: "photos", PHONE_GET_PHOTO: "photos",
+  PHONE_SAVE_PHOTO: "photos", PHONE_UPDATE_PHOTO: "photos", PHONE_DELETE_PHOTOS: "photos",
+  PHONE_LIST_SHORTCUTS: "shortcuts", PHONE_RUN_SHORTCUT: "shortcuts",
 };
+
+const INTERACTIVE_TOOLS: ReadonlySet<PhoneToolName> = new Set([
+  "PHONE_SEND_MESSAGE",
+  "PHONE_DELETE_PHOTOS",
+  "PHONE_RUN_SHORTCUT",
+]);
+
+export function isPhoneInteractiveTool(name: PhoneToolName): boolean {
+  return INTERACTIVE_TOOLS.has(name);
+}
 
 export function isPhoneToolName(name: unknown): name is PhoneToolName {
   return typeof name === "string" && Object.hasOwn(TOOL_CAPABILITY, name);

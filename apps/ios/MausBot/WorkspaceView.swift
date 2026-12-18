@@ -138,7 +138,17 @@ struct WorkspaceView: View {
             }
             if phase == .background { navigation.reader.stop() }
         }
-        .onAppear { PhoneMessagePresenter.attach(to: workspace.phoneBridge) }
+        .onAppear {
+            PhoneMessagePresenter.attach(to: workspace.phoneBridge)
+            if MausBotIntentRouter.shared.consumeConnectionsRequest() {
+                navigation.panel = .connections
+            }
+        }
+        .onChange(of: MausBotIntentRouter.shared.openConnectionsRequested) { _, requested in
+            if requested && MausBotIntentRouter.shared.consumeConnectionsRequest() {
+                navigation.panel = .connections
+            }
+        }
         .onDisappear { navigation.reader.stop() }
         .onChange(of: navigation.reader.issue) { navigation.banner = navigation.reader.issue }
         .onChange(of: workspace.thread) {

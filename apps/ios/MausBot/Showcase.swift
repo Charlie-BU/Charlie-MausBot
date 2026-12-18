@@ -71,10 +71,24 @@ import UserNotifications
         model.admin = true
         model.local.phoneApps = ["calendar", "alarms"]
         model.phoneBridge.alarms.seedPreview([morning, evening])
+        model.phoneBridge.shortcuts.seedPreview([
+            PhoneShortcutRecord(
+                id: UUID(uuidString: "00000000-0000-0000-0000-000000000901")!,
+                name: "晨间简报",
+                summary: "读取今日日程与天气播报",
+                inputHint: "",
+                returnsOutput: true,
+                confirmBeforeRun: true,
+                enabled: true,
+                updatedAt: stamp(1)
+            ),
+        ])
         model.phoneBridge.setPermissionOverride(.authorized(grant: "full"), for: .calendar)
         model.phoneBridge.setPermissionOverride(.authorized(grant: "full"), for: .alarms)
         model.phoneBridge.setPermissionOverride(.authorized(grant: "when_in_use_precise"), for: .location)
         model.phoneBridge.setPermissionOverride(.authorized(grant: "send"), for: .messages)
+        model.phoneBridge.setPermissionOverride(.authorized(grant: "full"), for: .photos)
+        model.phoneBridge.setPermissionOverride(.authorized(grant: "enabled"), for: .shortcuts)
         if CommandLine.arguments.contains("--ui-dark") { model.local.appearance = .dark }
         model.peers = [
             Peer(defaultBot: Peer.Original(), id: "maus", threadId: "plan", name: "MausBot", color: "blue",

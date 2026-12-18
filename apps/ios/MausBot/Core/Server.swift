@@ -318,6 +318,14 @@ struct Server: Sendable {
         try await decode(request(path, method: method, body: body, timeout: timeout))
     }
 
+    func getRaw(_ path: String, timeout: TimeInterval? = nil) async throws -> Data {
+        try await checked(request(path, timeout: timeout))
+    }
+
+    func sendRaw<T: Decodable>(_ path: String, body: Data, mime: String, timeout: TimeInterval? = nil) async throws -> T {
+        try await decode(request(path, method: "POST", body: body, mime: mime, timeout: timeout))
+    }
+
     func delete(_ path: String) async throws {
         _ = try await checked(request(path, method: "DELETE"))
     }

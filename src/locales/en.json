@@ -11320,5 +11320,13 @@
   "settings.bui.about.repository": "GitHub repository",
   "settings.bui.about.releases": "Release notes",
   "settings.bui.about.issues": "Report an issue",
-  "settings.bui.about.license": "Apache-2.0 license"
+  "settings.bui.about.license": "Apache-2.0 license",
+  "botAccess.phone.cap.photos": "Photos",
+  "botAccess.phone.cap.shortcuts": "Shortcuts",
+  "chat.notice.phone.denied.photos": "Photos is not allowed on the phone",
+  "chat.notice.phone.denied.shortcuts": "Shortcuts is not allowed on the phone",
+  "chat.notice.phone.write.PHONE_SAVE_PHOTO": "Save photo on {phone}",
+  "chat.notice.phone.write.PHONE_UPDATE_PHOTO": "Update photo on {phone}",
+  "chat.notice.phone.write.PHONE_DELETE_PHOTOS": "Delete photos on {phone}",
+  "chat.notice.phone.write.PHONE_RUN_SHORTCUT": "Run shortcut on {phone}"
 }

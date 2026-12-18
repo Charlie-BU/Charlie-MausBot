@@ -15,13 +15,15 @@ export type PhoneTarget = { key: string; name: string; platform: PhonePlatform }
 /** Why no phone can run the call: the named one is not paired (no_phone), or it does not allow the tool's app (denied). */
 export type PhoneRefusal = { ok: false; text: string; code: "no_phone" | "denied" };
 
+export type PhoneRunOutcome = PhoneJobOutcome & { images?: ReadonlyArray<{ data: string; mimeType: string }> };
+
 export interface PhoneRpcDeps {
   assertActive(): void;
   /** The per-bot verdict for one tool name; a refusal's text is returned to the bot as a failed call. */
   authorize(name: string): { ok: true } | { ok: false; text: string };
   /** Which phone runs the tool: the named one, else the default among those allowing its app; null when there is none. */
   phone(preferred: string | undefined, name: PhoneToolName): PhoneTarget | PhoneRefusal | null;
-  run(phone: PhoneTarget, name: PhoneToolName, args: Record<string, unknown>): Promise<PhoneJobOutcome>;
+  run(phone: PhoneTarget, name: PhoneToolName, args: Record<string, unknown>): Promise<PhoneRunOutcome>;
   /** A successful write (sends included): the handler records it in the bot's activity. */
   onWrite?(record: { tool: PhoneToolName; phone: string; summary: string; summaryCode?: string; summaryParams?: ServerTextParams }): void;
 }
@@ -53,5 +55,5 @@ export async function phoneRpc(
   deps.assertActive();
   if (!outcome.ok) return phoneErrorResult(outcome.error, outcome.code ? { code: outcome.code } : {});
   if (isPhoneWrite(name)) deps.onWrite?.({ tool: name, phone: target.name, ...phoneWriteSummary(name, target.name) });
-  return phoneOkResult(outcome.result, { name: target.name, platform: target.platform });
+  return phoneOkResult(outcome.result, { name: target.name, platform: target.platform }, outcome.images);
 }

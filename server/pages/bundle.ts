@@ -233,11 +233,16 @@ export async function readBotPageBundle(requested: string, folders: BotFolders):
   return readPageBundle(path, vmWorkspace ? [vmWorkspace, ...roots] : roots, undefined, { videos: true });
 }
 
-/** A file inside a bot's own folders (or its Local VM's workspace), by the same rules as a page: the `extract` tool's. */
-export async function botFileSource(requested: string, folders: BotFolders): Promise<string> {
+/** A file inside a bot's own folders (or its Local VM's workspace) and the canonical root holding it. */
+export async function botFileLocation(requested: string, folders: BotFolders): Promise<{ target: string; root: string }> {
   const { roots, vmWorkspace } = await folders();
   const path = vmWorkspace ? guestWorkspaceToHost(requested, VM_WORKSPACE_GUEST, vmWorkspace) ?? requested : requested;
-  return pageSource(path, vmWorkspace ? [vmWorkspace, ...roots] : roots);
+  return locate(path, vmWorkspace ? [vmWorkspace, ...roots] : roots);
+}
+
+/** A file inside a bot's own folders (or its Local VM's workspace), by the same rules as a page: the `extract` tool's. */
+export async function botFileSource(requested: string, folders: BotFolders): Promise<string> {
+  return (await botFileLocation(requested, folders)).target;
 }
 
 /** A cheap fingerprint of a page's file or folder, by the same walk and filters as readPageBundle (hidden, secret, badly

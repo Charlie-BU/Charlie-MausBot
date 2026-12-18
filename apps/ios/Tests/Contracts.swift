@@ -1562,6 +1562,240 @@ private enum Contracts {
         )
         try require(foregroundReply.ok && sentMessage?.0 == ["+8613800138000"] && sentMessage?.1 == "你好",
                     "PHONE_SEND_MESSAGE delegates to the foreground message sheet")
+
+        let samplePNG: Data = try {
+            guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+                  let ctx = CGContext(
+                      data: nil, width: 400, height: 300, bitsPerComponent: 8, bytesPerRow: 0,
+                      space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+                  ),
+                  let cgImage = ctx.makeImage() else {
+                throw ContractError(description: "Failed to build test CGImage")
+            }
+            let out = NSMutableData()
+            guard let dest = CGImageDestinationCreateWithData(out as CFMutableData, "public.png" as CFString, 1, nil) else {
+                throw ContractError(description: "Failed to build PNG destination")
+            }
+            CGImageDestinationAddImage(dest, cgImage, nil)
+            guard CGImageDestinationFinalize(dest) else {
+                throw ContractError(description: "Failed to finalize PNG")
+            }
+            return out as Data
+        }()
+        try require(PhonePhotosExecutor.isValidImageData(samplePNG) && !PhonePhotosExecutor.isValidImageData(Data("bad".utf8)),
+                    "Image validator sniffs real image containers")
+        guard let thumbJPEG = PhonePhotosExecutor.downsampleJPEG(data: samplePNG, maxDimension: 256),
+              let thumbSrc = CGImageSourceCreateWithData(thumbJPEG as CFData, nil),
+              let thumbImg = CGImageSourceCreateImageAtIndex(thumbSrc, 0, nil) else {
+            throw ContractError(description: "downsampleJPEG failed")
+        }
+        try require(thumbImg.width == 256 && thumbImg.height == 192,
+                    "downsampleJPEG scales preserving aspect ratio to maxDimension")
+
+        @MainActor final class MockPhotoBackend: PhonePhotoBackend {
+            var state: PhonePermissionState = .authorized(grant: "full")
+            var jpegToExport: Data
+            var savedAlbum: String?
+            var deletedIDs: [String] = []
+            var cancelDelete = false
+
+            init(jpeg: Data) { self.jpegToExport = jpeg }
+            func permissionState() -> PhonePermissionState { state }
+            func requestAccess() async -> Bool { true }
+            func listAlbums() throws -> [PhonePhotoAlbumSnapshot] {
+                [PhonePhotoAlbumSnapshot(id: "alb-1", title: "Screenshots", kind: "smart", writable: false, count: 3)]
+            }
+            func listPhotos(_ query: PhonePhotoListQuery) throws -> (items: [PhonePhotoItemSnapshot], totalMatched: Int) {
+                let item = PhonePhotoItemSnapshot(
+                    id: "asset-001", mediaType: "photo", subtypes: ["screenshot"],
+                    createdAt: Date(timeIntervalSince1970: 1_760_000_000),
+                    width: 1179, height: 2556, durationSeconds: nil,
+                    isFavorite: false, latitude: nil, longitude: nil
+                )
+                return ([item], 1)
+            }
+            func exportPhotoJPEG(id: String, maxDimension: Int) async throws -> (item: PhonePhotoItemSnapshot, jpeg: Data) {
+                let item = PhonePhotoItemSnapshot(
+                    id: id, mediaType: "photo", subtypes: [], createdAt: nil,
+                    width: 256, height: 192, durationSeconds: nil, isFavorite: false, latitude: nil, longitude: nil
+                )
+                return (item, jpegToExport)
+            }
+            func savePhoto(data: Data, albumTitle: String?) async throws -> (id: String, album: String?) {
+                savedAlbum = albumTitle
+                return ("saved-001", albumTitle)
+            }
+            func updatePhoto(id: String, favorite: Bool?, addToAlbum: String?) async throws -> PhonePhotoItemSnapshot {
+                PhonePhotoItemSnapshot(
+                    id: id, mediaType: "photo", subtypes: [], createdAt: nil,
+                    width: 256, height: 192, durationSeconds: nil,
+                    isFavorite: favorite ?? false, latitude: nil, longitude: nil
+                )
+            }
+            func deletePhotos(ids: [String]) async throws -> [String] {
+                if cancelDelete { throw PhonePhotoError.denied("User cancelled") }
+                deletedIDs = ids
+                return ids
+            }
+        }
+
+        let mockPhotos = MockPhotoBackend(jpeg: thumbJPEG)
+        let photosExec = PhonePhotosExecutor(backend: mockPhotos)
+        var uploadedBytes: Data?
+        let gotPhoto = await photosExec.execute(
+            tool: "PHONE_GET_PHOTO",
+            arguments: ["id": .string("asset-001"), "maxDimension": .int(512), "uploadPath": .string("phones/self/media/tok1")],
+            foreground: false,
+            uploadMedia: { _, bytes, _ in uploadedBytes = bytes }
+        )
+        try require(gotPhoto.ok && uploadedBytes == thumbJPEG, "PHONE_GET_PHOTO exports and uploads downsampled JPEG")
+
+        let savedPhoto = await photosExec.execute(
+            tool: "PHONE_SAVE_PHOTO",
+            arguments: ["assetPath": .string("phones/self/media/tok2"), "album": .string("MausBot")],
+            foreground: false,
+            downloadMedia: { _ in samplePNG }
+        )
+        try require(savedPhoto.ok && mockPhotos.savedAlbum == "MausBot", "PHONE_SAVE_PHOTO downloads and saves into target album")
+
+        let bgDelete = await photosExec.execute(
+            tool: "PHONE_DELETE_PHOTOS",
+            arguments: ["ids": .array([.string("asset-001")])],
+            foreground: false
+        )
+        try require(!bgDelete.ok && bgDelete.code == "foreground_required",
+                    "PHONE_DELETE_PHOTOS requires foreground confirmation")
+        mockPhotos.cancelDelete = true
+        let cancelledDelete = await photosExec.execute(
+            tool: "PHONE_DELETE_PHOTOS",
+            arguments: ["ids": .array([.string("asset-001")])],
+            foreground: true
+        )
+        try require(!cancelledDelete.ok && cancelledDelete.code == "denied",
+                    "PHONE_DELETE_PHOTOS reports denied when user cancels the iOS confirmation alert")
+        mockPhotos.cancelDelete = false
+        let fgDelete = await photosExec.execute(
+            tool: "PHONE_DELETE_PHOTOS",
+            arguments: ["ids": .array([.string("asset-001")])],
+            foreground: true
+        )
+        try require(fgDelete.ok && mockPhotos.deletedIDs == ["asset-001"],
+                    "PHONE_DELETE_PHOTOS succeeds in foreground when confirmed")
+
+        let shortcutsURL = tempFolder.appending(path: "shortcuts.json")
+        let shortcutsExec = PhoneShortcutsExecutor(ledgerURL: shortcutsURL)
+        shortcutsExec.canOpenShortcutsApp = { true }
+        try shortcutsExec.saveShortcut(
+            name: "Morning Brief",
+            summary: "Read morning summary",
+            inputHint: "date",
+            returnsOutput: true,
+            confirmBeforeRun: true
+        )
+        try shortcutsExec.saveShortcut(
+            name: "Open Home Nav",
+            summary: "Start navigation",
+            inputHint: "",
+            returnsOutput: false,
+            confirmBeforeRun: false
+        )
+        var duplicateRejected = false
+        do {
+            try shortcutsExec.saveShortcut(name: "morning brief", summary: "", inputHint: "", returnsOutput: false, confirmBeforeRun: false)
+        } catch { duplicateRejected = true }
+        try require(duplicateRejected, "Shortcut ledger rejects duplicate case-insensitive names")
+
+        let reloadedShortcuts = PhoneShortcutsExecutor(ledgerURL: shortcutsURL)
+        reloadedShortcuts.canOpenShortcutsApp = { true }
+        try require(reloadedShortcuts.shortcuts.count == 2, "Shortcut allowlist persists across reloads")
+
+        let unlistedReply = await reloadedShortcuts.execute(
+            tool: "PHONE_RUN_SHORTCUT",
+            arguments: ["name": .string("Delete Everything")],
+            foreground: true
+        )
+        try require(!unlistedReply.ok && unlistedReply.code == "denied",
+                    "Unlisted shortcuts are refused by the allowlist")
+
+        let bgShortcut = await reloadedShortcuts.execute(
+            tool: "PHONE_RUN_SHORTCUT",
+            arguments: ["name": .string("Morning Brief")],
+            foreground: false
+        )
+        try require(!bgShortcut.ok && bgShortcut.code == "foreground_required",
+                    "Shortcuts require MausBot to be active in the foreground")
+
+        var openedURLs: [URL] = []
+        reloadedShortcuts.urlOpener = { url in
+            openedURLs.append(url)
+            if let comps = URLComponents(url: url, resolvingAgainstBaseURL: false),
+               let successRaw = comps.queryItems?.first(where: { $0.name == "x-success" })?.value,
+               var successComps = URLComponents(string: successRaw) {
+                var forged = successComps
+                forged.queryItems = (forged.queryItems ?? []).map {
+                    $0.name == "nonce" ? URLQueryItem(name: "nonce", value: "forged") : $0
+                }
+                if let forgedURL = forged.url {
+                    _ = reloadedShortcuts.handleCallbackURL(forgedURL)
+                }
+                successComps.queryItems = (successComps.queryItems ?? []) + [URLQueryItem(name: "result", value: "Sunny 24C")]
+                if let validURL = successComps.url {
+                    Task { @MainActor in
+                        _ = reloadedShortcuts.handleCallbackURL(validURL)
+                    }
+                }
+            }
+            return true
+        }
+
+        let expiredShortcut = await reloadedShortcuts.execute(
+            tool: "PHONE_RUN_SHORTCUT",
+            arguments: ["name": .string("Morning Brief")],
+            foreground: true,
+            expiresAt: .nowMS - 100
+        )
+        try require(!expiredShortcut.ok && expiredShortcut.code == "timeout",
+                    "Expired shortcut jobs fail before prompting or opening Shortcuts")
+
+        reloadedShortcuts.confirmationHandler = { _, _, _ in false }
+        let declinedShortcut = await reloadedShortcuts.execute(
+            tool: "PHONE_RUN_SHORTCUT",
+            arguments: ["name": .string("Morning Brief"), "input": .string("today")],
+            foreground: true
+        )
+        try require(!declinedShortcut.ok && declinedShortcut.code == "denied" && openedURLs.isEmpty,
+                    "Declining shortcut confirmation aborts execution without opening Shortcuts")
+
+        var confirmedName: String?
+        var confirmedInput: String?
+        var confirmedBudget: TimeInterval = 0
+        reloadedShortcuts.confirmationHandler = { name, input, budget in
+            confirmedName = name
+            confirmedInput = input
+            confirmedBudget = budget
+            return true
+        }
+        let callbackReply = await reloadedShortcuts.execute(
+            tool: "PHONE_RUN_SHORTCUT",
+            arguments: ["name": .string("Morning Brief"), "input": .string("today")],
+            foreground: true
+        )
+        try require(confirmedName == "Morning Brief" && confirmedInput == "today" && confirmedBudget > 0,
+                    "Shortcuts with confirmBeforeRun pass name, input and timeout budget to confirmation")
+        if case .object(let payload)? = callbackReply.result {
+            try require(callbackReply.ok && payload.string("status") == "completed" && payload.string("output") == "Sunny 24C",
+                        "Shortcut x-callback-url verifies cryptographic nonce and returns output")
+        } else {
+            throw ContractError(description: "Expected completed shortcut payload")
+        }
+
+        let launchOnlyReply = await reloadedShortcuts.execute(
+            tool: "PHONE_RUN_SHORTCUT",
+            arguments: ["name": .string("Open Home Nav")],
+            foreground: true
+        )
+        try require(launchOnlyReply.ok && openedURLs.last?.host == "run-shortcut",
+                    "Fire-and-forget shortcuts use shortcuts://run-shortcut and return immediately")
     }
 
     @MainActor static func phoneFixture(at path: String) async throws {
@@ -1580,8 +1814,8 @@ private enum Contracts {
                     "Shared phone-jobs.json frames decode as device.job events")
         try require(fixture.registration.capabilities.keys.allSatisfy { PhoneCapabilityKind(rawValue: $0) != nil },
                     "Shared phone-jobs.json capabilities match PhoneCapabilityKind")
-        try require(fixture.toolsList.tools.count == 13 && fixture.jobs.count == 13,
-                    "Shared phone-jobs.json covers all 13 MCP phone tools")
+        try require(fixture.toolsList.tools.count == 21 && fixture.jobs.count == 21,
+                    "Shared phone-jobs.json covers all 21 MCP phone tools")
 
         @MainActor final class FixtureAlarmScheduler: PhoneAlarmScheduler {
             var live: [UUID: SystemAlarmSnapshot] = [:]
@@ -1598,8 +1832,28 @@ private enum Contracts {
             func stop(id: UUID) throws {}
         }
 
+        @MainActor final class FixturePhotoBackend: PhonePhotoBackend {
+            func permissionState() -> PhonePermissionState { .authorized(grant: "full") }
+            func requestAccess() async -> Bool { true }
+            func listAlbums() throws -> [PhonePhotoAlbumSnapshot] { [] }
+            func listPhotos(_ query: PhonePhotoListQuery) throws -> (items: [PhonePhotoItemSnapshot], totalMatched: Int) { ([], 0) }
+            func exportPhotoJPEG(id: String, maxDimension: Int) async throws -> (item: PhonePhotoItemSnapshot, jpeg: Data) {
+                throw PhonePhotoError.notFound("Fixture asset")
+            }
+            func savePhoto(data: Data, albumTitle: String?) async throws -> (id: String, album: String?) { ("saved-1", albumTitle) }
+            func updatePhoto(id: String, favorite: Bool?, addToAlbum: String?) async throws -> PhonePhotoItemSnapshot {
+                PhonePhotoItemSnapshot(id: id, mediaType: "photo", subtypes: [], createdAt: nil, width: 100, height: 100, durationSeconds: nil, isFavorite: favorite ?? false, latitude: nil, longitude: nil)
+            }
+            func deletePhotos(ids: [String]) async throws -> [String] { ids }
+        }
+
         let fixtureScheduler = FixtureAlarmScheduler()
-        let workspace = Workspace(server: Server(connection: example), file: nil, alarmScheduler: fixtureScheduler)
+        let workspace = Workspace(
+            server: Server(connection: example),
+            file: nil,
+            alarmScheduler: fixtureScheduler,
+            photoBackend: FixturePhotoBackend()
+        )
         for spec in fixture.toolsList.tools {
             let gated = await workspace.phoneBridge.execute(
                 PhoneJobDelivery(id: "gate-" + spec.name, tool: spec.name, arguments: [:], expiresAt: .nowMS + 30_000),
@@ -1616,6 +1870,22 @@ private enum Contracts {
         workspace.phoneBridge.messageSender = { recipients, text in
             .success(.object(["status": .string("sent"), "recipients": .array(recipients.map(PhoneJSON.string)), "text": .string(text)]))
         }
+        workspace.phoneBridge.shortcuts.canOpenShortcutsApp = { true }
+        workspace.phoneBridge.shortcuts.urlOpener = { url in
+            if let comps = URLComponents(url: url, resolvingAgainstBaseURL: false),
+               let successRaw = comps.queryItems?.first(where: { $0.name == "x-success" })?.value,
+               let cb = URL(string: successRaw) {
+                Task { @MainActor in _ = workspace.phoneBridge.shortcuts.handleCallbackURL(cb) }
+            }
+            return true
+        }
+        try workspace.phoneBridge.shortcuts.saveShortcut(
+            name: "Morning Brief",
+            summary: "Fixture shortcut",
+            inputHint: "",
+            returnsOutput: true,
+            confirmBeforeRun: false
+        )
         if let seedID = UUID(uuidString: "00000000-0000-0000-0000-000000000730") {
             let seeded = PhoneAlarmRecord(
                 id: seedID, title: "Seed", hour: 7, minute: 30,
@@ -1626,8 +1896,14 @@ private enum Contracts {
         }
         for job in fixture.jobs {
             let reply = await workspace.phoneBridge.execute(job, in: workspace)
-            if job.tool.contains("ALARM") || job.tool == "PHONE_SEND_MESSAGE" {
+            if job.tool.contains("ALARM") || job.tool == "PHONE_SEND_MESSAGE" || job.tool.contains("SHORTCUT") ||
+               job.tool == "PHONE_LIST_ALBUMS" || job.tool == "PHONE_LIST_PHOTOS" ||
+               job.tool == "PHONE_UPDATE_PHOTO" || job.tool == "PHONE_DELETE_PHOTOS" {
                 try require(reply.ok, "Fixture job \(job.tool) executes cleanly")
+            } else if job.tool == "PHONE_GET_PHOTO" || job.tool == "PHONE_SAVE_PHOTO" {
+                let err = reply.error ?? ""
+                try require(err.contains("media") && reply.code != "unsupported",
+                            "Fixture media job \(job.tool) passes argument validation and awaits server media token")
             } else {
                 try require(reply.ok || reply.code == "denied" || reply.code == "not_found",
                             "Fixture calendar job \(job.tool) passes argument schema validation")

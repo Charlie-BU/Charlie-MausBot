@@ -131,10 +131,17 @@ final class Workspace {
     @ObservationIgnored private var marked: ReadTarget?
 
     init(server: Server, file: LocalFile?, initial: Result<LocalState, Error>? = nil,
-         alarmScheduler: (any PhoneAlarmScheduler)? = nil) {
+         alarmScheduler: (any PhoneAlarmScheduler)? = nil,
+         photoBackend: (any PhonePhotoBackend)? = nil) {
         self.server = server
         let ledgerURL = file == nil ? nil : URL.applicationSupportDirectory.appending(path: "phone-alarms.json")
-        self.phoneBridge = PhoneBridge(ledgerURL: ledgerURL, alarmScheduler: alarmScheduler)
+        let shortcutsURL = file == nil ? nil : URL.applicationSupportDirectory.appending(path: "phone-shortcuts.json")
+        self.phoneBridge = PhoneBridge(
+            ledgerURL: ledgerURL,
+            shortcutsURL: shortcutsURL,
+            alarmScheduler: alarmScheduler,
+            photoBackend: photoBackend
+        )
         self.thumbnails = Thumbnails(connection: server.connection)
         self.documents = UploadPreviews(connection: server.connection)
         self.routes = server.connection.routes

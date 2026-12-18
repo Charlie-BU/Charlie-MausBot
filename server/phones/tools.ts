@@ -134,6 +134,47 @@ const tools: PhoneTool[] = [
     },
     text: { type: "string", minLength: 1, maxLength: 4000, description: "Message body." },
   }, ["text"]),
+  tool("PHONE_LIST_ALBUMS", "List photo albums on the phone (smart albums and user albums, excluding Hidden and Recently Deleted) with their ids, titles and item counts. Read only.", {}),
+  tool("PHONE_LIST_PHOTOS", "Search or list recent photos and videos on the phone by time range, album or media subtype (e.g. screenshot, favorite). Returns metadata and ids only; call PHONE_GET_PHOTO to view an image. Read only.", {
+    from: DATE("Created at or after"),
+    to: DATE("Created at or before"),
+    albumId: TEXT(256, "Album id from PHONE_LIST_ALBUMS."),
+    album: TEXT(200, "Album title when albumId is unknown."),
+    mediaType: { type: "string", enum: ["photo", "video", "all"], description: "Filter by photo, video or all (default all)." },
+    subtype: { type: "string", enum: ["screenshot", "favorite", "live_photo", "selfie", "portrait"], description: "Optional subtype filter." },
+    limit: { type: "integer", minimum: 1, maximum: 50, description: "Maximum items to return (default 20)." },
+    sort: { type: "string", enum: ["newest", "oldest"], description: "Sort by creation time (default newest)." },
+  }),
+  tool("PHONE_GET_PHOTO", "Fetch one photo (or a video's preview frame) from the phone by id so you can inspect it visually, and optionally save a JPEG copy into your working folder. Read only.", {
+    id: ID,
+    maxDimension: { type: "integer", minimum: 256, maximum: 2048, description: "Longest edge in pixels for the returned image (default 1280)." },
+    saveToWorkspace: { type: "boolean", description: "True to also write a copy into phone-photos/ in your working folder and return savedPath." },
+  }, ["id"]),
+  tool("PHONE_SAVE_PHOTO", "Save an image file from your working folder into the phone's photo library, optionally placing it in a named album.", {
+    path: { type: "string", minLength: 1, maxLength: 1000, description: "Path to an image file (JPEG, PNG, WebP, GIF or HEIC) inside your working folder." },
+    album: TEXT(200, "Optional user album title on the phone (created if it does not exist)."),
+  }, ["path"]),
+  tool("PHONE_UPDATE_PHOTO", "Mark or unmark a photo or video as a favorite on the phone, or add it to a named user album.", {
+    id: ID,
+    favorite: { type: "boolean", description: "Set favorite state." },
+    addToAlbum: TEXT(200, "User album title to add this item to (created if it does not exist)."),
+  }, ["id"]),
+  tool("PHONE_DELETE_PHOTOS", "Move one or more photos or videos on the phone to Recently Deleted; iOS prompts the person in the foreground to confirm or cancel.", {
+    ids: {
+      type: "array",
+      minItems: 1,
+      maxItems: 20,
+      uniqueItems: true,
+      description: "Asset ids from PHONE_LIST_PHOTOS.",
+      items: { type: "string", minLength: 1, maxLength: 256 },
+    },
+  }, ["ids"]),
+  tool("PHONE_LIST_SHORTCUTS", "List Apple Shortcuts that the person explicitly enabled for MausBot on the phone, including descriptions and input hints. Read only.", {}),
+  tool("PHONE_RUN_SHORTCUT", "Run an enabled Apple Shortcut on the phone while MausBot is open in the foreground, optionally passing text input and waiting for its output.", {
+    name: { type: "string", minLength: 1, maxLength: 200, description: "Exact shortcut name from PHONE_LIST_SHORTCUTS." },
+    input: TEXT(8000, "Optional text input passed to the shortcut."),
+    waitForResult: { type: "boolean", description: "Wait for the shortcut to return output to MausBot (default uses the shortcut's configured setting)." },
+  }, ["name"]),
 ];
 
 /** Catalog in PHONE_TOOL_NAMES order. */
@@ -151,8 +192,12 @@ export function phoneToolCallProblem(name: unknown, args: unknown): string | nul
   return null;
 }
 
+export type PhoneToolContent =
+  | { type: "text"; text: string }
+  | { type: "image"; data: string; mimeType: string };
+
 export interface PhoneToolResult {
-  content: Array<{ type: "text"; text: string }>;
+  content: [{ type: "text"; text: string }, ...PhoneToolContent[]];
   structuredContent?: Record<string, unknown>;
   isError?: boolean;
 }
@@ -161,8 +206,16 @@ export function phoneErrorResult(message: string, extra: Record<string, unknown>
   return { content: [{ type: "text", text: message }], structuredContent: { error: message, ...extra }, isError: true };
 }
 
-export function phoneOkResult(result: unknown, phone: { name: string; platform: PhonePlatform }): PhoneToolResult {
+export function phoneOkResult(
+  result: unknown,
+  phone: { name: string; platform: PhonePlatform },
+  images: ReadonlyArray<{ data: string; mimeType: string }> = [],
+): PhoneToolResult {
   // The phone last, so no key in the phone's answer can relabel where it ran.
   const body = result && typeof result === "object" && !Array.isArray(result) ? { ...(result as object), phone } : { phone, result };
-  return { content: [{ type: "text", text: JSON.stringify(body) }], structuredContent: body as Record<string, unknown> };
+  const content: [{ type: "text"; text: string }, ...PhoneToolContent[]] = [
+    { type: "text", text: JSON.stringify(body) },
+    ...images.map((img) => ({ type: "image" as const, data: img.data, mimeType: img.mimeType })),
+  ];
+  return { content, structuredContent: body as Record<string, unknown> };
 }

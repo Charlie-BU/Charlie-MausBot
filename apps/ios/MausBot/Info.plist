@@ -31,6 +31,10 @@
 	</array>
 	<key>CFBundleVersion</key>
 	<string>1</string>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>shortcuts</string>
+	</array>
 	<key>MausPushEnvironment</key>
 	<string>$(MAUSBOT_PUSH_ENVIRONMENT)</string>
 	<key>NSAlarmKitUsageDescription</key>
@@ -51,7 +55,9 @@
 	<key>NSMicrophoneUsageDescription</key>
 	<string>与 Bot 实时通话时，使用麦克风发送你的声音。</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>保存你在图片预览中选择的图片到照片。</string>
+	<string>保存你在图片预览中选择的图片或 Bot 生成的图片到照片。</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>让授权的 Bot 按你的指令检索相册或查看你指定的照片。</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>
