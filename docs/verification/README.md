@@ -215,6 +215,11 @@ The [local computer launch regression](local-computer-launch.md) starts the
 host CUA gate through real Electron in a disposable home, without opening the
 desktop app or controlling the user's computer.
 
+`scripts/verify-computer-use-settings.ts` mounts the real Settings → Computer
+use page (`scripts/testing/computer-use-preview.tsx`) against an isolated
+fake-engine server in headless Chrome and photographs Midnight, Daylight and
+narrow layouts without touching live permissions or user data.
+
 The [remote desktop viewer fixture](desktop-viewer.md) checks the bundled
 noVNC page, authenticated WebSocket proxy, desktop input, reconnect and logout
 against an isolated server, synthetic desktop and VPS SSH forward.
