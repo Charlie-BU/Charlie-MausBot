@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildErrorPage, desktopViewerErrorPage, showBootFailure } from "./error-pages.mjs";
-import { startCua, stopCua, registerCuaIpc, requestComputerUse, setCuaStateListener, grantLocalComputer } from "./cua.mjs";
+import { startCua, stopCua, registerCuaIpc, requestComputerUse, setCuaStateListener, grantLocalComputer, cuaPermissionsStatus, resolveDriverBinary } from "./cua.mjs"; import { installComputerUse } from "./computer-use-ipc.mjs";
 import { createAndroidDeviceController } from "./android-device.mjs";
 import { currentMacLocation, finishSpeech, speechBusy, startSpeech, stopSpeech } from "./speech.mjs";
 import { installDeviceLocationIpc } from "./device-location-ipc.mjs";
@@ -2922,7 +2922,7 @@ app.whenReady().then(async () => {
       { useSystemPicker: false },
     );
   }
-  registerCuaIpc();
+  registerCuaIpc(); installComputerUse({ ipcMain, localOnly, app, systemPreferences, desktopCapturer, openPrivacySettings: privacySettings, askForMicrophone: () => askForMicrophone({ available: nativeActions.appleMediaPermissions, systemPreferences }), connection: () => cuaReady, cuaPermissionsStatus, resolveBinary: resolveDriverBinary, restartCua: requestComputerUse, remote: () => Boolean(desktopRemoteAccess) });
   androidDevice.registerIpc(ipcMain);
   registerUpdaterIpc({ pageAllowed: updaterPageAllowed, serverPage: event => activePageOrigin(event), confirmRestart: async (version, server) => Boolean(mainWindow && !mainWindow.isDestroyed()) && (await dialog.showMessageBox(mainWindow, { type: "question", message: nativeT("native.update.forServer", { version, server }), detail: nativeT("native.update.forServerDetail"), buttons: [nativeT("native.update.restartNow"), nativeT("native.update.notNow")], defaultId: 0, cancelId: 1, noLink: true })).response === 0 });
   desktopPrefs = nativeText.prefs;

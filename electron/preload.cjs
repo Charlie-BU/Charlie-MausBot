@@ -50,7 +50,7 @@ ipcRenderer.on("desktop-notifications:open", (_event, target) => {
 
 // Only fixed actions are retained, never a destination supplied by a renderer.
 const FIXED_SETTINGS_ACTIONS = new Set(["organization", "cloud", "cloud-settings", "cloud-add", "cloud-add-howto",
-  "overview", "phone", "ai", "bots", "desktops", "vault", "usage", "transfer", "data", "people", "installations", "account", "plan", "app", "general", "appearance"]);
+  "overview", "phone", "ai", "bots", "desktops", "vault", "usage", "transfer", "data", "people", "installations", "account", "plan", "app", "general", "computer-use", "appearance"]);
 let pendingSettingsAction = null;
 const appSettingsListeners = new Set();
 ipcRenderer.on("app:open-settings", (_event, section) => {
@@ -719,6 +719,16 @@ const bridge = {
     allow: id => ipcRenderer.invoke("sharing:allow", id),
     pause: () => ipcRenderer.invoke("sharing:pause"),
     resume: () => ipcRenderer.invoke("sharing:resume"),
+  },
+  // Local-only Computer use preferences, permission probes/requests, driver status, restart, and diagnostics.
+  computerUse: {
+    get: () => ipcRenderer.invoke("computer-use:get"),
+    save: patch => ipcRenderer.invoke("computer-use:save", patch),
+    probe: () => ipcRenderer.invoke("computer-use:probe"),
+    request: id => ipcRenderer.invoke("computer-use:request", String(id)),
+    status: () => ipcRenderer.invoke("computer-use:status"),
+    restart: () => ipcRenderer.invoke("computer-use:restart"),
+    diagnostics: () => ipcRenderer.invoke("computer-use:diagnostics"),
   },
   confirm: message => ipcRenderer.invoke("dialog:confirm", message),
   /** The window onto My Cloud once it is the person's home: this computer's screen while My Cloud can't be opened, and

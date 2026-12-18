@@ -26,6 +26,72 @@ const __APP_VERSION__: string;
   type DesktopComputerSharing = import("../../electron/computer-sharing.mjs").SharingState;
   type DesktopLendingActivity = import("../../electron/computer-sharing.mjs").LendingActivityEntry;
 
+  type ComputerUseApprovalMode = "background-auto" | "confirm-foreground" | "ask-every";
+  type ComputerUseGlideMs = 120 | 240 | 600;
+  type ComputerUseAwaySeconds = 10 | 30 | 60 | 120;
+  type ComputerUseScreenshotFormat = "png" | "jpeg";
+  type ComputerUseScreenshotQuality = 60 | 75 | 85 | 95;
+  type ComputerUsePermissionStatus = "granted" | "denied" | "not-determined" | "on-demand" | "not-needed" | "unknown";
+  type ComputerUsePermissionId =
+    | "accessibility"
+    | "screen"
+    | "automation"
+    | "fullDisk"
+    | "microphone"
+    | "inputMonitoring"
+    | "helper"
+    | "running"
+    | "elevated";
+
+  interface ComputerUseSettings {
+    cursor: { visible: boolean; glideMs: ComputerUseGlideMs };
+    approval: ComputerUseApprovalMode;
+    awaySeconds: ComputerUseAwaySeconds;
+    screenshot: { format: ComputerUseScreenshotFormat; quality: ComputerUseScreenshotQuality };
+    observeAfter: boolean;
+  }
+
+  interface ComputerUseSettingsPatch {
+    cursor?: Partial<ComputerUseSettings["cursor"]>;
+    approval?: ComputerUseApprovalMode;
+    awaySeconds?: ComputerUseAwaySeconds;
+    screenshot?: Partial<ComputerUseSettings["screenshot"]>;
+    observeAfter?: boolean;
+  }
+
+  interface ComputerUsePermissionItem {
+    id: ComputerUsePermissionId;
+    required: boolean;
+    status: ComputerUsePermissionStatus;
+  }
+
+  interface ComputerUseProbeResult {
+    platform: string;
+    mode: string;
+    identity: "app" | "driver";
+    items: ComputerUsePermissionItem[];
+  }
+
+  interface ComputerUseDriverStatus {
+    platform: string;
+    version: string | null;
+    mode: string;
+    running: boolean;
+    reason: string | null;
+    detail: string | null;
+    identity: "app" | "driver";
+    missingPermissions: string[];
+  }
+
+  interface ComputerUseDiagnostics {
+    generatedAt: string;
+    appVersion: string;
+    platform: string;
+    driver: ComputerUseDriverStatus;
+    permissions: ComputerUseProbeResult;
+    settings: ComputerUseSettings;
+  }
+
   type DesktopCapabilities = {
     host: {
       platform: "darwin" | "linux" | "win32" | "other";
@@ -298,6 +364,16 @@ const __APP_VERSION__: string;
         /** Every Cloud and server of the person's own stops using this computer until resume(), as the icon's menu does. */
         pause?(): Promise<void>;
         resume?(): Promise<void>;
+      };
+      /** Local main-window only; never exposed to remote server pages. */
+      computerUse?: {
+        get(): Promise<ComputerUseSettings>;
+        save(patch: ComputerUseSettingsPatch): Promise<ComputerUseSettings>;
+        probe(): Promise<ComputerUseProbeResult>;
+        request(id: ComputerUsePermissionId): Promise<ComputerUseProbeResult>;
+        status(): Promise<ComputerUseDriverStatus>;
+        restart(): Promise<ComputerUseDriverStatus>;
+        diagnostics(): Promise<ComputerUseDiagnostics>;
       };
       confirm(message: string): Promise<boolean>;
       getCapabilities(): Promise<DesktopCapabilities>;
