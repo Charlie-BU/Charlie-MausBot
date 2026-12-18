@@ -1372,6 +1372,268 @@ private enum Contracts {
         let steady = (0..<172).map { Pose.sample(.idle, elapsed: Double($0) / 60, typing: 3, seed: 0) }
         try require(steady.allSatisfy { $0.y == 0 && $0.rotation == 0 }, "Idle gestures leave a quiet pause")
     }
+
+    @MainActor static func phoneCapabilities() async throws {
+        var parser = EventParser()
+        try require(try parser.receive("event: device-location") == nil, "Named SSE header buffered")
+        try require(try parser.receive("data: non-json-challenge") == nil, "Named SSE data buffered")
+        try require(try parser.receive("") == nil, "Non-default named SSE frame is ignored without decoding failure")
+        _ = try parser.receive("id: 42")
+        _ = try parser.receive(#"data: {"kind":"device.job","phone":"session:p1","id":"job-9"}"#)
+        let jobFrame = try parser.receive("")
+        try require(jobFrame?.id == "42" && jobFrame?.event.deviceJob == DeviceJobNotice(phone: "session:p1", id: "job-9"),
+                    "SSE device.job frame decodes phone key and job id")
+
+        let overviewJSON = Data("""
+        {"externalApps":[{"id":"connector:github","name":"GitHub","kind":"connector","status":"connected","detail":"@octo"}],
+         "customMcp":[
+           {"name":"notes","enabled":true,"status":"needs_sign_in","transport":"http","scope":"person"},
+           {"name":"db","enabled":true,"status":"connected","transport":"stdio","scope":"team","botName":"开发搭档"}
+         ]}
+        """.utf8)
+        let overview = try WireJSON.decode(ConnectionsOverview.self, from: overviewJSON)
+        try require(overview.externalApps.first?.isConnected == true &&
+                    overview.externalApps.first?.symbol == "chevron.left.forwardslash.chevron.right" &&
+                    overview.customMcp.first?.transportLabel == "远程 HTTP" &&
+                    overview.customMcp.first?.statusLabel == "待在电脑登录" &&
+                    overview.customMcp.first?.scopeLabel == "个人" &&
+                    overview.customMcp.last?.statusLabel == "已启用" &&
+                    overview.customMcp.last?.scopeLabel == "仅 开发搭档",
+                    "ConnectionsOverview decodes server wire status, scope and prefixed app symbols")
+
+        let base = Date(timeIntervalSince1970: 1_760_000_000)
+        let windowEnd = base.addingTimeInterval(4 * 3600)
+        let busy: [(start: Date, end: Date)] = [
+            (base.addingTimeInterval(-1800), base.addingTimeInterval(1800)),
+            (base.addingTimeInterval(3600), base.addingTimeInterval(5400)),
+            (base.addingTimeInterval(4500), base.addingTimeInterval(7200)),
+        ]
+        let slots = PhoneCalendarExecutor.freeSlots(
+            windowStart: base,
+            windowEnd: windowEnd,
+            busyIntervals: busy,
+            minDuration: 30 * 60
+        )
+        try require(slots.count == 2 &&
+                    slots[0].start == base.addingTimeInterval(1800) &&
+                    slots[0].end == base.addingTimeInterval(3600) &&
+                    slots[1].start == base.addingTimeInterval(7200) &&
+                    slots[1].end == windowEnd,
+                    "Free-time computation clips and merges overlapping busy intervals")
+
+        try require(PhoneCalendarExecutor.parseTargetLookup(id: "evt-1", occurrenceStart: nil) == .master("evt-1") &&
+                    PhoneCalendarExecutor.parseTargetLookup(id: "evt-1", occurrenceStart: "not-a-date") == .invalidOccurrenceStart &&
+                    PhoneCalendarExecutor.parseTargetLookup(id: "evt-1#bad", occurrenceStart: nil) == .notFound,
+                    "Recurring event lookup distinguishes master IDs, occurrence timestamps and invalid inputs")
+        if case .occurrence(let occBase, let occDate) = PhoneCalendarExecutor.parseTargetLookup(id: "evt-1#1760000000000", occurrenceStart: nil) {
+            try require(occBase == "evt-1" && occDate == Date(timeIntervalSince1970: 1_760_000_000),
+                        "Occurrence #timestampMs resolves strictly to that occurrence without master fallback")
+        } else {
+            throw ContractError(description: "Expected .occurrence lookup for #timestampMs ID")
+        }
+        let calendarValidation = PhoneCalendarExecutor()
+        let badOccurrence = calendarValidation.execute(tool: "PHONE_GET_EVENT", arguments: ["id": .string("evt-1"), "occurrenceStart": .string("bad")])
+        let badRange = calendarValidation.execute(tool: "PHONE_LIST_EVENTS", arguments: ["from": .string("2026-10-25T00:00:00Z"), "to": .string("2026-10-24T00:00:00Z")])
+        try require(!badOccurrence.ok && badOccurrence.code == nil && !badRange.ok && badRange.code == nil,
+                    "Calendar tools validate input arguments before touching EKEventStore")
+
+        @MainActor final class MockAlarmScheduler: PhoneAlarmScheduler {
+            var state: PhonePermissionState = .authorized(grant: "full")
+            var live: [UUID: SystemAlarmSnapshot] = [:]
+            var stopped: Set<UUID> = []
+
+            func permissionState() -> PhonePermissionState { state }
+            func requestAccess() async -> Bool {
+                state = .authorized(grant: "full")
+                return true
+            }
+            func liveAlarms() throws -> [SystemAlarmSnapshot] { Array(live.values) }
+            func schedule(_ record: PhoneAlarmRecord) async throws {
+                live[record.id] = SystemAlarmSnapshot(
+                    id: record.id,
+                    hour: record.hour,
+                    minute: record.minute,
+                    weekdays: record.weekdays,
+                    state: "scheduled"
+                )
+            }
+            func cancel(id: UUID) throws { live.removeValue(forKey: id) }
+            func stop(id: UUID) throws { stopped.insert(id) }
+        }
+
+        let tempFolder = URL.temporaryDirectory.appending(path: "phone-alarms-" + UUID().uuidString, directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: tempFolder) }
+        let ledgerURL = tempFolder.appending(path: "alarms.json")
+        let mockScheduler = MockAlarmScheduler()
+        let alarms = PhoneAlarmsExecutor(ledgerURL: ledgerURL, scheduler: mockScheduler)
+
+        let created = await alarms.execute(tool: "PHONE_CREATE_ALARM", arguments: [
+            "hour": .int(7),
+            "minute": .int(45),
+            "title": .string("早会提醒"),
+            "weekdays": .array([.string("FR"), .string("MO")]),
+            "snoozeMinutes": .int(10),
+        ])
+        guard created.ok, case .object(let createdPayload)? = created.result,
+              case .object(let createdAlarm)? = createdPayload["alarm"],
+              let alarmID = createdAlarm.string("id") else {
+            throw ContractError(description: "Alarm creation failed")
+        }
+        try require(createdAlarm.strings("weekdays") == ["MO", "FR"] && mockScheduler.live.count == 1,
+                    "Alarm creation normalizes weekday order and schedules in AlarmKit")
+
+        let toggledOff = await alarms.execute(tool: "PHONE_UPDATE_ALARM", arguments: [
+            "id": .string(alarmID),
+            "enabled": .bool(false),
+        ])
+        try require(toggledOff.ok && mockScheduler.live.isEmpty && alarms.alarms.first?.enabled == false &&
+                    alarms.alarms.first?.title == "早会提醒",
+                    "Disabling an alarm cancels scheduling while preserving its title and schedule in the ledger")
+
+        let reloaded = PhoneAlarmsExecutor(ledgerURL: ledgerURL, scheduler: mockScheduler)
+        try require(reloaded.alarms.count == 1 && reloaded.alarms.first?.title == "早会提醒" &&
+                    reloaded.alarms.first?.enabled == false,
+                    "Alarm ledger persists across reloads")
+
+        let activeOnly = await reloaded.execute(tool: "PHONE_LIST_ALARMS", arguments: ["onlyEnabled": .bool(true)])
+        if case .object(let body)? = activeOnly.result, case .array(let list)? = body["alarms"] {
+            try require(list.isEmpty, "onlyEnabled=true filters out disabled alarms")
+        } else {
+            throw ContractError(description: "Unexpected PHONE_LIST_ALARMS payload")
+        }
+
+        let toggledOn = await reloaded.execute(tool: "PHONE_UPDATE_ALARM", arguments: [
+            "id": .string(alarmID),
+            "enabled": .bool(true),
+            "hour": .int(8),
+            "minute": .int(15),
+            "title": .string("站会提醒"),
+            "stopAlerting": .bool(true),
+        ])
+        try require(toggledOn.ok && mockScheduler.live.count == 1 &&
+                    reloaded.alarms.first?.timeLabel == "08:15" &&
+                    reloaded.alarms.first?.title == "站会提醒" &&
+                    mockScheduler.stopped.count == 1,
+                    "Re-enabling, stopping alerting and updating fields apply in one call")
+
+        mockScheduler.live.removeAll()
+        reloaded.refresh()
+        try require(reloaded.alarms.first?.enabled == false && reloaded.alarms.first?.state == "inactive",
+                    "Reconciliation marks disappeared system alarms inactive")
+
+        let deleted = await reloaded.execute(tool: "PHONE_DELETE_ALARM", arguments: ["id": .string(alarmID)])
+        try require(deleted.ok && reloaded.alarms.isEmpty, "Deleting an alarm removes it from the ledger")
+
+        let legacyState = try JSONDecoder().decode(LocalState.self, from: Data("{}".utf8))
+        try require(legacyState.phoneApps.isEmpty && legacyState.phoneInstallId == nil && !legacyState.phoneRegistered,
+                    "Legacy LocalState decodes phone fields cleanly")
+        var state = LocalState()
+        state.phoneApps = ["calendar", "location"]
+        state.phoneInstallId = "install-12345678"
+        state.phoneRegistered = true
+        let roundTripped = try JSONDecoder().decode(LocalState.self, from: try JSONEncoder().encode(state))
+        try require(roundTripped.phoneApps == ["calendar", "location"] &&
+                    roundTripped.phoneInstallId == "install-12345678" &&
+                    roundTripped.phoneRegistered,
+                    "LocalState round-trips phone settings")
+
+        let workspace = Workspace(server: Server(connection: example), file: nil, alarmScheduler: mockScheduler)
+        workspace.local.phoneApps = ["calendar", "messages"]
+        workspace.phoneBridge.setPermissionOverride(.denied, for: .calendar)
+        workspace.phoneBridge.setPermissionOverride(.authorized(grant: "send"), for: .messages)
+        try require(workspace.phoneBridge.activeCapabilities(in: workspace) == ["messages": "send"],
+                    "PhoneBridge only advertises capabilities that are both user-enabled and OS-authorized")
+
+        var sentMessage: ([String], String)?
+        workspace.phoneBridge.messageSender = { recipients, text in
+            sentMessage = (recipients, text)
+            return .success(.object(["status": .string("sent")]))
+        }
+        let backgroundReply = await workspace.phoneBridge.execute(
+            PhoneJobDelivery(id: "j1", tool: "PHONE_SEND_MESSAGE", arguments: ["to": .string("+8613800138000"), "text": .string("你好")], expiresAt: .nowMS + 30_000),
+            in: workspace
+        )
+        try require(!backgroundReply.ok && backgroundReply.code == "foreground_required",
+                    "PHONE_SEND_MESSAGE requires MausBot to be active in the foreground")
+        workspace.foreground = true
+        let foregroundReply = await workspace.phoneBridge.execute(
+            PhoneJobDelivery(id: "j2", tool: "PHONE_SEND_MESSAGE", arguments: ["to": .string("+8613800138000"), "text": .string("你好")], expiresAt: .nowMS + 30_000),
+            in: workspace
+        )
+        try require(foregroundReply.ok && sentMessage?.0 == ["+8613800138000"] && sentMessage?.1 == "你好",
+                    "PHONE_SEND_MESSAGE delegates to the foreground message sheet")
+    }
+
+    @MainActor static func phoneFixture(at path: String) async throws {
+        struct Fixture: Decodable {
+            struct ToolSpec: Decodable { let name: String }
+            struct ToolsList: Decodable { let tools: [ToolSpec] }
+            struct Registration: Decodable { let capabilities: [String: String] }
+            let registration: Registration
+            let frames: [Event]
+            let jobs: [PhoneJobDelivery]
+            let toolsList: ToolsList
+        }
+        let data = try Data(contentsOf: URL(filePath: path))
+        let fixture = try WireJSON.decode(Fixture.self, from: data)
+        try require(!fixture.frames.isEmpty && fixture.frames.allSatisfy { $0.deviceJob != nil },
+                    "Shared phone-jobs.json frames decode as device.job events")
+        try require(fixture.registration.capabilities.keys.allSatisfy { PhoneCapabilityKind(rawValue: $0) != nil },
+                    "Shared phone-jobs.json capabilities match PhoneCapabilityKind")
+        try require(fixture.toolsList.tools.count == 13 && fixture.jobs.count == 13,
+                    "Shared phone-jobs.json covers all 13 MCP phone tools")
+
+        @MainActor final class FixtureAlarmScheduler: PhoneAlarmScheduler {
+            var live: [UUID: SystemAlarmSnapshot] = [:]
+            func permissionState() -> PhonePermissionState { .authorized(grant: "full") }
+            func requestAccess() async -> Bool { true }
+            func liveAlarms() throws -> [SystemAlarmSnapshot] { Array(live.values) }
+            func schedule(_ record: PhoneAlarmRecord) async throws {
+                live[record.id] = SystemAlarmSnapshot(
+                    id: record.id, hour: record.hour, minute: record.minute,
+                    weekdays: record.weekdays, state: "scheduled"
+                )
+            }
+            func cancel(id: UUID) throws { live.removeValue(forKey: id) }
+            func stop(id: UUID) throws {}
+        }
+
+        let fixtureScheduler = FixtureAlarmScheduler()
+        let workspace = Workspace(server: Server(connection: example), file: nil, alarmScheduler: fixtureScheduler)
+        for spec in fixture.toolsList.tools {
+            let gated = await workspace.phoneBridge.execute(
+                PhoneJobDelivery(id: "gate-" + spec.name, tool: spec.name, arguments: [:], expiresAt: .nowMS + 30_000),
+                in: workspace
+            )
+            try require(gated.code == "denied", "PhoneBridge recognizes MCP tool \(spec.name)")
+        }
+
+        for kind in PhoneCapabilityKind.allCases {
+            workspace.local.phoneApps.insert(kind.rawValue)
+            workspace.phoneBridge.setPermissionOverride(.authorized(grant: "full"), for: kind)
+        }
+        workspace.foreground = true
+        workspace.phoneBridge.messageSender = { recipients, text in
+            .success(.object(["status": .string("sent"), "recipients": .array(recipients.map(PhoneJSON.string)), "text": .string(text)]))
+        }
+        if let seedID = UUID(uuidString: "00000000-0000-0000-0000-000000000730") {
+            let seeded = PhoneAlarmRecord(
+                id: seedID, title: "Seed", hour: 7, minute: 30,
+                weekdays: [], snoozeMinutes: 9, enabled: true, state: "scheduled", updatedAt: .nowMS
+            )
+            fixtureScheduler.live[seedID] = SystemAlarmSnapshot(id: seedID, hour: 7, minute: 30, weekdays: [], state: "scheduled")
+            workspace.phoneBridge.alarms.seedPreview([seeded])
+        }
+        for job in fixture.jobs {
+            let reply = await workspace.phoneBridge.execute(job, in: workspace)
+            if job.tool.contains("ALARM") || job.tool == "PHONE_SEND_MESSAGE" {
+                try require(reply.ok, "Fixture job \(job.tool) executes cleanly")
+            } else {
+                try require(reply.ok || reply.code == "denied" || reply.code == "not_found",
+                            "Fixture calendar job \(job.tool) passes argument schema validation")
+            }
+        }
+    }
 }
 
 #if STANDALONE
@@ -1395,6 +1657,10 @@ struct RunContracts {
             try Contracts.limits()
             try Contracts.storage()
             try Contracts.motion()
+            try await Contracts.phoneCapabilities()
+            if CommandLine.arguments.count > 1 {
+                try await Contracts.phoneFixture(at: CommandLine.arguments[1])
+            }
         } catch { print("FAILED:", error); exit(1) }
     }
 }
@@ -1427,5 +1693,6 @@ final class MausBotTests: XCTestCase {
     func testMediaAndAttention() throws { try Contracts.limits() }
     @MainActor func testLocalStorage() async throws { try Contracts.storage() }
     @MainActor func testVectorMotion() async throws { try Contracts.motion() }
+    @MainActor func testPhoneCapabilities() async throws { try await Contracts.phoneCapabilities() }
 }
 #endif

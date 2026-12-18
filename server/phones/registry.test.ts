@@ -7,7 +7,7 @@ import * as atomic from "../atomic.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { MAX_BLOCKED, MAX_PHONES, PHONE_ONLINE_MS, PHONE_REMOVED_TEXT, phoneRegistration, PhoneRegistry, type PhoneRegistration } from "./registry.ts";
 
-const reg = (over: Partial<PhoneRegistration> = {}): PhoneRegistration => ({ installId: "inst-aaaaaaaa", name: "Omkar's iPhone", platform: "ios", appVersion: "1.9.0", timeZone: "Asia/Kolkata", capabilities: { calendar: "full", contacts: "limited" }, ...over });
+const reg = (over: Partial<PhoneRegistration> = {}): PhoneRegistration => ({ installId: "inst-aaaaaaaa", name: "Omkar's iPhone", platform: "ios", appVersion: "1.9.0", timeZone: "Asia/Kolkata", capabilities: { calendar: "full", alarms: "full" }, ...over });
 
 describe("PhoneRegistry", () => {
   let dir: string;
@@ -146,12 +146,12 @@ describe("PhoneRegistry", () => {
   });
 
   it("a newer phone's registration registers: an unknown field is stripped and an unknown app dropped", () => {
-    const parsed = phoneRegistration.safeParse({ ...reg(), pushToken: "abc", capabilities: { calendar: "full", inbox: ["whatsapp:Family", "sms"], contacts: "limited" } });
+    const parsed = phoneRegistration.safeParse({ ...reg(), pushToken: "abc", capabilities: { calendar: "full", inbox: ["whatsapp:Family", "sms"], alarms: "full" } });
     expect(parsed.success).toBe(true);
     expect(parsed.data).toEqual(reg());
     const registry = new PhoneRegistry(file, now);
     registry.register("companion:d1", "owner", parsed.data!);
-    expect(new PhoneRegistry(file, now).get("companion:d1")?.registration.capabilities).toEqual({ calendar: "full", contacts: "limited" });
+    expect(new PhoneRegistry(file, now).get("companion:d1")?.registration.capabilities).toEqual({ calendar: "full", alarms: "full" });
     // A known app with a malformed grant is still refused.
     expect(phoneRegistration.safeParse({ ...reg(), capabilities: { calendar: "" } }).success).toBe(false);
   });

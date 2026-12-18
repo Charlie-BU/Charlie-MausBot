@@ -2188,10 +2188,7 @@
   "botAccess.phone.notOnPhone": "Non autorisé sur le téléphone",
   "botAccess.phone.default": "Réglage par défaut : chaque bot peut utiliser ce que le téléphone autorise. Depuis l'ordinateur, les bots ne modifient quelque chose sur le téléphone que si vous le leur demandez.",
   "botAccess.phone.cap.calendar": "Calendrier",
-  "botAccess.phone.cap.reminders": "Rappels",
-  "botAccess.phone.cap.contacts": "Contacts",
   "botAccess.phone.cap.location": "Position",
-  "botAccess.phone.cap.home": "Maison",
   "botAccess.phone.cap.messages": "Messages",
   "botAccess.teams.title": "Responsable aussi de",
   "botAccess.teams.description": "{name} peut déjà parler à tous les bots, dans n'importe quel département. Choisissez les autres départements dont il est aussi responsable en tant que chef de cabinet : il s'occupe de leurs bots, est informé de leurs problèmes et peut proposer des changements à leur configuration. Son propre département est toujours inclus.",
@@ -3898,5 +3895,10 @@
   "grokMove.refused": "{file}: {reason}",
   "settings.experimental.usbPhoneTakeover": "Watch and take over the USB phone",
   "settings.keepWarm.title": "Keep prompt cache warm",
-  "about.tagline": "A desktop home for your agents, built on {app}: open source, Apache 2.0 licensed."
+  "about.tagline": "A desktop home for your agents, built on {app}: open source, Apache 2.0 licensed.",
+  "botAccess.phone.cap.alarms": "Alarmes",
+  "chat.notice.phone.denied.alarms": "Les alarmes ne sont pas autorisées sur le téléphone",
+  "chat.notice.phone.write.PHONE_CREATE_ALARM": "Créer une alarme sur {phone}",
+  "chat.notice.phone.write.PHONE_UPDATE_ALARM": "Mettre à jour une alarme sur {phone}",
+  "chat.notice.phone.write.PHONE_DELETE_ALARM": "Supprimer une alarme sur {phone}"
 }

@@ -3,7 +3,17 @@ import { Clapperboard, CreditCard, Mail, PhoneCall, RadioTower, Smartphone, type
 import bubblavLogo from "@/assets/bubblav/logo.png";
 import whopLogo from "@/assets/whop/logo.png";
 import type { LocaleKey } from "@/locales";
-import { POSTIZ_SERVER } from "../../shared/postiz";
+import {
+  HOSTED_KEY_HEADER,
+  HOSTED_MCP_ENDPOINTS,
+  hostedMcpEndpointConnected,
+  isCustomMcpServerConnected,
+  isOwnCustomMcpServer,
+  matchHostedMcpEndpoint,
+  type McpServerAddress,
+} from "../../shared/hosted-mcp-apps";
+
+export { HOSTED_KEY_HEADER };
 
 export interface HostedMcpApp {
   /** The card's id (`data-app-tile`) and the name the server is added under (then `-2`, `-3`…): a valid server name. */
@@ -112,19 +122,9 @@ export type HostedMcpAppId = HostedApp["id"];
 
 export type HostedConnections = Readonly<Record<HostedMcpAppId, boolean>>;
 
-interface ServerAddress { type?: string; url?: string }
-
-/** The hosted app this server is, by exact address: type "http", https, the app's origin, its path with or without a
- * trailing slash, no query, hash or userinfo. A look-alike host or a URL carrying a key is never branded. */
-export function hostedMcpApp(server: ServerAddress): HostedApp | undefined {
-  if (server.type !== "http" || !server.url) return undefined;
-  let address: URL;
-  try { address = new URL(server.url); } catch { return undefined; }
-  if (address.search || address.hash || address.username || address.password) return undefined;
-  return HOSTED_MCP_APPS.find((app) => {
-    const own = new URL(app.url);
-    return address.origin === own.origin && (address.pathname === own.pathname || address.pathname === `${own.pathname}/`);
-  });
+export function hostedMcpApp(server: McpServerAddress): HostedApp | undefined {
+  const match = matchHostedMcpEndpoint(server);
+  return match ? HOSTED_MCP_APPS.find((app) => app.id === match.id) : undefined;
 }
 
 /** `whop`, then `whop-2`, `whop-3`…: never an existing server's name. */
@@ -135,26 +135,23 @@ export function hostedServerName(app: HostedMcpApp, servers: ReadonlyArray<{ nam
   return name;
 }
 
-export const HOSTED_KEY_HEADER = "Authorization";
-
 /** The one rule for "connected", shared by the cards, the Connected filter and the count: the server is on and signed
  * in, or for a key app, on and holding its key. */
 export function hostedConnections(
-  servers: ReadonlyArray<ServerAddress & { enabled: boolean; auth?: "signed-in" | "needs-sign-in"; headerKeys?: readonly string[] }>,
+  servers: ReadonlyArray<McpServerAddress & { enabled: boolean; auth?: "signed-in" | "needs-sign-in"; headerKeys?: readonly string[] }>,
 ): HostedConnections {
-  const holdsKey = (server: (typeof servers)[number]) => server.headerKeys?.some((name) => name.toLowerCase() === HOSTED_KEY_HEADER.toLowerCase()) === true;
-  return Object.fromEntries(HOSTED_MCP_APPS.map((app) => [
-    app.id,
-    servers.some((server) => hostedMcpApp(server) === app && server.enabled && ("key" in app ? holdsKey(server) : server.auth === "signed-in")),
+  return Object.fromEntries(HOSTED_MCP_ENDPOINTS.map((endpoint) => [
+    endpoint.id,
+    servers.some((server) => hostedMcpEndpointConnected(endpoint, server)),
   ])) as HostedConnections;
 }
 
 /** A server of the person's own: a hosted app's, and Postiz's, show as their own cards instead. */
-export function ownMcpServer(server: ServerAddress & { name: string }): boolean {
-  return server.url === undefined || !(hostedMcpApp(server) || server.name === POSTIZ_SERVER);
+export function ownMcpServer(server: McpServerAddress & { name: string }): boolean {
+  return isOwnCustomMcpServer(server);
 }
 
 /** The one rule for "connected" for such a server: on, and signed in if it takes a sign-in. */
 export function mcpServerConnected(server: { enabled: boolean; auth?: "signed-in" | "needs-sign-in" }): boolean {
-  return server.enabled && server.auth !== "needs-sign-in";
+  return isCustomMcpServerConnected(server);
 }

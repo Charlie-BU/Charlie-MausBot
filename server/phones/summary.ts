@@ -5,9 +5,9 @@ import { noticeSummary, type ChatNoticeKey } from "../chat-notices.ts";
 import { describeAction } from "./access.ts";
 
 const WRITES = new Set<PhoneToolName>([
-  "PHONE_CREATE_EVENT", "PHONE_UPDATE_EVENT", "PHONE_DELETE_EVENT", "PHONE_RESPOND_TO_INVITE",
-  "PHONE_CREATE_REMINDER", "PHONE_UPDATE_REMINDER", "PHONE_COMPLETE_REMINDER", "PHONE_DELETE_REMINDER",
-  "PHONE_CREATE_CONTACT", "PHONE_UPDATE_CONTACT", "PHONE_SET_ACCESSORY", "PHONE_RUN_SCENE", "PHONE_SEND_MESSAGE", "PHONE_SEND_WHATSAPP",
+  "PHONE_CREATE_EVENT", "PHONE_UPDATE_EVENT", "PHONE_DELETE_EVENT",
+  "PHONE_CREATE_ALARM", "PHONE_UPDATE_ALARM", "PHONE_DELETE_ALARM",
+  "PHONE_SEND_MESSAGE",
 ]);
 
 export function phoneWriteSummary(name: PhoneToolName, phone: string): { summary: string; summaryCode?: ChatNoticeKey; summaryParams?: Record<string, string> } {

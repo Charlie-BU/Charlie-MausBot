@@ -619,8 +619,9 @@ import { createSignInCardRoutes } from "./routes/sign-in-cards.ts";
 import { createInternalChiefTeamRoutes } from "./routes/internal-chief-team.ts"; import { createInternalModelRoutes } from "./routes/internal-models.ts"; import { createOwnThreads } from "./host/own-threads.ts"; import { burstProposalRefusal, createBurstHost } from "./host/burst-host.ts"; import { expandBurstTurnText } from "./burst/command.ts"; import { createBurstProposalRoutes, createBurstRoutes } from "./routes/burst.ts";
 import { createRoomHoldRoutes } from "./routes/room-holds.ts";
 import { checkedGroupResponder, createGroupRoutes } from "./routes/groups.ts";
-import { asksForCurrentLocation, createDeviceLocationHost, locationClientKey, locationFailureMessage } from "./host/device-location.ts";
-import { createDeviceLocationRoutes, isDeviceLocationTool } from "./routes/device-location.ts";
+import { asksForCurrentLocation, createDeviceLocationHost, locationClientKey } from "./host/device-location.ts";
+import { createConnectionsOverviewRoutes } from "./routes/connections-overview.ts";
+import { createDeviceLocationRoutes, handleDeviceLocationInternal } from "./routes/device-location.ts";
 import { createChannelRoutes } from "./routes/channels.ts";
 import { createTaskRoutes } from "./routes/tasks.ts";
 import { createTeamRoutes } from "./routes/teams.ts";
@@ -4566,7 +4567,7 @@ interface SseClient {
 }
 const { streams: sseClients, ...teamPresence } = createTeamPresenceHost<SseClient>({ people: teamOwners.people, broadcast, audienceOf: (threadId) => teamHost.audienceOf(threadId), sharedWithOne: (threadId) => conversationShares.readers(threadId) !== null, store: () => store, visibleTo }); type StreamView = Pick<SseClient, "admin" | "person" | "viewer" | "seen" | "ask">; const phonePush = new PhonePush({ dataDir: DATA_DIR, access: () => phonePushAccess.current(), enabled: () => phonePushEnabled(cfg), live: (key) => [...sseClients].some((client) => client.pushKey === key), room: (notification) => { const group = (notification.groupId ? store.group(notification.groupId) : undefined) ?? store.groupByThread(notification.threadId); return group && !group.dm ? { id: group.id, name: group.name } : undefined; } }); const phoneActivity = new PhoneActivity({ dataDir: DATA_DIR, push: phonePush, hasOpenAsk: (botId) => openCardRows().some((row) => row.fromBotId === botId || store.botByThread(row.threadId)?.id === botId), bot: (botId) => { const bot = store.bot(botId); const working = bot ? store.tasks(botId).find((task) => threadBusy(botId, task.threadId)) : undefined; return bot ? { name: bot.name, busy: Boolean(working), threadId: working?.threadId ?? bot.threadId } : undefined; }, botOfThread: (threadId) => store.botByThread(threadId)?.id });
 
-const { deviceLocations, locationPrefetches, locationConnection, readCurrentDeviceLocation, locateForExplicitQuestion, bindLocationClient } = createDeviceLocationHost(sseClients, id => sessions.isLive(id));
+const { deviceLocations, locationPrefetches, locateForExplicitQuestion, locateForTool, bindLocationClient } = createDeviceLocationHost(sseClients, id => sessions.isLive(id));
 
 ROUTES.push(createDeviceLocationRoutes(deviceLocations, id => sessions.isLive(id)));
 
@@ -8408,7 +8409,7 @@ async function beginTurn(
         throw new DirectTurnSetupCancelled("turn stopped before dispatch");
       }
       const locationNote = !opts?.cardContinuation && requestOrigin.kind === "user" && asksForCurrentLocation(text)
-        ? await locateForExplicitQuestion(threadId, userMessage.sendId, dispatchClaimId) : "";
+        ? await locateForExplicitQuestion(threadId, userMessage.sendId, dispatchClaimId, (signal) => phones.locate({ botId: bot.id, threadId, generation: dispatchClaimId }, userMessage.sendId, { signal, active: () => directTurnClaimIsCurrent(bot.id, dispatchClaimId, threadId) })) : "";
       if (!directTurnClaimIsCurrent(bot.id, dispatchClaimId, threadId)) {
         throw new DirectTurnSetupCancelled("turn stopped while locating the device");
       }
@@ -10115,7 +10116,8 @@ async function runClaimedGroupMemberTurn(
     { id: "email", label: "Email", text: instance.adapter.capabilities.emailMcp === true ? emailHost.prompt(readyBot) : "" }, toolsOffPart(readyBot),
     ...phones.promptParts(readyBot, {
       mounted: Boolean(integrations.device), offered: instance.adapter.capabilities.deviceMcp === true,
-      turn: { botId: readyBot.id, threadId, generation: internalGeneration }, place: "computer",
+      turn: { botId: readyBot.id, threadId, generation: internalGeneration },
+      place: phones.place(threadId, !orchestration?.roomHandoffId && hop === 0 && personWaitingInRoom(operation, routineTriggerOf(threadId)), operation?.requestMessageId),
     }),
     { id: "recall", label: "Recall", text: integrations.agents && bot.memoryEnabled !== false ? SESSION_SEARCH_SYSTEM_PROMPT : "" }, { id: "just-do-it", label: "Full access", text: preparedApprovalMode === "full" && !isUnattended(bot.id, threadId) ? JUST_DO_IT_PROMPT : "" },
     teamAvailabilityPart(outsideRoom),
@@ -12116,7 +12118,8 @@ ROUTES.push(createGroupRoutes({
   groupFor: personRooms.groupForAuth,
 }));
 ROUTES.push(createChannelRoutes({
-  bindLocationClient, store, threadRead: teamMessages.seen, runOwners, runActor,
+  bindLocationClient, fromPhone: phones.fromPhone, notePhoneSend: phones.noteSend,
+  store, threadRead: teamMessages.seen, runOwners, runActor,
   personMarkRoom: personRooms.personMarkRoom,
   groupFor: personRooms.groupForAuth,
   cfg,
@@ -12340,7 +12343,7 @@ ROUTES.push(createBrowserViewerRoutes({
   restartRefusal: (session) => browserRestartRefusal(browserRuntime.interrupted(session), store.bots.filter((candidate) => candidate.busy
     && browserSessionsOf(candidate.id, candidate.browserProfile).includes(session)).map((candidate) => ({ waitingOnBrowser: computerControl.snapshot(candidate.id).help?.place === "browser" }))),
 }));
-const internalToolRoutes = createInternalToolRoutes({ engineLimits: { instances: () => registry.instances(), configs: () => instanceConfigs(cfg), status: (instanceId) => registry.knownSnapshot(instanceId), load: (accounts) => loadPlanUsage({ accounts }), audienceOf: (threadId) => teamHost.audienceOf(threadId), guestDriven: cloudGuestDriven, dataDir: DATA_DIR }, helpers: { decider, extractor }, notifications: { bot: (id) => store.bot(id), team: sharedMembership, broadcast }, xResearch: { credential: () => researchCredential(cfg.treg?.key), botEnabled: (botId) => store.bot(botId)?.xResearch !== false, cloudHome: CLOUD_HOME !== null, researchOff: () => researchAvailability.refused() }, appPublisher }); const waitRoutes = createWaitRoutes({ waits: botWaits, cloudHome: Boolean(CLOUD_HOME), sleeps: Boolean(CLOUD_HOME) && CLOUD_TEAM === null }); ROUTES.push(createXConnectorRoutes({ credential: () => researchCredential(cfg.treg?.key), included: () => xCredential(), unavailable: () => xResearchStatus().unavailable === true }));
+const internalToolRoutes = createInternalToolRoutes({ engineLimits: { instances: () => registry.instances(), configs: () => instanceConfigs(cfg), status: (instanceId) => registry.knownSnapshot(instanceId), load: (accounts) => loadPlanUsage({ accounts }), audienceOf: (threadId) => teamHost.audienceOf(threadId), guestDriven: cloudGuestDriven, dataDir: DATA_DIR }, helpers: { decider, extractor }, notifications: { bot: (id) => store.bot(id), team: sharedMembership, broadcast }, xResearch: { credential: () => researchCredential(cfg.treg?.key), botEnabled: (botId) => store.bot(botId)?.xResearch !== false, cloudHome: CLOUD_HOME !== null, researchOff: () => researchAvailability.refused() }, appPublisher }); const waitRoutes = createWaitRoutes({ waits: botWaits, cloudHome: Boolean(CLOUD_HOME), sleeps: Boolean(CLOUD_HOME) && CLOUD_TEAM === null }); ROUTES.push(createXConnectorRoutes({ credential: () => researchCredential(cfg.treg?.key), included: () => xCredential(), unavailable: () => xResearchStatus().unavailable === true }), createConnectionsOverviewRoutes({ canRead: (auth) => auth.scopes.includes("admin") && (auth.kind !== "session" || sessions.isLive(auth.session.id)), connectedConnectors: async () => (composio.connectorAvailability(cfg) === "configured" ? (await composio.connectedServicesInventory(cfg)).services : null), emailAccounts: () => emailService.status().accounts, xConnected: () => { const c = researchCredential(cfg.treg?.key); return c ? { included: Boolean(c.included) } : null; }, postizStatus: () => postiz.status(), mcpServers: () => mcpServerResponse().servers as Parameters<Parameters<typeof createConnectionsOverviewRoutes>[0]["mcpServers"]>[number][], personMcp: () => teamConnections.personMcp(), botName: (id) => store.bot(id)?.name }));
 
 // Live calls: the client holds the WebRTC audio; the key never leaves the harness, which creates the session.
 function liveBotFor(botId: string): LiveBot {
@@ -12842,24 +12845,15 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         return json(res, 200, result);
       }
       const botFolders = async () => ({ roots: messageFileRootsForThread(internalSender.id, internalCapability.threadId).filter((root) => root !== ATTACHMENTS_DIR), vmWorkspace: (await attachmentVmForTurn(internalCapability))?.workspaceDir ?? null }); if (await lentMcp.route({ method, path, req, res, json, turn: internalCapability, readBody: readInternalBody }) !== PASS || await internalToolRoutes({ method, path, res, json, botId: internalSender.id, threadId: internalCapability.threadId, readBody: readInternalBody, folders: botFolders }) !== PASS || await waitRoutes({ method, path, res, json, botId: internalSender.id, threadId: internalCapability.threadId, readBody: readInternalBody, ...waitTurnChecks(internalCapability, internalSender) }) !== PASS || await teamMessages.internal({ method, path, res, json, botId: internalSender.id, threadId: internalCapability.threadId, readBody: readInternalBody }) !== PASS || await devsReports.internal({ method, path, res, json, botId: internalSender.id, threadId: internalCapability.threadId, readBody: readInternalBody }) !== PASS || (computerAsks && await computerAsks.internal({ method, path, res, json, turn: internalCapability, readBody: readInternalBody }) !== PASS) || await cloudComputerResets.internal({ method, path, res, json, sender: internalSender, threadId: internalCapability.threadId, readBody: readInternalBody }) !== PASS || await meetingsHost.internal({ method, path, res, json, readBody: readInternalBody, bot: internalSender, threadId: internalCapability.threadId, active: () => internalCapabilityIsActive(internalCapability) }) !== PASS || await imageTools.internal({ method, path, res, json, readBody: readInternalBody, folders: botFolders, threadId: internalCapability.threadId, requireActive: requireActiveInternalCapability, personTurn: turnOrigin(internalCapability).kind === "user" || (Boolean(roomRun(internalCapability.generation)?.requestMessageId) && guestDrivenTurns.get(internalCapability.threadId) !== internalCapability.generation) }) !== PASS || await share.tool({ method, path, res, json, readBody: readInternalBody, bot: internalSender, threadId: internalCapability.threadId, roots: messageFileRootsForThread(internalSender.id, internalCapability.threadId).filter((root) => root !== ATTACHMENTS_DIR), actsForAdmin: teamConnections.actsForAdmin(internalCapability.threadId, internalCapability.generation), githubPerson: teamConnections.turnPerson(internalCapability.threadId, internalCapability.generation), actingName: CLOUD_TEAM ? teamHost.personName(actingPeople.requester(internalCapability.threadId, internalCapability.generation)) : undefined, personMessage: turnOrigin(internalCapability).kind === "user" ? store.messagesFor(internalCapability.threadId).find((line) => line.role === "user" && line.id === (directRequestOwners.get(internalCapability.threadId)?.messageId ?? roomRun(internalCapability.generation)?.requestMessageId))?.text ?? null : null, post: (text, template) => { const source = connectorThread(internalSender.id, internalCapability.threadId); return source ? store.appendMessage(internalCapability.threadId, { role: "bot", kind: "text", text, template, ...(source.group ? { from: { botId: internalSender.id, name: internalSender.name, color: internalSender.color } } : {}) }).id : null; } }) !== PASS) return; const callSignal = turnCallSignals.signal(internalCapability, res); if (await publishedPages.internal({ method, path, res, json, botId: internalSender.id, threadId: internalCapability.threadId, readBody: readInternalBody, requireActive: requireActiveInternalCapability, signal: callSignal, folders: botFolders, post: (text, publishedPage, bundle) => { const source = connectorThread(internalSender.id, internalCapability.threadId); return !source ? null : (bundle && publishedPages.show({ threadId: internalCapability.threadId, card: publishedPage, bundle, bot: internalSender })) || store.appendMessage(internalCapability.threadId, { role: "bot", kind: "text", text, publishedPage, ...(source.group ? { from: { botId: internalSender.id, name: internalSender.name, color: internalSender.color } } : {}) }).id; } }) !== PASS) return;
-      if (isDeviceLocationTool(method, path)) {
-        await readInternalBody();
-        const { threadId, generation } = internalCapability;
-        const direct = directRequestOwners.get(threadId);
-        const room = roomRun(generation);
-        const messageId = direct?.generation === generation ? direct.messageId : room?.requestMessageId;
-        const line = messageId ? store.messagesFor(threadId).find(message => message.id === messageId && message.role === "user") : undefined;
-        const sendId = line?.sendId;
-        const userTurn = turnOrigin(internalCapability).kind === "user" ||
-          (room && !room.cancelled && !internalCapability.externalRuntime &&
-            guestDrivenTurns.get(threadId) !== generation && requestWorkOrigin({ line }).kind === "user");
-        const connection = userTurn ? locationConnection(threadId, sendId) : undefined;
-        if (!connection) return json(res, 409, { error: "The device that started this task is unavailable for location. Ask for their area if needed." });
-        const location = await readCurrentDeviceLocation(connection, turnCallSignals.signal(internalCapability, res));
-        requireActiveInternalCapability();
-        if (!location || typeof location === "string") return json(res, 409, { error: locationFailureMessage(location) });
-        return json(res, 200, { location });
-      }
+      if (await handleDeviceLocationInternal({
+        method, path, res, json, readBody: readInternalBody, requireActive: requireActiveInternalCapability,
+        userTurn: Boolean(turnOrigin(internalCapability).kind === "user" || (() => { const room = roomRun(internalCapability.generation), line = room?.requestMessageId ? store.messagesFor(internalCapability.threadId).find(m => m.id === room.requestMessageId && m.role === "user") : undefined; return room && !room.cancelled && !internalCapability.externalRuntime && guestDrivenTurns.get(internalCapability.threadId) !== internalCapability.generation && requestWorkOrigin({ line }).kind === "user"; })()),
+        locate: () => {
+          const { threadId, generation } = internalCapability, direct = directRequestOwners.get(threadId), messageId = direct?.generation === generation ? direct.messageId : roomRun(generation)?.requestMessageId;
+          const sendId = messageId ? store.messagesFor(threadId).find(m => m.id === messageId && m.role === "user")?.sendId : undefined, signal = turnCallSignals.signal(internalCapability, res);
+          return locateForTool(threadId, sendId, signal, (s) => phones.locate(internalCapability, sendId, { signal: s, active: () => internalCapabilityIsActive(internalCapability) }));
+        },
+      }) !== PASS) return;
       const delegatedThisTurn = (taskId: string) => {
         (internalCapability.delegatedThisTurn ??= new Set()).add(taskId);
       };

@@ -4,6 +4,7 @@ import { api } from "@/state/store";
 import {
   ALL_PHONE_APPS,
   PHONE_CAPABILITIES,
+  pickKnownPhoneApps,
   type PhoneApps,
   type PhoneCapability,
   type PhoneGrant,
@@ -37,7 +38,7 @@ const PHONES_POLL_MS = 15_000;
 
 /** Mirrors the server: an unset grant list means every app, for every bot. */
 export function effectivePhoneApps(bot: { phoneApps?: PhoneApps }): PhoneApps {
-  return bot.phoneApps ?? ALL_PHONE_APPS;
+  return pickKnownPhoneApps(bot.phoneApps) ?? ALL_PHONE_APPS;
 }
 
 export function nextPhoneApps(

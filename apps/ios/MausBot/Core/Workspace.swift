@@ -42,6 +42,7 @@ final class Workspace {
     }
 
     let server: Server
+    let phoneBridge: PhoneBridge
     @ObservationIgnored let thumbnails: Thumbnails
     @ObservationIgnored let documents: UploadPreviews
     #if DEBUG || VERIFICATION
@@ -129,18 +130,23 @@ final class Workspace {
     @ObservationIgnored private(set) var closed = false
     @ObservationIgnored private var marked: ReadTarget?
 
-    init(server: Server, file: LocalFile?, initial: Result<LocalState, Error>? = nil) {
+    init(server: Server, file: LocalFile?, initial: Result<LocalState, Error>? = nil,
+         alarmScheduler: (any PhoneAlarmScheduler)? = nil) {
         self.server = server
+        let ledgerURL = file == nil ? nil : URL.applicationSupportDirectory.appending(path: "phone-alarms.json")
+        self.phoneBridge = PhoneBridge(ledgerURL: ledgerURL, alarmScheduler: alarmScheduler)
         self.thumbnails = Thumbnails(connection: server.connection)
         self.documents = UploadPreviews(connection: server.connection)
         self.routes = server.connection.routes
         self.companion = !server.connection.token.hasPrefix("omb_sess_") && !server.connection.token.isEmpty
         self.file = file
         restoreLocal(initial)
+        phoneBridge.bind(to: self)
     }
 
     private init(pausing source: Workspace) {
         server = source.server
+        phoneBridge = source.phoneBridge
         thumbnails = source.thumbnails
         documents = source.documents
         file = nil
@@ -389,6 +395,7 @@ final class Workspace {
 
     func suspend() {
         foreground = false
+        phoneBridge.suspend()
         incomingAlert = nil
         thumbnails.clear()
         if status != .revoked { status = .connecting }
@@ -422,12 +429,14 @@ final class Workspace {
         Task { [documents] in await documents.erase() }
         closed = true
         let unregister = local.remoteAlerts || local.pushRemovalPending
-        if server.connection.token.hasPrefix("omb_sess_") || unregister {
+        let unphone = local.phoneRegistered
+        if server.connection.token.hasPrefix("omb_sess_") || unregister || unphone {
             let remote = server
             let wait = shuttingDown
             Task {
                 await wait?.value
                 if unregister { try? await remote.change("push/device", method: "DELETE") }
+                if unphone { try? await remote.delete("phones/self") }
                 if remote.connection.token.hasPrefix("omb_sess_") { try? await remote.change("auth/logout") }
                 await remote.disconnect()
             }
@@ -501,6 +510,7 @@ final class Workspace {
                             if !self.thread.isEmpty && self.loadedThread != self.thread && !self.loading { self.reload() }
                             self.lastError = nil
                             self.refreshExtras()
+                            self.phoneBridge.scheduleSync(in: self)
                         } else {
                             if let report = event.report { try await self.adopt(report) }
                             self.consume(event)
@@ -757,6 +767,7 @@ final class Workspace {
         case "notifications.read", "inbox": requestInbox()
         case "routine", "routine.run", "routine.deleted": requestExtras([.routines])
         case "config": requestExtras([.settings])
+        case "device.job": phoneBridge.wake(in: self)
         default: break
         }
     }

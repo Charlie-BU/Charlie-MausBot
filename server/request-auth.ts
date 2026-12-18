@@ -16,7 +16,7 @@ export type LoopbackTrust = "owner" | "service";
 export type RequestAuth =
   | {
     kind: "loopback"; scopes: readonly Scope[]; trust?: "service";
-    /** Set only on the verified companion-token path: the sidecar's id for the phone that authenticated. */
+    /** The sidecar's id for the authenticated phone: verified with companionMutationToken on desktop, or forwarded on owner-trust loopback when standalone. */
     companionDevice?: string;
   }
   | { kind: "session"; session: SessionRecord; via: "bearer" | "cookie" | "ticket"; scopes: readonly Scope[] };
@@ -722,6 +722,15 @@ export function resolveRequestAuth(req: IncomingMessage, options: ResolveOptions
         return deny(403, "forbidden: on this shared server a local request without a session may only use the service routes; sign in to change settings, people or access");
       }
       return { auth: { kind: "loopback", scopes: SERVICE_SCOPES, trust: "service" }, status: 401, error: "" };
+    }
+    if (options.loopbackMutationToken === undefined && req.headers["x-openmausbot-companion"] === "1") {
+      const device = headerValue(req.headers["x-openmausbot-companion-device"]);
+      if (
+        !device ||
+        !/^[\w-]{1,128}$/.test(device) ||
+        (companionDenial({ path, method, authenticated: true }) && !isCompanionNotice(method, path))
+      ) return deny(403, "forbidden: invalid companion request");
+      return { auth: { kind: "loopback", scopes: LOOPBACK_SCOPES, companionDevice: device }, status: 401, error: "" };
     }
     return { auth: { kind: "loopback", scopes: LOOPBACK_SCOPES }, status: 401, error: "" };
   }

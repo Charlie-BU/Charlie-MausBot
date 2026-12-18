@@ -1,15 +1,32 @@
 import { noticeSummary, type ChatNoticeKey } from "../chat-notices.ts";
-// The phone integration's per-turn pieces: the mount, the prompt part and the internal MCP handler (owner check, per-bot
-// verdict, decision rows, the phone job, write activity). A send waits on the person's Send tap on the phone, never on a
-// card of OpenMausBot's own.
+// The phone integration's per-turn pieces: the mount, the prompt part, the location bridge and the internal MCP handler.
+import { DEVICE_LOCATION_TIMEOUT, parseDeviceLocation, type LocationResult } from "../../shared/device-location.ts";
 import { isOutboundTool } from "../../shared/outbound.ts";
-import { PHONE_MCP_SERVER, phoneToolCapability, type PhoneCapability, type PhoneToolName } from "../../shared/phone-apps.ts";
+import {
+  PHONE_INTERNAL_LOCATION_TOOL,
+  PHONE_MCP_CAPABILITIES,
+  PHONE_MCP_SERVER,
+  phoneToolCapability,
+  type PhoneCapability,
+  type PhoneToolName,
+} from "../../shared/phone-apps.ts";
 import { appendDecision } from "../decision-log.ts";
 import { harnessMcpTokenEnv } from "../harness-mcp-token.ts";
+import { resolveDeviceAddress } from "../host/device-location.ts";
 import { AGENTS_NODE_FLAG, SPAWNED_PROXIES } from "../proxy-paths.ts";
 import type { BotRecord } from "../store.ts";
 import type { PromptPart } from "../system-prompt.ts";
-import { capName, phoneAccess, phoneAppsFor, phoneSystemPrompt, phoneWithheldPrompt, type PhoneAccess, type PhoneBot, type PhonePlace } from "./access.ts";
+import {
+  capName,
+  phoneAccess,
+  phoneAppsFor,
+  phoneCapabilityAccess,
+  phoneSystemPrompt,
+  phoneWithheldPrompt,
+  type PhoneAccess,
+  type PhoneBot,
+  type PhonePlace,
+} from "./access.ts";
 import { PHONE_NO_PHONE_TEXT, PHONE_PLACE_PROMPT } from "./instructions.ts";
 import { PHONE_JOB_TIMEOUT_MS, PHONE_SEND_TIMEOUT_MS, type PhoneJobs } from "./jobs.ts";
 import type { PhoneRecord, PhoneRegistry } from "./registry.ts";
@@ -32,9 +49,11 @@ export interface PhoneHostDeps {
   active(capability: TurnCapability): boolean;
 }
 
+export type PhoneLocateOutcome = { kind: "phone"; result: LocationResult } | { kind: "skip" };
+
 export interface PhoneHost {
-  /** The owner has a phone that allows an app this bot was granted. */
   mounts(bot: PhoneBot, owner: string | null): boolean;
+  hasGrantedApp(bot: PhoneBot, owner: string | null): boolean;
   integration(bot: PhoneBot, owner: string | null, mint: () => string, harnessUrl: string): { command: string; args: string[]; env: Record<string, string> } | null;
   prompt(bot: PhoneBot, owner: string | null): string;
   /** The phone part and, only beside a non-empty one, where the person is: a section of its own, volatile, so a turn
@@ -43,15 +62,16 @@ export interface PhoneHost {
   /** For a turn that may not use the phone although the owner's phone would serve this bot: say so, so it does not guess. */
   withheld(bot: PhoneBot, owner: string | null): string;
   handle(body: unknown, capability: TurnCapability, assertActive: () => void): Promise<PhoneToolsList | PhoneToolResult>;
+  locate(capability: TurnCapability, options: { fromPhone: boolean; preferredKey?: string | null; signal?: AbortSignal; active?: () => boolean }): Promise<PhoneLocateOutcome>;
   /** The PHONE_* names for the per-bot tool grants picker (/api/connectors/tools); null when no phone is registered. */
   toolListing(): { phone: Array<{ name: string; description: string }> } | null;
 }
 
 const NOT_OWNER_TEXT = "This conversation can't use a phone: only the owner's own turns can.";
 const GONE_TEXT = "This bot no longer exists.";
+const LOCATION_TOOL_NAME = "get_user_location";
 
-/** The default phone: used ones first, the latest use first; then never-used ones, the newest pairing first. The poll
- * heartbeat (`seen`) never ranks: a phone that merely polled must not take a send meant for the one in use. */
+/** The default phone: used ones first, the latest use first; then never-used ones, the newest pairing first. */
 const byUse = (a: PhoneRecord, b: PhoneRecord) =>
   a.lastUsedAt !== null && b.lastUsedAt !== null ? b.lastUsedAt - a.lastUsedAt
     : a.lastUsedAt !== null ? -1 : b.lastUsedAt !== null ? 1 : b.registeredAt - a.registeredAt;
@@ -64,21 +84,31 @@ const denied = (name: string, text: string, rule: string, code: ChatNoticeKey): 
 
 export function createPhoneHost(deps: PhoneHostDeps): PhoneHost {
   const { registry, jobs } = deps;
-  /** The owner's phones that allow at least one app, in default order. */
   const phonesOf = (owner: string) => registry.forOwner(owner)
     .filter((phone) => Object.values(phone.registration.capabilities).some(Boolean))
     .sort(byUse);
-  /** The apps any of the owner's phones allows: what exists for the verdict. The chosen phone's own apps decide the pick. */
   const merged = (phones: PhoneRecord[]) => Object.assign({}, ...phones.map((phone) => phone.registration.capabilities)) as Partial<Record<PhoneCapability, string>>;
-  const mounts = (bot: PhoneBot, owner: string | null) => {
+  const hasAny = (bot: PhoneBot, owner: string | null, subset: readonly PhoneCapability[]) => {
     if (owner === null) return false;
     const grants = phoneAppsFor(bot);
-    const granted = (Object.keys(grants) as PhoneCapability[]).filter((cap) => grants[cap]);
+    const granted = subset.filter((cap) => grants[cap]);
     return phonesOf(owner).some((phone) => granted.some((cap) => allows(phone, cap)));
   };
+  const mounts = (bot: PhoneBot, owner: string | null) => hasAny(bot, owner, PHONE_MCP_CAPABILITIES);
+  const hasGrantedApp = (bot: PhoneBot, owner: string | null) => hasAny(bot, owner, [...PHONE_MCP_CAPABILITIES, "location"]);
   const prompt = (bot: PhoneBot, owner: string | null) => (owner === null ? "" : phoneSystemPrompt(bot, phonesOf(owner).map(({ registration }) => registration)));
+  const recordRows = (capability: TurnCapability, bot: BotRecord, rows: PhoneAccess["rows"]) => {
+    for (const row of rows) {
+      appendDecision(deps.dataDir, {
+        threadId: capability.threadId, botId: bot.id, botName: bot.name, tool: row.tool,
+        decision: row.decision, source: "connector-scope", rule: row.rule,
+        ...(row.summary ? { summary: row.summary, summaryCode: row.summaryCode, summaryParams: row.summaryParams } : {}),
+      });
+    }
+  };
   return {
     mounts,
+    hasGrantedApp,
     integration(bot, owner, mint, harnessUrl) {
       if (!mounts(bot, owner)) return null;
       const token = mint();
@@ -92,13 +122,65 @@ export function createPhoneHost(deps: PhoneHostDeps): PhoneHost {
       const text = prompt(bot, owner);
       return [{ id: "device", label: "Phone", text }, { id: "device-place", label: "Where the person is", text: text && PHONE_PLACE_PROMPT[place] }];
     },
-    withheld: (bot, owner) => (owner !== null && mounts(bot, owner) ? phoneWithheldPrompt(bot, phonesOf(owner).map(({ registration }) => registration)) : ""),
+    withheld: (bot, owner) => (owner !== null && hasGrantedApp(bot, owner) ? phoneWithheldPrompt(bot, phonesOf(owner).map(({ registration }) => registration)) : ""),
     toolListing: () => (registry.list(null, () => false).length === 0 ? null : { phone: PHONE_TOOLS.map(({ name, description }) => ({ name, description })) }),
+    async locate(capability, options) {
+      const bot = deps.bot(capability.botId);
+      if (!bot) return options.fromPhone ? { kind: "phone", result: null } : { kind: "skip" };
+      const owner = deps.turnOwner(capability);
+      if (owner === null) {
+        if (options.fromPhone) recordRows(capability, bot, denied(LOCATION_TOOL_NAME, NOT_OWNER_TEXT, "phone:not-owner", "chat.notice.phone.notOwner").rows);
+        return options.fromPhone ? { kind: "phone", result: "permission-denied" } : { kind: "skip" };
+      }
+      const ownerPhones = registry.forOwner(owner).sort(byUse);
+      if (ownerPhones.length === 0) return { kind: "skip" };
+      const preferred = options.preferredKey ? ownerPhones.find((phone) => phone.key === options.preferredKey) : undefined;
+      const candidates = preferred ? [preferred, ...ownerPhones.filter((phone) => phone.key !== preferred.key)] : ownerPhones;
+      const chosen = options.fromPhone
+        ? (preferred ?? candidates.find((phone) => allows(phone, "location")) ?? candidates[0]!)
+        : candidates.find((phone) => allows(phone, "location") && registry.online(phone.key));
+      if (!chosen) return { kind: "skip" };
+      const verdict = phoneCapabilityAccess(bot, chosen.registration.capabilities, "location", LOCATION_TOOL_NAME, "Read location", false);
+      if (!verdict.ok) {
+        if (options.fromPhone) {
+          recordRows(capability, bot, verdict.rows);
+          return { kind: "phone", result: "permission-denied" };
+        }
+        return { kind: "skip" };
+      }
+      recordRows(capability, bot, verdict.rows);
+      const isLive = options.active ?? (() => deps.active(capability));
+      const active = () => {
+        if (options.signal?.aborted || !isLive() || deps.turnOwner(capability) !== owner) return false;
+        const liveBot = deps.bot(capability.botId);
+        const current = registry.get(chosen.key);
+        return Boolean(liveBot && current && current.owner === owner &&
+          phoneCapabilityAccess(liveBot, current.registration.capabilities, "location", LOCATION_TOOL_NAME, "Read location", false).ok);
+      };
+      const outcome = await jobs.request(chosen.key, PHONE_INTERNAL_LOCATION_TOOL, {}, {
+        active,
+        timeoutMs: DEVICE_LOCATION_TIMEOUT,
+        offlineText: `${chosen.registration.name} is offline. Open the MausBot app on it.`,
+        online: () => registry.online(chosen.key),
+      });
+      if (options.signal?.aborted) return { kind: "phone", result: null };
+      if (!outcome.ok) {
+        if (!options.fromPhone) return { kind: "skip" };
+        const reason = outcome.code === "denied" ? "permission-denied"
+          : outcome.code === "timeout" ? "position-timed-out"
+            : "position-unavailable";
+        return { kind: "phone", result: reason };
+      }
+      registry.used(chosen.key);
+      const fix = parseDeviceLocation(outcome.result);
+      if (!fix) return options.fromPhone ? { kind: "phone", result: "position-unavailable" } : { kind: "skip" };
+      const signal = options.signal ?? AbortSignal.timeout(5_000);
+      const resolved = await resolveDeviceAddress(fix, signal);
+      return { kind: "phone", result: signal.aborted ? null : resolved };
+    },
     async handle(body, capability, assertActive) {
       return phoneRpc(body as { method?: unknown; params?: unknown }, {
         assertActive,
-        // Re-read the live bot and the turn's owner on every call, so a permission change wins over a request
-        // authenticated under the old one.
         authorize: (name) => {
           const bot = deps.bot(capability.botId);
           if (!bot) return { ok: false, text: GONE_TEXT };
@@ -107,12 +189,9 @@ export function createPhoneHost(deps: PhoneHostDeps): PhoneHost {
           const verdict = owner === null ? denied(name, NOT_OWNER_TEXT, "phone:not-owner", "chat.notice.phone.notOwner")
             : phones.length === 0 ? denied(name, PHONE_NO_PHONE_TEXT, "phone:no-phone", "chat.notice.phone.noPhone")
               : phoneAccess(bot, merged(phones), name);
-          for (const row of verdict.rows) {
-            appendDecision(deps.dataDir, { threadId: capability.threadId, botId: bot.id, botName: bot.name, tool: row.tool, decision: row.decision, source: "connector-scope", rule: row.rule, ...(row.summary ? { summary: row.summary, summaryCode: row.summaryCode, summaryParams: row.summaryParams } : {}) });
-          }
+          recordRows(capability, bot, verdict.rows);
           return verdict.ok ? { ok: true } : { ok: false, text: verdict.text };
         },
-        // A named phone is looked up among all of the owner's phones; the default only among those allowing the tool's app.
         phone: (preferred, name) => {
           const owner = deps.turnOwner(capability);
           const phones = owner === null ? [] : registry.forOwner(owner).sort(byUse);

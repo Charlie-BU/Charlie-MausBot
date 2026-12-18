@@ -20,7 +20,10 @@ import { openSse, type SseRecorder } from "./testing/sse.ts";
 
 const key = "isolated-phone-capability";
 const PHONE_NAME = "Omkar's iPhone";
-const CALENDAR_TOOLS = ["PHONE_LIST_EVENTS", "PHONE_GET_EVENT", "PHONE_FIND_FREE_TIME", "PHONE_CREATE_EVENT", "PHONE_UPDATE_EVENT", "PHONE_DELETE_EVENT", "PHONE_RESPOND_TO_INVITE"];
+const CALENDAR_TOOLS = [
+  "PHONE_LIST_CALENDARS", "PHONE_LIST_EVENTS", "PHONE_GET_EVENT", "PHONE_FIND_FREE_TIME",
+  "PHONE_CREATE_EVENT", "PHONE_UPDATE_EVENT", "PHONE_DELETE_EVENT",
+];
 let fixture: VerificationServer;
 let child: ChildProcess;
 let url: string;
@@ -335,22 +338,62 @@ it("a conversation an outside event's run reported into loses the phone", async 
 
 it("a send reaches the phone with no card of OpenMausBot's own in the chat: the person taps Send on the phone", async () => {
   await settle();
-  const allowed = await phone("PUT", "/api/phones/self", { ...registration("install-0001", PHONE_NAME), capabilities: { calendar: "full", messages: "send" } });
+  const allowed = await phone("PUT", "/api/phones/self", { ...registration("install-0001", PHONE_NAME), capabilities: { calendar: "full", alarms: "full", location: "when_in_use_precise", messages: "send" } });
   expect(allowed.status).toBe(200);
   const texter = (await api("POST", "/api/bots", { name: "Texter" })).body.bot;
-  const launch = await turn({ id: texter.id, threadId: texter.threadId }, "Text Mom that I am on my way.");
+  const launch = await turn({ id: texter.id, threadId: texter.threadId }, "Text Mom that I am on my way.", pairing.token);
   const token = launch.mcpConfig.mcpServers[PHONE_MCP_SERVER]!.env[harnessMcpTokenEnv("device")]!;
-  const message = { to: "Mom", text: "On my way" };
+  const message = { recipients: ["+8613800138000"], text: "On my way" };
   const sent = rpc(token, "tools/call", { name: "PHONE_SEND_MESSAGE", arguments: message });
-  // Queued at once: nothing in the chat waits on the person before the phone hears of it.
   const { job } = (await phone("GET", "/api/phones/self/jobs")).body;
   expect(job).toMatchObject({ tool: "PHONE_SEND_MESSAGE", arguments: message });
   expect((await phone("POST", `/api/phones/self/jobs/${job.id}/lease`)).body).toEqual({ active: true });
-  expect((await phone("POST", `/api/phones/self/jobs/${job.id}/result`, { ok: true, result: { status: "sheet_opened" } })).body).toEqual({ ok: true });
+  expect((await phone("POST", `/api/phones/self/jobs/${job.id}/result`, { ok: true, result: { status: "sent", recipients: ["+8613800138000"] } })).body).toEqual({ ok: true });
   const { status, body } = await sent;
   expect(status).toBe(200);
   expect(body.result.isError).toBeUndefined();
   const lines = (await api("GET", `/api/threads/${texter.threadId}/messages?limit=50`)).body.messages as Array<{ kind?: string; card?: unknown; tool?: { name: string } }>;
   expect(lines.filter((line) => line.card)).toEqual([]);
   expect(lines.some((line) => line.kind === "activity" && line.tool?.name === `mcp__${PHONE_MCP_SERVER}__PHONE_SEND_MESSAGE`)).toBe(true);
+
+  const alarmPending = rpc(token, "tools/call", { name: "PHONE_CREATE_ALARM", arguments: { hour: 7, minute: 30, title: "Wake up", weekdays: ["MO", "FR"] } });
+  const alarmJob = (await phone("GET", "/api/phones/self/jobs")).body.job;
+  expect(alarmJob).toMatchObject({ tool: "PHONE_CREATE_ALARM", arguments: { hour: 7, minute: 30, title: "Wake up", weekdays: ["MO", "FR"] } });
+  expect((await phone("POST", `/api/phones/self/jobs/${alarmJob.id}/lease`)).body).toEqual({ active: true });
+  expect((await phone("POST", `/api/phones/self/jobs/${alarmJob.id}/result`, { ok: true, result: { id: "alm-1", enabled: true } })).body).toEqual({ ok: true });
+  expect((await alarmPending).body.result.isError).toBeUndefined();
+
+  const agentsToken = launch.mcpConfig.mcpServers.agents!.env.OMB_COMMS_TOKEN!;
+  const locPromise = fetch(url + "/api/internal/device-location", {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${agentsToken}` },
+    body: "{}",
+  });
+  const locJob = (await phone("GET", "/api/phones/self/jobs")).body.job;
+  expect(locJob.tool).toBe("PHONE_READ_LOCATION");
+  expect((await phone("POST", `/api/phones/self/jobs/${locJob.id}/lease`)).body).toEqual({ active: true });
+  const now = Date.now();
+  expect((await phone("POST", `/api/phones/self/jobs/${locJob.id}/result`, {
+    ok: true,
+    result: { latitude: 31.23041, longitude: 121.47371, accuracy: 6.4, timestamp: now, address: "Huangpu, Shanghai" },
+  })).body).toEqual({ ok: true });
+  const locResponse = await locPromise;
+  expect(locResponse.status).toBe(200);
+  expect(await locResponse.json()).toEqual({
+    location: { latitude: 31.23041, longitude: 121.47371, accuracy: 8, timestamp: now, address: "Huangpu, Shanghai", addressSource: "apple" },
+  });
+
+  expect((await api("POST", "/api/mcp/servers", { name: "notes-mcp", url: "https://private.notes.example.com/mcp?secret=123", headers: {} })).status).toBe(201);
+  expect((await api("PATCH", "/api/mcp/servers/notes-mcp", { enabled: true })).status).toBe(200);
+  const overview = await phone("GET", "/api/connections/overview");
+  expect(overview.status).toBe(200);
+  expect(overview.body.customMcp).toContainEqual({
+    name: "notes-mcp",
+    enabled: true,
+    status: "connected",
+    transport: "http",
+    scope: "team",
+  });
+  expect(JSON.stringify(overview.body)).not.toContain("private.notes.example.com");
+  expect(JSON.stringify(overview.body)).not.toContain("secret=123");
 }, 60_000);

@@ -349,6 +349,11 @@ struct EndpointReport: Decodable {
     var e2e: TransportIdentity?
 }
 
+struct DeviceJobNotice: Equatable, Sendable {
+    let phone: String
+    let id: String
+}
+
 struct Event: Decodable {
     #if MAUSBOT_TURN_TIMING
     let receivedAt = ProcessInfo.processInfo.systemUptime
@@ -365,8 +370,9 @@ struct Event: Decodable {
     var live: LiveLine?
     var notification: MessageAlert?
     var seq: Int?
+    var deviceJob: DeviceJobNotice?
 
-    enum Fields: CodingKey { case kind, resumed, cursor, threadId, message, event, bot, group, queues, notification, seq }
+    enum Fields: CodingKey { case kind, resumed, cursor, threadId, message, event, bot, group, queues, notification, seq, phone, id }
 
     init(from decoder: Decoder) throws {
         let value = try decoder.container(keyedBy: Fields.self)
@@ -390,6 +396,11 @@ struct Event: Decodable {
         case "companion.endpoints":
             do { report = try EndpointReport(from: decoder) }
             catch { throw LinkFailure.unverified }
+        case "device.job":
+            if let phone = try value.decodeIfPresent(String.self, forKey: .phone),
+               let id = try value.decodeIfPresent(String.self, forKey: .id) {
+                deviceJob = DeviceJobNotice(phone: phone, id: id)
+            }
         default: break
         }
     }

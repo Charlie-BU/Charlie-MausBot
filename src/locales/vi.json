@@ -4431,10 +4431,7 @@
   "botAccess.phone.notOnPhone": "Không được phép trên điện thoại",
   "botAccess.phone.default": "Đang dùng mặc định: mọi bot đều có thể dùng những gì điện thoại cho phép. Từ máy tính, bot chỉ thay đổi nội dung trên điện thoại khi bạn yêu cầu.",
   "botAccess.phone.cap.calendar": "Lịch",
-  "botAccess.phone.cap.reminders": "Lời nhắc",
-  "botAccess.phone.cap.contacts": "Danh bạ",
   "botAccess.phone.cap.location": "Vị trí",
-  "botAccess.phone.cap.home": "Nhà",
   "botAccess.phone.cap.messages": "Tin nhắn",
   "botAccess.teams.title": "Cũng phụ trách",
   "botAccess.teams.description": "{name} đã có thể nói chuyện với mọi bot ở bất kỳ phòng ban nào. Hãy chọn các phòng ban khác mà nó cũng phụ trách với vai trò Chief of Staff: nó trông coi các bot ở đó, được báo về sự cố của chúng và có thể đề xuất thay đổi cách thiết lập. Phòng ban của chính nó luôn được tính.",
@@ -5959,5 +5956,10 @@
   "grokMove.replyPlaceholder": "Paste your Bot's whole reply",
   "grokMove.refused": "{file}: {reason}",
   "settings.experimental.usbPhoneTakeover": "Watch and take over the USB phone",
-  "about.tagline": "A desktop home for your agents, built on {app}: open source, Apache 2.0 licensed."
+  "about.tagline": "A desktop home for your agents, built on {app}: open source, Apache 2.0 licensed.",
+  "botAccess.phone.cap.alarms": "Báo thức",
+  "chat.notice.phone.denied.alarms": "Báo thức không được cho phép trên điện thoại",
+  "chat.notice.phone.write.PHONE_CREATE_ALARM": "Tạo báo thức trên {phone}",
+  "chat.notice.phone.write.PHONE_UPDATE_ALARM": "Cập nhật báo thức trên {phone}",
+  "chat.notice.phone.write.PHONE_DELETE_ALARM": "Xóa báo thức trên {phone}"
 }

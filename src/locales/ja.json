@@ -6269,10 +6269,7 @@
   "botAccess.phone.notOnPhone": "スマートフォンで許可されていません",
   "botAccess.phone.default": "既定の設定を使用中：すべてのボットがスマートフォンで許可されたものを使えます。コンピューターから使うときは、頼んだときだけボットがスマートフォン上の内容を変更します。",
   "botAccess.phone.cap.calendar": "カレンダー",
-  "botAccess.phone.cap.reminders": "リマインダー",
-  "botAccess.phone.cap.contacts": "連絡先",
   "botAccess.phone.cap.location": "位置情報",
-  "botAccess.phone.cap.home": "ホーム",
   "botAccess.phone.cap.messages": "メッセージ",
   "botAccess.scopes.off": "オフ",
   "botAccess.scopes.offHint": "このボットは使用できません。",
@@ -7943,5 +7940,10 @@
   "settings.bui.about.issues": "Report an issue",
   "settings.bui.about.license": "Apache-2.0 license",
   "settings.experimental.usbPhoneTakeover": "Watch and take over the USB phone",
-  "about.tagline": "A desktop home for your agents, built on {app}: open source, Apache 2.0 licensed."
+  "about.tagline": "A desktop home for your agents, built on {app}: open source, Apache 2.0 licensed.",
+  "botAccess.phone.cap.alarms": "アラーム",
+  "chat.notice.phone.denied.alarms": "スマートフォンでアラームが許可されていません",
+  "chat.notice.phone.write.PHONE_CREATE_ALARM": "{phone} でアラームを作成",
+  "chat.notice.phone.write.PHONE_UPDATE_ALARM": "{phone} のアラームを更新",
+  "chat.notice.phone.write.PHONE_DELETE_ALARM": "{phone} のアラームを削除"
 }

@@ -5420,10 +5420,7 @@
   "botAccess.phone.notOnPhone": "Non consentito sul telefono",
   "botAccess.phone.default": "Predefinito: ogni bot può usare ciò che il telefono consente. Dal computer, i bot intervengono sul telefono solo quando glielo chiedi.",
   "botAccess.phone.cap.calendar": "Calendario",
-  "botAccess.phone.cap.reminders": "Promemoria",
-  "botAccess.phone.cap.contacts": "Contatti",
   "botAccess.phone.cap.location": "Posizione",
-  "botAccess.phone.cap.home": "Casa",
   "botAccess.phone.cap.messages": "Messaggi",
   "botAccess.scopes.off": "Disattivato",
   "botAccess.scopes.offHint": "Questo bot non può usarlo.",
@@ -7021,5 +7018,10 @@
   "grokMove.replyPlaceholder": "Paste your Bot's whole reply",
   "grokMove.refused": "{file}: {reason}",
   "settings.experimental.usbPhoneTakeover": "Watch and take over the USB phone",
-  "about.tagline": "A desktop home for your agents, built on {app}: open source, Apache 2.0 licensed."
+  "about.tagline": "A desktop home for your agents, built on {app}: open source, Apache 2.0 licensed.",
+  "botAccess.phone.cap.alarms": "Sveglie",
+  "chat.notice.phone.denied.alarms": "Sveglie non è consentito sul telefono",
+  "chat.notice.phone.write.PHONE_CREATE_ALARM": "Crea sveglia su {phone}",
+  "chat.notice.phone.write.PHONE_UPDATE_ALARM": "Aggiorna sveglia su {phone}",
+  "chat.notice.phone.write.PHONE_DELETE_ALARM": "Elimina sveglia su {phone}"
 }

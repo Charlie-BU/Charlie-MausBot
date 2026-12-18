@@ -4431,10 +4431,7 @@
   "botAccess.phone.notOnPhone": "Telefonda izin verilmedi",
   "botAccess.phone.default": "Varsayılan kullanılıyor: her bot, telefonun izin verdiklerini kullanabilir. Bilgisayardan, botlar telefonda yalnızca siz istediğinizde bir şey değiştirir.",
   "botAccess.phone.cap.calendar": "Takvim",
-  "botAccess.phone.cap.reminders": "Anımsatıcılar",
-  "botAccess.phone.cap.contacts": "Kişiler",
   "botAccess.phone.cap.location": "Konum",
-  "botAccess.phone.cap.home": "Ev",
   "botAccess.phone.cap.messages": "Mesajlar",
   "botAccess.teams.title": "Ayrıca sorumlu olduğu",
   "botAccess.teams.description": "{name} zaten her departmandaki her botla konuşabilir. Kurmay Başkanı olarak ayrıca sorumlu olacağı diğer departmanları seçin: onların botlarıyla ilgilenir, sorunlarından haberdar olur ve kurulumlarında değişiklik önerebilir. Kendi departmanı her zaman dahildir.",
@@ -5959,5 +5956,10 @@
   "grokMove.replyPlaceholder": "Paste your Bot's whole reply",
   "grokMove.refused": "{file}: {reason}",
   "settings.experimental.usbPhoneTakeover": "Watch and take over the USB phone",
-  "about.tagline": "A desktop home for your agents, built on {app}: open source, Apache 2.0 licensed."
+  "about.tagline": "A desktop home for your agents, built on {app}: open source, Apache 2.0 licensed.",
+  "botAccess.phone.cap.alarms": "Alarmlar",
+  "chat.notice.phone.denied.alarms": "Telefonda Alarmlar izni verilmedi",
+  "chat.notice.phone.write.PHONE_CREATE_ALARM": "{phone} üzerinde alarm oluştur",
+  "chat.notice.phone.write.PHONE_UPDATE_ALARM": "{phone} üzerindeki alarmı güncelle",
+  "chat.notice.phone.write.PHONE_DELETE_ALARM": "{phone} üzerindeki alarmı sil"
 }

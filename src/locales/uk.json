@@ -2656,10 +2656,7 @@
   "botAccess.phone.notOnPhone": "Не дозволено на телефоні",
   "botAccess.phone.default": "Використовується типове налаштування: кожен бот може користуватися тим, що дозволяє телефон. З комп'ютера боти змінюють щось на телефоні, лише коли ви їх про це попросите.",
   "botAccess.phone.cap.calendar": "Календар",
-  "botAccess.phone.cap.reminders": "Нагадування",
-  "botAccess.phone.cap.contacts": "Контакти",
   "botAccess.phone.cap.location": "Місцезнаходження",
-  "botAccess.phone.cap.home": "Дім",
   "botAccess.phone.cap.messages": "Повідомлення",
   "botAccess.teams.title": "Також відповідає за",
   "botAccess.teams.description": "{name} уже може говорити з будь-яким ботом у будь-якому відділі. Виберіть інші відділи, за які він також відповідає як керівник штабу: він опікується їхніми ботами, дізнається про їхні проблеми й може пропонувати зміни в їхньому налаштуванні. Його власний відділ завжди включено.",
@@ -4171,5 +4168,10 @@
   "grokMove.refused": "{file}: {reason}",
   "settings.experimental.usbPhoneTakeover": "Watch and take over the USB phone",
   "settings.keepWarm.title": "Keep prompt cache warm",
-  "about.tagline": "A desktop home for your agents, built on {app}: open source, Apache 2.0 licensed."
+  "about.tagline": "A desktop home for your agents, built on {app}: open source, Apache 2.0 licensed.",
+  "botAccess.phone.cap.alarms": "Будильники",
+  "chat.notice.phone.denied.alarms": "Будильники не дозволені на телефоні",
+  "chat.notice.phone.write.PHONE_CREATE_ALARM": "Створити будильник на {phone}",
+  "chat.notice.phone.write.PHONE_UPDATE_ALARM": "Оновити будильник на {phone}",
+  "chat.notice.phone.write.PHONE_DELETE_ALARM": "Видалити будильник на {phone}"
 }

@@ -317,6 +317,10 @@ describe("resolveRequestAuth", () => {
       loopbackMutationToken: "desktop-secret", companionMutationToken: "relay-secret",
     });
     expect(plain.auth).toEqual({ kind: "loopback", scopes: ["admin", "client"] });
+    const standaloneCompanion = resolveRequestAuth(request({ host: "127.0.0.1:8799", "x-openmausbot-companion": "1", "x-openmausbot-companion-device": "phone-1" }, "PUT"), {
+      sessions, cookieName, streamPath: "/api/events", url: new URL("/api/phones/self", "http://localhost"),
+    });
+    expect(standaloneCompanion.auth).toEqual({ kind: "loopback", scopes: ["admin", "client"], companionDevice: "phone-1" });
     for (const [method, path] of [
       ["POST", "/api/bots/b/browser/live"], ["GET", "/api/bots/b/browser/action"],
       ["POST", "/api/bots/b/browser/restart"],

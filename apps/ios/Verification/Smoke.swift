@@ -107,6 +107,17 @@ struct Smoke {
         if encrypted {
             let skills: SkillMenu = try await server.get(peer.route + "/skills", ["threadId": id])
             try check(skills.enabled.allSatisfy { $0.enabled == true }, "Companion can read enabled skills")
+            await workspace.phoneBridge.loadOverview(in: workspace)
+            try check(workspace.phoneBridge.overview != nil && workspace.phoneBridge.overviewError == nil,
+                      "Companion can read connections overview without secrets")
+            workspace.phoneBridge.setPermissionOverride(.authorized(grant: "full"), for: .alarms)
+            await workspace.phoneBridge.setEnabled(true, for: .alarms, in: workspace)
+            try check(workspace.phoneBridge.syncIssue == nil && !workspace.phoneBridge.phoneNotOffered &&
+                      workspace.local.phoneRegistered,
+                      "Companion phone registers its enabled capabilities via /api/phones/self")
+            await workspace.phoneBridge.setEnabled(false, for: .alarms, in: workspace)
+            try check(!workspace.local.phoneRegistered && workspace.phoneBridge.syncIssue == nil,
+                      "Disabling the last phone capability removes /api/phones/self")
         }
         let key = "iOS-" + UUID().uuidString
         if mode == "basic" || mode == "companion" {
@@ -154,6 +165,17 @@ struct Smoke {
                 _ = try await phone.offer(administrator: true)
                 throw CheckFailed("Client-only privilege escalation")
             } catch ClientError.server(403, _) { try check(true, "Client-only phone cannot issue invitations") }
+            do {
+                let payload = try JSONEncoder().encode(PhoneRegistrationPayload(
+                    installId: "client-only-1234", name: "Guest iPhone", platform: "ios",
+                    appVersion: "1.0", timeZone: "UTC", capabilities: ["calendar": "full"]
+                ))
+                struct Reg: Decodable { let phone: PhoneJSON? }
+                let _: Reg = try await phone.sendJSON("phones/self", body: payload, method: "PUT")
+                throw CheckFailed("Client-only phone registered as owner phone")
+            } catch ClientError.server(403, _) { try check(true, "Client-only phone cannot register personal phone apps") }
+            let adminOverview: ConnectionsOverview = try await editor.get("connections/overview")
+            try check(adminOverview.customMcp.isEmpty, "Admin phone reads connections overview")
             let disabled = try await phone.registerPush(Data(repeating: 27, count: 32), environment: "sandbox", bundleID: "app.mausbot.fixture")
             try check(disabled.push != "on" && disabled.relay == "off", "A signed-out relay cannot be presented as a working push service")
             try await phone.change("push/device", method: "DELETE")

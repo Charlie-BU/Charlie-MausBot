@@ -1,7 +1,7 @@
 import type { ServerTextParams } from "../../shared/server-text.ts";
 import { noticeSummary } from "../chat-notices.ts";
 // Per-bot checks for phone tool calls: the phone's grant decides which apps exist, the bot's grant decides read or write.
-import { PHONE_SLUG, ALL_PHONE_APPS, isPhoneToolName, isPhoneWrite, phoneToolCapability, type PhoneApps, type PhoneCapability, type PhonePlatform } from "../../shared/phone-apps.ts";
+import { PHONE_SLUG, ALL_PHONE_APPS, isPhoneToolName, isPhoneWrite, phoneToolCapability, pickKnownPhoneApps, type PhoneApps, type PhoneCapability, type PhonePlatform } from "../../shared/phone-apps.ts";
 import { connectorScopeRefusalText } from "../connector-verdict.ts";
 import { PHONE_PROMPT, PHONE_WITHHELD_PROMPT, type PHONE_PLACE_PROMPT } from "./instructions.ts";
 
@@ -14,7 +14,7 @@ export interface PhoneBot {
 export type PhonePlace = keyof typeof PHONE_PLACE_PROMPT;
 
 export function phoneAppsFor(bot: PhoneBot): PhoneApps {
-  return bot.phoneApps ?? ALL_PHONE_APPS;
+  return pickKnownPhoneApps(bot.phoneApps) ?? ALL_PHONE_APPS;
 }
 
 export interface PhoneDecisionRow {
@@ -37,29 +37,39 @@ export function describeAction(name: string): string {
   return action ? action[0]!.toUpperCase() + action.slice(1) : name;
 }
 
-/** The phone's grant decides existence; the bot's grant decides read/write. */
-export function phoneAccess(bot: PhoneBot, allowed: Readonly<Partial<Record<PhoneCapability, string>>>, name: string): PhoneAccess {
-  if (!isPhoneToolName(name)) {
-    return { ok: false, text: `${name} is not a phone tool.`, rows: [{ tool: name, summary: "unknown phone tool", decision: "auto-denied", rule: "phone:unknown" }] };
-  }
-  const cap = phoneToolCapability(name);
+export function phoneCapabilityAccess(
+  bot: PhoneBot,
+  allowed: Readonly<Partial<Record<PhoneCapability, string>>>,
+  cap: PhoneCapability,
+  toolName: string,
+  actionLabel: string,
+  write: boolean,
+): PhoneAccess {
   const Cap = capName(cap);
   if (!allowed[cap]) {
     return {
       ok: false,
       text: `${bot.name} can't use ${Cap} on this phone: it is not allowed in the MausBot app on the phone.`,
-      rows: [{ tool: name, ...noticeSummary(`chat.notice.phone.denied.${cap}`), decision: "auto-denied", rule: `phone:${cap}:not-allowed-on-phone` }],
+      rows: [{ tool: toolName, ...noticeSummary(`chat.notice.phone.denied.${cap}`), decision: "auto-denied", rule: `phone:${cap}:not-allowed-on-phone` }],
     };
   }
   const grant = phoneAppsFor(bot)[cap];
-  const call = { kind: "tools" as const, invoked: name, names: [name] };
+  const call = { kind: "tools" as const, invoked: toolName, names: [toolName] };
   if (!grant) {
-    return { ok: false, text: connectorScopeRefusalText(call, "app", bot.name, `Phone ${Cap}`, describeAction(name)), rows: [{ tool: name, decision: "auto-denied", rule: `scope:${PHONE_SLUG}:${cap}:app` }] };
+    return { ok: false, text: connectorScopeRefusalText(call, "app", bot.name, `Phone ${Cap}`, actionLabel), rows: [{ tool: toolName, decision: "auto-denied", rule: `scope:${PHONE_SLUG}:${cap}:app` }] };
   }
-  if (grant === "read" && isPhoneWrite(name)) {
-    return { ok: false, text: connectorScopeRefusalText(call, "write", bot.name, `Phone ${Cap}`, describeAction(name)), rows: [{ tool: name, decision: "auto-denied", rule: `scope:${PHONE_SLUG}:${cap}:write` }] };
+  if (grant === "read" && write) {
+    return { ok: false, text: connectorScopeRefusalText(call, "write", bot.name, `Phone ${Cap}`, actionLabel), rows: [{ tool: toolName, decision: "auto-denied", rule: `scope:${PHONE_SLUG}:${cap}:write` }] };
   }
-  return { ok: true, rows: [{ tool: name, ...noticeSummary("chat.notice.phone.allowed", { tool: name }), decision: "auto-approved", rule: `scope:${PHONE_SLUG}:${cap}` }] };
+  return { ok: true, rows: [{ tool: toolName, ...noticeSummary("chat.notice.phone.allowed", { tool: toolName }), decision: "auto-approved", rule: `scope:${PHONE_SLUG}:${cap}` }] };
+}
+
+/** The phone's grant decides existence; the bot's grant decides read/write. */
+export function phoneAccess(bot: PhoneBot, allowed: Readonly<Partial<Record<PhoneCapability, string>>>, name: string): PhoneAccess {
+  if (!isPhoneToolName(name)) {
+    return { ok: false, text: `${name} is not a phone tool.`, rows: [{ tool: name, summary: "unknown phone tool", decision: "auto-denied", rule: "phone:unknown" }] };
+  }
+  return phoneCapabilityAccess(bot, allowed, phoneToolCapability(name), name, describeAction(name), isPhoneWrite(name));
 }
 
 /** The system prompt part: each phone, its platform and the apps this bot may use on it. Empty when there is nothing to use. */
@@ -70,7 +80,9 @@ export function phoneSystemPrompt(
   const grants = phoneAppsFor(bot);
   if (Object.keys(grants).length === 0 || phones.length === 0) return "";
   const sentences = phones.map((phone) => {
-    const apps = (Object.keys(grants) as PhoneCapability[]).filter((cap) => phone.capabilities[cap]).map((cap) => `${capName(cap)}${grants[cap] === "read" ? " (read only)" : ""}`);
+    const apps = (Object.keys(grants) as PhoneCapability[])
+      .filter((cap) => phone.capabilities[cap])
+      .map((cap) => `${capName(cap)}${cap === "location" ? " (via get_user_location)" : grants[cap] === "read" ? " (read only)" : ""}`);
     return ` ${describePhone(phone)}; this bot may use: ${apps.length ? apps.join(", ") : "nothing yet"}.`;
   });
   return PHONE_PROMPT + sentences.join("");

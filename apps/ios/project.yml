@@ -62,6 +62,10 @@ targets:
         NSCameraUsageDescription: "扫描电脑上的配对二维码，或拍摄要发给 Bot 的照片。"
         NSMicrophoneUsageDescription: "与 Bot 实时通话时，使用麦克风发送你的声音。"
         NSLocalNetworkUsageDescription: "连接你选择的本地 MausBot 电脑。"
+        NSCalendarsFullAccessUsageDescription: "让授权的 Bot 读取和更新你的日历日程。"
+        NSAlarmKitUsageDescription: "让授权的 Bot 设定和管理你的系统闹钟。"
+        NSLocationWhenInUseUsageDescription: "在你需要位置相关帮助时，向授权的 Bot 提供你的精确位置。"
+        NSSupportsLiveActivities: true
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
   MausBotTests:

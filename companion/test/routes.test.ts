@@ -489,4 +489,11 @@ describe("browser control", () => {
     expect(allowed("GET", "/api/bots/b1/browser/live?x=1")).toBe(false);
     expect(isBrowserControlAccess("GET", "/api/bots/b1/browser/live/extra")).toBe(false);
   });
+
+  it("allows read-only connections overview and refuses mutations on it", () => {
+    expect(allowed("GET", "/api/connections/overview")).toBe(true);
+    expect(allowed("POST", "/api/connections/overview")).toBe(false);
+    expect(allowed("DELETE", "/api/connections/overview")).toBe(false);
+    expect(ask("GET", "/api/connections/overview", false)?.status).toBe(401);
+  });
 });

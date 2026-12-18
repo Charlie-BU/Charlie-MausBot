@@ -1,9 +1,32 @@
+import type { ServerResponse } from "node:http";
 import { DEVICE_LOCATION_HEADER, DEVICE_LOCATION_PATH } from "../../shared/device-location.ts";
 import type { DeviceLocations } from "../host/device-location.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 export const isDeviceLocationTool = (method: string, path: string): boolean =>
   method === "POST" && path === "/api/internal/device-location";
+
+export async function handleDeviceLocationInternal(input: {
+  method: string;
+  path: string;
+  res: ServerResponse;
+  json: (res: ServerResponse, status: number, body: unknown) => void;
+  readBody: () => Promise<unknown>;
+  userTurn: boolean;
+  requireActive: () => void;
+  locate: () => Promise<{ ok: true; location: unknown } | { ok: false; error: string }>;
+}): Promise<typeof PASS | void> {
+  if (!isDeviceLocationTool(input.method, input.path)) return PASS;
+  await input.readBody();
+  if (!input.userTurn) {
+    return input.json(input.res, 409, { error: "The device that started this task is unavailable for location. Ask for their area if needed." });
+  }
+  const outcome = await input.locate();
+  input.requireActive();
+  return outcome.ok
+    ? input.json(input.res, 200, { location: outcome.location })
+    : input.json(input.res, 409, { error: outcome.error });
+}
 
 export function createDeviceLocationRoutes(locations: DeviceLocations, sessionLive: (id: string) => boolean): RouteHandler {
   return async ({ method, path, req, res, auth, json, readBody }) => {

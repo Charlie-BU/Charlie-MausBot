@@ -1,9 +1,10 @@
-// Vocabulary for "phone apps as bot tools": the apps a paired phone may allow,
-// per-bot grants, and the PHONE_* tool names served by the `device` MCP server.
 import { isReadOnlyAction } from "./connector-scopes.ts";
 
-export const PHONE_CAPABILITIES = ["calendar", "reminders", "contacts", "location", "home", "messages"] as const;
+export const PHONE_CAPABILITIES = ["calendar", "alarms", "location", "messages"] as const;
 export type PhoneCapability = (typeof PHONE_CAPABILITIES)[number];
+/** Capabilities exposed as PHONE_* tools on the `device` MCP server (`location` routes through built-in `get_user_location`). */
+export const PHONE_MCP_CAPABILITIES = ["calendar", "alarms", "messages"] as const;
+export const PHONE_INTERNAL_LOCATION_TOOL = "PHONE_READ_LOCATION" as const;
 export type PhoneGrant = "read" | "write";
 /** Per-bot grant; an absent key is off. */
 export type PhoneApps = Partial<Record<PhoneCapability, PhoneGrant>>;
@@ -14,24 +15,20 @@ export const PHONE_PLATFORMS = ["ios", "android"] as const;
 export type PhonePlatform = (typeof PHONE_PLATFORMS)[number];
 
 export const PHONE_TOOL_NAMES = [
-  "PHONE_LIST_EVENTS", "PHONE_GET_EVENT", "PHONE_FIND_FREE_TIME", "PHONE_CREATE_EVENT", "PHONE_UPDATE_EVENT", "PHONE_DELETE_EVENT", "PHONE_RESPOND_TO_INVITE",
-  "PHONE_LIST_REMINDERS", "PHONE_CREATE_REMINDER", "PHONE_UPDATE_REMINDER", "PHONE_COMPLETE_REMINDER", "PHONE_DELETE_REMINDER",
-  "PHONE_SEARCH_CONTACTS", "PHONE_GET_CONTACT", "PHONE_CREATE_CONTACT", "PHONE_UPDATE_CONTACT",
-  "PHONE_GET_LOCATION", "PHONE_FIND_PLACES_NEARBY",
-  "PHONE_LIST_HOME", "PHONE_SET_ACCESSORY", "PHONE_RUN_SCENE",
-  "PHONE_SEND_MESSAGE", "PHONE_SEND_WHATSAPP",
+  "PHONE_LIST_CALENDARS", "PHONE_LIST_EVENTS", "PHONE_GET_EVENT", "PHONE_FIND_FREE_TIME",
+  "PHONE_CREATE_EVENT", "PHONE_UPDATE_EVENT", "PHONE_DELETE_EVENT",
+  "PHONE_LIST_ALARMS", "PHONE_GET_ALARM", "PHONE_CREATE_ALARM", "PHONE_UPDATE_ALARM", "PHONE_DELETE_ALARM",
+  "PHONE_SEND_MESSAGE",
 ] as const;
 export type PhoneToolName = (typeof PHONE_TOOL_NAMES)[number];
 
 const TOOL_CAPABILITY: Record<PhoneToolName, PhoneCapability> = {
-  PHONE_LIST_EVENTS: "calendar", PHONE_GET_EVENT: "calendar", PHONE_FIND_FREE_TIME: "calendar", PHONE_CREATE_EVENT: "calendar",
-  PHONE_UPDATE_EVENT: "calendar", PHONE_DELETE_EVENT: "calendar", PHONE_RESPOND_TO_INVITE: "calendar",
-  PHONE_LIST_REMINDERS: "reminders", PHONE_CREATE_REMINDER: "reminders", PHONE_UPDATE_REMINDER: "reminders",
-  PHONE_COMPLETE_REMINDER: "reminders", PHONE_DELETE_REMINDER: "reminders",
-  PHONE_SEARCH_CONTACTS: "contacts", PHONE_GET_CONTACT: "contacts", PHONE_CREATE_CONTACT: "contacts", PHONE_UPDATE_CONTACT: "contacts",
-  PHONE_GET_LOCATION: "location", PHONE_FIND_PLACES_NEARBY: "location",
-  PHONE_LIST_HOME: "home", PHONE_SET_ACCESSORY: "home", PHONE_RUN_SCENE: "home",
-  PHONE_SEND_MESSAGE: "messages", PHONE_SEND_WHATSAPP: "messages",
+  PHONE_LIST_CALENDARS: "calendar", PHONE_LIST_EVENTS: "calendar", PHONE_GET_EVENT: "calendar",
+  PHONE_FIND_FREE_TIME: "calendar", PHONE_CREATE_EVENT: "calendar", PHONE_UPDATE_EVENT: "calendar",
+  PHONE_DELETE_EVENT: "calendar",
+  PHONE_LIST_ALARMS: "alarms", PHONE_GET_ALARM: "alarms", PHONE_CREATE_ALARM: "alarms",
+  PHONE_UPDATE_ALARM: "alarms", PHONE_DELETE_ALARM: "alarms",
+  PHONE_SEND_MESSAGE: "messages",
 };
 
 export function isPhoneToolName(name: unknown): name is PhoneToolName {
@@ -59,6 +56,17 @@ export function normalizePhoneApps(value: unknown): PhoneApps | null {
     if (!(PHONE_CAPABILITIES as readonly string[]).includes(key)) return null;
     if (grant !== "read" && grant !== "write") return null;
     out[key as PhoneCapability] = grant;
+  }
+  return out;
+}
+
+/** Keeps only known capability grants. */
+export function pickKnownPhoneApps(value: PhoneApps | undefined): PhoneApps | undefined {
+  if (!value) return undefined;
+  const out: PhoneApps = {};
+  for (const cap of PHONE_CAPABILITIES) {
+    const grant = value[cap];
+    if (grant === "read" || grant === "write") out[cap] = grant;
   }
   return out;
 }

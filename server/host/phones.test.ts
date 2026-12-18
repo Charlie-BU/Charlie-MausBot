@@ -51,8 +51,14 @@ function world(overrides: Partial<PhonesDeps> = {}) {
     const id = `line-${lines.length + 1}`;
     lines.push({ id, role: "user", sendId, ...(sender ? { sender: { id: sender } } : {}) });
     requests.set(THREAD, { messageId: id, ...request });
+    return id;
   };
-  return { phones, send };
+  const roomSend = (sendId: string) => {
+    const id = `room-${lines.length + 1}`;
+    lines.push({ id, role: "user", sendId });
+    return id;
+  };
+  return { phones, send, roomSend };
 }
 
 describe("where the person is", () => {
@@ -83,6 +89,15 @@ describe("where the person is", () => {
     send("desk-send-000000000004");
     expect(phones.place(THREAD, false)).toBe("unattended");
     expect(phones.place("no-such-thread", true)).toBe("unattended");
+  });
+
+  it("a room message carries the phone's place when sent from the phone, and computer or unattended otherwise", () => {
+    const { phones, roomSend } = world();
+    const fromPhone = roomSend(phones.sendIdFor(session(PHONE_SESSION)));
+    expect(phones.place("room-1", true, fromPhone)).toBe("phone");
+    const fromComputer = roomSend(phones.sendIdFor(loopback));
+    expect(phones.place("room-1", true, fromComputer)).toBe("computer");
+    expect(phones.place("room-1", false, fromComputer)).toBe("unattended");
   });
 
   it("a mounted turn is told where the person is, and no place asks them to choose", () => {
