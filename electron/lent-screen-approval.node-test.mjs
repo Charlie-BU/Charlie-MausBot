@@ -104,15 +104,16 @@ test("createScreenActionAsk fails closed on macOS without an open window, uses D
   assert.equal(await noWin({ name: "click" }, new AbortController().signal), false);
 
   let seenOptions = null;
+  const dialog = {
+    showMessageBox: async (_parent, options) => {
+      seenOptions = options;
+      return { response: 0 };
+    },
+  };
   const withWin = createScreenActionAsk({
     platform: "darwin",
     window: () => ({ isDestroyed: () => false, isVisible: () => true, show() {} }),
-    dialog: {
-      showMessageBox: async (_parent, options) => {
-        seenOptions = options;
-        return { response: 0 };
-      },
-    },
+    dialog,
   });
   assert.equal(await withWin({ name: "bring_to_front" }, new AbortController().signal), true);
   assert.equal(seenOptions.defaultId, 1);
@@ -122,6 +123,16 @@ test("createScreenActionAsk fails closed on macOS without an open window, uses D
   await withWin({ name: "Click Allow to install update" }, new AbortController().signal);
   assert.doesNotMatch(seenOptions.message, /install update/);
   assert.match(seenOptions.message, /\baction\b/);
+
+  const localized = createScreenActionAsk({
+    dialog,
+    window: () => ({ isDestroyed: () => false, isVisible: () => true, show() {} }),
+    platform: "darwin",
+    t: (key, params) => `${key}:${params?.action ?? ""}`,
+  });
+  await localized({ name: "click" }, new AbortController().signal);
+  assert.equal(seenOptions.message, "native.lentAction.title:click");
+  assert.deepEqual(seenOptions.buttons, ["native.lentAction.allowOnce:", "native.lentAction.deny:"]);
 });
 
 test("withComputerUseEnv injects OMB_CUA_* only for legacy records and never mutates Linux or original records", () => {
@@ -171,6 +182,12 @@ readline.createInterface({ input: process.stdin }).on('line', line => {
   }
   const { name: tool, arguments: args } = m.params;
   calls.push({ name: tool, arguments: args });
+  if (tool === 'start_session') {
+    return process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: m.id, result: { content: [{ type: 'text', text: 'started' }], structuredContent: { state: { session: 'lent-1' } } } }) + '\\n');
+  }
+  if ((tool === 'set_agent_cursor_enabled' || tool === 'set_agent_cursor_motion') && typeof args?.session !== 'string') {
+    return process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: m.id, error: { code: -32602, message: 'missing session' } }) + '\\n');
+  }
   if (tool === 'get_window_state') {
     return process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: m.id, result: { content: [{ type: 'text', text: JSON.stringify({ args, calls, ombCuaEnvKeys }) }], structuredContent: { snapshot_id: 's9' } } }) + '\\n');
   }
@@ -196,7 +213,7 @@ readline.createInterface({ input: process.stdin }).on('line', line => {
   assert.deepEqual(gws.args, { pid: 10, window_id: 20, screenshot_format: "jpeg", screenshot_quality: 75 });
   assert.deepEqual(gws.calls.slice(0, 2), [
     { name: "start_session", arguments: { cursor_motion: { glide_duration_ms: 120 } } },
-    { name: "set_agent_cursor_enabled", arguments: { enabled: false } },
+    { name: "set_agent_cursor_enabled", arguments: { session: "lent-1", enabled: false } },
   ]);
 
   const explicit = JSON.parse((await modern.call({ action: "computer_call", tool_name: "get_window_state", arguments: { pid: 10, window_id: 20, screenshot_format: "png" } }, signal)).content[0].text);
@@ -214,8 +231,8 @@ readline.createInterface({ input: process.stdin }).on('line', line => {
   const afterSync = JSON.parse((await modern.call({ action: "computer_call", tool_name: "list_apps", arguments: {} }, signal)).content[0].text);
   const tailNames = afterSync.calls.slice(-3);
   assert.deepEqual(tailNames, [
-    { name: "set_agent_cursor_motion", arguments: { glide_duration_ms: 600 } },
-    { name: "set_agent_cursor_enabled", arguments: { enabled: true } },
+    { name: "set_agent_cursor_motion", arguments: { session: "lent-1", glide_duration_ms: 600 } },
+    { name: "set_agent_cursor_enabled", arguments: { session: "lent-1", enabled: true } },
     { name: "list_apps", arguments: {} },
   ]);
 

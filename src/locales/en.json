@@ -11271,5 +11271,9 @@
   "cliLogin.allow": "Allow",
   "cliLogin.deny": "Deny",
   "computerSharing.waiting": "Waiting for the server to connect",
-  "computerSharing.otherIntro": "Choose what this server’s bots can use. Shared files and screen content may be sent to its AI provider. Access stays on when you switch servers, until you stop sharing or close the desktop app."
+  "computerSharing.otherIntro": "Choose what this server’s bots can use. Shared files and screen content may be sent to its AI provider. Access stays on when you switch servers, until you stop sharing or close the desktop app.",
+  "native.lentAction.title": "Allow {action} on this computer?",
+  "native.lentAction.detail": "A bot on a connected server wants to run {action} on this computer.",
+  "native.lentAction.allowOnce": "Allow once",
+  "native.lentAction.deny": "Deny"
 }

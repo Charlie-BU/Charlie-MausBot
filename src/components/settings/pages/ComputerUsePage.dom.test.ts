@@ -206,6 +206,31 @@ describe("ComputerUsePage", () => {
     expect(host.querySelector("[data-cu-relaunch]")).toBeNull();
   });
 
+  it("shows secondary relaunch row on macOS whenever Screen Recording is missing even if cached probe still says denied, and skips polling for on-demand Automation", async () => {
+    vi.useFakeTimers();
+    const { computerUse, setProbe, setDriver } = installOgb();
+    setProbe(MAC_PROBE_MISSING);
+    setDriver({
+      ...MAC_DRIVER_MISSING,
+      reason: "permissions",
+      missingPermissions: ["screen"],
+    });
+    await renderPage();
+
+    expect(host.querySelector("[data-cu-primary-action]")?.textContent).toBe("Grant access");
+    expect(host.querySelector("[data-cu-relaunch]")).not.toBeNull();
+
+    const probesBefore = computerUse.probe.mock.calls.length;
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-perm-action="automation"]')!.click();
+    });
+    expect(computerUse.request).toHaveBeenCalledWith("automation");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6_000);
+    });
+    expect(computerUse.probe.mock.calls.length).toBe(probesBefore);
+  });
+
   it("saves cursor, approval, screenshot, and observe_after preferences and copies diagnostics", async () => {
     const { computerUse, setProbe, setDriver } = installOgb();
     setProbe({
@@ -309,13 +334,11 @@ describe("ComputerUsePage", () => {
     });
     expect(sharing.pause).toHaveBeenCalledOnce();
 
-    // Expand server lending fold row.
     await act(async () => {
       host.querySelector<HTMLButtonElement>('[data-settings-disclosure="lend-srv-1"] button')!.click();
     });
     expect(sharing.state).toHaveBeenCalledWith("srv-1");
 
-    // Toggle terminal switch and save.
     await act(async () => {
       host.querySelector<HTMLButtonElement>("[data-sharing-terminal]")!.click();
     });
@@ -324,7 +347,6 @@ describe("ComputerUsePage", () => {
     });
     expect(sharing.save).toHaveBeenCalledWith("srv-1", expect.objectContaining({ terminal: true, computer: true }));
 
-    // Stop sharing (revoke).
     await act(async () => {
       host.querySelector<HTMLButtonElement>("[data-sharing-revoke]")!.click();
     });
@@ -372,8 +394,12 @@ describe("ComputerUsePage", () => {
     expect(host.querySelector('[data-settings-disclosure="lend-srv-2"]')?.textContent).toContain("Sharing");
   });
 
-  it("shows elsewhere notice cleanly when window.ogb.computerUse is absent", async () => {
+  it("shows elsewhere notice cleanly when window.ogb.computerUse is absent or remoteClient is active", async () => {
     Object.defineProperty(window, "ogb", { value: {}, configurable: true, writable: true });
+    await renderPage();
+    expect(host.textContent).toContain("Managed on this computer");
+
+    installOgb({ remoteClient: { active: true } });
     await renderPage();
     expect(host.textContent).toContain("Managed on this computer");
   });

@@ -162,6 +162,7 @@ export function PermissionsSection({
     (item) => item.required && item.status !== "granted",
   );
   const relaunchNeeded = needsScreenRelaunch(probe, driver);
+  const showRelaunchRow = isMac && !driver.running && driver.missingPermissions.includes("screen");
 
   let statusTitle = t("computerUse.status.ready");
   let statusReason = t("computerUse.status.readyReason");
@@ -239,9 +240,9 @@ export function PermissionsSection({
             title={statusTitle}
             leading={<SettingsMark><MousePointerClick /></SettingsMark>}
             subtitle={
-              <span role="status" className="inline-flex items-center">
+              <span role="status">
                 <StatusDot tone={statusTone} />
-                <span>{statusReason}</span>
+                {statusReason}
               </span>
             }
           >
@@ -327,7 +328,7 @@ export function PermissionsSection({
               );
             })
           )}
-          {relaunchNeeded && (
+          {showRelaunchRow && (
             <SettingRow
               title={t("computerUse.permissions.relaunchTitle")}
               leading={<SettingsMark><RotateCcw /></SettingsMark>}

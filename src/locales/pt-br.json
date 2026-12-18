@@ -11131,5 +11131,9 @@
   "computerUse.elsewhere.title": "Gerenciado neste computador",
   "computerUse.elsewhere.subtitle": "Mude para {place} para verificar permissões do sistema, alterar preferências de controle do computador ou gerenciar o acesso compartilhado.",
   "computerUse.elsewhere.action": "Mudar para {place}",
-  "computerUse.saveError": "Não foi possível salvar esta configuração. Tente novamente."
+  "computerUse.saveError": "Não foi possível salvar esta configuração. Tente novamente.",
+  "native.lentAction.title": "Permitir {action} neste computador?",
+  "native.lentAction.detail": "Um bot em um servidor conectado quer executar {action} neste computador.",
+  "native.lentAction.allowOnce": "Permitir uma vez",
+  "native.lentAction.deny": "Negar"
 }

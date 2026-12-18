@@ -155,6 +155,7 @@ export function LendingSection() {
         {anyPaused && (
           <SettingRow
             title={t("computerUse.lend.statusPaused")}
+            leading={<span className="size-8" aria-hidden="true" />}
             subtitle={t("computerUse.lend.pausedBanner")}
           >
             {null}

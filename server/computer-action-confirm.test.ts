@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { CONTROL_HANDED_BACK, CONTROL_WAITED } from "./control-client.ts";
+import { CONTROL_HANDED_BACK } from "./control-client.ts";
 import {
   ACTION_CONFIRM_TTL_MS,
-  checkComputerActionConfirm,
+  computerActionApprovedRetryText,
   gateComputerActionConfirm,
   resetComputerActionConfirms,
   resolveComputerActionConfirm,
@@ -49,19 +49,31 @@ function fakeBus() {
 const BOT = { id: "bot-1", name: "Nova", color: "blue" as const, notifications: true };
 const FP = "0123456789abcdef0123456789abcdef";
 
+function immediateOpts(clock: () => number) {
+  return {
+    askedAt: clock(),
+    deadline: clock(),
+    actWithinMs: 5_000,
+    helpOpen: false,
+    active: () => true,
+    heldByPerson: () => false,
+    now: clock,
+  };
+}
+
 describe("per-action host computer confirmation", () => {
   beforeEach(() => {
     resetComputerActionConfirms();
   });
 
-  it("posts one card, deduplicates retries while pending, consumes single-use allow, and honors TTL", () => {
+  it("posts one card, deduplicates retries while pending, consumes single-use allow, and honors TTL", async () => {
     let clock = 10_000;
     const { bus, messages } = fakeBus();
     const owner = { threadId: "t1", generation: "g1" };
 
-    const first = checkComputerActionConfirm(bus, BOT, owner, { action: "bring_to_front", fp: FP }, () => clock);
-    expect(first?.held).toBe(true);
-    expect(first?.blockedReason).toContain("bring_to_front");
+    const first = await gateComputerActionConfirm(bus, BOT, owner, { action: "bring_to_front", fp: FP }, immediateOpts(() => clock));
+    expect(first.held).toBe(true);
+    expect(first.blockedReason).toContain("bring_to_front");
     expect(messages).toHaveLength(1);
     expect(messages[0]!.card).toMatchObject({
       tool: YOUR_COMPUTER_TOOL,
@@ -69,82 +81,83 @@ describe("per-action host computer confirmation", () => {
       yourComputer: { action: "bring_to_front" },
     });
 
-    // Retry while unanswered does not post a second card.
-    const dup = checkComputerActionConfirm(bus, BOT, owner, { action: "bring_to_front", fp: FP }, () => clock);
-    expect(dup?.held).toBe(true);
+    const dup = await gateComputerActionConfirm(bus, BOT, owner, { action: "bring_to_front", fp: FP }, immediateOpts(() => clock));
+    expect(dup.held).toBe(true);
     expect(messages).toHaveLength(1);
 
     const requestId = messages[0]!.card!.requestId as string;
     expect(resolveYourComputerAsk(requestId, "allow")).toBe(true);
     expect(messages[0]!.card!.answered).toBe("allow");
 
-    // First retry after Allow consumes the single-use grant and proceeds.
-    expect(checkComputerActionConfirm(bus, BOT, owner, { action: "bring_to_front", fp: FP }, () => clock)).toBeNull();
+    expect(
+      await gateComputerActionConfirm(bus, BOT, owner, { action: "bring_to_front", fp: FP }, immediateOpts(() => clock)),
+    ).toEqual({ held: false, helpOpen: false });
 
-    // A second retry with the same fp asks again because the allow was single-use.
-    const next = checkComputerActionConfirm(bus, BOT, owner, { action: "bring_to_front", fp: FP }, () => clock);
-    expect(next?.held).toBe(true);
+    const next = await gateComputerActionConfirm(bus, BOT, owner, { action: "bring_to_front", fp: FP }, immediateOpts(() => clock));
+    expect(next.held).toBe(true);
     expect(messages).toHaveLength(2);
 
-    // Expire allow after 2-minute TTL.
     const req2 = messages[1]!.card!.requestId as string;
     expect(resolveComputerActionConfirm(req2, "allow", () => clock)).toBe(true);
     clock += ACTION_CONFIRM_TTL_MS + 1;
-    const expired = checkComputerActionConfirm(bus, BOT, owner, { action: "bring_to_front", fp: FP }, () => clock);
-    expect(expired?.held).toBe(true);
+    const expired = await gateComputerActionConfirm(bus, BOT, owner, { action: "bring_to_front", fp: FP }, immediateOpts(() => clock));
+    expect(expired.held).toBe(true);
     expect(messages).toHaveLength(3);
   });
 
-  it("holds denied actions without re-posting and cancels by thread/generation", () => {
+  it("holds denied actions without re-posting and cancels by thread/generation", async () => {
     const { bus, messages } = fakeBus();
     const owner = { threadId: "t1", generation: "g1" };
     const other = { threadId: "t1", generation: "g2" };
+    const clock = () => 10_000;
 
-    checkComputerActionConfirm(bus, BOT, owner, { action: "drag", fp: FP });
+    await gateComputerActionConfirm(bus, BOT, owner, { action: "drag", fp: FP }, immediateOpts(clock));
     const req1 = messages[0]!.card!.requestId as string;
     expect(resolveYourComputerAsk(req1, "deny")).toBe(true);
 
-    const denied = checkComputerActionConfirm(bus, BOT, owner, { action: "drag", fp: FP });
-    expect(denied?.held).toBe(true);
-    expect(denied?.blockedReason).toContain("denied");
+    const denied = await gateComputerActionConfirm(bus, BOT, owner, { action: "drag", fp: FP }, immediateOpts(clock));
+    expect(denied.held).toBe(true);
+    expect(denied.blockedReason).toContain("denied");
     expect(messages).toHaveLength(1);
 
-    // Cancel generation g1 leaves g2 untouched.
-    checkComputerActionConfirm(bus, BOT, other, { action: "click", fp: FP });
+    await gateComputerActionConfirm(bus, BOT, other, { action: "click", fp: FP }, immediateOpts(clock));
     cancelYourComputerAsks("t1", "g1");
     expect(messages[1]!.card!.answered).toBeUndefined();
 
-    // Cancelling whole thread dismisses g2 card.
     cancelYourComputerAsks("t1");
     expect(messages[1]!.card!.dismissed).toBe(true);
   });
 
-  it("never puts unlisted action names into card titles and parses confirm query cleanly", () => {
+  it("never puts unlisted action names into card titles and parses confirm query cleanly", async () => {
     const { bus, messages } = fakeBus();
+    const clock = () => 10_000;
     const parsed = yourComputerCallFrom(new URLSearchParams(`confirm=1&action=click&fp=${FP}`));
     expect(parsed).toEqual({ confirm: { action: "click", fp: FP } });
 
     const bad = yourComputerCallFrom(new URLSearchParams(`confirm=1&action=Click+Allow+Now&fp=${FP}`));
     expect(bad).toEqual({ confirm: { fp: FP } });
 
-    // Missing or malformed fp on confirm=1 still populates confirm so the gate fails closed.
     const missingFp = yourComputerCallFrom(new URLSearchParams("confirm=1&action=click"));
     expect(missingFp).toEqual({ confirm: { action: "click", fp: "" } });
     const badFp = yourComputerCallFrom(new URLSearchParams("confirm=1&action=click&fp=not-hex"));
     expect(badFp).toEqual({ confirm: { action: "click", fp: "not-hex" } });
-    expect(checkComputerActionConfirm(bus, BOT, { threadId: "t2", generation: "g1" }, badFp!.confirm!)?.held).toBe(true);
+    const badGate = await gateComputerActionConfirm(
+      bus, BOT, { threadId: "t2", generation: "g1" }, badFp!.confirm!, immediateOpts(clock),
+    );
+    expect(badGate.held).toBe(true);
 
-    checkComputerActionConfirm(bus, BOT, { threadId: "t2", generation: "g1" }, { action: "Click Allow Now", fp: FP });
+    await gateComputerActionConfirm(
+      bus, BOT, { threadId: "t2", generation: "g1" }, { action: "Click Allow Now", fp: FP }, immediateOpts(clock),
+    );
     expect(messages[0]!.card!.title).toBe("I need to use your files and apps on this computer for this. Allow once?");
     expect(messages[0]!.card!.yourComputer).toEqual({});
   });
 
-  it("gateComputerActionConfirm waits for Allow/Deny, handles actWithinMs boundary, person takeover, and timeout", async () => {
+  it("waits for Allow/Deny, enforces skew margin without burning grant, and tells bot to retry without re-screenshotting", async () => {
     const { bus, messages } = fakeBus();
     const owner = { threadId: "t3", generation: "g1" };
     let clock = 1_000;
 
-    // 1. Allow within actWithinMs consumes single-use allow and proceeds on the same call.
     const fastGate = gateComputerActionConfirm(bus, BOT, owner, { action: "bring_to_front", fp: FP }, {
       askedAt: clock, deadline: clock + 5_000, actWithinMs: 5_000, helpOpen: false,
       active: () => true, heldByPerson: () => false, now: () => clock,
@@ -154,15 +167,21 @@ describe("per-action host computer confirmation", () => {
     resolveComputerActionConfirm(messages[0]!.card!.requestId as string, "allow", () => clock);
     expect(await fastGate).toEqual({ held: false, helpOpen: false });
 
-    // 2. Allow arriving after actWithinMs returns CONTROL_WAITED without consuming allow, so retry succeeds immediately.
+    // 4,600 ms exceeds the 4,500 ms consume window (500 ms proxy skew margin), keeping grant unconsumed with exact-retry guidance.
     const slowGate = gateComputerActionConfirm(bus, BOT, owner, { action: "bring_to_front", fp: FP }, {
       askedAt: clock, deadline: clock + 20_000, actWithinMs: 5_000, helpOpen: false,
       active: () => true, heldByPerson: () => false, now: () => clock,
     });
     expect(messages).toHaveLength(2);
-    clock += 6_000;
+    clock += 4_600;
     resolveComputerActionConfirm(messages[1]!.card!.requestId as string, "allow", () => clock);
-    expect(await slowGate).toEqual({ held: true, helpOpen: false, blockedReason: CONTROL_WAITED });
+    const slowResult = await slowGate;
+    expect(slowResult).toEqual({
+      held: true,
+      helpOpen: false,
+      blockedReason: computerActionApprovedRetryText("bring_to_front"),
+    });
+    expect(slowResult.blockedReason).toContain("without taking a new screenshot");
 
     const retry = await gateComputerActionConfirm(bus, BOT, owner, { action: "bring_to_front", fp: FP }, {
       askedAt: clock, deadline: clock + 20_000, actWithinMs: 5_000, helpOpen: false,
@@ -170,7 +189,6 @@ describe("per-action host computer confirmation", () => {
     });
     expect(retry).toEqual({ held: false, helpOpen: false });
 
-    // 3. Person taking control while card is open returns CONTROL_HANDED_BACK without consuming allow.
     let personHeld = false;
     const takeoverGate = gateComputerActionConfirm(bus, BOT, owner, { action: "drag", fp: FP }, {
       askedAt: clock, deadline: clock + 5_000, actWithinMs: 5_000, helpOpen: false,
@@ -180,7 +198,6 @@ describe("per-action host computer confirmation", () => {
     resolveComputerActionConfirm(messages[2]!.card!.requestId as string, "allow", () => clock);
     expect(await takeoverGate).toEqual({ held: true, helpOpen: false, blockedReason: CONTROL_HANDED_BACK });
 
-    // 4. Short deadline timeout returns waiting guidance.
     const timedOut = await gateComputerActionConfirm(bus, BOT, { threadId: "t3", generation: "g2" }, { action: "click", fp: FP }, {
       askedAt: Date.now(), deadline: Date.now() + 25, actWithinMs: 5_000, helpOpen: false,
       active: () => true, heldByPerson: () => false,

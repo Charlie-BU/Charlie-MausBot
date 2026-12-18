@@ -756,6 +756,14 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
     return;
   }
   calls.push({ name: m.params.name, arguments: m.params.arguments });
+  if (m.params.name === "start_session") {
+    process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: m.id, result: { content: [{ type: "text", text: "started" }], structuredContent: { state: { session: "implicit-1" } } } }) + "\\n");
+    return;
+  }
+  if (m.params.name === "set_agent_cursor_enabled" && typeof m.params.arguments?.session !== "string") {
+    process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: m.id, error: { code: -32602, message: "missing session" } }) + "\\n");
+    return;
+  }
   process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: m.id, result: { content: [{ type: "text", text: JSON.stringify({ calls, leaked }) }] } }) + "\\n");
 });
 `;
@@ -794,7 +802,7 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
       expect(gws.leaked).toEqual([]);
       expect(gws.calls).toEqual([
         { name: "start_session", arguments: { cursor_motion: { glide_duration_ms: 120 } } },
-        { name: "set_agent_cursor_enabled", arguments: { enabled: false } },
+        { name: "set_agent_cursor_enabled", arguments: { session: "implicit-1", enabled: false } },
         { name: "get_window_state", arguments: { pid: 10, window_id: 20, screenshot_format: "jpeg", screenshot_quality: 75 } },
       ]);
 

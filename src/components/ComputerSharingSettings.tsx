@@ -239,7 +239,7 @@ export function ComputerSharingSettings({
           aria-expanded={activityOpen}
           aria-controls={activityOpen ? activityId : undefined}
           onClick={() => setActivityOpen((open) => !open)}
-          className="group flex min-h-11 w-full cursor-pointer items-center gap-3 px-4 py-3 text-left transition-colors interaction:bg-raised/50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus motion-reduce:transition-none"
+          className="group flex min-h-11 w-full cursor-pointer items-center gap-3 px-4 py-3 text-start transition-colors interaction:bg-raised/50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus motion-reduce:transition-none"
         >
           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
             <span className="text-[14px] leading-5 text-ink">{t("lending.activity.title")}</span>
@@ -247,13 +247,13 @@ export function ComputerSharingSettings({
               {t("computerUse.lend.activitySubtitle", { name: workspace.name })}
             </span>
           </span>
-          <span className="ml-3 flex shrink-0 items-center gap-1.5 text-[13px] leading-5 text-ink-secondary">
+          <span className="ms-3 flex shrink-0 items-center gap-1.5 text-[13px] leading-5 tabular-nums text-ink-secondary">
             {activity ? String(activity.length) : undefined}
             <ChevronRight
               size={14}
               aria-hidden="true"
               className={cn(
-                "-mr-1 text-ink-tertiary transition-transform duration-150 motion-reduce:transition-none rtl:-scale-x-100",
+                "-me-1 text-ink-tertiary transition-transform duration-150 motion-reduce:transition-none rtl:-scale-x-100",
                 activityOpen && "rotate-90",
               )}
             />

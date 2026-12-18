@@ -431,8 +431,7 @@ function watchMacDriver(connection) {
   } });
 }
 
-export async function cuaPermissionsStatus() {
-  const binary = resolveDriverBinary();
+export async function cuaPermissionsStatus(binary = resolveDriverBinary()) {
   if (!binary) return { available: false };
   const out = await execFileAsync(binary, ["permissions", "status", "--json"], {
     encoding: "utf8",

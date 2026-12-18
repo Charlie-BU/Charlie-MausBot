@@ -720,16 +720,17 @@ const bridge = {
     pause: () => ipcRenderer.invoke("sharing:pause"),
     resume: () => ipcRenderer.invoke("sharing:resume"),
   },
-  // Local-only Computer use preferences, permission probes/requests, driver status, restart, and diagnostics.
-  computerUse: {
-    get: () => ipcRenderer.invoke("computer-use:get"),
-    save: patch => ipcRenderer.invoke("computer-use:save", patch),
-    probe: () => ipcRenderer.invoke("computer-use:probe"),
-    request: id => ipcRenderer.invoke("computer-use:request", String(id)),
-    status: () => ipcRenderer.invoke("computer-use:status"),
-    restart: () => ipcRenderer.invoke("computer-use:restart"),
-    diagnostics: () => ipcRenderer.invoke("computer-use:diagnostics"),
-  },
+  ...(!desktopRemoteClient ? {
+    computerUse: {
+      get: () => ipcRenderer.invoke("computer-use:get"),
+      save: patch => ipcRenderer.invoke("computer-use:save", patch),
+      probe: () => ipcRenderer.invoke("computer-use:probe"),
+      request: id => ipcRenderer.invoke("computer-use:request", String(id)),
+      status: () => ipcRenderer.invoke("computer-use:status"),
+      restart: () => ipcRenderer.invoke("computer-use:restart"),
+      diagnostics: () => ipcRenderer.invoke("computer-use:diagnostics"),
+    },
+  } : {}),
   confirm: message => ipcRenderer.invoke("dialog:confirm", message),
   /** The window onto My Cloud once it is the person's home: this computer's screen while My Cloud can't be opened, and
    * on My Cloud's own page a new session when its own has ended. */

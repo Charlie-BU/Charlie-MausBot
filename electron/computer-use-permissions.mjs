@@ -43,7 +43,7 @@ function sanitizeDetail(raw, home) {
   }
   text = text
     .replace(/\/(?:Users|home)\/[^/\s"'`]+/g, "~")
-    .replace(/[A-Za-z]:\\Users\\[^\\\s"'`]+/g, "~");
+    .replace(/[A-Za-z]:[/\\]Users[/\\][^/\\\s"'`]+/g, "~");
   text = redactSecretsInLine(text).trim();
   return text ? text.slice(0, DETAIL_MAX_CHARS) : null;
 }
@@ -145,7 +145,7 @@ export function createComputerUsePermissions({
       let accessibility = "unknown";
       let screen = "unknown";
       if (identity === "driver") {
-        const driverPerms = await cuaPermissionsStatus().catch(() => null);
+        const driverPerms = await cuaPermissionsStatus(binaryFor(conn)).catch(() => null);
         accessibility = boolToStatus(driverPerms?.accessibility);
         const sr = typeof driverPerms?.screen_recording === "boolean"
           ? driverPerms.screen_recording
@@ -268,7 +268,7 @@ export function createComputerUsePermissions({
       mode,
       running: ss.ready,
       reason: ss.ready ? null : ss.reason,
-      detail: ss.ready ? null : sanitizeDetail(rawDetail, home),
+      detail: remoteActive || ss.ready ? null : sanitizeDetail(rawDetail, home),
       identity: remoteActive ? "app" : identityFor(conn),
       missingPermissions: !remoteActive && platform === "darwin" ? missingPermissions(conn?.reason) : [],
     };
@@ -291,7 +291,7 @@ export function createComputerUsePermissions({
       platform,
       driver,
       permissions,
-      settings: getSettings(),
+      settings: isRemote() ? DEFAULT_COMPUTER_USE_SETTINGS : getSettings(),
     };
   };
 

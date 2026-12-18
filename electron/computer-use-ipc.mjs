@@ -1,6 +1,6 @@
 import path from "node:path";
 import { createComputerUsePermissions } from "./computer-use-permissions.mjs";
-import { createComputerUseSettings } from "./computer-use-settings.mjs";
+import { createComputerUseSettings, DEFAULT_COMPUTER_USE_SETTINGS } from "./computer-use-settings.mjs";
 
 export function installComputerUse({
   ipcMain,
@@ -16,6 +16,7 @@ export function installComputerUse({
   restartCua,
   remote = false,
 }) {
+  const isRemote = () => (typeof remote === "function" ? Boolean(remote()) : Boolean(remote));
   const settings = createComputerUseSettings({
     file: path.join(app.getPath("userData"), "computer-use.json"),
   });
@@ -35,8 +36,11 @@ export function installComputerUse({
     remote,
   });
 
-  ipcMain.handle("computer-use:get", localOnly("computer-use:get", () => settings.get()));
-  ipcMain.handle("computer-use:save", localOnly("computer-use:save", (_event, patch) => settings.save(patch)));
+  ipcMain.handle("computer-use:get", localOnly("computer-use:get", () => (isRemote() ? DEFAULT_COMPUTER_USE_SETTINGS : settings.get())));
+  ipcMain.handle("computer-use:save", localOnly("computer-use:save", (_event, patch) => {
+    if (isRemote()) throw new Error("Computer use settings are unavailable while driving another computer");
+    return settings.save(patch);
+  }));
   ipcMain.handle("computer-use:probe", localOnly("computer-use:probe", () => permissions.probe()));
   ipcMain.handle("computer-use:request", localOnly("computer-use:request", (_event, id) => permissions.request(id)));
   ipcMain.handle("computer-use:status", localOnly("computer-use:status", () => permissions.status()));

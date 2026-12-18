@@ -10237,5 +10237,9 @@
   "sidebar.update.downloadAction": "下載",
   "sidebar.update.openInstallerAction": "開啟",
   "computerSharing.waiting": "等待伺服器連線",
-  "computerSharing.otherIntro": "選擇該伺服器的機器人可以使用此電腦的哪些內容。共享的檔案與螢幕內容可能會傳送至其 AI 供應商。切換伺服器後存取仍會保持，直到你停止共享或關閉桌面應用程式。"
+  "computerSharing.otherIntro": "選擇該伺服器的機器人可以使用此電腦的哪些內容。共享的檔案與螢幕內容可能會傳送至其 AI 供應商。切換伺服器後存取仍會保持，直到你停止共享或關閉桌面應用程式。",
+  "native.lentAction.title": "允許在這台電腦上執行 {action}？",
+  "native.lentAction.detail": "已連線伺服器上的機器人想要在這台電腦上執行 {action}。",
+  "native.lentAction.allowOnce": "僅允許這一次",
+  "native.lentAction.deny": "拒絕"
 }

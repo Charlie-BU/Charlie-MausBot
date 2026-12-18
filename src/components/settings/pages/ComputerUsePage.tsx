@@ -15,7 +15,7 @@ const POLL_MAX_MS = 2 * 60_000;
 export function ComputerUsePage() {
   const { place, anchor } = useSettingsShell();
   const computer = useSwitchToComputer();
-  const bridge = window.ogb?.computerUse;
+  const bridge = window.ogb?.remoteClient?.active ? undefined : window.ogb?.computerUse;
 
   const [settings, setSettings] = useState<ComputerUseSettings | null>(null);
   const [probe, setProbe] = useState<ComputerUseProbeResult | null>(null);
@@ -133,8 +133,11 @@ export function ComputerUsePage() {
       if (!mounted.current) return;
       setProbe(nextProbe);
       setDriver(nextDriver);
-      requestedPerm.current = id;
-      startPolling();
+      const requestedStatus = nextProbe.items.find((item) => item.id === id)?.status;
+      if (requestedStatus !== "on-demand" && requestedStatus !== "not-needed") {
+        requestedPerm.current = id;
+        startPolling();
+      }
     } catch {
       if (mounted.current) setSaveError(t("computerUse.saveError"));
     } finally {

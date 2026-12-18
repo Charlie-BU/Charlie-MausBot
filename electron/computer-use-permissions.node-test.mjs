@@ -167,8 +167,9 @@ test("request handles openPrivacySettings rejections safely and triggers macOS r
   assert.deepEqual(opened, ["accessibility", "screen", "mic", "fullDisk", "automation", "inputMonitoring"]);
 });
 
-test("standalone request targets conn.mcpCommand and falls back to privacy pane on execFile failure", async () => {
+test("standalone request and probe both target conn.mcpCommand and fall back to privacy pane on execFile failure", async () => {
   const execCalls = [];
+  const statusBinaries = [];
   const opened = [];
   let shouldFail = false;
   const perms = createComputerUsePermissions({
@@ -185,11 +186,15 @@ test("standalone request targets conn.mcpCommand and falls back to privacy pane 
       return { stdout: "" };
     },
     openPrivacySettings: (pane) => { opened.push(pane); return true; },
-    cuaPermissionsStatus: async () => ({ available: true, accessibility: true, screen_recording: true }),
+    cuaPermissionsStatus: async (bin) => {
+      statusBinaries.push(bin);
+      return { available: true, accessibility: true, screen_recording: true };
+    },
     fs: { async access() {} },
   });
 
   await perms.request("screen");
+  assert.deepEqual(statusBinaries, ["/Applications/CuaDriver.app/Contents/MacOS/cua-driver"]);
   assert.deepEqual(execCalls, [{
     bin: "/Applications/CuaDriver.app/Contents/MacOS/cua-driver",
     args: ["permissions", "grant"],
@@ -252,13 +257,13 @@ test("diagnostics redacts user paths and secrets from detail and reads Linux ver
     home: "/Users/alice",
     connection: () => ({
       mode: "unavailable",
-      reason: "failed at /Users/alice/secret/cua.sock with token=sk-1234567890abcdef1234567890 and C:\\Users\\bob\\bin",
+      reason: "failed at /Users/alice/secret/cua.sock with token=sk-1234567890abcdef1234567890, C:\\Users\\bob\\bin and C:/Users/eve/bin",
     }),
     fs: { async access() {} },
   });
 
   const diag = await mac.diagnostics();
-  assert.doesNotMatch(diag.driver.detail, /alice|bob|sk-1234567890/);
+  assert.doesNotMatch(diag.driver.detail, /alice|bob|eve|sk-1234567890/);
   assert.match(diag.driver.detail, /~/);
 
   const linux = createComputerUsePermissions({
@@ -281,6 +286,14 @@ test("remote paired-client mode blocks probing, prompts, and restarts", async ()
   const perms = createComputerUsePermissions({
     platform: "darwin",
     remote: () => true,
+    connection: () => ({ mode: "unavailable", reason: "local secret detail" }),
+    getSettings: () => ({
+      cursor: { visible: false, glideMs: 600 },
+      approval: "ask-every",
+      awaySeconds: 120,
+      screenshot: { format: "jpeg", quality: 60 },
+      observeAfter: true,
+    }),
     systemPreferences: {
       isTrustedAccessibilityClient() { prompted += 1; return true; },
       getMediaAccessStatus() { prompted += 1; return "granted"; },
@@ -296,6 +309,10 @@ test("remote paired-client mode blocks probing, prompts, and restarts", async ()
   const restartedStatus = await perms.restart();
   assert.equal(restartedStatus.running, false);
   assert.equal(restartedStatus.reason, "unsupported");
+  assert.equal(restartedStatus.detail, null);
+  const diag = await perms.diagnostics();
+  assert.equal(diag.driver.detail, null);
+  assert.equal(diag.settings.approval, "background-auto");
   assert.equal(prompted, 0);
   assert.equal(restarted, 0);
 });
@@ -341,9 +358,28 @@ test("installComputerUse registers all 7 channels behind localOnly and preload k
   ]);
   assert.equal(handlers.size, 7);
 
+  const remoteHandlers = new Map();
+  installComputerUse({
+    ipcMain: { handle: (channel, fn) => remoteHandlers.set(channel, fn) },
+    localOnly: (_channel, fn) => fn,
+    app: { getPath: () => path.join("/tmp", "omb-cu-ipc-remote"), isPackaged: false, getVersion: () => "1.0.0" },
+    systemPreferences: null,
+    desktopCapturer: null,
+    openPrivacySettings: () => false,
+    askForMicrophone: async () => false,
+    connection: () => null,
+    cuaPermissionsStatus: async () => ({ available: false }),
+    resolveBinary: () => null,
+    restartCua: async () => null,
+    remote: () => true,
+  });
+  assert.equal(remoteHandlers.get("computer-use:get")().approval, "background-auto");
+  assert.throws(() => remoteHandlers.get("computer-use:save")(null, { approval: "ask-every" }), /unavailable/);
+
   const preload = readFileSync(new URL("./preload.cjs", import.meta.url), "utf8");
   const remoteSafe = preload.match(/const REMOTE_SAFE = new Set\(\[([^\]]*)\]\)/)?.[1] ?? "";
   const homePage = preload.match(/const HOME_PAGE = \[([^\]]*)\]/)?.[1] ?? "";
   assert.doesNotMatch(remoteSafe, /computerUse/);
   assert.doesNotMatch(homePage, /computerUse/);
+  assert.match(preload, /!\s*desktopRemoteClient[\s\S]*?computerUse:/);
 });

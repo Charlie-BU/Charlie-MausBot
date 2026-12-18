@@ -1,5 +1,5 @@
 import { newId } from "./contracts.ts";
-import { CONTROL_HANDED_BACK, CONTROL_WAITED, type ControlState } from "./control-client.ts";
+import { CONTROL_HANDED_BACK, type ControlState } from "./control-client.ts";
 import { buildNotification, type Notification } from "./notify.ts";
 import type { BotRecord, Store } from "./store.ts";
 import { turnWaitedOnPerson } from "./waiting-on-person.ts";
@@ -175,30 +175,14 @@ function openOrFindPending(
   return created;
 }
 
-/** Null when allowed (consuming one-time grant); otherwise a held ControlState with waiting or denied guidance. */
-export function checkComputerActionConfirm(
-  bus: YourComputerBus,
-  bot: YourComputerBot | undefined,
-  owner: { threadId: string; generation: string },
-  confirm: ComputerActionConfirmQuery,
-  now: () => number = Date.now,
-): ControlState | null {
-  if (!confirm || typeof confirm.fp !== "string" || !FP_HEX.test(confirm.fp)) {
-    return { held: true, helpOpen: false, blockedReason: computerActionDeniedText() };
-  }
-  const action = cleanComputerAction(confirm.action);
-  purgeExpired(now());
+// shortcut: covers proxy->server transit only; a confirm-gated frame queued >0.5 s behind a slow one can still lose its grant to the proxy's own window, pass the proxy's arrival time to the gate if that shows up.
+const PROXY_SKEW_MARGIN_MS = 500;
 
-  const entryKey = `${owner.threadId}\0${owner.generation}\0${confirm.fp}`;
-  if (allowed.has(entryKey)) {
-    allowed.delete(entryKey);
-    return null;
-  }
-  if (denied.has(entryKey)) {
-    return { held: true, helpOpen: false, blockedReason: computerActionDeniedText(action) };
-  }
-  openOrFindPending(bus, bot, owner, entryKey, action);
-  return { held: true, helpOpen: false, blockedReason: computerActionWaitingText(action) };
+export function computerActionApprovedRetryText(action?: string): string {
+  const label = cleanComputerAction(action);
+  return label
+    ? `The person allowed ${label} on this computer, but the original call waited past the execution window. Retry the exact same ${label} call right now without taking a new screenshot first.`
+    : "The person allowed this action on this computer, but the original call waited past the execution window. Retry the exact same call right now without taking a new screenshot first.";
 }
 
 /** Waits up to `deadline` for the person's answer so the LLM never spin-loops or cancels the card before they click. */
@@ -214,12 +198,15 @@ export async function gateComputerActionConfirm(
     return { held: true, helpOpen: false, blockedReason: computerActionDeniedText() };
   }
   const action = cleanComputerAction(confirm.action);
+  const consumeWithinMs = options.actWithinMs > PROXY_SKEW_MARGIN_MS
+    ? options.actWithinMs - PROXY_SKEW_MARGIN_MS
+    : options.actWithinMs;
   purgeExpired(now());
   const entryKey = `${owner.threadId}\0${owner.generation}\0${confirm.fp}`;
 
   if (allowed.has(entryKey)) {
-    if (now() - options.askedAt > options.actWithinMs) {
-      return { held: true, helpOpen: options.helpOpen, blockedReason: CONTROL_WAITED };
+    if (now() - options.askedAt > consumeWithinMs) {
+      return { held: true, helpOpen: options.helpOpen, blockedReason: computerActionApprovedRetryText(action) };
     }
     allowed.delete(entryKey);
     return { held: false, helpOpen: options.helpOpen };
@@ -242,9 +229,9 @@ export async function gateComputerActionConfirm(
     return { held: true, helpOpen: false, blockedReason: computerActionDeniedText(action) };
   }
   if (allowed.has(entryKey)) {
-    // Allow arrived past actWithinMs: keep the single-use grant unconsumed so the immediate retry proceeds.
-    if (now() - options.askedAt > options.actWithinMs) {
-      return { held: true, helpOpen: options.helpOpen, blockedReason: CONTROL_WAITED };
+    // Allow arrived past consumeWithinMs: keep the single-use grant unconsumed so the immediate retry proceeds.
+    if (now() - options.askedAt > consumeWithinMs) {
+      return { held: true, helpOpen: options.helpOpen, blockedReason: computerActionApprovedRetryText(action) };
     }
     allowed.delete(entryKey);
     return { held: false, helpOpen: options.helpOpen };

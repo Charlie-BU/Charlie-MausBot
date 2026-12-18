@@ -10176,5 +10176,9 @@
   "imageGen.higgsfield.help": "{app} 使用你在“插件”中登录的 Higgsfield 账号生成图片。每张图片都会消耗该账号的额度。",
   "imageGen.higgsfield.open": "打开插件",
   "computerSharing.waiting": "等待服务器连接",
-  "computerSharing.otherIntro": "选择该服务器的机器人可以使用此电脑的哪些内容。共享的文件和屏幕内容可能会发送给其 AI 服务商。切换服务器后访问仍会保持，直到你停止共享或关闭桌面应用。"
+  "computerSharing.otherIntro": "选择该服务器的机器人可以使用此电脑的哪些内容。共享的文件和屏幕内容可能会发送给其 AI 服务商。切换服务器后访问仍会保持，直到你停止共享或关闭桌面应用。",
+  "native.lentAction.title": "允许在这台电脑上执行 {action}？",
+  "native.lentAction.detail": "已连接服务器上的机器人想要在这台电脑上执行 {action}。",
+  "native.lentAction.allowOnce": "仅允许这一次",
+  "native.lentAction.deny": "拒绝"
 }

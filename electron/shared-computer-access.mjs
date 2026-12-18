@@ -269,23 +269,31 @@ export function createSharedCua(connection, { platform = process.platform, t, cu
   });
   const readPrefs = () => sanitizeComputerUseSettings(prefs?.(), DEFAULT_COMPUTER_USE_SETTINGS);
   const bestEffortTool = (name, args) => new Promise(resolve => {
-    if (closed) return resolve();
+    if (closed) return resolve(null);
     const id = ++sequence;
-    const done = () => { clearTimeout(timer); pending.delete(id); resolve(); };
-    const timer = setTimeout(done, cursorMotionTimeoutMs);
+    const done = (value = null) => { clearTimeout(timer); pending.delete(id); resolve(value); };
+    const timer = setTimeout(() => done(null), cursorMotionTimeoutMs);
     timer.unref?.();
-    pending.set(id, { resolve: done, reject: done });
+    pending.set(id, { resolve: value => done(value), reject: () => done(null) });
     child.stdin.write(JSON.stringify({
       jsonrpc: "2.0", id, method: "tools/call",
       params: { name, arguments: args },
     }) + "\n");
   });
   let appliedCursor = null;
+  let cursorSession = null;
+  const sessionArg = () => (cursorSession ? { session: cursorSession } : {});
   const paceCursor = async () => {
     const { cursor } = readPrefs();
-    await bestEffortTool("start_session", { cursor_motion: { glide_duration_ms: cursor.glideMs } });
+    const started = await bestEffortTool("start_session", { cursor_motion: { glide_duration_ms: cursor.glideMs } });
+    const sc = started?.structuredContent;
+    cursorSession = typeof sc?.state?.session === "string" && sc.state.session
+      ? sc.state.session
+      : typeof sc?.session === "string" && sc.session
+        ? sc.session
+        : null;
     if (cursor.visible === false && !closed) {
-      await bestEffortTool("set_agent_cursor_enabled", { enabled: false });
+      await bestEffortTool("set_agent_cursor_enabled", { ...sessionArg(), enabled: false });
     }
     appliedCursor = { visible: cursor.visible, glideMs: cursor.glideMs };
   };
@@ -293,11 +301,11 @@ export function createSharedCua(connection, { platform = process.platform, t, cu
     if (!appliedCursor || closed) return;
     const { cursor } = readPrefs();
     if (cursor.glideMs !== appliedCursor.glideMs) {
-      await bestEffortTool("set_agent_cursor_motion", { glide_duration_ms: cursor.glideMs });
+      await bestEffortTool("set_agent_cursor_motion", { ...sessionArg(), glide_duration_ms: cursor.glideMs });
       if (closed) return;
     }
     if (cursor.visible !== appliedCursor.visible) {
-      await bestEffortTool("set_agent_cursor_enabled", { enabled: cursor.visible });
+      await bestEffortTool("set_agent_cursor_enabled", { ...sessionArg(), enabled: cursor.visible });
       if (closed) return;
     }
     appliedCursor = { visible: cursor.visible, glideMs: cursor.glideMs };

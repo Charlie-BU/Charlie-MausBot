@@ -1,5 +1,6 @@
 import { READS, takesForeground } from "./lent-screen-presence.mjs";
 import { LENT_SCREEN_TOOLS } from "./lent-screen-tools.mjs";
+import nativeText from "./native-text.cjs";
 
 export const SCREEN_ACTION_ASK_TIMEOUT_MS = 40_000;
 
@@ -45,7 +46,7 @@ export function createScreenApproval({
   };
 }
 
-export function createScreenActionAsk({ dialog, window, platform = process.platform }) {
+export function createScreenActionAsk({ dialog, window, platform = process.platform, t = nativeText.englishText.t }) {
   const openWindow = () => {
     const win = window?.();
     return win && !win.isDestroyed() ? win : null;
@@ -55,9 +56,9 @@ export function createScreenActionAsk({ dialog, window, platform = process.platf
     const action = typeof name === "string" && LENT_SCREEN_TOOLS.has(name) ? name : "action";
     const options = {
       type: "question",
-      message: `Allow ${action} on this computer?`,
-      detail: `A bot on a connected server wants to run ${action} on this computer.`,
-      buttons: ["Allow once", "Deny"],
+      message: t("native.lentAction.title", { action }),
+      detail: t("native.lentAction.detail", { action }),
+      buttons: [t("native.lentAction.allowOnce"), t("native.lentAction.deny")],
       defaultId: 1,
       cancelId: 1,
       noLink: true,

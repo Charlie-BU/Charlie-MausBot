@@ -53,21 +53,35 @@ const shotQuality = VALID_QUALITIES.has(Number(rawShotQuality)) ? Number(rawShot
 const approvalMode = rawApproval === "confirm-foreground" || rawApproval === "ask-every" ? rawApproval : "background-auto";
 
 const CURSOR_MOTION_TIMEOUT_MS = 2_000;
-function bestEffort(task: Promise<unknown>): Promise<void> {
+function bestEffort<T>(task: Promise<T>): Promise<T | null> {
   return new Promise((resolve) => {
-    const timer = setTimeout(resolve, CURSOR_MOTION_TIMEOUT_MS);
+    const timer = setTimeout(() => resolve(null), CURSOR_MOTION_TIMEOUT_MS);
     timer.unref?.();
-    void task.catch(() => {}).finally(() => {
-      clearTimeout(timer);
-      resolve();
-    });
+    void task.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      () => {
+        clearTimeout(timer);
+        resolve(null);
+      },
+    );
   });
 }
 
+function extractSession(result: unknown): string | null {
+  const sc = (result as { structuredContent?: { session?: unknown; state?: { session?: unknown } } } | null)?.structuredContent;
+  if (typeof sc?.state?.session === "string" && sc.state.session) return sc.state.session;
+  if (typeof sc?.session === "string" && sc.session) return sc.session;
+  return null;
+}
+
 async function paceCursor(calls: ChildCalls): Promise<void> {
-  await bestEffort(calls.call("start_session", { cursor_motion: { glide_duration_ms: glideMs } }));
+  const started = await bestEffort(calls.call("start_session", { cursor_motion: { glide_duration_ms: glideMs } }));
   if (!cursorVisible) {
-    await bestEffort(calls.call("set_agent_cursor_enabled", { enabled: false }));
+    const session = extractSession(started);
+    await bestEffort(calls.call("set_agent_cursor_enabled", { ...(session ? { session } : {}), enabled: false }));
   }
 }
 
