@@ -8,7 +8,7 @@ vi.mock("react", async (original) => ({
   useState: (initial: unknown) => {
     const index = fixture.index++;
     if (!(index in fixture.values)) fixture.values[index] = initial;
-    return [fixture.values[index], (next: unknown) => { fixture.values[index] = next; }];
+    return [fixture.values[index], (next: unknown) => { fixture.values[index] = typeof next === "function" ? (next as (prev: unknown) => unknown)(fixture.values[index]) : next; }];
   },
   useRef: (initial: unknown) => {
     const index = fixture.index++;
@@ -28,7 +28,7 @@ import type { Bot } from "@/state/store";
 
 type Props = { children?: ReactNode; onClick?: () => void; disabled?: boolean; [key: string]: unknown };
 function nodes(value: ReactNode): ReactElement<Props>[] {
-  return Children.toArray(value).flatMap((child) => isValidElement<Props>(child) ? [child, ...nodes(child.props.children)] : []);
+  return Children.toArray(value).flatMap((child) => isValidElement<Props>(child) ? [child, ...nodes(child.props.children), ...nodes(child.props.footer as ReactNode)] : []);
 }
 const skill = (name = "order-audit"): SkillsLibrarySkillWire => ({ name, description: "Audit orders", source: "local-import", enabled: false, everyBot: false, tags: [], version: null, importedAt: "2026-10-02T00:00:00Z", warnings: [], assignedBots: [] });
 const source = "---\nname: order-audit\ndescription: Audit orders\n---\n\nCheck every line item.";
@@ -38,11 +38,11 @@ function render(bot = false) {
   return nodes(bot ? BotSkillsSection({ bot: { id: "bot" } as Bot }) : SkillsSection());
 }
 const named = (tree: ReactElement<Props>[], label: string) => tree.find((node) => node.props["aria-label"] === label)!;
-const button = (tree: ReactElement<Props>[], text: string) => tree.find((node) => node.type === "button" && node.props.children === text)!;
+const button = (tree: ReactElement<Props>[], text: string) => tree.find((node) => (node.type === "button" || (typeof node.type === "function" && node.type.name === "BuiButton")) && node.props.children === text)!;
 const flush = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
 
 beforeEach(() => {
-  fixture.values = [[skill()], false, "", "", null, null, "", "", false, "", "bot"];
+  fixture.values = [[skill()], false, "", "", null, "all", null, null, "", false, "", false, "", { "order-audit": "bot", alpha: "bot", beta: "bot" }];
   fixture.modal.mockClear();
   fixture.request.mockReset();
   vi.stubGlobal("fetch", vi.fn(async (url: string, options?: RequestInit) => response(options?.method === "PATCH" ? {} : url.endsWith("order-audit") ? { text: source } : { skills: [skill()] })));
@@ -57,7 +57,6 @@ describe("Skills library review and assignment controls", () => {
     const viewer = render().find((node) => typeof node.type === "function" && node.type.name === "SkillSourceDialog")!;
     const dialog = nodes((viewer.type as (props: Props) => ReactNode)(viewer.props));
     expect(dialog.find((node) => node.type === "pre")!.props.children).toBe(source);
-    expect(fixture.modal).toHaveBeenCalledOnce();
     expect(button(dialog, "Enable reviewed skill")).toBeDefined();
     button(dialog, "Enable reviewed skill").props.onClick!();
     await flush();
@@ -68,7 +67,7 @@ describe("Skills library review and assignment controls", () => {
     vi.mocked(fetch).mockResolvedValue(response({ error: "Skill integrity mismatch" }, false) as Response);
     named(render(), "Enable order-audit").props.onClick!();
     await flush();
-    expect(fixture.values[5]).toBeNull();
+    expect(fixture.values[7]).toBeNull();
     expect(fixture.values[2]).toBe("Skill integrity mismatch");
     expect(fetch).toHaveBeenCalledTimes(1);
   });
@@ -96,15 +95,17 @@ describe("Skills library review and assignment controls", () => {
       }
       return response({ skills: rows }) as Response;
     }).mockImplementationOnce(() => delayed);
-    const buttons = render().filter((node) => node.type === "button" && node.props.children === "Assign");
+    const assignButtons = () => render().filter((node) => (node.type === "button" || (typeof node.type === "function" && node.type.name === "BuiButton")) && node.props.children === "Assign");
+    const buttons = assignButtons();
     buttons[0]!.props.onClick!();
     buttons[1]!.props.onClick!();
     expect(fetch).toHaveBeenCalledTimes(1);
-    expect(render().filter((node) => node.props.children === "Assign").every((node) => node.props.disabled)).toBe(true);
+    expect(assignButtons().every((node) => node.props.disabled)).toBe(true);
     unblock(response({ skills: rows }) as Response);
     await flush();
     expect(writes).toEqual([["alpha"]]);
-    render().filter((node) => node.type === "button" && node.props.children === "Assign")[1]!.props.onClick!();
+    // alpha is now assigned to the only bot, so beta's Assign button is the remaining one.
+    assignButtons()[0]!.props.onClick!();
     await flush();
     expect(writes).toEqual([["alpha"], ["alpha", "beta"]]);
   });

@@ -75,11 +75,11 @@ it("makes the link from the shared address when the server gave none", () => {
   expect(computerLink({ url: null, code: "ABCD-EFGH-IJKL" }, null)).toBeNull();
 });
 
-it("keeps the phone wording for phones", async () => {
-  const phone = await openDialog(false);
-  expect(phone.label).toBe("Pair a phone");
-  expect(phone.text).toContain("on your phone");
-  expect(phone.qr).toBe(true);
-  expect(phone.dialog.querySelector("[data-pairing-address]")).toBeNull();
-  expect(phone.buttons).toEqual([{ text: "Copy link", primary: false }, { text: "Done", primary: true }]);
+it("uses device wording when pairing any device", async () => {
+  const device = await openDialog(false);
+  expect(device.label).toBe("Pair a device");
+  expect(device.text).toContain("on a phone, or copy the link");
+  expect(device.qr).toBe(true);
+  expect(device.dialog.querySelector("[data-pairing-address]")).toBeNull();
+  expect(device.buttons).toEqual([{ text: "Copy link", primary: false }, { text: "Done", primary: true }]);
 });

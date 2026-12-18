@@ -1,5 +1,6 @@
 import {
   Archive,
+  Blocks,
   Bot,
   Coins,
   LayoutGrid,
@@ -62,7 +63,15 @@ export const SETTINGS_PAGES: readonly SettingsPage[] = [
     labelKey: "settings.bui.page.bots",
     icon: Bot,
     when: notClient,
-    synonyms: ["all bots", "bots", "about you", "about me", "profile", "new bots", "defaults", "effort", "limits", "rules", "skills", "个人", "机器人", "技能"],
+    synonyms: ["all bots", "bots", "about you", "about me", "profile", "new bots", "defaults", "effort", "limits", "rules", "个人", "机器人"],
+  },
+  {
+    id: "skills",
+    owner: "place",
+    labelKey: "settings.bui.page.skills",
+    icon: Blocks,
+    when: adminPage,
+    synonyms: ["skills", "skill", "library", "skills library", "技能", "技能库", "skills 库"],
   },
   {
     id: "ai",
@@ -188,7 +197,6 @@ export const LEGACY_SETTINGS: Record<Exclude<AppSettingsSection, SettingsPageId>
   activity: () => ({ page: "data", anchor: "activity" }),
   backups: () => ({ page: "data", anchor: "take-out" }),
   workspaces: () => ({ page: "overview" }),
-  skills: () => ({ page: "bots", anchor: "skills" }),
   import: () => ({ page: "data", anchor: "bring-in" }),
   updates: (ctx) => (ctx.desktop ? { page: "app", anchor: "updates" } : { page: "overview" }),
 };
@@ -324,7 +332,7 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
   { id: "limits", page: "bots", anchor: "limits", labelKey: "settings.simple.more.limits", synonyms: ["group turns", "timeout", "tool time limit", "parallel threads", "concurrency"] },
   { id: "parallel", page: "bots", anchor: "parallel", labelKey: "settings.threads.title", sectionKey: "settings.simple.more.limits", synonyms: ["parallel", "threads", "concurrency"] },
   { id: "group-turns", page: "bots", anchor: "group-turns", labelKey: "settings.roomTurns.title", sectionKey: "settings.simple.more.limits", synonyms: ["group", "turns"] },
-  { id: "skills", page: "bots", anchor: "skills", labelKey: "settings.section.skills", when: (ctx) => ctx.admin, synonyms: ["skills", "library"] },
+  { id: "skills", page: "skills", labelKey: "settings.bui.page.skills", when: (ctx) => ctx.admin, synonyms: ["skills", "library", "技能库"] },
   { id: "early", page: "bots", anchor: "early", labelKey: "settings.bots.early", synonyms: ["experimental", "early", "preview", "write their own skills"] },
   { id: "all-bots", page: "bots", labelKey: "settings.bui.page.bots", topFor: ["all bots"] },
   { id: "browser", page: "desktops", anchor: "browser", labelKey: "settings.experimental.browser", synonyms: ["browser", "profiles", "browser profiles", "open sites", "new browser"] },

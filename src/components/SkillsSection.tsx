@@ -1,14 +1,27 @@
 import { OverlayPresence } from "@/components/ModalPresence";
 // Security: local browse only, with no registry and no network fetch, so an import is exactly the bytes pasted here.
-import { Search, X } from "lucide-react";
+import { FileCode2, Plus, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  BuiAlert,
+  BuiBadge,
+  BuiButton,
+  BuiCollapse,
+  BuiEmpty,
+  BuiInput,
+  BuiTextArea,
+  IconChevronDown,
+  IconSearch,
+  SegmentedControl,
+} from "@/beautiful";
 import { intlLocale, t } from "@/lib/i18n";
-import { useModalDialog } from "@/hooks/use-modal-dialog";
 import { useStore } from "@/state/store";
-import { Card, Switch } from "./SettingsPrimitives";
 import type { SkillsLibrarySkillWire } from "../../shared/wire";
-import { Layer } from "./Layer";
 import { Select } from "./Select";
+import { SettingsDialog } from "./settings/SettingsDialog";
+import { Switch } from "./SettingsPrimitives";
+
+type StatusFilter = "all" | "enabled" | "disabled";
 
 export function filterLibrarySkills(
   skills: readonly SkillsLibrarySkillWire[],
@@ -25,12 +38,12 @@ export function filterLibrarySkills(
 
 export function LibrarySkillMeta({ skill }: { skill: SkillsLibrarySkillWire }) {
   return (
-    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-ink-secondary">
+    <div className="bui-skill-meta">
       <span className="truncate" title={skill.source}>{t("skills.source", { source: skill.source })}</span>
       <span>{skill.version ? t("skills.library.version", { version: skill.version }) : t("skills.library.noVersion")}</span>
       <span>{t("skills.library.importedAt", { date: new Date(skill.importedAt).toLocaleDateString(intlLocale()) })}</span>
       {skill.tags.map((tag) => (
-        <span key={tag} className="rounded bg-control px-1.5 py-0.5 font-mono">{tag}</span>
+        <BuiBadge key={tag} tone="neutral" className="font-mono">{tag}</BuiBadge>
       ))}
     </div>
   );
@@ -43,12 +56,15 @@ export function SkillsSection() {
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
   const [activeTag, setActiveTag] = useState<string | null>(null);
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [expanded, setExpanded] = useState<string | null>(null);
   const [viewing, setViewing] = useState<{ skill: SkillsLibrarySkillWire; text: string; review: boolean } | null>(null);
   const [working, setWorking] = useState("");
+  const [importOpen, setImportOpen] = useState(false);
   const [importText, setImportText] = useState("");
   const [importing, setImporting] = useState(false);
   const [importMessage, setImportMessage] = useState("");
-  const [assignBot, setAssignBot] = useState("");
+  const [assignBySkill, setAssignBySkill] = useState<Record<string, string>>({});
   const busy = useRef(false);
 
   const bots = state.bots.filter((bot) => !bot.hidden);
@@ -56,7 +72,14 @@ export function SkillsSection() {
     () => [...new Set(skills.flatMap((skill) => skill.tags))].sort((a, b) => a.localeCompare(b)),
     [skills],
   );
-  const visible = filterLibrarySkills(skills, query, activeTag);
+  const enabledCount = useMemo(() => skills.filter((s) => s.enabled).length, [skills]);
+  const disabledCount = skills.length - enabledCount;
+  const visible = useMemo(() => {
+    const matched = filterLibrarySkills(skills, query, activeTag);
+    if (statusFilter === "enabled") return matched.filter((s) => s.enabled);
+    if (statusFilter === "disabled") return matched.filter((s) => !s.enabled);
+    return matched;
+  }, [skills, query, activeTag, statusFilter]);
 
   const refresh = async (cancelled?: () => boolean) => {
     try {
@@ -82,8 +105,8 @@ export function SkillsSection() {
     };
   }, []);
 
-  const putAssignments = async (botId: string, name: string, remove: boolean) => {
-    if (busy.current) return;
+  const putAssignments = async (botId: string, name: string, remove: boolean): Promise<boolean> => {
+    if (busy.current) return false;
     busy.current = true;
     const label = `${name}:${botId}`;
     setWorking(label);
@@ -104,8 +127,10 @@ export function SkillsSection() {
       const body = (await response.json()) as { error?: string };
       if (!response.ok) throw new Error(body.error ?? t("skills.error.assignments"));
       await refresh();
+      return true;
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t("skills.error.assignments"));
+      return false;
     } finally {
       busy.current = false;
       setWorking("");
@@ -113,8 +138,11 @@ export function SkillsSection() {
   };
 
   const assign = async (skill: SkillsLibrarySkillWire) => {
-    if (!assignBot) return;
-    await putAssignments(assignBot, skill.name, false);
+    const botId = assignBySkill[skill.name] ?? "";
+    if (!botId) return;
+    if (await putAssignments(botId, skill.name, false)) {
+      setAssignBySkill((prev) => ({ ...prev, [skill.name]: "" }));
+    }
   };
 
   const unassign = async (skill: SkillsLibrarySkillWire, botId: string) => {
@@ -157,10 +185,10 @@ export function SkillsSection() {
         body: JSON.stringify({ everyBot: !skill.everyBot }),
       });
       const body = (await response.json()) as { error?: string };
-      if (!response.ok) throw new Error(body.error ?? "Could not update this skill.");
+      if (!response.ok) throw new Error(body.error ?? t("skills.error.update"));
       await refresh();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not update this skill.");
+      setError(cause instanceof Error ? cause.message : t("skills.error.update"));
     } finally {
       busy.current = false;
       setWorking("");
@@ -196,6 +224,7 @@ export function SkillsSection() {
       if (!response.ok) throw new Error(body.error ?? t("skills.error.import"));
       setImportMessage(t("skills.library.imported", { name: body.skill?.name ?? "" }));
       setImportText("");
+      setImportOpen(false);
       await refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t("skills.error.import"));
@@ -204,33 +233,61 @@ export function SkillsSection() {
     }
   };
 
-  const inputClass =
-    "w-full rounded-lg border border-hairline/40 bg-inset px-3 py-2 text-[14px] text-ink placeholder:text-ink-secondary focus:outline-none";
+  const scopeBadge = (skill: SkillsLibrarySkillWire) => {
+    if (skill.everyBot) return t("skills.library.everyBot");
+    if (skill.assignedBots.length === 1) return t("skills.library.botCountOne");
+    if (skill.assignedBots.length > 1) return t("skills.library.botsCount", { count: skill.assignedBots.length });
+    return null;
+  };
 
   return (
-    <div className="flex flex-col gap-4">
-      <Card title={t("skills.library.title")} subtitle={t("skills.library.subtitle")}>
-        <div className="flex flex-col gap-3">
-          <div className="flex items-center gap-2">
-            <Search size={15} className="shrink-0 text-ink-secondary" />
-            <input
-              className={inputClass}
-              placeholder={t("skills.library.searchPlaceholder")}
-              aria-label={t("skills.library.searchPlaceholder")}
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-          </div>
+    <div className="bui-skills-page">
+      <p className="text-[12.5px] leading-[18px] text-[var(--b-ink-2)]">{t("skills.library.subtitle")}</p>
+
+      <div className="bui-skills-toolbar">
+        <div className="bui-skills-search">
+          <BuiInput
+            prefix={<IconSearch size={14} />}
+            allowClear
+            placeholder={t("skills.library.searchPlaceholder")}
+            aria-label={t("skills.library.searchPlaceholder")}
+            value={query}
+            onChange={setQuery}
+          />
+        </div>
+        <BuiButton
+          variant="primary"
+          size="sm"
+          icon={<Plus size={14} aria-hidden="true" />}
+          onClick={() => {
+            setImportMessage("");
+            setImportOpen(true);
+          }}
+        >
+          {t("skills.library.importAction")}
+        </BuiButton>
+      </div>
+
+      {skills.length > 0 && (
+        <div className="bui-skills-filters">
+          <SegmentedControl<StatusFilter>
+            label={t("skills.library.title")}
+            size="sm"
+            value={statusFilter}
+            onChange={setStatusFilter}
+            options={[
+              { value: "all", label: <span className="tabular-nums">{t("skills.library.filterAll")} ({skills.length})</span> },
+              { value: "enabled", label: <span className="tabular-nums">{t("skills.library.filterEnabled")} ({enabledCount})</span> },
+              { value: "disabled", label: <span className="tabular-nums">{t("skills.library.filterDisabled")} ({disabledCount})</span> },
+            ]}
+          />
           {tags.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="bui-skills-tags">
               <button
                 type="button"
+                data-active={activeTag === null ? "true" : undefined}
                 onClick={() => setActiveTag(null)}
-                className={
-                  activeTag === null
-                    ? "rounded-full bg-control px-2.5 py-1 text-[12px] font-medium text-ink"
-                    : "rounded-full px-2.5 py-1 text-[12px] text-ink-secondary interaction:bg-raised/50 hover:text-ink"
-                }
+                className="bui-skills-tag"
               >
                 {t("skills.library.allTags")}
               </button>
@@ -238,34 +295,67 @@ export function SkillsSection() {
                 <button
                   key={tag}
                   type="button"
+                  data-active={activeTag === tag ? "true" : undefined}
                   onClick={() => setActiveTag(activeTag === tag ? null : tag)}
-                  className={
-                    activeTag === tag
-                      ? "rounded-full bg-control px-2.5 py-1 font-mono text-[12px] font-medium text-ink"
-                      : "rounded-full px-2.5 py-1 font-mono text-[12px] text-ink-secondary interaction:bg-raised/50 hover:text-ink"
-                  }
+                  className="bui-skills-tag"
                 >
                   {tag}
                 </button>
               ))}
             </div>
           )}
+        </div>
+      )}
 
-          {loading ? (
-            <div className="text-[12px] text-ink-secondary">{t("skills.library.loading")}</div>
-          ) : visible.length === 0 ? (
-            <div className="rounded-lg bg-inset px-3 py-2 text-[12px] text-ink-secondary">
-              {skills.length === 0 ? t("skills.library.empty") : t("skills.library.noMatches")}
-            </div>
-          ) : (
-            <div className="divide-y divide-hairline/40 overflow-hidden rounded-lg border border-hairline/40">
-              {visible.map((skill) => (
-                <div key={skill.name} className="px-3 py-2.5">
-                  <div className="flex items-center gap-2">
-                    <button type="button" onClick={() => void view(skill)} className="min-w-0 flex-1 text-left" aria-label={t("skills.library.view", { skill: skill.name })}>
-                      <div className="truncate font-mono text-[13px] text-ink">{skill.name}</div>
-                      <div className="mt-0.5 line-clamp-2 text-[12px] text-ink-secondary">{skill.description}</div>
-                    </button>
+      {importMessage && <BuiAlert type="success" content={importMessage} />}
+      {error && <BuiAlert type="error" content={error} />}
+
+      {loading ? (
+        <div className="bui-skills-list px-4 py-6 text-center text-[12.5px] text-[var(--b-ink-3)]">
+          {t("skills.library.loading")}
+        </div>
+      ) : visible.length === 0 ? (
+        <div className="bui-skills-list">
+          <BuiEmpty description={skills.length === 0 ? t("skills.library.empty") : t("skills.library.noMatches")} />
+        </div>
+      ) : (
+        <div className="bui-skills-list">
+          {visible.map((skill) => {
+            const isOpen = expanded === skill.name;
+            const badge = scopeBadge(skill);
+            const selectedBot = assignBySkill[skill.name] ?? "";
+            const assignedIds = new Set(skill.assignedBots.map((bot) => bot.id));
+            const availableBots = bots.filter((bot) => !assignedIds.has(bot.id));
+            return (
+              <div key={skill.name} className="bui-skill-item">
+                <div className="bui-skill-head">
+                  <button
+                    type="button"
+                    aria-expanded={isOpen}
+                    aria-label={t("skills.library.details", { skill: skill.name })}
+                    onClick={() => setExpanded(isOpen ? null : skill.name)}
+                    className="bui-skill-toggle"
+                  >
+                    <IconChevronDown size={14} className="bui-skill-chevron" />
+                    <span className="bui-skill-copy">
+                      <span className="bui-skill-title-row">
+                        <span className="bui-skill-name">{skill.name}</span>
+                        {badge && <BuiBadge tone="neutral">{badge}</BuiBadge>}
+                        {skill.warnings.length > 0 && <BuiBadge tone="orange">{t("skills.library.warningBadge")}</BuiBadge>}
+                      </span>
+                      <span className="bui-skill-desc">{skill.description}</span>
+                    </span>
+                  </button>
+                  <div className="bui-skill-actions">
+                    <BuiButton
+                      variant="ghost"
+                      size="sm"
+                      icon={<FileCode2 size={14} aria-hidden="true" />}
+                      aria-label={t("skills.library.view", { skill: skill.name })}
+                      onClick={() => void view(skill)}
+                    >
+                      {t("skills.library.viewSource")}
+                    </BuiButton>
                     <Switch
                       checked={skill.enabled}
                       aria-label={skill.enabled ? t("skills.library.disable", { skill: skill.name }) : t("skills.library.enable", { skill: skill.name })}
@@ -273,105 +363,137 @@ export function SkillsSection() {
                       onClick={() => void toggle(skill)}
                     />
                   </div>
-                  <LibrarySkillMeta skill={skill} />
-                  <div className="mt-2 flex items-center justify-between gap-3 rounded-lg bg-inset px-2.5 py-2">
-                    <div>
-                      <div className="text-[12px] font-medium text-ink">{t("skills.library.everyBot")}</div>
-                      <div className="text-[11px] text-ink-secondary">{t("skills.library.everyBotHint")}</div>
-                    </div>
-                    <Switch
-                      checked={skill.everyBot}
-                      aria-label={t("skills.library.everyBot")}
-                      disabled={Boolean(working || importing)}
-                      onClick={() => void toggleEveryBot(skill)}
-                    />
-                  </div>
-                  {skill.warnings.length > 0 && (
-                    <div className="mt-1 text-[11px] text-warning">{skill.warnings.join(" · ")}</div>
-                  )}
-                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-ink-secondary">
-                    {skill.assignedBots.length === 0 ? (
-                      <span>{t("skills.library.notAssigned")}</span>
-                    ) : (
-                      skill.assignedBots.map((bot) => (
-                        <span key={bot.id} className="flex items-center gap-1 rounded-full bg-control px-2 py-0.5">
-                          <span className="max-w-40 truncate">{bot.name}</span>
-                          <button
-                            type="button"
-                            aria-label={t("skills.library.removeAssignment", { bot: bot.name })}
-                            title={t("skills.library.removeAssignment", { bot: bot.name })}
-                            disabled={Boolean(working || importing)}
-                            onClick={() => void unassign(skill, bot.id)}
-                            className="flex size-4 items-center justify-center rounded-full text-ink-secondary interaction:bg-danger/10 hover:text-danger disabled:opacity-40"
-                          >
-                            <X size={11} />
-                          </button>
-                        </span>
-                      ))
-                    )}
-                  </div>
-                  {bots.length > 0 && (
-                    <div className="mt-1.5 flex items-center gap-1.5">
-                      <Select
-                        size="sm"
-                        aria-label={t("skills.library.assignLabel")}
-                        value={assignBot}
-                        disabled={Boolean(working || importing)}
-                        onChange={(e) => setAssignBot(e.target.value)}
-                        className="max-w-45"
-                      >
-                        <option value="">{t("skills.library.assignPickBot")}</option>
-                        {bots.map((bot) => (
-                          <option key={bot.id} value={bot.id}>{bot.name}</option>
-                        ))}
-                      </Select>
-                      <button
-                        type="button"
-                        disabled={!assignBot || Boolean(working || importing)}
-                        onClick={() => void assign(skill)}
-                        className="rounded-lg bg-control px-2.5 py-1 text-[12px] text-ink interaction:bg-raised/50 disabled:opacity-50"
-                      >
-                        {t("skills.library.assign")}
-                      </button>
-                    </div>
-                  )}
                 </div>
-              ))}
-            </div>
-          )}
-          {error && <div role="alert" className="mt-2 text-[12px] text-danger">{error}</div>}
+
+                <BuiCollapse open={isOpen}>
+                  <div className="bui-skill-detail">
+                    <p className="bui-skill-detail-desc">{skill.description}</p>
+                    <LibrarySkillMeta skill={skill} />
+                    {skill.warnings.length > 0 && (
+                      <BuiAlert type="warning" content={skill.warnings.join(" · ")} />
+                    )}
+                    <div className="bui-skill-scope-card">
+                      <div className="bui-skill-scope-row">
+                        <div>
+                          <div className="bui-skill-scope-title">{t("skills.library.everyBot")}</div>
+                          <div className="bui-skill-scope-hint">{t("skills.library.everyBotHint")}</div>
+                        </div>
+                        <Switch
+                          checked={skill.everyBot}
+                          aria-label={t("skills.library.everyBot")}
+                          disabled={Boolean(working || importing)}
+                          onClick={() => void toggleEveryBot(skill)}
+                        />
+                      </div>
+                      <div className="bui-skill-assign-body">
+                        <div className="bui-skill-scope-title">
+                          {t("skills.library.assignedBotsLabel")}
+                          {skill.everyBot && (
+                            <span className="ms-2 font-normal text-[var(--b-ink-3)]">{t("skills.library.everyBotActive")}</span>
+                          )}
+                        </div>
+                        <div className="bui-skill-bot-chips">
+                          {skill.assignedBots.length === 0 ? (
+                            <span className="bui-skill-scope-hint">{t("skills.library.notAssigned")}</span>
+                          ) : (
+                            skill.assignedBots.map((bot) => (
+                              <span key={bot.id} className="bui-skill-bot-chip">
+                                <span className="max-w-40 truncate">{bot.name}</span>
+                                <button
+                                  type="button"
+                                  aria-label={t("skills.library.removeAssignment", { bot: bot.name })}
+                                  title={t("skills.library.removeAssignment", { bot: bot.name })}
+                                  disabled={Boolean(working || importing)}
+                                  onClick={() => void unassign(skill, bot.id)}
+                                  className="bui-skill-bot-remove"
+                                >
+                                  <X size={11} aria-hidden="true" />
+                                </button>
+                              </span>
+                            ))
+                          )}
+                        </div>
+                        {availableBots.length > 0 && (
+                          <div className="bui-skill-assign-row">
+                            <Select
+                              size="sm"
+                              aria-label={t("skills.library.assignLabel")}
+                              value={selectedBot}
+                              disabled={Boolean(working || importing)}
+                              onChange={(e) => setAssignBySkill((prev) => ({ ...prev, [skill.name]: e.target.value }))}
+                              className="max-w-48"
+                            >
+                              <option value="">{t("skills.library.assignPickBot")}</option>
+                              {availableBots.map((bot) => (
+                                <option key={bot.id} value={bot.id}>{bot.name}</option>
+                              ))}
+                            </Select>
+                            <BuiButton
+                              size="sm"
+                              disabled={!selectedBot || Boolean(working || importing)}
+                              onClick={() => void assign(skill)}
+                            >
+                              {t("skills.library.assign")}
+                            </BuiButton>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </BuiCollapse>
+              </div>
+            );
+          })}
         </div>
-      </Card>
+      )}
 
-      <Card title={t("skills.library.importTitle")} subtitle={t("skills.library.importHint")}>
-        <form
-          className="flex flex-col gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void importSkill();
-          }}
-        >
-          <textarea
-            className={`${inputClass} min-h-32 font-mono text-[12px]`}
-            placeholder={t("skills.library.importPlaceholder")}
-            aria-label={t("skills.library.importTitle")}
-            value={importText}
-            onChange={(e) => setImportText(e.target.value)}
+      <OverlayPresence>
+        {importOpen && (
+          <SettingsDialog
+            title={t("skills.library.importTitle")}
+            onClose={() => { if (!importing) setImportOpen(false); }}
+            width="min(560px, 92vw)"
+            footer={
+              <>
+                <BuiButton size="sm" disabled={importing} onClick={() => setImportOpen(false)}>
+                  {t("common.cancel")}
+                </BuiButton>
+                <BuiButton
+                  variant="primary"
+                  size="sm"
+                  disabled={importing || Boolean(working) || !importText.trim()}
+                  onClick={() => void importSkill()}
+                >
+                  {importing ? t("skills.library.importing") : t("skills.library.importButton")}
+                </BuiButton>
+              </>
+            }
+          >
+            <p className="text-[12.5px] leading-[18px] text-[var(--b-ink-2)]">{t("skills.library.importHint")}</p>
+            <BuiTextArea
+              rows={8}
+              className="font-mono text-[12px]"
+              placeholder={t("skills.library.importPlaceholder")}
+              aria-label={t("skills.library.importTitle")}
+              value={importText}
+              onChange={setImportText}
+            />
+            {error && <BuiAlert type="error" content={error} />}
+          </SettingsDialog>
+        )}
+      </OverlayPresence>
+
+      <OverlayPresence>
+        {viewing && (
+          <SkillSourceDialog
+            viewing={viewing}
+            error={error}
+            working={Boolean(working)}
+            onClose={() => { if (!working) setViewing(null); }}
+            onEnable={() => void toggle(viewing.skill, true)}
           />
-          <div className="flex items-center justify-between gap-2">
-            {importMessage ? <div className="text-[12px] text-ink-secondary">{importMessage}</div> : <span />}
-            <button
-              type="submit"
-              disabled={importing || Boolean(working) || !importText.trim()}
-              className="shrink-0 rounded-lg bg-control px-3 py-2 text-[13px] text-ink interaction:bg-raised/50 disabled:opacity-50"
-            >
-              {importing ? t("skills.library.importing") : t("skills.library.importButton")}
-            </button>
-          </div>
-        </form>
-      </Card>
-
-      <OverlayPresence>{viewing && <Layer modal><SkillSourceDialog viewing={viewing} error={error} working={Boolean(working)} onClose={() => { if (!working) setViewing(null); }} onEnable={() => void toggle(viewing.skill, true)} /></Layer>}</OverlayPresence>
+        )}
+      </OverlayPresence>
     </div>
   );
 }
@@ -383,41 +505,34 @@ function SkillSourceDialog({ viewing, error, working, onClose, onEnable }: {
   onClose: () => void;
   onEnable: () => void;
 }) {
-  const dialogRef = useRef<HTMLDivElement>(null);
-  useModalDialog(dialogRef, onClose);
   return (
-        <div
-          ref={dialogRef}
-          tabIndex={-1}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="skills-library-view-title"
-          className="fixed inset-0 z-[90] flex items-center justify-center bg-black/45 p-6"
-        >
-          <div className="flex max-h-[min(760px,90vh)] w-full max-w-2xl flex-col rounded-2xl bg-card p-5 shadow-2xl">
-            <div className="flex items-center justify-between gap-3">
-              <div id="skills-library-view-title" className="text-[16px] font-semibold text-ink">{viewing.review ? t("skills.reviewTitle", { name: viewing.skill.name }) : viewing.skill.name}</div>
-              <button
-                type="button"
-                disabled={working}
-                onClick={onClose}
-                className="rounded-md px-2 py-1 text-[13px] text-ink-secondary interaction:bg-raised/50 hover:text-ink"
-              >
-                {t("skills.library.close")}
-              </button>
-            </div>
-            {viewing.review && <LibrarySkillMeta skill={viewing.skill} />}
-            {viewing.skill.warnings.length > 0 && <div className="mt-2 text-[12px] text-warning">{viewing.skill.warnings.join(" · ")}</div>}
-            <pre
-              tabIndex={0}
-              aria-label={`${t("skills.library.view", { skill: viewing.skill.name })}`}
-              className="mt-3 min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words rounded-xl bg-inset p-3 font-mono text-[12px] leading-relaxed text-ink"
-            >
-              {viewing.text}
-            </pre>
-            {error && <div role="alert" className="mt-2 text-[12px] text-danger">{error}</div>}
-            {viewing.review && <button type="button" disabled={working} onClick={onEnable} className="mt-4 self-end rounded-lg bg-accent px-4 py-2 text-[13px] font-semibold text-white disabled:opacity-40">{t("skills.enableReviewed")}</button>}
-          </div>
-        </div>
+    <SettingsDialog
+      title={viewing.review ? t("skills.reviewTitle", { name: viewing.skill.name }) : viewing.skill.name}
+      onClose={onClose}
+      width="min(640px, 92vw)"
+      footer={
+        <>
+          <BuiButton size="sm" disabled={working} onClick={onClose}>
+            {t("skills.library.close")}
+          </BuiButton>
+          {viewing.review && (
+            <BuiButton variant="primary" size="sm" disabled={working} onClick={onEnable}>
+              {t("skills.enableReviewed")}
+            </BuiButton>
+          )}
+        </>
+      }
+    >
+      {viewing.review && <LibrarySkillMeta skill={viewing.skill} />}
+      {viewing.skill.warnings.length > 0 && <BuiAlert type="warning" content={viewing.skill.warnings.join(" · ")} />}
+      <pre
+        tabIndex={0}
+        aria-label={t("skills.library.view", { skill: viewing.skill.name })}
+        className="bui-skill-source-pre"
+      >
+        {viewing.text}
+      </pre>
+      {error && <BuiAlert type="error" content={error} />}
+    </SettingsDialog>
   );
 }

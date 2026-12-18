@@ -57,7 +57,14 @@ describe("the sidebar tiles", () => {
   it("fills the selected tile and marks it current, and shows working, waiting and unread as a dot on the avatar", () => {
     const selected = renderToStaticMarkup(createElement(SidebarBotTile, { ...props(bot(), true), primary: true }));
     expect(selected).toContain('aria-current="page"');
-    expect(selected).toContain("[--tile:var(--color-raised)]");
+    expect(selected).toContain("bg-transparent");
+    expect(selected).not.toContain("bg-raised");
+    const unselected = renderToStaticMarkup(createElement(SidebarBotTile, { ...props(bot(), false), primary: true }));
+    expect(unselected).toContain("bg-transparent");
+    expect(unselected).not.toContain("bg-raised");
+    expect(unselected).not.toContain("--color-panel");
+    const pinnedSelected = renderToStaticMarkup(createElement(SidebarBotTile, { ...props(bot(), true), primary: false }));
+    expect(pinnedSelected).toContain("[--tile:var(--color-raised)]");
     expect(renderToStaticMarkup(createElement(SidebarBotTile, props(bot({ busy: true }))))).toContain('data-testid="working-dot"');
     expect(renderToStaticMarkup(createElement(SidebarBotTile, props(bot({ activity: "waiting-on-you" }))))).toContain('data-testid="waiting-dot"');
     const unread = renderToStaticMarkup(createElement(SidebarBotTile, props(bot({ unread: true }))));

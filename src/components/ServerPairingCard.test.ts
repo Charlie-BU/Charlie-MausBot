@@ -49,10 +49,10 @@ describe("pairing devices from a hosted server's settings", () => {
     expect(html).toContain("data-server-pairing-chat-only");
     expect(html).toContain("openmausbot pair");
     expect(html).toContain("This device has chat and approvals only, so it can&#x27;t pair others.");
-    expect(html).toMatch(/<button[^>]*aria-disabled="true"[^>]*data-phone-pairing-action[^>]*>Pair a phone<\/button>/);
+    expect(html).toMatch(/<button[^>]*aria-disabled="true"[^>]*data-phone-pairing-action[^>]*>Pair a device<\/button>/);
     const admin = renderToStaticMarkup(createElement(ServerPairingCard, { initialSession: { ...chatOnly, scopes: ["admin", "client"] } }));
     expect(admin).not.toContain("data-server-pairing-chat-only");
-    expect(admin).toMatch(/<button[^>]*data-phone-pairing-action[^>]*>Pair a phone<\/button>/);
+    expect(admin).toMatch(/<button[^>]*data-phone-pairing-action[^>]*>Pair a device<\/button>/);
     expect(admin.match(/data-phone-pairing-action/g)?.length).toBe(1);
     expect(admin).toContain('data-phone-pairing="server"');
     expect(html).toContain('data-phone-pairing="server"');
@@ -65,7 +65,7 @@ describe("pairing devices from a hosted server's settings", () => {
     expect(computer).not.toContain("Pair a phone");
     const chatOnly = renderToStaticMarkup(createElement(ServerPairingCard, { initialSession: { kind: "session", id: "s", label: "Mac", scopes: ["client"], expiresAt: 1 }, forComputer: true }));
     expect(chatOnly).toMatch(/<button[^>]*aria-disabled="true"[^>]*>Pair a computer<\/button>/);
-    expect(renderToStaticMarkup(createElement(ServerPairingCard, { initialSession: owner, simple: true }))).toContain(">Pair a phone<");
+    expect(renderToStaticMarkup(createElement(ServerPairingCard, { initialSession: owner, simple: true }))).toContain(">Pair a device<");
   });
 
   it("offers no pairing code on a hosted workspace, where people sign in through the portal", () => {
@@ -84,9 +84,9 @@ describe("pairing devices from a hosted server's settings", () => {
   it("on an OMB Cloud home, which is personal, offers no chat-only choice, lists only the owner's devices, and says why in one line", () => {
     const admin = { kind: "session" as const, id: "s", label: "Mac", scopes: ["admin", "client"], expiresAt: 1 };
     const cloud = renderToStaticMarkup(createElement(ServerPairingCard, { initialSession: admin, cloudHome: true, placeName: "My Cloud" }));
-    expect(cloud).toContain(">Pair a phone<");
+    expect(cloud).toContain(">Pair a device<");
     expect(cloud).not.toContain("Chat and approvals only");
-    expect(cloud, "one untitled row says what to do; the code and \"scan this code\" are only in the dialog").toContain("Install MausBot on your phone from the App Store or Google Play, then pair it here.");
+    expect(cloud, "one untitled row says what to do; the code and \"scan this code\" are only in the dialog").toContain("Scan the code with the MausBot app on a phone, or open the link on another computer or browser.");
     expect(cloud).not.toContain("is always on");
     const elsewhere = renderToStaticMarkup(createElement(ServerPairingCard, { initialSession: admin }));
     expect(elsewhere).toContain("Chat and approvals only");
@@ -99,7 +99,7 @@ describe("pairing devices from a hosted server's settings", () => {
   });
 
   it("says under the code that secrets go on the web when the server has no phone key, and nothing otherwise", () => {
-    expect(phoneSecretNote({ phoneSecrets: false })).toBe("This phone can chat and approve here, but secrets must be entered on the web or computer.");
+    expect(phoneSecretNote({ phoneSecrets: false })).toBe("Paired mobile devices can chat and approve here, but secrets must be entered on the web or computer.");
     expect(phoneSecretNote({ phoneSecrets: true })).toBeNull();
     expect(phoneSecretNote({})).toBeNull();
   });

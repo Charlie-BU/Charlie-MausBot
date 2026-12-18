@@ -178,14 +178,7 @@ struct ConnectionsView: View {
 
     private func capabilityLabel(_ kind: PhoneCapabilityKind, enabled: Bool) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: kind.symbol)
-                .font(.body.weight(.medium))
-                .foregroundStyle(enabled ? Palette.accentText : Palette.inkSecondary)
-                .frame(width: 36, height: 36)
-                .background(
-                    (enabled ? Palette.accentText : Palette.inkSecondary).opacity(0.12),
-                    in: RoundedRectangle(cornerRadius: 12, style: .continuous)
-                )
+            IPhoneAppIcon(kind: kind, enabled: enabled, size: 38)
                 .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 4) {
@@ -284,11 +277,7 @@ struct ConnectionsView: View {
         let statusText = app.isConnected ? "已连接" : "需在电脑处理"
         let statusColor = app.isConnected ? Palette.success : Palette.warning
         return HStack(spacing: 12) {
-            Image(systemName: app.symbol)
-                .font(.body.weight(.medium))
-                .foregroundStyle(Palette.inkSecondary)
-                .frame(width: 36, height: 36)
-                .background(Palette.inset, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            ExternalAppIcon(app: app, size: 38)
                 .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 4) {
@@ -499,5 +488,234 @@ private struct PhoneAlarmsSheet: View {
             .accessibilityIdentifier("alarm-delete-" + alarm.id.uuidString.lowercased())
         }
         .toolCard()
+    }
+}
+
+/// iOS 26+ Liquid Glass style native app icons for iPhone capabilities.
+private struct IPhoneAppIcon: View {
+    let kind: PhoneCapabilityKind
+    let enabled: Bool
+    var size: CGFloat = 38
+
+    private var cornerRadius: CGFloat { size * 0.24 }
+
+    var body: some View {
+        ZStack {
+            switch kind {
+            case .calendar:
+                calendarIcon
+            case .alarms:
+                clockIcon
+            case .location:
+                locationIcon
+            case .messages:
+                messagesIcon
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        .overlay(glassRim)
+        .shadow(color: Color.black.opacity(0.18), radius: 2, y: 1)
+        .opacity(enabled ? 1 : 0.72)
+    }
+
+    private var glassRim: some View {
+        ZStack {
+            LinearGradient(
+                colors: [Color.white.opacity(0.28), Color.white.opacity(0.03), Color.clear],
+                startPoint: .top,
+                endPoint: .center
+            )
+            .allowsHitTesting(false)
+            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                .strokeBorder(
+                    LinearGradient(
+                        colors: [Color.white.opacity(0.45), Color.white.opacity(0.08)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 0.75
+                )
+        }
+    }
+
+    private var calendarIcon: some View {
+        let now = Date.now
+        let weekday = now.formatted(.dateTime.weekday(.abbreviated))
+        let day = now.formatted(.dateTime.day())
+        return ZStack {
+            LinearGradient(
+                colors: [Color(red: 1, green: 1, blue: 1), Color(red: 0.94, green: 0.95, blue: 0.97)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            VStack(spacing: -1) {
+                Text(verbatim: weekday)
+                    .font(.system(size: size * 0.21, weight: .bold, design: .rounded))
+                    .foregroundStyle(Color(red: 1.0, green: 0.23, blue: 0.19))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                Text(verbatim: day)
+                    .font(.system(size: size * 0.50, weight: .light, design: .rounded))
+                    .foregroundStyle(Color(red: 0.11, green: 0.11, blue: 0.12))
+                    .monospacedDigit()
+            }
+            .padding(.horizontal, 2)
+        }
+    }
+
+    private var clockIcon: some View {
+        ZStack {
+            LinearGradient(
+                colors: [Color(red: 0.17, green: 0.17, blue: 0.19), Color(red: 0.05, green: 0.05, blue: 0.06)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            Circle()
+                .fill(Color.white)
+                .padding(size * 0.12)
+            ForEach(0..<12, id: \.self) { index in
+                Capsule()
+                    .fill(Color(red: 0.12, green: 0.12, blue: 0.14).opacity(index % 3 == 0 ? 0.9 : 0.45))
+                    .frame(width: index % 3 == 0 ? 1.2 : 0.8, height: size * 0.07)
+                    .offset(y: -size * 0.30)
+                    .rotationEffect(.degrees(Double(index) * 30))
+            }
+            // Hour hand (10 o'clock)
+            Capsule()
+                .fill(Color(red: 0.10, green: 0.10, blue: 0.12))
+                .frame(width: 1.7, height: size * 0.19)
+                .offset(y: -size * 0.085)
+                .rotationEffect(.degrees(-60))
+            // Minute hand (2 o'clock)
+            Capsule()
+                .fill(Color(red: 0.10, green: 0.10, blue: 0.12))
+                .frame(width: 1.4, height: size * 0.25)
+                .offset(y: -size * 0.115)
+                .rotationEffect(.degrees(60))
+            // Iconic orange second hand & center pin
+            Capsule()
+                .fill(Color(red: 1.0, green: 0.58, blue: 0.0))
+                .frame(width: 0.9, height: size * 0.29)
+                .offset(y: -size * 0.11)
+                .rotationEffect(.degrees(180))
+            Circle()
+                .fill(Color(red: 1.0, green: 0.58, blue: 0.0))
+                .frame(width: 3, height: 3)
+        }
+    }
+
+    private var locationIcon: some View {
+        ZStack {
+            LinearGradient(
+                colors: [Color(red: 0.22, green: 0.65, blue: 1.0), Color(red: 0.0, green: 0.45, blue: 1.0)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            Image(systemName: "location.fill")
+                .font(.system(size: size * 0.48, weight: .semibold))
+                .foregroundStyle(Color.white)
+                .offset(x: -0.5, y: 0.5)
+        }
+    }
+
+    private var messagesIcon: some View {
+        ZStack {
+            LinearGradient(
+                colors: [Color(red: 0.42, green: 0.96, blue: 0.48), Color(red: 0.15, green: 0.78, blue: 0.30)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            Image(systemName: "message.fill")
+                .font(.system(size: size * 0.50, weight: .semibold))
+                .foregroundStyle(Color.white)
+        }
+    }
+}
+
+/// Official brand icons for non-iPhone connected apps, with SF Symbol fallback.
+private struct ExternalAppIcon: View {
+    let app: ConnectionsOverview.ExternalApp
+    var size: CGFloat = 38
+
+    @Environment(\.colorScheme) private var scheme
+
+    private static let assetBySlug: [String: (asset: String, template: Bool)] = [
+        "github": ("AppGitHub", true),
+        "gmail": ("AppGmail", false),
+        "railway": ("AppRailway", true),
+        "slack": ("AppSlack", false),
+        "notion": ("AppNotion", true),
+        "linear": ("AppLinear", false),
+        "figma": ("AppFigma", false),
+        "x": ("AppX", true),
+        "twitter": ("AppX", true),
+        "discord": ("AppDiscord", false),
+        "stripe": ("AppStripe", false),
+        "gitlab": ("AppGitLab", false),
+        "jira": ("AppJira", false),
+        "googlecalendar": ("AppGoogleCalendar", false),
+        "google_calendar": ("AppGoogleCalendar", false),
+        "google-calendar": ("AppGoogleCalendar", false),
+        "googledrive": ("AppGoogleDrive", false),
+        "google_drive": ("AppGoogleDrive", false),
+        "google-drive": ("AppGoogleDrive", false),
+        "googledocs": ("AppGoogleDocs", false),
+        "google_docs": ("AppGoogleDocs", false),
+        "google-docs": ("AppGoogleDocs", false),
+        "googlesheets": ("AppGoogleSheets", false),
+        "google_sheets": ("AppGoogleSheets", false),
+        "google-sheets": ("AppGoogleSheets", false),
+        "dropbox": ("AppDropbox", false),
+        "lark": ("AppLark", false),
+        "feishu": ("AppLark", false),
+    ]
+
+    private var resolved: (asset: String, template: Bool)? {
+        let slug = app.id.split(separator: ":", maxSplits: 1).last.map(String.init)?.lowercased() ?? app.id.lowercased()
+        if let hit = Self.assetBySlug[slug] { return hit }
+        let normalizedName = app.name.lowercased().replacingOccurrences(of: " ", with: "")
+        return Self.assetBySlug[normalizedName]
+    }
+
+    private var cornerRadius: CGFloat { size * 0.24 }
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                .fill(scheme == .dark ? Color.white.opacity(0.08) : Color.white)
+            if let entry = resolved {
+                markImage(entry.asset)
+                    .renderingMode(entry.template ? .template : .original)
+                    .resizable()
+                    .scaledToFit()
+                    .foregroundStyle(Palette.ink)
+                    .padding(size * 0.20)
+            } else {
+                Image(systemName: app.symbol)
+                    .font(.body.weight(.medium))
+                    .foregroundStyle(Palette.inkSecondary)
+            }
+        }
+        .frame(width: size, height: size)
+        .overlay(
+            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                .strokeBorder(Palette.hairline, lineWidth: 0.75)
+        )
+    }
+
+    private func markImage(_ name: String) -> Image {
+        #if os(macOS)
+        let path = "MausBot/Resources/Images.xcassets/" + name + ".imageset/mark.svg"
+        return Image(nsImage: NSImage(contentsOfFile: path) ?? NSImage())
+        #elseif targetEnvironment(macCatalyst) && VERIFICATION
+        if let path = Bundle.main.path(forResource: name, ofType: "png"),
+           let image = UIImage(contentsOfFile: path) {
+            return Image(uiImage: image)
+        }
+        return Image(systemName: app.symbol)
+        #else
+        return Image(name)
+        #endif
     }
 }

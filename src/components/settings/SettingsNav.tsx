@@ -484,6 +484,7 @@ function HitRow({
 const PAGE_OWNER: Record<SettingsPageId, SettingsOwner> = {
   overview: "place",
   bots: "place",
+  skills: "place",
   ai: "place",
   desktops: "place",
   vault: "place",

@@ -81,6 +81,7 @@ describe("the Beautiful UI Settings window", () => {
     expect(navPages(html)).toEqual([
       "overview",
       "bots",
+      "skills",
       "ai",
       "desktops",
       "vault",

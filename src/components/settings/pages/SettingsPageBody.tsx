@@ -3,11 +3,12 @@ import { AppPage, AppearancePage, GeneralPage } from "./AppPages";
 import { ComputerUsePage } from "./ComputerUsePage";
 import { DataPage, PeoplePage, SpendingPage, VaultPage } from "./DataPages";
 import { PhonePage } from "./PhonePage";
-import { AiPage, BotsPage, DesktopsPage, OverviewPage } from "./PlacePages";
+import { AiPage, BotsPage, DesktopsPage, OverviewPage, SkillsPage } from "./PlacePages";
 
 const PAGES: Record<SettingsPageId, () => React.ReactNode> = {
   overview: OverviewPage,
   bots: BotsPage,
+  skills: SkillsPage,
   ai: AiPage,
   desktops: DesktopsPage,
   vault: VaultPage,

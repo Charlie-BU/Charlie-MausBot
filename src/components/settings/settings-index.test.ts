@@ -16,7 +16,7 @@ import {
 beforeEach(() => setLocale("en"));
 
 const ids = (ctx: SettingsContext) => visiblePages(ctx).map((page) => page.id);
-const PLACE_PAGES = ["overview", "bots", "ai", "desktops", "vault", "usage", "data"];
+const PLACE_PAGES = ["overview", "bots", "skills", "ai", "desktops", "vault", "usage", "data"];
 const find = (query: string, ctx: SettingsContext = fullContext()) =>
   searchSettings(query, ctx, (entry) => t(entry.labelKey), (page) => t(page.labelKey));
 const first = (query: string, ctx?: SettingsContext) => find(query, ctx)[0]?.entry;
@@ -48,7 +48,7 @@ describe("the 2-group × 12+1 tab IA", () => {
   it.each(Object.entries(PEOPLE))("keeps the same place pages, in the same order, for %s", (who, ctx) => {
     const expected =
       who === "a team member"
-        ? PLACE_PAGES.filter((id) => !["ai", "desktops", "usage", "data"].includes(id))
+        ? PLACE_PAGES.filter((id) => !["skills", "ai", "desktops", "usage", "data"].includes(id))
         : PLACE_PAGES;
     expect(ids(ctx).filter((id) => PLACE_PAGES.includes(id))).toEqual(expected);
   });
@@ -68,7 +68,7 @@ describe("the 2-group × 12+1 tab IA", () => {
   });
 
   it("offers a team's member none of the installation's admin pages, and a team's admin all of them", () => {
-    for (const page of ["ai", "desktops", "usage", "data"] as const) {
+    for (const page of ["skills", "ai", "desktops", "usage", "data"] as const) {
       expect(ids(PEOPLE["a team member"])).not.toContain(page);
       expect(ids(PEOPLE["a team admin"])).toContain(page);
     }
@@ -113,7 +113,7 @@ describe("legacy redirects", () => {
     expect(where("import")).toEqual({ page: "data", anchor: "bring-in" });
     expect(where("activity")).toEqual({ page: "data", anchor: "activity" });
     expect(where("experimental")).toEqual({ page: "bots", anchor: "early" });
-    expect(where("skills")).toEqual({ page: "bots", anchor: "skills" });
+    expect(where("skills")).toEqual({ page: "skills" });
     expect(where("updates")).toEqual({ page: "app", anchor: "updates" });
     expect(resolveSettingsTarget("updates", PEOPLE["Server in a browser (owner)"])).toEqual({ page: "overview" });
     expect(where("usage")).toEqual({ page: "usage" });

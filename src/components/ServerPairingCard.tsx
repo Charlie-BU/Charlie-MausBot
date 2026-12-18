@@ -12,7 +12,7 @@ import { codeUntil, lastSeen } from "../lib/pairing-time";
 import { revealPhonePairing, takePairOnOpen } from "../lib/phone-pairing";
 import { SettingRow, SettingsGroup, SettingsLook, SettingsRows } from "./SettingsPrimitives";
 import { Layer } from "./Layer";
-import { DialogTitle, PairRow } from "./PhoneDevicesSection";
+import { DialogTitle } from "./PhoneDevicesSection";
 import { SettingsDialog } from "./settings/SettingsDialog";
 import { Smartphone } from "lucide-react";
 import { productName } from "@/lib/brand";
@@ -57,7 +57,7 @@ export function pairingBlockedReason(state: SessionState | null): "chat-only" | 
 
 /** The line a pairing code shows when the phone will not be able to enter secrets on this server. */
 export function phoneSecretNote(offer: Pick<PairingOffer, "phoneSecrets">): string | null {
-  return offer.phoneSecrets === false ? t("remote.serverPairing.noPhoneSecrets") : null;
+  return offer.phoneSecrets === false ? t("remote.serverPairing.noDeviceSecrets") : null;
 }
 
 /** True when a pairing link is a plain http address on a home network: a phone away from that Wi-Fi cannot open it.
@@ -143,7 +143,7 @@ export function ServerPairingCard({ initialSession = null, initialPairingCodes =
     return () => clearInterval(timer);
   }, [offer]);
 
-  const pairLabel = t(forComputer ? "devices.computers.pairButton" : "phone.pair.button");
+  const pairLabel = t(forComputer ? "devices.computers.pairButton" : "devices.pair.button");
   if (team && session?.kind === "session" && session.team) {
     return (
       <div ref={root} tabIndex={-1} data-phone-pairing="server" className="scroll-mt-4 rounded-xl focus:outline-none">
@@ -158,16 +158,16 @@ export function ServerPairingCard({ initialSession = null, initialPairingCodes =
       <div ref={root} tabIndex={-1} data-phone-pairing="server" className="flex scroll-mt-4 flex-col gap-6 focus:outline-none">
         <SettingsGroup block="pair">
           <SettingsRows>
-            <PairRow reason={reason}>
+            <SettingRow title={t("devices.pair.rowTitle")} subtitle={t("devices.pair.rowLine", { app: productName() })} message={reason}>
               <button type="button" aria-disabled="true" data-phone-pairing-action={reveal ? "" : undefined} data-settings-drop="" title={reason} className="ui-button ui-button-primary opacity-40">{pairLabel}</button>
-            </PairRow>
+            </SettingRow>
           </SettingsRows>
           <p data-server-pairing-chat-only className="px-4 text-[12px] leading-4 text-ink-secondary">{t(pairingCodes ? "remote.serverPairing.chatOnly" : "remote.serverPairing.portalChatOnly")}</p>
         </SettingsGroup>
       </div>
     );
   }
-  const dialogTitle = forComputer ? t("devices.computers.pairTitle") : t("phone.pair.dialogTitle", { place: placeName });
+  const dialogTitle = forComputer ? t("devices.computers.pairTitle") : t("devices.pair.dialogTitle", { place: placeName });
   const expired = offer ? offer.expiresAt <= now : false;
   const listed = shownDevices(devices, cloudHome);
 
@@ -219,7 +219,7 @@ export function ServerPairingCard({ initialSession = null, initialPairingCodes =
         ) : null}
         <div className="flex flex-col gap-1" data-pair-instructions="">
           {forComputer ? <p className="text-[14px] leading-5 text-ink">{t("devices.computers.typeCode", { app: productName() })}</p> : offer.url ? <>
-            <p className="text-[14px] leading-5 text-ink">{t("phone.code.installAndScan", { app: productName() })}</p>
+            <p className="text-[14px] leading-5 text-ink">{t("devices.pair.scanOrOpen", { app: productName() })}</p>
             <p className="text-[12px] leading-4 text-ink-secondary">{t("phone.code.notCamera", { app: productName() })}</p>
           </> : <p className="text-[14px] leading-5 text-ink">{t("phone.code.typeThis", { app: productName() })}</p>}
         </div>
@@ -312,9 +312,9 @@ export function ServerPairingCard({ initialSession = null, initialPairingCodes =
       {choices}{pairButton}
     </SettingRow>
   ) : (
-    <PairRow reason={pairingCodes ? null : t("remote.serverPairing.portalShort")}>
+    <SettingRow title={t("devices.pair.rowTitle")} subtitle={t("devices.pair.rowLine", { app: productName() })} message={pairingCodes ? undefined : t("remote.serverPairing.portalShort")}>
       {choices}{pairButton}
-    </PairRow>
+    </SettingRow>
   );
 
   return (

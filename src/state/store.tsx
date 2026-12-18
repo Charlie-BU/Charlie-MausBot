@@ -471,8 +471,8 @@ export type AppSettingsSection = SettingsPageId
   | "transfer" | "installations" | "account" | "plan"
   | "desktopWorkspaces" | "organization" | "cloudAccount" | "experimental" | "connections" | "decisionModel" | "imageGeneration"
   | "engines" | "companion" | "remote" | "computer" | "logins" | "botAccess" | "activity" | "backups" | "workspaces"
-  | "skills" | "import" | "updates";
-export type SettingsPageId = "overview" | "bots" | "ai" | "desktops" | "vault" | "usage" | "data" | "people"
+  | "import" | "updates";
+export type SettingsPageId = "overview" | "bots" | "skills" | "ai" | "desktops" | "vault" | "usage" | "data" | "people"
   | "general" | "appearance" | "phone" | "computer-use" | "app";
 
 export type BotSettingsSection =

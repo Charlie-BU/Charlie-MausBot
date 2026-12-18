@@ -72,8 +72,12 @@ export const SidebarBotTile = memo(function SidebarBotTile({ primary = false, ..
       onKeyDown={onKeyDown}
       onContextMenu={(event) => openBotContextMenu(onMenu, bot.id, event)}
       className={cn(
-        "flex h-[92px] w-[78px] shrink-0 cursor-pointer flex-col items-center rounded-[8px] bg-[var(--tile)] px-1 pt-2 transition-colors duration-150", SIMPLE_ROW_FOCUS,
-        selected ? "[--tile:var(--color-raised)]" : "[--tile:var(--color-panel)] hover:[--tile:color-mix(in_srgb,var(--color-raised)_50%,var(--color-panel))]",
+        "flex h-[92px] w-[78px] shrink-0 cursor-pointer flex-col items-center rounded-[8px] px-1 pt-2 transition-colors duration-150", SIMPLE_ROW_FOCUS,
+        primary
+          ? "bg-transparent [--tile:transparent]"
+          : selected
+            ? "bg-raised [--tile:var(--color-raised)]"
+            : "bg-transparent [--tile:transparent] interaction:bg-raised/50",
       )}
     >
       <span data-launch-chief={(primary && bot.chiefOfStaff) || undefined} className="relative flex">

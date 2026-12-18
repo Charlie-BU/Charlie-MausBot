@@ -303,11 +303,6 @@ export function BotsPage() {
           <DefaultBotSettings simple />
         </SettingsRows>
       </SettingsGroup>
-      {ctx.admin && (
-        <div data-settings-block="skills">
-          <SkillsSection />
-        </div>
-      )}
       <div data-settings-block="early">
         <ExperimentalFeaturesRow />
       </div>
@@ -324,6 +319,16 @@ export function BotsPage() {
         </SettingsGroup>
       )}
     </>
+  );
+}
+
+export function SkillsPage() {
+  return (
+    <AdminOnly>
+      <div data-settings-block="skills">
+        <SkillsSection />
+      </div>
+    </AdminOnly>
   );
 }
 
