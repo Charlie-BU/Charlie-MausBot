@@ -232,33 +232,38 @@ export function PlanUsage() {
   const { report, loading, error, now, load } = usePlanUsage();
   const settings = useContext(SettingsLook);
 
+  const refreshButton = (
+    <button
+      type="button"
+      onClick={() => void load(true)}
+      disabled={loading}
+      aria-label={!settings ? t("planUsage.refresh") : undefined}
+      title={!settings ? t("planUsage.refresh") : undefined}
+      className={
+        settings
+          ? "settings-quiet flex cursor-pointer items-center gap-1.5"
+          : "rounded-md p-2 text-ink-secondary interaction:bg-raised/50 hover:text-ink disabled:opacity-50"
+      }
+    >
+      {loading ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <RefreshCw size={14} aria-hidden="true" />}
+      {settings ? t("planUsage.refresh") : null}
+    </button>
+  );
+
   // Settings: an empty state is one quiet row, and Refresh is the section's action.
   if (settings && (!report || report.providers.length === 0)) {
     return (
       <SettingsGroup label={t("settings.spending.aiLimits")} block="plan-usage"
-        actions={<button type="button" onClick={() => void load(true)} disabled={loading} className="settings-quiet flex cursor-pointer items-center gap-1.5">
-          {loading ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <RefreshCw size={14} aria-hidden="true" />}{t("planUsage.refresh")}
-        </button>}
+        actions={refreshButton}
         footnote={error ? <span role="alert" className="text-danger">{error}</span> : undefined}>
         <SettingsRows><SettingsEmptyRow>{loading && !report ? t("planUsage.loading") : t("planUsage.emptyShort")}</SettingsEmptyRow></SettingsRows>
       </SettingsGroup>
     );
   }
 
-  return (
-    <Card title={t("planUsage.title")} subtitle={t("planUsage.subtitle")}>
-      <div className="mb-3 flex justify-end">
-        <button
-          type="button"
-          onClick={() => void load(true)}
-          disabled={loading}
-          aria-label={t("planUsage.refresh")}
-          title={t("planUsage.refresh")}
-          className="rounded-md p-2 text-ink-secondary interaction:bg-raised/50 hover:text-ink disabled:opacity-50"
-        >
-          {loading ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
-        </button>
-      </div>
+  const body = (
+    <>
+      {!settings && <div className="mb-3 flex justify-end">{refreshButton}</div>}
       {loading && !report && <p role="status" className="text-[13px] text-ink-secondary">{t("planUsage.loading")}</p>}
       {error && <p role="alert" className="mb-3 text-[13px] text-danger">{error}</p>}
       {report && report.providers.length === 0 && (
@@ -323,6 +328,25 @@ export function PlanUsage() {
           ))}
         </div>
       )}
+    </>
+  );
+
+  if (settings) {
+    return (
+      <SettingsGroup
+        label={t("planUsage.title")}
+        description={t("planUsage.subtitle")}
+        block="plan-usage"
+        actions={refreshButton}
+      >
+        <Card>{body}</Card>
+      </SettingsGroup>
+    );
+  }
+
+  return (
+    <Card title={t("planUsage.title")} subtitle={t("planUsage.subtitle")}>
+      {body}
     </Card>
   );
 }

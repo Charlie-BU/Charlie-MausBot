@@ -11,8 +11,8 @@ import {
   Workflow,
   type LucideIcon,
 } from "lucide-react";
+import { BuiBadge, BuiButton } from "@/beautiful";
 import { productName } from "@/lib/brand";
-import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import {
@@ -110,22 +110,19 @@ const STATUS_LABEL: Record<ComputerUsePermissionStatus, LocaleKey> = {
 function PermissionStatusChip({ status, required }: { status: ComputerUsePermissionStatus; required: boolean }) {
   const tone =
     status === "granted"
-      ? "text-success"
+      ? "green"
       : (status === "denied" || status === "not-determined") && required
-        ? "text-warning"
-        : "text-ink-secondary";
+        ? "orange"
+        : "neutral";
   return (
-    <span
+    <BuiBadge
       data-perm-status={status}
-      className={cn(
-        "inline-flex h-6 shrink-0 items-center rounded-full bg-ink/[0.05] px-2 text-[12px] font-medium leading-4",
-        tone,
-      )}
+      tone={tone}
     >
       {status === "granted" && <StatusDot tone="success" />}
       {(status === "denied" || status === "not-determined") && required && <StatusDot tone="warning" />}
       {t(STATUS_LABEL[status])}
-    </span>
+    </BuiBadge>
   );
 }
 
@@ -247,15 +244,15 @@ export function PermissionsSection({
             }
           >
             {primaryAction && (
-              <button
-                type="button"
+              <BuiButton
+                size="sm"
+                variant={primaryAction.primary ? "primary" : "default"}
                 data-cu-primary-action=""
                 disabled={primaryAction.disabled}
                 onClick={primaryAction.onClick}
-                className={cn("ui-button", primaryAction.primary && "ui-button-primary")}
               >
                 {primaryAction.label}
-              </button>
+              </BuiButton>
             )}
           </SettingRow>
           {isMac && (
@@ -263,11 +260,11 @@ export function PermissionsSection({
               title={t("computerUse.status.identityTitle")}
               leading={<span className="size-8" aria-hidden="true" />}
             >
-              <span data-cu-identity={probe.identity} className="text-[13px] leading-5 text-ink-secondary">
+              <BuiBadge data-cu-identity={probe.identity} tone="neutral">
                 {probe.identity === "driver"
                   ? t("computerUse.status.identityDriver")
                   : t("computerUse.status.identityApp", { app: appName })}
-              </span>
+              </BuiBadge>
             </SettingRow>
           )}
         </SettingsRows>
@@ -313,15 +310,15 @@ export function PermissionsSection({
                   >
                     <PermissionStatusChip status={item.status} required={item.required} />
                     {showButton && (
-                      <button
-                        type="button"
+                      <BuiButton
+                        size="sm"
                         data-perm-action={item.id}
+                        loading={busyId === item.id}
                         disabled={busyId !== null}
                         onClick={() => onRequest(item.id)}
-                        className="ui-button"
                       >
                         {actionLabel}
-                      </button>
+                      </BuiButton>
                     )}
                   </SettingRow>
                 </div>
@@ -334,14 +331,13 @@ export function PermissionsSection({
               leading={<SettingsMark><RotateCcw /></SettingsMark>}
               subtitle={t("computerUse.permissions.relaunchSubtitle", { app: appName })}
             >
-              <button
-                type="button"
+              <BuiButton
+                size="sm"
                 data-cu-relaunch=""
                 onClick={onRelaunch}
-                className="ui-button"
               >
                 {t("computerUse.status.relaunchAction")}
-              </button>
+              </BuiButton>
             </SettingRow>
           )}
         </SettingsRows>

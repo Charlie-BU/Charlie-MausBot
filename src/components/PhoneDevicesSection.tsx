@@ -1,5 +1,6 @@
 import { OverlayPresence } from "@/components/ModalPresence";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { BuiButton } from "@/beautiful";
 import { t } from "@/lib/i18n";
 import { SettingsSkeletonCard } from "./settings/SettingsStates";
 import { cn } from "@/lib/cn";
@@ -25,9 +26,9 @@ import { PairedPhones } from "./PairedPhones";
 import { TailnetComputers } from "./TailnetComputers";
 import { AlwaysOnHomeSection } from "./AlwaysOnHomeSection";
 import { RemoteAccessCheckRow } from "./RemoteAccessCheck";
-import { LearnMore, SettingRow, SettingsFoldRow, SettingsGroup, SettingsLinkRow, SettingsRows, Switch } from "./SettingsPrimitives";
+import { LearnMore, SettingRow, SettingsFoldRow, SettingsGroup, SettingsLinkRow, SettingsLook, SettingsRows, Switch } from "./SettingsPrimitives";
 import { Layer } from "./Layer";
-import { DialogTitle } from "./settings/SettingsDialog";
+import { DialogTitle, SettingsDialog } from "./settings/SettingsDialog";
 export { DialogTitle };
 import { productName } from "../lib/brand";
 import { useStore } from "@/state/store";
@@ -259,18 +260,20 @@ function RouteCard({ route, chosen, disabled, onChoose, needs, action, hint }: {
 }
 
 /** Pair a device: which way the phone reaches this computer comes first, then the code. */
-export function PairDeviceDialog({ c, state, onClose, secureAddress = false, placeName = t("rail.thisComputer") }: {
+export function PairDeviceDialog({ c, state, onClose, secureAddress = false, localOnly = false, placeName = t("rail.thisComputer") }: {
   c: PhoneSetupController;
   state: CompanionState;
   onClose: () => void;
   placeName?: string;
   /** HTTPS address → Set up: the free web address, with its sign-in, before the code. */
   secureAddress?: boolean;
+  localOnly?: boolean;
 }) {
-  const signedIn = c.account?.status === "ready";
-  const relayAvailable = c.account?.available !== false;
+  const inSettings = useContext(SettingsLook);
+  const signedIn = !localOnly && c.account?.status === "ready";
+  const relayAvailable = !localOnly && c.account?.available !== false;
   const [picked, setPicked] = useState<PairRoute>(signedIn && relayAvailable ? "relay" : "wifi");
-  const anyOn = (["wifi", "relay"] as const).some((route) => state.routes?.[route]?.on) || state.routes?.tailscale?.on === true;
+  const anyOn = (localOnly ? (["wifi"] as const) : (["wifi", "relay"] as const)).some((route) => state.routes?.[route]?.on) || state.routes?.tailscale?.on === true;
   const [step, setStep] = useState<PairStep>(anyOn || secureAddress ? "pairing" : "consent");
   const { start } = c;
   useEffect(() => {
@@ -290,13 +293,15 @@ export function PairDeviceDialog({ c, state, onClose, secureAddress = false, pla
   const close = step === "consent" ? onClose : () => { c.cancel(); onClose(); };
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
+    if (inSettings) return;
     const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const box = root.current;
     if (box && !box.contains(document.activeElement)) box.querySelector<HTMLElement>(FOCUSABLE)?.focus();
     return () => { if (before?.isConnected) before.focus(); };
-  }, []);
+  }, [inSettings]);
   // Settings also handles Escape and Tab; capture them first so they act on this dialog only.
   useEffect(() => {
+    if (inSettings) return;
     const onKey = (event: KeyboardEvent) => {
       const box = root.current;
       if (!box || event.defaultPrevented || event.isComposing || (event.key !== "Escape" && event.key !== "Tab")) return;
@@ -310,13 +315,65 @@ export function PairDeviceDialog({ c, state, onClose, secureAddress = false, pla
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [close]);
+  }, [close, inSettings]);
   // An ancestor with backdrop-filter becomes the containing block for `fixed`, so it renders through Layer, on the body.
   const title = t("phone.pair.dialogTitle", { place: placeName });
   const localHint = picked === "wifi" && !state.routes?.wifi?.on && typeof window !== "undefined" && window.ogb?.platform === "darwin";
+  if (inSettings) {
+    return (
+      <SettingsDialog
+        title={title}
+        label={title}
+        onClose={close}
+        width="min(440px, 92vw)"
+        footer={
+          step === "consent" ? (
+            <>
+              <BuiButton size="sm" onClick={close}>{t("common.cancel")}</BuiButton>
+              <BuiButton variant="primary" size="sm" loading={c.busy} disabled={c.busy} onClick={() => void begin()} data-pair-turn-on="">
+                {t("phone.pair.turnOnShow")}
+              </BuiButton>
+            </>
+          ) : step === "sign-in" ? undefined : (
+            <BuiButton variant="primary" size="sm" onClick={close}>{t("devices.pair.done")}</BuiButton>
+          )
+        }
+      >
+        <div data-pair-dialog={step} className="flex flex-col gap-3">
+          {step === "consent" ? (
+            <>
+              <p className="text-[13px] leading-[18px] text-ink-secondary">{t("phone.pair.howReach")}</p>
+              <div role="radiogroup" aria-label={t("phone.pair.howReach")} className="flex flex-col gap-2">
+                <RouteCard route="wifi" chosen={picked === "wifi"} onChoose={() => setPicked("wifi")}
+                  hint={localHint ? <span data-local-network-hint="">{t("phone.pair.localNetworkHint", { app: productName() })}</span> : undefined} />
+                {relayAvailable && (
+                  <RouteCard route="relay" chosen={picked === "relay"} disabled={!signedIn} onChoose={() => setPicked("relay")}
+                    needs={signedIn ? undefined : t("phone.pair.needsSignIn", { app: productName() })}
+                    action={!signedIn && (
+                      <BuiButton size="sm" className="mt-1" data-pair-sign-in=""
+                        onClick={() => { setStep("sign-in"); c.start(); }}>{t("phone.pair.signIn")}</BuiButton>
+                    )} />
+                )}
+              </div>
+              <p className="text-[12px] leading-4 text-ink-secondary">{t("phone.pair.footShort")}</p>
+              {c.error && <p role="alert" className="text-[12px] leading-4 text-danger">{c.error}</p>}
+            </>
+          ) : step === "sign-in" ? (
+            <PhoneSetupFlowView controller={c} />
+          ) : (
+            <>
+              <PhoneSetupFlowView controller={c} />
+              <div className="text-[12px] leading-4 text-ink-secondary">{reachLine(state)}</div>
+            </>
+          )}
+        </div>
+      </SettingsDialog>
+    );
+  }
   const dialog = (
     <div ref={root} role="dialog" aria-modal="true" aria-label={title}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4" data-pair-dialog={step} data-settings-look="simple">
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4"
+      data-pair-dialog={step} data-settings-look="simple">
       <div className="relative flex max-h-full w-full max-w-[440px] flex-col gap-4 overflow-y-auto rounded-2xl border-[0.5px] border-(--settings-edge) bg-app p-6 shadow-xl">
         <DialogTitle title={title} onClose={close} />
         {step === "consent" ? (
@@ -387,11 +444,13 @@ export function reachLine(state: Pick<CompanionState, "routes">): string {
   return t("devices.reach.line", { ways: new Intl.ListFormat(undefined, { type: "conjunction" }).format(ways) });
 }
 
-export function PhoneDevicesSection({ profileEmail = "", focusRequest = 0, placeName = t("rail.thisComputer"), top = null }: {
+export function PhoneDevicesSection({ profileEmail = "", focusRequest = 0, placeName = t("rail.thisComputer"), top = null, localOnly = false }: {
   profileEmail?: string; focusRequest?: number; placeName?: string;
   /** what leads the page: the door to pairing with My Cloud, when there is one */
   top?: React.ReactNode;
+  localOnly?: boolean;
 }) {
+  const inSettings = useContext(SettingsLook);
   const c = usePhoneSetupController(profileEmail);
   const state = c.state;
   const pairingFlow = useRef<HTMLDivElement>(null);
@@ -408,7 +467,7 @@ export function PhoneDevicesSection({ profileEmail = "", focusRequest = 0, place
     }
   }, [focusRequest, loaded]);
   const resumeAsked = useRef(false);
-  const resumePaused = shouldResumePausedAddress(c.account, state);
+  const resumePaused = !localOnly && shouldResumePausedAddress(c.account, state);
   const { accountAct } = c;
   useEffect(() => {
     if (!resumePaused || resumeAsked.current || !companionAccountBridge()?.prepare) return;
@@ -436,13 +495,31 @@ export function PhoneDevicesSection({ profileEmail = "", focusRequest = 0, place
   const accountActionError = companionAccountActionError(c.account, c.accountError);
   const tailscaleStatus = deriveTailscalePairingStatus(state);
   const tailscaleOn = state.routes?.tailscale?.on === true;
-  const httpsOn = state.routes?.https?.on === true;
+  const httpsOn = !localOnly && state.routes?.https?.on === true;
   const hosted = state.endpoints?.find((endpoint) => endpoint.kind === "hosted");
-  const anyRoute = companionRoutesOn(state);
+  const anyRoute = localOnly
+    ? state.routes?.wifi?.on === true || tailscaleOn
+    : companionRoutesOn(state);
   const reachOpen = showRoutes || pairedCount > 0 || anyRoute;
   const moreOpen = moreOpenAsked ?? (tailscaleOn || httpsOn);
   const pairAgain = c.busy || remoteBlocked ? undefined : () => setPairing("device");
-  const pairButton = (
+  const notices = (state.notices ?? []).filter((route) => !localOnly || (route !== "relay" && route !== "https"));
+  const pairButton = inSettings ? (
+    <BuiButton
+      variant="primary"
+      size="sm"
+      aria-disabled={c.busy || Boolean(remoteBlocked) || undefined}
+      disabled={c.busy}
+      title={managedBy ?? undefined}
+      onClick={() => { if (!remoteBlocked) setPairing("device"); }}
+      className={remoteBlocked ? "opacity-40" : undefined}
+      data-pair-device=""
+      data-phone-pairing-action=""
+      data-settings-drop=""
+    >
+      {t("phone.pair.button")}
+    </BuiButton>
+  ) : (
     <button type="button" aria-disabled={c.busy || Boolean(remoteBlocked) || undefined} disabled={c.busy} title={managedBy ?? undefined}
       onClick={() => { if (!remoteBlocked) setPairing("device"); }}
       className={cn("ui-button ui-button-primary", remoteBlocked && "opacity-40")} data-pair-device="" data-phone-pairing-action="" data-settings-drop="">
@@ -453,8 +530,8 @@ export function PhoneDevicesSection({ profileEmail = "", focusRequest = 0, place
   return (
     <div className="flex flex-col gap-6 focus:outline-none" ref={pairingFlow} tabIndex={-1} data-phone-pairing="computer">
       {top}
-      <RouteNotices c={c} notices={state.notices ?? []} />
-      <OverlayPresence>{pairing && <PairDeviceDialog c={c} state={state} placeName={placeName} onClose={() => setPairing(false)} secureAddress={pairing === "https"} />}</OverlayPresence>
+      <RouteNotices c={c} notices={notices} />
+      <OverlayPresence>{pairing && <PairDeviceDialog c={c} state={state} placeName={placeName} localOnly={localOnly} onClose={() => setPairing(false)} secureAddress={!localOnly && pairing === "https"} />}</OverlayPresence>
 
       {pairedCount === 0 && !state.pairing ? (
         <SettingsGroup block="pair">
@@ -464,7 +541,7 @@ export function PhoneDevicesSection({ profileEmail = "", focusRequest = 0, place
         </SettingsGroup>
       ) : (
         <SettingsGroup label={t("devices.paired")} block="paired" actions={pairButton}>
-          {showTunnelRetiredNotice(c.account, state) && (
+          {!localOnly && showTunnelRetiredNotice(c.account, state) && (
             <p role="status" data-devices-notice="tunnel-retired" className="px-4 text-[12px] leading-4 text-warning">{t("remote.devices.retiredShort")}</p>
           )}
           {remoteBlocked && <p role="status" className="px-4 text-[12px] leading-4 text-ink-secondary">{remoteBlocked}</p>}
@@ -485,12 +562,12 @@ export function PhoneDevicesSection({ profileEmail = "", focusRequest = 0, place
         <SettingsGroup label={t("phone.reach.title")} block="reach">
           <SettingsRows>
             <RouteRow c={c} state={state} route="wifi" blocked={managedBy} />
-            <RouteRow c={c} state={state} route="relay" blocked={managedBy} onSignIn={() => setPairing("device")} />
+            {!localOnly && <RouteRow c={c} state={state} route="relay" blocked={managedBy} onSignIn={() => setPairing("device")} />}
             <SettingRow title={t("remote.keepAwake")} subtitle={t("phone.reach.awakeLine")} inert={!anyRoute ? t("remote.keepAwakeNeedsRoute") : undefined}>
               <Switch checked={state.keepAwake} aria-label={t("remote.keepAwakeAria")} disabled={c.busy || !anyRoute}
                 onClick={() => void c.act((companion) => companion.keepAwake(!state.keepAwake))} />
             </SettingRow>
-            <RemoteAccessCheckRow account={c.account} state={state} />
+            <RemoteAccessCheckRow account={localOnly ? null : c.account} state={state} />
               <SettingsFoldRow id="more-ways" title={t("devices.moreWays")} open={moreOpen} onToggle={() => setMoreOpen(!moreOpen)}>
                 <SettingRow title="Tailscale" subtitle={<>{t("remote.tailscaleSwitch.short", { app: productName() })}{" "}<LearnMore href={TAILSCALE_HELP} /></>}
                   message={tailscaleStatus.kind !== "off" ? <span data-tailscale-status={tailscaleStatus.kind} aria-live="polite">{tailscaleStatus.title}{tailscaleStatus.detail ? ` ${tailscaleStatus.detail}` : ""}</span> : undefined}>
@@ -503,7 +580,7 @@ export function PhoneDevicesSection({ profileEmail = "", focusRequest = 0, place
                       onClick={() => void c.act((companion) => setCompanionTailscale(companion, !tailscaleOn))} />
                   </span>
                 </SettingRow>
-                {showHttpsAddressRow(state, c.account, companionBridge()) && <SettingRow title={t("devices.route.https")} subtitle={t("devices.route.httpsDetail", { app: productName() })}
+                {!localOnly && showHttpsAddressRow(state, c.account, companionBridge()) && <SettingRow title={t("devices.route.https")} subtitle={t("devices.route.httpsDetail", { app: productName() })}
                   message={(httpsOn && hosted) || c.account?.status === "ready" || accountActionError ? <>
                     {httpsOn && hosted ? t("devices.route.httpsOn", { address: endpointHost(hosted.url) }) : null}
                     {c.account?.status === "ready" && <span className="block">{t("devices.route.httpsAccount", { app: productName() })}</span>}

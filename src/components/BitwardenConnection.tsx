@@ -1,9 +1,10 @@
 import { useState, type FormEvent } from "react";
-import { Loader2 } from "lucide-react";
+import { BuiButton, BuiCollapse } from "@/beautiful";
 
 import { BITWARDEN_SERVERS, type BitwardenStatus } from "../../shared/logins";
 import { t } from "@/lib/i18n";
 import { connectBitwarden, disconnectBitwarden, refreshBitwarden } from "@/lib/logins";
+import { OverlayPresence } from "./ModalPresence";
 import { Select } from "./Select";
 import { SETTINGS_INPUT, SettingsField } from "./SettingsPrimitives";
 import { SettingsDialog } from "./settings/SettingsDialog";
@@ -54,53 +55,55 @@ export function BitwardenConnection({ status, disabled, team, onChange }: {
           <span className="text-[13px] leading-[18px] text-ink-secondary" data-bitwarden-line>{line}</span>
         </div>
         {status.connected ? <>
-          <button type="button" className="settings-quiet cursor-pointer" disabled={disabled || busy !== null} onClick={() => void run("refresh", refreshBitwarden)}>{t("settings.logins.onePassword.refresh")}</button>
-          <button type="button" className="ui-button" disabled={disabled || busy !== null} aria-label={t("settings.vault.bitwarden.disconnect")}
-            onClick={() => void run("disconnect", disconnectBitwarden)}>{t("settings.logins.onePassword.disconnect")}</button>
-        </> : <button type="button" className="ui-button" disabled={disabled} onClick={() => setOpen(true)}>{t("settings.vault.bitwarden.connect")}</button>}
+          <BuiButton variant="ghost" size="sm" loading={busy === "refresh"} disabled={disabled || busy !== null} onClick={() => void run("refresh", refreshBitwarden)}>{t("settings.logins.onePassword.refresh")}</BuiButton>
+          <BuiButton size="sm" loading={busy === "disconnect"} disabled={disabled || busy !== null} aria-label={t("settings.vault.bitwarden.disconnect")}
+            onClick={() => void run("disconnect", disconnectBitwarden)}>{t("settings.logins.onePassword.disconnect")}</BuiButton>
+        </> : <BuiButton size="sm" disabled={disabled} onClick={() => setOpen(true)}>{t("settings.vault.bitwarden.connect")}</BuiButton>}
       </div>
       {team && <p className="text-[12px] leading-4 text-ink-tertiary" data-bitwarden-team>{t("settings.vault.bitwarden.team")}</p>}
       {status.connected && status.error && <p role="alert" className="text-[12px] leading-4 text-danger">{status.error}</p>}
       {error && !open && <p role="alert" className="text-[12px] leading-4 text-danger">{error}</p>}
-      {open && !status.connected && (
-        <SettingsDialog title={t("settings.vault.bitwarden.connect")} onClose={() => { forget(); setOpen(false); }}
-          footer={<>
-            <button type="button" className="ui-button" onClick={() => { forget(); setOpen(false); }}>{t("common.cancel")}</button>
-            <button type="submit" form="bitwarden-connect" className="ui-button ui-button-primary gap-1.5" disabled={disabled || busy !== null || !ready}>
-              {busy === "connect" && <Loader2 size={13} className="animate-spin" />}{t("settings.vault.bitwarden.connect")}
-            </button>
-          </>}>
-          <form id="bitwarden-connect" className="flex flex-col gap-3" onSubmit={connect}>
-            <p className="text-[13px] leading-[18px] text-ink-secondary" data-bitwarden-guide>{t("settings.vault.bitwarden.guide")}</p>
-            <SettingsField label={t("settings.vault.bitwarden.server")}>
-              <Select name="bitwardenServer" value={server} onChange={(event) => setServer(event.target.value)} disabled={busy !== null}>
-                <option value={BITWARDEN_SERVERS[0]}>bitwarden.com</option>
-                <option value={BITWARDEN_SERVERS[1]}>bitwarden.eu</option>
-                <option value={SELF_HOSTED}>{t("settings.vault.bitwarden.selfHosted")}</option>
-              </Select>
-            </SettingsField>
-            {server === SELF_HOSTED && (
-              <SettingsField label={t("settings.vault.bitwarden.address")}>
-                <input name="bitwardenServerUrl" type="url" autoComplete="off" spellCheck={false} placeholder="https://vault.example.com" maxLength={2048}
-                  value={ownServer} onChange={(event) => setOwnServer(event.target.value)} disabled={busy !== null} className={SETTINGS_INPUT} />
+      <OverlayPresence>
+        {open && !status.connected && (
+          <SettingsDialog title={t("settings.vault.bitwarden.connect")} onClose={() => { forget(); setOpen(false); }}
+            footer={<>
+              <BuiButton size="sm" onClick={() => { forget(); setOpen(false); }}>{t("common.cancel")}</BuiButton>
+              <BuiButton htmlType="submit" form="bitwarden-connect" variant="primary" size="sm" loading={busy === "connect"} disabled={disabled || busy !== null || !ready}>
+                {t("settings.vault.bitwarden.connect")}
+              </BuiButton>
+            </>}>
+            <form id="bitwarden-connect" className="flex flex-col gap-3" onSubmit={connect}>
+              <p className="text-[13px] leading-[18px] text-ink-secondary" data-bitwarden-guide>{t("settings.vault.bitwarden.guide")}</p>
+              <SettingsField label={t("settings.vault.bitwarden.server")}>
+                <Select name="bitwardenServer" value={server} onChange={(event) => setServer(event.target.value)} disabled={busy !== null}>
+                  <option value={BITWARDEN_SERVERS[0]}>bitwarden.com</option>
+                  <option value={BITWARDEN_SERVERS[1]}>bitwarden.eu</option>
+                  <option value={SELF_HOSTED}>{t("settings.vault.bitwarden.selfHosted")}</option>
+                </Select>
               </SettingsField>
-            )}
-            <SettingsField label="client_id">
-              <input name="bitwardenClientId" type="text" autoComplete="off" spellCheck={false} maxLength={200} value={clientId}
-                onChange={(event) => setClientId(event.target.value)} disabled={busy !== null} className={SETTINGS_INPUT} />
-            </SettingsField>
-            <SettingsField label="client_secret">
-              <input name="bitwardenClientSecret" type="password" autoComplete="off" spellCheck={false} maxLength={256} value={clientSecret}
-                onChange={(event) => setClientSecret(event.target.value)} disabled={busy !== null} className={SETTINGS_INPUT} />
-            </SettingsField>
-            <SettingsField label={t("settings.vault.bitwarden.password")} hint={t("settings.vault.bitwarden.note")}>
-              <input name="bitwardenPassword" type="password" autoComplete="off" spellCheck={false} maxLength={1024} value={password}
-                onChange={(event) => setPassword(event.target.value)} disabled={busy !== null} className={SETTINGS_INPUT} />
-            </SettingsField>
-            {error && <p role="alert" className="text-[12px] leading-4 text-danger">{error}</p>}
-          </form>
-        </SettingsDialog>
-      )}
+              <BuiCollapse open={server === SELF_HOSTED} lazy>
+                <SettingsField label={t("settings.vault.bitwarden.address")}>
+                  <input name="bitwardenServerUrl" type="url" autoComplete="off" spellCheck={false} placeholder="https://vault.example.com" maxLength={2048}
+                    value={ownServer} onChange={(event) => setOwnServer(event.target.value)} disabled={busy !== null} className={SETTINGS_INPUT} />
+                </SettingsField>
+              </BuiCollapse>
+              <SettingsField label="client_id">
+                <input name="bitwardenClientId" type="text" autoComplete="off" spellCheck={false} maxLength={200} value={clientId}
+                  onChange={(event) => setClientId(event.target.value)} disabled={busy !== null} className={SETTINGS_INPUT} />
+              </SettingsField>
+              <SettingsField label="client_secret">
+                <input name="bitwardenClientSecret" type="password" autoComplete="off" spellCheck={false} maxLength={256} value={clientSecret}
+                  onChange={(event) => setClientSecret(event.target.value)} disabled={busy !== null} className={SETTINGS_INPUT} />
+              </SettingsField>
+              <SettingsField label={t("settings.vault.bitwarden.password")} hint={t("settings.vault.bitwarden.note")}>
+                <input name="bitwardenPassword" type="password" autoComplete="off" spellCheck={false} maxLength={1024} value={password}
+                  onChange={(event) => setPassword(event.target.value)} disabled={busy !== null} className={SETTINGS_INPUT} />
+              </SettingsField>
+              {error && <p role="alert" className="text-[12px] leading-4 text-danger">{error}</p>}
+            </form>
+          </SettingsDialog>
+        )}
+      </OverlayPresence>
     </section>
   );
 }

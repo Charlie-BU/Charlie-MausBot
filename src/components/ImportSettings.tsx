@@ -2,9 +2,7 @@
 // and MCP servers another AI tool keeps on this computer.
 import { BookOpen, Check, ChevronDown, Info, Loader2, Plug } from "lucide-react";
 import { useContext, useEffect, useState, type ReactNode } from "react";
-import { SettingRow, SettingsLook, SettingsMark, SettingsRows, Switch } from "./SettingsPrimitives";
-
-import { track } from "@/lib/analytics";
+import { BuiButton } from "@/beautiful";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { importOutcome, localSetupImport, setupImportApi, skillsSummary, toolsSummary, type SetupImportClient } from "@/lib/setup-import";
@@ -12,7 +10,10 @@ import { useStore } from "@/state/store";
 import { detectionCount, detectionSources, type SetupDetection, type SetupImportResult, type SetupSource } from "../../shared/setup-import";
 import { GrokBotMark } from "./GrokBotMark";
 import { GrokMoveDialog } from "./lazy-screens";
+import { OverlayPresence } from "./ModalPresence";
 import { ClaudeMark, CodexMark, CursorMark, PresetProviderMark } from "./ProviderIcons";
+import { SettingRow, SettingsLook, SettingsMark, SettingsRows, Switch } from "./SettingsPrimitives";
+import { SettingsGrokImportModal } from "./settings/SettingsGrokImportModal";
 
 function SourceMarks({ sources }: { sources: readonly SetupSource[] }) {
   const marks = [...new Set(sources.map((source) => (source === "claudeDesktop" ? "claudeCode" : source)))];
@@ -142,10 +143,24 @@ export function AiAppsImportView({ local, detection, chosen, status, result, onC
           )}
         </div>
         {status === "failed" && <p role="alert" className="mt-3 text-[13px] text-danger">{t("onboarding.import.error")}</p>}
-        <button onClick={onBring} disabled={working || !(chosen.skills || chosen.tools)} className={cn(buttonClass, !settings && "mt-3")}>
-          {working && <Loader2 size={14} className="animate-spin" />}
-          {working ? t("onboarding.import.bringing") : t("onboarding.import.bring")}
-        </button>
+        {settings ? (
+          <div className="flex justify-end pt-1">
+            <BuiButton
+              variant="primary"
+              size="sm"
+              loading={working}
+              disabled={working || !(chosen.skills || chosen.tools)}
+              onClick={onBring}
+            >
+              {working ? t("onboarding.import.bringing") : t("onboarding.import.bring")}
+            </BuiButton>
+          </div>
+        ) : (
+          <button onClick={onBring} disabled={working || !(chosen.skills || chosen.tools)} className={cn(buttonClass, "mt-3")}>
+            {working && <Loader2 size={14} className="animate-spin" />}
+            {working ? t("onboarding.import.bringing") : t("onboarding.import.bring")}
+          </button>
+        )}
       </>
     );
   }
@@ -202,7 +217,6 @@ function AiAppsImport({ client, local }: { client: SetupImportClient; local: boo
     setStatus("working");
     try {
       const brought = await client.apply(request);
-      track("setup_import_applied", { skills: brought.skills?.added.length ?? 0, tools: brought.tools?.added.length ?? 0 });
       setResult(brought);
       setStatus("idle");
     } catch {
@@ -221,10 +235,27 @@ export function GrokImportSection() {
   if (useContext(SettingsLook)) {
     return (
       <div data-import-section="grok" data-settings-block="grok-move" className="flex flex-col">
-        <SettingRow title={t("settings.import.grokTitle")} subtitle={t("settings.import.grokLine")} leading={<SettingsMark><GrokBotMark size={18} /></SettingsMark>}>
-          <button type="button" className="ui-button" data-grok-move-open aria-expanded={open} onClick={() => { setStarted(true); setOpen(!open); }}>{t(open ? "common.close" : "settings.import.moveAction")}</button>
+        <SettingRow
+          title={t("settings.bui.grok.title")}
+          subtitle={t("settings.bui.grok.subtitle")}
+          leading={
+            <SettingsMark>
+              <GrokBotMark size={18} />
+            </SettingsMark>
+          }
+        >
+          <BuiButton
+            size="sm"
+            data-grok-move-open=""
+            aria-expanded={open}
+            onClick={() => setOpen(true)}
+          >
+            {t("settings.import.moveAction")}
+          </BuiButton>
         </SettingRow>
-        {started && <div className={open ? "px-4 pb-3" : "hidden"}><GrokMoveDialog inline onClose={() => { setStarted(false); setOpen(false); }} /></div>}
+        <OverlayPresence>
+          {open && <SettingsGrokImportModal onClose={() => setOpen(false)} />}
+        </OverlayPresence>
       </div>
     );
   }

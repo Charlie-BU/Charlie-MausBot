@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useContext, useState } from "react";
+import { BuiButton } from "@/beautiful";
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import { LearnMore, SettingRow } from "./SettingsPrimitives";
+import { LearnMore, SettingRow, SettingsLook } from "./SettingsPrimitives";
 
 /**
  * Where this app's logs are, and the recent part of them to share with support. Security: the report never holds
@@ -41,6 +42,7 @@ export function DiagnosticsRow({ simple = false }: { simple?: boolean }) {
 
   // My Cloud's page in the app, or a browser: this computer's logs are not reachable from here.
   const here = Boolean(window.ogb?.exportDiagnostics);
+  const inSettings = useContext(SettingsLook);
   return (
     <SettingRow
       title={t("settings.app.diagnostics")}
@@ -55,9 +57,21 @@ export function DiagnosticsRow({ simple = false }: { simple?: boolean }) {
       </> : undefined}
     >
       {here && (
-        <button type="button" onClick={() => void exportDiagnostics()} disabled={exporting} aria-label={t("settings.diagnostics.aria")} className="ui-button">
-          {exporting ? t("settings.diagnostics.exporting") : t("settings.diagnostics.export")}
-        </button>
+        inSettings ? (
+          <BuiButton
+            size="sm"
+            loading={exporting}
+            disabled={exporting}
+            aria-label={t("settings.diagnostics.aria")}
+            onClick={() => void exportDiagnostics()}
+          >
+            {exporting ? t("settings.diagnostics.exporting") : t("settings.diagnostics.export")}
+          </BuiButton>
+        ) : (
+          <button type="button" onClick={() => void exportDiagnostics()} disabled={exporting} aria-label={t("settings.diagnostics.aria")} className="ui-button">
+            {exporting ? t("settings.diagnostics.exporting") : t("settings.diagnostics.export")}
+          </button>
+        )
       )}
     </SettingRow>
   );

@@ -1,15 +1,17 @@
 import { useEffect, useRef, useState } from "react";
+import { BuiButton, buiToast } from "@/beautiful";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
-import { DiagnosticsRow } from "../DiagnosticsRow";
 import { Select } from "../Select";
 import {
   Segmented,
   SettingRow,
   SettingsGroup,
+  SettingsLinkRow,
   SettingsRows,
   Switch,
 } from "../SettingsPrimitives";
+import { useSettingsShell } from "../settings/settings-shell";
 
 const APPROVAL_DESC: Record<ComputerUseApprovalMode, LocaleKey> = {
   "background-auto": "computerUse.approval.desc.backgroundAuto",
@@ -37,6 +39,7 @@ export function PreferencesSections({
   onRestart: () => void;
   onCopyDiagnostics: () => Promise<boolean>;
 }) {
+  const { go } = useSettingsShell();
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
   const copyTimer = useRef<number | null>(null);
   const mounted = useRef(true);
@@ -63,6 +66,8 @@ export function PreferencesSections({
     if (!mounted.current) return;
     if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
     setCopyState(ok ? "copied" : "failed");
+    if (ok) buiToast.success(t("computerUse.driver.copied"));
+    else buiToast.error(t("common.copyFailed"));
     copyTimer.current = window.setTimeout(() => {
       copyTimer.current = null;
       if (mounted.current) setCopyState("idle");
@@ -78,34 +83,39 @@ export function PreferencesSections({
             subtitle={`${versionLabel} · ${modeLabel} · ${runLabel}`}
             message={driver.detail ?? undefined}
           >
-            <button
-              type="button"
+            <BuiButton
+              size="sm"
               data-cu-restart=""
+              loading={restarting}
               disabled={restarting}
               onClick={onRestart}
-              className="ui-button"
             >
               {restarting ? t("computerUse.driver.restarting") : t("computerUse.driver.restart")}
-            </button>
+            </BuiButton>
           </SettingRow>
           <SettingRow
             title={t("computerUse.driver.diagnosticsTitle")}
             subtitle={t("computerUse.driver.diagnosticsSubtitle")}
           >
-            <button
-              type="button"
+            <BuiButton
+              size="sm"
               data-cu-copy-diagnostics=""
               onClick={() => void copyDiagnostics()}
-              className="ui-button"
             >
               {copyState === "copied"
                 ? t("computerUse.driver.copied")
                 : copyState === "failed"
                   ? t("common.copyFailed")
                   : t("computerUse.driver.copyDiagnostics")}
-            </button>
+            </BuiButton>
           </SettingRow>
-          {window.ogb?.exportDiagnostics && <DiagnosticsRow simple />}
+          {Boolean(window.ogb?.exportDiagnostics) && (
+            <SettingsLinkRow
+              title={t("settings.bui.cu.openAppDiagnostics")}
+              subtitle={t("settings.bui.cu.openAppDiagnosticsSub")}
+              onClick={() => go("app", "diagnostics")}
+            />
+          )}
         </SettingsRows>
       </SettingsGroup>
 

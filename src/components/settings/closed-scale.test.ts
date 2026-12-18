@@ -79,13 +79,13 @@ const FILES = [
   "src/components/keys/KeysPage.tsx",
   "src/components/settings/DesktopKinds.tsx",
   "src/components/settings/SettingsDialog.tsx",
+  "src/components/settings/SettingsGrokImportModal.tsx",
   "src/components/settings/SettingsNav.tsx",
   "src/components/settings/SettingsPageHeader.tsx",
   "src/components/settings/SettingsStates.tsx",
   "src/components/settings/SettingsWindow.tsx",
   "src/components/settings/SignOutConfirm.tsx",
   "src/components/settings/inert.tsx",
-  "src/components/settings/pages/AccountPages.tsx",
   "src/components/settings/pages/AppPages.tsx",
   "src/components/settings/pages/ComputerUsePage.tsx",
   "src/components/settings/pages/DataPages.tsx",
@@ -98,7 +98,6 @@ const FILES = [
 
 /** Known debt: how many off-scale classes each file still has. Lower a count when you fix one; never raise it. */
 const DEBT: Record<string, number> = {
-  "src/components/AboutMeSettings.tsx": 2,
   "src/components/ActivitySection.tsx": 4,
   "src/components/BrowserProfilesManager.tsx": 10,
   "src/components/CloudAccountSettings.tsx": 2,
@@ -113,7 +112,7 @@ const DEBT: Record<string, number> = {
   "src/components/PhoneDevicesSection.tsx": 5,
   "src/components/PlanUsage.tsx": 3,
   "src/components/ProIntroduction.tsx": 2,
-  "src/components/ProfileSettings.tsx": 3,
+  "src/components/ProfileSettings.tsx": 2,
   "src/components/Select.tsx": 5,
   "src/components/ServerList.tsx": 4,
   "src/components/SettingsPrimitives.tsx": 3,
@@ -140,5 +139,17 @@ describe("Settings' closed scales (§6.8)", () => {
   it("keeps the debt list honest: a file that got cleaner says so here", () => {
     const stale = Object.entries(DEBT).filter(([file, allowed]) => (readFileSync(file, "utf8").match(OFF_SCALE) ?? []).length < allowed);
     expect(stale.map(([file]) => file)).toEqual([]);
+  });
+
+  it("uses Beautiful UI CSS custom properties without hardcoded hex colors in settings.css and Settings shell files", () => {
+    const buiFiles = [
+      "src/beautiful/settings.css",
+      ...FILES.filter((file) => file.startsWith("src/components/settings/")),
+    ];
+    for (const file of buiFiles) {
+      const text = readFileSync(file, "utf8");
+      const rawHex = text.match(/#[0-9a-fA-F]{3,8}\b/g) ?? [];
+      expect(rawHex, `raw hex color in ${file}`).toEqual([]);
+    }
   });
 });

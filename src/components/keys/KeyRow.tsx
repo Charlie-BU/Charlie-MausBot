@@ -325,12 +325,12 @@ export function KeyRow({
       aria-label={label}
       autoComplete="off"
       spellCheck={false}
-      className={KEY_FIELD}
+      className={settings ? "bui-input" : KEY_FIELD}
     />
   );
   // In Settings: the field, one line ending in Get a key, then Save on the right (§6.5 provider fold).
   const settingsField = (
-    <div className="flex flex-col gap-2">
+    <div className="bui-fade-swap flex flex-col gap-2">
       {input}
       {target.href && (
         <p className="text-[13px] leading-[18px] text-ink-secondary">

@@ -32,11 +32,21 @@ afterEach(() => {
 });
 
 describe("Settings in another language", () => {
-  const NAV = ["settings.page.bots", "settings.page.desktops", "settings.page.spending", "settings.page.data", "settings.page.account",
-    "settings.page.browser", "settings.section.general", "settings.section.appearance", "settings.section.phoneDevices"] as const;
+  const NAV = [
+    "settings.bui.page.bots",
+    "settings.bui.page.ai",
+    "settings.bui.page.desktops",
+    "settings.section.vault",
+    "settings.bui.page.usage",
+    "settings.bui.page.data",
+    "settings.section.general",
+    "settings.section.appearance",
+    "settings.bui.page.devices",
+    "settings.bui.page.updates",
+  ] as const;
 
   it("renders in the language the picker selected, and re-renders in the next one", async () => {
-    for (const locale of ["pt-br", "ja"] as const) {
+    for (const locale of ["pt-br", "zh"] as const) {
       setLocale(locale);
       const html = await renderSettings();
       for (const key of NAV) {
@@ -44,7 +54,7 @@ describe("Settings in another language", () => {
         expect(html, `${locale} ${key}`).toContain(locales[locale][key]!.replaceAll("&", "&amp;"));
       }
     }
-    expect(await renderSettings()).not.toContain(locales["pt-br"]["settings.page.bots"]!);
+    expect(await renderSettings()).not.toContain(locales["pt-br"]["settings.bui.page.bots"]!);
   });
 
   it("stays English when no language is picked", async () => {

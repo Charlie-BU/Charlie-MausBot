@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { BuiAlert, BuiButton } from "@/beautiful";
 import { copyText } from "@/lib/copy-text";
 import { t } from "@/lib/i18n";
 import { LendingSection } from "../../computer-use/LendingSection";
@@ -200,9 +201,9 @@ export function ComputerUsePage() {
             subtitle={t("computerUse.elsewhere.subtitle", { place: computer.name })}
           >
             {computer.open && (
-              <button type="button" className="ui-button" onClick={computer.open}>
+              <BuiButton size="sm" onClick={computer.open}>
                 {t("computerUse.elsewhere.action", { place: computer.name })}
-              </button>
+              </BuiButton>
             )}
           </SettingRow>
         </SettingsRows>
@@ -220,11 +221,7 @@ export function ComputerUsePage() {
 
   return (
     <>
-      {saveError && (
-        <p role="alert" className="px-4 text-[12px] leading-4 text-danger">
-          {saveError}
-        </p>
-      )}
+      {saveError && <BuiAlert type="error" content={saveError} />}
       <PermissionsSection
         probe={probe}
         driver={driver}

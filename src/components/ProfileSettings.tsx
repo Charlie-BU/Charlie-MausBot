@@ -11,6 +11,7 @@ import { EveryBotRules } from "./EveryBotRules";
 import { SETTINGS_INPUT, SettingsField } from "./SettingsPrimitives";
 import { profileInitials } from "./SidebarProfileMenu";
 import { User } from "lucide-react";
+import { BuiButton } from "@/beautiful";
 
 const PHOTO_MIN_SIDE = 64;
 const PHOTO_MAX_SIDE = 8192;
@@ -120,7 +121,7 @@ function ProfilePhoto({ initials }: { initials: string }) {
     <>
       <div className="flex items-center gap-3">
         {draft ? (
-          <div className="flex w-full flex-col gap-2 rounded-lg border border-hairline/40 bg-inset p-2">
+          <div className="flex w-full flex-col gap-2 rounded-[8px] p-2.5" style={{ background: "var(--b-inset)", boxShadow: "var(--b-shadow-hairline)" }}>
             <div className="flex items-center gap-3">
               <div className="size-16 shrink-0 overflow-hidden rounded-full bg-raised">
                 <img src={draft.previewUrl} alt="" className="size-full object-cover" style={{ transform: `scale(${draft.zoom})` }} />
@@ -132,13 +133,13 @@ function ProfilePhoto({ initials }: { initials: string }) {
                   <input aria-label={t("settings.profile.avatar.zoom")} type="range" min="1" max="2.5" step="0.05" value={draft.zoom} onChange={(event) => replaceDraft({ ...draft, zoom: Number(event.target.value) })} className="ml-2 w-28 align-middle accent-accent" />
                 </label>
               </div>
-              <button type="button" className="rounded-md px-2 py-1 text-[12px] text-ink-secondary interaction:bg-raised/50" onClick={() => replaceDraft(null)}>{t("settings.profile.avatar.cancel")}</button>
-              <button type="button" className="rounded-md bg-control px-2 py-1 text-[12px] text-ink interaction:bg-raised/50" disabled={busy} onClick={() => save(draft)}>{t("settings.profile.avatar.save")}</button>
+              <BuiButton variant="ghost" size="xs" onClick={() => replaceDraft(null)}>{t("settings.profile.avatar.cancel")}</BuiButton>
+              <BuiButton variant="primary" size="xs" loading={busy} disabled={busy} onClick={() => save(draft)}>{t("settings.profile.avatar.save")}</BuiButton>
             </div>
           </div>
         ) : avatarUrl ? <img {...avatarMarks("person", "picture")} src={avatarUrl} alt="" className="size-10 rounded-full object-cover" />
-          : <span {...avatarMarks("person", "initials")} aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-full bg-ink/[0.08] text-[14px] font-medium leading-[18px] text-ink-secondary">{initials}</span>}
-        <label className="ui-button ui-button-md cursor-pointer rounded-full">
+          : <span {...avatarMarks("person", "initials")} aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[var(--b-hover-2)] text-[14px] font-medium leading-[18px] text-ink-secondary">{initials}</span>}
+        <label className="bui-btn bui-btn-sm cursor-pointer">
           {busy ? t("settings.profile.avatar.uploading") : t(avatarUrl ? "settings.profile.avatar.change" : "settings.profile.avatar.choose")}
           <input type="file" accept="image/png,image/jpeg,image/gif,image/webp" className="sr-only" disabled={busy} onChange={(event) => {
             const file = event.target.files?.[0];
@@ -146,7 +147,7 @@ function ProfilePhoto({ initials }: { initials: string }) {
             pick(file);
           }} />
         </label>
-        {avatarUrl && !draft && <button type="button" data-danger="" className="settings-quiet cursor-pointer" onClick={remove}>{t("settings.profile.avatar.remove")}</button>}
+        {avatarUrl && !draft && <BuiButton variant="ghost" size="sm" danger onClick={remove}>{t("settings.profile.avatar.remove")}</BuiButton>}
       </div>
       {error && <div role="alert" className="text-[12px] text-danger">{error}</div>}
     </>

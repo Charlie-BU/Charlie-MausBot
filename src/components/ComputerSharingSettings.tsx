@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { ChevronRight, Folder, FolderPlus, X } from "lucide-react";
+import { Folder, FolderPlus } from "lucide-react";
+import { BuiAlert, BuiBadge, BuiButton, BuiCollapse, IconChevronRight, IconClose } from "@/beautiful";
 import { cn } from "@/lib/cn";
 import {
   SettingRow,
@@ -115,7 +116,10 @@ export function ComputerSharingSettings({
 
       <fieldset disabled={busy || !state} className="flex flex-col gap-2 disabled:opacity-50">
         <legend className="mb-1 text-[13px] font-medium text-ink">{t("computerSharing.folders")}</legend>
-        <div className="-mx-4 flex flex-col divide-y-[0.5px] divide-(--settings-edge) border-y-[0.5px] border-(--settings-edge)">
+        <div
+          className="-mx-4 flex flex-col"
+          style={{ borderTop: "1px solid var(--b-line-soft)", borderBottom: "1px solid var(--b-line-soft)" }}
+        >
           {folders.length === 0 ? (
             <SettingsEmptyRow>{t("computerSharing.noFolders")}</SettingsEmptyRow>
           ) : (
@@ -137,39 +141,40 @@ export function ComputerSharingSettings({
                     )
                   }
                 />
-                <button
-                  type="button"
+                <BuiButton
+                  variant="ghost"
+                  size="xs"
+                  icon={<IconClose size={13} />}
                   aria-label={t("lending.removeFolder", { name: folder.name })}
                   onClick={() => setFolders((current) => current.filter((entry) => entry.id !== folder.id))}
-                  className="ui-icon-button"
-                >
-                  <X size={14} aria-hidden="true" />
-                </button>
+                />
               </SettingRow>
             ))
           )}
           <SettingsFormFoot status={t("computerSharing.smallFiles")}>
-            <button
-              type="button"
+            <BuiButton
+              size="sm"
               disabled={folders.length >= 20}
+              icon={<FolderPlus size={14} aria-hidden="true" />}
               onClick={() => void perform(async () => {
                 const folder = await bridge.chooseFolder();
                 if (mounted.current && folder) {
                   setFolders((current) => (current.some((entry) => entry.path === folder.path) ? current : [...current, folder]));
                 }
               })}
-              className="ui-button shrink-0 gap-1.5"
             >
-              <FolderPlus size={14} aria-hidden="true" />
               {t("computerSharing.chooseFolder")}
-            </button>
+            </BuiButton>
           </SettingsFormFoot>
         </div>
       </fieldset>
 
       <fieldset disabled={busy || !state} className="flex flex-col gap-2 disabled:opacity-50">
         <legend className="mb-1 text-[13px] font-medium text-ink">{t("computerSharing.broader")}</legend>
-        <div className="-mx-4 flex flex-col divide-y-[0.5px] divide-(--settings-edge) border-y-[0.5px] border-(--settings-edge)">
+        <div
+          className="-mx-4 flex flex-col"
+          style={{ borderTop: "1px solid var(--b-line-soft)", borderBottom: "1px solid var(--b-line-soft)" }}
+        >
           <SettingRow
             title={t("computerSharing.terminal")}
             subtitle={t("computerSharing.terminalHint")}
@@ -196,28 +201,28 @@ export function ComputerSharingSettings({
       </fieldset>
 
       {(error || state?.error) && (
-        <p role="alert" className="text-[12px] text-danger">
-          {error || state?.error}
-        </p>
+        <BuiAlert type="error" content={error || state?.error} />
       )}
 
       <div className="flex flex-wrap items-center gap-2 pt-1">
-        <button
-          type="button"
+        <BuiButton
+          variant="primary"
+          size="sm"
           data-sharing-save=""
+          loading={busy}
           disabled={busy || !state || (!folders.length && !terminal && !computer)}
           onClick={() => void perform(async () => {
             const next = await bridge.save(workspace.id, { folders, terminal, computer });
             if (mounted.current && next) apply(next);
             onChanged?.();
           })}
-          className="ui-button ui-button-primary"
         >
           {t(state?.enabled ? "computerSharing.save" : "computerSharing.share")}
-        </button>
+        </BuiButton>
         {state?.enabled && (
-          <button
-            type="button"
+          <BuiButton
+            size="sm"
+            danger
             data-sharing-revoke=""
             disabled={busy}
             onClick={() => void perform(async () => {
@@ -225,45 +230,40 @@ export function ComputerSharingSettings({
               if (mounted.current) apply(next);
               onChanged?.();
             })}
-            className="ui-button !text-danger"
           >
             {t("computerSharing.stop")}
-          </button>
+          </BuiButton>
         )}
       </div>
       {state?.enabled && <p className="text-[12px] leading-4 text-ink-secondary">{t("computerSharing.stopHint")}</p>}
 
-      <div className="-mx-4 border-t-[0.5px] border-(--settings-edge)">
+      <div className="-mx-4" style={{ borderTop: "1px solid var(--b-line-soft)" }}>
         <button
           type="button"
           aria-expanded={activityOpen}
           aria-controls={activityOpen ? activityId : undefined}
           onClick={() => setActivityOpen((open) => !open)}
-          className="group flex min-h-11 w-full cursor-pointer items-center gap-3 px-4 py-3 text-start transition-colors interaction:bg-raised/50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus motion-reduce:transition-none"
+          className="bui-setting-row-btn"
         >
-          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <span className="text-[14px] leading-5 text-ink">{t("lending.activity.title")}</span>
-            <span className="text-[13px] leading-[18px] text-pretty text-ink-secondary">
+          <span className="bui-setting-copy">
+            <span className="bui-setting-title">{t("lending.activity.title")}</span>
+            <span className="bui-setting-subtitle">
               {t("computerUse.lend.activitySubtitle", { name: workspace.name })}
             </span>
           </span>
-          <span className="ms-3 flex shrink-0 items-center gap-1.5 text-[13px] leading-5 tabular-nums text-ink-secondary">
-            {activity ? String(activity.length) : undefined}
-            <ChevronRight
+          <span className="bui-setting-trailing tabular-nums">
+            {activity && <BuiBadge tone="neutral">{activity.length}</BuiBadge>}
+            <IconChevronRight
               size={14}
-              aria-hidden="true"
-              className={cn(
-                "-me-1 text-ink-tertiary transition-transform duration-150 motion-reduce:transition-none rtl:-scale-x-100",
-                activityOpen && "rotate-90",
-              )}
+              className={cn("bui-setting-chevron rtl:-scale-x-100", activityOpen && "is-open")}
             />
           </span>
         </button>
-        {activityOpen && (
-          <div id={activityId} className="border-t-[0.5px] border-(--settings-edge) px-4 py-3">
+        <BuiCollapse open={activityOpen} id={activityId} lazy>
+          <div className="px-4 py-3" style={{ borderTop: "1px solid var(--b-line-soft)" }}>
             <LendingActivityList entries={activity} showTitle={false} />
           </div>
-        )}
+        </BuiCollapse>
       </div>
     </div>
   );

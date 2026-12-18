@@ -8,10 +8,10 @@ import { completionPatch } from "@/lib/onboarding";
 import { releaseHighlights } from "@/lib/release-highlights";
 import { updaterMessage, useUpdaterState } from "@/lib/updater";
 import { productName } from "../lib/brand";
+import { BuiButton } from "@/beautiful";
 import { BrowserProfilesManager } from "./BrowserProfilesManager";
 import { OverlayPresence } from "./ModalPresence";
 import { UpdateCard } from "./UpdateIndicator";
-import { UsbPhoneTakeoverSettings } from "./UsbPhoneTakeoverSettings";
 import { MoreText, SettingRow, SettingsGroup, SettingsRows, Switch } from "./SettingsPrimitives";
 import { LearnedSkillsSettings } from "./ShareLearnedSkillsSettings";
 import { effortLabel } from "./ModelPicker";
@@ -78,14 +78,18 @@ export function UpdatesRow({ title = t("settings.updates.title") }: { title?: st
       <div className="flex flex-col gap-1.5 pt-0.5">
         {percent != null && (
           <div
-            className="h-1.5 w-full max-w-[260px] overflow-hidden rounded-full bg-control"
+            className="h-1.5 w-full max-w-[260px] overflow-hidden rounded-full"
+            style={{ background: "var(--b-hover-2)" }}
             role="progressbar"
             aria-label={t("update.card.progress")}
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={percent}
           >
-            <div className="h-full rounded-full bg-accent transition-[width] duration-300" style={{ width: `${percent}%` }} />
+            <div
+              className="h-full rounded-full transition-[width] duration-300"
+              style={{ width: `${percent}%`, background: "var(--b-ink)" }}
+            />
           </div>
         )}
         {firstHighlight && <span className="truncate text-ink-secondary">{firstHighlight}</span>}
@@ -96,31 +100,30 @@ export function UpdatesRow({ title = t("settings.updates.title") }: { title?: st
     <>
       <SettingRow title={title} subtitle={label} message={message}>
         {hasDetails && (
-          <button type="button" onClick={() => setDetailsOpen(true)} className="ui-button">
+          <BuiButton size="sm" onClick={() => setDetailsOpen(true)}>
             {t("settings.updates.details")}
-          </button>
+          </BuiButton>
         )}
         {s.status === "available" ? (
-          <button type="button" onClick={() => void updater.download?.()} className="ui-button ui-button-primary">
+          <BuiButton variant="primary" size="sm" onClick={() => void updater.download?.()}>
             {t("settings.updates.download")}
-          </button>
+          </BuiButton>
         ) : s.status === "downloading" && updater.cancel ? (
-          <button type="button" onClick={() => void updater.cancel?.()} className="ui-button">
+          <BuiButton size="sm" onClick={() => void updater.cancel?.()}>
             {t("settings.updates.cancel")}
-          </button>
+          </BuiButton>
         ) : s.status === "downloaded" ? (
-          <button type="button" onClick={() => void updater.install()} className="ui-button ui-button-primary">
+          <BuiButton variant="primary" size="sm" onClick={() => void updater.install()}>
             {dmg ? t("settings.updates.openInstaller") : handoff ? t("settings.updates.install") : t("settings.updates.restart")}
-          </button>
+          </BuiButton>
         ) : (
-          <button
-            type="button"
+          <BuiButton
+            size="sm"
             onClick={() => void updater.check()}
             disabled={
               s.status === "checking" || s.status === "downloading" || s.status === "preparing" ||
               s.status === "installing" || s.retryable === false
             }
-            className="ui-button"
           >
             {s.retryable === false
               ? t("settings.updates.quitReopen")
@@ -133,7 +136,7 @@ export function UpdatesRow({ title = t("settings.updates.title") }: { title?: st
                       ? t("settings.updates.opening")
                       : t("settings.updates.restartingShort")
                   : t("settings.updates.check")}
-          </button>
+          </BuiButton>
         )}
       </SettingRow>
       <OverlayPresence>{detailsOpen && !settled ? <UpdateCard state={s} onClose={() => setDetailsOpen(false)} /> : null}</OverlayPresence>
@@ -219,7 +222,9 @@ function ReplayAppTourButton({ label = t("settings.welcome.appTour") }: { label?
   const [failed, setFailed] = useState(false);
   return (
     <div>
-      <button
+      <BuiButton
+        size="sm"
+        loading={saving}
         disabled={saving}
         onClick={() => {
           setSaving(true);
@@ -239,10 +244,9 @@ function ReplayAppTourButton({ label = t("settings.welcome.appTour") }: { label?
             .catch(() => setFailed(true))
             .finally(() => setSaving(false));
         }}
-        className="ui-button"
       >
         {label}
-      </button>
+      </BuiButton>
       {failed && <p role="alert" className="mt-2 text-[13px] text-danger">{t("onboarding.tour.error")}</p>}
     </div>
   );
@@ -258,7 +262,7 @@ export function ReplayTourRow() {
       <ReplayAppTourButton label={t("settings.welcome.replayShort")} />
     </SettingRow>
     <SettingRow title={t("settings.welcome.replay")} subtitle={t("settings.welcome.subtitleShort")}>
-      <button type="button" onClick={() => dispatch({ type: "toggleWelcome", open: true })} className="ui-button">{t("settings.welcome.replayShort")}</button>
+      <BuiButton size="sm" onClick={() => dispatch({ type: "toggleWelcome", open: true })}>{t("settings.welcome.replayShort")}</BuiButton>
     </SettingRow>
   </>;
 }
@@ -434,7 +438,6 @@ export function ExperimentalFeaturesRow() {
           />
         </SettingRow>
         <LearnedSkillsSettings />
-        <UsbPhoneTakeoverSettings />
       </SettingsRows>
     </SettingsGroup>
   );

@@ -18,6 +18,7 @@ import { AntigravityFreeSpace } from "./AntigravityFreeSpace";
 import { CacheKeepWarmSettings } from "./CacheKeepWarmSettings";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { Select } from "./Select";
+import { BuiCollapse } from "@/beautiful";
 import { SettingsFoldRow, SettingsGroup, SettingsMark, SettingsRows, StatusDot } from "./SettingsPrimitives";
 import { OllamaModels, ollamaShortStatus } from "./OllamaStatusLine";
 import { isAddedServer } from "@/lib/openai-compat-endpoints";
@@ -464,7 +465,9 @@ function ProviderRow({ instance, ready, open, onToggle, compact, children }: {
         {t(open ? "common.close" : ready ? "settings.simple.ai.manage" : "settings.simple.ai.setUp")}
       </button>
     </div>
-    {open && <div data-provider-fold={instance.instanceId} className="pb-4 pl-[60px] pr-4 pt-3">{children}</div>}
+    <BuiCollapse open={open} lazy>
+      <div data-provider-fold={instance.instanceId} className="pb-4 pl-[60px] pr-4 pt-3">{children}</div>
+    </BuiCollapse>
   </>;
 }
 
@@ -480,7 +483,9 @@ function GeminiProviderRow({ open, onToggle }: { open: boolean; onToggle: () => 
         {t(open ? "common.close" : "settings.simple.ai.setUp")}
       </button>
     </div>
-    {open && <div data-provider-fold="google-ai-studio" className="pb-4 pl-[60px] pr-4 pt-3"><GeminiServer /></div>}
+    <BuiCollapse open={open} lazy>
+      <div data-provider-fold="google-ai-studio" className="pb-4 pl-[60px] pr-4 pt-3"><GeminiServer /></div>
+    </BuiCollapse>
   </>;
 }
 

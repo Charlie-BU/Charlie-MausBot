@@ -55,7 +55,7 @@ try {
     const check = (await chrome.evaluate(`(() => {
       const body = document.querySelector('[data-settings-page-body="computer-use"]');
       if (!body) return { primaryCount: -1, hasWorkspaceWord: true };
-      const primaries = [...body.querySelectorAll('.ui-button-primary')].filter((el) => !el.closest('[data-sharing-panel]'));
+      const primaries = [...body.querySelectorAll('.ui-button-primary, .bui-btn-primary')].filter((el) => !el.closest('[data-sharing-panel]'));
       return {
         primaryCount: primaries.length,
         hasWorkspaceWord: /\\bworkspaces?\\b/i.test(body.innerText),
