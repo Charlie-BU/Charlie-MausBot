@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { BuiAlert, BuiBadge, BuiButton } from "@/beautiful";
 import { sharedComputersEnabled } from "@/lib/feature-flags";
 import { t } from "@/lib/i18n";
 import { useStore } from "@/state/store";
 import { ComputerSharingSettings } from "../ComputerSharingSettings";
 import {
-  SettingRow,
   SettingsEmptyRow,
   SettingsFoldRow,
   SettingsGroup,
@@ -139,41 +139,38 @@ export function LendingSection() {
       block="lend"
       actions={
         anyEnabled && (sharing.pause || sharing.resume) ? (
-          <button
-            type="button"
+          <BuiButton
+            size="sm"
             data-cu-lend-pause=""
+            loading={busy}
             disabled={busy}
             onClick={() => void togglePauseAll()}
-            className="ui-button"
           >
             {t(anyPaused ? "computerUse.lend.resumeAll" : "computerUse.lend.pauseAll")}
-          </button>
+          </BuiButton>
         ) : undefined
       }
     >
+      {anyPaused && (
+        <BuiAlert
+          type="warning"
+          title={t("computerUse.lend.statusPaused")}
+          content={t("computerUse.lend.pausedBanner")}
+        />
+      )}
       <SettingsRows icons>
-        {anyPaused && (
-          <SettingRow
-            title={t("computerUse.lend.statusPaused")}
-            leading={<span className="size-8" aria-hidden="true" />}
-            subtitle={t("computerUse.lend.pausedBanner")}
-          >
-            {null}
-          </SettingRow>
-        )}
         {saved === null ? (
           <SettingsSkeletonRows />
         ) : eligible.length === 0 ? (
           <SettingsEmptyRow>
             <div className="flex w-full flex-wrap items-center justify-between gap-3">
               <span>{t("computerUse.lend.empty")}</span>
-              <button
-                type="button"
-                onClick={() => go("app", "your-computers")}
-                className="ui-button"
+              <BuiButton
+                size="sm"
+                onClick={() => go("phone", "your-computers")}
               >
                 {t("computerUse.lend.openServers")}
-              </button>
+              </BuiButton>
             </div>
           </SettingsEmptyRow>
         ) : (
@@ -181,13 +178,13 @@ export function LendingSection() {
             const own = ownById.get(entry.id);
             const status = own ?? serverStates.get(entry.id);
             const open = expandedId === entry.id;
-            const statusTone: "success" | "warning" | null = !status?.enabled
-              ? null
+            const badgeTone: "green" | "orange" | "neutral" = !status?.enabled
+              ? "neutral"
               : status.paused
-                ? "warning"
+                ? "orange"
                 : status.connected
-                  ? "success"
-                  : "warning";
+                  ? "green"
+                  : "orange";
             const statusLabel = !status?.enabled
               ? t("computerUse.lend.statusOff")
               : status.paused
@@ -211,10 +208,12 @@ export function LendingSection() {
                   />
                 }
                 value={
-                  <span className="inline-flex items-center text-[12px] text-ink-secondary">
-                    <StatusDot tone={statusTone} />
+                  <BuiBadge tone={badgeTone}>
+                    {status?.enabled && (
+                      <StatusDot tone={status.paused || !status.connected ? "warning" : "success"} />
+                    )}
                     {statusLabel}
-                  </span>
+                  </BuiBadge>
                 }
                 open={open}
                 onToggle={() => setExpandedId(open ? null : entry.id)}
@@ -229,11 +228,7 @@ export function LendingSection() {
           })
         )}
       </SettingsRows>
-      {error && (
-        <p role="alert" className="px-4 text-[12px] leading-4 text-danger">
-          {error}
-        </p>
-      )}
+      {error && <BuiAlert type="error" content={error} />}
     </SettingsGroup>
   );
 }

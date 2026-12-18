@@ -1,8 +1,8 @@
-import { FIELD_EDGE } from "./SettingsPrimitives";
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { api, useStore, type ConfigStatus } from "@/state/store";
+import { BuiButton } from "@/beautiful";
 import { t } from "@/lib/i18n";
 import { saveTeamProfile } from "@/lib/own-profile";
+import { api, useStore, type ConfigStatus } from "@/state/store";
 import { createAboutMeDraft } from "./about-me-draft";
 
 const drafts = new WeakMap<object, { controller: ReturnType<typeof createAboutMeDraft>; team: { current: boolean } }>();
@@ -31,12 +31,16 @@ export function AboutMeSettings() {
 
   return (
     <div className="flex flex-col gap-1.5">
-      <label htmlFor="profile-about-me" title={t("settings.profile.aboutMeHelp")} className="text-[13px] font-medium leading-[18px] text-ink">{t("settings.profile.aboutMe")}</label>
-      <textarea id="profile-about-me" value={value} rows={5} maxLength={team ? 4_000 : 24_000}
+      <label htmlFor="profile-about-me" title={t("settings.profile.aboutMeHelp")} className="bui-setting-field-name">{t("settings.profile.aboutMe")}</label>
+      <textarea
+        id="profile-about-me"
+        value={value}
+        rows={5}
+        maxLength={team ? 4_000 : 24_000}
         onChange={(event) => controller.edit(event.target.value)}
         onBlur={() => void flush()}
         placeholder={t("settings.profile.aboutMeHelp")}
-        className={`min-h-[96px] w-full resize-none rounded-lg ${FIELD_EDGE} bg-app px-2 py-1.5 text-[13px] leading-5 text-ink placeholder:text-ink-tertiary focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-focus`}
+        className="bui-textarea bui-scroll min-h-[96px] w-full"
       />
       <LearnedFacts onChanged={(aboutMe) => { controller.confirm(aboutMe); dispatch({ type: "profileSaved", profile: { aboutMe } }); }} />
       <div className="text-[12px] leading-4 empty:hidden" role="status">
@@ -86,8 +90,8 @@ function LearnedFacts({ onChanged }: { onChanged: (aboutMe: string) => void }) {
 
   if (!facts.length) return null;
   return (
-    <div className="mt-1 rounded-lg border border-hairline/40 bg-inset p-3">
-      <div className="text-[13px] font-medium text-ink">{t("settings.profile.learned.title")}</div>
+    <div className="mt-1 rounded-[8px] p-3" style={{ background: "var(--b-inset)", boxShadow: "var(--b-shadow-hairline)" }}>
+      <div className="bui-setting-field-name">{t("settings.profile.learned.title")}</div>
       <p className="mt-0.5 text-[12px] text-ink-secondary">{t("settings.profile.learned.hint")}</p>
       <ul className="mt-2 flex flex-col gap-2">
         {facts.map((fact) => (
@@ -96,10 +100,9 @@ function LearnedFacts({ onChanged }: { onChanged: (aboutMe: string) => void }) {
               {fact.text}{" "}
               <span className="text-[12px] text-ink-secondary">{t("settings.profile.learned.from", { name: fact.botName })}</span>
             </span>
-            <button type="button" disabled={busy === fact.id} onClick={() => void remove(fact.id)}
-              className="rounded-md px-2 py-1 text-[13px] text-ink-secondary interaction:bg-raised/50 hover:text-ink disabled:opacity-50">
+            <BuiButton variant="ghost" size="xs" disabled={busy === fact.id} onClick={() => void remove(fact.id)}>
               {t("settings.profile.learned.remove")}
-            </button>
+            </BuiButton>
           </li>
         ))}
       </ul>

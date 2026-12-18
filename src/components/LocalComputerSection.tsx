@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { t } from "@/lib/i18n";
 import { waitForLocalVmReady } from "@/lib/local-vm-readiness";
 import type { LocaleKey } from "@/locales";
@@ -13,7 +13,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { SettingsSkeletonRows } from "./settings/SettingsStates";
-import { Card, CommandLine, LearnMore, SETTINGS_INLINE_INPUT, Segmented, StatusDot } from "./SettingsPrimitives";
+import { Card, CommandLine, LearnMore, SETTINGS_INLINE_INPUT, Segmented, SettingsLook, StatusDot } from "./SettingsPrimitives";
 import { MacLocalControl } from "./MacLocalControl";
 import { Select } from "./Select";
 import { cn } from "@/lib/cn";
@@ -103,10 +103,7 @@ export type CloudPostActionOverride = "deleted" | "deleting" | "sleeping";
 export type CloudPostActionOverrides = Record<string, CloudPostActionOverride>;
 
 const PENDING_CLOUD_DELETE_REFRESH_DELAYS_MS = [1_000, 2_000, 4_000] as const;
-
-function waitForCloudDeleteRefresh(delayMs: number): Promise<void> {
-  return new Promise((resolve) => window.setTimeout(resolve, delayMs));
-}
+const waitForCloudDeleteRefresh = (delayMs: number): Promise<void> => new Promise((resolve) => window.setTimeout(resolve, delayMs));
 
 export interface VpsComputerInventoryInstance {
   name: string;
@@ -1187,11 +1184,12 @@ export function LocalComputerSection({ privateOnly = false }: { privateOnly?: bo
   const perBot = status?.mode === "per-bot";
   const perBotRuntimeUnsupported = perBot && status?.runtime === "container";
   const headerReady = perBot ? Boolean(status?.daemonUp && status?.image && !perBotRuntimeUnsupported) : ready;
+  const inSettings = useContext(SettingsLook);
 
   return (
     <>
       <p role="status" aria-live="polite" aria-atomic="true" className="sr-only">{announcement}</p>
-      {!privateOnly && <><CloudComputersCard
+      {!privateOnly && <>{!inSettings && <CloudComputersCard
         instances={cloudInventory}
         configured={cloudConfigured}
         loading={cloudLoading}
@@ -1201,7 +1199,7 @@ export function LocalComputerSection({ privateOnly = false }: { privateOnly?: bo
         onRefresh={() => setCloudRefreshKey((key) => key + 1)}
         onSleep={(instance) => void actOnCloudComputer("sleep", instance)}
         onDelete={(instance) => void actOnCloudComputer("delete", instance)}
-      />
+      />}
       <VpsComputersCard
         instances={vpsInventory}
         configured={vpsConfigured}
@@ -1213,7 +1211,7 @@ export function LocalComputerSection({ privateOnly = false }: { privateOnly?: bo
         onRefresh={() => setVpsRefreshKey((key) => key + 1)}
         onRemove={(instance) => void removeVpsComputer(instance)}
       />
-      <MacLocalControl /></>}
+      {!inSettings && <MacLocalControl />}</>}
 
       {!cloudHome && <>
       <Card

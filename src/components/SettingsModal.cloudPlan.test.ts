@@ -4,45 +4,49 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppSettingsSection } from "@/state/store";
 import { SettingsModal } from "./SettingsModal";
 
-const fixture = vi.hoisted(() => ({ section: "cloudAccount" as AppSettingsSection, config: undefined as { cloudHome?: boolean } | undefined, advanced: false }));
+const fixture = vi.hoisted(() => ({
+  section: "cloudAccount" as AppSettingsSection,
+  config: undefined as { cloudHome?: boolean } | undefined,
+}));
 vi.mock("./DesktopCapabilities", () => ({ useDesktopCapabilities: () => ({ capabilities: {} }) }));
 vi.mock("@/state/store", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/state/store")>(),
-  api: vi.fn(),
-  useStore: () => ({ state: { appSettingsSection: fixture.section, config: fixture.config, instances: [], bots: [], appSettingsCloudLink: 0 }, dispatch: vi.fn() }),
-}));
-vi.mock("./CloudAccountSettings", () => ({
-  CloudAccountSettings: ({ cloudHome, onAddCloud }: { cloudHome?: boolean; onAddCloud?: () => void }) => `CLOUD_PLAN_MARKER${cloudHome ? " home" : ""}${onAddCloud ? " offer" : ""}`,
+  api: vi.fn(() => new Promise(() => {})),
+  useStore: () => ({
+    state: {
+      appSettingsSection: fixture.section,
+      config: fixture.config,
+      instances: [],
+      bots: [],
+      appSettingsCloudLink: 0,
+      appSettingsPhonePairing: 0,
+    },
+    dispatch: vi.fn(),
+  }),
 }));
 
 const plan = { state: vi.fn(), manage: vi.fn() };
 beforeEach(() => {
-  fixture.section = "cloudAccount"; fixture.config = undefined;
+  fixture.section = "cloudAccount";
+  fixture.config = undefined;
   vi.stubGlobal("document", { documentElement: { dataset: {} } });
 });
-afterEach(() => { vi.unstubAllGlobals(); });
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 const render = () => renderToStaticMarkup(createElement(SettingsModal));
 
-describe.each(["Simple", "Advanced"] as const)("%s Settings → Plan & billing on a server open in the app's window", (mode) => {
-  beforeEach(() => { fixture.advanced = mode === "Advanced"; });
-  const reachable = 'data-settings-page="plan"';
-  it("is not offered on a server that is not an OMB Cloud home", () => {
-    vi.stubGlobal("window", { ogb: { cloudPlan: plan } });
-    const html = render();
-    expect(html).not.toContain("CLOUD_PLAN_MARKER"); expect(html).not.toContain(reachable);
-  });
-  it("shows the plan, read only, on the person's own Cloud", () => {
-    vi.stubGlobal("window", { ogb: { cloudPlan: plan } });
-    fixture.config = { cloudHome: true };
-    const html = render();
-    expect(html).toContain("CLOUD_PLAN_MARKER home"); expect(html).toContain(reachable);
-    expect(html).toContain('data-settings-page-open="plan"');
-  });
-  it("is the full plan page in the app on this computer, with the offer in both modes", () => {
+describe("retired Cloud Plan & billing section redirects to Usage & spending", () => {
+  it("redirects legacy cloudAccount and plan sections to Usage & spending with zero SaaS plan UI", () => {
     vi.stubGlobal("window", { ogb: { cloudAccount: {}, cloudPlan: plan } });
-    const html = render();
-    expect(html).toContain("CLOUD_PLAN_MARKER offer");
-    expect(html).not.toContain("CLOUD_PLAN_MARKER home");
-    expect(html).toContain(reachable);
+    fixture.config = { cloudHome: true };
+    const fromCloudAccount = render();
+    expect(fromCloudAccount).toContain('data-settings-page-open="usage"');
+    expect(fromCloudAccount).not.toContain('data-settings-page="plan"');
+
+    fixture.section = "plan";
+    const fromPlan = render();
+    expect(fromPlan).toContain('data-settings-page-open="usage"');
+    expect(fromPlan).not.toContain('data-settings-page="plan"');
   });
 });

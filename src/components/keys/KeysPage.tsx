@@ -126,7 +126,17 @@ function landOn(page: HTMLElement | null, request: KeyFocusRequest, section: Key
 
 /** `bare`: inside AI's Other services, every section is a fold row in one card; `exclude`: sections listed elsewhere
  * (AI providers are AI's own Providers list), unless a search or a link asks for a key in one. */
-export function KeysPage({ bare = false, exclude = [] }: { bare?: boolean; exclude?: KeySectionId[] } = {}) {
+export function KeysPage({
+  bare = false,
+  exclude = [],
+  only,
+  omitIds = [],
+}: {
+  bare?: boolean;
+  exclude?: KeySectionId[];
+  only?: readonly KeySectionId[];
+  omitIds?: readonly KeyId[];
+} = {}) {
   const { state } = useStore();
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<ReadonlySet<KeySectionId>>(() => new Set(
@@ -152,9 +162,13 @@ export function KeysPage({ bare = false, exclude = [] }: { bare?: boolean; exclu
     return () => window.cancelAnimationFrame(frame);
   }, [focus]);
 
-  const rows = KEY_CATALOG.filter((entry) => keyMatches(entry, q, state.config) && !keyHidden(entry.id, state.config));
-  const asked = focus ? KEY_CATALOG.find((entry) => entry.id === focus.row)?.section : undefined;
-  const sections = KEY_SECTIONS.filter((section) => !exclude.includes(section.id) || section.id === asked).flatMap((section) => {
+  const rows = KEY_CATALOG.filter(
+    (entry) => !omitIds.includes(entry.id) && keyMatches(entry, q, state.config) && !keyHidden(entry.id, state.config),
+  );
+  const asked = focus ? KEY_CATALOG.find((entry) => entry.id === focus.row && !omitIds.includes(entry.id))?.section : undefined;
+  const sections = KEY_SECTIONS.filter((section) =>
+    only ? only.includes(section.id) : !exclude.includes(section.id) || section.id === asked,
+  ).flatMap((section) => {
     const own = rows.filter((entry) => entry.section === section.id);
     return own.length > 0 ? [{ id: section.id, rows: own }] : [];
   });

@@ -24,6 +24,7 @@ import { endedBeforeReload, forgetEndedSession } from "./lib/session-ended";
 import { signInGateShown } from "./lib/sign-in-gate";
 import { installKeyboardModality } from "./lib/keyboard-modality";
 import "./styles.css";
+import "./beautiful";
 
 installKeyboardModality();
 applySkinChoice(readSkinChoice());

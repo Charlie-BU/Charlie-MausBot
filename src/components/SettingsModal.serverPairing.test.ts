@@ -44,20 +44,21 @@ describe("Settings → Phone & devices: server pairing card visibility", () => {
     expect(render()).toContain("SERVER_PAIRING_CARD_MARKER");
   });
 
-  it("is not a page for a desktop that drives another computer: it opens This app's place of that connection instead", () => {
+  it("hides server pairing for a desktop client driving another computer while keeping Devices & connections for server switching", () => {
     vi.stubGlobal("window", { ogb: { remoteClient: { active: true } } });
     const html = render();
     expect(html).not.toContain("SERVER_PAIRING_CARD_MARKER");
-    expect(html).not.toContain('data-settings-page="phone"');
+    expect(html).not.toContain("COMPANION_SECTION");
+    expect(html).toContain('data-settings-page="phone"');
   });
 
-  it("on an OMB Cloud home, which is personal, tells the card so and offers no People section to invite anyone", () => {
+  it("on a personal Cloud home, tells the card so and offers no People & permissions section to invite anyone", () => {
     vi.stubGlobal("window", {});
-    expect(render()).toContain(">People<");
+    expect(render()).toContain(">People &amp; permissions<");
     fixture.config = { cloudHome: true };
     const html = render();
     expect(html).toContain("SERVER_PAIRING_CARD_MARKER cloud");
-    expect(html).not.toContain(">People<");
+    expect(html).not.toContain(">People &amp; permissions<");
   });
 });
 
@@ -94,12 +95,12 @@ describe("Settings → Phone & devices opened by Connect your phone", () => {
     expect(html).not.toContain("SERVER_PAIRING_CARD_MARKER");
   });
 
-  it("is Phone & devices on this computer and on a server's own page alike", () => {
+  it("is Devices & connections on this computer and on a server's own page alike", () => {
     vi.stubGlobal("window", { ogb: { companion: {} } });
-    expect(render()).toContain(">Phone &amp; devices<");
+    expect(render()).toContain(">Devices &amp; connections<");
     vi.stubGlobal("window", {});
     const html = render();
-    expect(html).toContain(">Phone &amp; devices<");
+    expect(html).toContain(">Devices &amp; connections<");
     expect(html).not.toContain("This server");
   });
 });

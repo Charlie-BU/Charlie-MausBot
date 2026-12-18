@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { BuiBadge, BuiButton, BuiInput, BuiTextArea } from "@/beautiful";
 
 import { themeCssProblem, THEME_LIMITS, type ThemeExport, type ThemeFile, type ThemeHistoryItem, type ThemeList } from "../../shared/theme";
 import { t } from "@/lib/i18n";
@@ -7,7 +8,7 @@ import { relativeTime } from "@/lib/memory";
 import { SKINS } from "@/lib/skins";
 import { chooseTheme, loadTheme, resetLook, safeLook, subscribeTheme, wornTheme } from "@/lib/theme/runtime";
 import { api } from "@/state/api";
-import { SETTINGS_INPUT, SettingRow, SettingsEmptyRow, SettingsField, SettingsFormFoot, SettingsGroup, SettingsRows } from "./SettingsPrimitives";
+import { SettingRow, SettingsEmptyRow, SettingsField, SettingsFormFoot, SettingsGroup, SettingsRows } from "./SettingsPrimitives";
 
 const put = (body: unknown) => ({ method: "PUT", body: JSON.stringify(body) });
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -48,9 +49,9 @@ function ThemeEditor({ id, act, onClose, onDelete }: { id: string; act: Act; onC
     }
   };
   return (
-    <div data-settings-block="theme-editor" className="flex flex-col gap-3 px-4 py-3">
+    <div data-settings-block="theme-editor" className="bui-fade-swap flex flex-col gap-3 px-4 py-3">
       <SettingsField label={t("settings.customThemes.name")}>
-        <input className={SETTINGS_INPUT} value={file.name} maxLength={60} onChange={(event) => setFile({ ...file, name: event.target.value })} />
+        <BuiInput value={file.name} maxLength={60} onChange={(value) => setFile({ ...file, name: value })} />
       </SettingsField>
       <div className="flex flex-wrap gap-4">
         {(["canvas", "accent"] as const).map((key) => (
@@ -58,27 +59,34 @@ function ThemeEditor({ id, act, onClose, onDelete }: { id: string; act: Act; onC
             <input type="color" className="size-7 cursor-pointer rounded-md bg-transparent" value={file[key] ?? (key === "canvas" ? "#121212" : "#1084fe")}
               onChange={(event) => setFile({ ...file, [key]: event.target.value })} />
             {t(key === "canvas" ? "settings.customThemes.canvas" : "settings.customThemes.accent")}
-            {file[key] && <button type="button" className="text-[12px] text-accent-text hover:underline" onClick={() => setFile({ ...file, [key]: undefined })}>{t("settings.customThemes.clear")}</button>}
+            {file[key] && <button type="button" className="bui-setting-link text-[12px]" onClick={() => setFile({ ...file, [key]: undefined })}>{t("settings.customThemes.clear")}</button>}
           </label>
         ))}
       </div>
       <SettingsField label={t("settings.customThemes.css")} hint={problem ?? t("settings.customThemes.cssHint")}>
-        <textarea className={`${SETTINGS_INPUT} h-64 resize-y py-2 font-mono text-[12px]`} spellCheck={false} maxLength={THEME_LIMITS.cssChars}
-          aria-label={t("settings.customThemes.css")} value={file.css ?? ""} onChange={(event) => setFile({ ...file, css: event.target.value })} />
+        <BuiTextArea
+          rows={9}
+          spellCheck={false}
+          maxLength={THEME_LIMITS.cssChars}
+          aria-label={t("settings.customThemes.css")}
+          value={file.css ?? ""}
+          onChange={(value) => setFile({ ...file, css: value })}
+          className="font-mono text-[12px]"
+        />
       </SettingsField>
       <SettingsFormFoot status={status}>
-        <div className="mr-auto flex flex-wrap gap-1.5">
-          <button type="button" className="ui-button ui-button-sm"
+        <div className="me-auto flex flex-wrap gap-1.5">
+          <BuiButton size="xs"
             onClick={() => void act(() => api(`/api/themes/${id}/duplicate`, { method: "POST", body: JSON.stringify({ name: t("settings.customThemes.copyName", { name: file.name }).slice(0, 60) }) }))}>
             {t("settings.customThemes.duplicate")}
-          </button>
-          <button type="button" className="ui-button ui-button-sm" onClick={() => void act(async () => download(`${id}.mausbot-theme.json`, await api(`/api/themes/${id}/export`)))}>
+          </BuiButton>
+          <BuiButton size="xs" onClick={() => void act(async () => download(`${id}.mausbot-theme.json`, await api(`/api/themes/${id}/export`)))}>
             {t("settings.customThemes.export")}
-          </button>
-          <button type="button" className="ui-button ui-button-sm" data-danger="" onClick={onDelete}>{t("common.delete")}</button>
+          </BuiButton>
+          <BuiButton size="xs" danger onClick={onDelete}>{t("common.delete")}</BuiButton>
         </div>
-        <button type="button" className="ui-button" onClick={onClose}>{t("common.cancel")}</button>
-        <button type="button" className="ui-button ui-button-primary" disabled={saving || Boolean(problem) || !file.name.trim()} onClick={() => void save()}>{t("common.save")}</button>
+        <BuiButton size="sm" onClick={onClose}>{t("common.cancel")}</BuiButton>
+        <BuiButton variant="primary" size="sm" loading={saving} disabled={saving || Boolean(problem) || !file.name.trim()} onClick={() => void save()}>{t("common.save")}</BuiButton>
       </SettingsFormFoot>
     </div>
   );
@@ -108,11 +116,11 @@ function LookHistory({ items, act }: { items: ThemeHistoryItem[]; act: Act }) {
         {items.slice(0, SHOWN_CHANGES).map((item) => (
           <SettingRow key={item.index} title={changeText(item)} subtitle={relativeTime(Date.parse(item.at))}>
             {item.index === 1
-              ? <span className="text-[12px] text-ink-tertiary">{t("settings.customThemes.historyNow")}</span>
-              : <button type="button" className="ui-button" onClick={() => void act(async () => {
+              ? <BuiBadge tone="neutral">{t("settings.customThemes.historyNow")}</BuiBadge>
+              : <BuiButton size="sm" onClick={() => void act(async () => {
                 await api("/api/themes/history", { method: "POST", body: JSON.stringify({ index: item.index }) });
                 await loadTheme();
-              })}>{t("settings.customThemes.restore")}</button>}
+              })}>{t("settings.customThemes.restore")}</BuiButton>}
           </SettingRow>
         ))}
       </SettingsRows>
@@ -176,8 +184,8 @@ export function CustomThemesSettings() {
   return (<>
     <SettingsGroup label={t("settings.customThemes.title")} block="custom-themes" description={t("settings.customThemes.description")}
       actions={<>
-        <button type="button" className="ui-button" onClick={() => importRef.current?.click()}>{t("settings.customThemes.import")}</button>
-        <button type="button" className="ui-button" onClick={() => void create()}>{t("settings.customThemes.new")}</button>
+        <BuiButton size="sm" onClick={() => importRef.current?.click()}>{t("settings.customThemes.import")}</BuiButton>
+        <BuiButton size="sm" onClick={() => void create()}>{t("settings.customThemes.new")}</BuiButton>
         <input ref={importRef} type="file" accept="application/json,.json" hidden onChange={(event) => { void importFile(event.target.files?.[0]); event.target.value = ""; }} />
       </>}
       footnote={status}>
@@ -191,16 +199,16 @@ export function CustomThemesSettings() {
               <SettingRow key={theme.id} title={theme.name}
                 subtitle={worn === theme.id ? t("settings.customThemes.inUse") : theme.assets.length ? t("settings.customThemes.files", { count: theme.assets.length }) : undefined}>
                 <div className="flex items-center gap-1.5">
-                  <button type="button" className="ui-button" onClick={() => setEditing(theme.id)}>{t("settings.customThemes.edit")}</button>
+                  <BuiButton size="sm" onClick={() => setEditing(theme.id)}>{t("settings.customThemes.edit")}</BuiButton>
                   {worn === theme.id
-                    ? <button type="button" className="ui-button" onClick={() => void act(() => chooseTheme(null))}>{t("settings.customThemes.takeOff")}</button>
-                    : <button type="button" className="ui-button ui-button-primary" onClick={() => void act(() => chooseTheme(theme.id))}>{t("settings.customThemes.use")}</button>}
+                    ? <BuiButton size="sm" onClick={() => void act(() => chooseTheme(null))}>{t("settings.customThemes.takeOff")}</BuiButton>
+                    : <BuiButton variant="primary" size="sm" onClick={() => void act(() => chooseTheme(theme.id))}>{t("settings.customThemes.use")}</BuiButton>}
                 </div>
               </SettingRow>
             )
         ))}
         <SettingRow title={t("settings.customThemes.reset")} subtitle={t("settings.customThemes.resetHint", { keys })}>
-          <button type="button" className="ui-button" onClick={() => { resetLook(); void refresh(); }}>{t("settings.customThemes.reset")}</button>
+          <BuiButton size="sm" onClick={() => { resetLook(); void refresh(); }}>{t("settings.customThemes.reset")}</BuiButton>
         </SettingRow>
       </SettingsRows>
     </SettingsGroup>

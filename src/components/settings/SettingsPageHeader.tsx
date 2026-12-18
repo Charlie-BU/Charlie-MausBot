@@ -1,28 +1,24 @@
 import type { ReactNode } from "react";
-import { cn } from "@/lib/cn";
-import { t } from "@/lib/i18n";
-import { productName } from "@/lib/brand";
+import { BuiBadge, BuiButton, IconClose } from "@/beautiful";
 import { desktopAppVersion } from "@/lib/app-links";
+import { productName } from "@/lib/brand";
+import { t } from "@/lib/i18n";
+import { shortcutLabel } from "../ShortcutHint";
+import { StatusDot } from "../SettingsPrimitives";
 import { versionLine, type SettingsPlace } from "./settings-context";
 import type { SettingsContext, SettingsPage } from "./settings-index";
-import { AppIcon, PlaceBadge, YouAvatar, pageLabel } from "./SettingsNav";
+import { AppIcon, PlaceBadge, pageLabel } from "./SettingsNav";
 
-const INTRO: Partial<Record<SettingsPage["id"], Parameters<typeof t>[0]>> = {
-  bots: "settings.bots.intro",
-  desktops: "settings.desktops.intro",
-  vault: "settings.vault.intro",
-  app: "settings.app.intro",
-};
-
-/** "For My Cloud" with "For" quiet and the place's name in ink, in any word order a language needs. */
 function forPlace(place: string): ReactNode {
   const mark = "⁣";
   const [before = "", after = ""] = t("settings.scope.for", { place: mark }).split(mark);
-  return <>{before && <span className="text-ink-secondary">{before}</span>}<span className="text-ink">{place}</span>{after && <span className="text-ink-secondary">{after}</span>}</>;
-}
-
-function everyPlace(ctx: SettingsContext): ReactNode {
-  return ctx.places && ctx.desktop ? <span className="text-ink-secondary"> · {t("settings.scope.everyPlace")}</span> : null;
+  return (
+    <>
+      {before && <span>{before}</span>}
+      <span>{place}</span>
+      {after && <span>{after}</span>}
+    </>
+  );
 }
 
 export function overviewStatus(place: SettingsPlace): string {
@@ -30,45 +26,79 @@ export function overviewStatus(place: SettingsPlace): string {
   return `${place.kind === "server" ? t("settings.place.running") : t("settings.place.alwaysOn")} · ${versionLine()}`;
 }
 
-export function ScopeLine({ page, ctx, place }: { page: SettingsPage; ctx: SettingsContext; place: SettingsPlace }) {
+export function ScopeLine({
+  page,
+  ctx,
+  place,
+}: {
+  page: SettingsPage;
+  ctx: SettingsContext;
+  place: SettingsPlace;
+}) {
   if (page.id === "overview") {
     return (
-      <p data-settings-scope="" className="flex items-center gap-1.5 text-[13px] leading-[18px] text-ink-secondary">
-        {place.kind !== "computer" && <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-success" />}
+      <BuiBadge data-settings-scope="" tone={place.kind !== "computer" ? "green" : "neutral"}>
+        {place.kind !== "computer" && <StatusDot tone="success" />}
         {overviewStatus(place)}
-      </p>
+      </BuiBadge>
     );
   }
-  const badge = page.owner === "place" ? <PlaceBadge place={place} size={14} /> : page.owner === "account" ? <YouAvatar size={14} /> : <AppIcon size={14} />;
-  const text = page.owner === "place" ? forPlace(place.name)
-    : page.owner === "account"
-      ? ctx.desktop ? <><span className="text-ink">{t("settings.scope.account", { app: productName() })}</span>{everyPlace(ctx)}</> : <span className="text-ink-secondary">{t("settings.scope.browserAccount", { place: place.name })}</span>
-      // This app's settings are still kept per place's page until they follow the device (S1), so its line makes no
-      // "same on every place" promise yet; Your account's does, because the account is one.
-      : ctx.desktop ? <span className="text-ink">{t("settings.scope.app", { app: productName() })}</span> : <span className="text-ink-secondary">{t("settings.scope.browser")}</span>;
+  const badge = page.owner === "place" ? <PlaceBadge place={place} size={14} /> : <AppIcon size={14} />;
+  const text =
+    page.owner === "place"
+      ? forPlace(place.name)
+      : ctx.desktop
+        ? t("settings.scope.app", { app: productName() })
+        : t("settings.scope.browser");
   return (
-    <p data-settings-scope="" className="flex min-w-0 items-center gap-1.5 text-[13px] leading-[18px]">
-      <span className="flex size-3.5 shrink-0 items-center justify-center overflow-hidden rounded-[4px]">{badge}</span>
-      <span className="min-w-0 truncate">{text}</span>
-    </p>
+    <BuiBadge data-settings-scope="" tone="neutral">
+      {badge}
+      <span>{text}</span>
+    </BuiBadge>
   );
 }
 
-export function SettingsPageHeader({ page, ctx, place, narrow, missing }: {
-  page: SettingsPage; ctx: SettingsContext; place: SettingsPlace; narrow: boolean; missing?: string;
+export function SettingsPageHeader({
+  page,
+  ctx,
+  place,
+  narrow,
+  onClose,
+}: {
+  page: SettingsPage;
+  ctx: SettingsContext;
+  place: SettingsPlace;
+  narrow: boolean;
+  onClose?: () => void;
 }) {
-  // A browser has no updates of its own, so its This app intro leaves them out.
-  const intro = page.id !== "app" ? INTRO[page.id]
-    : !ctx.desktop ? "settings.app.introBrowserAdvanced"
-    : INTRO.app;
-  const title = page.id === "account" ? t("settings.page.account") : pageLabel(page, place, ctx.desktop);
+  if (narrow) {
+    return (
+      <div data-settings-header="" className="flex items-center gap-2">
+        <ScopeLine page={page} ctx={ctx} place={place} />
+      </div>
+    );
+  }
+  const title = pageLabel(page, place, ctx.desktop);
   return (
-    // No fill and not sticky: on a glass skin any opaque fill reads as a white block over the sheet.
-    <header data-settings-header="" className={cn("flex flex-col gap-1 pb-5", narrow ? "px-8 pt-1" : "pl-4 pt-4")}>
-      {!narrow && <h2 id="settings-page-title" className="truncate text-[18px] font-semibold leading-6 tracking-[-0.01em] text-ink">{title}</h2>}
-      <ScopeLine page={page} ctx={ctx} place={place} />
-      {intro && <p data-settings-intro={intro} className="text-[13px] leading-[18px] text-ink-secondary">{t(intro, { place: place.name, app: productName() })}</p>}
-      {missing && <p role="status" className="text-[13px] leading-[18px] text-ink-secondary">{t("settings.missingHere", { page: missing, place: place.name })}</p>}
+    <header data-settings-header="" className="bui-settings-topbar">
+      <div className="bui-settings-topbar-left">
+        <h2 id="settings-page-title" className="bui-settings-topbar-title">
+          {title}
+        </h2>
+        <ScopeLine page={page} ctx={ctx} place={place} />
+      </div>
+      {onClose && (
+        <div className="bui-settings-topbar-right">
+          <BuiButton
+            variant="ghost"
+            size="sm"
+            onClick={onClose}
+            aria-label={t("settings.close")}
+            title={`${t("settings.close")} (${shortcutLabel("close-panel")})`}
+            icon={<IconClose size={16} />}
+          />
+        </div>
+      )}
     </header>
   );
 }

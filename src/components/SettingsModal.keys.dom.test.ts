@@ -100,7 +100,7 @@ describe("searching Settings for a key", () => {
     type("fish");
     const found = result("fishAudio")!;
     expect(found.textContent).toContain("Fish Audio API key");
-    expect(found.textContent).toContain("AI › Voice and calls");
+    expect(found.textContent).toContain("AI & models › Voice and calls");
     flushSync(() => found.click());
     expect(search().value).toBe("");
     expect(fx.section).toBe("connections");
@@ -110,11 +110,13 @@ describe("searching Settings for a key", () => {
     expect(row("fishAudio").closest("[hidden]")).toBeNull();
   });
 
-  it("names the OpenAI key twice: once for models, once for live calls", () => {
+  it("names the OpenAI key twice (once for models, once for live calls) and omits retired Boat keys", () => {
     flushSync(() => root.render(createElement(SettingsModal)));
     type("openai");
-    expect(result("openai")!.textContent).toMatch(/^OpenAI API key.*AI › AI providers$/);
-    expect(result("liveCalls")!.textContent).toMatch(/^OpenAI key.*AI › Voice and calls$/);
+    expect(result("openai")!.textContent).toMatch(/^OpenAI API key.*AI & models › AI providers$/);
+    expect(result("liveCalls")!.textContent).toMatch(/^OpenAI key.*AI & models › Voice and calls$/);
+    type("boat");
+    expect(result("box")).toBeNull();
   });
 
   it("says plainly when nothing matches", () => {

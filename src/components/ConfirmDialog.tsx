@@ -1,11 +1,13 @@
-import { useHeldMenuMotion } from "./MenuMotion";
-import { useEffect, useRef, type ReactNode, type RefObject } from "react";
-import { overlayPortal as createPortal } from "@/components/ModalPresence";
+import { useContext, useEffect, useRef, type ReactNode, type RefObject } from "react";
 import { AlertTriangle } from "lucide-react";
-
+import { BuiButton, BuiModal } from "@/beautiful";
+import { overlayPortal as createPortal, useOverlayPhase } from "@/components/ModalPresence";
 import { cn } from "@/lib/cn";
-import { keyboardFocusTarget } from "@/lib/keyboard-focus-target";
 import { t } from "@/lib/i18n";
+import { keyboardFocusTarget } from "@/lib/keyboard-focus-target";
+import { Layer } from "./Layer";
+import { useHeldMenuMotion } from "./MenuMotion";
+import { SettingsLook } from "./SettingsPrimitives";
 
 export type ConfirmTone = "danger" | "neutral";
 
@@ -34,7 +36,64 @@ export interface ConfirmDialogProps {
  * Cancel is focused by default so a stray Enter never confirms. Portalled to <body>: the sidebar's translate below md
  * would become the containing block.
  */
+function SettingsConfirmDialog(props: ConfirmDialogProps) {
+  const phase = useOverlayPhase();
+  const { open, onCancel, returnFocusRef } = props;
+  const effectiveOpen = open && phase !== "out";
+
+  return (
+    <Layer modal={effectiveOpen}>
+      <BuiModal
+        open={effectiveOpen}
+        role="alertdialog"
+        title={props.title}
+        closable={!props.pending}
+        maskClosable={!props.pending}
+        escToExit={!props.pending}
+        returnFocusRef={returnFocusRef}
+        closeLabel={props.cancelLabel ?? t("common.cancel")}
+        onClose={onCancel}
+        width="min(420px, 92vw)"
+        footer={
+          <>
+            <BuiButton data-autofocus="" disabled={props.pending} onClick={onCancel}>
+              {props.cancelLabel ?? t("common.cancel")}
+            </BuiButton>
+            {props.alternative && (
+              <BuiButton
+                data-confirm-alternative=""
+                disabled={props.pending}
+                onClick={props.alternative.onClick}
+              >
+                {props.alternative.label}
+              </BuiButton>
+            )}
+            <BuiButton
+              variant="primary"
+              danger={(props.tone ?? "danger") === "danger"}
+              loading={props.pending}
+              disabled={props.pending || props.confirmDisabled}
+              onClick={props.onConfirm}
+            >
+              {props.confirmLabel}
+            </BuiButton>
+          </>
+        }
+      >
+        <div className="text-[13px] leading-relaxed" style={{ color: "var(--b-ink-2)" }}>
+          {props.body}
+        </div>
+      </BuiModal>
+    </Layer>
+  );
+}
+
 export function ConfirmDialog(props: ConfirmDialogProps) {
+  if (useContext(SettingsLook)) return <SettingsConfirmDialog {...props} />;
+  return <AppConfirmDialog {...props} />;
+}
+
+function AppConfirmDialog(props: ConfirmDialogProps) {
   const { open, onCancel, returnFocusRef } = props;
   const motion = useHeldMenuMotion(open ? props : null);
   const dialogRef = useRef<HTMLDivElement>(null);

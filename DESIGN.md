@@ -221,8 +221,8 @@ and use it everywhere, rather than styling a one-off.
 | A dialog | `.ui-modal`; `useModalDialog` for the focus trap, Escape and returning focus |
 | A confirmation | No unrequested prompts (see [section 2](#2-where-things-go)). Modal confirmations use `ConfirmDialog` |
 | Closing on Escape or outside click | `usePopoverDismiss` |
-| A switch | `Switch` from `src/components/SettingsPrimitives.tsx` |
-| Settings rows | `SettingsGroup`, `SettingRow`, `SettingsDisclosureRow` |
+| A switch | `Switch` from `src/components/SettingsPrimitives.tsx` (`BuiSwitch` inside Settings) |
+| Settings rows & controls | `SettingsGroup`, `SettingRow`, `SettingsDisclosureRow`, and `src/beautiful/` (`BuiProvider`, `BuiButton`, `BuiSelect`, `BuiModal`, `GlideMenu`, `SegmentedControl`) |
 | Bot panel rows | `src/components/bot-panel/rows.tsx` (`NavRow`, `SwitchRow`, `Segmented`, `ItemRow` and more) |
 | A keyboard shortcut hint | `ShortcutHint` |
 | Copy to clipboard | `copyText` from `src/lib/copy-text.ts` |
@@ -290,6 +290,23 @@ Before a UI change is done, it handles each of these:
 - **Long and odd content.** A 60-character name, a 2,000-row table, an emoji,
   Arabic or Hebrew text, no avatar.
 - **Narrow window, touch screen, light and dark skins.**
+
+## 13. Settings panel (Beautiful UI)
+
+The global Settings panel (`src/components/settings/` and `src/beautiful/`) uses
+the Beautiful UI desktop design system while the rest of the app keeps its 13
+built-in skins (`data-skin`) and custom themes:
+
+- **Scoped theme sync:** `SettingsWindow` wraps the Settings modal in
+  `<BuiProvider theme={useSettingsBuiTheme()} withToast data-settings-look="bui">`,
+  mapping the active skin's lightness (`skinToBuiTheme`) to Beautiful UI `light`
+  or `dark` `oklch` tokens (`var(--b-*)`) so portaled menus, modals, tooltips
+  and toasts match automatically.
+- **Hairline & monochrome discipline:** Controls stay monochrome
+  (`--b-ink` / `--b-on-ink`); semantic tones are reserved for live status,
+  alerts and destructive actions. Major shell seams use `1px dashed var(--b-line)`
+  and row dividers use `1px solid var(--b-line-soft)`. Never hardcode light-only
+  hex or `rgba()` surfaces inside `src/beautiful/` or `src/components/settings/`.
 
 ## 14. Accessibility
 

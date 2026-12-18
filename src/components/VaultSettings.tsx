@@ -1,5 +1,16 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { ChevronDown, KeyRound, Loader2, LockKeyhole, ShieldCheck, Trash2 } from "lucide-react";
+import { KeyRound, LockKeyhole, ShieldCheck } from "lucide-react";
+import {
+  BuiBadge,
+  BuiButton,
+  BuiCollapse,
+  BuiDropdown,
+  BuiInput,
+  IconChevronDown,
+  IconSearch,
+  IconTrash,
+  SegmentedControl,
+} from "@/beautiful";
 
 import { loginHeldBackFor, normalizeLoginHost, type BitwardenStatus, type LoginBots, type LoginSummary, type OnePasswordItemRef, type OnePasswordStatus, type OnePasswordVault } from "../../shared/logins";
 import type { LinkedSecret, VaultSecret } from "../../shared/vault";
@@ -10,12 +21,12 @@ import { relativeTime } from "@/lib/memory";
 import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
 import { deleteSecret, listVault } from "@/lib/vault";
 import { useStore } from "@/state/store";
-import { Segmented } from "./bot-panel/rows";
+import { BitwardenConnection } from "./BitwardenConnection";
 import { LoginBotPicker, LoginForm } from "./LoginForm";
+import { OverlayPresence } from "./ModalPresence";
 import { Card, LearnMore, SETTINGS_INPUT, SettingsEmptyRow, SettingsField, SettingsGroup, SettingsLinkRow, SettingsRows } from "./SettingsPrimitives";
 import { SettingsDialog } from "./settings/SettingsDialog";
 import { EnvImportForm, SecretForm } from "./VaultSecretForms";
-import { BitwardenConnection } from "./BitwardenConnection";
 
 // Security: a row never shows a password or a secret, which no route returns. A saved value can only be replaced.
 
@@ -28,8 +39,6 @@ const SOURCE_KEYS = {
 } as const;
 /** A linked secret's line says which password manager it is in. */
 const sourceKey = (secret: VaultSecret | LinkedSecret) => secret.source === "linked" && secret.provider === "bitwarden" ? SOURCE_KEYS.bitwarden : SOURCE_KEYS[secret.source];
-
-const ROW_BUTTON = "flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-[12px] text-ink-secondary interaction:bg-raised/50 hover:text-ink disabled:opacity-50";
 
 type Filter = "all" | "logins" | "secrets";
 type Adding = "login" | "secret" | "env" | null;
@@ -124,20 +133,42 @@ export function VaultSettings() {
   };
   const rowButtons = (id: string, kind: "login" | "secret", name: string, onChange: () => void) => (
     <div className="flex shrink-0 gap-1">
-      {!member && <button type="button" className={ROW_BUTTON} disabled={busy} onClick={onChange}
-        aria-label={kind === "login" ? t("settings.logins.changeFor", { site: name }) : t("settings.vault.secret.changeFor", { name })}>{t("settings.logins.change")}</button>}
-      <button type="button" className={ROW_BUTTON} disabled={busy} onClick={() => void remove(id, kind)}
-        aria-label={deleting === id ? t("settings.logins.deleteConfirm") : kind === "login" ? t("settings.logins.deleteFor", { site: name }) : t("settings.vault.secret.deleteFor", { name })}>
-        <Trash2 size={13} />{deleting === id ? t("settings.logins.deleteConfirm") : t("settings.logins.delete")}
-      </button>
+      {!member && (
+        <BuiButton
+          variant="ghost"
+          size="xs"
+          disabled={busy}
+          onClick={onChange}
+          aria-label={kind === "login" ? t("settings.logins.changeFor", { site: name }) : t("settings.vault.secret.changeFor", { name })}
+        >
+          {t("settings.logins.change")}
+        </BuiButton>
+      )}
+      <BuiButton
+        variant="ghost"
+        size="xs"
+        danger={deleting === id}
+        disabled={busy}
+        onClick={() => void remove(id, kind)}
+        icon={<IconTrash size={12} />}
+        aria-label={deleting === id ? t("settings.logins.deleteConfirm") : kind === "login" ? t("settings.logins.deleteFor", { site: name }) : t("settings.vault.secret.deleteFor", { name })}
+      >
+        {deleting === id ? t("settings.logins.deleteConfirm") : t("settings.logins.delete")}
+      </BuiButton>
     </div>
   );
-  /** A 1Password item without bots of its own follows its vault: say so, since changing the vault changes it. */
   const whoLine = (value: LoginBots, item?: OnePasswordItemRef) =>
     item && !item.ownBots ? t("settings.logins.onePassword.vaultChoice", { who: botNames(value) }) : botNames(value);
   const itemButton = (id: string, name: string) => !member && editing !== id && (
-    <button type="button" className={ROW_BUTTON} disabled={busy} onClick={() => startEdit(id)}
-      aria-label={t("settings.logins.onePassword.changeItem", { name })}>{t("settings.logins.change")}</button>
+    <BuiButton
+      variant="ghost"
+      size="xs"
+      disabled={busy}
+      onClick={() => startEdit(id)}
+      aria-label={t("settings.logins.onePassword.changeItem", { name })}
+    >
+      {t("settings.logins.change")}
+    </BuiButton>
   );
   const itemEditor = (item: OnePasswordItemRef, value: LoginBots) => (
     <OnePasswordItemAccess item={item} value={value} bots={bots} onCancel={() => setEditing(null)}
@@ -154,9 +185,10 @@ export function VaultSettings() {
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
             <span dir="ltr" className="truncate text-[13px] font-medium text-ink" title={login.site}>{login.site}</span>
             {login.hasTotp && (
-              <span className="inline-flex items-center gap-0.5 rounded-full bg-ink/[0.07] px-1.5 text-[11px] text-ink-secondary">
-                <ShieldCheck size={11} aria-hidden="true" />{t("settings.logins.twoFactor")}
-              </span>
+              <BuiBadge tone="green">
+                <ShieldCheck size={11} aria-hidden="true" />
+                {t("settings.logins.twoFactor")}
+              </BuiBadge>
             )}
           </div>
           <div dir="auto" className="truncate text-[12px] text-ink-secondary">{login.username || t("settings.logins.noUsername")}</div>
@@ -225,30 +257,72 @@ export function VaultSettings() {
     <div className="flex flex-col gap-6" aria-busy={logins === null || busy} data-vault>
       <SettingsGroup label={t("settings.vault.saved")} block="saved-list"
         description={member ? t("settings.vault.memberSubtitle") : state.config?.cloudHome === true ? <span data-logins-cloud-own>{t("settings.logins.cloudOwn")}</span> : undefined}
-        actions={member ? undefined : <div className="relative">
-          <button type="button" className="ui-button gap-1" disabled={logins === null} aria-expanded={menu} onClick={() => setMenu(!menu)}
-            onKeyDown={(event) => { if (event.key === "Escape") setMenu(false); }}>
-            {t("settings.vault.add")}<ChevronDown size={12} aria-hidden="true" />
-          </button>
-          {menu && (
-            <div className="popover-surface absolute end-0 top-full z-10 mt-1 flex min-w-[11rem] flex-col rounded-[12px] p-1" data-vault-add data-look="popover">
-              {ADD_CHOICES.map(([kind, key]) => (
-                <button key={kind} type="button" className="h-8 rounded-lg px-2 text-start text-[14px] leading-5 text-ink interaction:bg-raised/50" onClick={() => startAdding(kind)}>{t(key)}</button>
-              ))}
-            </div>
-          )}
-        </div>}
-        footnote={member ? undefined : <>{t("settings.vault.limitsShort")}{" "}<LearnMore onClick={() => setMore((open) => !open)} />{more && <span className="mt-1 block">{t("settings.logins.limits")}</span>}</>}>
+        actions={
+          member ? undefined : (
+            <BuiDropdown
+              open={menu}
+              onOpenChange={setMenu}
+              align="right"
+              menu={
+                <div className="bui-menu-list" data-vault-add="">
+                  {ADD_CHOICES.map(([kind, key]) => (
+                    <button
+                      key={kind}
+                      type="button"
+                      role="menuitem"
+                      className="bui-menu-item"
+                      onClick={() => startAdding(kind)}
+                    >
+                      <span>{t(key)}</span>
+                    </button>
+                  ))}
+                </div>
+              }
+            >
+              <BuiButton
+                size="sm"
+                disabled={logins === null}
+                aria-expanded={menu}
+                onClick={() => setMenu(!menu)}
+              >
+                {t("settings.vault.add")}
+                <IconChevronDown size={13} />
+              </BuiButton>
+            </BuiDropdown>
+          )
+        }
+        footnote={member ? undefined : <>{t("settings.vault.limitsShort")}{" "}<LearnMore onClick={() => setMore((open) => !open)} /><BuiCollapse open={more} lazy><span className="mt-1 block">{t("settings.logins.limits")}</span></BuiCollapse></>}>
         {!empty && (
-          <div className="flex flex-wrap items-center gap-3 px-4">
-            {!member && <Segmented label={t("settings.vault.filter")} attr="data-vault-filter" value={filter} onChange={setFilter}
-              options={[{ value: "all", label: t("settings.vault.filter.all") }, { value: "logins", label: t("settings.vault.filter.logins") }, { value: "secrets", label: t("settings.vault.filter.secrets") }]} />}
-            <input data-vault-search type="text" value={query} onChange={(event) => setQuery(event.target.value)} autoComplete="off" spellCheck={false}
-              placeholder={t("settings.vault.search")} aria-label={t("settings.vault.search")} className={`${SETTINGS_INPUT} ms-auto h-7 max-w-[200px]`} />
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            {!member && (
+              <SegmentedControl
+                label={t("settings.vault.filter")}
+                size="sm"
+                value={filter}
+                onChange={setFilter}
+                options={[
+                  { value: "all", label: t("settings.vault.filter.all"), dataAttributes: { "data-vault-filter": "all" } },
+                  { value: "logins", label: t("settings.vault.filter.logins"), dataAttributes: { "data-vault-filter": "logins" } },
+                  { value: "secrets", label: t("settings.vault.filter.secrets"), dataAttributes: { "data-vault-filter": "secrets" } },
+                ]}
+              />
+            )}
+            <BuiInput
+              type="search"
+              value={query}
+              onChange={setQuery}
+              allowClear
+              prefix={<IconSearch size={13} />}
+              placeholder={t("settings.vault.search")}
+              aria-label={t("settings.vault.search")}
+              dataAttributes={{ "data-vault-search": "" }}
+              className="ms-auto"
+              style={{ maxWidth: 220 }}
+            />
           </div>
         )}
         <SettingsRows>
-          {adding === "login" && (
+          <BuiCollapse open={adding === "login"} lazy>
             <div className="p-4">
               <LoginForm site={{ value: site, onChange: setSite }} submitLabel={t("settings.logins.save")} autoFocus
                 onCancel={() => setAdding(null)}
@@ -264,9 +338,13 @@ export function VaultSettings() {
                 <LoginBotPicker value={addBots} onChange={setAddBots} bots={bots} />
               </LoginForm>
             </div>
-          )}
-          {adding === "secret" && <div className="p-4"><SecretForm bots={bots} onCancel={() => setAdding(null)} onSaved={async () => { setAdding(null); await load(); }} /></div>}
-          {adding === "env" && <div className="p-4"><EnvImportForm bots={bots} onCancel={() => setAdding(null)} onSaved={load} /></div>}
+          </BuiCollapse>
+          <BuiCollapse open={adding === "secret"} lazy>
+            <div className="p-4"><SecretForm bots={bots} onCancel={() => setAdding(null)} onSaved={async () => { setAdding(null); await load(); }} /></div>
+          </BuiCollapse>
+          <BuiCollapse open={adding === "env"} lazy>
+            <div className="p-4"><EnvImportForm bots={bots} onCancel={() => setAdding(null)} onSaved={load} /></div>
+          </BuiCollapse>
           {logins === null && !error && <SettingsEmptyRow>{t("settings.vault.loading")}</SettingsEmptyRow>}
           {empty && !adding && <SettingsEmptyRow>{t(member ? "settings.vault.memberEmpty" : "settings.vault.emptyShort")}</SettingsEmptyRow>}
           {!empty && logins !== null && rows.length === 0 && <div data-vault-none className="contents"><SettingsEmptyRow>{t("settings.vault.noMatch")}</SettingsEmptyRow></div>}
@@ -335,10 +413,10 @@ function OnePasswordItemAccess({ item, value: initial, bots, onCancel, onSaved }
       {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
       <div className="flex flex-wrap justify-end gap-2">
         {item.ownBots && (
-          <button type="button" className="ui-button ui-button-md" disabled={busy} onClick={() => void save(null)}>{t("settings.logins.onePassword.useVaultChoice")}</button>
+          <BuiButton size="sm" disabled={busy} onClick={() => void save(null)}>{t("settings.logins.onePassword.useVaultChoice")}</BuiButton>
         )}
-        <button type="button" className="ui-button ui-button-md" disabled={busy} onClick={onCancel}>{t("logins.cancel")}</button>
-        <button type="button" className="ui-button ui-button-md ui-button-primary" disabled={busy} onClick={() => void save(value)}>{t("settings.logins.saveChange")}</button>
+        <BuiButton size="sm" disabled={busy} onClick={onCancel}>{t("logins.cancel")}</BuiButton>
+        <BuiButton variant="primary" size="sm" loading={busy} disabled={busy} onClick={() => void save(value)}>{t("settings.logins.saveChange")}</BuiButton>
       </div>
     </div>
   );
@@ -370,20 +448,20 @@ function VaultAccess({ vault, bots, botNames, disabled, onChange }: {
           <div className="text-[12px] text-ink-tertiary">{t("settings.logins.onePassword.vaultUse", { count: String(vault.items), who: botNames(vault.bots) })}</div>
         </div>
         {!editing && (
-          <button type="button" className={ROW_BUTTON} disabled={disabled || busy} onClick={() => { setValue(vault.bots); setEditing(true); }}
-            aria-label={t("settings.logins.onePassword.changeVault", { vault: vault.title })}>{t("settings.logins.change")}</button>
+          <BuiButton variant="ghost" size="xs" disabled={disabled || busy} onClick={() => { setValue(vault.bots); setEditing(true); }}
+            aria-label={t("settings.logins.onePassword.changeVault", { vault: vault.title })}>{t("settings.logins.change")}</BuiButton>
         )}
       </div>
-      {editing && (
+      <BuiCollapse open={editing} lazy>
         <div className="flex flex-col gap-2 rounded-lg bg-inset/60 p-3">
           <LoginBotPicker value={value} onChange={setValue} bots={bots} disabled={busy} />
           {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
           <div className="flex flex-wrap justify-end gap-2">
-            <button type="button" className="ui-button ui-button-md" disabled={busy} onClick={() => setEditing(false)}>{t("logins.cancel")}</button>
-            <button type="button" className="ui-button ui-button-md ui-button-primary" disabled={busy} onClick={() => void save()}>{t("settings.logins.saveChange")}</button>
+            <BuiButton size="sm" disabled={busy} onClick={() => setEditing(false)}>{t("logins.cancel")}</BuiButton>
+            <BuiButton variant="primary" size="sm" loading={busy} disabled={busy} onClick={() => void save()}>{t("settings.logins.saveChange")}</BuiButton>
           </div>
         </div>
-      )}
+      </BuiCollapse>
     </li>
   );
 }
@@ -423,9 +501,9 @@ function OnePasswordConnection({ status, disabled, bots, botNames, team, onChang
             : t("settings.vault.managerLine")}</span>
         </div>
         {status.connected ? <>
-          <button type="button" className="settings-quiet cursor-pointer" disabled={disabled || busy !== null} onClick={() => void run("refresh", refreshOnePassword)}>{t("settings.logins.onePassword.refresh")}</button>
-          <button type="button" className="ui-button" disabled={disabled || busy !== null} onClick={() => void run("disconnect", disconnectOnePassword)}>{t("settings.logins.onePassword.disconnect")}</button>
-        </> : <button type="button" className="ui-button" disabled={disabled} onClick={() => setOpen(true)}>{t("settings.logins.onePassword.connect")}</button>}
+          <BuiButton variant="ghost" size="sm" loading={busy === "refresh"} disabled={disabled || busy !== null} onClick={() => void run("refresh", refreshOnePassword)}>{t("settings.logins.onePassword.refresh")}</BuiButton>
+          <BuiButton size="sm" loading={busy === "disconnect"} disabled={disabled || busy !== null} onClick={() => void run("disconnect", disconnectOnePassword)}>{t("settings.logins.onePassword.disconnect")}</BuiButton>
+        </> : <BuiButton size="sm" disabled={disabled} onClick={() => setOpen(true)}>{t("settings.logins.onePassword.connect")}</BuiButton>}
       </div>
       {team && <p className="text-[12px] leading-4 text-ink-tertiary" data-onepassword-team>{t("settings.logins.onePassword.team")}</p>}
       {status.connected && status.error && <p role="alert" className="text-[12px] leading-4 text-danger">{status.error}</p>}
@@ -435,25 +513,27 @@ function OnePasswordConnection({ status, disabled, bots, botNames, team, onChang
         </ul>
       )}
       {error && !open && <p role="alert" className="text-[12px] leading-4 text-danger">{error}</p>}
-      {open && !status.connected && (
-        <SettingsDialog title={t("settings.vault.connectManager")} onClose={() => setOpen(false)}
-          footer={<>
-            <button type="button" className="ui-button" onClick={() => setOpen(false)}>{t("common.cancel")}</button>
-            <button type="submit" form="onepassword-connect" className="ui-button ui-button-primary gap-1.5" disabled={disabled || busy !== null || !token.trim()}>
-              {busy === "connect" && <Loader2 size={13} className="animate-spin" />}{t("settings.logins.onePassword.connect")}
-            </button>
-          </>}>
-          <form id="onepassword-connect" className="flex flex-col gap-3" onSubmit={(event) => { connect(event); }}>
-            <p className="text-[13px] leading-[18px] text-ink-secondary">{t("settings.logins.onePassword.guide")}</p>
-            {team && <p className="text-[13px] leading-[18px] text-ink-secondary">{t("settings.logins.onePassword.team")}</p>}
-            <SettingsField label={t("settings.logins.onePassword.token")} hint={t("settings.logins.onePassword.note")}>
-              <input name="onePasswordToken" type="password" autoComplete="off" spellCheck={false} maxLength={8192} value={token}
-                onChange={(event) => setToken(event.target.value)} disabled={disabled || busy !== null} className={SETTINGS_INPUT} />
-            </SettingsField>
-            {error && <p role="alert" className="text-[12px] leading-4 text-danger">{error}</p>}
-          </form>
-        </SettingsDialog>
-      )}
+      <OverlayPresence>
+        {open && !status.connected && (
+          <SettingsDialog title={t("settings.vault.connectManager")} onClose={() => setOpen(false)}
+            footer={<>
+              <BuiButton size="sm" onClick={() => setOpen(false)}>{t("common.cancel")}</BuiButton>
+              <BuiButton htmlType="submit" form="onepassword-connect" variant="primary" size="sm" loading={busy === "connect"} disabled={disabled || busy !== null || !token.trim()}>
+                {t("settings.logins.onePassword.connect")}
+              </BuiButton>
+            </>}>
+            <form id="onepassword-connect" className="flex flex-col gap-3" onSubmit={(event) => { connect(event); }}>
+              <p className="text-[13px] leading-[18px] text-ink-secondary">{t("settings.logins.onePassword.guide")}</p>
+              {team && <p className="text-[13px] leading-[18px] text-ink-secondary">{t("settings.logins.onePassword.team")}</p>}
+              <SettingsField label={t("settings.logins.onePassword.token")} hint={t("settings.logins.onePassword.note")}>
+                <input name="onePasswordToken" type="password" autoComplete="off" spellCheck={false} maxLength={8192} value={token}
+                  onChange={(event) => setToken(event.target.value)} disabled={disabled || busy !== null} className={SETTINGS_INPUT} />
+              </SettingsField>
+              {error && <p role="alert" className="text-[12px] leading-4 text-danger">{error}</p>}
+            </form>
+          </SettingsDialog>
+        )}
+      </OverlayPresence>
     </section>
   );
 }

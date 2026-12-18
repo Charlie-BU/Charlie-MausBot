@@ -1,6 +1,7 @@
 import { OverlayPresence } from "@/components/ModalPresence";
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
+import { BuiButton } from "@/beautiful";
 
 import { t } from "@/lib/i18n";
 import { copyText, type CopyFeedback } from "@/lib/copy-text";
@@ -9,9 +10,10 @@ import { isOwnerOrAdmin, readSessionState, type SessionState } from "../lib/sess
 import { readMembership } from "../lib/membership";
 import { codeUntil, lastSeen } from "../lib/pairing-time";
 import { revealPhonePairing, takePairOnOpen } from "../lib/phone-pairing";
-import { SettingRow, SettingsGroup, SettingsRows } from "./SettingsPrimitives";
+import { SettingRow, SettingsGroup, SettingsLook, SettingsRows } from "./SettingsPrimitives";
 import { Layer } from "./Layer";
 import { DialogTitle, PairRow } from "./PhoneDevicesSection";
+import { SettingsDialog } from "./settings/SettingsDialog";
 import { Smartphone } from "lucide-react";
 import { productName } from "@/lib/brand";
 import { Select } from "./Select";
@@ -89,6 +91,7 @@ export function shownDevices(devices: PairedDevice[], cloudHome: boolean): Paire
 
 
 export function ServerPairingCard({ initialSession = null, initialPairingCodes = true, cloudHome = false, focusRequest = 0, team, teamPhoneBlocked = null, simple = false, reveal = true, placeName = "", forComputer = false, address = null }: { placeName?: string; /** True under "Your other computers": the code is for another computer, not a phone. */ forComputer?: boolean; /** Where another computer reaches this one, shown beside its code. */ address?: string | null; initialSession?: SessionState | null; initialPairingCodes?: boolean; cloudHome?: boolean; focusRequest?: number; team?: string; teamPhoneBlocked?: string | null; simple?: boolean; /** False where another pairing flow owns the page's focus. */ reveal?: boolean }) {
+  const inSettings = useContext(SettingsLook);
   const [session, setSession] = useState<SessionState | null>(initialSession);
   const [pairingCodes, setPairingCodes] = useState(initialPairingCodes);
   const [computerName, setComputerName] = useState<string | null>(null);
@@ -204,62 +207,90 @@ export function ServerPairingCard({ initialSession = null, initialPairingCodes =
   // A code for another computer is typed there, so the phone-only parts (QR, phone notes) stay out.
   const secretNote = offer && !forComputer ? phoneSecretNote(offer) : null;
   const sameWifiOnly = !forComputer && sameWifiOnlyLink(offer?.url ?? null);
+  const offerBody = offer ? (
+    expired ? (
+      <p className="text-[13px] leading-[18px] text-ink-secondary">{t("remote.serverPairing.expired")}</p>
+    ) : (
+      <div className="flex flex-col items-start gap-4">
+        {offer.url && !forComputer ? (
+          <div data-pair-qr="" className="self-center rounded-[12px] bg-white p-3 shadow-[inset_0_0_0_0.5px_var(--settings-edge)]">
+            <QRCodeSVG value={offer.url} size={200} level="M" bgColor="#ffffff" fgColor="#111111" />
+          </div>
+        ) : null}
+        <div className="flex flex-col gap-1" data-pair-instructions="">
+          {forComputer ? <p className="text-[14px] leading-5 text-ink">{t("devices.computers.typeCode", { app: productName() })}</p> : offer.url ? <>
+            <p className="text-[14px] leading-5 text-ink">{t("phone.code.installAndScan", { app: productName() })}</p>
+            <p className="text-[12px] leading-4 text-ink-secondary">{t("phone.code.notCamera", { app: productName() })}</p>
+          </> : <p className="text-[14px] leading-5 text-ink">{t("phone.code.typeThis", { app: productName() })}</p>}
+        </div>
+        {forOtherComputer && (
+          <div className="flex flex-col gap-1">
+            <div className="text-[12px] leading-4 text-ink-secondary">{t("devices.computers.address")}</div>
+            <div className="select-text break-all text-[14px] leading-5 text-ink" data-pairing-address="">{forOtherComputer.address}</div>
+          </div>
+        )}
+        <div className="flex flex-col gap-1">
+          {forOtherComputer && <div className="text-[12px] leading-4 text-ink-secondary">{t("connect.code")}</div>}
+          <div className="text-[20px] font-medium leading-7 tracking-[0.08em] text-ink tabular-nums" data-pairing-code="">{offer.code}</div>
+          <div className="text-[12px] leading-4 text-ink-secondary">{codeUntil(offer.expiresAt)}</div>
+        </div>
+        {forComputer && !cloudHome ? null : <p className="text-[12px] leading-4 text-ink-secondary">{t(cloudHome ? "phone.pair.cloudPersonal" : "remote.serverPairing.subtitle", { app: productName() })}</p>}
+        {secretNote ? <p data-pair-no-phone-secrets="" className="text-[12px] leading-4 text-ink-secondary">{secretNote}</p> : null}
+        {sameWifiOnly ? <p data-pair-same-wifi="" className="text-[12px] leading-4 text-ink-secondary">{t("remote.serverPairing.sameWifiOnly", { app: productName() })}</p> : null}
+      </div>
+    )
+  ) : null;
   const offerPanel = <OverlayPresence>{pairingCodes && offer ? (
-    <Layer modal>
-      <div role="dialog" aria-modal="true" aria-label={dialogTitle} data-settings-look="simple" data-pair-dialog="code"
-        className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4" onMouseDown={(event) => event.target === event.currentTarget && setOffer(null)}>
-        <div className="relative flex max-h-full w-full max-w-[440px] flex-col gap-4 overflow-y-auto rounded-2xl border-[0.5px] border-(--settings-edge) bg-app p-6 shadow-xl">
-          <DialogTitle title={dialogTitle} onClose={() => setOffer(null)} />
-          {expired ? (
-            <p className="text-[13px] leading-[18px] text-ink-secondary">{t("remote.serverPairing.expired")}</p>
-          ) : (
-            <div className="flex flex-col items-start gap-4">
-              {/* The code is the dialog's centre: the QR sits in the middle, and the words under it run the full width. */}
-              {offer.url && !forComputer ? (
-                <div data-pair-qr="" className="self-center rounded-[12px] bg-white p-3 shadow-[inset_0_0_0_0.5px_var(--settings-edge)]">
-                  <QRCodeSVG value={offer.url} size={200} level="M" bgColor="#ffffff" fgColor="#111111" />
-                </div>
-              ) : null}
-              {/* One 14/20 ink instruction, then 12/16 secondary notes. */}
-              <div className="flex flex-col gap-1" data-pair-instructions="">
-                {forComputer ? <p className="text-[14px] leading-5 text-ink">{t("devices.computers.typeCode", { app: productName() })}</p> : offer.url ? <>
-                  <p className="text-[14px] leading-5 text-ink">{t("phone.code.installAndScan", { app: productName() })}</p>
-                  <p className="text-[12px] leading-4 text-ink-secondary">{t("phone.code.notCamera", { app: productName() })}</p>
-                </> : <p className="text-[14px] leading-5 text-ink">{t("phone.code.typeThis", { app: productName() })}</p>}
-              </div>
-              {forOtherComputer && (
-                <div className="flex flex-col gap-1">
-                  <div className="text-[12px] leading-4 text-ink-secondary">{t("devices.computers.address")}</div>
-                  <div className="select-text break-all text-[14px] leading-5 text-ink" data-pairing-address="">{forOtherComputer.address}</div>
-                </div>
-              )}
-              <div className="flex flex-col gap-1">
-                {forOtherComputer && <div className="text-[12px] leading-4 text-ink-secondary">{t("connect.code")}</div>}
-                <div className="text-[20px] font-medium leading-7 tracking-[0.08em] text-ink tabular-nums" data-pairing-code="">{offer.code}</div>
-                <div className="text-[12px] leading-4 text-ink-secondary">{codeUntil(offer.expiresAt)}</div>
-              </div>
-              {forComputer && !cloudHome ? null : <p className="text-[12px] leading-4 text-ink-secondary">{t(cloudHome ? "phone.pair.cloudPersonal" : "remote.serverPairing.subtitle", { app: productName() })}</p>}
-              {secretNote ? <p data-pair-no-phone-secrets="" className="text-[12px] leading-4 text-ink-secondary">{secretNote}</p> : null}
-              {sameWifiOnly ? <p data-pair-same-wifi="" className="text-[12px] leading-4 text-ink-secondary">{t("remote.serverPairing.sameWifiOnly", { app: productName() })}</p> : null}
-            </div>
-          )}
-          <div className="flex items-center justify-end gap-2">
+    inSettings ? (
+      <SettingsDialog
+        title={dialogTitle}
+        label={dialogTitle}
+        onClose={() => setOffer(null)}
+        width="min(440px, 92vw)"
+        footer={
+          <>
             {!expired && link && !forOtherComputer && (
-              <button type="button" onClick={() => void copyLink()} className="ui-button mr-auto">
+              <BuiButton size="sm" onClick={() => void copyLink()} className="me-auto">
                 {t(copied === "copied" ? "remote.serverPairing.copied" : copied === "failed" ? "common.copyFailed" : "remote.serverPairing.copyLink")}
-              </button>
+              </BuiButton>
             )}
-            {expired && <button type="button" className="ui-button" onClick={() => void create()}>{t("remote.serverPairing.create")}</button>}
-            <button type="button" className={cn("ui-button", (expired || !forOtherComputer) && "ui-button-primary")} onClick={() => setOffer(null)}>{t("devices.pair.done")}</button>
+            {expired && <BuiButton size="sm" onClick={() => void create()}>{t("remote.serverPairing.create")}</BuiButton>}
+            <BuiButton variant={expired || !forOtherComputer ? "primary" : "default"} size="sm" onClick={() => setOffer(null)}>{t("devices.pair.done")}</BuiButton>
             {!expired && forOtherComputer && (
-              <button type="button" onClick={() => void copyLink()} className="ui-button ui-button-primary" data-copy-link="">
+              <BuiButton variant="primary" size="sm" onClick={() => void copyLink()} data-copy-link="">
                 {t(copied === "copied" ? "remote.serverPairing.copied" : copied === "failed" ? "common.copyFailed" : "remote.serverPairing.copyLink")}
-              </button>
+              </BuiButton>
             )}
+          </>
+        }
+      >
+        <div data-pair-dialog="code">{offerBody}</div>
+      </SettingsDialog>
+    ) : (
+      <Layer modal>
+        <div role="dialog" aria-modal="true" aria-label={dialogTitle} data-settings-look="simple" data-pair-dialog="code"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4" onMouseDown={(event) => event.target === event.currentTarget && setOffer(null)}>
+          <div className="relative flex max-h-full w-full max-w-[440px] flex-col gap-4 overflow-y-auto rounded-2xl border-[0.5px] border-(--settings-edge) bg-app p-6 shadow-xl">
+            <DialogTitle title={dialogTitle} onClose={() => setOffer(null)} />
+            {offerBody}
+            <div className="flex items-center justify-end gap-2">
+              {!expired && link && !forOtherComputer && (
+                <button type="button" onClick={() => void copyLink()} className="ui-button me-auto">
+                  {t(copied === "copied" ? "remote.serverPairing.copied" : copied === "failed" ? "common.copyFailed" : "remote.serverPairing.copyLink")}
+                </button>
+              )}
+              {expired && <button type="button" className="ui-button" onClick={() => void create()}>{t("remote.serverPairing.create")}</button>}
+              <button type="button" className={cn("ui-button", (expired || !forOtherComputer) && "ui-button-primary")} onClick={() => setOffer(null)}>{t("devices.pair.done")}</button>
+              {!expired && forOtherComputer && (
+                <button type="button" onClick={() => void copyLink()} className="ui-button ui-button-primary" data-copy-link="">
+                  {t(copied === "copied" ? "remote.serverPairing.copied" : copied === "failed" ? "common.copyFailed" : "remote.serverPairing.copyLink")}
+                </button>
+              )}
+            </div>
           </div>
         </div>
-      </div>
-    </Layer>
+      </Layer>
+    )
   ) : null}</OverlayPresence>;
   const scopeName = (device: PairedDevice) => t(device.scopes.includes("admin") ? "remote.serverPairing.scope.admin" : "remote.serverPairing.scope.client");
   const pairButton = (

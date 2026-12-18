@@ -17,12 +17,15 @@ describe("the places bots cite", () => {
     expect(ids).toEqual([...SETTINGS_PAGES.map((page) => `page:${page.id}`), ...SETTINGS_INDEX.map((entry) => entry.id), "sidebar"]);
   });
 
-  it("name a row by its page, its section and its own label, and say where Simple mode shows it", () => {
+  it("name a row by its page, its section and its own label, and say where it shows", () => {
     const place = (id: string) => (SETTINGS_PLACES as readonly SettingsPlace[]).find((one) => one.id === id);
-    expect(place("keys")).toMatchObject({ path: "Settings → AI → Other services" });
-    expect(place("wifi")).toMatchObject({ path: "Settings → Phone & devices → How your phone reaches this computer → Same Wi-Fi", only: "the desktop app, on this computer's own page" });
+    expect(place("keys")).toMatchObject({ path: "Settings → AI & models → Other services" });
+    expect(place("wifi")).toMatchObject({
+      path: "Settings → Devices & connections → How your phone reaches this computer → Same Wi-Fi",
+      only: "the desktop app, on this computer's own page",
+    });
     expect(place("language")).toMatchObject({ path: "Settings → General → Language" });
-    expect(place("this-week")?.path).toBe("Settings → Plan & billing → This week");
+    expect(place("grok-move")?.path).toBe("Settings → Data & backup → Data import → Import from GrokBot");
     expect(place("apps")?.path).toMatch(/^the Apps panel/);
   });
 });

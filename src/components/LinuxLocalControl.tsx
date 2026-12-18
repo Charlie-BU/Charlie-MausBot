@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useContext, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -8,18 +8,19 @@ import {
   Power,
   RotateCcw,
 } from "lucide-react";
-
+import { BuiAlert, BuiBadge, BuiButton, IconExternalLink } from "@/beautiful";
+import { APP_REPOSITORY, openExternalLink } from "@/lib/app-links";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { useDesktopCapabilities } from "./DesktopCapabilities";
+import { SettingRow, SettingsGroup, SettingsLook, SettingsMark, SettingsRows } from "./SettingsPrimitives";
 
-const LINUX_GUIDE_URL =
-  "https://github.com/milind-soni/OpenMausBot/blob/main/docs/linux-desktop.md#enable-local-control";
-const OMARCHY_DOCS_URL =
-  "https://github.com/milind-soni/OpenMausBot/blob/main/docs/linux-desktop.md#omarchy-hyprland-experimental";
+const LINUX_GUIDE_URL = `${APP_REPOSITORY}/blob/main/docs/linux-desktop.md#enable-local-control`;
+const OMARCHY_DOCS_URL = `${APP_REPOSITORY}/blob/main/docs/linux-desktop.md#omarchy-hyprland-experimental`;
 const CUA_OMARCHY_GUIDE_URL = "https://cua.ai/docs/cua-sdk/guides/omarchy";
 
 export function LinuxLocalControl() {
+  const inSettings = useContext(SettingsLook);
   const { capabilities } = useDesktopCapabilities();
   const local = capabilities.localComputer;
   const [pending, setPending] = useState<"enable" | "disable" | "retry" | null>(null);
@@ -53,6 +54,111 @@ export function LinuxLocalControl() {
       setPending(null);
     }
   };
+
+  const badgeLabel = ready
+    ? t("computer.linux.ready")
+    : waylandSafetyBlocked
+      ? t("computer.linux.waylandBadge")
+      : pluginRequired
+        ? t("computer.linux.pluginBadge")
+        : local.enabled
+          ? t("vm.state.attention")
+          : t("vm.dest.off");
+
+  if (inSettings) {
+    const tone = ready ? "green" : waylandSafetyBlocked ? "red" : pluginRequired || local.enabled ? "orange" : "neutral";
+    return (
+      <SettingsGroup label={t("computer.linux.title")} block="linux-local">
+        <SettingsRows icons>
+          <SettingRow
+            title={t("computer.linux.title")}
+            leading={<SettingsMark><MonitorCog /></SettingsMark>}
+            subtitle={hyprland ? t("computer.linux.metaOmarchy") : t("computer.linux.meta", { session: wayland ? "Wayland" : "Xorg" })}
+            message={
+              local.driverPath ? (
+                <span className="break-all font-mono text-[11px]">
+                  {bundledDriver ? t("computer.linux.bundledDriver") : local.driverPath}
+                  {local.driverVersion ? ` · ${local.driverVersion}` : ""}
+                </span>
+              ) : undefined
+            }
+          >
+            <BuiBadge tone={tone}>{badgeLabel}</BuiBadge>
+            {!waylandSafetyBlocked && (
+              pluginRequired ? (
+                <BuiButton size="sm" loading={pending === "enable"} disabled={busy} onClick={() => void run("enable")}>
+                  {t("computer.linux.tryAgain")}
+                </BuiButton>
+              ) : !local.enabled ? (
+                <BuiButton variant="primary" size="sm" loading={pending === "enable"} disabled={busy} onClick={() => void run("enable")}>
+                  {t("computer.linux.enable")}
+                </BuiButton>
+              ) : (
+                <>
+                  {!ready && (
+                    <BuiButton size="sm" loading={pending === "retry"} disabled={busy} onClick={() => void run("retry")}>
+                      {t("computer.linux.tryAgain")}
+                    </BuiButton>
+                  )}
+                  <BuiButton size="sm" loading={pending === "disable"} disabled={pending !== null} onClick={() => void run("disable")}>
+                    {t("computer.linux.disable")}
+                  </BuiButton>
+                </>
+              )
+            )}
+          </SettingRow>
+        </SettingsRows>
+        {waylandSafetyBlocked ? (
+          <BuiAlert
+            type="error"
+            content={
+              <>
+                {t("computer.linux.waylandBefore")} <strong>{t("computer.linux.waylandXorg")}</strong> {t("computer.linux.waylandAfter")}
+              </>
+            }
+          />
+        ) : pluginRequired ? (
+          <div data-linux-hyprland-plugin-required>
+            <BuiAlert
+              type="warning"
+              content={t("computer.linux.hyprlandPlugin")}
+              action={
+                <BuiButton size="xs" icon={<IconExternalLink size={11} />} onClick={() => void openExternalLink(CUA_OMARCHY_GUIDE_URL)}>
+                  {t("computer.linux.omarchyGuide")}
+                </BuiButton>
+              }
+            />
+          </div>
+        ) : !local.enabled ? (
+          <BuiAlert
+            type="warning"
+            content={
+              <>
+                {t("computer.linux.enableBefore")} <strong>{t("vm.dest.local")}</strong> {t("computer.linux.enableAfter")}
+                {wayland && !hyprland && ` ${t("computer.linux.waylandInput")}`}
+              </>
+            }
+          />
+        ) : (
+          <BuiAlert
+            type={ready ? "success" : "info"}
+            content={ready ? t(hyprland ? "computer.linux.hyprlandReady" : "computer.linux.readyMsg") : local.message ?? t("computer.linux.checking")}
+          />
+        )}
+        {error && <BuiAlert type="error" content={typeof error === "string" ? error : t(error.key)} />}
+        <div>
+          <BuiButton
+            variant="ghost"
+            size="xs"
+            icon={<IconExternalLink size={11} />}
+            onClick={() => void openExternalLink(hyprland ? OMARCHY_DOCS_URL : LINUX_GUIDE_URL)}
+          >
+            {capabilities.host.packaged ? t("computer.linux.guide") : t("computer.linux.driverSetup")}
+          </BuiButton>
+        </div>
+      </SettingsGroup>
+    );
+  }
 
   return (
     <section className="mt-4 rounded-xl bg-card p-4" aria-labelledby="linux-local-control-title">

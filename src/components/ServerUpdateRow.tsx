@@ -7,6 +7,7 @@ import { serverUpdateConfirmBody, serverUpdateView, type ServerUpdateCheck, type
 import { ApiError } from "@/state/api";
 import { api, useStore } from "@/state/store";
 import type { AppUpdateAnswer } from "@/types/ogb";
+import { BuiButton } from "@/beautiful";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { SettingRow } from "./SettingsPrimitives";
 
@@ -146,10 +147,19 @@ export function ServerUpdateRow({ title }: { title: string }) {
       >
         <div className="flex items-center gap-2">
           {release && (
-            <button type="button" className="ui-button" onClick={() => openExternalLink(release)}>{t("settings.simple.updates.seeRelease")}</button>
+            <BuiButton size="sm" onClick={() => void openExternalLink(release)}>
+              {t("settings.simple.updates.seeRelease")}
+            </BuiButton>
           )}
           {view.action && (
-            <button type="button" className="ui-button" disabled={view.busy} onClick={press}>{t(ACTION_LABEL[view.action])}</button>
+            <BuiButton
+              size="sm"
+              variant={view.action === "update-server" || view.action === "update-app" ? "primary" : "default"}
+              disabled={view.busy}
+              onClick={press}
+            >
+              {t(ACTION_LABEL[view.action])}
+            </BuiButton>
           )}
         </div>
       </SettingRow>

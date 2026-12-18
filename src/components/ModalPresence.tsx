@@ -4,6 +4,10 @@ import { useHeldMenuMotion } from "./MenuMotion";
 
 const OverlayPhase = createContext<"in" | "out" | null>(null);
 
+export function useOverlayPhase(): "in" | "out" | null {
+  return useContext(OverlayPhase);
+}
+
 export function OverlaySurface({ children }: { children: ReactNode }) {
   const phase = useContext(OverlayPhase);
   if (!phase) return children;

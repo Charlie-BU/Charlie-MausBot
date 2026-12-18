@@ -1,9 +1,9 @@
-import { Check } from "lucide-react";
-import { SidebarPopoverMenu } from "./SidebarPopoverMenu";
+import { Check, ChevronDown } from "lucide-react";
 import { Children, isValidElement, useContext, useRef, useState, type ComponentProps, type ReactNode } from "react";
-import { SettingsLook } from "./SettingsPrimitives";
-import { ChevronDown } from "lucide-react";
+import { BuiSelect } from "@/beautiful";
 import { cn } from "@/lib/cn";
+import { SettingsLook } from "./SettingsPrimitives";
+import { SidebarPopoverMenu } from "./SidebarPopoverMenu";
 
 const VARIANTS = {
   field: "rounded-lg border border-hairline/40 bg-inset text-ink",
@@ -72,8 +72,58 @@ export function Select({
     isValidElement<ComponentProps<"optgroup">>(child) && child.type === "optgroup"
       ? readOptions(child.props.children, child.props)
       : readOptions(child));
-  const selected = value ?? uncontrolled ?? options.find((option) => !option.disabled)?.value;
+  const selected = String(value ?? uncontrolled ?? options.find((option) => !option.disabled)?.value ?? "");
   const sizing = variant === "ghost" ? GHOST : SIZES[size];
+
+  if (settings && !triggerContent) {
+    return (
+      <div
+        data-settings-select=""
+        className="inline-flex min-w-[152px] max-w-[260px] [width:var(--settings-select-width,auto)]"
+      >
+        <BuiSelect
+          id={id}
+          aria-label={label}
+          disabled={disabled}
+          value={selected}
+          style={{ width: "100%" }}
+          options={options
+            .filter((option) => !option.hidden)
+            .map((option) => ({
+              value: option.value,
+              label: option.text,
+              heading: option.heading,
+              disabled: option.disabled,
+            }))}
+          onChange={(nextValue) => {
+            const select = field.current;
+            if (!select || select.value === nextValue) return;
+            select.value = nextValue;
+            select.dispatchEvent(new Event("change", { bubbles: true }));
+          }}
+        />
+        <select
+          {...props}
+          ref={field}
+          hidden
+          aria-hidden="true"
+          aria-label={label}
+          tabIndex={-1}
+          onFocus={onFocus}
+          onBlur={onBlur}
+          disabled={disabled}
+          value={value}
+          defaultValue={defaultValue}
+          onChange={(event) => {
+            setUncontrolled(event.currentTarget.value);
+            onChange?.(event);
+          }}
+        >
+          {children}
+        </select>
+      </div>
+    );
+  }
 
   return (
     <div data-settings-select={settings ? "" : undefined} className={cn("inline-flex min-w-0 [&>div]:min-w-0 [&>div]:flex-1", settings ? "min-w-[160px] max-w-[240px] [width:var(--settings-select-width,auto)]" : className)}>

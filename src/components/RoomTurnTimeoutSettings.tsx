@@ -12,7 +12,7 @@ import { t } from "@/lib/i18n";
 
 export function RoomTurnTimeoutSettings() {
   const { state, dispatch } = useStore();
-  const confirmedMinutes = state.config?.rooms.turnTimeoutMinutes ?? 5;
+  const confirmedMinutes = state.config?.rooms?.turnTimeoutMinutes ?? 5;
   const [value, setValue] = useState(String(confirmedMinutes));
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState("");

@@ -1,6 +1,7 @@
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
-import { SettingRow, SettingsEmptyRow, SettingsGroup, SettingsLook, SettingsRows } from "./SettingsPrimitives";
 import { ArrowLeft, ChevronRight, Download, Loader2 } from "lucide-react";
+import { BuiBadge, BuiButton, BuiCard } from "@/beautiful";
+import { SettingRow, SettingsEmptyRow, SettingsGroup, SettingsLook, SettingsRows } from "./SettingsPrimitives";
 import { cn } from "@/lib/cn";
 import { activeLocale, documentLanguage, t } from "@/lib/i18n";
 import { listenLiveFrames } from "@/lib/live-events";
@@ -253,22 +254,53 @@ function SettingsWhereItWent({ range, version, onSummary }: { range: { from: str
   const groups = useUsageGroups(range, by, version);
   useEffect(() => { onSummary(byBot); }, [byBot, onSummary]);
   const top = groups?.groupBy === by ? [...groups.groups].sort((a, b) => headlineTokens(b) - headlineTokens(a)).filter((group) => headlineTokens(group) > 0).slice(0, 8) : null;
+  const maxTokens = top && top.length > 0 ? Math.max(...top.map(headlineTokens), 1) : 1;
   return (
-    <SettingsGroup label={t("usage.page.where")} block="where"
-      actions={<Select value={by} onChange={(event) => setBy(event.target.value as UsageGroupBy)} aria-label={t("usage.history.groupBy")}>
-        {SETTINGS_GROUPINGS.map((option) => <option key={option} value={option}>{t(GROUP_LABEL_KEYS[option])}</option>)}
-      </Select>}>
+    <SettingsGroup
+      label={t("usage.page.where")}
+      block="where"
+      actions={
+        <Select value={by} onChange={(event) => setBy(event.target.value as UsageGroupBy)} aria-label={t("usage.history.groupBy")}>
+          {SETTINGS_GROUPINGS.map((option) => <option key={option} value={option}>{t(GROUP_LABEL_KEYS[option])}</option>)}
+        </Select>
+      }
+    >
       <SettingsRows>
-        {!top ? <SettingsEmptyRow>{t("common.checking")}</SettingsEmptyRow>
-          : top.length === 0 ? <SettingsEmptyRow>{t("usage.page.whereEmpty")}</SettingsEmptyRow>
-          : top.map((group) => (
-            <SettingRow key={group.key} title={by === "model" ? modelName(group.label, state.instances) : usageGroupLabel(by, group)}
-              subtitle={t("usage.page.turns", { count: String(group.turns) })}>
-              <span className="text-[13px] leading-5 tabular-nums text-ink-secondary">
-                {formatTokens(headlineTokens(group))}{hasFiniteCost(group.costUsd) && group.costUsd > 0 ? ` · ${formatCost(group.costUsd)}` : ""}
-              </span>
-            </SettingRow>
-          ))}
+        {!top ? (
+          <SettingsEmptyRow>{t("common.checking")}</SettingsEmptyRow>
+        ) : top.length === 0 ? (
+          <SettingsEmptyRow>{t("usage.page.whereEmpty")}</SettingsEmptyRow>
+        ) : (
+          top.map((group) => {
+            const pct = Math.max(3, Math.round((headlineTokens(group) / maxTokens) * 100));
+            return (
+              <SettingRow
+                key={group.key}
+                title={by === "model" ? modelName(group.label, state.instances) : usageGroupLabel(by, group)}
+                subtitle={
+                  <span className="flex flex-col gap-1.5">
+                    <span>{t("usage.page.turns", { count: String(group.turns) })}</span>
+                    <span
+                      aria-hidden="true"
+                      className="block h-1.5 w-full max-w-[240px] overflow-hidden rounded-full"
+                      style={{ background: "var(--b-hover-2)" }}
+                    >
+                      <span
+                        className="block h-full rounded-full"
+                        style={{ width: `${pct}%`, background: "var(--b-ink)" }}
+                      />
+                    </span>
+                  </span>
+                }
+              >
+                <span className="text-[13px] leading-5 tabular-nums text-ink-secondary">
+                  {formatTokens(headlineTokens(group))}
+                  {hasFiniteCost(group.costUsd) && group.costUsd > 0 ? ` · ${formatCost(group.costUsd)}` : ""}
+                </span>
+              </SettingRow>
+            );
+          })
+        )}
       </SettingsRows>
     </SettingsGroup>
   );
@@ -299,7 +331,7 @@ export function RunRow({ root, onOpen }: { root: TraceRootSummary; onOpen: () =>
         </span>
         <span className="flex items-center gap-3 text-[13px] tabular-nums text-ink-secondary">
           {root.running && <LiveBadge />}
-          {root.errors > 0 && <span className="rounded-md bg-danger/12 px-1.5 py-0.5 text-[12px] font-medium text-danger">{t("trace.groupErrors", { count: String(root.errors) })}</span>}
+          {root.errors > 0 && <BuiBadge tone="red">{t("trace.groupErrors", { count: String(root.errors) })}</BuiBadge>}
           {root.timed ? <span className="hidden min-w-[3.5rem] text-right sm:inline">{formatDuration(root.durationMs)}</span>
             : <span className="hidden rounded bg-raised px-1.5 text-[11px] sm:inline">{t("trace.notTimed")}</span>}
           <span className="min-w-[3.5rem] text-right text-ink">{formatCost(root.costUsd)}</span>
@@ -351,42 +383,107 @@ export function UsageSection() {
   if (settings) {
     const totals = list?.totals;
     return (
-      <div className="flex flex-col gap-6" data-testid="usage-page">
+      <div className="flex flex-col gap-[22px]" data-testid="usage-page">
         {open ? (
-          <TraceView id={open.id} at={open.at} actions={(
-            <button type="button" onClick={() => setOpen(null)} className="settings-quiet flex shrink-0 cursor-pointer items-center gap-1">
-              <ArrowLeft size={13} />{t("trace.back")}
-            </button>
-          )} />
-        ) : <>
-          {/* The period select is the section's one action; the totals are rows. */}
-          <SettingsGroup label={t("usage.page.summary")} block="totals"
-            actions={<Select value={period} onChange={(event) => { setPeriod(event.target.value as UsagePeriod); setOpen(null); }} aria-label={t("usage.history.period")}>
-              {USAGE_PERIODS.map((option) => <option key={option} value={option}>{t(PERIOD_LABEL_KEYS[option])}</option>)}
-            </Select>}
-            footnote={error ? <span role="alert" className="text-danger">{error}</span> : undefined}>
-            <SettingsRows>
-              <div data-testid="usage-totals" className="contents">
-                {totals ? <>
-                  <SettingRow title={t("trace.stat.cost")}><span className="text-[13px] leading-5 tabular-nums text-ink-secondary">{totals.costUsd ? t("usage.page.estimated", { cost: formatCost(totals.costUsd) }) : formatCost(0)}</span></SettingRow>
-                  <SettingRow title={t("usage.page.runs")}><span className="text-[13px] leading-5 tabular-nums text-ink-secondary">{String(list.roots.length)}{list.next !== undefined ? "+" : ""}</span></SettingRow>
-                  <SettingRow title={t("trace.stat.errors")}><span className="text-[13px] leading-5 tabular-nums text-ink-secondary">{String(totals.errors)}</span></SettingRow>
-                  <SettingRow title={t("trace.stat.time")}><span className="text-[13px] leading-5 tabular-nums text-ink-secondary">{totals.durationMs > 0 ? formatDuration(Math.max(1_000, totals.durationMs)) : "—"}</span></SettingRow>
-                </> : <SettingsEmptyRow>{t("common.checking")}</SettingsEmptyRow>}
-              </div>
-            </SettingsRows>
-          </SettingsGroup>
-          <CostCaveats summary={summary} />
-          <SettingsWhereItWent range={range} version={version} onSummary={setSummary} />
-          <SettingsGroup label={t("usage.page.runs")} block="runs" footnote={untimed ? t("usage.page.untimedNote") : undefined}
-            actions={<a href={usageExportHref(range)} download className="ui-button ui-button-md rounded-full">{t("usage.history.export")}</a>}>
-            <SettingsRows>
-              {list && !list.roots.length && <SettingsEmptyRow>{t("usage.page.runsEmpty")}</SettingsEmptyRow>}
-              {list?.roots.length ? <ul className="flex flex-col p-1">{list.roots.map((root) => <RunRow key={root.id} root={root} onOpen={() => setOpen({ id: root.id, at: root.startedAt })} />)}</ul> : null}
-              {list?.next !== undefined && <div className="px-4 py-2"><button type="button" onClick={more} className="settings-quiet cursor-pointer">{t("usage.page.more")}</button></div>}
-            </SettingsRows>
-          </SettingsGroup>
-        </>}
+          <TraceView
+            id={open.id}
+            at={open.at}
+            actions={
+              <BuiButton variant="ghost" size="sm" onClick={() => setOpen(null)} icon={<ArrowLeft size={13} />}>
+                {t("trace.back")}
+              </BuiButton>
+            }
+          />
+        ) : (
+          <>
+            <SettingsGroup
+              label={t("usage.page.summary")}
+              block="totals"
+              actions={
+                <Select
+                  value={period}
+                  onChange={(event) => {
+                    setPeriod(event.target.value as UsagePeriod);
+                    setOpen(null);
+                  }}
+                  aria-label={t("usage.history.period")}
+                >
+                  {USAGE_PERIODS.map((option) => (
+                    <option key={option} value={option}>
+                      {t(PERIOD_LABEL_KEYS[option])}
+                    </option>
+                  ))}
+                </Select>
+              }
+              footnote={error ? <span role="alert" className="text-danger">{error}</span> : undefined}
+            >
+              {totals ? (
+                <div data-testid="usage-totals" className="bui-stat-grid">
+                  <BuiCard size="sm">
+                    <div className="bui-stat-card-head">{t("trace.stat.cost")}</div>
+                    <div className="bui-stat-card-value">
+                      {totals.costUsd ? t("usage.page.estimated", { cost: formatCost(totals.costUsd) }) : formatCost(0)}
+                    </div>
+                  </BuiCard>
+                  <BuiCard size="sm">
+                    <div className="bui-stat-card-head">{t("usage.page.runs")}</div>
+                    <div className="bui-stat-card-value">
+                      {String(list.roots.length)}
+                      {list.next !== undefined ? "+" : ""}
+                    </div>
+                  </BuiCard>
+                  <BuiCard size="sm">
+                    <div className="bui-stat-card-head">{t("trace.stat.errors")}</div>
+                    <div className="bui-stat-card-value">{String(totals.errors)}</div>
+                  </BuiCard>
+                  <BuiCard size="sm">
+                    <div className="bui-stat-card-head">{t("trace.stat.time")}</div>
+                    <div className="bui-stat-card-value">
+                      {totals.durationMs > 0 ? formatDuration(Math.max(1_000, totals.durationMs)) : "—"}
+                    </div>
+                  </BuiCard>
+                </div>
+              ) : (
+                <SettingsRows>
+                  <div data-testid="usage-totals" className="contents">
+                    <SettingsEmptyRow>{t("common.checking")}</SettingsEmptyRow>
+                  </div>
+                </SettingsRows>
+              )}
+            </SettingsGroup>
+            <CostCaveats summary={summary} />
+            <SettingsWhereItWent range={range} version={version} onSummary={setSummary} />
+            <SettingsGroup
+              label={t("usage.page.runs")}
+              block="runs"
+              footnote={untimed ? t("usage.page.untimedNote") : undefined}
+              actions={
+                <a href={usageExportHref(range)} download className="bui-btn bui-btn-sm">
+                  <Download size={13} aria-hidden="true" />
+                  {t("usage.history.export")}
+                </a>
+              }
+            >
+              <SettingsRows>
+                {list && !list.roots.length && <SettingsEmptyRow>{t("usage.page.runsEmpty")}</SettingsEmptyRow>}
+                {list?.roots.length ? (
+                  <ul className="flex flex-col p-1">
+                    {list.roots.map((root) => (
+                      <RunRow key={root.id} root={root} onOpen={() => setOpen({ id: root.id, at: root.startedAt })} />
+                    ))}
+                  </ul>
+                ) : null}
+                {list?.next !== undefined && (
+                  <div className="px-4 py-2">
+                    <BuiButton variant="ghost" size="sm" onClick={more}>
+                      {t("usage.page.more")}
+                    </BuiButton>
+                  </div>
+                )}
+              </SettingsRows>
+            </SettingsGroup>
+          </>
+        )}
         <PlanUsage />
         <UsageCapsCard view={summary?.caps} onSaved={() => setVersion((value) => value + 1)} />
         <UsageBudgetCards budget={budget} />

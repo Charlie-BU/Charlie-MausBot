@@ -1,14 +1,14 @@
 import { useCallback, useContext, useEffect, useState } from "react";
 import { ChevronRight, Download, Loader2, RefreshCw } from "lucide-react";
-
-import { api } from "@/state/store";
+import { BuiButton, BuiDatePicker, BuiInput } from "@/beautiful";
+import { ACTIVITY_WHATS, activityQuery, describeEntry, formatValue, whoLabel, type ActivityEntry, type ActivityFilters, type ActivityWhat } from "@/lib/activity";
 import { routineLineText } from "@/lib/activity-text";
 import { cn } from "@/lib/cn";
 import { intlLocale, t } from "@/lib/i18n";
-import { ACTIVITY_WHATS, activityQuery, describeEntry, formatValue, whoLabel, type ActivityEntry, type ActivityFilters, type ActivityWhat } from "@/lib/activity";
 import type { LocaleKey } from "@/locales";
+import { api } from "@/state/store";
 import { Select } from "./Select";
-import { Card, SETTINGS_INLINE_INPUT, SettingRow, SettingsEmptyRow, SettingsFormFoot, SettingsGroup, SettingsLook, SettingsRows } from "./SettingsPrimitives";
+import { Card, SettingRow, SettingsEmptyRow, SettingsFormFoot, SettingsGroup, SettingsLook, SettingsRows } from "./SettingsPrimitives";
 
 const inputClass = "rounded-lg border border-hairline/40 bg-inset px-3 py-2 text-[13px] text-ink placeholder:text-ink-secondary focus:outline-none [color-scheme:dark]";
 
@@ -83,15 +83,27 @@ export function ActivitySection() {
 
   const set = (patch: Partial<ActivityFilters>) => setFilters((current) => ({ ...current, ...patch }));
   if (settings) {
-    // In Settings: one section (its description is the foot line), Export CSV as its one action, the filters as rows
-    // with their controls on one edge, and the entries in a card of their own.
     return (
-      <SettingsGroup label={t("settings.section.activity")} block="activity" footnote={t("activity.subtitle", { days: String(days ?? 180) })}
-        actions={<a href={`/api/admin-activity.csv${query}`} download className="ui-button ui-button-md rounded-full">{t("activity.export")}</a>}>
+      <SettingsGroup
+        label={t("settings.section.activity")}
+        block="activity"
+        footnote={t("activity.subtitle", { days: String(days ?? 180) })}
+        actions={
+          <a href={`/api/admin-activity.csv${query}`} download className="bui-btn bui-btn-sm">
+            {t("activity.export")}
+          </a>
+        }
+      >
         <SettingsRows>
           <SettingRow title={t("activity.who")}>
-            <input value={filters.who} onChange={(e) => set({ who: e.target.value })} placeholder={t("activity.whoPlaceholder")} aria-label={t("activity.who")}
-              className={cn(SETTINGS_INLINE_INPUT, "w-[200px] text-left")} />
+            <BuiInput
+              value={filters.who}
+              onChange={(who) => set({ who })}
+              allowClear
+              placeholder={t("activity.whoPlaceholder")}
+              aria-label={t("activity.who")}
+              style={{ width: 200 }}
+            />
           </SettingRow>
           <SettingRow title={t("activity.what")}>
             <Select value={filters.what} onChange={(e) => set({ what: e.target.value as ActivityWhat })} aria-label={t("activity.what")}>
@@ -99,19 +111,40 @@ export function ActivitySection() {
             </Select>
           </SettingRow>
           <SettingRow title={t("activity.dates")}>
-            <input type="date" value={filters.from} max={filters.to || undefined} onChange={(e) => set({ from: e.target.value })} aria-label={t("activity.from")}
-              className={cn(SETTINGS_INLINE_INPUT, "w-[140px] text-left")} />
-            <input type="date" value={filters.to} min={filters.from || undefined} onChange={(e) => set({ to: e.target.value })} aria-label={t("activity.to")}
-              className={cn(SETTINGS_INLINE_INPUT, "w-[140px] text-left")} />
+            <BuiDatePicker
+              value={filters.from}
+              maxDate={filters.to || undefined}
+              onChange={(from) => set({ from })}
+              aria-label={t("activity.from")}
+            />
+            <BuiDatePicker
+              value={filters.to}
+              minDate={filters.from || undefined}
+              onChange={(to) => set({ to })}
+              aria-label={t("activity.to")}
+            />
           </SettingRow>
-          <SettingsFormFoot status={error ? <span role="alert" className="text-danger">{t("activity.error", { message: error })}</span>
-            : total > entries.length ? t("activity.more", { shown: String(entries.length), total: String(total) }) : undefined}>
-            <button type="button" onClick={() => void load()} disabled={loading} className="settings-quiet cursor-pointer">{loading ? t("common.checking") : t("activity.refresh")}</button>
+          <SettingsFormFoot
+            status={
+              error ? (
+                <span role="alert" className="text-danger">{t("activity.error", { message: error })}</span>
+              ) : total > entries.length ? (
+                t("activity.more", { shown: String(entries.length), total: String(total) })
+              ) : undefined
+            }
+          >
+            <BuiButton variant="ghost" size="sm" onClick={() => void load()} disabled={loading}>
+              {loading ? t("common.checking") : t("activity.refresh")}
+            </BuiButton>
           </SettingsFormFoot>
         </SettingsRows>
         <SettingsRows>
           {!error && entries.length === 0 && !loading && <SettingsEmptyRow>{t("activity.empty")}</SettingsEmptyRow>}
-          {entries.length > 0 && <ul className="flex flex-col px-4 py-1">{entries.map((entry, index) => <ActivityRow key={`${entry.at}-${index}`} entry={entry} />)}</ul>}
+          {entries.length > 0 && (
+            <ul className="flex flex-col px-4 py-1">
+              {entries.map((entry, index) => <ActivityRow key={`${entry.at}-${index}`} entry={entry} />)}
+            </ul>
+          )}
         </SettingsRows>
       </SettingsGroup>
     );

@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { Check, Copy } from "lucide-react";
-import { api } from "@/state/store";
+import { BuiButton, BuiCollapse, IconCheck, IconCopy } from "@/beautiful";
+import { APP_REPOSITORY } from "@/lib/app-links";
 import { useCopyFeedback } from "@/lib/copy-text";
 import { t } from "@/lib/i18n";
+import { api } from "@/state/store";
 import { LearnMore, SETTINGS_INPUT, SettingRow, SettingsEmptyRow, SettingsField, SettingsGroup, SettingsRows } from "./SettingsPrimitives";
 import { SettingsSkeletonRows } from "./settings/SettingsStates";
 
@@ -64,10 +65,19 @@ function CopyValue({ value, label }: { value: string; label: string }) {
   return (
     <span className="flex min-w-0 items-center gap-2">
       <code className="min-w-0 select-all truncate font-mono text-[12px] leading-4 text-ink">{value}</code>
-      <button type="button" onClick={copy} aria-label={state === "failed" ? t("common.copyFailed") : label}
-        className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-ink-secondary interaction:bg-raised/50 hover:text-ink focus-visible:outline-2 focus-visible:outline-focus">
-        {state === "copied" ? <Check size={12} className="text-success" /> : <Copy size={12} />}
-      </button>
+      <BuiButton
+        variant="ghost"
+        size="xs"
+        onClick={copy}
+        aria-label={state === "failed" ? t("common.copyFailed") : label}
+        icon={
+          state === "copied" ? (
+            <IconCheck size={12} style={{ color: "var(--b-green)" }} />
+          ) : (
+            <IconCopy size={12} />
+          )
+        }
+      />
     </span>
   );
 }
@@ -88,7 +98,7 @@ export function customDomainProxyExample(status: Pick<CustomDomainStatus, "appPo
 
 /** The self-hosting guide's section on custom domains: the server steps (DNS, the HTTPS proxy, ports) live there, behind
  * the row's Learn more, never inline in Settings. */
-export const CUSTOM_DOMAIN_GUIDE_URL = "https://github.com/milind-soni/OpenMausBot/blob/main/docs/self-hosting.md#connect-a-custom-domain-in-settings";
+export const CUSTOM_DOMAIN_GUIDE_URL = `${APP_REPOSITORY}/blob/main/docs/self-hosting.md#connect-a-custom-domain-in-settings`;
 
 export function CustomDomainSettings() {
   const [status, setStatus] = useState<CustomDomainStatus | null>(null);
@@ -143,26 +153,28 @@ export function CustomDomainSettings() {
             subtitle={connected && status.publicUrl ? <span className="break-all">{status.publicUrl}</span>
               : <>{t("settings.domain.rowLine")}{" "}<LearnMore href={CUSTOM_DOMAIN_GUIDE_URL} /></>}
             message={!open && notice ? <span role="status">{notice}</span> : undefined}>
-            <button type="button" className="ui-button" aria-expanded={open} data-custom-domain-open="" onClick={() => setOpen(!open)}>
+            <BuiButton size="sm" aria-expanded={open} data-custom-domain-open="" onClick={() => setOpen(!open)}>
               {t(open ? "common.close" : connected ? "settings.domain.change" : "settings.domain.verify")}
-            </button>
+            </BuiButton>
           </SettingRow>
-          {open && (
-            <form data-custom-domain-settings="" onSubmit={(event) => { event.preventDefault(); if (domain.trim() && !busy) void save(false); }} className="flex flex-col gap-2 px-4 pb-4 pt-3">
-              <SettingsField label={t("settings.domain.title")} hint={error ? <span role="alert" className="text-danger">{error}</span> : notice ? <span role="status">{notice}</span> : t("settings.domain.httpsFirst")}>
-                <input id="custom-domain" type="text" value={domain} disabled={busy !== null} onChange={(event) => { setDomain(event.target.value); setNotice(null); setError(null); }}
-                  placeholder="bots.yourcompany.com" autoCapitalize="none" autoCorrect="off" spellCheck={false} className={SETTINGS_INPUT} />
-              </SettingsField>
-              <CustomDomainDnsRecord domain={domain} serverIpv4={status.serverIpv4} />
-              <div className="flex items-center justify-end gap-2" data-settings-form-foot="">
-                {status.customDomain && <button type="button" disabled={busy !== null} onClick={() => void save(true)} data-danger="" className="settings-quiet mr-auto -ms-1.5 cursor-pointer">{busy === "removing" ? t("settings.domain.removing") : t("settings.domain.remove")}</button>}
-                <button type="submit" disabled={!domain.trim() || busy !== null} className="ui-button ui-button-md ui-button-primary rounded-full">
-                  {busy === "saving" ? t("settings.domain.verifying") : t("settings.domain.verify")}
-                </button>
-              </div>
-            </form>
-          )}
-          {open && status.customDomain && <SettingsEmptyRow>{status.fallbackUrl ? t("settings.domain.fallback", { url: status.fallbackUrl }) : t("settings.domain.noFallback")}</SettingsEmptyRow>}
+          <BuiCollapse open={open} lazy>
+            <div className="bui-fold-stack">
+              <form data-custom-domain-settings="" onSubmit={(event) => { event.preventDefault(); if (domain.trim() && !busy) void save(false); }} className="flex flex-col gap-3 px-4 pb-4 pt-3">
+                <SettingsField label={t("settings.domain.title")} hint={error ? <span role="alert" className="text-danger">{error}</span> : notice ? <span role="status">{notice}</span> : t("settings.domain.httpsFirst")}>
+                  <input id="custom-domain" type="text" value={domain} disabled={busy !== null} onChange={(event) => { setDomain(event.target.value); setNotice(null); setError(null); }}
+                    placeholder="bots.yourcompany.com" autoCapitalize="none" autoCorrect="off" spellCheck={false} className={SETTINGS_INPUT} />
+                </SettingsField>
+                <CustomDomainDnsRecord domain={domain} serverIpv4={status.serverIpv4} />
+                <div className="flex items-center justify-end gap-2" data-settings-form-foot="">
+                  {status.customDomain && <BuiButton variant="ghost" size="sm" danger disabled={busy !== null} onClick={() => void save(true)} className="me-auto">{busy === "removing" ? t("settings.domain.removing") : t("settings.domain.remove")}</BuiButton>}
+                  <BuiButton htmlType="submit" variant="primary" size="sm" loading={busy === "saving"} disabled={!domain.trim() || busy !== null}>
+                    {busy === "saving" ? t("settings.domain.verifying") : t("settings.domain.verify")}
+                  </BuiButton>
+                </div>
+              </form>
+              {status.customDomain && <SettingsEmptyRow>{status.fallbackUrl ? t("settings.domain.fallback", { url: status.fallbackUrl }) : t("settings.domain.noFallback")}</SettingsEmptyRow>}
+            </div>
+          </BuiCollapse>
         </>}
         {!status?.supported && error && <SettingsEmptyRow><span role="alert" className="text-danger">{error}</span></SettingsEmptyRow>}
       </SettingsRows>

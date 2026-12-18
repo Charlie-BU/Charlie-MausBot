@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { BuiCollapse } from "@/beautiful";
 import { api, useStore, type ConfigStatus } from "@/state/store";
 import { t } from "@/lib/i18n";
 import { LearnMore, SettingRow, SettingsRows, Switch } from "./SettingsPrimitives";
@@ -58,7 +59,7 @@ export function AutomaticRecoverySettings() {
     <SettingsRows selectWidth={200}>
       <SettingRow title={t("settings.recovery.enable")}
         subtitle={<span id="automatic-recovery-help">{t("settings.recovery.short")}{" "}<LearnMore onClick={() => setMore((open) => !open)} /></span>}
-        message={more || (!value.enabled && error) ? <span data-recovery-more="" className="flex flex-col gap-1">
+        message={more || (!value.enabled && error) ? <span data-recovery-more="" className="bui-fade-swap flex flex-col gap-1">
           {more && <>
             <span id="automatic-recovery-scope">{t("settings.recovery.help")}</span>
             <span>{t("settings.recovery.scopeHanded")}</span>
@@ -70,23 +71,27 @@ export function AutomaticRecoverySettings() {
         <Switch id="automatic-recovery-enabled" checked={value.enabled} disabled={saving || !state.config} aria-label={t("settings.recovery.enable")}
           aria-describedby="automatic-recovery-help" onClick={() => change({ ...value, enabled: !value.enabled })} />
       </SettingRow>
-      {value.enabled && <SettingRow title={t("settings.recovery.engine")}>
-        <Select id="automatic-recovery-engine" aria-label={t("settings.recovery.engine")} value={value.backup?.instanceId ?? ""} disabled={saving}
-          onChange={(event) => change({ enabled: value.enabled, ...(event.target.value ? { backup: { instanceId: event.target.value, model: "" } } : {}) })}>
-          <option value="">{t("settings.recovery.chooseEngine")}</option>
-          {value.backup && !engine && <option value={value.backup.instanceId} disabled>{t("settings.recovery.unavailable", { name: value.backup.instanceId })}</option>}
-          {engines.map((instance) => <option key={instance.instanceId} value={instance.instanceId}
-            disabled={!instance.models.options.some((model) => instance.snapshot.authenticated !== false || model.custom)}>{instance.displayName}</option>)}
-        </Select>
-      </SettingRow>}
-      {value.enabled && <SettingRow title={t("settings.recovery.model")} message={status}>
-        <Select id="automatic-recovery-model" aria-label={t("settings.recovery.model")} value={value.backup?.model ?? ""} disabled={saving || !engine}
-          onChange={(event) => change({ enabled: value.enabled, backup: { instanceId: engine!.instanceId, model: event.target.value } })}>
-          <option value="">{t("settings.recovery.chooseModel")}</option>
-          {value.backup?.model && !ready && <option value={value.backup.model} disabled>{t("settings.recovery.unavailable", { name: value.backup.model })}</option>}
-          {models.map((model) => <option key={model.id} value={model.id}>{model.label}</option>)}
-        </Select>
-      </SettingRow>}
+      <BuiCollapse open={value.enabled} lazy>
+        <div className="bui-fold-stack">
+          <SettingRow title={t("settings.recovery.engine")}>
+            <Select id="automatic-recovery-engine" aria-label={t("settings.recovery.engine")} value={value.backup?.instanceId ?? ""} disabled={saving}
+              onChange={(event) => change({ enabled: value.enabled, ...(event.target.value ? { backup: { instanceId: event.target.value, model: "" } } : {}) })}>
+              <option value="">{t("settings.recovery.chooseEngine")}</option>
+              {value.backup && !engine && <option value={value.backup.instanceId} disabled>{t("settings.recovery.unavailable", { name: value.backup.instanceId })}</option>}
+              {engines.map((instance) => <option key={instance.instanceId} value={instance.instanceId}
+                disabled={!instance.models.options.some((model) => instance.snapshot.authenticated !== false || model.custom)}>{instance.displayName}</option>)}
+            </Select>
+          </SettingRow>
+          <SettingRow title={t("settings.recovery.model")} message={status}>
+            <Select id="automatic-recovery-model" aria-label={t("settings.recovery.model")} value={value.backup?.model ?? ""} disabled={saving || !engine}
+              onChange={(event) => change({ enabled: value.enabled, backup: { instanceId: engine!.instanceId, model: event.target.value } })}>
+              <option value="">{t("settings.recovery.chooseModel")}</option>
+              {value.backup?.model && !ready && <option value={value.backup.model} disabled>{t("settings.recovery.unavailable", { name: value.backup.model })}</option>}
+              {models.map((model) => <option key={model.id} value={model.id}>{model.label}</option>)}
+            </Select>
+          </SettingRow>
+        </div>
+      </BuiCollapse>
     </SettingsRows>
   );
 }

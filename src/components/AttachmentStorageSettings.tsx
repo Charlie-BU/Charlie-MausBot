@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-
+import { BuiButton } from "@/beautiful";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { api } from "@/state/store";
@@ -44,24 +44,55 @@ export function AttachmentStorageSettings() {
     }
   };
 
+  const percent = usage.maxBytes > 0 ? Math.min(100, Math.round((usage.usedBytes / usage.maxBytes) * 100)) : 0;
+
   return (
     <SettingRow
       title={t("settings.attachments.title")}
-      subtitle={<>
-        <span data-attachments-used className="block">{t("settings.attachments.used", { used: size(usage.usedBytes), max: size(usage.maxBytes) })}</span>
-        {confirming && <span className="block">{t("settings.attachments.confirmText")}</span>}
-      </>}
-      message={result && <p role={result.kind === "error" ? "alert" : "status"} className={cn(result.kind === "error" ? "text-danger" : "text-success")}>
-        {result.message}
-      </p>}
+      subtitle={
+        <span className="flex flex-col gap-1.5">
+          <span data-attachments-used="" className="tabular-nums">
+            {t("settings.attachments.used", { used: size(usage.usedBytes), max: size(usage.maxBytes) })}
+          </span>
+          <span
+            aria-hidden="true"
+            className="block h-1.5 w-full max-w-[240px] overflow-hidden rounded-full"
+            style={{ background: "var(--b-hover-2)" }}
+          >
+            <span
+              className="block h-full rounded-full transition-[width] duration-300"
+              style={{
+                width: `${percent}%`,
+                background: percent > 85 ? "var(--b-orange)" : "var(--b-ink)",
+              }}
+            />
+          </span>
+          {confirming && <span>{t("settings.attachments.confirmText")}</span>}
+        </span>
+      }
+      message={
+        result && (
+          <p role={result.kind === "error" ? "alert" : "status"} className={cn(result.kind === "error" ? "text-danger" : "text-success")}>
+            {result.message}
+          </p>
+        )
+      }
     >
       <div className="flex flex-wrap gap-2">
-        {confirming ? <>
-          <button type="button" onClick={() => setConfirming(false)} disabled={clearing} className="ui-button">{t("settings.attachments.cancel")}</button>
-          <button type="button" onClick={() => void clear()} disabled={clearing} className="ui-button !bg-danger !text-danger-ink">
-            {clearing ? t("settings.attachments.clearing") : t("settings.attachments.confirm")}
-          </button>
-        </> : <button type="button" title={t("settings.attachments.help")} onClick={() => { setResult(null); setConfirming(true); }} className="ui-button">{t("settings.attachments.clear")}</button>}
+        {confirming ? (
+          <>
+            <BuiButton size="sm" onClick={() => setConfirming(false)} disabled={clearing}>
+              {t("settings.attachments.cancel")}
+            </BuiButton>
+            <BuiButton variant="primary" danger size="sm" loading={clearing} onClick={() => void clear()} disabled={clearing}>
+              {clearing ? t("settings.attachments.clearing") : t("settings.attachments.confirm")}
+            </BuiButton>
+          </>
+        ) : (
+          <BuiButton size="sm" title={t("settings.attachments.help")} onClick={() => { setResult(null); setConfirming(true); }}>
+            {t("settings.attachments.clear")}
+          </BuiButton>
+        )}
       </div>
     </SettingRow>
   );

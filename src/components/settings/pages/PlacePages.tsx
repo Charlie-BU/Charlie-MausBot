@@ -1,210 +1,373 @@
 import { useEffect, useState } from "react";
-import { X } from "lucide-react";
-import { desktopAppVersion } from "@/lib/app-links";
-import { t } from "@/lib/i18n";
+import { Blocks, Coins, Smartphone, Sparkles } from "lucide-react";
+import { BuiAlert, BuiButton, IconChevronRight, IconExternalLink } from "@/beautiful";
 import { productName } from "@/lib/brand";
-import { useStore } from "@/state/store";
-import { useTeamPeople } from "@/state/team-people";
+import { preloadConnectedApps } from "@/lib/connected-apps";
+import { t } from "@/lib/i18n";
+import { formatCost, usagePeriodRange } from "@/lib/usage-trace";
+import { api, useStore } from "@/state/store";
 import { AdminOnly } from "../../AdminOnly";
+import { BrowserProfilesRow, ExperimentalFeaturesRow, NewBotEffortRow } from "../../AppSettingsRows";
 import { AutomaticRecoverySettings } from "../../AutomaticRecoverySettings";
-import { AwayEmailsSetting } from "../../AwayEmailsSetting";
 import { PausedBotsButton } from "../../AwakeBotsPicker";
 import { BrowserProxyRow, BuiltInBrowserRow, NewBrowserSettings, ServerSitesRow } from "../../BrowserSettingsRows";
 import { CacheKeepWarmSettings } from "../../CacheKeepWarmSettings";
-import { TeamPeopleCard } from "../../CloudAccountSettings";
-import { CloudKeepHere } from "../../CloudKeepHere";
 import { CustomDomainSettings } from "../../CustomDomainSettings";
-import { preloadConnectedApps } from "@/lib/connected-apps";
 import { DecisionModelSettings } from "../../DecisionModelSettings";
 import { DisplayNameSetting } from "../../DisplayNameSetting";
-import { DefaultBotSidebarRow } from "../../DefaultBotControls";
 import { EnginesSettings } from "../../EnginesSettings";
 import { ImageGenerationSettings } from "../../ImageGenerationSettings";
+import { KeysPage } from "../../keys/KeysPage";
 import { LocalComputerSection } from "../../LocalComputerSection";
 import { McpCallTimeoutSettings } from "../../McpCallTimeoutSettings";
+import { OverlayPresence } from "../../ModalPresence";
 import { DefaultBotSettings } from "../../NewBotDialog";
-import { PlaceLookRows } from "../../PlaceLookCard";
 import { ProfileFields } from "../../ProfileSettings";
 import { RoomTurnTimeoutSettings } from "../../RoomTurnTimeoutSettings";
 import { SavedStepsRow } from "../../SavedStepsRow";
-import { Card, SettingRow, SettingsDisclosureRow, SettingsGroup, SettingsLinkRow, SettingsRows } from "../../SettingsPrimitives";
-import { DesktopKinds } from "../DesktopKinds";
-import { SkillsSection } from "../../SkillsSection";
-import { usePhonePlaceState } from "../phone-status";
-import { KeysPage } from "../../keys/KeysPage";
-import { BrowserProfilesRow, ExperimentalFeaturesRow, NewBotEffortRow } from "../../AppSettingsRows";
 import { ServerUpdateRow } from "../../ServerUpdateRow";
-import { useOtherPlaces, versionLine } from "../settings-context";
+import { Card, SettingRow, SettingsDisclosureRow, SettingsGroup, SettingsRows } from "../../SettingsPrimitives";
+import { SkillsSection } from "../../SkillsSection";
+import { useYou } from "../account-summary";
+import { DesktopKinds } from "../DesktopKinds";
+import { usePhonePlaceState } from "../phone-status";
+import { versionLine } from "../settings-context";
 import { useSettingsShell } from "../settings-shell";
+import { SignOutConfirm } from "../SignOutConfirm";
 
-const GROUPED_NOTE = "omb-settings-grouped-note";
-const GROUPED_DAYS = 30;
-
-/** Shown for 30 days to a device that used Settings before it was grouped; never on a new install. */
-function useGroupedNote(): [boolean, () => void] {
-  const [shown, setShown] = useState(false);
+function useConnectedAppCount(): number | null {
+  const [count, setCount] = useState<number | null>(null);
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem(GROUPED_NOTE);
-      if (raw === "dismissed") return;
-      const first = raw ? Number(raw) : null;
-      if (first === null) {
-        const before = ["omb-skin", "omb-send-key"].some((key) => localStorage.getItem(key) !== null);
-        if (!before) { localStorage.setItem(GROUPED_NOTE, "dismissed"); return; }
-        localStorage.setItem(GROUPED_NOTE, String(Date.now()));
-        setShown(true);
-        return;
-      }
-      setShown(Date.now() - first < GROUPED_DAYS * 86_400_000);
-    } catch { /* storage may be blocked */ }
+    let alive = true;
+    void preloadConnectedApps()
+      .then((inventory) => {
+        if (alive) {
+          setCount(Object.values(inventory.services).filter((status) => status.connected).length);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
   }, []);
-  return [shown, () => { setShown(false); try { localStorage.setItem(GROUPED_NOTE, "dismissed"); } catch { /* storage may be blocked */ } }];
+  return count;
+}
+
+function useMonthlySpend(enabled: boolean): string {
+  const [text, setText] = useState("—");
+  useEffect(() => {
+    if (!enabled) return;
+    let alive = true;
+    const range = usagePeriodRange("month");
+    void api<{ groups?: Array<{ costUsd: number | null }> }>(
+      `/api/usage?from=${encodeURIComponent(range.from)}&to=${encodeURIComponent(range.to)}&groupBy=bot`,
+    )
+      .then((summary) => {
+        if (!alive) return;
+        const groups = summary?.groups ?? [];
+        const total = groups.reduce(
+          (sum, group) => sum + (typeof group.costUsd === "number" && Number.isFinite(group.costUsd) ? group.costUsd : 0),
+          0,
+        );
+        setText(formatCost(total));
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [enabled]);
+  return text;
 }
 
 export function OverviewPage() {
   const { ctx, place, go } = useSettingsShell();
   const { state, dispatch } = useStore();
-  const [note, dismiss] = useGroupedNote();
+  const { profile, session } = useYou();
+  const [signingOut, setSigningOut] = useState(false);
   const phone = usePhonePlaceState(!ctx.client);
-  const team = state.config?.team;
-  const teamOwner = useTeamPeople()?.me?.role === "owner";
-  const phoneValue = phone.kind === "paired" || phone.kind === "attention" ? t("settings.glance.phonePaired", { count: phone.count })
-    : phone.kind === "none" ? t("settings.glance.notSetUp") : undefined;
   const engines = state.instances.filter((instance) => instance.snapshot.state === "available").length;
   const apps = useConnectedAppCount();
-  const computerForUpdates = useOtherPlaces("app").find((item) => item.kind === "computer");
-  return <>
-    {note && (
-      <SettingsRows>
-        <div className="flex min-h-11 items-center gap-6 py-2 pl-4 pr-2" data-settings-grouped-note="">
-          <p className="min-w-0 flex-1 text-[14px] leading-5 text-ink">{t(ctx.desktop ? "settings.overview.grouped" : "settings.overview.groupedBrowser", { place: place.name })}</p>
-          <button type="button" aria-label={t("settings.dismiss")} onClick={dismiss} className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-ink-secondary interaction:bg-raised/50 hover:text-ink focus-visible:outline-2 focus-visible:outline-focus"><X size={14} aria-hidden="true" /></button>
-        </div>
-      </SettingsRows>
-    )}
-    {place.kind === "server" && !ctx.client && !window.ogb?.updater && (
-      <SettingsGroup label={t("settings.updates.title")} block="version">
-        <SettingsRows>
-          {ctx.desktop ? (
-            <SettingRow
-              title={versionLine(desktopAppVersion())}
-              subtitle={t("settings.updates.switchToComputer", { place: computerForUpdates?.name ?? t("rail.thisComputer") })}
+  const canSeeUsage = !ctx.client && !(ctx.team && !ctx.admin);
+  const monthlySpend = useMonthlySpend(canSeeUsage);
+
+  const phoneValue =
+    phone.kind === "paired" || phone.kind === "attention"
+      ? t("settings.glance.phonePaired", { count: phone.count })
+      : t("settings.glance.notSetUp");
+
+  const aiValue = ctx.admin
+    ? engines > 0
+      ? t("settings.glance.aiReady", { count: engines })
+      : t("settings.glance.aiStart")
+    : t("settings.glance.aiAdmin");
+
+  const appsValue =
+    apps === null
+      ? "—"
+      : apps > 0
+        ? t("settings.glance.appsConnected", { count: apps })
+        : t("settings.glance.appsNone");
+
+  return (
+    <>
+      <SettingsGroup label={t("settings.bui.overview.stats")} block="glance">
+        <div className="bui-stat-grid">
+          {!ctx.client && !(ctx.team && !ctx.admin) && (
+            <button
+              type="button"
+              data-glance="ai"
+              className="bui-stat-card-btn"
+              onClick={() => go("ai", "providers")}
             >
-              {computerForUpdates?.open ? (
-                <button type="button" className="ui-button" onClick={computerForUpdates.open}>
-                  {t("settings.updates.switchToComputerAction", { place: computerForUpdates.name })}
-                </button>
+              <span className="bui-stat-card-head">
+                <span className="inline-flex items-center gap-1.5">
+                  <Sparkles size={13} aria-hidden="true" />
+                  {t("settings.bui.overview.providers")}
+                </span>
+                <IconChevronRight size={13} className="rtl:-scale-x-100" />
+              </span>
+              <span className="bui-stat-card-value">{aiValue}</span>
+              <span className="bui-stat-card-sub">{t("settings.bui.overview.viewDetails")}</span>
+            </button>
+          )}
+          {(ctx.desktop || !ctx.client) && (
+            <button
+              type="button"
+              data-glance="phone"
+              className="bui-stat-card-btn"
+              onClick={() => go("phone")}
+            >
+              <span className="bui-stat-card-head">
+                <span className="inline-flex items-center gap-1.5">
+                  <Smartphone size={13} aria-hidden="true" />
+                  {t("settings.bui.overview.devices")}
+                </span>
+                <IconChevronRight size={13} className="rtl:-scale-x-100" />
+              </span>
+              <span className="bui-stat-card-value">{phoneValue}</span>
+              <span className="bui-stat-card-sub">{t("settings.bui.overview.viewDetails")}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            data-glance="apps"
+            className="bui-stat-card-btn"
+            onClick={() => {
+              dispatch({ type: "toggleAppSettings", open: false });
+              dispatch({ type: "togglePlugins", open: true });
+            }}
+          >
+            <span className="bui-stat-card-head">
+              <span className="inline-flex items-center gap-1.5">
+                <Blocks size={13} aria-hidden="true" />
+                {t("settings.bui.overview.apps")}
+              </span>
+              <IconExternalLink size={12} />
+            </span>
+            <span className="bui-stat-card-value">{appsValue}</span>
+            <span className="bui-stat-card-sub">{t("settings.glance.apps")}</span>
+          </button>
+          {canSeeUsage && (
+            <button
+              type="button"
+              data-glance="usage"
+              className="bui-stat-card-btn"
+              onClick={() => go("usage")}
+            >
+              <span className="bui-stat-card-head">
+                <span className="inline-flex items-center gap-1.5">
+                  <Coins size={13} aria-hidden="true" />
+                  {t("settings.bui.overview.spending")}
+                </span>
+                <IconChevronRight size={13} className="rtl:-scale-x-100" />
+              </span>
+              <span className="bui-stat-card-value">{monthlySpend}</span>
+              <span className="bui-stat-card-sub">{t("usage.history.thisMonth")}</span>
+            </button>
+          )}
+        </div>
+      </SettingsGroup>
+
+      {place.kind === "server" && !ctx.client && !ctx.desktop && !window.ogb?.updater && (
+        <SettingsGroup label={t("settings.updates.title")} block="version">
+          <SettingsRows>
+            <ServerUpdateRow title={versionLine()} />
+          </SettingsRows>
+        </SettingsGroup>
+      )}
+
+      {place.kind === "server" && !ctx.client && <CustomDomainSettings />}
+
+      {!ctx.desktop && (
+        <SettingsGroup label={t("settings.bui.overview.session")} block="session">
+          <SettingsRows>
+            <SettingRow
+              title={t("settings.account.signedInTo", { place: place.name })}
+              subtitle={profile?.email}
+            >
+              {session?.kind === "session" ? (
+                <BuiButton variant="ghost" size="sm" danger onClick={() => setSigningOut(true)}>
+                  {t("settings.account.signOutShort")}
+                </BuiButton>
               ) : null}
             </SettingRow>
-          ) : (
-            <ServerUpdateRow title={versionLine()} />
-          )}
-        </SettingsRows>
-      </SettingsGroup>
-    )}
-    <SettingsGroup label={t("settings.overview.glance")} block="glance">
-      <SettingsRows>
-        {!ctx.client && <SettingsLinkRow title={t("settings.section.phoneDevices")} value={phoneValue} onClick={() => go("phone")} data={{ "data-glance": "phone" }} />}
-        {!ctx.client && <SettingsLinkRow title={t("settings.group.ai")} onClick={() => go("ai", "providers")} data={{ "data-glance": "ai" }}
-          value={ctx.admin ? engines > 0 ? t("settings.glance.aiReady", { count: engines }) : t("settings.glance.aiStart") : t("settings.glance.aiAdmin")} />}
-        {<SettingsLinkRow title={t("settings.glance.apps")} external value={apps === null ? undefined : apps > 0 ? t("settings.glance.appsConnected", { count: apps }) : t("settings.glance.appsNone")}
-          onClick={() => { dispatch({ type: "toggleAppSettings", open: false }); dispatch({ type: "togglePlugins", open: true }); }} data={{ "data-glance": "apps" }} />}
-      </SettingsRows>
-    </SettingsGroup>
-    <SettingsGroup label={t("settings.overview.sidebar")} block="sidebar">
-      <SettingsRows><PlaceLookRows /><DefaultBotSidebarRow simple /></SettingsRows>
-    </SettingsGroup>
-    {ctx.desktop && ctx.cloud && team && team.cloudPage && <div data-settings-block="people-and-plan"><TeamPeopleCard team={team} admin={ctx.admin} owner={teamOwner} /></div>}
-    {/* Address: a self-hosted server's own web address, Advanced only. A Cloud's address is MausBot's to manage, so it
-        has none here (no administrator or proxy steps for a person who has no server to set up). */}
-    {place.kind === "server" && !ctx.client && <CustomDomainSettings />}
-  </>;
-}
-
-/** How many apps this place has connected, for At a glance; null until it is known. */
-function useConnectedAppCount(): number | null {
-  const [count, setCount] = useState<number | null>(null);
-  useEffect(() => {
-    let alive = true;
-    void preloadConnectedApps().then((inventory) => { if (alive) setCount(Object.values(inventory.services).filter((status) => status.connected).length); }).catch(() => {});
-    return () => { alive = false; };
-  }, []);
-  return count;
+          </SettingsRows>
+          <OverlayPresence>
+            {signingOut && (
+              <SignOutConfirm
+                browser
+                here={place.name}
+                onConfirm={() => api("/api/auth/logout", { method: "POST" }).finally(() => location.reload())}
+                onClose={() => setSigningOut(false)}
+              />
+            )}
+          </OverlayPresence>
+        </SettingsGroup>
+      )}
+    </>
+  );
 }
 
 export function AiPage() {
   const { anchor } = useSettingsShell();
   const [more, setMore] = useState(false);
 
-  return <>
+  return (
     <AdminOnly>
-      <div data-settings-block="providers" className="flex scroll-mt-4 flex-col gap-6">
+      <div data-settings-block="providers" className="flex scroll-mt-4 flex-col gap-[22px]">
         <EnginesSettings simple more={{ id: "ai-more", open: more, onToggle: () => setMore((open) => !open) }} />
       </div>
 
-      {(
-        <SettingsGroup label={t("settings.ai.otherServices")} block="ai-keys">
-          <KeysPage bare exclude={anchor === "ai-keys" ? [] : ["ai"]} />
-        </SettingsGroup>
-      )}
-      <SettingsGroup label={t("settings.ai.backupModel")} block="backup-model"><AutomaticRecoverySettings /></SettingsGroup>
+      <SettingsGroup label={t("settings.bui.ai.strategy")} block="backup-model">
+        <div className="flex flex-col gap-3">
+          <AutomaticRecoverySettings />
+          <SettingsRows selectWidth={200}>
+            <div data-settings-block="cache-warm" className="contents">
+              <CacheKeepWarmSettings />
+            </div>
+          </SettingsRows>
+        </div>
+      </SettingsGroup>
+
       <DecisionModelSettings />
       <ImageGenerationSettings />
+
+      <SettingsGroup label={t("settings.bui.ai.voice")} block="voice">
+        <KeysPage bare only={["voice"]} />
+      </SettingsGroup>
+
+      <SettingsGroup label={t("settings.ai.otherServices")} block="ai-keys">
+        <KeysPage
+          bare
+          exclude={anchor === "ai-keys" ? ["voice"] : ["ai", "voice"]}
+          omitIds={["box", "onePassword"]}
+        />
+      </SettingsGroup>
     </AdminOnly>
-  </>;
+  );
 }
 
 export function BotsPage() {
   const { ctx } = useSettingsShell();
   const { state } = useStore();
   const paused = (state.config?.pausedBots?.length ?? 0) > 0;
-  return <>
-    {paused && <SettingsGroup block="awake"><SettingsRows><SettingRow title={t("settings.bots.awakeTitle")} subtitle={t("settings.bots.awakeLine")}><PausedBotsButton /></SettingRow></SettingsRows></SettingsGroup>}
-    <SettingsGroup label={t("settings.bots.aboutYou")} block="about-you"
-      footnote={ctx.here || !ctx.desktop ? t("settings.bots.aboutYouHome", { app: productName() }) : undefined}>
-      <div className="flex flex-col gap-2">
-        <Card><ProfileFields /></Card>
-        <SettingsRows><DisplayNameSetting /><AwayEmailsSetting row /></SettingsRows>
+  return (
+    <>
+      {paused && (
+        <div data-settings-block="awake">
+          <BuiAlert
+            type="warning"
+            title={t("settings.bots.awakeTitle")}
+            content={t("settings.bots.awakeLine")}
+            action={<PausedBotsButton />}
+          />
+        </div>
+      )}
+      <SettingsGroup
+        label={t("settings.bots.aboutYou")}
+        block="about-you"
+        footnote={ctx.here || !ctx.desktop ? t("settings.bots.aboutYouHome", { app: productName() }) : undefined}
+      >
+        <div className="flex flex-col gap-3">
+          <Card>
+            <ProfileFields />
+          </Card>
+          <SettingsRows>
+            <DisplayNameSetting />
+          </SettingsRows>
+        </div>
+      </SettingsGroup>
+      <SettingsGroup label={t("settings.bots.newBots")} block="new-bots">
+        <SettingsRows>
+          <NewBotEffortRow />
+          <DefaultBotSettings simple />
+        </SettingsRows>
+      </SettingsGroup>
+      {ctx.admin && (
+        <div data-settings-block="skills">
+          <SkillsSection />
+        </div>
+      )}
+      <div data-settings-block="early">
+        <ExperimentalFeaturesRow />
       </div>
-    </SettingsGroup>
-    <SettingsGroup label={t("settings.bots.newBots")} block="new-bots">
-      <SettingsRows><NewBotEffortRow /><DefaultBotSettings simple /></SettingsRows>
-    </SettingsGroup>
-    {!(ctx.team && !ctx.admin) && <SettingsGroup label={t("settings.simple.more.limits")} block="limits">
-      <SettingsRows selectWidth={160}>
-        <div data-settings-block="group-turns" className="contents"><RoomTurnTimeoutSettings /></div>
-        <div data-settings-block="tool-time" className="contents"><McpCallTimeoutSettings /></div>
-        <div data-settings-block="keep-warm" className="contents"><CacheKeepWarmSettings /></div>
-      </SettingsRows>
-    </SettingsGroup>}
-    {ctx.admin && <div data-settings-block="skills"><SkillsSection /></div>}
-    <div data-settings-block="early"><ExperimentalFeaturesRow /></div>
-  </>;
+      {!(ctx.team && !ctx.admin) && (
+        <SettingsGroup label={t("settings.simple.more.limits")} block="limits">
+          <SettingsRows selectWidth={160}>
+            <div data-settings-block="group-turns" className="contents">
+              <RoomTurnTimeoutSettings />
+            </div>
+            <div data-settings-block="tool-time" className="contents">
+              <McpCallTimeoutSettings />
+            </div>
+          </SettingsRows>
+        </SettingsGroup>
+      )}
+    </>
+  );
 }
 
 export function DesktopsPage() {
   const { anchor } = useSettingsShell();
   const [details, setDetails] = useState(anchor === "desktop-details");
-  return <>
-    <SettingsGroup label={t("settings.desktops.browserSection")} block="browser">
-      <SettingsRows><BuiltInBrowserRow /><ServerSitesRow /><BrowserProxyRow />{<div data-settings-block="new-browser" className="contents"><NewBrowserSettings /></div>}</SettingsRows>
-    </SettingsGroup>
-    <AdminOnly><DesktopKinds /></AdminOnly>
-    <BrowserProfilesRow />
-    {(
+  useEffect(() => {
+    if (anchor === "desktop-details") setDetails(true);
+  }, [anchor]);
+  return (
+    <>
+      <SettingsGroup label={t("settings.desktops.browserSection")} block="browser">
+        <SettingsRows>
+          <BuiltInBrowserRow />
+          <ServerSitesRow />
+          <BrowserProxyRow />
+          <div data-settings-block="new-browser" className="contents">
+            <NewBrowserSettings />
+          </div>
+        </SettingsRows>
+      </SettingsGroup>
+      <BrowserProfilesRow />
       <AdminOnly>
-        <SettingsDisclosureRow id="desktop-details" block="desktop-details" title={t("settings.desktops.detailsTitle")} subtitle={t("settings.desktops.detailsLine")}
-          open={details} onToggle={() => setDetails((open) => !open)}>
-          <div className="flex flex-col gap-6 px-4 py-4"><LocalComputerSection /></div>
+        <DesktopKinds />
+      </AdminOnly>
+      <AdminOnly>
+        <SettingsDisclosureRow
+          id="desktop-details"
+          block="desktop-details"
+          title={t("settings.desktops.detailsTitle")}
+          subtitle={t("settings.desktops.detailsLine")}
+          open={details}
+          onToggle={() => setDetails((open) => !open)}
+        >
+          <div className="flex flex-col gap-5 px-4 py-4">
+            <LocalComputerSection />
+          </div>
         </SettingsDisclosureRow>
       </AdminOnly>
-    )}
-    <SettingsGroup label={t("settings.desktops.automation")} block="automation"><SettingsRows><SavedStepsRow /></SettingsRows></SettingsGroup>
-  </>;
-}
-
-export function MoveSection() {
-  const { ctx } = useSettingsShell();
-  if (!ctx.here || !window.ogb?.cloudSendPage) return null;
-  return <CloudKeepHere bridge={window.ogb.cloudSendPage} />;
+      <SettingsGroup label={t("settings.desktops.automation")} block="automation">
+        <SettingsRows>
+          <SavedStepsRow />
+        </SettingsRows>
+      </SettingsGroup>
+    </>
+  );
 }

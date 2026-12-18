@@ -41,7 +41,7 @@ function useKnownPlaceCount(): number {
   const [count, setCount] = useState(0);
   useEffect(() => {
     const environments = window.ogb?.remoteClient?.active ? undefined : window.ogb?.environments;
-    if (!environments) return;
+    if (!environments?.state) return;
     let alive = true;
     void environments.state().then((next) => { if (alive) setCount(next?.environments?.length ?? 0); }).catch(() => {});
     return () => { alive = false; };
@@ -64,7 +64,7 @@ export function useOtherPlaces(page?: string): OtherPlace[] {
   const [listed, setListed] = useState<OtherPlace[]>([]);
   const environments = typeof window === "undefined" || window.ogb?.remoteClient?.active ? undefined : window.ogb?.environments;
   useEffect(() => {
-    if (!environments || places.length > 0) return;
+    if (!environments?.state || places.length > 0) return;
     let alive = true;
     void environments.state().then((state) => {
       if (!alive || !state) return;

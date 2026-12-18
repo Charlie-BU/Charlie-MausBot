@@ -1,0 +1,335 @@
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { IconCalendar, IconChevronLeft, IconChevronRight } from "./icons";
+import { renderPortal, useFloatingPosition, usePortalHost, usePresence } from "./provider";
+
+export type BuiDateLocale = "zh" | "en";
+
+function pad(n: number) {
+  return String(n).padStart(2, "0");
+}
+
+export function todayIso(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
+export function isValidIsoDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [y, m, d] = value.split("-").map(Number);
+  const dt = new Date(Date.UTC(y!, m! - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m! - 1 && dt.getUTCDate() === d;
+}
+
+function shiftIsoDate(iso: string, deltaDays: number): string {
+  const base = isValidIsoDate(iso) ? iso : todayIso();
+  const [y, m, d] = base.split("-").map(Number);
+  const dt = new Date(Date.UTC(y!, m! - 1, d! + deltaDays));
+  return `${dt.getUTCFullYear()}-${pad(dt.getUTCMonth() + 1)}-${pad(dt.getUTCDate())}`;
+}
+
+function detectLocale(explicit?: BuiDateLocale): BuiDateLocale {
+  if (explicit) return explicit;
+  if (typeof navigator !== "undefined" && navigator.language?.toLowerCase().startsWith("zh")) return "zh";
+  return "en";
+}
+
+function parseYM(dateStr: string): { year: number; month: number } {
+  const source = isValidIsoDate(dateStr) ? dateStr : todayIso();
+  const [y, m] = source.split("-").map(Number);
+  return { year: y!, month: m! - 1 };
+}
+
+function inBounds(iso: string, minDate?: string, maxDate?: string): boolean {
+  if (minDate && iso < minDate) return false;
+  if (maxDate && iso > maxDate) return false;
+  return true;
+}
+
+function buildMonthGrid(year: number, month: number) {
+  const first = new Date(Date.UTC(year, month, 1));
+  const startOffset = (first.getUTCDay() + 6) % 7;
+  const cells: Array<{ iso: string; day: number; outside: boolean }> = [];
+  for (let i = 0; i < 42; i++) {
+    const d = new Date(Date.UTC(year, month, 1 - startOffset + i));
+    const y = d.getUTCFullYear();
+    const m = d.getUTCMonth();
+    const day = d.getUTCDate();
+    cells.push({
+      iso: `${y}-${pad(m + 1)}-${pad(day)}`,
+      day,
+      outside: m !== month,
+    });
+  }
+  return cells;
+}
+
+function CalendarMonth({
+  year,
+  month,
+  minDate,
+  maxDate,
+  selectedStart,
+  selectedEnd,
+  locale,
+  onPrev,
+  onNext,
+  onSelect,
+  footer,
+}: {
+  year: number;
+  month: number;
+  minDate?: string;
+  maxDate?: string;
+  selectedStart: string;
+  selectedEnd?: string;
+  locale: BuiDateLocale;
+  onPrev: () => void;
+  onNext: () => void;
+  onSelect: (iso: string) => void;
+  footer?: ReactNode;
+}) {
+  const isZh = locale === "zh";
+  const today = todayIso();
+  const cells = useMemo(() => buildMonthGrid(year, month), [year, month]);
+  const weekdays = isZh ? ["一", "二", "三", "四", "五", "六", "日"] : ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
+  const monthLabel = isZh
+    ? `${year}年 ${month + 1}月`
+    : new Intl.DateTimeFormat("en-US", { year: "numeric", month: "long", timeZone: "UTC" }).format(
+        new Date(Date.UTC(year, month, 1)),
+      );
+
+  const prevMonthLast = shiftIsoDate(`${year}-${pad(month + 1)}-01`, -1);
+  const nextMonthFirst = `${month === 11 ? year + 1 : year}-${pad(month === 11 ? 1 : month + 2)}-01`;
+  const prevDisabled = Boolean(minDate && prevMonthLast < minDate);
+  const nextDisabled = Boolean(maxDate && nextMonthFirst > maxDate);
+
+  return (
+    <>
+      <div className="bui-cal-header">
+        <span className="bui-cal-title">{monthLabel}</span>
+        <div className="bui-cal-nav">
+          <button
+            type="button"
+            className="bui-cal-nav-btn"
+            aria-label={isZh ? "上个月" : "Previous month"}
+            disabled={prevDisabled}
+            onClick={onPrev}
+          >
+            <IconChevronLeft size={14} />
+          </button>
+          <button
+            type="button"
+            className="bui-cal-nav-btn"
+            aria-label={isZh ? "下个月" : "Next month"}
+            disabled={nextDisabled}
+            onClick={onNext}
+          >
+            <IconChevronRight size={14} />
+          </button>
+        </div>
+      </div>
+      <div className="bui-cal-weekdays">
+        {weekdays.map((w) => (
+          <span key={w}>{w}</span>
+        ))}
+      </div>
+      <div className="bui-cal-grid" role="grid">
+        {cells.map((cell) => {
+          const disabled = !inBounds(cell.iso, minDate, maxDate);
+          const isSelected = cell.iso === selectedStart || Boolean(selectedEnd && cell.iso === selectedEnd);
+          const isInRange = Boolean(selectedEnd) && cell.iso > selectedStart && cell.iso < selectedEnd!;
+          const isToday = cell.iso === today;
+          const cls = [
+            "bui-cal-day",
+            cell.outside ? "is-outside" : "",
+            isToday ? "is-today" : "",
+            isInRange ? "is-in-range" : "",
+            isSelected ? "is-selected" : "",
+          ]
+            .filter(Boolean)
+            .join(" ");
+          return (
+            <button
+              key={cell.iso}
+              type="button"
+              className={cls}
+              disabled={disabled}
+              aria-pressed={isSelected}
+              aria-label={cell.iso}
+              onClick={() => onSelect(cell.iso)}
+            >
+              {cell.day}
+            </button>
+          );
+        })}
+      </div>
+      {footer && <div className="bui-cal-footer">{footer}</div>}
+    </>
+  );
+}
+
+export function BuiDatePicker({
+  value,
+  onChange,
+  minDate,
+  maxDate,
+  locale: explicitLocale,
+  disabled = false,
+  placeholder = "YYYY-MM-DD",
+  "aria-label": ariaLabel,
+}: {
+  value: string;
+  onChange: (date: string) => void;
+  minDate?: string;
+  maxDate?: string;
+  locale?: BuiDateLocale;
+  disabled?: boolean;
+  placeholder?: string;
+  "aria-label"?: string;
+}) {
+  const locale = detectLocale(explicitLocale);
+  const isZh = locale === "zh";
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState(value);
+  const [cursor, setCursor] = useState(() => parseYM(value));
+  const rootRef = useRef<HTMLDivElement>(null);
+  const popupRef = useRef<HTMLDivElement>(null);
+  const host = usePortalHost();
+  const presence = usePresence(open && !disabled, 150);
+  const floating = useFloatingPosition(rootRef, presence.mounted, { minWidth: 280, estimatedHeight: 330 });
+
+  useEffect(() => {
+    setDraft(value);
+    setCursor(parseYM(value));
+  }, [value]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (!rootRef.current?.contains(target) && !popupRef.current?.contains(target)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        setOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey, true);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey, true);
+    };
+  }, [open]);
+
+  const commit = (raw: string) => {
+    if (!raw.trim()) {
+      onChange("");
+      return;
+    }
+    if (isValidIsoDate(raw) && inBounds(raw, minDate, maxDate)) {
+      onChange(raw);
+      setCursor(parseYM(raw));
+    } else {
+      setDraft(value);
+    }
+  };
+
+  const today = todayIso();
+  const canPickToday = inBounds(today, minDate, maxDate);
+
+  return (
+    <div ref={rootRef} style={{ position: "relative", display: "inline-flex" }}>
+      <div className="bui-date-trigger" data-open={open && !disabled ? "true" : "false"}>
+        <input
+          type="text"
+          inputMode="numeric"
+          disabled={disabled}
+          aria-label={ariaLabel}
+          value={draft}
+          placeholder={placeholder}
+          onFocus={() => !disabled && setOpen(true)}
+          onClick={() => !disabled && setOpen(true)}
+          onChange={(e) => {
+            const next = e.target.value;
+            setDraft(next);
+            if (!next.trim()) {
+              onChange("");
+            } else if (isValidIsoDate(next) && inBounds(next, minDate, maxDate)) {
+              onChange(next);
+              setCursor(parseYM(next));
+            }
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              commit(draft);
+              setOpen(false);
+            }
+          }}
+          onBlur={() => setDraft(value)}
+        />
+        <button
+          type="button"
+          className="bui-date-icon-btn"
+          disabled={disabled}
+          aria-label={isZh ? "打开日历" : "Open calendar"}
+          onClick={() => !disabled && setOpen((v) => !v)}
+        >
+          <IconCalendar size={14} />
+        </button>
+      </div>
+      {presence.mounted &&
+        renderPortal(
+          <div
+            ref={popupRef}
+            className="bui bui-calendar-popup"
+            data-state={presence.state}
+            role="dialog"
+            aria-label={ariaLabel}
+            style={floating.style}
+          >
+            <CalendarMonth
+              year={cursor.year}
+              month={cursor.month}
+              minDate={minDate}
+              maxDate={maxDate}
+              selectedStart={value}
+              locale={locale}
+              onPrev={() =>
+                setCursor((c) => (c.month === 0 ? { year: c.year - 1, month: 11 } : { year: c.year, month: c.month - 1 }))
+              }
+              onNext={() =>
+                setCursor((c) => (c.month === 11 ? { year: c.year + 1, month: 0 } : { year: c.year, month: c.month + 1 }))
+              }
+              onSelect={(iso) => {
+                onChange(iso);
+                setOpen(false);
+              }}
+              footer={
+                <>
+                  <span className="bui-subtle" style={{ fontSize: 11.5 }}>
+                    {value || placeholder}
+                  </span>
+                  {canPickToday && (
+                    <button
+                      type="button"
+                      className="bui-cal-preset-btn"
+                      onClick={() => {
+                        onChange(today);
+                        setOpen(false);
+                      }}
+                    >
+                      {isZh ? "今天" : "Today"}
+                    </button>
+                  )}
+                </>
+              }
+            />
+          </div>,
+          host,
+        )}
+    </div>
+  );
+}

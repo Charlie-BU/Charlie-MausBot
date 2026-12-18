@@ -75,15 +75,17 @@ describe("Settings search", () => {
     expect(first.textContent, "a browser tab is This browser").toContain("This browser");
     expect(first.textContent).toContain("General");
     type("phone");
-    expect(document.querySelector("[data-settings-hit]")!.textContent).toContain("Phone & devices");
+    expect(document.querySelector("[data-settings-hit]")!.textContent).toContain("Devices & connections");
   });
 
-  it("opens a settings row directly from search", () => {
+  it("opens a settings row directly from search and clears the search query", () => {
     type("parallel threads");
     const hit = document.querySelector<HTMLButtonElement>('[data-settings-hit="parallel"]')!;
     expect(hit.textContent).toContain("Parallel");
     flushSync(() => hit.click());
     expect(fixture.dispatch).toHaveBeenCalledWith({ type: "toggleAppSettings", open: true, section: "bots", anchor: "parallel" });
+    expect(search().value).toBe("");
+    expect(document.querySelector("[data-settings-results]")).toBeNull();
   });
 
   it("says plainly when nothing matches, with the Help Center beside it", () => {
