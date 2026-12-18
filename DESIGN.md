@@ -8,37 +8,63 @@ They are rules, not suggestions. A reviewer can point at a section number and
 ask for a change. If a rule stops you from doing the right thing, change the
 rule in the same PR and say why in the description. Don't quietly break it.
 
-Older screens don't all follow these rules yet. New and changed UI does. Fix
-what you touch as you go; don't restyle the app in sweeps, which conflict with
-everyone else's work.
+OpenMausBot uses **Beautiful UI** ([`src/beautiful/`](src/beautiful/)): a
+zero-external-UI-dependency desktop design system built on Light + Dark +
+System `oklch` tokens (`var(--b-*)`), crisp `1px` hairline rings, monochrome
+controls, dashed architectural seams, portal-safe `.bui` scoping, and tactile
+GPU motion.
 
-Several rules are enforced by tests and scripts; [section 15](#15-what-the-checks-enforce)
-lists them. The rest rely on review.
+Older screens that have not been migrated yet still sit on legacy skin tokens
+in [`src/styles.css`](src/styles.css). Every new screen and every redesigned
+surface uses Beautiful UI inside `<BuiProvider>`; migrate surfaces cleanly by
+route or panel boundary (`.bui`) as you touch them rather than sweeping
+unrelated files in one PR. Let Tailwind handle layout utilities (`flex`,
+`grid`, `gap-*`, `p-*`, `min-w-0`, `truncate`) and let Beautiful UI own every
+surface, border, hairline ring, typography colour and interactive primitive.
+Keep `beautiful.css` imported after Tailwind base rules so `.bui-*` primitives
+always win cleanly.
+
+Several rules are enforced by tests and scripts;
+[section 13](#13-what-the-checks-enforce) lists them. The rest rely on review.
 
 ## 1. Principles
 
 1. **Calm by default.** The resting screen is quiet. Nothing blinks, counts
    or competes for attention unless the person needs to act. When in doubt,
    leave it out.
-2. **One product.** A new screen looks like it was always there. Use the
-   tokens, components and words that already exist. A one-off style is a bug.
-3. **Name it, don't explain it.** A good label beats a paragraph. If a
-   control needs a sentence of help text to be understood, rename or redesign
-   it first.
-4. **Plain words.** Say what a person knows, not what the code calls it:
-   "AI", not "engine"; "cloud desktop", not "VM".
-5. **Every state is designed.** Empty, loading, error, long text, narrow
-   window, light and dark skins. Nobody ships only the happy path.
-6. **Everyone can use it.** Keyboard, touch, screen readers, right-to-left
-   languages and reduced motion are part of the design, not a follow-up.
-7. **Borrow the feel, never the form.** Another product can inspire the
+2. **One product, one design system.** A new screen looks like it was always
+   there. Build on `var(--b-*)` tokens, `src/beautiful/` primitives and
+   existing product words. A one-off style is a bug.
+3. **Neutral cool-gray hierarchy + `1px` hairline rings.** Depth comes from
+   subtle lightness steps (`--b-page` → `--b-surface` → `--b-surface-raised`)
+   paired with crisp `1px` hairline rings (`0 0 0 1px var(--b-line)`), never
+   heavy borders or thick black drop shadows. Dark mode pairs deeper elevation
+   shadows with a `1px` top specular rim (`inset 0 1px 0 oklch(1 0 0 / 0.04)`).
+4. **Restrained colour — monochrome controls, semantic accents only.** Primary
+   buttons, active chips, checked switches and selected calendar days use
+   `--b-ink` with `--b-on-ink` foreground, never saturated brand blue. Reserve
+   `--b-brand` for focus rings, subtle brand badges, drag-over states and
+   today indicators; reserve semantic tones strictly for status, alerts and
+   destructive actions.
+5. **Dashed structural dividers vs. solid internal dividers.** Major
+   architectural seams use `1px dashed var(--b-line)`; quieter internal
+   dividers use `1px solid var(--b-line-soft)`.
+6. **Name it, don't explain it — in plain words.** A good label beats a
+   paragraph. If a control needs a sentence of help text to be understood,
+   rename or redesign it first. Say what a person knows, not what the code
+   calls it: "AI", not "engine"; "cloud desktop", not "VM".
+7. **Every state is designed, and everyone can use it.** Empty, loading,
+   error, long text, narrow window, light and dark themes, keyboard, touch,
+   screen readers, right-to-left languages and reduced motion are part of the
+   design, not a follow-up.
+8. **Borrow the feel, never the form.** Another product can inspire the
    finish. Don't copy its signature parts; build ours.
 
 ## 2. Where things go
 
 The app has three places: the **sidebar** (bots and conversations), the
-**chat**, and the **bot panel** (everything about one bot). Put new things
-where they belong instead of adding new places.
+**chat**, and the **bot panel** (everything about one bot), plus app-wide
+**Settings**. Put new things where they belong instead of adding new places.
 
 - **No new header buttons.** The chat header shows the bot, its model and its
   screen. Anything else goes in the bot panel, a menu or the command palette.
@@ -63,189 +89,301 @@ where they belong instead of adding new places.
 - **Don't hide everyday features.** A thing most people use must be reachable
   in two clicks from the chat.
 
-## 3. Colour
+## 3. Colour and `oklch` tokens (Light and Dark)
 
-Every colour comes from a token in [`src/styles.css`](src/styles.css). Use
-them through Tailwind (`bg-panel`, `text-ink-secondary`, `border-hairline`).
+Every Beautiful UI token lives under `.bui` in
+[`src/beautiful/beautiful.css`](src/beautiful/beautiful.css). Never write raw
+hex, `rgb()`, `rgba()`, `oklch()` literals or Tailwind palette classes
+(`bg-white`, `text-black`, `text-gray-500`, `border-gray-200`) in component
+styles when a `var(--b-*)` token exists. The only exception is a third-party
+logo that requires its own brand plate.
 
-| Job | Tokens |
-|---|---|
-| Surfaces | `app` (chat), `panel` (sidebar), `card`, `raised` / `raised-hover` (selected row), `inset` (search field), `control`, `menu` / `menu-hover` / `menu-active`, `composer` |
-| Text | `ink` (primary), `ink-secondary` (supporting), `ink-tertiary` (timestamps, hints, placeholders) |
-| Lines | `hairline` (borders, dividers), `edge` (where two panes meet) |
-| Accent | `accent`, `accent-text` (accent-coloured text), `accent-ink` (text on an accent fill), `focus` (keyboard ring) |
-| Status | `success`, `warning`, `danger`, each with an `-ink` for text on its fill |
-| Bots | `identity-*`, one per bot colour |
+### Surfaces and elevation
 
-Rules:
+| Token | Light | Dark | sRGB (Light / Dark) | Usage |
+|---|---|---|---|---|
+| `--b-page` | `oklch(0.985 0.001 286.376)` | `oklch(0.145 0.005 264)` | `#fafafb` / `#090a0c` | App background, Electron `BrowserWindow.backgroundColor` |
+| `--b-canvas` | `oklch(0.961 0.002 247.84)` | `oklch(0.185 0.006 260)` | `#f1f2f3` / `#111315` | Recessed tracks (`SegmentedControl`, neutral badges, date ranges) |
+| `--b-surface` | `oklch(1 0 0)` | `oklch(0.205 0.006 260)` | `#ffffff` / `#16171a` | Cards, sidebar, inputs, resting buttons |
+| `--b-surface-raised` | `oklch(1 0 0)` | `oklch(0.238 0.007 260)` | `#ffffff` / `#1d1f22` | Floating overlays (`BuiModal`, `BuiSelect`, `BuiDropdown`, `BuiDatePicker`, segment thumb) |
+| `--b-inset` | `oklch(0.979 0.002 247.839)` | `oklch(0.168 0.005 262)` | — | Dialog footers, table headers, upload dropzones, disabled inputs, neutral alerts, `.bui-kbd` |
+| `--b-hover` | `oklch(0.968 0.002 247.839)` | `oklch(0.258 0.007 260)` | — | Interactive row hover fill and `GlideMenu` highlight |
+| `--b-hover-2` | `oklch(0.933 0.003 247.86)` | `oklch(0.308 0.008 260)` | — | Nested/secondary hover (input clear button, calendar preset hover) |
 
-- **No raw colours.** No hex, `rgb()`, or Tailwind palette classes
-  (`text-gray-500`, `bg-white`, `text-black`). A skin can't restyle them.
-  The only exception is a third-party logo that needs its own plate.
-- **Neutral hover and pressed fills match the sidebar:** use `interaction:bg-raised/50`.
-  Use the same fill for keyboard highlighting when a control uses a filled focus state.
-- **Hierarchy comes from ink, not colour.** Use the three ink levels and
-  size. Don't use grey hex values or extra opacity to make a fourth level.
-- **Accent is rare.** Use it for links, focus and the selected state. In
-  Midnight and Daylight the primary button is a neutral ink pill, not an
-  accent one. Give a view one primary action at most.
-- **Status colours mean status.** Use `danger` for destructive actions and
-  errors only, never as decoration.
-- **Bot colours belong to bots.** Use `identity-*` only for things owned by
-  one bot: its mark, its bubble, `.bot-button`.
-- **A new token goes in every skin.** `src/lib/skins.test.ts` fails
-  otherwise. Run `pnpm check:contrast`: text clears 4.5:1 on every surface it
-  sits on.
-- **Check both reference skins.** Midnight (dark) and Daylight (light) are the
-  reference skins; every change is checked in both. The other skins restyle
-  tokens, so a change that only uses tokens works there too.
+### Ink ramp (WCAG AA/AAA verified)
+
+| Token | Light | Dark | Dark contrast on `--b-surface` | Usage |
+|---|---|---|---|---|
+| `--b-ink` | `oklch(0.22 0.006 258.361)` | `oklch(0.935 0.005 264)` | 14.77:1 | Primary text, headings, primary button / checked switch / selected day fill |
+| `--b-ink-2` | `oklch(0.49 0.01 264.477)` | `oklch(0.735 0.009 264)` | 7.61:1 | Secondary copy, nav items, ghost buttons, descriptions |
+| `--b-ink-3` | `oklch(0.67 0.009 264.505)` | `oklch(0.56 0.009 264)` | 3.84:1 | Placeholders, muted timestamps, carets, subtle metadata |
+| `--b-ink-hover` | `oklch(0.16 0.006 258)` | `oklch(0.985 0.003 264)` | — | Primary button hover fill |
+| `--b-on-ink` | `oklch(1 0 0)` | `oklch(0.155 0.006 260)` | 16.12:1 on `--b-ink` | Text and icons on `--b-ink` fills (never hardcode `#fff`) |
+
+### Hairlines, brand and semantic tokens
+
+- **Hairlines:** `--b-line` (structural hairline), `--b-line-strong` (controls
+  and floating overlays), `--b-line-soft` (quiet internal row separators).
+- **Brand:** `--b-brand`, `--b-brand-ink`, `--b-brand-tint` (focus rings,
+  subtle brand badges, drag-over states and today indicators). If overriding
+  brand tokens on a wrapper, always define both Light and Dark values; never
+  alter the core neutral ink/surface ramp casually.
+- **Semantic pairs:** `--b-green` / `--b-green-tint`, `--b-orange` /
+  `--b-orange-tint`, `--b-red` / `--b-red-tint`, `--b-gold` / `--b-gold-tint`,
+  `--b-purple` / `--b-purple-tint`.
+- **Solid destructive:** `--b-red-solid`, `--b-red-solid-hover`, `--b-on-red`
+  (maintains ≥ 4.72:1 contrast in dark mode). Use destructive red for errors
+  and irreversible actions only, never decoration.
+- **Floating & scrims:** `--b-scrim`, `--b-scrim-soft`, `--b-tooltip-bg` /
+  `--b-tooltip-fg`, `--b-toast-bg` / `--b-toast-fg`, `--b-switch-knob` /
+  `--b-switch-knob-checked`.
+- **Bot identity colours:** `identity-*` tokens belong strictly to individual
+  bots (their avatar mark, their bubble, `.bot-button`), never general UI
+  chrome.
+
+### Dark mode architecture and invariants
+
+`beautiful.css` activates dark tokens whenever any of the following match:
+
+1. `<div class="bui" data-theme="dark">` (explicit on the `.bui` root).
+2. `[data-theme="dark"] .bui:not([data-theme="light"])` (inherited onto `.bui`
+   Portal children).
+3. `.dark .bui:not([data-theme="light"])` (Tailwind `.dark` interop).
+4. `data-theme="system"` under `@media (prefers-color-scheme: dark)`.
+
+Mandatory invariants:
+
+- **Wrap every Beautiful UI tree in `<BuiProvider theme={...}>`.** It provides
+  `.bui`, `data-theme`, `BuiPortalContext` and `<BuiToastHost />` together so
+  portaled modals, selects, dropdowns, date pickers and toasts inherit dark
+  mode automatically and never flash light in `document.body`.
+- **Sync with active skins and Electron `nativeTheme`.** While legacy skins
+  coexist (`data-skin`), resolve Beautiful UI's Light/Dark theme via
+  `useSettingsBuiTheme()` / `skinToBuiTheme()` in
+  [`src/beautiful/theme.ts`](src/beautiful/theme.ts). On Electron desktop
+  windows, keep `BrowserWindow.backgroundColor` (`#fafafb` light / `#090a0c`
+  dark) and `nativeTheme.themeSource` synchronized so cold launches never
+  flash white.
+- **Never write `color: #fff` or `background: #fff`** inside `.bui` or custom
+  views; use `var(--b-surface)`, `var(--b-surface-raised)`, `var(--b-ink)` and
+  `var(--b-on-ink)`.
+- **Give every view at most one primary action** (`<BuiButton variant="primary">`).
+  Hierarchy comes from `--b-ink` / `--b-ink-2` / `--b-ink-3` and spacing, not
+  ad-hoc grey hexes or opacity hacks.
+- **Verify Light and Dark on every change** (including Daylight and Midnight
+  reference skins where legacy surfaces remain, and `pnpm check:contrast`).
 
 ## 4. Type
 
-Midnight and Daylight use **Geist** for text and **Geist Mono** for code, keys
-and paths. A skin may choose its own face; components never set `font-family`
-and never add fonts.
+Beautiful UI uses **Inter** (`@fontsource-variable/inter`, falling back to
+`ui-sans-serif, -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", system-ui, sans-serif`)
+with OpenType features `"cv11", "ss01"`, and **Geist Mono** /
+`ui-monospace, "SF Mono", Menlo, Consolas, monospace` for code, IDs, shortcuts
+and paths. Components never hardcode custom `font-family` declarations or add
+extra web fonts.
 
 | Use | Size / line height | Weight | Ink |
 |---|---|---|---|
-| Page or dialog title | 20px, `tracking-[-0.01em]` | 600 | `ink` |
-| Sheet or section title | 17px | 600 | `ink` |
-| Chat bubble (Simple) | 15 / 22px | 400 | `ink` |
-| Menu item (`MENU_ITEM`) | 14 / 18px | 400 | `ink` |
-| Body, rows, menu rows (`MENU_ROW`) | 13 / 18px | 400 | `ink` or `ink-secondary` |
-| Names in lists | 13 / 18px | 500 | `ink` |
-| Speaker names in transcripts (people and bots) | 13px | 600 | bot colour, else `ink-secondary` |
-| Meta, hints, group labels | 12 / 16px | 400 (group labels 500) | `ink-tertiary` |
-| Keycaps (`ShortcutHint`), tiny badges | 11px | 400 | `ink-secondary` or `ink-tertiary` |
+| Page or window title | 18–20px, `tracking-[-0.02em]` | 600 | `--b-ink` |
+| Card, dialog or section title | 14–15px, `tracking-[-0.015em]` | 600 | `--b-ink` |
+| Chat transcript prose | 15 / 22px | 400 | `--b-ink` |
+| Base desktop body and setting rows | 13–13.5px / 1.5 | 400 (row names 500) | `--b-ink` or `--b-ink-2` |
+| Speaker names in transcripts | 13px | 600 | bot colour, else `--b-ink-2` |
+| Control labels and buttons | 12.5px (`sm`: 12px) | 500 | set by `.bui-btn` / field label |
+| Monospace code, IDs and paths | 12px | 400 | `--b-ink` or `--b-ink-2` |
+| Meta, hints, badges, keycaps (`.bui-kbd`) | 11.5–12px (11px floor) | 400 (group labels/headers 500–600) | `--b-ink-2` or `--b-ink-3` |
 
 Rules:
 
-- **Buttons size their own labels.** `.ui-button` and its variants set the
-  size and weight; don't add text classes to them.
-- **Stick to the table.** No 16px or 18px body text, and no new text under 11px.
-- **Three weights:** 400 for text, 500 for names and labels, 600 for titles
-  and for speaker names in transcripts. No 700.
-- **Sentence case everywhere.** Titles, buttons, menu items and labels.
-  No ALL CAPS labels and no Title Case.
-- **One line for titles and rows.** Truncate with `truncate` and keep the
-  full text reachable (a `title` or the opened view). Let body text wrap.
-- **Numbers that change in place** (timers, counts, usage) use
-  `tabular-nums` so they don't jitter.
+- **Buttons size their own labels.** `BuiButton` / `.bui-btn` variants set size
+  and weight; don't layer text-size utilities onto them.
+- **Stick to the scale.** No 16px or 18px body copy, and no text under `11px`.
+- **Three weights only:** `400` for prose, `500` for control labels and row
+  names, `600` for titles, table headers and speaker names. Never `700`.
+- **Sentence case everywhere.** Page titles, section headings, buttons, menu
+  items and badges use sentence case — never ALL CAPS and never Title Case.
+- **One line for titles and interactive rows.** Truncate with `truncate` and
+  keep the full text reachable (`title` or opened detail). Let body copy wrap.
+- **Tabular numerals (`tabular-nums`)** on every number that aligns or updates
+  in place: counts, dates, sizes, timers, usage, spending and pagination.
 
-## 5. Shape
+## 5. Shape, borders and elevation
 
-Midnight and Daylight share one radius scale. Other skins, and phone-width
-windows, retune the radius tokens, which is why you use the class for the
-element's job and never a pixel value:
+### Radius scale
 
-| Element | Radius | Class |
+Use Beautiful UI's radius tokens — never arbitrary pixel values like
+`rounded-[10px]` or `rounded-[14px]`:
+
+| Element | Radius | Token / rule |
 |---|---|---|
-| Buttons, pills, chips, avatars | full | the button and chip classes, `rounded-full` |
-| Menu rows | 6px | `rounded-md` |
-| Fields, controls, sidebar rows | 8px | `rounded-lg` |
-| Cards, menus, popovers | 12px | `rounded-xl` |
-| Dialogs | 14px | `.ui-modal` |
-| Bubbles, cards in the transcript | 18px | `rounded-4xl` |
-| Composer | 22px (18px once it wraps) | set by the composer |
-| Window panes | 0 | |
+| Badges, chips, kbd keycaps, small menu rows | `6px` | `--b-r-chip` |
+| Buttons, inputs, selects, nav rows, segments | `8px` | `--b-r-control` |
+| Cards, alerts, dropdown menus, popovers, calendars | `10px` | `--b-r-card` |
+| Floating windows, modals, sheets | `14px` | `--b-r-window` |
+| Pills, switches, icon-only circular buttons, avatars | `999px` | `999px` / `rounded-full` |
 
-- **No in-between values** (`rounded-[10px]`, `rounded-[14px]`). Pick the step
-  for the element's job.
-- **A nested shape is smaller than its container.** A card (12) in a dialog
-  (14) is right; a 12px card inside a 12px menu is not.
+A nested shape is always smaller than its container (`--b-r-control` inside
+`--b-r-card`, `--b-r-card` inside `--b-r-window`).
 
-## 6. Space and layout
+### Dividers and hairline elevation
 
-- **Use the 4px grid.** Tailwind's spacing scale. An arbitrary value like
-  `py-[7px]` belongs in a shared recipe with a reason, not in a one-off.
-- **One inset per surface.** Everything in a panel, menu or card starts at the
-  same left edge and ends at the same right edge. Leading icons sit in a fixed
-  gutter (`MENU_GUTTER`, 16px) so labels line up whether or not a row has an
-  icon.
-- **Labels line up with their heading.** Put shortcut letters, counts and
-  chevrons at the end of a row, not before the label.
-- **Control heights: 24, 28, 32 or 36px.** Menu rows are 30px. On touch
-  screens, targets grow to 40–44px with the `touch:` variant.
-- **Group with space before you group with lines.** Add a divider only between
-  groups that space alone can't separate. Never a divider under a heading.
-- **No cards inside cards.** If a card needs sections, use spacing and a group
-  label.
-- **Use logical properties.** Write `ms-`, `me-`, `ps-`, `pe-`, `start-` and
-  `end-`, never `ml-` or `left-`, so right-to-left layouts mirror. Directional
-  icons flip with `rtl:-scale-x-100`.
-- **Design for 1440×900 and check it narrow.** Nothing may clip or overlap at
-  the smallest window the app allows.
+- **`1px dashed var(--b-line)`** marks major architectural boundaries: sticky
+  topbar bottom, sidebar edge, `BuiCard` header bottom, `BuiModal` header
+  bottom and calendar footer top (`.bui-divider-dashed`).
+- **`1px solid var(--b-line-soft)`** marks quieter internal boundaries: setting
+  rows inside a group, table rows, dialog footers and search separators inside
+  popups (`.bui-divider`).
+- **Group with space before lines.** Never draw a divider directly under a
+  standalone section heading, and **never nest cards inside cards** (use
+  spacing and a group label instead).
+- **Use Beautiful UI shadow tokens, never raw `shadow-md`/`shadow-xl`:**
+  - Resting surfaces & controls: `--b-shadow-hairline`, `--b-shadow-btn`,
+    `--b-shadow-primary`, `--b-shadow-input`, `--b-shadow-card`.
+  - Floating overlays: `--b-shadow-raised` (menus, popovers, segment thumb) and
+    `--b-shadow-overlay` (modals, floating windows). Never rely on dark drop
+    shadows without a `1px` ring in dark mode.
+- **Rich content in a chat reply stays in one bubble:** tables, code blocks and
+  quotes use a `1px` hairline and faint inset tint rather than heavy nested
+  cards.
+- **Scrims** (`--b-scrim` / `--b-scrim-soft`) dim the background behind modal
+  dialogs only; nothing else dims the app.
+
+### Z-index ladder
+
+| Layer | `z-index` | Elements |
+|---|---:|---|
+| Sticky topbar / titlebar | `30` | `.bui-titlebar`, sticky pane headers |
+| Modal & drawer backdrop | `1500` | `.bui-backdrop`, `.bui-drawer-backdrop` |
+| Hover popover | `1600` | `.bui-popover-card` |
+| Floating menus & calendar | `2000` | `.bui-menu-popup`, `.bui-calendar-popup` (safe above modals) |
+| Toast notifications | `2050` | `.bui-toast-host` |
+| Tooltip | `2100` | `.bui-tooltip-bubble` |
+
+## 6. Space, desktop shell and Electron chrome
+
+- **Single-viewport desktop rhythm.** Lock the outer desktop shell to
+  `height: 100dvh; overflow: hidden` and scroll only inside designated
+  `.bui-scroll` containers (`min-height: 0`, 7px rounded thumb, transparent
+  track). Never create competing nested page + card scrollbars.
+- **Standard heights:**
+  - Sticky topbar: `50–52px`; Electron frameless `.bui-titlebar`: `38px`.
+  - Sidebar: `224px` expanded / `60px` collapsed (`grid-template-columns`
+    transition `220ms var(--b-ease)`).
+  - Controls: text inputs `34px`; buttons, selects and segmented controls
+    `32px` (`sm`: `28px`, `xs`: `24px`); nav rows `34px`. On touch screens, hit
+    targets grow to `40–44px` via `touch:`.
+- **4px spacing grid & stack helpers.** Use Tailwind's 4px scale alongside
+  `.bui-stack` (`gap: 14px`), `.bui-stack-lg` and `.bui-row`. Keep one
+  consistent horizontal inset per surface and a fixed leading icon gutter so
+  labels align whether or not a row has an icon. Put counts, shortcuts and
+  chevrons at the trailing end of the row.
+- **Use logical properties for RTL.** Write `ms-`, `me-`, `ps-`, `pe-`,
+  `start-`, `end-` and `inset-inline-*`, never physical `ml-` or `left-`, so
+  right-to-left layouts mirror cleanly. Flip directional chevrons/arrows with
+  `rtl:-scale-x-100`.
+- **Electron frameless chrome:**
+  - Reserve platform traffic-light / caption safe insets (`darwin`: left
+    `78px`, right `12px`; `win32`/`linux`: left `12px`, right `142px`, height
+    `38px`).
+  - Mark custom interactive widgets inside `.bui-titlebar` with `.bui-no-drag`.
+  - Apply `.bui-window-blurred` when the desktop window loses OS focus so
+    chrome dims subtly like native macOS/Windows windows.
+  - Keep `user-select: none` on UI chrome (buttons, tabs, nav, titlebar) and
+    `user-select: text` on messages, logs, tables and detail values.
+- **Design for `1440×900` and verify narrow + `125%` DPI scaling.** Pair flex
+  children with `min-w-0` so nothing clips or overflows horizontally at the
+  minimum supported window width.
 
 ## 7. Icons
 
-- **Use `lucide-react` only.** No emoji as icons, no icon fonts, no
-  hand-drawn SVGs for things Lucide has. Product marks (the Maus, third-party
-  logos) are the exception.
-- **Sizes:** 16px in menus, rows and toolbars; 14px next to 12–13px text.
-- **Don't set `strokeWidth`.** The stylesheet draws Lucide at 1.75, and menus
-  at 1.5 through `MENU_SHEET`. Menu code that passes `MENU_STROKE` is the one
+- **Use `lucide-react` (and the thin wrappers in [`src/beautiful/icons.tsx`](src/beautiful/icons.tsx)).**
+  No emoji as icons, no icon fonts, and no hand-drawn SVGs for concepts Lucide
+  already covers. Product marks (the Maus, third-party logos) are the only
   exception.
-- **Icons are bare.** Don't put them in tinted squares or circles. A bot's
-  avatar is the only mark that gets a plate.
-- **Decorative icons get `aria-hidden="true"`.** An icon-only button needs an
-  `aria-label`, and a `title` when its meaning isn't obvious.
-- **One icon, one meaning.** If an icon already means something in the app,
-  don't reuse it for something else.
+- **Sizes and stroke:** `16px` in navigation, rows and toolbars; `14px` next to
+  `12–13px` text; `1.75` stroke weight.
+- **Icons are bare.** Never place icons inside tinted square or circular
+  plates; a bot's avatar is the only mark that gets a coloured plate.
+- **Accessibility:** decorative icons carry `aria-hidden="true"`. Icon-only
+  buttons (`<BuiButton icon={...} aria-label="..." />`, which auto-applies
+  circular `.bui-btn-icon`) require an `aria-label`, plus a `title` when the
+  action isn't self-evident.
+- **One icon, one meaning.** Don't reuse an established icon for a different
+  concept elsewhere in the app.
 
-## 8. Surfaces and depth
+## 8. Components and recipes (`src/beautiful/`)
 
-- **Only floating things cast shadows:** menus, popovers and dialogs. Use
-  `menu-surface` or `popover-surface`, which carry each skin's shadow. Cards
-  in the page are flat, with a `hairline` border or a tint.
-- **Borders are 1px `hairline`.** Panes meet on a 0.5px `edge`. An element in
-  the page gets a border or a tint, not both, and no shadow. Floating surfaces
-  take their surface class, which already balances all three.
-- **Rich content in a reply stays in the bubble.** Tables, code and quotes are
-  drawn alike: no fill of their own, a 1px hairline and a faint tint. One
-  reply is one bubble.
-- **Scrims** (`ui-scrim`) dim the app behind a modal dialog; nothing else
-  dims the app.
-
-## 9. Components
-
-Reuse what exists. If something is missing, add it once to the shared module
-and use it everywhere, rather than styling a one-off.
+Reuse `src/beautiful/` primitives and shared wrappers instead of styling custom
+controls. If a primitive is genuinely needed across multiple views, add it once
+to `src/beautiful/` and reuse it everywhere.
 
 | You need | Use |
 |---|---|
+| Theme scope, portals & toast host | `<BuiProvider theme={...} withToast>` (`src/beautiful/provider.tsx`); `useSettingsBuiTheme` / `skinToBuiTheme` (`src/beautiful/theme.ts`) |
 | Class merging | `cn()` from `src/lib/cn.ts` |
-| A button | `.ui-button` with `-sm` / `-md` / `-lg`, `-pill`, `-primary`, or `.ui-icon-button` |
-| A chip or pill | `.ui-chip` (static), `.ui-pill` (clickable) |
-| A menu | `MENU_SHEET`, `MENU_ROW`, `MENU_LABEL`, `MENU_SEPARATOR`, `MENU_META` and the rest of `src/components/menu-recipe.ts`; `SidebarPopoverMenu` for anchored menus; `useMenuMotion` |
-| A dropdown | `Select` from `src/components/Select.tsx`; never a native `<select>` |
-| A dialog | `.ui-modal`; `useModalDialog` for the focus trap, Escape and returning focus |
-| A confirmation | No unrequested prompts (see [section 2](#2-where-things-go)). Modal confirmations use `ConfirmDialog` |
-| Closing on Escape or outside click | `usePopoverDismiss` |
-| A switch | `Switch` from `src/components/SettingsPrimitives.tsx` (`BuiSwitch` inside Settings) |
-| Settings rows & controls | `SettingsGroup`, `SettingRow`, `SettingsDisclosureRow`, and `src/beautiful/` (`BuiProvider`, `BuiButton`, `BuiSelect`, `BuiModal`, `GlideMenu`, `SegmentedControl`) |
-| Bot panel rows | `src/components/bot-panel/rows.tsx` (`NavRow`, `SwitchRow`, `Segmented`, `ItemRow` and more) |
-| A keyboard shortcut hint | `ShortcutHint` |
+| Buttons | `BuiButton` (`variant="default" \| "primary" \| "ghost"`, `danger`, `size="md" \| "sm" \| "xs"`, `icon`, `loading`) |
+| Toggle switch | `BuiSwitch` (`role="switch"`, `aria-checked`), or `Switch` from `src/components/SettingsPrimitives.tsx` |
+| Segmented tabs / pill switcher | `SegmentedControl` (`roleMode="group" \| "tabs"`, GPU `translate3d` sliding thumb, RTL-aware arrow keys) |
+| Hover-gliding nav list | `GlideMenu` wrapping items marked with `data-glide-row` |
+| Text inputs | `BuiInput` (`prefix`, `allowClear`) and `BuiTextArea` (`.bui-scroll`, `showWordLimit`) |
+| Dropdown select | `BuiSelect` (portal popup, viewport flip, `showSearch`, keyboard nav) — **never** a native `<select>` |
+| Date picker | `BuiDatePicker` (`YYYY-MM-DD`, zero external date deps, localized calendar popup) |
+| File upload | `BuiFileUpload` (keyboard-accessible drag-and-drop dropzone + file list) |
+| Cards, alerts, badges, empty states | `BuiCard`, `BuiAlert`, `BuiBadge`, `BuiEmpty` (`src/beautiful/display.tsx`) |
+| Smooth expand / collapse | `BuiCollapse` and `BuiDisclosure` (CSS Grid `0fr` ↔ `1fr` + `inert` when closed) |
+| Modal dialogs & confirmations | `BuiModal` (portal, focus trap, `Escape`, `returnFocusRef`, enter/exit presence); `ConfirmDialog` for destructive/modal confirmations |
+| Action menus | `BuiDropdown` with `.bui-menu-item` / `.bui-menu-item-danger` |
+| Toast feedback | `buiToast.success(...)` / `buiToast.error(...)` |
+| Floating & presence hooks | `usePresence(open, durationMs)` and `useFloatingPosition(anchorRef, open, opts)` |
+| Grouped setting rows | `SettingsGroup`, `SettingRow`, `SettingsDisclosureRow` (`src/components/SettingsPrimitives.tsx`) |
+| Keyboard shortcut hint | `.bui-kbd` / `ShortcutHint` |
 | Copy to clipboard | `copyText` from `src/lib/copy-text.ts` |
 
-## 10. Motion
+### Standard composition recipes
 
-Motion explains a change. It never decorates.
+- **Data table:** wrap in `<BuiCard bodyStyle={{ padding: 0 }}>` with an inner
+  `.bui-scroll` container. Header (`th`): `height: 36px`, `background: var(--b-inset)`,
+  `color: var(--b-ink-3)`, `11.5px` weight `600` (sentence case),
+  `border-bottom: 1px solid var(--b-line)`. Body rows (`tr`):
+  `border-bottom: 1px solid var(--b-line-soft)`, `hover` `var(--b-hover)`
+  (`120ms ease`), numeric cells `tabular-nums`.
+- **Form field group:** stack fields with `.bui-stack` (`gap: 14px`), each field
+  a flex column (`gap: 6px`) with a `12.5px` weight `500` `var(--b-ink)` label,
+  `.bui-subtle` (`12px`) helper text, and inline `12px` `var(--b-red)` error
+  copy paired with a `--b-red` / `--b-red-tint` focus ring.
+- **Desktop workspace shell:** `height: 100dvh; overflow: hidden; background: var(--b-page)`
+  grid with a `var(--b-surface)` sidebar (`border-inline-end: 1px dashed var(--b-line)` +
+  `<GlideMenu>`), a sticky frosted topbar (`height: 52px`,
+  `border-bottom: 1px dashed var(--b-line)`,
+  `background: color-mix(in srgb, var(--b-page) 90%, transparent)`,
+  `backdrop-filter: blur(12px)`), and a `.bui-scroll` `<main>` region.
 
-- **Use the tokens:** `animate-pop-in` / `pop-out` (menus, 200ms),
-  `animate-panel-in` (240ms), `animate-msg-in` (180ms), `animate-fade-in`.
-  Movement eases with `cubic-bezier(0.22, 1, 0.36, 1)`; fades use `ease-out`.
-- **300ms ceiling.** Only first-run onboarding may run longer.
-- **Nothing scales in from zero.** Things grow from about 96% and fade.
-- **Hover and press transitions are 120ms** on colour and opacity only. Don't
-  animate layout.
-- **No loops** except a live status that is really live (a bot working).
-  Never animate something just to draw the eye.
-- **Respect reduced motion.** Pair every transition with
-  `motion-reduce:transition-none` and every animation with
-  `motion-reduce:animate-none`, or gate it in CSS on
-  `prefers-reduced-motion` and `[data-reduced-motion="true"]`.
+## 9. Motion
 
-## 11. Words
+Motion explains spatial transitions and tactile response. It never decorates.
+
+- **Single easing curve:** `--b-ease: cubic-bezier(0.23, 1, 0.32, 1)`, with a
+  **`300ms` ceiling** across app UI (only first-run onboarding may run longer).
+- **Tactile press & GPU glide:** buttons press to `scale(0.965)` and nav rows
+  to `scale(0.985)`. Active thumbs (`SegmentedControl`) and hover highlights
+  (`GlideMenu`) move via GPU-composited `transform: translate3d(...)`.
+- **Smooth appear/disappear and expand/collapse:**
+  - Overlays, modals, dropdowns and toasts mount/unmount through `usePresence`
+    (`150–220ms`), fading and scaling from ~`0.96` — **nothing scales in from
+    zero**.
+  - Inline conditional sections and disclosures expand/collapse smoothly via
+    `<BuiCollapse>` (`grid-template-rows: 0fr` ↔ `1fr` with subtle opacity and
+    `translateY`, marking collapsed content `inert`).
+- **Hover transitions are `120ms`** on background, border/ring and opacity
+  only; never animate arbitrary box-model layout properties on hover.
+- **No infinite loops** except a genuinely active task/loading spinner
+  (`IconLoader`).
+- **Respect reduced motion.** Gate every transition and keyframe animation on
+  `@media (prefers-reduced-motion: reduce)` and
+  `:root[data-reduced-motion="true"]` (and check `isReducedMotion()` in JS
+  presence hooks).
+
+## 10. Words
 
 The words are part of the design. Write the way a calm, competent colleague
 talks.
@@ -264,96 +402,84 @@ talks.
   the retired ones and the internal words to avoid.
 - **Show values, not explanations.** "Theme · Midnight" beats a sentence about
   themes. "Your name · Not set yet" beats an empty field with grey text.
-- **Empty states are one line and one action.** Say what goes here and how
-  to add the first one. No paragraphs, no illustrations made for the occasion.
+- **Empty states are one line and one action** (`BuiEmpty` or a compact inline
+  row). Say what goes here and how to add the first one. No paragraphs, no
+  decorative illustrations.
 - **Never promise.** No "coming soon" and no teasers for unbuilt features.
 - **Use "…" (one character)** for work in progress ("Saving…") and for a
   command that asks for more before acting ("Rename…").
 - **Every string goes through `t("…")`** with its English in
-  `src/locales/en.json`. Changing the English of an existing key makes its
-  translations stale; follow [`docs/localization.md`](docs/localization.md).
-  Placeholders are never labels: a field has a visible label or a clear
-  `aria-label`.
+  [`src/locales/en.json`](src/locales/en.json). Changing the English of an
+  existing key makes its translations stale; follow
+  [`docs/localization.md`](docs/localization.md). Placeholders are never
+  labels: every field has a visible label or a clear `aria-label`.
 
-## 12. States
+## 11. States
 
 Before a UI change is done, it handles each of these:
 
-- **Default, hover, focus-visible, pressed, disabled.** The shared classes
-  dim disabled controls themselves; a custom row uses `disabled:opacity-50`
-  and drops its hover fill. Say why it's disabled when the reason isn't
-  obvious.
-- **Loading.** Keep the layout steady; reserve the space. A spinner only if it
-  takes over 300ms. No skeletons for things that load in under a second.
-- **Empty.** See [section 11](#11-words).
-- **Error.** Inline, next to what failed, with a way to retry.
+- **Default, hover, focus-visible, pressed, disabled.** `src/beautiful/`
+  primitives style disabled states and suppress hover/press automatically; a
+  custom row uses `disabled:opacity-50` and drops its hover fill. Explain why
+  a control is disabled when the reason isn't obvious.
+- **Loading.** Keep layout dimensions steady and reserve space. Show a spinner
+  only when work takes over `300ms`; no skeletons for things that load in under
+  a second.
+- **Empty.** See [section 10](#10-words).
+- **Error.** Inline (`BuiAlert` or field-level `--b-red` message), next to what
+  failed, with a clear way to retry.
 - **Long and odd content.** A 60-character name, a 2,000-row table, an emoji,
-  Arabic or Hebrew text, no avatar.
-- **Narrow window, touch screen, light and dark skins.**
+  Arabic or Hebrew RTL text, missing avatar.
+- **Narrow window, `125%` DPI scaling, touch screen, Light and Dark themes.**
 
-## 13. Settings panel (Beautiful UI)
+## 12. Accessibility
 
-The global Settings panel (`src/components/settings/` and `src/beautiful/`) uses
-the Beautiful UI desktop design system while the rest of the app keeps its 13
-built-in skins (`data-skin`) and custom themes:
+- **Visible keyboard focus.** Interactive controls inside `.bui` show a crisp
+  `--b-brand` / `--b-brand-tint` focus-visible ring (`3:1` minimum edge
+  contrast) and honour `forced-colors` system highlights.
+- **Everything works from the keyboard.** Menus, selects and segmented controls
+  support Arrow keys (RTL-aware on horizontal groups), Home/End, Enter/Space
+  and Escape. `Tab` never lands inside collapsed or hidden regions (`inert` /
+  `hidden`).
+- **Hover-only actions also appear on touch and keyboard focus.** Pair any
+  `group-hover:opacity-100` reveal with a `touch:` rule and `focus-visible` /
+  `focus-within`. `src/components/touch-actions.test.ts` enforces this.
+- **Disclosures and collapses** trigger from a `<button>` with `aria-expanded`
+  and `aria-controls`, paired with `BuiCollapse` (`inert` when closed) or the
+  `hidden` attribute.
+- **Modals trap focus and restore it** (`BuiModal` / `ConfirmDialog` via
+  `returnFocusRef` and opener tracking). Destructive confirmations mark Cancel
+  with `data-autofocus` so a stray `Enter` never confirms deletion.
+- **Semantic ARIA roles:** `role="switch"` + `aria-checked` for switches,
+  `aria-pressed` for toggle chips, `role="radiogroup"` / `role="tablist"` on
+  `SegmentedControl`, and `role="alert"` / `role="status"` (`aria-live="polite"`)
+  on dynamic feedback (`BuiAlert`, `BuiToastHost`).
+- **Contrast:** body text clears `4.5:1` and control edges/focus rings clear
+  `3:1` in both Light and Dark themes (and across remaining skins).
+- **Chat text and free-text inputs use `dir="auto"`** so mixed-direction prose
+  reads naturally.
 
-- **Scoped theme sync:** `SettingsWindow` wraps the Settings modal in
-  `<BuiProvider theme={useSettingsBuiTheme()} withToast data-settings-look="bui">`,
-  mapping the active skin's lightness (`skinToBuiTheme`) to Beautiful UI `light`
-  or `dark` `oklch` tokens (`var(--b-*)`) so portaled menus, modals, tooltips
-  and toasts match automatically.
-- **Hairline & monochrome discipline:** Controls stay monochrome
-  (`--b-ink` / `--b-on-ink`); semantic tones are reserved for live status,
-  alerts and destructive actions. Major shell seams use `1px dashed var(--b-line)`
-  and row dividers use `1px solid var(--b-line-soft)`. Never hardcode light-only
-  hex or `rgba()` surfaces inside `src/beautiful/` or `src/components/settings/`.
-
-## 14. Accessibility
-
-- **Keyboard focus.** Buttons and search fields keep their resting appearance
-  in the app themes. Buttons use the system highlight in forced-colors mode.
-  Other fields can use a border in `--color-focus`.
-- **Everything works from the keyboard.** Menus move with the arrows, Home and
-  End, type-ahead, Enter and Escape (`src/components/model-menu-keys.ts`,
-  `src/lib/menu-keys.ts`). Tab never lands on something hidden.
-- **Hover-only controls also show on touch and on keyboard focus.** Pair
-  `group-hover:opacity-100` with a `touch:` rule and a `focus-visible` or
-  `focus-within` rule. A test enforces this.
-- **Disclosures** use a button with `aria-expanded` and `aria-controls`, and
-  hide their content with the `hidden` attribute.
-- **Dialogs trap focus and give it back** (`useModalDialog`, or
-  `ConfirmDialog`, which does it itself). A destructive
-  confirmation focuses Cancel, so a stray Enter never deletes anything.
-- **Use the right role:** `role="switch"` with `aria-checked` for switches,
-  `aria-pressed` for segmented buttons, `aria-live="polite"` or
-  `role="status"` for messages that appear on their own.
-- **Contrast:** text 4.5:1, focus rings and control edges 3:1, on every skin.
-- **Chat text and inputs use `dir="auto"`** so mixed-direction text reads
-  correctly.
-
-## 15. What the checks enforce
+## 13. What the checks enforce
 
 | Check | Rule |
 |---|---|
-| `pnpm check:contrast` | Every skin's text clears 4.5:1 on its surfaces |
-| `src/lib/skins.test.ts` | Every skin defines every token |
-| `src/lib/control-scale.test.ts` | Button heights 32 / 28 / 24px, on skin tokens |
-| `src/components/Select.guard.test.ts` | No native `<select>` |
-| `src/components/touch-actions.test.ts` | Hover reveals have touch and focus versions |
-| `src/components/chat-dir-auto.test.ts` | Chat inputs use `dir="auto"` |
+| `src/beautiful/theme.test.ts`, `collapse.dom.test.ts`, `segmented.dom.test.ts` | Beautiful UI Light/Dark theme resolution, collapse `inert` lifecycle, segmented keyboard & RTL semantics |
+| `src/components/settings/closed-scale.test.ts` | Closed typography, radius and spacing scale across Settings & Beautiful UI surfaces |
+| `pnpm check:contrast` & `src/lib/skins.test.ts` | Text and control contrast ≥ 4.5:1 / 3:1; skin token completeness while legacy skins coexist |
+| `src/components/Select.guard.test.ts` | No native `<select>` elements |
+| `src/components/touch-actions.test.ts` | Hover-revealed actions include touch and keyboard-focus fallbacks |
+| `src/components/chat-dir-auto.test.ts` | Chat inputs carry `dir="auto"` |
 | `src/lib/copy-text.guard.test.ts` | Clipboard writes go through `copyText` |
-| `src/locales/vocabulary.test.ts`, `everyday-words.test.ts`, `words.test.ts`, `welcome-words.test.ts` | Product words, no internal words, no retired names, no em dashes in the welcome |
-| `pnpm i18n:check` | Locale structure, placeholders, stale translations |
+| `src/locales/vocabulary.test.ts`, `everyday-words.test.ts`, `words.test.ts`, `welcome-words.test.ts`, `settings-words.test.ts` | Product vocabulary, sentence case, no internal or retired terms |
+| `pnpm i18n:check` | Locale structure, placeholders and stale-translation hashes across 16 languages |
 | `scripts/testing/file-size-ratchet.test.ts` | No file grows past its line limit |
 
-## 16. Before you open a UI pull request
+## 14. Before you open a UI pull request
 
-- [ ] It follows sections 1–14, or the PR changes this file and says why.
-- [ ] Only tokens, the radius scale, the type table and existing components.
-- [ ] Checked in **Midnight and Daylight**, at the supported window widths, at 1440×900 and at a narrow width.
-- [ ] Every state in [section 12](#12-states) handled.
-- [ ] Works with the keyboard alone; focus is visible throughout.
-- [ ] New strings go through `t()`; `pnpm i18n:check` passes.
-- [ ] Before/after screenshots in the PR for both skins; a short video for
-      anything that moves.
-- [ ] Screenshots use test data, never real accounts, names or messages.
+- [ ] Follows sections 1–12, or updates `DESIGN.md` in the same PR and explains why.
+- [ ] Built with Beautiful UI tokens (`var(--b-*)`), radius scale, type scale and `src/beautiful/` primitives inside `<BuiProvider>` — zero hardcoded `#fff` / `#000` / light-only `rgba()` or Tailwind gray surface classes.
+- [ ] Verified in **both Light and Dark** modes (and Daylight + Midnight where legacy surfaces interact), at `1440×900`, narrow window width, and `125%` zoom.
+- [ ] Every state in [section 11](#11-states) handled, with smooth `BuiCollapse` / `usePresence` motion and reduced-motion fallbacks.
+- [ ] Operable with the keyboard alone (`Escape`, `Tab` trap, arrow navigation, visible focus, RTL logical properties).
+- [ ] Every user-facing string goes through `t()`; `pnpm i18n:check` and `pnpm lint` pass.
+- [ ] Before/after screenshots in both Light and Dark themes (plus a short recording for motion changes), using test fixture data — never real accounts, names or conversations.
