@@ -160,6 +160,8 @@ describe("what the app may do", () => {
     ["POST", "/api/bots/bot_123/secret-cards/msg_2/save"],
     ["POST", "/api/bots/bot_123/sign-in-cards/msg_3/done"],
     ["POST", "/api/bots/bot_123/sign-in-cards/msg_3/cancel"],
+    ["GET", "/api/phones/self/media/0123456789abcdef0123456789abcdef"],
+    ["POST", "/api/phones/self/media/0123456789abcdef0123456789abcdef"],
   ];
 
   for (const [method, path] of calls) {

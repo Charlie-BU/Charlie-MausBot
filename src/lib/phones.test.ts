@@ -17,16 +17,16 @@ function phone(name: string, capabilities: PublicPhone["registration"]["capabili
 }
 
 describe("phone apps card decisions", () => {
-  it("lists four rows and marks none on the phone when no phone is registered", () => {
+  it("lists six rows and marks none on the phone when no phone is registered", () => {
     const rows = phoneAppRows({}, []);
-    expect(rows.map((r) => r.cap)).toEqual(["calendar", "alarms", "location", "messages"]);
+    expect(rows.map((r) => r.cap)).toEqual(["calendar", "alarms", "location", "messages", "photos", "shortcuts"]);
     expect(rows.every((r) => !r.onPhone && r.grant === "write")).toBe(true);
     expect(phoneAppRows({ phoneApps: {} }, []).every((r) => r.grant === null)).toBe(true);
   });
 
   it("defaults every bot to every grant, the Chief or not; an explicit list wins", () => {
     const chief = { chiefOfStaff: true, phoneApps: undefined };
-    expect(Object.keys(effectivePhoneApps({}))).toHaveLength(4);
+    expect(Object.keys(effectivePhoneApps({}))).toHaveLength(6);
     expect(effectivePhoneApps({}).alarms).toBe("write");
     expect(effectivePhoneApps(chief)).toEqual(effectivePhoneApps({}));
     expect(effectivePhoneApps({ phoneApps: {} })).toEqual({});
@@ -55,7 +55,9 @@ describe("phone apps card decisions", () => {
 
 describe("phone list helpers", () => {
   it("lists allowed apps in capability order", () => {
-    expect(phoneAppChips(phone("P", { messages: "x", calendar: "y", alarms: "z" }))).toEqual(["calendar", "alarms", "messages"]);
+    expect(phoneAppChips(phone("P", { shortcuts: "1", messages: "x", calendar: "y", photos: "full", alarms: "z" }))).toEqual([
+      "calendar", "alarms", "messages", "photos", "shortcuts",
+    ]);
     expect(phoneAppChips(phone("P", {}))).toEqual([]);
   });
 

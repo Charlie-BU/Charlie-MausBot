@@ -1,4 +1,8 @@
 import SwiftUI
+#if os(iOS) && !targetEnvironment(macCatalyst)
+import Photos
+import PhotosUI
+#endif
 
 struct ConnectionsView: View {
     enum Category: String, CaseIterable, Identifiable {
@@ -24,6 +28,7 @@ struct ConnectionsView: View {
     @Environment(\.scenePhase) private var phase
     @State private var category: Category = .all
     @State private var managingAlarms = false
+    @State private var managingShortcuts = false
 
     private var bridge: PhoneBridge { model.phoneBridge }
 
@@ -63,6 +68,9 @@ struct ConnectionsView: View {
         .sheetSurface()
         .sheet(isPresented: $managingAlarms) {
             PhoneAlarmsSheet().environment(model)
+        }
+        .sheet(isPresented: $managingShortcuts) {
+            PhoneShortcutsSheet().environment(model)
         }
         .task {
             bridge.refreshPermissions()
@@ -124,6 +132,25 @@ struct ConnectionsView: View {
                         .font(.footnote)
                         .foregroundStyle(Palette.warning)
                         .frame(maxWidth: .infinity, alignment: .leading)
+                    #if os(iOS) && !targetEnvironment(macCatalyst)
+                    if kind == .photos, case .authorized("limited", _) = state {
+                        Button {
+                            if let presenter = PhoneUIKitHost.topViewController() {
+                                PHPhotoLibrary.shared().presentLimitedLibraryPicker(from: presenter)
+                            }
+                        } label: {
+                            Text("选择照片")
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(Palette.accentText)
+                                .padding(.horizontal, 10)
+                                .frame(minWidth: 44, minHeight: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("调整可访问的照片范围")
+                        .accessibilityIdentifier("photos-limited-picker")
+                    }
+                    #endif
                     #if os(iOS)
                     settingsButton(label: "系统设置", accessibility: "前往系统设置调整" + kind.title)
                     #endif
@@ -171,6 +198,35 @@ struct ConnectionsView: View {
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("manage-alarms")
                 .accessibilityLabel("管理已设定的闹钟，共 \(bridge.alarms.alarms.count) 个")
+            }
+
+            if kind == .shortcuts && (state.isAuthorized || !bridge.shortcuts.shortcuts.isEmpty) {
+                let enabledCount = bridge.shortcuts.shortcuts.filter(\.enabled).count
+                Divider()
+                Button {
+                    managingShortcuts = true
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "bolt.horizontal")
+                            .foregroundStyle(Palette.accentText)
+                            .accessibilityHidden(true)
+                        Text("管理授权快捷指令")
+                            .font(.subheadline.weight(.medium))
+                        Spacer(minLength: 4)
+                        Text("\(enabledCount) 个")
+                            .font(.footnote.monospacedDigit())
+                            .foregroundStyle(Palette.inkSecondary)
+                        Image(systemName: "chevron.forward")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Palette.inkTertiary)
+                            .accessibilityHidden(true)
+                    }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("manage-shortcuts")
+                .accessibilityLabel("管理授权快捷指令，已启用 \(enabledCount) 个")
             }
         }
         .toolCard()
@@ -510,6 +566,10 @@ private struct IPhoneAppIcon: View {
                 locationIcon
             case .messages:
                 messagesIcon
+            case .photos:
+                photosIcon
+            case .shortcuts:
+                shortcutsIcon
             }
         }
         .frame(width: size, height: size)
@@ -619,6 +679,17 @@ private struct IPhoneAppIcon: View {
         }
     }
 
+    private static let photoPetalColors: [Color] = [
+        Color(red: 1.00, green: 0.58, blue: 0.00),
+        Color(red: 1.00, green: 0.80, blue: 0.00),
+        Color(red: 0.30, green: 0.85, blue: 0.39),
+        Color(red: 0.19, green: 0.82, blue: 0.78),
+        Color(red: 0.20, green: 0.68, blue: 0.96),
+        Color(red: 0.35, green: 0.34, blue: 0.84),
+        Color(red: 0.69, green: 0.32, blue: 0.87),
+        Color(red: 1.00, green: 0.22, blue: 0.37),
+    ]
+
     private var messagesIcon: some View {
         ZStack {
             LinearGradient(
@@ -629,6 +700,58 @@ private struct IPhoneAppIcon: View {
             Image(systemName: "message.fill")
                 .font(.system(size: size * 0.50, weight: .semibold))
                 .foregroundStyle(Color.white)
+        }
+    }
+
+    private var photosIcon: some View {
+        ZStack {
+            LinearGradient(
+                colors: [Color.white, Color(red: 0.95, green: 0.95, blue: 0.97)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            ForEach(0..<8, id: \.self) { index in
+                Capsule()
+                    .fill(Self.photoPetalColors[index].opacity(0.84))
+                    .frame(width: size * 0.22, height: size * 0.34)
+                    .offset(y: -size * 0.16)
+                    .rotationEffect(.degrees(Double(index) * 45))
+            }
+        }
+    }
+
+    private var shortcutsIcon: some View {
+        let tile = size * 0.37
+        return ZStack {
+            LinearGradient(
+                colors: [Color(red: 0.14, green: 0.15, blue: 0.34), Color(red: 0.08, green: 0.09, blue: 0.22)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+            RoundedRectangle(cornerRadius: tile * 0.28, style: .continuous)
+                .fill(
+                    LinearGradient(
+                        colors: [Color(red: 0.16, green: 0.82, blue: 0.84), Color(red: 0.16, green: 0.52, blue: 0.96)],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    )
+                )
+                .frame(width: tile, height: tile)
+                .rotationEffect(.degrees(45))
+                .scaleEffect(x: 1.15, y: 0.72)
+                .offset(y: size * 0.10)
+            RoundedRectangle(cornerRadius: tile * 0.28, style: .continuous)
+                .fill(
+                    LinearGradient(
+                        colors: [Color(red: 1.00, green: 0.42, blue: 0.45), Color(red: 0.93, green: 0.25, blue: 0.58)],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    )
+                )
+                .frame(width: tile, height: tile)
+                .rotationEffect(.degrees(45))
+                .scaleEffect(x: 1.15, y: 0.72)
+                .offset(y: -size * 0.09)
         }
     }
 }

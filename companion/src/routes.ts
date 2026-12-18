@@ -221,6 +221,8 @@ const ALLOWED: ReadonlyArray<{ method: string; path: RegExp }> = [
   { method: "DELETE", path: /^\/api\/phones\/self$/ },
   { method: "GET", path: /^\/api\/phones\/self\/jobs$/ },
   { method: "POST", path: /^\/api\/phones\/self\/jobs\/[\w-]+\/(?:lease|result)$/ },
+  { method: "GET", path: /^\/api\/phones\/self\/media\/[a-f0-9]{16,64}$/ },
+  { method: "POST", path: /^\/api\/phones\/self\/media\/[a-f0-9]{16,64}$/ },
   // Read-only summary of external apps and custom MCP servers; carries no commands, URLs or credentials.
   { method: "GET", path: /^\/api\/connections\/overview$/ },
   // The phone's closed-app alert registration: its own device token, never another phone's.

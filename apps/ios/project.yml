@@ -58,7 +58,10 @@ targets:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
-        NSPhotoLibraryAddUsageDescription: "保存你在图片预览中选择的图片到照片。"
+        LSApplicationQueriesSchemes:
+          - shortcuts
+        NSPhotoLibraryUsageDescription: "让授权的 Bot 按你的指令检索相册或查看你指定的照片。"
+        NSPhotoLibraryAddUsageDescription: "保存你在图片预览中选择的图片或 Bot 生成的图片到照片。"
         NSCameraUsageDescription: "扫描电脑上的配对二维码，或拍摄要发给 Bot 的照片。"
         NSMicrophoneUsageDescription: "与 Bot 实时通话时，使用麦克风发送你的声音。"
         NSLocalNetworkUsageDescription: "连接你选择的本地 MausBot 电脑。"

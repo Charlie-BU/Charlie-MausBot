@@ -10268,5 +10268,13 @@
   "settings.bui.about.repository": "GitHub 儲存庫",
   "settings.bui.about.releases": "版本發佈紀錄",
   "settings.bui.about.issues": "回報問題",
-  "settings.bui.about.license": "Apache-2.0 開源授權"
+  "settings.bui.about.license": "Apache-2.0 開源授權",
+  "botAccess.phone.cap.photos": "照片",
+  "botAccess.phone.cap.shortcuts": "捷徑",
+  "chat.notice.phone.denied.photos": "手機上不允許使用照片",
+  "chat.notice.phone.denied.shortcuts": "手機上不允許使用捷徑",
+  "chat.notice.phone.write.PHONE_SAVE_PHOTO": "在 {phone} 上儲存照片",
+  "chat.notice.phone.write.PHONE_UPDATE_PHOTO": "更新 {phone} 上的照片",
+  "chat.notice.phone.write.PHONE_DELETE_PHOTOS": "刪除 {phone} 上的照片",
+  "chat.notice.phone.write.PHONE_RUN_SHORTCUT": "在 {phone} 上執行捷徑"
 }

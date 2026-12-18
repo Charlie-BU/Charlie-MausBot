@@ -1,4 +1,4 @@
-import { mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import * as atomic from "../atomic.ts";
 import { json, readBody } from "../harness/http.ts";
 import { PhoneJobs } from "../phones/jobs.ts";
+import { PHONE_UPLOAD_MAX_BYTES, PhoneMediaStore } from "../phones/media.ts";
 import { PhoneRegistry } from "../phones/registry.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
@@ -38,14 +39,15 @@ async function setup(options: { auth?: RequestAuth; owner?: () => string | null;
   dirs.push(dir);
   const registry = new PhoneRegistry(join(dir, "phones.json"));
   const jobs = new PhoneJobs();
-  const auth = options.auth ?? ADMIN;
+  const media = new PhoneMediaStore();
+  let currentAuth = options.auth ?? ADMIN;
   const routes = [createPhoneRoutes({
-    registry, jobs, owner: options.owner ?? (() => "owner"), isAdmin: (a) => a.scopes.includes("admin"), live: options.live ?? (() => true),
+    registry, jobs, media, owner: options.owner ?? (() => "owner"), isAdmin: (a) => a.scopes.includes("admin"), live: options.live ?? (() => true),
   })];
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
     try {
-      const handled = await dispatchRoutes(routes, { req, res, url, path: url.pathname, method: req.method ?? "GET", auth, json,
+      const handled = await dispatchRoutes(routes, { req, res, url, path: url.pathname, method: req.method ?? "GET", auth: currentAuth, json,
         readBody: async (request, max) => { const body = await readBody(request, max); options.afterBody?.(); return body; } });
       if (!handled) json(res, 404, { from: "inline routes" });
     } catch (error) {
@@ -64,7 +66,7 @@ async function setup(options: { auth?: RequestAuth; owner?: () => string | null;
     });
     return { status: response.status, body: (await response.json()) as any };
   };
-  return { registry, jobs, call, dir };
+  return { registry, jobs, media, base, setAuth: (next: RequestAuth) => { currentAuth = next; }, call, dir };
 }
 
 describe("phone routes", () => {
@@ -115,6 +117,54 @@ describe("phone routes", () => {
     const out = await call("POST", "/api/phones/self/jobs/nope/result", { ok: true, result: 1 }, fromPhone("d1"));
     expect(out.status).toBe(409);
     expect((await call("POST", "/api/phones/self/jobs/nope/result", { bad: true }, fromPhone("d1"))).status).toBe(400);
+  });
+
+  it("streams download and upload media tickets for the owning phone only, enforcing size and session liveness", async () => {
+    let alive = true;
+    const { base, call, media, setAuth, dir } = await setup({ auth: companion("d1"), live: () => alive });
+    await call("PUT", "/api/phones/self", registration, fromPhone("d1"));
+
+    const work = join(dir, "work");
+    mkdirSync(work, { recursive: true });
+    const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46]);
+    writeFileSync(join(work, "card.jpg"), jpeg);
+    const dl = await media.prepareDownload("companion:d1", "card.jpg", async () => ({ roots: [work], vmWorkspace: null }));
+    expect(dl.ok).toBe(true);
+    if (!dl.ok) throw new Error(dl.error);
+
+    setAuth(companion("d2"));
+    const crossGet = await fetch(`${base}/api/phones/self/media/${dl.token}`);
+    expect(crossGet.status).toBe(404);
+
+    setAuth(companion("d1"));
+    const okGet = await fetch(`${base}/api/phones/self/media/${dl.token}`);
+    expect(okGet.status).toBe(200);
+    expect(okGet.headers.get("content-type")).toBe("image/jpeg");
+    expect(okGet.headers.get("cache-control")).toBe("no-store");
+    expect(Buffer.from(await okGet.arrayBuffer())).toEqual(jpeg);
+
+    const upToken = media.prepareUpload("companion:d1");
+    const badMime = await fetch(`${base}/api/phones/self/media/${upToken}`, { method: "POST", body: "not-an-image" });
+    expect(badMime.status).toBe(415);
+
+    const tooBig = await fetch(`${base}/api/phones/self/media/${upToken}`, {
+      method: "POST",
+      body: Buffer.alloc(PHONE_UPLOAD_MAX_BYTES + 64, 0xff),
+    });
+    expect(tooBig.status).toBe(413);
+
+    const okUp = await fetch(`${base}/api/phones/self/media/${upToken}`, { method: "POST", body: jpeg });
+    expect(okUp.status).toBe(200);
+    expect(await okUp.json()).toEqual({ ok: true, mime: "image/jpeg", bytes: jpeg.length });
+
+    const replayUp = await fetch(`${base}/api/phones/self/media/${upToken}`, { method: "POST", body: jpeg });
+    expect(replayUp.status).toBe(409);
+    expect(media.takeUpload(upToken)?.bytes).toEqual(jpeg);
+
+    const expiredToken = media.prepareUpload("companion:d1");
+    alive = false;
+    const expiredUp = await fetch(`${base}/api/phones/self/media/${expiredToken}`, { method: "POST", body: jpeg });
+    expect(expiredUp.status).toBe(401);
   });
 
   it("a cookie-only session cannot claim a companion identity", async () => {

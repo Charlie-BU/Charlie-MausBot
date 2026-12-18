@@ -3,6 +3,7 @@ import { noticeSummary, type ChatNoticeKey } from "../chat-notices.ts";
 import { DEVICE_LOCATION_TIMEOUT, parseDeviceLocation, type LocationResult } from "../../shared/device-location.ts";
 import { isOutboundTool } from "../../shared/outbound.ts";
 import {
+  isPhoneInteractiveTool,
   PHONE_INTERNAL_LOCATION_TOOL,
   PHONE_MCP_CAPABILITIES,
   PHONE_MCP_SERVER,
@@ -13,6 +14,7 @@ import {
 import { appendDecision } from "../decision-log.ts";
 import { harnessMcpTokenEnv } from "../harness-mcp-token.ts";
 import { resolveDeviceAddress } from "../host/device-location.ts";
+import type { BotFolders } from "../pages/bundle.ts";
 import { AGENTS_NODE_FLAG, SPAWNED_PROXIES } from "../proxy-paths.ts";
 import type { BotRecord } from "../store.ts";
 import type { PromptPart } from "../system-prompt.ts";
@@ -29,8 +31,9 @@ import {
 } from "./access.ts";
 import { PHONE_NO_PHONE_TEXT, PHONE_PLACE_PROMPT } from "./instructions.ts";
 import { PHONE_JOB_TIMEOUT_MS, PHONE_SEND_TIMEOUT_MS, type PhoneJobs } from "./jobs.ts";
+import { PhoneMediaStore } from "./media.ts";
 import type { PhoneRecord, PhoneRegistry } from "./registry.ts";
-import { phoneRpc, type PhoneRefusal, type PhoneTarget, type PhoneToolsList } from "./rpc.ts";
+import { phoneRpc, type PhoneRefusal, type PhoneRunOutcome, type PhoneTarget, type PhoneToolsList } from "./rpc.ts";
 import { PHONE_TOOLS, type PhoneToolResult } from "./tools.ts";
 
 type TurnCapability = { botId: string; threadId: string; generation: string };
@@ -38,6 +41,7 @@ type TurnCapability = { botId: string; threadId: string; generation: string };
 export interface PhoneHostDeps {
   registry: PhoneRegistry;
   jobs: PhoneJobs;
+  media?: PhoneMediaStore;
   dataDir: string;
   /** The live store bot, re-read on every check so a permission change wins over a call already under way. */
   bot(id: string): BotRecord | undefined | null;
@@ -61,7 +65,7 @@ export interface PhoneHost {
   parts(bot: PhoneBot, owner: string | null, place: PhonePlace): [PromptPart, PromptPart];
   /** For a turn that may not use the phone although the owner's phone would serve this bot: say so, so it does not guess. */
   withheld(bot: PhoneBot, owner: string | null): string;
-  handle(body: unknown, capability: TurnCapability, assertActive: () => void): Promise<PhoneToolsList | PhoneToolResult>;
+  handle(body: unknown, capability: TurnCapability, assertActive: () => void, folders?: BotFolders): Promise<PhoneToolsList | PhoneToolResult>;
   locate(capability: TurnCapability, options: { fromPhone: boolean; preferredKey?: string | null; signal?: AbortSignal; active?: () => boolean }): Promise<PhoneLocateOutcome>;
   /** The PHONE_* names for the per-bot tool grants picker (/api/connectors/tools); null when no phone is registered. */
   toolListing(): { phone: Array<{ name: string; description: string }> } | null;
@@ -84,6 +88,7 @@ const denied = (name: string, text: string, rule: string, code: ChatNoticeKey): 
 
 export function createPhoneHost(deps: PhoneHostDeps): PhoneHost {
   const { registry, jobs } = deps;
+  const media = deps.media ?? new PhoneMediaStore();
   const phonesOf = (owner: string) => registry.forOwner(owner)
     .filter((phone) => Object.values(phone.registration.capabilities).some(Boolean))
     .sort(byUse);
@@ -178,7 +183,7 @@ export function createPhoneHost(deps: PhoneHostDeps): PhoneHost {
       const resolved = await resolveDeviceAddress(fix, signal);
       return { kind: "phone", result: signal.aborted ? null : resolved };
     },
-    async handle(body, capability, assertActive) {
+    async handle(body, capability, assertActive, folders) {
       return phoneRpc(body as { method?: unknown; params?: unknown }, {
         assertActive,
         authorize: (name) => {
@@ -205,7 +210,7 @@ export function createPhoneHost(deps: PhoneHostDeps): PhoneHost {
           if (!match) return { ok: false, code: "no_phone", text: `${PHONE_NO_PHONE_TEXT} Available phones: ${phones.map((phone) => phone.registration.name).join(", ")}.` };
           return allows(match, phoneToolCapability(name)) ? target(match) : notAllowed(match.registration.name, name);
         },
-        run: async (phone, name, args) => {
+        run: async (phone, name, args): Promise<PhoneRunOutcome> => {
           const owner = deps.turnOwner(capability);
           const active = () => {
             if (!deps.active(capability) || owner === null || deps.turnOwner(capability) !== owner) return false;
@@ -213,12 +218,52 @@ export function createPhoneHost(deps: PhoneHostDeps): PhoneHost {
             const current = registry.get(phone.key);
             return Boolean(bot && current && current.owner === owner && phoneAccess(bot, current.registration.capabilities, name).ok);
           };
-          const outcome = await jobs.request(phone.key, name, args, {
-            active, timeoutMs: isOutboundTool(name) ? PHONE_SEND_TIMEOUT_MS : PHONE_JOB_TIMEOUT_MS,
-            offlineText: `${phone.name} is offline. Open the MausBot app on it.`, online: () => registry.online(phone.key),
-          });
-          if (outcome.ok) registry.used(phone.key);
-          return outcome;
+          let uploadToken: string | undefined;
+          let downloadToken: string | undefined;
+          let dispatchArgs: Record<string, unknown> = args;
+          if (name === "PHONE_GET_PHOTO") {
+            uploadToken = media.prepareUpload(phone.key);
+            dispatchArgs = { ...args, uploadPath: `phones/self/media/${uploadToken}` };
+          } else if (name === "PHONE_SAVE_PHOTO") {
+            const prepared = await media.prepareDownload(phone.key, String(args.path ?? ""), folders);
+            if (!prepared.ok) return { ok: false, code: "not_found", error: prepared.error };
+            downloadToken = prepared.token;
+            const { path: _localPath, ...rest } = args;
+            dispatchArgs = {
+              ...rest,
+              assetPath: `phones/self/media/${prepared.token}`,
+              filename: prepared.filename,
+              mimeType: prepared.mime,
+              bytes: prepared.bytes,
+            };
+          }
+          try {
+            const timeoutMs = isOutboundTool(name) || isPhoneInteractiveTool(name) ? PHONE_SEND_TIMEOUT_MS : PHONE_JOB_TIMEOUT_MS;
+            const outcome = await jobs.request(phone.key, name, dispatchArgs, {
+              active,
+              timeoutMs,
+              offlineText: `${phone.name} is offline. Open the MausBot app on it.`,
+              online: () => registry.online(phone.key),
+            });
+            if (!outcome.ok) return outcome;
+            registry.used(phone.key);
+            if (name === "PHONE_GET_PHOTO" && uploadToken) {
+              const uploaded = media.takeUpload(uploadToken);
+              if (!uploaded) return { ok: false, error: "The phone completed PHONE_GET_PHOTO without uploading image bytes." };
+              let resultBody: Record<string, unknown> = outcome.result && typeof outcome.result === "object" && !Array.isArray(outcome.result)
+                ? { ...(outcome.result as Record<string, unknown>) }
+                : { result: outcome.result };
+              if (args.saveToWorkspace === true && active()) {
+                const savedPath = await media.saveToWorkspace(uploaded, String(args.id ?? "photo"), folders);
+                if (savedPath) resultBody = { ...resultBody, savedPath };
+              }
+              return { ok: true, result: resultBody, images: [{ data: uploaded.bytes.toString("base64"), mimeType: uploaded.mime }] };
+            }
+            return outcome;
+          } finally {
+            if (uploadToken) media.revoke(uploadToken);
+            if (downloadToken) media.revoke(downloadToken);
+          }
         },
         onWrite: (record) => {
           const bot = deps.bot(capability.botId);

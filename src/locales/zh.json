@@ -10225,5 +10225,13 @@
   "settings.bui.about.repository": "GitHub 仓库",
   "settings.bui.about.releases": "版本发布记录",
   "settings.bui.about.issues": "问题反馈",
-  "settings.bui.about.license": "Apache-2.0 开源协议"
+  "settings.bui.about.license": "Apache-2.0 开源协议",
+  "botAccess.phone.cap.photos": "照片",
+  "botAccess.phone.cap.shortcuts": "快捷指令",
+  "chat.notice.phone.denied.photos": "手机上不允许使用照片",
+  "chat.notice.phone.denied.shortcuts": "手机上不允许使用快捷指令",
+  "chat.notice.phone.write.PHONE_SAVE_PHOTO": "在 {phone} 上保存照片",
+  "chat.notice.phone.write.PHONE_UPDATE_PHOTO": "更新 {phone} 上的照片",
+  "chat.notice.phone.write.PHONE_DELETE_PHOTOS": "删除 {phone} 上的照片",
+  "chat.notice.phone.write.PHONE_RUN_SHORTCUT": "在 {phone} 上运行快捷指令"
 }

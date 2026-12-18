@@ -1761,6 +1761,21 @@ final class MausBotUITests: XCTestCase {
         visible("close-panel").tap()
         XCTAssertTrue(visible("manage-alarms").label.contains("1"))
 
+        app.swipeUp()
+        XCTAssertEqual(visible("phone-toggle-photos").value as? String, "0")
+        XCTAssertEqual(visible("phone-toggle-shortcuts").value as? String, "0")
+        let manageShortcuts = visible("manage-shortcuts")
+        XCTAssertTrue(manageShortcuts.label.contains("1"))
+        manageShortcuts.tap()
+        let shortcutID = "00000000-0000-0000-0000-000000000901"
+        XCTAssertEqual(visible("shortcut-toggle-" + shortcutID).value as? String, "1")
+        capture("MausBot 快捷指令管理")
+        try auditControls()
+        visible("add-shortcut").tap()
+        XCTAssertTrue(visible("shortcut-name-input").exists)
+        try auditControls()
+        visible("close-panel").tap()
+
         visible("connections-filter").buttons["非 iPhone"].tap()
         XCTAssertTrue(app.staticTexts["非 iPhone · 在电脑上管理"].waitForExistence(timeout: 3))
         let github = visible("external-app-connector:github")

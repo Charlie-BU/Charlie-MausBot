@@ -41,7 +41,7 @@ final class PhoneMessagePresenter: NSObject, MFMessageComposeViewControllerDeleg
         guard continuation == nil else {
             return .failure("Another message draft is already open on the iPhone.", code: "foreground_required")
         }
-        guard let presenter = Self.topViewController() else {
+        guard let presenter = PhoneUIKitHost.topViewController() else {
             return .failure("Open MausBot on the iPhone to review and tap Send on this message.", code: "foreground_required")
         }
 
@@ -100,29 +100,6 @@ final class PhoneMessagePresenter: NSObject, MFMessageComposeViewControllerDeleg
                 waiter?.resume(returning: reply)
             }
         }
-    }
-
-    private static func topViewController() -> UIViewController? {
-        let scenes = UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .filter { $0.activationState == .foregroundActive }
-        let root = scenes
-            .flatMap(\.windows)
-            .first(where: \.isKeyWindow)?.rootViewController
-            ?? scenes.flatMap(\.windows).first?.rootViewController
-        var current = root
-        while let presented = current?.presentedViewController {
-            if presented.isBeingDismissed { return nil }
-            current = presented
-        }
-        guard let candidate = current,
-              !candidate.isBeingDismissed,
-              !candidate.isBeingPresented,
-              candidate.presentedViewController == nil,
-              candidate.viewIfLoaded?.window != nil else {
-            return nil
-        }
-        return candidate
     }
 }
 #else

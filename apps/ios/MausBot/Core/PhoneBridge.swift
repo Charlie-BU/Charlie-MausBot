@@ -102,6 +102,8 @@ enum PhoneCapabilityKind: String, CaseIterable, Codable, Identifiable, Sendable 
     case alarms
     case location
     case messages
+    case photos
+    case shortcuts
 
     var id: String { rawValue }
 
@@ -111,6 +113,8 @@ enum PhoneCapabilityKind: String, CaseIterable, Codable, Identifiable, Sendable 
         case .alarms: return "闹钟"
         case .location: return "精确位置"
         case .messages: return "短信与 iMessage"
+        case .photos: return "照片"
+        case .shortcuts: return "快捷指令"
         }
     }
 
@@ -120,6 +124,8 @@ enum PhoneCapabilityKind: String, CaseIterable, Codable, Identifiable, Sendable 
         case .alarms: return "alarm"
         case .location: return "location.fill"
         case .messages: return "message.fill"
+        case .photos: return "photo.on.rectangle.angled"
+        case .shortcuts: return "bolt.horizontal.fill"
         }
     }
 
@@ -129,6 +135,8 @@ enum PhoneCapabilityKind: String, CaseIterable, Codable, Identifiable, Sendable 
         case .alarms: return "查看、设定、开关和删除系统闹钟"
         case .location: return "回答位置相关问题时获取当前精确 GPS 位置"
         case .messages: return "调起系统信息编辑页，由你亲自点按发送"
+        case .photos: return "检索相簿与截图、查看指定照片或保存图片回相册"
+        case .shortcuts: return "运行你授权的快捷指令，或从操作按钮与 Siri 唤醒 Bot"
         }
     }
 }
@@ -248,6 +256,8 @@ final class PhoneBridge {
     let calendar = PhoneCalendarExecutor()
     let alarms: PhoneAlarmsExecutor
     let location = PhoneLocationExecutor()
+    let photos: PhonePhotosExecutor
+    let shortcuts: PhoneShortcutsExecutor
 
     @ObservationIgnored var messageSender: (@MainActor ([String], String) async -> PhoneJobReply)?
     @ObservationIgnored var canSendMessages: (@MainActor () -> Bool)?
@@ -261,6 +271,7 @@ final class PhoneBridge {
     private(set) var phoneNotOffered = false
 
     @ObservationIgnored private var pollTask: Task<Void, Never>?
+    @ObservationIgnored private var activeJobTask: Task<Void, Never>?
     @ObservationIgnored private var pollGeneration = 0
     @ObservationIgnored private var syncTask: Task<Void, Never>?
     @ObservationIgnored private var syncDirty = false
@@ -268,8 +279,15 @@ final class PhoneBridge {
     @ObservationIgnored private var sleepTask: Task<Void, Never>?
     @ObservationIgnored private var permissionOverrides: [PhoneCapabilityKind: PhonePermissionState] = [:]
 
-    init(ledgerURL: URL?, alarmScheduler: (any PhoneAlarmScheduler)? = nil) {
+    init(
+        ledgerURL: URL?,
+        shortcutsURL: URL? = nil,
+        alarmScheduler: (any PhoneAlarmScheduler)? = nil,
+        photoBackend: (any PhonePhotoBackend)? = nil
+    ) {
         self.alarms = PhoneAlarmsExecutor(ledgerURL: ledgerURL, scheduler: alarmScheduler)
+        self.photos = PhonePhotosExecutor(backend: photoBackend)
+        self.shortcuts = PhoneShortcutsExecutor(ledgerURL: shortcutsURL)
     }
 
     func bind(to workspace: Workspace) {
@@ -305,6 +323,8 @@ final class PhoneBridge {
             next[.messages] = .unsupported(reason: "此平台不支持系统信息编辑页。")
             #endif
         }
+        next[.photos] = permissionOverrides[.photos] ?? photos.permissionState()
+        next[.shortcuts] = permissionOverrides[.shortcuts] ?? shortcuts.permissionState()
         permissions = next
         alarms.refresh()
     }
@@ -352,6 +372,8 @@ final class PhoneBridge {
                 case .alarms: granted = await alarms.requestAccess()
                 case .location: granted = await location.requestAccess()
                 case .messages: granted = permission(for: .messages).isAuthorized
+                case .photos: granted = await photos.requestAccess()
+                case .shortcuts: granted = permission(for: .shortcuts).isAuthorized
                 }
                 busyCapability = nil
                 refreshPermissions()
@@ -530,7 +552,11 @@ final class PhoneBridge {
             }
             var backoff = 1
             while !Task.isCancelled && self.pollGeneration == generation {
-                guard let workspace, !workspace.closed, workspace.online, workspace.foreground,
+                if let inFlight = self.activeJobTask {
+                    await inFlight.value
+                }
+                guard !Task.isCancelled, self.pollGeneration == generation,
+                      let workspace, !workspace.closed, workspace.online, workspace.foreground,
                       !self.activeCapabilities(in: workspace).isEmpty else { return }
                 do {
                     let envelope: PhoneJobEnvelope = try await workspace.server.get("phones/self/jobs", timeout: 35)
@@ -574,32 +600,58 @@ final class PhoneBridge {
 
     func handle(_ job: PhoneJobDelivery, in workspace: Workspace) async {
         guard job.expiresAt > Double.nowMS else { return }
-        #if os(iOS)
-        var taskID: UIBackgroundTaskIdentifier = .invalid
-        taskID = UIApplication.shared.beginBackgroundTask(withName: "MausBotPhoneJob") {
-            if taskID != .invalid {
-                UIApplication.shared.endBackgroundTask(taskID)
-                taskID = .invalid
+        let runner = Task { @MainActor [weak self, weak workspace] in
+            guard let self, let workspace else { return }
+            #if os(iOS)
+            var taskID: UIBackgroundTaskIdentifier = .invalid
+            taskID = UIApplication.shared.beginBackgroundTask(withName: "MausBotPhoneJob") {
+                if taskID != .invalid {
+                    UIApplication.shared.endBackgroundTask(taskID)
+                    taskID = .invalid
+                }
+            }
+            defer {
+                if taskID != .invalid {
+                    UIApplication.shared.endBackgroundTask(taskID)
+                }
+            }
+            #endif
+
+            do {
+                let lease: PhoneLeaseEnvelope = try await workspace.server.post("phones/self/jobs/\(job.id)/lease", [:])
+                guard lease.active else { return }
+            } catch {
+                return
+            }
+
+            let reply = await self.execute(job, in: workspace)
+            guard let body = try? JSONEncoder().encode(reply) else { return }
+            for _ in 0..<25 {
+                if workspace.online || workspace.closed || Double.nowMS >= job.expiresAt { break }
+                _ = try? await Task.sleep(for: .milliseconds(200))
+            }
+            struct Ack: Decodable { let ok: Bool }
+            for delayMS in [0, 500, 1500, 3000] {
+                if workspace.closed || Double.nowMS >= job.expiresAt { break }
+                if delayMS > 0 {
+                    _ = try? await Task.sleep(for: .milliseconds(delayMS))
+                    if workspace.closed || Double.nowMS >= job.expiresAt { break }
+                }
+                do {
+                    let _: Ack = try await workspace.server.sendJSON("phones/self/jobs/\(job.id)/result", body: body)
+                    break
+                } catch let ClientError.server(status, _) where (400..<500).contains(status) {
+                    break
+                } catch {
+                    continue
+                }
             }
         }
-        defer {
-            if taskID != .invalid {
-                UIApplication.shared.endBackgroundTask(taskID)
-            }
+        activeJobTask = runner
+        await runner.value
+        if activeJobTask == runner {
+            activeJobTask = nil
         }
-        #endif
-
-        do {
-            let lease: PhoneLeaseEnvelope = try await workspace.server.post("phones/self/jobs/\(job.id)/lease", [:])
-            guard lease.active else { return }
-        } catch {
-            return
-        }
-
-        let reply = await execute(job, in: workspace)
-        guard let body = try? JSONEncoder().encode(reply) else { return }
-        struct Ack: Decodable { let ok: Bool }
-        _ = try? await workspace.server.sendJSON("phones/self/jobs/\(job.id)/result", body: body) as Ack
     }
 
     func execute(_ job: PhoneJobDelivery, in workspace: Workspace) async -> PhoneJobReply {
@@ -614,6 +666,11 @@ final class PhoneBridge {
             cap = .location
         case "PHONE_SEND_MESSAGE":
             cap = .messages
+        case "PHONE_LIST_ALBUMS", "PHONE_LIST_PHOTOS", "PHONE_GET_PHOTO",
+             "PHONE_SAVE_PHOTO", "PHONE_UPDATE_PHOTO", "PHONE_DELETE_PHOTOS":
+            cap = .photos
+        case "PHONE_LIST_SHORTCUTS", "PHONE_RUN_SHORTCUT":
+            cap = .shortcuts
         default:
             cap = nil
         }
@@ -632,6 +689,27 @@ final class PhoneBridge {
             return await location.readCurrentLocation()
         case .messages:
             return await executeMessage(job.arguments, in: workspace)
+        case .photos:
+            let server = workspace.server
+            struct MediaAck: Decodable { let ok: Bool }
+            return await photos.execute(
+                tool: job.tool,
+                arguments: job.arguments,
+                foreground: workspace.foreground,
+                uploadMedia: { path, bytes, mime in
+                    let _: MediaAck = try await server.sendRaw(path, body: bytes, mime: mime, timeout: 90)
+                },
+                downloadMedia: { path in
+                    try await server.getRaw(path, timeout: 90)
+                }
+            )
+        case .shortcuts:
+            return await shortcuts.execute(
+                tool: job.tool,
+                arguments: job.arguments,
+                foreground: workspace.foreground,
+                expiresAt: job.expiresAt
+            )
         }
     }
 
@@ -662,3 +740,32 @@ final class PhoneBridge {
         #endif
     }
 }
+
+#if os(iOS) && !targetEnvironment(macCatalyst)
+enum PhoneUIKitHost {
+    @MainActor
+    static func topViewController() -> UIViewController? {
+        guard UIApplication.shared.applicationState == .active else { return nil }
+        let scenes = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .filter { $0.activationState == .foregroundActive }
+        let root = scenes
+            .flatMap(\.windows)
+            .first(where: \.isKeyWindow)?.rootViewController
+            ?? scenes.flatMap(\.windows).first?.rootViewController
+        var current = root
+        while let presented = current?.presentedViewController {
+            if presented.isBeingDismissed { return nil }
+            current = presented
+        }
+        guard let candidate = current,
+              !candidate.isBeingDismissed,
+              !candidate.isBeingPresented,
+              candidate.presentedViewController == nil,
+              candidate.viewIfLoaded?.window != nil else {
+            return nil
+        }
+        return candidate
+    }
+}
+#endif

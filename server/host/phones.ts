@@ -10,6 +10,7 @@ import { personKey } from "../person-key.ts";
 import type { PhoneBot, PhonePlace } from "../phones/access.ts";
 import { createPhoneHost, type PhoneLocateOutcome } from "../phones/host.ts";
 import { PhoneJobs } from "../phones/jobs.ts";
+import { PhoneMediaStore } from "../phones/media.ts";
 import { adoptExistingRoutines, desktopLendingTurn, desktopPhonesOffered } from "../phones/owner.ts";
 import { PhoneRegistry } from "../phones/registry.ts";
 import { createPhoneSends } from "../phones/sends.ts";
@@ -60,6 +61,7 @@ export function createPhones(deps: PhonesDeps) {
   const { store } = deps;
   const registry = new PhoneRegistry(join(deps.dataDir, "phones.json"));
   const sends = createPhoneSends();
+  const media = new PhoneMediaStore();
   const jobs = new PhoneJobs((phone, id) => deps.nudge({ kind: "device.job", phone, id }));
   const unsubscribe = deps.sessions.onSessionRevoked((id) => {
     const key = `session:${id}`;
@@ -121,7 +123,7 @@ export function createPhones(deps: PhonesDeps) {
   const fromPhone = (auth: RequestAuth): boolean => registeredKeyOf(auth) !== null;
 
   const host = createPhoneHost({
-    registry, jobs, dataDir: deps.dataDir, bot: (id) => store.bot(id), turnOwner: phoneOwner,
+    registry, jobs, media, dataDir: deps.dataDir, bot: (id) => store.bot(id), turnOwner: phoneOwner,
     inRoom: (threadId) => Boolean(store.groupByThread(threadId)),
     appendMessage: (threadId, message) => { store.appendMessage(threadId, message as Parameters<typeof store.appendMessage>[1]); },
     active: deps.active,
@@ -175,7 +177,7 @@ export function createPhones(deps: PhonesDeps) {
     },
     handle: host.handle,
     toolListing: host.toolListing,
-    routes: createPhoneRoutes({ registry, jobs, owner: ownerOf, isAdmin: deps.ownerOrAdmin, live: (auth) => auth.kind !== "session" || deps.sessions.isLive(auth.session.id) }),
+    routes: createPhoneRoutes({ registry, jobs, media, owner: ownerOf, isAdmin: deps.ownerOrAdmin, live: (auth) => auth.kind !== "session" || deps.sessions.isLive(auth.session.id) }),
     /** How many phones run the phone app here. */
     paired: (): number => registry.list(null, () => false).length,
     /** Routines written before records were kept are the owner's on a single-person desktop: record them once. */
@@ -194,6 +196,6 @@ export function createPhones(deps: PhonesDeps) {
       if (!deps.ownerOrAdmin(auth)) routineAuthors.forget(routine.id);
       else if (ownersAgain) routineAuthors.record(routine.id, routine);
     },
-    close: () => { unsubscribe(); jobs.close(); },
+    close: () => { unsubscribe(); jobs.close(); media.clear(); },
   };
 }

@@ -180,7 +180,17 @@ struct SessionView: View {
             #endif
         }
         .onOpenURL { url in
-            guard !connecting, url.scheme?.lowercased() == "openmausbot", url.host == "pair" else { return }
+            guard url.scheme?.lowercased() == "openmausbot" else { return }
+            let host = url.host?.lowercased()
+            if host == "shortcut-result" {
+                workspace?.phoneBridge.shortcuts.handleCallbackURL(url)
+                return
+            }
+            if host == "connections" {
+                MausBotIntentRouter.shared.openConnectionsRequested = true
+                return
+            }
+            guard !connecting, host == "pair" else { return }
             if let workspace, workspace.status != .revoked {
                 workspace.notice = "已有工作区。更换连接前，请先在「设备与连接」中断开配对。"
                 return
