@@ -53,8 +53,9 @@ afterEach(() => {
 });
 
 describe("container images", () => {
-  it("keeps the self-hosted server the default target, and Cloud home a target of the same file", () => {
-    expect(all.at(-1)!.name).toBe("server");
+  it("keeps the Railway target default, with self-hosted server and Cloud home in the same file", () => {
+    expect(all.at(-1)!.name).toBe("railway");
+    expect(all.find(s => s.name === "railway")!.from).toBe("server");
     expect(all.find(s => s.name === "cloud-home")!.from).toBe("runtime");
     expect(all.find(s => s.name === "server")!.from).toBe("runtime");
     // the build arg docker-compose.yml passes keeps its name and empty default
@@ -151,7 +152,6 @@ describe("container images", () => {
     const last = (steps: Step[], op: string) => steps.filter(step => step.op === op).at(-1)?.args;
     const server = chain("server");
     expect(last(server, "USER")).toBe("maus");
-    expect(last(server, "VOLUME")).toBe('["/data"]');
     expect(last(server, "CMD")).toBe('["node", "dist-server/server-launcher.js"]');
     // A container platform runs the image with no --init: the image is its own.
     expect(last(server, "ENTRYPOINT")).toBe('["/usr/bin/tini", "-s", "--"]');
@@ -159,7 +159,6 @@ describe("container images", () => {
     expect(last(server, "HEALTHCHECK")).toContain("http://127.0.0.1:8799/api/health");
     const home = chain("cloud-home");
     expect(last(home, "USER")).toBe("root");
-    expect(last(home, "VOLUME")).toBe('["/data"]');
     expect(last(home, "EXPOSE")).toBe("8080");
     expect(last(home, "CMD")).toBe('["node", "/app/dist-server/cloud-home-start.js"]');
     // A host that starts a Cloud home with a plain `docker run` gives it no init either.

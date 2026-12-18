@@ -62,6 +62,8 @@ function fixture() {
     createOrgLibrary: options => { f.libraryOptions = options; return f.library; },
     managedDesktopRelay: { sendLibrary: async (proc, library) => { f.librarySent.push({ proc, library }); } },
     installCloudPlanIpc: () => {},
+    installDeviceLocationIpc: () => {},
+    currentMacLocation: async () => null,
     createCompanyBackupSchedule: options => {
       f.scheduleOptions = options;
       return createCompanyBackupSchedule({ ...options, now: () => f.now,

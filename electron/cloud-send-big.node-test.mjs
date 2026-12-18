@@ -300,7 +300,8 @@ test("the whole move of 100 bots and 3,000 conversations, copy to switch, finish
     send: { move: (options) => send.send({ reason: "move", final: options?.final === true }), check: () => send.check(), switches: () => send.switches(), snapshot: () => send.snapshot() },
     local: {
       freeze: async () => { frozen = true; freezes++; return { frozen: true }; }, unfreeze: async () => { frozen = false; }, frozen: async () => frozen,
-      json: async (route) => (await cloud.local(route)).json(), call: async () => reply(200),
+      json: async (route) => (await cloud.local(route)).json(),
+      call: async (_method, route) => (route?.startsWith("/api/cloud-send/followups") ? reply(404) : reply(200)),
     },
     session: async () => cloud.session,
     lastInput: () => 0, now: cloud.now,

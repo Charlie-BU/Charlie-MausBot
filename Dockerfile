@@ -271,7 +271,10 @@ CMD ["node", "dist-server/server-launcher.js"]
 
 FROM server AS railway
 USER root
-RUN command -v setpriv && npm install -g @openai/codex && codex --version
+RUN command -v setpriv \
+  && HOME=/tmp/omb-build-home npm install -g @openai/codex \
+  && HOME=/tmp/omb-build-home codex --version \
+  && rm -rf /tmp/omb-build-home /tmp/node-compile-cache
 COPY --from=edge /caddy /usr/local/bin/caddy
 COPY Caddyfile /etc/caddy/Caddyfile
 COPY start.sh /usr/local/bin/start-railway
