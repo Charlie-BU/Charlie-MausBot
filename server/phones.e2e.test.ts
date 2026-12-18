@@ -3,18 +3,18 @@
 // and the phone hears of the job over SSE. A bot whose phone apps are switched off sees no phone tools, a read-and-draft
 // run gets no phone at all, a turn hears whether the person wrote from the phone or the computer, and a send goes to the
 // phone with no card of OpenMausBot's own.
-import { spawn, type ChildProcess } from "node:child_process";
-import { closeSync, existsSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import type { ChildProcess } from "node:child_process";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 
-import { launchVerificationServer, verificationServerEnvironment, type VerificationServer } from "../scripts/control-omb.ts";
+import { launchVerificationServer, type VerificationServer } from "../scripts/control-omb.ts";
 import { PHONE_MCP_SERVER } from "../shared/phone-apps.ts";
 import { harnessMcpTokenEnv } from "./harness-mcp-token.ts";
 import { PHONE_PLACE_PROMPT } from "./phones/instructions.ts";
 import { PHONE_INTERNAL_MCP_PATH } from "./phones/rpc.ts";
 import { READ_AND_DRAFT_REFUSAL } from "./read-and-draft.ts";
+import { spawnPhoneServer } from "./testing/phone-server.ts";
 import { waitForExit } from "./testing/cleanup.ts";
 import { openSse, type SseRecorder } from "./testing/sse.ts";
 
@@ -98,13 +98,7 @@ beforeAll(async () => {
   url = fixture.info.url;
   release = join(fixture.info.dataDir, "release-hanging-turns");
   await waitForExit(fixture.child, { signal: "SIGTERM" });
-  const log = openSync(fixture.info.logPath, "a", 0o600);
-  child = spawn(process.execPath, ["--experimental-strip-types", fileURLToPath(new URL("./index.ts", import.meta.url))], {
-    cwd: fileURLToPath(new URL("..", import.meta.url)),
-    env: { ...verificationServerEnvironment({ FAKE_CLAUDE_MODE: "hang", FAKE_CLAUDE_RELEASE: release, FAKE_CLAUDE_TEXT_DUMP: join(fixture.info.dataDir, "one-shot-dump.json") }, fixture.info.dataDir, Number(new URL(url).port)), OMB_TEST_INTERNAL_CAPABILITY_KEY: key },
-    stdio: ["ignore", log, log],
-  });
-  closeSync(log);
+  child = spawnPhoneServer(fixture, release, key);
   for (const deadline = Date.now() + 20_000; ;) {
     try { if ((await fetch(url + "/api/health")).ok) break; } catch {}
     if (Date.now() > deadline) throw new Error("isolated phone server did not start");
@@ -307,7 +301,7 @@ it("a thread a webhook's run opens has no phone; one the owner's turn opens does
   expect(fromWebhook.mcpConfig.mcpServers[PHONE_MCP_SERVER]).toBeUndefined();
 }, 90_000);
 
-it("a conversation an outside event's run reported into loses the phone", async () => {
+it("the owner can set an alarm and locate their phone after a webhook report", async () => {
   await settle();
   expect((await api("PATCH", `/api/bots/${chief.id}`, { mainThreadChoice: chief.threadId })).status).toBe(200);
   const own = (await api("POST", `/api/bots/${chief.id}/tasks`, { title: "Leads" })).body.task.threadId as string;
@@ -329,8 +323,30 @@ it("a conversation an outside event's run reported into loses the phone", async 
   expect((await api("GET", `/api/threads/${results}/messages?limit=200`)).body.messages
     .some((line: { automation?: { routineId?: string; trigger?: string } }) => line.automation?.routineId === digest.id && line.automation.trigger === "webhook")).toBe(true);
   await settle();
-  const after = await turn({ id: chief.id, threadId: results }, "What did that lead want?");
-  expect(after.mcpConfig.mcpServers[PHONE_MCP_SERVER]).toBeUndefined();
+  const allowed = await phone("PUT", "/api/phones/self", {
+    ...registration("install-0001", PHONE_NAME), capabilities: { calendar: "full", alarms: "full", location: "when_in_use_precise" },
+  });
+  expect(allowed.status).toBe(200);
+  const after = await turn(chief, "Set an iPhone alarm for 07:30.", pairing.token);
+  expect(after.systemPrompt).toContain(PHONE_PLACE_PROMPT.phone);
+  const token = after.mcpConfig.mcpServers[PHONE_MCP_SERVER]!.env[harnessMcpTokenEnv("device")]!;
+  const alarm = { hour: 7, minute: 30 };
+  const answer = rpc(token, "tools/call", { name: "PHONE_CREATE_ALARM", arguments: alarm });
+  const { job } = (await phone("GET", "/api/phones/self/jobs")).body;
+  expect(job).toMatchObject({ tool: "PHONE_CREATE_ALARM", arguments: alarm });
+  expect((await phone("POST", `/api/phones/self/jobs/${job.id}/lease`)).body).toEqual({ active: true });
+  expect((await phone("POST", `/api/phones/self/jobs/${job.id}/result`, { ok: true, result: { id: "alarm-1", enabled: true } })).body).toEqual({ ok: true });
+  expect((await answer).body.result.structuredContent).toMatchObject({ id: "alarm-1", enabled: true });
+  await settle();
+  const location = await launched("我现在在哪", async () => {
+    expect((await api("POST", `/api/bots/${chief.id}/messages`, { threadId: results, text: "我现在在哪？" }, pairing.token)).status).toBe(202);
+    const { job } = (await phone("GET", "/api/phones/self/jobs")).body;
+    expect(job.tool).toBe("PHONE_READ_LOCATION");
+    expect((await phone("POST", `/api/phones/self/jobs/${job.id}/lease`)).body).toEqual({ active: true });
+    const result = { latitude: 31.23041, longitude: 121.47371, accuracy: 8, timestamp: Date.now(), address: "Fixture Park" };
+    expect((await phone("POST", `/api/phones/self/jobs/${job.id}/result`, { ok: true, result })).body).toEqual({ ok: true });
+  });
+  expect(JSON.stringify(location.prompt)).toContain("Fixture Park");
   await settle();
   const untouched = await turn({ id: chief.id, threadId: own }, "Anything else today?");
   expect(untouched.mcpConfig.mcpServers).toHaveProperty(PHONE_MCP_SERVER);

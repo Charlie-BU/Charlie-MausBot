@@ -2,15 +2,15 @@
 // such routine reaches the owner's phone: its run mounts no device server, a device call made in that run is refused
 // before any job is queued, so the phone never hears of it, and the desk editing the owner's own routine takes the phone
 // away from that routine until the owner rewrites it. Where sign-in lets several people in, the desktop offers no phone.
-import { spawn, type ChildProcess } from "node:child_process";
-import { closeSync, existsSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import type { ChildProcess } from "node:child_process";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 
-import { launchVerificationServer, verificationServerEnvironment, type VerificationServer } from "../scripts/control-omb.ts";
+import { launchVerificationServer, type VerificationServer } from "../scripts/control-omb.ts";
 import { PHONE_MCP_SERVER } from "../shared/phone-apps.ts";
 import { PHONE_INTERNAL_MCP_PATH } from "./phones/rpc.ts";
+import { spawnPhoneServer } from "./testing/phone-server.ts";
 import { waitForExit } from "./testing/cleanup.ts";
 
 const key = "isolated-phone-member-routine";
@@ -108,13 +108,7 @@ const noJobReachesThePhone = async () => {
 
 /** This file's own server on the fixture's data, port and fake engine, with the test capability route open. */
 const start = async () => {
-  const log = openSync(fixture.info.logPath, "a", 0o600);
-  child = spawn(process.execPath, ["--experimental-strip-types", fileURLToPath(new URL("./index.ts", import.meta.url))], {
-    cwd: fileURLToPath(new URL("..", import.meta.url)),
-    env: { ...verificationServerEnvironment({ FAKE_CLAUDE_MODE: "hang", FAKE_CLAUDE_RELEASE: release, FAKE_CLAUDE_TEXT_DUMP: join(fixture.info.dataDir, "one-shot-dump.json") }, fixture.info.dataDir, Number(new URL(url).port)), OMB_TEST_INTERNAL_CAPABILITY_KEY: key },
-    stdio: ["ignore", log, log],
-  });
-  closeSync(log);
+  child = spawnPhoneServer(fixture, release, key);
   for (const deadline = Date.now() + 20_000; ;) {
     try { if ((await fetch(url + "/api/health")).ok) break; } catch {}
     if (Date.now() > deadline) throw new Error("isolated phone server did not start");

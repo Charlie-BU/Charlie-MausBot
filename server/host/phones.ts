@@ -4,7 +4,8 @@ import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
-import { cloudHomeLendingRefusal, createCloudRoutineAuthors, type CloudLendingTurn } from "../cloud-lending.ts";
+import { cloudHomeLendingRefusal, cloudHomeOwnTurnRefusal, createCloudRoutineAuthors, type CloudLendingTurn } from "../cloud-lending.ts";
+import { workOrigin } from "../peer-provenance.ts";
 import { personKey } from "../person-key.ts";
 import type { PhoneBot, PhonePlace } from "../phones/access.ts";
 import { createPhoneHost, type PhoneLocateOutcome } from "../phones/host.ts";
@@ -79,12 +80,8 @@ export function createPhones(deps: PhonesDeps) {
     return desktopPhones() && deps.ownerOrAdmin(auth) ? DESKTOP_OWNER : null;
   }
 
-  /** Whose phones a turn may use: on a Cloud home the owner's, when the lent Mac would allow the turn; elsewhere the desktop owner's. */
-  function turnOwner(turn: Turn): string | null {
-    if (deps.shared) return null;
-    if (deps.cloudHome) return deps.cloudLendingRefusal(turn) === null ? deps.cloudOwnerKey : null;
-    if (!desktopPhones()) return null;
-    const lending = desktopLendingTurn({ ...deps.cloudLendingTurn(turn), thread: store.messagesFor(turn.threadId) }, {
+  function desktopTurn(turn: Turn): CloudLendingTurn {
+    return desktopLendingTurn({ ...deps.cloudLendingTurn(turn), thread: store.messagesFor(turn.threadId) }, {
       adminPersons: () => new Set(deps.sessions.list().filter((session) => session.scopes.includes("admin")).map((session) => personKey(session))),
       originIsUser: () => deps.originIsUser(turn),
       ownerWrote: (id) => {
@@ -92,8 +89,29 @@ export function createPhones(deps: PhonesDeps) {
         return Boolean(routine && routineAuthors?.authored(routine.id, routine));
       },
     });
-    return cloudHomeLendingRefusal(lending) === null ? DESKTOP_OWNER : null;
   }
+
+  // Settings and themes require the whole conversation. Only phone operations can start fresh at the owner's direct request.
+  function resolveOwner(turn: Turn, scope: "conversation" | "phone"): string | null {
+    const key = owner();
+    if (key === null) return null;
+    const desktop = deps.cloudHome ? null : desktopTurn(turn);
+    const refusal = desktop ? cloudHomeLendingRefusal(desktop) : deps.cloudLendingRefusal(turn);
+    if (refusal === null) return key;
+    if (scope !== "phone" || refusal !== "someone-else" || store.groupByThread(turn.threadId) || !deps.originIsUser(turn)) return null;
+    const base = desktop ?? deps.cloudLendingTurn(turn);
+    const request = base.request;
+    if (!request?.messageId || request.automation !== undefined || request.origin?.kind !== "user") return null;
+    const lines = store.messagesFor(turn.threadId);
+    const index = lines.findIndex(line => line.id === request.messageId);
+    if (index < 0 || workOrigin(lines[index]).kind !== "user") return null;
+    const thread = lines.slice(index);
+    if (thread.some(line => line.webhookPost || line.automation || line.kind === "routine.run" || line.relayed || line.peerAsk || line.via === "api")) return null;
+    return cloudHomeOwnTurnRefusal({ ...base, thread, reportsFromOthers: false }) === null ? key : null;
+  }
+
+  const turnOwner = (turn: Turn) => resolveOwner(turn, "conversation");
+  const phoneOwner = (turn: Turn) => resolveOwner(turn, "phone");
 
   const registeredKeyOf = (auth: RequestAuth): string | null => {
     const key = phoneKey(auth);
@@ -103,7 +121,7 @@ export function createPhones(deps: PhonesDeps) {
   const fromPhone = (auth: RequestAuth): boolean => registeredKeyOf(auth) !== null;
 
   const host = createPhoneHost({
-    registry, jobs, dataDir: deps.dataDir, bot: (id) => store.bot(id), turnOwner,
+    registry, jobs, dataDir: deps.dataDir, bot: (id) => store.bot(id), turnOwner: phoneOwner,
     inRoom: (threadId) => Boolean(store.groupByThread(threadId)),
     appendMessage: (threadId, message) => { store.appendMessage(threadId, message as Parameters<typeof store.appendMessage>[1]); },
     active: deps.active,
@@ -140,11 +158,11 @@ export function createPhones(deps: PhonesDeps) {
     },
     /** Only for the owner's own turn and a bot granted an MCP-backed app one of the owner's phones allows. */
     integration(bot: BotRecord, turn: { threadId: string; generation: string }) {
-      return host.integration(bot, turnOwner({ botId: bot.id, ...turn }), () => deps.mint(bot.id, turn), deps.harnessUrl);
+      return host.integration(bot, phoneOwner({ botId: bot.id, ...turn }), () => deps.mint(bot.id, turn), deps.harnessUrl);
     },
     /** A turn's phone parts: what it may use and where the person is, or (unmounted) why the owner's phone is not here. */
     promptParts(bot: PhoneBot, input: { mounted: boolean; offered: boolean; turn: Turn; place: PhonePlace }): PromptPart[] {
-      const permittedOwner = turnOwner(input.turn);
+      const permittedOwner = phoneOwner(input.turn);
       if (input.mounted || (input.offered && permittedOwner !== null && !host.mounts(bot, permittedOwner) && host.hasGrantedApp(bot, permittedOwner))) {
         return host.parts(bot, permittedOwner, input.place);
       }
