@@ -142,8 +142,10 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
         const target = new URL(window.location.href);
         target.searchParams.set("share-computer", computerId);
         window.history.replaceState(null, "", `${target.pathname}${target.search}${target.hash}`);
+        dispatch({ type: "toggleAppSettings", open: true, section: "computer-use", anchor: "lend" });
+      } else {
+        dispatch({ type: "toggleAppSettings", open: true, section: "desktopWorkspaces" });
       }
-      dispatch({ type: "toggleAppSettings", open: true, section: "desktopWorkspaces" });
     };
     const url = new URL(window.location.href);
     const requestedSettings = url.searchParams.get("desktop-settings");
@@ -156,7 +158,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
       else if (requestedSettings === "cloud") dispatch(CLOUD_LINK_SETTINGS);
       else if (requestedSettings === "cloud-settings") dispatch({ type: "toggleAppSettings", open: true, section: "cloudAccount" });
       else if (requestedSettings === "cloud-add" || requestedSettings === "cloud-add-howto") dispatch({ type: "openCloudAdd", source: requestedSettings === "cloud-add" ? "app_menu" : "app_howto" });
-      else open();
+      else open(url.searchParams.get("share-computer"));
     }
     return window.ogb.environments.onOpenSettings?.(open);
   }, [dispatch]);

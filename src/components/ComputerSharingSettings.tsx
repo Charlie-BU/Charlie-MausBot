@@ -1,6 +1,14 @@
-import { useEffect, useRef, useState } from "react";
-import { FolderPlus, X } from "lucide-react";
-import { Card } from "./SettingsPrimitives";
+import { useEffect, useId, useRef, useState } from "react";
+import { ChevronRight, Folder, FolderPlus, X } from "lucide-react";
+import { cn } from "@/lib/cn";
+import {
+  SettingRow,
+  SettingsEmptyRow,
+  SettingsFormFoot,
+  SettingsMark,
+  StatusDot,
+  Switch,
+} from "./SettingsPrimitives";
 import { useStore } from "@/state/store";
 import { sharedComputersEnabled } from "@/lib/feature-flags";
 import { LendingActivityList } from "./LendingActivity";
@@ -8,7 +16,15 @@ import { t } from "@/lib/i18n";
 
 /** Security: grants are edited locally and confirmed by a native dialog, never by the hosted page. */
 /** `own`: a server of the person's own (this desktop is its admin), lent without the maintainer flag once they allowed it. */
-export function ComputerSharingSettings({ workspace, own = false, onClose }: { workspace: { id: string; name: string; origin: string }; own?: boolean; onClose: () => void }) {
+export function ComputerSharingSettings({
+  workspace,
+  own = false,
+  onChanged,
+}: {
+  workspace: { id: string; name: string; origin: string };
+  own?: boolean;
+  onChanged?: () => void;
+}) {
   const { state: appState } = useStore();
   const offered = own || sharedComputersEnabled(appState.config);
   const bridge = offered ? window.ogb?.computerSharing : undefined;
@@ -19,78 +35,236 @@ export function ComputerSharingSettings({ workspace, own = false, onClose }: { w
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [activity, setActivity] = useState<DesktopLendingActivity[] | null>(null);
+  const [activityOpen, setActivityOpen] = useState(false);
+  const activityId = useId();
   const mounted = useRef(false);
   const pending = useRef(false);
-  const panel = useRef<HTMLDivElement>(null);
+
   const apply = (next: DesktopComputerSharing) => {
-    setState(next); setFolders(next.folders); setTerminal(next.terminal); setComputer(next.computer);
+    setState(next);
+    setFolders(next.folders);
+    setTerminal(next.terminal);
+    setComputer(next.computer);
   };
+
   useEffect(() => {
     mounted.current = true;
-    panel.current?.scrollIntoView({ block: "start" });
-    void bridge?.state(workspace.id).then(next => { if (mounted.current) apply(next); })
-      .catch(() => { if (mounted.current) setError(t("computerSharing.loadFailed")); });
+    let initialized = false;
     const refresh = () => {
-      void bridge?.state(workspace.id).then(next => { if (mounted.current) setState(next); }).catch(() => {});
-      void bridge?.activity?.(workspace.id).then(next => { if (mounted.current) setActivity(next); }).catch(() => {});
+      void bridge?.state(workspace.id)
+        .then((next) => {
+          if (!mounted.current) return;
+          if (!initialized) {
+            initialized = true;
+            apply(next);
+          } else {
+            setState(next);
+          }
+        })
+        .catch(() => {
+          if (mounted.current && !initialized) setError(t("computerSharing.loadFailed"));
+        });
+      void bridge?.activity?.(workspace.id).then((next) => { if (mounted.current) setActivity(next); }).catch(() => {});
     };
     refresh();
-    const timer = setInterval(refresh, 3000);
+    const timer = setInterval(refresh, 3_000);
     return () => { mounted.current = false; clearInterval(timer); };
   }, [bridge, workspace.id]);
+
   const perform = async (action: () => Promise<void>) => {
     if (pending.current) return;
-    pending.current = true; setBusy(true); setError("");
-    try { await action(); }
-    catch (failure) { if (mounted.current) setError(String((failure as Error)?.message ?? failure).replace(/^Error invoking remote method '[^']*':\s*(?:Error:\s*)?/, "")); }
-    finally { pending.current = false; if (mounted.current) setBusy(false); }
+    pending.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      await action();
+    } catch (failure) {
+      if (mounted.current) {
+        setError(String((failure as Error)?.message ?? failure).replace(/^Error invoking remote method '[^']*':\s*(?:Error:\s*)?/, ""));
+      }
+    } finally {
+      pending.current = false;
+      if (mounted.current) setBusy(false);
+    }
   };
+
   if (!bridge) return null;
-  return <div ref={panel}><Card title={t("computerSharing.title", { name: workspace.name })} subtitle={workspace.origin}>
-    <div className="flex flex-col gap-4 text-[13px]">
-      <div className="flex items-center justify-between gap-2">
-        <p role="status" className="text-ink-secondary">{!state ? t("computerSharing.loading") : !state.enabled ? t("computerSharing.notShared") : state.connected ? t("computerSharing.sharing") : "Waiting for the workspace to connect"}</p>
-        <button type="button" aria-label={t("computerSharing.close")} onClick={onClose} className="rounded p-1 text-ink-secondary interaction:bg-raised/50"><X size={16} /></button>
-      </div>
-      <p className="text-ink-secondary">{own ? t("computerSharing.ownIntro", { name: workspace.name }) : "Choose what this workspace’s bots can use. Shared files and screen content may be sent to its AI provider. Access stays on when you switch workspaces, until you stop sharing or close the desktop app."}</p>
-      {own && state?.enabled && <div data-sharing-pause className="flex items-center gap-3 rounded-lg bg-inset px-3 py-2">
-        <p className="min-w-0 flex-1 text-[12px] text-ink-secondary">{t(state.paused ? "computerSharing.paused" : "computerSharing.pauseHint")}</p>
-        <button type="button" disabled={busy} onClick={() => void perform(async () => {
-          await (state.paused ? bridge.resume?.() : bridge.pause?.());
-          const next = await bridge.state(workspace.id); if (mounted.current) setState(next);
-        })} className="shrink-0 rounded-lg border border-hairline/40 px-3 py-1.5 text-[12px] text-ink interaction:bg-raised/50 disabled:opacity-50">{t(state.paused ? "computerSharing.resume" : "computerSharing.pause")}</button>
-      </div>}
-      <fieldset disabled={busy || !state} className="flex flex-col gap-3 disabled:opacity-50">
-        <legend className="mb-2 font-medium text-ink">{t("computerSharing.folders")}</legend>
-        {folders.length === 0 && <p className="text-[12px] text-ink-secondary">{t("computerSharing.noFolders")}</p>}
-        {folders.map(folder => <div key={folder.id} className="flex flex-wrap items-center gap-3 rounded-lg border border-hairline/40 p-3">
-          <div className="min-w-0 flex-1"><p className="font-medium text-ink">{folder.name}</p><p className="break-all text-[12px] text-ink-secondary">{folder.path}</p></div>
-          <label className="flex items-center gap-2 text-[12px] text-ink-secondary"><input type="checkbox" checked={folder.write} onChange={event => setFolders(current => current.map(entry => entry.id === folder.id ? { ...entry, write: event.target.checked } : entry))} />{t("computerSharing.allowEdits")}</label>
-          <button type="button" aria-label={t("lending.removeFolder", { name: folder.name })} onClick={() => setFolders(current => current.filter(entry => entry.id !== folder.id))} className="rounded p-1 text-ink-secondary interaction:bg-raised/50"><X size={14} /></button>
-        </div>)}
-        <button type="button" disabled={folders.length >= 20} onClick={() => void perform(async () => {
-          const folder = await bridge.chooseFolder();
-          if (mounted.current && folder) setFolders(current => current.some(entry => entry.path === folder.path) ? current : [...current, folder]);
-        })} className="flex w-fit items-center gap-2 rounded-lg border border-hairline/40 px-3 py-2 text-ink interaction:bg-raised/50"><FolderPlus size={14} />{t("computerSharing.chooseFolder")}</button>
-        <p className="text-[12px] text-ink-secondary">{t("computerSharing.smallFiles")}</p>
+
+  const statusTone: "success" | "warning" | null = !state?.enabled ? null : state.connected && !state.paused ? "success" : "warning";
+  const statusText = !state
+    ? t("computerSharing.loading")
+    : !state.enabled
+      ? t("computerSharing.notShared")
+      : state.paused
+        ? t("computerUse.lend.statusPaused")
+        : state.connected
+          ? t("computerSharing.sharing")
+          : t("computerSharing.waiting");
+
+  return (
+    <div data-sharing-panel={workspace.id} className="flex flex-col gap-3 px-4 py-3 text-[13px]">
+      <p role="status" className="text-[12px] text-ink-secondary">
+        <StatusDot tone={statusTone} />
+        {statusText}
+      </p>
+      <p className="text-[12px] leading-4 text-ink-secondary">
+        {own
+          ? t("computerSharing.ownIntro", { name: workspace.name })
+          : t("computerSharing.otherIntro")}
+      </p>
+
+      <fieldset disabled={busy || !state} className="flex flex-col gap-2 disabled:opacity-50">
+        <legend className="mb-1 text-[13px] font-medium text-ink">{t("computerSharing.folders")}</legend>
+        <div className="-mx-4 flex flex-col divide-y-[0.5px] divide-(--settings-edge) border-y-[0.5px] border-(--settings-edge)">
+          {folders.length === 0 ? (
+            <SettingsEmptyRow>{t("computerSharing.noFolders")}</SettingsEmptyRow>
+          ) : (
+            folders.map((folder) => (
+              <SettingRow
+                key={folder.id}
+                title={folder.name}
+                leading={<SettingsMark><Folder /></SettingsMark>}
+                subtitle={<span className="break-all">{folder.path}</span>}
+              >
+                <span className="text-[12px] text-ink-secondary">{t("computerSharing.allowEdits")}</span>
+                <Switch
+                  compact
+                  checked={folder.write}
+                  aria-label={`${t("computerSharing.allowEdits")} · ${folder.name}`}
+                  onClick={() =>
+                    setFolders((current) =>
+                      current.map((entry) => (entry.id === folder.id ? { ...entry, write: !entry.write } : entry)),
+                    )
+                  }
+                />
+                <button
+                  type="button"
+                  aria-label={t("lending.removeFolder", { name: folder.name })}
+                  onClick={() => setFolders((current) => current.filter((entry) => entry.id !== folder.id))}
+                  className="ui-icon-button"
+                >
+                  <X size={14} aria-hidden="true" />
+                </button>
+              </SettingRow>
+            ))
+          )}
+          <SettingsFormFoot status={t("computerSharing.smallFiles")}>
+            <button
+              type="button"
+              disabled={folders.length >= 20}
+              onClick={() => void perform(async () => {
+                const folder = await bridge.chooseFolder();
+                if (mounted.current && folder) {
+                  setFolders((current) => (current.some((entry) => entry.path === folder.path) ? current : [...current, folder]));
+                }
+              })}
+              className="ui-button shrink-0 gap-1.5"
+            >
+              <FolderPlus size={14} aria-hidden="true" />
+              {t("computerSharing.chooseFolder")}
+            </button>
+          </SettingsFormFoot>
+        </div>
       </fieldset>
-      <fieldset disabled={busy || !state} className="flex flex-col gap-3 border-t border-hairline/40 pt-3 disabled:opacity-50">
-        <legend className="font-medium text-ink">{t("computerSharing.broader")}</legend>
-        <label className="flex items-start gap-2"><input className="mt-1" type="checkbox" checked={terminal} onChange={event => setTerminal(event.target.checked)} /><span className="text-ink">{t("computerSharing.terminal")}<span className="mt-1 block text-[12px] text-ink-secondary">{t("computerSharing.terminalHint")}</span></span></label>
-        <label className="flex items-start gap-2"><input className="mt-1" type="checkbox" checked={computer} onChange={event => setComputer(event.target.checked)} /><span className="text-ink">{t("computerSharing.control")}<span className="mt-1 block text-[12px] text-ink-secondary">{t("computerSharing.controlHint")}</span></span></label>
+
+      <fieldset disabled={busy || !state} className="flex flex-col gap-2 disabled:opacity-50">
+        <legend className="mb-1 text-[13px] font-medium text-ink">{t("computerSharing.broader")}</legend>
+        <div className="-mx-4 flex flex-col divide-y-[0.5px] divide-(--settings-edge) border-y-[0.5px] border-(--settings-edge)">
+          <SettingRow
+            title={t("computerSharing.terminal")}
+            subtitle={t("computerSharing.terminalHint")}
+          >
+            <Switch
+              data-sharing-terminal=""
+              checked={terminal}
+              aria-label={t("computerSharing.terminal")}
+              onClick={() => setTerminal((on) => !on)}
+            />
+          </SettingRow>
+          <SettingRow
+            title={t("computerSharing.control")}
+            subtitle={t("computerSharing.controlHint")}
+          >
+            <Switch
+              data-sharing-computer=""
+              checked={computer}
+              aria-label={t("computerSharing.control")}
+              onClick={() => setComputer((on) => !on)}
+            />
+          </SettingRow>
+        </div>
       </fieldset>
-      {(error || state?.error) && <p role="alert" className="text-[12px] text-danger">{error || state?.error}</p>}
-      <div className="flex flex-wrap gap-2">
-        <button type="button" disabled={busy || !state || (!folders.length && !terminal && !computer)} onClick={() => void perform(async () => {
-          const next = await bridge.save(workspace.id, { folders, terminal, computer });
-          if (mounted.current && next) apply(next);
-        })} className="rounded-lg bg-accent px-3 py-2 font-medium text-accent-ink disabled:opacity-50">{t(state?.enabled ? "computerSharing.save" : "computerSharing.share")}</button>
-        {state?.enabled && <button type="button" disabled={busy} onClick={() => void perform(async () => {
-          const next = await bridge.revoke(workspace.id); if (mounted.current) apply(next);
-        })} className="rounded-lg border border-hairline/40 px-3 py-2 text-danger disabled:opacity-50">{t("computerSharing.stop")}</button>}
+
+      {(error || state?.error) && (
+        <p role="alert" className="text-[12px] text-danger">
+          {error || state?.error}
+        </p>
+      )}
+
+      <div className="flex flex-wrap items-center gap-2 pt-1">
+        <button
+          type="button"
+          data-sharing-save=""
+          disabled={busy || !state || (!folders.length && !terminal && !computer)}
+          onClick={() => void perform(async () => {
+            const next = await bridge.save(workspace.id, { folders, terminal, computer });
+            if (mounted.current && next) apply(next);
+            onChanged?.();
+          })}
+          className="ui-button ui-button-primary"
+        >
+          {t(state?.enabled ? "computerSharing.save" : "computerSharing.share")}
+        </button>
+        {state?.enabled && (
+          <button
+            type="button"
+            data-sharing-revoke=""
+            disabled={busy}
+            onClick={() => void perform(async () => {
+              const next = await bridge.revoke(workspace.id);
+              if (mounted.current) apply(next);
+              onChanged?.();
+            })}
+            className="ui-button !text-danger"
+          >
+            {t("computerSharing.stop")}
+          </button>
+        )}
       </div>
-      {state?.enabled && <p className="text-[12px] text-ink-secondary">{t("computerSharing.stopHint")}</p>}
-      <div className="border-t border-hairline/40 pt-3"><LendingActivityList entries={activity} /></div>
+      {state?.enabled && <p className="text-[12px] leading-4 text-ink-secondary">{t("computerSharing.stopHint")}</p>}
+
+      <div className="-mx-4 border-t-[0.5px] border-(--settings-edge)">
+        <button
+          type="button"
+          aria-expanded={activityOpen}
+          aria-controls={activityOpen ? activityId : undefined}
+          onClick={() => setActivityOpen((open) => !open)}
+          className="group flex min-h-11 w-full cursor-pointer items-center gap-3 px-4 py-3 text-left transition-colors interaction:bg-raised/50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus motion-reduce:transition-none"
+        >
+          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span className="text-[14px] leading-5 text-ink">{t("lending.activity.title")}</span>
+            <span className="text-[13px] leading-[18px] text-pretty text-ink-secondary">
+              {t("computerUse.lend.activitySubtitle", { name: workspace.name })}
+            </span>
+          </span>
+          <span className="ml-3 flex shrink-0 items-center gap-1.5 text-[13px] leading-5 text-ink-secondary">
+            {activity ? String(activity.length) : undefined}
+            <ChevronRight
+              size={14}
+              aria-hidden="true"
+              className={cn(
+                "-mr-1 text-ink-tertiary transition-transform duration-150 motion-reduce:transition-none rtl:-scale-x-100",
+                activityOpen && "rotate-90",
+              )}
+            />
+          </span>
+        </button>
+        {activityOpen && (
+          <div id={activityId} className="border-t-[0.5px] border-(--settings-edge) px-4 py-3">
+            <LendingActivityList entries={activity} showTitle={false} />
+          </div>
+        )}
+      </div>
     </div>
-  </Card></div>;
+  );
 }

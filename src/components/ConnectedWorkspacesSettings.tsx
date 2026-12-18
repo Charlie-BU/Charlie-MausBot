@@ -2,21 +2,18 @@ import { t } from "@/lib/i18n";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { Laptop, Loader2, Plus } from "lucide-react";
 import { SETTINGS_INPUT, SettingRow, SettingsField, SettingsFoldRow, SettingsGroup, SettingsRows, Switch } from "./SettingsPrimitives";
-import { ComputerSharingSettings } from "./ComputerSharingSettings";
 import { ServerList, type OwnServerSharing } from "./ServerList";
 import { useStore } from "@/state/store";
 import { sharedComputersEnabled } from "@/lib/feature-flags";
 
 type SavedWorkspaces = Awaited<ReturnType<NonNullable<NonNullable<Window["ogb"]>["environments"]>["state"]>>;
 
-
 /** Your computers (the places list, with its label), then Environments on this computer as a section of its own. */
 export function ConnectedWorkspacesSettings({ label, description }: { label?: string; description?: string } = {}) {
-
   const [newOpen, setNewOpen] = useState(false);
   const bridge = window.ogb?.environments;
   // Security: the desktop bridge alone is not enough; never offer access the server refuses.
-  const { state } = useStore();
+  const { state, dispatch } = useStore();
   const sharingOffered = sharedComputersEnabled(state.config) && Boolean(window.ogb?.computerSharing);
   // A server of the person's own takes this computer without that flag, once they allow it in main's popup.
   const sharing = window.ogb?.computerSharing;
@@ -24,7 +21,6 @@ export function ConnectedWorkspacesSettings({ label, description }: { label?: st
   const [saved, setSaved] = useState<SavedWorkspaces | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [computerId, setComputerId] = useState<string | null>(() => new URLSearchParams(window.location?.search ?? "").get("share-computer"));
   const [envName, setEnvName] = useState("");
   const [envDir, setEnvDir] = useState("");
   const [envForget, setEnvForget] = useState<string | null>(null);
@@ -32,12 +28,23 @@ export function ConnectedWorkspacesSettings({ label, description }: { label?: st
   const [envError, setEnvError] = useState("");
   const pending = useRef(false);
   const generation = useRef(0);
+
+  const openComputerUseLend = (id: string) => {
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      url.searchParams.set("share-computer", id);
+      window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
+    }
+    dispatch({ type: "toggleAppSettings", open: true, section: "computer-use", anchor: "lend" });
+  };
+
   useEffect(() => {
     const current = ++generation.current;
-    void bridge?.state().then((state) => { if (generation.current === current) setSaved(state); })
+    void bridge?.state().then((next) => { if (generation.current === current) setSaved(next); })
       .catch(() => { if (generation.current === current) setError(t("servers.loadFailed")); });
     return () => { generation.current++; };
   }, [bridge]);
+
   useEffect(() => {
     if (!sharing?.servers || !saved) return;
     let current = true;
@@ -46,20 +53,16 @@ export function ConnectedWorkspacesSettings({ label, description }: { label?: st
     const timer = setInterval(read, 5000);
     return () => { current = false; clearInterval(timer); };
   }, [sharing, saved]);
+
   const share = (id: string, on: boolean) => void perform(async () => {
-    if (on) { if (await sharing?.allow?.(id)) setComputerId(id); } else await sharing?.revoke(id);
-    if (sharing?.servers) setOwnServers(await sharing.servers());
+    const current = generation.current;
+    if (on) { if (await sharing?.allow?.(id)) openComputerUseLend(id); } else await sharing?.revoke(id);
+    if (sharing?.servers) {
+      const next = await sharing.servers();
+      if (generation.current === current) setOwnServers(next);
+    }
   });
-  useEffect(() => {
-    const consume = (id?: string | null) => {
-      if (id) setComputerId(id);
-      const url = new URL(window.location.href);
-      url.searchParams.delete("share-computer");
-      window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
-    };
-    consume();
-    return bridge?.onOpenSettings?.(consume);
-  }, [bridge]);
+
   const perform = async (action: () => Promise<unknown>, fail: (message: string) => void = setError) => {
     if (pending.current || !bridge) return;
     pending.current = true; setBusy(true); setError(""); setEnvError("");
@@ -68,8 +71,8 @@ export function ConnectedWorkspacesSettings({ label, description }: { label?: st
       // Security: a successful switch unloads this renderer; never ask for its privileged saved list again after the
       // origin changes.
       if (await action() === true) return;
-      const state = await bridge.state();
-      if (generation.current === current) setSaved(state);
+      const next = await bridge.state();
+      if (generation.current === current) setSaved(next);
     } catch (nextError) {
       if (generation.current === current) fail(String((nextError as Error)?.message ?? nextError)
         .replace(/^Error invoking remote method '[^']*':\s*(?:Error:\s*)?/, ""));
@@ -78,21 +81,18 @@ export function ConnectedWorkspacesSettings({ label, description }: { label?: st
       if (generation.current === current) setBusy(false);
     }
   };
+
   if (!bridge) return <p className="text-[13px] text-ink-secondary">{t("servers.desktopOnly")}</p>;
   const confirmAction = (message: string) => window.ogb?.confirm ? window.ogb.confirm(message) : window.confirm(message);
-  const connected = saved?.environments.find(entry => entry.id === computerId);
-  const computerWorkspace = connected?.origin && !connected.home ? { id: connected.id, name: connected.name, origin: connected.origin } : undefined;
-  const ownComputer = Boolean(computerWorkspace && ownServers.some((own) => own.id === computerWorkspace.id));
-  const locals = saved?.environments.filter(entry => entry.kind === "local") ?? [];
-  const forgetEntry = locals.find(entry => entry.id === envForget);
-  // This computer's own setups go by the place-name function: the first is This computer, never the machine's name.
+  const locals = saved?.environments.filter((entry) => entry.kind === "local") ?? [];
+  const forgetEntry = locals.find((entry) => entry.id === envForget);
   // The first one is "Default" here: "This computer" already names the place in Your computers just above.
   const envLabel = (entry: { name: string; dataDir?: string | null }) => (entry.dataDir ? entry.name : t("connectedWorkspaces.defaultName"));
   return <>
     <SettingsGroup label={label} description={description} block="your-computers">
       {!saved ? <SettingsRows><SettingRow title={t(error ? "servers.yours.loadFailed" : "servers.yours.loading")}>{null}</SettingRow></SettingsRows> :
         <ServerList saved={saved} busy={busy} sharingOffered={sharingOffered} ownServers={ownServers} appVersion={window.ogb?.app?.version ?? null} onShare={share}
-          onSwitch={(id) => void perform(async () => { await bridge.switch(id); return true; })} onForget={(id) => void perform(() => bridge.forget(id))} onComputerAccess={setComputerId} />}
+          onSwitch={(id) => void perform(async () => { await bridge.switch(id); return true; })} onForget={(id) => void perform(() => bridge.forget(id))} onComputerAccess={openComputerUseLend} />}
       {saved && error && <p role="alert" className="px-4 text-[12px] leading-4 text-danger">{error}</p>}
     </SettingsGroup>
     {saved?.packaged && (
@@ -166,6 +166,5 @@ export function ConnectedWorkspacesSettings({ label, description }: { label?: st
         {envError && <p role="alert" className="px-4 text-[12px] leading-4 text-danger">{envError}</p>}
       </SettingsGroup>
     )}
-    {(sharingOffered || ownComputer) && computerWorkspace && <ComputerSharingSettings key={computerWorkspace.id} workspace={computerWorkspace} own={ownComputer} onClose={() => setComputerId(null)} />}
   </>;
 }

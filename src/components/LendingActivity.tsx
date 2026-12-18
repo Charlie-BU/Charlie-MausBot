@@ -17,9 +17,15 @@ const ACTIONS: Record<string, LocaleKey> = {
 };
 
 /** Security: Electron main keeps this record; a server cannot write to it. */
-export function LendingActivityList({ entries }: { entries: DesktopLendingActivity[] | null }) {
+export function LendingActivityList({
+  entries,
+  showTitle = true,
+}: {
+  entries: DesktopLendingActivity[] | null;
+  showTitle?: boolean;
+}) {
   return <div className="flex flex-col gap-2">
-    <p className="font-medium text-ink">{t("lending.activity.title")}</p>
+    {showTitle && <p className="font-medium text-ink">{t("lending.activity.title")}</p>}
     {entries && entries.length === 0 && <p className="text-[12px] text-ink-secondary">{t("lending.activity.empty")}</p>}
     {entries && entries.length > 0 && <ul aria-label={t("lending.activity.title")} className="flex max-h-56 flex-col gap-1 overflow-y-auto text-[12px]">
       {entries.map((entry, index) => <li key={`${entry.at}-${index}`} className="flex flex-wrap gap-x-2 text-ink-secondary">

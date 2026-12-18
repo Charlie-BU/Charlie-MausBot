@@ -9,8 +9,8 @@ vi.mock("react", async original => ({ ...await original<typeof import("react")>(
   useRef: (initial: unknown) => { const index = f.index++; if (!(index in f.values)) f.values[index] = { current: initial }; return f.values[index]; },
   useEffect: (effect: EffectCallback) => { f.effects.push(effect); },
 }));
-const config = vi.hoisted(() => ({ value: {} as Record<string, unknown> }));
-vi.mock("@/state/store", () => ({ useStore: () => ({ state: { config: config.value }, dispatch: () => {} }) }));
+const config = vi.hoisted(() => ({ value: {} as Record<string, unknown>, dispatch: vi.fn() }));
+vi.mock("@/state/store", () => ({ useStore: () => ({ state: { config: config.value }, dispatch: config.dispatch }) }));
 // This computer's environments are an Advanced section.
 import { ConnectedWorkspacesSettings } from "./ConnectedWorkspacesSettings";
 
@@ -43,7 +43,7 @@ beforeEach(() => {
   f.values = []; f.index = 0; f.effects = [];
   stub(); setLocale("en");
 });
-afterEach(() => { vi.unstubAllGlobals(); setLocale("en"); config.value = {}; });
+afterEach(() => { vi.unstubAllGlobals(); setLocale("en"); config.value = {}; config.dispatch.mockReset(); });
 
 const LOCAL_ENV = { id: "env-1", kind: "local", name: "Work", dataDir: "/home/me/.openmausbot-work", missing: false };
 const GONE_ENV = { id: "env-2", kind: "local", name: "Old", dataDir: "/home/me/.openmausbot-old", missing: true };
@@ -199,7 +199,7 @@ it("a server of the person's own has Share this computer with the maintainer fla
   const list = tree.find(node => (node.props as { onShare?: unknown }).onShare) as unknown as { props: { onShare: (id: string, on: boolean) => void } };
   list.props.onShare("vps", true); await flush();
   expect(sharing.allow).toHaveBeenCalledWith("vps");
-  expect(render().html).toContain("Computer access · VPS");
+  expect(config.dispatch).toHaveBeenCalledWith({ type: "toggleAppSettings", open: true, section: "computer-use", anchor: "lend" });
   list.props.onShare("vps", false); await flush();
   expect(sharing.revoke).toHaveBeenCalledWith("vps");
 });

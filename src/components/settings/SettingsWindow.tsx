@@ -4,7 +4,6 @@ import { ChevronLeft, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { glassPopupFrameStyle, glassPopupTopInset, GLASS_POPUP_GUTTER } from "@/lib/glass-popup";
-import { scrollWithin } from "@/lib/scroll-within";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { api, useStore, type ConfigStatus } from "@/state/store";
 import { useIsTopLayer } from "../Layer";
@@ -18,7 +17,8 @@ import { openKeySettings } from "../keys/key-focus";
 import { useSettingsContext, useSettingsPlace } from "./settings-context";
 import { openSettingsSearchHit } from "./settings-search-navigation";
 import { pageById, resolveSettingsTarget, searchSettings, visiblePages, type SearchHit, type SettingsPageId } from "./settings-index";
-import { SettingsShellContext, type SettingsShell } from "./settings-shell";
+import { revealAnchor, SettingsShellContext, type SettingsShell } from "./settings-shell";
+export { revealAnchor };
 import { SettingsNav, hitLabel, pageLabel } from "./SettingsNav";
 import { SettingsPageHeader } from "./SettingsPageHeader";
 import { SettingsSkeletonCard, SettingsUnreachable } from "./SettingsStates";
@@ -29,24 +29,6 @@ const OPENED = "omb-settings-opened";
 
 function markOpened(): void {
   try { if (!localStorage.getItem(OPENED)) localStorage.setItem(OPENED, String(Date.now())); } catch { /* storage may be blocked */ }
-}
-
-/** Opening a found row: scroll the pane (only the pane) to it, focus its control and mark it for a moment. */
-export function revealAnchor(scroller: HTMLElement | null, anchor: string | null): void {
-  if (!scroller || !anchor) return;
-  const block = scroller.querySelector<HTMLElement>(`[data-settings-block="${CSS.escape(anchor)}"]`);
-  if (!block) return;
-  // A row (a block drawn as `contents` has no box of its own) lands a third of the way down the pane, focused and lit.
-  const target = getComputedStyle(block).display === "contents" ? block.firstElementChild as HTMLElement | null ?? block : block;
-  const header = scroller.querySelector<HTMLElement>("[data-settings-header]");
-  const isRow = target !== block || block.matches("[data-setting-row], [data-setting-row] *");
-  if (isRow) {
-    const top = target.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
-    scroller.scrollTop = Math.max(0, top - scroller.clientHeight / 3);
-    target.querySelector<HTMLElement>("input, select, textarea, button")?.focus({ preventScroll: true });
-  } else scrollWithin(scroller, block, "start", (header?.offsetHeight ?? 96) + 8);
-  target.setAttribute("data-settings-highlight", "");
-  window.setTimeout(() => target.removeAttribute("data-settings-highlight"), 1200);
 }
 
 export function SettingsWindow() {
