@@ -1813,11 +1813,6 @@
   "sidebar.archived.restoredOne": "Восстановлен 1 бот",
   "sidebar.archived.restoredMany": "Восстановлено ботов: {count}",
   "sidebar.resize": "Изменить размер боковой панели",
-
-
-
-
-
   "sidebar.new": "Создать",
   "sidebar.newOrShare": "Создать или поделиться",
   "sidebar.servers": "Серверы",
@@ -7109,5 +7104,23 @@
   "imageGen.higgsfield.help": "{app} создаёт изображения через аккаунт Higgsfield, в который вы входите в разделе «Плагины». Каждое изображение расходует кредиты этого аккаунта.",
   "imageGen.higgsfield.open": "Открыть «Плагины»",
   "inbox.settled.title": "Завершено",
-  "inbox.settled.read": "Прочитано"
+  "inbox.settled.read": "Прочитано",
+  "settings.app.checkingLine": "{version} · Проверка…",
+  "settings.app.downloadingLine": "{version} · Загрузка {percent}%",
+  "settings.app.downloadingStartLine": "{version} · Загрузка…",
+  "settings.app.updateAvailableLine": "{version} · Доступно обновление",
+  "settings.updates.available": "Доступна версия {app} {version}.",
+  "settings.updates.cancel": "Отмена",
+  "settings.updates.details": "Что нового",
+  "settings.updates.download": "Скачать обновление",
+  "settings.updates.downloadingVersion": "Загрузка {version} · {percent}%",
+  "settings.updates.openInstaller": "Открыть установщик",
+  "settings.updates.openingInstaller": "Открытие установщика…",
+  "settings.updates.readyDmg": "{app} {version} готов. Откройте установщик и перетащите {app} в «Программы».",
+  "settings.updates.startingDownloadVersion": "Начало загрузки {version}…",
+  "settings.updates.switchToComputer": "Обновления приложения управляются на устройстве «{place}».",
+  "settings.updates.switchToComputerAction": "Перейти на {place}",
+  "sidebar.update.available": "Доступна версия {app} {version}",
+  "sidebar.update.downloadAction": "Скачать",
+  "sidebar.update.openInstallerAction": "Открыть"
 }

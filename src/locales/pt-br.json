@@ -2202,11 +2202,6 @@
   "sidebar.archived.restoredOne": "1 bot restaurado",
   "sidebar.archived.restoredMany": "{count} bots restaurados",
   "sidebar.resize": "Redimensionar a barra lateral",
-
-
-
-
-
   "sidebar.new": "Novo",
   "sidebar.newOrShare": "Criar ou compartilhar",
   "sidebar.servers": "Servidores",
@@ -2236,7 +2231,6 @@
   "sidebar.nav.teamMap": "Mapa da equipe",
   "sidebar.nav.automations": "Automações",
   "sidebar.nav.connectedApps": "Apps conectados",
-
   "sidebar.tools": "Ferramentas",
   "sidebar.expand": "Expandir barra lateral",
   "sidebar.collapse": "Recolher barra lateral",
@@ -11101,5 +11095,23 @@
   "cliLogin.scopeAll": "Controle total",
   "cliLogin.scopeChat": "Só conversa",
   "cliLogin.allow": "Permitir",
-  "cliLogin.deny": "Recusar"
+  "cliLogin.deny": "Recusar",
+  "settings.app.checkingLine": "{version} · Verificando…",
+  "settings.app.downloadingLine": "{version} · Baixando {percent}%",
+  "settings.app.downloadingStartLine": "{version} · Baixando…",
+  "settings.app.updateAvailableLine": "{version} · Atualização disponível",
+  "settings.updates.available": "{app} {version} está disponível.",
+  "settings.updates.cancel": "Cancelar",
+  "settings.updates.details": "Novidades",
+  "settings.updates.download": "Baixar atualização",
+  "settings.updates.downloadingVersion": "Baixando {version} · {percent}%",
+  "settings.updates.openInstaller": "Abrir instalador",
+  "settings.updates.openingInstaller": "Abrindo instalador…",
+  "settings.updates.readyDmg": "{app} {version} está pronto. Abra o instalador e arraste {app} para Aplicativos.",
+  "settings.updates.startingDownloadVersion": "Iniciando download de {version}…",
+  "settings.updates.switchToComputer": "As atualizações do aplicativo são gerenciadas em {place}.",
+  "settings.updates.switchToComputerAction": "Mudar para {place}",
+  "sidebar.update.available": "{app} {version} disponível",
+  "sidebar.update.downloadAction": "Baixar",
+  "sidebar.update.openInstallerAction": "Abrir"
 }

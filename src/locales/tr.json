@@ -1341,11 +1341,6 @@
   "sidebar.archived.restoredOne": "1 bot geri yüklendi",
   "sidebar.archived.restoredMany": "{count} bot geri yüklendi",
   "sidebar.resize": "Kenar çubuğunu yeniden boyutlandır",
-
-
-
-
-
   "sidebar.new": "Yeni",
   "sidebar.newOrShare": "Yeni veya paylaş",
   "sidebar.servers": "Sunucular",
@@ -5859,5 +5854,23 @@
   "imageGen.higgsfield.help": "{app}, Eklentiler bölümünde oturum açtığınız Higgsfield hesabıyla görsel oluşturur. Her görsel o hesaptan kredi harcar.",
   "imageGen.higgsfield.open": "Eklentileri aç",
   "inbox.settled.title": "Tamamlandı",
-  "inbox.settled.read": "Okundu"
+  "inbox.settled.read": "Okundu",
+  "settings.app.checkingLine": "{version} · Kontrol ediliyor…",
+  "settings.app.downloadingLine": "{version} · İndiriliyor %{percent}",
+  "settings.app.downloadingStartLine": "{version} · İndiriliyor…",
+  "settings.app.updateAvailableLine": "{version} · Güncelleme var",
+  "settings.updates.available": "{app} {version} mevcut.",
+  "settings.updates.cancel": "İptal",
+  "settings.updates.details": "Yenilikler",
+  "settings.updates.download": "Güncellemeyi indir",
+  "settings.updates.downloadingVersion": "{version} indiriliyor · %{percent}",
+  "settings.updates.openInstaller": "Yükleyiciyi aç",
+  "settings.updates.openingInstaller": "Yükleyici açılıyor…",
+  "settings.updates.readyDmg": "{app} {version} hazır. Yükleyiciyi açın ve {app} uygulamasını Uygulamalar klasörüne sürükleyin.",
+  "settings.updates.startingDownloadVersion": "{version} indirmesi başlatılıyor…",
+  "settings.updates.switchToComputer": "Uygulama güncellemeleri {place} üzerinden yönetilir.",
+  "settings.updates.switchToComputerAction": "{place} konumuna geç",
+  "sidebar.update.available": "{app} {version} mevcut",
+  "sidebar.update.downloadAction": "İndir",
+  "sidebar.update.openInstallerAction": "Aç"
 }

@@ -1341,11 +1341,6 @@
   "sidebar.archived.restoredOne": "Đã khôi phục 1 bot",
   "sidebar.archived.restoredMany": "Đã khôi phục {count} bot",
   "sidebar.resize": "Thay đổi kích thước thanh bên",
-
-
-
-
-
   "sidebar.new": "Tạo mới",
   "sidebar.newOrShare": "Tạo mới hoặc chia sẻ",
   "sidebar.servers": "Máy chủ",
@@ -5859,5 +5854,23 @@
   "imageGen.higgsfield.help": "{app} tạo ảnh bằng tài khoản Higgsfield mà bạn đăng nhập trong Plugin. Mỗi ảnh tốn tín dụng của tài khoản đó.",
   "imageGen.higgsfield.open": "Mở Plugin",
   "inbox.settled.title": "Đã xong",
-  "inbox.settled.read": "Đã đọc"
+  "inbox.settled.read": "Đã đọc",
+  "settings.app.checkingLine": "{version} · Đang kiểm tra…",
+  "settings.app.downloadingLine": "{version} · Đang tải {percent}%",
+  "settings.app.downloadingStartLine": "{version} · Đang tải…",
+  "settings.app.updateAvailableLine": "{version} · Có bản cập nhật",
+  "settings.updates.available": "Đã có {app} {version}.",
+  "settings.updates.cancel": "Hủy",
+  "settings.updates.details": "Có gì mới",
+  "settings.updates.download": "Tải bản cập nhật",
+  "settings.updates.downloadingVersion": "Đang tải {version} · {percent}%",
+  "settings.updates.openInstaller": "Mở trình cài đặt",
+  "settings.updates.openingInstaller": "Đang mở trình cài đặt…",
+  "settings.updates.readyDmg": "{app} {version} đã sẵn sàng. Mở trình cài đặt và kéo {app} vào Applications.",
+  "settings.updates.startingDownloadVersion": "Đang bắt đầu tải {version}…",
+  "settings.updates.switchToComputer": "Cập nhật ứng dụng được quản lý tại {place}.",
+  "settings.updates.switchToComputerAction": "Chuyển sang {place}",
+  "sidebar.update.available": "Đã có {app} {version}",
+  "sidebar.update.downloadAction": "Tải xuống",
+  "sidebar.update.openInstallerAction": "Mở"
 }

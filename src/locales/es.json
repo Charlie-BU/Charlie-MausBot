@@ -1635,11 +1635,6 @@
   "sidebar.archived.restoredOne": "1 bot restaurado",
   "sidebar.archived.restoredMany": "{count} bots restaurados",
   "sidebar.resize": "Cambiar el tamaño de la barra lateral",
-
-
-
-
-
   "sidebar.new": "Nuevo",
   "sidebar.newOrShare": "Nuevo o compartir",
   "sidebar.servers": "Servidores",
@@ -6357,5 +6352,23 @@
   "imageGen.higgsfield.help": "{app} crea imágenes con la cuenta de Higgsfield en la que inicias sesión en Plugins. Cada imagen gasta créditos de esa cuenta.",
   "imageGen.higgsfield.open": "Abrir Plugins",
   "inbox.settled.title": "Terminado",
-  "inbox.settled.read": "Leído"
+  "inbox.settled.read": "Leído",
+  "settings.app.checkingLine": "{version} · Comprobando…",
+  "settings.app.downloadingLine": "{version} · Descargando {percent}%",
+  "settings.app.downloadingStartLine": "{version} · Descargando…",
+  "settings.app.updateAvailableLine": "{version} · Actualización disponible",
+  "settings.updates.available": "{app} {version} está disponible.",
+  "settings.updates.cancel": "Cancelar",
+  "settings.updates.details": "Novedades",
+  "settings.updates.download": "Descargar actualización",
+  "settings.updates.downloadingVersion": "Descargando {version} · {percent}%",
+  "settings.updates.openInstaller": "Abrir instalador",
+  "settings.updates.openingInstaller": "Abriendo instalador…",
+  "settings.updates.readyDmg": "{app} {version} está listo. Abre el instalador y arrastra {app} a Aplicaciones.",
+  "settings.updates.startingDownloadVersion": "Iniciando descarga de {version}…",
+  "settings.updates.switchToComputer": "Las actualizaciones se gestionan desde {place}.",
+  "settings.updates.switchToComputerAction": "Cambiar a {place}",
+  "sidebar.update.available": "{app} {version} disponible",
+  "sidebar.update.downloadAction": "Descargar",
+  "sidebar.update.openInstallerAction": "Abrir"
 }

@@ -1766,11 +1766,6 @@
   "sidebar.archived.restoredOne": "Przywrócono 1 bota",
   "sidebar.archived.restoredMany": "Przywrócone boty: {count}",
   "sidebar.resize": "Zmień rozmiar panelu bocznego",
-
-
-
-
-
   "sidebar.new": "Nowy",
   "sidebar.newOrShare": "Nowy lub udostępnij",
   "sidebar.servers": "Serwery",
@@ -7055,5 +7050,23 @@
   "imageGen.higgsfield.help": "{app} tworzy obrazy na koncie Higgsfield, na które logujesz się w sekcji Wtyczki. Każdy obraz zużywa kredyty z tego konta.",
   "imageGen.higgsfield.open": "Otwórz Wtyczki",
   "inbox.settled.title": "Zakończone",
-  "inbox.settled.read": "Przeczytane"
+  "inbox.settled.read": "Przeczytane",
+  "settings.app.checkingLine": "{version} · Sprawdzanie…",
+  "settings.app.downloadingLine": "{version} · Pobieranie {percent}%",
+  "settings.app.downloadingStartLine": "{version} · Pobieranie…",
+  "settings.app.updateAvailableLine": "{version} · Dostępna aktualizacja",
+  "settings.updates.available": "Dostępna jest wersja {app} {version}.",
+  "settings.updates.cancel": "Anuluj",
+  "settings.updates.details": "Co nowego",
+  "settings.updates.download": "Pobierz aktualizację",
+  "settings.updates.downloadingVersion": "Pobieranie {version} · {percent}%",
+  "settings.updates.openInstaller": "Otwórz instalator",
+  "settings.updates.openingInstaller": "Otwieranie instalatora…",
+  "settings.updates.readyDmg": "{app} {version} jest gotowy. Otwórz instalator i przeciągnij {app} do Aplikacji.",
+  "settings.updates.startingDownloadVersion": "Rozpoczynanie pobierania {version}…",
+  "settings.updates.switchToComputer": "Aktualizacjami aplikacji zarządza się z poziomu {place}.",
+  "settings.updates.switchToComputerAction": "Przełącz na {place}",
+  "sidebar.update.available": "Dostępne: {app} {version}",
+  "sidebar.update.downloadAction": "Pobierz",
+  "sidebar.update.openInstallerAction": "Otwórz"
 }

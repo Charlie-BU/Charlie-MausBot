@@ -1989,11 +1989,6 @@
   "sidebar.archived.restoredOne": "ボット 1 件を戻しました",
   "sidebar.archived.restoredMany": "ボット {count} 件を戻しました",
   "sidebar.resize": "サイドバーのサイズを変更",
-
-
-
-
-
   "sidebar.new": "新規",
   "sidebar.newOrShare": "新規または共有",
   "sidebar.servers": "サーバー",
@@ -2023,7 +2018,6 @@
   "sidebar.nav.teamMap": "チームマップ",
   "sidebar.nav.automations": "自動化",
   "sidebar.nav.connectedApps": "連携アプリ",
-
   "sidebar.tools": "ツール",
   "sidebar.section.expand": "{name} を開く",
   "sidebar.section.collapse": "{name} を畳む",
@@ -7873,5 +7867,23 @@
   "imageGen.higgsfield.help": "{app} は、プラグインでサインインした Higgsfield アカウントで画像を作ります。画像 1 枚ごとにそのアカウントのクレジットを消費します。",
   "imageGen.higgsfield.open": "プラグインを開く",
   "inbox.settled.title": "完了",
-  "inbox.settled.read": "既読"
+  "inbox.settled.read": "既読",
+  "settings.app.checkingLine": "{version} · 確認中…",
+  "settings.app.downloadingLine": "{version} · ダウンロード中 {percent}%",
+  "settings.app.downloadingStartLine": "{version} · ダウンロード中…",
+  "settings.app.updateAvailableLine": "{version} · アップデートあり",
+  "settings.updates.available": "{app} {version} が利用可能です。",
+  "settings.updates.cancel": "キャンセル",
+  "settings.updates.details": "詳細を見る",
+  "settings.updates.download": "アップデートをダウンロード",
+  "settings.updates.downloadingVersion": "{version} をダウンロード中 · {percent}%",
+  "settings.updates.openInstaller": "インストーラーを開く",
+  "settings.updates.openingInstaller": "インストーラーを開いています…",
+  "settings.updates.readyDmg": "{app} {version} の準備ができました。インストーラーを開き、{app} をアプリケーションフォルダにドラッグしてください。",
+  "settings.updates.startingDownloadVersion": "{version} のダウンロードを開始しています…",
+  "settings.updates.switchToComputer": "アプリのアップデートは {place} で管理します。",
+  "settings.updates.switchToComputerAction": "{place} に切り替える",
+  "sidebar.update.available": "{app} {version} が利用可能",
+  "sidebar.update.downloadAction": "ダウンロード",
+  "sidebar.update.openInstallerAction": "開く"
 }
