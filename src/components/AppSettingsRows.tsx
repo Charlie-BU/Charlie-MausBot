@@ -1,13 +1,16 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, useStore, type ConfigStatus } from "@/state/store";
 import { builtInBrowserEnabled, showToolCallsEnabled, skillAuthoringEnabled } from "@/lib/feature-flags";
 import { localeChoices } from "@/locales";
 import { activeLocale, activePackComplete, t } from "@/lib/i18n";
 import { withTourReset } from "@/lib/guided-tour";
 import { completionPatch } from "@/lib/onboarding";
+import { releaseHighlights } from "@/lib/release-highlights";
 import { updaterMessage, useUpdaterState } from "@/lib/updater";
 import { productName } from "../lib/brand";
 import { BrowserProfilesManager } from "./BrowserProfilesManager";
+import { OverlayPresence } from "./ModalPresence";
+import { UpdateCard } from "./UpdateIndicator";
 import { UsbPhoneTakeoverSettings } from "./UsbPhoneTakeoverSettings";
 import { MoreText, SettingRow, SettingsGroup, SettingsRows, Switch } from "./SettingsPrimitives";
 import { LearnedSkillsSettings } from "./ShareLearnedSkillsSettings";
@@ -23,58 +26,118 @@ import { Select } from "./Select";
 export function UpdatesRow({ title = t("settings.updates.title") }: { title?: string }) {
   const s = useUpdaterState();
   const updater = window.ogb?.updater;
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const settled = !s || s.status === "idle" || s.status === "checking" || s.status === "handed-off";
+  useEffect(() => {
+    if (settled) setDetailsOpen(false);
+  }, [settled]);
   if (!s || !updater) return null;
+
+  const dmg = s.installMode === "dmg";
+  const handoff = s.installMode === "handoff";
+  const percent = s.status === "downloading" && s.percent != null ? Math.max(0, Math.min(100, Math.round(s.percent))) : null;
+  const hasDetails = s.status === "available" || s.status === "downloading" || s.status === "preparing" || s.status === "downloaded";
+  const firstHighlight = hasDetails ? releaseHighlights(s.releaseNotes, 1)[0] : undefined;
+
   const label =
     s.status === "checking"
       ? t("settings.updates.checking")
-      : s.status === "downloading"
-        ? s.percent == null
-          ? t("settings.updates.startingDownload")
-          : t("settings.updates.downloading", { percent: Math.round(s.percent) })
-        : s.status === "preparing"
-          ? t("settings.updates.preparing")
-          : s.status === "downloaded"
-            ? s.installMode === "handoff"
-              ? t("settings.updates.readyInstall", { app: productName(), version: s.version ?? "" })
-              : t("settings.updates.ready", { app: productName(), version: s.version ?? "" })
-            : s.status === "installing"
-              ? updaterMessage(s) ||
-                (s.installMode === "handoff"
-                  ? t("settings.updates.openingTerminal")
-                  : t("settings.updates.restarting"))
-              : s.status === "handed-off"
-                ? t("settings.updates.handedOff")
-                : s.status === "error"
-                  ? t("settings.updates.failed", { message: updaterMessage(s) ?? t("settings.updates.unknownError") })
-                  : t("settings.updates.latest");
-  return (
-    <SettingRow title={title} subtitle={label}>
-      <button
-        onClick={() => {
-          if (s.status === "downloaded") return void updater.install();
-          void updater.check();
-        }}
-        disabled={
-          s.status === "checking" || s.status === "downloading" || s.status === "preparing" ||
-          s.status === "installing" || s.retryable === false
-        }
-        className="ui-button"
-      >
-        {s.retryable === false
-          ? t("settings.updates.quitReopen")
-          : s.status === "downloaded"
-            ? s.installMode === "handoff"
-              ? t("settings.updates.install")
-              : t("settings.updates.restart")
-            : s.status === "preparing"
-              ? t("settings.updates.preparingShort")
+      : s.status === "available"
+        ? t("settings.updates.available", { app: productName(), version: s.version ?? "" }).replace("  ", " ").trim()
+        : s.status === "downloading"
+          ? percent == null
+            ? s.version
+              ? t("settings.updates.startingDownloadVersion", { version: s.version })
+              : t("settings.updates.startingDownload")
+            : s.version
+              ? t("settings.updates.downloadingVersion", { version: s.version, percent })
+              : t("settings.updates.downloading", { percent })
+          : s.status === "preparing"
+            ? t("settings.updates.preparing")
+            : s.status === "downloaded"
+              ? dmg
+                ? t("settings.updates.readyDmg", { app: productName(), version: s.version ?? "" })
+                : handoff
+                  ? t("settings.updates.readyInstall", { app: productName(), version: s.version ?? "" })
+                  : t("settings.updates.ready", { app: productName(), version: s.version ?? "" })
               : s.status === "installing"
-                ? s.installMode === "handoff"
-                  ? t("settings.updates.opening")
-                  : t("settings.updates.restartingShort")
-                : t("settings.updates.check")}
-      </button>
-    </SettingRow>
+                ? updaterMessage(s) ||
+                  (dmg
+                    ? t("settings.updates.openingInstaller")
+                    : handoff
+                      ? t("settings.updates.openingTerminal")
+                      : t("settings.updates.restarting"))
+                : s.status === "handed-off"
+                  ? t("settings.updates.handedOff")
+                  : s.status === "error"
+                    ? t("settings.updates.failed", { message: updaterMessage(s) ?? t("settings.updates.unknownError") })
+                    : t("settings.updates.latest");
+
+  const message =
+    percent != null || firstHighlight ? (
+      <div className="flex flex-col gap-1.5 pt-0.5">
+        {percent != null && (
+          <div
+            className="h-1.5 w-full max-w-[260px] overflow-hidden rounded-full bg-control"
+            role="progressbar"
+            aria-label={t("update.card.progress")}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={percent}
+          >
+            <div className="h-full rounded-full bg-accent transition-[width] duration-300" style={{ width: `${percent}%` }} />
+          </div>
+        )}
+        {firstHighlight && <span className="truncate text-ink-secondary">{firstHighlight}</span>}
+      </div>
+    ) : undefined;
+
+  return (
+    <>
+      <SettingRow title={title} subtitle={label} message={message}>
+        {hasDetails && (
+          <button type="button" onClick={() => setDetailsOpen(true)} className="ui-button">
+            {t("settings.updates.details")}
+          </button>
+        )}
+        {s.status === "available" ? (
+          <button type="button" onClick={() => void updater.download?.()} className="ui-button ui-button-primary">
+            {t("settings.updates.download")}
+          </button>
+        ) : s.status === "downloading" && updater.cancel ? (
+          <button type="button" onClick={() => void updater.cancel?.()} className="ui-button">
+            {t("settings.updates.cancel")}
+          </button>
+        ) : s.status === "downloaded" ? (
+          <button type="button" onClick={() => void updater.install()} className="ui-button ui-button-primary">
+            {dmg ? t("settings.updates.openInstaller") : handoff ? t("settings.updates.install") : t("settings.updates.restart")}
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => void updater.check()}
+            disabled={
+              s.status === "checking" || s.status === "downloading" || s.status === "preparing" ||
+              s.status === "installing" || s.retryable === false
+            }
+            className="ui-button"
+          >
+            {s.retryable === false
+              ? t("settings.updates.quitReopen")
+              : s.status === "preparing"
+                ? t("settings.updates.preparingShort")
+                : s.status === "installing"
+                  ? dmg
+                    ? t("settings.updates.openingInstaller")
+                    : handoff
+                      ? t("settings.updates.opening")
+                      : t("settings.updates.restartingShort")
+                  : t("settings.updates.check")}
+          </button>
+        )}
+      </SettingRow>
+      <OverlayPresence>{detailsOpen && !settled ? <UpdateCard state={s} onClose={() => setDetailsOpen(false)} /> : null}</OverlayPresence>
+    </>
   );
 }
 

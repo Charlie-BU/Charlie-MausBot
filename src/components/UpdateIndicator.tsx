@@ -12,12 +12,15 @@ import { t } from "@/lib/i18n";
 import { useDesktopCapabilities, windowFramed } from "./DesktopCapabilities";
 
 export function updateIndicatorShown(state: UpdaterState | null): boolean {
-  return Boolean(state && ["downloading", "preparing", "downloaded", "installing"].includes(state.status));
+  return Boolean(state && ["available", "downloading", "preparing", "downloaded", "installing"].includes(state.status));
 }
 
 export function updateIndicatorLabel(state: UpdaterState): string {
   const app = productName();
   const version = state.version ?? "";
+  if (state.status === "available") {
+    return t("update.button.available", { app, version }).replace("  ", " ").trim();
+  }
   if (state.status === "downloaded" || state.status === "installing") {
     return t("update.button.ready", { app, version }).replace("  ", " ").trim();
   }
@@ -43,7 +46,7 @@ export function UpdateIndicator({ className, bar }: { className?: string; bar?: 
     return <OverlayPresence>{open && !settled ? <UpdateCard state={state} onClose={() => setOpen(false)} returnFocusRef={buttonRef} /> : null}</OverlayPresence>;
   }
   const label = updateIndicatorLabel(state);
-  const ready = state.status === "downloaded";
+  const activeTransfer = state.status === "downloading" || state.status === "preparing";
   if (bar !== undefined) return (
     <>
       <button
@@ -56,7 +59,7 @@ export function UpdateIndicator({ className, bar }: { className?: string; bar?: 
         onClick={() => setOpen(true)}
         className={cn(bar, "text-accent hover:text-accent", className)}
       >
-        <ArrowDownToLine size={15} strokeWidth={2} aria-hidden className={cn(!ready && "animate-pulse motion-reduce:animate-none")} />
+        <ArrowDownToLine size={15} strokeWidth={2} aria-hidden className={cn(activeTransfer && "animate-pulse motion-reduce:animate-none")} />
       </button>
       <OverlayPresence>{open && <UpdateCard state={state} onClose={() => setOpen(false)} returnFocusRef={buttonRef} />}</OverlayPresence>
     </>
@@ -77,7 +80,7 @@ export function UpdateIndicator({ className, bar }: { className?: string; bar?: 
           "relative flex size-7 shrink-0 items-center justify-center rounded-full bg-white text-neutral-900 shadow-sm ring-1 ring-black/10 transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
         )}
       >
-        <ArrowDown size={16} strokeWidth={2.25} aria-hidden className={cn(!ready && "animate-pulse")} />
+        <ArrowDown size={16} strokeWidth={2.25} aria-hidden className={cn(activeTransfer && "animate-pulse")} />
       </button>
       <OverlayPresence>{open && <UpdateCard state={state} onClose={() => setOpen(false)} returnFocusRef={buttonRef} />}</OverlayPresence>
     </div>
@@ -138,15 +141,22 @@ export function UpdateCard({
 
   const updater = window.ogb?.updater;
   const handoff = state.installMode === "handoff";
+  const dmg = state.installMode === "dmg";
   const highlights = releaseHighlights(state.releaseNotes);
+  const available = status === "available";
   const downloading = status === "downloading" || status === "preparing";
+  const canCancel = status === "downloading" && Boolean(updater?.cancel);
   const percent = status === "downloading" && state.percent != null ? Math.max(0, Math.min(100, Math.round(state.percent))) : null;
   const installing = status === "installing" || pending;
   const failed = status === "error";
+  const notesUrl = state.releaseUrl || RELEASES_URL;
 
   const action = () => {
     if (!updater) return;
-    if (status === "downloaded") {
+    if (available) {
+      setPending(true);
+      void updater.download?.();
+    } else if (status === "downloaded") {
       setPending(true);
       void updater.install();
     } else if (failed && state.retryable !== false) {
@@ -156,29 +166,35 @@ export function UpdateCard({
   };
 
   const primaryLabel = installing
-    ? handoff ? t("settings.updates.opening") : t("settings.updates.restartingShort")
+    ? dmg ? t("settings.updates.openingInstaller") : handoff ? t("settings.updates.opening") : t("settings.updates.restartingShort")
     : status === "preparing"
       ? t("settings.updates.preparingShort")
       : downloading
         ? percent == null ? t("update.card.downloadingStart") : t("update.card.downloading", { percent })
-        : failed
-          ? t("update.card.tryAgain")
-          : handoff ? t("settings.updates.install") : t("update.card.restart");
+        : available
+          ? t("settings.updates.download")
+          : failed
+            ? t("update.card.tryAgain")
+            : dmg ? t("settings.updates.openInstaller") : handoff ? t("settings.updates.install") : t("update.card.restart");
   const primaryIcon = installing || (downloading && percent == null) || status === "preparing"
     ? <Loader2 size={14} className="animate-spin" aria-hidden />
-    : downloading
+    : downloading || available
       ? <ArrowDown size={14} aria-hidden />
-      : handoff ? <PackageOpen size={14} aria-hidden /> : <RefreshCw size={14} aria-hidden />;
+      : dmg || handoff ? <PackageOpen size={14} aria-hidden /> : <RefreshCw size={14} aria-hidden />;
 
   const note = failed
     ? updaterMessage(state)?.split("\n")[0]?.slice(0, 160) || t("update.card.failed")
-    : downloading
-      ? t("update.card.downloadingNote")
-      : handoff
-        ? t("update.card.handoffNote")
-        : status === "downloaded" && state.installsByItself
-          ? t("update.card.idleNote", { app: productName() })
-          : t("update.card.restartNote", { app: productName() });
+    : available
+      ? t("update.card.availableNote")
+      : downloading
+        ? t("update.card.downloadingNote")
+        : dmg
+          ? t("update.card.dmgNote", { app: productName() })
+          : handoff
+            ? t("update.card.handoffNote")
+            : status === "downloaded" && state.installsByItself
+              ? t("update.card.idleNote", { app: productName() })
+              : t("update.card.restartNote", { app: productName() });
 
   return createPortal(
     <div
@@ -231,7 +247,7 @@ export function UpdateCard({
         )}
         <button
           type="button"
-          onClick={() => void openExternalLink(RELEASES_URL)}
+          onClick={() => void openExternalLink(notesUrl)}
           className={cn(highlights.length > 0 ? "mt-3" : "mt-5", "block text-[13px] font-medium leading-5 text-accent hover:underline")}
         >
           {t("update.card.allNotes")}
@@ -253,15 +269,26 @@ export function UpdateCard({
         <p id="update-card-note" className="mt-4 text-[13px] leading-5 text-ink-secondary">{note}</p>
 
         <div className="mt-5 flex items-center justify-end gap-2">
-          <button
-            ref={laterRef}
-            type="button"
-            onClick={onClose}
-            disabled={status === "installing"}
-            className={secondary}
-          >
-            {t("update.card.later")}
-          </button>
+          {canCancel ? (
+            <button
+              ref={laterRef}
+              type="button"
+              onClick={() => void updater?.cancel?.()}
+              className={secondary}
+            >
+              {t("settings.updates.cancel")}
+            </button>
+          ) : (
+            <button
+              ref={laterRef}
+              type="button"
+              onClick={onClose}
+              disabled={status === "installing"}
+              className={secondary}
+            >
+              {t("update.card.later")}
+            </button>
+          )}
           <button
             ref={primaryRef}
             type="button"

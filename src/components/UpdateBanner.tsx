@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Loader2, PackageOpen, RefreshCw, Sparkles, X } from "lucide-react";
+import { ArrowDown, Loader2, PackageOpen, RefreshCw, Sparkles, X } from "lucide-react";
 import { updaterMessage, useUpdaterState } from "@/lib/updater";
 import { productName } from "../lib/brand";
 import { t } from "@/lib/i18n";
@@ -52,7 +52,7 @@ export function UpdateBanner({ sidebarIndicator = false }: UpdateBannerProps) {
     return <UpdatedLine version={s.updated} onSeen={() => void window.ogb?.updater?.seen?.().catch(() => {})} />;
   }
   if (!s || s.status === "idle" || s.status === "checking" || s.status === "downloading" || s.status === "preparing") return null;
-  if (sidebarIndicator && (s.status === "downloaded" || s.status === "installing")) return null;
+  if (sidebarIndicator && (s.status === "available" || s.status === "downloaded" || s.status === "installing")) return null;
   const key = `${s.status}:${s.version ?? ""}`;
   if (dismissed === key) return null;
   const updater = window.ogb!.updater!;
@@ -60,33 +60,44 @@ export function UpdateBanner({ sidebarIndicator = false }: UpdateBannerProps) {
   const installing = s.status === "installing";
   // Ubuntu system packages can't be swapped under a running app: the command is copied and a terminal opens.
   const handoff = s.installMode === "handoff";
+  const dmg = s.installMode === "dmg";
 
   const title =
-    s.status === "downloaded"
-      ? t("update.banner.ready", { app: productName(), version: s.version ?? "" })
-      : installing
-        ? handoff
-          ? t("settings.updates.openingTerminal")
-          : t("settings.updates.restarting")
-        : s.status === "handed-off"
-          ? t("update.banner.finishInTerminal")
-          : t("update.banner.failed");
+    s.status === "available"
+      ? t("update.banner.available", { app: productName(), version: s.version ?? "" })
+      : s.status === "downloaded"
+        ? t("update.banner.ready", { app: productName(), version: s.version ?? "" })
+        : installing
+          ? dmg
+            ? t("settings.updates.openingInstaller")
+            : handoff
+              ? t("settings.updates.openingTerminal")
+              : t("settings.updates.restarting")
+          : s.status === "handed-off"
+            ? t("update.banner.finishInTerminal")
+            : t("update.banner.failed");
   const subtitle =
-    s.status === "downloaded"
-      ? handoff
-        ? t("update.banner.copyCommand")
-        : s.installsByItself
-          ? t("update.card.idleNote", { app: productName() })
-          : t("update.banner.restartToFinish")
-      : installing
-        ? handoff
-          ? t("update.banner.copying")
-          : updaterMessage(s) || t("update.banner.reopening", { app: productName() })
-        : s.status === "handed-off"
-          ? `${updaterMessage(s) ? `${updaterMessage(s)} ` : ""}${s.terminalOpened ? t("update.banner.copiedOpened") : t("update.banner.copiedPaste")}`
-          : s.retryable === false
-            ? t("update.banner.quitReopen", { error: friendlyError(updaterMessage(s, { restart: false })?.split(" Quit and reopen ")[0]), app: productName() })
-            : friendlyError(updaterMessage(s));
+    s.status === "available"
+      ? t("update.card.availableNote")
+      : s.status === "downloaded"
+        ? dmg
+          ? t("update.card.dmgNote", { app: productName() })
+          : handoff
+            ? t("update.banner.copyCommand")
+            : s.installsByItself
+              ? t("update.card.idleNote", { app: productName() })
+              : t("update.banner.restartToFinish")
+        : installing
+          ? dmg
+            ? t("settings.updates.openingInstaller")
+            : handoff
+              ? t("update.banner.copying")
+              : updaterMessage(s) || t("update.banner.reopening", { app: productName() })
+          : s.status === "handed-off"
+            ? `${updaterMessage(s) ? `${updaterMessage(s)} ` : ""}${s.terminalOpened ? t("update.banner.copiedOpened") : t("update.banner.copiedPaste")}`
+            : s.retryable === false
+              ? t("update.banner.quitReopen", { error: friendlyError(updaterMessage(s, { restart: false })?.split(" Quit and reopen ")[0]), app: productName() })
+              : friendlyError(updaterMessage(s));
 
   return (
     <div className="animate-panel-in fixed bottom-4 left-[calc(var(--rail-beside,0px)_+_1rem)] z-50 w-[300px] rounded-xl border border-hairline/40 bg-panel p-3.5 shadow-2xl shadow-black/50">
@@ -123,13 +134,33 @@ export function UpdateBanner({ sidebarIndicator = false }: UpdateBannerProps) {
             disabled
             className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-control py-1.5 text-[13px] font-medium text-ink-secondary"
           >
-            <Loader2 size={13} className="animate-spin" /> {t(handoff ? "settings.updates.opening" : "settings.updates.restartingShort")}
+            <Loader2 size={13} className="animate-spin" /> {t(dmg ? "settings.updates.openingInstaller" : handoff ? "settings.updates.opening" : "settings.updates.restartingShort")}
           </button>
         </div>
       )}
 
       {!installing && (
         <div className="mt-2.5 flex gap-2">
+          {s.status === "available" && (
+            <button
+              onClick={() => {
+                setPending("install");
+                void updater.download?.();
+              }}
+              disabled={pending !== null}
+              className={primaryAction}
+            >
+              {pending === "install" ? (
+                <>
+                  <Loader2 size={13} className="animate-spin" /> {t("settings.updates.startingDownload")}
+                </>
+              ) : (
+                <>
+                  <ArrowDown size={13} /> {t("settings.updates.download")}
+                </>
+              )}
+            </button>
+          )}
           {s.status === "downloaded" && (
             <button
               onClick={() => {
@@ -141,7 +172,11 @@ export function UpdateBanner({ sidebarIndicator = false }: UpdateBannerProps) {
             >
               {pending === "install" ? (
                 <>
-                  <Loader2 size={13} className="animate-spin" /> {t(handoff ? "settings.updates.opening" : "settings.updates.restartingShort")}
+                  <Loader2 size={13} className="animate-spin" /> {t(dmg ? "settings.updates.openingInstaller" : handoff ? "settings.updates.opening" : "settings.updates.restartingShort")}
+                </>
+              ) : dmg ? (
+                <>
+                  <PackageOpen size={13} /> {t("settings.updates.openInstaller")}
                 </>
               ) : handoff ? (
                 <>

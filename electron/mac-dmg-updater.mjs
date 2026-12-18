@@ -1,0 +1,225 @@
+import { createHash } from "node:crypto";
+import { EventEmitter } from "node:events";
+import { createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync } from "node:fs";
+import { basename, join } from "node:path";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import { isNewerVersion } from "./updater-coordinator.mjs";
+
+const DEFAULT_OWNER = "Charlie-BU";
+const DEFAULT_REPO = "Charlie-MausBot";
+const GITHUB_API = "https://api.github.com";
+
+export function readUpdateRepoConfig(resourcesPath) {
+  if (typeof resourcesPath === "string" && resourcesPath) {
+    const file = join(resourcesPath, "app-update.yml");
+    if (existsSync(file)) {
+      try {
+        const text = readFileSync(file, "utf8");
+        const owner = /^owner:\s*([^\s#]+)/m.exec(text)?.[1]?.trim();
+        const repo = /^repo:\s*([^\s#]+)/m.exec(text)?.[1]?.trim();
+        if (owner && repo) return { owner, repo };
+      } catch {
+      }
+    }
+  }
+  return { owner: DEFAULT_OWNER, repo: DEFAULT_REPO };
+}
+
+export function selectMacDmgAsset(assets, arch = process.arch) {
+  const dmgs = (Array.isArray(assets) ? assets : []).filter(
+    (asset) =>
+      typeof asset?.name === "string" &&
+      asset.name.toLowerCase().endsWith(".dmg") &&
+      typeof asset?.browser_download_url === "string" &&
+      asset.browser_download_url.startsWith("https://"),
+  );
+  if (!dmgs.length) return null;
+  const isArm64 = (asset) => /arm64/i.test(asset.name);
+  const isX64 = (asset) => /(?:x64|x86_64|intel)/i.test(asset.name);
+  if (arch === "arm64") {
+    return dmgs.find(isArm64) ?? dmgs.find((asset) => !isX64(asset)) ?? null;
+  }
+  return dmgs.find(isX64) ?? dmgs.find((asset) => !isArm64(asset)) ?? null;
+}
+
+function sanitizeFileName(name) {
+  const base = basename(String(name || "update.dmg")).replace(/[^a-zA-Z0-9._-]/g, "_");
+  return base.endsWith(".dmg") ? base : `${base}.dmg`;
+}
+
+function cancellationError() {
+  const error = new Error("Update download cancelled.");
+  error.name = "CancellationError";
+  error.code = "ERR_UPDATER_CANCELLED";
+  return error;
+}
+
+function parseSha256Digest(digest) {
+  if (typeof digest !== "string") return null;
+  const match = /^sha256:([a-f0-9]{64})$/i.exec(digest.trim());
+  return match ? match[1].toLowerCase() : null;
+}
+
+function hashFileSha256(file) {
+  return createHash("sha256").update(readFileSync(file)).digest("hex");
+}
+
+/**
+ * macOS DMG updater backed by GitHub Releases. Used when the macOS build is ad-hoc signed
+ * (Squirrel.Mac rejects ad-hoc signatures during native staging).
+ */
+export function createMacDmgUpdater({
+  currentVersion,
+  cacheDir,
+  resourcesPath = process.resourcesPath,
+  arch = process.arch,
+  fetchImpl = globalThis.fetch,
+  logger = null,
+  repoConfig = null,
+} = {}) {
+  const emitter = new EventEmitter();
+  let pending = null;
+
+  const repo = () => repoConfig ?? readUpdateRepoConfig(resourcesPath);
+
+  emitter.logger = logger;
+  emitter.autoDownload = false;
+  emitter.autoInstallOnAppQuit = false;
+
+  emitter.checkForUpdates = async () => {
+    emitter.emit("checking-for-update");
+    const { owner, repo: name } = repo();
+    const url = `${GITHUB_API}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/releases/latest`;
+    const response = await fetchImpl(url, {
+      headers: {
+        accept: "application/vnd.github+json",
+        "user-agent": `OpenMausBot/${currentVersion || "0.0.0"}`,
+      },
+    });
+    if (!response.ok) {
+      const error = new Error(`Failed to check updates: HTTP ${response.status}`);
+      error.statusCode = response.status;
+      throw error;
+    }
+    const release = await response.json();
+    const version = String(release?.tag_name ?? "").trim().replace(/^v/i, "");
+    if (!version || release?.draft || release?.prerelease || !isNewerVersion(version, currentVersion)) {
+      pending = null;
+      emitter.emit("update-not-available", { version: currentVersion });
+      return { isUpdateAvailable: false };
+    }
+    const asset = selectMacDmgAsset(release?.assets, arch);
+    if (!asset) {
+      pending = null;
+      const error = new Error(`No macOS installer found for ${arch} in v${version} (404).`);
+      throw error;
+    }
+    const releaseUrl = typeof release?.html_url === "string" && release.html_url.startsWith("https://") ? release.html_url : undefined;
+    const info = {
+      version,
+      releaseNotes: typeof release?.body === "string" ? release.body : undefined,
+      releaseUrl,
+    };
+    pending = {
+      info,
+      assetUrl: asset.browser_download_url,
+      assetName: sanitizeFileName(asset.name),
+      assetSize: Number.isFinite(asset.size) && asset.size > 0 ? asset.size : 0,
+      sha256: parseSha256Digest(asset.digest),
+    };
+    emitter.emit("update-available", info);
+    return { isUpdateAvailable: true, updateInfo: info };
+  };
+
+  emitter.downloadUpdate = async (cancellationToken = null) => {
+    const target = pending;
+    if (!target) throw new Error("No update available to download.");
+    if (cancellationToken?.cancelled) throw cancellationError();
+
+    mkdirSync(cacheDir, { recursive: true, mode: 0o700 });
+    const finalPath = join(cacheDir, target.assetName);
+
+    if (existsSync(finalPath)) {
+      try {
+        const sizeOk = !target.assetSize || statSync(finalPath).size === target.assetSize;
+        const hashOk = !target.sha256 || hashFileSha256(finalPath) === target.sha256;
+        if (sizeOk && hashOk) {
+          emitter.emit("download-progress", { percent: 100, transferred: target.assetSize, total: target.assetSize });
+          emitter.emit("update-downloaded", target.info);
+          return [finalPath];
+        }
+      } catch {
+      }
+    }
+
+    const partPath = `${finalPath}.part`;
+    const controller = new AbortController();
+    const abort = () => controller.abort();
+    cancellationToken?.onCancel?.(abort);
+
+    try {
+      const response = await fetchImpl(target.assetUrl, {
+        headers: { "user-agent": `OpenMausBot/${currentVersion || "0.0.0"}` },
+        redirect: "follow",
+        signal: controller.signal,
+      });
+      if (cancellationToken?.cancelled) throw cancellationError();
+      if (!response.ok || !response.body) {
+        throw new Error(`Failed to download installer: HTTP ${response.status}`);
+      }
+
+      const contentLength = Number(response.headers.get("content-length")) || target.assetSize || 0;
+      const hash = createHash("sha256");
+      let transferred = 0;
+      let lastPercent = -1;
+      let lastEmitAt = 0;
+
+      const bodyStream = Readable.fromWeb(response.body);
+      const output = createWriteStream(partPath, { mode: 0o600 });
+
+      bodyStream.on("data", (chunk) => {
+        if (cancellationToken?.cancelled) return;
+        hash.update(chunk);
+        transferred += chunk.length;
+        if (contentLength > 0) {
+          const percent = Math.min(100, Math.round((transferred / contentLength) * 100));
+          const now = Date.now();
+          if (percent !== lastPercent && (percent === 100 || now - lastEmitAt >= 120)) {
+            lastPercent = percent;
+            lastEmitAt = now;
+            emitter.emit("download-progress", { percent, transferred, total: contentLength });
+          }
+        }
+      });
+
+      await pipeline(bodyStream, output, { signal: controller.signal });
+      if (cancellationToken?.cancelled) throw cancellationError();
+
+      if (target.assetSize > 0 && transferred !== target.assetSize) {
+        throw new Error(`Downloaded installer size mismatch (${transferred} != ${target.assetSize}): checksum verification failed.`);
+      }
+      if (target.sha256) {
+        const actual = hash.digest("hex");
+        if (actual !== target.sha256) {
+          throw new Error("Downloaded installer checksum mismatch (ERR_UPDATER_CHECKSUM_MISMATCH).");
+        }
+      }
+
+      renameSync(partPath, finalPath);
+      emitter.emit("download-progress", { percent: 100, transferred, total: contentLength || transferred });
+      emitter.emit("update-downloaded", target.info);
+      return [finalPath];
+    } catch (error) {
+      rmSync(partPath, { force: true });
+      if (cancellationToken?.cancelled || error?.name === "AbortError") {
+        throw cancellationError();
+      }
+      throw error;
+    } finally {
+      cancellationToken?.removeListener?.("cancel", abort);
+    }
+  };
+
+  return emitter;
+}

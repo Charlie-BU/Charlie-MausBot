@@ -1,19 +1,50 @@
-name: Release branch installers
+name: Release installers
 
 on:
   push:
     branches: [release]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+# Serialize releases so concurrent pushes to `release` never claim the same vX.Y.Z tag.
 concurrency:
-  group: release-installers-${{ github.sha }}
+  group: release-installers
   cancel-in-progress: false
 
 jobs:
+  version:
+    name: Compute next release version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.calc.outputs.version }}
+      tag: ${{ steps.calc.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+      - id: calc
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tags=$(
+            {
+              gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name' 2>/dev/null || true
+              gh api --paginate "repos/$GITHUB_REPOSITORY/tags" --jq '.[].name' 2>/dev/null || true
+            } | sort -u
+          )
+          version=$(printf '%s\n' "$tags" | node scripts/next-release-version.mjs)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+          echo "Next release version: v$version"
+
   package:
     name: Package ${{ matrix.name }}
+    needs: version
     strategy:
       fail-fast: false
       matrix:
@@ -21,11 +52,15 @@ jobs:
           - name: macOS arm64
             runner: macos-15
             platform: mac
-            asset: release/OpenMausBot-*-arm64.dmg
+            assets: |
+              release/OpenMausBot-*-arm64.dmg
           - name: Windows x64
             runner: windows-latest
             platform: windows
-            asset: release/OpenMausBot-*-setup.exe
+            assets: |
+              release/OpenMausBot-*-setup.exe
+              release/OpenMausBot-*-setup.exe.blockmap
+              release/latest.yml
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     steps:
@@ -33,10 +68,21 @@ jobs:
         with:
           persist-credentials: false
       - uses: pnpm/action-setup@ff378ebe6b225b0680b81c1ad4498ae0d1d3a5e3 # v6.0.10
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: actions/setup-node@820762786026740c76f085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 24
           cache: pnpm
+      - name: Apply computed release version
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+            pkg.version = process.env.RELEASE_VERSION;
+            fs.writeFileSync("package.json", JSON.stringify(pkg, null, 2) + "\n");
+          '
       - run: pnpm install --frozen-lockfile
       - name: Build installer
         shell: bash
@@ -44,16 +90,34 @@ jobs:
           PLATFORM: ${{ matrix.platform }}
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
         run: bash package-installer.sh "$PLATFORM"
+      - name: Verify updater metadata
+        shell: bash
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          if [ "$PLATFORM" = "mac" ]; then
+            res="release/mac-arm64/OpenMausBot.app/Contents/Resources"
+            grep -Eq '^owner: Charlie-BU$' "$res/app-update.yml" || { echo "::error::wrong update owner in mac app-update.yml"; exit 1; }
+            grep -Eq '^repo: Charlie-MausBot$' "$res/app-update.yml" || { echo "::error::wrong update repo in mac app-update.yml"; exit 1; }
+          elif [ "$PLATFORM" = "windows" ]; then
+            res="release/win-unpacked/resources"
+            grep -Eq '^owner: Charlie-BU$' "$res/app-update.yml" || { echo "::error::wrong update owner in app-update.yml"; exit 1; }
+            grep -Eq '^repo: Charlie-MausBot$' "$res/app-update.yml" || { echo "::error::wrong update repo in app-update.yml"; exit 1; }
+            if grep -q "publisherName" "$res/app-update.yml"; then
+              echo "::error::app-update.yml carries publisherName on an unsigned build"; exit 1
+            fi
+            test -f release/latest.yml || { echo "::error::missing release/latest.yml"; exit 1; }
+          fi
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: installer-${{ matrix.platform }}
-          path: ${{ matrix.asset }}
+          path: ${{ matrix.assets }}
           if-no-files-found: error
           retention-days: 7
 
   publish:
-    name: Publish installers to GitHub Releases
-    needs: package
+    name: Publish release to GitHub Releases
+    needs: [version, package]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -63,26 +127,37 @@ jobs:
           pattern: installer-*
           path: installers
           merge-multiple: true
-      - name: Publish prerelease for the built commit
+      - name: Publish formal release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+          TAG: ${{ needs.version.outputs.tag }}
         run: |
           shopt -s nullglob
-          mac=(installers/OpenMausBot-*-arm64.dmg)
-          win=(installers/OpenMausBot-*-setup.exe)
-          if (( ${#mac[@]} != 1 || ${#win[@]} != 1 )); then
-            echo "::error::Expected one macOS DMG and one Windows setup EXE"
+          mac=(installers/OpenMausBot-"$VERSION"-arm64.dmg)
+          win=(installers/OpenMausBot-"$VERSION"-setup.exe)
+          blockmap=(installers/OpenMausBot-"$VERSION"-setup.exe.blockmap)
+          latest_yml=(installers/latest.yml)
+          if (( ${#mac[@]} != 1 || ${#win[@]} != 1 || ${#latest_yml[@]} != 1 )); then
+            echo "::error::Expected macOS DMG, Windows setup EXE, and latest.yml for v$VERSION"
+            ls -la installers
             exit 1
           fi
 
-          tag="release-$GITHUB_SHA"
-          release=(--repo "$GITHUB_REPOSITORY")
-          if ! gh release view "$tag" "${release[@]}" >/dev/null 2>&1; then
-            gh release create "$tag" "${release[@]}" --target "$GITHUB_SHA" \
-              --title "Release branch installers (${GITHUB_SHA:0:12})" \
-              --notes "Installers from release commit $GITHUB_SHA. The macOS build is ad hoc signed and not notarized." \
-              --draft --prerelease --latest=false
+          assets=("${mac[0]}" "${win[0]}" "${latest_yml[0]}")
+          if (( ${#blockmap[@]} == 1 )); then
+            assets+=("${blockmap[0]}")
           fi
-          gh release upload "$tag" "${mac[0]}" "${win[0]}" "${release[@]}" --clobber
-          gh release edit "$tag" "${release[@]}" --draft=false --prerelease --latest=false
+
+          release=(--repo "$GITHUB_REPOSITORY")
+          if gh release view "$TAG" "${release[@]}" >/dev/null 2>&1; then
+            echo "::error::Release $TAG already exists"
+            exit 1
+          fi
+
+          gh release create "$TAG" "${assets[@]}" "${release[@]}" \
+            --target "$GITHUB_SHA" \
+            --title "OpenMausBot $TAG" \
+            --generate-notes \
+            --latest

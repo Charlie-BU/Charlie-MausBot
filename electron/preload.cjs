@@ -466,6 +466,10 @@ const bridge = {
 
   updater: {
     check: () => ipcRenderer.invoke("update:check"),
+    download: () => isLocalPage || navigator.userActivation?.isActive === true
+      ? ipcRenderer.invoke("update:download") : Promise.reject(new Error("Choose Download update.")),
+    cancel: () => isLocalPage || navigator.userActivation?.isActive === true
+      ? ipcRenderer.invoke("update:cancel") : Promise.reject(new Error("Choose Cancel download.")),
     install: () => isLocalPage || navigator.userActivation?.isActive === true
       ? ipcRenderer.invoke("update:install") : Promise.reject(new Error("Choose Restart to update.")),
     seen: () => ipcRenderer.invoke("update:seen"),

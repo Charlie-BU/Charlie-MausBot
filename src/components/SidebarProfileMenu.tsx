@@ -102,6 +102,8 @@ export function updatePhase(state: UpdaterState | null, upToDate: boolean): Upda
 
 export function updateLabel(phase: UpdatePhase, state: UpdaterState | null): string {
   switch (phase) {
+    case "available":
+      return t("sidebar.update.available", { app: productName(), version: state?.version ?? "" }).replace("  ", " ").trim();
     case "downloading":
       return state?.percent == null
         ? t("sidebar.update.startingDownload")
@@ -110,16 +112,20 @@ export function updateLabel(phase: UpdatePhase, state: UpdaterState | null): str
       return t("sidebar.update.preparing");
     case "downloaded":
       return (
-        state?.installMode === "handoff"
-          ? t("sidebar.update.readyInstall", { app: productName(), version: state?.version ?? "" })
-          : t("sidebar.update.ready", { app: productName(), version: state?.version ?? "" })
+        state?.installMode === "dmg"
+          ? t("settings.updates.readyDmg", { app: productName(), version: state?.version ?? "" })
+          : state?.installMode === "handoff"
+            ? t("sidebar.update.readyInstall", { app: productName(), version: state?.version ?? "" })
+            : t("sidebar.update.ready", { app: productName(), version: state?.version ?? "" })
       ).replace("  ", " ");
     case "installing":
       return (
         updaterMessage(state) ||
-        (state?.installMode === "handoff"
-          ? t("sidebar.update.openingTerminal")
-          : t("sidebar.update.installing"))
+        (state?.installMode === "dmg"
+          ? t("settings.updates.openingInstaller")
+          : state?.installMode === "handoff"
+            ? t("sidebar.update.openingTerminal")
+            : t("sidebar.update.installing"))
       );
     case "checking":
       return t("sidebar.update.checking");
@@ -141,12 +147,12 @@ export function updateBusy(phase: UpdatePhase, pending = false): boolean {
 function UpdateIcon({ phase, pending, size = 18 }: { phase: UpdatePhase; pending: boolean; size?: number }) {
   if (updateBusy(phase, pending)) return <Loader2 size={size} className="animate-spin" />;
   if (phase === "up-to-date") return <Check size={size} />;
-  if (phase === "downloaded") return <ArrowDownToLine size={size} />;
+  if (phase === "downloaded" || phase === "available") return <ArrowDownToLine size={size} />;
   return <RefreshCw size={size} />;
 }
 
 export function updateHasButton(phase: UpdatePhase): boolean {
-  return phase === "downloading" || phase === "preparing" || phase === "downloaded" || phase === "installing";
+  return phase === "available" || phase === "downloading" || phase === "preparing" || phase === "downloaded" || phase === "installing";
 }
 
 export function updateNoteworthy(phase: UpdatePhase, pending = false): boolean {
@@ -162,11 +168,17 @@ interface UpdateEntry {
   installMode?: string;
 }
 
-/** The update a Simple account menu raises to its top row: one waiting to be installed, or one that failed. */
+/** The update a Simple account menu raises to its top row: one waiting to be downloaded/installed, or one that failed. */
 export function simpleUpdateTop(entry: Pick<UpdateEntry, "phase" | "source" | "installMode"> | null): { label: string; action: string } | null {
   const ready = () => t("sidebar.update.readyShort");
   if (entry?.source === "desktop") {
-    if (entry.phase === "downloaded") return { label: ready(), action: t(entry.installMode === "handoff" ? "sidebar.update.installAction" : "sidebar.update.restartAction") };
+    if (entry.phase === "available") return { label: t("update.card.title"), action: t("sidebar.update.downloadAction") };
+    if (entry.phase === "downloaded") {
+      return {
+        label: ready(),
+        action: t(entry.installMode === "dmg" ? "sidebar.update.openInstallerAction" : entry.installMode === "handoff" ? "sidebar.update.installAction" : "sidebar.update.restartAction"),
+      };
+    }
     if (entry.phase === "error") return { label: t("sidebar.update.failedShort"), action: t("sidebar.update.retryAction") };
   }
   if (entry?.source === "server") {
@@ -208,9 +220,13 @@ export function useUpdateItem(): UpdateEntry | null {
       icon: <UpdateIcon phase={phase} pending={pending} />,
       disabled: updateBusy(phase, pending) || state?.retryable === false,
       keepOpen: true,
-      attention: phase === "downloaded" || phase === "error",
+      attention: phase === "available" || phase === "downloaded" || phase === "error",
       attentionTone: phase === "error" ? "danger" : "accent",
       onSelect: () => {
+        if (phase === "available") {
+          setPending(true);
+          return void updater.download?.();
+        }
         if (phase === "downloaded") {
           setPending(true);
           return void updater.install();
@@ -550,8 +566,8 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
   const serverUpdate = useServerUpdateItem(!window.ogb?.updater);
   const here = pageIsThisComputer();
   const openComputer = window.ogb?.rail?.openComputer;
-  // A Cloud's page in the desktop window can't update the app: the row says where that happens, and goes there.
-  const elsewhereUpdate: UpdateEntry | null = !desktopUpdate && !here && Boolean(window.ogb) && state.config?.cloudHome === true && openComputer ? {
+  // Any remote page in the desktop window without its own updater points back to This computer for updates.
+  const elsewhereUpdate: UpdateEntry | null = !desktopUpdate && !here && Boolean(window.ogb) && openComputer ? {
     phase: "idle", pending: false, label: t("settings.updates.checkFrom", { place: t("rail.thisComputer") }),
     item: { key: "update", label: t("settings.updates.checkFrom", { place: t("rail.thisComputer") }), wrap: true, icon: <RefreshCw size={16} />, trailing: <ArrowUpRight size={12} aria-hidden="true" className="text-ink-tertiary" />, onSelect: () => void openComputer("app").catch(() => {}) },
   } : null;

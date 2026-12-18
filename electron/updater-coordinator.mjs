@@ -39,17 +39,30 @@ export function isNewerVersion(candidate, base) {
 /** Three consecutive hourly failures: the app has gone about three hours without seeing the release feed. */
 export const QUIET_FAILURES_BEFORE_NOTICE = 3;
 
+function isCancellationError(error) {
+  return error?.code === "ERR_UPDATER_CANCELLED" || error?.name === "CancellationError" || error?.name === "AbortError" || error?.message === "cancelled";
+}
+
 // `elevatedInstall` (Ubuntu .deb, electron/elevated-install.mjs) resolves { ok } or { ok: false, reason, detail }; `relaunch` reopens the app after it.
 // Anything but a closed prompt or a checksum failure falls back to `handOffInstall`.
 export function createUpdaterCoordinator(
   updater,
   setState,
-  { handOffInstall = null, elevatedInstall = null, relaunch = null, nativeStaging = false } = {},
+  {
+    handOffInstall = null,
+    elevatedInstall = null,
+    relaunch = null,
+    openInstaller = null,
+    nativeStaging = false,
+    autoDownload = true,
+    createCancellationToken = null,
+  } = {},
 ) {
   let checkOperation = null;
   let downloadedFiles = null;
   let downloadOperation = null;
   let installOperation = null;
+  let availableInfo = null;
   let nativeStagingStarted = false;
   let nativeReady = false;
   // Squirrel has no cancellation or attempt ID: a retry could consume a failed attempt's late ready event.
@@ -122,30 +135,47 @@ export function createUpdaterCoordinator(
   });
   updater.on("update-available", (info) => {
     quietFailures = 0;
+    const starting = {
+      version: info?.version,
+      releaseNotes: releaseNotesText(info?.releaseNotes),
+      ...(typeof info?.releaseUrl === "string" && info.releaseUrl.startsWith("https://") ? { releaseUrl: info.releaseUrl } : {}),
+      percent: undefined,
+      message: undefined,
+    };
+    if (!autoDownload) {
+      if (recoveryRequired || downloadOperation || installOperation || nativeStagingStarted) return;
+      if (staged) {
+        if (!isNewerVersion(info?.version, staged.version)) return;
+        staged = null;
+        downloadedFiles = null;
+      } else if (availableInfo && !checkOperation?.manual && !isNewerVersion(info?.version, availableInfo.version)) {
+        return;
+      }
+      availableInfo = starting;
+      actionOwnsState = true;
+      setState({ status: "available", ...starting });
+      return;
+    }
     if (checkOperation?.recheck && !downloadOperation && !installOperation && !recoveryRequired && staged && isNewerVersion(info?.version, staged.version)) {
-      download(Boolean(checkOperation.manual), {
-        version: info?.version,
-        releaseNotes: releaseNotesText(info?.releaseNotes),
-        percent: undefined,
-        message: undefined,
-      }, true);
+      download(Boolean(checkOperation.manual), starting, true);
       return;
     }
     if (checkOwnsState()) {
-      download(Boolean(checkOperation?.manual), {
-        version: info?.version,
-        releaseNotes: releaseNotesText(info?.releaseNotes),
-        percent: undefined,
-        message: undefined,
-      });
+      availableInfo = starting;
+      download(Boolean(checkOperation?.manual), starting);
     }
   });
   updater.on("update-not-available", () => {
     quietFailures = 0;
-    if (checkOwnsState()) setState({ status: "idle" });
+    if (checkOwnsState()) {
+      availableInfo = null;
+      setState({ status: "idle" });
+    }
   });
   // macOS native staging (quitAndInstall) reports failure only through this event; quitAndInstall returns void.
   updater.on("error", (error) => {
+    if (downloadOperation?.cancelled) return;
+    if (!downloadOperation && !installOperation && isCancellationError(error)) return;
     // Shared error events do not identify their operation.
     if (checkOperation?.supersededByDownload && !installOperation) return;
     if (checkOperation?.recheck && !checkOperation.manual && !downloadOperation && !installOperation && !nativeStagingStarted) return;
@@ -153,11 +183,12 @@ export function createUpdaterCoordinator(
     routeError(manual, error);
   });
   updater.on("download-progress", (progress) => {
-    if (recoveryRequired || installOperation || nativeStagingStarted) return;
+    if (recoveryRequired || installOperation || nativeStagingStarted || downloadOperation?.cancelled) return;
+    if (!autoDownload && !downloadOperation) return;
     setState({ status: "downloading", percent: Math.round(progress?.percent ?? 0) });
   });
   updater.on("update-downloaded", (info) => {
-    if (recoveryRequired || installOperation) return;
+    if (recoveryRequired || installOperation || downloadOperation?.cancelled) return;
       // On macOS electron-updater emits this before Squirrel.Mac finishes staging; the vendor patch resolves downloadUpdate on the native ready event.
     if (downloadOperation) {
       downloadOperation.downloadedInfo = info;
@@ -172,7 +203,7 @@ export function createUpdaterCoordinator(
       }
       return;
     }
-    if (nativeStaging) return;
+    if (nativeStaging || !autoDownload) return;
     actionOwnsState = true;
     staged = { version: info?.version, patch: { status: "downloaded", version: info?.version, message: undefined } };
     setState({ status: "downloaded", version: info?.version });
@@ -180,7 +211,8 @@ export function createUpdaterCoordinator(
 
   function check(manual = false) {
     if (manual && downloadOperation) downloadOperation.manual = true;
-    if (recoveryRequired || installOperation || (nativeStaging && (downloadOperation || nativeStagingStarted)) || (!manual && actionOwnsState && !(staged && !nativeStaging && !downloadOperation))) return Promise.resolve();
+    const canRecheck = (staged && !nativeStaging && !downloadOperation) || (!autoDownload && availableInfo && !downloadOperation);
+    if (recoveryRequired || installOperation || (nativeStaging && (downloadOperation || nativeStagingStarted)) || (!manual && actionOwnsState && !canRecheck)) return Promise.resolve();
     if (checkOperation) {
       if (manual) checkOperation.manual = true;
       return checkOperation.promise;
@@ -209,13 +241,15 @@ export function createUpdaterCoordinator(
     if (recoveryRequired || installOperation || nativeStagingStarted) return;
     if (checkOperation) checkOperation.supersededByDownload = true;
 
-    const operation = { downloadedInfo: null, failed: false, manual, replacing, timer: null };
+    const token = createCancellationToken ? createCancellationToken() : null;
+    const operation = { downloadedInfo: null, failed: false, cancelled: false, manual, replacing, timer: null, token };
     downloadOperation = operation;
       // Own the state before the request: the first progress event can be seconds away, and no percent reads as "starting".
     setState({ status: "downloading", ...starting });
     try {
-      void Promise.resolve(updater.downloadUpdate())
+      void Promise.resolve(token ? updater.downloadUpdate(token) : updater.downloadUpdate())
         .then((result) => {
+          if (operation.cancelled) return;
           if (!operation.failed) {
             downloadedFiles = Array.isArray(result) ? result.filter((file) => typeof file === "string") : null;
           }
@@ -227,20 +261,53 @@ export function createUpdaterCoordinator(
             setState({ status: "downloaded", version });
           }
         })
-        .catch((error) => handleRejectedOperation(operation.manual, error))
+        .catch((error) => {
+          if (operation.cancelled || isCancellationError(error)) return;
+          handleRejectedOperation(operation.manual, error);
+        })
         .finally(() => {
           clearTimeout(operation.timer);
+          operation.token?.dispose?.();
           if (downloadOperation === operation) downloadOperation = null;
         });
     } catch (error) {
-      handleRejectedOperation(operation.manual, error);
+      operation.token?.dispose?.();
+      if (!operation.cancelled && !isCancellationError(error)) handleRejectedOperation(operation.manual, error);
       downloadOperation = null;
+    }
+  }
+
+  function startDownload() {
+    if (recoveryRequired || installOperation || downloadOperation || nativeStagingStarted || !availableInfo) return;
+    download(true, { ...availableInfo, percent: undefined, message: undefined });
+  }
+
+  function cancel() {
+    if (recoveryRequired || installOperation || nativeStagingStarted || !downloadOperation) return;
+    const operation = downloadOperation;
+    operation.cancelled = true;
+    clearTimeout(operation.timer);
+    downloadOperation = null;
+    try {
+      operation.token?.cancel?.();
+    } catch {
+    }
+    if (availableInfo) {
+      actionOwnsState = true;
+      setState({ status: "available", ...availableInfo, percent: undefined, message: undefined });
+    } else {
+      actionOwnsState = false;
+      setState({ status: "idle", percent: undefined, message: undefined });
     }
   }
 
   function install() {
     if (recoveryRequired || installOperation || downloadOperation || (nativeStaging && !nativeReady)) return;
     actionOwnsState = true;
+    if (openInstaller) {
+      openDmg();
+      return;
+    }
     if (elevatedInstall) {
       elevate();
       return;
@@ -259,6 +326,23 @@ export function createUpdaterCoordinator(
       return;
     }
     watchSlowRestart(operation);
+  }
+
+  function openDmg() {
+    const operation = { failed: false, timer: null };
+    installOperation = operation;
+    setState({ status: "installing", message: undefined });
+    Promise.resolve()
+      .then(() => openInstaller(downloadedFiles))
+      .then(() => {
+        if (installOperation !== operation) return;
+        installOperation = null;
+        setState({ status: "downloaded", version: staged?.version, message: undefined });
+      })
+      .catch((error) => {
+        if (installOperation !== operation) return;
+        routeError(true, error);
+      });
   }
 
   // quitAndInstall is void and cannot be canceled: a Retry here would arm another native quit callback.
@@ -333,9 +417,9 @@ export function createUpdaterCoordinator(
   /** The downloaded update that `install` would install now by quitting and reopening the app, or null: none is ready,
    * another update action holds it, or it installs through a password prompt or a terminal. */
   function installable() {
-    if (recoveryRequired || installOperation || downloadOperation || elevatedInstall || handOffInstall || (nativeStaging && !nativeReady)) return null;
+    if (recoveryRequired || installOperation || downloadOperation || elevatedInstall || handOffInstall || openInstaller || (nativeStaging && !nativeReady)) return null;
     return staged?.patch.status === "downloaded" && typeof staged.version === "string" ? { version: staged.version } : null;
   }
 
-  return { check, install, installable };
+  return { check, download: startDownload, cancel, install, installable };
 }

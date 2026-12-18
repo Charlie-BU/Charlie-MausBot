@@ -47,9 +47,15 @@ export function AppPage() {
         <SettingsRows>
           {window.ogb?.updater ? <UpdatesRow title={appVersionLine} />
             // On the app's own page with no updater (a package or store build), the version is live and says why
-            // there is no button; only another place's page names This computer.
+            // there is no button; on a remote server page, point the user back to This computer.
             : ctx.home || ctx.client ? <SettingRow title={appVersionLine} subtitle={t("settings.updates.fromPackage")}>{null}</SettingRow>
-              : <InertRow title={appVersionLine} reason={t("settings.inert.checkFromHere", { place: computer.name })}
+              : computer.open ? (
+                <SettingRow title={appVersionLine} subtitle={t("settings.updates.switchToComputer", { place: computer.name })}>
+                  <button type="button" className="ui-button" onClick={computer.open}>
+                    {t("settings.updates.switchToComputerAction", { place: computer.name })}
+                  </button>
+                </SettingRow>
+              ) : <InertRow title={appVersionLine} reason={t("settings.inert.checkFromHere", { place: computer.name })}
                 control={<button type="button" className="ui-button" tabIndex={-1}>{t("settings.updates.check")}</button>} />}
         </SettingsRows>
       </SettingsGroup>

@@ -10,7 +10,9 @@ import { UpdatesRow } from "./AppSettingsRows";
 afterEach(() => vi.unstubAllGlobals());
 function render(state: UpdaterState | null) {
   fixture.state = state;
-  vi.stubGlobal("window", { ogb: { updater: { check: vi.fn(), install: vi.fn(), onState: vi.fn() } } });
+  vi.stubGlobal("window", {
+    ogb: { updater: { check: vi.fn(), download: vi.fn(), cancel: vi.fn(), install: vi.fn(), onState: vi.fn() } },
+  });
   return renderToStaticMarkup(createElement(UpdatesRow));
 }
 
@@ -18,13 +20,29 @@ it("says nothing about updates on a page the desktop app doesn't answer, such as
   expect(render(null)).toBe("");
 });
 
-it("shows this app's update where the desktop app answers, with no Download step", () => {
+it("shows available version, download/cancel controls, progress, and install mode actions", () => {
   expect(render({ status: "idle" })).toContain("Check for updates");
-  const downloading = render({ status: "downloading", version: "0.2.0", percent: 40 });
-  expect(downloading).toContain("Downloading 40%");
-  expect(downloading).toContain("disabled");
-  const ready = render({ status: "downloaded", version: "0.2.0" });
-  expect(ready).toContain("MausBot 0.2.0 is ready. Restart the app to apply it.");
+
+  const available = render({ status: "available", version: "1.0.1", releaseNotes: "- Faster startup" });
+  expect(available).toContain("MausBot 1.0.1 is available.");
+  expect(available).toContain("Download update");
+  expect(available).toContain("What&#x27;s new");
+  expect(available).toContain("Faster startup");
+
+  const downloading = render({ status: "downloading", version: "1.0.1", percent: 40 });
+  expect(downloading).toContain("Downloading 1.0.1 · 40%");
+  expect(downloading).toContain("Cancel");
+  expect(downloading).toContain('role="progressbar"');
+
+  const ready = render({ status: "downloaded", version: "1.0.1" });
+  expect(ready).toContain("MausBot 1.0.1 is ready. Restart the app to apply it.");
   expect(ready).toContain("Restart and install");
-  expect(render({ status: "downloaded", version: "0.2.0", installMode: "handoff" })).toContain("MausBot 0.2.0 is ready. Install it in a terminal.");
+
+  const dmg = render({ status: "downloaded", version: "1.0.1", installMode: "dmg" });
+  expect(dmg).toContain("Open installer");
+  expect(dmg).toContain("Applications");
+
+  expect(render({ status: "downloaded", version: "1.0.1", installMode: "handoff" })).toContain(
+    "MausBot 1.0.1 is ready. Install it in a terminal.",
+  );
 });

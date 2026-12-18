@@ -66,8 +66,17 @@ export function usePlaceSubLine(place: SettingsPlace): string {
 export function useAppSubLine(desktop: boolean): string {
   const update = useUpdaterState();
   if (!desktop) return t("settings.scope.browser");
-  if (update?.status === "downloaded") return t("settings.app.updateReadyLine", { version: desktopAppVersion() });
-  return t("settings.app.upToDateLine", { version: desktopAppVersion() });
+  const version = desktopAppVersion();
+  if (update?.status === "downloaded") return t("settings.app.updateReadyLine", { version });
+  if (update?.status === "available") return t("settings.app.updateAvailableLine", { version });
+  if (update?.status === "downloading") {
+    return update.percent == null
+      ? t("settings.app.downloadingStartLine", { version })
+      : t("settings.app.downloadingLine", { version, percent: Math.round(update.percent) });
+  }
+  if (update?.status === "preparing") return t("settings.app.downloadingStartLine", { version });
+  if (update?.status === "checking") return t("settings.app.checkingLine", { version });
+  return t("settings.app.upToDateLine", { version });
 }
 
 export function ownerLabel(owner: SettingsOwner, place: SettingsPlace, desktop: boolean): string {

@@ -187,4 +187,30 @@ describe("the update card", () => {
       for (const token of ["h-7", "text-[13px]", "font-medium", "leading-4", "rounded-full", "gap-2"]) expect(node.className).toContain(token);
     }
   });
+
+  it("shows Download for available updates, Cancel while downloading, and Open installer for DMG", async () => {
+    const download = vi.fn().mockResolvedValue(undefined);
+    const cancel = vi.fn().mockResolvedValue(undefined);
+    window.ogb!.updater!.download = download;
+    window.ogb!.updater!.cancel = cancel;
+
+    await emit({ status: "available", version: "1.0.1", releaseNotes: "- Faster responses" });
+    expect(button()).not.toBeNull();
+    await act(async () => button()!.click());
+    const downloadBtn = [...card()!.querySelectorAll("button")].find((node) => node.textContent?.includes("Download update"))!;
+    expect(downloadBtn.disabled).toBe(false);
+    await act(async () => downloadBtn.click());
+    expect(download).toHaveBeenCalledTimes(1);
+
+    await emit({ status: "downloading", version: "1.0.1", percent: 35 });
+    const cancelBtn = [...card()!.querySelectorAll("button")].find((node) => node.textContent === "Cancel")!;
+    await act(async () => cancelBtn.click());
+    expect(cancel).toHaveBeenCalledTimes(1);
+
+    await emit({ status: "downloaded", version: "1.0.1", installMode: "dmg" });
+    const openBtn = [...card()!.querySelectorAll("button")].find((node) => node.textContent?.includes("Open installer"))!;
+    expect(openBtn.disabled).toBe(false);
+    await act(async () => openBtn.click());
+    expect(install).toHaveBeenCalledTimes(1);
+  });
 });

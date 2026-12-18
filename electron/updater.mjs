@@ -1,6 +1,7 @@
-// macOS auto-update requires a signed app, so this runs only when packaged. electron-updater is vendored
-// because the packaged app ships no node_modules.
-import { app, clipboard, ipcMain } from "electron";
+// macOS uses a GitHub Releases DMG updater (Scheme B for ad-hoc signed builds); Windows/Linux use vendored
+// electron-updater because the packaged app ships no node_modules.
+import { app, clipboard, ipcMain, shell } from "electron";
+import { EventEmitter } from "node:events";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
@@ -11,6 +12,7 @@ import {
   stagedInstallFile,
 } from "./package-install-command.mjs";
 import { canInstallElevated, installPackageElevated } from "./elevated-install.mjs";
+import { createMacDmgUpdater } from "./mac-dmg-updater.mjs";
 import { releaseSingleInstanceLock } from "./single-instance.mjs";
 import { openBlankTerminal } from "./terminal-launch.mjs";
 import { UPDATE_TEXT } from "./update-errors.mjs";
@@ -28,8 +30,37 @@ let updaterCoordinator = null;
 let pageAllowed = () => false;
 let quiet = null;
 let launch = null;
-/** Where these updaters install without asking anything: Squirrel.Mac, and the per-user NSIS installer run silently. */
-const QUIET_PLATFORMS = new Set(["darwin", "win32"]);
+/** Where the updater installs silently without asking: per-user NSIS on Windows (macOS uses DMG hand-off). */
+const QUIET_PLATFORMS = new Set(["win32"]);
+
+function createSimpleCancellationToken() {
+  const emitter = new EventEmitter();
+  return {
+    cancelled: false,
+    cancel() {
+      if (this.cancelled) return;
+      this.cancelled = true;
+      emitter.emit("cancel");
+    },
+    onCancel(handler) {
+      if (this.cancelled) handler();
+      else emitter.once("cancel", handler);
+    },
+    removeListener(event, handler) {
+      emitter.removeListener(event, handler);
+    },
+    dispose() {
+      emitter.removeAllListeners();
+    },
+  };
+}
+
+async function openDmgInstaller(files) {
+  const target = stagedInstallFile(files);
+  if (!existsSync(target)) throw new Error("Downloaded installer file is missing.");
+  const error = await shell.openPath(target);
+  if (error) throw new Error(error);
+}
 
 function quietRecord() {
   const file = join(app.getPath("userData"), "update-when-quiet.json");
@@ -136,7 +167,11 @@ async function askForServerPage(confirmRestart, server) {
     updaterCoordinator.install();
     return "installing";
   }
-  if (state.status === "downloading" || state.status === "preparing" || state.status === "available") return "downloading";
+  if (state.status === "available") {
+    updaterCoordinator.download();
+    return "downloading";
+  }
+  if (state.status === "downloading" || state.status === "preparing") return "downloading";
   return state.status === "error" ? "failed" : "current";
 }
 
@@ -161,6 +196,8 @@ export function registerUpdaterIpc({ pageAllowed: allowed, serverPage = () => nu
   };
   ipcMain.handle("update:get-state", guarded("update:get-state", view));
   ipcMain.handle("update:check", guarded("update:check", () => updaterCoordinator?.check(true)));
+  ipcMain.handle("update:download", guarded("update:download", () => updaterCoordinator?.download()));
+  ipcMain.handle("update:cancel", guarded("update:cancel", () => updaterCoordinator?.cancel()));
   ipcMain.handle("update:install", guarded("update:install", () => updaterCoordinator?.install()));
   ipcMain.handle("update:for-server-page", (event) => {
     const server = serverPage(event);
@@ -195,29 +232,50 @@ export function startUpdater(signals = null) {
     setState({ status: "idle" });
     return;
   }
+  const logger = updaterLogger();
+  if (process.platform === "darwin") {
+    autoUpdater = createMacDmgUpdater({
+      currentVersion: app.getVersion(),
+      cacheDir: join(app.getPath("userData"), "updates"),
+      resourcesPath: process.resourcesPath,
+      logger,
+    });
+    setState({ installMode: "dmg" });
+    updaterCoordinator = createUpdaterCoordinator(autoUpdater, setState, {
+      autoDownload: false,
+      createCancellationToken: createSimpleCancellationToken,
+      openInstaller: openDmgInstaller,
+      nativeStaging: false,
+    });
+    setTimeout(() => void updaterCoordinator?.check(), 15_000).unref?.();
+    setInterval(() => void updaterCoordinator?.check(), 60 * 60 * 1000).unref?.();
+    return;
+  }
+  let CancellationToken = null;
   try {
-    ({ autoUpdater } = require("./vendor/electron-updater.cjs"));
+    ({ autoUpdater, CancellationToken } = require("./vendor/electron-updater.cjs"));
   } catch {
     updaterCoordinator = null;
     setState({ status: "error", message: UPDATE_TEXT.unavailable, messageCode: "unavailable" });
     return;
   }
-  // The coordinator starts each download itself, so it owns macOS staging and quiet failures.
+  // Downloads start only after the user clicks Download so they can inspect version and notes first.
   autoUpdater.autoDownload = false;
-  autoUpdater.logger = updaterLogger();
+  autoUpdater.logger = logger;
 
   // Broadcast the install flavour before the first check so the banner never offers a restart it cannot deliver.
   const packageType = linuxPackageType({ readMarker: (file) => (existsSync(file) ? readFileSync(file, "utf8") : null) });
   const handOff = HAND_OFF_TYPES.has(packageType);
-  // On macOS this also starts Squirrel.Mac's native staging at once; a system package is never installed on quit.
   autoUpdater.autoInstallOnAppQuit = !handOff;
   const elevated = packageType === "deb" && canInstallElevated();
   setState({ installMode: handOff && !elevated ? "handoff" : "restart" });
   updaterCoordinator = createUpdaterCoordinator(autoUpdater, setState, {
+    autoDownload: false,
+    createCancellationToken: () => (CancellationToken ? new CancellationToken() : createSimpleCancellationToken()),
     handOffInstall: handOff ? handOffDownloadedPackage(packageType) : null,
     elevatedInstall: elevated ? installDownloadedPackage : null,
     relaunch: elevated ? relaunchAfterInstall : null,
-    nativeStaging: process.platform === "darwin",
+    nativeStaging: false,
   });
   if (signals && QUIET_PLATFORMS.has(process.platform)) {
     launched();

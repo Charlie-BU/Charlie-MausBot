@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
+import { desktopAppVersion } from "@/lib/app-links";
 import { t } from "@/lib/i18n";
 import { productName } from "@/lib/brand";
 import { useStore } from "@/state/store";
@@ -33,7 +34,7 @@ import { usePhonePlaceState } from "../phone-status";
 import { KeysPage } from "../../keys/KeysPage";
 import { BrowserProfilesRow, ExperimentalFeaturesRow, NewBotEffortRow } from "../../AppSettingsRows";
 import { ServerUpdateRow } from "../../ServerUpdateRow";
-import { versionLine } from "../settings-context";
+import { useOtherPlaces, versionLine } from "../settings-context";
 import { useSettingsShell } from "../settings-shell";
 
 const GROUPED_NOTE = "omb-settings-grouped-note";
@@ -71,6 +72,7 @@ export function OverviewPage() {
     : phone.kind === "none" ? t("settings.glance.notSetUp") : undefined;
   const engines = state.instances.filter((instance) => instance.snapshot.state === "available").length;
   const apps = useConnectedAppCount();
+  const computerForUpdates = useOtherPlaces("app").find((item) => item.kind === "computer");
   return <>
     {note && (
       <SettingsRows>
@@ -80,7 +82,26 @@ export function OverviewPage() {
         </div>
       </SettingsRows>
     )}
-    {place.kind === "server" && !ctx.client && !window.ogb?.updater && <SettingsGroup label={t("settings.updates.title")} block="version"><SettingsRows><ServerUpdateRow title={versionLine()} /></SettingsRows></SettingsGroup>}
+    {place.kind === "server" && !ctx.client && !window.ogb?.updater && (
+      <SettingsGroup label={t("settings.updates.title")} block="version">
+        <SettingsRows>
+          {ctx.desktop ? (
+            <SettingRow
+              title={versionLine(desktopAppVersion())}
+              subtitle={t("settings.updates.switchToComputer", { place: computerForUpdates?.name ?? t("rail.thisComputer") })}
+            >
+              {computerForUpdates?.open ? (
+                <button type="button" className="ui-button" onClick={computerForUpdates.open}>
+                  {t("settings.updates.switchToComputerAction", { place: computerForUpdates.name })}
+                </button>
+              ) : null}
+            </SettingRow>
+          ) : (
+            <ServerUpdateRow title={versionLine()} />
+          )}
+        </SettingsRows>
+      </SettingsGroup>
+    )}
     <SettingsGroup label={t("settings.overview.glance")} block="glance">
       <SettingsRows>
         {!ctx.client && <SettingsLinkRow title={t("settings.section.phoneDevices")} value={phoneValue} onClick={() => go("phone")} data={{ "data-glance": "phone" }} />}

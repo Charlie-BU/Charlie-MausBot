@@ -482,7 +482,11 @@ const __APP_VERSION__: string;
        * with the current state, then on transitions. */
       updater?: {
         check(): Promise<void>;
-        /** apply the download: quit-and-install, or copy the command and open
+        /** start downloading an available update. On a server's page, only from the person's click. */
+        download?(): Promise<void>;
+        /** abort an in-progress update download. On a server's page, only from the person's click. */
+        cancel?(): Promise<void>;
+        /** apply the download: quit-and-install, open the macOS DMG, or copy the command and open
          * a terminal. On a server's page, only from the person's click. */
         install(): Promise<void>;
         /** The person saw the line that the app updated itself: it is not shown again. */
@@ -518,6 +522,8 @@ export interface UpdaterState {
   status:
     | "idle"
     | "checking"
+    /** a newer release was found; waiting for the person to start downloading */
+    | "available"
     | "downloading"
     /** downloaded bytes are being staged by the native macOS updater */
     | "preparing"
@@ -529,6 +535,8 @@ export interface UpdaterState {
   version?: string;
   /** the release's notes as published (HTML or Markdown), when the feed has them */
   releaseNotes?: string;
+  /** the release page on GitHub, when available */
+  releaseUrl?: string;
   percent?: number;
   message?: string;
   /** `message` as a code the window words in its own language; absent when main has only the updater's own words */
@@ -541,11 +549,12 @@ export interface UpdaterState {
   /**
    * How the download gets applied. "restart" quits and installs in place (an
    * Ubuntu .deb asks for the password once, installs and reopens);
+   * "dmg" opens the downloaded macOS DMG installer;
    * "handoff" copies the install command and opens a terminal so the user
    * can finish — rpm/pacman builds, and a .deb where no password prompt
    * can be shown, use this.
    */
-  installMode?: "restart" | "handoff";
+  installMode?: "restart" | "handoff" | "dmg";
   /** hand-off only: the install command, already on the clipboard */
   command?: string;
   /** hand-off only: whether a terminal was opened to paste it into */
