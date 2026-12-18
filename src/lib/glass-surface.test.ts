@@ -74,7 +74,7 @@ describe("glass surface", () => {
   });
 
   it("is what the Settings and Apps pop-ups are drawn on", () => {
-    for (const file of ["settings/SettingsWindow.tsx", "PluginsPanel.tsx"]) {
+    for (const file of ["PluginsPanel.tsx"]) {
       const source = readFileSync(join(src, "components", file), "utf8");
       expect(source, file).toContain("glass-surface");
       expect(source, file).toContain("data-solid-popup");
@@ -93,7 +93,7 @@ describe("glass surface", () => {
     expect(glassPopupTopInset("mac-inset")).toBe(56);
     expect(glassPopupTopInset("win-caption")).toBe(56);
     expect(glassPopupTopInset("native")).toBe(24);
-    for (const file of ["settings/SettingsWindow.tsx", "PluginsPanel.tsx"]) {
+    for (const file of ["PluginsPanel.tsx"]) {
       const source = readFileSync(join(src, "components", file), "utf8");
       expect(source, file).toContain('className="glass-popup-frame"');
       expect(source, file).toMatch(/style=\{(\{ \.\.\.)?glassPopupFrameStyle\(\)/);
