@@ -5,7 +5,8 @@ import path from "node:path";
 import { createHash } from "node:crypto";
 import { spawn } from "node:child_process";
 import readline from "node:readline";
-import { AGENT_CURSOR_MOTION, lentScreenCall, lentScreenToolListing } from "./lent-screen-tools.mjs";
+import { LENT_SCREEN_EXTRAS, lentScreenCall, lentScreenToolListing, supportsDriverFeatures045 } from "./lent-screen-tools.mjs";
+import { DEFAULT_COMPUTER_USE_SETTINGS, sanitizeComputerUseSettings } from "./computer-use-settings.mjs";
 import { typeOneCharacterAtATime, typesInOneBurst } from "./paced-typing.mjs";
 import { helperMissing } from "./lent-screen-failures.mjs";
 import { commandPath } from "./shell-path.mjs";
@@ -230,7 +231,7 @@ export async function sharedCommand(command, cwd, signal, seconds = COMMAND_SECO
 }
 
 /** Persistent transport: Cua observation references survive to the next call. Ending sharing closes this, not the app's daemon. */
-export function createSharedCua(connection, { platform = process.platform, t, cursorMotionTimeoutMs = 2_000 } = {}) {
+export function createSharedCua(connection, { platform = process.platform, t, cursorMotionTimeoutMs = 2_000, prefs = () => DEFAULT_COMPUTER_USE_SETTINGS } = {}) {
   const child = spawn(connection.mcpCommand, connection.mcpArgs, {
     stdio: ["pipe", "pipe", "ignore"], windowsHide: true,
     env: { ...driverEnvironment(), ...connection.mcpEnv },
@@ -266,7 +267,8 @@ export function createSharedCua(connection, { platform = process.platform, t, cu
     signal?.addEventListener("abort", abort, { once: true });
     child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n");
   });
-  const paceCursor = () => new Promise(resolve => {
+  const readPrefs = () => sanitizeComputerUseSettings(prefs?.(), DEFAULT_COMPUTER_USE_SETTINGS);
+  const bestEffortTool = (name, args) => new Promise(resolve => {
     if (closed) return resolve();
     const id = ++sequence;
     const done = () => { clearTimeout(timer); pending.delete(id); resolve(); };
@@ -275,9 +277,31 @@ export function createSharedCua(connection, { platform = process.platform, t, cu
     pending.set(id, { resolve: done, reject: done });
     child.stdin.write(JSON.stringify({
       jsonrpc: "2.0", id, method: "tools/call",
-      params: { name: "start_session", arguments: { cursor_motion: AGENT_CURSOR_MOTION } },
+      params: { name, arguments: args },
     }) + "\n");
   });
+  let appliedCursor = null;
+  const paceCursor = async () => {
+    const { cursor } = readPrefs();
+    await bestEffortTool("start_session", { cursor_motion: { glide_duration_ms: cursor.glideMs } });
+    if (cursor.visible === false && !closed) {
+      await bestEffortTool("set_agent_cursor_enabled", { enabled: false });
+    }
+    appliedCursor = { visible: cursor.visible, glideMs: cursor.glideMs };
+  };
+  const syncCursor = async () => {
+    if (!appliedCursor || closed) return;
+    const { cursor } = readPrefs();
+    if (cursor.glideMs !== appliedCursor.glideMs) {
+      await bestEffortTool("set_agent_cursor_motion", { glide_duration_ms: cursor.glideMs });
+      if (closed) return;
+    }
+    if (cursor.visible !== appliedCursor.visible) {
+      await bestEffortTool("set_agent_cursor_enabled", { enabled: cursor.visible });
+      if (closed) return;
+    }
+    appliedCursor = { visible: cursor.visible, glideMs: cursor.glideMs };
+  };
   let driver;
   let paced = null;
   const ready = request("initialize", { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "omb-shared-desktop", version: "1" } }).then(answer => {
@@ -298,6 +322,16 @@ export function createSharedCua(connection, { platform = process.platform, t, cu
       if (lent.error) throw new Error(lent.error);
       await ready; signal.throwIfAborted();
       await (paced ??= paceCursor()); signal.throwIfAborted();
+      await syncCursor(); signal.throwIfAborted();
+      const currentPrefs = readPrefs();
+      const modern = supportsDriverFeatures045(driver?.version);
+      const callArgs = { ...lent.arguments };
+      if (operation.tool_name === "get_window_state" && modern && callArgs.include_screenshot !== false) {
+        if (callArgs.screenshot_format === undefined) callArgs.screenshot_format = currentPrefs.screenshot.format;
+        if (callArgs.screenshot_format === "jpeg" && callArgs.screenshot_quality === undefined) {
+          callArgs.screenshot_quality = currentPrefs.screenshot.quality;
+        }
+      }
       const toolCall = (name, args) => request("tools/call", { name, arguments: args }, signal);
       if (operation.tool_name === "get_window_state" && lent.extras.app !== undefined) {
         const listed = await toolCall("list_windows", { app: lent.extras.app });
@@ -320,12 +354,15 @@ export function createSharedCua(connection, { platform = process.platform, t, cu
             note: "Several windows match: call get_window_state again with pid and window_id, or add window.",
           });
         }
-        return toolCall("get_window_state", { ...lent.arguments, pid: matches[0].pid, window_id: matches[0].window_id });
+        return toolCall("get_window_state", { ...callArgs, pid: matches[0].pid, window_id: matches[0].window_id });
       }
-      const result = typesInOneBurst(platform, driver?.version, operation.tool_name, lent.arguments)
-        ? await typeOneCharacterAtATime(toolCall, lent.arguments)
-        : await toolCall(operation.tool_name, lent.arguments);
-      if (lent.extras.observe_after !== true || result?.isError) return result;
+      const result = typesInOneBurst(platform, driver?.version, operation.tool_name, callArgs)
+        ? await typeOneCharacterAtATime(toolCall, callArgs)
+        : await toolCall(operation.tool_name, callArgs);
+      const autoObserve = lent.extras.observe_after === undefined && currentPrefs.observeAfter === true && modern &&
+        Object.hasOwn(LENT_SCREEN_EXTRAS, operation.tool_name) && Object.hasOwn(LENT_SCREEN_EXTRAS[operation.tool_name], "observe_after") &&
+        Number.isSafeInteger(callArgs.pid) && Number.isSafeInteger(callArgs.window_id);
+      if ((lent.extras.observe_after !== true && !autoObserve) || result?.isError) return result;
       const base = result && typeof result === "object" ? result : {};
       const baseContent = Array.isArray(base.content) ? base.content : [];
       const observeFailure = msg => ({

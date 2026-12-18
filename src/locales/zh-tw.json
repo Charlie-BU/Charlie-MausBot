@@ -1122,6 +1122,7 @@
   "approval.yourComputer.browser": "我需要使用你已登入的 {app}。允許一次嗎？",
   "approval.yourComputer.site": "我需要使用你已登入 {site} 的瀏覽器。允許一次嗎？",
   "approval.yourComputer.app": "我需要使用你電腦上的 {app}。允許一次嗎？",
+  "approval.yourComputer.action": "允許在此電腦上執行 {action} 嗎？",
   "computerAsk.want.screen": "{name} 想使用你 {device} 的應用程式和螢幕",
   "computerAsk.want.folders": "{name} 想使用你 {device} 上的檔案",
   "computerAsk.want.terminal": "{name} 想在你的 {device} 上執行指令",

@@ -80,6 +80,13 @@ export const LENT_SCREEN_TOOLS = Object.freeze(new Set(Object.keys(LENT_SCREEN_A
 // cua-driver 0.45.4 defaults to a >=600 ms steady glide when glide_duration_ms is 0; 240 ms fixes it for the transport's session.
 export const AGENT_CURSOR_MOTION = Object.freeze({ glide_duration_ms: 240 });
 
+/** True for cua-driver 0.45.0 or newer, which supports screenshot_format/quality and observe_after defaults. */
+export function supportsDriverFeatures045(version) {
+  const parts = /^(\d+)\.(\d+)\.(\d+)/u.exec(typeof version === "string" ? version : "")?.slice(1).map(Number);
+  if (!parts) return false;
+  return parts[0] > 0 || parts[1] >= 45;
+}
+
 const webAddress = (value, schemes) => {
   if (typeof value !== "string" || value.length > 2048) return false;
   try { return schemes.includes(new URL(value).protocol); } catch { return false; }

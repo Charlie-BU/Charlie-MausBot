@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 
+import { READS } from "../electron/lent-screen-presence.mjs";
+import { LENT_SCREEN_TOOLS } from "../electron/lent-screen-tools.mjs";
 import en from "../src/locales/en.json";
 import {
   cleanAppName,
+  cleanComputerAction,
   cleanSiteName,
   describeComputerCall,
   YOUR_COMPUTER_WORDS,
@@ -53,5 +56,14 @@ describe("the one-time question before a bot uses the person's own computer", ()
 
   it("matches the words the app shows, key for key", () => {
     for (const [key, text] of Object.entries(YOUR_COMPUTER_WORDS)) expect((en as Record<string, string>)[key], key).toBe(text);
+  });
+
+  it("allowlists every non-read lent screen action and rejects arbitrary strings", () => {
+    for (const tool of LENT_SCREEN_TOOLS) {
+      if (!READS.has(tool)) expect(cleanComputerAction(tool), tool).toBe(tool);
+    }
+    expect(cleanComputerAction("browser_set_input_files")).toBe("browser_set_input_files");
+    expect(cleanComputerAction("kill_app")).toBe("kill_app");
+    expect(cleanComputerAction("Allow me now")).toBeUndefined();
   });
 });

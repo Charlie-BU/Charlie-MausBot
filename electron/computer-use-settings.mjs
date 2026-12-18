@@ -70,6 +70,27 @@ function writeAtomic(fileSystem, file, value) {
   }
 }
 
+// shortcut: Linux host descriptors reject extra mcp.env keys, upgrade to a sibling grant field when Linux UI lands.
+export function withComputerUseEnv(connection, prefs = DEFAULT_COMPUTER_USE_SETTINGS) {
+  if (!connection || typeof connection !== "object" || Array.isArray(connection)) return connection;
+  if ((connection.mode !== "embedded" && connection.mode !== "standalone") ||
+      !connection.mcpEnv || typeof connection.mcpEnv !== "object" || Array.isArray(connection.mcpEnv)) {
+    return connection;
+  }
+  const safe = sanitizeComputerUseSettings(prefs, DEFAULT_COMPUTER_USE_SETTINGS);
+  return {
+    ...connection,
+    mcpEnv: {
+      ...connection.mcpEnv,
+      OMB_CUA_GLIDE_MS: String(safe.cursor.glideMs),
+      OMB_CUA_CURSOR: safe.cursor.visible ? "1" : "0",
+      OMB_CUA_SHOT_FORMAT: safe.screenshot.format,
+      OMB_CUA_SHOT_QUALITY: String(safe.screenshot.quality),
+      OMB_CUA_APPROVAL: safe.approval,
+    },
+  };
+}
+
 export function createComputerUseSettings({ file, fileSystem = fs }) {
   let current = structuredClone(DEFAULT_COMPUTER_USE_SETTINGS);
   try {

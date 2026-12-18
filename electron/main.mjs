@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildErrorPage, desktopViewerErrorPage, showBootFailure } from "./error-pages.mjs";
-import { startCua, stopCua, registerCuaIpc, requestComputerUse, setCuaStateListener, grantLocalComputer, cuaPermissionsStatus, resolveDriverBinary } from "./cua.mjs"; import { installComputerUse } from "./computer-use-ipc.mjs";
+import { startCua, stopCua, registerCuaIpc, requestComputerUse, setCuaStateListener, grantLocalComputer, cuaPermissionsStatus, resolveDriverBinary, setComputerUsePrefs, computerUsePrefsChanged } from "./cua.mjs"; import { installComputerUse } from "./computer-use-ipc.mjs"; import { createScreenActionAsk } from "./lent-screen-approval.mjs";
 import { createAndroidDeviceController } from "./android-device.mjs";
 import { currentMacLocation, finishSpeech, speechBusy, startSpeech, stopSpeech } from "./speech.mjs";
 import { installDeviceLocationIpc } from "./device-location-ipc.mjs";
@@ -1412,7 +1412,7 @@ ipcMain.on("desktop:unread-count", (event, value) => {
 
 const { LOCAL_ID, activeEnvironment, activeRemote, allowedOrigins, bootEnvironmentDir, otherPlaces, savedPlace, startupEnvironmentDir, withActive, withEnvironment, withEnvironmentLook, withLocalEnvironment, withMicrophone, withPlaceColor, withoutEnvironment, withOwnCloud, withTeam, placesMenuOptions, workspaceMenuTemplate, workspaceNavigationAllowed, workspaceSenderAllowed, workspaceSummary, workspaceWindowTitle } = environmentsModule;
 let environmentsState = { environments: [], activeId: LOCAL_ID };
-let computerSharing;
+let computerSharing, computerUse;
 
 let sharedComputersAllowed = false;
 
@@ -1436,7 +1436,7 @@ function sharingController() {
     prompt: createAskPrompt({ t: nativeT, dialog, window: () => mainWindow, idleSeconds: () => powerMonitor.getSystemIdleState(1) === "unknown" ? null : powerMonitor.getSystemIdleTime() }), startScreen: screenControl.start, confirmTerminal: () => lendingDialogs.lendTerminal(true, () => sharingController().lendTerminal(true)), log: slog,
     linkHeaders: async env => ({ cookie: (await session.defaultSession.cookies.get({ url: env.origin })).map(cookie => `${cookie.name}=${cookie.value}`).join("; ") }),
     onChange: summary => { lendingIndicator().update(summary); loginItem.follow(summary.lending.length > 0); },
-    cuaConnection: () => cuaReady, screenLocked: () => powerMonitor.getSystemIdleState(1) === "locked", idleSeconds: () => powerMonitor.getSystemIdleState(1) === "unknown" ? null : powerMonitor.getSystemIdleTime(),
+    cuaConnection: () => cuaReady, screenLocked: () => powerMonitor.getSystemIdleState(1) === "locked", idleSeconds: () => powerMonitor.getSystemIdleState(1) === "unknown" ? null : powerMonitor.getSystemIdleTime(), prefs: () => computerUse?.settings.get(), askScreenAction: createScreenActionAsk({ dialog, window: () => mainWindow }),
     hostControl: createHostScreenLease({ url: () => `http://127.0.0.1:${SERVER_PORT}/api/desktop/shared-computer-control`, headers: () => desktopServerHeaders({}, { packaged: app.isPackaged, token: desktopMutationToken }) }),
   });
   return computerSharing;
@@ -2922,7 +2922,7 @@ app.whenReady().then(async () => {
       { useSystemPicker: false },
     );
   }
-  registerCuaIpc(); installComputerUse({ ipcMain, localOnly, app, systemPreferences, desktopCapturer, openPrivacySettings: privacySettings, askForMicrophone: () => askForMicrophone({ available: nativeActions.appleMediaPermissions, systemPreferences }), connection: () => cuaReady, cuaPermissionsStatus, resolveBinary: resolveDriverBinary, restartCua: requestComputerUse, remote: () => Boolean(desktopRemoteAccess) });
+  registerCuaIpc(); computerUse = installComputerUse({ ipcMain, localOnly, app, systemPreferences, desktopCapturer, openPrivacySettings: privacySettings, askForMicrophone: () => askForMicrophone({ available: nativeActions.appleMediaPermissions, systemPreferences }), connection: () => cuaReady, cuaPermissionsStatus, resolveBinary: resolveDriverBinary, restartCua: requestComputerUse, remote: () => Boolean(desktopRemoteAccess) }); setComputerUsePrefs(computerUse.settings.get); computerUse.settings.onChange(computerUsePrefsChanged);
   androidDevice.registerIpc(ipcMain);
   registerUpdaterIpc({ pageAllowed: updaterPageAllowed, serverPage: event => activePageOrigin(event), confirmRestart: async (version, server) => Boolean(mainWindow && !mainWindow.isDestroyed()) && (await dialog.showMessageBox(mainWindow, { type: "question", message: nativeT("native.update.forServer", { version, server }), detail: nativeT("native.update.forServerDetail"), buttons: [nativeT("native.update.restartNow"), nativeT("native.update.notNow")], defaultId: 0, cancelId: 1, noLink: true })).response === 0 });
   desktopPrefs = nativeText.prefs;

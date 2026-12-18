@@ -17,6 +17,7 @@ import { driverFailure } from "./cua-failure.mjs";
 import { createHelperRestarts, followLinuxConnection } from "./cua-restart.mjs";
 import { watchDriver } from "./cua-watch.mjs";
 import { missingPermissions } from "./lent-screen-failures.mjs";
+import { DEFAULT_COMPUTER_USE_SETTINGS, withComputerUseEnv } from "./computer-use-settings.mjs";
 
 const { localOnly } = localOriginModule;
 
@@ -69,10 +70,20 @@ let stateListener = () => {};
 const connectionStore = createCuaConnectionStore({
   getUserData: () => app.getPath("userData"),
 });
+let computerUsePrefs = () => DEFAULT_COMPUTER_USE_SETTINGS;
+
+export function setComputerUsePrefs(getter) {
+  computerUsePrefs = typeof getter === "function" ? getter : () => DEFAULT_COMPUTER_USE_SETTINGS;
+}
+
 const localComputerGrant = createLocalComputerGrant({
-  connection: () => connectionStore.get(),
+  connection: () => withComputerUseEnv(connectionStore.get(), computerUsePrefs()),
   log: (line) => console.error(`[cua] ${line}`),
 });
+
+export function computerUsePrefsChanged() {
+  localComputerGrant.changed();
+}
 const helperRestarts = createHelperRestarts({
   restart: async () => {
     if (process.platform === "linux") return (await (await ensureLinuxRuntime()).retry())?.status === "ready";

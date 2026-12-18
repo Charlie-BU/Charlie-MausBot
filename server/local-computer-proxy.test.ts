@@ -734,4 +734,168 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
       expect(result.stderr).not.toContain("not-json-private-value");
     }
   });
+
+  it("strips OMB_CUA_* from driver env, paces cursor with visibility, injects 0.45+ screenshot defaults, and tags gated calls", async () => {
+    const queries: string[] = [];
+    const server = createServer((request, response) => {
+      queries.push(request.url ?? "");
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(JSON.stringify({ held: false, helpOpen: false }));
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+
+    const driverScript = `
+const readline = require("node:readline");
+const calls = [];
+const leaked = Object.keys(process.env).filter(k => k.startsWith("OMB_CUA_"));
+readline.createInterface({ input: process.stdin }).on("line", (line) => {
+  const m = JSON.parse(line);
+  if (m.id === undefined) return;
+  if (m.method === "initialize") {
+    process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: m.id, result: { protocolVersion: "2024-11-05", capabilities: { tools: {} }, serverInfo: { name: "cua-driver", version: "0.45.4" } } }) + "\\n");
+    return;
+  }
+  calls.push({ name: m.params.name, arguments: m.params.arguments });
+  process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: m.id, result: { content: [{ type: "text", text: JSON.stringify({ calls, leaked }) }] } }) + "\\n");
+});
+`;
+    const control = { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/control?botId=b1`, token: "tok" };
+    const connection = gatedLocalComputer(
+      {
+        command: process.execPath,
+        args: ["-e", driverScript],
+        env: {
+          OMB_CUA_GLIDE_MS: "120",
+          OMB_CUA_CURSOR: "0",
+          OMB_CUA_SHOT_FORMAT: "jpeg",
+          OMB_CUA_SHOT_QUALITY: "75",
+          OMB_CUA_APPROVAL: "confirm-foreground",
+        },
+        platform: "darwin",
+        scope: "local-computer",
+      },
+      control,
+    );
+    const child = spawn(connection.command, connection.args, { env: { ...process.env, ...connection.env }, stdio: ["pipe", "pipe", "pipe"] });
+    const rl = createInterface({ input: child.stdout });
+    const nextLine = () => new Promise<string>((resolve) => rl.once("line", resolve));
+    try {
+      child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: 0, method: "initialize", params: { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "test", version: "1" } } }) + "\n");
+      await nextLine();
+      child.stdin.write(JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) + "\n");
+
+      const send = async (id: number, name: string, callArgs: Record<string, unknown>) => {
+        child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: callArgs } }) + "\n");
+        const reply = JSON.parse(await nextLine());
+        return JSON.parse(reply.result.content[0].text);
+      };
+
+      const gws = await send(1, "get_window_state", { pid: 10, window_id: 20 });
+      expect(gws.leaked).toEqual([]);
+      expect(gws.calls).toEqual([
+        { name: "start_session", arguments: { cursor_motion: { glide_duration_ms: 120 } } },
+        { name: "set_agent_cursor_enabled", arguments: { enabled: false } },
+        { name: "get_window_state", arguments: { pid: 10, window_id: 20, screenshot_format: "jpeg", screenshot_quality: 75 } },
+      ]);
+
+      // Background click does not require confirmation in confirm-foreground mode.
+      await send(2, "click", { pid: 10, window_id: 20, element_token: "e1" });
+      // Foreground bring_to_front requires confirmation with stable canonical fp across key orders.
+      await send(3, "bring_to_front", { window_id: 20, pid: 10 });
+      await send(4, "bring_to_front", { pid: 10, window_id: 20 });
+
+      const parsedQueries = queries.map((u) => new URL(u, "http://127.0.0.1").searchParams);
+      expect(parsedQueries[0]!.get("confirm")).toBeNull();
+      expect(parsedQueries[1]!.get("confirm")).toBeNull();
+      expect(parsedQueries[2]!.get("confirm")).toBe("1");
+      expect(parsedQueries[2]!.get("action")).toBe("bring_to_front");
+      expect(parsedQueries[2]!.get("fp")).toMatch(/^[a-f0-9]{32}$/);
+      expect(parsedQueries[3]!.get("fp")).toBe(parsedQueries[2]!.get("fp"));
+
+      // include_screenshot: false and explicit screenshot_format are respected on 0.45.4.
+      const noShot = await send(5, "get_window_state", { pid: 10, window_id: 20, include_screenshot: false });
+      expect(noShot.calls.at(-1)).toEqual({ name: "get_window_state", arguments: { pid: 10, window_id: 20, include_screenshot: false } });
+      const explicitPng = await send(6, "get_window_state", { pid: 10, window_id: 20, screenshot_format: "png" });
+      expect(explicitPng.calls.at(-1)).toEqual({ name: "get_window_state", arguments: { pid: 10, window_id: 20, screenshot_format: "png" } });
+    } finally {
+      rl.close();
+      child.kill("SIGKILL");
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
+  it("skips screenshot defaults on drivers <0.45.0, tags ask-every actions, and never forwards held refusals to the driver", async () => {
+    const queries: string[] = [];
+    const server = createServer((request, response) => {
+      const url = request.url ?? "";
+      queries.push(url);
+      const params = new URL(url, "http://127.0.0.1").searchParams;
+      const held = params.get("confirm") === "1";
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(JSON.stringify(held ? { held: true, helpOpen: false, blockedReason: "waiting for approval" } : { held: false, helpOpen: false }));
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+
+    const oldDriver = `
+const readline = require("node:readline");
+const calls = [];
+readline.createInterface({ input: process.stdin }).on("line", (line) => {
+  const m = JSON.parse(line);
+  if (m.id === undefined) return;
+  if (m.method === "initialize") {
+    process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: m.id, result: { protocolVersion: "2024-11-05", capabilities: { tools: {} }, serverInfo: { name: "cua-driver", version: "0.41.3" } } }) + "\\n");
+    return;
+  }
+  calls.push({ name: m.params.name, arguments: m.params.arguments });
+  process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: m.id, result: { content: [{ type: "text", text: JSON.stringify(calls) }] } }) + "\\n");
+});
+`;
+    const control = { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/control?botId=b1`, token: "tok" };
+    const connection = gatedLocalComputer(
+      {
+        command: process.execPath,
+        args: ["-e", oldDriver],
+        env: { OMB_CUA_SHOT_FORMAT: "jpeg", OMB_CUA_SHOT_QUALITY: "75", OMB_CUA_APPROVAL: "ask-every", OMB_CUA_FUTURE: "strip-me" },
+        platform: "darwin",
+        scope: "local-computer",
+      },
+      control,
+    );
+    const child = spawn(connection.command, connection.args, { env: { ...process.env, ...connection.env }, stdio: ["pipe", "pipe", "pipe"] });
+    const rl = createInterface({ input: child.stdout });
+    const nextLine = () => new Promise<string>((resolve) => rl.once("line", resolve));
+    try {
+      child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: 0, method: "initialize", params: { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "test", version: "1" } } }) + "\n");
+      await nextLine();
+      child.stdin.write(JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) + "\n");
+
+      const sendRaw = async (id: number, name: string, callArgs: Record<string, unknown>) => {
+        child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: callArgs } }) + "\n");
+        return JSON.parse(await nextLine());
+      };
+
+      // Read is allowed in ask-every and older driver (<0.45.0) does not receive screenshot_format.
+      const gwsReply = await sendRaw(1, "get_window_state", { pid: 10, window_id: 20 });
+      const gwsCalls = JSON.parse(gwsReply.result.content[0].text);
+      expect(gwsCalls.at(-1)).toEqual({ name: "get_window_state", arguments: { pid: 10, window_id: 20 } });
+
+      // Background click IS tagged in ask-every; gate holds it, and driver never sees it.
+      const clickReply = await sendRaw(2, "click", { pid: 10, window_id: 20, element_token: "e1" });
+      expect(clickReply.result.isError).toBe(true);
+      expect(clickReply.result.content[0].text).toContain("waiting for approval");
+
+      const finalReply = await sendRaw(3, "list_apps", {});
+      const finalCalls = JSON.parse(finalReply.result.content[0].text);
+      expect(finalCalls.some((c: { name: string }) => c.name === "click")).toBe(false);
+
+      const q = queries.map((u) => new URL(u, "http://127.0.0.1").searchParams);
+      expect(q[0]!.get("confirm")).toBeNull();
+      expect(q[1]!.get("confirm")).toBe("1");
+      expect(q[1]!.get("action")).toBe("click");
+    } finally {
+      rl.close();
+      child.kill("SIGKILL");
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
 });

@@ -11,7 +11,7 @@ import { sharedCuaConnection } from "./shared-cua-connection.mjs";
 export { sharedCuaConnection };
 import { createLendingActivity, describeSharedOperation } from "./lending-activity.mjs";
 import { cuaUnavailable, SCREEN_LOCKED } from "./lent-screen-failures.mjs";
-import { createLentScreenPresence } from "./lent-screen-presence.mjs";
+import { createLentScreenPresence } from "./lent-screen-presence.mjs"; import { createScreenApproval } from "./lent-screen-approval.mjs";
 import { BACKGROUND_HEADERS, CloudAsleepError, asleepAnswer, createCloudPowerGate } from "./cloud-power.mjs";
 import { linkUrl, runDeviceLink } from "./device-link.mjs";
 import { createComputerAsks } from "./computer-asks.mjs";
@@ -230,10 +230,10 @@ const BROWSE_NOTE_MS = 10 * 60_000;
  * running commands once the person confirms it here. */
 export function createComputerSharing({ file, fetch: fetchImpl, environments, localEnvironments = () => [], cuaConnection, hostControl, screenLocked = () => false, idleSeconds = () => null, protectedPaths = [], enabled = async () => false, home = os.homedir(), activityFile, cloud = () => null, onChange = () => {}, reconnect = null, now = Date.now, power = createCloudPowerGate(),
   linkHeaders = () => ({}), WebSocket: linkSocket = globalThis.WebSocket, egress = {}, chrome = {}, serverPorts = () => [], myCloud = () => null, ownClouds = () => [], screen = () => false, askForScreen = () => {}, cloudPower = () => null,
-  prompt = async () => null, startScreen = async () => null, confirmTerminal = async () => false, log = () => {}, t = nativeText.englishText.t }) {
+  prompt = async () => null, startScreen = async () => null, confirmTerminal = async () => false, log = () => {}, t = nativeText.englishText.t, prefs = () => undefined, askScreenAction = null }) {
   const protectedRoots = [path.dirname(file), ...protectedPaths.filter(entry => typeof entry === "string" && entry), ...personalSecretPaths(home)];
   const activity = createLendingActivity(activityFile ?? path.join(path.dirname(file), "lending-activity.jsonl"));
-  const presence = createLentScreenPresence({ idleSeconds, now });
+  const presence = createLentScreenPresence({ idleSeconds, now, awaySeconds: () => prefs()?.awaySeconds }); const screenApproval = createScreenApproval({ mode: () => prefs()?.approval ?? "background-auto", presence, ask: askScreenAction });
   /** Computer control's latest state, for the icon's menu; null until it is first read. */
   let screenNow = null;
   let records = {};
@@ -583,7 +583,7 @@ export function createComputerSharing({ file, fetch: fetchImpl, environments, lo
               // Listing the tools never touches the screen, so only a call takes this computer's screen lock.
               if (grant.computer && job.operation.action === "computer_call") {
                 if (screenLocked()) throw new Error(SCREEN_LOCKED);
-                const waits = presence.refusal(job.operation.tool_name, job.operation.arguments);
+                const waits = await screenApproval.check(job.operation.tool_name, job.operation.arguments, jobSignal);
                 if (waits) throw new Error(waits);
                 if (!hostControl) throw new Error("The local computer control gate is unavailable");
                 control = await hostControl(job.id, jobSignal);
@@ -595,14 +595,14 @@ export function createComputerSharing({ file, fetch: fetchImpl, environments, lo
                   jobSignal.throwIfAborted();
                   const mcp = sharedCuaConnection(connection);
                   if (!mcp) { if (grant.cloud || grant.own) try { askForScreen(connection); } catch {} throw new Error(cuaUnavailable(connection?.reason, process.platform, t)); }
-                  live.cua = createSharedCua(mcp, { t });
+                  live.cua = createSharedCua(mcp, { t, prefs });
                 }
                 return live.cua;
               }, () => (live.mcp ??= createLentMcp({ ports: () => ownPorts({ serverPorts: serverPorts() }) })));
             } catch (error) { result = sharedComputerError(error); live.cua?.close(); live.cua = null; }
             finally {
               clearInterval(heartbeat); ended = true;
-              if (control) presence.acted(job.operation.tool_name, job.operation.arguments);
+              if (control) screenApproval.acted(job.operation.tool_name, job.operation.arguments);
               await renewal?.catch(() => {});
               await control?.release().catch(() => {});
               // A stopped or replaced run must not name its bot again after stop() cleared it.

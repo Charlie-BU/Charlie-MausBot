@@ -2,24 +2,30 @@
 // picked it as the place, its first screen call waits on one plain card, Allow once or Deny, at every approval level
 // except Full access, which is the person's grant to act without asking. The answer covers that turn
 // only. Pending asks live in memory; a card left by a previous run is closed.
-import { newId } from "./contracts.ts";
 import { optionCardsForTools } from "./message-db.ts";
-import { buildNotification, type Notification } from "./notify.ts";
-import type { BotRecord, Store } from "./store.ts";
-import { turnWaitedOnPerson } from "./waiting-on-person.ts";
+import type { Store } from "./store.ts";
 import {
   cleanAppName,
+  cleanComputerAction,
   cleanSiteName,
   YOUR_COMPUTER_TOOL,
-  yourComputerQuestion,
-  yourComputerText,
   type YourComputerCall,
 } from "../shared/your-computer.ts";
+import {
+  cancelComputerActionConfirms,
+  gateComputerActionConfirm,
+  hasPendingComputerActionConfirm,
+  postYourComputerCard,
+  resolveComputerActionConfirm,
+  settleYourComputerCard,
+  type ComputerActionConfirmQuery,
+  type YourComputerBot,
+  type YourComputerBus,
+} from "./computer-action-confirm.ts";
 
-export interface YourComputerBus {
-  store: Store;
-  notify?: (notification: Notification | null) => void;
-}
+export { gateComputerActionConfirm, type YourComputerBus };
+
+export type YourComputerGateCall = YourComputerCall & { confirm?: ComputerActionConfirmQuery };
 
 export const YOUR_COMPUTER_WAITING =
   "OpenMausBot is asking the person whether you may use their own computer, and they have not answered yet, so this call was NOT performed and nothing happened on their screen. Do not ask them again in chat: the question is already in front of them. To keep waiting, take a screenshot (each call waits up to 45 seconds); meanwhile you may work on anything that does not need their computer.";
@@ -53,82 +59,55 @@ interface Pending {
 const pending = new Map<string, Pending>();
 
 /** The cleaned call a computer-control request carries in its query, or nothing. */
-export function yourComputerCallFrom(query: URLSearchParams): YourComputerCall | undefined {
+export function yourComputerCallFrom(query: URLSearchParams): YourComputerGateCall | undefined {
   const app = cleanAppName(query.get("app"));
   const site = cleanSiteName(query.get("site"));
-  if (query.get("files") === "1") return { files: true };
-  return app || site ? { ...(app ? { app } : {}), ...(site ? { site } : {}) } : undefined;
-}
-
-function settle(entry: Pending, answer: "allow" | "deny", source: "user" | "system"): void {
-  const card = entry.store.messagesFor(entry.threadId).find((message) => message.id === entry.messageId)?.card;
-  if (card && !card.answered) {
-    entry.store.patchMessage(entry.threadId, entry.messageId, { card: { ...card, answered: answer, dismissed: source !== "user" } });
-  }
-  const task = entry.botId ? entry.store.projectBotForTask(entry.botId, entry.threadId) : null;
-  if (turnWaitedOnPerson(task)) entry.store.setTaskActivity(task.id, entry.threadId, "working");
+  const action = cleanComputerAction(query.get("action"));
+  // Any confirm=1 query always populates `confirm` so invalid or missing fp fails closed in gateComputerActionConfirm.
+  const confirm = query.get("confirm") === "1"
+    ? { ...(action ? { action } : {}), fp: query.get("fp") ?? "" }
+    : undefined;
+  if (query.get("files") === "1") return { files: true, ...(confirm ? { confirm } : {}) };
+  return app || site || confirm
+    ? { ...(app ? { app } : {}), ...(site ? { site } : {}), ...(confirm ? { confirm } : {}) }
+    : undefined;
 }
 
 /** Resolves when the person allows; rejects with YourComputerDeclined when they deny or the request ends first. */
 export function askToUseYourComputer(
   bus: YourComputerBus,
-  bot: Pick<BotRecord, "id" | "name" | "color" | "avatarUrl" | "notifications"> | undefined,
+  bot: YourComputerBot | undefined,
   owner: { threadId: string; generation: string },
   call?: YourComputerCall,
 ): Promise<void> {
-  const { store } = bus;
-  const { key, params } = yourComputerQuestion(call);
-  const title = yourComputerText(key, params);
-  const name = bot?.name ?? "The bot";
-  const room = store.groupByThread(owner.threadId);
-  const requestId = newId();
   return new Promise<void>((resolve, reject) => {
     // The card exists before the entry, so an answer or a cancellation can always settle it.
-    const message = store.appendMessage(owner.threadId, {
-      role: "bot",
-      kind: "options",
-      ...(room && bot ? { from: { botId: bot.id, name: bot.name, color: bot.color } } : {}),
-      card: {
-        title,
-        subtitle: yourComputerText("approval.yourComputer.detail", { name }),
-        options: ["Allow once", "Deny"],
-        requestId,
-        requestType: "permission",
-        tool: YOUR_COMPUTER_TOOL,
-        yourComputer: call?.files ? { files: true } : call ? { ...(call.app ? { app: call.app } : {}), ...(call.site ? { site: call.site } : {}) } : {},
-      },
-    });
+    const { requestId, messageId } = postYourComputerCard(bus, bot, owner.threadId, call);
     pending.set(requestId, {
-      threadId: owner.threadId, generation: owner.generation, messageId: message.id, botId: bot?.id, store,
+      threadId: owner.threadId, generation: owner.generation, messageId, botId: bot?.id, store: bus.store,
       resolve: (allowed, why) => (allowed ? resolve() : reject(new YourComputerDeclined(why ?? YOUR_COMPUTER_DECLINED))),
     });
-    if (bot) {
-      const task = store.projectBotForTask(bot.id, owner.threadId);
-      if (task?.busy) store.setTaskActivity(bot.id, owner.threadId, "waiting-on-you");
-      bus.notify?.(buildNotification("approval", bot, owner.threadId, title, {
-        avatarUrl: bot.avatarUrl, ...(room && !room.dm ? { group: { id: room.id, name: room.name } } : {}),
-      }));
-    }
   });
 }
 
 /** True when it settled one of these asks; call before handing an answer to the engine. */
 export function resolveYourComputerAsk(requestId: string, behavior: string | undefined): boolean {
   const entry = pending.get(requestId);
-  if (!entry) return false;
+  if (!entry) return resolveComputerActionConfirm(requestId, behavior);
   pending.delete(requestId);
   const allowed = behavior === "allow";
-  settle(entry, allowed ? "allow" : "deny", "user");
+  settleYourComputerCard(entry, allowed ? "allow" : "deny", "user");
   entry.resolve(allowed);
   return true;
 }
 
 /** Closes what a request left open: every ask in the thread, or only its own generation's. */
 export function cancelYourComputerAsks(threadId: string, generation?: string): void {
+  cancelComputerActionConfirms(threadId, generation);
   for (const [requestId, entry] of pending) {
     if (entry.threadId !== threadId || (generation !== undefined && entry.generation !== generation)) continue;
     pending.delete(requestId);
-    settle(entry, "deny", "system");
+    settleYourComputerCard(entry, "deny", "system");
     entry.resolve(false, YOUR_COMPUTER_ENDED);
   }
 }
@@ -144,7 +123,7 @@ export function dismissStaleYourComputerCards(store: Store): number {
   let dismissed = 0;
   for (const { threadId, messageId } of optionCardsForTools([YOUR_COMPUTER_TOOL])) {
     const card = store.messagesFor(threadId).find((message) => message.id === messageId)?.card;
-    if (!card?.requestId || card.answered || card.dismissed || pending.has(card.requestId)) continue;
+    if (!card?.requestId || card.answered || card.dismissed || pending.has(card.requestId) || hasPendingComputerActionConfirm(card.requestId)) continue;
     if (store.patchMessage(threadId, messageId, { card: { ...card, answered: "deny", dismissed: true } })) dismissed += 1;
   }
   return dismissed;

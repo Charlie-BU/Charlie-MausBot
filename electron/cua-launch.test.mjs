@@ -263,6 +263,42 @@ describe.skipIf(process.platform !== "darwin")("async standalone CUA launch (iso
     await expect(cua.cuaPermissionsStatus()).resolves.toEqual({ available: true, accessibility: true });
     expect(fixture.calls[0]).toMatchObject({ args: ["permissions", "status", "--json"], options: { timeout: 5_000, maxBuffer: 65_536, killSignal: "SIGKILL" } });
   });
+
+  it("sends OMB_CUA_* preferences only in the local computer grant message, never in cua-connection.json", async () => {
+    fixture.embeddedDelays = [1];
+    const messages = [];
+    const proc = { postMessage: (msg) => messages.push(msg) };
+    let prefs = {
+      cursor: { visible: false, glideMs: 600 },
+      approval: "confirm-foreground",
+      awaySeconds: 60,
+      screenshot: { format: "jpeg", quality: 75 },
+      observeAfter: false,
+    };
+    cua.setComputerUsePrefs(() => prefs);
+    cua.grantLocalComputer(proc, () => true);
+    await cua.startCua();
+
+    const persisted = JSON.parse(readFileSync(join(fixture.home, "cua-connection.json"), "utf8"));
+    expect(Object.keys(persisted.mcpEnv).filter((k) => k.startsWith("OMB_CUA_"))).toEqual([]);
+
+    const lastBefore = messages.at(-1);
+    expect(lastBefore.connection.mcpEnv).toMatchObject({
+      OMB_CUA_GLIDE_MS: "600",
+      OMB_CUA_CURSOR: "0",
+      OMB_CUA_SHOT_FORMAT: "jpeg",
+      OMB_CUA_SHOT_QUALITY: "75",
+      OMB_CUA_APPROVAL: "confirm-foreground",
+    });
+
+    prefs = { ...prefs, approval: "ask-every", cursor: { visible: true, glideMs: 120 } };
+    cua.computerUsePrefsChanged();
+    expect(messages.at(-1).connection.mcpEnv).toMatchObject({
+      OMB_CUA_GLIDE_MS: "120",
+      OMB_CUA_CURSOR: "1",
+      OMB_CUA_APPROVAL: "ask-every",
+    });
+  });
 });
 
 it("does not add blocking subprocess calls to Electron runtime modules", () => {

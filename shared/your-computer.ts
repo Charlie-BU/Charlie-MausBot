@@ -10,6 +10,8 @@ export interface YourComputerCall {
   site?: string;
   /** The call reads or saves files in the person's folders. */
   files?: boolean;
+  /** Allowlisted computer tool name for per-action confirmation cards. */
+  action?: string;
 }
 
 export const YOUR_COMPUTER_WORDS = {
@@ -19,6 +21,7 @@ export const YOUR_COMPUTER_WORDS = {
   "approval.yourComputer.app": "I need to use {app} on your computer. Allow once?",
   "approval.yourComputer.screen": "I need to use your files and apps on this computer for this. Allow once?",
   "approval.yourComputer.files": "I need to read and save files in your folders on this computer. Allow once?",
+  "approval.yourComputer.action": "Allow {action} on your computer?",
   "approval.yourComputer.detail": "{name} can use your files and apps here: it sees your screen and clicks and types on it, for this request only.",
 } as const;
 
@@ -92,8 +95,23 @@ export function describeComputerCall(frame: unknown): YourComputerCall {
   return { ...(app ? { app } : {}), ...(site ? { site } : {}) };
 }
 
+const COMPUTER_ACTIONS = new Set([
+  "bring_to_front", "click", "double_click", "right_click", "drag", "scroll", "hotkey", "press_key",
+  "type_text", "set_value", "launch_app", "kill_app", "set_window_frame", "clipboard_read", "clipboard_write",
+  "invoke_menu", "verify_state", "mouse_button_down", "mouse_button_up", "mouse_drag", "parallel_mouse_drag",
+  "browser_click", "browser_type", "browser_navigate", "browser_pointer", "browser_dialog", "browser_prepare",
+  "browser_select", "browser_set_input_files", "browser_download", "page",
+]);
+
+/** Only a known computer tool name, never arbitrary bot text. */
+export function cleanComputerAction(value: unknown): string | undefined {
+  return typeof value === "string" && COMPUTER_ACTIONS.has(value) ? value : undefined;
+}
+
 /** The question for this call, as a catalog key and its values. */
 export function yourComputerQuestion(call: YourComputerCall = {}): { key: YourComputerKey; params: Record<string, string> } {
+  const action = cleanComputerAction(call.action);
+  if (action) return { key: "approval.yourComputer.action", params: { action } };
   if (call.files === true) return { key: "approval.yourComputer.files", params: {} };
   const app = cleanAppName(call.app);
   const site = cleanSiteName(call.site);

@@ -150,6 +150,10 @@ export function createComputerSharing(options: {
   startScreen?: () => Promise<ScreenStatus | null>;
   /** Turns on running commands once the person confirms it on this computer; true when they did. */
   confirmTerminal?: () => Promise<boolean>;
+  /** Local Computer use preferences getter. */
+  prefs?: () => unknown;
+  /** Native per-action confirmation prompt for lent screen actions. */
+  askScreenAction?: ((request: { name: string; args: unknown }, signal: AbortSignal) => Promise<boolean>) | null;
   log?: (line: string) => void;
 }): {
   state(id: string): SharingState;

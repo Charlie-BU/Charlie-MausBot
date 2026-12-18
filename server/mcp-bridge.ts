@@ -121,6 +121,8 @@ export interface BridgeOptions {
   /** A tools/call the bridge carries out itself through the child, answering the agent with what this resolves to; null
    * forwards the frame as it came. Frames after it wait, so the agent's calls still act in order. */
   relay?: (call: ToolCall, child: ChildCalls) => Promise<unknown> | null;
+  /** Rewrites a non-relayed, non-own tools/call right before forwarding to the child. */
+  rewriteCall?: (call: ToolCall, child: ChildCalls) => ToolCall;
   /** Tools the bridge lists beside the child's, which `relay` answers. */
   ownTools?: readonly Record<string, unknown>[];
   /** Child tools to expose on tools/list and accept on tools/call; ownTools always stay available. */
@@ -516,8 +518,18 @@ export function runMcpBridge(options: BridgeOptions): void {
     }
     const relayed = frame && options.relay?.(frame.call, children.forCall(frame.meta));
     if (!frame || !relayed) {
-      if (respawn) noteRequest(line);
-      child.stdin.write(line + "\n");
+      let outLine = line;
+      if (frame && !isOwn && options.rewriteCall) {
+        const next = options.rewriteCall(frame.call, children.forCall(frame.meta));
+        if (next !== frame.call) {
+          const raw = parseFrame(line);
+          if (raw && isObject(raw.params)) {
+            outLine = JSON.stringify({ ...raw, params: { ...raw.params, name: next.name, arguments: next.arguments } });
+          }
+        }
+      }
+      if (respawn) noteRequest(outLine);
+      child.stdin.write(outLine + "\n");
       return;
     }
     // Fail-closed: a relayed answer is the bridge's, never the driver's, so it is not journalled. The gate check the call
@@ -528,7 +540,7 @@ export function runMcpBridge(options: BridgeOptions): void {
   };
   let sending: Promise<void> = Promise.resolve();
   const forward = (line: string): void | Promise<void> => {
-    if (!options.relay && !respawn && !options.onChildReady) {
+    if (!options.relay && !respawn && !options.onChildReady && !options.rewriteCall) {
       child.stdin.write(line + "\n");
       return;
     }

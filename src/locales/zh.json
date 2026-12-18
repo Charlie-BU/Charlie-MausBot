@@ -1267,6 +1267,7 @@
   "approval.yourComputer.browser": "我需要使用你已登录的 {app}。允许一次吗？",
   "approval.yourComputer.site": "我需要使用你已登录 {site} 的浏览器。允许一次吗？",
   "approval.yourComputer.app": "我需要使用你电脑上的 {app}。允许一次吗？",
+  "approval.yourComputer.action": "允许在此电脑上执行 {action} 吗？",
   "computerAsk.want.screen": "{name} 想使用你的 {device} 上的应用和屏幕",
   "computerAsk.want.folders": "{name} 想使用你的 {device} 上的文件",
   "computerAsk.want.terminal": "{name} 想在你的 {device} 上运行命令",
