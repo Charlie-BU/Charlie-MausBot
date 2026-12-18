@@ -92,6 +92,7 @@ const ALLOWED: Record<string, string> = {
   "sidebar.update.howOtherRestart": "a server added from the app menu's Server menu: its update is for whoever runs it, not this app",
   "botAccess.tools.syntax": "the tool names people type, such as mcp:SERVER:NAME",
   "chat.notice.modelServerStoppedAnswering": "the person's model server at a named host, not the app's internal server",
+  "chat.error.restartCheck": "hosted server restart notice explaining why a paused turn did not auto-retry",
   "rail.local": "the owner's own name for the ＋ choice that adds a workspace of this computer's own",
   "rail.localNumbered": "a new workspace's first name, which the person may change, in the owner's word for it",
 };

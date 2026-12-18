@@ -500,8 +500,6 @@ const PENDING: Readonly<Record<string, ReadonlyArray<readonly [file: string, sni
   "restarts, stops and context": [
     ["server/index.ts", "context compaction started ( … )"],
     ["server/index.ts", "context compacted — re-sent the last  …  digest …"],
-    ["server/index.ts", "generated image could not be attached —  …"],
-    ["server/index.ts", "invalid image"],
     ["packages/phone-protocol/src/first-reply-rescue.ts", "notice:  …  hasn't heard back from  …  yet."],
   ],
   "moves to the Cloud": [
