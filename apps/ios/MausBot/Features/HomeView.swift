@@ -233,6 +233,8 @@ struct HomeView: View {
                 .accessibilityValue(unread ? "未读" : "")
                 .accessibilityIdentifier("inbox")
                 .plate(interactive: true)
+            IconButton("square.grid.2x2", "应用与连接", size: 19) { navigation.panel = .connections }
+                .plate(interactive: true).accessibilityIdentifier("connections")
             Button { navigation.panel = .search(nil) } label: {
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass")

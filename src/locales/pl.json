@@ -5571,10 +5571,8 @@
   "botAccess.phone.notOnPhone": "Niedozwolone na telefonie",
   "botAccess.phone.default": "Ustawienie domyślne: każdy bot może używać tego, na co pozwala telefon. Z komputera boty zmieniają coś na telefonie tylko wtedy, gdy je o to poprosisz.",
   "botAccess.phone.cap.calendar": "Kalendarz",
-  "botAccess.phone.cap.reminders": "Przypomnienia",
-  "botAccess.phone.cap.contacts": "Kontakty",
+  "botAccess.phone.cap.alarms": "Alarmy",
   "botAccess.phone.cap.location": "Lokalizacja",
-  "botAccess.phone.cap.home": "Dom",
   "botAccess.phone.cap.messages": "Wiadomości",
   "botAccess.scopes.off": "Wyłączone",
   "botAccess.scopes.offHint": "Ten bot nie może z tego korzystać.",
@@ -7068,5 +7066,9 @@
   "settings.updates.switchToComputerAction": "Przełącz na {place}",
   "sidebar.update.available": "Dostępne: {app} {version}",
   "sidebar.update.downloadAction": "Pobierz",
-  "sidebar.update.openInstallerAction": "Otwórz"
+  "sidebar.update.openInstallerAction": "Otwórz",
+  "chat.notice.phone.denied.alarms": "Alarmy nie są dozwolone w telefonie",
+  "chat.notice.phone.write.PHONE_CREATE_ALARM": "Utwórz alarm w {phone}",
+  "chat.notice.phone.write.PHONE_UPDATE_ALARM": "Zaktualizuj alarm w {phone}",
+  "chat.notice.phone.write.PHONE_DELETE_ALARM": "Usuń alarm w {phone}"
 }

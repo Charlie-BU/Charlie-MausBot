@@ -319,7 +319,7 @@ describe("PATCH /api/bots/:id phoneApps", () => {
 
   it("rejects an unknown capability or grant", async () => {
     const { store, bot, patch } = fixture();
-    const error = "phoneApps must be { <calendar|reminders|contacts|location|home|messages>: read | write } or null";
+    const error = "phoneApps must be { <calendar|alarms|location|messages>: read | write } or null";
 
     const unknownApp = await patch(bot.id, { phoneApps: { camera: "read" } });
     const unknownGrant = await patch(bot.id, { phoneApps: { calendar: "admin" } });
@@ -337,7 +337,7 @@ describe("PATCH /api/bots/:id phoneApps", () => {
     store.patchBot(bot.id, { busy: true });
 
     const raised = await patch(bot.id, { phoneApps: { calendar: "write" } });
-    const added = await patch(bot.id, { phoneApps: { calendar: "read", contacts: "read" } });
+    const added = await patch(bot.id, { phoneApps: { calendar: "read", alarms: "read" } });
 
     expect(raised.status).toBe(409);
     expect(added.status).toBe(409);

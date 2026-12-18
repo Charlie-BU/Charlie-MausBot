@@ -130,7 +130,7 @@ export interface BotMessageRouteDeps {
   /** The request came from one of the owner's registered phones. */
   fromPhone(auth: RequestAuth): boolean;
   /** Records a send a registered phone made, so the turn it starts knows the person is talking from the phone. */
-  notePhoneSend(sendId: string): void;
+  notePhoneSend(sendId: string, auth?: RequestAuth): void;
   goals: Pick<OneOnOneGoals, "start">;
   /** A Team Cloud: the person's reply to a line in their own inbox goes back where that line came from, with no turn
    * here; null for any other message. */
@@ -329,7 +329,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
             return { ok: true as const, threadId, message };
           }
         : undefined;
-      if (phone && sendId) notePhoneSend(sendId);
+      if (phone && sendId) notePhoneSend(sendId, auth);
       // The bot's own shell reaches this route on a headless server (loopback is the owner), so only a
       // paired session or the desktop capability proves a person and lifts the webhook block.
       const personPresent = auth.kind === "session" || DESKTOP_MANAGED;

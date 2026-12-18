@@ -136,21 +136,48 @@ export function createDeviceLocationHost(
     }
   }
 
-  async function locateForExplicitQuestion(threadId: string, sendId: string | undefined, generation: string) {
-    const connection = locationConnection(threadId, sendId);
-    if (!connection) return currentLocationNote(null);
+  async function locateForExplicitQuestion(
+    threadId: string,
+    sendId: string | undefined,
+    generation: string,
+    phoneLocate?: (signal: AbortSignal) => Promise<{ kind: "phone"; result: LocationResult } | { kind: "skip" }>,
+  ) {
     const controller = new AbortController();
     locationPrefetches.set(generation, controller);
     try {
+      const fromPhone = phoneLocate ? await phoneLocate(controller.signal) : { kind: "skip" as const };
+      if (fromPhone.kind === "phone") return currentLocationNote(fromPhone.result);
+      const connection = locationConnection(threadId, sendId);
+      if (!connection) return currentLocationNote(null);
       return currentLocationNote(await readCurrentDeviceLocation(connection, controller.signal));
     } finally {
       locationPrefetches.delete(generation);
     }
   }
 
+  async function locateForTool(
+    threadId: string,
+    sendId: string | undefined,
+    signal: AbortSignal,
+    phoneLocate?: (signal: AbortSignal) => Promise<{ kind: "phone"; result: LocationResult } | { kind: "skip" }>,
+  ): Promise<{ ok: true; location: Exclude<LocationResult, LocationFailure | null> } | { ok: false; error: string }> {
+    const fromPhone = phoneLocate ? await phoneLocate(signal) : { kind: "skip" as const };
+    if (fromPhone.kind === "phone") {
+      if (!fromPhone.result || typeof fromPhone.result === "string") {
+        return { ok: false, error: locationFailureMessage(fromPhone.result) };
+      }
+      return { ok: true, location: fromPhone.result };
+    }
+    const connection = locationConnection(threadId, sendId);
+    if (!connection) return { ok: false, error: "The device that started this task is unavailable for location. Ask for their area if needed." };
+    const location = await readCurrentDeviceLocation(connection, signal);
+    if (!location || typeof location === "string") return { ok: false, error: locationFailureMessage(location) };
+    return { ok: true, location };
+  }
+
   function bindLocationClient(req: IncomingMessage, auth: RequestAuth, threadId: string, sendId: string) {
     const key = locationClientKey(auth, req.headers[DEVICE_LOCATION_HEADER]);
     if (key) deviceLocations.bind(key, threadId, sendId);
   }
-  return { deviceLocations, locationPrefetches, locationConnection, readCurrentDeviceLocation, locateForExplicitQuestion, bindLocationClient };
+  return { deviceLocations, locationPrefetches, locationConnection, readCurrentDeviceLocation, locateForExplicitQuestion, locateForTool, bindLocationClient };
 }

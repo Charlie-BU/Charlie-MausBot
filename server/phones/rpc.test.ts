@@ -1,13 +1,13 @@
 // The device kind's MCP entry: tools/list follows the phone's apps and the bot's grant, a call becomes a job that a
-// scripted phone leases and answers, a send goes to the phone with no card of OpenMausBot's own (the person taps Send
-// there), and only the owner's own turns reach a phone.
+// scripted phone leases and answers, location bridges through host.locate, and a send goes to the phone with no card of
+// OpenMausBot's own.
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { isOutboundTool } from "../../shared/outbound.ts";
-import { PHONE_TOOL_NAMES, phoneToolCapability } from "../../shared/phone-apps.ts";
+import { PHONE_INTERNAL_LOCATION_TOOL, PHONE_TOOL_NAMES, phoneToolCapability } from "../../shared/phone-apps.ts";
 import { flushDecisionLog, readDecisions } from "../decision-log.ts";
 import { AGENTS_NODE_FLAG, SPAWNED_PROXIES } from "../proxy-paths.ts";
 import type { BotRecord } from "../store.ts";
@@ -62,7 +62,6 @@ function harness(options: { bot?: () => BotRecord | null } = {}) {
   return { dir, clock, registry, jobs, state, messages, host, handle, rows, checks: () => checks };
 }
 
-/** The phone's side of one job: take it from the long poll, lease it and answer. */
 async function answerNext(jobs: PhoneJobs, key: string, answer: (job: PhoneJobDelivery) => PhoneJobOutcome): Promise<PhoneJobDelivery> {
   const job = await jobs.poll(key);
   if (!job) throw new Error("no job reached the phone");
@@ -75,14 +74,13 @@ describe("phone MCP host", () => {
   it("tools/list shows what the bot may run on the paired phone", async () => {
     const h = harness();
     h.registry.register(IPHONE, OWNER, registration("Omkar's iPhone", { calendar: "full" }));
-    h.registry.register("companion:guest", "someone-else", registration("Guest Pixel", { contacts: "full", messages: "send" }, "android"));
+    h.registry.register("companion:guest", "someone-else", registration("Guest Pixel", { alarms: "full", messages: "send" }, "android"));
     const listed = await h.handle({ method: "tools/list" }) as PhoneToolsList;
     const names = listed.tools.map((tool) => tool.name);
     expect(names).toEqual(PHONE_TOOL_NAMES.filter((name) => phoneToolCapability(name) === "calendar"));
     expect(names.every((name) => name.startsWith("PHONE_"))).toBe(true);
     expect(listed.instructions).toBe(PHONE_INSTRUCTIONS);
     expect(h.checks()).toBe(1);
-    // A bot whose grant was switched off sees nothing and mounts nothing; one left on the default is like the Chief.
     const off = bot({ name: "Scout", phoneApps: {} });
     const scout = harness({ bot: () => off });
     scout.registry.register(IPHONE, OWNER, registration("Omkar's iPhone", { calendar: "full" }));
@@ -90,7 +88,6 @@ describe("phone MCP host", () => {
     expect(scout.host.mounts(off, OWNER)).toBe(false);
     expect(scout.host.integration(off, OWNER, () => "tok", "http://127.0.0.1:1")).toBeNull();
     expect(scout.host.mounts(bot({ name: "Scout" }), OWNER)).toBe(true);
-    // The mount, the prompt and the tools picker for the paired phone.
     expect(h.host.mounts(chief, OWNER)).toBe(true);
     expect(h.host.mounts(chief, "someone-else")).toBe(true);
     expect(h.host.mounts(bot({ phoneApps: { messages: "write" } }), OWNER)).toBe(false);
@@ -100,7 +97,6 @@ describe("phone MCP host", () => {
     });
     expect(h.host.prompt(chief, OWNER)).toContain("Omkar's iPhone is an iPhone; this bot may use: Calendar.");
     expect(h.host.prompt(chief, OWNER)).not.toContain("Guest Pixel");
-    // Where the person is stays out of the phone part, in a part of its own.
     for (const place of ["phone", "computer", "unattended"] as const) {
       expect(h.host.parts(chief, OWNER, place)).toEqual([
         { id: "device", label: "Phone", text: h.host.prompt(chief, OWNER) },
@@ -116,9 +112,36 @@ describe("phone MCP host", () => {
     expect(rows[0]).toMatchObject({ threadId: TURN.threadId, botId: "chief", botName: "MausBot", source: "connector-scope", rule: "scope:phone:calendar" });
   });
 
+  it("location-only phone skips spawning an empty MCP server while keeping prompt visibility and bridging get_user_location", async () => {
+    const h = harness();
+    h.registry.register(IPHONE, OWNER, registration("Omkar's iPhone", { location: "when_in_use_precise" }));
+    expect(h.host.mounts(chief, OWNER)).toBe(false);
+    expect(h.host.hasGrantedApp(chief, OWNER)).toBe(true);
+    expect(h.host.prompt(chief, OWNER)).toContain("Location (via get_user_location)");
+
+    const now = Date.now();
+    const locatePromise = h.host.locate(TURN, { fromPhone: true });
+    const job = await answerNext(h.jobs, IPHONE, () => ({
+      ok: true,
+      result: { latitude: 31.23041, longitude: 121.47371, accuracy: 8.2, timestamp: now, address: "Shanghai, China" },
+    }));
+    expect(job.tool).toBe(PHONE_INTERNAL_LOCATION_TOOL);
+    await expect(locatePromise).resolves.toEqual({
+      kind: "phone",
+      result: { latitude: 31.23041, longitude: 121.47371, accuracy: 10, timestamp: now, address: "Shanghai, China", addressSource: "apple" },
+    });
+
+    h.clock.now += 61_000;
+    await expect(h.host.locate(TURN, { fromPhone: false })).resolves.toEqual({ kind: "skip" });
+
+    h.clock.now += 1_000;
+    h.registry.register(IPHONE, OWNER, registration("Omkar's iPhone", { calendar: "full" }));
+    await expect(h.host.locate(TURN, { fromPhone: true })).resolves.toEqual({ kind: "phone", result: "permission-denied" });
+  });
+
   it("a read runs on the phone and the result names the phone", async () => {
     const h = harness();
-    h.registry.register(PIXEL, OWNER, registration("Work Pixel", { contacts: "full" }, "android"));
+    h.registry.register(PIXEL, OWNER, registration("Work Pixel", { alarms: "full" }, "android"));
     h.clock.now += 1_000;
     h.registry.register(IPHONE, OWNER, registration("Omkar's iPhone", { calendar: "full" }));
     const request = vi.spyOn(h.jobs, "request");
@@ -134,12 +157,10 @@ describe("phone MCP host", () => {
     expect(h.registry.get(IPHONE)!.lastUsedAt).toBe(h.clock.now);
     expect(h.messages).toEqual([]);
     expect(h.checks()).toBe(2);
-    // Named by the bot (any case), the other phone runs it; the phone argument is not passed on.
-    const named = h.handle(call("PHONE_SEARCH_CONTACTS", { query: "Asha", phone: "WORK PIXEL" }));
-    const pixelJob = await answerNext(h.jobs, PIXEL, () => ({ ok: true, result: { contacts: [{ id: "c1", name: "Asha" }] } }));
-    expect(pixelJob.arguments).toEqual({ query: "Asha" });
+    const named = h.handle(call("PHONE_LIST_ALARMS", { onlyEnabled: true, phone: "WORK PIXEL" }));
+    const pixelJob = await answerNext(h.jobs, PIXEL, () => ({ ok: true, result: { alarms: [{ id: "a1", hour: 7, minute: 0, enabled: true }] } }));
+    expect(pixelJob.arguments).toEqual({ onlyEnabled: true });
     expect((await named as PhoneToolResult).structuredContent).toMatchObject({ phone: { name: "Work Pixel", platform: "android" } });
-    // The chosen phone's own apps decide: the Pixel never allowed Calendar, though the iPhone did.
     request.mockClear();
     const refused = await h.handle(call("PHONE_LIST_EVENTS", { ...RANGE, phone: "Work Pixel" })) as PhoneToolResult;
     expect(refused).toMatchObject({ isError: true, structuredContent: { code: "denied" } });
@@ -147,9 +168,9 @@ describe("phone MCP host", () => {
     expect(request).not.toHaveBeenCalled();
   });
 
-  it("a write records an activity row", async () => {
+  it("calendar and alarm writes record activity rows", async () => {
     const h = harness();
-    h.registry.register(IPHONE, OWNER, registration("Omkar's iPhone", { calendar: "full" }));
+    h.registry.register(IPHONE, OWNER, registration("Omkar's iPhone", { calendar: "full", alarms: "full" }));
     const event = { title: "Dentist", start: "2026-10-24T10:00:00+05:30", end: "2026-10-24T11:00:00+05:30" };
     const pending = h.handle(call("PHONE_CREATE_EVENT", event));
     await answerNext(h.jobs, IPHONE, () => ({ ok: true, result: { id: "evt-1" } }));
@@ -157,61 +178,47 @@ describe("phone MCP host", () => {
     expect(h.messages).toEqual([{ threadId: TURN.threadId, message: {
       role: "bot", kind: "activity", tool: { name: "mcp__device__PHONE_CREATE_EVENT", ok: true, summary: "Create event on Omkar's iPhone", summaryCode: "chat.notice.phone.write.PHONE_CREATE_EVENT", summaryParams: { phone: "Omkar's iPhone" } },
     } }]);
-    // In a room the row names its author.
     h.state.inRoom = true;
-    const again = h.handle(call("PHONE_DELETE_EVENT", { id: "evt-1" }));
-    await answerNext(h.jobs, IPHONE, () => ({ ok: true, result: { deleted: true } }));
-    await again;
+    const alarm = h.handle(call("PHONE_CREATE_ALARM", { hour: 7, minute: 30, title: "Morning standup" }));
+    await answerNext(h.jobs, IPHONE, () => ({ ok: true, result: { id: "alm-1", enabled: true } }));
+    await alarm;
     expect(h.messages[1]!.message).toEqual({
-      role: "bot", kind: "activity", tool: { name: "mcp__device__PHONE_DELETE_EVENT", ok: true, summary: "Delete event on Omkar's iPhone", summaryCode: "chat.notice.phone.write.PHONE_DELETE_EVENT", summaryParams: { phone: "Omkar's iPhone" } },
+      role: "bot", kind: "activity", tool: { name: "mcp__device__PHONE_CREATE_ALARM", ok: true, summary: "Create alarm on Omkar's iPhone", summaryCode: "chat.notice.phone.write.PHONE_CREATE_ALARM", summaryParams: { phone: "Omkar's iPhone" } },
       from: { botId: "chief", name: "MausBot", color: "teal" },
     });
-    // A write the phone refused records no row and reaches the bot with the phone's reason.
-    const failed = h.handle(call("PHONE_UPDATE_EVENT", { id: "evt-1", title: "Dentist (moved)" }));
-    await answerNext(h.jobs, IPHONE, () => ({ ok: false, code: "not_found", error: "No event with that id." }));
+    const failed = h.handle(call("PHONE_UPDATE_ALARM", { id: "alm-1", enabled: false }));
+    await answerNext(h.jobs, IPHONE, () => ({ ok: false, code: "not_found", error: "No alarm with that id." }));
     const result = await failed as PhoneToolResult;
     expect(result).toMatchObject({ isError: true, structuredContent: { code: "not_found" } });
-    expect(text(result)).toBe("No event with that id.");
+    expect(text(result)).toBe("No alarm with that id.");
     expect(h.messages).toHaveLength(2);
     expect((await h.rows()).map((row) => [row.tool, row.decision, row.rule])).toEqual([
       ["PHONE_CREATE_EVENT", "auto-approved", "scope:phone:calendar"],
-      ["PHONE_DELETE_EVENT", "auto-approved", "scope:phone:calendar"],
-      ["PHONE_UPDATE_EVENT", "auto-approved", "scope:phone:calendar"],
+      ["PHONE_CREATE_ALARM", "auto-approved", "scope:phone:alarms"],
+      ["PHONE_UPDATE_ALARM", "auto-approved", "scope:phone:alarms"],
     ]);
   });
 
   it("a send goes straight to the phone: no card of OpenMausBot's own, the person taps Send there", async () => {
-    expect(PHONE_TOOL_NAMES.filter((name) => isOutboundTool(name))).toEqual(["PHONE_RESPOND_TO_INVITE", "PHONE_SEND_MESSAGE", "PHONE_SEND_WHATSAPP"]);
+    expect(PHONE_TOOL_NAMES.filter((name) => isOutboundTool(name))).toEqual(["PHONE_SEND_MESSAGE"]);
     const h = harness();
     h.registry.register(IPHONE, OWNER, registration("Omkar's iPhone", { calendar: "full", messages: "send" }));
     const request = vi.spyOn(h.jobs, "request");
-    const message = { to: "Mom", text: "On my way" };
-    // Queued for the phone at once: nothing waits on an answer in the chat first.
+    const message = { recipients: ["+8613800138000"], text: "On my way" };
     const sent = h.handle(call("PHONE_SEND_MESSAGE", message));
-    const job = await answerNext(h.jobs, IPHONE, () => ({ ok: true, result: { status: "sheet_opened" } }));
+    const job = await answerNext(h.jobs, IPHONE, () => ({ ok: true, result: { status: "sent", recipients: ["+8613800138000"] } }));
     expect(job).toMatchObject({ tool: "PHONE_SEND_MESSAGE", arguments: message });
     expect((await sent as PhoneToolResult).isError).toBeUndefined();
     expect(request.mock.calls[0]![3]).toMatchObject({ timeoutMs: PHONE_SEND_TIMEOUT_MS });
-    const whatsapp = h.handle(call("PHONE_SEND_WHATSAPP", message));
-    await answerNext(h.jobs, IPHONE, () => ({ ok: true, result: { status: "sheet_opened" } }));
-    expect((await whatsapp as PhoneToolResult).isError).toBeUndefined();
-    // An RSVP is a calendar write the bot was granted: no card either.
-    const rsvp = h.handle(call("PHONE_RESPOND_TO_INVITE", { id: "inv-1", response: "accept" }));
-    expect((await answerNext(h.jobs, IPHONE, () => ({ ok: true, result: { response: "accept" } }))).arguments).toEqual({ id: "inv-1", response: "accept" });
-    expect((await rsvp as PhoneToolResult).isError).toBeUndefined();
-    // The chat gets the activity rows and nothing that asks the person.
-    expect(h.messages.map(({ message: row }) => row.kind)).toEqual(["activity", "activity", "activity"]);
+    expect(h.messages.map(({ message: row }) => row.kind)).toEqual(["activity"]);
     expect(h.messages.some(({ message: row }) => "card" in row || row.kind === "options")).toBe(false);
     expect(h.messages.map(({ message: row }) => (row.tool as { summary: string }).summary)).toEqual([
-      "Send message on Omkar's iPhone", "Send whatsapp on Omkar's iPhone", "Respond to invite on Omkar's iPhone",
+      "Send message on Omkar's iPhone",
     ]);
-    // Only the per-bot verdict is recorded: no card shown, nothing held.
     const rows = await h.rows();
     expect(rows.some((row) => row.source === "outbound" || row.decision === "card-shown")).toBe(false);
     expect(rows.map((row) => [row.tool, row.decision, row.rule])).toEqual([
       ["PHONE_SEND_MESSAGE", "auto-approved", "scope:phone:messages"],
-      ["PHONE_SEND_WHATSAPP", "auto-approved", "scope:phone:messages"],
-      ["PHONE_RESPOND_TO_INVITE", "auto-approved", "scope:phone:calendar"],
     ]);
   });
 
@@ -237,14 +244,11 @@ describe("phone MCP host", () => {
       await answerNext(h.jobs, key, () => ({ ok: true, result: { events: [] } }));
       return ((await pending as PhoneToolResult).structuredContent!.phone as { name: string }).name;
     };
-    // Neither used yet: the newest pairing.
     expect(await listOn(IPHONE)).toBe("Omkar's iPhone");
-    // The Pixel polls afterwards; a heartbeat is not a use, so the iPhone stays the default.
     h.clock.now += 5_000;
     h.registry.seen(PIXEL);
     expect(h.registry.get(PIXEL)!.seen).toBeGreaterThan(h.registry.get(IPHONE)!.lastUsedAt!);
     expect(await listOn(IPHONE)).toBe("Omkar's iPhone");
-    // Once the Pixel is used, it is the latest use.
     h.clock.now += 1_000;
     expect(await listOn(PIXEL, { ...RANGE, phone: "Work Pixel" })).toBe("Work Pixel");
     expect(await listOn(PIXEL)).toBe("Work Pixel");
@@ -252,23 +256,20 @@ describe("phone MCP host", () => {
 
   it("the default phone is one that allows the tool's app", async () => {
     const h = harness();
-    h.registry.register(PIXEL, OWNER, registration("Work Pixel", { contacts: "full" }, "android"));
+    h.registry.register(PIXEL, OWNER, registration("Work Pixel", { alarms: "full" }, "android"));
     h.clock.now += 1_000;
     h.registry.register(IPHONE, OWNER, registration("Omkar's iPhone", { calendar: "full" }));
     const request = vi.spyOn(h.jobs, "request");
-    // The iPhone ranks first, but only the Pixel allows Contacts.
-    const search = h.handle(call("PHONE_SEARCH_CONTACTS", { query: "Asha" }));
-    await answerNext(h.jobs, PIXEL, () => ({ ok: true, result: { contacts: [] } }));
-    expect((await search as PhoneToolResult).structuredContent).toMatchObject({ phone: { name: "Work Pixel" } });
+    const alarms = h.handle(call("PHONE_LIST_ALARMS", {}));
+    await answerNext(h.jobs, PIXEL, () => ({ ok: true, result: { alarms: [] } }));
+    expect((await alarms as PhoneToolResult).structuredContent).toMatchObject({ phone: { name: "Work Pixel" } });
     request.mockClear();
-    // Neither allows Messages: refused before any job.
     const message = await h.handle(call("PHONE_SEND_MESSAGE", { to: "Mom", text: "On my way" })) as PhoneToolResult;
     expect(message.isError).toBe(true);
     expect(text(message)).toBe("MausBot can't use Messages on this phone: it is not allowed in the MausBot app on the phone.");
-    // A named phone without the app is refused too, though another phone allows it.
-    const rsvp = await h.handle(call("PHONE_RESPOND_TO_INVITE", { id: "inv-1", response: "decline", phone: "work pixel" })) as PhoneToolResult;
-    expect(rsvp).toMatchObject({ isError: true, structuredContent: { code: "denied" } });
-    expect(text(rsvp)).toBe("Work Pixel does not allow Calendar.");
+    const namedDenied = await h.handle(call("PHONE_LIST_CALENDARS", { phone: "work pixel" })) as PhoneToolResult;
+    expect(namedDenied).toMatchObject({ isError: true, structuredContent: { code: "denied" } });
+    expect(text(namedDenied)).toBe("Work Pixel does not allow Calendar.");
     expect(request).not.toHaveBeenCalled();
   });
 
@@ -280,31 +281,27 @@ describe("phone MCP host", () => {
     expect(h.host.integration(chief, OWNER, mint, "http://127.0.0.1:1")).toBeNull();
     expect(mint).not.toHaveBeenCalled();
     expect(h.host.prompt(chief, OWNER)).toBe("");
-    // Another person's phone, or one of the owner's with every app off, is not one this turn can use.
-    h.registry.register("companion:guest", "someone-else", registration("Guest Pixel", { location: "when_in_use" }, "android"));
+    h.registry.register("companion:guest", "someone-else", registration("Guest Pixel", { alarms: "full" }, "android"));
     h.registry.register(PIXEL, OWNER, registration("Work Pixel", {}, "android"));
     expect(h.host.toolListing()?.phone).toHaveLength(PHONE_TOOL_NAMES.length);
     expect(h.host.mounts(chief, OWNER)).toBe(false);
     expect((await h.handle({ method: "tools/list" }) as PhoneToolsList).tools).toEqual([]);
     const request = vi.spyOn(h.jobs, "request");
-    const result = await h.handle(call("PHONE_GET_LOCATION")) as PhoneToolResult;
+    const result = await h.handle(call("PHONE_LIST_ALARMS")) as PhoneToolResult;
     expect(result.isError).toBe(true);
     expect(text(result)).toBe(PHONE_NO_PHONE_TEXT);
-    expect((await h.rows()).at(-1)).toMatchObject({ tool: "PHONE_GET_LOCATION", decision: "auto-denied", rule: "phone:no-phone" });
-    // A phone the bot names that is not paired: the same sentence, with the phones there are.
+    expect((await h.rows()).at(-1)).toMatchObject({ tool: "PHONE_LIST_ALARMS", decision: "auto-denied", rule: "phone:no-phone" });
     h.clock.now += 1_000;
-    h.registry.register(IPHONE, OWNER, registration("Omkar's iPhone", { location: "when_in_use" }));
-    const named = await h.handle(call("PHONE_GET_LOCATION", { phone: "Work Laptop" })) as PhoneToolResult;
+    h.registry.register(IPHONE, OWNER, registration("Omkar's iPhone", { alarms: "full" }));
+    const named = await h.handle(call("PHONE_LIST_ALARMS", { phone: "Work Laptop" })) as PhoneToolResult;
     expect(named).toMatchObject({ isError: true, structuredContent: { code: "no_phone" } });
     expect(text(named)).toBe(`${PHONE_NO_PHONE_TEXT} Available phones: Omkar's iPhone, Work Pixel.`);
-    // Named, a phone with every app off is found and refused for the app.
-    const off = await h.handle(call("PHONE_GET_LOCATION", { phone: "Work Pixel" })) as PhoneToolResult;
+    const off = await h.handle(call("PHONE_LIST_ALARMS", { phone: "Work Pixel" })) as PhoneToolResult;
     expect(off).toMatchObject({ isError: true, structuredContent: { code: "denied" } });
-    expect(text(off)).toBe("Work Pixel does not allow Location.");
+    expect(text(off)).toBe("Work Pixel does not allow Alarms.");
     expect(request).not.toHaveBeenCalled();
-    // The rpc's own branch when no phone is left to pick.
     const run = vi.fn<PhoneRpcDeps["run"]>();
-    const bare = await phoneRpc(call("PHONE_GET_LOCATION"), {
+    const bare = await phoneRpc(call("PHONE_LIST_ALARMS"), {
       assertActive: () => {}, authorize: () => ({ ok: true }), phone: () => null, run,
     }) as PhoneToolResult;
     expect(bare).toMatchObject({ isError: true, structuredContent: { code: "no_phone" } });
@@ -341,7 +338,6 @@ describe("phone MCP host", () => {
     expect(rows).toHaveLength(PHONE_TOOL_NAMES.length + 1);
     expect(rows.every((row) => row.decision === "auto-denied" && row.rule === "phone:not-owner" && row.source === "connector-scope")).toBe(true);
     expect(rows.at(-1)).toMatchObject({ tool: "PHONE_LIST_EVENTS", threadId: TURN.threadId, botId: "chief" });
-    // The owner's own turn on the same phone sees them.
     h.state.owner = OWNER;
     expect(h.host.mounts(chief, OWNER)).toBe(true);
     expect((await h.handle({ method: "tools/list" }) as PhoneToolsList).tools.length).toBeGreaterThan(0);
@@ -358,6 +354,5 @@ describe("phone MCP host", () => {
     expect(result).toMatchObject({ isError: true, structuredContent: { code: "offline" } });
     expect(text(result)).toBe("Omkar's iPhone is offline. Open the MausBot app on it.");
     expect(h.jobs.busy(IPHONE)).toBe(false);
-    expect(h.registry.get(IPHONE)!.lastUsedAt).toBeNull();
   });
 });

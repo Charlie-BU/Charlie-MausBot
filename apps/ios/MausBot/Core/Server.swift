@@ -261,7 +261,7 @@ struct Server: Sendable {
     }
 
     func request(_ path: String, method: String = "GET", query: [String: String] = [:],
-                 body: Data? = nil, mime: String = "application/json") throws -> URLRequest {
+                 body: Data? = nil, mime: String = "application/json", timeout: TimeInterval? = nil) throws -> URLRequest {
         #if DEBUG || VERIFICATION
         if connection.origin.host == "ios-fixture.invalid" { throw ClientError.invalidResponse }
         #endif
@@ -276,7 +276,8 @@ struct Server: Sendable {
             parts.percentEncodedQuery = parts.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
         }
         guard let url = parts.url else { throw ClientError.invalidAddress }
-        var request = URLRequest(url: url, timeoutInterval: body?.count ?? 0 > 512_000 ? 120 : 30)
+        let interval = timeout ?? (body?.count ?? 0 > 512_000 ? 120 : 30)
+        var request = URLRequest(url: url, timeoutInterval: interval)
         request.httpMethod = method
         if !connection.token.isEmpty {
             request.setValue("Bearer \(connection.token)", forHTTPHeaderField: "Authorization")
@@ -300,17 +301,25 @@ struct Server: Sendable {
         return data
     }
 
-    func get<T: Decodable>(_ path: String, _ query: [String: String] = [:]) async throws -> T {
+    func get<T: Decodable>(_ path: String, _ query: [String: String] = [:], timeout: TimeInterval? = nil) async throws -> T {
         #if DEBUG || VERIFICATION
         if connection.origin.host == "ios-fixture.invalid", let sample = Showcase.tools(path: path, query: query) {
             return try WireJSON.decode(T.self, from: sample)
         }
         #endif
-        return try await decode(request(path, query: query))
+        return try await decode(request(path, query: query, timeout: timeout))
     }
 
     func post<T: Decodable>(_ path: String, _ fields: [String: any Sendable], method: String = "POST") async throws -> T {
         try await decode(request(path, method: method, body: JSONSerialization.data(withJSONObject: fields)))
+    }
+
+    func sendJSON<T: Decodable>(_ path: String, body: Data, method: String = "POST", timeout: TimeInterval? = nil) async throws -> T {
+        try await decode(request(path, method: method, body: body, timeout: timeout))
+    }
+
+    func delete(_ path: String) async throws {
+        _ = try await checked(request(path, method: "DELETE"))
     }
 
     private func decode<T: Decodable>(_ request: URLRequest) async throws -> T {
@@ -425,19 +434,29 @@ struct EventParser {
     private var lines: [String] = []
     private var size = 0
     private var id: String?
+    private var eventName: String?
 
     mutating func receive(_ line: String) throws -> (event: Event, id: String?)? {
         if line.hasPrefix("id:") { id = String(line.dropFirst(3)).trimmed }
-        if line.hasPrefix("data:") {
+        else if line.hasPrefix("event:") { eventName = String(line.dropFirst(6)).trimmed }
+        else if line.hasPrefix("data:") {
             let data = String(line.dropFirst(5))
             size += data.utf8.count
             guard size <= 12_000_000 else { throw ClientError.invalidResponse }
             lines.append(data)
         }
-        guard line.isEmpty && !lines.isEmpty else { return nil }
-        defer { lines.removeAll(keepingCapacity: true); size = 0; id = nil }
-        let data = Data(lines.joined(separator: "\n").utf8)
-        do { return try (WireJSON.decode(Event.self, from: data), id) }
+        guard line.isEmpty else { return nil }
+        let name = eventName
+        let currentID = id
+        let payload = lines
+        lines.removeAll(keepingCapacity: true)
+        size = 0
+        id = nil
+        eventName = nil
+        guard !payload.isEmpty else { return nil }
+        if let name, !name.isEmpty, name != "message" { return nil }
+        let data = Data(payload.joined(separator: "\n").utf8)
+        do { return try (WireJSON.decode(Event.self, from: data), currentID) }
         catch let error as LinkFailure { throw error }
         catch { throw ClientError.invalidResponse }
     }

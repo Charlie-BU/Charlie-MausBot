@@ -17,6 +17,9 @@ struct LocalState: Codable {
     var alertsEnabled = true
     var remoteAlerts = false
     var pushRemovalPending = false
+    var phoneApps: Set<String> = []
+    var phoneInstallId: String?
+    var phoneRegistered = false
 
     init() {}
 
@@ -31,6 +34,9 @@ struct LocalState: Codable {
         alertsEnabled = (try? fields.decode(Bool.self, forKey: .alertsEnabled)) ?? true
         remoteAlerts = (try? fields.decode(Bool.self, forKey: .remoteAlerts)) ?? false
         pushRemovalPending = (try? fields.decode(Bool.self, forKey: .pushRemovalPending)) ?? false
+        phoneApps = (try? fields.decode(Set<String>.self, forKey: .phoneApps)) ?? []
+        phoneInstallId = try? fields.decode(String.self, forKey: .phoneInstallId)
+        phoneRegistered = (try? fields.decode(Bool.self, forKey: .phoneRegistered)) ?? false
         if (try? fields.decode(Int.self, forKey: .navigationVersion)) == navigationVersion {
             activeThread = try? fields.decode(String.self, forKey: .activeThread)
         }

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { IncomingMessage } from "node:http";
 import { z } from "zod";
 import { routeRunOwners, type Actor, type RouteRunOwners } from "../host/run-owner.ts";
@@ -41,6 +42,8 @@ export type MessagePage = { messages: Array<Message | Record<string, unknown>>; 
 
 export interface ChannelRouteDeps {
   bindLocationClient?(req: IncomingMessage, auth: RequestAuth, threadId: string, sendId: string): void;
+  fromPhone?(auth: RequestAuth): boolean;
+  notePhoneSend?(sendId: string, auth?: RequestAuth): void;
   /** Whoever asked owns the run, where several people write. */
   runOwners?: RouteRunOwners;
   runActor?(auth: RequestAuth): Actor;
@@ -392,13 +395,14 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
       const pointed = pointing ? prepareRoomPointed(store, threadId, body.pointed) : null;
       if (pointed && !pointed.ok) return json(res, pointed.status, refusalBody(pointed));
       const pick = pointed?.pick;
-      const sendId = parseSendId(body.sendId);
+      const phone = deps.fromPhone?.(auth) === true;
+      const sendId = parseSendId(body.sendId) ?? (phone ? randomUUID() : undefined);
       const replyTo = resolveReplyTarget(threadId, body.replyToId);
       // A bot's shell is a loopback caller too: with no paired session and no browser origin the message
       // is stamped, not trusted as typed (readers, posting budget and transcript see the stamp), and logged.
       const browserOrigin = typeof req.headers.origin === "string" && req.headers.origin.trim() !== "";
       const via: "api" | undefined =
-        auth.kind === "loopback" && !DESKTOP_MANAGED && !browserOrigin ? "api" : undefined;
+        auth.kind === "loopback" && !DESKTOP_MANAGED && !browserOrigin && !auth.companionDevice ? "api" : undefined;
       if (via) {
         console.warn(`room message from ${requestSource(req)} through the local API (no session, no browser origin) into "${group.name}"`);
       }
@@ -452,7 +456,8 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
             : sameNameRefusal(text, members, mentions, conversationLanguage(threadId));
           if (sameName) throw Object.assign(new Error(sameName), { status: 409 });
           if (channelMode === "chat" && !owners.stopRefusal(auth, threadId)) applyRoomHoldsFromMessage(current.id, text, mentions);
-          if (sendId && !via) deps.bindLocationClient?.(req, auth, threadId, sendId);
+          if (phone && sendId) deps.notePhoneSend?.(sendId, auth);
+          else if (sendId && !via) deps.bindLocationClient?.(req, auth, threadId, sendId);
           const sender = messageSender(auth);
           if (groupThreadIsWorking(current.id, threadId)) {
             if (via) {

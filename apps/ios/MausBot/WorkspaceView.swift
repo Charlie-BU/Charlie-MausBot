@@ -2,7 +2,7 @@ import SwiftUI
 
 enum Panel: Identifiable {
     case versions(Branch), pins(String)
-    case search(String?), inbox(MessageAlert?), routines(Peer), account, newBot, newRoom
+    case search(String?), inbox(MessageAlert?), routines(Peer), account, connections, newBot, newRoom
     case skills(Peer), memory(Peer), profile(Peer), models(Peer), followUps(Peer)
     case comment(Citation), routine(ChatRoutine, Peer)
     case approval(Message), callHistory(Message, String)
@@ -17,6 +17,7 @@ enum Panel: Identifiable {
         case .routines: "routines"
         case .routine: "routine"
         case .account: "account"
+        case .connections: "connections"
         case .newBot: "newBot"
         case .newRoom: "newRoom"
         case .profile: "profile"
@@ -131,8 +132,13 @@ struct WorkspaceView: View {
         .onChange(of: tracking) { if !tracking { cancelSwipe() } }
         .onChange(of: phase) {
             if phase != .active { cancelSwipe() }
+            else {
+                workspace.phoneBridge.refreshPermissions()
+                if workspace.online { workspace.phoneBridge.scheduleSync(in: workspace) }
+            }
             if phase == .background { navigation.reader.stop() }
         }
+        .onAppear { PhoneMessagePresenter.attach(to: workspace.phoneBridge) }
         .onDisappear { navigation.reader.stop() }
         .onChange(of: navigation.reader.issue) { navigation.banner = navigation.reader.issue }
         .onChange(of: workspace.thread) {
@@ -285,6 +291,7 @@ struct WorkspaceView: View {
         case .skills(let peer): SkillsView(peer: peer)
         case .memory(let peer): MemoryView(peer: peer)
         case .account: AccountView(disconnect: disconnect)
+        case .connections: ConnectionsView()
         case .newBot: BotForm(peer: nil)
         case .newRoom: RoomForm()
         case .profile(let peer): BotForm(peer: peer)

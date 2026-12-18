@@ -5059,10 +5059,8 @@
   "botAccess.phone.notOnPhone": "No permitido en el teléfono",
   "botAccess.phone.default": "Usando el valor predeterminado: todos los bots pueden usar lo que permite el teléfono. Desde el ordenador, los bots solo cambian cosas en el teléfono cuando se lo pides.",
   "botAccess.phone.cap.calendar": "Calendario",
-  "botAccess.phone.cap.reminders": "Recordatorios",
-  "botAccess.phone.cap.contacts": "Contactos",
+  "botAccess.phone.cap.alarms": "Alarmas",
   "botAccess.phone.cap.location": "Ubicación",
-  "botAccess.phone.cap.home": "Casa",
   "botAccess.phone.cap.messages": "Mensajes",
   "botAccess.teams.title": "También a cargo de",
   "botAccess.teams.description": "{name} ya puede hablar con todos los bots, de cualquier departamento. Elige los otros departamentos de los que también se encarga como jefe de gabinete: cuida de sus bots, se entera de sus problemas y puede sugerir cambios en cómo están configurados. Su propio departamento siempre está incluido.",
@@ -6370,5 +6368,9 @@
   "settings.updates.switchToComputerAction": "Cambiar a {place}",
   "sidebar.update.available": "{app} {version} disponible",
   "sidebar.update.downloadAction": "Descargar",
-  "sidebar.update.openInstallerAction": "Abrir"
+  "sidebar.update.openInstallerAction": "Abrir",
+  "chat.notice.phone.denied.alarms": "Alarmas no está permitido en el teléfono",
+  "chat.notice.phone.write.PHONE_CREATE_ALARM": "Crear alarma en {phone}",
+  "chat.notice.phone.write.PHONE_UPDATE_ALARM": "Actualizar alarma en {phone}",
+  "chat.notice.phone.write.PHONE_DELETE_ALARM": "Eliminar alarma en {phone}"
 }

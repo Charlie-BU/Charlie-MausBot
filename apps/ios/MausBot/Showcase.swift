@@ -4,7 +4,29 @@ import SwiftUI
 import UserNotifications
 #endif
 
+@MainActor private final class ShowcaseAlarmScheduler: PhoneAlarmScheduler {
+    var live: [UUID: SystemAlarmSnapshot] = [:]
+
+    func permissionState() -> PhonePermissionState { .authorized(grant: "full") }
+    func requestAccess() async -> Bool { true }
+    func liveAlarms() throws -> [SystemAlarmSnapshot] { Array(live.values) }
+    func schedule(_ record: PhoneAlarmRecord) async throws {
+        live[record.id] = SystemAlarmSnapshot(
+            id: record.id,
+            hour: record.hour,
+            minute: record.minute,
+            weekdays: record.weekdays,
+            state: "scheduled"
+        )
+    }
+    func cancel(id: UUID) throws { live.removeValue(forKey: id) }
+    func stop(id: UUID) throws { live.removeValue(forKey: id) }
+}
+
 @MainActor enum Showcase {
+    static let morningAlarmID = UUID(uuidString: "00000000-0000-0000-0000-000000000730")!
+    static let eveningAlarmID = UUID(uuidString: "00000000-0000-0000-0000-000000002230")!
+
     static func stamp(_ minute: Int) -> Double {
         let date = DateComponents(year: 2026, month: 12, day: 10, hour: 14, minute: minute)
         return (Calendar(identifier: .gregorian).date(from: date) ?? .now).timeIntervalSince1970 * 1000
@@ -13,10 +35,46 @@ import UserNotifications
     static func make() -> Workspace {
         let endpoint = URL(string: "https://ios-fixture.invalid")!
         let connection = Connection(origin: endpoint, token: "", deviceID: "ui-test", serverName: "MausBot")
-        let model = Workspace(server: Server(connection: connection), file: nil)
+        let alarmScheduler = ShowcaseAlarmScheduler()
+        let morning = PhoneAlarmRecord(
+            id: morningAlarmID,
+            title: "早间站会",
+            hour: 7,
+            minute: 30,
+            weekdays: ["MO", "TU", "WE", "TH", "FR"],
+            snoozeMinutes: 9,
+            enabled: true,
+            state: "scheduled",
+            updatedAt: stamp(1)
+        )
+        let evening = PhoneAlarmRecord(
+            id: eveningAlarmID,
+            title: "睡前整理",
+            hour: 22,
+            minute: 30,
+            weekdays: [],
+            snoozeMinutes: 9,
+            enabled: false,
+            state: "inactive",
+            updatedAt: stamp(2)
+        )
+        alarmScheduler.live[morning.id] = SystemAlarmSnapshot(
+            id: morning.id,
+            hour: morning.hour,
+            minute: morning.minute,
+            weekdays: morning.weekdays,
+            state: "scheduled"
+        )
+        let model = Workspace(server: Server(connection: connection), file: nil, alarmScheduler: alarmScheduler)
         model.preview = true
         model.status = .online
         model.admin = true
+        model.local.phoneApps = ["calendar", "alarms"]
+        model.phoneBridge.alarms.seedPreview([morning, evening])
+        model.phoneBridge.setPermissionOverride(.authorized(grant: "full"), for: .calendar)
+        model.phoneBridge.setPermissionOverride(.authorized(grant: "full"), for: .alarms)
+        model.phoneBridge.setPermissionOverride(.authorized(grant: "when_in_use_precise"), for: .location)
+        model.phoneBridge.setPermissionOverride(.authorized(grant: "send"), for: .messages)
         if CommandLine.arguments.contains("--ui-dark") { model.local.appearance = .dark }
         model.peers = [
             Peer(defaultBot: Peer.Original(), id: "maus", threadId: "plan", name: "MausBot", color: "blue",
@@ -477,6 +535,19 @@ import UserNotifications
 #if DEBUG || VERIFICATION
 extension Showcase {
     nonisolated static func tools(path: String, query: [String: String]) -> Data? {
+        if path == "connections/overview" {
+            let overview = """
+            {"externalApps":[
+                {"id":"connector:github","name":"GitHub","kind":"connector","status":"connected","detail":"@charlie"},
+                {"id":"connector:gmail","name":"Gmail","kind":"connector","status":"connected","detail":"charlie@example.com"},
+                {"id":"hosted:whop","name":"Whop","kind":"hosted_mcp","status":"needs_attention"}
+            ],"customMcp":[
+                {"name":"notes-mcp","enabled":true,"status":"needs_sign_in","transport":"http","scope":"person"},
+                {"name":"local-sqlite","enabled":false,"status":"disabled","transport":"stdio","scope":"team","botName":"开发搭档"}
+            ]}
+            """
+            return Data(overview.utf8)
+        }
         guard CommandLine.arguments.contains("--ui-review") else { return nil }
         let now = Int64(Double.nowMS)
         let text: String

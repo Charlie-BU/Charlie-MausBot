@@ -1717,4 +1717,71 @@ final class MausBotUITests: XCTestCase {
         capture("模型")
         try auditControls()
     }
+
+    func testConnectionsPanel() throws {
+        launch()
+        let inbox = visible("inbox")
+        let connections = visible("connections")
+        let search = visible("search")
+        XCTAssertTrue(connections.isHittable)
+        XCTAssertEqual(connections.frame.height, 44, accuracy: 2)
+        XCTAssertLessThanOrEqual(inbox.frame.maxX, connections.frame.minX + 2)
+        XCTAssertLessThanOrEqual(connections.frame.maxX, search.frame.minX + 2)
+
+        connections.tap()
+        checkSegmentWidth("connections-filter", inset: 16)
+        XCTAssertEqual(visible("phone-toggle-calendar").value as? String, "1")
+        XCTAssertEqual(visible("phone-toggle-alarms").value as? String, "1")
+        let locationToggle = visible("phone-toggle-location")
+        XCTAssertEqual(locationToggle.value as? String, "0")
+        capture("应用与连接 · 全部")
+        try auditControls()
+
+        let filter = visible("connections-filter")
+        filter.buttons["iPhone"].tap()
+        XCTAssertFalse(element("external-app-connector:github").exists)
+
+        let iphoneLocationToggle = visible("phone-toggle-location")
+        iphoneLocationToggle.switches.firstMatch.tap()
+        let toggledOn = NSPredicate(format: "value == '1'")
+        XCTAssertEqual(XCTWaiter.wait(for: [expectation(for: toggledOn, evaluatedWith: iphoneLocationToggle)], timeout: 4), .completed)
+
+        let manageAlarms = visible("manage-alarms")
+        XCTAssertTrue(manageAlarms.label.contains("2"))
+        manageAlarms.tap()
+        let morningID = "00000000-0000-0000-0000-000000000730"
+        let eveningID = "00000000-0000-0000-0000-000000002230"
+        XCTAssertEqual(visible("alarm-toggle-" + morningID).value as? String, "1")
+        XCTAssertEqual(visible("alarm-toggle-" + eveningID).value as? String, "0")
+        capture("MausBot 闹钟管理")
+        try auditControls()
+
+        visible("alarm-delete-" + eveningID).tap()
+        XCTAssertFalse(element("alarm-toggle-" + eveningID).exists)
+        visible("close-panel").tap()
+        XCTAssertTrue(visible("manage-alarms").label.contains("1"))
+
+        visible("connections-filter").buttons["非 iPhone"].tap()
+        XCTAssertTrue(app.staticTexts["非 iPhone · 在电脑上管理"].waitForExistence(timeout: 3))
+        let github = visible("external-app-connector:github")
+        XCTAssertTrue(github.label.contains("GitHub"))
+        XCTAssertTrue(github.label.contains("在电脑上管理"))
+        XCTAssertTrue(visible("external-app-connector:gmail").label.contains("Gmail"))
+        XCTAssertFalse(element("phone-toggle-calendar").exists)
+        capture("应用与连接 · 非 iPhone 只读")
+        try auditControls()
+
+        filter.buttons["自定义 MCP"].tap()
+        XCTAssertTrue(app.staticTexts["自定义 MCP · 在电脑上管理"].waitForExistence(timeout: 3))
+        let notesMcp = visible("custom-mcp-notes-mcp")
+        XCTAssertTrue(notesMcp.label.contains("notes-mcp"))
+        XCTAssertTrue(notesMcp.label.contains("在电脑上管理"))
+        XCTAssertTrue((visible("custom-mcp-local-sqlite").value as? String)?.contains("开发搭档") == true)
+        XCTAssertFalse(element("external-app-connector:github").exists)
+        capture("应用与连接 · 自定义 MCP 只读")
+        try auditControls()
+
+        visible("close-panel").tap()
+        visible("chief")
+    }
 }

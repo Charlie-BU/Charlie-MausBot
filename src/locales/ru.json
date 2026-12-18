@@ -5620,10 +5620,8 @@
   "botAccess.phone.notOnPhone": "На телефоне не разрешено",
   "botAccess.phone.default": "Используется значение по умолчанию: каждый бот может пользоваться тем, что разрешено на телефоне. С компьютера боты изменяют что-либо на телефоне только по вашей просьбе.",
   "botAccess.phone.cap.calendar": "Календарь",
-  "botAccess.phone.cap.reminders": "Напоминания",
-  "botAccess.phone.cap.contacts": "Контакты",
+  "botAccess.phone.cap.alarms": "Будильники",
   "botAccess.phone.cap.location": "Геолокация",
-  "botAccess.phone.cap.home": "Дом",
   "botAccess.phone.cap.messages": "Сообщения",
   "botAccess.scopes.off": "Выкл.",
   "botAccess.scopes.offHint": "Этот бот не может его использовать.",
@@ -7122,5 +7120,9 @@
   "settings.updates.switchToComputerAction": "Перейти на {place}",
   "sidebar.update.available": "Доступна версия {app} {version}",
   "sidebar.update.downloadAction": "Скачать",
-  "sidebar.update.openInstallerAction": "Открыть"
+  "sidebar.update.openInstallerAction": "Открыть",
+  "chat.notice.phone.denied.alarms": "Будильники не разрешены на телефоне",
+  "chat.notice.phone.write.PHONE_CREATE_ALARM": "Создать будильник на {phone}",
+  "chat.notice.phone.write.PHONE_UPDATE_ALARM": "Обновить будильник на {phone}",
+  "chat.notice.phone.write.PHONE_DELETE_ALARM": "Удалить будильник на {phone}"
 }

@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { cloudHomeLendingRefusal, createCloudRoutineAuthors, type CloudLendingTurn } from "../cloud-lending.ts";
 import { personKey } from "../person-key.ts";
 import type { PhoneBot, PhonePlace } from "../phones/access.ts";
-import { createPhoneHost } from "../phones/host.ts";
+import { createPhoneHost, type PhoneLocateOutcome } from "../phones/host.ts";
 import { PhoneJobs } from "../phones/jobs.ts";
 import { adoptExistingRoutines, desktopLendingTurn, desktopPhonesOffered } from "../phones/owner.ts";
 import { PhoneRegistry } from "../phones/registry.ts";
@@ -95,10 +95,12 @@ export function createPhones(deps: PhonesDeps) {
     return cloudHomeLendingRefusal(lending) === null ? DESKTOP_OWNER : null;
   }
 
-  const fromPhone = (auth: RequestAuth): boolean => {
+  const registeredKeyOf = (auth: RequestAuth): string | null => {
     const key = phoneKey(auth);
-    return key !== null && registry.get(key) !== undefined;
+    return key !== null && registry.get(key) !== undefined ? key : null;
   };
+
+  const fromPhone = (auth: RequestAuth): boolean => registeredKeyOf(auth) !== null;
 
   const host = createPhoneHost({
     registry, jobs, dataDir: deps.dataDir, bot: (id) => store.bot(id), turnOwner,
@@ -110,34 +112,48 @@ export function createPhones(deps: PhonesDeps) {
   return {
     routineAuthors,
     fromPhone,
-    noteSend: (sendId: string) => sends.note(sendId),
+    noteSend: (sendId: string, auth?: RequestAuth) => sends.note(sendId, auth ? registeredKeyOf(auth) : null),
     /** A fresh send id, known as the phone's when one of the owner's registered phones made the send. */
     sendIdFor(auth: RequestAuth): string {
       const sendId = randomUUID().replaceAll("-", "");
-      if (fromPhone(auth)) sends.note(sendId);
+      const key = registeredKeyOf(auth);
+      if (key) sends.note(sendId, key);
       return sendId;
     },
     turnOwner,
     /** Where the person is, from where the turn came from: the phone's send, the person at the computer, or nobody. */
-    place(threadId: string, personAsked: boolean): PhonePlace {
+    place(threadId: string, personAsked: boolean, messageId?: string): PhonePlace {
       const request = deps.request(threadId);
-      const line = request?.messageId ? store.messagesFor(threadId).find((message) => message.id === request.messageId) : undefined;
+      const id = messageId ?? request?.messageId;
+      const line = id ? store.messagesFor(threadId).find((message) => message.id === id) : undefined;
       if (sends.has(line?.sendId)) return "phone";
-      return personAsked && !request?.automation && request?.origin?.kind === "user" ? "computer" : "unattended";
+      if (request) return personAsked && !request.automation && request.origin?.kind === "user" ? "computer" : "unattended";
+      return messageId !== undefined && line && personAsked ? "computer" : "unattended";
     },
-    /** Only for the owner's own turn and a bot granted an app one of the owner's phones allows. */
+    locate(turn: Turn, sendId: string | undefined, options: { signal?: AbortSignal; active?: () => boolean } = {}): Promise<PhoneLocateOutcome> {
+      return host.locate(turn, {
+        fromPhone: sends.has(sendId),
+        preferredKey: sends.keyOf(sendId),
+        signal: options.signal,
+        active: options.active,
+      });
+    },
+    /** Only for the owner's own turn and a bot granted an MCP-backed app one of the owner's phones allows. */
     integration(bot: BotRecord, turn: { threadId: string; generation: string }) {
       return host.integration(bot, turnOwner({ botId: bot.id, ...turn }), () => deps.mint(bot.id, turn), deps.harnessUrl);
     },
     /** A turn's phone parts: what it may use and where the person is, or (unmounted) why the owner's phone is not here. */
     promptParts(bot: PhoneBot, input: { mounted: boolean; offered: boolean; turn: Turn; place: PhonePlace }): PromptPart[] {
-      if (input.mounted) return host.parts(bot, turnOwner(input.turn), input.place);
+      const permittedOwner = turnOwner(input.turn);
+      if (input.mounted || (input.offered && permittedOwner !== null && !host.mounts(bot, permittedOwner) && host.hasGrantedApp(bot, permittedOwner))) {
+        return host.parts(bot, permittedOwner, input.place);
+      }
       return [{ id: "device", label: "Phone", text: input.offered ? host.withheld(bot, owner()) : "" }];
     },
     /** The bot settings preview: the owner's phone as a turn at the computer would see it. */
     previewParts(bot: PhoneBot, offered: boolean): PromptPart[] {
       const phoneOwner = owner();
-      return offered && host.mounts(bot, phoneOwner) ? host.parts(bot, phoneOwner, "computer") : [];
+      return offered && host.hasGrantedApp(bot, phoneOwner) ? host.parts(bot, phoneOwner, "computer") : [];
     },
     handle: host.handle,
     toolListing: host.toolListing,

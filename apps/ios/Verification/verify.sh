@@ -69,7 +69,7 @@ swiftc "${flags[@]}" -O -emit-library -module-name MausBot "${sources[@]}" -o "$
 
 echo 'Running Swift contracts and the companion interoperability vectors'
 swiftc "${flags[@]}" -DSTANDALONE "${core[@]}" "${design[@]}" Tests/Contracts.swift -o "$scratch/unit"
-"$scratch/unit" | tee "$output/unit.log"
+"$scratch/unit" "$root/../../server/testing/fixtures/phone-jobs.json" | tee "$output/unit.log"
 swiftc "${flags[@]}" MausBot/Core/PhoneKeys.swift MausBot/Core/PhoneMux.swift Verification/Transport.swift -o "$scratch/transport"
 "$scratch/transport" "$root/../../companion/src/e2e/vectors/v1.json" | tee "$output/transport.log"
 

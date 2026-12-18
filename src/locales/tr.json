@@ -4431,10 +4431,8 @@
   "botAccess.phone.notOnPhone": "Telefonda izin verilmedi",
   "botAccess.phone.default": "Varsayılan kullanılıyor: her bot, telefonun izin verdiklerini kullanabilir. Bilgisayardan, botlar telefonda yalnızca siz istediğinizde bir şey değiştirir.",
   "botAccess.phone.cap.calendar": "Takvim",
-  "botAccess.phone.cap.reminders": "Anımsatıcılar",
-  "botAccess.phone.cap.contacts": "Kişiler",
+  "botAccess.phone.cap.alarms": "Alarmlar",
   "botAccess.phone.cap.location": "Konum",
-  "botAccess.phone.cap.home": "Ev",
   "botAccess.phone.cap.messages": "Mesajlar",
   "botAccess.teams.title": "Ayrıca sorumlu olduğu",
   "botAccess.teams.description": "{name} zaten her departmandaki her botla konuşabilir. Kurmay Başkanı olarak ayrıca sorumlu olacağı diğer departmanları seçin: onların botlarıyla ilgilenir, sorunlarından haberdar olur ve kurulumlarında değişiklik önerebilir. Kendi departmanı her zaman dahildir.",
@@ -5872,5 +5870,9 @@
   "settings.updates.switchToComputerAction": "{place} konumuna geç",
   "sidebar.update.available": "{app} {version} mevcut",
   "sidebar.update.downloadAction": "İndir",
-  "sidebar.update.openInstallerAction": "Aç"
+  "sidebar.update.openInstallerAction": "Aç",
+  "chat.notice.phone.denied.alarms": "Telefonda Alarmlar izni verilmedi",
+  "chat.notice.phone.write.PHONE_CREATE_ALARM": "{phone} üzerinde alarm oluştur",
+  "chat.notice.phone.write.PHONE_UPDATE_ALARM": "{phone} üzerindeki alarmı güncelle",
+  "chat.notice.phone.write.PHONE_DELETE_ALARM": "{phone} üzerindeki alarmı sil"
 }

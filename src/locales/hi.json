@@ -2188,10 +2188,8 @@
   "botAccess.phone.notOnPhone": "फ़ोन पर अनुमति नहीं है",
   "botAccess.phone.default": "डिफ़ॉल्ट इस्तेमाल हो रहा है: हर बॉट वह इस्तेमाल कर सकता है जिसकी फ़ोन अनुमति देता है। कंप्यूटर से, बॉट फ़ोन पर कुछ तभी बदलते हैं जब आप उनसे कहते हैं।",
   "botAccess.phone.cap.calendar": "कैलेंडर",
-  "botAccess.phone.cap.reminders": "रिमाइंडर",
-  "botAccess.phone.cap.contacts": "संपर्क",
+  "botAccess.phone.cap.alarms": "अलार्म",
   "botAccess.phone.cap.location": "लोकेशन",
-  "botAccess.phone.cap.home": "होम",
   "botAccess.phone.cap.messages": "मैसेज",
   "botAccess.teams.title": "इनका भी ज़िम्मा",
   "botAccess.teams.description": "{name} पहले से किसी भी विभाग के हर बॉट से बात कर सकता है। वे दूसरे विभाग चुनें जिनका ज़िम्मा भी चीफ़ ऑफ़ स्टाफ़ के रूप में उसके पास हो: वह उनके बॉट की देखभाल करता है, उनकी समस्याओं की जानकारी पाता है, और उनकी सेटिंग में बदलाव सुझा सकता है। उसका अपना विभाग हमेशा शामिल रहता है।",
@@ -3664,5 +3662,9 @@
   "sidebar.update.downloadAction": "डाउनलोड",
   "sidebar.update.openInstallerAction": "खोलें",
   "update.card.progress": "डाउनलोड प्रगति",
-  "update.card.title": "अपडेट उपलब्ध है"
+  "update.card.title": "अपडेट उपलब्ध है",
+  "chat.notice.phone.denied.alarms": "फ़ोन पर अलार्म की अनुमति नहीं है",
+  "chat.notice.phone.write.PHONE_CREATE_ALARM": "{phone} पर अलार्म बनाएँ",
+  "chat.notice.phone.write.PHONE_UPDATE_ALARM": "{phone} पर अलार्म अपडेट करें",
+  "chat.notice.phone.write.PHONE_DELETE_ALARM": "{phone} पर अलार्म हटाएँ"
 }

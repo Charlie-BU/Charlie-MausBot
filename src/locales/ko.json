@@ -6035,10 +6035,8 @@
   "botAccess.phone.notOnPhone": "휴대폰에서 허용 안 됨",
   "botAccess.phone.default": "기본값 사용 중: 모든 봇이 휴대폰이 허용하는 것을 쓸 수 있어요. 컴퓨터에서는 내가 요청할 때만 봇이 휴대폰의 내용을 바꿔요.",
   "botAccess.phone.cap.calendar": "캘린더",
-  "botAccess.phone.cap.reminders": "미리 알림",
-  "botAccess.phone.cap.contacts": "연락처",
+  "botAccess.phone.cap.alarms": "알람",
   "botAccess.phone.cap.location": "위치",
-  "botAccess.phone.cap.home": "홈",
   "botAccess.phone.cap.messages": "메시지",
   "botAccess.scopes.off": "끄기",
   "botAccess.scopes.offHint": "이 봇은 쓸 수 없어요.",
@@ -7585,5 +7583,9 @@
   "settings.updates.switchToComputerAction": "{place}(으)로 전환",
   "sidebar.update.available": "{app} {version} 사용 가능",
   "sidebar.update.downloadAction": "다운로드",
-  "sidebar.update.openInstallerAction": "열기"
+  "sidebar.update.openInstallerAction": "열기",
+  "chat.notice.phone.denied.alarms": "휴대폰에서 알람 사용이 허용되지 않았습니다",
+  "chat.notice.phone.write.PHONE_CREATE_ALARM": "{phone}에서 알람 생성",
+  "chat.notice.phone.write.PHONE_UPDATE_ALARM": "{phone}의 알람 업데이트",
+  "chat.notice.phone.write.PHONE_DELETE_ALARM": "{phone}의 알람 삭제"
 }

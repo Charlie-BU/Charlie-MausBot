@@ -2323,10 +2323,8 @@
   "botAccess.phone.notOnPhone": "Auf dem Telefon nicht erlaubt",
   "botAccess.phone.default": "Standardeinstellung: Jeder Bot kann nutzen, was das Telefon erlaubt. Vom Computer aus ändern Bots auf dem Telefon nur etwas, wenn du sie darum bittest.",
   "botAccess.phone.cap.calendar": "Kalender",
-  "botAccess.phone.cap.reminders": "Erinnerungen",
-  "botAccess.phone.cap.contacts": "Kontakte",
+  "botAccess.phone.cap.alarms": "Wecker",
   "botAccess.phone.cap.location": "Standort",
-  "botAccess.phone.cap.home": "Home",
   "botAccess.phone.cap.messages": "Nachrichten",
   "botAccess.teams.title": "Außerdem zuständig für",
   "botAccess.teams.description": "{name} kann bereits mit jedem Bot in jeder Abteilung sprechen. Wähle die weiteren Abteilungen, für die er als Stabschef ebenfalls zuständig ist: Er kümmert sich um ihre Bots, erfährt von ihren Problemen und kann Änderungen an ihrer Einrichtung vorschlagen. Die eigene Abteilung ist immer dabei.",
@@ -4038,5 +4036,9 @@
   "sidebar.update.downloadAction": "Laden",
   "sidebar.update.openInstallerAction": "Öffnen",
   "update.card.progress": "Download-Fortschritt",
-  "update.card.title": "Update verfügbar"
+  "update.card.title": "Update verfügbar",
+  "chat.notice.phone.denied.alarms": "Wecker ist auf dem Telefon nicht erlaubt",
+  "chat.notice.phone.write.PHONE_CREATE_ALARM": "Wecker auf {phone} erstellen",
+  "chat.notice.phone.write.PHONE_UPDATE_ALARM": "Wecker auf {phone} aktualisieren",
+  "chat.notice.phone.write.PHONE_DELETE_ALARM": "Wecker auf {phone} löschen"
 }

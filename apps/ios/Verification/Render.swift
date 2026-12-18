@@ -131,6 +131,7 @@ extension Showcase {
         try save("pair", pair)
         try save("home", main)
         try save("account", AccountView(disconnect: {}))
+        try save("connections", ConnectionsView())
         model.peers[0].chiefOfStaff = false
         try save("list", main)
         model.peers[0] = primary
