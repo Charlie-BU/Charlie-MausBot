@@ -196,6 +196,7 @@ private struct MarkdownTable<Cell: View>: View {
             }
         }
         .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .contain)
         .onGeometryChange(for: CGFloat.self) { floor($0.size.width) } action: { width in
             guard width > 0, width != available else { return }
             available = width
