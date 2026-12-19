@@ -340,13 +340,18 @@ final class NativeInteractions: XCTestCase {
             old?.makeKey()
         }
         let text = Showcase.longMarkdown
+        let slices = MarkdownCache.slices(text)
+        XCTAssertFalse(slices.isEmpty)
         measure {
             let root = ScrollView {
-                LazyVStack(alignment: .leading) {
-                    MarkdownView(text: text)
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(slices.indices, id: \.self) { index in
+                        MarkdownView(text: text, range: slices[index])
+                    }
                 }
             }
             .environment(Navigation())
+            .environment(\.tableWidth, 340)
             .frame(width: 340, height: 760)
             let host = UIHostingController(rootView: root)
             window.rootViewController = host

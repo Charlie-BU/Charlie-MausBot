@@ -7,8 +7,13 @@ import QuartzCore
         init(_ value: Value) { self.value = value }
     }
 
-    private static let blockStore: NSCache<NSString, Box<[MarkdownBlock]>> = {
-        let cache = NSCache<NSString, Box<[MarkdownBlock]>>()
+    private struct Document {
+        let blocks: [MarkdownBlock]
+        let slices: [Range<Int>]
+    }
+
+    private static let documentStore: NSCache<NSString, Box<Document>> = {
+        let cache = NSCache<NSString, Box<Document>>()
         cache.totalCostLimit = 4 * 1024 * 1024
         return cache
     }()
@@ -16,31 +21,21 @@ import QuartzCore
     private static let richStore: NSCache<NSString, Box<AttributedString>> = {
         let cache = NSCache<NSString, Box<AttributedString>>()
         cache.totalCostLimit = 4 * 1024 * 1024
+        cache.countLimit = 2048
         return cache
     }()
 
-    private static let sliceStore: NSCache<NSString, Box<[Range<Int>]>> = {
-        let cache = NSCache<NSString, Box<[Range<Int>]>>()
-        cache.totalCostLimit = 4 * 1024 * 1024
-        return cache
-    }()
-
-    static func blocks(_ text: String) -> [MarkdownBlock] {
+    private static func document(_ text: String) -> Document {
         let key = text as NSString
-        if let cached = blockStore.object(forKey: key) { return cached.value }
-        let parsed = MarkdownBlock.parse(text)
-        blockStore.setObject(Box(parsed), forKey: key, cost: max(1, text.utf8.count))
-        return parsed
+        if let cached = documentStore.object(forKey: key) { return cached.value }
+        let blocks = MarkdownBlock.parse(text)
+        let doc = Document(blocks: blocks, slices: makeSlices(blocks))
+        documentStore.setObject(Box(doc), forKey: key, cost: max(128, text.utf8.count))
+        return doc
     }
 
-    static func slices(_ text: String) -> [Range<Int>] {
-        let key = text as NSString
-        if let cached = sliceStore.object(forKey: key) { return cached.value }
-        let list = blocks(text)
-        guard list.count > 12 else {
-            sliceStore.setObject(Box([]), forKey: key, cost: 1)
-            return []
-        }
+    private static func makeSlices(_ list: [MarkdownBlock]) -> [Range<Int>] {
+        guard list.count > 12 else { return [] }
         var result: [Range<Int>] = []
         var start = 0
         for (i, block) in list.enumerated() {
@@ -49,20 +44,31 @@ import QuartzCore
             case .table, .code: standalone = true
             default: standalone = false
             }
-            if standalone || (i - start + 1) >= 3 || i == list.count - 1 {
+            if standalone {
+                if i > start { result.append(start..<i) }
+                result.append(i..<(i + 1))
+                start = i + 1
+            } else if (i - start + 1) >= 3 || i == list.count - 1 {
                 result.append(start..<(i + 1))
                 start = i + 1
             }
         }
-        sliceStore.setObject(Box(result), forKey: key, cost: max(1, text.utf8.count))
         return result
+    }
+
+    static func blocks(_ text: String) -> [MarkdownBlock] {
+        document(text).blocks
+    }
+
+    static func slices(_ text: String) -> [Range<Int>] {
+        document(text).slices
     }
 
     static func rich(_ value: String) -> AttributedString {
         let key = value as NSString
         if let cached = richStore.object(forKey: key) { return cached.value }
         let parsed = StreamReveal.Fragment.parse(value)
-        richStore.setObject(Box(parsed), forKey: key, cost: max(1, value.utf8.count))
+        richStore.setObject(Box(parsed), forKey: key, cost: max(128, value.utf8.count))
         return parsed
     }
 }
@@ -88,10 +94,13 @@ struct MarkdownView: View, Equatable {
     @ViewBuilder private func rich(_ value: String, _ frame: StreamReveal?, _ slot: StreamReveal.Slot) -> some View {
         if let fragment = frame?.parts[slot] {
             StreamingText(rich: fragment.rich, words: fragment.words, onTint: onTint)
-        } else if value.contains("@") {
-            StreamingText(rich: MarkdownCache.rich(value), words: [], onTint: onTint)
         } else {
-            Text(MarkdownCache.rich(value))
+            let parsed = streamBegan == nil ? MarkdownCache.rich(value) : StreamReveal.Fragment.parse(value)
+            if value.contains("@") {
+                StreamingText(rich: parsed, words: [], onTint: onTint)
+            } else {
+                Text(parsed)
+            }
         }
     }
 
@@ -165,8 +174,8 @@ struct MarkdownView: View, Equatable {
     }
 }
 
-@MainActor private enum TableWidth {
-    static var last: CGFloat = 308
+extension EnvironmentValues {
+    @Entry var tableWidth: CGFloat = 308
 }
 
 private struct MarkdownTable<Cell: View>: View {
@@ -175,7 +184,9 @@ private struct MarkdownTable<Cell: View>: View {
     let inset: Color
     @ViewBuilder let cell: (Int, Int) -> Cell
     @ScaledMetric(relativeTo: .subheadline) private var unit: CGFloat = 15
-    @State private var available: CGFloat = TableWidth.last
+    @Environment(\.tableWidth) private var hintedWidth
+    @State private var measuredWidth: CGFloat?
+    private var available: CGFloat { measuredWidth ?? hintedWidth }
 
     private var widths: [CGFloat] {
         let budget = max(128, available - CGFloat(align.count) * 20)
@@ -226,7 +237,7 @@ private struct MarkdownTable<Cell: View>: View {
         let sizes = widths
         let content = sizes.reduce(0, +) + CGFloat(sizes.count) * 20
         Group {
-            if content > available + 4 {
+            if content > available + 1 {
                 ScrollView(.horizontal) { grid(sizes, width: content) }
                     .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
             } else {
@@ -237,8 +248,7 @@ private struct MarkdownTable<Cell: View>: View {
         .accessibilityElement(children: .contain)
         .onGeometryChange(for: CGFloat.self) { floor($0.size.width) } action: { width in
             guard width > 0, width != available else { return }
-            available = width
-            TableWidth.last = width
+            measuredWidth = width
         }
         .background(inset.opacity(0.38), in: RoundedRectangle(cornerRadius: 12))
         .clipShape(RoundedRectangle(cornerRadius: 12))

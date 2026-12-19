@@ -139,7 +139,7 @@ extension Showcase {
         try save("chat", main)
         if let answer = model.history.messages.first(where: { $0.id == "agenda" }) {
             try save("actions", VStack(spacing: 8) {
-                MessageView(message: answer, peer: primary, expanded: true, action: {})
+                MessageView(message: answer, peer: primary, expanded: true, showSource: .constant(false), action: {})
                 Spacer(minLength: 0)
             }.padding(12))
         }
@@ -218,11 +218,11 @@ extension Showcase {
         let formatted = Message(id: "format", role: "user", kind: "text",
                                 text: model.draft.text, at: Showcase.stamp(3))
         try save("my-message", VStack {
-            MessageView(message: formatted, peer: primary, expanded: true, action: {})
+            MessageView(message: formatted, peer: primary, expanded: true, showSource: .constant(false), action: {})
             Spacer(minLength: 0)
         }.padding(12))
         try save("raw-message", VStack {
-            MessageView(message: formatted, peer: primary, expanded: false, action: {}, showSource: true)
+            MessageView(message: formatted, peer: primary, expanded: false, showSource: .constant(true), action: {})
             Spacer(minLength: 0)
         }.padding(12))
         let longDraft = model.draft

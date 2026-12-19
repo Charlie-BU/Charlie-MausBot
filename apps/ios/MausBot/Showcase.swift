@@ -393,9 +393,9 @@ import UserNotifications
                     Message(id: "task", role: "bot", kind: "text", text: "今天的学习计划已整理好。", at: stamp(3),
                             automation: AutomationLine(routineId: "r", name: "早间简报", scheduledFor: stamp(2))),
                     Message(id: "summary", role: "bot", kind: "compaction", at: stamp(3) + 10_000,
-                            compaction: .init(summary: "已确认本周学习计划、重点术语表和周五走查安排。", by: "harness")),
+                            compaction: .init(summary: "已确认本周学习计划、重点术语表和周五走查安排。")),
                     Message(id: "excerpt", role: "bot", kind: "compaction", at: stamp(3) + 20_000,
-                            compaction: .init(summary: Message.Compaction.excerptHeader + "\n用户：整理光影与留白的笔记。", by: "harness")),
+                            compaction: .init(summary: Message.Compaction.excerptHeader + "\n用户：整理光影与留白的笔记。")),
                     Message(id: "table", role: "bot", kind: "text", text: """
                     | 词语 | 释义 |
                     | :--- | :--- |
@@ -566,7 +566,7 @@ import UserNotifications
         return topics.enumerated().map { idx, topic in
             let section = idx + 1
             let p1 = "在第 \(section) 阶段关于**\(topic)**的复盘中，我们在 iPhone 真机和模拟器上连续滚动超长 Markdown 回复，观察文本分块、富文本属性构建、表格测量与布局提交对主线程帧时间的综合影响。**关键结论非常明确。**当单条回复包含大量段落、加粗短语、引用块与多张宽表格时，只要在滚动或状态刷新期间触发重复解析或二次几何回流，主线程就会在短时间内堆积超过单帧预算的计算任务，从而在连续滑屏时出现每隔数帧才刷新一次位移的卡顿感。尤其在包含密集表格单元格与多段中英混排内容时，视图树的构建成本会随着块数线性放大。"
-            let p2 = "为了在不改变现有视觉排版和交互语义的前提下稳定提升帧率，我们对**静态消息路径**与**流式消息路径**做了清晰边界划分：已经完成的历史消息不再重复执行 Markdown 分块与内联正则修复，而是通过受容量限制的内存缓存直接复用解析结果；同时保留原有链接打开策略、代码复制操作、无障碍标识符与长按划词引用流程，确保所有既有测试场景与用户习惯完全一致。这样既能显著缩短重复布局耗时，也能避免改动消息数据结构或破坏历史消息定位。"
+            let p2 = "为了在不改变现有视觉排版和交互语义的前提下稳定提升帧率，我们对**静态消息路径**与**流式消息路径**做了清晰边界划分：已经完成的历史消息不再重复执行 Markdown 分块与内联正则修复，而是通过受容量限制的内存缓存直接复用解析结果；同时保留原有链接打开策略（[查看指标](https://example.org/metrics/\(section))）、代码复制操作、无障碍标识符与长按划词引用流程，确保所有既有测试场景与用户习惯完全一致。这样既能显著缩短重复布局耗时，也能避免改动消息数据结构或破坏历史消息定位。"
             let p3 = "在表格呈现环节，需要同时照顾窄屏可读性与多列表格的横向滑动能力。当列宽总和未超出容器可用宽度时，避免为每张表格无条件挂载嵌套横向滚动容器，并将已测得的可用宽度作为后续表格的初始猜测值，减少首次挂载后因默认宽度偏差引起的二次布局抖动。**实测指标是唯一验收标准。**每一项改动都需要在固定长文本样本上对比布局耗时与滚动掉帧比例，确认带来真实收益。若单阶段优化仍未达到流畅门槛，就需要继续针对超长正文做块级按需加载。"
             let rows = (1...10).map { row in
                 "| 指标 \(section)-\(row) | **\(topic)**第 \(row) 项检查，覆盖中文加粗、标点混排、列宽估算与多行折行验证 | 第 \(section) 组 · 样本 \(row * 17) ms · 持续追踪中 |"

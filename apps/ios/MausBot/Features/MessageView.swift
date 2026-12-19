@@ -74,12 +74,13 @@ struct MessageView: View {
     @State private var arrived = false
     private var isFirstSlice: Bool { slice?.first ?? true }
     private var isLastSlice: Bool { slice?.last ?? true }
-    private var passage: String? {
+    private var selectedPassage: (text: String, initial: NSRange)? {
         guard let selected = navigation.selectedPassage, selected.id == message.id else { return nil }
-        return selected.text
+        return (selected.text, selected.initial)
     }
+    private var passage: String? { selectedPassage?.text }
     @State private var parsed = MessageContent.Cache()
-    @State private var selection = NSRange(location: 0, length: 0)
+    @State private var selection: NSRange?
     private var mine: Bool { message.isMine }
     private var streamBegan: Double? { !mine && message.id.hasPrefix("stream-") ? message.at : nil }
     private var author: Peer? { model.peers.first { $0.id == message.from?.botId } }
@@ -204,10 +205,11 @@ struct MessageView: View {
             let value = content.text.selectableBody
             if let selected = citation.range(in: value) {
                 selection = selected
-                navigation.selectedPassage = (message.id, value)
+                navigation.selectedPassage = (message.id, value, selected)
             }
             else { navigation.banner = "已定位原消息，引用的文字可能已修改。" }
         }
+        .onChange(of: passage == nil) { if passage == nil { selection = nil } }
         .onDisappear { if slice == nil && passage != nil { navigation.selectedPassage = nil } }
         .animation(reduced ? nil : MausMotion.fade, value: passage != nil)
         .animation(reduced ? nil : MausMotion.message, value: showSource)
@@ -272,16 +274,18 @@ struct MessageView: View {
     }
 
     @ViewBuilder private func formatted(_ text: String, files: [Attachment]) -> some View {
-        if let passage {
+        if let selected = selectedPassage {
+            let current = selection ?? selected.initial
+            let binding = Binding(get: { selection ?? selected.initial }, set: { selection = $0 })
             #if os(iOS)
             VStack(alignment: .leading, spacing: 4) {
-                SelectablePassage(text: passage, mine: mine, selection: $selection, perform: cite)
+                SelectablePassage(text: selected.text, mine: mine, selection: binding, perform: cite)
                     .accessibilityIdentifier("selected-passage")
-                    .id(passage)
+                    .id(selected.text)
                 Divider()
                 HStack(spacing: 4) {
-                    Button("引用") { cite(selection, false) }.textButton().disabled(selection.length == 0)
-                    Button("添加评论") { cite(selection, true) }.textButton().disabled(selection.length == 0)
+                    Button("引用") { cite(current, false) }.textButton().disabled(current.length == 0)
+                    Button("添加评论") { cite(current, true) }.textButton().disabled(current.length == 0)
                     Spacer(minLength: 8)
                     Button("完成") { navigation.selectedPassage = nil }.textButton()
                 }
@@ -290,7 +294,7 @@ struct MessageView: View {
             }
             .transition(reduced ? .identity : .opacity)
             #else
-            Text(verbatim: passage).textSelection(.enabled)
+            Text(verbatim: selected.text).textSelection(.enabled)
             #endif
         } else if showSource {
             Text(verbatim: text).font(.system(.subheadline, design: .monospaced)).textSelection(.enabled)
@@ -516,8 +520,9 @@ struct MessageView: View {
         let value = showSource ? text : text.selectableBody
         guard !value.isEmpty else { return }
         navigation.endComposerEditing()
-        selection = NSRange(value.startIndex..., in: value)
-        navigation.selectedPassage = (message.id, value)
+        let range = NSRange(value.startIndex..., in: value)
+        selection = range
+        navigation.selectedPassage = (message.id, value, range)
     }
 
     private func cite(_ selected: NSRange, _ commenting: Bool) {
@@ -633,6 +638,7 @@ struct MessageView: View {
 
 private struct ContextNotice: View {
     let message: Message
+    @Environment(Navigation.self) private var navigation
     @Environment(\.accessibilityReduceMotion) private var reduced
     @State private var expanded = false
 
@@ -654,6 +660,7 @@ private struct ContextNotice: View {
                 : "完整对话仍然保留。智能体在继续时会使用这份摘要和最近的消息。"
             VStack(alignment: .leading, spacing: 0) {
                 Button {
+                    navigation.workDisclosureChanged()
                     withAnimation(reduced ? nil : MausMotion.menu) { expanded.toggle() }
                 } label: {
                     HStack(spacing: 8) {

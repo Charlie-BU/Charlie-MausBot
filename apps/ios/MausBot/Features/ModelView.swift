@@ -107,7 +107,7 @@ struct ModelView: View {
                         Text(verbatim: instance?.label ?? "服务商").font(.body.weight(.medium))
                             .lineLimit(1).truncationMode(.tail)
                         Text(instance?.disabledReason ?? quota ?? instance?.section ?? "选择账号")
-                            .font(.caption).foregroundStyle(Palette.inkSecondary)
+                            .font(.caption).monospacedDigit().foregroundStyle(Palette.inkSecondary)
                             .lineLimit(1).truncationMode(.tail)
                     }
                     Spacer()

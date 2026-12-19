@@ -91,6 +91,7 @@ final class TimelinePosition {
     func hold(top: CGFloat, bottom: CGFloat, first: String) {
         let visible = anchors.filter { $0.value.maxY > top && $0.value.minY < bottom }
         let row = visible.min { $0.value.minY < $1.value.minY }
+            ?? anchors[first].map { (key: first, value: $0) }
         var alignment = UnitPoint.top
         #if os(iOS)
         if let view = scroll, let frame = row?.value, let head = anchors[first] {

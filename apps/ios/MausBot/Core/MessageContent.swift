@@ -25,13 +25,27 @@ struct MessageContent: Equatable {
     var citations: [Citation] = []
 
     @MainActor final class Cache {
-        private var previous: (source: Message, content: MessageContent)?
+        private final class Entry {
+            let source: Message
+            let content: MessageContent
+            init(source: Message, content: MessageContent) {
+                self.source = source
+                self.content = content
+            }
+        }
+
+        private static let shared: NSCache<NSString, Entry> = {
+            let cache = NSCache<NSString, Entry>()
+            cache.countLimit = 128
+            return cache
+        }()
 
         func content(for message: Message) -> MessageContent {
             guard message.kind == "text", !message.id.hasPrefix("stream-") else { return MessageContent(message) }
-            if let previous, previous.source == message { return previous.content }
+            let key = message.id as NSString
+            if let cached = Self.shared.object(forKey: key), cached.source == message { return cached.content }
             let content = MessageContent(message)
-            previous = (message, content)
+            Self.shared.setObject(Entry(source: message, content: content), forKey: key)
             return content
         }
     }

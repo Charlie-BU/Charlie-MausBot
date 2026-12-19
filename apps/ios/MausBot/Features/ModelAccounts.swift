@@ -6,6 +6,7 @@ struct ModelAccounts: View {
     let all: [Engines.Instance]
     @Environment(Workspace.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduced
+    @ScaledMetric(relativeTo: .subheadline) private var cardTextMax: CGFloat = 190
     @State private var detail = false
 
     private var available: [Engines.Instance] {
@@ -95,9 +96,9 @@ struct ModelAccounts: View {
                 Text(verbatim: instance.label).font(.subheadline.weight(.medium))
                     .lineLimit(1).truncationMode(.tail)
                 Text(remaining.map { "剩余 \($0)%" } ?? "暂无额度数据")
-                    .font(.caption).foregroundStyle(Palette.inkSecondary)
+                    .font(.caption).monospacedDigit().foregroundStyle(Palette.inkSecondary)
                     .lineLimit(1).truncationMode(.tail)
-            }.frame(minWidth: 80, maxWidth: 190, alignment: .leading)
+            }.frame(minWidth: 80, maxWidth: cardTextMax, alignment: .leading)
         }
         .padding(.horizontal, 12).padding(.vertical, 10)
         .background(checked ? Palette.accent.opacity(0.07) : Palette.panel, in: RoundedRectangle(cornerRadius: 18))

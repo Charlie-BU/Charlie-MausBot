@@ -99,11 +99,16 @@ final class EngineService {
 
     func remaining(for id: String) -> Int? {
         if let left = limits?.engines.first(where: { $0.engine == id })?.remaining { return left }
-        guard let detail = plan?.providers.first(where: { $0.id == id }) else { return nil }
-        return [detail.fiveHour, detail.weekly].compactMap { window -> Int? in
+        guard let detail = plan?.providers.first(where: { $0.id == id }), detail.ok else { return nil }
+        let primary = [detail.fiveHour, detail.weekly].compactMap { window -> Int? in
             guard let window, window.available, let percent = window.remainingPercent else { return nil }
             return Int(max(0, min(100, percent)).rounded())
-        }.min()
+        }
+        if let left = primary.min() { return left }
+        let secondary = ((detail.extra ?? []) + (detail.models ?? []).flatMap(\.windows)).map {
+            Int(max(0, min(100, $0.remainingPercent)).rounded())
+        }
+        return secondary.min()
     }
 
     func load(_ model: Workspace, refresh: Bool = false) async {

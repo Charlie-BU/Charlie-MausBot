@@ -1982,11 +1982,21 @@ final class MausBotTests: XCTestCase {
             .init(id: "antigravity", name: "Gemini", plan: "Pro", ok: true,
                   fiveHour: .init(available: true, remainingPercent: 84),
                   weekly: .init(available: true, remainingPercent: 61.6)),
+            .init(id: "failed", name: "Failed", plan: "Pro", ok: false,
+                  fiveHour: .init(available: true, remainingPercent: 40)),
+            .init(id: "extra-only", name: "Spend", plan: "Max", ok: true,
+                  fiveHour: .init(available: false, remainingPercent: 5),
+                  extra: [.init(label: "Monthly", remainingPercent: 47.2)]),
+            .init(id: "models-only", name: "Models", plan: "Pro", ok: true,
+                  models: [.init(name: "Pro", windows: [.init(label: "Daily", remainingPercent: 28.4), .init(label: "Weekly", remainingPercent: 55)])]),
             .init(id: "unavailable", name: "Other", plan: nil, ok: true,
                   fiveHour: .init(available: false, remainingPercent: 5))
         ])
         XCTAssertEqual(service.remaining(for: "claude"), 68)
         XCTAssertEqual(service.remaining(for: "antigravity"), 62)
+        XCTAssertNil(service.remaining(for: "failed"))
+        XCTAssertEqual(service.remaining(for: "extra-only"), 47)
+        XCTAssertEqual(service.remaining(for: "models-only"), 28)
         XCTAssertNil(service.remaining(for: "unavailable"))
         XCTAssertNil(service.remaining(for: "missing"))
     }
@@ -2003,7 +2013,6 @@ final class MausBotTests: XCTestCase {
         let decoded = try JSONDecoder().decode([Message].self, from: Data(json.utf8))
         XCTAssertEqual(decoded[0].compaction?.isExcerpt, false)
         XCTAssertEqual(decoded[0].compaction?.displaySummary, "第一段摘要")
-        XCTAssertEqual(decoded[0].compaction?.by, "harness")
         XCTAssertEqual(decoded[1].compaction?.isExcerpt, true)
         XCTAssertEqual(decoded[1].compaction?.displaySummary, "用户：测试摘录")
         XCTAssertEqual(decoded[2].compaction?.fresh, true)
@@ -2022,11 +2031,14 @@ final class MausBotTests: XCTestCase {
         for i in ranges.indices {
             XCTAssertFalse(ranges[i].isEmpty)
             if i > 0 { XCTAssertEqual(ranges[i].lowerBound, ranges[i - 1].upperBound) }
-            let tables = blocks[ranges[i]].filter {
-                if case .table = $0 { return true }
-                return false
+            let sliceBlocks = blocks[ranges[i]]
+            let hasStandalone = sliceBlocks.contains {
+                switch $0 {
+                case .table, .code: true
+                default: false
+                }
             }
-            XCTAssertLessThanOrEqual(tables.count, 1)
+            if hasStandalone { XCTAssertEqual(ranges[i].count, 1) }
         }
     }
     #endif

@@ -41,7 +41,7 @@ final class Navigation {
     }
     var banner: String?
     var cited: Citation?
-    var selectedPassage: (id: String, text: String)?
+    var selectedPassage: (id: String, text: String, initial: NSRange)?
     var focusedComposer: String?
     var typed = TypingGlance()
     var dragging = false

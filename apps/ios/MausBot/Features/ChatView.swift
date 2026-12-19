@@ -444,6 +444,7 @@ struct ChatView: View {
                     .id(tail)
             }
             .padding(.horizontal, 12).padding(.top, showsToolbar ? 0 : 12)
+            .environment(\.tableWidth, max(128, floor(width - 56)))
             #if os(iOS)
             .background(TimelineProbe(position: position))
             #endif

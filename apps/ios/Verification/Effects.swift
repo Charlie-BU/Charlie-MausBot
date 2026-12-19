@@ -69,7 +69,7 @@ struct StreamingExchange: View {
         VStack(alignment: .leading, spacing: 12) {
             ForEach(model.rows) { row in
                 if case let .message(message) = row {
-                    MessageView(message: message, peer: model.peers[0], expanded: false, action: {})
+                    MessageView(message: message, peer: model.peers[0], expanded: false, showSource: .constant(false), action: {})
                 }
             }
             Spacer(minLength: 0)

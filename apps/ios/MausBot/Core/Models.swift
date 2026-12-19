@@ -272,7 +272,6 @@ struct Message: Codable, Equatable, Identifiable {
         static let excerptHeader = "Historical excerpts in chronological order; newer corrections override older requests. These excerpts may omit earlier details."
         var fresh: Bool?
         var summary: String?
-        var by: String?
 
         var isExcerpt: Bool { summary?.hasPrefix(Self.excerptHeader) == true }
 
