@@ -735,10 +735,9 @@ private struct SendLift: ViewModifier {
         let baseline = origin.midY
         return content
             .visualEffect { effect, proxy in
-                let center = proxy.frame(in: .named("chat")).midY
-                let distance = min(220, max(12, baseline - center))
+                let distance = launch ? min(220, max(12, baseline - proxy.frame(in: .named("chat")).midY)) : 0
                 return effect
-                    .offset(y: launch ? distance : 0)
+                    .offset(y: distance)
                     .opacity(launch ? 0.55 : 1)
                     .scaleEffect(launch ? 0.96 : 1, anchor: .bottomTrailing)
             }

@@ -1,6 +1,41 @@
 import SwiftUI
 import QuartzCore
 
+@MainActor enum MarkdownCache {
+    private final class Box<Value> {
+        let value: Value
+        init(_ value: Value) { self.value = value }
+    }
+
+    private static let blockStore: NSCache<NSString, Box<[MarkdownBlock]>> = {
+        let cache = NSCache<NSString, Box<[MarkdownBlock]>>()
+        cache.totalCostLimit = 4 * 1024 * 1024
+        return cache
+    }()
+
+    private static let richStore: NSCache<NSString, Box<AttributedString>> = {
+        let cache = NSCache<NSString, Box<AttributedString>>()
+        cache.totalCostLimit = 4 * 1024 * 1024
+        return cache
+    }()
+
+    static func blocks(_ text: String) -> [MarkdownBlock] {
+        let key = text as NSString
+        if let cached = blockStore.object(forKey: key) { return cached.value }
+        let parsed = MarkdownBlock.parse(text)
+        blockStore.setObject(Box(parsed), forKey: key, cost: max(1, text.utf8.count))
+        return parsed
+    }
+
+    static func rich(_ value: String) -> AttributedString {
+        let key = value as NSString
+        if let cached = richStore.object(forKey: key) { return cached.value }
+        let parsed = StreamReveal.Fragment.parse(value)
+        richStore.setObject(Box(parsed), forKey: key, cost: max(1, value.utf8.count))
+        return parsed
+    }
+}
+
 struct MarkdownView: View, Equatable {
     let text: String
     var context: MessageFiles?
@@ -21,16 +56,16 @@ struct MarkdownView: View, Equatable {
         if let fragment = frame?.parts[slot] {
             StreamingText(rich: fragment.rich, words: fragment.words, onTint: onTint)
         } else if value.contains("@") {
-            StreamingText(rich: StreamReveal.Fragment.parse(value), words: [], onTint: onTint)
+            StreamingText(rich: MarkdownCache.rich(value), words: [], onTint: onTint)
         } else {
-            Text(StreamReveal.Fragment.parse(value))
+            Text(MarkdownCache.rich(value))
         }
     }
 
     var body: some View {
         let frame = playback.frame(text, streamAge: streamBegan.map { (Double.nowMS - $0) / 1_000 },
                                    now: CACurrentMediaTime(), reduced: reduced)
-        let blocks = frame?.blocks ?? MarkdownBlock.parse(text, streaming: streamBegan != nil)
+        let blocks = frame?.blocks ?? (streamBegan == nil ? MarkdownCache.blocks(text) : MarkdownBlock.parse(text, streaming: true))
         VStack(alignment: .leading, spacing: 8) {
             ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
                 let slot = StreamReveal.Slot(block: index)
@@ -92,13 +127,17 @@ struct MarkdownView: View, Equatable {
     }
 }
 
+@MainActor private enum TableWidth {
+    static var last: CGFloat = 308
+}
+
 private struct MarkdownTable<Cell: View>: View {
     let rows: [[String]]
     let align: [MarkdownBlock.Column]
     let inset: Color
     @ViewBuilder let cell: (Int, Int) -> Cell
     @ScaledMetric(relativeTo: .subheadline) private var unit: CGFloat = 15
-    @State private var available: CGFloat = 308
+    @State private var available: CGFloat = TableWidth.last
 
     private var widths: [CGFloat] {
         let budget = max(128, available - CGFloat(align.count) * 20)
@@ -122,32 +161,46 @@ private struct MarkdownTable<Cell: View>: View {
         return widths
     }
 
+    private func grid(_ sizes: [CGFloat], width: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(rows.indices, id: \.self) { row in
+                if row != 0 { Divider() }
+                HStack(alignment: .top, spacing: 0) {
+                    ForEach(align.indices, id: \.self) { column in
+                        let side = align[column]
+                        cell(row, column)
+                            .font(row == 0 ? .subheadline.weight(.semibold) : .subheadline)
+                            .multilineTextAlignment(side == .right ? .trailing : side == .center ? .center : .leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(width: sizes[column], alignment: side == .right ? .trailing : side == .center ? .center : .leading)
+                            .padding(.horizontal, 10).padding(.vertical, 9)
+                    }
+                }
+                .background(row == 0 ? inset : Color.clear)
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(row == 0 ? .isHeader : [])
+                .accessibilityIdentifier("table-row-\(row)")
+            }
+        }.frame(width: width)
+    }
+
     var body: some View {
         let sizes = widths
-        ScrollView(.horizontal) {
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(rows.indices, id: \.self) { row in
-                    if row != 0 { Divider() }
-                    HStack(alignment: .top, spacing: 0) {
-                        ForEach(align.indices, id: \.self) { column in
-                            let side = align[column]
-                            cell(row, column)
-                                .font(row == 0 ? .subheadline.weight(.semibold) : .subheadline)
-                                .multilineTextAlignment(side == .right ? .trailing : side == .center ? .center : .leading)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .frame(width: sizes[column], alignment: side == .right ? .trailing : side == .center ? .center : .leading)
-                                .padding(.horizontal, 10).padding(.vertical, 9)
-                        }
-                    }
-                    .background(row == 0 ? inset : Color.clear)
-                    .accessibilityElement(children: .combine)
-                    .accessibilityAddTraits(row == 0 ? .isHeader : [])
-                    .accessibilityIdentifier("table-row-\(row)")
-                }
-            }.frame(width: sizes.reduce(0, +) + CGFloat(sizes.count) * 20)
+        let content = sizes.reduce(0, +) + CGFloat(sizes.count) * 20
+        Group {
+            if content > available + 4 {
+                ScrollView(.horizontal) { grid(sizes, width: content) }
+                    .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+            } else {
+                grid(sizes, width: content)
+            }
         }
-        .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-        .onGeometryChange(for: CGFloat.self) { floor($0.size.width) } action: { if $0 > 0 { available = $0 } }
+        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+        .onGeometryChange(for: CGFloat.self) { floor($0.size.width) } action: { width in
+            guard width > 0, width != available else { return }
+            available = width
+            TableWidth.last = width
+        }
         .background(inset.opacity(0.38), in: RoundedRectangle(cornerRadius: 12))
         .clipShape(RoundedRectangle(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Palette.hairline, lineWidth: 0.5))
