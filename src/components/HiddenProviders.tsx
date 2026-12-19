@@ -1,3 +1,4 @@
+import { BuiAction, BuiButton } from "@/beautiful";
 import { useEffect, useState } from "react";
 
 import { api, useStore } from "@/state/store";
@@ -45,20 +46,20 @@ export function HiddenProviderRows({ hidden }: { hidden: HiddenProvider[] }) {
   const { busy, error, unhide } = useUnhide();
   if (hidden.length === 0) return null;
   return <>
-    <div data-hidden-engines="" className="px-4 pb-1 pt-3 text-[12px] font-medium text-ink-secondary">{t("engines.hiddenTitle", { count: String(hidden.length) })}</div>
+    <div data-hidden-engines="" className="px-4 pb-1 pt-3 text-[12px] font-medium text-bui-muted">{t("engines.hiddenTitle", { count: String(hidden.length) })}</div>
     {hidden.map((entry) => (
       <div key={entry.instanceId} data-hidden-engine={entry.instanceId} className="flex min-h-11 items-center gap-3 px-4 py-1.5">
         <SettingsMark><InstanceProviderMark instance={{ driverKind: entry.driverKind ?? "" }} size={18} subtle /></SettingsMark>
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="truncate text-[14px] leading-5 text-ink">{entry.displayName}</span>
-          <span className="truncate text-[13px] leading-[18px] text-ink-secondary">{t("settings.ai.hiddenStatus")}</span>
+          <span className="truncate text-[14px] leading-5 text-bui-ink">{entry.displayName}</span>
+          <span className="truncate text-[13px] leading-[18px] text-bui-muted">{t("settings.ai.hiddenStatus")}</span>
         </span>
-        <button type="button" data-unhide-engine={entry.instanceId} disabled={busy !== null} onClick={() => unhide(entry.instanceId)} aria-label={t("engines.unhideAria", { name: entry.displayName })} className="ui-button ml-3 shrink-0 disabled:opacity-50">
+        <BuiButton data-unhide-engine={entry.instanceId} disabled={busy !== null} onClick={() => unhide(entry.instanceId)} aria-label={t("engines.unhideAria", { name: entry.displayName })} className="ml-3 shrink-0">
           {busy === entry.instanceId ? t("engines.unhiding") : t("engines.unhide")}
-        </button>
+        </BuiButton>
       </div>
     ))}
-    {error && <p role="alert" className="px-4 pb-2 text-[12px] text-danger">{error}</p>}
+    {error && <p role="alert" className="px-4 pb-2 text-[12px] text-bui-danger">{error}</p>}
   </>;
 }
 
@@ -69,20 +70,20 @@ export function HiddenEngines() {
   if (hidden.length === 0) return null;
   return (
     <details data-hidden-engines className="px-4">
-      <summary className="cursor-pointer text-[13px] font-medium text-ink-secondary hover:text-ink">{t("engines.hiddenTitle", { count: String(hidden.length) })}</summary>
-      <p className="mt-2 text-[12px] text-ink-secondary">{t("engines.hiddenHint")}</p>
+      <summary className="cursor-pointer text-[13px] font-medium text-bui-muted hover:text-bui-ink">{t("engines.hiddenTitle", { count: String(hidden.length) })}</summary>
+      <p className="mt-2 text-[12px] text-bui-muted">{t("engines.hiddenHint")}</p>
       <div className="mt-2 flex flex-col gap-1.5">
         {hidden.map((entry) => (
-          <div key={entry.instanceId} className="flex items-center justify-between gap-3 rounded-lg bg-control px-3 py-2">
-            <span className="min-w-0 truncate text-[13px] text-ink">{entry.displayName}</span>
-            <button type="button" data-unhide-engine={entry.instanceId} disabled={busy !== null} onClick={() => unhide(entry.instanceId)} aria-label={t("engines.unhideAria", { name: entry.displayName })}
-              className="shrink-0 text-[12px] font-medium text-accent hover:underline disabled:opacity-50">
+          <div key={entry.instanceId} className="flex items-center justify-between gap-3 rounded-bui-control bg-bui-canvas px-3 py-2">
+            <span className="min-w-0 truncate text-[13px] text-bui-ink">{entry.displayName}</span>
+            <BuiAction kind="link" data-unhide-engine={entry.instanceId} disabled={busy !== null} onClick={() => unhide(entry.instanceId)} aria-label={t("engines.unhideAria", { name: entry.displayName })}
+              className="shrink-0">
               {busy === entry.instanceId ? t("engines.unhiding") : t("engines.unhide")}
-            </button>
+            </BuiAction>
           </div>
         ))}
       </div>
-      {error && <div role="alert" className="mt-1 text-[12px] text-danger">{error}</div>}
+      {error && <div role="alert" className="mt-1 text-[12px] text-bui-danger">{error}</div>}
     </details>
   );
 }

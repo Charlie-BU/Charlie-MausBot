@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { BuiAction, BuiButton, BuiDropdown, BuiTextField } from "@/beautiful";
+import { useId, useState, type ReactNode } from "react";
 import { Check, Loader2, MoreHorizontal, Plus } from "lucide-react";
 import { api, useStore, type InstanceInfo } from "@/state/store";
 import { t } from "@/lib/i18n";
@@ -11,7 +12,6 @@ import { DeviceSignIn, deviceSignInProvider } from "./DeviceSignIn";
 import { ChatGptPlanStatus } from "./ChatGptPlanStatus";
 import { EngineCard, engineReady, providerName, type EngineCardSummary } from "./EngineLibrary";
 import { CommandRow, EngineSetup, EngineUpdateNotice, EngineWarningNotice } from "./EngineSetup";
-import { MENU_SHEET } from "./menu-recipe";
 
 /** Providers whose accounts are listed together on one card, each signed in on its own. */
 export type AccountGroup = "claude" | "chatgpt";
@@ -74,23 +74,8 @@ function AccountMenu({ group, instance, onRename }: { group: AccountGroup; insta
   const [confirm, setConfirm] = useState<"signOut" | "remove" | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
   const { signOut: canSignOut, remove: canRemove, hide: canHide } = accountActions(group, instance);
   const usedBy = state.bots.filter((bot) => bot.modelSelection.instanceId === instance.instanceId || bot.fallback?.some((backup) => backup.instanceId === instance.instanceId)).length;
-
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") { event.stopPropagation(); setOpen(false); } };
-    const onPointerDown = (event: PointerEvent) => {
-      if (event.target instanceof Node && !menuRef.current?.contains(event.target)) setOpen(false);
-    };
-    window.addEventListener("keydown", onKeyDown, true);
-    window.addEventListener("pointerdown", onPointerDown);
-    return () => {
-      window.removeEventListener("keydown", onKeyDown, true);
-      window.removeEventListener("pointerdown", onPointerDown);
-    };
-  }, [open]);
 
   const run = async (action: "signOut" | "remove" | "hide") => {
     setConfirm(null);
@@ -111,28 +96,26 @@ function AccountMenu({ group, instance, onRename }: { group: AccountGroup; insta
     }
   };
 
-  const item = "ui-menu-row w-full text-left disabled:cursor-not-allowed disabled:opacity-50";
   return (
-    <div ref={menuRef} className="relative flex items-center gap-1">
-      {canRemove && <button type="button" disabled={busy || usedBy > 0} onClick={() => setConfirm("remove")}
-        title={usedBy > 0 ? t("accounts.inUse", { count: String(usedBy) }) : undefined}
-        className="rounded-lg px-2.5 py-1.5 text-[12px] font-medium text-danger interaction:bg-danger/10 disabled:cursor-not-allowed disabled:opacity-50">
+    <div className="relative flex items-center gap-1">
+      {canRemove && <BuiButton variant="ghost" danger size="sm" disabled={busy || usedBy > 0} onClick={() => setConfirm("remove")}
+        title={usedBy > 0 ? t("accounts.inUse", { count: String(usedBy) }) : undefined}>
         {t("accounts.remove")}
-      </button>}
-      <button type="button" onClick={() => setOpen((value) => !value)} disabled={busy} aria-haspopup="menu" aria-expanded={open}
-        aria-label={t("accounts.menu", { name: engineDisplayName(instance) })}
-        className="flex size-8 items-center justify-center rounded-lg text-ink-secondary outline-none interaction:bg-raised/50 hover:text-ink focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50">
-        {busy ? <Loader2 size={14} className="animate-spin" /> : <MoreHorizontal size={16} />}
-      </button>
-      {open && (
-        <div role="menu" className={cn("absolute right-0 top-full z-40 mt-1 w-[220px] overflow-hidden text-[13px]", MENU_SHEET)}>
-          <button type="button" role="menuitem" className={cn(item, "text-ink")} onClick={() => { setOpen(false); onRename(); }}>{t("accounts.rename")}</button>
-          {canSignOut && <button type="button" role="menuitem" className={cn(item, "text-ink")} onClick={() => { setOpen(false); setConfirm("signOut"); }}>{t("accounts.signOut")}</button>}
-          {canHide && <button type="button" role="menuitem" disabled={usedBy > 0} title={t("engines.hideHint")} className={cn(item, "text-ink")} onClick={() => { setOpen(false); void run("hide"); }}>{t("engines.hide")}</button>}
-          {(canRemove || canHide) && usedBy > 0 && <p className="px-3 pb-1 pt-0.5 text-[11px] leading-snug text-ink-secondary">{t("accounts.inUse", { count: String(usedBy) })}</p>}
+      </BuiButton>}
+      <BuiDropdown open={open} onOpenChange={setOpen} menu={
+        <div className="w-[min(214px,calc(100vw-48px))]">
+          <BuiAction kind="option" role="menuitem" onClick={() => { setOpen(false); onRename(); }}>{t("accounts.rename")}</BuiAction>
+          {canSignOut && <BuiAction kind="option" role="menuitem" onClick={() => { setOpen(false); setConfirm("signOut"); }}>{t("accounts.signOut")}</BuiAction>}
+          {canHide && <BuiAction kind="option" role="menuitem" disabled={usedBy > 0} title={t("engines.hideHint")} onClick={() => { setOpen(false); void run("hide"); }}>{t("engines.hide")}</BuiAction>}
+          {(canRemove || canHide) && usedBy > 0 && <p className="px-3 pb-1 pt-0.5 text-[11px] leading-snug text-bui-muted">{t("accounts.inUse", { count: String(usedBy) })}</p>}
         </div>
-      )}
-      {error && <p role="alert" className="absolute right-0 top-full z-30 mt-1 w-[260px] rounded-lg bg-card p-2 text-[12px] text-danger shadow-lg">{error}</p>}
+      }>
+        <BuiAction kind="icon" onClick={() => setOpen((value) => !value)} disabled={busy} aria-haspopup="menu" aria-expanded={open}
+          aria-label={t("accounts.menu", { name: engineDisplayName(instance) })}>
+          {busy ? <Loader2 size={14} className="animate-spin" /> : <MoreHorizontal size={16} />}
+        </BuiAction>
+      </BuiDropdown>
+      {error && <p role="alert" className="absolute end-0 top-full z-30 mt-1 w-[260px] rounded-bui-control bg-bui-surface p-2 text-[12px] text-bui-danger shadow-bui-overlay">{error}</p>}
       <ConfirmDialog
         open={confirm === "signOut"}
         title={t("accounts.signOutTitle", { name: engineDisplayName(instance) })}
@@ -177,16 +160,16 @@ function RenameForm({ instance, onDone }: { instance: InstanceInfo; onDone: () =
   return (
     <form className="flex min-w-0 flex-1 flex-col gap-1" onSubmit={(event) => { event.preventDefault(); void save(); }}>
       <div className="flex gap-2">
-        <input value={name} onChange={(event) => setName(event.target.value)} maxLength={80} autoFocus disabled={saving}
+        <BuiTextField value={name} onChange={(event) => setName(event.target.value)} maxLength={80} autoFocus disabled={saving}
           aria-label={t("accounts.nameLabel")}
           onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); onDone(); } }}
-          className="min-w-0 flex-1 rounded-lg border border-hairline/40 bg-inset px-2.5 py-1.5 text-[13px] text-ink outline-none focus:border-accent-border disabled:opacity-50" />
-        <button type="submit" disabled={saving || !name.trim()} className="rounded-lg bg-raised px-3 py-1.5 text-[12px] font-medium text-ink interaction:bg-raised/50 disabled:opacity-50">
+          className="min-w-0 flex-1" />
+        <BuiButton size="sm" htmlType="submit" disabled={saving || !name.trim()}>
           {saving ? <Loader2 size={13} className="animate-spin" /> : t("common.save")}
-        </button>
-        <button type="button" onClick={onDone} disabled={saving} className="rounded-lg px-2.5 py-1.5 text-[12px] text-ink-secondary interaction:bg-raised/50">{t("common.cancel")}</button>
+        </BuiButton>
+        <BuiButton variant="ghost" size="sm" onClick={onDone} disabled={saving}>{t("common.cancel")}</BuiButton>
       </div>
-      {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
+      {error && <p role="alert" className="text-[12px] text-bui-danger">{error}</p>}
     </form>
   );
 }
@@ -213,20 +196,19 @@ function AccountRow({ group, instance, signingIn, onSignIn, onSignInDone }: {
     <li data-account={instance.instanceId} data-account-state={state} className="px-3 py-2.5">
       <div className="flex min-h-9 items-center gap-3">
         <span aria-hidden="true" className={cn("flex size-6 shrink-0 items-center justify-center rounded-full",
-          state === "signedIn" ? "bg-success/15 text-success" : "bg-control text-ink-secondary")}>
-          {state === "signedIn" ? <Check size={13} /> : <span className={cn("size-1.5 rounded-full", state === "signedOut" ? "bg-warning" : "bg-ink-tertiary")} />}
+          state === "signedIn" ? "bg-bui-green-tint text-bui-success" : "bg-bui-canvas text-bui-muted")}>
+          {state === "signedIn" ? <Check size={13} /> : <span className={cn("size-1.5 rounded-full", state === "signedOut" ? "bg-bui-orange" : "bg-bui-muted")} />}
         </span>
         {renaming ? <RenameForm instance={instance} onDone={() => setRenaming(false)} /> : (
           <>
             <div className="min-w-0 flex-1">
-              <div className="truncate text-[13px] font-medium text-ink" title={engineDisplayName(instance)}>{engineDisplayName(instance)}</div>
-              <div className="truncate text-[12px] text-ink-secondary" title={detail}>{detail}</div>
+              <div className="truncate text-[13px] font-medium text-bui-ink" title={engineDisplayName(instance)}>{engineDisplayName(instance)}</div>
+              <div className="truncate text-[12px] text-bui-muted" title={detail}>{detail}</div>
             </div>
             {state !== "signedIn" && state !== "unavailable" && !blocked && !signingIn && (
-              <button type="button" onClick={onSignIn} className={cn("shrink-0 rounded-lg px-3 py-1.5 text-[12px] font-semibold",
-                state === "signedOut" ? "bg-accent text-white hover:brightness-110" : "bg-control text-ink interaction:bg-raised/50")}>
+              <BuiButton variant={state === "signedOut" ? "primary" : "default"} size="sm" onClick={onSignIn} className="shrink-0">
                 {t("accounts.signIn")}
-              </button>
+              </BuiButton>
             )}
             <AccountMenu group={group} instance={instance} onRename={() => setRenaming(true)} />
           </>
@@ -238,8 +220,8 @@ function AccountRow({ group, instance, signingIn, onSignIn, onSignInDone }: {
             ? <>
               <ClaudeSignIn instanceId={instance.instanceId} autoStart onDone={onSignInDone} />
               {instance.claudeAccount?.signInCommand && (
-                <details className="mt-2 text-[12px] text-ink-secondary">
-                  <summary className="cursor-pointer select-none hover:text-ink">{t("engineSetup.preferTerminal")}</summary>
+                <details className="mt-2 text-[12px] text-bui-muted">
+                  <summary className="cursor-pointer select-none hover:text-bui-ink">{t("engineSetup.preferTerminal")}</summary>
                   <CommandRow command={instance.claudeAccount.signInCommand} actionLabel={t("engineSetup.openSignIn")} compact />
                 </details>
               )}
@@ -291,33 +273,32 @@ export function AddAccount({ label, endpoint, extra, folder: offerFolder = false
 
   if (!open) {
     return (
-      <button type="button" onClick={() => setOpen(true)} aria-describedby={describedBy} className="flex min-h-8 w-fit items-center gap-1.5 rounded-lg px-2 py-1.5 text-[13px] font-medium text-ink-secondary outline-none interaction:bg-raised/50 hover:text-ink focus-visible:ring-2 focus-visible:ring-accent">
+      <BuiButton variant="ghost" size="sm" onClick={() => setOpen(true)} aria-describedby={describedBy} className="w-fit">
         <Plus size={14} />{label}
-      </button>
+      </BuiButton>
     );
   }
   return (
-    <form data-add-account={endpoint} className="space-y-2.5 rounded-xl border border-hairline/50 bg-app p-3" onSubmit={(event) => { event.preventDefault(); void add(); }}>
-      <label className="flex flex-col gap-1 text-[12px] font-medium text-ink">
+    <form data-add-account={endpoint} className="space-y-2.5 rounded-bui-card border border-bui-line bg-bui-page p-3" onSubmit={(event) => { event.preventDefault(); void add(); }}>
+      <label className="flex flex-col gap-1 text-[12px] font-medium text-bui-ink">
         {t("accounts.nameLabel")}
-        <input value={name} onChange={(event) => setName(event.target.value)} placeholder={t("accounts.namePlaceholder")} maxLength={80} autoFocus required disabled={saving} aria-describedby={describedBy}
-          className="rounded-lg border border-hairline/40 bg-inset px-3 py-2 text-[13px] font-normal text-ink outline-none focus:border-accent-border disabled:opacity-50" />
+        <BuiTextField value={name} onChange={(event) => setName(event.target.value)} placeholder={t("accounts.namePlaceholder")} maxLength={80} autoFocus required disabled={saving} aria-describedby={describedBy} />
       </label>
       {offerFolder && (
-        <details className="text-[12px] text-ink-secondary">
-          <summary className="cursor-pointer select-none hover:text-ink">{t("accounts.folderToggle")}</summary>
-          <input value={folder} onChange={(event) => setFolder(event.target.value)} placeholder="~/.claude-work" maxLength={4096} spellCheck={false} disabled={saving}
+        <details className="text-[12px] text-bui-muted">
+          <summary className="cursor-pointer select-none hover:text-bui-ink">{t("accounts.folderToggle")}</summary>
+          <BuiTextField value={folder} onChange={(event) => setFolder(event.target.value)} placeholder="~/.claude-work" maxLength={4096} spellCheck={false} disabled={saving}
             aria-label={t("accounts.folderToggle")}
-            className="mt-2 w-full rounded-lg border border-hairline/40 bg-inset px-3 py-2 font-mono text-[12px] text-ink outline-none focus:border-accent-border disabled:opacity-50" />
+            className="mt-2 w-full font-mono" />
           <p className="mt-1 leading-relaxed">{t("accounts.folderHint")}</p>
         </details>
       )}
-      {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
+      {error && <p role="alert" className="text-[12px] text-bui-danger">{error}</p>}
       <div className="flex justify-end gap-2">
-        <button type="button" onClick={() => { setOpen(false); setError(null); }} disabled={saving} className="rounded-lg px-3 py-1.5 text-[12px] text-ink-secondary interaction:bg-raised/50 disabled:opacity-50">{t("common.cancel")}</button>
-        <button type="submit" disabled={saving || !name.trim()} className="flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-[12px] font-semibold text-white hover:brightness-110 disabled:opacity-50">
+        <BuiButton variant="ghost" size="sm" onClick={() => { setOpen(false); setError(null); }} disabled={saving}>{t("common.cancel")}</BuiButton>
+        <BuiButton variant="primary" size="sm" htmlType="submit" disabled={saving || !name.trim()}>
           {saving && <Loader2 size={13} className="animate-spin" />}{t("accounts.addSubmit")}
-        </button>
+        </BuiButton>
       </div>
     </form>
   );
@@ -332,12 +313,12 @@ export function AccountsCard({ group, accounts, advanced, bare = false }: { grou
   const noteId = useId();
   return (
     <EngineCard instance={primary} summary={summaryFor(group, accounts)} bare={bare}>
-      {policy && <p className="mb-3 text-[12px] leading-relaxed text-ink-secondary">
-        <span className="font-medium text-ink">{t("policy.managedBy", { organization: policy.organizationName })}</span> · {policy.reason}
+      {policy && <p className="mb-3 text-[12px] leading-relaxed text-bui-muted">
+        <span className="font-medium text-bui-ink">{t("policy.managedBy", { organization: policy.organizationName })}</span> · {policy.reason}
       </p>}
       {!installed ? <EngineSetup instance={primary} unframed /> : (
         <div className="space-y-2">
-          <ul data-accounts={group} className="divide-y divide-hairline/40 rounded-xl border border-hairline/50 bg-panel/40">
+          <ul data-accounts={group} className="divide-y divide-bui-soft rounded-bui-card border border-bui-line bg-bui-surface/40">
             {accounts.map((instance) => (
               <AccountRow key={instance.instanceId} group={group} instance={instance}
                 signingIn={signingIn === instance.instanceId}
@@ -348,9 +329,9 @@ export function AccountsCard({ group, accounts, advanced, bare = false }: { grou
           {!primary.snapshot.authenticationUnavailableReason && <>
             <AddAccount label={t(COPY[group].add)} endpoint={`/api/instances/${group}-accounts`} folder={group === "claude"}
               describedBy={group === "chatgpt" ? noteId : undefined} onAdded={setSigningIn} />
-            {group === "chatgpt" && <p id={noteId} className="px-2 text-[12px] leading-relaxed text-ink-secondary">{t("accounts.addChatgptWorkspaceNote")}</p>}
+            {group === "chatgpt" && <p id={noteId} className="px-2 text-[12px] leading-relaxed text-bui-muted">{t("accounts.addChatgptWorkspaceNote")}</p>}
           </>}
-          {group === "chatgpt" && <p data-codex-shared-setup className="px-2 text-[12px] leading-relaxed text-ink-secondary">{t("accounts.chatgptSharedSetupNote")}</p>}
+          {group === "chatgpt" && <p data-codex-shared-setup className="px-2 text-[12px] leading-relaxed text-bui-muted">{t("accounts.chatgptSharedSetupNote")}</p>}
         </div>
       )}
       {primary.snapshot.update && <EngineUpdateNotice update={primary.snapshot.update} instance={primary} className="mt-3" quiet />}

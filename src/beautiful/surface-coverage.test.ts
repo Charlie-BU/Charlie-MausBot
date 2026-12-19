@@ -7,6 +7,13 @@ const surfaces = [
   "KeyboardShortcutsModal", "NotificationsPanel", "OptionCard", "PageBoundary", "RightSidePanel",
   "Select", "SettingsPrimitives", "ShortcutHint", "SidebarAttentionPanel", "SidebarBotActivity",
   "SidebarInboxButton", "SidebarPinnedThreadsPanel", "SidebarPopoverMenu", "SwatchRadios", "ToolPageShell",
+  "AntigravityFreeSpace", "BotModelBadge", "ChatGptPlanStatus", "ClaudeBedrock", "ClaudeCodeSwitches",
+  "ClaudeEndpoints", "ClaudeSignIn", "ClaudeUpdatePrompt", "CliLoginCard", "DeviceSignIn", "EngineAccounts",
+  "EngineAppCopy", "EngineBrowserSignIn", "EngineGroupLabel", "EngineLibrary", "EngineLiveCheck",
+  "EngineSetup", "EngineUsage", "HelperKeySuggestion", "HiddenProviders", "ModelPicker",
+  "ModelPickerBusyMenu", "ModelPickerFull", "ModelgoOffer", "NoEngines", "NoticeCard", "OllamaServer",
+  "OllamaStatusLine", "OpenAiCompatServers", "PhoneModelSheet", "PlanUsage", "ProviderIcons",
+  "WorkersAiKeyCard", "keys/KeyPanels", "keys/KeyRow", "keys/KeysLink", "keys/KeysPage",
 ].map(name => `${name}.tsx`).concat(
   readdirSync("src/components/inbox").filter(name => name.endsWith(".tsx")).map(name => `inbox/${name}`),
 );

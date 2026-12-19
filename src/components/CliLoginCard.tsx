@@ -1,3 +1,4 @@
+import { BuiButton } from "@/beautiful";
 import { useEffect, useState } from "react";
 import { TerminalSquare } from "lucide-react";
 
@@ -6,7 +7,7 @@ import { t } from "@/lib/i18n";
 import { listenLiveFrames } from "@/lib/live-events";
 import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
 import { api } from "@/state/api";
-import { NoticeCard, PRIMARY_BUTTON } from "./NoticeCard";
+import { NoticeCard } from "./NoticeCard";
 
 /** The oldest waiting request that has not run out, if any. */
 export function cliLoginShown(requests: readonly CliLoginWire[], now: number): CliLoginWire | null {
@@ -62,19 +63,19 @@ export function CliLoginPrompt() {
   const chatOnly = !request.scopes.includes("admin");
   return <NoticeCard titleId="cli-login-title" notice="cli-login" layer={CLI_LOGIN_LAYER} icon={TerminalSquare} title={t("cliLogin.title")}
     dismissLabel={t("cliLogin.deny")} onDismiss={() => void answer(false)}>
-    <p className="mt-1 text-[13px] text-ink-secondary">
+    <p className="mt-1 text-[13px] text-bui-muted">
       {request.local ? t("cliLogin.bodyHere") : t("cliLogin.bodyElsewhere", { source: request.source })}
     </p>
     <p data-cli-login-code className="my-2 font-mono text-[20px] font-semibold tracking-[0.2em]">{request.code}</p>
-    <p className="mb-1 text-[12px] text-ink-secondary">{t("cliLogin.match")}</p>
-    <p className="mb-3 text-[12px] text-ink-secondary">
+    <p className="mb-1 text-[12px] text-bui-muted">{t("cliLogin.match")}</p>
+    <p className="mb-3 text-[12px] text-bui-muted">
       {chatOnly ? t("cliLogin.scopeChat") : t("cliLogin.scopeAll")} · {request.label}
     </p>
     <div className="flex flex-wrap items-center gap-3">
-      <button type="button" className={PRIMARY_BUTTON} disabled={busy} onClick={() => void answer(true)}>{t("cliLogin.allow")}</button>
-      <button type="button" className="py-2 text-[12px] text-ink-secondary hover:text-ink" disabled={busy} onClick={() => void answer(false)}>{t("cliLogin.deny")}</button>
+      <BuiButton variant="primary" disabled={busy} onClick={() => void answer(true)}>{t("cliLogin.allow")}</BuiButton>
+      <BuiButton variant="ghost" size="sm" disabled={busy} onClick={() => void answer(false)}>{t("cliLogin.deny")}</BuiButton>
     </div>
-    {failed && <p role="alert" className="mt-2 text-[12px] text-danger">{failed}</p>}
+    {failed && <p role="alert" className="mt-2 text-[12px] text-bui-danger">{failed}</p>}
   </NoticeCard>;
 }
 

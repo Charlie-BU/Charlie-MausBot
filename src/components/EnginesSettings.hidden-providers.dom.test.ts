@@ -240,7 +240,7 @@ describe("Settings → AI → ChatGPT: the built-in account rows can be hidden",
   const accounts = () => [...container.querySelectorAll("[data-account]")].map((row) => row.getAttribute("data-account"));
   const menuItems = async (instanceId: string) => {
     await click(container.querySelector(`[data-account="${instanceId}"] button[aria-haspopup="menu"]`));
-    return [...container.querySelectorAll('[role="menuitem"]')] as HTMLButtonElement[];
+    return [...document.querySelectorAll('[role="menu"] [role="menuitem"]')] as HTMLButtonElement[];
   };
   const openCard = async () => { await render(); await click(rowButton("codex")); };
 
@@ -279,7 +279,7 @@ describe("Settings → AI → ChatGPT: the built-in account rows can be hidden",
     await openCard();
     const hide = (await menuItems("chatgpt")).find((item) => item.textContent === "Hide");
     expect(hide?.disabled).toBe(true);
-    expect(container.textContent).toContain(t("accounts.inUse", { count: "1" }));
+    expect(hide?.closest('[role="menu"]')?.textContent).toContain(t("accounts.inUse", { count: "1" }));
   });
 
   it("won't hide an account a bot only keeps as a backup AI", async () => {
@@ -287,6 +287,6 @@ describe("Settings → AI → ChatGPT: the built-in account rows can be hidden",
     await openCard();
     const hide = (await menuItems("chatgpt")).find((item) => item.textContent === "Hide");
     expect(hide?.disabled).toBe(true);
-    expect(container.textContent).toContain(t("accounts.inUse", { count: "1" }));
+    expect(hide?.closest('[role="menu"]')?.textContent).toContain(t("accounts.inUse", { count: "1" }));
   });
 });

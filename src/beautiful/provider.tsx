@@ -62,6 +62,15 @@ export function BuiApp({ children }: { children: ReactNode }) {
 
 function BuiRoot({ children }: { children: ReactNode }) {
   const theme = useAppBuiTheme();
+  useLayoutEffect(() => {
+    const root = document.documentElement.dataset;
+    const previous = root.buiTheme;
+    root.buiTheme = theme;
+    return () => {
+      if (previous === undefined) delete root.buiTheme;
+      else root.buiTheme = previous;
+    };
+  }, [theme]);
   return (
     <ThemeContext.Provider value={theme}>
       {children}

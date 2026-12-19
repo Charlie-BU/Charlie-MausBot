@@ -1,3 +1,4 @@
+import { BuiAction } from "@/beautiful";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { Loader2, RefreshCw } from "lucide-react";
 import { api } from "@/state/store";
@@ -80,9 +81,9 @@ function dueResetDeadlines(report: PlanUsageReport, now: number, seen: Set<strin
 }
 
 function usageTone(used: number): string {
-  if (used >= 90) return "bg-danger";
-  if (used >= 70) return "bg-warning";
-  return "bg-success";
+  if (used >= 90) return "bg-bui-red";
+  if (used >= 70) return "bg-bui-orange";
+  return "bg-bui-green";
 }
 
 function windowLabel(label: string): string {
@@ -126,16 +127,16 @@ function WindowRow({
     : window.remainingPercent == null ? null : t("planUsage.left", { remaining: Math.round(window.remainingPercent) });
   return (
     <div className="grid grid-cols-[4.5rem_minmax(0,1fr)] items-center gap-x-3 gap-y-1">
-      <div className="text-[12px] text-ink-secondary">{label}</div>
+      <div className="text-[12px] text-bui-muted">{label}</div>
       {window.available && headline ? (
         <div className="min-w-0">
-          <div className="flex flex-wrap items-baseline gap-x-2 text-[13px] text-ink">
+          <div className="flex flex-wrap items-baseline gap-x-2 text-[13px] text-bui-ink">
             <span className="tabular-nums">{headline}</span>
-            {detail && <span data-plan-spend className="text-[12px] tabular-nums text-ink-secondary">{detail}</span>}
-            {when && <span className="text-[12px] text-ink-secondary">{t("planUsage.resetsIn", { when })}</span>}
+            {detail && <span data-plan-spend className="text-[12px] tabular-nums text-bui-muted">{detail}</span>}
+            {when && <span className="text-[12px] text-bui-muted">{t("planUsage.resetsIn", { when })}</span>}
           </div>
           <div
-            className="mt-1 h-1.5 overflow-hidden rounded-full bg-inset"
+            className="mt-1 h-1.5 overflow-hidden rounded-full bg-bui-inset"
             role="meter"
             aria-label={label}
             aria-valuemin={0}
@@ -146,7 +147,7 @@ function WindowRow({
           </div>
         </div>
       ) : (
-        <div className="text-[12px] text-ink-secondary">{t("planUsage.notReported")}</div>
+        <div className="text-[12px] text-bui-muted">{t("planUsage.notReported")}</div>
       )}
     </div>
   );
@@ -217,7 +218,7 @@ export function PlanUsageSummary() {
       note={spending.budget.spend ? formatPlanSpend(spending.budget.spend) : null} />;
   }
   if (!busiest) {
-    return <section data-usage-summary="own-ai" className={cn(SIMPLE_CARD, "px-4 py-3.5 text-[14px] leading-5 text-ink-secondary")}>{t("settings.simple.billing.ownAi")}</section>;
+    return <section data-usage-summary="own-ai" className={cn(SIMPLE_CARD, "px-4 py-3.5 text-[14px] leading-5 text-bui-muted")}>{t("settings.simple.billing.ownAi")}</section>;
   }
   const percent = Math.round(Math.min(100, Math.max(0, busiest.used)));
   const when = formatResetDistance(busiest.provider.weekly.resetsAt, now);
@@ -233,21 +234,16 @@ export function PlanUsage() {
   const settings = useContext(SettingsLook);
 
   const refreshButton = (
-    <button
-      type="button"
+    <BuiAction kind="inline"
       onClick={() => void load(true)}
       disabled={loading}
       aria-label={!settings ? t("planUsage.refresh") : undefined}
       title={!settings ? t("planUsage.refresh") : undefined}
-      className={
-        settings
-          ? "settings-quiet flex cursor-pointer items-center gap-1.5"
-          : "rounded-md p-2 text-ink-secondary interaction:bg-raised/50 hover:text-ink disabled:opacity-50"
-      }
+      className="flex items-center gap-1.5 p-1.5"
     >
       {loading ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <RefreshCw size={14} aria-hidden="true" />}
       {settings ? t("planUsage.refresh") : null}
-    </button>
+    </BuiAction>
   );
 
   // Settings: an empty state is one quiet row, and Refresh is the section's action.
@@ -255,7 +251,7 @@ export function PlanUsage() {
     return (
       <SettingsGroup label={t("settings.spending.aiLimits")} block="plan-usage"
         actions={refreshButton}
-        footnote={error ? <span role="alert" className="text-danger">{error}</span> : undefined}>
+        footnote={error ? <span role="alert" className="text-bui-danger">{error}</span> : undefined}>
         <SettingsRows><SettingsEmptyRow>{loading && !report ? t("planUsage.loading") : t("planUsage.emptyShort")}</SettingsEmptyRow></SettingsRows>
       </SettingsGroup>
     );
@@ -264,18 +260,18 @@ export function PlanUsage() {
   const body = (
     <>
       {!settings && <div className="mb-3 flex justify-end">{refreshButton}</div>}
-      {loading && !report && <p role="status" className="text-[13px] text-ink-secondary">{t("planUsage.loading")}</p>}
-      {error && <p role="alert" className="mb-3 text-[13px] text-danger">{error}</p>}
+      {loading && !report && <p role="status" className="text-[13px] text-bui-muted">{t("planUsage.loading")}</p>}
+      {error && <p role="alert" className="mb-3 text-[13px] text-bui-danger">{error}</p>}
       {report && report.providers.length === 0 && (
-        <p className="text-[13px] text-ink-secondary">{t("planUsage.empty")}</p>
+        <p className="text-[13px] text-bui-muted">{t("planUsage.empty")}</p>
       )}
       {report && report.providers.length > 0 && (
         <div className="flex flex-col gap-4">
           {report.providers.map((provider) => (
-            <div key={provider.id} className="border-t border-hairline/30 pt-3 first:border-t-0 first:pt-0">
+            <div key={provider.id} className="border-t border-bui-line pt-3 first:border-t-0 first:pt-0">
               <div className="mb-2 flex min-w-0 items-baseline gap-2">
-                <span className="truncate text-[14px] font-medium text-ink">{providerLabel(provider)}</span>
-                {provider.plan && <span className="truncate text-[12px] text-ink-secondary">{provider.plan}</span>}
+                <span className="truncate text-[14px] font-medium text-bui-ink">{providerLabel(provider)}</span>
+                {provider.plan && <span className="truncate text-[12px] text-bui-muted">{provider.plan}</span>}
               </div>
               {provider.ok ? (
                 <div className="flex flex-col gap-2">
@@ -298,10 +294,10 @@ export function PlanUsage() {
                   ))}
                   {(provider.models ?? []).length > 0 && (
                     <div className="mt-1 flex flex-col gap-2">
-                      <div className="text-[11px] font-medium uppercase tracking-[0.08em] text-ink-secondary">{t("planUsage.byModel")}</div>
+                      <div className="text-[11px] font-medium uppercase tracking-[0.08em] text-bui-muted">{t("planUsage.byModel")}</div>
                       {(provider.models ?? []).map((model) => (
                         <div key={model.name} className="flex flex-col gap-1">
-                          <div className="truncate text-[13px] font-medium text-ink">{model.name}</div>
+                          <div className="truncate text-[13px] font-medium text-bui-ink">{model.name}</div>
                           {model.windows.map((entry, index) => (
                             <WindowRow
                               key={`${model.name}-${entry.label}-${index}`}
@@ -322,7 +318,7 @@ export function PlanUsage() {
                   )}
                 </div>
               ) : (
-                <p className="text-[13px] text-danger">{providerError(provider)}</p>
+                <p className="text-[13px] text-bui-danger">{providerError(provider)}</p>
               )}
             </div>
           ))}

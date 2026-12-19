@@ -5,6 +5,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppState, Bot, InstanceInfo } from "@/state/store";
 import type { EffortLevel } from "../../shared/wire";
 import { Select } from "./Select";
+import { BuiAction } from "@/beautiful";
 
 // The store module touches window and localStorage at import time, so it is stubbed to render under the node
 // environment.
@@ -189,7 +190,7 @@ describe("OpenCode model variants", () => {
   it.each(["none", "default", "minimal", "removed"])("can clear %s to omission without asking for a default or none", (variant) => {
     const row = ModelVariantRow({ bot: selected(variant), threadId: "thread-atlas" })!;
     const clear = Children.toArray(row.props.children).find((child) =>
-      typeof child === "object" && "type" in child && child.type === "button") as ReactElement<{ onClick: () => void; title: string }>;
+      typeof child === "object" && "type" in child && child.type === BuiAction) as ReactElement<{ onClick: () => void; title: string }>;
     expect(clear.props.title).toContain("keeps its session or configured setting");
     clear.props.onClick();
     expect(fixture.dispatch).toHaveBeenLastCalledWith({ type: "setModel", botId: "atlas", threadId: "thread-atlas",
@@ -351,7 +352,7 @@ describe("OpenAI sign-ins in the rail", () => {
   it("opens the remembered OpenAI sign-in", () => {
     const onSelect = vi.fn();
     const rail = ModelEngineRail({ instances: [codex, plan], openaiInstance: plan, onSelect });
-    const button = Children.toArray(rail.props.children).find((child) => (child as ReactElement).type === "button") as ReactElement<{ onClick: () => void }>;
+    const button = Children.toArray(rail.props.children).find((child) => (child as ReactElement).type === BuiAction) as ReactElement<{ onClick: () => void }>;
     button.props.onClick();
     expect(onSelect).toHaveBeenLastCalledWith(plan);
   });
@@ -373,7 +374,7 @@ describe("Claude provider and account selection", () => {
       expect(markup).toContain('aria-label="OpenAI" aria-pressed="false"');
       expect(markup).not.toContain('aria-label="Personal"');
       expect(markup).not.toContain('aria-label="Work"');
-      expect(markup).toContain("min-w-16 max-w-24");
+      expect(markup).toContain("w-[70px]");
     }
   });
 
@@ -392,7 +393,7 @@ describe("Claude provider and account selection", () => {
     const onSelect = vi.fn();
     for (const claudeInstance of [work, undefined]) {
       const rail = ModelEngineRail({ instances: [personal, work], claudeInstance, onSelect });
-      const button = Children.toArray(rail.props.children).find((child) => (child as ReactElement).type === "button") as ReactElement<{ onClick: () => void }>;
+      const button = Children.toArray(rail.props.children).find((child) => (child as ReactElement).type === BuiAction) as ReactElement<{ onClick: () => void }>;
       button.props.onClick();
       expect(onSelect).toHaveBeenLastCalledWith(claudeInstance ?? personal);
     }
@@ -404,7 +405,7 @@ describe("Claude provider and account selection", () => {
     for (const claudeInstance of [workIcon, undefined]) {
       const target = claudeInstance ?? personalIcon;
       const rail = ModelEngineRail({ instances: [personalIcon, workIcon], claudeInstance, onSelect: () => {} });
-      const button = Children.toArray(rail.props.children).find((child) => (child as ReactElement).type === "button") as ReactElement<{ children: ReactNode }>;
+      const button = Children.toArray(rail.props.children).find((child) => (child as ReactElement).type === BuiAction) as ReactElement<{ children: ReactNode }>;
       const mark = Children.toArray(button.props.children)[0] as ReactElement<{ instance: InstanceInfo }>;
       expect(mark.props.instance).toBe(target);
     }

@@ -1,16 +1,14 @@
+import { BuiAction, BuiButton, BuiTextField } from "@/beautiful";
 import { useState } from "react";
 import { Loader2, Plus, Trash2 } from "lucide-react";
 
 import { api, useStore, type InstanceInfo } from "@/state/store";
 import { t } from "@/lib/i18n";
-import { cn } from "@/lib/cn";
 import { ConfirmDialog } from "./ConfirmDialog";
-import { KEY_FIELD } from "./keys/KeyRow";
 
 type Engine = "claude" | "codex";
 // Placeholders only: an Anthropic key already has its own engine in Settings → Keys. An empty Codex URL means OpenAI.
 const OFFICIAL = { claude: { url: "https://api.anthropic.com", model: "deepseek-chat" }, codex: { url: "https://api.openai.com/v1", model: "" } };
-const INPUT = cn(KEY_FIELD, "font-sans");
 interface Draft {
   name: string;
   url: string;
@@ -66,33 +64,33 @@ function EndpointForm({ instance, engine, onDone }: { instance?: InstanceInfo; e
   };
 
   return (
-    <form data-claude-endpoint-form={engine === "claude" ? instance?.instanceId ?? "new" : undefined} data-codex-endpoint-form={engine === "codex" ? instance?.instanceId ?? "new" : undefined} className="flex flex-col gap-2 rounded-xl border border-hairline/50 bg-inset p-3"
+    <form data-claude-endpoint-form={engine === "claude" ? instance?.instanceId ?? "new" : undefined} data-codex-endpoint-form={engine === "codex" ? instance?.instanceId ?? "new" : undefined} className="flex flex-col gap-2 rounded-bui-card border border-bui-line bg-bui-inset p-3"
       onSubmit={(event) => { event.preventDefault(); void save(); }}>
-      <p className="text-[12px] leading-4 text-ink-secondary">{t(engine === "codex" ? "agentEndpoints.responses" : "agentEndpoints.messages")}</p>
-      <label className="flex flex-col gap-1 text-[12px] font-medium text-ink">
+      <p className="text-[12px] leading-4 text-bui-muted">{t(engine === "codex" ? "agentEndpoints.responses" : "agentEndpoints.messages")}</p>
+      <label className="flex flex-col gap-1 text-[12px] font-medium text-bui-ink">
         {t("claudeEndpoints.name")}
-        <input {...field("name")} maxLength={80} autoFocus aria-label={t("claudeEndpoints.name")} className={INPUT} />
+        <BuiTextField {...field("name")} maxLength={80} autoFocus aria-label={t("claudeEndpoints.name")} className="h-8" />
       </label>
-      <label className="flex flex-col gap-1 text-[12px] font-medium text-ink">
+      <label className="flex flex-col gap-1 text-[12px] font-medium text-bui-ink">
         {t("claudeEndpoints.baseUrl")}
-        <input {...field("url")} type="url" maxLength={2048} placeholder={official.url} aria-label={t("claudeEndpoints.baseUrl")} className={cn(INPUT, "font-mono")} />
+        <BuiTextField {...field("url")} type="url" maxLength={2048} placeholder={official.url} aria-label={t("claudeEndpoints.baseUrl")} className="h-8 font-mono" />
       </label>
-      <label className="flex flex-col gap-1 text-[12px] font-medium text-ink">
+      <label className="flex flex-col gap-1 text-[12px] font-medium text-bui-ink">
         {t("claudeEndpoints.token")}
-        <input {...field("token")} type="password" maxLength={4096} autoComplete="off" aria-label={t("claudeEndpoints.token")} className={cn(INPUT, "font-mono")}
+        <BuiTextField {...field("token")} type="password" maxLength={4096} autoComplete="off" aria-label={t("claudeEndpoints.token")} className="h-8 font-mono"
           placeholder={instance ? t("claudeEndpoints.tokenKeep") : ""} />
       </label>
-      <label className="flex flex-col gap-1 text-[12px] font-medium text-ink">
+      <label className="flex flex-col gap-1 text-[12px] font-medium text-bui-ink">
         {t("claudeEndpoints.model")}
-        <input {...field("model")} maxLength={160} placeholder={official.model} aria-label={t("claudeEndpoints.model")} className={cn(INPUT, "font-mono")} />
+        <BuiTextField {...field("model")} maxLength={160} placeholder={official.model} aria-label={t("claudeEndpoints.model")} className="h-8 font-mono" />
       </label>
-      <p className="text-[12px] leading-4 text-ink-secondary">{t("claudeEndpoints.modelHint")}</p>
-      {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
+      <p className="text-[12px] leading-4 text-bui-muted">{t("claudeEndpoints.modelHint")}</p>
+      {error && <p role="alert" className="text-[12px] text-bui-danger">{error}</p>}
       <div className="flex justify-end gap-2">
-        <button type="button" onClick={onDone} disabled={saving} className="rounded-lg px-3 py-1.5 text-[12px] text-ink-secondary interaction:bg-raised/50 disabled:opacity-50">{t("common.cancel")}</button>
-        <button type="submit" disabled={saving || !ready} className="flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-[12px] font-semibold text-white hover:brightness-110 disabled:opacity-50">
+        <BuiButton variant="ghost" size="sm" onClick={onDone} disabled={saving}>{t("common.cancel")}</BuiButton>
+        <BuiButton variant="primary" size="sm" htmlType="submit" disabled={saving || !ready}>
           {saving && <Loader2 size={13} className="animate-spin" />}{t("common.save")}
-        </button>
+        </BuiButton>
       </div>
     </form>
   );
@@ -123,20 +121,20 @@ function EndpointRow({ instance, onEdit }: { instance: InstanceInfo; onEdit: () 
     <li data-claude-endpoint={instance.claudeEndpoint ? instance.instanceId : undefined} data-codex-endpoint={instance.codexEndpoint ? instance.instanceId : undefined} className="px-3 py-2.5">
       <div className="flex min-h-9 items-center gap-3">
         <div className="min-w-0 flex-1">
-          <div className="truncate text-[13px] font-medium text-ink" title={instance.displayName}>{instance.displayName}</div>
-          <div className="truncate font-mono text-[11px] text-ink-secondary" title={endpoint?.baseUrl}>{endpoint?.baseUrl}</div>
+          <div className="truncate text-[13px] font-medium text-bui-ink" title={instance.displayName}>{instance.displayName}</div>
+          <div className="truncate font-mono text-[11px] text-bui-muted" title={endpoint?.baseUrl}>{endpoint?.baseUrl}</div>
         </div>
-        <button type="button" onClick={onEdit} disabled={removing} className="shrink-0 rounded-lg px-2.5 py-1.5 text-[12px] font-medium text-ink-secondary interaction:bg-raised/50 hover:text-ink disabled:opacity-50">
+        <BuiButton variant="ghost" size="sm" onClick={onEdit} disabled={removing} className="shrink-0">
           {t("claudeEndpoints.edit")}
-        </button>
-        <button type="button" disabled={removing || usedBy > 0} onClick={() => setConfirming(true)}
+        </BuiButton>
+        <BuiAction kind="icon" disabled={removing || usedBy > 0} onClick={() => setConfirming(true)}
           title={usedBy > 0 ? t("accounts.inUse", { count: String(usedBy) }) : t("accounts.remove")}
           aria-label={t("claudeEndpoints.remove", { name: instance.displayName })}
-          className="flex size-8 shrink-0 items-center justify-center rounded-lg text-danger interaction:bg-danger/10 disabled:cursor-not-allowed disabled:opacity-50">
+          className="shrink-0 text-bui-danger">
           {removing ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
-        </button>
+        </BuiAction>
       </div>
-      {error && <p role="alert" className="mt-1 text-[12px] text-danger">{error}</p>}
+      {error && <p role="alert" className="mt-1 text-[12px] text-bui-danger">{error}</p>}
       <ConfirmDialog open={confirming} title={t("accounts.removeTitle", { name: instance.displayName })}
         body={t("claudeEndpoints.removeBody")} confirmLabel={t("accounts.remove")} tone="neutral" pending={removing}
         onCancel={() => setConfirming(false)} onConfirm={() => void remove()} />
@@ -150,20 +148,20 @@ function AgentEndpoints({ engine }: { engine: Engine }) {
   const [open, setOpen] = useState<string | null>(null);
   return (
     <div data-claude-endpoints={engine === "claude" ? "" : undefined} data-codex-endpoints={engine === "codex" ? "" : undefined} className="mt-3 space-y-2">
-      <div className="text-[13px] leading-[18px] text-ink">{t(engine === "claude" ? "claudeEndpoints.title" : "agentEndpoints.codexTitle")}</div>
-      <p className="text-[12px] leading-4 text-ink-secondary">{t(engine === "claude" ? "claudeEndpoints.hint" : "agentEndpoints.codexHint")}</p>
+      <div className="text-[13px] leading-[18px] text-bui-ink">{t(engine === "claude" ? "claudeEndpoints.title" : "agentEndpoints.codexTitle")}</div>
+      <p className="text-[12px] leading-4 text-bui-muted">{t(engine === "claude" ? "claudeEndpoints.hint" : "agentEndpoints.codexHint")}</p>
       {endpoints.length === 0
-        ? <p className="text-[12px] leading-4 text-ink-secondary">{t("claudeEndpoints.empty")}</p>
-        : <ul className="divide-y divide-hairline/40 rounded-xl border border-hairline/50 bg-panel/40">
+        ? <p className="text-[12px] leading-4 text-bui-muted">{t("claudeEndpoints.empty")}</p>
+        : <ul className="divide-y divide-bui-soft rounded-bui-card border border-bui-line bg-bui-surface/40">
           {endpoints.map((instance) => open === instance.instanceId
             ? <li key={instance.instanceId} className="p-3"><EndpointForm engine={engine} instance={instance} onDone={() => setOpen(null)} /></li>
             : <EndpointRow key={instance.instanceId} instance={instance} onEdit={() => setOpen(instance.instanceId)} />)}
         </ul>}
       {open === "new"
         ? <EndpointForm engine={engine} onDone={() => setOpen(null)} />
-        : <button type="button" onClick={() => setOpen("new")} className="flex min-h-8 w-fit items-center gap-1.5 rounded-lg px-2 py-1.5 text-[13px] font-medium text-ink-secondary outline-none interaction:bg-raised/50 hover:text-ink focus-visible:ring-2 focus-visible:ring-accent">
+        : <BuiButton variant="ghost" size="sm" onClick={() => setOpen("new")} className="w-fit">
           <Plus size={14} />{t("claudeEndpoints.add")}
-        </button>}
+        </BuiButton>}
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { BuiButton, BuiTextField } from "@/beautiful";
 import { Children, isValidElement, type ReactElement, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -45,7 +46,7 @@ function render(props: Parameters<typeof KeyRow>[0]) {
   return nodes(KeyRow(props));
 }
 const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
-const input = (tree: Array<ReactElement<Props>>) => tree.find((node) => node.type === "input")!;
+const input = (tree: Array<ReactElement<Props>>) => tree.find((node) => node.type === BuiTextField)!;
 
 async function enterKey(props: Parameters<typeof KeyRow>[0]) {
   input(render(props)).props.onChange!({ target: { value: KEY } });
@@ -149,7 +150,7 @@ describe("a key saved in Settings → API keys", () => {
   it("reports a removed key as removed, once, and a failed remove not at all", async () => {
     fixture.config = { anthropic: { configured: true, last4: "6789" } };
     fixture.api.mockRejectedValueOnce(new ApiError("busy", 409, { error: "busy" })).mockResolvedValueOnce({ anthropic: { configured: false } });
-    const remove = () => render({ id: "anthropic" }).find((node) => node.type === "button" && node.props["data-key-remove"])!;
+    const remove = () => render({ id: "anthropic" }).find((node) => node.type === BuiButton && node.props["data-key-remove"])!;
     remove().props.onClick!();
     await flush();
     expect(fixture.track).not.toHaveBeenCalled();
@@ -161,7 +162,7 @@ describe("a key saved in Settings → API keys", () => {
   });
 
   it("offers Remove for a Composio project key of the person's own, and none for the managed connection", async () => {
-    const remove = () => render({ id: "composio" }).find((node) => node.type === "button" && node.props["data-key-remove"]);
+    const remove = () => render({ id: "composio" }).find((node) => node.type === BuiButton && node.props["data-key-remove"]);
     fixture.config = { composio: { configured: true, mode: "managed" } };
     expect(remove()).toBeUndefined();
     fixture.config = { composio: { configured: true, mode: "self-hosted" } };

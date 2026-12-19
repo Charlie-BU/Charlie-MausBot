@@ -1,6 +1,6 @@
 import { engineDisplayName } from "@/lib/engine-rail";
 import { modelLabel, modelProvider } from "@/lib/model-label";
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { overlayPortal as createPortal } from "@/components/ModalPresence";
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, KeyRound, Loader2, RefreshCw } from "lucide-react";
 import { useStore, currentTaskBot, type Bot, type InstanceInfo, type ModelSelection } from "@/state/store"; import { sameFields, useStoreActions, useStoreSelector } from "@/state/store-select";
@@ -13,7 +13,7 @@ import { pickerPlacement, type PickerPlacement } from "@/lib/picker-placement";
 import type { Typeahead } from "@/lib/menu-keys";
 import { usePopoverDismiss } from "@/hooks/use-popover-dismiss";
 import { InstanceProviderMark } from "./ProviderIcons";
-import { ELEVATED_FLOAT, ELEVATED_HOVER } from "./elevated";
+import { BuiAction, BuiBadge, BuiIconButton, useBuiScope } from "@/beautiful";
 import { ApiKeyHint, EngineSetup, EngineUpdateNotice, InstanceAccountNotes, needsCli, needsSignIn, openKeysFor } from "./EngineSetup";
 import { offersLocalModels, probeLocalModels } from "./local-model-probe";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -22,7 +22,6 @@ import { approvalModeFor, modelSwitchNeedsAsk } from "../../shared/approval-mode
 import { cn } from "@/lib/cn";
 import { useMenuMotion } from "./MenuMotion";
 import { apiKeysLabel, ClaudeAccountSelect, engineStatus, ModelEngineRail, ModelRow, ModelSearch } from "./ModelPickerFull";
-import { MENU_LABEL, MENU_LINE, MENU_ROW, MENU_SEPARATOR, MENU_STROKE, MENU_TRAILING } from "./menu-recipe";
 import { modelMenuKey, modelMenuPointerMove } from "./model-menu-keys";
 import { lockedWhileBusy, offersReasoning, useRefocusAfterPick, variantChoices, variantLabel } from "./model-picker-reasoning";
 import { BusyModelMenu } from "./ModelPickerBusyMenu";
@@ -37,6 +36,9 @@ import { PhoneModelSheet } from "./PhoneModelSheet";
 import { Select } from "./Select";
 import { NestedMenuHost } from "./SidebarPopoverMenu";
 
+const MENU_LABEL = "shrink-0 px-2.5 py-1.5 text-[12px] font-medium leading-4 text-bui-muted";
+const MENU_LINE = "flex min-h-9 shrink-0 items-center gap-2 px-3 text-[13px]";
+const MENU_TRAILING = "shrink-0 text-bui-muted rtl:-scale-x-100";
 const COMPACT_MODEL_COUNT = 5;
 
 
@@ -87,9 +89,7 @@ export function EffortRow({
       {label}
       <div className="mt-2 flex flex-wrap gap-1" role="group" aria-label={t("model.effort.label")}>
         {[undefined, ...levels].map((level) => (
-          <button
-            key={level ?? "default"}
-            type="button"
+          <BuiAction kind="chip" key={level ?? "default"}
             aria-pressed={selection.effort === level}
             title={
               level === undefined
@@ -97,15 +97,9 @@ export function EffortRow({
                 : t("model.effort.ask", { level: effortLabel(level) })
             }
             onClick={() => dispatch({ type: "setModel", botId: bot.id, threadId, selection: { ...selection, effort: level } })}
-            className={cn(
-              "rounded-full border px-2.5 py-1 text-[12px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70",
-              selection.effort === level
-                ? "border-accent/60 bg-control text-ink"
-                : "border-hairline/40 text-ink-secondary interaction:bg-raised/50 hover:text-ink",
-            )}
           >
             {level === undefined ? t("model.effort.default") : effortLabel(level)}
-          </button>
+          </BuiAction>
         ))}
       </div>
     </div>
@@ -146,42 +140,36 @@ export function ModelVariantRow({ bot, threadId, className, label, compact = fal
           {options.map((option, index) => <option key={option.id} value={String(index)}>{variantLabel(option, instance.driverKind)}</option>)}
         </Select>
       </label>
-      {missing && <p className={cn("mt-1 text-ink-secondary", quiet ? "text-[12px] leading-4 text-ink-tertiary" : "text-[11px]")}>{unavailable ? t("model.variant.unavailableHelp") : t("model.variant.unverifiedHelp")}</p>}
+      {missing && <p className={cn("mt-1 text-bui-muted", quiet ? "text-[12px] leading-4 text-bui-muted" : "text-[11px]")}>{unavailable ? t("model.variant.unavailableHelp") : t("model.variant.unverifiedHelp")}</p>}
     </div>
   );
   return (
     <div className={className}>
       {label}
       {(selection.variant === undefined || missing) && (
-        <p className="mt-2 text-[12px] text-ink-secondary">
+        <p className="mt-2 text-[12px] text-bui-muted">
           {unavailable ? t("model.variant.unavailableChoice", { variant: selection.variant ?? "" })
             : missing ? t("model.variant.unverifiedChoice", { variant: selection.variant ?? "" }) : t("model.variant.none")}
           {current !== undefined && ` ${t("model.variant.sessionValue", { variant: variantLabel(options.find((option) => option.id === current) ?? { id: current, label: current }, instance.driverKind) })}`}
         </p>
       )}
       {selection.variant !== undefined && (
-        <button type="button" onClick={() => choose()}
+        <BuiAction kind="inline" onClick={() => choose()}
           title={t("model.variant.clearHint")}
-          className="mt-2 block text-[12px] text-ink-secondary underline underline-offset-2 hover:text-ink">
+          className="mt-2 block text-[12px] text-bui-muted underline underline-offset-2 hover:text-bui-ink">
           {t("model.variant.clear")}
-        </button>
+        </BuiAction>
       )}
       {options.length > 0 && (
         <div className="mt-2 flex flex-wrap gap-1" role="group" aria-label={t("model.variant.label")}>
           {options.map((option) => (
-            <button
-              key={option.id}
-              type="button"
+            <BuiAction kind="chip" key={option.id}
               aria-pressed={selection.variant === option.id}
               title={t("model.variant.use", { variant: variantLabel(option, instance.driverKind) })}
               onClick={() => choose(option.id)}
-              className={cn(
-                "rounded-full border px-2.5 py-1 text-[12px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70",
-                selection.variant === option.id ? "border-accent/60 bg-control text-ink" : "border-hairline/40 text-ink-secondary interaction:bg-raised/50 hover:text-ink",
-              )}
             >
               {variantLabel(option, instance.driverKind)}
-            </button>
+            </BuiAction>
           ))}
         </div>
       )}
@@ -190,7 +178,7 @@ export function ModelVariantRow({ bot, threadId, className, label, compact = fal
 }
 
 const POPOVER_WIDTH = 420;
-const POPOVER_HEIGHT = 600;
+const POPOVER_HEIGHT = 648;
 export const SIMPLE_POPOVER_WIDTH = 324;
 const MENU_ITSELF = ":scope";
 
@@ -306,7 +294,11 @@ export function ModelPicker({
     reading: open && (loadingInstances || refreshingId !== null),
     selectedIsCustom: Boolean(railInstance?.models.options.some((option) => option.id === selection.model && option.custom)) }, () => resetList());
 
-  const refreshLocalInstances = useCallback(() => {
+  const refreshOnOpen = useEffectEvent(() => {
+    if ((!hasOfficialModels && !customOnly) || modelsAwaitEngine(railInstance)) {
+      refreshModels(displayedInstanceId);
+      return;
+    }
     if (refreshingRef.current) return;
     refreshingRef.current = true;
     setLoadingInstances(true);
@@ -316,7 +308,7 @@ export function ModelPicker({
         refreshingRef.current = false;
         setLoadingInstances(false);
       });
-  }, [refreshInstances]);
+  });
 
   const refreshModels = (instanceId: string | undefined) => {
     if (refreshingRef.current || !instanceId) return;
@@ -333,8 +325,8 @@ export function ModelPicker({
 
   // An engine with no models listed yet, or only a list it never confirmed, is asked for them, then they are shown.
   useEffect(() => {
-    if (open) ((hasOfficialModels || customOnly) && !modelsAwaitEngine(railInstance) ? refreshLocalInstances : () => refreshModels(displayedInstanceId))();
-  }, [open, refreshLocalInstances]);
+    if (open) refreshOnOpen();
+  }, [open]);
 
   useEffect(() => {
     if (bot.busy) setOpen(false);
@@ -456,7 +448,7 @@ export function ModelPicker({
   const canReturnToOfficial = official.length > 0 && !isCustomOnly(railInstance);
   const lookingForLocal = Boolean(railInstance && probing.has(railInstance.instanceId));
   const lookingForLocalStatus = (
-    <div role="status" className={cn(MENU_LINE, "justify-center text-ink-tertiary")}>
+    <div role="status" className={cn(MENU_LINE, "justify-center text-bui-muted")}>
       <Loader2 size={14} className="shrink-0 animate-spin" aria-hidden="true" />
       {t("model.lookingLocal")}
     </div>
@@ -498,7 +490,7 @@ export function ModelPicker({
     ref: triggerRef,
     "data-tour": "model",
     type: "button" as const,
-   disabled: locked,
+    disabled: locked,
     onClick: () => (open ? close(false) : openMenu()),
     onKeyDown: (event: ReactKeyboardEvent<HTMLButtonElement>) => {
       if (event.key === "Escape" && open) {
@@ -517,16 +509,17 @@ export function ModelPicker({
     title: `${summary}${busyLine}`,
   };
 
+  const menuScope = useBuiScope(cn("bui-flyout bui-model-picker z-[80] flex flex-col overflow-hidden", motion.className));
   const trigger = (
-    <button
+    <BuiAction kind="custom"
       {...triggerProps}
       className={cn(
-        "group flex items-center gap-1.5 rounded-full py-1 pl-2 pr-2.5 text-[13px] text-ink disabled:cursor-not-allowed",
+        "group flex items-center gap-1.5 rounded-full py-1 pl-2 pr-2.5 text-[13px] text-bui-ink disabled:cursor-not-allowed",
         contained
-          ? "interaction:bg-raised/50 aria-expanded:bg-ink/[0.08] disabled:opacity-50 disabled:hover:bg-transparent"
+          ? "interaction:bg-bui-hover aria-expanded:bg-bui-canvas disabled:opacity-50 disabled:hover:bg-transparent"
           : iconOnly
-            ? "size-9 max-md:size-11 justify-center border border-edge bg-composer p-0 interaction:bg-raised/50"
-            : cn(ELEVATED_FLOAT, ELEVATED_HOVER, "disabled:text-ink-tertiary "),
+            ? "size-9 max-md:size-11 justify-center border border-bui-line bg-bui-surface p-0 interaction:bg-bui-hover"
+            : "min-h-8 bg-bui-surface shadow-bui-card interaction:bg-bui-hover aria-expanded:bg-bui-hover disabled:text-bui-muted",
         !iconOnly && !contained && active && !showActiveAccount && cn(COMPACT_SQUARE, USAGE_WARN_WIDENS),
       )}
     >
@@ -541,17 +534,17 @@ export function ModelPicker({
         <span className={cn("flex min-w-0 items-center gap-1", !contained && active && "@max-4xl/chathead:hidden")}>
           <span className="max-w-[160px] truncate">
             {active && showActiveAccount && (
-              <span data-model-account className="text-ink-secondary">{engineDisplayName(active)} · </span>
+              <span data-model-account className="text-bui-muted">{engineDisplayName(active)} · </span>
             )}
             {modelLabel(active, selection.model)}
             {active && modelProvider(active, selection.model) && (
-              <span className="text-ink-secondary"> · {modelProvider(active, selection.model)}</span>
+              <span className="text-bui-muted"> · {modelProvider(active, selection.model)}</span>
             )}
           </span>
           {selectedVariantLabel !== undefined ? (
-            <span data-model-variant className="max-w-[120px] truncate text-ink-secondary">· {selectedVariantLabel}</span>
+            <span data-model-variant className="max-w-[120px] truncate text-bui-muted">· {selectedVariantLabel}</span>
           ) : selection.effort && (
-            <span data-model-effort className="shrink-0 text-ink-secondary">
+            <span data-model-effort className="shrink-0 text-bui-muted">
               · {effortLabel(selection.effort)}
             </span>
           )}
@@ -560,58 +553,39 @@ export function ModelPicker({
         <ChevronDown
           size={12}
           className={cn(
-            "text-ink-tertiary transition-transform",
+            "text-bui-muted transition-transform",
             open && "rotate-180",
             !contained && active && "@max-4xl/chathead:hidden",
           )}
         />
       </>}
-    </button>
+    </BuiAction>
   );
-
-
 
   const fullPane = (
     <>
-
       <div className="flex min-h-0 min-w-0 flex-1">
         {pickerInstances.length > 0 && <ModelEngineRail instances={pickerInstances} selectedInstance={railInstance} claudeInstance={claudeRailInstance} openaiInstance={openaiRailInstance} onSelect={selectRail}
           onAddApiKeys={remote ? undefined : openApiKeys} />}
 
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
+        <div className="bui-scroll flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overscroll-contain">
           {railInstance ? (
             <>
-              <div className="shrink-0 px-3.5 pb-2 pt-3">
+              <div className="shrink-0 px-3.5 pb-2.5 pt-3">
                 <div className="flex items-center justify-between gap-3">
-                  <div className="truncate text-[14px] font-semibold leading-5 text-ink">{signInFamily(railInstance) ? SIGN_IN_FAMILY_LABEL[signInFamily(railInstance)!] : engineDisplayName(railInstance)}</div>
-                  <div className="flex shrink-0 items-center gap-1">
-                    <button
-                      type="button"
-                      data-model-refresh
-                      disabled={loadingInstances || refreshingId !== null}
-                      onClick={() => refreshModels(railInstance.instanceId)}
-                      aria-label={
-                        loadingInstances || refreshingId !== null
-                          ? t("model.refreshing", { name: engineDisplayName(railInstance) })
-                          : t("model.refresh", { name: engineDisplayName(railInstance) })
-                      }
+                  <div className="truncate text-[14px] font-semibold leading-5 text-bui-ink">{signInFamily(railInstance) ? SIGN_IN_FAMILY_LABEL[signInFamily(railInstance)!] : engineDisplayName(railInstance)}</div>
+                  <div className="flex min-w-0 max-w-[62%] items-center gap-1">
+                    <BuiIconButton size="sm" data-model-refresh
+                      label={loadingInstances || refreshingId !== null
+                        ? t("model.refreshing", { name: engineDisplayName(railInstance) })
+                        : t("model.refresh", { name: engineDisplayName(railInstance) })}
                       title={t("model.refreshTitle")}
-                      className="flex size-7 items-center justify-center rounded-full text-ink-tertiary interaction:bg-raised/50 hover:text-ink disabled:cursor-wait"
-                    >
-                      {loadingInstances || refreshingId !== null ? (
-                        <Loader2 size={14} className="animate-spin" aria-hidden="true" />
-                      ) : (
-                        <RefreshCw size={14} strokeWidth={MENU_STROKE} aria-hidden="true" />
-                      )}
-                    </button>
-                    <span
-                      className={cn(
-                        "flex h-5 shrink-0 items-center rounded-full px-2 text-[11px] font-medium leading-4",
-                        blocked ? "bg-warning/10 text-warning" : "bg-success/10 text-success",
-                      )}
-                    >
+                      icon={<RefreshCw size={14} strokeWidth={1.5} aria-hidden />}
+                      loading={loadingInstances || refreshingId !== null}
+                      onClick={() => refreshModels(railInstance.instanceId)} />
+                    <BuiBadge tone={blocked ? "orange" : "green"} className="max-w-36 truncate">
                       {pane === "custom" && !blocked && railInstance.access !== "api" ? t("model.localModels") : engineStatus(railInstance)}
-                    </span>
+                    </BuiBadge>
                   </div>
                 </div>
                 {isClaudeAccount(railInstance) && claudeAccounts.length > 1 && (
@@ -626,41 +600,40 @@ export function ModelPicker({
                 )}
                 {railInstance.access === "api"
                   ? <ApiKeyHint instance={railInstance} />
-                  : pane === "custom" && <div className="mt-0.5 text-[12px] leading-4 text-ink-tertiary">{t("model.localHint")}</div>}
+                  : pane === "custom" && <div className="mt-0.5 text-[12px] leading-4 text-bui-muted">{t("model.localHint")}</div>}
               </div>
 
               {pane === "custom" && canReturnToOfficial && (
                 <div className="shrink-0 px-1.5 pb-1">
-                  <button
-                    type="button"
+                  <BuiAction kind="option"
                     data-menu-row
                     onClick={() => {
                       setPane("main");
                       resetList();
                     }}
-                    className={cn(MENU_ROW, "text-ink-secondary hover:text-ink")}
+                    className="text-bui-muted hover:text-bui-ink"
                   >
-                    <ChevronLeft size={16} strokeWidth={MENU_STROKE} className="shrink-0 rtl:-scale-x-100" aria-hidden="true" />
+                    <ChevronLeft size={16} strokeWidth={1.5} className="shrink-0 rtl:-scale-x-100" aria-hidden="true" />
                     <span className="min-w-0 flex-1 truncate">{t("model.backTo", { name: engineDisplayName(railInstance) })}</span>
-                  </button>
+                  </BuiAction>
                 </div>
               )}
 
               {railInstance.policy ? (
-                <div data-policy-blocked className="min-h-0 flex-1 overflow-y-auto px-3.5 pb-3 pt-1 text-[13px] leading-[18px] text-ink-secondary">
-                  <p className="font-medium text-ink">{t("policy.managedBy", { organization: railInstance.policy.organizationName })}</p>
+                <div data-policy-blocked className="min-h-0 flex-1 overflow-y-auto px-3.5 pb-3 pt-1 text-[13px] leading-[18px] text-bui-muted">
+                  <p className="font-medium text-bui-ink">{t("policy.managedBy", { organization: railInstance.policy.organizationName })}</p>
                   <p className="mt-1">{t(railInstance.policy.team ? "policy.teamModelBlocked" : "policy.modelBlocked", { organization: railInstance.policy.organizationName })}</p>
                 </div>
               ) : blocked ? (
                 <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3 pt-1">
                   <EngineSetup instance={railInstance} intent={pane === "custom" ? "inject" : "cloud"} quiet={false} onHost={remote} />
                   {!remote && railInstance.claudeAccount && needsSignIn(railInstance) && pane !== "custom" && (
-                    <p className="mt-2 px-1.5 text-[12px] leading-4 text-ink-tertiary">
+                    <p className="mt-2 px-1.5 text-[12px] leading-4 text-bui-muted">
                       {railInstance.claudeAccount.signInShell === "powershell" && `${t("engines.account.powershell")} `}
                       {t("engines.account.signInHint")}
                     </p>
                   )}
-                  <p className="mt-2 text-center text-[12px] leading-4 text-ink-tertiary">
+                  <p className="mt-2 text-center text-[12px] leading-4 text-bui-muted">
                     {railInstance.snapshot.chatgptPlan ? t("engineSetup.chatgpt.modelsAfterSignIn") : pane === "main" && official.length > 0
                       ? official.length === 1
                         ? t("model.afterSetupOne")
@@ -682,16 +655,16 @@ export function ModelPicker({
                     />
                   )}
 
-                  <div data-model-list className="flex min-h-[min(180px,30dvh)] flex-1 flex-col gap-0.5 overflow-y-auto p-1.5">
+                  <div data-model-list className="bui-scroll flex min-h-[min(132px,24dvh)] flex-1 flex-col gap-0.5 overflow-y-auto overscroll-contain px-1.5 pb-2">
                     {pane === "main" && loadingList ? (
-                      <div role="status" className={cn(MENU_LINE, "justify-center text-ink-tertiary")}>
+                      <div role="status" className={cn(MENU_LINE, "justify-center text-bui-muted")}>
                         <Loader2 size={14} className="shrink-0 animate-spin" aria-hidden="true" />
                         {t("model.loadingModels", { name: engineDisplayName(railInstance) })}
                       </div>
                     ) : pane === "main" ? (
                       <>
                         {railInstance.snapshot.update && (
-                          <EngineUpdateNotice update={railInstance.snapshot.update} instance={railInstance} className="mx-0.5 mb-1.5" />
+                          <EngineUpdateNotice compact update={railInstance.snapshot.update} instance={railInstance} className="mx-0.5 mb-1.5" />
                         )}
                         <div className={MENU_LABEL}>
                           {query
@@ -702,21 +675,21 @@ export function ModelPicker({
                         </div>
                         {shownOfficial.map(renderRow)}
                         {shownOfficial.length === 0 && (
-                          <div className="px-2 py-5 text-center text-[13px] leading-[18px] text-ink-secondary">
+                          <div className="px-2 py-5 text-center text-[13px] leading-[18px] text-bui-muted">
                             {t("model.noMatch", { query: query.trim() })}
                           </div>
                         )}
                         {!query && !showAll && official.length > compactOfficial.length && (
-                          <button type="button" data-menu-row onClick={() => setShowAll(true)} className={cn(MENU_ROW, "text-ink-secondary hover:text-ink")}>
+                          <BuiAction kind="option" data-menu-row onClick={() => setShowAll(true)} className="text-bui-muted hover:text-bui-ink">
                             <span className="min-w-0 flex-1 truncate">{t("model.showAll", { count: official.length })}</span>
-                            <ChevronDown size={16} strokeWidth={MENU_STROKE} className={MENU_TRAILING} aria-hidden="true" />
-                          </button>
+                            <ChevronDown size={16} strokeWidth={1.5} className={MENU_TRAILING} aria-hidden="true" />
+                          </BuiAction>
                         )}
                         {!query && showAll && official.length > COMPACT_MODEL_COUNT && (
-                          <button type="button" data-menu-row onClick={() => setShowAll(false)} className={cn(MENU_ROW, "text-ink-secondary hover:text-ink")}>
+                          <BuiAction kind="option" data-menu-row onClick={() => setShowAll(false)} className="text-bui-muted hover:text-bui-ink">
                             <span className="min-w-0 flex-1 truncate">{t("model.showSuggested")}</span>
-                            <ChevronUp size={16} strokeWidth={MENU_STROKE} className={MENU_TRAILING} aria-hidden="true" />
-                          </button>
+                            <ChevronUp size={16} strokeWidth={1.5} className={MENU_TRAILING} aria-hidden="true" />
+                          </BuiAction>
                         )}
                       </>
                     ) : (
@@ -724,16 +697,16 @@ export function ModelPicker({
                         {lookingForLocal && custom.length > 0 && lookingForLocalStatus}
                         {pinned.length > 0 && <div className={MENU_LABEL}>{t("model.loadedNow")}</div>}
                         {pinned.map(renderRow)}
-                        {pinned.length > 0 && rest.length > 0 && <div role="separator" className={MENU_SEPARATOR} />}
+                        {pinned.length > 0 && rest.length > 0 && <div role="separator" className="mx-2 my-1 h-px shrink-0 bg-bui-soft" />}
                         {rest.map(renderRow)}
                         {custom.length === 0 && (lookingForLocal ? lookingForLocalStatus : (
                           <div className="px-3 py-6 text-center">
-                            <div className="text-[13px] leading-[18px] text-ink">{t("model.noLocal")}</div>
-                            <div className="mt-1 text-[12px] leading-4 text-ink-tertiary">{t("model.noLocalHint")}</div>
+                            <div className="text-[13px] leading-[18px] text-bui-ink">{t("model.noLocal")}</div>
+                            <div className="mt-1 text-[12px] leading-4 text-bui-muted">{t("model.noLocalHint")}</div>
                           </div>
                         ))}
                         {custom.length > 0 && filteredCustom.length === 0 && (
-                          <div className="px-2 py-5 text-center text-[13px] leading-[18px] text-ink-secondary">
+                          <div className="px-2 py-5 text-center text-[13px] leading-[18px] text-bui-muted">
                             {t("model.noMatch", { query: query.trim() })}
                           </div>
                         )}
@@ -748,14 +721,13 @@ export function ModelPicker({
                   compact
                   bot={shown}
                   threadId={threadId}
-                  className="shrink-0 border-t-[0.5px] border-ink/10 px-3.5 py-[5px]"
-                  label={<span className="text-[13px] leading-[18px] text-ink">{active?.capabilities?.modelVariants ? t("model.simple.reasoning") : t("model.section.effort")}</span>}
+                  className="shrink-0 border-t border-dashed border-bui-line px-3.5 py-2"
+                  label={<span className="text-[13px] leading-[18px] text-bui-ink">{active?.capabilities?.modelVariants ? t("model.simple.reasoning") : t("model.section.effort")}</span>}
                 />
               )}
 
               {pane === "main" && offersLocalModels(railInstance, custom.length) && (
-                <button
-                  type="button"
+                <BuiAction kind="option"
                   data-model-local-entry
                   data-menu-row
                   aria-label={
@@ -765,32 +737,32 @@ export function ModelPicker({
                   }
                   disabled={!canOpenCustom}
                   onClick={() => openLocalModels(railInstance)}
-                  className="flex h-10 w-full shrink-0 items-center justify-between gap-2 border-t-[0.5px] border-ink/10 px-3.5 text-left text-[13px] leading-[18px] text-ink interaction:bg-raised/50 focus:bg-ink/[0.06] disabled:cursor-not-allowed disabled:text-ink-tertiary disabled:hover:bg-transparent"
+                  className="min-h-10 justify-between rounded-none border-t border-bui-soft px-3.5"
                 >
                   <span>{t("model.useLocal")}</span>
                   <span className="flex items-center gap-2">
                     {custom.length > 0 && (
-                      <span className="text-[12px] leading-4 text-ink-tertiary">{t("model.available", { count: custom.length })}</span>
+                      <span className="text-[12px] leading-4 text-bui-muted">{t("model.available", { count: custom.length })}</span>
                     )}
-                    <ChevronRight size={16} strokeWidth={MENU_STROKE} className={MENU_TRAILING} aria-hidden="true" />
+                    <ChevronRight size={16} strokeWidth={1.5} className={MENU_TRAILING} aria-hidden="true" />
                   </span>
-                </button>
+                </BuiAction>
               )}
             </>
           ) : (
-            <div className="px-3.5 py-5 text-[13px] leading-[18px] text-ink-secondary">{t("model.noProviders")}</div>
+            <div className="px-3.5 py-5 text-[13px] leading-[18px] text-bui-muted">{t("model.noProviders")}</div>
           )}
           {!remote && (
-            <div className="flex h-9 shrink-0 items-center gap-1 border-t-[0.5px] border-ink/10 px-1.5">
-              <button type="button" onClick={openEngines}
-                className="h-7 min-w-0 flex-1 truncate rounded-md px-2 text-left text-[12px] leading-4 text-ink-secondary interaction:bg-raised/50 hover:text-ink">
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-1 border-t border-bui-soft bg-bui-inset p-1.5">
+              <BuiAction kind="inline" onClick={openEngines}
+                className="min-h-7 min-w-0 px-2 text-start hover:text-bui-ink">
                 {t("settings.engines.title")}
-              </button>
-              <button type="button" data-model-add-api-keys onClick={openApiKeys}
-                className="flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-[12px] leading-4 text-ink-secondary interaction:bg-raised/50 hover:text-ink">
-                <KeyRound size={14} strokeWidth={MENU_STROKE} aria-hidden="true" />
+              </BuiAction>
+              <BuiAction kind="inline" data-model-add-api-keys onClick={openApiKeys}
+                className="flex min-h-7 min-w-0 items-center gap-1.5 px-2 text-start hover:text-bui-ink">
+                <KeyRound size={14} strokeWidth={1.5} aria-hidden="true" />
                 {apiKeysLabel(pickerInstances)}
-              </button>
+              </BuiAction>
             </div>
           )}
         </div>
@@ -802,7 +774,7 @@ export function ModelPicker({
     <PhoneModelSheet closing={motion.closing} bot={profile} id={menuId} instances={pickerInstances} instance={railInstance} selection={selection} loading={loadingList}
       onInstance={selectRail} onClose={() => close(true)} onPick={(instance, choice) => pick(instance, choice.nativeModel ?? choice.id, choice.variant)}>
       {bot.busy ? (
-        <p className="px-5 pb-3 text-sm text-ink-secondary">{t("model.threadBusy")}</p>
+        <p className="px-5 pb-3 text-sm text-bui-muted">{t("model.threadBusy")}</p>
       ) : undefined}
     </PhoneModelSheet>
   ) : motion.shown && (
@@ -829,7 +801,7 @@ export function ModelPicker({
             transformOrigin: placement?.origin,
             visibility: placement ? undefined : "hidden",
           } : { width: popoverWidth }}
-          className={cn("menu-surface z-[80] flex flex-col overflow-hidden", motion.className)}
+          {...menuScope}
         >
           <UsageMenuRows engine={selection.instanceId} />
           {bot.busy ? <BusyModelMenu bot={shown} threadId={threadId} variants={Boolean(active?.capabilities?.modelVariants)} /> : fullPane}

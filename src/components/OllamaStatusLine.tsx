@@ -36,8 +36,8 @@ export function OllamaModels({ instance, className }: { instance: Pick<InstanceI
     <ul data-ollama-models className={cn("flex flex-col gap-0.5", className)}>
       {models.map((model) => (
         <li key={model.id} className="flex items-baseline justify-between gap-3 text-[12px] leading-4">
-          <span className="min-w-0 truncate font-mono text-ink">{model.label}</span>
-          <span className="shrink-0 text-ink-secondary">{localModelDetail(model.local)}</span>
+          <span className="min-w-0 truncate font-mono text-bui-ink">{model.label}</span>
+          <span className="shrink-0 text-bui-muted">{localModelDetail(model.local)}</span>
         </li>
       ))}
     </ul>
@@ -48,11 +48,11 @@ export function OllamaStatusLine({ status }: { status: Found }) {
   const { text, command, ok } = ollamaStatusText(status);
   return (
     <div data-ollama-state={status.state} className="flex flex-col gap-1">
-      <p className={cn("flex items-start gap-1.5 text-[12px] leading-4", ok ? "text-success" : "text-ink-secondary")}>
+      <p className={cn("flex items-start gap-1.5 text-[12px] leading-4", ok ? "text-bui-success" : "text-bui-muted")}>
         {ok && <Check size={13} className="mt-px shrink-0" aria-hidden="true" />}
         <span>{text}</span>
       </p>
-      {command && <code className="self-start rounded-md bg-inset px-2 py-1 font-mono text-[12px] leading-4 text-ink select-all">{command}</code>}
+      {command && <code className="self-start rounded-bui-chip bg-bui-inset px-2 py-1 font-mono text-[12px] leading-4 text-bui-ink select-all">{command}</code>}
     </div>
   );
 }

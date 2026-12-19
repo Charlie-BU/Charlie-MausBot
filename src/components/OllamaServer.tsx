@@ -1,3 +1,4 @@
+import { BuiButton, BuiTextField } from "@/beautiful";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { api, useStore, type InstanceInfo } from "@/state/store";
@@ -5,7 +6,6 @@ import { t } from "@/lib/i18n";
 import { keySaved } from "@/lib/product-events";
 import { addedServers } from "@/lib/openai-compat-endpoints";
 import type { OllamaStatus } from "../../shared/local-model";
-import { KEY_FIELD } from "./keys/KeyRow";
 import { OllamaStatusLine } from "./OllamaStatusLine";
 
 /** Ollama ignores the key; the server's add-server route still asks for one. */
@@ -71,14 +71,14 @@ export function OllamaServer({ visible }: { visible: boolean }) {
     <div data-ollama-server>
       <div role="status" aria-live="polite">
         {checking
-          ? <p className="flex items-center gap-1.5 text-[12px] leading-4 text-ink-secondary"><Loader2 size={12} className="animate-spin" aria-hidden="true" />{t("ollama.checking")}</p>
+          ? <p className="flex items-center gap-1.5 text-[12px] leading-4 text-bui-muted"><Loader2 size={12} className="animate-spin" aria-hidden="true" />{t("ollama.checking")}</p>
           : status && <OllamaStatusLine status={status} />}
       </div>
       {!checking && status?.state === "not-running" && (
-        <a href={DOWNLOAD_URL} target="_blank" rel="noopener noreferrer" className="mt-1 inline-block text-[12px] font-medium text-accent-text hover:underline">{t("ollama.download")}</a>
+        <a href={DOWNLOAD_URL} target="_blank" rel="noopener noreferrer" className="mt-1 inline-block text-[12px] font-medium text-bui-link hover:underline">{t("ollama.download")}</a>
       )}
       <div className="mt-2 flex flex-col gap-1.5">
-        <input
+        <BuiTextField
           type="url"
           value={address}
           onChange={(event) => setAddress(event.target.value)}
@@ -87,20 +87,20 @@ export function OllamaServer({ visible }: { visible: boolean }) {
           aria-label={t("ollama.address")}
           spellCheck={false}
           disabled={busy}
-          className={KEY_FIELD}
+          className="h-8"
         />
-        <p className="text-[12px] leading-4 text-ink-secondary">{t("ollama.addressHint")}</p>
+        <p className="text-[12px] leading-4 text-bui-muted">{t("ollama.addressHint")}</p>
         <div className="flex flex-wrap items-center justify-end gap-2">
-          <button type="button" onClick={add} disabled={!canAdd} className="ui-button">
+          <BuiButton onClick={add} disabled={!canAdd}>
             {busy ? t("ollama.adding") : t("ollama.add")}
-          </button>
-          <button type="button" onClick={() => check(address.trim())} disabled={checking || busy} className="settings-quiet cursor-pointer">
+          </BuiButton>
+          <BuiButton variant="ghost" size="sm" onClick={() => check(address.trim())} disabled={checking || busy}>
             {t("common.checkAgain")}
-          </button>
+          </BuiButton>
         </div>
-        {present && <p className="text-[12px] text-ink-secondary">{t("ollama.added")}</p>}
+        {present && <p className="text-[12px] text-bui-muted">{t("ollama.added")}</p>}
       </div>
-      {error && <div role="alert" className="mt-1 text-[12px] text-danger">{error}</div>}
+      {error && <div role="alert" className="mt-1 text-[12px] text-bui-danger">{error}</div>}
     </div>
   );
 }

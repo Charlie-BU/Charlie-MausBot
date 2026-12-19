@@ -1,3 +1,4 @@
+import { BuiButton } from "@/beautiful";
 import { useEffect, useRef, useState } from "react";
 import { Check, Copy, ExternalLink, Loader2, LogIn, X } from "lucide-react";
 import { api, ApiError, useStore } from "@/state/store";
@@ -97,7 +98,6 @@ export function chatgptPlanLink(value: string | null): string | null {
   } catch { return null; }
 }
 
-const chatgptButton = "flex w-full items-center justify-center gap-2 rounded-lg border border-black/20 bg-white px-3 py-2 text-[13px] font-semibold text-black hover:opacity-85 disabled:opacity-50";
 
 export function DeviceSignInProgress({ auth, browserPkce = false, provider = "codex" }: { auth: DeviceSignInStatus; browserPkce?: boolean; provider?: DeviceSignInProvider }) {
   const { state: codeCopy, copy: copyCode } = useCopyFeedback(auth.userCode ?? "");
@@ -110,42 +110,40 @@ export function DeviceSignInProgress({ auth, browserPkce = false, provider = "co
       : auth.phase === "cancelled" ? t(browserPkce ? "engineSetup.chatgpt.cancelled" : "engineSetup.device.cancelled")
       : auth.phase === "expired" ? t(browserPkce ? "engineSetup.chatgpt.expired" : "engineSetup.device.expired")
       : auth.message || t(browserPkce ? "engineSetup.chatgpt.failed" : copy.failed);
-    return <p role="status" className={auth.phase === "succeeded" ? "text-[12px] text-success" : "text-[12px] text-ink-secondary"}>{label}</p>;
+    return <p role="status" className={auth.phase === "succeeded" ? "text-[12px] text-bui-success" : "text-[12px] text-bui-muted"}>{label}</p>;
   }
 
   const codeShown = !browserPkce && deviceSignInHasCode(provider);
   if (!link || (codeShown && !isDeviceSignInCode(provider, auth.userCode))) {
-    return <p role="alert" className="text-[12px] text-danger">{t(browserPkce ? "engineSetup.chatgpt.invalidChallenge" : copy.invalidChallenge)}</p>;
+    return <p role="alert" className="text-[12px] text-bui-danger">{t(browserPkce ? "engineSetup.chatgpt.invalidChallenge" : copy.invalidChallenge)}</p>;
   }
 
   return (
-    <div className="space-y-2 rounded-lg border border-hairline/50 bg-app p-3">
-      {codeShown && <><p className="text-[12px] text-ink-secondary">{t(copy.enterCode)}</p>
-      <div className="flex items-center justify-between gap-2 rounded-lg bg-inset px-3 py-2">
-        <code className="select-all font-mono text-lg font-semibold tracking-widest text-ink">{auth.userCode}</code>
-        <button
-          type="button"
-          aria-label={copyLabel}
+    <div className="space-y-2 rounded-bui-control border border-bui-line bg-bui-page p-3">
+      {codeShown && <><p className="text-[12px] text-bui-muted">{t(copy.enterCode)}</p>
+      <div className="flex items-center justify-between gap-2 rounded-bui-control bg-bui-inset px-3 py-2">
+        <code className="select-all font-mono text-lg font-semibold tracking-widest text-bui-ink">{auth.userCode}</code>
+        <BuiButton variant="ghost" size="sm" aria-label={copyLabel}
           title={copyLabel}
           onClick={copyCode}
-          className="rounded-md p-2 text-ink-secondary interaction:bg-raised/50 hover:text-ink"
+          className="shrink-0"
         >
-          {codeCopy === "copied" ? <Check size={15} className="text-success" /> : codeCopy === "failed" ? <X size={15} className="text-danger" /> : <Copy size={15} />}
-        </button>
+          {codeCopy === "copied" ? <Check size={15} className="text-bui-success" /> : codeCopy === "failed" ? <X size={15} className="text-bui-danger" /> : <Copy size={15} />}
+        </BuiButton>
       </div></>}
       <a href={link} target="_blank" rel="noopener noreferrer" onClick={(event) => {
         if (window.ogb?.openExternal) { event.preventDefault(); void openExternalLink(link); }
-      }} className={browserPkce ? chatgptButton : "flex items-center justify-center gap-2 rounded-lg bg-accent px-3 py-2 text-[13px] font-semibold text-white hover:brightness-110"}>
+      }} className="bui-btn bui-btn-primary bui-btn-block">
         {browserPkce && <CodexMark size={16} className="fill-current" />}
         {t(browserPkce ? "engineSetup.chatgpt.start" : copy.open)} <ExternalLink size={13} />
       </a>
-      <p role="status" className="flex items-center gap-1.5 text-[12px] text-ink-secondary">
+      <p role="status" className="flex items-center gap-1.5 text-[12px] text-bui-muted">
         <Loader2 size={12} className="animate-spin" /> {t("engineSetup.device.waiting")}
       </p>
       {auth.expiresAt && Number.isFinite(Date.parse(auth.expiresAt)) && (
-        <p className="text-[11px] text-ink-secondary">{t(!codeShown ? "engineSetup.chatgpt.expires" : "engineSetup.device.expires", { time: new Date(auth.expiresAt).toLocaleTimeString(intlLocale(), { hour: "2-digit", minute: "2-digit" }) })}</p>
+        <p className="text-[11px] text-bui-muted">{t(!codeShown ? "engineSetup.chatgpt.expires" : "engineSetup.device.expires", { time: new Date(auth.expiresAt).toLocaleTimeString(intlLocale(), { hour: "2-digit", minute: "2-digit" }) })}</p>
       )}
-      <p className="text-[11px] leading-relaxed text-ink-secondary">{t(browserPkce ? "engineSetup.chatgpt.security" : copy.security)}</p>
+      <p className="text-[11px] leading-relaxed text-bui-muted">{t(browserPkce ? "engineSetup.chatgpt.security" : copy.security)}</p>
     </div>
   );
 }
@@ -255,17 +253,17 @@ export function DeviceSignIn({ instanceId, browserPkce = false, provider = "code
     <div className="mt-3 space-y-2" data-device-sign-in={provider} data-chatgpt-plan-sign-in={browserPkce || undefined}>
       {auth && <DeviceSignInProgress auth={auth} browserPkce={browserPkce} provider={provider} />}
       {auth?.phase === "waiting" ? (
-        <button type="button" disabled={busy} onClick={() => void cancel()} className="w-full rounded-lg bg-control px-3 py-2 text-[12px] font-medium text-ink disabled:opacity-50">
+        <BuiButton block disabled={busy} onClick={() => void cancel()}>
           {busy ? t("engineSetup.device.cancelling") : t("engineSetup.device.cancel")}
-        </button>
+        </BuiButton>
       ) : auth?.phase !== "succeeded" && (
-        <button type="button" disabled={busy} onClick={() => void start()} className={browserPkce ? chatgptButton : "flex w-full items-center justify-center gap-2 rounded-lg bg-accent px-3 py-2 text-[13px] font-semibold text-white hover:brightness-110 disabled:opacity-50"}>
+        <BuiButton block variant="primary" disabled={busy} onClick={() => void start()}>
           {busy ? <Loader2 size={14} className="animate-spin" /> : browserPkce ? <CodexMark size={16} className="fill-current" /> : <LogIn size={14} />}
           {startLabel}
-        </button>
+        </BuiButton>
       )}
-      {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
-      {!browserPkce && provider === "codex" && <p className="text-[11px] leading-relaxed text-ink-secondary">{t("engineSetup.device.enableHint")}</p>}
+      {error && <p role="alert" className="text-[12px] text-bui-danger">{error}</p>}
+      {!browserPkce && provider === "codex" && <p className="text-[11px] leading-relaxed text-bui-muted">{t("engineSetup.device.enableHint")}</p>}
     </div>
   );
 }

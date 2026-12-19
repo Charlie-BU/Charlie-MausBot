@@ -1,5 +1,5 @@
+:root[data-bui-theme],
 .bui {
-  color-scheme: light;
   --b-font-mono: var(--font-mono, ui-monospace, monospace);
   --b-tooltip-bg: var(--b-ink);
   --b-tooltip-fg: var(--b-on-ink);
@@ -77,7 +77,10 @@
   --b-r-card: 10px;
   --b-r-window: 14px;
   --b-ease: cubic-bezier(0.23, 1, 0.32, 1);
+}
 
+.bui {
+  color-scheme: light;
   font-family: "Inter", ui-sans-serif, -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", system-ui, sans-serif;
   font-feature-settings: "cv11", "ss01";
   font-size: 13.5px;
@@ -91,7 +94,12 @@
 [data-theme="dark"] .bui:not([data-theme="light"]),
 .dark .bui:not([data-theme="light"]) {
   color-scheme: dark;
+}
 
+:root[data-bui-theme="dark"],
+.bui[data-theme="dark"],
+[data-theme="dark"] .bui:not([data-theme="light"]),
+.dark .bui:not([data-theme="light"]) {
   --b-page: oklch(0.145 0.005 264);
   --b-canvas: oklch(0.185 0.006 260);
   --b-surface: oklch(0.205 0.006 260);

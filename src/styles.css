@@ -1,6 +1,8 @@
 @import "tailwindcss";
 @import "@fontsource-variable/geist";
 @import "@fontsource-variable/geist-mono";
+@import "./beautiful/palette.css";
+@import "./beautiful/actions.css";
 
 @custom-variant interaction {
   @media (hover: hover) {

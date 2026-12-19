@@ -3,6 +3,7 @@ import { act, createElement as h, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { BuiSelect } from "./controls";
+import { BuiAction, BuiEditor, BuiTextField } from "./actions";
 import { BuiDatePicker } from "./DatePicker";
 import { BuiField, BuiIconButton, BuiProgress, BuiSearch, BuiSecretInput } from "./fields";
 import { BuiDialogBody, BuiDropdown, BuiModal } from "./overlays";
@@ -35,6 +36,34 @@ afterEach(async () => {
   document.body.style.overflow = "";
   delete document.documentElement.dataset.skin;
   vi.restoreAllMocks();
+});
+
+it("shares the app palette with portals without changing the host's type or theme", async () => {
+  const html = document.documentElement;
+  const existing = [html.className, html.dataset.theme, html.dataset.buiTheme];
+  html.dataset.skin = "midnight";
+  await act(async () => root.render(h(BuiApp, { children: h(BuiAction, { kind: "chip" }, "Send") })));
+  expect([html.className, html.dataset.theme, html.dataset.buiTheme]).toEqual([existing[0], existing[1], "dark"]);
+  await act(async () => root.render(null));
+  expect([html.className, html.dataset.theme, html.dataset.buiTheme]).toEqual(existing);
+});
+
+it("preserves native field refs and form actions without submitting on a row click", async () => {
+  const submit = vi.fn();
+  const ref = { current: null as HTMLInputElement | null };
+  await act(async () => root.render(h("form", { onSubmit: e => { e.preventDefault(); submit(); } },
+    h(BuiTextField, { ref, name: "secret", type: "password", defaultValue: "test", autoComplete: "off" }),
+    h(BuiEditor, { name: "note", defaultValue: "First line\nSecond line" }),
+    h(BuiAction, { kind: "option", "aria-pressed": true }, "Pick"),
+    h(BuiAction, { kind: "inline", type: "submit" }, "Save"),
+  )));
+  expect(ref.current).toBe(find("input"));
+  expect(ref.current?.autocomplete).toBe("off");
+  expect(find<HTMLTextAreaElement>("textarea").value).toBe("First line\nSecond line");
+  await click('[aria-pressed="true"]');
+  expect(submit).not.toHaveBeenCalled();
+  await click('[type="submit"]');
+  expect(submit).toHaveBeenCalledOnce();
 });
 
 it("keeps a visible tooltip in sync with its button and stops following it on dismissal", async () => {

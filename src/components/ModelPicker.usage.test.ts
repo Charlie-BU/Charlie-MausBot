@@ -11,6 +11,7 @@ import type { Bot, InstanceInfo } from "@/state/store";
 
 const fixture = vi.hoisted(() => ({
   advanced: false,
+  refresh: vi.fn(async () => {}),
   api: vi.fn(async (..._args: unknown[]) => ({}) as unknown),
 }));
 vi.mock("@/state/store", async (importOriginal) => ({
@@ -18,7 +19,7 @@ vi.mock("@/state/store", async (importOriginal) => ({
   useStore: () => ({
     state: { instances: [claude], bots: [], modelVariantSessions: {}, config: {} },
     dispatch: vi.fn(),
-    refreshInstances: () => Promise.resolve(),
+    refreshInstances: () => fixture.refresh(),
     refreshModels: () => Promise.resolve(),
   }),
   api: (...args: unknown[]) => fixture.api(...args),
@@ -58,6 +59,7 @@ const settle = async () => {
 };
 
 beforeEach(() => {
+  fixture.refresh.mockClear();
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(NOW);
   fixture.advanced = false;
@@ -137,6 +139,7 @@ describe("the model button's usage bars", () => {
       flushSync(() => chip().querySelector("[data-usage-bars]")!.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" })));
       await new Promise((resolve) => setTimeout(resolve, 300));
       expect(document.querySelector("[data-usage-card]")).toBeNull();
+      expect(fixture.refresh).toHaveBeenCalledTimes(1);
     });
   }
 
@@ -169,7 +172,7 @@ describe("the model menu's usage rings", () => {
       expect(menu.firstElementChild?.hasAttribute("data-usage-menu")).toBe(true);
       expect(rings(menu).map((ring) => [ring.dataset.usageEngine, ring.textContent, ring.querySelector("[data-usage-ring]")?.getAttribute("data-usage-ring")]))
         .toEqual([["claude", "Claude", "fine"], ["codex", "Codex", "near"], ["gemini", "Gemini", "out"]]);
-      expect(rings(menu).map((ring) => ring.querySelector("[data-usage-ring]")?.getAttribute("class")?.match(/text-\w+/)?.[0])).toEqual(["text-success", "text-warning", "text-danger"]);
+      expect(rings(menu).map((ring) => ring.querySelector("[data-usage-ring]")?.getAttribute("class")?.match(/text-bui-\w+/)?.[0])).toEqual(["text-bui-success", "text-bui-warning", "text-bui-danger"]);
       expect(rings(menu).map((ring) => ring.getAttribute("aria-label"))).toEqual(["Claude: 38% used, resets 3:40 PM", "Codex: 91% used, resets 3:40 PM", "Gemini: at its limit, resets 3:40 PM"]);
     });
   }

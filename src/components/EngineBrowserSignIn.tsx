@@ -1,3 +1,4 @@
+import { BuiButton } from "@/beautiful";
 // A sign-in whose engine opens the person's browser itself (Mistral Vibe's ACP authenticate): the app starts the
 // flow, then only polls until the engine reports it done — there is no link or code to show.
 import { useEffect, useRef, useState } from "react";
@@ -115,13 +116,12 @@ export function EngineBrowserSignIn({ instanceId, autoStart = false, onDone, onS
       : auth.message || failed;
     return (
       <div data-engine-browser-sign-in className="mt-3 space-y-2">
-        <p role="status" className={auth.phase === "succeeded" ? "text-[12px] text-success" : "text-[12px] text-ink-secondary"}>{label}</p>
+        <p role="status" className={auth.phase === "succeeded" ? "text-[12px] text-bui-success" : "text-[12px] text-bui-muted"}>{label}</p>
         {auth.phase !== "succeeded" && (
-          <button type="button" disabled={busy} onClick={() => void start()}
-            className="flex w-full items-center justify-center gap-2 rounded-lg bg-accent px-3 py-2 text-[13px] font-semibold text-white hover:brightness-110 disabled:opacity-50">
+          <BuiButton variant="primary" block disabled={busy} onClick={() => void start()}>
             <LogIn size={14} />
             {startLabel}
-          </button>
+          </BuiButton>
         )}
       </div>
     );
@@ -130,27 +130,25 @@ export function EngineBrowserSignIn({ instanceId, autoStart = false, onDone, onS
   return (
     <div className="mt-3 space-y-2" data-engine-browser-sign-in>
       {auth?.phase !== "succeeded" && (
-        <button type="button" disabled={busy} onClick={() => void start()}
-          className="flex w-full items-center justify-center gap-2 rounded-lg bg-accent px-3 py-2 text-[13px] font-semibold text-white hover:brightness-110 disabled:opacity-50">
+        <BuiButton variant="primary" block disabled={busy} onClick={() => void start()}>
           {busy ? <Loader2 size={14} className="animate-spin" /> : <LogIn size={14} />}
           {startLabel}
-        </button>
+        </BuiButton>
       )}
       {auth?.phase === "waiting" && (
-        <div className="space-y-2 rounded-lg border border-hairline/50 bg-app p-3">
-          <p role="status" className="flex items-center gap-1.5 text-[12px] text-ink-secondary">
+        <div className="space-y-2 rounded-bui-control border border-bui-line bg-bui-page p-3">
+          <p role="status" className="flex items-center gap-1.5 text-[12px] text-bui-muted">
             <Loader2 size={12} className="animate-spin" /> {t("engineSetup.engineBrowser.waiting")}
           </p>
           {auth.expiresAt && Number.isFinite(Date.parse(auth.expiresAt)) && (
-            <p className="text-[11px] text-ink-secondary">{t("engineSetup.engineBrowser.expires", { time: new Date(auth.expiresAt).toLocaleTimeString(intlLocale(), { hour: "2-digit", minute: "2-digit" }) })}</p>
+            <p className="text-[11px] text-bui-muted">{t("engineSetup.engineBrowser.expires", { time: new Date(auth.expiresAt).toLocaleTimeString(intlLocale(), { hour: "2-digit", minute: "2-digit" }) })}</p>
           )}
-          <button type="button" disabled={busy} onClick={() => void cancel()}
-            className="w-full rounded-lg bg-control px-3 py-2 text-[12px] font-medium text-ink disabled:opacity-50">
+          <BuiButton size="sm" block disabled={busy} onClick={() => void cancel()}>
             {busy ? t("engineSetup.device.cancelling") : t("engineSetup.device.cancel")}
-          </button>
+          </BuiButton>
         </div>
       )}
-      {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
+      {error && <p role="alert" className="text-[12px] text-bui-danger">{error}</p>}
     </div>
   );
 }

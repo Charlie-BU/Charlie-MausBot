@@ -1,3 +1,4 @@
+import { BuiButton } from "@/beautiful";
 import { Children, createElement, isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -88,7 +89,7 @@ describe("adding another OpenAI-compatible server", () => {
     for (const [label, value] of [["Display name", "Ada's lab box"], ["Base URL", "https://ada.example.com/v1"], ["API key", KEY]] as const) {
       form().find((node) => node.props["aria-label"] === label)!.props.onChange!({ target: { value } });
     }
-    form().find((node) => node.type === "button" && node.props.children && JSON.stringify(node.props.children).includes("Add server"))!.props.onClick!();
+    form().find((node) => node.type === BuiButton && node.props.children && JSON.stringify(node.props.children).includes("Add server"))!.props.onClick!();
     await flush();
   }
 
@@ -110,7 +111,7 @@ describe("adding another OpenAI-compatible server", () => {
     fixture.values = [];
     fixture.api.mockReset();
     fixture.api.mockResolvedValueOnce({ instances: [] });
-    const button = (text: string) => form().find((node) => node.type === "button" && JSON.stringify(node.props.children ?? "").includes(text))!;
+    const button = (text: string) => form().find((node) => node.type === BuiButton && JSON.stringify(node.props.children ?? "").includes(text))!;
     expect(JSON.stringify(form().map((node) => node.props.children ?? ""))).not.toContain("aistudio.google.com");
     button("Fill in Google Gemini").props.onClick!();
     expect(JSON.stringify(form().map((node) => node.props.children ?? ""))).toContain("aistudio.google.com/apikey");
@@ -239,7 +240,7 @@ describe("LM Studio and Bionic setup", () => {
       fixture.counting = true;
       fixture.index = 0;
       try {
-        return elementNodes(LmStudioServer()).find((node) => node.type === "button")!;
+        return elementNodes(LmStudioServer()).find((node) => node.type === BuiButton)!;
       } finally {
         fixture.counting = false;
       }
@@ -271,7 +272,7 @@ describe("LM Studio and Bionic setup", () => {
       }
     };
     fields().find((node) => node.props["aria-label"] === "API token (optional)")!.props.onChange!({ target: { value: "studio-token" } });
-    fields().find((node) => node.type === "button")!.props.onClick!();
+    fields().find((node) => node.type === BuiButton)!.props.onClick!();
     for (let i = 0; i < 20; i++) await Promise.resolve();
     const body = JSON.parse(String(fixture.api.mock.calls[0][1].body)) as { key: string };
     expect(body.key).toBe("studio-token");
@@ -313,7 +314,7 @@ describe("changing an added server's model IDs", () => {
     }
   }
   const labelled = (tree: Array<ReactElement<Props>>, label: string) => tree.find((node) => node.props["aria-label"] === label);
-  const save = (tree: Array<ReactElement<Props>>) => tree.find((node) => node.type === "button" && JSON.stringify(node.props.children ?? "") === JSON.stringify("Save"))!;
+  const save = (tree: Array<ReactElement<Props>>) => tree.find((node) => node.type === BuiButton && JSON.stringify(node.props.children ?? "") === JSON.stringify("Save"))!;
 
   it("opens the saved IDs for editing and saves the new list", async () => {
     fixture.values = [];

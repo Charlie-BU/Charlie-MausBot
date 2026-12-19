@@ -1,3 +1,4 @@
+import { BuiAction, BuiButton } from "@/beautiful";
 // An engine whose CLI runs the copy OpenMausBot installed: the person's terminal does not reach it, so it is
 // finished here, never with a terminal step.
 import { Check, KeyRound, X } from "lucide-react";
@@ -14,17 +15,16 @@ export function AppCopyNotice({ instance, className }: { instance: InstanceInfo;
   if (!useAppCopySwitch(instance.instanceId)) return null;
   return (
     <div data-app-copy-notice className={cn("flex items-start gap-2", className)}>
-      <p role="status" className="min-w-0 flex-1 text-[12px] leading-relaxed text-ink-secondary">
+      <p role="status" className="min-w-0 flex-1 text-[12px] leading-relaxed text-bui-muted">
         {t("engineSetup.usingAppCopy", { name: instance.displayName })}
       </p>
-      <button
-        type="button"
+      <BuiAction kind="icon"
         aria-label={t("engineSetup.usingAppCopyDismiss")}
         onClick={() => dismissAppCopySwitch(instance.instanceId)}
-        className="shrink-0 rounded-md p-1 text-ink-tertiary interaction:bg-raised/50 hover:text-ink"
+        className="shrink-0"
       >
         <X size={12} aria-hidden="true" />
-      </button>
+      </BuiAction>
     </div>
   );
 }
@@ -34,14 +34,14 @@ export function AppCopySetup({ instance, className, unframed }: { instance: Inst
   const { dispatch } = useStore();
   const remote = window.ogb?.remoteClient?.active === true;
   return (
-    <div data-engine-setup-app-copy className={cn(!unframed && "rounded-xl border border-hairline/40 bg-control/30 p-3", className)}>
+    <div data-engine-setup-app-copy className={cn(!unframed && "rounded-bui-card border border-bui-line bg-bui-canvas/30 p-3", className)}>
       <div className="flex items-start gap-2.5">
-        <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg bg-inset text-ink-secondary">
+        <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-bui-control bg-bui-inset text-bui-muted">
           <Check size={14} />
         </span>
         <div className="min-w-0">
-          <div className="text-[13px] font-semibold text-ink">{t("engineSetup.appCopy.title", { name: instance.displayName })}</div>
-          <p className="mt-0.5 text-[12px] leading-relaxed text-ink-secondary">
+          <div className="text-[13px] font-semibold text-bui-ink">{t("engineSetup.appCopy.title", { name: instance.displayName })}</div>
+          <p className="mt-0.5 text-[12px] leading-relaxed text-bui-muted">
             {t(remote ? "engineSetup.appCopy.remote" : "engineSetup.appCopy.description", { name: instance.displayName })}
           </p>
         </div>
@@ -49,14 +49,12 @@ export function AppCopySetup({ instance, className, unframed }: { instance: Inst
       <AppCopyNotice instance={instance} className="mt-2" />
       <div className="mt-3 flex flex-wrap items-center gap-2">
         {!remote && (
-          <button
-            type="button"
+          <BuiButton size="sm"
             onClick={() => dispatch(openKeySettings(keyForInstance(instance.instanceId)))}
-            className="flex items-center gap-1.5 rounded-lg bg-raised px-3 py-1.5 text-[13px] font-medium text-ink interaction:bg-raised/50"
           >
             <KeyRound size={13} aria-hidden="true" />
             {t("engineSetup.apiKey.open")}
-          </button>
+          </BuiButton>
         )}
         <RefreshEngines key={instance.instanceId} />
       </div>
