@@ -310,6 +310,12 @@ final class NativeInteractions: XCTestCase {
     }
     #endif
 
+    private func findScrollView(_ root: UIView) -> UIScrollView? {
+        if let scroll = root as? UIScrollView { return scroll }
+        for view in root.subviews { if let scroll = findScrollView(view) { return scroll } }
+        return nil
+    }
+
     func testLongMarkdownLayoutCost() {
         let text = Showcase.longMarkdown
         XCTAssertGreaterThan(text.count, 18_000)
@@ -319,6 +325,42 @@ final class NativeInteractions: XCTestCase {
             host.view.frame = CGRect(origin: .zero, size: size)
             host.view.layoutIfNeeded()
             XCTAssertGreaterThan(size.height, 2000)
+        }
+    }
+
+    func testLongMarkdownViewportCost() throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let old = scene.keyWindow
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 340, height: 760)
+        window.makeKeyAndVisible()
+        defer {
+            window.isHidden = true
+            window.windowScene = nil
+            old?.makeKey()
+        }
+        let text = Showcase.longMarkdown
+        measure {
+            let root = ScrollView {
+                LazyVStack(alignment: .leading) {
+                    MarkdownView(text: text)
+                }
+            }
+            .environment(Navigation())
+            .frame(width: 340, height: 760)
+            let host = UIHostingController(rootView: root)
+            window.rootViewController = host
+            host.view.frame = CGRect(x: 0, y: 0, width: 340, height: 760)
+            host.view.layoutIfNeeded()
+            guard let scroll = findScrollView(host.view) else {
+                XCTFail("Missing UIScrollView")
+                return
+            }
+            for step in 1...6 {
+                scroll.contentOffset = CGPoint(x: 0, y: CGFloat(step * 1500))
+                scroll.layoutIfNeeded()
+                host.view.layoutIfNeeded()
+            }
         }
     }
 }
