@@ -16,6 +16,7 @@ struct ChatView: View {
     @State private var follow = true
     @State private var pendingCount = 0
     @State var actions: String? = nil
+    @State private var sourceMessages: Set<String> = []
     @State private var flash: String?
     @Environment(\.layoutDirection) private var direction
     @State private var swipe = MessageSwipe()
@@ -149,8 +150,9 @@ struct ChatView: View {
         }
         .onChange(of: actions) { if actions != nil { navigation.selectedPassage = nil } }
         .onChange(of: model.history.lastID) {
-            if let actions, !model.rows.contains(where: { $0.id == actions }) { self.actions = nil }
+            if let actions, !model.rows.contains(where: { $0.id == actions || actions.hasPrefix($0.id + "#") }) { self.actions = nil }
         }
+        .onChange(of: model.thread) { sourceMessages.removeAll() }
         .onChange(of: model.focus?.id) { actions = nil }
         .onChange(of: navigation.panel?.id) { if navigation.panel != nil { actions = nil } }
         .onChange(of: model.working || model.history.completion?.state == .ended) { before, after in
@@ -356,8 +358,43 @@ struct ChatView: View {
         return 12
     }
 
+    private struct TimelineItem: Identifiable {
+        let id: String
+        let rowIndex: Int
+        let row: TimelineRow
+        let slice: MessageSlice?
+        var isLead: Bool { slice?.first ?? true }
+    }
+
+    private func slices(for message: Message) -> [Range<Int>] {
+        guard !message.isMine, message.kind == "text", !message.id.hasPrefix("stream-"),
+              message.card == nil, message.call == nil, message.routineRun == nil,
+              message.goalRun == nil, message.failure == nil, message.chatLink == nil,
+              message.helperIntro != true,
+              navigation.selectedPassage?.id != message.id,
+              !sourceMessages.contains(message.id),
+              let text = message.text, text.utf8.count > 3000 else { return [] }
+        return MarkdownCache.slices(text)
+    }
+
     private func messageScroll(_ proxy: ScrollViewProxy) -> some View {
         let rows = model.rows
+        var items: [TimelineItem] = []
+        items.reserveCapacity(rows.count)
+        for (index, row) in rows.enumerated() {
+            if case .message(let message) = row {
+                let ranges = slices(for: message)
+                if !ranges.isEmpty {
+                    for (k, range) in ranges.enumerated() {
+                        let id = k == 0 ? row.id : row.id + "#\(k)"
+                        items.append(TimelineItem(id: id, rowIndex: index, row: row,
+                                                  slice: MessageSlice(blocks: range, index: k, count: ranges.count)))
+                    }
+                    continue
+                }
+            }
+            items.append(TimelineItem(id: row.id, rowIndex: index, row: row, slice: nil))
+        }
         let space = coordinateSpace
         let bottomEdge = draftFrame.minY
         let canPage = model.displayed.hasMore
@@ -365,31 +402,36 @@ struct ChatView: View {
         let anchorIDs = position.anchorIDs(rows, hasMore: canPage)
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
-                ForEach(rows.indices.lazy.map { (index: $0, row: rows[$0]) }, id: \.row.id) { index, row in
-                    let measure = anchorIDs.contains(row.anchor)
-                    VStack(alignment: .leading, spacing: 12) {
-                        switch row {
-                        case .message(let message):
-                            if model.unreadStart == message.id && !model.browsing { UnreadDivider() }
-                            bubble(message)
-                        case .work(let run):
-                            WorkBlock(run: run)
-                                .background { if flash == row.id { RoundedRectangle(cornerRadius: 18).fill(Palette.accent.opacity(0.13)) } }
+                ForEach(items) { item in
+                    if item.isLead {
+                        let measure = anchorIDs.contains(item.row.anchor)
+                        VStack(alignment: .leading, spacing: 12) {
+                            switch item.row {
+                            case .message(let message):
+                                if model.unreadStart == message.id && !model.browsing { UnreadDivider() }
+                                bubble(message, itemID: item.id, slice: item.slice)
+                            case .work(let run):
+                                WorkBlock(run: run)
+                                    .background { if flash == item.row.id { RoundedRectangle(cornerRadius: 18).fill(Palette.accent.opacity(0.13)) } }
+                            }
                         }
+                        .padding(.top, messageGap(before: item.rowIndex, in: rows))
+                        .onGeometryChange(for: CGRect?.self) { geometry in
+                            measure ? geometry.frame(in: .named(space)) : nil
+                        } action: { frame in
+                            position.record(item.row.anchor, frame: frame)
+                        }
+                        .onAppear {
+                            position.appear(item.row.anchor)
+                            guard model.online, !model.listVisible, navigation.images.thread == model.thread else { return }
+                            model.thumbnails.prefetch(navigation.images.near(item.row.anchor), using: model.server)
+                        }
+                        .onDisappear { position.forget(item.row.anchor) }
+                        .id(item.id)
+                    } else if case .message(let message) = item.row {
+                        bubble(message, itemID: item.id, slice: item.slice)
+                            .id(item.id)
                     }
-                    .padding(.top, messageGap(before: index, in: rows))
-                    .onGeometryChange(for: CGRect?.self) { geometry in
-                        measure ? geometry.frame(in: .named(space)) : nil
-                    } action: { frame in
-                        position.record(row.anchor, frame: frame)
-                    }
-                    .onAppear {
-                        position.appear(row.anchor)
-                        guard model.online, !model.listVisible, navigation.images.thread == model.thread else { return }
-                        model.thumbnails.prefetch(navigation.images.near(row.anchor), using: model.server)
-                    }
-                    .onDisappear { position.forget(row.anchor) }
-                    .id(row.id)
                 }
                 Color.clear.frame(height: model.browsing ? 54 : 5)
                     .padding(.top, rows.last.map { if case .work = $0 { CGFloat(0) } else { CGFloat(12) } } ?? 0)
@@ -557,25 +599,29 @@ struct ChatView: View {
         }
     }
 
-    private func bubble(_ message: Message) -> some View {
+    private func bubble(_ message: Message, itemID: String, slice: MessageSlice?) -> some View {
         let sent = !message.id.hasPrefix("local-") && !message.id.hasPrefix("stream-")
         let canRespond = sent && message.kind == "text"
         let sign: CGFloat = direction == .rightToLeft ? -1 : 1
         let dx = swipe.distance < 0 || swipe.message == message.id ? swipe.distance : 0
-        let expanded = actions == message.rowID
+        let expanded = actions == itemID
         let space = coordinateSpace
         let compactRequest = message.card?.isOpen == true && timelineHeight < requestHeight
+        let showSource = Binding(
+            get: { sourceMessages.contains(message.id) },
+            set: { if $0 { sourceMessages.insert(message.id) } else { sourceMessages.remove(message.id) } }
+        )
         return MessageView(message: message, peer: peer, expanded: expanded, compactRequest: compactRequest,
-                           highlighted: flash == message.rowID) {
+                           highlighted: flash == message.rowID, slice: slice, showSource: showSource) {
             guard canRespond else { return }
             if !expanded && timelineHeight < 340 { navigation.focusedComposer = nil }
             withAnimation(reduced ? nil : MausMotion.menu) {
-                actions = expanded ? nil : message.rowID
+                actions = expanded ? nil : itemID
             }
         }
         .offset(x: sign * dx)
         .overlay(alignment: .trailing) {
-            if swipe.distance < 0 {
+            if (slice?.last ?? true) && swipe.distance < 0 {
                 Text(verbatim: MessageStamp.string(message.at.date))
                     .font(.caption).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
                     .foregroundStyle(Palette.inkTertiary)
@@ -586,7 +632,7 @@ struct ChatView: View {
             }
         }
         .overlay(alignment: .leading) {
-            if swipe.message == message.id && dx > 0 {
+            if (slice?.first ?? true) && swipe.message == message.id && dx > 0 {
                 Image(systemName: "arrowshape.turn.up.left.fill")
                     .foregroundStyle(dx >= MessageSwipe.replyThreshold ? Palette.accentText : Palette.inkSecondary)
                     .opacity(min(1, dx / 54)).padding(.leading, 9)

@@ -1823,6 +1823,34 @@ final class MausBotUITests: XCTestCase {
         }
     }
 
+    func testLongMarkdownSlicedScrolling() {
+        launch(extra: ["--ui-long"])
+        visible("chief").tap()
+        _ = visible("reply-long")
+        let ending = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "提示 12：在执行上线发布与后续观察")).firstMatch
+        XCTAssertTrue(ending.waitForExistence(timeout: 6))
+        XCTAssertTrue(ending.isHittable)
+        capture("长文切片底部")
+        let upper = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))
+        let lower = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.78))
+        let opening = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "1. 渲染管线与布局基线")).firstMatch
+        var sawMiddleTable = false
+        var capturedMiddle = false
+        for step in 1...25 {
+            if opening.exists && opening.isHittable { break }
+            upper.press(forDuration: 0.02, thenDragTo: lower, withVelocity: XCUIGestureVelocity(2800), thenHoldForDuration: 0)
+            if step >= 3 && !capturedMiddle && element("table-row-0").exists {
+                sawMiddleTable = true
+                capturedMiddle = true
+                capture("长文切片中部")
+            }
+        }
+        XCTAssertTrue(sawMiddleTable, "Expected table-row-0 in middle of long markdown")
+        XCTAssertTrue(opening.waitForExistence(timeout: 4))
+        XCTAssertTrue(opening.wait(for: \.isHittable, toEqual: true, timeout: 4))
+        capture("长文切片顶部")
+    }
+
     func testContextSummaryNotice() {
         launch(extra: ["--ui-review"])
         openPeer("read")

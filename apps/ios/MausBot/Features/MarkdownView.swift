@@ -19,12 +19,43 @@ import QuartzCore
         return cache
     }()
 
+    private static let sliceStore: NSCache<NSString, Box<[Range<Int>]>> = {
+        let cache = NSCache<NSString, Box<[Range<Int>]>>()
+        cache.totalCostLimit = 4 * 1024 * 1024
+        return cache
+    }()
+
     static func blocks(_ text: String) -> [MarkdownBlock] {
         let key = text as NSString
         if let cached = blockStore.object(forKey: key) { return cached.value }
         let parsed = MarkdownBlock.parse(text)
         blockStore.setObject(Box(parsed), forKey: key, cost: max(1, text.utf8.count))
         return parsed
+    }
+
+    static func slices(_ text: String) -> [Range<Int>] {
+        let key = text as NSString
+        if let cached = sliceStore.object(forKey: key) { return cached.value }
+        let list = blocks(text)
+        guard list.count > 12 else {
+            sliceStore.setObject(Box([]), forKey: key, cost: 1)
+            return []
+        }
+        var result: [Range<Int>] = []
+        var start = 0
+        for (i, block) in list.enumerated() {
+            let standalone: Bool
+            switch block {
+            case .table, .code: standalone = true
+            default: standalone = false
+            }
+            if standalone || (i - start + 1) >= 3 || i == list.count - 1 {
+                result.append(start..<(i + 1))
+                start = i + 1
+            }
+        }
+        sliceStore.setObject(Box(result), forKey: key, cost: max(1, text.utf8.count))
+        return result
     }
 
     static func rich(_ value: String) -> AttributedString {
@@ -42,10 +73,12 @@ struct MarkdownView: View, Equatable {
     var onTint = false
     var streamBegan: Double?
     var style: Font.TextStyle = .body
+    var range: Range<Int>? = nil
     @Environment(\.accessibilityReduceMotion) private var reduced
     @State private var playback = StreamReveal.Playback()
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.text == rhs.text && lhs.context == rhs.context && lhs.onTint == rhs.onTint && lhs.streamBegan == rhs.streamBegan && lhs.style == rhs.style
+        lhs.text == rhs.text && lhs.context == rhs.context && lhs.onTint == rhs.onTint &&
+            lhs.streamBegan == rhs.streamBegan && lhs.style == rhs.style && lhs.range == rhs.range
     }
 
     private var secondary: Color { onTint ? .white.opacity(0.92) : Palette.inkSecondary }
@@ -66,8 +99,13 @@ struct MarkdownView: View, Equatable {
         let frame = playback.frame(text, streamAge: streamBegan.map { (Double.nowMS - $0) / 1_000 },
                                    now: CACurrentMediaTime(), reduced: reduced)
         let blocks = frame?.blocks ?? (streamBegan == nil ? MarkdownCache.blocks(text) : MarkdownBlock.parse(text, streaming: true))
+        let visible: Range<Int> = range.map { r in
+            let lower = min(max(0, r.lowerBound), blocks.count)
+            return lower..<min(max(lower, r.upperBound), blocks.count)
+        } ?? blocks.indices
         VStack(alignment: .leading, spacing: 8) {
-            ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
+            ForEach(visible, id: \.self) { index in
+                let block = blocks[index]
                 let slot = StreamReveal.Slot(block: index)
                 switch block {
                 case let .text(value):

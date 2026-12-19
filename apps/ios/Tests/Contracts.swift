@@ -2010,5 +2010,25 @@ final class MausBotTests: XCTestCase {
         XCTAssertNil(decoded[2].compaction?.displaySummary)
         XCTAssertEqual(decoded[3].engineCompaction, true)
     }
+
+    #if DEBUG || VERIFICATION
+    @MainActor func testMarkdownSlices() {
+        XCTAssertEqual(MarkdownCache.slices("短文本\n\n第二段"), [])
+        let blocks = MarkdownCache.blocks(Showcase.longMarkdown)
+        let ranges = MarkdownCache.slices(Showcase.longMarkdown)
+        XCTAssertGreaterThan(ranges.count, 10)
+        XCTAssertEqual(ranges.first?.lowerBound, 0)
+        XCTAssertEqual(ranges.last?.upperBound, blocks.count)
+        for i in ranges.indices {
+            XCTAssertFalse(ranges[i].isEmpty)
+            if i > 0 { XCTAssertEqual(ranges[i].lowerBound, ranges[i - 1].upperBound) }
+            let tables = blocks[ranges[i]].filter {
+                if case .table = $0 { return true }
+                return false
+            }
+            XCTAssertLessThanOrEqual(tables.count, 1)
+        }
+    }
+    #endif
 }
 #endif

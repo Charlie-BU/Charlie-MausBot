@@ -50,19 +50,30 @@ private struct ReactionBadge: View {
     }
 }
 
+struct MessageSlice: Equatable {
+    let blocks: Range<Int>
+    let index: Int
+    let count: Int
+    var first: Bool { index == 0 }
+    var last: Bool { index + 1 == count }
+}
+
 struct MessageView: View {
     let message: Message
     let peer: Peer
     let expanded: Bool
     var compactRequest = false
     var highlighted = false
+    var slice: MessageSlice? = nil
+    @Binding var showSource: Bool
     let action: () -> Void
     @Environment(Workspace.self) private var model
     @Environment(Navigation.self) private var navigation
     @Environment(\.accessibilityReduceMotion) private var reduced
     @State private var delayed = false
     @State private var arrived = false
-    @State var showSource = false
+    private var isFirstSlice: Bool { slice?.first ?? true }
+    private var isLastSlice: Bool { slice?.last ?? true }
     private var passage: String? {
         guard let selected = navigation.selectedPassage, selected.id == message.id else { return nil }
         return selected.text
@@ -77,13 +88,13 @@ struct MessageView: View {
     var body: some View {
         let content = parsed.content(for: message)
         VStack(alignment: mine ? .trailing : .leading, spacing: 5) {
-            if let from = message.from, !mine && (peer.isGroup || from.botId != peer.id) {
+            if isFirstSlice, let from = message.from, !mine && (peer.isGroup || from.botId != peer.id) {
                 HStack(spacing: 6) {
                     if let author { Avatar(glyph: author.glyph, size: 23, animates: false) }
                     Text(from.name).font(.footnote).foregroundStyle(Palette.inkSecondary)
                 }.padding(.horizontal, 4)
             }
-            if let origin = message.origin(hidden: model.oneShots, lastUserAt: message.automation?.needsYou == true ?
+            if isFirstSlice, let origin = message.origin(hidden: model.oneShots, lastUserAt: message.automation?.needsYou == true ?
                                           model.displayed.latestUserAt : nil) {
                 if let line = message.automation, origin.symbol == "clock" {
                     Button {
@@ -158,27 +169,36 @@ struct MessageView: View {
                 }
             }
             .overlay(alignment: .bottomTrailing) {
-                if message.kind != "compaction" && (content.files.isEmpty || content.text.nonempty != nil) { reactions }
+                if isLastSlice && message.kind != "compaction" && (content.files.isEmpty || content.text.nonempty != nil) { reactions }
             }
-            if !mine && !content.files.isEmpty { attachments(content) }
-            if message.requestCancelled == true {
+            if isLastSlice && !mine && !content.files.isEmpty { attachments(content) }
+            if isLastSlice && message.requestCancelled == true {
                 Text("已停止").font(.caption).foregroundStyle(Palette.inkSecondary)
             }
             if let item = pending { sendStatus(item) }
         }
         .overlay {
             if highlighted {
-                RoundedRectangle(cornerRadius: 18)
-                    .strokeBorder(mine ? Color.white.opacity(0.62) : Palette.accent.opacity(0.58), lineWidth: 1)
-                    .background(RoundedRectangle(cornerRadius: 18).fill(Palette.accent.opacity(0.13)))
-                    .padding(-2).allowsHitTesting(false)
+                if slice != nil {
+                    UnevenRoundedRectangle(topLeadingRadius: isFirstSlice ? 8 : 0,
+                                           bottomLeadingRadius: isLastSlice ? 17 : 0,
+                                           bottomTrailingRadius: isLastSlice ? 17 : 0,
+                                           topTrailingRadius: isFirstSlice ? 17 : 0)
+                        .fill(Palette.accent.opacity(0.13))
+                        .allowsHitTesting(false)
+                } else {
+                    RoundedRectangle(cornerRadius: 18)
+                        .strokeBorder(mine ? Color.white.opacity(0.62) : Palette.accent.opacity(0.58), lineWidth: 1)
+                        .background(RoundedRectangle(cornerRadius: 18).fill(Palette.accent.opacity(0.13)))
+                        .padding(-2).allowsHitTesting(false)
+                }
             }
         }
         .anchorPreference(key: BubbleActionKey.self, value: .bounds) { bounds in
             expanded ? BubbleActionKey.Menu(anchor: bounds, trailing: mine, content: AnyView(actions(content))) : nil
         }
         .onChange(of: model.focus?.id, initial: true) {
-            guard let citation = navigation.cited, citation.source.messageId == message.id,
+            guard isFirstSlice, let citation = navigation.cited, citation.source.messageId == message.id,
                   model.focus?.source == message.id else { return }
             navigation.cited = nil
             let value = content.text.selectableBody
@@ -188,7 +208,7 @@ struct MessageView: View {
             }
             else { navigation.banner = "已定位原消息，引用的文字可能已修改。" }
         }
-        .onDisappear { if passage != nil { navigation.selectedPassage = nil } }
+        .onDisappear { if slice == nil && passage != nil { navigation.selectedPassage = nil } }
         .animation(reduced ? nil : MausMotion.fade, value: passage != nil)
         .animation(reduced ? nil : MausMotion.message, value: showSource)
         .animation(reduced ? nil : MausMotion.message, value: message.reactions)
@@ -278,7 +298,7 @@ struct MessageView: View {
                 .accessibilityIdentifier("source-" + message.id)
         } else {
             MarkdownView(text: text, context: MessageFiles(thread: model.thread, message: message.id, files: files, ownUpload: mine),
-                         onTint: mine, streamBegan: streamBegan)
+                         onTint: mine, streamBegan: streamBegan, range: slice?.blocks)
                 .equatable()
                 .accessibilityIdentifier((mine ? "user-" : "reply-") + message.id)
         }
@@ -303,12 +323,13 @@ struct MessageView: View {
             .accessibilityAction(named: "消息操作", action)
         } else {
             VStack(alignment: .leading, spacing: 7) {
-                if let reply = message.replyToId { quotation(reply, onTint: false) }
+                if isFirstSlice, let reply = message.replyToId { quotation(reply, onTint: false) }
                 formatted(text, files: files).onTapGesture { if passage == nil { action() } }
             }
-            .padding(.horizontal, 16).padding(.vertical, 12)
-            .padding(.bottom, badgeClearance)
-            .frame(minWidth: bubbleMinimum, alignment: .leading)
+            .padding(.horizontal, 16)
+            .padding(.top, isFirstSlice ? 12 : 0)
+            .padding(.bottom, isLastSlice ? 12 + badgeClearance : 8)
+            .frame(minWidth: slice == nil ? bubbleMinimum : nil, maxWidth: slice == nil ? nil : .infinity, alignment: .leading)
             .background { replySurface }
             .simultaneousGesture(LongPressGesture(minimumDuration: 0.45).onEnded { _ in select(text) }, isEnabled: passage == nil)
             .accessibilityAction(named: "消息操作", action)
@@ -316,8 +337,12 @@ struct MessageView: View {
     }
 
     private var replySurface: some View {
-        let appearing = !reduced && !arrived && streamBegan.map { Double.nowMS - $0 < 180 } == true
-        return UnevenRoundedRectangle(topLeadingRadius: 8, bottomLeadingRadius: 17, bottomTrailingRadius: 17, topTrailingRadius: 17)
+        let appearing = slice == nil && !reduced && !arrived && streamBegan.map { Double.nowMS - $0 < 180 } == true
+        let topLeading: CGFloat = isFirstSlice ? 8 : 0
+        let topTrailing: CGFloat = isFirstSlice ? 17 : 0
+        let bottom: CGFloat = isLastSlice ? 17 : 0
+        return UnevenRoundedRectangle(topLeadingRadius: topLeading, bottomLeadingRadius: bottom,
+                                      bottomTrailingRadius: bottom, topTrailingRadius: topTrailing)
             .fill(Palette.panel)
             .opacity(appearing ? 0 : 1)
             .scaleEffect(appearing ? 0.96 : 1, anchor: .topLeading)
