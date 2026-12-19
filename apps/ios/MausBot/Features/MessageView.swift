@@ -210,7 +210,7 @@ struct MessageView: View {
             else { navigation.banner = "已定位原消息，引用的文字可能已修改。" }
         }
         .onChange(of: passage == nil) { if passage == nil { selection = nil } }
-        .onDisappear { if slice == nil && passage != nil { navigation.selectedPassage = nil } }
+        .onDisappear { if slice == nil && passage != nil { selection = nil; navigation.selectedPassage = nil } }
         .animation(reduced ? nil : MausMotion.fade, value: passage != nil)
         .animation(reduced ? nil : MausMotion.message, value: showSource)
         .animation(reduced ? nil : MausMotion.message, value: message.reactions)
@@ -275,9 +275,9 @@ struct MessageView: View {
 
     @ViewBuilder private func formatted(_ text: String, files: [Attachment]) -> some View {
         if let selected = selectedPassage {
+            #if os(iOS)
             let current = selection ?? selected.initial
             let binding = Binding(get: { selection ?? selected.initial }, set: { selection = $0 })
-            #if os(iOS)
             VStack(alignment: .leading, spacing: 4) {
                 SelectablePassage(text: selected.text, mine: mine, selection: binding, perform: cite)
                     .accessibilityIdentifier("selected-passage")
