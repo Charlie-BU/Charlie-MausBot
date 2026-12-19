@@ -14,6 +14,11 @@ const surfaces = [
   "ModelPickerBusyMenu", "ModelPickerFull", "ModelgoOffer", "NoEngines", "NoticeCard", "OllamaServer",
   "OllamaStatusLine", "OpenAiCompatServers", "PhoneModelSheet", "PlanUsage", "ProviderIcons",
   "WorkersAiKeyCard", "keys/KeyPanels", "keys/KeyRow", "keys/KeysLink", "keys/KeysPage",
+  "AppGrantPrompt", "AppsSection", "BitwardenConnection", "ConnectionDetail", "ConnectorAlsoUseful",
+  "ConnectorCard", "DiscordIcon", "EmailCard", "EmailMailbox", "EmailRequestCard", "HostedMcpIcon",
+  "McpAppsSwitch", "McpCallTimeoutSettings", "McpResultBudgetField", "McpSecretRows", "McpServerEditor",
+  "McpServersPanel", "MemberApps", "PluginsPanel", "PostizCard", "SavedKeysReset", "ServiceIcon",
+  "SidebarConnectApps", "VaultChoices", "VaultSecretForms", "VaultSettings", "XCard",
 ].map(name => `${name}.tsx`).concat(
   readdirSync("src/components/inbox").filter(name => name.endsWith(".tsx")).map(name => `inbox/${name}`),
 );

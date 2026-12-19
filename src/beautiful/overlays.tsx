@@ -60,7 +60,7 @@ export function useModalFocus<T extends HTMLElement>(open: boolean, returnFocusR
       const first = stops[0] ?? dialog;
       const last = stops.at(-1) ?? dialog;
       const current = doc.activeElement;
-      if (!dialog.contains(current) || current === dialog || current === (event.shiftKey ? first : last)) {
+      if (!stops.some((element) => element === current) || current === (event.shiftKey ? first : last)) {
         event.preventDefault();
         (event.shiftKey ? last : first).focus();
       }
@@ -96,8 +96,11 @@ export function BuiDialogHeader({ id, title, closeLabel, onClose, disabled }: {
   );
 }
 
-export function BuiDialogBody({ children, busy }: { children: ReactNode; busy?: boolean }) {
+export function BuiDialogBody({ children, busy, resetKey }: { children: ReactNode; busy?: boolean; resetKey?: string }) {
   const body = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (body.current && resetKey !== undefined) body.current.scrollTop = 0;
+  }, [resetKey]);
   useLayoutEffect(() => {
     const el = body.current;
     if (!el) return;
@@ -133,6 +136,10 @@ export function BuiModal({
   className = "",
   backdropLayer = "bui-dialog-layer",
   describedBy,
+  labelledBy,
+  dataAttributes,
+  inline = false,
+  composed = false,
   busy,
   children,
 }: {
@@ -153,10 +160,17 @@ export function BuiModal({
   className?: string;
   backdropLayer?: string;
   describedBy?: string;
+  labelledBy?: string;
+  dataAttributes?: Record<`data-${string}`, string>;
+  /** Keep within an existing top-level overlay so its exit and inert state are inherited. */
+  inline?: boolean;
+  /** Supply header, scroll region and footer via children for directories and split panes. */
+  composed?: boolean;
   busy?: boolean;
   children: ReactNode;
 }) {
-  const host = usePortalHost();
+  const portalHost = usePortalHost();
+  const host = inline ? null : portalHost;
   const titleId = useId();
   const presence = usePresence(open, 180);
   const ref = useModalFocus<HTMLDivElement>(open, returnFocusRef, host);
@@ -202,6 +216,7 @@ export function BuiModal({
       }}
     >
       <div
+        {...dataAttributes}
         ref={ref}
         tabIndex={-1}
         role={role}
@@ -209,7 +224,7 @@ export function BuiModal({
         aria-busy={busy}
         aria-describedby={describedBy}
         aria-label={ariaLabel}
-        aria-labelledby={!ariaLabel && title ? titleId : undefined}
+        aria-labelledby={labelledBy ?? (!ariaLabel && title ? titleId : undefined)}
         className={`bui-modal ${className}`.trim()}
         style={width ? { width } : undefined}
       >
@@ -217,7 +232,7 @@ export function BuiModal({
           <BuiDialogHeader id={titleId} title={title} closeLabel={closeLabel} onClose={closable ? onClose : undefined} disabled={busy} />
         )}
         {toolbar && <div className="bui-dialog-toolbar" inert={busy || undefined}>{toolbar}</div>}
-        <BuiDialogBody busy={busy}>{children}</BuiDialogBody>
+        {composed ? children : <BuiDialogBody busy={busy}>{children}</BuiDialogBody>}
         {footer !== undefined && footer !== null && <div className="bui-dialog-footer">{footer}</div>}
       </div>
     </div>,

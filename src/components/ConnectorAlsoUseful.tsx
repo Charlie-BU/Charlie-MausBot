@@ -69,31 +69,29 @@ export function ConnectorAlsoUseful({ botId, slug, inbox }: { botId: string; slu
     }
   };
 
-  const Action = inbox ? InboxAction : "button";
   const problem = error && (typeof error === "string" ? error : t(error.key));
   return (
     <div data-also-useful="" className="mt-2">
       <div className="flex flex-wrap items-center gap-1.5">
-        <span className={inbox ? "bui-meta" : "me-0.5 text-[12px] text-ink-tertiary"}>{t("connectors.card.alsoUseful")}</span>
+        <span className={inbox ? "bui-meta" : "me-0.5 text-[12px] text-bui-muted"}>{t("connectors.card.alsoUseful")}</span>
         {cards.map((card) => {
           const now = state[card.slug];
           return (
-            <Action
+            <InboxAction
               key={card.slug}
               type="button"
               data-also-useful-app={card.slug}
               disabled={Boolean(now)}
               onClick={() => void connect(card)}
               aria-label={now === "connected" ? `${card.label} · ${t("connectors.card.connected")}` : t("hostedMcp.connect", { service: card.label })}
-              className="inline-flex h-7 items-center gap-1.5 rounded-full bg-control/70 ps-1.5 pe-2.5 text-[12px] font-medium text-ink transition-colors interaction:bg-raised/50 disabled:opacity-70"
             >
-              {now === "busy" ? <Loader2 size={14} className="animate-spin" /> : now === "connected" ? <Check size={14} className={inbox ? undefined : "text-success"} /> : <ServiceIcon card={card} className="size-4 rounded" />}
+              {now === "busy" ? <Loader2 size={14} className="animate-spin" /> : now === "connected" ? <Check size={14} className={inbox ? undefined : "text-bui-success"} /> : <ServiceIcon card={card} className="size-4 rounded" />}
               {card.label}
-            </Action>
+            </InboxAction>
           );
         })}
       </div>
-      {problem && (inbox ? <BuiAlert type="error" content={problem} /> : <p role="alert" className="mt-1.5 text-[12px] text-danger">{problem}</p>)}
+      {problem && <BuiAlert type="error" content={problem} />}
     </div>
   );
 }

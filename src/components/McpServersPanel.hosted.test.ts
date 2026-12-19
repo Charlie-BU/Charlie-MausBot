@@ -31,6 +31,7 @@ import { McpServersPanel } from "./McpServersPanel";
 interface Listing { name: string; type: "http"; url: string; headerKeys: string[]; enabled: boolean; auth: "signed-in" | "needs-sign-in"; managedBy?: string }
 const listing = (app: HostedApp, extra: Partial<Listing> = {}): Listing => ({ name: app.id, type: "http", url: app.url, headerKeys: [], enabled: false, auth: "needs-sign-in", ...extra });
 
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement;
 let root: Root;
 let servers: Listing[];
@@ -213,13 +214,13 @@ describe.each(HOSTED_MCP_APPS.filter((app) => !("key" in app)))("The $label card
     expect((button(app, "Connect") as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it("opens each visible bot's Access settings on its MCP page from Bot access", async () => {
+  it("opens each visible bot's Access settings from Bot access", async () => {
     await mount();
     const buttons = [...card(app).querySelectorAll("details button")];
     expect(buttons.map((element) => element.textContent)).toEqual(["Manage Atlas’s access"]);
     await act(async () => (buttons[0] as HTMLButtonElement).click());
     expect(fixture.dispatch).toHaveBeenCalledWith({ type: "togglePlugins", open: false });
-    expect(fixture.openBotSettings).toHaveBeenCalledWith(fixture.dispatch, "access", { botId: "atlas", page: "mcp" });
+    expect(fixture.openBotSettings).toHaveBeenCalledWith(fixture.dispatch, "access", { botId: "atlas" });
   });
 
   it("shows its logo, or its glyph and no image when the service publishes no logo we may ship", async () => {
@@ -231,6 +232,14 @@ describe.each(HOSTED_MCP_APPS.filter((app) => !("key" in app)))("The $label card
 
 describe.each(HOSTED_MCP_APPS.filter((app) => "key" in app))("The $label key card", (app) => {
   const keyField = () => card(app).querySelector<HTMLInputElement>('input[type="password"]')!;
+  async function reveal() {
+    expect(keyField()).toBeNull();
+    const trigger = button(app, "Connect");
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    await act(async () => trigger.click());
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    expect(keyField().type).toBe("password");
+  }
   async function typeKey(value: string) {
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(keyField(), value);
@@ -238,6 +247,7 @@ describe.each(HOSTED_MCP_APPS.filter((app) => "key" in app))("The $label key car
     });
   }
   async function connectWith(value: string) {
+    await reveal();
     await typeKey(value);
     await act(async () => button(app, "Connect").click());
     await settle();
@@ -245,6 +255,7 @@ describe.each(HOSTED_MCP_APPS.filter((app) => "key" in app))("The $label key car
 
   it("keeps Connect off until a key is typed", async () => {
     await mount();
+    await reveal();
     expect(keyField().getAttribute("aria-label")).toBe(`${app.label} API key`);
     expect((button(app, "Connect") as HTMLButtonElement).disabled).toBe(true);
     await typeKey("  ");
@@ -301,11 +312,13 @@ describe.each(HOSTED_MCP_APPS.filter((app) => "key" in app))("The $label key car
     await settle();
     expect(calls("DELETE")).toEqual([[`/api/mcp/servers/${app.id}`, undefined]]);
     expect(fixture.api.mock.calls.some(([path]) => String(path).endsWith("/sign-out"))).toBe(false);
-    expect(keyField()).not.toBeNull();
+    await reveal();
+    expect(keyField().value).toBe("");
   });
 
   it("opens the service's own page for making a key", async () => {
     await mount();
+    await reveal();
     await act(async () => button(app, `Get a ${app.label} key`).click());
     expect(openExternalLink).toHaveBeenCalledWith(app.key.url);
   });

@@ -1,3 +1,4 @@
+import { BuiAction, useBuiScope } from "@/beautiful";
 import { Puzzle } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -8,8 +9,6 @@ import { useStore } from "@/state/store";
 import { loadAppCards } from "./bot-settings/useBotApps";
 import { preloadConnectedApps } from "@/lib/connected-apps";
 import type { ToolkitCard } from "./ServiceIcon";
-import { ELEVATED_CONTROL, ELEVATED_HOVER } from "./elevated";
-import { SIMPLE_RAIL_BUTTON } from "./SidebarSimpleTop";
 
 export type AppFace = Pick<ToolkitCard, "slug" | "label" | "logo" | "domain">;
 
@@ -49,10 +48,10 @@ function AppFaceIcon({ face, className }: { face: AppFace; className?: string })
   const [failed, setFailed] = useState(0);
   const src = sources[failed];
   return (
-    <span data-app-face={face.slug} className={cn("flex size-[18px] shrink-0 items-center justify-center overflow-hidden rounded-md p-px motion-safe:transition-colors", className)}>
+    <span data-app-face={face.slug} className={cn("flex size-[18px] shrink-0 items-center justify-center overflow-hidden rounded-bui-chip p-px motion-safe:transition-colors", className)}>
       {src
         ? <img src={src} alt="" draggable={false} className="size-4 object-contain" onError={() => setFailed((count) => count + 1)} />
-        : <span className="text-[11px] font-semibold leading-none text-ink-secondary">{face.label.slice(0, 1).toUpperCase()}</span>}
+        : <span className="text-[11px] font-semibold leading-none text-bui-muted">{face.label.slice(0, 1).toUpperCase()}</span>}
     </span>
   );
 }
@@ -65,16 +64,18 @@ export function SidebarConnectApps({ circle = false }: { circle?: boolean }) {
   const { state, dispatch } = useStore();
   const faces = useSidebarAppFaces();
   const label = t("sidebar.nav.apps");
+  const scope = useBuiScope(circle
+    ? "size-9 rounded-full bg-bui-elevated shadow-bui-card"
+    : "group/apps h-9 min-w-0 flex-1 gap-2 rounded-full bg-bui-elevated px-2.5 text-[13px] font-medium text-bui-ink shadow-bui-card");
   return (
-    <button
-      type="button"
+    <BuiAction kind={circle ? "icon" : "tab"}
       data-tour="nav-apps"
       data-sidebar-nav="apps"
       aria-pressed={state.pluginsOpen}
       aria-label={circle ? label : undefined}
       title={circle ? label : undefined}
       onClick={() => dispatch({ type: "togglePlugins", open: true })}
-      className={circle ? SIMPLE_RAIL_BUTTON : cn("group/apps flex h-9 flex-1 items-center justify-center gap-1.5 rounded-full px-2.5 text-[14px] font-medium leading-5 text-ink", ELEVATED_CONTROL, ELEVATED_HOVER)}
+      {...scope}
     >
       {circle ? <Puzzle size={18} strokeWidth={1.5} aria-hidden="true" /> : <>
         <span className="whitespace-nowrap">{label}</span>
@@ -84,6 +85,6 @@ export function SidebarConnectApps({ circle = false }: { circle?: boolean }) {
             className={cn(faces.length > 1 && FAN[index === 0 ? 0 : index === faces.length - 1 ? 2 : 1], "motion-safe:transition-transform motion-safe:duration-150")} />)}
         </span>
       </>}
-    </button>
+    </BuiAction>
   );
 }

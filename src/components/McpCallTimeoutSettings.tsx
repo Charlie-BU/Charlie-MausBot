@@ -1,4 +1,5 @@
-import { SETTINGS_INLINE_INPUT, SettingRow } from "./SettingsPrimitives";
+import { BuiTextField } from "@/beautiful";
+import { SettingRow } from "./SettingsPrimitives";
 import { cn } from "@/lib/cn";
 import { useEffect, useRef, useState } from "react";
 
@@ -52,10 +53,10 @@ export function McpCallTimeoutSettings() {
 
   return (
     <SettingRow title={t("settings.limits.toolTime")} subtitle={t("settings.limits.toolTimeLine")}
-      message={error ? <span id="mcp-call-timeout-error" role="alert" className="text-danger">{error}</span> : undefined}>
+      message={error ? <span id="mcp-call-timeout-error" role="alert" className="text-bui-danger">{error}</span> : undefined}>
       {/* The field and its unit fill the card's 160 px control column, so the field starts where the selects do. */}
-      <span className="flex w-[160px] items-center gap-2 text-[13px] leading-5 text-ink-secondary">
-        <input
+      <span className="flex w-[160px] items-center gap-2 text-[13px] leading-5 text-bui-muted">
+        <BuiTextField
           id="mcp-call-timeout"
           type="number"
           min={MIN_MCP_CALL_TIMEOUT_MINUTES}
@@ -77,7 +78,7 @@ export function McpCallTimeoutSettings() {
           onKeyDown={(event) => {
             if (event.key === "Enter") event.currentTarget.blur();
           }}
-          className={cn(SETTINGS_INLINE_INPUT, "w-auto min-w-0 flex-1", error && "border-danger/60")}
+          className={cn("w-auto min-w-0 flex-1", error && "border-bui-red/60")}
         />
         {t("settings.mcpCalls.minutes")}
       </span>

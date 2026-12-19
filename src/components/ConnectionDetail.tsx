@@ -1,3 +1,4 @@
+import { BuiAction, BuiButton } from "@/beautiful";
 import { useState } from "react";
 import { Check, Copy, X } from "lucide-react";
 import { useCopyFeedback } from "@/lib/copy-text";
@@ -15,26 +16,25 @@ export function ConnectionDetail({ label, value }: { label: string; value: strin
   const { state: copyState, copy } = useCopyFeedback(value);
 
   return (
-    <div className="flex items-center gap-3 rounded-lg bg-inset px-3 py-2">
+    <div className="flex items-center gap-3 rounded-bui-control bg-bui-inset px-3 py-2">
       <div className="min-w-0 flex-1">
-        <div className="text-[11px] font-medium uppercase tracking-wide text-ink-secondary">{label}</div>
-        <div className="mt-0.5 truncate font-mono text-[12px] text-ink">
+        <div className="text-[11px] font-medium uppercase tracking-wide text-bui-muted">{label}</div>
+        <div className="mt-0.5 truncate font-mono text-[12px] text-bui-ink">
           {revealed ? value : addressPreview(value)}
         </div>
       </div>
-      <button
+      <BuiButton size="sm"
         onClick={() => setRevealed((current) => !current)}
-        className="shrink-0 rounded px-2 py-1 text-[11px] text-ink-secondary interaction:bg-raised/50 hover:text-ink"
+        className="shrink-0"
       >
         {t(revealed ? "connectionDetail.hide" : "connectionDetail.reveal")}
-      </button>
-      <button
+      </BuiButton>
+      <BuiAction kind="icon"
         onClick={copy}
         aria-label={copyState === "failed" ? t("common.copyFailed") : t("connectionDetail.copy", { label })}
-        className="shrink-0 rounded p-1.5 text-ink-secondary interaction:bg-raised/50 hover:text-ink"
       >
-        {copyState === "copied" ? <Check size={13} className="text-success" /> : copyState === "failed" ? <X size={13} className="text-danger" /> : <Copy size={13} />}
-      </button>
+        {copyState === "copied" ? <Check size={13} className="text-bui-success" /> : copyState === "failed" ? <X size={13} className="text-bui-danger" /> : <Copy size={13} />}
+      </BuiAction>
     </div>
   );
 }

@@ -50,19 +50,19 @@ export function VaultChoices({ kind, botId, botName, threadId, messageId, inbox 
   const Choice = inbox ? InboxAction : "button";
   return (
     <div className="mb-2.5 flex flex-col gap-1.5" data-vault-choices={kind}>
-      <div className={inbox ? "bui-meta" : "text-[12px] font-medium text-ink-secondary"}>{t(kind === "login" ? "vault.choices.login" : "vault.choices.secret")}</div>
+      <div className={inbox ? "bui-meta" : "text-[12px] font-medium text-bui-muted"}>{t(kind === "login" ? "vault.choices.login" : "vault.choices.secret")}</div>
       <div className="flex flex-wrap gap-1.5">
         {choices.map((choice) => (
           <Choice key={choice.id} type="button" disabled={using !== null} onClick={() => void use(choice)} data-vault-choice={choice.id}
             className={cn(ASK_CHIP, ASK_CHIP_IDLE)}>
             {using === choice.id ? <Loader2 size={13} className="animate-spin" /> : <KeyRound size={13} aria-hidden="true" />}
             <bdi dir="auto" className="truncate">{choice.name}</bdi>
-            {choice.provider === "1password" && <span className={inbox ? "bui-meta" : "text-ink-tertiary"}>· 1Password</span>}
+            {choice.provider === "1password" && <span className={inbox ? "bui-meta" : "text-bui-muted"}>· 1Password</span>}
           </Choice>
         ))}
       </div>
-      {botName && <p className={inbox ? "bui-meta" : "text-[12px] leading-snug text-ink-tertiary"}>{t("vault.choices.note", { bot: botName })}</p>}
-      {error && (inbox ? <BuiAlert type="error" content={error} /> : <p role="alert" className="text-[12px] text-danger">{error}</p>)}
+      {botName && <p className={inbox ? "bui-meta" : "text-[12px] leading-snug text-bui-muted"}>{t("vault.choices.note", { bot: botName })}</p>}
+      {error && (inbox ? <BuiAlert type="error" content={error} /> : <p role="alert" className="text-[12px] text-bui-danger">{error}</p>)}
     </div>
   );
 }

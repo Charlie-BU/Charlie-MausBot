@@ -1,13 +1,14 @@
 import { X } from "lucide-react";
 import { useRef, useState, type ComponentProps } from "react";
-import { BuiAlert, BuiButton, BuiCard, BuiIconButton } from "@/beautiful";
+import { BuiAlert, BuiButton, BuiCard, BuiIconButton, useBuiScope } from "@/beautiful";
 import { t } from "@/lib/i18n";
 import type { AskCard } from "../AskCard";
 
-type Props = Omit<ComponentProps<typeof AskCard>, "onDismiss"> & { onDismiss?: () => Promise<unknown> };
+type Props = Omit<ComponentProps<typeof AskCard>, "onDismiss"> & { onDismiss?: () => Promise<unknown>; chat?: boolean };
 
-export function InboxRequest({ title, icon, ariaLabel, meta, explanation, onDismiss, dismissLabel, children, footer, tour }: Props) {
+export function InboxRequest({ title, icon, ariaLabel, meta, explanation, onDismiss, dismissLabel, children, footer, tour, chat, stays }: Props) {
   const pending = useRef(false);
+  const scope = useBuiScope("bui-chat-request");
   const [dismissing, setDismissing] = useState(false);
   const [failed, setFailed] = useState(false);
   const dismiss = async () => {
@@ -20,7 +21,15 @@ export function InboxRequest({ title, icon, ariaLabel, meta, explanation, onDism
     finally { pending.current = false; setDismissing(false); }
   };
   return (
-    <BuiCard role="group" size="sm" aria-label={ariaLabel} aria-busy={dismissing || undefined} className="bui-request" data-ask-card="pending" data-tour={tour}>
+    <BuiCard role="group" size="sm" aria-label={ariaLabel} aria-busy={dismissing || undefined} data-theme={chat ? scope["data-theme"] : undefined} className={`bui-request${chat ? ` ${scope.className}` : ""}${chat && stays ? " sticky top-[60px] bottom-[72px] z-10" : ""}`}
+      data-look={chat ? "ask-card" : undefined}
+      onKeyDown={chat ? (event) => {
+        if (event.key !== "Escape" || event.defaultPrevented || event.nativeEvent.isComposing || !onDismiss) return;
+        event.preventDefault();
+        event.stopPropagation();
+        void dismiss();
+      } : undefined}
+      data-ask-card="pending" data-tour={tour}>
       <div className="bui-request-head">
         {icon && <span aria-hidden>{icon}</span>}
         <strong dir="auto">{title}</strong>

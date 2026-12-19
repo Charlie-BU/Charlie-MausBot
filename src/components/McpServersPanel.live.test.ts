@@ -22,7 +22,6 @@ beforeEach(async () => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   api.mockReset();
   api.mockImplementation(async () => ({ servers: listing }));
-  vi.stubGlobal("confirm", () => true);
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -55,6 +54,10 @@ it("leaves a panel's own step alone when a change arrives in the middle of it", 
   let finish!: (value: unknown) => void;
   api.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
   await act(async () => { button(/remove.*notes/i).click(); });
+  expect(api).toHaveBeenCalledTimes(1);
+  const confirm = document.querySelector<HTMLButtonElement>('[role="alertdialog"] .bui-btn-danger')!;
+  expect(confirm.closest('[role="alertdialog"]')?.textContent).toContain("notes");
+  await act(async () => { confirm.click(); });
   expect(api).toHaveBeenCalledTimes(2);
   expect(button(/edit.*notes/i).disabled).toBe(true);
   publishLiveFrame({ kind: "mcp.changed" });

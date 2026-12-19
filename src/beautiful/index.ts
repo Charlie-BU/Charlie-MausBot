@@ -2,6 +2,7 @@ import "./beautiful.css";
 import "./settings.css";
 import "./surfaces.css";
 import "./inbox.css";
+import "./catalog.css";
 
 export * from "./theme";
 export * from "./icons";

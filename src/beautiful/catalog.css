@@ -1,0 +1,145 @@
+/* The catalogue is a directory. Keep search and the current filter in view
+   while account forms, bot grants and the MCP editor expand below. */
+.bui-backdrop[data-dialog-layout="directory"] .bui-modal.bui-catalog {
+  width: min(860px, 100%);
+  height: min(768px, 90dvh);
+  --catalog-gutter: clamp(16px, 3vw, 26px);
+}
+.bui-catalog-header {
+  flex: none;
+  display: grid;
+  gap: 12px;
+  padding: 20px var(--catalog-gutter) 10px;
+  border-bottom: 1px dashed var(--b-line);
+}
+.bui-catalog-title {
+  flex: none;
+  font-size: 19px;
+  line-height: 26px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--b-ink);
+}
+.bui-catalog-caption {
+  margin-top: -7px;
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--b-ink-2);
+}
+.bui-catalog-filters {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+  overflow: auto hidden;
+  margin: -3px;
+  padding: 3px;
+  white-space: nowrap;
+  scrollbar-width: thin;
+}
+.bui-catalog-filters > * { flex: none; }
+.bui-catalog-header [data-apps-filter="mcp"] {
+  height: 34px;
+  padding-inline: 12px;
+  border-radius: var(--b-r-control);
+  box-shadow: var(--b-shadow-hairline);
+}
+.bui-catalog-header [data-apps-filter="mcp"]:not([aria-pressed="true"]):not(:hover) {
+  color: var(--b-ink);
+  background: var(--b-surface);
+}
+.bui-catalog > .bui-dialog-body { flex: 1; padding: 16px var(--catalog-gutter) 24px; }
+.bui-catalog-grid {
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  gap: 10px;
+}
+@container (min-width: 678px) {
+  .bui-catalog-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+.bui-catalog-tile {
+  min-width: 0;
+  border-radius: var(--b-r-card);
+  box-shadow: var(--b-shadow-hairline);
+  background: var(--b-surface);
+  padding: 14px;
+  transition: box-shadow 160ms var(--b-ease);
+}
+.bui-catalog-tile:has(:is(form,details[open],input)) {
+  grid-column: 1 / -1;
+  box-shadow: var(--b-shadow-card);
+}
+.bui-catalog-tile:has(:is(form,details[open],input)) > .bui-catalog-details {
+  border-top: 1px dashed var(--b-line);
+  margin-top: 12px;
+  padding: 8px 0 0;
+}
+.bui-catalog-desc {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  color: var(--b-ink-2);
+  font-size: 12px;
+  line-height: 17px;
+  overflow-wrap: anywhere;
+  margin-top: 2px;
+}
+.bui-catalog-details {
+  padding-inline-start: 48px;
+  font-size: 12px;
+  line-height: 18px;
+}
+.bui-catalog-details summary {
+  list-style: none;
+  width: fit-content;
+  padding-block: 2px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.bui-catalog-details summary::-webkit-details-marker { display: none; }
+.bui-catalog-details summary::after {
+  display: inline-block;
+  content: "";
+  vertical-align: 3px;
+  margin-inline-start: 7px;
+  width: 5px;
+  height: 5px;
+  border-inline-end: 1px solid currentColor;
+  border-bottom: 1px solid currentColor;
+  transform: rotate(45deg);
+}
+.bui-catalog-details:dir(rtl) summary::after { transform: rotate(-45deg); }
+.bui-catalog-details details[open] > summary::after { rotate: 180deg; }
+.bui-catalog-details summary:hover { color: var(--b-ink); }
+.bui-catalog-details form { margin-top: 6px; }
+.bui-catalog-details [data-email-form] { max-width: 480px; }
+.bui-catalog-details .bui-btn, .bui-catalog-tile > div > .bui-btn {
+  max-width: 46%;
+  height: auto;
+  min-height: 28px;
+  padding-block: 5px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 540px), (max-height: 520px) {
+  .bui-backdrop[data-dialog-layout="directory"]:has(> .bui-catalog) { padding: 8px; }
+  .bui-backdrop[data-dialog-layout="directory"] .bui-modal.bui-catalog {
+    max-height: calc(100dvh - 16px);
+    height: 100%;
+    --catalog-gutter: 14px;
+  }
+  .bui-catalog-header { gap: 10px; padding-block: 12px 9px; }
+  .bui-catalog-caption { font-size: 12px; line-height: 17px; }
+  .bui-catalog-tile { padding: 12px; }
+  .bui-catalog-details { padding-inline-start: 0; }
+  .bui-catalog-details details:not([open]) { padding-inline-start: 48px; }
+}
+@media (max-height: 520px) {
+  .bui-catalog-header .bui-catalog-caption { display: none; }
+}
+
+.bui-catalog-filters [data-selected] { background: var(--b-ink); color: var(--b-on-ink); }
+.bui-chat-request { width: 100%; max-width: 560px; text-align: start; }
+.bui-chat-request .bui-request-head strong { min-width: 0; overflow-wrap: anywhere; }
+.bui-chat-request form > .bui-alert { margin-bottom: 8px; }

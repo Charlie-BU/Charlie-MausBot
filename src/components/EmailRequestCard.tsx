@@ -3,10 +3,9 @@ import { LockKeyhole, Loader2, Mail } from "lucide-react";
 
 import { BuiAlert, BuiButton } from "@/beautiful";
 import { api } from "@/state/store";
-import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { EmailAccountView, EmailOutgoingFields, EmailStatus } from "../../shared/email";
-import { ASK_FIELD, AskCard } from "./AskCard";
+import { InboxRequest } from "./inbox/InboxRequest";
 import { EMAIL_FIELD, EMAIL_PILL, EmailMailbox, OutgoingServerInputs } from "./EmailMailbox";
 
 /** A bot's card for a connected mailbox that can't send: its outgoing server and sending sign-in, checked before it is kept.
@@ -45,16 +44,16 @@ export function EmailOutgoingRequestForm({ address, initial, submit, fieldClassN
   );
   return (
     <form data-email-outgoing-request className="flex flex-col gap-2" onSubmit={(event) => void save(event)}>
-      <p dir="ltr" className="truncate text-start text-[13px] font-medium leading-5 text-ink">{address}</p>
+      <p dir="ltr" className="truncate text-start text-[13px] font-medium leading-5 text-bui-ink">{address}</p>
       <OutgoingServerInputs value={fields} onChange={setFields} className={fieldClassName} disabled={busy} />
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <button type="submit" disabled={busy} className={submitClassName} style={submitStyle}>
+        <BuiButton variant="primary" size="sm" htmlType="submit" disabled={busy} className={submitClassName} style={submitStyle}>
           {busy ? <Loader2 size={14} className="animate-spin" /> : <LockKeyhole size={14} />}
           {t("chat.secret.save")}
-        </button>
-        <span className="flex items-center gap-1 text-[12px] text-ink-tertiary"><LockKeyhole size={11} /> {t("secretCard.email")}</span>
+        </BuiButton>
+        <span className="flex items-center gap-1 text-[12px] text-bui-muted"><LockKeyhole size={11} /> {t("secretCard.email")}</span>
       </div>
-      {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
+      {error && <p role="alert" className="text-[12px] text-bui-danger">{error}</p>}
     </form>
   );
 }
@@ -73,8 +72,8 @@ export function EmailRequestSettled({ address, label, settled, initial }: { addr
   useEffect(() => { if (!initial) void load(); }, [initial, load]);
   if (!account) return <>{settled}</>;
   return (
-    <AskCard ariaLabel={label} icon={<Mail size={15} />} title={<span dir="ltr">{account.address}</span>}>
-      <EmailMailbox account={account} onChanged={(next) => (next ? setAccount(next) : load())} fieldClassName={cn(ASK_FIELD, "w-full")} />
-    </AskCard>
+    <InboxRequest chat ariaLabel={label} icon={<Mail size={15} />} title={<span dir="ltr">{account.address}</span>}>
+      <EmailMailbox account={account} onChanged={(next) => (next ? setAccount(next) : load())} />
+    </InboxRequest>
   );
 }
