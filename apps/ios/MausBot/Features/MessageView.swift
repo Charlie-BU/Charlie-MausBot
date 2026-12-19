@@ -144,6 +144,8 @@ struct MessageView: View {
                     .accessibilityIdentifier("thread-link-" + message.id)
                 } else if message.kind == "activity" {
                     WorkStep(message: message, thread: model.thread)
+                } else if message.kind == "compaction" {
+                    ContextNotice(message: message)
                 } else if message.helperIntro == true {
                     introduction
                 } else if let card = message.card {
@@ -156,7 +158,7 @@ struct MessageView: View {
                 }
             }
             .overlay(alignment: .bottomTrailing) {
-                if content.files.isEmpty || content.text.nonempty != nil { reactions }
+                if message.kind != "compaction" && (content.files.isEmpty || content.text.nonempty != nil) { reactions }
             }
             if !mine && !content.files.isEmpty { attachments(content) }
             if message.requestCancelled == true {
@@ -601,5 +603,101 @@ struct MessageView: View {
         .frame(maxWidth: 264).padding(.horizontal, 5).plate(19)
         .accessibilityElement(children: .contain).accessibilityIdentifier("bubble-actions")
         .transition(reduced ? .identity : .appear(from: mine ? .topTrailing : .topLeading))
+    }
+}
+
+private struct ContextNotice: View {
+    let message: Message
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @State private var expanded = false
+
+    var body: some View {
+        if message.compaction?.fresh == true {
+            HStack(spacing: 12) {
+                LinearGradient(colors: [.clear, Palette.hairline], startPoint: .leading, endPoint: .trailing).frame(height: 0.5)
+                Text("已重新开始").font(.caption.weight(.medium)).fixedSize().foregroundStyle(Palette.inkSecondary)
+                LinearGradient(colors: [Palette.hairline, .clear], startPoint: .leading, endPoint: .trailing).frame(height: 0.5)
+            }
+            .padding(.vertical, 6)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("context-notice-" + message.id)
+        } else if let compaction = message.compaction, let summary = compaction.displaySummary {
+            let excerpt = compaction.isExcerpt
+            let title = excerpt ? "较早的上下文已缩减为近期摘录" : "较早的上下文摘要"
+            let hint = excerpt
+                ? "没有可用的书面摘要，因此智能体会根据这些摘录和最近的消息继续。较早的细节可能不在其上下文中。完整对话仍会保留。"
+                : "完整对话仍然保留。智能体在继续时会使用这份摘要和最近的消息。"
+            VStack(alignment: .leading, spacing: 0) {
+                Button {
+                    withAnimation(reduced ? nil : MausMotion.menu) { expanded.toggle() }
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "rectangle.compress.vertical")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(Palette.inkSecondary)
+                            .accessibilityHidden(true)
+                        Text(title)
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(Palette.ink)
+                            .multilineTextAlignment(.leading)
+                        Spacer(minLength: 8)
+                        Image(systemName: "chevron.right")
+                            .font(.caption2.bold())
+                            .foregroundStyle(Palette.inkSecondary)
+                            .rotationEffect(.degrees(expanded ? 90 : 0))
+                            .accessibilityHidden(true)
+                    }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .accessibilityIdentifier("context-notice-" + message.id)
+                .accessibilityValue(expanded ? "已展开" : "已收起")
+                if expanded {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Divider().overlay(Palette.hairline)
+                        Text(hint)
+                            .font(.footnote)
+                            .foregroundStyle(Palette.inkSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if !summary.isEmpty {
+                            Text(verbatim: summary)
+                                .font(.footnote)
+                                .foregroundStyle(Palette.ink)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .textSelection(.enabled)
+                        }
+                    }
+                    .padding(.top, 4)
+                    .padding(.bottom, 10)
+                    .transition(reduced ? .identity : .opacity)
+                }
+            }
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 15)
+            .padding(.vertical, 4)
+            .background(Palette.panel, in: RoundedRectangle(cornerRadius: 19, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 19, style: .continuous).strokeBorder(Palette.hairline, lineWidth: 0.5))
+        } else {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) {
+                    Image(systemName: "rectangle.compress.vertical")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(Palette.inkSecondary)
+                        .accessibilityHidden(true)
+                    Text("对话已整理成摘要")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(Palette.ink)
+                }
+                Text("AI 已将较早的消息整理成摘要以腾出空间。完整对话仍会保留，但智能体可能无法准确记住较早的细节。")
+                    .font(.footnote)
+                    .foregroundStyle(Palette.inkSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .toolCard()
+            .overlay(RoundedRectangle(cornerRadius: 19, style: .continuous).strokeBorder(Palette.hairline, lineWidth: 0.5))
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("context-notice-" + message.id)
+        }
     }
 }

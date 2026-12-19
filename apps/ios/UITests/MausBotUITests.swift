@@ -1822,4 +1822,29 @@ final class MausBotUITests: XCTestCase {
             Thread.sleep(forTimeInterval: 0.7)
         }
     }
+
+    func testContextSummaryNotice() {
+        launch(extra: ["--ui-review"])
+        openPeer("read")
+        XCTAssertFalse(app.staticTexts["在电脑上查看这条消息"].exists)
+        let summaryNotice = visible("context-notice-summary")
+        XCTAssertTrue(summaryNotice.label.contains("较早的上下文摘要"))
+        XCTAssertGreaterThanOrEqual(summaryNotice.frame.height, 43.5)
+        let excerptNotice = visible("context-notice-excerpt")
+        XCTAssertTrue(excerptNotice.label.contains("较早的上下文已缩减为近期摘录"))
+        XCTAssertGreaterThanOrEqual(excerptNotice.frame.height, 43.5)
+        let summaryBody = app.staticTexts["已确认本周学习计划、重点术语表和周五走查安排。"]
+        XCTAssertFalse(summaryBody.exists)
+        capture("上下文摘要收起")
+        summaryNotice.tap()
+        XCTAssertTrue(summaryBody.waitForExistence(timeout: 3))
+        capture("上下文摘要展开")
+        summaryNotice.tap()
+        XCTAssertTrue(summaryBody.waitForNonExistence(timeout: 3))
+        excerptNotice.tap()
+        let excerptBody = app.staticTexts["用户：整理光影与留白的笔记。"]
+        XCTAssertTrue(excerptBody.waitForExistence(timeout: 3))
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Historical excerpts in chronological order")).firstMatch.exists)
+        capture("上下文摘录展开")
+    }
 }

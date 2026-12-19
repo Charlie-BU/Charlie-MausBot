@@ -392,6 +392,10 @@ import UserNotifications
                 return Page(messages: [
                     Message(id: "task", role: "bot", kind: "text", text: "今天的学习计划已整理好。", at: stamp(3),
                             automation: AutomationLine(routineId: "r", name: "早间简报", scheduledFor: stamp(2))),
+                    Message(id: "summary", role: "bot", kind: "compaction", at: stamp(3) + 10_000,
+                            compaction: .init(summary: "已确认本周学习计划、重点术语表和周五走查安排。", by: "harness")),
+                    Message(id: "excerpt", role: "bot", kind: "compaction", at: stamp(3) + 20_000,
+                            compaction: .init(summary: Message.Compaction.excerptHeader + "\n用户：整理光影与留白的笔记。", by: "harness")),
                     Message(id: "table", role: "bot", kind: "text", text: """
                     | 词语 | 释义 |
                     | :--- | :--- |

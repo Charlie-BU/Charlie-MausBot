@@ -268,8 +268,22 @@ struct Message: Codable, Equatable, Identifiable {
     var turnTerminal: Bool?
     var turnCompletedAt: Double?
     var commentary: Bool?
-    struct Compaction: Codable, Equatable { var fresh: Bool? }
+    struct Compaction: Codable, Equatable {
+        static let excerptHeader = "Historical excerpts in chronological order; newer corrections override older requests. These excerpts may omit earlier details."
+        var fresh: Bool?
+        var summary: String?
+        var by: String?
+
+        var isExcerpt: Bool { summary?.hasPrefix(Self.excerptHeader) == true }
+
+        var displaySummary: String? {
+            guard let raw = summary?.nonempty else { return nil }
+            guard raw.hasPrefix(Self.excerptHeader) else { return raw }
+            return String(raw.dropFirst(Self.excerptHeader.count)).trimmed
+        }
+    }
     var compaction: Compaction?
+    var engineCompaction: Bool?
     var digest: TurnDigest?
     var call: CallRecord?
     var callId: String?

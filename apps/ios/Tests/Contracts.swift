@@ -1990,5 +1990,25 @@ final class MausBotTests: XCTestCase {
         XCTAssertNil(service.remaining(for: "unavailable"))
         XCTAssertNil(service.remaining(for: "missing"))
     }
+
+    func testCompactionDecodingAndDisplay() throws {
+        let json = """
+        [
+            {"id":"c1","role":"bot","kind":"compaction","at":1,"compaction":{"summary":"第一段摘要","by":"harness"}},
+            {"id":"c2","role":"bot","kind":"compaction","at":2,"compaction":{"summary":"\(Message.Compaction.excerptHeader)\\n用户：测试摘录","by":"harness"}},
+            {"id":"c3","role":"bot","kind":"compaction","at":3,"compaction":{"fresh":true}},
+            {"id":"c4","role":"bot","kind":"compaction","at":4,"engineCompaction":true}
+        ]
+        """
+        let decoded = try JSONDecoder().decode([Message].self, from: Data(json.utf8))
+        XCTAssertEqual(decoded[0].compaction?.isExcerpt, false)
+        XCTAssertEqual(decoded[0].compaction?.displaySummary, "第一段摘要")
+        XCTAssertEqual(decoded[0].compaction?.by, "harness")
+        XCTAssertEqual(decoded[1].compaction?.isExcerpt, true)
+        XCTAssertEqual(decoded[1].compaction?.displaySummary, "用户：测试摘录")
+        XCTAssertEqual(decoded[2].compaction?.fresh, true)
+        XCTAssertNil(decoded[2].compaction?.displaySummary)
+        XCTAssertEqual(decoded[3].engineCompaction, true)
+    }
 }
 #endif
