@@ -39,7 +39,7 @@ export function TeamSharedHeader({ team, onlyPeopleAdded, sharedWith }: { team: 
 
 /** On a narrow header only the icon shows, so the bot's name keeps its room. */
 function ChatHeadAudience({ icon, label, ...data }: { icon: ReactNode; label: string } & Record<`data-${string}`, string>) {
-  return <span {...data} title={label} className="flex min-w-0 items-center gap-1 text-[12px] text-ink-secondary">
+  return <span {...data} title={label} className="flex min-w-0 items-center gap-1 text-[12px] text-bui-muted">
     {icon}<span className="truncate @max-[30rem]/chathead:sr-only">{label}</span>
   </span>;
 }
@@ -53,5 +53,5 @@ export function TeamOwnHelperHeader() {
 export function TeamPrivateFirstLine({ team }: { team: { id: string; name: string } }) {
   const [due] = useState(() => teamPrivateChatsLineDue(team.id, typeof localStorage === "undefined" ? null : localStorage));
   if (!due) return null;
-  return <p role="status" data-team-private-chats className="mx-5 mb-2 text-[13px] text-ink-secondary">{t("team.privateChats", { team: team.name })}</p>;
+  return <p role="status" data-team-private-chats className="mx-5 mb-2 text-[13px] text-bui-muted">{t("team.privateChats", { team: team.name })}</p>;
 }

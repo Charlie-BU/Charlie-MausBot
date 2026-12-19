@@ -1,3 +1,4 @@
+import { useDialogResize } from "@/hooks/use-dialog-resize";
 import {
   useEffect,
   useLayoutEffect,
@@ -131,10 +132,13 @@ export function BuiModal({
   closable = true,
   closeLabel = "Close",
   escToExit = true,
+  onEscape,
   maskClosable = true,
   returnFocusRef,
   className = "",
   backdropLayer = "bui-dialog-layer",
+  blur = true,
+  animateResize = false,
   describedBy,
   labelledBy,
   dataAttributes,
@@ -156,10 +160,13 @@ export function BuiModal({
   closable?: boolean;
   closeLabel?: string;
   escToExit?: boolean;
+  onEscape?: () => void;
   maskClosable?: boolean;
   returnFocusRef?: RefObject<HTMLElement | null>;
   className?: string;
   backdropLayer?: string;
+  blur?: boolean;
+  animateResize?: boolean;
   describedBy?: string;
   labelledBy?: string;
   dataAttributes?: Record<`data-${string}`, string>;
@@ -177,19 +184,20 @@ export function BuiModal({
   const titleId = useId();
   const presence = usePresence(open, 180);
   const ref = useModalFocus<HTMLDivElement>(open, returnFocusRef, host);
+  useDialogResize(ref, animateResize && open);
 
   useLayoutEffect(() => {
     if (open && busy && ref.current && isFrontModal(ref.current)) ref.current.focus({ preventScroll: true });
   }, [open, busy, ref]);
 
-  const scope = useBuiScope(`bui-backdrop ${backdropLayer}`);
-  const dismiss = useEffectEvent(onClose);
+  const scope = useBuiScope(`bui-backdrop ${backdropLayer}${blur ? "" : " bui-backdrop-flat"}`);
+  const dismiss = useEffectEvent(onEscape ?? onClose);
   const locked = busy && !allowCloseWhileBusy;
 
   useEffect(() => {
     if (!open) return;
     const onKey = (event: globalThis.KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
+      if (event.key !== "Escape" || event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
       const dialog = ref.current;
       if (!dialog || !isFrontModal(dialog)) return;
       if (Array.from(doc.querySelectorAll('[role="menu"]')).some((node) => !node.closest("[inert]"))) return;
@@ -224,6 +232,10 @@ export function BuiModal({
         ref={ref}
         tabIndex={-1}
         role={role}
+        onKeyDown={event => {
+          // IME cancellation belongs to the focused editor, not a parent drawer or app shortcut.
+          if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) event.stopPropagation();
+        }}
         aria-modal="true"
         aria-busy={busy}
         aria-describedby={describedBy}

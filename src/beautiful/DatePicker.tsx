@@ -64,7 +64,9 @@ function buildMonthGrid(year: number, month: number) {
   return cells;
 }
 
-function CalendarMonth({
+export function BuiCalendarMonth({
+  labels,
+  onNavigate,
   year,
   month,
   minDate,
@@ -79,6 +81,14 @@ function CalendarMonth({
 }: {
   year: number;
   month: number;
+  labels?: {
+    month: string;
+    weekdays: string[];
+    previous: string;
+    next: string;
+    day: (iso: string) => string;
+  };
+  onNavigate: (iso: string) => void;
   minDate?: string;
   maxDate?: string;
   selectedStart: string;
@@ -94,12 +104,12 @@ function CalendarMonth({
   const cells = useMemo(() => buildMonthGrid(year, month), [year, month]);
   const available = cells.filter(cell => !cell.outside && inBounds(cell.iso, minDate, maxDate));
   const tabStop = available.find(cell => cell.iso === selectedStart) ?? available.find(cell => cell.iso === today) ?? available[0];
-  const weekdays = isZh ? ["一", "二", "三", "四", "五", "六", "日"] : ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
-  const monthLabel = isZh
+  const weekdays = labels?.weekdays ?? (isZh ? ["一", "二", "三", "四", "五", "六", "日"] : ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]);
+  const monthLabel = labels?.month ?? (isZh
     ? `${year}年 ${month + 1}月`
     : new Intl.DateTimeFormat("en-US", { year: "numeric", month: "long", timeZone: "UTC" }).format(
         new Date(Date.UTC(year, month, 1)),
-      );
+      ));
 
   const prevMonthLast = shiftIsoDate(`${year}-${pad(month + 1)}-01`, -1);
   const nextMonthFirst = `${month === 11 ? year + 1 : year}-${pad(month === 11 ? 1 : month + 2)}-01`;
@@ -114,7 +124,7 @@ function CalendarMonth({
           <button
             type="button"
             className="bui-cal-nav-btn"
-            aria-label={isZh ? "上个月" : "Previous month"}
+            aria-label={labels?.previous ?? (isZh ? "上个月" : "Previous month")}
             disabled={prevDisabled}
             onClick={onPrev}
           >
@@ -123,7 +133,7 @@ function CalendarMonth({
           <button
             type="button"
             className="bui-cal-nav-btn"
-            aria-label={isZh ? "下个月" : "Next month"}
+            aria-label={labels?.next ?? (isZh ? "下个月" : "Next month")}
             disabled={nextDisabled}
             onClick={onNext}
           >
@@ -132,11 +142,24 @@ function CalendarMonth({
         </div>
       </div>
       <div className="bui-cal-weekdays">
-        {weekdays.map((w) => (
-          <span key={w}>{w}</span>
+        {weekdays.map((w, i) => (
+          <span key={i}>{w}</span>
         ))}
       </div>
-      <div className="bui-cal-grid" role="group" aria-label={monthLabel}>
+      <div className="bui-cal-grid" role="group" aria-label={monthLabel}
+        onKeyDown={event => {
+          if (event.nativeEvent.isComposing || !(event.target instanceof HTMLButtonElement)) return;
+          const iso = event.target.dataset.buiDay;
+          if (!iso) return;
+          const forward = getComputedStyle(event.target).direction === "rtl" ? -1 : 1;
+          const delta = { ArrowLeft: -forward, ArrowRight: forward, ArrowUp: -7, ArrowDown: 7 }[event.key];
+          if (!delta) return;
+          event.preventDefault();
+          event.stopPropagation();
+          const target = shiftIsoDate(iso, delta);
+          if (inBounds(target, minDate, maxDate)) onNavigate(target);
+        }}
+      >
         {cells.map((cell) => {
           const disabled = !inBounds(cell.iso, minDate, maxDate);
           const isSelected = cell.iso === selectedStart || Boolean(selectedEnd && cell.iso === selectedEnd);
@@ -161,7 +184,7 @@ function CalendarMonth({
               tabIndex={tabStop === cell ? 0 : -1}
               aria-current={isToday ? "date" : undefined}
               aria-pressed={isSelected}
-              aria-label={cell.iso}
+              aria-label={labels?.day(cell.iso) ?? cell.iso}
               onClick={() => onSelect(cell.iso)}
             >
               {cell.day}
@@ -315,20 +338,10 @@ export function BuiDatePicker({
             data-state={presence.state}
             role="dialog"
             aria-label={ariaLabel || (isZh ? "日历" : "Calendar")}
-            onKeyDown={event => {
-              if (event.nativeEvent.isComposing || !(event.target instanceof HTMLButtonElement)) return;
-              const iso = event.target.dataset.buiDay;
-              if (!iso) return;
-              const forward = getComputedStyle(event.target).direction === "rtl" ? -1 : 1;
-              const delta = { ArrowLeft: -forward, ArrowRight: forward, ArrowUp: -7, ArrowDown: 7 }[event.key];
-              if (!delta) return;
-              event.preventDefault();
-              event.stopPropagation();
-              navigate(shiftIsoDate(iso, delta));
-            }}
             style={floating.style}
           >
-            <CalendarMonth
+            <BuiCalendarMonth
+              onNavigate={navigate}
               year={cursor.year}
               month={cursor.month}
               minDate={minDate}

@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
 import { schedulePlace } from "./RoutineScheduleNote";
 
@@ -23,34 +24,39 @@ describe("where a routine runs, said where it is scheduled", () => {
 describe("the note's way to My Cloud", () => {
   it("says it in plain words with Open the Cloud as the link, and asks before leaving the routine being edited", async () => {
     const { createElement } = await import("react");
-    const { renderToStaticMarkup } = await import("react-dom/server");
+    const { createRoot } = await import("react-dom/client");
+    const { flushSync } = await import("react-dom");
     const { vi } = await import("vitest");
     vi.resetModules();
     const connectHome = vi.fn(async () => ({}));
-    const confirm = vi.fn(() => false);
-    vi.stubGlobal("window", { ogb: { cloudAccount: { connectHome } }, confirm });
+    vi.stubGlobal("ogb", { cloudAccount: { connectHome } });
     vi.doMock("@/state/store", () => ({ useStore: () => ({ state: { config: { cloudHome: false } }, dispatch: vi.fn() }) }));
     vi.doMock("./ProIntroduction", () => ({ useCloudPlan: () => ({ view: { kind: "paid", label: "Pro", checking: false }, account: { machine: { status: "ready" } } }) }));
     vi.doMock("./onboarding/WelcomeGate", () => ({ localDesktopPage: () => true }));
     vi.doMock("@/lib/brand", () => ({ brandStatus: () => ({ source: "default" }), productName: () => "MausBot" }));
     const { RoutineScheduleNote } = await import("./RoutineScheduleNote");
-    const html = renderToStaticMarkup(createElement(RoutineScheduleNote));
-    expect(html.replace(/<[^>]+>/g, "")).toContain("To run routines 24/7, create them in the Cloud. Open the Cloud");
-    expect(html.match(/<button[^>]*>([^<]*)<\/button>/)?.[1]).toBe("Open the Cloud");
-    const tree = RoutineScheduleNote() as { props: { children: unknown } };
-    const find = (node: unknown): { props: { onClick(): void } } | undefined => {
-      if (!node || typeof node !== "object") return undefined;
-      if (Array.isArray(node)) return node.map(find).find(Boolean);
-      const element = node as { type?: unknown; props?: { children?: unknown; onClick?: () => void } };
-      if (element.type === "button") return element as { props: { onClick(): void } };
-      return find(element.props?.children);
-    };
-    find(tree)!.props.onClick();
-    expect(confirm).toHaveBeenCalledWith("Open the Cloud? This routine isn't saved, so it closes without saving.");
-    expect(connectHome).not.toHaveBeenCalled();
-    confirm.mockReturnValue(true);
-    find(tree)!.props.onClick();
-    expect(connectHome).toHaveBeenCalledOnce();
+    const host = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(host);
+    try {
+      flushSync(() => root.render(createElement(RoutineScheduleNote)));
+      expect(host.textContent).toContain("To run routines 24/7, create them in the Cloud. Open the Cloud");
+      const open = host.querySelector("button")!;
+      expect(open.textContent).toBe("Open the Cloud");
+      const dialog = () => document.querySelector<HTMLElement>('[role="alertdialog"]')!;
+      flushSync(() => open.click());
+      expect(dialog().textContent).toContain("Open the Cloud? This routine isn't saved, so it closes without saving.");
+      flushSync(() => dialog().querySelector("button")!.click());
+      await Promise.resolve();
+      expect(connectHome).not.toHaveBeenCalled();
+      flushSync(() => open.click());
+      const confirm = Array.from(dialog().querySelectorAll("button")).find(button => button.textContent === "Open the Cloud")!;
+      flushSync(() => confirm.click());
+      await Promise.resolve();
+      expect(connectHome).toHaveBeenCalledOnce();
+    } finally {
+      root.unmount();
+      host.remove();
+    }
     vi.unstubAllGlobals();
     vi.doUnmock("@/state/store"); vi.doUnmock("./ProIntroduction"); vi.doUnmock("./onboarding/WelcomeGate"); vi.doUnmock("@/lib/brand");
   });

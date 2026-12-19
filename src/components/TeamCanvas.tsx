@@ -1,5 +1,7 @@
+import { TeamMenu } from "./TeamMenu";
+import { BuiAction, BuiBadge } from "@/beautiful";
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { ArrowRight, BookOpen, Brain, Crown, MessageCircle, Minus, Monitor, MoreHorizontal, Pencil, Plus, Trash2, Users } from "lucide-react";
+import { ArrowRight, BookOpen, Brain, Crown, GripVertical, MessageCircle, Minus, Monitor, Pencil, Plus, Trash2, Users } from "lucide-react";
 import { api, openBot, useStore, type Bot } from "@/state/store";
 import { teamBotName, useTeamPeople } from "@/state/team-people";
 import { useShowThreads } from "@/lib/thread-preferences";
@@ -25,8 +27,6 @@ type Gesture = {
   moved: boolean;
 } & ({ kind: "pan" } | { kind: "team"; key: string; origin: Point } | { kind: "bot"; bot: Bot });
 
-const iconButton = "flex size-9 shrink-0 items-center justify-center rounded-lg text-ink-secondary interaction:bg-raised/50 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent";
-const menuButton = "flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-[12px] text-ink-secondary interaction:bg-raised/50 hover:text-ink";
 
 function BotCard({ bot, selected, moving, connected, tagged = false, sent, onComputer, onArrange }: {
   bot: Bot;
@@ -45,10 +45,10 @@ function BotCard({ bot, selected, moving, connected, tagged = false, sent, onCom
   const name = teamBotName(bot, useTeamPeople());
   const instance = state.instances.find((item) => item.instanceId === bot.modelSelection.instanceId);
   const model = instance?.models.options.find((item) => item.id === bot.modelSelection.model)?.label ?? bot.modelSelection.model;
-  return <article className={cn("relative h-[126px] w-[236px] shrink-0 rounded-xl border bg-card shadow-sm transition-colors",
-    selected ? "border-accent/60 ring-1 ring-accent/15" : connected ? "border-accent/40" : "border-hairline/50 hover:border-ink-secondary/40", tagged && "border-accent ring-4 ring-accent/25", moving && "opacity-35")}>
-    {sent !== undefined && <span key={sent} data-sent-highlight aria-hidden className="pointer-events-none absolute -inset-px animate-sent-border rounded-xl border-2 border-accent" />}
-    <button data-bot-id={bot.id} aria-label={t("canvas.editBot", { name })}
+  return <article className={cn("bui-map-node relative h-[126px] w-[236px] shrink-0 rounded-bui-card border shadow-bui-card transition-colors",
+    selected ? "border-bui-brand/60 ring-1 ring-bui-brand/15" : connected ? "border-bui-brand/40" : "border-bui-line hover:border-bui-muted/40", tagged && "border-bui-brand ring-4 ring-bui-brand/25", moving && "opacity-35")}>
+    {sent !== undefined && <span key={sent} data-sent-highlight aria-hidden className="pointer-events-none absolute -inset-px animate-sent-border rounded-bui-card border-2 border-bui-brand" />}
+    <BuiAction kind="custom" data-bot-id={bot.id} aria-label={t("canvas.editBot", { name })}
       onClick={() => openBotSettings(dispatch, "identity", { botId: bot.id })}
       title={onArrange ? t("canvas.reorderHint") : undefined}
       onKeyDown={(event) => {
@@ -56,31 +56,31 @@ function BotCard({ bot, selected, moving, connected, tagged = false, sent, onCom
         event.preventDefault(); event.stopPropagation();
         onArrange(bot, event.key === "ArrowUp" ? -1 : 1);
       }}
-      className="flex h-[82px] w-full cursor-grab items-center gap-3 rounded-t-xl px-4 text-left active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-accent">
+      className="flex h-[81px] w-full cursor-grab items-center gap-3 rounded-t-xl px-4 text-left active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-bui-brand">
       <BotAvatar bot={bot} size={38} motion="none" motionKey={0} animated={false} />
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-1.5"><span className="truncate text-[14px] font-semibold">{name}</span>
-          {bot.chiefOfStaff && <Crown size={12} className="shrink-0 text-warning" aria-label={t("chat.chiefOfStaff")} />}</span>
-        <span className="mt-1 block truncate text-[11px] text-ink-secondary">{bot.title || (bot.chiefOfStaff ? t("chat.chiefOfStaff") : t("canvas.bot"))}</span>
+          {bot.chiefOfStaff && <Crown size={12} className="shrink-0 text-bui-warning" aria-label={t("chat.chiefOfStaff")} />}</span>
+        <span className="mt-1 block truncate text-[12px] text-bui-muted">{bot.title || (bot.chiefOfStaff ? t("chat.chiefOfStaff") : t("canvas.bot"))}</span>
       </span>
-    </button>
-    <div className="flex h-[43px] items-center gap-1 border-t border-hairline/30 px-2">
-      <button className={cn(iconButton, "size-8")} aria-label={t("canvas.openBotChat", { name: bot.name })} title={t("canvas.openChat")}
-        onClick={() => openBot(dispatch, bot, showThreads)}><MessageCircle size={13} /></button>
-      {status.tone !== "idle" && <span className="flex items-center gap-1.5 text-[10px] text-ink-secondary" title={status.label}>
-        <span className={cn("size-1.5 rounded-full", status.tone === "success" ? "bg-success" : status.tone === "warning" ? "bg-warning" : status.tone === "danger" ? "bg-danger" : "bg-ink-secondary/35")} />
+    </BuiAction>
+    <div className="flex h-[43px] items-center gap-1 border-t border-dashed border-bui-line px-2">
+      <BuiAction kind="icon" aria-label={t("canvas.openBotChat", { name: bot.name })} title={t("canvas.openChat")}
+        onClick={() => openBot(dispatch, bot, showThreads)}><MessageCircle size={13} /></BuiAction>
+      {status.tone !== "idle" && <span className="flex items-center gap-1.5 text-[11px] text-bui-muted" title={status.label}>
+        <span className={cn("size-1.5 rounded-full", status.tone === "success" ? "bg-bui-green" : status.tone === "warning" ? "bg-bui-orange" : status.tone === "danger" ? "bg-bui-red" : "bg-bui-muted/35")} />
         {status.label}
       </span>}
-      {selected && onComputer && <button className={cn(iconButton, "size-8")} aria-label={t("canvas.botComputer", { name: bot.name })} title={t("computer.tab.computer")}
-        onClick={() => onComputer(bot)}><Monitor size={13} /></button>}
-      <button aria-label={t("canvas.changeModel", { name: bot.name })} title={`${t("canvas.defaultModel")}: ${model}`}
+      {selected && onComputer && <BuiAction kind="icon" aria-label={t("canvas.botComputer", { name: bot.name })} title={t("computer.tab.computer")}
+        onClick={() => onComputer(bot)}><Monitor size={13} /></BuiAction>}
+      <BuiAction kind="custom" aria-label={t("canvas.changeModel", { name: bot.name })} title={`${t("canvas.defaultModel")}: ${model}`}
         onClick={() => openBotSettings(dispatch, "model", { botId: bot.id })}
-        className="ml-auto flex h-8 min-w-0 max-w-[130px] items-center gap-1.5 rounded-md px-2 text-[10px] text-ink-secondary interaction:bg-raised/50 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent">
+        className="ml-auto flex h-8 min-w-0 max-w-[165px] items-center gap-1.5 rounded-bui-chip px-2 text-[11px] text-bui-muted interaction:bg-bui-hover hover:text-bui-ink focus-visible:outline-2 focus-visible:outline-bui-brand">
         <span className="flex size-3.5 shrink-0 items-center justify-center">{instance
           ? <InstanceProviderMark instance={instance} size={13} />
           : <ProviderMark driverKind="" size={13} />}</span>
         <span className="truncate">{model || t("canvas.defaultModel")}</span>
-      </button>
+      </BuiAction>
     </div>
   </article>;
 }
@@ -137,7 +137,7 @@ export function TeamCanvas({ sections, canManage, onMove, onInstructions, onMemo
   const [moving, setMoving] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const [layoutLoaded, setLayoutLoaded] = useState(false);
-  const [menuAbove, setMenuAbove] = useState<string | null>(null);
+  const [menuTeam, setMenuTeam] = useState<string | null>(null);
   const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 });
   const geometries = useMemo<Array<TeamGeometry | null>>(() => sections.map((section) => {
     if (!computers.length) return null;
@@ -224,17 +224,10 @@ export function TeamCanvas({ sections, canManage, onMove, onInstructions, onMemo
   const teamSizes = JSON.stringify(tiles.map(({ key, width, height }) => [key, width, height]));
   useEffect(() => { fit(); }, [fit, teamSizes, layoutLoaded]);
   useEffect(() => {
-    const open = viewport.current?.querySelector<HTMLDetailsElement>("details[open]");
-    const bounds = viewport.current?.getBoundingClientRect();
-    if (open && bounds) setMenuAbove(open.getBoundingClientRect().bottom > bounds.bottom - 210 * view.scale
-      ? open.closest<HTMLElement>("[data-team-key]")?.dataset.teamKey ?? null : null);
-  }, [view, teamSizes]);
-
-  useEffect(() => {
     const element = viewport.current;
     if (!element) return;
     const wheel = (event: WheelEvent) => {
-      if ((event.target as HTMLElement).closest("details[open]")) return;
+      setMenuTeam(null);
       event.preventDefault();
       if (gesture.current) return;
       const previous = current.current.view;
@@ -257,7 +250,7 @@ export function TeamCanvas({ sections, canManage, onMove, onInstructions, onMemo
     const botId = element.closest<HTMLElement>("[data-bot-id]")?.dataset.botId;
     const teamKey = element.closest<HTMLElement>("[data-arrange-team]")?.dataset.arrangeTeam;
     const bot = botId ? sections.flatMap((section) => [...section.chiefs, ...section.members]).find((item) => item.id === botId) : undefined;
-    if (!bot && teamKey === undefined && element.closest("button, details, a, input, [data-team-key]")) return;
+    if (!bot && teamKey === undefined && element.closest("button, [role=menu], a, input, [data-team-key]")) return;
     if (bot && (moving || !layoutLoaded)) return;
     if (teamKey !== undefined && !layoutLoaded) return;
     const common = { id: event.pointerId, start: { x: event.clientX, y: event.clientY }, view, positions, moved: false };
@@ -356,8 +349,8 @@ export function TeamCanvas({ sections, canManage, onMove, onInstructions, onMemo
       : null;
 
   return <div ref={viewport} role="region" aria-label={t("canvas.region")} tabIndex={0} data-team-canvas
-    className="relative min-h-0 flex-1 touch-none overflow-clip outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/40"
-    style={{ backgroundImage: "radial-gradient(circle, color-mix(in srgb, var(--color-ink-secondary) 18%, transparent) 1px, transparent 1px)", backgroundSize: `${24 * view.scale}px ${24 * view.scale}px`, backgroundPosition: `${view.x}px ${view.y}px` }}
+    className="relative min-h-0 flex-1 touch-none overflow-clip outline-none focus-visible:inset-ring-2 focus-visible:inset-ring-bui-brand/60"
+    style={{ backgroundImage: "radial-gradient(circle, color-mix(in srgb, var(--b-ink-2) 18%, transparent) 1px, transparent 1px)", backgroundSize: `${24 * view.scale}px ${24 * view.scale}px`, backgroundPosition: `${view.x}px ${view.y}px` }}
     onPointerDown={start} onPointerMove={move} onPointerUp={(event) => finish(event)} onPointerCancel={(event) => finish(event, true)}
     onDragOver={(event) => {
       if (!canManage || !onComputerDrop || !event.dataTransfer.types.includes(COMPUTER_DRAG_TYPE)) return;
@@ -380,10 +373,7 @@ export function TeamCanvas({ sections, canManage, onMove, onInstructions, onMemo
       onComputerDrop(resourceId, key);
     }}
     onDragEnd={() => setComputerDropKey(null)}
-    onPointerDownCapture={(event) => {
-      keyboardFocus.current = false;
-      if (!(event.target as HTMLElement).closest("details")) event.currentTarget.querySelectorAll("details[open]").forEach((element) => element.removeAttribute("open"));
-    }}
+    onPointerDownCapture={() => { keyboardFocus.current = false; }}
     onKeyDownCapture={(event) => { if (event.key === "Tab") keyboardFocus.current = true; }}
     onPointerLeave={() => { if (gesture.current && !gesture.current.moved) finish(undefined, true); }}
     onLostPointerCapture={() => { if (gesture.current) finish(undefined, true); }}
@@ -396,10 +386,7 @@ export function TeamCanvas({ sections, canManage, onMove, onInstructions, onMemo
     }}
     onClickCapture={(event) => { if (suppressClick.current) { suppressClick.current = false; event.preventDefault(); event.stopPropagation(); } }}
     onKeyDown={(event) => {
-      if (event.key === "Escape") { finish(undefined, true); event.currentTarget.querySelectorAll("details[open]").forEach((element) => {
-        element.querySelector("summary")?.focus({ preventScroll: true });
-        element.removeAttribute("open");
-      }); }
+      if (event.key === "Escape" && !event.nativeEvent.isComposing) finish(undefined, true);
       if (event.target !== event.currentTarget) return;
       const directions: Record<string, Point> = { ArrowLeft: { x: 60, y: 0 }, ArrowRight: { x: -60, y: 0 }, ArrowUp: { x: 0, y: 60 }, ArrowDown: { x: 0, y: -60 } };
       const delta = directions[event.key];
@@ -416,16 +403,16 @@ export function TeamCanvas({ sections, canManage, onMove, onInstructions, onMemo
         const dropping = computerDropKey === section.key || (dragged && dropKey === section.key && (dragged.bot.section?.trim() ?? "") !== section.key);
         const computer = Object.hasOwn(teamComputers, section.key) ? teamComputers[section.key] : undefined;
         const renderBot = (bot: Bot) => <div key={bot.id} className="relative">
-          {insertion?.botId === bot.id && <div className={cn("pointer-events-none absolute inset-x-1 h-0.5 rounded bg-accent", insertion.after ? "-bottom-[9px]" : "-top-[9px]")} />}
+          {insertion?.botId === bot.id && <div className={cn("pointer-events-none absolute inset-x-1 h-0.5 rounded bg-bui-ink", insertion.after ? "-bottom-[9px]" : "-top-[9px]")} />}
           <BotCard bot={bot} selected={state.selectedId === bot.id && state.settingsOpen} moving={dragged?.bot.id === bot.id || moving === bot.id}
             connected={connectedBotIds.includes(bot.id)} tagged={taggedBotIds.includes(bot.id)} sent={sent?.botIds.includes(bot.id) ? sent.key : undefined} onComputer={onComputer} onArrange={layoutLoaded ? arrangeBot : undefined} />
         </div>;
         return <section key={section.key} data-team-key={section.key} aria-label={t("canvas.teamRegion", { name: section.name })}
-          className={cn("absolute rounded-2xl border bg-panel/90 shadow-sm has-[details[open]]:z-20 data-[computer-dropping=true]:border-accent data-[computer-dropping=true]:ring-2 data-[computer-dropping=true]:ring-accent/25", dropping ? "border-accent ring-2 ring-accent/25" : "border-hairline/50")}
+          className={cn("bui-map-team absolute rounded-bui-window border data-[computer-dropping=true]:border-bui-brand data-[computer-dropping=true]:ring-2 data-[computer-dropping=true]:ring-bui-brand/25", dropping ? "border-bui-brand ring-2 ring-bui-brand/25" : "border-bui-line")}
           style={{ left: tile.x, top: tile.y, width: tile.width, height: tile.height }}>
           <header className="flex h-16 items-center gap-2 px-5">
-            <button data-arrange-team={section.key} disabled={!layoutLoaded} aria-label={t("canvas.arrange", { name: section.name })}
-              title={t("canvas.arrangeHint")} className="min-w-0 flex-1 cursor-grab rounded-md py-2 text-left active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-accent"
+            <BuiAction kind="custom" data-arrange-team={section.key} disabled={!layoutLoaded} aria-label={t("canvas.arrange", { name: section.name })}
+              title={t("canvas.arrangeHint")} className="flex min-w-0 flex-1 cursor-grab items-center gap-1.5 rounded-bui-chip py-2 text-left active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-bui-brand"
               onKeyDown={(event) => {
                 const delta = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, number[]>)[event.key];
                 if (!delta) return;
@@ -433,44 +420,33 @@ export function TeamCanvas({ sections, canManage, onMove, onInstructions, onMemo
                 const step = event.shiftKey ? 40 : 10;
                 savePositions({ ...positions, [section.key]: { x: tile.x + delta[0] * step, y: tile.y + delta[1] * step } });
               }}>
-              <h2 className="truncate text-[13px] font-semibold tracking-tight">{section.name}</h2>
-            </button>
-            {computer && <button aria-label={t("canvas.teamComputer", { team: section.name, name: computer.name })} title={`${computer.name}${computer.state ? ` · ${computer.state}` : ""}`}
+              <GripVertical size={15} aria-hidden className="shrink-0 text-bui-muted" />
+              <span className="truncate text-[14px] font-semibold">{section.name}</span>
+            </BuiAction>
+            {computer && <BuiAction kind="custom" aria-label={t("canvas.teamComputer", { team: section.name, name: computer.name })} title={`${computer.name}${computer.state ? ` · ${computer.state}` : ""}`}
               disabled={!onTeamComputer} onClick={() => onTeamComputer?.(section.key)}
-              className="flex min-w-0 max-w-[120px] shrink items-center gap-1.5 rounded-md px-1.5 py-2 text-[10px] text-ink-secondary interaction:bg-raised/50 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:pointer-events-none">
+              className="flex min-w-0 max-w-[120px] shrink items-center gap-1.5 rounded-bui-chip px-1.5 py-2 text-[11px] text-bui-muted interaction:bg-bui-hover hover:text-bui-ink focus-visible:outline-2 focus-visible:outline-bui-brand disabled:pointer-events-none">
               <Monitor size={12} className="shrink-0" /><span className="truncate">{computer.name}</span>
-            </button>}
-            <span className="text-[11px] tabular-nums text-ink-secondary">{section.chiefs.length + section.members.length}</span>
-            {canManage && <details className="relative" onToggle={(event) => {
-              if (event.currentTarget.open) {
-                const bounds = viewport.current?.getBoundingClientRect();
-                setMenuAbove(bounds && event.currentTarget.getBoundingClientRect().bottom > bounds.bottom - 210 * view.scale ? section.key : null);
-                viewport.current?.querySelectorAll("details[open]").forEach((element) => { if (element !== event.currentTarget) element.removeAttribute("open"); });
-              }
-            }}>
-              <summary aria-label={t("canvas.manageTeam", { name: section.name })} className={cn(iconButton, "cursor-pointer list-none [&::-webkit-details-marker]:hidden")}><MoreHorizontal size={17} /></summary>
-              <div className={cn("absolute right-0 z-30 w-[220px] animate-pop-in rounded-xl border border-hairline bg-panel p-1.5 shadow-xl", menuAbove === section.key ? "bottom-10" : "top-10")} onClick={(event) => {
-                const menu = event.currentTarget.closest("details");
-                menu?.querySelector("summary")?.focus();
-                menu?.removeAttribute("open");
-              }}>
-                <button className={menuButton} onClick={() => onEditTeam(section.key)} aria-label={t("team.moveTo", { name: section.name })}><Users size={14} />{t("team.moveTo", { name: section.name })}</button>
-                <button className={menuButton} onClick={() => onInstructions(section.key, section.name)} aria-label={t("team.instructionsEdit", { name: section.name })}><BookOpen size={14} />{t("team.instructions")}</button>
-                {onMemory && <button className={menuButton} onClick={() => onMemory(section.key, section.name)} aria-label={t("team.memoryFor", { name: section.name })}><Brain size={14} />{t("team.memory")}</button>}
-                {section.key && <button className={menuButton} onClick={() => onEditTeam(section.key, true)} aria-label={t("team.renameAria", { name: section.name })}><Pencil size={14} />{t("team.rename")}</button>}
-                {section.key && <button className={cn(menuButton, "hover:text-danger")} onClick={() => onDeleteTeam(section.key)} aria-label={t("team.deleteAria", { name: section.name })}><Trash2 size={14} />{t("team.delete")}</button>}
-              </div>
-            </details>}
+            </BuiAction>}
+            <BuiBadge>{section.chiefs.length + section.members.length}</BuiBadge>
+            {canManage && <TeamMenu label={t("canvas.manageTeam", { name: section.name })}
+              open={menuTeam === section.key} onOpenChange={open => setMenuTeam(current => open ? section.key : current === section.key ? null : current)}>
+                <BuiAction kind="option" role="menuitem" onClick={() => onEditTeam(section.key)} aria-label={t("team.moveTo", { name: section.name })}><Users size={14} />{t("team.moveTo", { name: section.name })}</BuiAction>
+                <BuiAction kind="option" role="menuitem" onClick={() => onInstructions(section.key, section.name)} aria-label={t("team.instructionsEdit", { name: section.name })}><BookOpen size={14} />{t("team.instructions")}</BuiAction>
+                {onMemory && <BuiAction kind="option" role="menuitem" onClick={() => onMemory(section.key, section.name)} aria-label={t("team.memoryFor", { name: section.name })}><Brain size={14} />{t("team.memory")}</BuiAction>}
+                {section.key && <BuiAction kind="option" role="menuitem" onClick={() => onEditTeam(section.key, true)} aria-label={t("team.renameAria", { name: section.name })}><Pencil size={14} />{t("team.rename")}</BuiAction>}
+                {section.key && <BuiAction kind="option" role="menuitem" className="text-bui-danger" onClick={() => onDeleteTeam(section.key)} aria-label={t("team.deleteAria", { name: section.name })}><Trash2 size={14} />{t("team.delete")}</BuiAction>}
+            </TeamMenu>}
           </header>
-          {dropping && <div className="pointer-events-none absolute -top-7 left-2 z-30 max-w-[calc(100%-16px)] truncate rounded-md bg-accent px-2 py-1 text-[10px] text-white shadow-sm">{dropHint}</div>}
+          {dropping && <div className="pointer-events-none absolute -top-7 left-2 z-30 max-w-[calc(100%-16px)] truncate rounded-bui-chip bg-bui-ink px-2 py-1 text-[11px] text-bui-contrast shadow-bui-card">{dropHint}</div>}
           {geometry ? <>
             <svg aria-hidden className="pointer-events-none absolute inset-0 overflow-visible" width={tile.width} height={tile.height}>
-              {geometry.tree.map((line, lineIndex) => <path key={`tree-${lineIndex}`} d={polylinePath(line)} fill="none" strokeWidth={1.5} className="stroke-ink-secondary/25" />)}
+              {geometry.tree.map((line, lineIndex) => <path key={`tree-${lineIndex}`} d={polylinePath(line)} fill="none" strokeWidth={1.5} className="stroke-bui-muted/25" />)}
               {geometry.links.map((link) => {
                 const active = botById.get(link.botId)?.busy === true;
                 return <path key={`${link.botId}:${link.computerId}`} d={polylinePath(link.points)} fill="none" strokeLinecap="round" strokeLinejoin="round"
                   strokeWidth={active ? 2.25 : 1.5} strokeDasharray={active ? "7 5" : undefined}
-                  className={active ? "animate-link-flow stroke-success/80" : "stroke-ink-secondary/35"} />;
+                  className={active ? "animate-link-flow stroke-bui-green/80" : "stroke-bui-muted/35"} />;
               })}
             </svg>
             {geometry.cards.map((card) => {
@@ -488,26 +464,26 @@ export function TeamCanvas({ sections, canManage, onMove, onInstructions, onMemo
             })}
           </> : <div className="flex items-center px-5 pb-5">
             {section.chiefs.length > 0 && <div className="flex flex-col gap-4">{orderBots(section.chiefs, personalOrder(section.key)).map(renderBot)}</div>}
-            {hierarchy && <div className="flex w-10 shrink-0 justify-center text-ink-secondary/35" aria-hidden="true"><ArrowRight size={22} strokeWidth={1} /></div>}
+            {hierarchy && <div className="flex w-10 shrink-0 justify-center text-bui-muted/35" aria-hidden="true"><ArrowRight size={22} strokeWidth={1} /></div>}
             {section.members.length > 0 && <div className="flex flex-col gap-4">{orderBots(section.members, personalOrder(section.key)).map(renderBot)}</div>}
-            {section.chiefs.length + section.members.length === 0 && <p className="flex h-[126px] w-[236px] items-center justify-center rounded-xl border border-dashed border-hairline/70 px-6 text-center text-[12px] leading-relaxed text-ink-secondary">{t("canvas.dropHere")}</p>}
+            {section.chiefs.length + section.members.length === 0 && <p className="flex h-[126px] w-[236px] items-center justify-center rounded-bui-card border border-dashed border-bui-line px-6 text-center text-[12px] leading-relaxed text-bui-muted">{t("canvas.dropHere")}</p>}
           </div>}
         </section>;
       })}
     </div>
-    {dragged && <div className="pointer-events-none absolute z-40 rounded-xl border border-accent/40 bg-card px-4 py-3 text-[13px] shadow-lg" style={{ left: dragged.point.x + 16, top: dragged.point.y + 16 }}>
+    {dragged && <div className="pointer-events-none absolute z-40 rounded-bui-card border border-bui-brand/40 bg-bui-surface px-4 py-3 text-[13px] shadow-bui-overlay" style={{ left: dragged.point.x + 16, top: dragged.point.y + 16 }}>
       <span className="flex items-center gap-2"><BotAvatar bot={dragged.bot} size={24} animated={false} />{dragged.bot.name}</span>
-      {dropHint && <p className="mt-1 text-[10px] text-ink-secondary">{dropHint}</p>}
+      {dropHint && <p className="mt-1 text-[11px] text-bui-muted">{dropHint}</p>}
     </div>}
-    <div className="pointer-events-none absolute inset-x-5 bottom-5 flex items-end justify-between gap-3">
-      <div className="min-w-0 rounded-lg bg-app/90 px-2 py-1.5 text-[11px] text-ink-secondary">
+    <div className="bui-map-zoom pointer-events-none absolute inset-x-5 bottom-5 flex items-end justify-between gap-3">
+      <div className="min-w-0 rounded-bui-control bg-bui-page/90 px-2 py-1.5 text-[12px] text-bui-muted">
         {!bottomInset && <p className="max-sm:hidden">{t("canvas.hint")}</p>}
         <p role="status" aria-live="polite" className="max-w-[440px]">{dropHint ?? announcement}</p>
       </div>
-      <div className="pointer-events-auto flex shrink-0 items-center gap-0.5 rounded-xl border border-hairline/60 bg-panel p-1 shadow-sm">
-        <button className={iconButton} aria-label={t("canvas.zoomOut")} onClick={() => zoom(1 / 1.2)}><Minus size={15} /></button>
-        <button className="min-w-12 rounded-md px-1 py-2 text-[11px] tabular-nums text-ink-secondary interaction:bg-raised/50" aria-label={t("canvas.fit")} title={t("canvas.fitHint")} onClick={fit}>{Math.round(view.scale * 100)}%</button>
-        <button className={iconButton} aria-label={t("canvas.zoomIn")} onClick={() => zoom(1.2)}><Plus size={15} /></button>
+      <div className="pointer-events-auto flex shrink-0 items-center gap-0.5 rounded-bui-card border border-bui-line bg-bui-surface p-1 shadow-bui-card">
+        <BuiAction kind="icon" aria-label={t("canvas.zoomOut")} onClick={() => zoom(1 / 1.2)}><Minus size={15} /></BuiAction>
+        <BuiAction kind="custom" className="min-w-12 rounded-bui-chip px-1 py-2 text-[11px] tabular-nums text-bui-muted interaction:bg-bui-hover" aria-label={t("canvas.fit")} title={t("canvas.fitHint")} onClick={fit}>{Math.round(view.scale * 100)}%</BuiAction>
+        <BuiAction kind="icon" aria-label={t("canvas.zoomIn")} onClick={() => zoom(1.2)}><Plus size={15} /></BuiAction>
       </div>
     </div>
   </div>;

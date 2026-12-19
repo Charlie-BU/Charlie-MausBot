@@ -92,7 +92,10 @@ describe("+ New", () => {
     const onSetUpYourself = vi.fn();
     const container = mount(createElement(NewAutomation, { onClose: vi.fn(), onSetUpYourself }));
     flushSync(() => button(container, "Set it up yourself").click());
-    flushSync(() => button(container, "When another app sends something").click());
+    const choice = container.querySelector<HTMLInputElement>('input[type=radio][value="webhook"]')!;
+    expect(choice.closest("label")?.textContent).toContain("When another app sends something");
+    flushSync(() => choice.click());
+    expect(choice.checked).toBe(true);
     flushSync(() => button(container, "Continue").click());
     expect(onSetUpYourself).toHaveBeenCalledWith("webhook", "bot-a");
   });
@@ -225,6 +228,30 @@ describe("the Automations list switch", () => {
   const row = (id: string) => container.querySelector<HTMLElement>(`[data-automation="${id}"]`)!;
 
   beforeEach(() => { fixture.state.routines = [routine]; });
+
+  it("keeps the selected routine open until deletion succeeds, allowing retry after a failure", async () => {
+    const [automation] = automationsFrom({ routines: [routine] as never, webhooks: [], runs: [] });
+    const onDeleted = vi.fn();
+    const details = mount(createElement(AutomationPanel, {
+      automation: automation!, sentence: "Morning summary", onClose: vi.fn(), onEdit: vi.fn(), onDeleted,
+    }));
+    const remove = async () => {
+      flushSync(() => button(details, "Delete").click());
+      const confirm = document.querySelector<HTMLElement>('[role="alertdialog"]')!;
+      flushSync(() => button(confirm, "Delete").click());
+      await vi.waitFor(() => expect(button(details, "Delete").disabled).toBe(true));
+      const action = fixture.dispatch.mock.calls.at(-1)![0];
+      expect(action).toMatchObject({ type: "deleteRoutine", routineId: routine.id });
+      return action;
+    };
+    const first = await remove();
+    first.onError(new Error("Try again later"));
+    await vi.waitFor(() => expect(details.querySelector('[role="alert"]')?.textContent).toBe("Try again later"));
+    expect(onDeleted).not.toHaveBeenCalled();
+    const retry = await remove();
+    retry.onDeleted();
+    await vi.waitFor(() => expect(onDeleted).toHaveBeenCalledOnce());
+  });
 
   it("makes the details panel inert when Escape starts closing it", () => {
     mountPage();

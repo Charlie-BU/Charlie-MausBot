@@ -10,7 +10,7 @@ import { PersonFace } from "./TeamOwner";
 export function HereDot({ size, edge = "panel" }: { size: number; edge?: "panel" | "app" }) {
   const dot = Math.max(7, Math.round(size * 0.3));
   return <span aria-hidden="true" data-here-dot style={{ width: dot, height: dot }}
-    className={cn("absolute -bottom-px -right-px rounded-full bg-success ring-2", edge === "app" ? "ring-app" : "ring-panel")} />;
+    className={cn("absolute -bottom-px -right-px rounded-full bg-bui-green ring-2", edge === "app" ? "ring-bui-page" : "ring-bui-surface")} />;
 }
 
 const FACES = 3;
@@ -26,10 +26,10 @@ export function ThreadPresenceFaces({ threadId }: { threadId: string }) {
   return (
     <span role="img" aria-label={label} title={label} data-thread-presence={here.length} className="flex shrink-0 items-center -space-x-1.5">
       {here.slice(0, FACES).map((person) => (
-        <span key={person.email} className="relative inline-flex rounded-full ring-2 ring-app"><PersonFace person={person} size={FACE} /><HereDot size={FACE} edge="app" /></span>
+        <span key={person.email} className="relative inline-flex rounded-full ring-2 ring-bui-page"><PersonFace person={person} size={FACE} /><HereDot size={FACE} edge="app" /></span>
       ))}
       {more > 0 && (
-        <span className="relative flex h-6 min-w-6 items-center justify-center rounded-full border border-app bg-raised px-1 text-[11px] font-medium tabular-nums text-ink-secondary">+{more}</span>
+        <span className="relative flex h-6 min-w-6 items-center justify-center rounded-full border border-bui-page bg-bui-canvas px-1 text-[11px] font-medium tabular-nums text-bui-muted">+{more}</span>
       )}
     </span>
   );

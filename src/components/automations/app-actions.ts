@@ -9,18 +9,21 @@ export function useAllAutomationActions() {
   const base = useAutomationActions();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const [errorFor, setErrorFor] = useState<string | null>(null);
   const attempt = async (key: string, work: () => Promise<unknown>) => {
-    if (busy || base.busy) return;
+    if (busy || base.busy) return false;
     setBusy(key);
     setError("");
-    try { await work(); }
-    catch (failure) { setError(failure instanceof Error ? failure.message : String(failure)); }
+    setErrorFor(null);
+    try { await work(); return true; }
+    catch (failure) { setErrorFor(key); setError(failure instanceof Error ? failure.message : String(failure)); return false; }
     finally { setBusy(null); }
   };
   return {
     ...base,
     busy: busy ?? base.busy,
     error: error || base.error,
+    errorFor: error ? errorFor : base.errorFor,
     setError: (message: string) => { setError(message); base.setError(message); },
     toggle: (automation: Automation) => automation.kind === "app"
       ? void attempt(`toggle:${automation.id}`, () => appTriggerApi.update(automation.id, { enabled: !automation.enabled }))
@@ -28,11 +31,8 @@ export function useAllAutomationActions() {
     runNow: (automation: Automation) => automation.kind === "app"
       ? attempt(`run:${automation.id}`, () => appTriggerApi.test(automation.id))
       : base.runNow(automation),
-    remove: async (automation: Automation, question: string): Promise<boolean> => {
-      if (automation.kind !== "app") return base.remove(automation, question);
-      if (!window.confirm(question)) return false;
-      await attempt(`delete:${automation.id}`, () => appTriggerApi.remove(automation.id));
-      return true;
-    },
+    deleteConfirmed: (automation: Automation) => automation.kind === "app"
+      ? attempt(`delete:${automation.id}`, () => appTriggerApi.remove(automation.id))
+      : base.deleteConfirmed(automation),
   };
 }

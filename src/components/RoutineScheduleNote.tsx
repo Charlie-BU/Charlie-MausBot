@@ -1,3 +1,5 @@
+import { useConfirmation } from "./useConfirmation";
+import { BuiAction } from "@/beautiful";
 import { brandStatus } from "@/lib/brand";
 import { buyOfferAllowed, type CloudPlanView } from "@/lib/cloud-plan";
 import { t } from "@/lib/i18n";
@@ -22,13 +24,17 @@ export function RoutineScheduleNote() {
   const local = localDesktopPage() && window.ogb?.remoteClient?.active !== true;
   const place = schedulePlace({ cloudHome: state.config?.cloudHome === true, local, plan: plan?.view ?? null,
     ready: plan?.account?.machine?.status === "ready", offersAllowed: brandStatus().source !== "file" });
-  const link = "text-left underline underline-offset-2 hover:text-ink";
-  const openCloud = () => { if (window.confirm(t("routines.scheduleNote.leave"))) void window.ogb?.cloudAccount?.connectHome().catch(() => {}); };
-  return <p data-routine-schedule-note={place.kind === "local" ? place.next ?? "local" : place.kind} className="text-[11px] leading-relaxed text-ink-secondary">
+  const { ask, confirmation } = useConfirmation();
+  const openCloud = async () => {
+    if (await ask({ title: t("cloudHome.connect"), body: t("routines.scheduleNote.leave"), confirmLabel: t("cloudHome.connect"), tone: "neutral" })) {
+      void window.ogb?.cloudAccount?.connectHome().catch(() => {});
+    }
+  };
+  return <><p data-routine-schedule-note={place.kind === "local" ? place.next ?? "local" : place.kind} className="text-[11px] leading-relaxed text-bui-muted">
     {place.kind === "cloud" ? t("routines.scheduleNote.cloud") : place.kind === "server" ? t("routines.scheduleNote.server") : <>
       {t("routines.scheduleNote.local")}
-      {place.next === "add-cloud" && <> <button type="button" className={link} onClick={() => dispatch({ type: "openCloudAdd", source: "app_routines" })}>{t("routines.scheduleNote.addCloud")}</button></>}
-      {place.next === "open-cloud" && <> {t("routines.scheduleNote.openCloud")} <button type="button" className={link} onClick={openCloud}>{t("cloudHome.connect")}</button></>}
+      {place.next === "add-cloud" && <> <BuiAction kind="link" onClick={() => dispatch({ type: "openCloudAdd", source: "app_routines" })}>{t("routines.scheduleNote.addCloud")}</BuiAction></>}
+      {place.next === "open-cloud" && <> {t("routines.scheduleNote.openCloud")} <BuiAction kind="link" onClick={openCloud}>{t("cloudHome.connect")}</BuiAction></>}
     </>}
-  </p>;
+  </p>{confirmation}</>;
 }

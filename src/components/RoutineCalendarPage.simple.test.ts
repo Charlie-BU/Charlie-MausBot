@@ -72,7 +72,7 @@ function nodes(value: ReactNode): Node[] {
   return Children.toArray(value).flatMap((child) => {
     if (!isValidElement(child)) return [];
     const node = child as Node;
-    return [node, ...nodes(node.props.children)];
+    return [node, ...nodes(node.props.children), ...nodes(node.props.footer as ReactNode)];
   });
 }
 function textOf(node: ReactNode): string {
@@ -87,11 +87,12 @@ function capture(render: () => ReactNode): Node[] {
   renderToStaticMarkup(createElement(Capture));
   return tree;
 }
+const { BuiAction, BuiButton, BuiCheckbox } = await import("@/beautiful");
 const page = () => capture(() => RoutinesPage({ onBack: vi.fn(), onOpenRoom: vi.fn() }));
 function buttons(tree: Node[]): Map<string, Node["props"]> {
   const map = new Map<string, Node["props"]>();
   for (const node of tree) {
-    if (node.type !== "button") continue;
+    if (node.type !== "button" && node.type !== BuiButton && node.type !== BuiAction) continue;
     const props = node.props as { "aria-label"?: string; title?: string; children?: ReactNode };
     map.set(props["aria-label"] ?? props.title ?? textOf(props.children), node.props);
   }
@@ -128,9 +129,11 @@ describe("Automations page", () => {
     const tree = page();
     const header = buttons(tree);
     expect(tree.some((node) => node.type === "h1" && textOf(node.props.children) === "Automations")).toBe(true);
-    for (const label of ["List", "Calendar", "New"]) expect(header.has(label), label).toBe(true);
+    expect(header.has("New")).toBe(true);
+    const view = tree.find(named("SegmentedControl"))!;
+    expect(view.props.options).toMatchObject([{ label: "List" }, { label: "Calendar" }]);
+    expect(view.props.value).toBe("list");
     for (const gone of ["Day", "Week", "History", "Run logs", "All", "Schedules", "Webhooks"]) expect(header.has(gone), gone).toBe(false);
-    expect(header.get("List")!["aria-pressed"]).toBe(true);
   });
 
   it("lists each automation as one sentence with a plain status line and a switch", () => {
@@ -150,12 +153,14 @@ describe("Automations page", () => {
   });
 
   it("opens one simple panel from its name", () => {
-    click(buttons(page()).get("Morning brief"));
+    const row = page().find(named("AutomationRow"))!;
+    expect(row.props.automation).toMatchObject({ name: "Morning brief" });
+    (row.props.onOpen as () => void)();
     expect(page().find(named("AutomationPanel"))!.props.automation).toMatchObject({ id: routine.id, kind: "schedule" });
   });
 
   it("switches to the calendar, where an event opens the same panel", () => {
-    click(buttons(page()).get("Calendar"));
+    (page().find(named("SegmentedControl"))!.props.onChange as (value: string) => void)("calendar");
     expect(fixture.dispatch).toHaveBeenLastCalledWith({ type: "showRoutines", view: "calendar", botId: undefined });
     fixture.state = { ...fixture.state!, routinesFocus: { view: "calendar", nonce: 1 } };
     let tree = page();
@@ -196,18 +201,14 @@ describe("Automations page", () => {
     const other = { ...bot, id: "other", name: "Other" };
     fixture.values = [];
     const tree = capture(() => WebhookEditor({ bots: [bot, other], initialBotId: "other", onClose: vi.fn(), onCredential: vi.fn() }));
-    const picked = tree.filter((node) => node.type === "button" && String(node.props.className).includes("border-accent/70")).map((node) => textOf(node.props.children));
-    expect(picked).toContain("Other");
-    expect(picked).not.toContain(bot.name);
+    expect(tree.find(named("BotPicker"))!.props.selected).toEqual(["other"]);
   });
 
   it("dims the page behind the webhook editor without blurring it", async () => {
     const { WebhookEditor } = await import("./WebhookTrigger");
     fixture.values = [];
     const tree = capture(() => WebhookEditor({ bots: [bot], onClose: vi.fn(), onCredential: vi.fn() }));
-    const overlay = tree.find((node) => String(node.props.className ?? "").includes("fixed inset-0"))!;
-    expect(overlay.props.className).toContain("bg-black/60");
-    expect(overlay.props.className).not.toMatch(/backdrop-blur|backdrop-filter/);
+    expect(tree.find(named("BuiModal"))!.props.blur).toBe(false);
   });
 
   it("greets an empty list, and its example fills the New box", () => {
@@ -296,12 +297,12 @@ describe("routine editor", () => {
   it("shows a saved startup choice when the simple editor opens", () => {
     const html = editor({ ...routine, runOnStartup: true });
     expect(html).toContain('aria-expanded="true"');
-    expect(html).toMatch(/<input type="checkbox" aria-label="Also run when MausBot starts"[^>]*checked[^>]*>/);
+    expect(html).toMatch(/<input type="checkbox"[^>]*aria-label="Also run when MausBot starts"[^>]*checked[^>]*>/);
   });
 
   it("offers Remember the last run for a repeating routine, off unless the routine has it", () => {
-    expect(editor(routine)).toMatch(/<input type="checkbox" aria-label="Remember the last run"(?![^>]*checked)[^>]*>/);
-    expect(editor({ ...routine, continuity: true })).toMatch(/<input type="checkbox" aria-label="Remember the last run"[^>]*checked[^>]*>/);
+    expect(editor(routine)).toMatch(/<input type="checkbox"[^>]*aria-label="Remember the last run"(?![^>]*checked)[^>]*>/);
+    expect(editor({ ...routine, continuity: true })).toMatch(/<input type="checkbox"[^>]*aria-label="Remember the last run"[^>]*checked[^>]*>/);
     expect(editor(routine)).toContain("Each run starts with the previous run&#x27;s report");
   });
 
@@ -350,7 +351,7 @@ describe("routine editor", () => {
     };
     fixture.values = [];
     let tree = capture(() => EventEditor(props));
-    const toggle = () => tree.find((node) => node.type === "input" && node.props["aria-label"] === "Remember the last run")!;
+    const toggle = () => tree.find((node) => node.type === BuiCheckbox && node.props["aria-label"] === "Remember the last run")!;
     (toggle().props.onChange as (event: unknown) => void)({ target: { checked: true } });
     tree = capture(() => EventEditor(props));
     expect(toggle().props.checked).toBe(true);

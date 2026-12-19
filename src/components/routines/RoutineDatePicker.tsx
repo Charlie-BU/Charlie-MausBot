@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { BuiAction, renderPortal, useBuiScope, useFloatingPosition, usePortalHost, usePresence } from "@/beautiful";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { CalendarDays, ChevronDown } from "lucide-react";
-import { cn } from "@/lib/cn";
+import { usePopupDismiss } from "@/beautiful/popup";
 import { intlLocale, t } from "@/lib/i18n";
 import { fromLocalDateAndTime, toLocalDateInput } from "@/lib/routine-calendar";
 import { MiniMonth } from "./MiniMonth";
@@ -15,78 +16,56 @@ export function RoutineDatePicker({ value, onChange, min, label, invalid, descri
 }) {
   const [open, setOpen] = useState(false);
   const picker = useRef<HTMLDivElement>(null);
-  const [position, setPosition] = useState<{ left: number; width: number; maxHeight: number; top?: number; bottom?: number }>();
+  const popupRef = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const calendarId = useId();
   const at = fromLocalDateAndTime(value, "00:00");
   const dateLabel = Number.isFinite(at)
     ? new Date(at).toLocaleDateString(intlLocale(), { year: "numeric", month: "short", day: "numeric", weekday: "short" })
     : t("routines.miniCalendar.label");
-
-  const close = useCallback(() => {
-    setOpen(false);
-    trigger.current?.focus();
-  }, []);
+  const presence = usePresence(open, 150);
+  const floating = useFloatingPosition(picker, presence.mounted, { popupRef, minWidth: 280, estimatedHeight: 302 });
+  const host = usePortalHost();
+  const scope = useBuiScope("bui-calendar-popup bui-scroll");
+  usePopupDismiss(open, picker, popupRef, () => setOpen(false));
 
   useLayoutEffect(() => {
-    if (!open) return;
-    const place = () => {
-      const button = trigger.current;
-      if (!button) return;
-      const rect = button.getBoundingClientRect();
-      const edge = 12;
-      const width = Math.min(268, window.innerWidth - edge * 2);
-      const start = getComputedStyle(button).direction === "rtl" ? rect.right - width : rect.left;
-      const left = Math.max(edge, Math.min(start, window.innerWidth - width - edge));
-      const below = window.innerHeight - rect.bottom - edge - 5;
-      const above = rect.top - edge - 5;
-      setPosition(below >= 266 || below >= above
-        ? { left, width, top: rect.bottom + 5, maxHeight: below }
-        : { left, width, bottom: window.innerHeight - rect.top + 5, maxHeight: above });
-    };
-    place();
-    window.addEventListener("resize", place);
-    window.addEventListener("scroll", place, true);
-    return () => {
-      window.removeEventListener("resize", place);
-      window.removeEventListener("scroll", place, true);
-    };
-  }, [open]);
-
-  useEffect(() => {
-    const element = picker.current;
-    if (!open || !element) return;
-    const escape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      event.stopPropagation();
-      close();
-    };
-    const dismiss = (event: PointerEvent) => {
-      if (event.target instanceof Node && !element.contains(event.target)) setOpen(false);
-    };
-    element.addEventListener("keydown", escape);
-    document.addEventListener("pointerdown", dismiss);
-    return () => {
-      element.removeEventListener("keydown", escape);
-      document.removeEventListener("pointerdown", dismiss);
-    };
-  }, [close, open]);
+    if (open) popupRef.current?.querySelector<HTMLButtonElement>('[data-bui-day][tabindex="0"]')?.focus({ preventScroll: true });
+  }, [open, presence.mounted]);
 
   return (
     <div ref={picker} className="min-w-0">
-      <button ref={trigger} type="button" aria-label={`${label} · ${dateLabel}`} aria-expanded={open}
-        aria-controls={open ? calendarId : undefined} aria-invalid={invalid} aria-describedby={describedBy}
+      <BuiAction kind="custom" ref={trigger} aria-label={`${label} · ${dateLabel}`} aria-expanded={open}
+        aria-haspopup="dialog" aria-controls={open ? calendarId : undefined} aria-invalid={invalid} aria-describedby={describedBy}
         onClick={() => setOpen(value => !value)}
-        className={cn("flex min-h-9 max-w-full items-center gap-2 rounded-lg border bg-control px-3 text-start text-[13px] text-ink interaction:bg-raised/50", invalid ? "border-danger/70" : "border-hairline/45")}>
-        <CalendarDays size={15} className="shrink-0 text-ink-secondary" aria-hidden="true" />
+        onKeyDown={event => {
+          if (event.key !== "ArrowDown" || event.nativeEvent.isComposing) return;
+          event.preventDefault();
+          setOpen(true);
+        }}
+        data-open={open} className="bui-date-trigger max-w-full text-start text-[13px] aria-invalid:ring-1 aria-invalid:ring-bui-red">
+        <CalendarDays size={15} className="shrink-0 text-bui-muted" aria-hidden="true" />
         <span className="truncate">{dateLabel}</span>
-        <ChevronDown size={13} className="shrink-0 text-ink-secondary" aria-hidden="true" />
-      </button>
-      {open && position && <div id={calendarId} style={position} className="fixed z-30 overflow-y-auto overscroll-contain rounded-xl border border-hairline/45 bg-menu shadow-(--shadow-float)">
-        <MiniMonth anchor={Number.isFinite(at) ? at : Date.now()} min={min ? fromLocalDateAndTime(min, "00:00") : undefined}
-          onSelect={day => { onChange(toLocalDateInput(day)); close(); }} />
-      </div>}
+        <ChevronDown size={13} className="shrink-0 text-bui-muted" aria-hidden="true" />
+      </BuiAction>
+      {presence.mounted && renderPortal(
+        <div ref={popupRef} {...scope} {...presence.exitProps} id={calendarId} style={floating.style} data-state={presence.state}
+          role="dialog" aria-label={label}
+          onKeyDown={event => {
+            if (event.key !== "Tab") return;
+            event.preventDefault();
+            const stops = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>("button:not(:disabled)"))
+              .filter(button => button.tabIndex >= 0);
+            const index = stops.indexOf(document.activeElement as HTMLButtonElement);
+            stops[(index + (event.shiftKey ? -1 : 1) + stops.length) % stops.length]?.focus();
+          }}>
+          <MiniMonth anchor={Number.isFinite(at) ? at : Date.now()} min={min ? fromLocalDateAndTime(min, "00:00") : undefined}
+            onSelect={day => {
+              onChange(toLocalDateInput(day));
+              setOpen(false);
+              trigger.current?.focus({ preventScroll: true });
+            }} />
+        </div>, host)}
     </div>
   );
 }

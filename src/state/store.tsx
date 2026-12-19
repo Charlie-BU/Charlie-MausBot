@@ -616,7 +616,7 @@ export type Action =
   | { type: "webhookDeleted"; webhookId: string }
   | { type: "createRoutine"; input: RoutineInput }
   | { type: "updateRoutine"; routineId: string; patch: Partial<RoutineInput> }
-  | { type: "deleteRoutine"; routineId: string }
+  | { type: "deleteRoutine"; routineId: string; onDeleted?: () => void; onError?: (error: unknown) => void }
   | { type: "runRoutine"; routineId: string; onStarted?: (run: RoutineRun) => void; onError?: (error: unknown) => void; onSettled?: () => void }
   | { type: "cancelRoutineRun"; runId: string }
   | { type: "markRoutineRunSeen"; runId: string }
@@ -2243,7 +2243,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             .then(({ routine }) => rawDispatch({ type: "routinePatched", routine }), showError);
           break;
         case "deleteRoutine":
-          api(`/api/routines/${action.routineId}`, { method: "DELETE" }).catch(showError);
+          api(`/api/routines/${action.routineId}`, { method: "DELETE" }).then(() => {
+            rawDispatch({ type: "routineDeleted", routineId: action.routineId });
+            action.onDeleted?.();
+          }, action.onError ?? showError);
           break;
         case "runRoutine":
           void waitForExecutionSettings(executionBotsBeforeAction)

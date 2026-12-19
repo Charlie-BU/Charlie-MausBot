@@ -366,6 +366,17 @@
   padding: 0 10px;
 }
 
+.bui-segments[aria-orientation="vertical"] {
+  flex-direction: column;
+  height: auto;
+  border-radius: var(--b-r-window);
+}
+.bui-segments[aria-orientation="vertical"] .bui-segments-thumb {
+  inset: 0 2px auto;
+  border-radius: var(--b-r-card);
+  transition-property: transform, height;
+}
+
 .bui-segments button:focus-visible {
   outline: 2px solid var(--b-brand);
   outline-offset: -2px;
@@ -1070,6 +1081,11 @@
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
   animation: bui-fade-in 180ms var(--b-ease) both;
+}
+
+.bui-backdrop.bui-backdrop-flat {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 .bui-backdrop[data-state="closed"] {

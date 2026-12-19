@@ -361,7 +361,9 @@
 
 /* Dock the web bell beside the panel caption, clear of switches and scrollable content. */
 @media (min-width: 768px) {
+  [data-bot-list-chat]:has(~ .bui-notification-rail) > .bui-tool-page > .bui-tool-head,
   .bui-side-panel:has(~ .bui-notification-rail) > .bui-side-head { padding-inline-end: 56px; }
+  [data-bot-list-chat]:has(> .bui-tool-page) ~ .bui-notification-rail,
   .bui-side-panel ~ .bui-notification-rail {
     top: 12px;
     inset-inline-end: 12px;

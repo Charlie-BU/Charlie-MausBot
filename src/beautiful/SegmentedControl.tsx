@@ -22,6 +22,7 @@ export function SegmentedControl<T extends string>({
   onChange,
   size = "md",
   roleMode = "group",
+  vertical = false,
   disabled = false,
   className = "",
   "data-theme": theme,
@@ -32,26 +33,27 @@ export function SegmentedControl<T extends string>({
   onChange: (next: T) => void;
   size?: "sm" | "md";
   roleMode?: "group" | "tabs";
+  vertical?: boolean;
   disabled?: boolean;
   className?: string;
   "data-theme"?: string;
 }) {
   const trackRef = useRef<HTMLDivElement>(null);
   const btnRefs = useRef<Map<T, HTMLButtonElement>>(new Map());
-  const [thumb, setThumb] = useState<{ left: number; width: number; animated: boolean } | null>(null);
+  const [thumb, setThumb] = useState<{ offset: number; length: number; animated: boolean } | null>(null);
 
   const measure = useCallback(
     (animate: boolean) => {
       const btn = btnRefs.current.get(value);
       if (!btn) return;
-      const left = btn.offsetLeft;
-      const width = btn.offsetWidth;
+      const offset = vertical ? btn.offsetTop : btn.offsetLeft;
+      const length = vertical ? btn.offsetHeight : btn.offsetWidth;
       setThumb((prev) => {
-        if (prev && prev.left === left && prev.width === width) return prev;
-        return { left, width, animated: animate && prev !== null };
+        if (prev && prev.offset === offset && prev.length === length) return prev;
+        return { offset, length, animated: animate && prev !== null };
       });
     },
-    [value],
+    [value, vertical],
   );
 
   const optionsKey = options
@@ -99,6 +101,7 @@ export function SegmentedControl<T extends string>({
       ref={trackRef}
       role={isTabs ? "tablist" : "radiogroup"}
       aria-label={label}
+      aria-orientation={vertical ? "vertical" : undefined}
       data-theme={theme}
       aria-disabled={disabled || undefined}
       data-settings-segmented=""
@@ -112,8 +115,8 @@ export function SegmentedControl<T extends string>({
         style={
           thumb
             ? {
-                width: `${thumb.width}px`,
-                transform: `translate3d(${thumb.left}px, 0, 0)`,
+                [vertical ? "height" : "width"]: `${thumb.length}px`,
+                transform: vertical ? `translate3d(0, ${thumb.offset}px, 0)` : `translate3d(${thumb.offset}px, 0, 0)`,
                 opacity: 1,
               }
             : { opacity: 0 }

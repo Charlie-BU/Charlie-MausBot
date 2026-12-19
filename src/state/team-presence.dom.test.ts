@@ -142,6 +142,8 @@ describe("what the server says back", () => {
 
   it("has a dot that reads as part of the face", () => {
     act(() => root.render(createElement(HereDot, { size: 24, edge: "app" })));
-    expect(container.querySelector("[data-here-dot]")!.className).toContain("ring-app");
+    expect(container.querySelector("[data-here-dot]")!.className).toContain("ring-bui-page");
+    act(() => root.render(createElement(HereDot, { size: 24, edge: "panel" })));
+    expect(container.querySelector("[data-here-dot]")!.className).toContain("ring-bui-surface");
   });
 });

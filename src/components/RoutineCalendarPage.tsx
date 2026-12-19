@@ -1,80 +1,67 @@
+import { BuiAction, BuiButton, BuiCheckbox, BuiEditor, BuiModal, BuiTextField } from "@/beautiful";
 import { boatCapableEngine } from "@/lib/remote-desktop";
-import {
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type DragEvent as ReactDragEvent,
-  type PointerEvent as ReactPointerEvent,
-  type ReactNode,
-} from "react";
-import {
-  CheckCircle2, ChevronDown, ChevronRight, CircleAlert, Clock3, Cloud, ExternalLink, FileText, Laptop, Loader2, Paperclip, Pause, Play, Repeat2, Search, Target, Trash2, UserRoundPlus, UsersRound, Video, X, XCircle,
-} from "lucide-react";
+import { useId, useRef, useState } from "react";
+import { ChevronDown, ChevronRight, CircleAlert, Cloud, Laptop, Paperclip, Repeat2, Target, UserRoundPlus } from "lucide-react";
+import { BotPicker } from "./automations/BotPicker";
 import { BotAvatar } from "@/components/Avatar";
 import { useBotEditor } from "./bot-settings/BotEditorContext";
 import { pathForFile } from "@/components/ComposerAttachments";
 import { ResultsDestination, resultsOfPlace, RoutineAudience } from "@/components/routines/ResultsDestination";
-import { CronScheduleFields, CronSchedulePreview } from "@/components/routines/CronScheduleFields";
+import { CronScheduleFields } from "@/components/routines/CronScheduleFields";
 import { cronChoiceFor, cronDraftFor, cronEditorValue, isCronChoice, type CronChoice } from "@/components/routines/cron-editor";
-import { partlyDone, routineRunLabel, routineRunsOn, routineRunText, routineRunTime, routineScheduleState } from "@/lib/routine-display";
-import { useShowThreads } from "@/lib/thread-preferences";
 import { intlLocale, t } from "@/lib/i18n";
 import { intakeFilesWithNotice } from "@/lib/attach-notice";
-import { useModalDialog } from "@/hooks/use-modal-dialog";
+import { useOverlayPhase } from "@/components/ModalPresence";
 import type { CalendarCall, CalendarCallAttachment, CalendarCallInput } from "@/lib/calendar-calls";
 import { runsOnce } from "../../shared/limit-reset";
 import { cn } from "@/lib/cn";
-import {
-  imageAttachmentFromFile,
-  type Attachment,
-} from "@/lib/composer-attachments";
+import { imageAttachmentFromFile, type Attachment } from "@/lib/composer-attachments";
 import {
   addDays,
   atLocalTime,
   CALENDAR_SLOT_MINUTES,
-  formatGmtOffset,
   fromLocalDateAndTime,
   intervalAnchorForSave,
   nextIntervalForSave,
-  packCalendarCollisions,
-  slotAt,
   startOfDay,
   toLocalDateInput,
   toLocalTimeInput,
   type CallOccurrence,
   type RoutineCalendarItem,
 } from "@/lib/routine-calendar";
-import { limitResetWhen, type ResetMarker } from "@/lib/limit-resets";
 import { LimitResetFields } from "./routines/LimitResetFields";
-import { DAY_NAMES, dayName, durationLabel, niceDate, niceTime, scheduleLabel } from "@/lib/schedule-label";
+import { DAY_NAMES, dayName, durationLabel, niceTime } from "@/lib/schedule-label";
 import { Select } from "./Select";
 import {
-  isRoutineProblemRun,
   type Routine,
   type RoutineContextAttachment,
   type RoutineInput,
   type RoutineRunOn,
-  type RoutineRun,
   type RoutineSchedule,
   type RoutineScheduleInput,
   type RoutineTarget,
-} from "@/lib/routines"; import { ROUTINE_GOAL_RUN_LIMIT_MINUTES, ROUTINE_RUN_LIMIT_MAX_MINUTES, ROUTINE_RUN_LIMIT_MINUTES } from "@/lib/routines";
-import { api, openBotThread, openThread, useStore, type Bot, type Group } from "@/state/store";
+  ROUTINE_GOAL_RUN_LIMIT_MINUTES,
+  ROUTINE_RUN_LIMIT_MAX_MINUTES,
+  ROUTINE_RUN_LIMIT_MINUTES,
+} from "@/lib/routines";
+import { api, useStore, type Bot, type Group } from "@/state/store";
 import { RoutineDatePicker } from "./routines/RoutineDatePicker";
 import { RoutineScheduleNote } from "./RoutineScheduleNote";
-import { CalendarEventCard, HOUR_HEIGHT, statusState } from "./routines/CalendarEventCard";
+import { ALL_DAYS, WEEKDAYS, type CalendarRecurrenceChoice, makeCalendarSchedule } from "./routines/recurrence";
+import { AttachmentChips } from "./routines/AttachmentChips";
 
-const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6];
-const WEEKDAYS = [1, 2, 3, 4, 5];
 const INTERVAL_PRESETS = [5, 10, 15, 30, 60];
 const EVENT_DURATION_OPTIONS = Array.from({ length: 240 / CALENDAR_SLOT_MINUTES }, (_, index) => (index + 1) * CALENDAR_SLOT_MINUTES), RUN_LIMIT_OPTIONS = [...EVENT_DURATION_OPTIONS, 300, 360, 480, 720, ROUTINE_RUN_LIMIT_MAX_MINUTES];
-import { BOT_DRAG_TYPE, EVENT_DRAG_TYPE, LimitResetMarker, type ResetDrop } from "./routines/LimitResetMarkers";
+
+
+export { QuickComposer } from "./routines/QuickComposer";
+export { CalendarGrid } from "./routines/CalendarGrid";
+export { EventDetails } from "./routines/EventDetails";
+export { PausedList } from "./routines/PausedList";
 
 export type EventKind = "routine" | "call";
 export type RoutinesLayout = "day" | "week" | "list";
-type CalendarRecurrenceChoice = "none" | "daily" | "weekdays" | "weekly" | "custom";
+
 type RecurrenceChoice = CalendarRecurrenceChoice | "interval" | "limit_reset" | CronChoice;
 type IntervalDayChoice = "every-day" | "weekdays" | "custom";
 type IntervalWindowChoice = "all-day" | "custom";
@@ -159,18 +146,6 @@ function recurrenceFor(schedule: RoutineSchedule | CalendarCall["schedule"], at:
   return "custom";
 }
 
-function makeCalendarSchedule(choice: CalendarRecurrenceChoice, at: number, weekdays: number[]): CalendarCall["schedule"] {
-  if (choice === "none") return { type: "once", at };
-  const selected = choice === "daily"
-    ? ALL_DAYS
-    : choice === "weekdays"
-      ? WEEKDAYS
-      : choice === "weekly"
-        ? [new Date(at).getDay()]
-        : weekdays;
-  return { type: "daily", time: toLocalTimeInput(at), weekdays: [...selected].sort() };
-}
-
 function makeRoutineSchedule(
   choice: Exclude<RecurrenceChoice, CronChoice | "limit_reset" | "none">,
   at: number,
@@ -185,73 +160,6 @@ function makeRoutineSchedule(
 ): RoutineScheduleInput {
   if (choice === "interval") return { type: "interval", everyMinutes, ...interval };
   return makeCalendarSchedule(choice, at, weekdays);
-}
-
-function AttachmentChips({
-  attachments,
-  onRemove,
-}: {
-  attachments: Array<RoutineContextAttachment | CalendarCallAttachment>;
-  onRemove?: (id: string) => void;
-}) {
-  if (!attachments.length) return null;
-  return (
-    <div className="flex flex-wrap gap-2">
-      {attachments.map((attachment) => (
-        <div key={attachment.id} className="flex max-w-[260px] items-center gap-2 rounded-lg border border-hairline/50 bg-inset px-2.5 py-2 text-[12px] text-ink">
-          <FileText size={14} className="shrink-0 text-accent" />
-          <span className="min-w-0 flex-1 truncate">{attachment.name}</span>
-          {onRemove && <button type="button" onClick={() => onRemove(attachment.id)} className="rounded p-0.5 text-ink-secondary interaction:bg-raised/50 hover:text-ink" aria-label={t("routines.attachment.remove", { name: attachment.name })}><X size={12} /></button>}
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function BotPicker({
-  bots,
-  selected,
-  multiple,
-  locked,
-  onChange,
-}: {
-  bots: Bot[];
-  selected: string[];
-  multiple: boolean;
-  locked?: boolean;
-  onChange: (ids: string[]) => void;
-}) {
-  const [query, setQuery] = useState("");
-  const filtered = bots.filter((bot) => `${bot.name} ${bot.title}`.toLowerCase().includes(query.toLowerCase()));
-  return (
-    <div className="rounded-xl border border-hairline/40 bg-inset/40 p-1.5">
-      {!locked && bots.length > 5 && (
-        <label className="mb-2 flex items-center gap-2 rounded-lg border border-transparent bg-panel px-2.5 py-2 text-ink-secondary">
-          <Search size={14} />
-          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t("routines.findBot")} className="min-w-0 flex-1 bg-transparent text-[12px] text-ink outline-none placeholder:text-ink-tertiary" />
-        </label>
-      )}
-      <div className="grid max-h-44 grid-cols-1 gap-1 overflow-y-auto p-0.5 sm:grid-cols-2">
-        {filtered.map((bot) => {
-          const active = selected.includes(bot.id);
-          return (
-            <button
-              key={bot.id}
-              type="button"
-              disabled={locked}
-              aria-pressed={active}
-              onClick={() => onChange(multiple ? (active ? selected.filter((id) => id !== bot.id) : [...selected, bot.id]) : [bot.id])}
-              className={cn("flex min-w-0 items-center gap-2 rounded-lg px-2 py-1.5 text-left motion-safe:transition-colors", active ? "bg-accent/10 ring-1 ring-inset ring-accent/25" : "interaction:bg-raised/50", locked && "cursor-default")}
-            >
-              <BotAvatar bot={bot} state={active ? "happy" : "idle"} size={26} animated={false} />
-              <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-ink">{bot.name}</span>
-              {active && <CheckCircle2 aria-hidden="true" size={14} className="shrink-0 text-accent" />}
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
 }
 
 function toContextAttachments(attachments: Attachment[]): Array<RoutineContextAttachment | CalendarCallAttachment> {
@@ -357,7 +265,7 @@ export function EventEditor({
   const at = fromLocalDateAndTime(date, startTime, existingRoutine || existingCall ? initialAt : undefined);
   const endAt = at + durationMinutes * 60_000;
   const selectedBots = botIds.flatMap((id) => bots.find((bot) => bot.id === id) ?? []);
-  const dialogRef = useRef<HTMLDivElement>(null);
+  const open = useOverlayPhase() !== "out";
   const intervalInvalid = recurrence === "interval"
     && (!Number.isInteger(intervalMinutes) || intervalMinutes < 5 || intervalMinutes > 1_440);
   const intervalDaysInvalid = recurrence === "interval" && intervalDays === "custom" && intervalWeekdays.length === 0;
@@ -544,47 +452,43 @@ export function EventEditor({
     || overlap === "queue");
 
   const moreId = useId();
-  useModalDialog(dialogRef, onClose);
 
-  const fieldClass = "min-w-0 max-w-full rounded-lg border border-hairline/45 bg-control px-3 py-2 text-[13px] text-ink outline-none placeholder:text-ink-tertiary focus-visible:border-focus";
 
   const kindSwitchControl = canSwitchKind && (
-            <div className={cn(advanced && "ml-10", "inline-flex rounded-lg bg-inset p-1")}>
-              <button type="button" onClick={() => { setKind("routine"); if (recurrence === "none") setRecurrence("daily"); setBotIds((ids) => ids.slice(0, 1)); }} className={cn("rounded-md px-4 py-1.5 text-[13px] font-medium", kind === "routine" ? "bg-raised text-ink shadow" : "text-ink-secondary")}>{t("routines.kind.routine")}</button>
-              <button type="button" onClick={() => { if (kind !== "call") setRecurrence("none"); setKind("call"); }} className={cn("rounded-md px-4 py-1.5 text-[13px] font-medium", kind === "call" ? "bg-raised text-ink shadow" : "text-ink-secondary")}>{t("routines.kind.call")}</button>
+            <div className={cn(advanced && "ms-9", "inline-flex rounded-bui-control bg-bui-inset p-1")}>
+              <BuiAction kind="tab" aria-pressed={kind === "routine"} onClick={() => { setKind("routine"); if (recurrence === "none") setRecurrence("daily"); setBotIds((ids) => ids.slice(0, 1)); }}>{t("routines.kind.routine")}</BuiAction>
+              <BuiAction kind="tab" aria-pressed={kind === "call"} onClick={() => { if (kind !== "call") setRecurrence("none"); setKind("call"); }}>{t("routines.kind.call")}</BuiAction>
             </div>
           );
   const routineTypeControl = kind === "routine" && !lockedBotId && (
-            <div className={cn(advanced && "ml-10")}>
-              <div className="mb-2 text-[11px] font-medium uppercase tracking-wider text-ink-secondary">{t("routines.editor.type")}</div>
+            <div className={cn(advanced && "ms-9")}>
+              <div className="mb-2 text-[12px] font-medium uppercase tracking-wider text-bui-muted">{t("routines.editor.type")}</div>
               <div className="grid gap-2 sm:grid-cols-2">
-                <button
-                  type="button"
-                  onClick={() => selectRoutineTarget("bot")}
-                  className={cn("flex items-start gap-3 rounded-xl border p-3 text-left transition", routineTarget === "bot" ? "border-accent/60 bg-accent/10" : "border-hairline/50 bg-inset interaction:bg-raised/50")}
+                <BuiAction kind="tile"
+                  aria-pressed={routineTarget === "bot"} onClick={() => selectRoutineTarget("bot")}
+                  className="flex min-w-0 items-start gap-3 p-3 aria-pressed:ring-1 aria-pressed:ring-bui-ink"
                 >
-                  <UserRoundPlus size={17} className={cn("mt-0.5 shrink-0", routineTarget === "bot" ? "text-accent" : "text-ink-secondary")} />
-                  <span><span className="block text-[13px] font-medium text-ink">{t("routines.editor.botTask")}</span><span className="mt-1 block text-[11px] leading-relaxed text-ink-secondary">{t("routines.editor.botTaskHelp")}</span></span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => selectRoutineTarget("room-goal")}
-                  className={cn("flex items-start gap-3 rounded-xl border p-3 text-left transition", routineTarget === "room-goal" ? "border-accent/60 bg-accent/10" : "border-hairline/50 bg-inset interaction:bg-raised/50")}
+                  <UserRoundPlus size={17} className="mt-0.5 shrink-0 text-bui-muted" />
+                  <span><span className="block text-[13px] font-medium text-bui-ink">{t("routines.editor.botTask")}</span><span className="mt-1 block text-[12px] leading-relaxed text-bui-muted">{t("routines.editor.botTaskHelp")}</span></span>
+                </BuiAction>
+                <BuiAction kind="tile"
+                  aria-pressed={routineTarget === "room-goal"} onClick={() => selectRoutineTarget("room-goal")}
+                  className="flex min-w-0 items-start gap-3 p-3 aria-pressed:ring-1 aria-pressed:ring-bui-ink"
                 >
-                  <Target size={17} className={cn("mt-0.5 shrink-0", routineTarget === "room-goal" ? "text-accent" : "text-ink-secondary")} />
-                  <span><span className="block text-[13px] font-medium text-ink">{t("routines.editor.teamGoal")}</span><span className="mt-1 block text-[11px] leading-relaxed text-ink-secondary">{t("routines.editor.teamGoalHelp")}</span></span>
-                </button>
+                  <Target size={17} className="mt-0.5 shrink-0 text-bui-muted" />
+                  <span><span className="block text-[13px] font-medium text-bui-ink">{t("routines.editor.teamGoal")}</span><span className="mt-1 block text-[12px] leading-relaxed text-bui-muted">{t("routines.editor.teamGoalHelp")}</span></span>
+                </BuiAction>
               </div>
             </div>
           );
   const whenControls = recurrence !== "interval" && recurrence !== "limit_reset" && !isCronChoice(recurrence) && (
                 <div className="flex flex-wrap items-start gap-2">
-                  {advanced && kind === "routine" && recurrence === "weekly" && <span className="py-2 text-[12px] font-medium text-ink-secondary">{t("routines.editor.on")}</span>}
+                  {advanced && kind === "routine" && recurrence === "weekly" && <span className="py-2 text-[12px] font-medium text-bui-muted">{t("routines.editor.on")}</span>}
                   {(kind === "call" || recurrence === "weekly") && <RoutineDatePicker label={t("routines.miniCalendar.label")} value={date} onChange={setDate} />}
-                  <input type="time" aria-label={t("routines.cron.time")} step={CALENDAR_SLOT_MINUTES * 60} value={startTime} onChange={(event) => setStartTime(event.target.value)} className={cn(fieldClass, "h-9 py-0 [color-scheme:var(--code-color-scheme)]")} />
+                  <BuiTextField type="time" aria-label={t("routines.cron.time")} step={CALENDAR_SLOT_MINUTES * 60} value={startTime} onChange={(event) => setStartTime(event.target.value)} className="max-w-full flex-1 tabular-nums" />
                   {kind === "call" && <>
-                    <span className="py-2 text-[12px] text-ink-secondary">{t("routines.editor.to")}</span>
-                    <span className="rounded-lg border border-hairline/40 bg-inset/60 px-3 py-2 text-[13px] text-ink">{niceTime(endAt)}</span>
+                    <span className="py-2 text-[12px] text-bui-muted">{t("routines.editor.to")}</span>
+                    <span className="rounded-bui-control border border-bui-line bg-bui-inset/60 px-3 py-2 text-[13px] text-bui-ink">{niceTime(endAt)}</span>
                     <Select aria-label={t("routines.editor.callDuration")} value={durationMinutes} onChange={(event) => setDurationMinutes(Number(event.target.value))}>
                       {EVENT_DURATION_OPTIONS.map((minutes) => <option key={minutes} value={minutes}>{durationLabel(minutes)}</option>)}
                     </Select>
@@ -593,7 +497,7 @@ export function EventEditor({
               );
   const repeatSelect = (
               <div className="flex min-w-0 items-center gap-2">
-                <Repeat2 size={14} className="shrink-0 text-ink-secondary" aria-hidden="true" />
+                <Repeat2 size={14} className="shrink-0 text-bui-muted" aria-hidden="true" />
                 <Select className="min-w-0" aria-label={t("routines.editor.repeat")} value={recurrence} onChange={(event) => selectRecurrence(event.target.value as RecurrenceChoice)}>
                   {kind === "call" && <option value="none">{t("routines.repeat.none")}</option>}
                   {kind === "routine" && <option value="interval">{t("routines.repeat.interval")}</option>}
@@ -613,12 +517,12 @@ export function EventEditor({
               {isCronChoice(recurrence) && kind === "routine" && cron && <CronScheduleFields choice={recurrence} value={cronDraft} onChange={(draft) => { setCronDraft(draft); setCronChanged(true); }} runs={cron.runs} error={cron.error} />}
               {recurrence === "custom" && (
                 <div className="flex flex-wrap gap-1.5">
-                  {DAY_NAMES.map((label, day) => <button key={label} type="button" onClick={() => setWeekdays((current) => current.includes(day) ? (current.length === 1 ? current : current.filter((value) => value !== day)) : [...current, day].sort())} className={cn("size-8 rounded-full text-[10px] font-semibold", weekdays.includes(day) ? "bg-accent text-white" : "bg-inset text-ink-secondary interaction:bg-raised/50 hover:text-ink")}>{dayName(day).charAt(0).toLocaleUpperCase(intlLocale())}</button>)}
+                  {DAY_NAMES.map((label, day) => <BuiAction kind="chip" key={label} aria-label={dayName(day)} aria-pressed={weekdays.includes(day)} onClick={() => setWeekdays((current) => current.includes(day) ? (current.length === 1 ? current : current.filter((value) => value !== day)) : [...current, day].sort())} className="size-8 p-0">{dayName(day).charAt(0).toLocaleUpperCase(intlLocale())}</BuiAction>)}
                 </div>
               )}
               {recurrence === "interval" && kind === "routine" && (
                 <div className="space-y-3">
-                  <div className="flex flex-wrap items-center gap-2 text-[13px] text-ink">
+                  <div className="flex flex-wrap items-center gap-2 text-[13px] text-bui-ink">
                     <span className="font-medium">{t("routines.interval.runsEvery")}</span>
                     <Select
                       value={INTERVAL_PRESETS.includes(intervalMinutes) ? String(intervalMinutes) : "custom"}
@@ -629,7 +533,7 @@ export function EventEditor({
                       <option value="custom">{t("routines.interval.custom")}</option>
                     </Select>
                     {!INTERVAL_PRESETS.includes(intervalMinutes) && (
-                      <input
+                      <BuiTextField
                         type="number"
                         min={5}
                         max={1_440}
@@ -640,13 +544,13 @@ export function EventEditor({
                         aria-invalid={intervalInvalid}
                         aria-describedby={intervalInvalid ? "routine-interval-error" : "routine-interval-help"}
                         autoFocus
-                        className={cn("w-20 rounded-lg border bg-inset px-3 py-2 text-[13px] tabular-nums text-ink outline-none focus:border-accent", intervalInvalid ? "border-danger/70" : "border-hairline/50")}
+                        className="w-20 tabular-nums"
                       />
                     )}
                     <span>{t("routines.interval.minutesUnit")}</span>
                   </div>
 
-                  <div className="grid items-center gap-2 text-[13px] text-ink sm:flex sm:flex-wrap">
+                  <div className="grid items-center gap-2 text-[13px] text-bui-ink sm:flex sm:flex-wrap">
                     <span className="inline-flex items-center gap-2 whitespace-nowrap">
                       <span className="font-medium">{t("routines.interval.on")}</span>
                       <Select
@@ -661,7 +565,7 @@ export function EventEditor({
                         <option value="custom">{t("routines.interval.custom")}</option>
                       </Select>
                     </span>
-                    <span aria-hidden="true" className="hidden text-ink-secondary sm:inline">·</span>
+                    <span aria-hidden="true" className="hidden text-bui-muted sm:inline">·</span>
                     <span className="inline-flex items-center gap-2 whitespace-nowrap">
                       <span className="font-medium">{t("routines.interval.during")}</span>
                       <Select
@@ -675,7 +579,7 @@ export function EventEditor({
                         <option value="custom">{t("routines.interval.customHours")}</option>
                       </Select>
                     </span>
-                    <span aria-hidden="true" className="hidden text-ink-secondary sm:inline">·</span>
+                    <span aria-hidden="true" className="hidden text-bui-muted sm:inline">·</span>
                     <span className="inline-flex items-center gap-2 whitespace-nowrap">
                       <span className="font-medium">{t("routines.interval.ends")}</span>
                       <Select
@@ -693,7 +597,7 @@ export function EventEditor({
 
                   {intervalDays === "custom" && (
                     <div>
-                      <div className="mb-2 text-[11px] font-medium text-ink-secondary">{t("routines.interval.chooseDays")}</div>
+                      <div className="mb-2 text-[12px] font-medium text-bui-muted">{t("routines.interval.chooseDays")}</div>
                       <div
                         role="group"
                         aria-label={t("routines.interval.customDays")}
@@ -702,35 +606,34 @@ export function EventEditor({
                         className="flex flex-wrap gap-1.5"
                       >
                         {DAY_NAMES.map((label, day) => (
-                          <button
+                          <BuiAction kind="chip"
                             key={label}
-                            type="button"
                             onClick={() => setIntervalWeekdays((current) => current.includes(day)
                               ? current.filter((value) => value !== day)
                               : [...current, day].sort())}
                             aria-label={t(intervalWeekdays.includes(day) ? "routines.interval.daySelected" : "routines.interval.dayNotSelected", { day: dayName(day) })}
                             aria-pressed={intervalWeekdays.includes(day)}
-                            className={cn("size-8 rounded-full text-[10px] font-semibold", intervalWeekdays.includes(day) ? "bg-accent text-white" : "bg-inset text-ink-secondary interaction:bg-raised/50 hover:text-ink")}
+                            className="size-8 p-0"
                           >
                             {t("routines.interval.dayChips").split(" ")[day]}
-                          </button>
+                          </BuiAction>
                         ))}
                       </div>
                     </div>
                   )}
 
                   {intervalWindow === "custom" && (
-                    <div className="flex flex-wrap items-center gap-2 text-[12px] text-ink">
-                      <span className="font-medium text-ink-secondary">{t("routines.interval.runBetween")}</span>
-                      <input aria-label={t("routines.interval.windowStart")} aria-invalid={intervalWindowInvalid} aria-describedby={intervalWindowInvalid ? "routine-interval-window-error" : undefined} type="time" step={CALENDAR_SLOT_MINUTES * 60} value={intervalWindowStart} onChange={(event) => setIntervalWindowStart(event.target.value)} className={cn("rounded-lg border bg-inset px-3 py-2 text-[13px] text-ink outline-none focus:border-accent [color-scheme:var(--code-color-scheme)]", intervalWindowInvalid ? "border-danger/70" : "border-hairline/50")} />
-                      <span className="text-ink-secondary">{t("routines.interval.and")}</span>
-                      <input aria-label={t("routines.interval.windowEnd")} aria-invalid={intervalWindowInvalid} aria-describedby={intervalWindowInvalid ? "routine-interval-window-error" : undefined} type="time" step={CALENDAR_SLOT_MINUTES * 60} value={intervalWindowEnd} onChange={(event) => setIntervalWindowEnd(event.target.value)} className={cn("rounded-lg border bg-inset px-3 py-2 text-[13px] text-ink outline-none focus:border-accent [color-scheme:var(--code-color-scheme)]", intervalWindowInvalid ? "border-danger/70" : "border-hairline/50")} />
+                    <div className="flex flex-wrap items-center gap-2 text-[12px] text-bui-ink">
+                      <span className="font-medium text-bui-muted">{t("routines.interval.runBetween")}</span>
+                      <BuiTextField aria-label={t("routines.interval.windowStart")} aria-invalid={intervalWindowInvalid} aria-describedby={intervalWindowInvalid ? "routine-interval-window-error" : undefined} type="time" step={CALENDAR_SLOT_MINUTES * 60} value={intervalWindowStart} onChange={(event) => setIntervalWindowStart(event.target.value)} className="w-auto max-w-full tabular-nums" />
+                      <span className="text-bui-muted">{t("routines.interval.and")}</span>
+                      <BuiTextField aria-label={t("routines.interval.windowEnd")} aria-invalid={intervalWindowInvalid} aria-describedby={intervalWindowInvalid ? "routine-interval-window-error" : undefined} type="time" step={CALENDAR_SLOT_MINUTES * 60} value={intervalWindowEnd} onChange={(event) => setIntervalWindowEnd(event.target.value)} className="w-auto max-w-full tabular-nums" />
                     </div>
                   )}
 
                   {intervalEnd === "on-date" && (
-                    <div className="flex flex-wrap items-start gap-2 text-[12px] text-ink">
-                      <span className="py-2 font-medium text-ink-secondary">{t("routines.interval.stopAfter")}</span>
+                    <div className="flex flex-wrap items-start gap-2 text-[12px] text-bui-ink">
+                      <span className="py-2 font-medium text-bui-muted">{t("routines.interval.stopAfter")}</span>
                       <RoutineDatePicker label={t("routines.interval.endDate")} invalid={intervalEndInvalid}
                         describedBy={intervalEndInvalid ? "routine-interval-end-error" : undefined}
                         min={toLocalDateInput(intervalEndMinimumAt)} value={intervalEndDate} onChange={setIntervalEndDate} />
@@ -738,62 +641,62 @@ export function EventEditor({
                   )}
 
                   {intervalInvalid && (
-                    <div id="routine-interval-error" className="text-[11px] text-danger">{t("routines.interval.invalidMinutes")}</div>
+                    <div id="routine-interval-error" className="text-[12px] text-bui-danger">{t("routines.interval.invalidMinutes")}</div>
                   )}
                   {intervalDaysInvalid && (
-                    <div id="routine-interval-days-error" className="text-[11px] text-danger">{t("routines.interval.invalidDays")}</div>
+                    <div id="routine-interval-days-error" className="text-[12px] text-bui-danger">{t("routines.interval.invalidDays")}</div>
                   )}
                   {intervalWindowInvalid && (
-                    <div id="routine-interval-window-error" className="text-[11px] text-danger">{t("routines.interval.invalidWindow", { minutes: intervalMinutes || 5 })}</div>
+                    <div id="routine-interval-window-error" className="text-[12px] text-bui-danger">{t("routines.interval.invalidWindow", { minutes: intervalMinutes || 5 })}</div>
                   )}
                   {intervalEndInvalid && (
-                    <div id="routine-interval-end-error" className="text-[11px] text-danger">{t("routines.interval.endAfterFirstRun")}</div>
+                    <div id="routine-interval-end-error" className="text-[12px] text-bui-danger">{t("routines.interval.endAfterFirstRun")}</div>
                   )}
-                  <div id="routine-interval-help" className="text-[11px] leading-relaxed text-ink-secondary">{t(overlap === "queue" ? "routines.overlapQueueHelp" : "routines.overlapSkipHelp")}</div>
+                  <div id="routine-interval-help" className="text-[12px] leading-relaxed text-bui-muted">{t(overlap === "queue" ? "routines.overlapQueueHelp" : "routines.overlapSkipHelp")}</div>
                 </div>
               )}
     </>
   );
   const defaultRunLimit = durationLabel(isRoomGoal ? ROUTINE_GOAL_RUN_LIMIT_MINUTES : ROUTINE_RUN_LIMIT_MINUTES), runLimitControls = kind === "routine" && (
-                <details className="rounded-xl border border-hairline/40 bg-inset/40 px-3 py-2.5">
-                  <summary className="cursor-pointer select-none text-[12px] font-medium text-ink-secondary hover:text-ink">
+                <details className="rounded-bui-card border border-bui-line bg-bui-inset/40 px-3 py-2.5">
+                  <summary className="cursor-pointer select-none text-[12px] font-medium text-bui-muted hover:text-bui-ink">
                     {timeoutMinutes == null ? t("routines.runLimit.none", { duration: defaultRunLimit }) : t("routines.runLimit.some", { duration: durationLabel(timeoutMinutes) })}
                   </summary>
-                  <div className="mt-3 border-t border-hairline/35 pt-3">
-                    <label className="flex flex-wrap items-center gap-2 text-[12px] text-ink">
+                  <div className="mt-3 border-t border-bui-line/35 pt-3">
+                    <label className="flex flex-wrap items-center gap-2 text-[12px] text-bui-ink">
                       <span>{t("routines.runLimit.stopAfter")}</span>
                       <Select aria-label={t("routines.runLimit.label")} value={timeoutMinutes ?? ""} onChange={(event) => setTimeoutMinutes(event.target.value ? Number(event.target.value) : null)}>
                         <option value="">{t("routines.runLimit.noLimit", { duration: defaultRunLimit })}</option>
                         {RUN_LIMIT_OPTIONS.map((minutes) => <option key={minutes} value={minutes}>{durationLabel(minutes)}</option>)}
                       </Select>
                     </label>
-                    <div className="mt-1.5 text-[11px] leading-relaxed text-ink-secondary">{t("routines.runLimit.help", { duration: defaultRunLimit })}</div>
+                    <div className="mt-1.5 text-[12px] leading-relaxed text-bui-muted">{t("routines.runLimit.help", { duration: defaultRunLimit })}</div>
                     {recurrence !== "none" && <div className="mt-3">
-                      <label className="flex flex-wrap items-center gap-2 text-[12px] text-ink">
+                      <label className="flex flex-wrap items-center gap-2 text-[12px] text-bui-ink">
                         <span>{t("routines.overlapLabel")}</span>
                         <Select aria-label={t("routines.overlapLabel")} value={overlap} onChange={event => setOverlap(event.target.value === "queue" ? "queue" : "skip")}>
                           <option value="skip">{t("routines.overlapSkip")}</option>
                           <option value="queue">{t("routines.overlapQueue")}</option>
                         </Select>
                       </label>
-                      <p className="mt-1.5 text-[11px] leading-relaxed text-ink-secondary">{t(overlap === "queue" ? "routines.overlapQueueHelp" : "routines.overlapSkipHelp")}</p>
+                      <p className="mt-1.5 text-[12px] leading-relaxed text-bui-muted">{t(overlap === "queue" ? "routines.overlapQueueHelp" : "routines.overlapSkipHelp")}</p>
                     </div>}
-                    {recurrence !== "none" && <label className="mt-3 flex items-start gap-2 text-[12px] text-ink">
-                      <input type="checkbox" aria-label={t("routines.runOnStartupLabel")} checked={runOnStartup} onChange={(event) => setRunOnStartup(event.target.checked)} className="mt-0.5 accent-accent" />
+                    {recurrence !== "none" && <label className="mt-3 flex items-start gap-2 text-[12px] text-bui-ink">
+                      <BuiCheckbox aria-label={t("routines.runOnStartupLabel")} checked={runOnStartup} onChange={(event) => setRunOnStartup(event.target.checked)} />
                       <span>
                         <span className="block">{t("routines.runOnStartupLabel")}</span>
-                        <span className="mt-1 block text-[11px] leading-relaxed text-ink-secondary">{t("routines.runOnStartupHelp")}</span>
+                        <span className="mt-1 block text-[12px] leading-relaxed text-bui-muted">{t("routines.runOnStartupHelp")}</span>
                       </span>
                     </label>}
                   </div>
                 </details>
               );
   const continuityControl = kind === "routine" && !isRoomGoal && recurrence !== "none" && (
-          <label className={cn("flex items-start gap-3 rounded-xl border border-hairline/40 bg-inset/40 px-3.5 py-3", advanced && "ml-8")}>
-            <input type="checkbox" aria-label={t("routines.continuityLabel")} checked={continuity} onChange={(event) => setContinuity(event.target.checked)} className="mt-0.5 accent-accent" />
+          <label className={cn("flex items-start gap-3 rounded-bui-card border border-bui-line bg-bui-inset/40 px-3.5 py-3", advanced && "ml-8")}>
+            <BuiCheckbox aria-label={t("routines.continuityLabel")} checked={continuity} onChange={(event) => setContinuity(event.target.checked)} />
             <span>
-              <span className="block text-[13px] font-medium text-ink">{t("routines.continuityLabel")}</span>
-              <span className="mt-1 block text-[11px] leading-relaxed text-ink-secondary">{t("routines.continuityHelp")}</span>
+              <span className="block text-[13px] font-medium text-bui-ink">{t("routines.continuityLabel")}</span>
+              <span className="mt-1 block text-[12px] leading-relaxed text-bui-muted">{t("routines.continuityHelp")}</span>
             </span>
           </label>
         );
@@ -802,39 +705,39 @@ export function EventEditor({
           </div>;
   const attachmentsRow = (
           <div className="flex items-start gap-4">
-            <Paperclip size={18} className="mt-2.5 shrink-0 text-ink-secondary" />
+            <Paperclip size={18} className="mt-2.5 shrink-0 text-bui-muted" />
             {isRoomGoal ? (
-              <div className="min-w-0 flex-1 rounded-xl border border-hairline/50 bg-inset px-3.5 py-3">
-                <div className="text-[13px] font-medium text-ink">{t("routines.editor.groupContext")}</div>
-                <div className="mt-1 text-[11px] leading-relaxed text-ink-secondary">{t("routines.editor.teamGoalAttachments")}</div>
+              <div className="min-w-0 flex-1 rounded-bui-card border border-bui-line bg-bui-inset px-3.5 py-3">
+                <div className="text-[13px] font-medium text-bui-ink">{t("routines.editor.groupContext")}</div>
+                <div className="mt-1 text-[12px] leading-relaxed text-bui-muted">{t("routines.editor.teamGoalAttachments")}</div>
               </div>
             ) : <div className="min-w-0 flex-1 space-y-2">
               <input ref={fileInput} type="file" multiple className="hidden" onChange={(event) => { void pickFiles(event.target.files); event.target.value = ""; }} />
-              <button type="button" onClick={() => fileInput.current?.click()} className="rounded-lg border border-hairline/50 px-3 py-2 text-[13px] font-medium text-ink interaction:bg-raised/50">{t("routines.attachment.add")}</button>
+              <BuiButton onClick={() => fileInput.current?.click()}>{t("routines.attachment.add")}</BuiButton>
               <AttachmentChips attachments={attachments} onRemove={(id) => setAttachments((current) => current.filter((attachment) => attachment.id !== id))} />
-              <div className="text-[11px] leading-relaxed text-ink-secondary">
+              <div className="text-[12px] leading-relaxed text-bui-muted">
                 {kind === "routine"
                   ? t("routines.attachment.routineHelp")
                   : selectedBots.length > 1
                     ? t("routines.attachment.callSharedHelp")
                     : t("routines.attachment.callKeptHelp")}
               </div>
-              {attachmentNotice && <div className="text-[12px] text-warning">{attachmentNotice}</div>}
+              {attachmentNotice && <div className="text-[12px] text-bui-warning">{attachmentNotice}</div>}
             </div>}
           </div>
   );
   const runOnRow = kind === "routine" && (
             <div className="flex items-start gap-4">
-              {isRoomGoal ? <Target size={18} className="mt-2.5 shrink-0 text-ink-secondary" /> : runOn === "cloud" ? <Cloud size={18} className="mt-2.5 shrink-0 text-ink-secondary" /> : <Laptop size={18} className="mt-2.5 shrink-0 text-ink-secondary" />}
+              {isRoomGoal ? <Target size={18} className="mt-2.5 shrink-0 text-bui-muted" /> : runOn === "cloud" ? <Cloud size={18} className="mt-2.5 shrink-0 text-bui-muted" /> : <Laptop size={18} className="mt-2.5 shrink-0 text-bui-muted" />}
               <div className="min-w-0 flex-1">
                 {isRoomGoal ? (
-                  <div className="rounded-xl border border-accent/35 bg-accent/[0.07] p-3">
-                    <div className="text-[13px] font-medium text-ink">{t(cloudHome ? "routines.editor.goalRunsOnCloud" : "routines.editor.goalRunsOnComputer")}</div>
-                    <div className="mt-1 text-[11px] leading-relaxed text-ink-secondary">{t("routines.editor.roomGoalKept")}</div>
+                  <div className="rounded-bui-card border border-bui-brand/35 bg-bui-tint p-3">
+                    <div className="text-[13px] font-medium text-bui-ink">{t(cloudHome ? "routines.editor.goalRunsOnCloud" : "routines.editor.goalRunsOnComputer")}</div>
+                    <div className="mt-1 text-[12px] leading-relaxed text-bui-muted">{t("routines.editor.roomGoalKept")}</div>
                   </div>
                 ) : <div className="grid grid-cols-2 gap-2">
-                  <button type="button" onClick={() => setRunOn("maus")} className={cn("rounded-xl border p-3 text-left", runOn === "maus" ? "border-accent/60 bg-accent/10" : "border-hairline/50 bg-inset interaction:bg-raised/50")}><div className="text-[13px] font-medium text-ink">{t("routines.editor.currentSetup")}</div><div className="mt-1 text-[11px] text-ink-secondary">Keeps its model and configured computer, including a self-hosted VPS.</div></button>
-                  <button type="button" disabled={!cloudReady || attachments.length > 0} onClick={() => setRunOn("cloud")} className={cn("rounded-xl border p-3 text-left disabled:cursor-not-allowed disabled:opacity-45", runOn === "cloud" ? "border-accent/60 bg-accent/10" : "border-hairline/50 bg-inset interaction:bg-raised/50")}><div className="text-[13px] font-medium text-ink">{t("routines.runsOn.boat")}</div><div className="mt-1 text-[11px] text-ink-secondary">{t(cloudHome ? "routines.runsOn.boatHintCloudHome" : "routines.runsOn.boatHint")}</div></button>
+                  <BuiAction kind="tile" aria-pressed={runOn === "maus"} onClick={() => setRunOn("maus")} className="p-3 aria-pressed:ring-1 aria-pressed:ring-bui-ink"><div className="text-[13px] font-medium text-bui-ink">{t("routines.editor.currentSetup")}</div><div className="mt-1 text-[12px] text-bui-muted">Keeps its model and configured computer, including a self-hosted VPS.</div></BuiAction>
+                  <BuiAction kind="tile" disabled={!cloudReady || attachments.length > 0} aria-pressed={runOn === "cloud"} onClick={() => setRunOn("cloud")} className="p-3 aria-pressed:ring-1 aria-pressed:ring-bui-ink"><div className="text-[13px] font-medium text-bui-ink">{t("routines.runsOn.boat")}</div><div className="mt-1 text-[12px] text-bui-muted">{t(cloudHome ? "routines.runsOn.boatHintCloudHome" : "routines.runsOn.boatHint")}</div></BuiAction>
                 </div>}
               </div>
             </div>
@@ -850,23 +753,26 @@ export function EventEditor({
   ] as const;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center ui-scrim animate-none p-3 sm:p-6" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
-      <div ref={dialogRef} data-routine-editor="" role="dialog" aria-modal="true" aria-label={t(existingRoutine || existingCall ? "routines.event.editLabel" : "routines.event.createLabel")} tabIndex={-1} className="ui-modal flex max-h-full w-full max-w-[600px] flex-col overflow-hidden shadow-float">
-        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-hairline/40 px-4 py-3 sm:px-6">
-          <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-ink">{headerTitle}</h2>
-          <button type="button" onClick={onClose} className="grid size-8 shrink-0 place-items-center rounded-lg text-ink-secondary interaction:bg-raised/50 hover:text-ink" aria-label={t("common.close")}><X size={17} /></button>
-        </div>
-
-        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6">
+    <BuiModal open={open} blur={false} width="min(624px, 100%)" dataAttributes={{ "data-routine-editor": "" }}
+      onClose={onClose} title={headerTitle} ariaLabel={t(existingRoutine || existingCall ? "routines.event.editLabel" : "routines.event.createLabel")}
+      closeLabel={t("common.close")} busy={saving} allowCloseWhileBusy
+      footer={<>
+        <BuiButton variant="ghost" onClick={onClose}>{t("common.cancel")}</BuiButton>
+        <BuiButton variant="primary" onClick={save} loading={saving || attachmentPending} disabled={!valid}>
+          {attachmentPending ? t("routines.attachment.attaching") : existingRoutine || existingCall || (kind === "routine" && !isRoomGoal)
+            ? t("automations.editor.app.save") : t(kind === "call" ? "routines.event.scheduleCall" : "routines.goal.schedule")}
+        </BuiButton>
+      </>}>
+        <div className="space-y-5">
           {advanced && kindSwitchControl}
 
           {advanced && routineTypeControl}
 
-          <input value={name} onChange={(event) => setName(event.target.value)} aria-label={t("routines.editor.titleLabel")}
+          <BuiTextField value={name} onChange={(event) => setName(event.target.value)} aria-label={t("routines.editor.titleLabel")}
             placeholder={kind === "routine" ? (advanced ? t("routines.event.addTitle") : t("routines.editor.titlePlaceholder")) : t("routines.event.addCallTitle")}
-            className={cn(advanced ? fieldClass : "border-b border-hairline/55 bg-transparent pb-2 text-[22px] font-semibold tracking-[-0.01em] text-ink outline-none placeholder:text-ink-tertiary focus-visible:border-focus", "w-full")} />
+            className="h-10 text-[15px] font-medium" />
 
-          <div className={cn("grid items-start gap-4", !advanced && kind === "routine" && !isRoomGoal && "min-[600px]:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] min-[600px]:gap-5")}>
+          <div className={cn("grid items-start gap-4", !advanced && kind === "routine" && !isRoomGoal && "min-[600px]:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] min-[600px]:gap-5")}>
             {advanced ? (
               <div className="space-y-2">
                 {whenControls}
@@ -877,70 +783,69 @@ export function EventEditor({
               </div>
             ) : (
               <div className="space-y-2">
-                <div className="text-[13px] font-medium text-ink">{t("routines.editor.when")}</div>
+                <div className="text-[13px] font-medium text-bui-ink">{t("routines.editor.when")}</div>
                 {whenControls}
                 <div role="group" aria-label={t("routines.editor.repeat")} className="flex flex-wrap gap-1.5">
                   {repeatChoices.map(([choice, label]) => (
-                    <button
+                    <BuiAction kind="chip"
                       key={choice}
-                      type="button"
                       aria-pressed={recurrence === choice}
                       onClick={() => selectRecurrence(choice)}
-                      className={cn("min-h-7 whitespace-nowrap rounded-full border px-2.5 text-[12px] font-medium motion-safe:transition-colors", recurrence === choice ? "border-ink/40 bg-control text-ink" : "border-hairline/35 bg-inset text-ink-secondary interaction:bg-raised/50 hover:text-ink")}
+                      className="whitespace-nowrap"
                     >
                       {t(label)}
-                    </button>
+                    </BuiAction>
                   ))}
                 </div>
-                {!repeatChoices.some(([choice]) => choice === recurrence) && <div className="text-[12px] text-ink-secondary">{t("routines.editor.customRepeat")}</div>}
+                {!repeatChoices.some(([choice]) => choice === recurrence) && <div className="text-[12px] text-bui-muted">{t("routines.editor.customRepeat")}</div>}
               </div>
             )}
 
-            <div className={cn("min-w-0", !advanced && kind === "routine" && !isRoomGoal && "min-[600px]:border-s min-[600px]:border-hairline/35 min-[600px]:ps-5")}>
+            <div className={cn("min-w-0", !advanced && kind === "routine" && !isRoomGoal && "min-[600px]:border-s min-[600px]:border-bui-line/35 min-[600px]:ps-5")}>
                 {isRoomGoal ? (
                   <div className="space-y-3">
                     <div>
-                      <label htmlFor="routine-goal-room" className="mb-2 block text-[13px] font-medium text-ink">{t("routines.editor.goalWhere")}</label>
+                      <label htmlFor="routine-goal-room" className="mb-2 block text-[13px] font-medium text-bui-ink">{t("routines.editor.goalWhere")}</label>
                       <Select id="routine-goal-room" value={groupId} onChange={(event) => selectRoom(event.target.value)} className="w-full">
                         {groupId && !selectedRoom && <option value={groupId} disabled>{t("routines.editor.roomMissing")}</option>}<option value="">{t("routines.editor.goalOneOnOne")}</option>
                         {rooms.map((room) => <option key={room.id} value={room.id}>{room.name}</option>)}
                       </Select>
                     </div>
                     <div>
-                      <div className="mb-2 text-[13px] font-medium text-ink">{selectedRoom ? t("routines.goal.chooseLead") : t("routines.editor.who")}</div>
+                      <div className="mb-2 text-[13px] font-medium text-bui-ink">{selectedRoom ? t("routines.goal.chooseLead") : t("routines.editor.who")}</div>
                       {roomMembers.length > 0 ? (
                         <>
                           <BotPicker bots={roomMembers} selected={botIds} multiple={false} onChange={selectBots} />
-                          <div className="mt-2 text-[12px] text-ink-secondary">{selectedRoom ? t("routines.goal.leadHelp", { name: selectedRoom.name }) : t("routines.editor.goalOneOnOneHelp")}</div>
+                          <div className="mt-2 text-[12px] text-bui-muted">{selectedRoom ? t("routines.goal.leadHelp", { name: selectedRoom.name }) : t("routines.editor.goalOneOnOneHelp")}</div>
                         </>
                       ) : (
-                        <div className="rounded-xl border border-warning/30 bg-warning/10 px-3.5 py-3 text-[12px] text-warning">{t("routines.goal.noMembers")}</div>
+                        <div className="rounded-bui-card border border-bui-orange/30 bg-bui-orange-tint px-3.5 py-3 text-[12px] text-bui-warning">{t("routines.goal.noMembers")}</div>
                       )}
                     </div>
                   </div>
                 ) : (
                   <>
-                    <div className="mb-2 text-[13px] font-medium text-ink">{kind === "routine" ? (advanced ? t("routines.event.assignBot") : t("routines.editor.who")) : t("routines.event.addGuests")}</div>
+                    <div className="mb-2 text-[13px] font-medium text-bui-ink">{kind === "routine" ? (advanced ? t("routines.event.assignBot") : t("routines.editor.who")) : t("routines.event.addGuests")}</div>
                     {bots.length > 0 ? (
                   <>
                     {!advanced && kind === "routine" ? (
                       <Select aria-label={t("routines.editor.who")} className="w-full" value={botIds[0] ?? ""} disabled={Boolean(lockedBotId)}
                         onChange={(event) => selectBots([event.target.value])}
-                        triggerContent={<span className="flex min-h-9 w-full min-w-0 items-center gap-2 rounded-lg border border-hairline/45 bg-control px-3 text-start text-[13px] text-ink interaction:bg-raised/50">
+                        triggerContent={<span className="flex min-h-9 w-full min-w-0 items-center gap-2 rounded-bui-control border border-bui-line/45 bg-bui-canvas px-3 text-start text-[13px] text-bui-ink interaction:bg-bui-hover">
                           {selectedBots[0] && <BotAvatar bot={selectedBots[0]} size={24} state="idle" animated={false} />}
                           <span className="min-w-0 flex-1 truncate">{selectedBots[0]?.name ?? t("routines.editor.who")}</span>
-                          <ChevronDown size={14} className="shrink-0 text-ink-secondary" aria-hidden="true" />
+                          <ChevronDown size={14} className="shrink-0 text-bui-muted" aria-hidden="true" />
                         </span>}>
                         {bots.map(bot => <option key={bot.id} value={bot.id}>{bot.name}</option>)}
                       </Select>
                     ) : <BotPicker bots={bots} selected={botIds} multiple={kind === "call"} locked={Boolean(lockedBotId)} onChange={selectBots} />}
-                    {(advanced || kind === "call") && <div className="mt-2 text-[12px] text-ink-secondary">{kind === "routine" ? t("routines.event.botOwnsRuns") : t(selectedBots.length === 0 ? "routines.event.invitedNone" : selectedBots.length === 1 ? "routines.event.invitedOne" : "routines.event.invitedMany", { count: selectedBots.length })}</div>}{kind === "routine" && <RoutineAudience team={state.config?.team} bot={selectedBots[0]} value={resultsThreadId} madeIn={existingRoutine?.sourceThreadId} />}
+                    {(advanced || kind === "call") && <div className="mt-2 text-[12px] text-bui-muted">{kind === "routine" ? t("routines.event.botOwnsRuns") : t(selectedBots.length === 0 ? "routines.event.invitedNone" : selectedBots.length === 1 ? "routines.event.invitedOne" : "routines.event.invitedMany", { count: selectedBots.length })}</div>}{kind === "routine" && <RoutineAudience team={state.config?.team} bot={selectedBots[0]} value={resultsThreadId} madeIn={existingRoutine?.sourceThreadId} />}
                   </>
                 ) : (
-                  <button type="button" onClick={() => { dispatch({ type: "newBot" }); onClose(); }} className="w-full rounded-xl border border-dashed border-accent/45 bg-accent/[0.06] px-4 py-4 text-left interaction:bg-raised/50">
-                    <div className="text-[13px] font-medium text-accent">{t("routines.event.createFirstBot")}</div>
-                    <div className="mt-1 text-[12px] text-ink-secondary">{t("routines.event.needsBot")}</div>
-                  </button>
+                  <BuiAction kind="tile" onClick={() => { dispatch({ type: "newBot" }); onClose(); }} className="w-full rounded-bui-card border border-dashed border-bui-brand/45 bg-bui-tint px-4 py-4 text-left interaction:bg-bui-hover">
+                    <div className="text-[13px] font-medium text-bui-link">{t("routines.event.createFirstBot")}</div>
+                    <div className="mt-1 text-[12px] text-bui-muted">{t("routines.event.needsBot")}</div>
+                  </BuiAction>
                     )}
                   </>
                 )}
@@ -949,9 +854,9 @@ export function EventEditor({
           </div>
 
           {advanced && resultsControl}
-          <label className={cn("grid gap-1.5 text-[13px] font-medium text-ink", !advanced && "border-t border-hairline/35 pt-4")}>
+          <label className={cn("grid gap-1.5 text-[13px] font-medium text-bui-ink", !advanced && "border-t border-bui-line/35 pt-4")}>
             {t("routines.editor.descriptionLabel")}
-            <textarea value={description} onChange={(event) => setDescription(event.target.value)} rows={4} aria-label={t("routines.editor.descriptionLabel")} placeholder={isRoomGoal ? t("routines.goal.instructionsPlaceholder") : kind === "routine" ? (advanced ? t("routines.event.instructionsPlaceholder") : t("routines.editor.instructionsPlaceholder")) : t("routines.event.agendaPlaceholder")} className={cn(fieldClass, "resize-y font-normal leading-relaxed")} />
+            <BuiEditor value={description} onChange={(event) => setDescription(event.target.value)} rows={4} aria-label={t("routines.editor.descriptionLabel")} placeholder={isRoomGoal ? t("routines.goal.instructionsPlaceholder") : kind === "routine" ? (advanced ? t("routines.event.instructionsPlaceholder") : t("routines.editor.instructionsPlaceholder")) : t("routines.event.agendaPlaceholder")} className="min-h-28 font-normal" />
           </label>
           {continuityControl}
 
@@ -961,18 +866,17 @@ export function EventEditor({
 
           {!advanced && (
             <div>
-              <button
-                type="button"
+              <BuiAction kind="row"
                 aria-expanded={moreOpen}
                 aria-controls={moreId}
                 onClick={() => setMoreOpen((open) => !open)}
-                className="flex min-h-8 w-full items-center gap-2 rounded-lg px-2 text-start text-[13px] font-medium text-ink-secondary interaction:bg-raised/50 hover:text-ink"
+                className="flex min-h-8 w-full items-center gap-2 rounded-bui-control px-2 text-start text-[13px] font-medium text-bui-muted interaction:bg-bui-hover hover:text-bui-ink"
               >
                 <ChevronRight size={14} className={cn("motion-safe:transition-transform", moreOpen && "rotate-90")} />
                 {t(moreOpen ? "routines.editor.fewer" : "routines.editor.more")}
-              </button>
+              </BuiAction>
               {moreOpen && (
-                <div id={moreId} className="mt-3 space-y-5 rounded-xl border border-hairline/40 bg-inset/30 p-4">
+                <div id={moreId} className="mt-3 space-y-5 rounded-bui-card border border-bui-line bg-bui-inset/30 p-4">
                   {kindSwitchControl}
                   {routineTypeControl}
                   <div className="space-y-3">
@@ -989,600 +893,10 @@ export function EventEditor({
             </div>
           )}
 
-          {error && <div role="alert" className="flex items-start gap-2 rounded-xl border border-danger/30 bg-danger/10 px-3 py-2.5 text-[13px] text-danger"><CircleAlert size={15} className="mt-0.5 shrink-0" />{error}</div>}
+          {error && <div role="alert" className="flex items-start gap-2 rounded-bui-card border border-bui-red/30 bg-bui-red-tint px-3 py-2.5 text-[13px] text-bui-danger"><CircleAlert size={15} className="mt-0.5 shrink-0" />{error}</div>}
         </div>
 
-        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-hairline/40 px-4 py-3 sm:px-6">
-          <button type="button" onClick={onClose} className="ui-button">{t("common.cancel")}</button>
-          <button type="button" onClick={save} disabled={saving || attachmentPending || !valid} className="ui-button ui-button-primary">{(saving || attachmentPending) && <Loader2 size={14} className="motion-safe:animate-spin" />}{attachmentPending ? t("routines.attachment.attaching") : existingRoutine || existingCall || (kind === "routine" && !isRoomGoal) ? t("automations.editor.app.save") : t(kind === "call" ? "routines.event.scheduleCall" : "routines.goal.schedule")}</button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-export function QuickComposer({
-  seed,
-  bots,
-  routinesOnly = false,
-  onClose,
-  onMore,
-  onSavedRoutine,
-  onSavedCall,
-}: {
-  seed: EventSeed;
-  bots: Bot[];
-  routinesOnly?: boolean;
-  onClose: () => void;
-  onMore: (seed: EventSeed) => void;
-  onSavedRoutine: (routine: Routine) => void;
-  onSavedCall: (call: CalendarCall) => void;
-}) {
-  const { state, dispatch } = useStore();
-  const [kind, setKind] = useState<EventKind>(routinesOnly || seed.limitReset ? "routine" : seed.kind);
-  const [name, setName] = useState(seed.name ?? "");
-  const [description, setDescription] = useState(seed.description ?? "");
-  const [botIds, setBotIds] = useState(seed.botIds.length ? seed.botIds : bots[0] ? [bots[0].id] : []);
-  const [resultsThreadId, setResultsThreadId] = useState<string | null>(() => seed.resultsThreadId ?? resultsOfPlace(state, botIds[0]) ?? null);
-  const selectBots = (ids: string[]) => {
-    if (ids[0] !== botIds[0]) setResultsThreadId(resultsOfPlace(state, ids[0]) ?? null);
-    setBotIds(ids);
-  };
-  const [working, setWorking] = useState(false);
-  const [error, setError] = useState("");
-  const dialogRef = useRef<HTMLDivElement>(null);
-  const [dialogPosition, setDialogPosition] = useState<{ left: number; top: number } | null>(null);
-  const durationMinutes = kind === "routine" ? 30 : seed.durationMinutes;
-
-  useLayoutEffect(() => {
-    if (!seed.anchor) {
-      setDialogPosition(null);
-      return;
-    }
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    const place = () => {
-      const gap = 12;
-      const rect = dialog.getBoundingClientRect();
-      let left = seed.anchor!.x + gap;
-      let top = seed.anchor!.y + gap;
-      if (left + rect.width > window.innerWidth - gap) left = seed.anchor!.x - rect.width - gap;
-      if (top + rect.height > window.innerHeight - gap) top = seed.anchor!.y - rect.height - gap;
-      setDialogPosition({
-        left: Math.max(gap, Math.min(left, window.innerWidth - rect.width - gap)),
-        top: Math.max(gap, Math.min(top, window.innerHeight - rect.height - gap)),
-      });
-    };
-    place();
-    window.addEventListener("resize", place);
-    return () => window.removeEventListener("resize", place);
-  }, [kind, seed.anchor]);
-
-  const save = async () => {
-    setWorking(true);
-    setError("");
-    try {
-      if (kind === "routine" || routinesOnly) {
-        const response = await api("/api/routines", {
-          method: "POST",
-          body: JSON.stringify({
-            name,
-            prompt: description,
-            botId: botIds[0],
-            runOn: "maus",
-            enabled: true,
-            schedule: seed.limitReset ? { type: "limit_reset", engine: seed.limitReset.engine, repeat: "every_reset" } : makeCalendarSchedule("daily", seed.at, ALL_DAYS),
-            durationMinutes,
-            attachments: [],
-            resultsThreadId,
-          } satisfies RoutineInput),
-        });
-        onSavedRoutine(response.routine);
-      } else {
-        const response = await api("/api/calendar-calls", {
-          method: "POST",
-          body: JSON.stringify({
-            name,
-            description,
-            botIds,
-            schedule: { type: "once", at: seed.at },
-            durationMinutes,
-          } satisfies CalendarCallInput),
-        });
-        onSavedCall(response.call);
-      }
-      onClose();
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
-    } finally {
-      setWorking(false);
-    }
-  };
-
-  const valid = Boolean(name.trim() && botIds.length && (kind === "call" || description.trim()));
-  return (
-    <div ref={dialogRef} role="dialog" aria-label={t("routines.quick.label")} style={dialogPosition ?? undefined} className={cn("fixed z-50 max-h-[calc(100vh-24px)] w-[min(430px,calc(100vw-24px))] overflow-y-auto rounded-2xl border border-hairline/60 bg-panel shadow-2xl", !dialogPosition && "left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2")}>
-      <div className="flex items-center justify-between bg-raised/70 px-4 py-2.5">
-        <div className="text-[12px] font-medium text-ink-secondary">{t("routines.quick.title")}</div>
-        <button onClick={onClose} className="rounded-full p-1.5 text-ink-secondary interaction:bg-raised/50 hover:text-ink" aria-label={t("common.close")}><X size={16} /></button>
-      </div>
-      <div className="space-y-3 p-4">
-        <input autoFocus value={name} onChange={(event) => setName(event.target.value)} aria-label={t("routines.editor.titleLabel")} placeholder={t("routines.event.addTitle")} onKeyDown={(event) => { if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return; if (event.key === "Enter" && valid) void save(); }} className="w-full border-b border-hairline/60 bg-transparent pb-2 text-[18px] font-medium text-ink outline-none placeholder:text-ink-tertiary focus:border-accent" />
-        {!routinesOnly && !seed.limitReset && (
-          <div className="flex items-center gap-1 border-b border-hairline/35 pb-2">
-            <button type="button" onClick={() => { setKind("routine"); setBotIds((ids) => ids.slice(0, 1)); }} className={cn("rounded-lg px-3 py-1.5 text-[12px] font-medium", kind === "routine" ? "bg-accent/15 text-accent" : "text-ink-secondary interaction:bg-raised/50 hover:text-ink")}>{t("routines.kind.routine")}</button>
-            <button type="button" onClick={() => setKind("call")} className={cn("rounded-lg px-3 py-1.5 text-[12px] font-medium", kind === "call" ? "bg-accent/15 text-accent" : "text-ink-secondary interaction:bg-raised/50 hover:text-ink")}>{t("routines.kind.call")}</button>
-          </div>
-        )}
-        <div className="flex items-start gap-3 text-[13px] text-ink">
-          <Clock3 size={16} className="mt-0.5 shrink-0 text-ink-secondary" />
-          {seed.limitReset ? <div data-testid="quick-limit-reset">{limitResetWhen({ engine: seed.limitReset.engine, repeat: "every_reset" })}</div> : <div><div>{kind === "routine" ? t("routines.repeat.daily") : niceDate(seed.at)}</div><div className="mt-0.5 text-ink-secondary">{niceTime(seed.at)}{kind === "call" ? ` – ${niceTime(seed.at + durationMinutes * 60_000)}` : ""}</div></div>}
-        </div>
-        <div className="flex items-start gap-3">
-          <UserRoundPlus size={16} className="mt-2.5 shrink-0 text-ink-secondary" />
-          {bots.length === 0 ? (
-            <button type="button" onClick={() => { dispatch({ type: "newBot" }); onClose(); }} className="min-w-0 flex-1 rounded-xl border border-dashed border-accent/45 bg-accent/[0.06] px-3 py-3 text-left interaction:bg-raised/50">
-              <div className="text-[12px] font-medium text-accent">{t("routines.event.createFirstBot")}</div>
-              <div className="mt-0.5 text-[11px] text-ink-secondary">{t("routines.quick.comeBack")}</div>
-            </button>
-          ) : kind === "routine" ? (
-            <Select value={botIds[0] ?? ""} onChange={(event) => selectBots([event.target.value])} className="flex-1">
-              <option value="">{t("routines.event.assignBot")}</option>
-              {bots.map((bot) => <option key={bot.id} value={bot.id}>{bot.name}</option>)}
-            </Select>
-          ) : (
-            <div className="min-w-0 flex-1"><BotPicker bots={bots} selected={botIds} multiple onChange={selectBots} /></div>
-          )}
-        </div>
-        <div className="flex items-start gap-3">
-          <FileText size={16} className="mt-2.5 shrink-0 text-ink-secondary" />
-          <textarea value={description} onChange={(event) => setDescription(event.target.value)} rows={3} aria-label={t("routines.editor.descriptionLabel")} placeholder={t(kind === "routine" ? "routines.quick.whatToDo" : "routines.quick.description")} className="min-w-0 flex-1 resize-none rounded-lg border border-hairline/50 bg-inset px-3 py-2 text-[13px] leading-relaxed text-ink outline-none placeholder:text-ink-tertiary focus:border-accent" />
-        </div>
-        {kind === "routine" && <ResultsDestination bot={bots.find((bot) => bot.id === botIds[0])} value={resultsThreadId} onChange={(threadId) => setResultsThreadId(threadId ?? null)} />}{kind === "routine" && <RoutineAudience team={state.config?.team} bot={bots.find((bot) => bot.id === botIds[0])} value={resultsThreadId} />}
-        {error && <div className="rounded-lg bg-danger/10 px-3 py-2 text-[12px] text-danger">{error}</div>}
-      </div>
-      <div className="flex items-center justify-end gap-2 border-t border-hairline/40 px-4 py-3">
-        <button onClick={() => onMore({ ...seed, kind, botIds, name, description, durationMinutes, resultsThreadId })} title={t("routines.quick.moreTitle")} className="rounded-lg px-3 py-2 text-[12px] font-medium text-accent interaction:bg-raised/50">{t("routines.editor.more")}</button>
-        <button onClick={save} disabled={!valid || working} className="flex items-center gap-1.5 rounded-lg bg-accent px-4 py-2 text-[12px] font-semibold text-white hover:brightness-110 disabled:opacity-40">{working && <Loader2 size={13} className="animate-spin" />}{t("common.save")}</button>
-      </div>
-    </div>
-  );
-}
-
-export function CalendarGrid({
-  anchor,
-  days,
-  items,
-  bots,
-  groups,
-  selectedId,
-  onOpen,
-  onCreate,
-  onMove,
-  onResize,
-  markers = [],
-  onDropOnReset,
-}: {
-  anchor: number;
-  days: number;
-  items: CalendarEventItem[];
-  markers?: ResetMarker[];
-  onDropOnReset?: (drop: ResetDrop, marker: ResetMarker) => void;
-  bots: Bot[];
-  groups: Group[];
-  selectedId?: string;
-  onOpen: (item: CalendarEventItem) => void;
-  onCreate: (seed: EventSeed) => void;
-  onMove: (item: { kind: EventKind; id: string; at: number }, nextAt: number) => void;
-  onResize: (item: CalendarEventItem, duration: number) => void;
-}) {
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const [selection, setSelection] = useState<{ day: number; start: number; end: number } | null>(null);
-  const [dragPreview, setDragPreview] = useState<{ day: number; at: number } | null>(null);
-  const today = startOfDay(Date.now());
-  const starts = Array.from({ length: days }, (_, index) => addDays(anchor, index));
-  const minDayWidth = days === 7 ? 64 : days === 3 ? 180 : 280;
-  const gridTemplateColumns = `64px repeat(${days}, minmax(${minDayWidth}px, 1fr))`;
-  const minWidth = 64 + days * minDayWidth;
-
-  useEffect(() => {
-    const viewport = scrollRef.current;
-    if (!viewport) return;
-    const now = new Date();
-    const hour = starts.includes(today) ? Math.max(0, now.getHours() - 2) : 7;
-    viewport.scrollTo({ top: hour * HOUR_HEIGHT });
-  }, [days]);
-
-  const beginSelection = (event: ReactPointerEvent<HTMLDivElement>, day: number) => {
-    if (event.button !== 0 || (event.target as HTMLElement).closest("[data-event-card]")) return;
-    const rect = event.currentTarget.getBoundingClientRect();
-    const start = slotAt(day, event.clientY, rect.top, HOUR_HEIGHT);
-    let end = start + 30 * 60_000;
-    setSelection({ day, start, end });
-    const move = (pointer: PointerEvent) => {
-      const current = slotAt(day, pointer.clientY, rect.top, HOUR_HEIGHT);
-      end = Math.max(start + CALENDAR_SLOT_MINUTES * 60_000, current + CALENDAR_SLOT_MINUTES * 60_000);
-      setSelection({ day, start, end });
-    };
-    const up = (pointer: PointerEvent) => {
-      document.removeEventListener("pointermove", move);
-      document.removeEventListener("pointerup", up);
-      setSelection(null);
-      onCreate({ kind: "routine", at: start, durationMinutes: Math.max(CALENDAR_SLOT_MINUTES, Math.round((end - start) / 60_000)), botIds: [], anchor: { x: pointer.clientX, y: pointer.clientY } });
-    };
-    document.addEventListener("pointermove", move);
-    document.addEventListener("pointerup", up, { once: true });
-  };
-
-  const drop = (event: ReactDragEvent<HTMLDivElement>, day: number) => {
-    event.preventDefault();
-    setDragPreview(null);
-    const rect = event.currentTarget.getBoundingClientRect();
-    const at = slotAt(day, event.clientY, rect.top, HOUR_HEIGHT);
-    const botId = event.dataTransfer.getData(BOT_DRAG_TYPE);
-    if (botId) return onCreate({ kind: "routine", at, durationMinutes: 30, botIds: [botId], anchor: { x: event.clientX, y: event.clientY } });
-    const raw = event.dataTransfer.getData(EVENT_DRAG_TYPE);
-    if (!raw) return;
-    try {
-      const item = JSON.parse(raw) as { kind: EventKind; id: string; at: number };
-      onMove(item, at);
-    } catch {
-    }
-  };
-
-  const previewDrop = (event: ReactDragEvent<HTMLDivElement>, day: number) => {
-    if (!event.dataTransfer.types.includes(BOT_DRAG_TYPE) && !event.dataTransfer.types.includes(EVENT_DRAG_TYPE)) return;
-    event.preventDefault();
-    event.dataTransfer.dropEffect = event.dataTransfer.types.includes(EVENT_DRAG_TYPE) ? "move" : "copy";
-    const rect = event.currentTarget.getBoundingClientRect();
-    const at = slotAt(day, event.clientY, rect.top, HOUR_HEIGHT);
-    setDragPreview((current) => current?.day === day && current.at === at ? current : { day, at });
-  };
-
-  return (
-    <div ref={scrollRef} className="min-h-0 flex-1 overflow-auto border-l border-t border-hairline/40 bg-app">
-      <div className="sticky top-0 z-30 grid bg-app/95 backdrop-blur" style={{ gridTemplateColumns, minWidth }}>
-        <div className="border-b border-r border-hairline/40 px-2 py-3 text-center text-[9px] uppercase tracking-wider text-ink-secondary">{formatGmtOffset(-new Date(anchor).getTimezoneOffset())}</div>
-        {starts.map((start) => {
-          const date = new Date(start);
-          const isToday = start === today;
-          return <div key={start} role="columnheader" className={cn("border-b border-r border-hairline/40 px-2 py-2 text-center last:border-r-0", isToday && "bg-accent/[0.035]")}><div className={cn("text-[10px] font-medium uppercase tracking-[0.14em]", isToday ? "text-accent" : "text-ink-secondary")}>{dayName(date.getDay())}</div><div className={cn("mx-auto mt-1 flex size-8 items-center justify-center rounded-full text-[15px] font-medium", isToday ? "bg-accent text-accent-ink" : "text-ink")}>{date.getDate()}</div></div>;
-        })}
-      </div>
-      <div role="grid" aria-label={t("routines.calendar.label")} onDragEnd={() => setDragPreview(null)} className="relative grid" style={{ height: HOUR_HEIGHT * 24, gridTemplateColumns, minWidth }}>
-        <div className="relative border-r border-hairline/40">
-          {Array.from({ length: 24 }, (_, hour) => <div key={hour} className="absolute right-2 -translate-y-1/2 text-[10px] tabular-nums text-ink-tertiary" style={{ top: hour * HOUR_HEIGHT }}>{hour === 0 ? "" : new Date(2000, 0, 1, hour).toLocaleTimeString(intlLocale(), { hour: "numeric" })}</div>)}
-        </div>
-        {starts.map((start) => {
-          const now = new Date();
-          const nowTop = ((now.getHours() * 60 + now.getMinutes()) / 60) * HOUR_HEIGHT;
-          const dayItems = items.filter((item) => startOfDay(item.at) === start);
-          const collisionLayouts = packCalendarCollisions(dayItems);
-          const selected = selection?.day === start ? selection : null;
-          const preview = dragPreview?.day === start ? dragPreview : null;
-          return (
-            <div key={start} role="gridcell" aria-label={t("routines.calendar.day", { date: niceDate(start) })} onPointerDown={(event) => beginSelection(event, start)} onDragOver={(event) => previewDrop(event, start)} onDragLeave={(event) => { if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setDragPreview(null); }} onDrop={(event) => drop(event, start)} className={cn("relative border-r border-hairline/40 last:border-r-0", start === today && "bg-accent/[0.025]")}>
-              {Array.from({ length: 48 }, (_, half) => <div key={half} className={cn("pointer-events-none absolute inset-x-0 border-t", half % 2 === 0 ? "border-hairline/30" : "border-hairline/10")} style={{ top: (half / 2) * HOUR_HEIGHT }} />)}
-              {start === today && <div className="pointer-events-none absolute inset-x-0 z-20 flex items-center" style={{ top: nowTop }}><span className="-ml-1 size-2 rounded-full bg-danger" /><span className="h-px flex-1 bg-danger/80" /></div>}
-              {selected && <div className="pointer-events-none absolute inset-x-1 z-10 rounded-md border border-accent/70 bg-accent/20" style={{ top: ((new Date(selected.start).getHours() * 60 + new Date(selected.start).getMinutes()) / 60) * HOUR_HEIGHT, height: Math.max(16, ((selected.end - selected.start) / 3_600_000) * HOUR_HEIGHT) }} />}
-              {preview && <div className="pointer-events-none absolute inset-x-1 z-20 rounded-md border border-accent/80 bg-accent/25 shadow-sm" style={{ top: ((new Date(preview.at).getHours() * 60 + new Date(preview.at).getMinutes()) / 60) * HOUR_HEIGHT, height: HOUR_HEIGHT / 2 }}><div className="px-2 py-1 text-[10px] font-medium text-accent">{niceTime(preview.at)}</div></div>}
-              {markers.filter((marker) => startOfDay(marker.at) === start).map((marker) => <LimitResetMarker key={marker.engine} marker={marker} hourHeight={HOUR_HEIGHT} onDrop={onDropOnReset && ((drop) => onDropOnReset(drop, marker))} />)}
-              {dayItems.map((item) => <CalendarEventCard key={item.id} item={item} bots={bots} groups={groups} compact={days === 7} layout={collisionLayouts.get(item.id) ?? { column: 0, columns: 1 }} selected={item.id === selectedId} onOpen={() => onOpen(item)} onResize={(minutes) => onResize(item, minutes)} />)}
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-export function EventDetails({
-  item,
-  bots,
-  onClose,
-  onEdit,
-  onCallChanged,
-  onOpenRoom,
-  onOpenRun,
-}: {
-  item: CalendarEventItem;
-  bots: Bot[];
-  onClose: () => void;
-  onEdit: () => void;
-  onCallChanged: (id: string | null) => void;
-  onOpenRoom: (id: string) => void;
-  onOpenRun?: (run: RoutineRun) => void;
-}) {
-  const { state, dispatch } = useStore();
-
-  const showThreads = useShowThreads();
-  const [working, setWorking] = useState(false);
-  const runNowPending = useRef(false);
-  const [starting, setStarting] = useState(false);
-  const [submittedRun, setSubmittedRun] = useState<RoutineRun | null | undefined>(undefined);
-  const [error, setError] = useState("");
-  const isCall = item.kind === "call";
-  const routine = item.kind === "routine" ? item.routine : null;
-  const run = submittedRun === undefined
-    ? item.kind === "routine" ? item.run : null
-    : submittedRun && (state.routineRuns.find((candidate) => candidate.id === submittedRun.id) ?? submittedRun);
-  const call = item.kind === "call" ? item.call : null;
-  const isRoomGoal = !isCall && (run?.target ?? routine?.target) === "room-goal";
-  const goalGroupId = isRoomGoal ? (run ? run.groupId : routine?.groupId) : undefined;
-  const goalGroup = state.groups.find((group) => group.id === goalGroupId);
-  const executionThreadId = run?.executionThreadId ?? run?.threadId;
-  const botIds = call?.botIds ?? [run?.botId ?? routine?.botId ?? ""];
-  const invited = botIds.flatMap((id) => bots.find((bot) => bot.id === id) ?? []);
-  const primary = invited[0];
-  const executionOwner = isRoomGoal && goalGroupId ? goalGroup : primary;
-  const canOpenExecution = Boolean(executionThreadId && (executionOwner?.threadId === executionThreadId || executionOwner?.tasks?.some((task) => task.threadId === executionThreadId)));
-  const resultsThreadId = run ? run.resultsThreadId ?? run.sourceThreadId : routine?.resultsThreadId;
-  const openResultsId = resultsThreadId ?? (!run && routine?.target === "bot" ? primary?.mainThreadId : undefined);
-  const canOpenResults = openResultsId && [...state.bots, ...state.groups].some((owner) => owner.threadId === openResultsId || owner.tasks?.some((task) => task.threadId === openResultsId));
-  const title = call?.name ?? run?.routineName ?? routine?.name ?? "Routine";
-  const description = call?.description ?? run?.prompt ?? routine?.prompt ?? "";
-  const attachments = call?.attachments ?? run?.attachments ?? routine?.attachments ?? [];
-  const roomId = call?.botIds.length === 1 ? primary?.id : undefined;
-  const safetyLimit = run ? run.timeoutMinutes : routine?.timeoutMinutes;
-
-  const openRunTask = () => {
-    if (!executionThreadId) return;
-    if (isRoomGoal && goalGroupId) {
-      dispatch({ type: "switchGroupTask", groupId: goalGroupId, threadId: executionThreadId });
-      onOpenRoom(goalGroupId);
-    } else if (primary) {
-      openBotThread(dispatch, primary, executionThreadId, showThreads);
-    }
-    onClose();
-  };
-
-  const invoke = async (path: string, method = "POST", body?: unknown) => {
-    setWorking(true);
-    setError("");
-    try {
-      const response = await api(path, { method, ...(body ? { body: JSON.stringify(body) } : {}) });
-      if (response.routine) dispatch({ type: "routinePatched", routine: response.routine });
-      if (response.run) dispatch({ type: "routineRunPatched", run: response.run });
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
-    } finally {
-      setWorking(false);
-    }
-  };
-
-  const runRoutineNow = () => {
-    if (!routine || working || runNowPending.current) return;
-    runNowPending.current = true;
-    setStarting(true);
-    setSubmittedRun(null);
-    setWorking(true);
-    setError("");
-    // Stays pending through the store's settings flush and the POST, so a double-click cannot create two runs.
-    dispatch({
-      type: "runRoutine",
-      routineId: routine.id,
-      // Prefer later SSE records over this response, which may already be stale.
-      onStarted: setSubmittedRun,
-      onError: (cause) => setError(cause instanceof Error ? cause.message : String(cause)),
-      onSettled: () => {
-        runNowPending.current = false;
-        setStarting(false);
-        setWorking(false);
-      },
-    });
-  };
-
-  const joinRoom = async () => {
-    if (!call) return;
-    setWorking(true);
-    setError("");
-    try {
-      const { group: created } = await api(`/api/calendar-calls/${call.id}/room`, { method: "POST" });
-      dispatch({ type: "groupPatched", group: created });
-      onOpenRoom(created.id);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
-    } finally {
-      setWorking(false);
-    }
-  };
-
-  const deleteEvent = async () => {
-    if (!window.confirm(t("routines.event.deleteConfirm", { title }))) return;
-    if (call) {
-      await api(`/api/calendar-calls/${call.id}`, { method: "DELETE" });
-      onCallChanged(call.id);
-    } else if (routine) {
-      dispatch({ type: "deleteRoutine", routineId: routine.id });
-    }
-    onClose();
-  };
-
-  const routineId = routine?.id ?? run?.routineId;
-  const recentRuns = routineId
-    ? state.routineRuns.filter((candidate) => candidate.routineId === routineId)
-      .sort((left, right) => routineRunTime(right) - routineRunTime(left))
-      .slice(0, 3)
-    : [];
-  const runOn = run?.runOn ?? routine?.runOn;
-  const runsOn = routineRunsOn({ roomGoal: isRoomGoal, runOn, computer: primary?.computer, cloudHome: state.config?.cloudHome === true });
-  const resultsOwner = resultsThreadId
-    ? [...state.bots, ...state.groups].find((owner) => owner.threadId === resultsThreadId || owner.tasks?.some((task) => task.threadId === resultsThreadId))
-    : undefined;
-  const resultsTitle = !resultsThreadId
-    ? t("routines.results.main")
-    : resultsOwner?.tasks?.find((task) => task.threadId === resultsThreadId)?.title ?? resultsOwner?.name ?? t("routines.results.missing");
-
-  return (
-    <aside aria-label={t("routines.drawer.label")} className="flex h-full w-[min(310px,100vw)] shrink-0 flex-col border-l border-hairline/40 bg-panel">
-      <div className="flex items-start gap-3 border-b border-hairline/40 px-4 py-3.5">
-        {isCall
-          ? <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-accent/15 text-accent-text"><Video size={16} /></span>
-          : isRoomGoal
-            ? <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-accent/15 text-accent-text"><UsersRound size={16} /></span>
-            : primary && <BotAvatar bot={primary} state={run ? statusState(run.status) : routine?.enabled === false ? "sleeping" : "idle"} size={36} animated={false} />}
-        <div className="min-w-0 flex-1">
-          <div className="break-words text-[15px] font-semibold leading-snug text-ink">{title}</div>
-          <div className="mt-1 flex flex-wrap items-center gap-1.5">
-            {routine && <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", routine.enabled ? "bg-success/15 text-success" : "bg-inset text-ink-secondary")}>{routineScheduleState(routine)}</span>}
-            <span className="text-[11px] text-ink-secondary">{niceDate(item.at)} · {niceTime(item.at)}{isCall ? ` – ${niceTime(item.at + item.durationMinutes * 60_000)}` : ""}</span>
-          </div>
-        </div>
-        <button type="button" onClick={onClose} className="rounded-full p-1.5 text-ink-secondary interaction:bg-raised/50 hover:text-ink" aria-label={t("routines.drawer.close")}><X size={16} /></button>
-      </div>
-
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4">
-        {run && <div role="status" aria-live="polite" className="rounded-xl border border-hairline/40 bg-inset p-3"><div className="flex items-center gap-2 text-[12px] font-medium text-ink">{run.status === "running" && <Loader2 size={13} className="animate-spin text-accent" />}{routineRunLabel(run)}</div>{run.output && <div className="mt-2 max-h-48 overflow-y-auto whitespace-pre-wrap text-[12px] leading-relaxed text-ink-secondary">{routineRunText(run, "output")}</div>}{run.error && <div className={cn("mt-2 text-[12px]", partlyDone(run) ? "text-warning" : "text-danger")}>{routineRunText(run, "error")}</div>}</div>}
-        {run?.attention && <div className="flex items-start gap-2 rounded-xl border border-warning/30 bg-warning/10 px-3 py-2.5 text-warning"><CircleAlert size={15} className="mt-0.5 shrink-0" /><div className="min-w-0 whitespace-pre-wrap text-[12px] leading-relaxed">{routineRunText(run, "attention")}</div></div>}
-        {run?.status === "waiting" && !run.attention && <div className="rounded-xl border border-warning/30 bg-warning/10 px-3 py-2.5 text-[12px] text-warning">{t("routines.drawer.runWaiting")}</div>}
-
-        <DrawerField label={isCall ? t("routines.drawer.guests") : isRoomGoal ? t("routines.drawer.lead") : t("routines.drawer.bot")}>
-          <div className="flex flex-wrap gap-1.5">
-            {invited.map((bot) => <div key={bot.id} className="flex items-center gap-1.5 rounded-full border border-hairline/50 bg-inset py-0.5 pl-0.5 pr-2.5"><BotAvatar bot={bot} state="idle" size={22} animated={false} /><span className="text-[12px] text-ink">{bot.name}</span></div>)}
-            {invited.length === 0 && <span className="text-[13px] text-ink-secondary">{t("routines.unavailableBot")}</span>}
-          </div>
-        </DrawerField>
-        {isRoomGoal && goalGroupId && <DrawerField label={t("routines.drawer.group")}><div className="text-[13px] text-ink">{goalGroup?.name ?? t("routines.drawer.groupUnavailable")}</div></DrawerField>}
-        {(routine || call) && (
-          <DrawerField label={t("routines.drawer.schedule")}>
-            <div className="text-[13px] text-ink">{scheduleLabel((routine ?? call)!.schedule)}</div>
-            {routine?.schedule.type === "cron" && <div className="mt-2"><CronSchedulePreview schedule={routine.schedule} paused={!routine.enabled} /></div>}
-          </DrawerField>
-        )}
-        {description && <DrawerField label={isCall ? t("routines.drawer.agenda") : t("routines.drawer.what")}><div className="whitespace-pre-wrap text-[13px] leading-relaxed text-ink">{description}</div></DrawerField>}
-        {!isCall && (
-          <DrawerField label={t("routines.drawer.runsOn")}>
-            <div className="flex items-start gap-2 text-[13px] text-ink">{runOn === "cloud" ? <Cloud size={14} className="mt-0.5 shrink-0 text-ink-secondary" /> : <Laptop size={14} className="mt-0.5 shrink-0 text-ink-secondary" />}<span>{runsOn.label}</span></div>
-            <div className="mt-0.5 text-[11px] leading-relaxed text-ink-secondary">{runsOn.hint}</div>
-          </DrawerField>
-        )}
-        {!isCall && !isRoomGoal && <DrawerField label={t("routines.results.label")}><div className="text-[13px] text-ink">{resultsTitle}</div></DrawerField>}
-        {attachments.length > 0 && <DrawerField label={t("routines.drawer.attachments")}><AttachmentChips attachments={attachments} />{call && <div className="mt-1.5 text-[11px] leading-relaxed text-ink-secondary">{t(call.botIds.length > 1 ? "routines.drawer.callSharedHelp" : "routines.drawer.callKeptHelp")}</div>}</DrawerField>}
-        {!isCall && <DrawerField label={t("routines.drawer.runLimit")}><div className="text-[13px] text-ink">{safetyLimit == null ? t("routines.drawer.noTimeLimit", { duration: durationLabel(isRoomGoal ? ROUTINE_GOAL_RUN_LIMIT_MINUTES : ROUTINE_RUN_LIMIT_MINUTES) }) : t("routines.drawer.stopsAfter", { duration: durationLabel(safetyLimit) })}</div></DrawerField>}
-        {!isCall && (
-          <DrawerField label={t("routines.logs")} action={routine && <button type="button" onClick={() => { dispatch({ type: "showRoutines", section: "logs", routineId: routine.id, botId: routine.botId }); onClose(); }} className="flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-accent-text interaction:bg-raised/50"><FileText size={11} />{t("routines.drawer.allRuns")}</button>}>
-            {recentRuns.length === 0
-              ? <div className="text-[12px] text-ink-secondary">{t("routines.drawer.noRuns")}</div>
-              : <div className="space-y-1">{recentRuns.map((recent) => <RecentRunRow key={recent.id} run={recent} current={recent.id === run?.id} onOpen={() => onOpenRun?.(recent)} />)}</div>}
-          </DrawerField>
-        )}
-        {error && <div role="alert" className="rounded-lg bg-danger/10 px-3 py-2 text-[12px] text-danger">{error}</div>}
-      </div>
-
-      <div className="space-y-2 border-t border-hairline/40 px-4 py-3">
-        {routine && (
-          <div className="flex items-center gap-2">
-            <button onClick={runRoutineNow} disabled={working} className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-accent px-3 py-2 text-[12px] font-semibold text-accent-ink hover:brightness-110 disabled:opacity-50">{starting ? <Loader2 size={13} className="animate-spin" /> : <Play size={13} />}{starting ? t("routines.starting") : t("routines.runNow")}</button>
-            <button disabled={working} onClick={() => void invoke(`/api/routines/${routine.id}`, "PATCH", { enabled: !routine.enabled })} title={t(routine.enabled ? "routines.drawer.pauseRoutine" : "routines.drawer.resumeRoutine")} className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-hairline/50 bg-control px-3 py-2 text-[12px] font-medium text-ink interaction:bg-raised/50 disabled:opacity-40">{routine.enabled ? <Pause size={13} /> : <Play size={13} />}{routine.enabled ? t("routines.pause") : t("routines.resume")}</button>
-          </div>
-        )}
-        <div className="flex flex-wrap items-center gap-1">
-          {roomId && <button onClick={() => onOpenRoom(roomId)} className="flex items-center gap-1.5 rounded-lg bg-accent px-3 py-2 text-[12px] font-semibold text-accent-ink hover:brightness-110"><ExternalLink size={13} />{t("routines.drawer.joinGroup")}</button>}
-          {call && call.botIds.length > 1 && <button onClick={joinRoom} disabled={working} className="flex items-center gap-1.5 rounded-lg bg-accent px-3 py-2 text-[12px] font-semibold text-accent-ink hover:brightness-110 disabled:opacity-50"><ExternalLink size={13} />{t("routines.drawer.joinGroup")}</button>}
-          {isRoomGoal && goalGroup && !executionThreadId && <button onClick={() => { onOpenRoom(goalGroup.id); onClose(); }} className="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] text-ink-secondary interaction:bg-raised/50 hover:text-ink"><ExternalLink size={13} />{t("routines.drawer.openGroup")}</button>}
-          {canOpenExecution && <button onClick={openRunTask} className="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] text-ink-secondary interaction:bg-raised/50 hover:text-ink"><ExternalLink size={13} />{t(isRoomGoal && goalGroupId ? "routines.drawer.openGroupThread" : "routines.drawer.openThread")}</button>}
-          {canOpenResults && openResultsId && <button type="button" onClick={() => { openThread(dispatch, { botId: botIds[0], threadId: openResultsId }, state, showThreads); onClose(); }} className="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] text-ink-secondary interaction:bg-raised/50 hover:text-ink"><ExternalLink size={13} />{t("routines.results.open")}</button>}
-          {run && ["queued", "running", "waiting"].includes(run.status) && <button onClick={() => void invoke(`/api/routine-runs/${run.id}/cancel`)} disabled={working} className="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] text-ink-secondary interaction:bg-raised/50 hover:text-ink disabled:opacity-40"><X size={13} />{t("routines.drawer.cancelRun")}</button>}
-          <div className="ml-auto flex items-center gap-1">
-            {(routine || call) && <button onClick={onEdit} className="rounded-lg px-2.5 py-1.5 text-[12px] font-medium text-ink interaction:bg-raised/50">{t("routines.edit")}</button>}
-            {(routine || call) && <button onClick={() => void deleteEvent()} className="rounded-lg p-2 text-ink-secondary interaction:bg-danger/10 hover:text-danger" title={t("routines.delete")} aria-label={t("routines.delete")}><Trash2 size={14} /></button>}
-          </div>
-        </div>
-      </div>
-    </aside>
-  );
-}
-
-function DrawerField({ label, action, children }: { label: string; action?: ReactNode; children: ReactNode }) {
-  return (
-    <section>
-      <div className="mb-1.5 flex items-center justify-between gap-2">
-        <h3 className="text-[11px] font-semibold uppercase tracking-wider text-ink-tertiary">{label}</h3>
-        {action}
-      </div>
-      {children}
-    </section>
-  );
-}
-
-function runDurationLabel(run: RoutineRun): string | null {
-  if (run.startedAt == null || run.finishedAt == null || run.finishedAt < run.startedAt) return null;
-  const seconds = Math.round((run.finishedAt - run.startedAt) / 1_000);
-  if (seconds < 60) return `${seconds}s`;
-  return durationLabel(Math.round(seconds / 60));
-}
-
-function RecentRunRow({ run, current, onOpen }: { run: RoutineRun; current: boolean; onOpen: () => void }) {
-  const at = run.startedAt ?? run.scheduledFor;
-  const duration = runDurationLabel(run);
-  const ok = run.status === "completed" && (!run.goalStatus || run.goalStatus === "completed");
-  const problem = isRoutineProblemRun(run) || run.goalStatus === "failed" || run.goalStatus === "blocked";
-  const active = ["queued", "running", "waiting"].includes(run.status);
-  return (
-    <button
-      type="button"
-      onClick={onOpen}
-      aria-label={t("routines.openRun", { name: run.routineName, status: routineRunLabel(run) })}
-      aria-current={current || undefined}
-      className={cn("flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left interaction:bg-raised/50", current && "bg-raised")}
-    >
-      {ok
-        ? <CheckCircle2 size={14} className="shrink-0 text-success" aria-hidden="true" />
-        : problem
-          ? partlyDone(run) ? <CircleAlert size={14} className="shrink-0 text-warning" aria-hidden="true" /> : <XCircle size={14} className="shrink-0 text-danger" aria-hidden="true" />
-          : active
-            ? <Loader2 size={14} className="shrink-0 animate-spin text-accent" aria-hidden="true" />
-            : <CircleAlert size={14} className="shrink-0 text-ink-tertiary" aria-hidden="true" />}
-      <span className="min-w-0 flex-1 truncate text-[12px] text-ink">{new Date(at).toLocaleDateString(intlLocale(), { month: "short", day: "numeric" })}</span>
-      <span className="shrink-0 text-[11px] tabular-nums text-ink-secondary">{niceTime(at)}{duration ? ` · ${duration}` : ""}</span>
-    </button>
-  );
-}
-
-export function PausedList({
-  routines,
-  bots,
-  groups,
-  onClose,
-  onEdit,
-  onOpenRoom,
-}: {
-  routines: Routine[];
-  bots: Bot[];
-  groups: Group[];
-  onClose: () => void;
-  onEdit: (routine: Routine) => void;
-  onOpenRoom: (id: string) => void;
-}) {
-  const { dispatch } = useStore();
-  const dialogRef = useRef<HTMLDivElement>(null);
-  useModalDialog(dialogRef, onClose);
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-3" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={t("routines.paused.title")} tabIndex={-1} className="w-full max-w-[520px] rounded-2xl border border-hairline/60 bg-panel shadow-2xl">
-        <div className="flex items-center justify-between border-b border-hairline/40 px-5 py-4"><div><div className="text-[16px] font-semibold text-ink">{t("routines.paused.title")}</div><div className="mt-0.5 text-[12px] text-ink-secondary">{t("routines.paused.help")}</div></div><button onClick={onClose} className="rounded-full p-2 text-ink-secondary interaction:bg-raised/50" aria-label={t("routines.paused.close")}><X size={17} /></button></div>
-        <div className="max-h-[55vh] space-y-1 overflow-y-auto p-3">
-          {routines.map((routine) => {
-            const bot = bots.find((candidate) => candidate.id === routine.botId);
-            const room = routine.target === "room-goal"
-              ? groups.find((candidate) => candidate.id === routine.groupId)
-              : undefined;
-            return (
-              <div key={routine.id} className="flex items-center gap-3 rounded-xl px-3 py-2.5 interaction:bg-raised/50">
-                {room ? <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-accent/12 text-accent"><UsersRound size={17} /></span> : bot && <BotAvatar bot={bot} state="sleeping" size={36} animated={false} />}
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-[13px] font-medium text-ink">{routine.name}</div>
-                  <div className="mt-0.5 truncate text-[11px] text-ink-secondary">{room ? `${t("routines.editor.teamGoal")} · ${room.name} · ` : ""}{scheduleLabel(routine.schedule)}</div>
-                </div>
-                {room && <button onClick={() => { onOpenRoom(room.id); onClose(); }} className="rounded-lg px-2 py-1.5 text-[11px] text-ink-secondary interaction:bg-raised/50">{t("routines.group")}</button>}
-                <button onClick={() => dispatch({ type: "updateRoutine", routineId: routine.id, patch: { enabled: true } })} className="rounded-lg bg-accent/15 px-2.5 py-1.5 text-[11px] font-medium text-accent">{t("routines.resume")}</button>
-                <button onClick={() => onEdit(routine)} className="rounded-lg px-2 py-1.5 text-[11px] text-ink-secondary interaction:bg-raised/50">{t("routines.edit")}</button>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-    </div>
+    </BuiModal>
   );
 }
 

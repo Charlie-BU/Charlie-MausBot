@@ -37,7 +37,7 @@ function onlyMine(bot: Bot, value: string | null | undefined, madeIn?: string): 
 export function RoutineAudience({ team, bot, value, madeIn }: { team?: { name: string } | null; bot?: Bot; value: string | null | undefined; madeIn?: string }) {
   if (!team || !bot) return null;
   const mine = onlyMine(bot, value, madeIn), Icon = mine ? Lock : Users;
-  return <p role="note" data-routine-audience={mine ? "me" : "shared"} className="mt-2 flex items-center gap-1 text-[12px] leading-4 text-ink-secondary">
+  return <p role="note" data-routine-audience={mine ? "me" : "shared"} className="mt-2 flex items-center gap-1 text-[12px] leading-4 text-bui-muted">
     <Icon size={12} aria-hidden="true" className="shrink-0" /><span>{mine ? t("team.privateHeader") : sharedChatAudience(team.name, bot.onlyPeopleAdded)}</span>
   </p>;
 }
@@ -56,7 +56,7 @@ export function ResultsDestination({ bot, value, allowCurrent = false, team, onC
   const selectedMissing = typeof value === "string" && !tasks.some((task) => task.threadId === value);
   const groups = [...(bot?.projects ?? []), { id: "", name: t("folder.none") }];
   return <div className="min-w-0 space-y-1.5">
-    <label htmlFor={id} className="block text-[12px] font-medium text-ink">{t("routines.results.label")}</label>
+    <label htmlFor={id} className="block text-[12px] font-medium text-bui-ink">{t("routines.results.label")}</label>
     <Select className="w-full" id={id} aria-describedby={`${id}-help`} disabled={!bot} value={value ?? (value === null ? "new" : "current")}
       onChange={(event) => onChange(event.target.value === "new" ? null : event.target.value === "current" ? undefined : event.target.value)}>
       {allowCurrent && <option value="current">{t("routines.results.keep")}</option>}
@@ -69,7 +69,7 @@ export function ResultsDestination({ bot, value, allowCurrent = false, team, onC
         </optgroup> : null;
       })}
     </Select>
-    <p id={`${id}-help`} className="text-[11px] leading-relaxed text-ink-secondary">{t("routines.results.mainHelp")}</p>
+    <p id={`${id}-help`} className="text-[11px] leading-relaxed text-bui-muted">{t("routines.results.mainHelp")}</p>
   </div>;
 }
 
@@ -79,13 +79,13 @@ function TeamResultsDestination({ id, bot, value, allowCurrent, onChange }: {
   const ownChat = typeof value === "string" && Boolean(bot?.tasks?.some((task) => task.threadId === value && task.private === true));
   const selected = value === undefined && allowCurrent ? "current" : value === RESULTS_JUST_ME || ownChat ? "me" : "shared";
   return <div className="min-w-0 space-y-1.5">
-    <label htmlFor={id} className="block text-[12px] font-medium text-ink">{t("routines.results.label")}</label>
+    <label htmlFor={id} className="block text-[12px] font-medium text-bui-ink">{t("routines.results.label")}</label>
     <Select className="w-full" id={id} aria-describedby={`${id}-help`} disabled={!bot} value={selected}
       onChange={(event) => onChange(event.target.value === "current" ? undefined : event.target.value === "me" ? (ownChat ? value : RESULTS_JUST_ME) : bot?.mainThreadId ?? null)}>
       {selected === "current" && <option value="current">{t("routines.results.keep")}</option>}
       <option value="me">{t("routines.results.justMe")}</option>
       <option value="shared">{t("task.sharedChat")}</option>
     </Select>
-    <p id={`${id}-help`} className="text-[11px] leading-relaxed text-ink-secondary">{t("routines.results.teamHelp")}</p>
+    <p id={`${id}-help`} className="text-[11px] leading-relaxed text-bui-muted">{t("routines.results.teamHelp")}</p>
   </div>;
 }

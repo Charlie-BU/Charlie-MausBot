@@ -1,11 +1,11 @@
+import { BuiAction, BuiButton, SegmentedControl } from "@/beautiful";
 import { OverlayPresence } from "@/components/ModalPresence";
-import { TAB_BUTTON, TAB_GROUP } from "@/components/tab-styles";
+import { useConfirmation } from "../useConfirmation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
 import { CalendarSidebar } from "@/components/routines/CalendarSidebar";
 import type { CalendarCall } from "@/lib/calendar-calls";
-import { cn } from "@/lib/cn";
 import { botInDepartment } from "@/lib/department-filter";
 import { t } from "@/lib/i18n";
 import { addDays, calendarRangeLabel, projectCalls, projectedRoutineItems, scheduleAt, startOfDay, startOfWeek } from "@/lib/routine-calendar";
@@ -32,6 +32,7 @@ export function AutomationsCalendar({ botFilter, department = "all", selectedAut
   const [days, setDays] = useState<1 | 7>(() => (window.innerWidth < 640 ? 1 : 7));
   const [anchor, setAnchor] = useState(() => startOfDay(Date.now()));
   const [calls, setCalls] = useState<CalendarCall[]>([]);
+  const { ask, confirmation } = useConfirmation();
   const [quick, setQuick] = useState<EventSeed | null>(null);
   const [editor, setEditor] = useState<EventSeed | null>(null);
   const [selected, setSelected] = useState<CalendarEventItem | null>(null);
@@ -77,6 +78,9 @@ export function AutomationsCalendar({ botFilter, department = "all", selectedAut
   const openRun = (run: RoutineRun) => onOpenAutomation(run.routineId);
   const selectedId = liveSelected?.id ?? items.find((item) => item.kind === "routine" && (item.routine?.id ?? item.run?.routineId) === selectedAutomationId)?.id;
   const upsertCall = (call: CalendarCall) => setCalls((current) => current.some((candidate) => candidate.id === call.id) ? current.map((candidate) => candidate.id === call.id ? call : candidate) : [call, ...current]);
+  const confirmSeries = (question: string, name: string) => ask({
+    title: question, body: name, tone: "neutral", confirmLabel: t("common.save"),
+  });
   const moveEvent = async (dragged: { kind: EventKind; id: string; at: number }, nextAt: number) => {
     if (nextAt === dragged.at) return;
     try {
@@ -84,13 +88,13 @@ export function AutomationsCalendar({ botFilter, department = "all", selectedAut
         const routine = state.routines.find((candidate) => candidate.id === dragged.id);
         if (!routine) return;
         if (routine.schedule.type === "cron") throw new Error(t("automations.calendar.cronMove"));
-        if (routine.schedule.type !== "once" && !window.confirm(t("automations.calendar.moveSeries"))) return;
+        if (routine.schedule.type !== "once" && !await confirmSeries(t("automations.calendar.moveSeries"), routine.name)) return;
         const response = await api(`/api/routines/${routine.id}`, { method: "PATCH", body: JSON.stringify({ schedule: scheduleAt(routine.schedule, dragged.at, nextAt) }) });
         dispatch({ type: "routinePatched", routine: response.routine });
       } else {
         const call = calls.find((candidate) => candidate.id === dragged.id);
         if (!call) return;
-        if (call.schedule.type === "daily" && !window.confirm(t("automations.calendar.moveSeries"))) return;
+        if (call.schedule.type === "daily" && !await confirmSeries(t("automations.calendar.moveSeries"), call.name)) return;
         const response = await api(`/api/calendar-calls/${call.id}`, { method: "PATCH", body: JSON.stringify({ schedule: scheduleAt(call.schedule, dragged.at, nextAt) }) });
         upsertCall(response.call);
       }
@@ -110,6 +114,8 @@ export function AutomationsCalendar({ botFilter, department = "all", selectedAut
     if (routine) setEditor({ kind: "routine", routine, at: marker.at, durationMinutes: routine.durationMinutes, botIds: [routine.botId], limitReset });
   };
   const resizeEvent = async (item: CalendarEventItem, durationMinutes: number) => {
+    const event = item.kind === "routine" ? item.routine : item.call;
+    if (!event || (event.schedule.type !== "once" && !await confirmSeries(t("routines.event.resizeSeries"), event.name))) return;
     try {
       if (item.kind === "routine" && item.routine) {
         const response = await api(`/api/routines/${item.routine.id}`, { method: "PATCH", body: JSON.stringify({ durationMinutes }) });
@@ -130,17 +136,16 @@ export function AutomationsCalendar({ botFilter, department = "all", selectedAut
 
 
   return (
-    <div className="@container/routines relative flex min-h-0 flex-1 flex-col">
-      <div className="flex flex-wrap items-center gap-2 border-b border-hairline/30 px-4 py-2">
-        <button type="button" onClick={() => setAnchor((current) => addDays(current, -days))} className="rounded-md p-1.5 text-ink-secondary interaction:bg-raised/50 hover:text-ink" aria-label={t("routines.previous")}><ChevronLeft size={16} /></button>
-        <button type="button" onClick={() => setAnchor((current) => addDays(current, days))} className="rounded-md p-1.5 text-ink-secondary interaction:bg-raised/50 hover:text-ink" aria-label={t("routines.next")}><ChevronRight size={16} /></button>
-        <div className="min-w-0 truncate px-1 text-[14px] font-medium text-ink" aria-live="polite">{calendarRangeLabel(rangeStart, days)}</div>
-        <button type="button" onClick={() => setAnchor(startOfDay(Date.now()))} className="rounded-lg border border-hairline/50 px-2.5 py-1 text-[12px] font-medium text-ink interaction:bg-raised/50">{t("routines.today")}</button>
-        <div role="group" className={cn(TAB_GROUP, "ml-auto")} aria-label={t("routines.view.label")}>
-          <button type="button" aria-pressed={days === 1} onClick={() => setDays(1)} className={TAB_BUTTON}>{t("routines.view.day")}</button>
-          <button type="button" aria-pressed={days === 7} onClick={() => setDays(7)} className={TAB_BUTTON}>{t("routines.view.week")}</button>
-        </div>
-        {error && <button type="button" onClick={() => setError("")} className="w-full text-left text-[12px] text-danger">{error}</button>}
+    <div className="@container/routines relative flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className="flex flex-wrap items-center gap-2 border-b border-bui-soft px-3 py-2.5">
+        <BuiAction kind="icon" onClick={() => setAnchor((current) => addDays(current, -days))} aria-label={t("routines.previous")}><ChevronLeft size={16} /></BuiAction>
+        <BuiAction kind="icon" onClick={() => setAnchor((current) => addDays(current, days))} aria-label={t("routines.next")}><ChevronRight size={16} /></BuiAction>
+        <div className="min-w-0 truncate px-1 text-[14px] font-semibold text-bui-ink" aria-live="polite">{calendarRangeLabel(rangeStart, days)}</div>
+        <BuiButton size="sm" onClick={() => setAnchor(startOfDay(Date.now()))}>{t("routines.today")}</BuiButton>
+        <SegmentedControl label={t("routines.view.label")} value={days === 1 ? "day" : "week"}
+          options={[{ value: "day", label: t("routines.view.day") }, { value: "week", label: t("routines.view.week") }]}
+          onChange={view => setDays(view === "day" ? 1 : 7)} size="sm" className="ms-auto" />
+        {error && <BuiAction kind="custom" onClick={() => setError("")} className="w-full text-left text-[12px] text-bui-danger">{error}</BuiAction>}
       </div>
       <div className="relative flex min-h-0 flex-1">
         {!liveSelected && <div className="hidden shrink-0 @min-[1040px]/routines:block"><CalendarSidebar bots={visibleBots} anchor={anchor} onSelectDate={(at) => setAnchor(startOfDay(at))} /></div>}
@@ -150,13 +155,14 @@ export function AutomationsCalendar({ botFilter, department = "all", selectedAut
           onMove={(item, at) => void moveEvent(item, at)} onResize={(item, duration) => void resizeEvent(item, duration)}
           markers={markers} onDropOnReset={dropOnReset} />
         {liveSelected && (
-          <div className="absolute inset-y-0 right-0 z-30 flex shadow-2xl @min-[760px]/routines:static @min-[760px]/routines:shadow-none">
+          <div className="absolute inset-y-0 right-0 z-30 flex shadow-bui-overlay @min-[760px]/routines:static @min-[760px]/routines:shadow-none">
             <EventDetails key={`${liveSelected.kind}:${liveSelected.id}`} item={liveSelected} bots={state.bots} onClose={() => setSelected(null)} onEdit={editSelected} onOpenRun={openRun}
               onCallChanged={(id) => { if (id) setCalls((current) => current.filter((call) => call.id !== id)); else void loadCalls(); }} onOpenRoom={onOpenRoom} />
           </div>
         )}
       </div>
-      {quick && <><div className="fixed inset-0 z-40 bg-black/25" onMouseDown={() => setQuick(null)} /><QuickComposer seed={quick} bots={routineBots} routinesOnly={routinesOnly} onClose={() => setQuick(null)} onMore={(seed) => { setQuick(null); setEditor(seed); }} onSavedRoutine={(routine) => dispatch({ type: "routinePatched", routine })} onSavedCall={upsertCall} /></>}
+      {confirmation}
+      {quick && <><div className="fixed inset-0 z-40 bg-bui-scrim" onMouseDown={() => setQuick(null)} /><QuickComposer seed={quick} bots={routineBots} routinesOnly={routinesOnly} onClose={() => setQuick(null)} onMore={(seed) => { setQuick(null); setEditor(seed); }} onSavedRoutine={(routine) => dispatch({ type: "routinePatched", routine })} onSavedCall={upsertCall} /></>}
       <OverlayPresence>{editor && <EventEditor seed={editor} bots={routineBots} routinesOnly={routinesOnly} onClose={() => setEditor(null)} onSavedCall={upsertCall} />}</OverlayPresence>
     </div>
   );

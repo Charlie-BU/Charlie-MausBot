@@ -1,14 +1,13 @@
+import { BuiAction, BuiButton, BuiEmpty, BuiSkeleton, SegmentedControl } from "@/beautiful";
 import { popoverClosesOnKey } from "@/hooks/use-popover-dismiss";
 import { useHeldMenuMotion } from "./MenuMotion";
 import { OverlayPresence } from "@/components/ModalPresence";
-import { TAB_BUTTON, TAB_GROUP } from "@/components/tab-styles";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Plus, Zap } from "lucide-react";
 
-import { automationsFrom, automationSentence, automationStatus, orderAutomations, runLine, statusLine, type Automation } from "@/lib/automations";
+import { automationsFrom, automationSentence, orderAutomations, type Automation } from "@/lib/automations";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import { isRoutineProblemRun } from "@/lib/routines";
 import { saveWebhookCredential, webhookCredentialStore } from "@/lib/webhook-credentials";
 import { botInDepartment, filterableDepartments, GENERAL_DEPARTMENT } from "@/lib/department-filter";
 import { useStore } from "@/state/store";
@@ -19,7 +18,7 @@ import { AutomationPanel } from "./automations/AutomationPanel";
 import { AutomationsCalendar } from "./automations/AutomationsCalendar";
 import { LimitWarnings } from "./automations/LimitWarnings";
 import { NewAutomation, type SetUpKind } from "./automations/NewAutomation";
-import { FixButton, StatusMark } from "./automations/parts";
+import { AutomationRow } from "./automations/AutomationRow";
 import { RoutineEditor } from "./RoutineCalendarPage";
 import { Select } from "./Select";
 import { Switch } from "./SettingsPrimitives";
@@ -74,7 +73,7 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
   useEffect(() => {
     if (!open || editing || newText !== null) return;
     const onKey = (event: KeyboardEvent) => {
-      if (!popoverClosesOnKey(event) || document.querySelector("dialog[open]")) return;
+      if (!popoverClosesOnKey(event) || document.querySelector('dialog[open], [aria-modal="true"]:not([inert] *)')) return;
       event.preventDefault();
       setOpenId(null);
     };
@@ -90,7 +89,7 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
   return (
     <ToolPage fade>
       <ToolPageHeader backLabel={t("automations.back")} onBack={onBack} backRef={backButtonRef}>
-          <h1 data-tour="automations-page" className={TOOL_PAGE_TITLE}>{t("automations.title")}</h1>
+          <h1 data-tour="automations-page" className={`${TOOL_PAGE_TITLE} bui-automation-title`}>{t("automations.title")}</h1>
           <ToolPageActions>
             {showDepartments && (
               <Select size="sm" aria-label={t("automations.allDepartments")} value={activeDepartment} onChange={(event) => { setDepartment(event.target.value); setBotFilter("all"); }} className="max-w-[180px]">
@@ -105,74 +104,58 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
                 {departmentBots.map((bot) => <option key={bot.id} value={bot.id}>{bot.name}</option>)}
               </Select>
             )}
-            <div role="group" aria-label={t("automations.view")} className={TAB_GROUP}>
-              {(["list", "calendar"] as const).map((option) => (
-                <button key={option} type="button" aria-pressed={view === option} onClick={() => dispatch({ type: "showRoutines", view: option, botId: botFilter === "all" ? undefined : botFilter })}
-                  className={TAB_BUTTON}>
-                  {option === "list" ? t("automations.list") : t("automations.calendar")}
-                </button>
-              ))}
-            </div>
-            <button type="button" onClick={() => setNewText("")} className="ui-button ui-button-pill"><Plus size={15} aria-hidden="true" />{t("automations.new")}</button>
+            <SegmentedControl label={t("automations.view")} value={view}
+              options={[{ value: "list", label: t("automations.list") }, { value: "calendar", label: t("automations.calendar") }]}
+              onChange={option => dispatch({ type: "showRoutines", view: option, botId: botFilter === "all" ? undefined : botFilter })} />
+            <BuiButton variant="primary" onClick={() => setNewText("")}><Plus size={15} aria-hidden="true" />{t("automations.new")}</BuiButton>
           </ToolPageActions>
       </ToolPageHeader>
 
-      <div className="relative flex min-h-0 flex-1 overflow-hidden">
+      <div className="bui-automation-page relative flex min-h-0 flex-1 overflow-hidden">
         <div key={view} className="flex min-h-0 min-w-0 flex-1 motion-safe:animate-fade-in">
         {view === "calendar" ? <AutomationsCalendar botFilter={botFilter} department={activeDepartment} selectedAutomationId={openId} onOpenAutomation={setOpenId} onOpenRoom={onOpenRoom} /> : (
-          <div className="min-h-0 flex-1 overflow-y-auto">
-            <div className="mx-auto w-full max-w-3xl p-4 sm:p-6">
+          <div className="bui-scroll min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain">
+            <div className="bui-automation-directory">
               <LimitWarnings botFilter={showFilter ? botFilter : "all"} />
-              {state.config?.routinesUnreadable && <div role="alert" className="mb-4 rounded-lg bg-danger/10 p-3 text-[12px] leading-relaxed text-danger" data-routines-unreadable="">{t("routines.unreadable")}</div>}
-              {all.length === 0 && !state.config?.routinesUnreadable && state.routinesLoadState !== "loading" && state.hydrated ? (
+              {state.config?.routinesUnreadable && <div role="alert" className="mb-4 rounded-bui-control bg-bui-red-tint p-3 text-[12px] leading-relaxed text-bui-danger" data-routines-unreadable="">{t("routines.unreadable")}</div>}
+              {all.length === 0 && (!state.hydrated || state.routinesLoadState === "loading") ? (
+                <BuiSkeleton label={t("routines.loading")} rows={5} />
+              ) : all.length === 0 && !state.config?.routinesUnreadable ? (
                 <section aria-label={t("automations.empty.title")} className="px-6 py-16 text-center">
-                  <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-2xl bg-accent/10 text-accent"><Zap size={22} /></div>
-                  <h2 className="text-[17px] font-semibold text-ink">{t("automations.empty.title")}</h2>
-                  <button type="button" onClick={() => setNewText(t("automations.empty.example"))} className="mt-3 text-[14px] text-accent-text underline-offset-2 hover:underline">{t("automations.empty.try")}</button>
-                  <div><button type="button" onClick={() => setNewText("")} className="ui-button ui-button-pill mt-6"><Plus size={15} />{t("automations.new")}</button></div>
+                  <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-bui-card bg-bui-surface text-bui-muted shadow-bui-card"><Zap size={22} /></div>
+                  <h2 className="text-[17px] font-semibold text-bui-ink">{t("automations.empty.title")}</h2>
+                  <BuiAction kind="link" onClick={() => setNewText(t("automations.empty.example"))} className="mt-3">{t("automations.empty.try")}</BuiAction>
+                  <div><BuiButton variant="primary" onClick={() => setNewText("")} className="mt-6"><Plus size={15} />{t("automations.new")}</BuiButton></div>
                 </section>
-              ) : (
-                <ul aria-label={t("automations.title")} className="divide-y divide-hairline/30 overflow-hidden rounded-2xl border border-hairline/40 bg-card">
-                  {listed.map((automation) => {
-                    const status = automationStatus(automation);
-                    const name = automation.name.trim();
-                    const unseenProblem = automation.runs.find((run) => isRoutineProblemRun(run) && !run.seenAt);
-                    const problemLine = unseenProblem && runLine(unseenProblem);
-                    return (
-                      <li key={automation.id} data-automation={automation.id} data-automation-status={status.state} className={cn("relative flex items-start gap-3 px-4 py-3.5", openId === automation.id && "bg-raised/60")}>
-                        <StatusMark status={status} className="mt-[5px]" />
-                        <div className="min-w-0 flex-1">
-                          <button type="button" onClick={() => setOpenId(automation.id)} className="block text-left text-[15px] font-medium leading-snug text-ink after:absolute after:inset-0 hover:text-accent-text">{name || sentenceOf(automation)}</button>
-                          {name && <div className="mt-0.5 text-[13px] text-ink">{sentenceOf(automation)}</div>}
-                          {status.state === "needs-you"
-                            ? <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[13px] text-warning">{t("automations.needsYou", { reason: status.reason ?? "" })}<FixButton automation={automation} status={status} actions={actions} onEdit={() => setEditing({ kind: automation.kind, id: automation.id })} className="relative z-10" /></div>
-                            : <div className="mt-0.5 text-[13px] text-ink-secondary">{statusLine(automation)}</div>}
-                          {problemLine && <button type="button" onClick={() => setOpenId(automation.id)} className="mt-1 flex items-baseline gap-2 text-left text-[13px] text-danger">
-                            <span aria-hidden="true" className="size-2 shrink-0 self-center rounded-full bg-danger" />
-                            <span>{problemLine.when} {problemLine.mark} {problemLine.text}</span>
-                          </button>}
-                          {!!automation.noStartStreak && <div className="mt-1 text-[13px] text-warning" data-automation-no-start="">{t("routines.noStartStreak", { count: automation.noStartStreak })}</div>}
-                          {actions.error && actions.errorFor?.endsWith(`:${automation.id}`) && <p role="alert" className="mt-1 text-[12px] text-danger">{actions.error}</p>}
-                        </div>
-                        {status.state !== "done" && <Switch checked={automation.enabled} disabled={actions.busy === `toggle:${automation.id}`} aria-label={t("automations.toggle", { name: automation.name })} onClick={() => void actions.toggle(automation)} className="relative z-10 mt-0.5 shrink-0" />}
-                      </li>
-                    );
-                  })}
+              ) : listed.length ? (
+                <ul aria-label={t("automations.title")} className="bui-card divide-y divide-bui-soft overflow-hidden">
+                  {listed.map(automation => (
+                    <AutomationRow key={automation.id} automation={automation} actions={actions}
+                      botName={botName(automation.botId)} active={automation.id === openId}
+                      onOpen={() => setOpenId(automation.id)} onEdit={() => setEditing({ kind: automation.kind, id: automation.id })} />
+                  ))}
                 </ul>
+              ) : all.length > 0 && (
+                <BuiEmpty description={<>
+                  {t("rail.noMatch")}
+                  <div className="mt-3">
+                    <BuiButton size="sm" onClick={() => { setDepartment("all"); setBotFilter("all"); }}>{t("automations.allBots")}</BuiButton>
+                  </div>
+                </>} />
               )}
-              {actions.error && !listed.some((automation) => actions.errorFor?.endsWith(`:${automation.id}`)) && <p role="alert" className="mt-3 text-[12px] text-danger">{actions.error}</p>}
+              {actions.error && !listed.some((automation) => actions.errorFor?.endsWith(`:${automation.id}`)) && <p role="alert" className="mt-3 text-[12px] text-bui-danger">{actions.error}</p>}
               <RoutineWakeBar />
             </div>
           </div>
         )}
         </div>
         <div {...panel.exitProps} className={cn(
-          "absolute inset-y-0 end-0 z-30 shrink-0 overflow-hidden bg-app lg:static",
+          "bui-automation-drawer shrink-0 overflow-hidden bg-bui-page",
           "motion-safe:transition-[width,opacity] motion-safe:duration-200 motion-safe:ease-out",
-          open ? "w-[min(380px,100%)] opacity-100 starting:w-0 starting:opacity-0" : "w-0 opacity-0",
+          open ? "w-[min(396px,100%)] opacity-100 starting:w-0 starting:opacity-0" : "w-0 opacity-0",
         )}>
           {panel.shown && panel.value && <AutomationPanel key={panel.value.id} automation={panel.value} sentence={sentenceOf(panel.value)}
-            onClose={() => setOpenId(null)} onDeleted={() => setOpenId(null)}
+            onClose={() => setOpenId(null)} onDeleted={() => setOpenId(current => current === panel.value?.id ? null : current)}
             onEdit={() => { if (open) setEditing({ kind: open.kind, id: open.id }); }} />}
         </div>
       </div>
@@ -204,7 +187,7 @@ function RoutineWakeBar() {
   }, [bridge]);
   if (!bridge || !state) return null;
   return (
-    <div className="mt-6 flex items-center justify-between gap-4 px-1 text-[12px] text-ink-secondary">
+    <div className="mt-6 flex items-center justify-between gap-4 px-1 text-[12px] text-bui-muted">
       <span>{t("automations.wake")}{state.keepAwake && state.onBattery ? ` ${t("automations.wakeBattery")}` : ""}</span>
       <Switch
         checked={state.keepAwake}

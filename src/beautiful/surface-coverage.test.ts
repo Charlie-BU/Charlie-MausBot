@@ -39,6 +39,18 @@ const surfaces = [
   "bot-settings/WriteCommandCard", "bot-settings/useBotOverview",
   "ApprovalModeSelector", "AwakeBotsPicker", "CloudBackendPicker", "DefaultBotControls", "VoiceSettings",
   "WorksOnGrid",
+  "CanvasComputers", "ComputerNode", "MapComposer", "PeopleSection", "RoutineCalendarPage", "RoutineRunCard",
+  "RoutineScheduleNote", "RoutinesPage", "TeamCanvas", "TeamDialog", "TeamLibraryPanel",
+  "TeamLibraryPanelOrg", "TeamMapPage", "TeamMemoryDialog", "TeamMenu", "TeamOwner", "TeamPresence",
+  "TeamPrivateChatsLine", "TeamSettingsDialog", "TeamSideSwitch", "TeammateChip", "TriggerCard",
+  "TriggersPage", "WebhookTrigger", "automations/AppEventEditor", "automations/AppEventsSection",
+  "automations/AutomationPanel", "automations/AutomationRow", "automations/AutomationsCalendar",
+  "automations/BotPicker", "automations/LimitWarnings", "automations/NewAutomation", "automations/parts",
+  "routines/AttachmentChips", "routines/CalendarEventCard", "routines/CalendarGrid",
+  "routines/CalendarSidebar", "routines/CronScheduleFields", "routines/EventDetails",
+  "routines/LimitResetFields", "routines/LimitResetMarkers", "routines/MiniMonth", "routines/PausedList",
+  "routines/QuickComposer", "routines/ResultsDestination", "routines/RoutineDatePicker",
+  "routines/RoutineList", "useConfirmation",
 ].map(name => `${name}.tsx`).concat(
   readdirSync("src/components/inbox").filter(name => name.endsWith(".tsx")).map(name => `inbox/${name}`),
 );

@@ -1,3 +1,4 @@
+import { BuiAction, BuiButton, BuiTextField } from "@/beautiful";
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { overlayPortal as createPortal } from "@/components/ModalPresence";
 import { ArrowUpRight, Box, ExternalLink, Loader2, Monitor, Plus, RefreshCw, X } from "lucide-react";
@@ -9,8 +10,6 @@ import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { randomUuid } from "@/lib/random-uuid";
 
-const control = "rounded-lg px-3 py-2 text-[12px] text-ink-secondary interaction:bg-raised/50 hover:text-ink disabled:opacity-40";
-const field = "w-full rounded-lg border border-hairline/60 bg-inset px-3 py-2 text-[12px] text-ink outline-none focus:border-accent";
 type Inventory = { computers: TeamComputer[]; configured: boolean; problem?: string };
 
 function computerStateLabel(state: string, updating: boolean): string {
@@ -190,20 +189,20 @@ export function CanvasComputers({ open, createRequest, drop, sections, onClose, 
   const settings = () => { onClose(); dispatch({ type: "toggleAppSettings", open: true, section: "computer" }); };
 
   return <>
-    {open && <aside ref={shelf} aria-label={t("canvasComputers.title")} onKeyDown={(event) => { if (event.key === "Escape" && !assignment) { event.stopPropagation(); if (pointer.current) clearDrag(); else onClose(); } }} className="flex w-[300px] max-w-[90vw] shrink-0 flex-col border-l border-hairline/50 bg-panel max-sm:absolute max-sm:inset-y-0 max-sm:right-0 max-sm:z-30 max-sm:shadow-xl">
-      <header className="flex items-center gap-2 border-b border-hairline/40 px-4 py-3">
-        <Monitor size={16} className="text-ink-secondary" /><h2 className="flex-1 text-[13px] font-semibold">{t("canvasComputers.title")}</h2>
-        <button aria-label={t("canvasComputers.refresh")} className={control} disabled={loading || busy !== null} onClick={() => { setError(""); void refresh(); }}><RefreshCw size={14} className={loading ? "animate-spin" : ""} /></button>
-        <button ref={closeButton} aria-label={t("canvasComputers.close")} className={control} onClick={onClose}><X size={15} /></button>
+    {open && <aside ref={shelf} aria-label={t("canvasComputers.title")} onKeyDown={(event) => { if (event.key === "Escape" && !event.nativeEvent.isComposing && !event.defaultPrevented && !assignment) { event.stopPropagation(); if (pointer.current) clearDrag(); else onClose(); } }} className="flex w-[320px] max-w-[90vw] shrink-0 flex-col border-s border-dashed border-bui-line bg-bui-surface max-sm:absolute max-sm:inset-y-0 max-sm:right-0 max-sm:z-30 max-sm:shadow-bui-overlay">
+      <header className="flex items-center gap-2 border-b border-bui-soft px-4 py-3">
+        <Monitor size={16} className="text-bui-muted" /><h2 className="flex-1 text-[15px] font-semibold">{t("canvasComputers.title")}</h2>
+        <BuiAction kind="icon" aria-label={t("canvasComputers.refresh")} disabled={loading || busy !== null} onClick={() => { setError(""); void refresh(); }}><RefreshCw size={14} className={loading ? "animate-spin" : ""} /></BuiAction>
+        <BuiAction kind="icon" ref={closeButton} aria-label={t("canvasComputers.close")} onClick={onClose}><X size={15} /></BuiAction>
       </header>
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
-        <p className="text-[12px] leading-relaxed text-ink-secondary">{t("canvasComputers.hint")}</p>
-        {(error || readError || inventory?.problem) && <p role="alert" className="rounded-lg bg-danger/10 p-3 text-[12px] text-danger">{error || readError || inventory?.problem}</p>}
-        {inventory && !inventory.configured && <div className="rounded-xl border border-hairline/50 p-3 text-[12px]">
-          <p className="text-ink-secondary">{t("canvasComputers.connectBoatHint")}</p>
-          <button className={`${control} mt-2 border border-hairline/50`} onClick={settings}>{t("canvasComputers.connectBoat")}</button>
+      <div className="bui-scroll min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+        <p className="text-[13px] leading-relaxed text-bui-muted">{t("canvasComputers.hint")}</p>
+        {(error || readError || inventory?.problem) && <p role="alert" className="rounded-bui-control bg-bui-red-tint p-3 text-[12px] text-bui-danger">{error || readError || inventory?.problem}</p>}
+        {inventory && !inventory.configured && <div className="rounded-bui-card border border-bui-line p-3 text-[12px]">
+          <p className="mb-3 text-[13px] text-bui-muted">{t("canvasComputers.connectBoatHint")}</p>
+          <BuiButton size="sm" onClick={settings}>{t("canvasComputers.connectBoat")}</BuiButton>
         </div>}
-        {creating ? <form className="space-y-3 rounded-xl border border-hairline/60 bg-card p-3" onSubmit={(event) => {
+        {creating ? <form className="space-y-3 rounded-bui-card border border-bui-line bg-bui-surface p-3" onSubmit={(event) => {
           event.preventDefault();
           const value = submittedName.current ?? name.trim();
           if (!value || !inventory?.configured) return;
@@ -215,21 +214,21 @@ export function CanvasComputers({ open, createRequest, drop, sections, onClose, 
           });
         }}>
           <label className="block text-[12px] font-medium" htmlFor="canvas-computer-name">{t("canvasComputers.newCloud")}</label>
-          <input ref={nameInput} id="canvas-computer-name" className={field} value={name} maxLength={60} placeholder={t("canvasComputers.namePlaceholder")} disabled={busy !== null || submittedName.current !== null} onChange={(event) => setName(event.target.value)} />
-          <p className="text-[11px] leading-relaxed text-ink-secondary">{t("canvasComputers.createHint")}</p>
+          <BuiTextField ref={nameInput} id="canvas-computer-name" className="w-full" value={name} maxLength={60} placeholder={t("canvasComputers.namePlaceholder")} disabled={busy !== null || submittedName.current !== null} onChange={(event) => setName(event.target.value)} />
+          <p className="text-[11px] leading-relaxed text-bui-muted">{t("canvasComputers.createHint")}</p>
           <div className="flex justify-end gap-1">
-            <button type="button" className={control} disabled={busy !== null} onClick={() => setCreating(false)}>{t("common.cancel")}</button>
-            <button type="submit" className="flex items-center gap-2 rounded-lg bg-accent px-3 py-2 text-[12px] font-medium text-white disabled:opacity-40" disabled={!inventory?.configured || !name.trim() || busy !== null}>
+            <BuiAction kind="link" className="px-2" disabled={busy !== null} onClick={() => setCreating(false)}>{t("common.cancel")}</BuiAction>
+            <BuiButton variant="primary" size="sm" htmlType="submit" disabled={!inventory?.configured || !name.trim() || busy !== null}>
               {busy === "create" && <Loader2 size={13} className="animate-spin" />}{t("canvasComputers.create")}
-            </button>
+            </BuiButton>
           </div>
-        </form> : <button className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-hairline/60 px-3 py-3 text-[12px] text-ink-secondary interaction:bg-raised/50 hover:text-ink" disabled={busy !== null} onClick={() => setCreating(true)}><Plus size={14} /> {t("canvasComputers.newCloud")}</button>}
+        </form> : <BuiAction kind="custom" className="flex w-full items-center justify-center gap-2 rounded-bui-card border border-dashed border-bui-line px-3 py-3 text-[12px] text-bui-muted interaction:bg-bui-hover hover:text-bui-ink" disabled={busy !== null} onClick={() => setCreating(true)}><Plus size={14} /> {t("canvasComputers.newCloud")}</BuiAction>}
         {inventory?.computers.map((computer) => {
           const ready = ["idle", "ready", "running"].includes(computer.state);
           const starting = ["init", "provisioning", "provisioned", "cloning", "starting"].includes(computer.state);
           const heldHereNow = heldHere === computer.id;
           const held = computer.held || heldHereNow;
-          return <article key={computer.id} data-computer-id={computer.id} className="rounded-xl border border-hairline/60 bg-card p-3">
+          return <article key={computer.id} data-computer-id={computer.id} className="rounded-bui-card border border-bui-line bg-bui-surface p-3">
           <div data-computer-drag-id={computer.id} role="group" tabIndex={-1} aria-label={t("canvasComputers.dragToTeam", { name: computer.name })}
             onPointerDown={(event) => {
               if (pending.current || pointer.current || event.button !== 0 || !event.isPrimary) return;
@@ -238,22 +237,22 @@ export function CanvasComputers({ open, createRequest, drop, sections, onClose, 
               event.currentTarget.setPointerCapture(event.pointerId);
             }} onPointerMove={dragMove} onPointerUp={dragEnd} onPointerCancel={clearDrag}
             onLostPointerCapture={() => { if (pointer.current) clearDrag(); }}
-            className="flex touch-none select-none cursor-grab items-center gap-2.5 rounded-lg py-1 outline-none active:cursor-grabbing">
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-control text-ink-secondary"><Box size={18} /></span>
-            <span className="min-w-0"><span className="block truncate text-[13px] font-medium">{computer.name}</span><span className="block text-[11px] text-ink-secondary">{t("canvasComputers.cloudComputer")} · {computerStateLabel(computer.state, busy === computer.id)}</span></span>
+            className="flex touch-none select-none cursor-grab items-center gap-2.5 rounded-bui-control py-1 outline-none active:cursor-grabbing">
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-bui-control bg-bui-canvas text-bui-muted"><Box size={18} /></span>
+            <span className="min-w-0"><span className="block truncate text-[13px] font-medium">{computer.name}</span><span className="block text-[11px] text-bui-muted">{t("canvasComputers.cloudComputer")} · {computerStateLabel(computer.state, busy === computer.id)}</span></span>
           </div>
-          {computer.problem && <p className="mt-2 text-[11px] text-danger">{computer.problem}</p>}
+          {computer.problem && <p className="mt-2 text-[11px] text-bui-danger">{computer.problem}</p>}
           <label className="sr-only" htmlFor={`computer-team-${computer.id}`}>{t("canvasComputers.teamFor", { name: computer.name })}</label>
           <Select id={`computer-team-${computer.id}`} className="mt-3 w-full" disabled={busy !== null} value={computer.section === null ? "unassigned" : `team:${computer.section}`}
             onChange={(event) => requestAssignment(computer, event.target.value === "unassigned" ? null : event.target.value.slice(5))}>
             <option value="unassigned">{t("canvasComputers.unassigned")}</option>
             {sections.filter((section) => computer.section === null || section.key === computer.section).map((section) => <option key={section.key} value={`team:${section.key}`}>{section.name}</option>)}
           </Select>
-          {computer.section !== null && <p className="mt-1.5 text-[10px] text-ink-secondary">{t("canvasComputers.unassignHint")}</p>}
+          {computer.section !== null && <p className="mt-1.5 text-[10px] text-bui-muted">{t("canvasComputers.unassignHint")}</p>}
           <div className="mt-2 flex flex-wrap gap-1">
-            {!ready && !starting && <button className={control} title={t("canvasComputers.startTitle")} disabled={busy !== null || held} onClick={() => void mutate(computer.id, () => post(computer.id, "provision", { acknowledgeCost: true }))}>{t("canvasComputers.startRetry")}</button>}
-            {ready && !held && <button className={control} disabled={busy !== null} onClick={() => void mutate(computer.id, () => post(computer.id, "sleep"))}>{t("canvasComputers.sleep")}</button>}
-            {ready && <button className={`${control} flex items-center gap-1.5`} title={t("canvasComputers.openTitle")} disabled={busy !== null} onClick={() => void mutate(computer.id, async () => {
+            {!ready && !starting && <BuiButton size="sm" title={t("canvasComputers.startTitle")} disabled={busy !== null || held} onClick={() => void mutate(computer.id, () => post(computer.id, "provision", { acknowledgeCost: true }))}>{t("canvasComputers.startRetry")}</BuiButton>}
+            {ready && !held && <BuiButton size="sm" disabled={busy !== null} onClick={() => void mutate(computer.id, () => post(computer.id, "sleep"))}>{t("canvasComputers.sleep")}</BuiButton>}
+            {ready && <BuiButton size="sm" title={t("canvasComputers.openTitle")} disabled={busy !== null} onClick={() => void mutate(computer.id, async () => {
               await post(computer.id, "control", { action: "take", controlLeaseId: controlLeaseId.current });
               setHeldHere(computer.id);
               return post(computer.id, "join");
@@ -261,18 +260,18 @@ export function CanvasComputers({ open, createRequest, drop, sections, onClose, 
               // Security: only a deliberate https link; a blocked popup must not trigger another lifecycle request, and
               // provider URLs are never iframes.
               if (typeof value.joinUrl === "string" && value.joinUrl.startsWith("https://")) setViewer({ id: computer.id, url: value.joinUrl });
-            })}>{t("canvasComputers.openDesktop")} <ExternalLink size={11} /></button>}
-            {heldHereNow && <button className={`${control} text-accent`} disabled={busy !== null} onClick={() => void mutate(computer.id, () => post(computer.id, "control", { action: "release", controlLeaseId: controlLeaseId.current }), () => { setHeldHere(null); setViewer(null); })}>{t("canvasComputers.returnToBots")}</button>}
-            {computer.held && !heldHereNow && <button className={control} disabled title={t("canvasComputers.inUseTitle")}>{t("canvasComputers.inUse")}</button>}
+            })}>{t("canvasComputers.openDesktop")} <ExternalLink size={11} /></BuiButton>}
+            {heldHereNow && <BuiButton size="sm" disabled={busy !== null} onClick={() => void mutate(computer.id, () => post(computer.id, "control", { action: "release", controlLeaseId: controlLeaseId.current }), () => { setHeldHere(null); setViewer(null); })}>{t("canvasComputers.returnToBots")}</BuiButton>}
+            {computer.held && !heldHereNow && <BuiButton size="sm" disabled title={t("canvasComputers.inUseTitle")}>{t("canvasComputers.inUse")}</BuiButton>}
           </div>
-          {viewer?.id === computer.id && <a href={viewer.url} target="_blank" rel="noopener noreferrer" className="mt-2 block rounded-lg px-3 py-2 text-[12px] text-accent interaction:bg-raised/50">{t("canvasComputers.openSecure")} <ArrowUpRight size={14} aria-hidden="true" className="inline align-[-2px]" /></a>}
+          {viewer?.id === computer.id && <a href={viewer.url} target="_blank" rel="noopener noreferrer" className="mt-2 block rounded-bui-control px-3 py-2 text-[12px] text-bui-link interaction:bg-bui-hover">{t("canvasComputers.openSecure")} <ArrowUpRight size={14} aria-hidden="true" className="inline align-[-2px]" /></a>}
         </article>; })}
       </div>
-      <footer className="border-t border-hairline/40 p-3"><button className={`${control} w-full text-left`} onClick={settings}>{t("canvasComputers.moreSettings")}</button></footer>
+      <footer className="border-t border-bui-line p-3"><BuiAction kind="row" className="w-full text-start" onClick={settings}>{t("canvasComputers.moreSettings")}</BuiAction></footer>
     </aside>}
-    {dragging && createPortal(<div role="status" className="pointer-events-none fixed z-[70] rounded-xl border border-accent/40 bg-card px-4 py-3 text-[12px] text-ink shadow-xl" style={{ left: dragging.x + 14, top: dragging.y + 14 }}>
+    {dragging && createPortal(<div role="status" className="pointer-events-none fixed z-[70] rounded-bui-card border border-bui-brand/40 bg-bui-surface px-4 py-3 text-[12px] text-bui-ink shadow-bui-overlay" style={{ left: dragging.x + 14, top: dragging.y + 14 }}>
       <span className="flex items-center gap-2"><Box size={15} />{dragging.name}</span>
-      <p className="mt-1 text-[10px] text-ink-secondary">{dragging.hint}</p>
+      <p className="mt-1 text-[10px] text-bui-muted">{dragging.hint}</p>
     </div>, document.body)}
     <ConfirmDialog open={assignment !== null} tone="neutral" title={assignment?.section === null ? t("canvasComputers.unassignTitle", { name: assignment?.computer.name ?? t("canvasComputers.computer") }) : t("canvasComputers.assignTitle", { name: assignment?.computer.name ?? t("canvasComputers.computer"), team: assignment?.section || t("settings.section.general") })}
       body={assignment?.section === null

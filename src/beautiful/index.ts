@@ -4,6 +4,8 @@ import "./surfaces.css";
 import "./inbox.css";
 import "./catalog.css";
 import "./bot-settings.css";
+import "./automations.css";
+import "./team.css";
 
 export * from "./theme";
 export * from "./icons";

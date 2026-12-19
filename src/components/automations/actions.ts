@@ -8,7 +8,13 @@ import type { RoutineRun } from "@/lib/routines";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { loadWebhookCredentials, removeWebhookCredential, saveWebhookCredential, webhookCredentialStore } from "@/lib/webhook-credentials";
 import type { WebhookCredential } from "@/lib/webhooks";
-import { api, openThread, useStore } from "@/state/store";
+import { api, openThread, useStore, type Action } from "@/state/store";
+
+export function requestRoutineDeletion(dispatch: (action: Action) => void, routineId: string) {
+  return new Promise<void>((resolve, reject) => {
+    dispatch({ type: "deleteRoutine", routineId, onDeleted: resolve, onError: reject });
+  });
+}
 
 export function useAutomationActions() {
   const { state, dispatch } = useStore();
@@ -20,12 +26,12 @@ export function useAutomationActions() {
   const [copied, setCopied] = useState<string | null>(null);
 
   const attempt = async (key: string, work: () => Promise<unknown>) => {
-    if (busy) return;
+    if (busy) return false;
     setBusy(key);
     setError("");
     setErrorFor(null);
-    try { await work(); }
-    catch (failure) { setError(failure instanceof Error ? failure.message : String(failure)); setErrorFor(key); }
+    try { await work(); return true; }
+    catch (failure) { setError(failure instanceof Error ? failure.message : String(failure)); setErrorFor(key); return false; }
     finally { setBusy(null); }
   };
 
@@ -43,19 +49,15 @@ export function useAutomationActions() {
     ? new Promise<void>((resolve, reject) => dispatch({ type: "runRoutine", routineId: automation.id, onStarted: () => resolve(), onError: reject }))
     : api(`/api/webhooks/${automation.id}/test`, { method: "POST", body: JSON.stringify({ event: "openmaus.test", message: "A test run from Automations" }) }));
 
-  /** Asks once (a person deleting their own automation), then deletes it. */
-  const remove = async (automation: Automation, question: string): Promise<boolean> => {
-    if (!window.confirm(question)) return false;
+  const deleteConfirmed = async (automation: Automation): Promise<boolean> => {
     if (automation.kind === "schedule") {
-      dispatch({ type: "deleteRoutine", routineId: automation.id });
-      return true;
+      return attempt(`delete:${automation.id}`, () => requestRoutineDeletion(dispatch, automation.id));
     }
-    await attempt(`delete:${automation.id}`, async () => {
+    return attempt(`delete:${automation.id}`, async () => {
       await api(`/api/webhooks/${automation.id}`, { method: "DELETE" });
       dispatch({ type: "webhookDeleted", webhookId: automation.id });
       removeWebhookCredential(webhookCredentialStore(), automation.id);
     });
-    return true;
   };
 
   /** The address another app sends to, as the server keeps it: the owning bot may already have given it to an app, so
@@ -90,5 +92,5 @@ export function useAutomationActions() {
     if (response.run) dispatch({ type: "routineRunPatched", run: response.run });
   });
 
-  return { busy, error, errorFor, setError, copied, toggle, runNow, remove, copyAddress, runThread, openRun, cancelRun };
+  return { busy, error, errorFor, setError, copied, toggle, runNow, deleteConfirmed, copyAddress, runThread, openRun, cancelRun };
 }
