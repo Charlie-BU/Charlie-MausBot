@@ -1,3 +1,5 @@
+import { BuiAlert, BuiInput } from "@/beautiful";
+import { InboxRequest, InboxPrimary } from "./inbox/InboxRequest";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Loader2, PlugZap, RefreshCw, X } from "lucide-react";
 
@@ -17,7 +19,7 @@ const STATUS_CHECK_MS = 4_000;
 /** Composio marks an unfinished account EXPIRED shortly after its link lapses; the card keeps asking until it can say so. */
 const STATUS_WATCH_MS = AUTHORIZATION_LINK_MS + 2 * 60 * 1_000;
 
-export function ConnectorCard({ botId, color, threadId, message }: { botId: string; color?: Bot["color"]; threadId: string; message: Message }) {
+export function ConnectorCard({ botId, color, threadId, message, inbox }: { inbox?: boolean; botId: string; color?: Bot["color"]; threadId: string; message: Message }) {
   const connector = message.connector!;
   const gone = connector.dismissed || connector.superseded;
   const isMcp = connector.source === "mcp";
@@ -135,7 +137,8 @@ export function ConnectorCard({ botId, color, threadId, message }: { botId: stri
     opening.current = null;
     setBusy(false);
     setAuthorization(null);
-    void api(`${endpoint}/dismiss`, { method: "POST", body: JSON.stringify({ threadId }) }).catch(() => {});
+    const request = api(`${endpoint}/dismiss`, { method: "POST", body: JSON.stringify({ threadId }) });
+    return inbox ? request : request.catch(() => {});
   };
 
   const connected = connector.status === "connected";
@@ -174,8 +177,10 @@ export function ConnectorCard({ botId, color, threadId, message }: { botId: stri
     );
   }
 
+  const Card = inbox ? InboxRequest : AskCard;
+  const Primary = inbox ? InboxPrimary : "button";
   return (
-    <AskCard
+    <Card
       tour="connector"
       ariaLabel={connector.label}
       stays={!connector.resumeKey.startsWith(FIRST_HOUR_OFFER_KEY)}
@@ -186,11 +191,11 @@ export function ConnectorCard({ botId, color, threadId, message }: { botId: stri
       dismissLabel={t("connectors.card.notNow")}
       footer={
         <>
-          <span className="me-auto flex min-w-0 items-center gap-1.5 text-[12px] text-ink-tertiary">
+          <span className={inbox ? "bui-meta" : "me-auto flex min-w-0 items-center gap-1.5 text-[12px] text-ink-tertiary"}>
             {authorizing && <Loader2 size={12} className="shrink-0 animate-spin" />}
             {authorizing ? t("connectors.card.waiting") : t("connectors.card.requested")}
           </span>
-          <button
+          <Primary
             type="button"
             onClick={() => void connect(labelNeeded ? label.trim() : undefined)}
             disabled={busy || (labelNeeded && !label.trim())}
@@ -202,12 +207,12 @@ export function ConnectorCard({ botId, color, threadId, message }: { botId: stri
               : connector.status === "failed"
                 ? t("connectors.card.tryAgain")
                 : t(isMcp ? "connectors.card.signIn" : "connectors.card.connectSecurely")}
-          </button>
+          </Primary>
         </>
       }
     >
-      <p className="text-[12px] text-ink-tertiary">{t(isMcp ? "connectors.card.mcpSignInHint" : "connectors.card.signInHint")}</p>
-      {refusal && <p role="status" className="mt-1.5 text-[12px] text-ink-secondary">{refusal}</p>}
+      <p className={inbox ? "bui-meta" : "text-[12px] text-ink-tertiary"}>{t(isMcp ? "connectors.card.mcpSignInHint" : "connectors.card.signInHint")}</p>
+      {refusal && <p role="status" className={inbox ? "bui-meta" : "mt-1.5 text-[12px] text-ink-secondary"}>{refusal}</p>}
       {labelNeeded ? (
         <form
           className="mt-1.5"
@@ -216,30 +221,36 @@ export function ConnectorCard({ botId, color, threadId, message }: { botId: stri
             if (label.trim()) void connect(label.trim());
           }}
         >
-          <p role="alert" className="text-[12px] text-danger">
-            {t(requiresAccountAlias(errorText) ? "connectors.aliasNeeded" : "connectors.aliasTaken")}
-          </p>
-          <input
-            value={label}
-            maxLength={64}
-            onChange={(event) => setLabel(event.target.value)}
-            placeholder={t("connectors.aliasPlaceholder")}
-            aria-label={t("connectors.aliasAriaAnother", { service: connector.label })}
-            className="mt-1.5 h-8 w-full rounded-full bg-inset px-3 text-[13px] text-ink placeholder:text-ink-secondary focus:outline-none focus:ring-1 focus:ring-accent"
-          />
+          {inbox ? <BuiAlert type="error" content={t(requiresAccountAlias(errorText) ? "connectors.aliasNeeded" : "connectors.aliasTaken")} />
+            : <p role="alert" className="text-[12px] text-danger">{t(requiresAccountAlias(errorText) ? "connectors.aliasNeeded" : "connectors.aliasTaken")}</p>}
+          {inbox ? (
+            <BuiInput value={label} maxLength={64} onChange={setLabel} placeholder={t("connectors.aliasPlaceholder")}
+              aria-label={t("connectors.aliasAriaAnother", { service: connector.label })} />
+          ) : (
+            <input
+              value={label}
+              maxLength={64}
+              onChange={(event) => setLabel(event.target.value)}
+              placeholder={t("connectors.aliasPlaceholder")}
+              aria-label={t("connectors.aliasAriaAnother", { service: connector.label })}
+              className="mt-1.5 h-8 w-full rounded-full bg-inset px-3 text-[13px] text-ink placeholder:text-ink-secondary focus:outline-none focus:ring-1 focus:ring-accent"
+            />
+          )}
         </form>
-      ) : error && <p role="alert" className="mt-1.5 text-[12px] text-danger">{typeof error === "string" ? error : t(error.key)}</p>}
+      ) : error && (inbox
+        ? <BuiAlert type="error" content={typeof error === "string" ? error : t(error.key)} />
+        : <p role="alert" className="mt-1.5 text-[12px] text-danger">{typeof error === "string" ? error : t(error.key)}</p>)}
       {authorizationUrl && (
         <a href={authorizationUrl} target="_blank" rel="noopener noreferrer" onClick={(event) => {
           if (!reusableConnectionUrl(pendingAuthorization)) {
             event.preventDefault();
             void connect();
           }
-        }} className="mt-1.5 inline-block text-[12px] text-accent-text underline underline-offset-2">
+        }} className={inbox ? "bui-link" : "mt-1.5 inline-block text-[12px] text-accent-text underline underline-offset-2"}>
           {t("connectors.openAuthorizationPage")}
         </a>
       )}
-      {!isMcp && <ConnectorAlsoUseful botId={botId} slug={connector.slug} />}
-    </AskCard>
+      {!isMcp && <ConnectorAlsoUseful botId={botId} slug={connector.slug} inbox={inbox} />}
+    </Card>
   );
 }

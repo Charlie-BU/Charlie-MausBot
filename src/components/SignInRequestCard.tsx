@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { BuiAlert, BuiChoiceRow } from "@/beautiful";
+import { InboxRequest, InboxPrimary, InboxAction } from "./inbox/InboxRequest";
+import { useRef, useState } from "react";
 import { Check, Hand, KeyRound, Loader2, LockKeyhole, LogIn, RefreshCw, X } from "lucide-react";
 
 import type { ComputerHelpRef } from "../../shared/wire";
@@ -30,7 +32,9 @@ export function SignInRequestCard({
   color,
   threadId,
   message,
+  inbox,
 }: {
+  inbox?: boolean;
   botId: string;
   botName: string;
   color?: Bot["color"];
@@ -42,6 +46,7 @@ export function SignInRequestCard({
   // A login saved here is kept to every bot this browser signs in (server/bot-logins.ts cardBots).
   const mates = browserMatesOf(state.bots, botId).flatMap((id) => state.bots.find((bot) => bot.id === id)?.name ?? []);
   const [pending, setPending] = useState<"done" | "cancel" | null>(null);
+  const answering = useRef(false);
   const [explained, setExplained] = useState(false);
   const [saving, setSaving] = useState(false);
   const [target, setTarget] = useState<{ site: string; signInHost?: string } | null>(null);
@@ -61,15 +66,17 @@ export function SignInRequestCard({
   };
 
   const answer = async (choice: "done" | "cancel") => {
-    if (pending) return;
+    if (answering.current) return;
+    answering.current = true;
     setPending(choice);
     setLocalError(null);
     try {
       await answerSignIn(ref, choice);
-      returnFocusToComposer();
+      if (!inbox) returnFocusToComposer();
     } catch (cause) {
       setLocalError(cause instanceof Error ? cause.message : String(cause));
     } finally {
+      answering.current = false;
       setPending(null);
     }
   };
@@ -126,70 +133,76 @@ export function SignInRequestCard({
   const canSave = card.place === "browser" && window.ogb?.remoteClient?.active !== true;
   let pageHost = card.site;
   try { pageHost = new URL(card.url).hostname; } catch {}
+  const Card = inbox ? InboxRequest : AskCard;
+  const Primary = inbox ? InboxPrimary : "button";
+  const Action = inbox ? InboxAction : "button";
   return (
-    <AskCard
+    <Card
       ariaLabel={t("signIn.cardLabel", { name: botName, site: card.site })}
       icon={<LogIn size={15} />}
       title={t("signIn.title")}
       stays
       footer={saving ? undefined : <>
-        <button type="button" onClick={() => void answer("cancel")} disabled={pending !== null} className={cn(ASK_CHIP, ASK_CHIP_IDLE)}>
+        <Action type="button" onClick={() => void answer("cancel")} disabled={pending !== null} className={cn(ASK_CHIP, ASK_CHIP_IDLE)}>
           {pending === "cancel" ? <Loader2 size={14} className="animate-spin" /> : <X size={14} />}
           {t("signIn.cancel")}
-        </button>
-        <button type="button" onClick={open} disabled={pending !== null} className={cn(ASK_CHIP, ASK_CHIP_IDLE)}>
+        </Action>
+        <Action type="button" onClick={open} disabled={pending !== null} className={cn(ASK_CHIP, ASK_CHIP_IDLE)}>
           <LogIn size={14} />
           {t("signIn.open")}
-        </button>
+        </Action>
         {canSave && (
-          <button type="button" onClick={startSaving} disabled={pending !== null} className={cn(ASK_CHIP, ASK_CHIP_IDLE)}>
+          <Action type="button" onClick={startSaving} disabled={pending !== null} className={cn(ASK_CHIP, ASK_CHIP_IDLE)}>
             <KeyRound size={14} />
             {t("signIn.saveLogin")}
-          </button>
+          </Action>
         )}
-        <button type="button" onClick={() => void answer("done")} disabled={pending !== null} {...askPrimary(color)}>
+        <Primary type="button" onClick={() => void answer("done")} disabled={pending !== null} {...askPrimary(color)}>
           {pending === "done" ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
           {t("signIn.done")}
-        </button>
+        </Primary>
       </>}
     >
-      <div dir="ltr" className="break-all text-[20px] font-semibold leading-7 text-ink" data-testid="sign-in-site">{card.site}</div>
+      <div dir="ltr" className={inbox ? undefined : "break-all text-[20px] font-semibold leading-7 text-ink"} data-testid="sign-in-site">{card.site}</div>
       {card.reason && (
-        <blockquote className="mt-1.5 border-s-2 border-hairline ps-2.5 text-[13px] leading-snug text-ink-secondary">
-          <bdi dir="auto">“{card.reason}”</bdi> <span className="text-ink-tertiary">— {botName}</span>
+        <blockquote className={inbox ? undefined : "mt-1.5 border-s-2 border-hairline ps-2.5 text-[13px] leading-snug text-ink-secondary"}>
+          <bdi dir="auto">“{card.reason}”</bdi> <span className={inbox ? "bui-meta" : "text-ink-tertiary"}>— {botName}</span>
         </blockquote>
       )}
-      {canSave && !saving && <div className="mt-2.5"><VaultChoices kind="login" botId={botId} botName={botName} threadId={threadId} messageId={message.id} /></div>}
+      {canSave && !saving && <div className="mt-2.5"><VaultChoices inbox={inbox} kind="login" botId={botId} botName={botName} threadId={threadId} messageId={message.id} /></div>}
       {saving ? (
         <div className="mt-2.5" data-testid="sign-in-save">
-          <p className="mb-2 text-[13px] leading-snug text-ink-secondary">{mates.length
+          <p className={inbox ? "bui-meta" : "mb-2 text-[13px] leading-snug text-ink-secondary"}>{mates.length
             ? t("signIn.save.noteShared", { name: botName, site: target?.site ?? pageHost, bots: mates.join(", ") })
             : t("signIn.save.note", { name: botName, site: target?.site ?? pageHost })}</p>
-          <LoginForm submitLabel={t("signIn.save.submit")} autoFocus onCancel={() => setSaving(false)}
+          <LoginForm inbox={inbox} submitLabel={t("signIn.save.submit")} autoFocus onCancel={() => setSaving(false)}
             onSubmit={async (fields) => {
               await saveLoginFromCard({ botId, threadId, messageId: message.id }, fields, alsoThere ? target?.signInHost : undefined);
               setSaving(false);
-              returnFocusToComposer();
+              if (!inbox) returnFocusToComposer();
             }}>
-            {target?.signInHost && (
+            {target?.signInHost && (inbox ? (
+              <BuiChoiceRow multi checked={alsoThere} title={t("signIn.save.elsewhere", { host: target.signInHost })}
+                data-testid="sign-in-save-elsewhere" onClick={() => setAlsoThere(!alsoThere)} />
+            ) : (
               <label className="flex items-start gap-2 text-[13px] leading-snug text-ink" data-testid="sign-in-save-elsewhere">
                 <input type="checkbox" name="signInHost" className="mt-[2px]" checked={alsoThere} onChange={(event) => setAlsoThere(event.target.checked)} />
                 <span dir="auto">{t("signIn.save.elsewhere", { host: target.signInHost })}</span>
               </label>
-            )}
+            ))}
           </LoginForm>
         </div>
-      ) : <p className="mt-2 text-[13px] leading-snug text-ink-secondary">{t(where, { name: botName })}</p>}
+      ) : <p className={inbox ? "bui-meta" : "mt-2 text-[13px] leading-snug text-ink-secondary"}>{t(where, { name: botName })}</p>}
       {explained && (
-        <p role="note" className="mt-1.5 text-[13px] leading-snug text-ink">{t(here ? "signIn.local.explain" : "signIn.local.explainHost", { name: botName })}</p>
+        <p role="note" className={inbox ? "bui-meta" : "mt-1.5 text-[13px] leading-snug text-ink"}>{t(here ? "signIn.local.explain" : "signIn.local.explainHost", { name: botName })}</p>
       )}
       {!saving && (
-        <p className="mt-2 flex items-center gap-1 text-[12px] text-ink-tertiary">
+        <p className={inbox ? "bui-meta" : "mt-2 flex items-center gap-1 text-[12px] text-ink-tertiary"}>
           <LockKeyhole size={11} aria-hidden="true" /> {t("signIn.private")}
         </p>
       )}
-      {error && <p role="alert" className="mt-2 text-[12px] text-danger">{error}</p>}
-    </AskCard>
+      {error && (inbox ? <BuiAlert type="error" content={error} /> : <p role="alert" className="mt-2 text-[12px] text-danger">{error}</p>)}
+    </Card>
   );
 }
 

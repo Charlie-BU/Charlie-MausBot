@@ -1,3 +1,4 @@
+import { useBuiScope } from "@/beautiful/provider";
 import { createContext, useContext, useLayoutEffect, useRef, type HTMLAttributes, type ReactNode } from "react";
 
 import { cn } from "@/lib/cn";
@@ -52,7 +53,7 @@ export function watchScrollFade(list: HTMLElement, frame: HTMLElement): () => vo
 
 const FadeFrame = createContext(false);
 
-const FADE_BAND = "pointer-events-none absolute inset-x-0 z-10 h-6 bg-[var(--scroll-fade-surface,var(--color-panel))] opacity-0 transition-opacity duration-150 ease-out";
+const FADE_BAND = "pointer-events-none absolute inset-x-0 z-10 h-6 bg-[var(--scroll-fade-surface,var(--b-surface))] opacity-0 transition-opacity duration-150 ease-out";
 
 /** `fade` stacks the bars above and below the scroller instead of floating them over it as glass, and marks
  * the list's edges with a band of the surface colour that shows only while more of the list lies past that edge. */
@@ -78,7 +79,7 @@ export function GlassScrollFrame({ className, children, fade = false, ...rest }:
   }, []);
   return (
     <FadeFrame.Provider value={fade}>
-      <div ref={ref} data-glass-frame="" className={cn("relative min-h-0", fade && "flex flex-col", className)} {...rest}>
+      <div ref={ref} data-glass-frame="" {...useBuiScope(cn("relative min-h-0", fade && "flex flex-col", className))} {...rest}>
         {children}
       </div>
     </FadeFrame.Provider>
@@ -110,14 +111,14 @@ export function GlassScroller({ className, children, ...rest }: HTMLAttributes<H
   }, [fade]);
   if (!fade) {
     return (
-      <div className={cn("glass-scroller h-full overflow-y-auto", className)} {...rest}>
+      <div className={cn("bui-scroll glass-scroller h-full overflow-y-auto", className)} {...rest}>
         <div className="glass-scroller-content">{children}</div>
       </div>
     );
   }
   return (
     <div ref={frame} data-scroll-fade-frame="" className="group/fade relative min-h-0 flex-1">
-      <div ref={list} className={cn("h-full overflow-y-auto", className)} {...rest}>
+      <div ref={list} className={cn("bui-scroll h-full overflow-y-auto", className)} {...rest}>
         <div>{children}</div>
       </div>
       <div aria-hidden="true" data-scroll-fade-edge="top"

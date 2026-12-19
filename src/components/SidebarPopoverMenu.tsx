@@ -5,7 +5,7 @@ import { cn } from "@/lib/cn";
 import { useMenuMotion } from "./MenuMotion";
 import { popoverClosesOnKey, usePopoverDismiss } from "@/hooks/use-popover-dismiss";
 import { submenuIntent, type Point, type SubmenuIntent } from "@/lib/submenu-intent";
-import { MENU_HEADING, MENU_ITEM_SEPARATOR, MENU_SHEET } from "./menu-recipe";
+import { useBuiScope } from "@/beautiful/provider";
 
 export interface SidebarMenuItem {
   key: string;
@@ -116,8 +116,8 @@ function MenuRows({
     <>
       {items.map((item) => (
         <div key={item.key} className={cn("flex flex-col", !dense || item.separatorBefore || item.heading ? "gap-1" : undefined, dense && item.separatorBefore && "pt-1")}>
-          {item.separatorBefore && <div role="separator" className={MENU_ITEM_SEPARATOR} />}
-          {item.heading && <div className={MENU_HEADING}>{item.heading}</div>}
+          {item.separatorBefore && <div role="separator" className="bui-menu-divider" />}
+          {item.heading && <div className="bui-menu-heading">{item.heading}</div>}
           <button
             type="button"
             role={item.checked === undefined ? "menuitem" : "menuitemradio"}
@@ -132,38 +132,38 @@ function MenuRows({
             onPointerEnter={(event) => onRowEnter?.(item, event.currentTarget, { x: event.clientX, y: event.clientY })}
             onPointerLeave={() => onRowLeave?.(item)}
             className={cn(
-              "flex min-h-8 w-full items-center gap-2 rounded-lg px-2 py-1.5 text-start text-[14px] leading-5 disabled:opacity-60 focus-visible:bg-raised/50 focus-visible:outline-none",
-              item.large && "min-h-12 py-1.5",
-              item.active || (item.submenu && openSubmenu === item.key && (engaged || dense)) ? "bg-menu-active text-ink" : "text-ink interaction:bg-raised/50",
+              "bui-menu-item bui-action",
+              item.large && "is-large",
+              (item.active || (item.submenu && openSubmenu === item.key && (engaged || dense))) && "is-active",
             )}
           >
             {item.icon && (
               <span
-                className={cn("flex shrink-0 items-center justify-center", item.large ? "size-8" : "size-4 [&>svg]:size-4", item.wrap && (dense ? "h-5 self-start" : "h-[18px] self-start"), item.active ? "text-accent" : "text-ink-secondary")}
+                className={cn("flex shrink-0 items-center justify-center", item.large ? "size-8" : "size-4 [&>svg]:size-4", item.wrap && (dense ? "h-5 self-start" : "h-[18px] self-start"), item.active ? "bui-active-icon" : "bui-muted")}
               >
                 {item.icon}
               </span>
             )}
             {item.subtitle || item.note ? (
               <span className="flex min-w-0 flex-1 flex-col">
-                <span className={cn(item.wrap ? "break-words" : "truncate", item.large && "font-medium leading-[18px]")}>{item.label}</span>
-                {item.subtitle && <span className="truncate text-[12px] font-normal leading-4 text-ink-secondary">{item.subtitle}</span>}
-                {item.note && <span className="text-[12px] font-normal leading-snug text-ink-tertiary">{item.note}</span>}
+                <span className={cn(item.wrap ? "break-words" : "truncate", item.large && "bui-action-title")}>{item.label}</span>
+                {item.subtitle && <span className="truncate bui-action-detail">{item.subtitle}</span>}
+                {item.note && <span className="bui-action-detail">{item.note}</span>}
               </span>
             ) : (
               <span className={cn("flex-1", item.wrap ? "min-w-0 break-words" : "truncate")}>{item.label}</span>
             )}
-            {item.value && <span className="shrink-0 text-[13px] font-normal leading-[18px] tabular-nums text-ink-secondary">{item.value}</span>}
+            {item.value && <span className="bui-action-value">{item.value}</span>}
             {item.trailing}
             {item.attention && (
               <span
                 className={cn(
                   "size-2 shrink-0 rounded-full",
-                  item.attentionTone === "accent" ? "bg-accent" : "bg-danger",
+                  item.attentionTone === "accent" ? "bui-menu-dot" : "bui-menu-dot is-danger",
                 )}
               />
             )}
-            {(item.submenu || item.chevron) && <ChevronRight size={14} aria-hidden className="-me-0.5 shrink-0 text-ink-secondary rtl:-scale-x-100" />}
+            {(item.submenu || item.chevron) && <ChevronRight size={14} aria-hidden className="-me-0.5 shrink-0 bui-muted rtl:-scale-x-100" />}
           </button>
         </div>
       ))}
@@ -186,6 +186,7 @@ export function SidebarPopoverMenu({
   triggerTitle,
   triggerLabel,
   triggerTour,
+  triggerLook,
   triggerProps,
   onOpenChange,
   renderTrigger,
@@ -203,6 +204,7 @@ export function SidebarPopoverMenu({
   /** the trigger's own name, when it says more than the menu's */
   triggerLabel?: string | null;
   triggerTour?: string;
+  triggerLook?: "select";
   triggerProps?: Pick<ComponentProps<"button">, "id" | "disabled" | "aria-describedby" | "aria-invalid" | "onFocus" | "onBlur"> & { "data-widget-field"?: string };
   onOpenChange?: (open: boolean) => void;
   renderTrigger: (state: { open: boolean }) => React.ReactNode;
@@ -342,6 +344,7 @@ export function SidebarPopoverMenu({
   };
 
   const onMenuKey = (event: ReactKeyboardEvent<HTMLDivElement>, inSubmenu: boolean) => {
+    if (event.nativeEvent.isComposing) return;
     const menu = event.currentTarget;
     const list = menuItems(menu);
     const current = list.indexOf(document.activeElement as HTMLElement);
@@ -397,12 +400,13 @@ export function SidebarPopoverMenu({
   const openItem = submenu ? items.find((item) => item.key === submenu) : undefined;
   // The account menu (a fixed width) is dense: rows on a 32 px pitch with 4 px padding (§6.13).
   const dense = width !== undefined;
-  const sheetClass = cn(MENU_SHEET, "overflow-hidden", dense && "gap-0 p-1");
+  const scope = useBuiScope(cn("bui-actions bui-scroll", dense && "is-dense"));
 
   const sheet = motion.shown && (
     <div
       ref={menuRef}
       id={menuId}
+      data-theme={scope["data-theme"]}
       role="menu"
       aria-label={ariaLabel}
       data-sidebar-popover-menu={anchored ? "anchored" : undefined}
@@ -412,8 +416,8 @@ export function SidebarPopoverMenu({
       onPointerLeave={() => intent.leaveMenu()}
       style={anchored ? { position: "fixed", left: position?.left ?? 0, top: position?.top ?? 0, minWidth: width ? undefined : MENU_MIN_WIDTH, width: width ? `min(${position?.fit ?? width}px, calc(100vw - var(--rail-beside, 0px) - ${EDGE_MARGIN * 2}px))` : "max-content", maxWidth: width ? undefined : `min(${MENU_MAX_WIDTH}px, calc(100vw - ${EDGE_MARGIN * 2}px))`, maxHeight: `calc(100vh - ${EDGE_MARGIN * 2}px)`, visibility: position ? undefined : "hidden" } : undefined}
       className={cn(
-        sheetClass,
-        anchored ? cn("overflow-y-auto", host ? "z-[81]" : "z-[60]") : "absolute z-40",
+        scope.className,
+        !anchored && "absolute",
         placement === "below" && "top-full right-0 mt-1 w-72 max-w-[calc(100vw-2rem)]",
         motion.className,
       )}
@@ -445,7 +449,9 @@ export function SidebarPopoverMenu({
       onFocus={() => setEngaged(true)}
       onBlur={(event) => { if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) setEngaged(false); }}
       style={{ position: "fixed", left: subPosition?.left ?? 0, top: subPosition?.top ?? 0, minWidth: 200, width: dense ? 240 : "max-content", maxWidth: `min(${MENU_MAX_WIDTH}px, calc(100vw - ${EDGE_MARGIN * 2}px))`, maxHeight: `calc(100vh - ${EDGE_MARGIN * 2}px)`, visibility: subPosition ? undefined : "hidden" }}
-      className={cn(sheetClass, "animate-pop-in overflow-y-auto", host ? "z-[82]" : "z-[61]")}
+      data-theme={scope["data-theme"]}
+      {...motion.exitProps}
+      className={cn(scope.className, "is-submenu", motion.className)}
     >
       <MenuRows
         dense={dense}
@@ -474,6 +480,7 @@ export function SidebarPopoverMenu({
         {...triggerProps}
         ref={triggerRef}
         type="button"
+        data-look={triggerLook}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}

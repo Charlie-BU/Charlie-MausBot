@@ -1,26 +1,9 @@
 import { Check, ChevronDown } from "lucide-react";
-import { Children, isValidElement, useContext, useRef, useState, type ComponentProps, type ReactNode } from "react";
-import { BuiSelect } from "@/beautiful";
+import { Children, isValidElement, useContext, useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { BuiSelect, useBuiScope } from "@/beautiful";
 import { cn } from "@/lib/cn";
 import { SettingsLook } from "./SettingsPrimitives";
 import { SidebarPopoverMenu } from "./SidebarPopoverMenu";
-
-const VARIANTS = {
-  field: "rounded-lg border border-hairline/40 bg-inset text-ink",
-  pill: "h-8 rounded-full border border-hairline/40 bg-raised/60 font-medium text-ink interaction:bg-raised/50",
-  ghost: "h-7 rounded-lg border-[0.5px] [border-color:var(--settings-edge,color-mix(in_srgb,var(--color-ink)_8%,transparent))] bg-transparent text-ink interaction:bg-raised/50 [field-sizing:content]",
-  bare: "rounded-lg border border-transparent bg-transparent text-ink interaction:bg-raised/50",
-  quiet: "rounded-md bg-ink/[0.05] text-ink outline-none interaction:bg-raised/50 focus-visible:ring-[1.5px] focus-visible:ring-focus",
-} as const;
-
-const GHOST = { select: "ps-2.5 pe-[18px] text-[13px]", chevron: "end-1" };
-
-// The 14px chevron draws its stroke ~3.5px inside its box, so the box sits that much nearer the edge than the text's padding.
-const SIZES = {
-  lg: { select: "py-2.5 ps-3 pe-9 text-[15px]", chevron: "end-2" },
-  md: { select: "py-2 ps-3 pe-9 text-[13px]", chevron: "end-2" },
-  sm: { select: "py-1.5 ps-2.5 pe-8 text-[13px]", chevron: "end-1.5" },
-} as const;
 
 function optionText(node: ReactNode): string {
   return Children.toArray(node).map((child) =>
@@ -48,15 +31,25 @@ export function Select({
   "data-widget-field": widgetField,
   ...props
 }: Omit<ComponentProps<"select">, "size"> & {
-  variant?: keyof typeof VARIANTS;
-  size?: keyof typeof SIZES;
+  variant?: "field" | "pill" | "ghost" | "bare" | "quiet";
+  size?: "lg" | "md" | "sm";
   triggerContent?: ReactNode;
   "data-widget-field"?: string;
+  "data-voice-picker"?: boolean;
 }) {
   const settings = useContext(SettingsLook);
   if (settings) variant = "ghost";
   const field = useRef<HTMLSelectElement>(null);
   const [uncontrolled, setUncontrolled] = useState(defaultValue);
+  useEffect(() => {
+    const form = field.current?.form;
+    if (!form || value !== undefined) return;
+    const reset = () => queueMicrotask(() => {
+      if (field.current) setUncontrolled(field.current.value);
+    });
+    form.addEventListener("reset", reset);
+    return () => form.removeEventListener("reset", reset);
+  }, [value, props.form]);
   const readOptions = (nodes: ReactNode, group?: ComponentProps<"optgroup">) => {
     let heading = group?.label;
     return Children.toArray(nodes).flatMap((child) => {
@@ -73,88 +66,46 @@ export function Select({
       ? readOptions(child.props.children, child.props)
       : readOptions(child));
   const selected = String(value ?? uncontrolled ?? options.find((option) => !option.disabled)?.value ?? "");
-  const sizing = variant === "ghost" ? GHOST : SIZES[size];
-
-  if (settings && !triggerContent) {
-    return (
-      <div
-        data-settings-select=""
-        className="inline-flex min-w-[152px] max-w-[260px] [width:var(--settings-select-width,auto)]"
-      >
-        <BuiSelect
-          id={id}
-          aria-label={label}
-          disabled={disabled}
-          value={selected}
-          style={{ width: "100%" }}
-          options={options
-            .filter((option) => !option.hidden)
-            .map((option) => ({
-              value: option.value,
-              label: option.text,
-              heading: option.heading,
-              disabled: option.disabled,
-            }))}
-          onChange={(nextValue) => {
-            const select = field.current;
-            if (!select || select.value === nextValue) return;
-            select.value = nextValue;
-            select.dispatchEvent(new Event("change", { bubbles: true }));
-          }}
-        />
-        <select
-          {...props}
-          ref={field}
-          hidden
-          aria-hidden="true"
-          aria-label={label}
-          tabIndex={-1}
-          onFocus={onFocus}
-          onBlur={onBlur}
-          disabled={disabled}
-          value={value}
-          defaultValue={defaultValue}
-          onChange={(event) => {
-            setUncontrolled(event.currentTarget.value);
-            onChange?.(event);
-          }}
-        >
-          {children}
-        </select>
-      </div>
-    );
-  }
-
+  const scope = useBuiScope(cn("bui-choice", settings ? "bui-choice-settings" : className));
+  const change = (next: string) => {
+    const select = field.current;
+    if (!select || select.value === next) return;
+    select.value = next;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  };
+  const visible = options.filter(option => !option.hidden);
+  const triggerProps = {
+    "data-voice-picker": props["data-voice-picker"],
+    "data-widget-field": widgetField,
+    "aria-describedby": description,
+    "aria-invalid": invalid,
+    onFocus: onFocus ? () => field.current?.dispatchEvent(new FocusEvent("focusin", { bubbles: true })) : undefined,
+    onBlur: onBlur ? () => field.current?.dispatchEvent(new FocusEvent("focusout", { bubbles: true })) : undefined,
+  };
   return (
-    <div data-settings-select={settings ? "" : undefined} className={cn("inline-flex min-w-0 [&>div]:min-w-0 [&>div]:flex-1", settings ? "min-w-[160px] max-w-[240px] [width:var(--settings-select-width,auto)]" : className)}>
-      <SidebarPopoverMenu align="end"
-        ariaLabel={label ?? options.find((option) => option.value === selected)?.text ?? ""}
-        triggerLabel={label ?? null}
-        triggerTitle={title}
-        triggerProps={{ id, disabled, "data-widget-field": widgetField, "aria-describedby": description, "aria-invalid": invalid,
-          onFocus: onFocus ? () => field.current?.dispatchEvent(new FocusEvent("focusin", { bubbles: true })) : undefined,
-          onBlur: onBlur ? () => field.current?.dispatchEvent(new FocusEvent("focusout", { bubbles: true })) : undefined }}
-        triggerClassName={triggerContent ? "grid w-full min-w-0 place-items-center" : cn("relative flex w-full min-w-0 items-center text-start disabled:opacity-50", VARIANTS[variant], sizing.select)}
-        items={options.filter((option) => !option.hidden).map((option, index) => ({
-          key: String(index),
-          label: option.text,
-          heading: option.heading,
-          checked: option.value === selected,
-          disabled: option.disabled,
-          trailing: option.value === selected ? <Check size={14} aria-hidden="true" /> : undefined,
-          onSelect: () => {
-            const select = field.current;
-            if (!select || select.value === option.value) return;
-            select.value = option.value;
-            select.dispatchEvent(new Event("change", { bubbles: true }));
-          },
-        }))}
-        renderTrigger={() => triggerContent ?? <>
-          <span className="truncate">{options.find((option) => option.value === selected)?.text}</span>
-          <ChevronDown size={variant === "ghost" ? 12 : 14} aria-hidden className={cn("absolute top-1/2 -translate-y-1/2 text-ink-secondary", sizing.chevron)} />
-        </>}
-      />
-      {/* Keep form submission and React's change event on the actual form field. */}
+    <div {...scope} data-settings-select={settings ? "" : undefined} data-variant={variant} data-size={size}>
+      {settings && !triggerContent ? (
+        <BuiSelect id={id} aria-label={label} disabled={disabled} value={selected} style={{ width: "100%" }}
+          options={visible.map(option => ({ ...option, label: option.text }))}
+          triggerProps={{ ...triggerProps, title }}
+          onChange={change} />
+      ) : (
+        <SidebarPopoverMenu align="end" triggerLook="select"
+          ariaLabel={label ?? options.find((option) => option.value === selected)?.text ?? ""}
+          triggerLabel={label ?? null} triggerTitle={title}
+          triggerProps={{ ...triggerProps, id, disabled }}
+          triggerClassName={triggerContent ? "grid w-full min-w-0 place-items-center" : "bui-select-trigger"}
+          items={visible.map((option, index) => ({
+            key: String(index), label: option.text, heading: option.heading, checked: option.value === selected,
+            disabled: option.disabled, trailing: option.value === selected ? <Check size={14} aria-hidden /> : undefined,
+            onSelect: () => change(option.value),
+          }))}
+          renderTrigger={() => triggerContent ?? <>
+            <span className="bui-select-value">{options.find((option) => option.value === selected)?.text}</span>
+            <ChevronDown size={14} aria-hidden className="bui-select-caret" />
+          </>}
+        />
+      )}
       <select {...props} ref={field} hidden aria-hidden="true" aria-label={label} tabIndex={-1}
         onFocus={onFocus} onBlur={onBlur} disabled={disabled} value={value} defaultValue={defaultValue}
         onChange={(event) => { setUncontrolled(event.currentTarget.value); onChange?.(event); }}>

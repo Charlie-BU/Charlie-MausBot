@@ -24,6 +24,7 @@ export function SegmentedControl<T extends string>({
   roleMode = "group",
   disabled = false,
   className = "",
+  "data-theme": theme,
 }: {
   label: string;
   options: readonly SegmentOption<T>[];
@@ -33,6 +34,7 @@ export function SegmentedControl<T extends string>({
   roleMode?: "group" | "tabs";
   disabled?: boolean;
   className?: string;
+  "data-theme"?: string;
 }) {
   const trackRef = useRef<HTMLDivElement>(null);
   const btnRefs = useRef<Map<T, HTMLButtonElement>>(new Map());
@@ -65,8 +67,9 @@ export function SegmentedControl<T extends string>({
     if (!el || typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver(() => measure(false));
     ro.observe(el);
+    for (const button of btnRefs.current.values()) ro.observe(button);
     return () => ro.disconnect();
-  }, [measure]);
+  }, [measure, optionsKey]);
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (disabled || options.length === 0) return;
@@ -96,6 +99,7 @@ export function SegmentedControl<T extends string>({
       ref={trackRef}
       role={isTabs ? "tablist" : "radiogroup"}
       aria-label={label}
+      data-theme={theme}
       aria-disabled={disabled || undefined}
       data-settings-segmented=""
       onKeyDown={onKeyDown}

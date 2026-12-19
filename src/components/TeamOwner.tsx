@@ -1,3 +1,4 @@
+import { BuiListRow } from "@/beautiful";
 // A team bot's owner on a Team Cloud: the picker that changes it (for an Admin, or its owner now), a teammate's face,
 // and this person's Needs you.
 import { useCallback, useEffect, useState } from "react";
@@ -127,22 +128,28 @@ export function NeedsYouTitle({ item, title }: { item: NeedsYouItem; title: stri
   return <span className="flex w-full min-w-0 items-center gap-1.5 text-[13px] text-ink"><PersonFace person={from} size={16} /><span className="min-w-0 truncate">{title}</span></span>;
 }
 
-/** One thing that needs this person, opening its conversation. */
-export function NeedsYouLine({ item, onOpened }: { item: NeedsYouItem; onOpened?: () => void }) {
-  const { state, dispatch } = useStore();
-  const showThreads = useShowThreads();
-  const botName = (botId: string) => state.bots.find((bot) => bot.id === botId)?.name ?? t("needsYou.aBot");
+export function needsYouLineDetails(item: NeedsYouItem, bots: readonly Bot[]) {
+  const botName = (botId: string) => bots.find((bot) => bot.id === botId)?.name ?? t("needsYou.aBot");
   const botId = "botId" in item ? item.botId : item.botIds[0]!;
   const title = item.kind === "message" ? t("needsYou.message", { name: item.from })
     : item.kind === "question" ? t("needsYou.asking", { bot: botName(botId) }) : t("needsYou.fix", { bot: botName(botId) });
   const text = "text" in item ? item.text : "";
-  return <button type="button" role="menuitem"
-    onClick={() => {
-      onOpened?.();
-      if (!item.threadId) return;
-      openThread(dispatch, { botId, threadId: item.threadId }, state, showThreads);
-      if (item.kind === "message") readConversation(state.groups, botId, item.threadId);
-    }}
+  return { botId, title, text };
+}
+
+/** One thing that needs this person, opening its conversation. */
+export function NeedsYouLine({ item, onOpened, inbox }: { item: NeedsYouItem; onOpened?: () => void; inbox?: boolean }) {
+  const { state, dispatch } = useStore();
+  const showThreads = useShowThreads();
+  const { botId, title, text } = needsYouLineDetails(item, state.bots);
+  const open = () => {
+    onOpened?.();
+    if (!item.threadId) return;
+    openThread(dispatch, { botId, threadId: item.threadId }, state, showThreads);
+    if (item.kind === "message") readConversation(state.groups, botId, item.threadId);
+  };
+  if (inbox) return <BuiListRow title={title} description={text} onClick={open} />;
+  return <button type="button" role="menuitem" onClick={open}
     className="flex w-full flex-col items-start rounded-md px-2 py-1.5 text-left interaction:bg-raised/50">
     <NeedsYouTitle item={item} title={title} />
     {text && <span className="w-full truncate text-[12px] text-ink-secondary">{text}</span>}

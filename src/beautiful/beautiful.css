@@ -1,5 +1,8 @@
 .bui {
   color-scheme: light;
+  --b-font-mono: var(--font-mono, ui-monospace, monospace);
+  --b-tooltip-bg: var(--b-ink);
+  --b-tooltip-fg: var(--b-on-ink);
 
   --b-page: oklch(0.985 0.001 286.376);
   --b-canvas: oklch(0.961 0.002 247.84);
@@ -338,7 +341,7 @@
   height: 100%;
   border: 0;
   background: transparent;
-  color: var(--b-ink-3);
+  color: var(--b-ink-2);
   font: inherit;
   font-size: 12.5px;
   font-weight: 500;
@@ -367,7 +370,7 @@
 }
 
 .bui-segments button:hover:not([aria-checked="true"]):not([aria-pressed="true"]):not([aria-selected="true"]) {
-  color: var(--b-ink-2);
+  color: var(--b-ink);
 }
 
 .bui-btn {
@@ -615,9 +618,9 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 20px;
-  height: 20px;
-  margin-inline-end: 6px;
+  width: 24px;
+  height: 24px;
+  margin-inline-end: 4px;
   border: 0;
   border-radius: 999px;
   background: transparent;
@@ -671,7 +674,7 @@
 .bui-input::placeholder,
 .bui-textarea::placeholder,
 .bui-input-inner::placeholder {
-  color: var(--b-ink-3);
+  color: var(--b-ink-2);
 }
 
 .bui-input:disabled,
@@ -757,7 +760,7 @@
 }
 
 .bui-select-placeholder {
-  color: var(--b-ink-3);
+  color: var(--b-ink-2);
   font-weight: 400;
 }
 
@@ -942,12 +945,12 @@
 
 .bui-badge-green {
   background: var(--b-green-tint);
-  color: var(--b-green);
+  color: color-mix(in oklab, var(--b-green) 80%, var(--b-ink));
 }
 
 .bui-badge-orange {
   background: var(--b-orange-tint);
-  color: var(--b-orange);
+  color: color-mix(in oklab, var(--b-orange) 72%, var(--b-ink));
 }
 
 .bui-badge-brand,
@@ -958,17 +961,17 @@
 
 .bui-badge-gold {
   background: var(--b-gold-tint);
-  color: var(--b-gold);
+  color: color-mix(in oklab, var(--b-gold) 72%, var(--b-ink));
 }
 
 .bui-badge-red {
   background: var(--b-red-tint);
-  color: var(--b-red);
+  color: color-mix(in oklab, var(--b-red) 85%, var(--b-ink));
 }
 
 .bui-badge-purple {
   background: var(--b-purple-tint);
-  color: var(--b-purple);
+  color: color-mix(in oklab, var(--b-purple) 85%, var(--b-ink));
 }
 
 .bui-alert {
@@ -1001,7 +1004,7 @@
 .bui-alert-error {
   background: var(--b-red-tint);
   box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--b-red) 26%, var(--b-line));
-  color: var(--b-red);
+  color: color-mix(in oklab, var(--b-red) 85%, var(--b-ink));
 }
 
 .bui-alert-success {
@@ -1047,10 +1050,10 @@
   animation: bui-spin 700ms linear infinite;
 }
 
+.bui-dialog-layer { z-index: 1500; }
 .bui-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 1500;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1278,7 +1281,7 @@
   text-align: center;
   font-size: 11px;
   font-weight: 500;
-  color: var(--b-ink-3);
+  color: var(--b-ink-2);
 }
 
 .bui-cal-grid {
@@ -1304,8 +1307,13 @@
   transition: background-color 130ms var(--b-ease), color 130ms var(--b-ease), transform 120ms var(--b-ease);
 }
 
-.bui-cal-day:hover:not(:disabled) {
+.bui-cal-day:hover:not(:disabled, .is-selected) {
   background: var(--b-hover);
+}
+
+.bui-calendar-popup button:focus-visible {
+  outline: 2px solid var(--b-brand-ink);
+  outline-offset: -2px;
 }
 
 .bui-cal-day:active:not(:disabled) {
@@ -1313,8 +1321,7 @@
 }
 
 .bui-cal-day.is-outside {
-  color: var(--b-ink-3);
-  opacity: 0.55;
+  color: var(--b-ink-2);
 }
 
 .bui-cal-day.is-today:not(.is-selected) {
@@ -1677,6 +1684,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .bui,
   .bui *,
   .bui *::before,
   .bui *::after {
@@ -1688,6 +1696,7 @@
   }
 }
 
+:root[data-reduced-motion="true"] .bui,
 :root[data-reduced-motion="true"] .bui *,
 :root[data-reduced-motion="true"] .bui *::before,
 :root[data-reduced-motion="true"] .bui *::after {

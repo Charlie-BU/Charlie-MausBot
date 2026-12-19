@@ -121,7 +121,7 @@ describe("the anchored menu in a document", () => {
     const support = [...menu.querySelectorAll('[role="menuitem"]')].find((node) => node.textContent?.includes("Help and support"))!;
     expect(support.getAttribute("aria-haspopup")).toBe("menu");
     expect(support.querySelector("svg")).not.toBeNull();
-    expect(menu.querySelector('[role="menuitem"]')!.className).toContain("text-[14px]");
+    expect(menu.querySelector('[role="menuitem"]')!.className).toContain("bui-action");
   });
 
   it("opens from the keyboard on the first item and walks the items", async () => {
@@ -176,8 +176,8 @@ describe("the anchored menu in a document", () => {
       await hover(support!, usage!, 60);
       await wait(320);
       expect(submenu()).not.toBeNull();
-      expect(support!.classList.contains("bg-raised/50")).toBe(false);
-      expect(support!.classList.contains("interaction:bg-raised/50")).toBe(true);
+      expect(support!.classList.contains("is-active")).toBe(false);
+      expect(support!.classList.contains("bui-menu-item")).toBe(true);
       await hover(settings!, support!, 90);
       expect(submenu()).toBeNull();
     });

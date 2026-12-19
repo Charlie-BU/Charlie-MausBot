@@ -72,7 +72,7 @@ vi.mock("react", async (original) => ({ ...await original<typeof import("react")
 
 const store = vi.hoisted(() => ({
   state: {
-    focusMessage: null as null | { threadId: string; messageId: string; nonce: number; consumed: boolean },
+    focusMessage: null as null | { threadId: string; messageId: string; nonce: number; consumed: boolean; loadOlder?: true },
     loadingOlder: {} as Record<string, true>,
   },
   dispatch: (() => {}) as (action: unknown) => void,
@@ -80,7 +80,8 @@ const store = vi.hoisted(() => ({
 vi.mock("@/state/store-select", async (importOriginal) => (await import("@/testing/plain-store-select")).plainStoreSelect(await importOriginal()));
 vi.mock("@/state/store", () => ({ useStore: () => store }));
 // Scrolling a hit into view needs the real DOM; this suite checks the window around it.
-vi.mock("@/lib/focus-message", () => ({ useFocusMessage: () => {} }));
+vi.mock("@/lib/focus-message", () => ({ useFocusMessage: vi.fn() }));
+import { useFocusMessage } from "@/lib/focus-message";
 
 import { useTranscriptViewport } from "./use-transcript-viewport";
 import { noteLiveReplyEvent, resetLiveReplies } from "@/state/live-reply";
@@ -444,6 +445,42 @@ describe("transcript viewport", () => {
     view.rerender({ threadId: "thread", messages: [...rows(50, 50), ...rows(50, 100)] });
     expect(view.current.following).toBe(true);
     expect(scroller.scrollTop).toBe(scroller.bottom);
+  });
+
+  it("does not consume a jump on a temporary row while the thread is switching", () => {
+    store.state.focusMessage = { threadId: "thread", messageId: "m5", nonce: 1, consumed: false, loadOlder: true };
+    const historyPage = { load: vi.fn(), pending: false };
+    const view = mount({ historyPage: { ...historyPage, switching: true } });
+    expect(useFocusMessage).toHaveBeenLastCalledWith("thread", false, view.current.scrollRef);
+    view.rerender({ historyPage });
+    expect(useFocusMessage).toHaveBeenLastCalledWith("thread", true, view.current.scrollRef);
+    expect(historyPage.load).not.toHaveBeenCalled();
+  });
+
+  it("loads earlier chat pages for an inbox link only until the target appears, without repeating a stalled cursor", () => {
+    store.state.focusMessage = { threadId: "thread", messageId: "m10", nonce: 1, consumed: false, loadOlder: true };
+    const load = vi.fn();
+    const historyPage = { load, pending: false };
+    const view = mount({ messages: rows(200, 400), hasMore: true, historyPage: { ...historyPage, switching: true } });
+    expect(load).not.toHaveBeenCalled();
+    view.rerender({ historyPage });
+    expect(load).toHaveBeenCalledOnce();
+    view.rerender({ historyPage: { ...historyPage, pending: true } });
+    view.rerender({ messages: rows(201, 400), historyPage });
+    expect(load).toHaveBeenCalledOnce();
+    view.rerender({ messages: rows(401, 200) });
+    expect(load).toHaveBeenCalledTimes(2);
+    view.rerender({ messages: rows(601) });
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(view.current.windowedMessages.map(row => row.id)).toContain("m10");
+  });
+
+  it("uses the room's paging action for an inbox jump and stops on a thread change", () => {
+    store.state.focusMessage = { threadId: "thread", messageId: "m10", nonce: 1, consumed: false, loadOlder: true };
+    const view = mount({ messages: rows(200, 400), hasMore: true });
+    expect(dispatched).toContainEqual({ type: "loadOlderMessages", threadId: "thread" });
+    view.rerender({ threadId: "other", messages: rows(200, 200) });
+    expect(dispatched).not.toContainEqual({ type: "loadOlderMessages", threadId: "other" });
   });
 
   it("opens a bounded window around a search result and pages forward from it", () => {

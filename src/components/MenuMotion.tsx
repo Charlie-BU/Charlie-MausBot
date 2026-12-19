@@ -1,13 +1,8 @@
+import { isReducedMotion } from "@/beautiful/provider";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 
 /** Matches the `--animate-pop-out` exit duration in styles.css. */
 export const MENU_MOTION_MS = 130;
-
-function reducedMotion(): boolean {
-  if (typeof document === "undefined") return false;
-  if (document.documentElement.dataset.reducedMotion === "true") return true;
-  return window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches === true;
-}
 
 export interface MenuMotion {
   shown: boolean;
@@ -25,7 +20,7 @@ export function useMenuMotion(open: boolean): MenuMotion {
       return;
     }
     if (!mounted) return;
-    if (reducedMotion()) {
+    if (isReducedMotion()) {
       setMounted(false);
       return;
     }

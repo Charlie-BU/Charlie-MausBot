@@ -85,7 +85,7 @@ describe("the Inbox button", () => {
   it("stays with no count when nothing waits, and before the list arrives", async () => {
     await mount(row());
     expect(inboxButton()!.textContent).toBe("");
-    setInboxView(placeView([read, settled]));
+    await act(async () => setInboxView(placeView([read, settled])));
     await mount(row());
     expect(inboxButton()!.getAttribute("aria-label")).toBe("Inbox");
   });
@@ -111,8 +111,10 @@ describe("the Inbox button", () => {
     ] });
     await mount(row());
     server.answer = placeView([question]);
-    openInbox();
+    await act(async () => openInbox());
     await mount(createElement(InboxPanel), [bot({})]);
+    expect(document.querySelector("[data-inbox-tab-count]")?.textContent).toBe("3");
+    expect(document.querySelectorAll("[data-inbox-fixes] .bui-row")).toHaveLength(2);
     expect(document.querySelector("[data-inbox-fixes]")?.textContent).toContain("Eli needs a fix");
     expect(document.querySelector("[data-inbox-fixes]")?.textContent).toContain("In their own chat");
     expect(document.querySelector("[data-inbox-fixes]")?.textContent).not.toContain("Which page?");
@@ -126,7 +128,7 @@ describe("an older server, with no inbox off a team", () => {
     await refreshInbox();
     await mount(row());
     expect(inboxButton(), "no row where there is no inbox").toBeNull();
-    setTeamPeople({ people: [], me: null, admin: true, needsYou: [{ kind: "question", id: "q", at: AT, botId: "eli", threadId: "t", text: "Which?" }] });
+    await act(async () => setTeamPeople({ people: [], me: null, admin: true, needsYou: [{ kind: "question", id: "q", at: AT, botId: "eli", threadId: "t", text: "Which?" }] }));
     await mount(createElement(NeedsYouButton));
     expect(document.querySelector("[data-needs-you]"), "Needs you stays on an older team's Cloud").not.toBeNull();
   });
@@ -204,13 +206,13 @@ describe("a place's inbox in the panel", () => {
     await panel([question, news], [eli, noa]);
     await click('[data-inbox-row="line-n"] [data-inbox-action="open"]');
     expect(dispatch).toHaveBeenCalledWith({ type: "revealThread", threadId: "noa-main" });
-    expect(dispatch).toHaveBeenCalledWith({ type: "focusMessage", threadId: "noa-main", messageId: "line-n" });
+    expect(dispatch).toHaveBeenCalledWith({ type: "focusMessage", threadId: "noa-main", messageId: "line-n", loadOlder: true });
     dispatch.mockClear();
     await act(async () => { readInboxLine("card-q"); });
     await mount(createElement(InboxPanel), [eli, noa]);
     await click('[data-inbox-reading] [data-inbox-action="open"]');
     expect(dispatch).toHaveBeenCalledWith({ type: "revealThread", threadId: "eli-launch" });
-    expect(dispatch).toHaveBeenCalledWith({ type: "focusMessage", threadId: "eli-launch", messageId: "card-q" });
+    expect(dispatch).toHaveBeenCalledWith({ type: "focusMessage", threadId: "eli-launch", messageId: "card-q", loadOlder: true });
     expect(dispatch.mock.calls.map(([action]) => action.threadId).filter(Boolean).every((threadId) => threadId === "eli-launch"), "nothing opens another of the bot's threads").toBe(true);
   });
 

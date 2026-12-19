@@ -1,27 +1,42 @@
 import { useMenuMotion } from "../MenuMotion";
-import { useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { overlayPortal as createPortal } from "@/components/ModalPresence";
-import { Check, Inbox, Search } from "lucide-react";
+import { Check, ChevronDown, Inbox } from "lucide-react";
 import type { InboxRow } from "../../../shared/inbox";
-import { cn } from "@/lib/cn";
+import { BuiBadge, BuiButton, BuiCollapse, BuiSearch, useBuiScope, useModalFocus } from "@/beautiful";
+import { NotificationBell } from "../NotificationsPanel";
 import { t } from "@/lib/i18n";
 import { PHONE_LAYOUT, useMediaQuery } from "@/lib/use-media-query";
 import { closeInbox, markAllInboxRead, readInboxLine, readInboxRow, useInboxMarkingAll, useInboxPanel, useInboxView } from "@/state/inbox";
 import { useStore } from "@/state/store";
-import { InboxActive, inboxAttentionEntries, inboxOpenThread, readNewsThreads, unreadConversations } from "./InboxActive";
-import { attentionJumpAction, attentionUnpinAction, type AttentionThread } from "../SidebarBotActivity";
+import { InboxActive, inboxOpenThread, readNewsThreads, useInboxActivity } from "./InboxActive";
+import { attentionJumpAction, attentionOwnerName, attentionUnpinAction, type AttentionThread } from "../SidebarBotActivity";
+import { needsYouLineDetails } from "../TeamOwner";
+import { FailedAnswers, type FailedDrafts } from "./InboxQuestionAnswer";
 import { InboxReading } from "./InboxReading";
 import { InboxRowItem } from "./InboxRow";
-import { FinishedThreads } from "./FinishedThreads";
+import { FinishedThreads, finishedThreads, FINISHED_LIMIT } from "./FinishedThreads";
 import { PinnedThreads, pinnedThreadRows } from "./PinnedThreads";
-import { matchesSearch, nextAfter } from "./inbox-answer";
-import { listedRows, rowsIn, waitingCount } from "./inbox-view";
+import { matchesInboxText, matchesSearch, nextAfter } from "./inbox-answer";
+import { listedRows, rowsIn } from "./inbox-view";
 import { useInboxActions } from "./use-inbox-actions";
 import { useSharedClock } from "@/lib/shared-clock";
-import { RightSidePanel, RightSidePanelHeader, useRightSidePanelEscape } from "../RightSidePanel";
+import { focusWithinPanel, RightSidePanel, RightSidePanelHeader, useRightSidePanelEscape, useSidePanelFocus } from "../RightSidePanel";
 
+const InboxRows = memo(function InboxRows({ rows, now, onOpen, onAction }: {
+  rows: InboxRow[];
+  now: number;
+  onOpen: (row: InboxRow) => void;
+  onAction: ReturnType<typeof useInboxActions>["run"];
+}) {
+  return rows.map((row) => <InboxRowItem key={row.id} row={row} now={now} onOpen={onOpen} onAction={onAction} />);
+});
 
-export function InboxPanel({ open: shown = true }: { open?: boolean }) {
+export function InboxPanel({ open: shown = true, notifications, returnFocusRef }: {
+  open?: boolean;
+  notifications?: boolean;
+  returnFocusRef?: RefObject<HTMLElement | null>;
+}) {
   const motion = useMenuMotion(shown);
   const view = useInboxView();
   const { state, dispatch } = useStore();
@@ -29,6 +44,14 @@ export function InboxPanel({ open: shown = true }: { open?: boolean }) {
   const markingAll = useInboxMarkingAll();
   const phone = useMediaQuery(PHONE_LAYOUT);
 
+  const sheet = useModalFocus<HTMLElement>(shown && phone, returnFocusRef);
+  const side = useSidePanelFocus(shown && !phone, "[data-sidebar-inbox]");
+  const scope = useBuiScope("bui-sheet-backdrop");
+  const list = useRef<HTMLDivElement>(null);
+  const scroll = useRef(0);
+  const lastRead = useRef<string | null>(null);
+  const doneId = useId();
+  const [drafts] = useState<FailedDrafts>(() => new Map());
   const { run, openInChat } = useInboxActions(view);
   const now = useSharedClock(30_000);
   const [query, setQuery] = useState("");
@@ -40,38 +63,89 @@ export function InboxPanel({ open: shown = true }: { open?: boolean }) {
   const reading = panel.reading ? view?.rows.find((row) => row.id === panel.reading) : undefined;
   /** An ask waits for an answer here and a message waits for a reply, so those open in the panel; finished work opens
    * the conversation it came from, at the message it is about. */
-  const open = (row: InboxRow) => {
-    readInboxRow(row);
-    if (row.tab === "needs-you" || row.replies) { readInboxLine(row.id); return; }
+  const open = useCallback((row: InboxRow) => {
+    if (row.tab === "needs-you" || row.replies) {
+      readInboxRow(row);
+      readInboxLine(row.id);
+      return;
+    }
     openInChat(row);
-  };
+  }, [openInChat]);
   // Finished work the person has read leaves the list for the Done line at the foot; its conversation moves to Finished.
-  const listed = listedRows(view);
-  const rows = listed.filter((row) => matchesSearch(row, query));
-  const done = rowsIn(view, "done").filter((row) => matchesSearch(row, query)).sort((a, b) => b.at - a.at);
-  const ids = rows.map((row) => row.id);
+  const searching = !!query.trim();
+  const rows = useMemo(() => {
+    if (!motion.shown) return [];
+    const listed = listedRows(view);
+    return searching ? listed.filter((row) => matchesSearch(row, query)) : listed;
+  }, [motion.shown, view, searching, query]);
+  useLayoutEffect(() => {
+    const previous = lastRead.current;
+    lastRead.current = reading?.id ?? null;
+    if (!previous || reading || !shown || !list.current) return;
+    const frame = list.current;
+    frame.scrollTop = scroll.current;
+    const row = Array.from(frame.querySelectorAll<HTMLElement>("[data-inbox-row]")).find((item) => item.dataset.inboxRow === previous);
+    focusWithinPanel(row?.querySelector("button") ?? frame);
+  }, [reading?.id, shown]);
+
+  const ids = useMemo(() => rows.map((row) => row.id), [rows]);
   const at = reading ? ids.indexOf(reading.id) : -1;
 
   const order = useRef<string[]>([]);
-  if (at >= 0) order.current = ids;
+  useLayoutEffect(() => {
+    if (at >= 0) order.current = ids;
+  }, [at, ids]);
   const waited = useRef<string | null>(null);
   useEffect(() => {
-    if (!reading) { waited.current = null; return; }
-    if (reading.tab !== "done") { waited.current = reading.id; return; }
-    if (waited.current !== reading.id) return;
+    const current = panel.reading;
+    if (!current || !view || !shown) {
+      waited.current = null;
+      return;
+    }
+    if (reading && reading.tab !== "done") { waited.current = current; return; }
+    if (waited.current !== current) return;
     waited.current = null;
-    const next = nextAfter(order.current.filter((id) => id === reading.id || ids.includes(id)), reading.id);
-    const row = next ? view?.rows.find((one) => one.id === next) : undefined;
+    const remaining = new Set(ids);
+    const next = nextAfter(order.current.filter((id) => id === current || remaining.has(id)), current);
+    const row = next ? view.rows.find((one) => one.id === next) : undefined;
     if (row) readInboxRow(row);
     readInboxLine(row ? row.id : null);
-  }, [reading, ids, view]);
+  }, [reading, ids, view, panel.reading, shown]);
 
   const step = (by: -1 | 1) => {
     const row = rows[at + by];
     if (row) open(row);
   };
-  const pinnedThreads = new Set(pinnedThreadRows(state.bots, state.groups, state.pendingQueued).map((row) => row.task.threadId));
-  const count = waitingCount(view) + unreadConversations(inboxAttentionEntries(state, view), view);
+  const activity = useInboxActivity(view);
+  const { bots, groups, pendingQueued } = state;
+  const listing = motion.shown && !reading;
+  const { pinned, recent, active } = useMemo(() => {
+    if (!listing) return { pinned: [], recent: [], active: [] };
+    const pinned = pinnedThreadRows(bots, groups, pendingQueued);
+    const exclude = new Set(pinned.map((row) => row.task.threadId));
+    const recent = finishedThreads(bots, groups, pendingQueued, FINISHED_LIMIT, readNewsThreads(view), exclude);
+    const active = activity.entries.filter((row) => !exclude.has(row.task.threadId));
+    return { pinned, recent, active };
+  }, [listing, bots, groups, pendingQueued, view, activity.entries]);
+  const expanded = showDone || searching;
+  const done = useMemo(() => {
+    if (!listing) return [];
+    const history = rowsIn(view, "done");
+    const matches = searching ? history.filter((row) => matchesSearch(row, query)) : history;
+    return matches.sort((a, b) => b.at - a.at);
+  }, [listing, view, query, searching]);
+  if (!motion.shown) return null;
+  const { count } = activity;
+  const match = (row: AttentionThread) => matchesInboxText(query, attentionOwnerName(row), row.task.title);
+  const entries = searching ? active.filter(match) : active;
+  const fixes = searching ? activity.fixes.filter((item) => {
+    const { title, text } = needsYouLineDetails(item, state.bots);
+    return matchesInboxText(query, title, text);
+  }) : activity.fixes;
+  const pins = searching ? pinned.filter(match) : pinned;
+  const finished = searching ? recent.filter(match) : recent;
+  const showSearch = searching || !!(view?.rows.length || pinned.length || recent.length || activity.entries.length || fixes.length);
+  const empty = !(rows.length || fixes.length || entries.length || pins.length);
   const jumpToThread = (row: AttentionThread) => {
     dispatch(attentionJumpAction(row));
     if (phone) closeInbox();
@@ -79,71 +153,69 @@ export function InboxPanel({ open: shown = true }: { open?: boolean }) {
   const openThread = inboxOpenThread(state);
   const body = (
     <>
-      <RightSidePanelHeader label={t("inbox.action.closePanel")} onClose={closeInbox}>
-        <div data-inbox-tab-chip className="flex h-[34px] min-w-0 flex-1 items-center gap-2 ps-1 text-[14px]">
-          <Inbox size={16} aria-hidden="true" className="shrink-0 text-ink-secondary" />
-          <span className="min-w-0 truncate font-medium text-ink">{t("inbox.panel.title")}</span>
-          {count > 0 && <span data-inbox-tab-count className="shrink-0 tabular-nums text-ink-tertiary">{count}</span>}
-        </div>
-        {view?.rows.some((row) => row.unread) && (
-          <button type="button" data-inbox-mark-all onClick={markAllInboxRead} disabled={markingAll}
-            className="mt-[9px] shrink-0 whitespace-nowrap text-[12px] text-accent hover:underline disabled:opacity-50 disabled:hover:no-underline">
-            {t("inbox.markAllRead")}
-          </button>
-        )}
-      </RightSidePanelHeader>
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-        {reading && view ? (
-          <InboxReading view={view} row={reading} now={now} position={at >= 0 ? { index: at, count: rows.length } : null} onStep={step} />
-        ) : (
-          <>
-            <div className="min-h-0 flex-1 overflow-y-auto">
-              {/* The conversations each bot and room pinned, at the top of the list. */}
-              {!query.trim() && <PinnedThreads bots={state.bots} groups={state.groups} queued={state.pendingQueued} now={now} current={openThread} onOpen={jumpToThread} onUnpin={(row) => dispatch(attentionUnpinAction(row))} />}
-              {listed.length > 0 && <label className="mx-[13px] my-2.5 flex h-8 items-center gap-2 rounded-lg bg-ink/[0.045] px-2.5 ring-[0.5px] ring-ink/[0.12]">
-                <Search size={14} aria-hidden="true" className="shrink-0 text-ink-tertiary" />
-                <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t("inbox.search")} aria-label={t("inbox.search")}
-                  className="min-w-0 flex-1 bg-transparent text-[13px] text-ink outline-none placeholder:text-ink-tertiary [&::-webkit-search-cancel-button]:hidden" />
-              </label>}
-              <div role="list" data-inbox-list aria-label={t("inbox.panel.title")} className="space-y-0.5 px-1.5 pb-1.5">
-                {rows.length === 0
-                  ? query.trim() && listed.length
-                    ? <p className="px-4 py-8 text-center text-[13px] text-ink-secondary">{t("inbox.noMatch")}</p>
-                    : (
-                      <div data-inbox-empty className="mx-auto flex max-w-[16rem] flex-col items-center px-4 py-10 text-center">
-                        <Inbox size={22} strokeWidth={1.5} aria-hidden="true" className="text-ink-tertiary" />
-                        <p className="mt-3 text-[14px] font-medium text-ink">{t("inbox.empty")}</p>
-                        <p className="mt-1 text-[13px] leading-[18px] text-ink-tertiary">{t("inbox.emptyHint")}</p>
-                      </div>
-                    )
-                  : rows.map((row) => <InboxRowItem key={row.id} row={row} now={now} onOpen={open} onAction={run} />)}
-              </div>
-              {!query.trim() && <InboxActive onJump={jumpToThread} view={view} current={openThread} exclude={pinnedThreads} />}
-              {/* The finished, already-read conversations. */}
-              {!query.trim() && <FinishedThreads bots={state.bots} groups={state.groups} queued={state.pendingQueued} readThreads={readNewsThreads(view)} exclude={pinnedThreads} now={now} current={openThread} onOpen={jumpToThread} />}
-              {done.length > 0 && (
-                <section data-inbox-done className="px-1.5 pb-1.5">
-                  <button type="button" data-inbox-done-toggle aria-expanded={showDone} onClick={() => setShowDone(!showDone)}
-                    className="flex w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-[12px] text-ink-tertiary interaction:bg-raised/50 hover:text-ink-secondary">
-                    <Check size={13} aria-hidden="true" className="shrink-0" />
-                    <span className="font-medium">{t("common.done")}</span>
-                    <span className="tabular-nums">{done.length}</span>
-                  </button>
-                  {showDone && done.map((row) => <InboxRowItem key={row.id} row={row} now={now} onOpen={open} onAction={run} />)}
-                </section>
-              )}
+      {reading && view ? (
+        <FailedAnswers.Provider value={drafts}>
+          <InboxReading key={reading.id} view={view} row={reading} now={now} notifications={notifications && !phone}
+            position={at >= 0 ? { index: at, count: rows.length } : null} onStep={step} />
+        </FailedAnswers.Provider>
+      ) : (
+        <>
+          <RightSidePanelHeader label={t("inbox.action.closePanel")} onClose={closeInbox} className="bui-feed-head">
+            <h2 data-inbox-tab-chip className="bui-feed-title" tabIndex={-1} data-autofocus="">
+              <Inbox size={17} aria-hidden />
+              <span>{t("inbox.panel.title")}</span>
+              {count > 0 && <BuiBadge data-inbox-tab-count>{count}</BuiBadge>}
+            </h2>
+            {view?.rows.some((row) => row.unread) && (
+              <BuiButton data-inbox-mark-all size="xs" variant="ghost" loading={markingAll} onClick={markAllInboxRead}>
+                {t("inbox.markAllRead")}
+              </BuiButton>
+            )}
+            {notifications && !phone && <NotificationBell />}
+          </RightSidePanelHeader>
+          {showSearch && (
+            <div className="bui-feed-search">
+              <BuiSearch label={t("inbox.search")} value={query} onChange={setQuery} />
             </div>
-          </>
-        )}
-      </div>
+          )}
+          <div ref={list} tabIndex={-1} className="bui-feed-scroll bui-scroll" onScroll={(event) => { scroll.current = event.currentTarget.scrollTop; }}>
+            <PinnedThreads rows={pins} now={now} current={openThread} onOpen={jumpToThread} onUnpin={(row) => dispatch(attentionUnpinAction(row))} />
+            <div role="list" data-inbox-list aria-label={t("inbox.panel.title")} className="bui-feed-section">
+              <InboxRows rows={rows} now={now} onOpen={open} onAction={run} />
+            </div>
+            {empty && (searching
+              ? !done.length && !finished.length && <p role="status" className="bui-empty-search">{t("inbox.noMatch")}</p>
+              : <div data-inbox-empty className="bui-feed-empty">
+                  <Inbox size={20} strokeWidth={1.6} aria-hidden />
+                  <div><p>{t("inbox.empty")}</p><p className="bui-meta">{t("inbox.emptyHint")}</p></div>
+                </div>)}
+            <InboxActive onJump={jumpToThread} entries={entries} fixes={fixes} searching={searching} current={openThread} />
+            <FinishedThreads rows={finished} now={now} current={openThread} onOpen={jumpToThread} />
+            {done.length > 0 && (
+              <section data-inbox-done className="bui-feed-section">
+                <button type="button" data-inbox-done-toggle aria-expanded={expanded} aria-controls={expanded ? doneId : undefined}
+                  className="bui-feed-label bui-feed-toggle" disabled={searching} onClick={() => setShowDone(!showDone)}>
+                  <Check size={14} aria-hidden />{t("common.done")}<span className="bui-count">{done.length}</span>
+                  {!searching && <ChevronDown size={14} aria-hidden />}
+                </button>
+                <BuiCollapse key={searching && !showDone ? "results" : "history"} id={doneId} open={expanded} lazy>
+                  <div role="list" aria-label={t("common.done")}>
+                    <InboxRows rows={done} now={now} onOpen={open} onAction={run} />
+                  </div>
+                </BuiCollapse>
+              </section>
+            )}
+          </div>
+        </>
+      )}
     </>
   );
-  if (!motion.shown) return null;
   if (phone) {
     return createPortal(
-      <div {...motion.exitProps} data-overlay-fade={motion.closing ? "out" : "in"} className="fixed inset-0 z-50 flex flex-col justify-end bg-black/40" onMouseDown={(event) => { if (event.target === event.currentTarget) closeInbox(); }}>
-        <section role="dialog" aria-modal="true" aria-label={t("inbox.panel.title")} data-inbox-panel="sheet" data-right-side-panel="inbox"
-          className="flex max-h-[85dvh] min-h-[50dvh] flex-col overflow-hidden rounded-t-2xl border-t border-hairline/50 bg-panel pb-[env(safe-area-inset-bottom)]">
+      <div {...scope} {...motion.exitProps} data-overlay-fade={motion.closing ? "out" : "in"}
+        onMouseDown={(event) => { if (event.target === event.currentTarget) closeInbox(); }}>
+        <section ref={sheet} className="bui-sheet bui-feed" tabIndex={-1} role="dialog" aria-modal="true"
+          aria-label={t("inbox.panel.title")} data-inbox-panel="sheet" data-right-side-panel="inbox">
           {body}
         </section>
       </div>,
@@ -151,9 +223,9 @@ export function InboxPanel({ open: shown = true }: { open?: boolean }) {
     );
   }
   return (
-    <RightSidePanel {...motion.exitProps} data-side-panel-motion={motion.closing ? "out" : "in"} aria-label={t("inbox.panel.title")} data-inbox-panel="side" data-right-side-panel="inbox" data-look="inbox"
-      className={cn("max-md:absolute max-md:inset-y-0 max-md:right-0 max-md:z-30",
-        "[--side-panel-width:380px]")}>
+    <RightSidePanel ref={side} {...motion.exitProps} data-side-panel-motion={motion.closing ? "out" : "in"}
+      aria-label={t("inbox.panel.title")} data-inbox-panel="side" data-right-side-panel="inbox" data-look="inbox"
+      className="bui-feed max-md:absolute max-md:inset-y-0 max-md:right-0 max-md:z-30 [--side-panel-width:380px]">
       {body}
     </RightSidePanel>
   );

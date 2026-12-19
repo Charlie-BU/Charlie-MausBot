@@ -107,14 +107,14 @@ describe("the scroll fade", () => {
 
   it("stacks the bars around the list and draws a 24px band of the surface colour at each edge, shown only by its own edge", () => {
     const html = frameHtml(true);
-    expect(html).toMatch(/^<div data-glass-frame="" class="relative min-h-0 flex flex-col">/);
+    expect(html).toMatch(/^<div data-glass-frame="" class="bui relative min-h-0 flex flex-col" data-theme="system">/);
     expect(html).toContain('<div data-glass-bar="top" class="relative z-10 shrink-0">head</div>');
     expect(html).toContain('<div data-glass-bar="bottom" class="relative z-10 shrink-0">foot</div>');
     expect(html).not.toContain("glass-bar ");
     expect(html).not.toContain("glass-scroller");
     const band = (edge: string) => new RegExp(`data-scroll-fade-edge="${edge}" class="([^"]*)"`).exec(html)![1]!;
     for (const edge of ["top", "bottom"]) {
-      expect(band(edge)).toMatch(/^pointer-events-none absolute inset-x-0 z-10 h-6 bg-\[var\(--scroll-fade-surface,var\(--color-panel\)\)\] opacity-0 transition-opacity duration-150 ease-out /);
+      expect(band(edge)).toMatch(/^pointer-events-none absolute inset-x-0 z-10 h-6 bg-\[var\(--scroll-fade-surface,var\(--b-surface\)\)\] opacity-0 transition-opacity duration-150 ease-out /);
       expect(band(edge)).not.toMatch(/blur|backdrop|shadow/);
     }
     expect(band("top")).toContain("top-0 [mask-image:linear-gradient(to_bottom,black,transparent)]");
@@ -126,7 +126,7 @@ describe("the scroll fade", () => {
   it("keeps the floating glass bars when the frame does not fade", () => {
     const html = frameHtml(false);
     expect(html).toContain('<div data-glass-bar="top" class="glass-bar absolute inset-x-0 z-10 top-0">head</div>');
-    expect(html).toContain('<div class="glass-scroller h-full overflow-y-auto"><div class="glass-scroller-content">rows</div></div>');
+    expect(html).toContain('<div class="bui-scroll glass-scroller h-full overflow-y-auto"><div class="glass-scroller-content">rows</div></div>');
     expect(html).not.toContain("data-scroll-fade-edge");
   });
 });

@@ -127,6 +127,43 @@ describe("the inbox panel", () => {
     expect(listed()).toEqual([approvalRow.id, reportRow.id]);
   });
 
+  it("searches across the visible conversations and collapsed history without changing their order or read state", async () => {
+    const bot = { id: "planner", name: "Planner", tasks: [
+      { threadId: "pin", title: "Pinned review", createdAt: 0, updatedAt: INBOX_NOW, pinned: true },
+      { threadId: "active", title: "Active review", createdAt: 0, updatedAt: INBOX_NOW, busy: true },
+      { threadId: "finished", title: "Finished review", createdAt: 0, updatedAt: INBOX_NOW },
+    ] } as Bot;
+    shown(inboxView([{ ...reportRow, text: "Historical note", tab: "done", unread: false }]));
+    openInbox();
+    await mount(createElement(InboxPanel), [bot]);
+    const search = document.querySelector<HTMLInputElement>('input[type="search"]')!;
+    const query = (value: string) => act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search, value);
+      search.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const sections = () => ["pinned", "active", "finished", "done"].filter(
+      (section) => document.querySelector(`[data-inbox-${section}]`),
+    );
+    expect(document.querySelector("[data-inbox-empty]")).toBeNull();
+    expect(sections()).toEqual(["pinned", "active", "finished", "done"]);
+    expect(document.querySelector("[data-inbox-row]")).toBeNull();
+    await query("planner review");
+    expect(sections()).toEqual(["pinned", "active", "finished"]);
+    await query("finished planner");
+    expect(sections()).toEqual(["finished"]);
+    expect(document.body.textContent).not.toContain("Nothing in the inbox matches.");
+    await query("historical");
+    expect(sections()).toEqual(["done"]);
+    expect(document.querySelector("[data-inbox-row]")?.textContent).toContain("Historical note");
+    await query("does not exist");
+    expect(document.body.textContent).toContain("Nothing in the inbox matches.");
+    await click(".bui-input-clear");
+    expect(document.activeElement).toBe(search);
+    expect(sections()).toEqual(["pinned", "active", "finished", "done"]);
+    expect(document.querySelector("[data-inbox-row]")).toBeNull();
+    expect(server.calls.filter((request) => request.method === "POST")).toHaveLength(0);
+  });
+
   it("closes the phone sheet when a finished conversation opens", async () => {
     vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("max-width"), addEventListener() {}, removeEventListener() {} }));
     openInbox();
@@ -159,6 +196,24 @@ describe("the inbox panel", () => {
 });
 
 describe("answer buttons in the asking bot's colour", () => {
+  it("shares one pending decision between the approval reader and its list actions", async () => {
+    shown(inboxView());
+    openInbox({ reading: approvalRow.id });
+    await mount(createElement(InboxPanel));
+    const deny = document.querySelector<HTMLButtonElement>('[data-inbox-reading] [data-inbox-action="deny"]')!;
+    await act(async () => { deny.click(); deny.click(); });
+    const decisions = () => dispatch.mock.calls.filter(([action]) => action.type === "decideRequest");
+    expect(decisions()).toHaveLength(1);
+    const first = decisions()[0]![0];
+    expect(first).toMatchObject({ threadId: "inbox", requestId: "req-approval", behavior: "deny", message: "Denied by the user." });
+    await act(async () => { openInbox(); });
+    const allow = document.querySelector<HTMLButtonElement>('[data-inbox-row="line-approval"] [data-inbox-action="allow"]')!;
+    expect(allow.disabled).toBe(true);
+    await act(async () => { allow.click(); first.onError("Try again"); first.onSettled(); });
+    expect(decisions()).toHaveLength(1);
+    expect(allow.disabled).toBe(false);
+  });
+
   const reporter = { id: "reporter", name: "Reporter", color: "orange" } as Bot;
   /** The answer under a line, not the quick action on the row itself. */
   const answer = (selector: string) => [...document.querySelectorAll<HTMLElement>(selector)].find((button) => !button.closest("[data-inbox-row]"))!;
@@ -170,8 +225,10 @@ describe("answer buttons in the asking bot's colour", () => {
   };
 
   it("paints Allow in the panel in the colour of the bot the line is from", async () => {
-    shown({ ...inboxView(), anchor: questionRow.id });
-    openInbox({ reading: approvalRow.id });
+    await act(async () => {
+      shown({ ...inboxView(), anchor: questionRow.id });
+      openInbox({ reading: approvalRow.id });
+    });
     await mount(createElement(InboxPanel), [reporter]);
     own('[data-inbox-reading] [data-inbox-action="allow"]');
   });
@@ -181,9 +238,11 @@ describe("answer buttons in the asking bot's colour", () => {
     await mount(createElement(InboxPanel), [reporter]);
     const send = document.querySelector<HTMLElement>('[data-inbox-reading] button[type="submit"]')!;
     expect(send.className.split(" ")).not.toContain(BOT_BUTTON);
-    expect(send.className.split(" ")).toContain("bg-accent");
-    shown({ ...inboxView(), anchor: questionRow.id });
-    openInbox({ reading: approvalRow.id });
+    expect(send.className.split(" ")).toContain("bui-btn-primary");
+    await act(async () => {
+      shown({ ...inboxView(), anchor: questionRow.id });
+      openInbox({ reading: approvalRow.id });
+    });
     await mount(createElement(InboxPanel));
     expect(answer('[data-inbox-reading] [data-inbox-action="allow"]').className.split(" ")).not.toContain(BOT_BUTTON);
   });

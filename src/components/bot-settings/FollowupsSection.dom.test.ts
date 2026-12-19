@@ -1,4 +1,4 @@
-import { Window } from "happy-dom";
+// @vitest-environment happy-dom
 import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
@@ -26,14 +26,6 @@ it("confirms deletion from the settings of a stopped follow-up and refreshes the
     }
     return { matters: deleted ? [] : [item, unavailable], detail: !deleted && path.includes("&detail=") ? item : null, canManage: true };
   });
-  const window = new Window();
-  vi.stubGlobal("window", window);
-  vi.stubGlobal("document", window.document);
-  vi.stubGlobal("HTMLElement", window.HTMLElement);
-  vi.stubGlobal("ResizeObserver", window.ResizeObserver);
-  vi.stubGlobal("requestAnimationFrame", window.requestAnimationFrame.bind(window));
-  vi.stubGlobal("cancelAnimationFrame", window.cancelAnimationFrame.bind(window));
-  vi.stubGlobal("matchMedia", window.matchMedia.bind(window));
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
@@ -75,7 +67,5 @@ it("confirms deletion from the settings of a stopped follow-up and refreshes the
   } finally {
     flushSync(() => root.unmount());
     host.remove();
-    vi.unstubAllGlobals();
-    await window.happyDOM.close();
   }
 });

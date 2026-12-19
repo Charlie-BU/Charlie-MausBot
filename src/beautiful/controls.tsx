@@ -1,5 +1,7 @@
+import { randomUuid } from "@/lib/random-uuid";
 import {
   useEffect,
+  useLayoutEffect,
   useId,
   useRef,
   useState,
@@ -8,6 +10,7 @@ import {
   type FocusEventHandler,
   type KeyboardEventHandler,
   type ReactNode,
+  type Ref,
 } from "react";
 import {
   IconAttachment,
@@ -17,9 +20,11 @@ import {
   IconLoader,
   IconUpload,
 } from "./icons";
-import { renderPortal, useFloatingPosition, usePortalHost, usePresence } from "./provider";
+import { usePopupDismiss } from "./popup";
+import { renderPortal, useBuiScope, useFloatingPosition, usePortalHost, usePresence } from "./provider";
 
 export interface BuiButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "type"> {
+  ref?: Ref<HTMLButtonElement>;
   htmlType?: "button" | "submit" | "reset";
   variant?: "default" | "primary" | "ghost";
   danger?: boolean;
@@ -76,24 +81,22 @@ export interface BuiSwitchProps extends Omit<ButtonHTMLAttributes<HTMLButtonElem
 export function BuiSwitch({
   checked,
   onChange,
-  disabled = false,
   className = "",
   onClick,
   ...rest
 }: BuiSwitchProps) {
   return (
     <button
+      {...rest}
       type="button"
       role="switch"
       aria-checked={checked}
       data-switch=""
-      disabled={disabled}
       className={`bui-switch ${className}`.trim()}
       onClick={(e) => {
         onClick?.(e);
-        if (!e.defaultPrevented && !disabled) onChange?.(!checked);
+        if (!e.defaultPrevented && !rest.disabled) onChange?.(!checked);
       }}
-      {...rest}
     >
       <span className="bui-switch-knob" aria-hidden="true" />
     </button>
@@ -110,6 +113,7 @@ export function BuiInput({
   clearLabel = "Clear",
   disabled = false,
   readOnly = false,
+  required = false,
   autoFocus = false,
   maxLength,
   min,
@@ -143,6 +147,7 @@ export function BuiInput({
   clearLabel?: string;
   disabled?: boolean;
   readOnly?: boolean;
+  required?: boolean;
   autoFocus?: boolean;
   maxLength?: number;
   min?: number;
@@ -165,10 +170,12 @@ export function BuiInput({
   "aria-describedby"?: string;
   dataAttributes?: Record<string, string>;
 }) {
+  const inputRef = useRef<HTMLInputElement>(null);
   return (
     <span className={`bui-input-wrap ${disabled ? "is-disabled" : ""} ${className}`.trim()} style={style}>
       {prefix && <span className="bui-input-prefix">{prefix}</span>}
       <input
+        ref={inputRef}
         id={id}
         name={name}
         type={type}
@@ -186,6 +193,7 @@ export function BuiInput({
         placeholder={placeholder}
         disabled={disabled}
         readOnly={readOnly}
+        required={required}
         maxLength={maxLength}
         onBlur={onBlur}
         onFocus={onFocus}
@@ -201,7 +209,7 @@ export function BuiInput({
           type="button"
           className="bui-input-clear"
           aria-label={clearLabel}
-          onClick={() => onChange("")}
+          onClick={() => { onChange(""); inputRef.current?.focus(); }}
         >
           <IconClose size={12} />
         </button>
@@ -219,6 +227,7 @@ export function BuiTextArea({
   disabled = false,
   readOnly = false,
   rows = 3,
+  onKeyDown,
   maxLength,
   showWordLimit = false,
   spellCheck,
@@ -235,6 +244,7 @@ export function BuiTextArea({
   disabled?: boolean;
   readOnly?: boolean;
   rows?: number;
+  onKeyDown?: KeyboardEventHandler<HTMLTextAreaElement>;
   maxLength?: number;
   showWordLimit?: boolean;
   spellCheck?: boolean;
@@ -259,6 +269,7 @@ export function BuiTextArea({
         disabled={disabled}
         readOnly={readOnly}
         rows={rows}
+        onKeyDown={onKeyDown}
         maxLength={maxLength}
         aria-label={ariaLabel}
       />
@@ -285,6 +296,7 @@ export function BuiSelect<T extends string | number = string>({
   onChange,
   options,
   disabled = false,
+  triggerProps,
   showSearch = false,
   searchPlaceholder = "Search...",
   emptyText = "No matches",
@@ -299,6 +311,7 @@ export function BuiSelect<T extends string | number = string>({
   onChange: (value: T) => void;
   options: readonly SelectOption<T>[];
   disabled?: boolean;
+  triggerProps?: Pick<ButtonHTMLAttributes<HTMLButtonElement>, "title" | "aria-describedby" | "aria-invalid" | "onFocus" | "onBlur">;
   showSearch?: boolean;
   searchPlaceholder?: string;
   emptyText?: string;
@@ -313,6 +326,7 @@ export function BuiSelect<T extends string | number = string>({
   const [activeIndex, setActiveIndex] = useState(-1);
   const rootRef = useRef<HTMLDivElement>(null);
   const popupRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
   const listId = useId();
   const host = usePortalHost();
   const presence = usePresence(open, 150);
@@ -328,45 +342,43 @@ export function BuiSelect<T extends string | number = string>({
       ? options.filter((o) => o.label.toLowerCase().includes(query.trim().toLowerCase()))
       : options;
 
+  const scope = useBuiScope(`bui-menu-popup ${floating.side === "top" ? "bui-menu-popup-top" : ""}`);
+  const choose = (opt: SelectOption<T>) => {
+    if (opt.disabled || disabled || !open) return;
+    setOpen(false);
+    rootRef.current?.querySelector("button")?.focus({ preventScroll: true });
+    onChange(opt.value);
+  };
+  usePopupDismiss(open, rootRef, popupRef, () => setOpen(false), (event) => {
+    const search = event.target instanceof HTMLInputElement;
+    if (event.key === "Tab") {
+      setOpen(false);
+      if (search) rootRef.current?.querySelector("button")?.focus({ preventScroll: true });
+      return;
+    }
+    if (event.key === "Enter" || (!search && event.key === " ")) {
+      event.preventDefault();
+      const picked = filtered[activeIndex];
+      if (picked) choose(picked);
+      return;
+    }
+    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+    if (search && (event.key === "Home" || event.key === "End")) return;
+    event.preventDefault();
+    const indices = filtered.flatMap((opt, i) => opt.disabled ? [] : [i]);
+    if (!indices.length) return;
+    const at = indices.indexOf(activeIndex);
+    const next = event.key === "Home" ? 0 : event.key === "End" ? indices.length - 1 :
+      event.key === "ArrowDown" ? (at + 1) % indices.length : (at > 0 ? at : indices.length) - 1;
+    setActiveIndex(indices[next]!);
+  });
   useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (event: MouseEvent) => {
-      const target = event.target as Node;
-      if (!rootRef.current?.contains(target) && !popupRef.current?.contains(target)) setOpen(false);
-    };
-    const onKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        event.stopPropagation();
-        setOpen(false);
-        return;
-      }
-      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-        const enabledIndices = filtered
-          .map((opt, idx) => (opt.disabled ? -1 : idx))
-          .filter((idx) => idx >= 0);
-        if (!enabledIndices.length) return;
-        event.preventDefault();
-        const pos = enabledIndices.indexOf(activeIndex);
-        const delta = event.key === "ArrowDown" ? 1 : -1;
-        const nextPos = pos === -1 ? (delta > 0 ? 0 : enabledIndices.length - 1) : (pos + delta + enabledIndices.length) % enabledIndices.length;
-        setActiveIndex(enabledIndices[nextPos]!);
-      } else if (event.key === "Enter" && activeIndex >= 0 && activeIndex < filtered.length) {
-        const picked = filtered[activeIndex];
-        if (picked && !picked.disabled) {
-          event.preventDefault();
-          onChange(picked.value);
-          setOpen(false);
-        }
-      }
-    };
-    document.addEventListener("mousedown", onPointerDown);
-    document.addEventListener("keydown", onKeyDown, true);
-    return () => {
-      document.removeEventListener("mousedown", onPointerDown);
-      document.removeEventListener("keydown", onKeyDown, true);
-    };
-  }, [open, filtered, activeIndex, onChange]);
+    if (disabled) setOpen(false);
+  }, [disabled]);
+
+  useLayoutEffect(() => {
+    if (open && showSearch) searchRef.current?.focus({ preventScroll: true });
+  }, [open, showSearch, host]);
 
   useEffect(() => {
     if (!open || activeIndex < 0) return;
@@ -378,9 +390,12 @@ export function BuiSelect<T extends string | number = string>({
       <button
         id={id}
         type="button"
+        {...triggerProps}
+        data-look="select"
         role="combobox"
         aria-label={ariaLabel}
         aria-expanded={open}
+        aria-activedescendant={open && filtered[activeIndex] ? `${listId}-${activeIndex}` : undefined}
         aria-controls={open ? listId : undefined}
         aria-haspopup="listbox"
         disabled={disabled}
@@ -410,12 +425,14 @@ export function BuiSelect<T extends string | number = string>({
           <div
             ref={popupRef}
             data-state={presence.state}
-            className={`bui bui-menu-popup ${floating.side === "top" ? "bui-menu-popup-top" : ""}`}
+            {...scope}
+            {...presence.exitProps}
             style={floating.style}
           >
             {showSearch && (
               <div className="bui-menu-search">
                 <input
+                  ref={searchRef}
                   type="text"
                   className="bui-input"
                   style={{ height: 28, minHeight: 28, fontSize: 12 }}
@@ -424,12 +441,16 @@ export function BuiSelect<T extends string | number = string>({
                     setQuery(e.target.value);
                     setActiveIndex(-1);
                   }}
+                  aria-label={searchPlaceholder}
+                  role="combobox"
+                  aria-controls={listId}
+                  aria-expanded={open}
+                  aria-activedescendant={activeIndex >= 0 && filtered[activeIndex] ? `${listId}-${activeIndex}` : undefined}
                   placeholder={searchPlaceholder}
-                  autoFocus
                 />
               </div>
             )}
-            <div id={listId} role="listbox" className="bui-menu-list bui-scroll">
+            <div id={listId} aria-label={ariaLabel} role="listbox" className="bui-menu-list bui-scroll">
               {filtered.length === 0 ? (
                 <div className="bui-menu-empty">{emptyText}</div>
               ) : (
@@ -439,16 +460,15 @@ export function BuiSelect<T extends string | number = string>({
                     <button
                       type="button"
                       role="option"
+                      tabIndex={-1}
+                      id={`${listId}-${idx}`}
+                      title={opt.label}
                       aria-selected={opt.value === value}
                       data-active={idx === activeIndex ? "true" : undefined}
                       disabled={opt.disabled}
                       className="bui-menu-item"
                       onMouseEnter={() => setActiveIndex(idx)}
-                      onClick={() => {
-                        if (opt.disabled) return;
-                        onChange(opt.value);
-                        setOpen(false);
-                      }}
+                      onClick={() => choose(opt)}
                     >
                       <span style={{ display: "inline-flex", alignItems: "center", gap: 7, minWidth: 0 }}>
                         {opt.icon}
@@ -470,13 +490,6 @@ export function BuiSelect<T extends string | number = string>({
 }
 
 export type BuiUploadFile = { id: string; file: File };
-
-function makeUploadId() {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-    return crypto.randomUUID();
-  }
-  return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-}
 
 function formatFileSize(bytes: number) {
   if (bytes < 1024) return `${bytes} B`;
@@ -512,7 +525,7 @@ export function BuiFileUpload({
     if (!incoming || disabled) return;
     const list = Array.from(incoming);
     if (!list.length) return;
-    const wrapped = list.map((file) => ({ id: makeUploadId(), file }));
+    const wrapped = list.map((file) => ({ id: randomUuid(), file }));
     onChange(multiple ? [...files, ...wrapped] : wrapped.slice(0, 1));
   };
 

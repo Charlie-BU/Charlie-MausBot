@@ -1,3 +1,4 @@
+import { BuiApp } from "@/beautiful/provider";
 import { watchWebBuild } from "@/lib/web-build";
 import { useBotListSwipe } from "@/hooks/use-bot-list-swipe";
 import { SettingsDialog } from "@/components/settings/SettingsDialog";
@@ -49,7 +50,7 @@ import { HomeLine } from "@/components/HomeLine";
 import { useTeamChats } from "@/state/team-chats";
 import { needsYouVersion, useTeamPeopleLoader } from "@/state/team-people";
 import { useTeamPresence } from "@/state/team-presence";
-import { inboxVersion, useInboxLoader, useInboxPanel, useInboxReady } from "@/state/inbox";
+import { currentInboxPanel, inboxVersion, useInboxLoader, useInboxPanel, useInboxReady } from "@/state/inbox";
 import { InboxPanel } from "@/components/inbox/InboxPanel";
 import { PlacesRail } from "@/components/PlacesRail";
 import { NewLocalFromMenu } from "@/components/PlaceAddSheet";
@@ -200,14 +201,19 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
     const animation = pane.animate([{ opacity: 0.45 }, { opacity: 1 }], {
       duration: 180, easing: "ease-out",
     });
-    return () => animation.cancel();
+    return () => {
+      void animation.finished?.catch(() => {});
+      animation.cancel();
+    };
   }, [chatOwnerId, chatThreadId, state.activeView]);
 
   const { open: drawerOpen, show: openDrawer, hide: hideDrawer, noteAction: noteDrawerAction } = useBotListDrawer({ selectedId: state.selectedId, botThread: bot?.threadId, groupThread: group?.threadId,
     view: state.activeView, pluginsOpen: state.pluginsOpen, settingsOpen: state.settingsOpen });
   const closeDrawer = useCallback(() => {
     hideDrawer();
-    requestAnimationFrame(() => menuButtonRef.current?.focus({ preventScroll: true }));
+    requestAnimationFrame(() => {
+      if (!currentInboxPanel().open) menuButtonRef.current?.focus({ preventScroll: true });
+    });
   }, [hideDrawer]);
   const drawerGesture = useBotListSwipe(Boolean(phoneLayout), drawerOpen, openDrawer, closeDrawer);
   const notificationFeed = useNotificationFeed() && !remoteClient;
@@ -504,9 +510,9 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
       {sidebarInline && <ForkPanel />}
       {inspectorMotion.shown && bot && <InspectorPanel closing={inspectorMotion.closing} key={bot.threadId} bot={bot} />}
       {activityMotion.shown && bot && <ActivityPanel closing={activityMotion.closing} key={`activity:${bot.id}`} bot={bot} />}
-      <InboxPanel open={inboxShown} />
+      <InboxPanel open={inboxShown} notifications={notificationFeed && !framed} returnFocusRef={menuButtonRef} />
       {notificationsMotion.shown && <NotificationsPanel closing={notificationsMotion.closing} />}
-      {notificationFeed && !framed && <NotificationRail />}
+      {notificationFeed && !framed && !inboxShown && <NotificationRail />}
       </div>
       </div>
       {settingsMotion.shown && <SettingsModal open={state.appSettingsOpen} pendingFallback={state.appSettingsOpen && (
@@ -574,6 +580,10 @@ function Application() {
 
 export default function App() {
   const ended = useSessionEnded();
-  if (ended) return <PairPage initialCode={null} reason={t("pair.sessionEnded")} />;
-  return <WorkspaceBackupRecovery><Application /></WorkspaceBackupRecovery>;
+  return (
+    <BuiApp>
+      {ended ? <PairPage initialCode={null} reason={t("pair.sessionEnded")} />
+        : <WorkspaceBackupRecovery><Application /></WorkspaceBackupRecovery>}
+    </BuiApp>
+  );
 }

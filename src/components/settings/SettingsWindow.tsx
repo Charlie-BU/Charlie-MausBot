@@ -5,7 +5,7 @@ import {
   BuiProvider,
   IconChevronLeft,
   IconClose,
-  useSettingsBuiTheme,
+  useAppBuiTheme,
 } from "@/beautiful";
 import { cn } from "@/lib/cn";
 import { GLASS_POPUP_GUTTER, glassPopupFrameStyle, glassPopupTopInset } from "@/lib/glass-popup";
@@ -49,7 +49,7 @@ function markOpened(): void {
 
 export function SettingsWindow() {
   const isTop = useIsTopLayer();
-  const buiTheme = useSettingsBuiTheme();
+  const buiTheme = useAppBuiTheme();
   const { state, dispatch } = useStore();
   const ctx = useSettingsContext();
   const place = useSettingsPlace();
@@ -134,7 +134,7 @@ export function SettingsWindow() {
     const previousFocus = keyboardFocusTarget();
     dialog.focus({ preventScroll: true });
     const onKey = (event: KeyboardEvent) => {
-      if (!isTop() || dialog.closest("[inert]")) return;
+      if (!isTop() || dialog.closest("[inert]") || event.isComposing) return;
       const scope = providerRef.current ?? dialog;
       if (
         event.defaultPrevented ||

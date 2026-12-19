@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Check, Loader2, Mail, MoreHorizontal, Plus } from "lucide-react";
 
+import { BuiAlert, BuiButton } from "@/beautiful";
 import { api } from "@/state/store";
 import { t } from "@/lib/i18n";
 import type { EmailConnectAnswer, EmailConnectRequest, EmailServerFields, EmailSignInHint, EmailStatus } from "../../shared/email";
-import { EMAIL_FIELD, EMAIL_LINK, EMAIL_PILL, EmailCheckLines, EmailMailbox, EmailSignInNote, OutgoingServerInputs } from "./EmailMailbox";
+import { EMAIL_FIELD, EMAIL_LINK, EMAIL_PILL, EmailCheckLines, EmailField, EmailMailbox, EmailSignInNote, OutgoingServerInputs } from "./EmailMailbox";
 import { SidebarPopoverMenu } from "./SidebarPopoverMenu";
 
 export function EmailIcon() {
@@ -14,19 +15,27 @@ export function EmailIcon() {
 }
 
 /** Where a mail server is, for when it can't be found from the address; the outgoing one only behind its own button. */
-export function EmailServerInputs({ value, onChange, className = EMAIL_FIELD }: { value: EmailServerFields; onChange: (next: EmailServerFields) => void; className?: string }) {
+export function EmailServerInputs({ value, onChange, className = EMAIL_FIELD, inbox, disabled }: {
+  value: EmailServerFields; onChange: (next: EmailServerFields) => void; className?: string; inbox?: boolean; disabled?: boolean;
+}) {
   const [outgoing, setOutgoing] = useState(Boolean(value.smtpHost));
   const text = (name: "imapHost" | "username", label: string) => (
-    <input type="text" autoComplete="off" spellCheck={false} dir="ltr" aria-label={label} placeholder={label} value={value[name] ?? ""} onChange={(event) => onChange({ ...value, [name]: event.target.value })} className={className} />
+    <EmailField label={label} inbox={inbox} disabled={disabled} value={value[name]} onChange={(next) => onChange({ ...value, [name]: next })} className={className} />
   );
+  const changePort = (next: string) => {
+    const { imapPort: _gone, ...rest } = value;
+    onChange(next ? { ...rest, imapPort: Number(next) } : rest);
+  };
   return (
     <div data-email-server-fields className="flex flex-col gap-2">
-      <div className="grid grid-cols-[minmax(0,1fr)_6rem] gap-2">
+      <div className={inbox ? "bui-email-server" : "grid grid-cols-[minmax(0,1fr)_6rem] gap-2"}>
         {text("imapHost", t("email.incomingServer"))}
-        <input type="number" min={1} max={65535} autoComplete="off" dir="ltr" aria-label={t("email.port")} placeholder={t("email.port")} value={value.imapPort ?? ""} onChange={(event) => { const { imapPort: _gone, ...rest } = value; onChange(event.target.value ? { ...rest, imapPort: Number(event.target.value) } : rest); }} className={className} />
+        <EmailField type="number" label={t("email.port")} inbox={inbox} disabled={disabled} value={value.imapPort} onChange={changePort} className={className} />
         <div className="col-span-2">{text("username", t("email.username"))}</div>
       </div>
-      {outgoing ? <OutgoingServerInputs value={value} onChange={onChange} className={className} /> : <button type="button" onClick={() => setOutgoing(true)} className={EMAIL_LINK}>{t("email.outgoing")}</button>}
+      {outgoing ? <OutgoingServerInputs value={value} onChange={onChange} className={className} inbox={inbox} disabled={disabled} />
+        : inbox ? <BuiButton variant="ghost" size="sm" disabled={disabled} onClick={() => setOutgoing(true)}>{t("email.outgoing")}</BuiButton>
+          : <button type="button" onClick={() => setOutgoing(true)} className={EMAIL_LINK}>{t("email.outgoing")}</button>}
     </div>
   );
 }
@@ -36,7 +45,8 @@ export type EmailConnectRefusal = { error: string; needsServer?: boolean; signIn
 
 /** Email and password, and Connect: the servers are found from the address. While it checks, "Reading" and "Sending"
  * tick as they pass; `reading` is the incoming server once it took the password. */
-export function EmailConnectForm({ initialAddress = "", submit, reading, fieldClassName = EMAIL_FIELD, submitClassName = EMAIL_PILL, submitStyle, footer }: {
+export function EmailConnectForm({ initialAddress = "", submit, reading, fieldClassName = EMAIL_FIELD, submitClassName = EMAIL_PILL, submitStyle, footer, inbox }: {
+  inbox?: boolean;
   initialAddress?: string;
   /** Connects, or says why not. */
   submit: (request: EmailConnectRequest) => Promise<EmailConnectRefusal | null>;
@@ -52,9 +62,11 @@ export function EmailConnectForm({ initialAddress = "", submit, reading, fieldCl
   const [needsServer, setNeedsServer] = useState(false);
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<EmailConnectRefusal | null>(null);
+  const submitting = useRef(false);
 
   const connect = async () => {
-    if (busy || !address.trim() || !password) return;
+    if (submitting.current || !address.trim() || !password) return;
+    submitting.current = true;
     setBusy(true);
     setRefusal(null);
     try {
@@ -64,23 +76,27 @@ export function EmailConnectForm({ initialAddress = "", submit, reading, fieldCl
         setRefusal(refused);
         if (refused.needsServer) setNeedsServer(true);
       } else setPassword("");
-    } finally { setBusy(false); }
+    } finally { submitting.current = false; setBusy(false); }
   };
 
   const anyScreenConnecting = busy || Boolean(reading);
   return (
-    <form data-email-form className="flex flex-col gap-2" onSubmit={(event) => { event.preventDefault(); void connect(); }}>
-      <input type="email" autoComplete="off" spellCheck={false} dir="ltr" disabled={busy} aria-label={t("email.address")} placeholder={t("email.address")} value={address} onChange={(event) => setAddress(event.target.value)} className={fieldClassName} />
-      <input type="password" autoComplete="new-password" spellCheck={false} dir="ltr" disabled={busy} aria-label={t("email.password")} placeholder={t("email.password")} value={password} onChange={(event) => setPassword(event.target.value)} className={fieldClassName} />
-      {needsServer && <EmailServerInputs value={server} onChange={setServer} className={fieldClassName} />}
-      {anyScreenConnecting && <EmailCheckLines reading={reading ? { state: "done", host: reading } : { state: "waiting" }} sending={{ state: "waiting" }} />}
-      {refusal && (refusal.signIn ? <EmailSignInNote hint={refusal.signIn} /> : <p role="alert" className="text-[12px] text-danger">{refusal.error}</p>)}
-      <div className="flex flex-wrap items-center gap-2">
+    <form data-email-form className={inbox ? "bui-email-form" : "flex flex-col gap-2"} onSubmit={(event) => { event.preventDefault(); void connect(); }}>
+      <EmailField inbox={inbox} type="email" disabled={busy} label={t("email.address")} value={address} onChange={setAddress} className={fieldClassName} />
+      <EmailField inbox={inbox} type="password" disabled={busy} label={t("email.password")} value={password} onChange={setPassword} className={fieldClassName} />
+      {needsServer && <EmailServerInputs value={server} onChange={setServer} className={fieldClassName} inbox={inbox} disabled={inbox && busy} />}
+      {anyScreenConnecting && <EmailCheckLines inbox={inbox} reading={reading ? { state: "done", host: reading } : { state: "waiting" }} sending={{ state: "waiting" }} />}
+      {refusal && (refusal.signIn ? <EmailSignInNote hint={refusal.signIn} inbox={inbox} />
+        : inbox ? <BuiAlert type="error" content={refusal.error} /> : <p role="alert" className="text-[12px] text-danger">{refusal.error}</p>)}
+      {inbox ? <div className="bui-request-actions">
+        {!needsServer && !busy && <BuiButton size="sm" variant="ghost" onClick={() => setNeedsServer(true)}>{t("email.typeServer")}</BuiButton>}
+        <BuiButton size="sm" htmlType="submit" loading={busy} disabled={!address.trim() || !password} variant="primary">{t("connectors.action.connect")}</BuiButton>
+      </div> : <div className="flex flex-wrap items-center gap-2">
         <button type="submit" disabled={busy || !address.trim() || !password} className={submitClassName} style={submitStyle}>
           {busy ? <Loader2 size={14} className="animate-spin" /> : t("connectors.action.connect")}
         </button>
         {!needsServer && !busy && <button type="button" onClick={() => setNeedsServer(true)} className={EMAIL_LINK}>{t("email.typeServer")}</button>}
-      </div>
+      </div>}
       {footer}
     </form>
   );

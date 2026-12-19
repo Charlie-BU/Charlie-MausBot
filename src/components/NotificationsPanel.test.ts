@@ -92,6 +92,20 @@ describe("postNotificationRead", () => {
   afterEach(() => vi.unstubAllGlobals());
   const reply = (ok: boolean, body: unknown = {}) => ({ ok, json: async () => body });
 
+  it("submits once during a failed read, restores unread rows once and allows a retry", async () => {
+    const feed = [{ id: "n1", read: false }];
+    const fetchMock = vi.fn().mockResolvedValueOnce(reply(false)).mockResolvedValueOnce(reply(true, { notifications: feed })).mockResolvedValueOnce(reply(true));
+    vi.stubGlobal("fetch", fetchMock);
+    const dispatch = vi.fn();
+    const mark = () => postNotificationRead("/api/notifications/read-all", dispatch, { type: "notificationsMarkAllRead" });
+    await Promise.all([mark(), mark()]);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(dispatch.mock.calls).toEqual([[{ type: "notificationsMarkAllRead" }], [{ type: "notificationsHydrated", notifications: feed }]]);
+    await mark();
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(dispatch).toHaveBeenCalledTimes(3);
+  });
+
   it("does nothing more when the server accepts the request", async () => {
     const fetchMock = vi.fn().mockResolvedValue(reply(true));
     vi.stubGlobal("fetch", fetchMock);

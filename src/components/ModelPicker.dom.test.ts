@@ -345,7 +345,8 @@ it("keeps the reasoning menu in the same modal layer and accepts a pointer selec
     await settle();
     const choices = dialog.querySelector<HTMLElement>('[role="menu"][aria-label="Reasoning effort"]')!;
     expect(choices.parentElement).toBe(picker.parentElement);
-    expect(choices.classList.contains("z-[81]")).toBe(true);
+    expect(choices.classList.contains("bui-actions")).toBe(true);
+    expect(choices.dataset.theme).toBeDefined();
     const high = [...choices.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')].find(row => row.textContent === "High")!;
     flushSync(() => high.dispatchEvent(new Event("pointerdown", { bubbles: true })));
     expect(menu()).toBe(picker);

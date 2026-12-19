@@ -47590,7 +47590,9 @@
       "chat.notice.phone.write.PHONE_SAVE_PHOTO": "c1c9f7fed4d81605529eb9a5649a0927cbe37994811f30e083409c799a5cebfe",
       "chat.notice.phone.write.PHONE_UPDATE_PHOTO": "43d0d352d871e0386625e4f338b5b6c0486bc8cbab0ef19ef6d96f250ff4bb4f",
       "chat.notice.phone.write.PHONE_DELETE_PHOTOS": "b528991c4200c52533ece5d2396fe3e59f1aca65d2205bf3bbe9d25fd8dd95f0",
-      "chat.notice.phone.write.PHONE_RUN_SHORTCUT": "2ce6d78576e3e8dfe2c258c8a093f84079141b62a548949942bc5c0c53265231"
+      "chat.notice.phone.write.PHONE_RUN_SHORTCUT": "2ce6d78576e3e8dfe2c258c8a093f84079141b62a548949942bc5c0c53265231",
+      "inbox.emptyHint": "0105954275918cda7ea87a1d942173015f96aaf820ba74a4bd07386d6426b4d8",
+      "shortcuts.new-thread": "3fb707417e2f33bda62583185a5f38f34990d0327583a776f29666f092624735"
     },
     "zh-tw": {
       "chat.error.restartCheck": "ec6b6231c4ea581dec5e30371aaa5fb8f1005303fc310a2dd5e3da6252f241da",

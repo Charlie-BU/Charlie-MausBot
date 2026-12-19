@@ -1,67 +1,118 @@
 import {
   useEffect,
+  useLayoutEffect,
+  useEffectEvent,
   useId,
   useRef,
-  type KeyboardEvent,
   type ReactNode,
   type RefObject,
 } from "react";
 import { IconClose } from "./icons";
-import { renderPortal, useFloatingPosition, usePortalHost, usePresence } from "./provider";
+import { usePopupDismiss } from "./popup";
+import { renderPortal, useBuiScope, useFloatingPosition, usePortalHost, usePresence } from "./provider";
 
-function useDialogFocus(open: boolean, mounted: boolean, returnFocusRef?: RefObject<HTMLElement | null>) {
-  const ref = useRef<HTMLDivElement>(null);
+function isFrontModal(element: HTMLElement) {
+  if (element.closest("[inert]")) return false;
+  const doc = element.ownerDocument;
+  const native = doc.querySelector("dialog[open]");
+  if (native && !native.contains(element)) return false;
+  const modals = Array.from(doc.querySelectorAll('[aria-modal="true"]')).filter((node) => !node.closest("[inert]"));
+  return modals.at(-1) === element;
+}
 
-  useEffect(() => {
+function tabStops(dialog: HTMLElement) {
+  return Array.from(dialog.querySelectorAll<HTMLElement>(
+    'a[href], button, input, select, textarea, [tabindex], [contenteditable="true"]',
+  )).filter((element) => element.tabIndex >= 0 && !element.matches(":disabled")
+    && !element.closest("[inert], [hidden]") && element.getClientRects().length > 0
+    && getComputedStyle(element).visibility !== "hidden");
+}
+
+const scrollLocks = new WeakMap<Document, { count: number; overflow: string }>();
+
+function lockScroll(doc: Document) {
+  const lock = scrollLocks.get(doc) ?? { count: 0, overflow: doc.body.style.overflow };
+  if (lock.count++ === 0) doc.body.style.overflow = "hidden";
+  scrollLocks.set(doc, lock);
+  return () => {
+    if (--lock.count) return;
+    scrollLocks.delete(doc);
+    doc.body.style.overflow = lock.overflow;
+  };
+}
+
+export function useModalFocus<T extends HTMLElement>(open: boolean, returnFocusRef?: RefObject<HTMLElement | null>, host?: HTMLElement | null) {
+  const ref = useRef<T>(null);
+  useLayoutEffect(() => {
     const dialog = ref.current;
     if (!dialog || !open) return;
-    const previous = dialog.ownerDocument.activeElement;
-    const auto = dialog.querySelector<HTMLElement>(
-      "input:not([disabled]):not([type='hidden']), textarea:not([disabled]), button[data-autofocus]:not([disabled])",
+    const doc = dialog.ownerDocument;
+    const unlock = lockScroll(doc);
+    const previous = doc.activeElement;
+    const auto = dialog.querySelector<HTMLElement>("[data-autofocus]:not(:disabled)") ?? dialog.querySelector<HTMLElement>(
+      "input:not(:disabled):not([type='hidden']), textarea:not(:disabled)",
     );
-    if (auto) auto.focus();
-    else if (!dialog.contains(previous)) dialog.focus();
-    return () => {
-      const target =
-        previous instanceof HTMLElement &&
-        previous.isConnected &&
-        previous !== dialog.ownerDocument.body &&
-        !dialog.contains(previous)
-          ? previous
-          : returnFocusRef?.current;
-      target?.focus();
+    if (!dialog.contains(previous)) (auto ?? dialog).focus({ preventScroll: true });
+    const tab = (event: KeyboardEvent) => {
+      if (event.key !== "Tab" || event.defaultPrevented || !isFrontModal(dialog)) return;
+      if (doc.querySelector('[role="menu"]:not([inert], [inert] *)')) return;
+      const stops = tabStops(dialog);
+      const first = stops[0] ?? dialog;
+      const last = stops.at(-1) ?? dialog;
+      const current = doc.activeElement;
+      if (!dialog.contains(current) || current === dialog || current === (event.shiftKey ? first : last)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      }
     };
-  }, [open, mounted, returnFocusRef]);
+    doc.addEventListener("keydown", tab);
+    return () => {
+      unlock();
+      doc.removeEventListener("keydown", tab);
+      const target = returnFocusRef?.current ?? (previous instanceof HTMLElement && previous !== doc.body
+        && !dialog.contains(previous) ? previous : null);
+      if (target?.isConnected && !target.closest("[inert]")) target.focus({ preventScroll: true });
+    };
+  }, [open, host, returnFocusRef]);
+  return ref;
+}
 
-  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    if (
-      event.key !== "Tab" ||
-      !(event.target instanceof Element) ||
-      event.target.closest('[role="dialog"], [role="alertdialog"]') !== event.currentTarget
-    ) {
-      return;
-    }
-    const dialog = event.currentTarget;
-    const stops = Array.from(
-      dialog.querySelectorAll<HTMLElement>(
-        'a[href], button, input, select, textarea, [tabindex], [contenteditable="true"]',
-      ),
-    ).filter(
-      (element) =>
-        element.tabIndex >= 0 &&
-        !element.matches(":disabled") &&
-        element.getClientRects().length > 0 &&
-        getComputedStyle(element).visibility !== "hidden",
-    );
-    const first = stops[0] ?? dialog;
-    const last = stops.at(-1) ?? dialog;
-    if (event.target === dialog || event.target === (event.shiftKey ? first : last)) {
-      event.preventDefault();
-      (event.shiftKey ? last : first).focus();
-    }
-  }
+export function BuiDialogHeader({ id, title, closeLabel, onClose, disabled }: {
+  id?: string;
+  title?: ReactNode;
+  closeLabel: string;
+  onClose?: () => void;
+  disabled?: boolean;
+}) {
+  return (
+    <div className="bui-dialog-header" data-dialog-title="">
+      <h3 id={id} className="bui-dialog-title">{title}</h3>
+      {onClose && (
+        <button type="button" className="bui-dialog-close" disabled={disabled} aria-label={closeLabel} onClick={onClose}>
+          <IconClose size={16} />
+        </button>
+      )}
+    </div>
+  );
+}
 
-  return { ref, onKeyDown };
+export function BuiDialogBody({ children, busy }: { children: ReactNode; busy?: boolean }) {
+  const body = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = body.current;
+    if (!el) return;
+    const update = () => {
+      if (el.scrollHeight > el.clientHeight) el.tabIndex = 0;
+      else el.removeAttribute("tabindex");
+    };
+    update();
+    if (typeof ResizeObserver !== "function") return;
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    for (const child of el.children) observer.observe(child);
+    return () => observer.disconnect();
+  }, [children]);
+  return <div className="bui-dialog-body bui-scroll" ref={body} inert={busy || undefined}>{children}</div>;
 }
 
 export function BuiModal({
@@ -71,6 +122,8 @@ export function BuiModal({
   role = "dialog",
   onClose,
   footer,
+  toolbar,
+  layout = "form",
   width,
   closable = true,
   closeLabel = "Close",
@@ -78,6 +131,9 @@ export function BuiModal({
   maskClosable = true,
   returnFocusRef,
   className = "",
+  backdropLayer = "bui-dialog-layer",
+  describedBy,
+  busy,
   children,
 }: {
   open: boolean;
@@ -86,6 +142,8 @@ export function BuiModal({
   role?: "dialog" | "alertdialog";
   onClose: () => void;
   footer?: ReactNode;
+  toolbar?: ReactNode;
+  layout?: "confirm" | "form" | "directory" | "preview";
   width?: string | number;
   closable?: boolean;
   closeLabel?: string;
@@ -93,59 +151,73 @@ export function BuiModal({
   maskClosable?: boolean;
   returnFocusRef?: RefObject<HTMLElement | null>;
   className?: string;
+  backdropLayer?: string;
+  describedBy?: string;
+  busy?: boolean;
   children: ReactNode;
 }) {
   const host = usePortalHost();
   const titleId = useId();
   const presence = usePresence(open, 180);
-  const focus = useDialogFocus(open, presence.mounted, returnFocusRef);
+  const ref = useModalFocus<HTMLDivElement>(open, returnFocusRef, host);
+
+  useLayoutEffect(() => {
+    if (open && busy && ref.current && isFrontModal(ref.current)) ref.current.focus({ preventScroll: true });
+  }, [open, busy, ref]);
+
+  const scope = useBuiScope(`bui-backdrop ${backdropLayer}`);
+  const dismiss = useEffectEvent(onClose);
 
   useEffect(() => {
-    if (!open || !escToExit) return;
-    const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key === "Escape" && !e.defaultPrevented) {
-        e.preventDefault();
-        e.stopPropagation();
-        onClose();
-      }
+    if (!open) return;
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
+      const dialog = ref.current;
+      if (!dialog || !isFrontModal(dialog)) return;
+      if (Array.from(doc.querySelectorAll('[role="menu"]')).some((node) => !node.closest("[inert]"))) return;
+      event.preventDefault();
+      if (escToExit && !busy) dismiss();
     };
-    document.addEventListener("keydown", onKey, true);
-    return () => document.removeEventListener("keydown", onKey, true);
-  }, [open, escToExit, onClose]);
+    const doc = ref.current?.ownerDocument ?? document;
+    const win = doc.defaultView;
+    const windowKey = (event: globalThis.KeyboardEvent) => { if (!(event.target instanceof Node)) onKey(event); };
+    doc.addEventListener("keydown", onKey);
+    win?.addEventListener("keydown", windowKey);
+    return () => {
+      doc.removeEventListener("keydown", onKey);
+      win?.removeEventListener("keydown", windowKey);
+    };
+  }, [open, busy, escToExit, ref]);
 
   if (!presence.mounted) return null;
   return renderPortal(
     <div
       data-state={presence.state}
+      data-dialog-layout={layout}
       data-settings-dialog=""
-      className="bui bui-backdrop"
+      {...scope}
+      {...presence.exitProps}
       onMouseDown={(e) => {
-        if (maskClosable && e.target === e.currentTarget) onClose();
+        if (open && !busy && maskClosable && e.target === e.currentTarget) onClose();
       }}
     >
       <div
-        {...focus}
+        ref={ref}
         tabIndex={-1}
         role={role}
         aria-modal="true"
+        aria-busy={busy}
+        aria-describedby={describedBy}
         aria-label={ariaLabel}
         aria-labelledby={!ariaLabel && title ? titleId : undefined}
         className={`bui-modal ${className}`.trim()}
         style={width ? { width } : undefined}
       >
         {(title !== undefined || closable) && (
-          <div className="bui-dialog-header" data-dialog-title="">
-            <h3 id={titleId} className="bui-dialog-title">
-              {title}
-            </h3>
-            {closable && (
-              <button type="button" className="bui-dialog-close" aria-label={closeLabel} onClick={onClose}>
-                <IconClose size={16} />
-              </button>
-            )}
-          </div>
+          <BuiDialogHeader id={titleId} title={title} closeLabel={closeLabel} onClose={closable ? onClose : undefined} disabled={busy} />
         )}
-        <div className="bui-dialog-body bui-scroll">{children}</div>
+        {toolbar && <div className="bui-dialog-toolbar" inert={busy || undefined}>{toolbar}</div>}
+        <BuiDialogBody busy={busy}>{children}</BuiDialogBody>
         {footer !== undefined && footer !== null && <div className="bui-dialog-footer">{footer}</div>}
       </div>
     </div>,
@@ -173,32 +245,30 @@ export function BuiDropdown({
   const host = usePortalHost();
   const presence = usePresence(open, 150);
   const floating = useFloatingPosition(ref, presence.mounted, {
+    popupRef,
     align,
     placement,
     minWidth: 132,
     estimatedHeight: 200,
   });
 
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      const target = e.target as Node;
-      if (!ref.current?.contains(target) && !popupRef.current?.contains(target)) onOpenChange(false);
-    };
-    const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        e.stopPropagation();
-        onOpenChange(false);
-      }
-    };
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey, true);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onKey, true);
-    };
-  }, [open, onOpenChange]);
+  const scope = useBuiScope(`bui-menu-popup ${floating.side === "top" ? "bui-menu-popup-top" : ""} ${align === "right" ? "bui-menu-popup-right" : ""}`);
+  usePopupDismiss(open, ref, popupRef, () => onOpenChange(false), (event) => {
+    if (event.key === "Tab") {
+      event.preventDefault();
+      ref.current?.querySelector("button")?.focus({ preventScroll: true });
+      onOpenChange(false);
+      return;
+    }
+    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+    const items = Array.from(popupRef.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]:not(:disabled),button:not(:disabled)') ?? []);
+    if (!items.length) return;
+    event.preventDefault();
+    const at = items.indexOf(document.activeElement as HTMLElement);
+    const index = event.key === "Home" ? 0 : event.key === "End" ? items.length - 1 :
+      event.key === "ArrowDown" ? (at + 1) % items.length : (at > 0 ? at : items.length) - 1;
+    items[index]?.focus();
+  });
 
   return (
     <div ref={ref} style={{ position: "relative", display: "inline-flex" }}>
@@ -209,7 +279,8 @@ export function BuiDropdown({
             ref={popupRef}
             role="menu"
             data-state={presence.state}
-            className={`bui bui-menu-popup ${floating.side === "top" ? "bui-menu-popup-top" : ""} ${align === "right" ? "bui-menu-popup-right" : ""}`}
+            {...scope}
+            {...presence.exitProps}
             style={floating.style}
           >
             {menu}

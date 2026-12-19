@@ -2,6 +2,9 @@
 // answers in the chat, in the inbox's copy of it and in the inbox panel.
 import { useMemo, useState } from "react";
 import { Check } from "lucide-react";
+import { BuiAlert, BuiButton, BuiChoiceRow, SegmentedControl } from "@/beautiful";
+import { AnswerField } from "./AnswerField";
+import { InboxRequest } from "./inbox/InboxRequest";
 import { useStore, type Message } from "@/state/store";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -22,6 +25,7 @@ import {
   STATUS_TEXT_ACTION,
   ASK_SMALL_PILL,
   askPrimary,
+  moveChoiceFocus,
   returnFocusToComposer,
   settledAnswer,
   type Asker,
@@ -88,12 +92,14 @@ export function QuestionCard({
   asker,
   message,
   typedPast = false,
+  onSubmitInbox,
 }: {
   threadId: string;
   asker?: Asker;
   message: Message;
   /** The person has written in the chat since: the choices recede, and still answer. */
   typedPast?: boolean;
+  onSubmitInbox?(message: string, onError: () => void): boolean;
 }) {
   const { dispatch } = useStore();
   const origin = useInboxOrigin(message);
@@ -128,8 +134,10 @@ export function QuestionCard({
     if (answers.some((entry) => !entry.length)) return;
     const message = card.questionRequest ? formatQuestionAnswers(questions, answers) : cardAnswerFor(card, answers[0]![0]!);
     if (!message) return;
+    if (onSubmitInbox && !onSubmitInbox(message, () => setFailed(true))) return;
     setFailed(false);
     setSent({ answer: message, ...(label ? { label } : {}) });
+    if (onSubmitInbox) return;
     returnFocusToComposer();
     dispatch({ type: "decideRequest", threadId, requestId: card.requestId, behavior: "answer", message, onError: () => setFailed(true) });
   }
@@ -160,6 +168,43 @@ export function QuestionCard({
     ? <AskHeader asker={asker} line={t("ask.header.asks", { name: asker.name })} origin={origin} />
     : undefined;
   const needsSubmit = !oneTap || multi || questions.length > 1;
+
+  if (onSubmitInbox) {
+    return (
+      <InboxRequest ariaLabel={t("question.aria.card")} title={t("question.card.title")}
+        meta={t("question.progress", { answered: answered.filter(Boolean).length, count: questions.length })}
+        footer={needsSubmit && current.options.length > 0 && (
+          <BuiButton variant="primary" size="sm" disabled={!complete} loading={sending} onClick={() => send(drafts)}>
+            {t("question.submitAll")}
+          </BuiButton>
+        )}>
+        {card.questionRequest?.origin === "output" && <p className="bui-meta">{t("question.origin.badge")}</p>}
+        <div className="bui-questions-tabs bui-scroll">
+          <SegmentedControl label={t("question.aria.tabs")} roleMode="tabs" size="sm" value={String(currentIndex)}
+            onChange={(value) => setActive(Number(value))}
+            options={questions.map((question, index) => ({
+              value: String(index),
+              label: <>{answered[index] && <Check size={13} aria-hidden />}<span dir="auto">{tabLabel(question, index)}</span></>,
+            }))} />
+        </div>
+        <ExpandableText text={current.question} />
+        {multi && <p className="bui-meta">{t("question.multiHint")}</p>}
+        {current.options.length > 0 && (
+          <div className="bui-options-list" role={multi ? "group" : "radiogroup"} aria-label={current.question} onKeyDown={moveChoiceFocus}>
+            {current.options.map((option, index) => (
+              <BuiChoiceRow key={option.label} title={option.label} description={option.description} multi={multi}
+                tabIndex={multi || (draft.picked[0] ? draft.picked[0] === option.label : index === 0) ? 0 : -1}
+                checked={draft.picked.includes(option.label)} disabled={sending} onClick={() => choose(option.label)} />
+            ))}
+          </div>
+        )}
+        {freeText && <AnswerField label={current.options.length ? t("question.somethingElse") : current.question}
+          placeholder={current.options.length ? t("question.somethingElse") : t("question.answerPlaceholder")}
+          value={draft.custom} onChange={(custom) => update(currentIndex, { custom })} maxLength={MAX_CUSTOM_ANSWER} onSend={typed} sending={sending} />}
+        {failed && <BuiAlert type="error" content={t("ask.error")} />}
+      </InboxRequest>
+    );
+  }
 
   return (
     <AskCard

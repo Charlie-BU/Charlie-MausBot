@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useBuiScope } from "@/beautiful/provider";
+import { useId, useState } from "react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 
@@ -16,16 +17,19 @@ export function expandableTextClass(expanded: boolean): string {
 
 export function ExpandableText({ text, className }: { text: string; className?: string }) {
   const [expanded, setExpanded] = useState(false);
+  const id = useId();
+  const link = useBuiScope("bui-link mt-1");
   const long = expandableTextIsLong(text);
   return (
     <div>
-      <div className={cn(className, expandableTextClass(long ? expanded : true))}>{text}</div>
+      <div id={id} className={cn(className, expandableTextClass(long ? expanded : true))}>{text}</div>
       {long && (
         <button
           type="button"
+          aria-controls={id}
           aria-expanded={expanded}
           onClick={() => setExpanded((open) => !open)}
-          className="mt-1 text-[13px] font-medium text-accent hover:underline"
+          {...link}
         >
           {expanded ? t("question.showLess") : t("question.showFull")}
         </button>

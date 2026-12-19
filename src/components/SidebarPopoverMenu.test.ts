@@ -30,10 +30,10 @@ it("draws an item's attention dot on the item itself, in its tone", () => {
     { key: "plain", label: "Settings", onSelect: () => {} },
   ]);
   const item = (label: string) => html.split('role="menuitem"').find((chunk) => chunk.includes(`>${label}</span>`)) ?? "";
-  expect(item("Restart to update")).toContain("rounded-full bg-accent");
-  expect(item("Update failed")).toContain("rounded-full bg-danger");
-  expect(item("Settings")).not.toMatch(/rounded-full bg-(accent|danger)/);
-  expect(html.split('role="menu"')[0]).not.toMatch(/rounded-full bg-(accent|danger)/);
+  expect(item("Restart to update")).toContain("rounded-full bui-menu-dot\"");
+  expect(item("Update failed")).toContain("rounded-full bui-menu-dot is-danger");
+  expect(item("Settings")).not.toMatch(/bui-menu-dot/);
+  expect(html.split('role="menu"')[0]).not.toMatch(/bui-menu-dot/);
 });
 
 it("lets a sentence wrap instead of cutting it short, with its icon on the first line", () => {
@@ -57,7 +57,7 @@ it("puts what a one-line row leaves out in its tooltip, drawn the same as every 
   expect(row("cloud-move")).toContain('title="My Cloud did not answer."');
   expect(row("settings")).not.toContain("title=");
   const look = (key: string) => row(key).match(/ class="([^"]*)"/)?.[1];
-  expect(look("settings")).toMatch(/\bitems-center\b/);
+  expect(look("settings")).toMatch(/\bbui-menu-item\b/);
   expect(look("cloud-move")).toBe(look("settings"));
   expect(row("cloud-move")).toContain('<span class="flex-1 truncate">Try My Cloud move again</span>');
 });

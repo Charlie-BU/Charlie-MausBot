@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { X } from "lucide-react";
+import { Check, Minus, X } from "lucide-react";
 import { useStore, visibleMessages, type Message } from "@/state/store";
-import { cn } from "@/lib/cn";
+import { BuiChoiceRow, BuiIconButton, useBuiScope } from "@/beautiful";
+import { AnswerField } from "./AnswerField";
 import { t } from "@/lib/i18n";
 import { mcpRequestActionLabel } from "@/lib/mcp-request-label";
 import { isPersistentQuestionCard, parseChoices } from "../../shared/ask-question";
-import { ASK_QUIET_BUTTON, AskCard, AskChoices, AskReply, AskSettledLine, returnFocusToComposer, settledAnswer } from "./AskCard";
+import { moveChoiceFocus, returnFocusToComposer } from "./AskCard";
 import { ExpandableText } from "./ExpandableText";
 
 const MAX_CHOICES = 6;
@@ -41,6 +42,7 @@ export function OptionCard({
 }) {
   const { state, dispatch } = useStore();
   const [custom, setCustom] = useState("");
+  const scope = useBuiScope("bui-options");
   const card = message.card;
   const bot = state.bots.find((candidate) => candidate.id === botId);
   const panel = state.forkPanel;
@@ -72,54 +74,46 @@ export function OptionCard({
     ? () => dispatch({ type: "dismissCard", botId, threadId, messageId: message.id, groupId })
     : undefined;
 
+  const close = dismiss && <BuiIconButton label={t("onboarding.card.dismiss")} icon={<X size={14} aria-hidden />} size="sm" onClick={dismiss} />;
   if (card.requestId && card.answered) {
     const closed = !card.answeredText && (card.answered === "deny" || card.answered === "unavailable");
     const picked = closed ? undefined : card.answeredText ?? (card.answered === "answer" || card.answered === "allow" ? "" : card.answered);
+    const value = picked && optionLabel(picked);
     return (
-      <AskSettledLine
-        ariaLabel={card.title}
-        tone={picked === undefined ? "closed" : "done"}
-        action={dismiss && (
-          <button type="button" onClick={dismiss} aria-label={t("onboarding.card.dismiss")} title={t("onboarding.card.dismiss")} className={cn(ASK_QUIET_BUTTON, "w-7 self-center px-0")}>
-            <X size={14} />
-          </button>
-        )}
-      >
-        {closed ? t("question.status.closed") : picked ? settledAnswer(optionLabel(picked), labels) : <span>{card.title} · {t("question.status.answered")}</span>}
-      </AskSettledLine>
+      <div {...scope} role="group" aria-label={card.title} data-ask-card="settled" data-look="ask-card" data-tone={closed ? "closed" : "done"}>
+        {closed ? <Minus size={14} aria-hidden /> : <Check size={14} aria-hidden />}
+        <span dir="auto" aria-live="polite">
+          {closed ? t("question.status.closed") : value ? <>{t(labels.includes(value) ? "ask.settled.chose" : "ask.settled.answered")} <bdi>{value}</bdi></>
+            : <>{card.title} · {t("question.status.answered")}</>}
+        </span>
+        {close}
+      </div>
     );
   }
 
+  const selected = card.answeredText ?? card.answered;
   return (
-    <AskCard
-      ariaLabel={card.title}
-      title={card.title}
-      explanation={card.subtitle ? <ExpandableText text={card.subtitle} className="text-[14px] leading-5 text-ink-secondary" /> : undefined}
-      onDismiss={dismiss}
-      dismissLabel={t("onboarding.card.dismiss")}
-    >
+    <div {...scope} role="group" aria-label={card.title} data-ask-card="pending" data-look="ask-card"
+      onKeyDown={(event) => {
+        if (!dismiss || event.key !== "Escape" || event.defaultPrevented || event.nativeEvent.isComposing) return;
+        event.preventDefault();
+        event.stopPropagation();
+        dismiss();
+      }}>
+      <div className="bui-options-title"><bdi dir="auto">{card.title}</bdi>{close}</div>
+      {card.subtitle && <ExpandableText text={card.subtitle} className="bui-muted" />}
       {options.length > 0 && (
-        <AskChoices
-          choices={labels.map((label) => ({ label }))}
-          label={card.title}
-          picked={card.answeredText ?? card.answered ? [optionLabel(card.answeredText ?? card.answered!)] : []}
-          disabled={Boolean(card.answered)}
-          quiet={quiet}
-          onPick={(label) => answer(options[labels.indexOf(label)] ?? label)}
-        />
-      )}
-      {!card.answered && !card.tool && !card.fixedOptions && (
-        <div className={options.length > 0 ? "mt-2" : undefined}>
-          <AskReply
-            label={t("onboarding.card.custom")}
-            placeholder={t(options.length ? "question.somethingElse" : "onboarding.card.custom")}
-            color={bot?.color}
-            value={custom}
-            onChange={setCustom}
-            onSend={answer}
-          />
+        <div className="bui-options-list" data-quiet={quiet || undefined} role="radiogroup" aria-label={card.title} onKeyDown={moveChoiceFocus}>
+          {labels.map((label, index) => (
+            <BuiChoiceRow key={options[index]} title={label} disabled={!!card.answered} checked={!!selected && optionLabel(selected) === label}
+              onClick={() => answer(options[index]!)} />
+          ))}
         </div>
       )}
-    </AskCard>
+      {!card.answered && !card.tool && !card.fixedOptions && (
+        <AnswerField label={t("onboarding.card.custom")} placeholder={t(options.length ? "question.somethingElse" : "onboarding.card.custom")}
+          value={custom} onChange={setCustom} onSend={answer} />
+      )}
+    </div>
   );
 }

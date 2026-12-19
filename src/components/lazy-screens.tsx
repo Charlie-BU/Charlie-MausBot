@@ -1,5 +1,6 @@
 import { useEffect, useState, type ComponentType, type ReactNode } from "react";
 import { overlayPortal as createPortal } from "@/components/ModalPresence";
+import { BuiButton, useBuiScope } from "@/beautiful";
 import { t } from "@/lib/i18n";
 
 // Not React.lazy: it suspends on every first render even with the chunk loaded (React holds a commit after a fallback
@@ -47,19 +48,9 @@ export function lazyScreen<Props>(
 
 function ScreenUnavailable() {
   return createPortal(
-    <div
-      role="alert"
-      data-screen-unavailable
-      className="fixed bottom-4 left-1/2 z-[100] flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 rounded-xl border border-danger/30 bg-card px-3.5 py-2.5 text-[13px] text-danger shadow-xl"
-    >
+    <div role="alert" data-screen-unavailable {...useBuiScope("bui-screen-error")}>
       <span>{t("screenLoad.failed")}</span>
-      <button
-        type="button"
-        onClick={() => window.location.reload()}
-        className="shrink-0 rounded-md px-1.5 py-0.5 font-medium text-accent interaction:bg-raised/50"
-      >
-        {t("screenLoad.reload")}
-      </button>
+      <BuiButton size="sm" onClick={() => window.location.reload()}>{t("screenLoad.reload")}</BuiButton>
     </div>,
     document.body,
   );

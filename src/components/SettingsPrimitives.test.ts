@@ -12,7 +12,8 @@ describe("settings primitives", () => {
       message: createElement("p", { role: "alert" }, "Could not save"),
     }));
     expect(html).toMatch(/role="group" aria-labelledby="[^"]+"/);
-    expect(html).toContain("sm:grid-cols-[minmax(0,1fr)_auto]");
+    expect(html).toContain("bui-setting-body");
+    expect(html).toMatch(/bui-setting-meta.*role="alert".*<\/div>.*bui-setting-control.*<\/select>/);
     expect(html).toContain('aria-label="App language"');
     expect(html).toContain('<p role="alert">Could not save</p>');
     expect(html).not.toContain("bg-card");
@@ -23,10 +24,10 @@ describe("settings primitives", () => {
       title: "Profile",
       children: createElement(Switch, { checked: true, disabled: true, "aria-label": "Analytics" }),
     }));
-    expect(html).toContain("bg-card");
+    expect(html).toContain("bui-setting-rows");
     expect(html).toContain('type="button" role="switch" aria-checked="true"');
     expect(html).toContain('aria-label="Analytics"');
     expect(html).toContain('disabled=""');
-    expect(html).toContain("motion-reduce:transition-none");
+    expect(html).toContain("bui-switch-knob");
   });
 });

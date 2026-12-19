@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { IconCalendar, IconChevronLeft, IconChevronRight } from "./icons";
-import { renderPortal, useFloatingPosition, usePortalHost, usePresence } from "./provider";
+import { usePopupDismiss } from "./popup";
+import { renderPortal, useBuiScope, useFloatingPosition, usePortalHost, usePresence } from "./provider";
 
 export type BuiDateLocale = "zh" | "en";
 
@@ -91,6 +92,8 @@ function CalendarMonth({
   const isZh = locale === "zh";
   const today = todayIso();
   const cells = useMemo(() => buildMonthGrid(year, month), [year, month]);
+  const available = cells.filter(cell => !cell.outside && inBounds(cell.iso, minDate, maxDate));
+  const tabStop = available.find(cell => cell.iso === selectedStart) ?? available.find(cell => cell.iso === today) ?? available[0];
   const weekdays = isZh ? ["一", "二", "三", "四", "五", "六", "日"] : ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
   const monthLabel = isZh
     ? `${year}年 ${month + 1}月`
@@ -106,7 +109,7 @@ function CalendarMonth({
   return (
     <>
       <div className="bui-cal-header">
-        <span className="bui-cal-title">{monthLabel}</span>
+        <span className="bui-cal-title" aria-live="polite">{monthLabel}</span>
         <div className="bui-cal-nav">
           <button
             type="button"
@@ -133,7 +136,7 @@ function CalendarMonth({
           <span key={w}>{w}</span>
         ))}
       </div>
-      <div className="bui-cal-grid" role="grid">
+      <div className="bui-cal-grid" role="group" aria-label={monthLabel}>
         {cells.map((cell) => {
           const disabled = !inBounds(cell.iso, minDate, maxDate);
           const isSelected = cell.iso === selectedStart || Boolean(selectedEnd && cell.iso === selectedEnd);
@@ -154,6 +157,9 @@ function CalendarMonth({
               type="button"
               className={cls}
               disabled={disabled}
+              data-bui-day={cell.iso}
+              tabIndex={tabStop === cell ? 0 : -1}
+              aria-current={isToday ? "date" : undefined}
               aria-pressed={isSelected}
               aria-label={cell.iso}
               onClick={() => onSelect(cell.iso)}
@@ -193,36 +199,40 @@ export function BuiDatePicker({
   const [draft, setDraft] = useState(value);
   const [cursor, setCursor] = useState(() => parseYM(value));
   const rootRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const popupId = useId();
+  const focusDay = useRef<string | null>(null);
   const popupRef = useRef<HTMLDivElement>(null);
   const host = usePortalHost();
   const presence = usePresence(open && !disabled, 150);
-  const floating = useFloatingPosition(rootRef, presence.mounted, { minWidth: 280, estimatedHeight: 330 });
+  const floating = useFloatingPosition(rootRef, presence.mounted, { popupRef, minWidth: 280, estimatedHeight: 330 });
 
   useEffect(() => {
     setDraft(value);
     setCursor(parseYM(value));
   }, [value]);
 
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      const target = e.target as Node;
-      if (!rootRef.current?.contains(target) && !popupRef.current?.contains(target)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        e.stopPropagation();
-        setOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey, true);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onKey, true);
-    };
-  }, [open]);
+  const scope = useBuiScope("bui-calendar-popup");
+  useEffect(() => { if (disabled) setOpen(false); }, [disabled]);
+  usePopupDismiss(open && !disabled, rootRef, popupRef, () => setOpen(false));
+  useLayoutEffect(() => {
+    if (focusDay.current && open) {
+      popupRef.current?.querySelector<HTMLButtonElement>(`[data-bui-day="${focusDay.current}"]`)?.focus();
+    }
+    focusDay.current = null;
+  }, [open, cursor]);
+
+  const navigate = (iso: string) => {
+    if (!isValidIsoDate(iso) || !inBounds(iso, minDate, maxDate)) return;
+    focusDay.current = iso;
+    setCursor(parseYM(iso));
+    setOpen(true);
+  };
+  const select = (iso: string) => {
+    onChange(iso);
+    inputRef.current?.focus({ preventScroll: true });
+    setOpen(false);
+  };
 
   const commit = (raw: string) => {
     if (!raw.trim()) {
@@ -239,11 +249,19 @@ export function BuiDatePicker({
 
   const today = todayIso();
   const canPickToday = inBounds(today, minDate, maxDate);
+  const trigger = {
+    "aria-haspopup": "dialog" as const,
+    "aria-controls": open && !disabled ? popupId : undefined,
+    "aria-expanded": open && !disabled,
+  };
 
   return (
     <div ref={rootRef} style={{ position: "relative", display: "inline-flex" }}>
       <div className="bui-date-trigger" data-open={open && !disabled ? "true" : "false"}>
         <input
+          ref={inputRef}
+          {...trigger}
+          role="combobox"
           type="text"
           inputMode="numeric"
           disabled={disabled}
@@ -263,7 +281,13 @@ export function BuiDatePicker({
             }
           }}
           onKeyDown={(e) => {
-            if (e.key === "Enter") {
+            if (e.nativeEvent.isComposing) return;
+            if (e.key === "ArrowDown") {
+              e.preventDefault();
+              const day = isValidIsoDate(draft) ? draft : today;
+              navigate(minDate && day < minDate ? minDate : maxDate && day > maxDate ? maxDate : day);
+            } else if (e.key === "Enter") {
+              e.preventDefault();
               commit(draft);
               setOpen(false);
             }
@@ -271,6 +295,7 @@ export function BuiDatePicker({
           onBlur={() => setDraft(value)}
         />
         <button
+          {...trigger}
           type="button"
           className="bui-date-icon-btn"
           disabled={disabled}
@@ -284,10 +309,23 @@ export function BuiDatePicker({
         renderPortal(
           <div
             ref={popupRef}
-            className="bui bui-calendar-popup"
+            id={popupId}
+            {...scope}
+            {...presence.exitProps}
             data-state={presence.state}
             role="dialog"
-            aria-label={ariaLabel}
+            aria-label={ariaLabel || (isZh ? "日历" : "Calendar")}
+            onKeyDown={event => {
+              if (event.nativeEvent.isComposing || !(event.target instanceof HTMLButtonElement)) return;
+              const iso = event.target.dataset.buiDay;
+              if (!iso) return;
+              const forward = getComputedStyle(event.target).direction === "rtl" ? -1 : 1;
+              const delta = { ArrowLeft: -forward, ArrowRight: forward, ArrowUp: -7, ArrowDown: 7 }[event.key];
+              if (!delta) return;
+              event.preventDefault();
+              event.stopPropagation();
+              navigate(shiftIsoDate(iso, delta));
+            }}
             style={floating.style}
           >
             <CalendarMonth
@@ -303,23 +341,17 @@ export function BuiDatePicker({
               onNext={() =>
                 setCursor((c) => (c.month === 11 ? { year: c.year + 1, month: 0 } : { year: c.year, month: c.month + 1 }))
               }
-              onSelect={(iso) => {
-                onChange(iso);
-                setOpen(false);
-              }}
+              onSelect={select}
               footer={
                 <>
-                  <span className="bui-subtle" style={{ fontSize: 11.5 }}>
+                  <span className="bui-meta">
                     {value || placeholder}
                   </span>
                   {canPickToday && (
                     <button
                       type="button"
                       className="bui-cal-preset-btn"
-                      onClick={() => {
-                        onChange(today);
-                        setOpen(false);
-                      }}
+                      onClick={() => select(today)}
                     >
                       {isZh ? "今天" : "Today"}
                     </button>

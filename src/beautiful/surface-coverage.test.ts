@@ -1,0 +1,35 @@
+import { readFileSync, readdirSync } from "node:fs";
+import { expect, it } from "vitest";
+import legacyScreens from "./legacy-screens.json";
+
+const surfaces = [
+  "AboutDialog", "ConfirmDialog", "ExpandableText", "GlassScrollFrame", "InboxLine",
+  "KeyboardShortcutsModal", "NotificationsPanel", "OptionCard", "PageBoundary", "RightSidePanel",
+  "Select", "SettingsPrimitives", "ShortcutHint", "SidebarAttentionPanel", "SidebarBotActivity",
+  "SidebarInboxButton", "SidebarPinnedThreadsPanel", "SidebarPopoverMenu", "SwatchRadios", "ToolPageShell",
+].map(name => `${name}.tsx`).concat(
+  readdirSync("src/components/inbox").filter(name => name.endsWith(".tsx")).map(name => `inbox/${name}`),
+);
+
+const legacyColor = /\b(?:bg|text|border|ring|divide)-(?:ink|app|menu|inset|raised|hairline|accent|black|white|gray|slate|zinc|neutral|stone)\b/;
+const nativePrompt = /\bwindow\.(?:confirm|alert|prompt)\s*\(/;
+const visibleSelect = /<select\b(?![^>]*\bhidden\b)/;
+const screen = /(?:Page|Modal|Panel|Dialog|Window|Sheet|Screen|Drawer|Popover|View|Popup|Wizard)\.tsx$/;
+
+it("keeps legacy UI confined to screens still awaiting migration", () => {
+  const legacy = readdirSync("src", { recursive: true, encoding: "utf8" })
+    .map(file => file.replaceAll("\\", "/"))
+    .filter(file => screen.test(file) && !file.startsWith("testing/"))
+    .filter(file => {
+      const source = readFileSync(`src/${file}`, "utf8");
+      return legacyColor.test(source) || nativePrompt.test(source) || visibleSelect.test(source);
+    });
+  expect(legacy.sort()).toEqual(legacyScreens);
+});
+
+it.each(surfaces)("%s keeps controls and colors in Beautiful UI", file => {
+  const source = readFileSync(`src/components/${file}`, "utf8");
+  expect(source).not.toMatch(legacyColor);
+  expect(source).not.toMatch(nativePrompt);
+  expect(source).not.toMatch(visibleSelect);
+});

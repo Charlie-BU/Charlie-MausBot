@@ -1,13 +1,13 @@
 import { useState, type ReactNode } from "react";
 import { Check, ExternalLink } from "lucide-react";
 import type { InboxRow, InboxView } from "../../../shared/inbox";
-import { cn } from "@/lib/cn";
+import { BuiAlert, BuiButton } from "@/beautiful";
 import { t } from "@/lib/i18n";
 import type { Bot } from "@/state/store";
-import { replyToInboxRow, settleInboxRow } from "@/state/inbox";
-import { ASK_QUIET_ANSWER, AskReply } from "../AskCard";
-import { ELEVATED_CARD } from "../elevated";
-import { pendingApprovals, PendingApprovalActions, PendingApprovalPanel } from "../PendingApproval";
+import { beginInboxResponse, replyToInboxRow, useInboxResponding } from "@/state/inbox";
+import { AnswerField } from "../AnswerField";
+import { pendingApprovals } from "../PendingApproval";
+import { InboxApproval } from "./InboxApproval";
 import { ConnectorCard } from "../ConnectorCard";
 import { QuestionCard } from "../QuestionCard";
 import { SecretRequestCard } from "../SecretRequestCard";
@@ -23,71 +23,72 @@ function QuestionAnswer({ view, row, threadId, asker }: AnswerProps) {
   const { answer } = useInboxActions(view);
   const question = singleQuestion(row);
   if (!threadId) return null;
-  if (!question) return <QuestionCard threadId={threadId} asker={asker} message={asMessage(row)} />;
-  return <InboxQuestionAnswer row={row} question={question} asker={asker}
-    onAnswer={(response, failed) => { answer(row, response, failed); settleInboxRow(row); }} />;
+  if (!question) return <QuestionCard threadId={threadId} asker={asker} message={asMessage(row)}
+    onSubmitInbox={(message, onError) => answer(row, { behavior: "answer", message }, { onError })} />;
+  return <InboxQuestionAnswer row={row} question={question}
+    onAnswer={(response, onError) => answer(row, response, { onError, advance: true })} />;
 }
 
-function ApprovalAnswer({ row, threadId, asker }: AnswerProps) {
+function ApprovalAnswer({ view, row, threadId, asker }: AnswerProps) {
   const approval = threadId ? pendingApprovals([asMessage(row)])[0] : undefined;
   if (!approval || !threadId) return null;
-  return (
-    <div className={cn("rounded-[18px]", ELEVATED_CARD)}>
-      <PendingApprovalPanel pending={approval} count={1} index={0} botName={asker?.name ?? row.from.name} asker={asker}
-        actions={<PendingApprovalActions part="primary" tag="inbox" pending={approval} threadId={threadId} bot={asker} onCancelTurn={() => {}} />} />
-    </div>
-  );
+  return <InboxApproval pending={approval} row={row} view={view} threadId={threadId} asker={asker} />;
 }
 
 function ReviewAnswer({ view, row }: AnswerProps) {
   const { openInChat } = useInboxActions(view);
   return (
-    <div className="space-y-2">
-      <p className="text-[13px] text-ink-secondary">{t("inbox.reviewInChat")}</p>
-      <button type="button" onClick={() => openInChat(row)} className={ASK_QUIET_ANSWER}><ExternalLink size={15} aria-hidden="true" />{t("inbox.action.openInChat")}</button>
+    <div className="bui-answer">
+      <p className="bui-meta">{t("inbox.reviewInChat")}</p>
+      <BuiButton onClick={() => openInChat(row)} icon={<ExternalLink size={15} aria-hidden />}>{t("inbox.action.openInChat")}</BuiButton>
     </div>
   );
 }
 
 function PasswordAnswer({ row, threadId, asker }: AnswerProps) {
   const botId = row.from.botId;
-  return botId && threadId ? <SecretRequestCard botId={botId} color={asker?.color} threadId={threadId} message={asMessage(row)} /> : null;
+  return botId && threadId ? <SecretRequestCard inbox botId={botId} color={asker?.color} threadId={threadId} message={asMessage(row)} /> : null;
 }
 
 function ConnectAnswer({ row, threadId, asker }: AnswerProps) {
   const botId = row.from.botId;
-  return botId && threadId ? <ConnectorCard botId={botId} color={asker?.color} threadId={threadId} message={asMessage(row)} /> : null;
+  return botId && threadId ? <ConnectorCard inbox botId={botId} color={asker?.color} threadId={threadId} message={asMessage(row)} /> : null;
 }
 
 function SignInAnswer({ row, threadId, asker }: AnswerProps) {
   const botId = row.from.botId;
-  return botId && threadId ? <SignInRequestCard botId={botId} botName={asker?.name ?? row.from.name} color={asker?.color} threadId={threadId} message={asMessage(row)} /> : null;
+  return botId && threadId ? <SignInRequestCard inbox botId={botId} botName={asker?.name ?? row.from.name} color={asker?.color} threadId={threadId} message={asMessage(row)} /> : null;
 }
 
 function DoneButton({ view, row }: AnswerProps) {
   const { run } = useInboxActions(view);
+  const sending = useInboxResponding(row.id);
   if (row.tab !== "info") return null;
-  return <button type="button" data-inbox-action="done" onClick={() => run(row, "done")} className={ASK_QUIET_ANSWER}><Check size={15} aria-hidden="true" />{t("common.done")}</button>;
+  return <BuiButton data-inbox-action="done" disabled={sending} onClick={() => run(row, "done")} icon={<Check size={15} aria-hidden />}>{t("common.done")}</BuiButton>;
 }
 
 function ReplyAnswer(props: AnswerProps) {
-  const { view, row, asker } = props;
+  const { view, row } = props;
   const [reply, setReply] = useState("");
-  const [sending, setSending] = useState(false);
+  const sending = useInboxResponding(row.id);
+  const [failed, setFailed] = useState(false);
   const send = async (text: string) => {
-    if (sending) return;
-    setSending(true);
+    const finish = beginInboxResponse(row.id);
+    if (!finish) return;
+    setFailed(false);
     try {
       await replyToInboxRow(view, row, text);
       setReply("");
+    } catch {
+      setFailed(true);
     } finally {
-      setSending(false);
+      finish();
     }
   };
   return (
-    <div className="space-y-2">
-      <AskReply label={t("inbox.reply.placeholder")} placeholder={t("inbox.reply.placeholder")} color={asker?.color} value={reply} onChange={setReply}
-        onSend={(text) => void send(text)} sending={sending} multiline />
+    <div className="bui-answer">
+      <AnswerField label={t("inbox.reply.placeholder")} value={reply} onChange={setReply} onSend={(text) => void send(text)} sending={sending} />
+      {failed && <BuiAlert type="error" content={t("ask.error")} />}
       <DoneButton {...props} />
     </div>
   );
@@ -106,5 +107,5 @@ const ANSWERS: Record<InboxAnswerKind, (props: AnswerProps) => ReactNode> = {
 
 export function InboxAnswer({ kind, view, row, asker }: { kind: InboxAnswerKind; view: InboxView; row: InboxRow; asker?: Bot }) {
   const Answer = ANSWERS[kind];
-  return <div data-inbox-answer-kind={kind}><Answer view={view} row={row} threadId={answerThread(view, row)} asker={asker} /></div>;
+  return <div data-inbox-answer-kind={kind}><Answer key={row.card?.requestId} view={view} row={row} threadId={answerThread(view, row)} asker={asker} /></div>;
 }

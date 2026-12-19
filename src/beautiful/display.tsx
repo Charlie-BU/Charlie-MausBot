@@ -1,7 +1,6 @@
 import {
   useEffect,
   useId,
-  useRef,
   useState,
   type CSSProperties,
   type HTMLAttributes,
@@ -25,7 +24,6 @@ export function BuiCollapse({
   className?: string;
   children: ReactNode;
 }) {
-  const ref = useRef<HTMLDivElement>(null);
   const instant = isTestDom || isReducedMotion();
   const [mounted, setMounted] = useState(() => !lazy || open);
   const [expanded, setExpanded] = useState(() => open);
@@ -36,11 +34,6 @@ export function BuiCollapse({
   }
 
   useEffect(() => {
-    const el = ref.current;
-    if (el) {
-      if (!open) el.setAttribute("inert", "");
-      else el.removeAttribute("inert");
-    }
     if (instant) {
       setExpanded(open);
       if (lazy && !open) setMounted(false);
@@ -68,7 +61,7 @@ export function BuiCollapse({
   const isExpanded = instant ? open : expanded;
   return (
     <div
-      ref={ref}
+      inert={!open || undefined}
       id={id}
       className={`bui-collapse ${className}`.trim()}
       data-open={isExpanded ? "true" : "false"}

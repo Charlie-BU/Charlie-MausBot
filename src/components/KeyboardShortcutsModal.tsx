@@ -1,6 +1,7 @@
 import { useMenuMotion } from "./MenuMotion";
 import { useLayoutEffect, useRef, useState } from "react";
-import { Keyboard, Search, X } from "lucide-react";
+import { BuiButton, BuiDialogBody, BuiDialogHeader, BuiSearch, useBuiScope } from "@/beautiful";
+import { Keyboard } from "lucide-react";
 
 import {
   filterShortcutGroups,
@@ -23,17 +24,10 @@ function ShortcutRow({ item, isMac }: { item: ShortcutItem; isMac: boolean }) {
   const keys = shortcutKeysForPlatform(item, isMac);
 
   return (
-    <div className="flex items-center justify-between gap-4 py-1.5">
-      <span className="text-[13px] text-ink">{shortcutDescription(item)}</span>
-      <div className="flex shrink-0 items-center gap-1">
-        {keys.map((key, index) => (
-          <kbd
-            key={index}
-            className="inline-flex min-w-[22px] items-center justify-center rounded-md border border-hairline/60 bg-control px-1.5 py-0.5 font-mono text-[12px] font-semibold text-ink shadow-xs"
-          >
-            {key}
-          </kbd>
-        ))}
+    <div className="bui-shortcut-row">
+      <span>{shortcutDescription(item)}</span>
+      <div dir="ltr">
+        {keys.map((key, index) => <kbd key={index} className="bui-kbd">{key}</kbd>)}
       </div>
     </div>
   );
@@ -43,7 +37,7 @@ export function KeyboardShortcutsModal({ open, onClose }: KeyboardShortcutsModal
   const motion = useMenuMotion(open);
   const [query, setQuery] = useState("");
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const scope = useBuiScope("bui-shortcuts fading-dialog");
   const isMac = isMacPlatform();
   const sendKey = useSendKey();
 
@@ -53,8 +47,7 @@ export function KeyboardShortcutsModal({ open, onClose }: KeyboardShortcutsModal
     if (!open) { dialog.close(); return; }
     setQuery("");
     dialog.showModal();
-    inputRef.current?.focus();
-
+    dialog.querySelector("input")?.focus();
   }, [open]);
 
   if (!motion.shown) return null;
@@ -65,84 +58,36 @@ export function KeyboardShortcutsModal({ open, onClose }: KeyboardShortcutsModal
     <dialog
       ref={dialogRef}
       aria-labelledby="shortcuts-dialog-title"
-      className="fading-dialog m-auto w-[min(500px,calc(100%-32px))] max-h-[85vh] overflow-hidden rounded-2xl border border-hairline/50 bg-panel p-0 text-ink shadow-2xl backdrop:bg-black/60 backdrop:backdrop-blur-xs"
+      {...scope}
+      {...motion.exitProps}
       onCancel={(event) => { event.preventDefault(); onClose(); }}
-      onKeyDown={(event) => event.stopPropagation()}
+      onKeyDown={(event) => {
+        event.stopPropagation();
+        if (event.key === "Escape" && event.nativeEvent.isComposing) event.preventDefault();
+      }}
       onMouseDown={(event) => event.target === event.currentTarget && onClose()}
     >
-      <div
-        className="flex max-h-[85vh] flex-col"
-      >
-        <div className="flex items-center justify-between border-b border-hairline/40 px-5 py-4">
-          <div className="flex items-center gap-2.5">
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-accent/15 text-accent">
-              <Keyboard size={18} />
-            </span>
-            <div>
-              <h2 id="shortcuts-dialog-title" className="text-[16px] font-semibold text-ink">
-                {t("shortcuts.title")}
-              </h2>
-              <p className="text-[12px] text-ink-secondary">
-                {t("shortcuts.subtitle")}
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t("shortcuts.close")}
-            className="rounded-lg p-1.5 text-ink-secondary interaction:bg-raised/50 hover:text-ink"
-          >
-            <X size={18} />
-          </button>
+      <div className="bui-modal">
+        <BuiDialogHeader id="shortcuts-dialog-title" closeLabel={t("shortcuts.close")} onClose={onClose}
+          title={<><Keyboard size={18} aria-hidden />{t("shortcuts.title")}</>} />
+        <div className="bui-shortcut-search">
+          <p className="bui-meta">{t("shortcuts.subtitle")}</p>
+          <BuiSearch value={query} onChange={setQuery} placeholder={t("shortcuts.searchPlaceholder")} label={t("shortcuts.search")} />
         </div>
-
-        <div className="border-b border-hairline/30 px-5 py-2.5">
-          <div className="flex items-center gap-2 rounded-xl border border-hairline/40 bg-inset px-3 py-1.5">
-            <Search size={14} className="shrink-0 text-ink-secondary" />
-            <input
-              ref={inputRef}
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={t("shortcuts.searchPlaceholder")}
-              aria-label={t("shortcuts.search")}
-              className="w-full bg-transparent text-[13px] text-ink placeholder:text-ink-secondary focus:outline-none"
-            />
-          </div>
-        </div>
-
-        <div className="flex-1 overflow-y-auto px-5 py-3 space-y-4">
-          {groups.length === 0 ? (
-            <div className="py-8 text-center text-[13px] text-ink-secondary">
-              {t("shortcuts.noMatch", { query })}
-            </div>
-          ) : (
-            groups.map((group) => (
-              <div key={group.category} className="space-y-1">
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-tertiary">
-                  {shortcutCategory(group)}
-                </div>
-                <div className="divide-y divide-hairline/20 rounded-xl bg-card/40 px-3 py-1 border border-hairline/30">
-                  {group.items.map((item) => (
-                    <ShortcutRow key={item.id} item={item} isMac={isMac} />
-                  ))}
-                </div>
-              </div>
-            ))
-          )}
-        </div>
-
-        <div className="flex items-center justify-between border-t border-hairline/40 bg-card/30 px-5 py-2.5 text-[12px] text-ink-secondary">
-          <span>
-            {t("shortcuts.openHintBefore")} <kbd className="rounded bg-control px-1 py-0.5 font-mono text-[11px]">?</kbd> {t("shortcuts.openHintAfter")}
+        <BuiDialogBody key={query}>
+          {groups.length === 0 && <p role="status" className="bui-empty-search">{t("shortcuts.noMatch", { query })}</p>}
+          {groups.map((group) => (
+            <section key={group.category}>
+              <h4 className="bui-section-label">{shortcutCategory(group)}</h4>
+              {group.items.map((item) => <ShortcutRow key={item.id} item={item} isMac={isMac} />)}
+            </section>
+          ))}
+        </BuiDialogBody>
+        <div className="bui-dialog-footer">
+          <span className="bui-meta">
+            {t("shortcuts.openHintBefore")} <kbd className="bui-kbd">?</kbd> {t("shortcuts.openHintAfter")}
           </span>
-          <button
-            type="button"
-            onClick={onClose}
-            className="ui-button ui-button-md"
-          >
-            {t("common.done")}
-          </button>
+          <BuiButton onClick={onClose}>{t("common.done")}</BuiButton>
         </div>
       </div>
     </dialog>

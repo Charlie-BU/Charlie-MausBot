@@ -1,4 +1,6 @@
-import { Children, createElement, isValidElement, type MouseEvent, type ReactElement, type ReactNode } from "react";
+// @vitest-environment happy-dom
+import { act, createElement, type ReactElement } from "react";
+import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
@@ -13,13 +15,16 @@ const entry: AttentionThread = {
   task: { threadId: "approval", title: "Review permission", createdAt: 1, queued: false, activity: "waiting-on-you" },
 };
 
-type ElementProps = { children?: ReactNode; onClick?: (event: MouseEvent) => void; [key: string]: unknown };
-function findElement(tree: ReactNode, attribute: string, value: string): ReactElement<ElementProps> | undefined {
-  for (const child of Children.toArray(tree)) {
-    if (!isValidElement<ElementProps>(child)) continue;
-    if (child.props[attribute] === value) return child;
-    const found = findElement(child.props.children, attribute, value);
-    if (found) return found;
+function click(element: ReactElement, label: string) {
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  try {
+    act(() => root.render(element));
+    const button = [...host.querySelectorAll("button")].find((node) => node.getAttribute("aria-label") === label);
+    expect(button?.disabled).toBe(false);
+    act(() => button!.click());
+  } finally {
+    act(() => root.unmount());
   }
 }
 
@@ -27,22 +32,18 @@ function renderPanel(
   entries: AttentionThread[] = [entry],
   options: { collapsed?: boolean; onToggle?: () => void } = {},
 ) {
-  let tree: ReactNode;
   const onUnpin = vi.fn();
   const onJump = vi.fn();
   const onToggle = options.onToggle ?? vi.fn();
-  function Capture() {
-    tree = SidebarAttentionPanel({
+  const tree = createElement(SidebarAttentionPanel, {
       entries,
       onUnpin,
       onJump,
       collapsed: options.collapsed ?? false,
       onToggle,
     });
-    return tree;
-  }
-  const markup = renderToStaticMarkup(createElement(Capture));
-  return { markup, tree: () => tree as ReactNode, onUnpin, onJump, onToggle };
+  const markup = renderToStaticMarkup(tree);
+  return { markup, tree, onUnpin, onJump, onToggle };
 }
 
 describe("pinned attention panel", () => {
@@ -57,15 +58,10 @@ describe("pinned attention panel", () => {
   });
 
   it("keeps the popover's jump behavior through the shared rows", () => {
-    let tree: ReactNode;
-    const onJump = vi.fn();
-    function Capture() {
-      tree = AttentionThreadRows({ entries: [entry], onJump });
-      return tree;
-    }
-    renderToStaticMarkup(createElement(Capture));
+      const onJump = vi.fn();
+    const tree = createElement(AttentionThreadRows, { entries: [entry], onJump });
     const label = t("attention.item", { title: "Review permission", name: "Atlas", status: t("task.waiting") });
-    findElement(tree as ReactNode, "aria-label", label)!.props.onClick!({} as MouseEvent);
+    click(tree, label);
     expect(onJump).toHaveBeenCalledExactlyOnceWith(entry);
   });
 
@@ -78,7 +74,7 @@ describe("pinned attention panel", () => {
 
   it("unpins from the inline header", () => {
     const { tree, onUnpin } = renderPanel();
-    findElement(tree(), "aria-label", "Unpin")!.props.onClick!({} as MouseEvent);
+    click(tree, "Unpin");
     expect(onUnpin).toHaveBeenCalledOnce();
   });
 
@@ -99,7 +95,7 @@ describe("pinned attention panel", () => {
   it("toggles from the collapse/expand control", () => {
     const { tree, onToggle } = renderPanel([entry], { collapsed: false });
     const label = t("sidebar.section.collapse", { name: t("attention.title") });
-    findElement(tree(), "aria-label", label)!.props.onClick!({} as MouseEvent);
+    click(tree, label);
     expect(onToggle).toHaveBeenCalledOnce();
   });
 

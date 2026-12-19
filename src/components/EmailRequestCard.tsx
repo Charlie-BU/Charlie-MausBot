@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { LockKeyhole, Loader2, Mail } from "lucide-react";
 
+import { BuiAlert, BuiButton } from "@/beautiful";
 import { api } from "@/state/store";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -10,7 +11,8 @@ import { EMAIL_FIELD, EMAIL_PILL, EmailMailbox, OutgoingServerInputs } from "./E
 
 /** A bot's card for a connected mailbox that can't send: its outgoing server and sending sign-in, checked before it is kept.
  * `submit` answers why it still can't send, or null once it does. */
-export function EmailOutgoingRequestForm({ address, initial, submit, fieldClassName = EMAIL_FIELD, submitClassName = EMAIL_PILL, submitStyle }: {
+export function EmailOutgoingRequestForm({ address, initial, submit, fieldClassName = EMAIL_FIELD, submitClassName = EMAIL_PILL, submitStyle, inbox }: {
+  inbox?: boolean;
   address: string;
   initial: EmailOutgoingFields;
   submit: (fields: EmailOutgoingFields) => Promise<string | null>;
@@ -20,14 +22,27 @@ export function EmailOutgoingRequestForm({ address, initial, submit, fieldClassN
 }) {
   const [fields, setFields] = useState<EmailOutgoingFields>(initial);
   const [busy, setBusy] = useState(false);
+  const submitting = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const save = async (event: FormEvent) => {
     event.preventDefault();
-    if (busy) return;
+    if (submitting.current) return;
+    submitting.current = true;
     setBusy(true);
     setError(null);
-    try { setError(await submit(fields)); } finally { setBusy(false); }
+    try { setError(await submit(fields)); } finally { submitting.current = false; setBusy(false); }
   };
+  if (inbox) return (
+    <form data-email-outgoing-request className="bui-email-form" onSubmit={(event) => void save(event)}>
+      <strong dir="ltr" className="break-all">{address}</strong>
+      <OutgoingServerInputs inbox value={fields} onChange={setFields} disabled={busy} />
+      {error && <BuiAlert type="error" content={error} />}
+      <div className="bui-request-actions">
+        <span className="bui-meta"><LockKeyhole size={12} aria-hidden /> {t("secretCard.email")}</span>
+        <BuiButton size="sm" variant="primary" htmlType="submit" loading={busy}>{t("chat.secret.save")}</BuiButton>
+      </div>
+    </form>
+  );
   return (
     <form data-email-outgoing-request className="flex flex-col gap-2" onSubmit={(event) => void save(event)}>
       <p dir="ltr" className="truncate text-start text-[13px] font-medium leading-5 text-ink">{address}</p>
