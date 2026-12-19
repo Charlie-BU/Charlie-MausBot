@@ -96,7 +96,8 @@ struct ModelView: View {
     }
 
     private var providers: some View {
-        HStack(spacing: 10) {
+        let quota = instance.flatMap { service.remaining(for: $0.id) }.map { "剩余 \($0)%" }
+        return HStack(spacing: 10) {
             NavigationLink {
                 EngineList(service: service, selected: selectedProvider)
             } label: {
@@ -104,12 +105,11 @@ struct ModelView: View {
                     EngineMark(instance: instance, size: 22)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(verbatim: instance?.label ?? "服务商").font(.body.weight(.medium))
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(minHeight: 22).padding(.trailing, 3)
-                        Text(instance?.account ?? instance?.disabledReason ?? instance?.section ?? "选择账号")
+                            .lineLimit(1).truncationMode(.tail)
+                        Text(instance?.disabledReason ?? quota ?? instance?.section ?? "选择账号")
                             .font(.caption).foregroundStyle(Palette.inkSecondary)
-                            .fixedSize(horizontal: false, vertical: true).frame(minHeight: 16).padding(.trailing, 3)
-                    }.multilineTextAlignment(.leading)
+                            .lineLimit(1).truncationMode(.tail)
+                    }
                     Spacer()
                     Image(systemName: "chevron.up.chevron.down").font(.caption.bold()).foregroundStyle(Palette.inkSecondary)
                 }.padding(.horizontal, 14).frame(minHeight: 60).contentShape(Rectangle())

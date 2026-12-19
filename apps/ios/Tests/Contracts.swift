@@ -1970,5 +1970,25 @@ final class MausBotTests: XCTestCase {
     @MainActor func testLocalStorage() async throws { try Contracts.storage() }
     @MainActor func testVectorMotion() async throws { try Contracts.motion() }
     @MainActor func testPhoneCapabilities() async throws { try await Contracts.phoneCapabilities() }
+
+    @MainActor func testEngineRemainingQuota() {
+        let service = EngineService()
+        service.limits = EngineLimits(checkedAt: 1, engines: [
+            .init(engine: "claude", name: "Claude", usedPercent: 32)
+        ])
+        service.plan = ProviderPlan(providers: [
+            .init(id: "claude", name: "Claude", plan: "Pro", ok: true,
+                  fiveHour: .init(available: true, remainingPercent: 10)),
+            .init(id: "antigravity", name: "Gemini", plan: "Pro", ok: true,
+                  fiveHour: .init(available: true, remainingPercent: 84),
+                  weekly: .init(available: true, remainingPercent: 61.6)),
+            .init(id: "unavailable", name: "Other", plan: nil, ok: true,
+                  fiveHour: .init(available: false, remainingPercent: 5))
+        ])
+        XCTAssertEqual(service.remaining(for: "claude"), 68)
+        XCTAssertEqual(service.remaining(for: "antigravity"), 62)
+        XCTAssertNil(service.remaining(for: "unavailable"))
+        XCTAssertNil(service.remaining(for: "missing"))
+    }
 }
 #endif

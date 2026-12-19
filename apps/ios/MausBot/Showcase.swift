@@ -126,6 +126,9 @@ import UserNotifications
                 .init(id: "fast", label: "Sonnet Fast"), .init(id: "next", label: "Opus Fast"),
                 .init(id: "blocked", label: "Archive", orgBlocked: true)
             ]
+            model.engines?.instances.append(.init(instanceId: "antigravity", displayName: "Google Gemini (Antigravity)",
+                driverKind: "antigravityAgent", models: .init(options: [.init(id: "gemini-3-pro", label: "Gemini 3 Pro")]),
+                snapshot: .init(state: "available", authenticated: true, account: .init(email: "long.account.name@example.org"))))
             model.engines?.instances.append(.init(instanceId: "local", displayName: "Ollama", driverKind: "openai-compat",
                 models: .init(options: [.init(id: "local-vision", label: "Vision", variants: [
                     .init(id: "low", label: "低"), .init(id: "high", label: "高")

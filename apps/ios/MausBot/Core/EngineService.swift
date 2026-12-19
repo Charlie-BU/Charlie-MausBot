@@ -97,6 +97,15 @@ final class EngineService {
     private(set) var failed: String?
     @ObservationIgnored private var generation = 0
 
+    func remaining(for id: String) -> Int? {
+        if let left = limits?.engines.first(where: { $0.engine == id })?.remaining { return left }
+        guard let detail = plan?.providers.first(where: { $0.id == id }) else { return nil }
+        return [detail.fiveHour, detail.weekly].compactMap { window -> Int? in
+            guard let window, window.available, let percent = window.remainingPercent else { return nil }
+            return Int(max(0, min(100, percent)).rounded())
+        }.min()
+    }
+
     func load(_ model: Workspace, refresh: Bool = false) async {
         guard model.admin || model.companion, model.online else { return }
         generation &+= 1
@@ -112,6 +121,11 @@ final class EngineService {
                 .init(window: "5-hour", usedPercent: 32, resetsAt: time + 7200000),
                 .init(window: "weekly", usedPercent: 23, resetsAt: time + 241000000)
             ])])
+            plan = ProviderPlan(providers: [
+                .init(id: "antigravity", name: "Google Gemini (Antigravity)", plan: "Google AI Pro", ok: true,
+                      fiveHour: .init(available: true, remainingPercent: 84),
+                      weekly: .init(available: true, remainingPercent: 62))
+            ])
             return
         }
         #endif

@@ -21,8 +21,10 @@ struct EngineList: View {
                                     EngineMark(instance: entry, size: 22)
                                     VStack(alignment: .leading, spacing: 4) {
                                         Text(entry.label).font(.body.weight(.medium)).foregroundStyle(Palette.ink)
-                                        Text(entry.disabledReason ?? entry.account ?? "已连接")
-                                            .foregroundStyle(Palette.inkSecondary).font(.footnote).lineLimit(2)
+                                            .lineLimit(1).truncationMode(.tail)
+                                        Text(entry.disabledReason ?? "已连接")
+                                            .foregroundStyle(Palette.inkSecondary).font(.footnote)
+                                            .lineLimit(1).truncationMode(.tail)
                                     }
                                     Spacer()
                                     if selected == entry.id { Image(systemName: "checkmark").foregroundStyle(Palette.accentText) }
@@ -74,8 +76,10 @@ struct EngineManagement: View {
                             EngineMark(instance: entry, size: 22)
                             VStack(alignment: .leading, spacing: 5) {
                                 Text(entry.label).font(.body.weight(.medium))
-                                Text(entry.disabledReason ?? entry.account ?? entry.section)
-                                    .font(.footnote).foregroundStyle(Palette.inkSecondary).lineLimit(2)
+                                    .lineLimit(1).truncationMode(.tail)
+                                Text(entry.disabledReason ?? entry.section)
+                                    .font(.footnote).foregroundStyle(Palette.inkSecondary)
+                                    .lineLimit(1).truncationMode(.tail)
                             }
                         }.frame(minHeight: 48)
                     }.accessibilityIdentifier("manage-" + entry.id)

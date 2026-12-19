@@ -16,11 +16,14 @@ struct ModelAccounts: View {
     private func usage(_ id: String) -> EngineLimits.Limit? {
         service.limits?.engines.first { $0.engine == id }
     }
+    private func remaining(_ instance: Engines.Instance) -> Int? {
+        service.remaining(for: instance.id)
+    }
     private var plan: ProviderPlan.Detail? { service.plan?.providers.first { $0.id == selection } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if available.count > 1 || available.contains(where: { usage($0.id) != nil || $0.account != nil }) {
+            if available.count > 1 || available.contains(where: { remaining($0) != nil }) {
                 ScrollViewReader { proxy in
                     ScrollView(.horizontal) {
                         HStack(spacing: 10) {
@@ -76,8 +79,7 @@ struct ModelAccounts: View {
     private func stamp(_ ms: Double) -> String { MessageStamp.string(Date(timeIntervalSince1970: ms / 1000)) }
 
     private func account(_ instance: Engines.Instance) -> some View {
-        let limit = usage(instance.id)
-        let remaining = limit?.remaining
+        let remaining = remaining(instance)
         let checked = instance.id == selection
         return HStack(spacing: 10) {
             ZStack {
@@ -91,11 +93,11 @@ struct ModelAccounts: View {
             }.frame(width: 35, height: 35)
             VStack(alignment: .leading, spacing: 4) {
                 Text(verbatim: instance.label).font(.subheadline.weight(.medium))
-                    .fixedSize(horizontal: false, vertical: true).frame(minHeight: 20).padding(.trailing, 3)
-                Text(remaining.map { "剩余 \($0)%" } ?? instance.account ?? "暂无额度数据")
+                    .lineLimit(1).truncationMode(.tail)
+                Text(remaining.map { "剩余 \($0)%" } ?? "暂无额度数据")
                     .font(.caption).foregroundStyle(Palette.inkSecondary)
-                    .fixedSize(horizontal: false, vertical: true).frame(minHeight: 16).padding(.trailing, 3)
-            }.multilineTextAlignment(.leading).frame(minWidth: 80, maxWidth: 160, alignment: .leading)
+                    .lineLimit(1).truncationMode(.tail)
+            }.frame(minWidth: 80, maxWidth: 190, alignment: .leading)
         }
         .padding(.horizontal, 12).padding(.vertical, 10)
         .background(checked ? Palette.accent.opacity(0.07) : Palette.panel, in: RoundedRectangle(cornerRadius: 18))
