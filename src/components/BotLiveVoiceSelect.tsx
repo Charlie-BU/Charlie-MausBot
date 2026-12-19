@@ -11,7 +11,7 @@ export function BotLiveVoiceSelect({ bot, gemini, onChange }: {
 }) {
   return (
     <label className="flex items-center justify-between gap-2">
-      <span className="text-ink-secondary">{t("call.live.botVoice", { name: bot.name })}</span>
+      <span className="text-bui-muted">{t("call.live.botVoice", { name: bot.name })}</span>
       <Select size="sm" value={botCallVoice(bot.liveVoice, "", gemini)} onChange={(event) => onChange(event.target.value)}>
         <option value="">{t("call.live.botVoiceDefault")}</option>
         {(gemini ? GEMINI_LIVE_VOICE_OPTIONS : LIVE_VOICE_OPTIONS).map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}

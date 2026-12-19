@@ -1,3 +1,4 @@
+import { BuiAction, BuiButton } from "@/beautiful";
 import { OverlayPresence } from "@/components/ModalPresence";
 import { useState } from "react";
 import { overlayPortal as createPortal } from "@/components/ModalPresence";
@@ -6,7 +7,6 @@ import { stoppedAtBotLimit } from "@/lib/bot-limit";
 import { BotAvatar } from "./Avatar";
 import { NewBotDialog } from "./lazy-screens";
 import { READY_BOT_CATEGORIES, READY_BOTS, matchesReadyBot, readyBotCopy, type ReadyBotCategory } from "@/lib/ready-bots";
-import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { useStore, type Bot } from "@/state/store";
@@ -38,35 +38,32 @@ export function ReadyBotGallery({ search, onDialog, onAdded }: {
   };
   const visible = READY_BOTS.filter((bot) => (!category || bot.category === category) && matchesReadyBot(bot, search));
   if (search.trim() && visible.length === 0) return null;
-  return <section className="mb-8" aria-labelledby="ready-bots-title">
+  return <section className="mb-8 @container/ready" aria-labelledby="ready-bots-title">
     <div className="mb-1 flex flex-wrap items-baseline justify-between gap-2">
-      <h3 id="ready-bots-title" className="text-[12px] font-medium text-ink-secondary">{t("readyBots.title")}</h3>
-      <p className="text-[12px] text-ink-tertiary">{t("readyBots.subtitle")}</p>
+      <h3 id="ready-bots-title" className="text-[12px] font-medium text-bui-muted">{t("readyBots.title")}</h3>
+      <p className="text-[12px] text-bui-muted">{t("readyBots.subtitle")}</p>
     </div>
     <div className="mb-3 mt-2 flex flex-wrap gap-1.5" role="group" aria-label={t("readyBots.categories")}>
-      {[null, ...READY_BOT_CATEGORIES].map((value) => <button key={value ?? "all"} type="button" aria-pressed={category === value}
-        onClick={() => setCategory(value)}
-        className={cn("rounded-full px-3 py-1 text-[13px] transition-colors",
-          category === value ? "bg-ink text-panel" : "bg-raised/70 text-ink-secondary hover:text-ink")}>
+      {[null, ...READY_BOT_CATEGORIES].map((value) => <BuiAction kind="chip" key={value ?? "all"} aria-pressed={category === value}
+        onClick={() => setCategory(value)}>
         {value ? t(CATEGORY_KEYS[value]) : t("readyBots.all")}
-      </button>)}
+      </BuiAction>)}
     </div>
-    <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
-      {visible.map((bot) => { const copy = readyBotCopy(bot); return <article key={bot.id} data-ready-bot={bot.id} className="flex flex-col rounded-2xl border border-hairline/40 bg-card p-4">
+    <div className="grid grid-cols-1 gap-3 @min-[575px]/ready:grid-cols-2 @min-[860px]/ready:grid-cols-3">
+      {visible.map((bot) => { const copy = readyBotCopy(bot); return <article key={bot.id} data-ready-bot={bot.id} className="flex min-w-0 flex-col rounded-bui-card bg-bui-surface p-4 shadow-bui-card">
         <div className="flex items-center gap-3">
           <BotAvatar bot={bot.look} size={40} animated={false} label={bot.name} />
           <div className="min-w-0 flex-1">
-            <h4 className="truncate text-[14px] font-medium text-ink">{bot.name}</h4>
-            <p className="truncate text-[12px] text-ink-secondary">{copy.title} · {t(CATEGORY_KEYS[bot.category])}</p>
+            <h4 className="truncate text-[14px] font-medium text-bui-ink">{bot.name}</h4>
+            <p className="truncate text-[12px] text-bui-muted">{copy.title} · {t(CATEGORY_KEYS[bot.category])}</p>
           </div>
-          <button type="button" onClick={() => open(bot.id)} aria-label={t("readyBots.addAria", { name: bot.name, title: copy.title })}
-            className="flex h-8 shrink-0 items-center gap-1 rounded-full bg-raised px-3 text-[13px] font-medium text-ink interaction:bg-raised/50 focus-visible:outline-2 focus-visible:outline-accent">
+          <BuiButton size="sm" onClick={() => open(bot.id)} aria-label={t("readyBots.addAria", { name: bot.name, title: copy.title })}>
             <Plus size={14} aria-hidden="true" />{t("readyBots.add")}
-          </button>
+          </BuiButton>
         </div>
-        <p className="mt-3 text-[13px] leading-[1.45] text-ink-secondary">{copy.description}</p>
-        <p className="mt-2 text-[12px] italic text-ink-tertiary">{t("readyBots.try", { prompt: copy.tryAsking })}</p>
-        {(bot.apps.length > 0 || bot.routines?.length) && <p className="mt-auto pt-2 text-[12px] text-ink-tertiary">
+        <p className="mt-3 text-[13px] leading-[1.45] text-bui-muted">{copy.description}</p>
+        <p className="mt-3 rounded-bui-control bg-bui-inset px-2.5 py-2 text-[12px] text-bui-muted">{t("readyBots.try", { prompt: copy.tryAsking })}</p>
+        {(bot.apps.length > 0 || bot.routines?.length) && <p className="mt-auto pt-3 text-[12px] text-bui-muted">
           {[bot.apps.length > 0 && t("readyBots.worksWith", { apps: bot.apps.map((app) => APP_LABELS[app] ?? app).join(", ") }),
             bot.routines?.length && t("readyBots.pausedRoutine")].filter(Boolean).join(" · ")}
         </p>}

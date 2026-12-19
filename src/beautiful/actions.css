@@ -140,12 +140,12 @@
 .bui-model-picker .bui-press-option:focus-visible { background: var(--b-hover); }
 
 @layer components {
-  .bui-checkbox {
+  .bui-checkbox, .bui-radio {
     flex: none;
     width: 16px;
     height: 16px;
     accent-color: var(--b-ink);
     cursor: pointer;
   }
-  .bui-checkbox:disabled { cursor: not-allowed; opacity: 0.55; }
+  .bui-checkbox:disabled, .bui-radio:disabled { cursor: not-allowed; opacity: 0.55; }
 }

@@ -1,3 +1,4 @@
+import { BuiAction, BuiButton, useBuiScope } from "@/beautiful";
 import { OverlayPresence } from "@/components/ModalPresence";
 import { useEffect, useRef, useState } from "react";
 import { overlayPortal as createPortal } from "@/components/ModalPresence";
@@ -46,6 +47,7 @@ function BotLimitDialog({ reason, created, onClose }: { reason: BotLimitReason; 
   const goingThrough = plan?.tier !== undefined && plan.tier !== "starter";
   const settled = upgraded !== null || goingThrough;
   const limit = state.config?.botLimit, awake = state.config?.awakeLimit;
+  const scope = useBuiScope(`bui-backdrop ${LAYER}`);
   const noRoom = limit !== undefined && botRoom(state) === 0;
   const picking = (reason === "paused" || reason === "created") && awake !== undefined && !settled;
   const createdName = state.bots.find((bot) => bot.id === created)?.name ?? "";
@@ -57,7 +59,7 @@ function BotLimitDialog({ reason, created, onClose }: { reason: BotLimitReason; 
     const onKey = (event: KeyboardEvent) => {
       const root = document.querySelector<HTMLElement>(POPUP);
       if (!root) return;
-      if (event.key === "Escape") {
+      if (event.key === "Escape" && !event.isComposing && !event.defaultPrevented) {
         event.preventDefault();
         event.stopPropagation();
         onClose();
@@ -87,15 +89,15 @@ function BotLimitDialog({ reason, created, onClose }: { reason: BotLimitReason; 
 
   return createPortal(<>
     {!confirming && (
-      <div className={cn("ui-scrim fixed inset-0 flex items-center justify-center p-4 motion-reduce:animate-none", LAYER)}>
+      <div {...scope}>
         <div role="dialog" aria-modal="true" aria-labelledby={TITLE} aria-describedby={settled ? undefined : BODY} data-bot-limit-popup=""
-          className="ui-modal animate-pop-in relative flex w-[min(380px,calc(100vw-32px))] flex-col items-center border-0 px-6 pb-3 pt-8 text-center text-ink motion-reduce:animate-none">
+          className="bui-modal bui-scroll max-w-[380px] items-center px-6 pb-3 pt-8 text-center !overflow-y-auto [&>*]:shrink-0">
           <div aria-hidden="true"><MausAvatar color="chrome" size={52} state="idle" animated={false} /></div>
           <h2 id={TITLE} className="mt-5 text-[19px] font-semibold leading-6 tracking-[-0.012em] [text-wrap:balance]">{title}</h2>
-          {!settled && <p id={BODY} className="mt-1.5 text-[14px] leading-5 text-ink-secondary [text-wrap:pretty]">{body ?? t(inApp ? "botLimit.body" : "botLimit.bodyElsewhere")}</p>}
+          {!settled && <p id={BODY} className="mt-1.5 text-[14px] leading-5 text-bui-muted [text-wrap:pretty]">{body ?? t(inApp ? "botLimit.body" : "botLimit.bodyElsewhere")}</p>}
           {picking && <AwakeBotsPicker limit={awake} onSaved={onClose} {...(reason === "created" && created ? { swapIn: created } : {})} />}
           {settled ? (
-            <button type="button" onClick={onClose} className={cn(PRIMARY_BUTTON, "mt-5 w-full justify-center")}>{t("roomCard.gotIt")}</button>
+            <BuiButton variant="primary" block onClick={onClose} className="mt-4">{t("roomCard.gotIt")}</BuiButton>
           ) : usage ? (
             <div className="mt-5 w-full">
               <UpgradeButton usage={usage} upgrade={{ busy: upgrade.busy, note: upgrade.note, onUpgrade: upgrade.start }} className="w-full justify-center" />
@@ -103,14 +105,14 @@ function BotLimitDialog({ reason, created, onClose }: { reason: BotLimitReason; 
           ) : !bridge ? (
             <div className="mt-5 w-full [&>div]:w-full"><LinkButton url={CLOUD_PLAN_URL} label={t("botLimit.openPlan")} className={cn(PRIMARY_BUTTON, "w-full justify-center")} /></div>
           ) : plan !== null ? (
-            <button type="button" className={cn(PRIMARY_BUTTON, "mt-5 w-full justify-center")} onClick={() => { setPlanFailed(false); void bridge.manage().then(onClose, () => setPlanFailed(true)); }}>
+            <BuiButton variant="primary" block className="mt-4" onClick={() => { setPlanFailed(false); void bridge.manage().then(onClose, () => setPlanFailed(true)); }}>
               {t("botLimit.openPlan")}<ArrowUpRight size={14} aria-hidden="true" />
-            </button>
+            </BuiButton>
           ) : null}
-          {planFailed && <p role="alert" className="mt-2 text-[12px] text-danger">{t("notice.openFailed")}</p>}
+          {planFailed && <p role="alert" className="mt-2 text-[12px] text-bui-danger">{t("notice.openFailed")}</p>}
           {upgrade.note && !upgraded && <div className="mt-2"><NoteLine note={upgrade.note} /></div>}
           {!settled && <div className="mt-1"><NotNowButton onClick={onClose} /></div>}
-          <button type="button" onClick={onClose} aria-label={t("common.close")} className="ui-icon-button absolute end-3 top-3"><X size={16} /></button>
+          <BuiAction kind="icon" onClick={onClose} aria-label={t("common.close")} className="absolute end-3 top-3"><X size={16} /></BuiAction>
         </div>
       </div>
     )}

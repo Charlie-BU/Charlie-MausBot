@@ -1,3 +1,4 @@
+import { BuiAction } from "@/beautiful";
 import { OverlayPresence } from "@/components/ModalPresence";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { overlayPortal as createPortal } from "@/components/ModalPresence";
@@ -30,10 +31,10 @@ export function ShareBotButton({ bot, className, headerMenu, iconSize = 16, lead
   return (
     <>
       {leading?.(() => setOpen(true))}
-      <button type="button" data-panel-share data-share-bot-button aria-label={t("botAccess.share")} title={t("botAccess.share")}
+      <BuiAction kind="custom" data-panel-share data-share-bot-button aria-label={t("botAccess.share")} title={t("botAccess.share")}
         aria-haspopup="dialog" onClick={() => setOpen(true)} className={className}>
         <Share size={iconSize} aria-hidden="true" className="pointer-events-none" />
-      </button>
+      </BuiAction>
       <OverlayPresence>{open && <ShareBotDialog bot={bot} teamName={teamName} onClose={() => setOpen(false)} onChanged={setChange} headerMenu={headerMenu} />}</OverlayPresence>
       {change && <UndoToast key={`${change.text}:${JSON.stringify(change.after)}`} text={change.text}
         onUndo={() => saveAccess(bot.id, change.before)} onDone={settled} />}
@@ -49,12 +50,12 @@ export function UndoToast({ text, onUndo, onDone, actionLabel = t("common.undo")
     return () => window.clearTimeout(timer);
   }, [onDone]);
   return createPortal(
-    <div role="status" data-access-toast className="fixed bottom-5 left-1/2 z-[70] flex max-w-[min(420px,calc(100vw-32px))] -translate-x-1/2 items-center gap-3 rounded-xl border border-hairline/50 bg-card px-3.5 py-2.5 text-[13px] text-ink shadow-xl">
+    <div role="status" data-access-toast className="fixed bottom-5 left-1/2 z-[70] flex max-w-[min(420px,calc(100vw-32px))] -translate-x-1/2 items-center gap-3 rounded-bui-card border border-bui-line bg-bui-surface px-3.5 py-2.5 text-[13px] text-bui-ink shadow-bui-overlay">
       <span className="min-w-0 flex-1">{failed ? t("botAccess.undoFailed") : text}</span>
       {!failed && (
-        <button type="button" onClick={() => void onUndo().then(onDone, () => setFailed(true))} className="shrink-0 rounded-md px-1.5 py-0.5 font-medium text-accent interaction:bg-raised/50">
+        <BuiAction kind="inline" onClick={() => void onUndo().then(onDone, () => setFailed(true))} className="shrink-0 rounded-bui-chip px-1.5 py-0.5 font-medium text-bui-link interaction:bg-bui-hover">
           {actionLabel}
-        </button>
+        </BuiAction>
       )}
     </div>,
     document.body,

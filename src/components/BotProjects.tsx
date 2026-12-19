@@ -1,9 +1,9 @@
+import { BuiAction, BuiButton, BuiModal, BuiTextField, useBuiScope } from "@/beautiful";
 import { useEffect, useRef, useState } from "react";
 import { overlayPortal as createPortal } from "@/components/ModalPresence";
-import { ArrowDown, ArrowUp, CheckCheck, Folder, MoreHorizontal, Pencil, Plus, X } from "lucide-react";
+import { ArrowDown, ArrowUp, CheckCheck, Folder, MoreHorizontal, Pencil, Plus } from "lucide-react";
 import { useStore, type Bot, type BotProject } from "@/state/store";
 import { cn } from "@/lib/cn";
-import { MENU_SHEET } from "./menu-recipe";
 import { useHeldMenuMotion } from "./MenuMotion";
 import { t } from "@/lib/i18n";
 
@@ -36,6 +36,7 @@ export function FolderActions({ project, canMoveUp, canMoveDown, canMarkRead, sa
   onMove: (direction: -1 | 1, onSaved: () => void) => void;
   onMarkRead: (onSaved: () => void) => void;
 }) {
+  const scope = useBuiScope("bui-flyout fixed z-50 w-[220px] max-w-[calc(100vw-16px)] p-1");
   const actionRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const close = () => { onMenuChange(null); actionRef.current?.focus(); };
@@ -59,17 +60,16 @@ export function FolderActions({ project, canMoveUp, canMoveDown, canMarkRead, sa
     top: Math.max(8, Math.min(shown.top, window.innerHeight - 180)),
   };
   return <>
-    <button ref={actionRef} type="button" aria-label={t("folder.actions", { name: project.name })} title={t("folder.actions", { name: project.name })} aria-haspopup="menu" aria-expanded={Boolean(menu)}
-      onClick={(event) => { if (menu) { close(); return; } const rect = event.currentTarget.getBoundingClientRect(); onMenuChange({ left: rect.left, top: rect.bottom + 4 }); }}
-      className="flex size-6 shrink-0 items-center justify-center rounded opacity-0 interaction:bg-raised/50 hover:text-ink focus-visible:opacity-100 group-hover/folder:opacity-100 max-md:opacity-70 touch:opacity-70"><MoreHorizontal size={13} /></button>
+    <BuiAction kind="icon" ref={actionRef} className="size-6 opacity-0 focus-visible:opacity-100 group-hover/folder:opacity-100 max-md:opacity-70 touch:opacity-70 aria-expanded:opacity-100" aria-label={t("folder.actions", { name: project.name })} title={t("folder.actions", { name: project.name })} aria-haspopup="menu" aria-expanded={Boolean(menu)}
+      onClick={(event) => { if (menu) { close(); return; } const rect = event.currentTarget.getBoundingClientRect(); onMenuChange({ left: rect.left, top: rect.bottom + 4 }); }}><MoreHorizontal size={13} /></BuiAction>
     {motion.shown && position && createPortal(<div ref={menuRef} role="menu" aria-label={t("folder.actions", { name: project.name })} aria-busy={saving || undefined} data-thread-overlay style={position}
-      className={cn("fixed z-50 w-[220px]", MENU_SHEET, motion.className)} {...motion.exitProps}
+      {...scope} className={cn(scope.className, motion.className)} {...motion.exitProps}
       onMouseDown={(event) => event.stopPropagation()}
       onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); close(); } else navigateThreadMenu(event); }}>
-      <button type="button" role="menuitem" onClick={() => { close(); onEdit(); }} className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[14px] leading-[18px] text-ink interaction:bg-raised/50"><Pencil size={16} />{t("folder.settings")}</button>
-      <button type="button" role="menuitem" disabled={!canMarkRead || saving} onClick={() => onMarkRead(close)} className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[14px] leading-[18px] text-ink interaction:bg-raised/50 disabled:opacity-40"><CheckCheck size={16} />{t("folder.markRead")}</button>
-      <button type="button" role="menuitem" disabled={!canMoveUp || saving} onClick={() => move(-1)} className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[14px] leading-[18px] text-ink interaction:bg-raised/50 disabled:opacity-40"><ArrowUp size={16} />{t("folder.moveUp")}</button>
-      <button type="button" role="menuitem" disabled={!canMoveDown || saving} onClick={() => move(1)} className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[14px] leading-[18px] text-ink interaction:bg-raised/50 disabled:opacity-40"><ArrowDown size={16} />{t("folder.moveDown")}</button>
+      <BuiAction kind="row" role="menuitem" onClick={() => { close(); onEdit(); }}><Pencil size={16} />{t("folder.settings")}</BuiAction>
+      <BuiAction kind="row" role="menuitem" disabled={!canMarkRead || saving} onClick={() => onMarkRead(close)}><CheckCheck size={16} />{t("folder.markRead")}</BuiAction>
+      <BuiAction kind="row" role="menuitem" disabled={!canMoveUp || saving} onClick={() => move(-1)}><ArrowUp size={16} />{t("folder.moveUp")}</BuiAction>
+      <BuiAction kind="row" role="menuitem" disabled={!canMoveDown || saving} onClick={() => move(1)}><ArrowDown size={16} />{t("folder.moveDown")}</BuiAction>
     </div>, document.body)}
   </>;
 }
@@ -87,42 +87,19 @@ export function BotProjectDialog({ bot, project, onClose, onCreated }: {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const dialogRef = useRef<HTMLDivElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
   const iconRef = useRef<HTMLButtonElement>(null);
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
-  useEffect(() => {
-    if (saving) dialogRef.current?.focus();
-    else if (error) nameRef.current?.focus();
-  }, [saving, error]);
-  useEffect(() => {
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    nameRef.current?.focus();
-    return () => {
-      if (opener?.isConnected) opener.focus();
-      else document.querySelector<HTMLElement>(`[data-sidebar-bot-row="${CSS.escape(bot.id)}"]`)?.focus();
-    };
-  }, []);
+  useEffect(() => { if (!saving && error) nameRef.current?.focus(); }, [saving, error]);
+  useEffect(() => () => {
+    if (document.activeElement === document.body) {
+      document.querySelector<HTMLElement>(`[data-sidebar-bot-row="${CSS.escape(bot.id)}"]`)?.focus();
+    }
+  }, [bot.id]);
+
   return createPortal(
-    <div data-thread-overlay className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
-      onMouseDown={(event) => { event.stopPropagation(); if (event.target === event.currentTarget) onClose(); }}
-      onKeyDown={(event) => {
-        if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onCloseRef.current(); }
-        if (event.key !== "Tab") return;
-        const controls = dialogRef.current?.querySelectorAll<HTMLElement>("button:not([disabled]), input:not([disabled]), select:not([disabled])");
-        if (!controls?.length) return;
-        const first = controls[0]!;
-        const last = controls[controls.length - 1]!;
-        if (event.shiftKey && (document.activeElement === first || document.activeElement === dialogRef.current)) { event.preventDefault(); last.focus(); }
-        else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
-      }}>
-      <div ref={dialogRef} role="dialog" tabIndex={-1} aria-modal="true" aria-busy={saving || undefined} aria-label={t(project ? "folder.settings" : "folder.create")}
-        className="max-h-[85dvh] w-full max-w-[420px] overflow-y-auto rounded-2xl border border-hairline/50 bg-panel p-5 shadow-2xl">
-        <div className="mb-4 flex items-center justify-between gap-3">
-          <h2 className="text-[15px] font-semibold text-ink">{t(project ? "folder.settings" : "folder.create")}</h2>
-          <button type="button" onClick={onClose} aria-label={t("folder.close")} className="rounded p-1 text-ink-secondary interaction:bg-raised/50"><X size={16} /></button>
-        </div>
+    <div className="contents" data-thread-overlay onMouseDown={event => event.stopPropagation()}>
+      <BuiModal inline open layout="confirm" busy={saving} allowCloseWhileBusy onClose={onClose}
+        title={t(project ? "folder.settings" : "folder.create")} closeLabel={t("folder.close")}>
         <form onSubmit={(event) => {
           event.preventDefault();
           if (!name.trim() || saving) return;
@@ -136,43 +113,43 @@ export function BotProjectDialog({ bot, project, onClose, onCreated }: {
               onCreated: (created) => { onCreated?.(created); onClose(); } });
           }
         }}>
-          <label className="block text-[12px] text-ink-secondary">{t("folder.name")}
-            <input ref={nameRef} value={name} maxLength={80} disabled={saving} onChange={(event) => setName(event.target.value)}
-              className="mt-1.5 w-full rounded-lg border border-hairline/50 bg-inset px-3 py-2 text-[13px] text-ink focus:border-accent/60 focus:outline-none" />
+          <label className="block text-[12px] text-bui-muted">{t("folder.name")}
+            <BuiTextField ref={nameRef} aria-invalid={!!error} value={name} maxLength={80} disabled={saving} onChange={(event) => setName(event.target.value)}
+              className="mt-1.5 w-full" />
           </label>
-          <button ref={iconRef} type="button" disabled={saving} aria-label={t("folder.icon")} aria-expanded={choosingIcon} onClick={() => setChoosingIcon((open) => !open)}
-            className="mt-3 flex items-center gap-2 rounded-lg border border-hairline/50 px-2.5 py-2 text-[12px] text-ink-secondary interaction:bg-raised/50"><FolderIcon emoji={emoji} size={18} />{t("folder.icon")}</button>
-          {choosingIcon && <div className="mt-2 rounded-lg border border-hairline/40 bg-inset p-3"
+          <BuiButton size="sm" ref={iconRef} disabled={saving} aria-label={t("folder.icon")} aria-expanded={choosingIcon} onClick={() => setChoosingIcon((open) => !open)}
+            className="mt-3"><FolderIcon emoji={emoji} size={18} />{t("folder.icon")}</BuiButton>
+          {choosingIcon && <div className="mt-2 rounded-bui-control border border-bui-line bg-bui-inset p-3"
             onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); setChoosingIcon(false); iconRef.current?.focus(); } }}>
-            <p className="mb-2 text-[12px] text-ink-secondary">{t("folder.emojiHint")}</p>
+            <p className="mb-2 text-[12px] text-bui-muted">{t("folder.emojiHint")}</p>
             <div className="flex flex-wrap gap-1">
-              <button type="button" disabled={saving} aria-label={t("folder.defaultIcon")} aria-pressed={!emoji} onClick={() => setEmoji("")} className="flex size-8 items-center justify-center rounded interaction:bg-raised/50 aria-pressed:bg-raised"><FolderIcon size={18} /></button>
-              {FOLDER_EMOJI.map((icon) => <button key={icon} type="button" disabled={saving} aria-label={icon} aria-pressed={emoji === icon} onClick={() => setEmoji(icon)} className="size-8 rounded text-lg interaction:bg-raised/50 aria-pressed:bg-raised">{icon}</button>)}
+              <BuiAction kind="icon" className="size-8 bg-bui-surface text-[16px] aria-pressed:shadow-bui-card aria-pressed:ring-1 aria-pressed:ring-bui-ink" disabled={saving} aria-label={t("folder.defaultIcon")} aria-pressed={!emoji} onClick={() => setEmoji("")}><FolderIcon size={18} /></BuiAction>
+              {FOLDER_EMOJI.map((icon) => <BuiAction kind="icon" key={icon} disabled={saving} aria-label={icon} aria-pressed={emoji === icon} onClick={() => setEmoji(icon)}>{icon}</BuiAction>)}
             </div>
-            <label className="mt-2 block text-[12px] text-ink-secondary">{t("folder.emoji")}
-              <input value={emoji} disabled={saving} maxLength={64} onChange={(event) => setEmoji(event.target.value)} className="mt-1 w-full rounded border border-hairline/50 bg-panel px-2 py-1.5 text-[14px] text-ink focus:outline-none" />
+            <label className="mt-2 block text-[12px] text-bui-muted">{t("folder.emoji")}
+              <BuiTextField value={emoji} disabled={saving} maxLength={64} onChange={(event) => setEmoji(event.target.value)} className="mt-1 w-full" />
             </label>
           </div>}
-          <p className="mt-2 text-[12px] leading-relaxed text-ink-secondary">{t("folder.detail", { name: bot.name })}</p>
-          {error && <p role="alert" className="mt-3 text-[12px] text-danger">{error}</p>}
+          <p className="mt-2 text-[12px] leading-relaxed text-bui-muted">{t("folder.detail", { name: bot.name })}</p>
+          {error && <p role="alert" className="mt-3 text-[12px] text-bui-danger">{error}</p>}
           <div className="mt-5 flex justify-end gap-2">
-            <button type="button" onClick={onClose} className="rounded-lg px-3 py-2 text-[13px] text-ink-secondary interaction:bg-raised/50">{t("common.cancel")}</button>
-            <button type="submit" disabled={!name.trim() || saving} className="rounded-lg bg-accent px-3 py-2 text-[13px] font-medium text-white disabled:opacity-40">{t(saving ? "folder.saving" : project ? "folder.save" : "folder.create")}</button>
+            <BuiButton variant="ghost" onClick={onClose}>{t("common.cancel")}</BuiButton>
+            <BuiButton variant="primary" htmlType="submit" disabled={!name.trim() || saving}>{t(saving ? "folder.saving" : project ? "folder.save" : "folder.create")}</BuiButton>
           </div>
         </form>
-        {project && <div className="mt-4 border-t border-hairline/40 pt-3">
+        {project && <div className="mt-4 border-t border-bui-line pt-3">
           {deleting ? <>
-            <p className="text-[12px] leading-relaxed text-ink-secondary">{t("folder.deleteBody")}</p>
+            <p className="text-[12px] leading-relaxed text-bui-muted">{t("folder.deleteBody")}</p>
             <div className="mt-2 flex items-center gap-3">
-              <button type="button" disabled={saving} onClick={() => {
+              <BuiAction kind="inline" disabled={saving} onClick={() => {
                 setSaving(true); setError(null);
                 dispatch({ type: "deleteProject", botId: bot.id, projectId: project.id, onDeleted: onClose, onError: (message) => { setSaving(false); setError(message); } });
-              }} className="text-[12px] text-danger hover:underline disabled:opacity-40">{t("folder.deleteConfirm")}</button>
-              <button type="button" onClick={() => setDeleting(false)} className="text-[12px] text-ink-secondary hover:underline">{t("common.cancel")}</button>
+              }} className="text-bui-danger">{t("folder.deleteConfirm")}</BuiAction>
+              <BuiAction kind="inline" onClick={() => setDeleting(false)}>{t("common.cancel")}</BuiAction>
             </div>
-          </> : <button type="button" disabled={saving} onClick={() => setDeleting(true)} className="text-[12px] text-danger hover:underline disabled:opacity-40">{t("folder.delete")}</button>}
+          </> : <BuiAction kind="inline" disabled={saving} onClick={() => setDeleting(true)} className="text-bui-danger">{t("folder.delete")}</BuiAction>}
         </div>}
-      </div>
+      </BuiModal>
     </div>, document.body,
   );
 }
@@ -181,12 +158,12 @@ export function NewThreadButton({ bot, className, compact = false, onCreated }: 
   const { dispatch } = useStore();
   const projects = bot.projects ?? [];
   const currentProject = projects.find((project) => project.id === bot.tasks?.find((task) => task.threadId === bot.threadId)?.projectId);
-  return <button type="button" aria-label={t("task.newShort")} title={currentProject ? t("task.newIn", { name: currentProject.name }) : t("task.newShort")}
+  return <BuiAction kind="custom" aria-label={t("task.newShort")} title={currentProject ? t("task.newIn", { name: currentProject.name }) : t("task.newShort")}
     onClick={() => {
       dispatch({ type: "newTask", botId: bot.id, ...(currentProject ? { projectId: currentProject.id } : {}) });
       onCreated?.();
     }}
-    className={cn("flex min-w-0 items-center gap-2 rounded-lg px-2.5 text-left text-[12px] text-ink-secondary interaction:bg-raised/50 hover:text-ink", compact ? "py-1 @max-4xl/chathead:h-[30px] @max-4xl/chathead:px-2" : "py-2", className)}>
+    className={cn("flex min-w-0 items-center gap-2 rounded-bui-control px-2.5 text-left text-[12px] text-bui-muted interaction:bg-bui-hover hover:text-bui-ink", compact ? "py-1 @max-4xl/chathead:h-[30px] @max-4xl/chathead:px-2" : "py-2", className)}>
     <Plus aria-hidden="true" size={12} /><span className={cn("truncate", compact && "@max-4xl/chathead:hidden")}>{t("task.newShort")}</span>
-  </button>;
+  </BuiAction>;
 }

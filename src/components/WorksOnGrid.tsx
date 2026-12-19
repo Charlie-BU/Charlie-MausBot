@@ -1,8 +1,8 @@
+import { BuiAction } from "@/beautiful";
 import { Box, Check, Cloud, Globe, Monitor, Power, Sparkles } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { Bot, ConfigStatus } from "@/state/store";
 import type { PlaceView } from "../../shared/place-view";
-import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { pageOnRemoteServer } from "@/lib/local-computer";
 import { placeOffered, type Place } from "@/lib/place";
@@ -50,31 +50,22 @@ export function WorksOnGrid({ options, onSelect }: { options: readonly WorksOnOp
   return (
     <div role="group" aria-label={t("computer.destinationAria")} className="mt-3 grid grid-cols-2 gap-2">
       {options.map(({ mode, labelKey, descriptionKey, Icon, selected, managedBy, disabled, unavailableTitle, note, issue, view }) => (
-        <button
+        <BuiAction kind="tile"
           key={mode ?? "auto"}
           disabled={disabled}
           title={unavailableTitle}
           onClick={() => onSelect(mode)}
-          type="button"
           aria-pressed={selected}
-          className={cn(
-            "flex min-w-0 flex-col items-start rounded-xl border px-2.5 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-card",
-            selected
-              ? "border-accent/60 bg-accent/10 text-ink"
-              : "border-hairline/50 bg-app text-ink",
-            disabled
-              ? "cursor-not-allowed"
-              : "hover:border-accent/40 interaction:bg-raised/50",
-          )}
+          className="flex min-w-0 flex-col items-start p-3 aria-pressed:ring-1 aria-pressed:ring-bui-ink"
         >
-          <span className="flex items-center gap-2 text-[12px] font-medium leading-4">
-            {selected ? <Check size={14} className="shrink-0 text-accent" /> : <Icon size={14} className="shrink-0 text-ink-secondary" />}
+          <span className="flex items-center gap-2 text-[13px] font-medium leading-4 [overflow-wrap:anywhere]">
+            {selected ? <Check size={14} className="shrink-0 text-bui-ink" /> : <Icon size={14} className="shrink-0 text-bui-muted" />}
             <span>{t(labelKey)}</span>
           </span>
-          <span className="mt-1.5 block text-[11px] leading-4 text-ink-secondary">
+          <span className="mt-1.5 block text-[12px] leading-4 [overflow-wrap:anywhere] text-bui-muted">
             {managedBy ?? note ?? (disabled ? view.line : issue ? view.short : t(descriptionKey))}
           </span>
-        </button>
+        </BuiAction>
       ))}
     </div>
   );

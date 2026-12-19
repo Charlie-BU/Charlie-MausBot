@@ -14,7 +14,7 @@ export function QuietMenu({ label, shown, items, align = "end", className }: {
 }) {
   return (
     <SidebarPopoverMenu items={items} ariaLabel={label} align={align}
-      triggerClassName={cn("flex max-w-full items-center gap-1 rounded-md px-2 py-1 text-[13px] leading-[18px] interaction:bg-raised/50 aria-expanded:bg-ink/[0.06]", className ?? "text-ink-secondary hover:text-ink")}
+      triggerClassName={cn("flex max-w-full items-center gap-1 rounded-bui-chip px-2 py-1 text-[13px] leading-[18px] interaction:bg-bui-hover aria-expanded:bg-bui-canvas", className ?? "text-bui-muted hover:text-bui-ink")}
       renderTrigger={() => <><span className="truncate">{shown}</span><ChevronDown size={14} aria-hidden="true" className="shrink-0 opacity-70" /></>} />
   );
 }
@@ -35,7 +35,7 @@ export function PersonMenu({ disabled = false, label, onRemove, onMakeOwner, mak
 /** A person's face, or a plain sign for an address nobody on the team has (an `@domain` entry). */
 export function EntryFace({ person, size }: { person: TeamPerson | null; size: number }) {
   return person ? <PersonFace person={person} size={size} /> : (
-    <span aria-hidden="true" style={{ width: size, height: size }} className="inline-flex shrink-0 items-center justify-center rounded-full bg-ink/[0.08] text-ink-secondary">
+    <span aria-hidden="true" style={{ width: size, height: size }} className="inline-flex shrink-0 items-center justify-center rounded-full bg-bui-canvas text-bui-muted">
       <AtSign size={Math.round(size / 2)} />
     </span>
   );

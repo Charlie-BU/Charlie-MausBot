@@ -1,3 +1,4 @@
+import { BuiAction, BuiButton, BuiCheckbox, BuiDialogBody, BuiDialogHeader, BuiTextField, useBuiScope } from "@/beautiful";
 import { useDialogResize } from "@/hooks/use-dialog-resize";
 import { OverlayPresence } from "@/components/ModalPresence";
 // A shareable template of a bot or a department: its card (in the chat and in the department's Share), what it brings
@@ -17,7 +18,6 @@ import { addToTeamTemplates, askBot, countsLine, deleteTemplate, githubConnectio
 import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
 import { useModalDialog } from "@/hooks/use-modal-dialog";
 import { useStore, type Message } from "@/state/store";
-import { ASK_CHIP, ASK_CHIP_IDLE, ASK_PRIMARY_BUTTON } from "./AskCard";
 import { BotAvatar } from "./Avatar";
 import { SidebarPopoverMenu, type SidebarMenuItem } from "./SidebarPopoverMenu";
 
@@ -41,8 +41,8 @@ export function TemplateFaces({ avatars, size = 32 }: { avatars: readonly Templa
   const shown = avatars.slice(0, FACES);
   return (
     <span className="flex shrink-0 items-center -space-x-2">
-      {shown.map((avatar) => <span key={avatar.key} className="rounded-full ring-2 ring-panel"><Face avatar={avatar} size={size} /></span>)}
-      {avatars.length > FACES && <span className="flex items-center justify-center rounded-full bg-raised text-[11px] text-ink-secondary ring-2 ring-panel tabular-nums"
+      {shown.map((avatar) => <span key={avatar.key} className="rounded-full ring-2 ring-bui-surface"><Face avatar={avatar} size={size} /></span>)}
+      {avatars.length > FACES && <span className="flex items-center justify-center rounded-full bg-bui-canvas text-[11px] text-bui-muted ring-2 ring-bui-surface tabular-nums"
         style={{ width: size, height: size }}>+{avatars.length - FACES}</span>}
     </span>
   );
@@ -56,17 +56,17 @@ export function TemplateCardBody({ card }: { card: TemplateCard }) {
       <TemplateFaces avatars={card.avatars} />
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-2">
-          <span dir="auto" className="min-w-0 truncate text-[13px] font-medium text-ink" title={card.name}>{card.name}</span>
-          <span className={cn("ui-chip shrink-0 bg-ink/[0.06]", card.status === "failed" ? "text-danger" : "text-ink-secondary")}>
+          <span dir="auto" className="min-w-0 truncate text-[13px] font-medium text-bui-ink" title={card.name}>{card.name}</span>
+          <span className={cn("shrink-0 rounded-bui-chip px-2 py-1 text-[12px] bg-bui-canvas", card.status === "failed" ? "text-bui-danger" : "text-bui-muted")}>
             {card.status === "publishing" && <Loader2 size={11} aria-hidden="true" className="animate-spin motion-reduce:animate-none" />}
             {t(STATUS_KEY[card.status])}
           </span>
         </div>
-        {card.tagline && <p dir="auto" className="mt-0.5 truncate text-[13px] text-ink-secondary" title={card.tagline}>{card.tagline}</p>}
-        {counts && <p className="mt-0.5 text-[12px] text-ink-tertiary">{counts}</p>}
-        <p className="mt-0.5 text-[12px] text-ink-tertiary">{t("template.neverShared")}</p>
-        {card.redacted > 0 && <p className="mt-0.5 text-[12px] text-ink-tertiary">{card.redacted === 1 ? t("template.redactedOne") : t("template.redactedMany", { count: card.redacted })}</p>}
-        {card.skipped.length > 0 && <p dir="auto" className="mt-0.5 text-[12px] text-ink-tertiary">{t("template.skipped", { list: card.skipped.join(", ") })}</p>}
+        {card.tagline && <p dir="auto" className="mt-0.5 truncate text-[13px] text-bui-muted" title={card.tagline}>{card.tagline}</p>}
+        {counts && <p className="mt-0.5 text-[12px] text-bui-muted">{counts}</p>}
+        <p className="mt-0.5 text-[12px] text-bui-muted">{t("template.neverShared")}</p>
+        {card.redacted > 0 && <p className="mt-0.5 text-[12px] text-bui-muted">{card.redacted === 1 ? t("template.redactedOne") : t("template.redactedMany", { count: card.redacted })}</p>}
+        {card.skipped.length > 0 && <p dir="auto" className="mt-0.5 text-[12px] text-bui-muted">{t("template.skipped", { list: card.skipped.join(", ") })}</p>}
       </div>
     </div>
   );
@@ -121,10 +121,10 @@ export type TemplateActions = ReturnType<typeof useTemplateActions>;
 function CopyLinkButton({ link }: { link: string }) {
   const { state, copy } = useCopyFeedback(link);
   return (
-    <button type="button" onClick={copy} className={cn(ASK_CHIP, ASK_CHIP_IDLE)}>
+    <BuiButton size="sm" onClick={copy}>
       {state === "copied" ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
       {t(state === "copied" ? "chat.page.copied" : "chat.page.copyLink")}
-    </button>
+    </BuiButton>
   );
 }
 
@@ -141,27 +141,27 @@ export function TemplateButtons({ actions, primary, view, extra }: {
   const { card, busy } = actions;
   if (card.status === "gone") return null;
   const saveButton = (
-    <button type="button" data-template-save onClick={() => void actions.save()} disabled={busy !== null} className={cn(card.fallback ? ASK_PRIMARY_BUTTON : cn(ASK_CHIP, ASK_CHIP_IDLE))}>
+    <BuiButton variant={card.fallback ? "primary" : "default"} size="sm" data-template-save onClick={() => void actions.save()} disabled={busy !== null}>
       {busy === "save" ? <Loader2 size={14} aria-hidden="true" className="animate-spin motion-reduce:animate-none" /> : <FolderDown size={14} aria-hidden="true" />}{t("template.saveFolder")}
-    </button>
+    </BuiButton>
   );
   return (
     <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
       {card.fallback ? <>
         {saveButton}
-        <button type="button" data-template-upload onClick={() => openLink(COMMUNITY_UPLOAD_URL)} className={cn(ASK_CHIP, ASK_CHIP_IDLE)}>
+        <BuiButton size="sm" data-template-upload onClick={() => openLink(COMMUNITY_UPLOAD_URL)}>
           <Github size={14} aria-hidden="true" />{t("template.uploadOnGithub")}
-        </button>
+        </BuiButton>
       </> : card.status === "published" && card.link ? <>
         <CopyLinkButton link={card.link} />
-        {view.url && <button type="button" onClick={() => openLink(view.url!)} className={cn(ASK_CHIP, ASK_CHIP_IDLE)}>
+        {view.url && <BuiButton size="sm" onClick={() => openLink(view.url!)}>
           <ArrowUpRight size={14} aria-hidden="true" />{view.label}
-        </button>}
+        </BuiButton>}
       </> : (
-        <button type="button" data-template-publish onClick={() => void actions.publish()} disabled={busy !== null || card.status === "publishing"} className={ASK_PRIMARY_BUTTON}>
+        <BuiButton variant="primary" size="sm" data-template-publish onClick={() => void actions.publish()} disabled={busy !== null || card.status === "publishing"}>
           {card.status === "publishing" ? <Loader2 size={14} aria-hidden="true" className="animate-spin motion-reduce:animate-none" /> : <Upload size={14} aria-hidden="true" />}
           {card.status === "failed" ? t("common.tryAgain") : primary}
-        </button>
+        </BuiButton>
       )}
       {extra}
     </div>
@@ -172,11 +172,11 @@ export function TemplateButtons({ actions, primary, view, extra }: {
 export function TemplateNotes({ actions }: { actions: TemplateActions }) {
   const { card, error, saved, teamNote } = actions;
   return <>
-    {card.fallback && <p className="mt-1.5 text-[12px] text-ink-secondary">{t(card.fallback === "sign_in" ? "template.signInToPublish" : "template.publishUnavailable")}</p>}
-    {card.status === "failed" && card.error && <p role="alert" dir="auto" className="mt-1.5 text-[12px] text-danger">{card.error}</p>}
-    {error && <p role="alert" dir="auto" className="mt-1.5 text-[12px] text-danger">{error}</p>}
-    {saved && <p role="status" dir="auto" className="mt-1.5 truncate text-[12px] text-ink-secondary" title={saved}>{t("template.savedTo", { path: saved })}</p>}
-    {teamNote && <p role="status" dir="auto" className="mt-1.5 text-[12px] text-ink-secondary">{teamNote}</p>}
+    {card.fallback && <p className="mt-1.5 text-[12px] text-bui-muted">{t(card.fallback === "sign_in" ? "template.signInToPublish" : "template.publishUnavailable")}</p>}
+    {card.status === "failed" && card.error && <p role="alert" dir="auto" className="mt-1.5 text-[12px] text-bui-danger">{card.error}</p>}
+    {error && <p role="alert" dir="auto" className="mt-1.5 text-[12px] text-bui-danger">{error}</p>}
+    {saved && <p role="status" dir="auto" className="mt-1.5 truncate text-[12px] text-bui-muted" title={saved}>{t("template.savedTo", { path: saved })}</p>}
+    {teamNote && <p role="status" dir="auto" className="mt-1.5 text-[12px] text-bui-muted">{teamNote}</p>}
   </>;
 }
 
@@ -212,14 +212,14 @@ export function TemplateChatCard({ message, botId, threadId }: { message: Messag
     { key: "delete", label: t("template.delete"), icon: <Trash2 size={16} />, separatorBefore: true, onSelect: () => void actions.remove() },
   ];
   return (
-    <div data-template-card={card.id} className="w-full max-w-md overflow-hidden rounded-xl border border-hairline/40 bg-panel px-3 py-2.5">
+    <div data-template-card={card.id} className="w-full max-w-md overflow-hidden rounded-bui-card border border-bui-line bg-bui-surface px-3 py-2.5">
       <TemplateCardBody card={card} />
       <TemplateButtons actions={actions} primary={t("template.publish")} view={{ label: t("template.viewOnGithub"), url: card.link }}
         extra={card.status === "gone" ? null : <>
-          <button type="button" data-template-details onClick={() => setDetails(true)} className={cn(ASK_CHIP, ASK_CHIP_IDLE)}>{t("template.details")}</button>
+          <BuiButton size="sm" data-template-details onClick={() => setDetails(true)}>{t("template.details")}</BuiButton>
           <SidebarPopoverMenu items={overflow} ariaLabel={t("template.more")} triggerTitle={t("template.more")} align="end"
             triggerClassName="flex shrink-0 rounded-full"
-            renderTrigger={() => <span className={cn(ASK_CHIP, ASK_CHIP_IDLE, "px-2")}><MoreHorizontal size={14} aria-hidden="true" /></span>} />
+            renderTrigger={() => <span className="bui-press bui-press-icon"><MoreHorizontal size={14} aria-hidden="true" /></span>} />
         </>} />
       <TemplateNotes actions={actions} />
       <OverlayPresence>{details && <TemplateDetailsSheet id={card.id} name={card.name} onClose={() => setDetails(false)} />}</OverlayPresence>
@@ -232,14 +232,14 @@ function Disclosure({ label, count, children }: { label: string; count?: number;
   const [open, setOpen] = useState(false);
   const id = useId();
   return (
-    <div className="border-b border-hairline/35 last:border-b-0">
-      <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen((value) => !value)}
-        className="flex min-h-9 w-full items-center gap-2 rounded-md px-1 text-start text-[13px] text-ink interaction:bg-raised/50">
+    <div className="border-b border-bui-line/35 last:border-b-0">
+      <BuiAction kind="row" aria-expanded={open} aria-controls={id} onClick={() => setOpen((value) => !value)}
+        className="flex min-h-9 w-full items-center gap-2 rounded-bui-chip px-1 text-start text-[13px] text-bui-ink interaction:bg-bui-hover">
         <span className="min-w-0 flex-1 truncate font-medium">{label}</span>
-        {count !== undefined && <span className="text-[12px] text-ink-tertiary tabular-nums">{count}</span>}
-        <ChevronDown size={14} aria-hidden="true" className={cn("shrink-0 text-ink-tertiary transition-transform duration-[120ms] motion-reduce:transition-none", open && "rotate-180")} />
-      </button>
-      <div id={id} hidden={!open} className="px-1 pb-3 text-[13px] leading-relaxed text-ink-secondary">{children}</div>
+        {count !== undefined && <span className="text-[12px] text-bui-muted tabular-nums">{count}</span>}
+        <ChevronDown size={14} aria-hidden="true" className={cn("shrink-0 text-bui-muted transition-transform duration-[120ms] motion-reduce:transition-none", open && "rotate-180")} />
+      </BuiAction>
+      <div id={id} hidden={!open} className="px-1 pb-3 text-[13px] leading-relaxed text-bui-muted">{children}</div>
     </div>
   );
 }
@@ -251,41 +251,41 @@ export function TemplateDetailsBody({ details }: { details: TemplateDetails }) {
   const withInstructions = details.bots.filter((bot) => bot.instructions?.trim() || bot.description?.trim());
   return (
     <div data-template-details-body>
-      {details.summary && <p dir="auto" className="mb-3 text-[13px] leading-relaxed text-ink-secondary">{details.summary}</p>}
+      {details.summary && <p dir="auto" className="mb-3 text-[13px] leading-relaxed text-bui-muted">{details.summary}</p>}
       <ul className="mb-3 flex flex-col gap-2">
         {details.bots.map((bot) => (
           <li key={bot.key} className="flex min-w-0 items-center gap-2.5">
             <Face avatar={{ key: bot.key, name: bot.name, color: bot.color, ...(bot.picture ? { picture: bot.picture } : {}) }} size={28} />
             <span className="min-w-0 flex-1">
-              <span dir="auto" className="block truncate text-[13px] font-medium text-ink">{bot.name}{bot.lead && <span className="ms-1.5 font-normal text-ink-tertiary">{t("template.lead")}</span>}</span>
-              {bot.title && <span dir="auto" className="block truncate text-[12px] text-ink-tertiary">{bot.title}</span>}
+              <span dir="auto" className="block truncate text-[13px] font-medium text-bui-ink">{bot.name}{bot.lead && <span className="ms-1.5 font-normal text-bui-muted">{t("template.lead")}</span>}</span>
+              {bot.title && <span dir="auto" className="block truncate text-[12px] text-bui-muted">{bot.title}</span>}
             </span>
           </li>
         ))}
       </ul>
       {withInstructions.length > 0 && <Disclosure label={t("template.row.instructions")}>
         {withInstructions.map((bot) => <div key={bot.key} className="mt-2 first:mt-0">
-          {details.bots.length > 1 && <div dir="auto" className="font-medium text-ink">{bot.name}</div>}
+          {details.bots.length > 1 && <div dir="auto" className="font-medium text-bui-ink">{bot.name}</div>}
           {textBlock([bot.description, bot.instructions].filter((part) => part?.trim()).join("\n\n"))}
         </div>)}
       </Disclosure>}
       {details.skills.length > 0 && <Disclosure label={t("template.row.skills")} count={details.skills.length}>
-        <ul className="flex flex-col gap-1.5">{details.skills.map((skill) => <li key={skill.name}><span className="font-medium text-ink">{skill.name}</span>{skill.description && <span dir="auto"> · {skill.description}</span>}</li>)}</ul>
+        <ul className="flex flex-col gap-1.5">{details.skills.map((skill) => <li key={skill.name}><span className="font-medium text-bui-ink">{skill.name}</span>{skill.description && <span dir="auto"> · {skill.description}</span>}</li>)}</ul>
       </Disclosure>}
       {details.routines.length > 0 && <Disclosure label={t("template.row.routines")} count={details.routines.length}>
         <ul className="flex flex-col gap-2">{details.routines.map((routine, index) => <li key={`${routine.name}-${index}`}>
-          <div dir="auto" className="font-medium text-ink">{routine.name} <span className="font-normal text-ink-tertiary">· {routine.bot}</span></div>
+          <div dir="auto" className="font-medium text-bui-ink">{routine.name} <span className="font-normal text-bui-muted">· {routine.bot}</span></div>
           {textBlock(routine.prompt)}
         </li>)}</ul>
       </Disclosure>}
       {details.apps.length > 0 && <Disclosure label={t("template.row.apps")} count={details.apps.length}>
-        <ul className="flex flex-col gap-1">{details.apps.map((app, index) => <li key={`${app.label}-${index}`} dir="auto"><span className="font-medium text-ink">{app.label}</span>{app.reason && ` · ${app.reason}`}</li>)}</ul>
+        <ul className="flex flex-col gap-1">{details.apps.map((app, index) => <li key={`${app.label}-${index}`} dir="auto"><span className="font-medium text-bui-ink">{app.label}</span>{app.reason && ` · ${app.reason}`}</li>)}</ul>
       </Disclosure>}
       {details.groupChats.length > 0 && <Disclosure label={t("template.row.groupChats")} count={details.groupChats.length}>
-        <ul className="flex flex-col gap-1">{details.groupChats.map((room, index) => <li key={`${room.name}-${index}`} dir="auto"><span className="font-medium text-ink">{room.name}</span> · {room.members.join(", ")}</li>)}</ul>
+        <ul className="flex flex-col gap-1">{details.groupChats.map((room, index) => <li key={`${room.name}-${index}`} dir="auto"><span className="font-medium text-bui-ink">{room.name}</span> · {room.members.join(", ")}</li>)}</ul>
       </Disclosure>}
       {details.brief?.trim() && <Disclosure label={t("template.row.brief")}>{textBlock(details.brief)}</Disclosure>}
-      <p className="mt-3 text-[12px] text-ink-tertiary">{t("template.arrives")}</p>
+      <p className="mt-3 text-[12px] text-bui-muted">{t("template.arrives")}</p>
     </div>
   );
 }
@@ -294,18 +294,17 @@ export function TemplateDetailsBody({ details }: { details: TemplateDetails }) {
 export function TemplateModal({ title, onClose, children, footer, labelledBy }: {
   title: ReactNode; onClose: () => void; children: ReactNode; footer?: ReactNode; labelledBy: string;
 }) {
+  const scope = useBuiScope("bui-backdrop z-[60]");
   const dialogRef = useRef<HTMLDivElement | null>(null);
   useModalDialog(dialogRef, onClose);
   useDialogResize(dialogRef);
   return createPortal(
-    <div className="ui-scrim fixed inset-0 z-[60] flex items-center justify-center p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+    <div {...scope} onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={labelledBy} tabIndex={-1}
-        className="ui-modal flex max-h-full w-full max-w-[480px] flex-col text-ink shadow-2xl outline-none animate-pop-in motion-reduce:animate-none">
-        <header className="px-5 pb-2 pt-4">
-          <h2 id={labelledBy} className="min-w-0 truncate text-[17px] font-semibold">{title}</h2>
-        </header>
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-4">{children}</div>
-        {footer && <footer className="flex flex-wrap items-center justify-end gap-2 px-5 pb-4">{footer}</footer>}
+        className="bui-modal">
+        <BuiDialogHeader id={labelledBy} title={title} onClose={onClose} closeLabel={t("common.close")} />
+        <BuiDialogBody>{children}</BuiDialogBody>
+        {footer && <footer className="bui-dialog-footer">{footer}</footer>}
       </div>
     </div>,
     document.body,
@@ -325,10 +324,10 @@ export function TemplateDetailsSheet({ id, name, onClose }: { id: string; name: 
   }, [id]);
   return (
     <TemplateModal title={name} labelledBy={titleId} onClose={onClose}
-      footer={<button type="button" className="ui-button ui-button-md" onClick={onClose}>{t("common.close")}</button>}>
+      footer={<BuiButton onClick={onClose}>{t("common.close")}</BuiButton>}>
       {details ? <TemplateDetailsBody details={details} />
-        : error ? <p role="alert" className="text-[13px] text-danger">{error}</p>
-        : <p role="status" className="flex items-center gap-2 text-[13px] text-ink-secondary"><Loader2 size={14} aria-hidden="true" className="animate-spin motion-reduce:animate-none" />{t("template.loading")}</p>}
+        : error ? <p role="alert" className="text-[13px] text-bui-danger">{error}</p>
+        : <p role="status" className="flex items-center gap-2 text-[13px] text-bui-muted"><Loader2 size={14} aria-hidden="true" className="animate-spin motion-reduce:animate-none" />{t("template.loading")}</p>}
     </TemplateModal>
   );
 }
@@ -339,7 +338,6 @@ export function TemplateDetailsSheet({ id, name, onClose }: { id: string; name: 
 /** `missing`: connect GitHub in Apps; `refused`: the server's own sentence (the team's Rules, Apps unreachable, no access). */
 type Connection = { state: "checking" } | { state: "connected" } | { state: "missing" } | { state: "refused"; error: string };
 
-const repoField = "h-8 w-full min-w-0 rounded-lg border border-hairline bg-inset px-2.5 text-[13px] text-ink focus:border-focus focus:outline-none";
 const repoSpinner = <Loader2 size={14} aria-hidden="true" className="animate-spin motion-reduce:animate-none" />;
 
 export function TemplateRepoPublishDialog({ card, onClose }: { card: Pick<TemplateCard, "id" | "name">; onClose: () => void }) {
@@ -381,50 +379,50 @@ export function TemplateRepoPublishDialog({ card, onClose }: { card: Pick<Templa
   };
 
   const footer = done ? <>
-    <button type="button" className="ui-button ui-button-md" onClick={onClose}>{t("common.close")}</button>
-    <button type="button" className="ui-button ui-button-md ui-button-primary" onClick={() => void openExternalLink(done.url).catch(() => {})}>
+    <BuiButton onClick={onClose}>{t("common.close")}</BuiButton>
+    <BuiButton variant="primary" onClick={() => void openExternalLink(done.url).catch(() => {})}>
       <ArrowUpRight size={14} aria-hidden="true" />{t(done.kind === "pull_request" ? "template.viewPullRequest" : "template.viewOnGithub")}
-    </button>
+    </BuiButton>
   </> : connection.state === "missing" ? <>
-    <button type="button" className="ui-button ui-button-md" onClick={onClose}>{t("common.cancel")}</button>
-    <button type="button" data-template-open-apps className="ui-button ui-button-md ui-button-primary" onClick={openApps}>{t("template.repo.openApps")}</button>
+    <BuiButton onClick={onClose}>{t("common.cancel")}</BuiButton>
+    <BuiButton variant="primary" data-template-open-apps onClick={openApps}>{t("template.repo.openApps")}</BuiButton>
   </> : connection.state === "refused" ? (
-    <button type="button" className="ui-button ui-button-md" onClick={onClose}>{t("common.close")}</button>
+    <BuiButton onClick={onClose}>{t("common.close")}</BuiButton>
   ) : <>
-    <button type="button" className="ui-button ui-button-md" onClick={onClose} disabled={busy}>{t("common.cancel")}</button>
-    <button type="submit" form={titleId} data-template-repo-publish className="ui-button ui-button-md ui-button-primary" disabled={busy || connection.state !== "connected" || !repo.trim()}>
+    <BuiButton onClick={onClose} disabled={busy}>{t("common.cancel")}</BuiButton>
+    <BuiButton variant="primary" htmlType="submit" form={titleId} data-template-repo-publish disabled={busy || connection.state !== "connected" || !repo.trim()}>
       {busy && repoSpinner}{t(busy ? "template.repo.working" : direct ? "template.repo.commit" : "template.repo.openPullRequest")}
-    </button>
+    </BuiButton>
   </>;
 
   return (
     <TemplateModal title={t("template.repo.title")} labelledBy={`${titleId}-title`} onClose={() => { if (!busy) onClose(); }} footer={footer}>
       <div data-template-repo={card.id}>
         {done ? (
-          <p role="status" dir="auto" className="text-[13px] text-ink-secondary">{t(done.kind === "pull_request" ? "template.repo.pullRequestOpened" : "template.repo.committed", { branch: done.branch })}</p>
+          <p role="status" dir="auto" className="text-[13px] text-bui-muted">{t(done.kind === "pull_request" ? "template.repo.pullRequestOpened" : "template.repo.committed", { branch: done.branch })}</p>
         ) : connection.state === "checking" ? (
-          <p role="status" className="flex items-center gap-2 text-[13px] text-ink-secondary">{repoSpinner}{t("template.repo.checking")}</p>
+          <p role="status" className="flex items-center gap-2 text-[13px] text-bui-muted">{repoSpinner}{t("template.repo.checking")}</p>
         ) : connection.state === "missing" ? (
-          <p role="alert" dir="auto" className="text-[13px] text-ink-secondary">{t("template.repo.connectFirst")}</p>
+          <p role="alert" dir="auto" className="text-[13px] text-bui-muted">{t("template.repo.connectFirst")}</p>
         ) : connection.state === "refused" ? (
-          <p role="alert" dir="auto" className="text-[13px] text-ink-secondary">{connection.error}</p>
+          <p role="alert" dir="auto" className="text-[13px] text-bui-muted">{connection.error}</p>
         ) : (
           <form id={titleId} onSubmit={(event) => { event.preventDefault(); void publish(); }} className="flex flex-col gap-3">
             <div>
-              <label htmlFor={repoId} className="text-[13px] font-medium text-ink">{t("template.repo.repoLabel")}</label>
-              <input id={repoId} dir="ltr" autoFocus value={repo} onChange={(event) => setRepo(event.target.value)} placeholder={t("template.repo.repoPlaceholder")} spellCheck={false} className={`mt-1.5 ${repoField}`} />
+              <label htmlFor={repoId} className="text-[13px] font-medium text-bui-ink">{t("template.repo.repoLabel")}</label>
+              <BuiTextField id={repoId} dir="ltr" autoFocus value={repo} onChange={(event) => setRepo(event.target.value)} placeholder={t("template.repo.repoPlaceholder")} spellCheck={false} className="mt-1.5" />
             </div>
             <div>
-              <label htmlFor={folderId} className="text-[13px] font-medium text-ink">{t("template.repo.folderLabel")}</label>
-              <input id={folderId} dir="ltr" value={folder} onChange={(event) => setFolder(event.target.value)} spellCheck={false} className={`mt-1.5 ${repoField}`} />
+              <label htmlFor={folderId} className="text-[13px] font-medium text-bui-ink">{t("template.repo.folderLabel")}</label>
+              <BuiTextField id={folderId} dir="ltr" value={folder} onChange={(event) => setFolder(event.target.value)} spellCheck={false} className="mt-1.5" />
             </div>
-            <label className="flex items-center gap-2 text-[13px] text-ink">
-              <input type="checkbox" checked={direct} onChange={(event) => setDirect(event.target.checked)} />{t("template.repo.direct")}
+            <label className="flex items-center gap-2 text-[13px] text-bui-ink">
+              <BuiCheckbox checked={direct} onChange={(event) => setDirect(event.target.checked)} />{t("template.repo.direct")}
             </label>
-            <p className="text-[12px] text-ink-tertiary">{t("template.repo.note")}</p>
+            <p className="text-[12px] text-bui-muted">{t("template.repo.note")}</p>
           </form>
         )}
-        {error && <p role="alert" dir="auto" className="mt-3 text-[13px] text-danger">{error}</p>}
+        {error && <p role="alert" dir="auto" className="mt-3 text-[13px] text-bui-danger">{error}</p>}
       </div>
     </TemplateModal>
   );

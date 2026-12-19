@@ -1,3 +1,4 @@
+import { BuiAction } from "@/beautiful";
 import { EyeOff, UserMinus } from "lucide-react";
 
 import { cn } from "@/lib/cn";
@@ -16,17 +17,16 @@ export function showDefaultBot(dispatch: (action: Action) => void, bot: Pick<Bot
 export function HideDefaultBotItem({ bot, onDone, className = "flex w-full items-center gap-3 px-3.5 py-2 text-left text-[14px]" }: { bot: Bot; onDone: () => void; className?: string }) {
   const { dispatch } = useStore();
   return (
-    <button
-      type="button"
+    <BuiAction kind="row"
       role="menuitem"
       data-default-bot-hide=""
       onClick={() => { showDefaultBot(dispatch, bot, false); onDone(); }}
       title={t("defaultBot.hideHint")}
-      className={cn(className, "text-ink interaction:bg-raised/50")}
+      className={cn(className, "text-bui-ink interaction:bg-bui-hover")}
     >
-      <EyeOff size={16} className="text-ink-secondary" />
+      <EyeOff size={16} className="text-bui-muted" />
       {t("defaultBot.hide")}
-    </button>
+    </BuiAction>
   );
 }
 
@@ -34,8 +34,7 @@ export function HideDefaultBotItem({ bot, onDone, className = "flex w-full items
 export function DemoteDefaultBotItem({ bot, onDone, className = "flex w-full items-center gap-3 px-3.5 py-2 text-left text-[14px]" }: { bot: Bot; onDone: () => void; className?: string }) {
   const { dispatch } = useStore();
   return (
-    <button
-      type="button"
+    <BuiAction kind="row"
       role="menuitem"
       data-default-bot-demote=""
       onClick={() => {
@@ -43,11 +42,11 @@ export function DemoteDefaultBotItem({ bot, onDone, className = "flex w-full ite
         onDone();
       }}
       title={t("defaultBot.demoteHint")}
-      className={cn(className, "text-ink interaction:bg-raised/50")}
+      className={cn(className, "text-bui-ink interaction:bg-bui-hover")}
     >
-      <UserMinus size={16} className="text-ink-secondary" />
+      <UserMinus size={16} className="text-bui-muted" />
       {t("defaultBot.demote")}
-    </button>
+    </BuiAction>
   );
 }
 

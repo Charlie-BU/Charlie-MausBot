@@ -53,7 +53,7 @@ export function InitialsAvatar({
   return (
     <div
       {...avatarMarks("person", "initials")}
-      className={cn("flex shrink-0 items-center justify-center rounded-full bg-raised text-ink-secondary font-medium", className)}
+      className={cn("flex shrink-0 items-center justify-center rounded-full bg-bui-canvas text-bui-muted font-medium", className)}
       style={{ width: size, height: size, fontSize: fontSize ?? (typeof size === "number" ? size * 0.38 : undefined) }}
     >
       {fallback ?? initials}

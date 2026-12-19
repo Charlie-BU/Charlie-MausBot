@@ -11,6 +11,7 @@ vi.mock("@/state/store", () => ({
   api: vi.fn(),
 }));
 
+import { BuiAction } from "@/beautiful";
 import { CommandAllowlistDialog } from "./CommandAllowlistDialog";
 
 type Node = ReactElement<{
@@ -48,7 +49,7 @@ describe("CommandAllowlistDialog close button", () => {
     const onClose = vi.fn();
     const view = render(onClose);
     const close = view.nodes.find((node) => node.props["aria-label"] === "Close command allowlist");
-    expect(close?.type).toBe("button");
+    expect(close?.type).toBe(BuiAction);
     close!.props.onClick!();
     expect(onClose).toHaveBeenCalledOnce();
     const stop = vi.fn();

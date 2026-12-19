@@ -1,3 +1,4 @@
+import { BuiAction, BuiButton, BuiEmpty } from "@/beautiful";
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import { CalendarClock, ChevronRight, FileText, History, Link2, Loader2, type LucideIcon } from "lucide-react";
@@ -80,24 +81,24 @@ export function FollowupsSection({ botId }: { botId: string }) {
       setError(true);
     } finally { setSaving(undefined); setDeleteTarget(undefined); }
   };
-  return <div className="min-w-0 space-y-2 text-[13px] leading-relaxed text-ink-secondary">
-    {error && <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-inset px-3 py-2">
+  return <div className="min-w-0 space-y-2 text-[13px] leading-relaxed text-bui-muted">
+    {error && <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-bui-card bg-bui-inset px-3 py-2">
       <span>{t("followups.failed")}</span>
-      <button type="button" className="ui-button ui-button-sm" onClick={() => void refresh()}>{t("followups.refresh")}</button>
+      <BuiButton size="sm" onClick={() => void refresh()}>{t("followups.refresh")}</BuiButton>
     </div>}
     {!snapshot && !error && <Loading />}
-    {snapshot?.matters.length === 0 && <p className="px-2 py-3">{t("followups.empty")}</p>}
+    {snapshot?.matters.length === 0 && <BuiEmpty description={t("followups.empty")} />}
     {snapshot?.matters.map(row => <Disclosure key={row.id} open={openId === row.id} onToggle={() => {
       selectedId.current = openId === row.id ? undefined : row.id;
       setOpenId(selectedId.current);
       if (selectedId.current) void refresh();
       else revision.current++;
     }} label={<div className="min-w-0 space-y-0.5">
-      <span className="block break-words font-medium text-ink" dir="auto">{row.title}</span>
-      <span className={cn("flex items-center gap-1.5 text-[11px] font-normal", row.status === "active" ? "text-accent-text" : "text-ink-secondary")}>
+      <span className="block break-words font-medium text-bui-ink" dir="auto">{row.title}</span>
+      <span className={cn("flex items-center gap-1.5 text-[11px] font-normal", row.status === "active" ? "text-bui-link" : "text-bui-muted")}>
         <span className="size-1.5 rounded-full bg-current" aria-hidden="true" />{t(statusKey[row.status])}
       </span>
-      {row.sourceUnavailable && <span className="block text-[11px] text-warning">{t("followups.log.unavailable")}</span>}
+      {row.sourceUnavailable && <span className="block text-[11px] text-bui-warning">{t("followups.log.unavailable")}</span>}
     </div>}>
       {detail?.id === row.id
         ? <MatterDetail item={detail} canManage={snapshot.canManage} saving={Boolean(saving)} change={change} requestDelete={setDeleteTarget} />
@@ -125,14 +126,14 @@ function Disclosure({ open, onToggle, label, children }: {
   open: boolean; onToggle(): void; label: ReactNode; children: ReactNode;
 }) {
   const bodyId = useId();
-  return <div className={cn("min-w-0 rounded-xl ring-1 ring-inset ring-hairline/50 motion-safe:transition-colors",
-    open && "bg-inset/50")}>
-    <button type="button" aria-expanded={open} aria-controls={bodyId} onClick={onToggle}
-      className={cn("flex min-h-11 w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-start interaction:bg-raised/50",
-        SIMPLE_ROW_FOCUS, open && "bg-raised/50")}>
+  return <div className={cn("min-w-0 rounded-bui-card inset-ring inset-ring-bui-line motion-safe:transition-colors",
+    open && "bg-bui-inset/50")}>
+    <BuiAction kind="row" aria-expanded={open} aria-controls={bodyId} onClick={onToggle}
+      className={cn("flex min-h-11 w-full items-center justify-between gap-3 rounded-bui-card px-3 py-2 text-start interaction:bg-bui-hover",
+        SIMPLE_ROW_FOCUS, open && "bg-bui-hover")}>
       {label}
-      <ChevronRight size={16} aria-hidden="true" className={cn("shrink-0 text-ink-secondary rtl:rotate-180 motion-safe:transition-transform [[data-reduced-motion=true]_&]:transition-none", open && "rotate-90 rtl:rotate-90")} />
-    </button>
+      <ChevronRight size={16} aria-hidden="true" className={cn("shrink-0 text-bui-muted rtl:rotate-180 motion-safe:transition-transform [[data-reduced-motion=true]_&]:transition-none", open && "rotate-90 rtl:rotate-90")} />
+    </BuiAction>
     <div id={bodyId} inert={!open} aria-hidden={!open || undefined}
       className={cn("grid motion-safe:transition-[grid-template-rows,opacity] motion-safe:duration-200 motion-safe:ease-in-out [[data-reduced-motion=true]_&]:transition-none",
         open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0")}>
@@ -147,18 +148,18 @@ function DetailDisclosure({ icon: Icon, label, children }: { icon: LucideIcon; l
   const [open, setOpen] = useState(false);
   const [visited, setVisited] = useState(false);
   return <Disclosure open={open} onToggle={() => { setVisited(true); setOpen(!open); }}
-    label={<span className="flex min-w-0 items-center gap-2 font-medium text-ink">
-      <Icon size={15} strokeWidth={1.65} aria-hidden="true" className="shrink-0 text-ink-secondary" />{label}
+    label={<span className="flex min-w-0 items-center gap-2 font-medium text-bui-ink">
+      <Icon size={15} strokeWidth={1.65} aria-hidden="true" className="shrink-0 text-bui-muted" />{label}
     </span>}>
     {visited && children}
   </Disclosure>;
 }
 
 function DateLabel({ at }: { at: number }) {
-  return <time className="block text-[11px] tabular-nums text-ink-secondary" dateTime={new Date(at).toISOString()}>{routineDateTime(at)}</time>;
+  return <time className="block text-[11px] tabular-nums text-bui-muted" dateTime={new Date(at).toISOString()}>{routineDateTime(at)}</time>;
 }
 
-const entryList = "space-y-2 divide-y divide-hairline/50 [&>li+li]:pt-2";
+const entryList = "space-y-2 divide-y divide-bui-soft [&>li+li]:pt-2";
 const markdownWrap = "min-w-0 [overflow-wrap:anywhere] [&_.chat-md]:text-[13px]";
 
 function MatterDetail({ item, canManage, saving, change, requestDelete }: {
@@ -173,8 +174,8 @@ function MatterDetail({ item, canManage, saving, change, requestDelete }: {
   const stampedDraft = draftStamp !== undefined && Number.isFinite(draftAt);
   return <div className="space-y-2">
     {item.summary && <div className={cn(markdownWrap, "pb-1")} dir="auto"><ChatMarkdown omitImages text={item.summary} /></div>}
-    {item.status === "active" && item.wakes.length > 0 && <div className="rounded-lg bg-raised/40 px-3 py-2.5">
-      <h3 className="mb-2 flex items-center gap-2 font-medium text-ink"><CalendarClock size={15} aria-hidden="true" className="shrink-0 text-ink-secondary" />{t("followups.planned")}</h3>
+    {item.status === "active" && item.wakes.length > 0 && <div className="rounded-bui-control bg-bui-hover px-3 py-2.5">
+      <h3 className="mb-2 flex items-center gap-2 font-medium text-bui-ink"><CalendarClock size={15} aria-hidden="true" className="shrink-0 text-bui-muted" />{t("followups.planned")}</h3>
       <ul className={entryList}>{[...item.wakes].sort((a, b) => a.at - b.at).map(wake => <li key={wake.key}>
         <DateLabel at={wake.at} />
         <div className="whitespace-pre-wrap break-words" dir="auto">{wake.text}</div>
@@ -188,31 +189,31 @@ function MatterDetail({ item, canManage, saving, change, requestDelete }: {
       <ul className={entryList}>{item.evidence.map(row => {
         const url = evidenceUrl(row.url);
         return <li key={JSON.stringify([row.source, row.id])} className="break-words">
-          {url ? <a href={url} target="_blank" rel="noreferrer" className="font-medium text-accent-text underline">{row.source}</a> : <span className="font-medium text-ink">{row.source}</span>}
+          {url ? <a href={url} target="_blank" rel="noreferrer" className="font-medium text-bui-link underline">{row.source}</a> : <span className="font-medium text-bui-ink">{row.source}</span>}
           <div className={markdownWrap} dir="auto"><ChatMarkdown omitImages text={row.text} /></div>
         </li>;
       })}</ul>
     </DetailDisclosure>}
     {((item.checks?.length ?? 0) > 0 || item.trace.length > 0) && <DetailDisclosure label={t("followups.trace")} icon={History}>
       {!!item.checks?.length && <div className="mb-3">
-        <h3 className="mb-1 font-medium text-ink">{t("followups.checks")}</h3>
+        <h3 className="mb-1 font-medium text-bui-ink">{t("followups.checks")}</h3>
         <ul className={entryList}>{item.checks.map(check => <li key={check.watchKey} className="break-words">
           <DateLabel at={check.at} />
-          <div className="font-medium text-ink">{t(check.status === "checked" ? "followups.checked" : "followups.log.unavailable")}</div>
+          <div className="font-medium text-bui-ink">{t(check.status === "checked" ? "followups.checked" : "followups.log.unavailable")}</div>
           <div dir="auto">{check.detail}</div>
           {check.retryAt !== undefined && <div>{t("followups.retryAt", { when: routineDateTime(check.retryAt) })}</div>}
         </li>)}</ul>
       </div>}
       <ol className={entryList} reversed>{[...item.trace].reverse().map((entry, i) => <li key={`${entry.eventId}:${i}`} className="break-words">
         <DateLabel at={entry.at} />
-        <div className="font-medium text-ink">{t(traceKey[entry.kind])}</div>
+        <div className="font-medium text-bui-ink">{t(traceKey[entry.kind])}</div>
         {entry.detail && entry.detail !== entry.kind && <div dir="auto">{entry.detail}</div>}
       </li>)}</ol>
     </DetailDisclosure>}
     {canManage && <div className="flex flex-wrap gap-2 pt-2">
       {item.status === "active" && (["completed", "stopped"] as const).map(status =>
-        <button type="button" key={status} disabled={saving} className="ui-button ui-button-sm" onClick={() => void change(item, status)}>{t(actionKey[status])}</button>)}
-      <button type="button" data-danger="" disabled={saving} className="ui-button ui-button-sm" onClick={() => requestDelete(item)}>{t("common.delete")}</button>
+        <BuiButton size="sm" key={status} disabled={saving} onClick={() => void change(item, status)}>{t(actionKey[status])}</BuiButton>)}
+      <BuiButton size="sm" danger data-danger="" disabled={saving} onClick={() => requestDelete(item)}>{t("common.delete")}</BuiButton>
     </div>}
   </div>;
 }

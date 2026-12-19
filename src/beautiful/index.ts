@@ -3,6 +3,7 @@ import "./settings.css";
 import "./surfaces.css";
 import "./inbox.css";
 import "./catalog.css";
+import "./bot-settings.css";
 
 export * from "./theme";
 export * from "./icons";

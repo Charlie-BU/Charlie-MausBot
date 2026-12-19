@@ -1,15 +1,15 @@
+import { BuiAction, BuiButton, BuiModal, BuiTextField } from "@/beautiful";
 // Moving some of this computer's bots to My Cloud, in the desktop app only: the dialog that asks which ones before the first
 // move ("Move everything" as the quick way), a bot's own "Move to My Cloud" in its menu, the line that says how it goes,
 // and the one row the bots that moved leave in the sidebar. Main runs the move (electron/bot-move-main.mjs).
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { overlayPortal as createPortal } from "@/components/ModalPresence";
-import { ArrowRightLeft, Check, Cloud, Loader2, X } from "lucide-react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { ArrowRightLeft, Check, Cloud, Loader2 } from "lucide-react";
 import type { BotMoveState, BotMoveView } from "../../electron/cloud-send.mjs";
 import { botMoveLine, filterBots, ipcErrorText, CHOOSER_PAGE, MY_CLOUD_TEAM } from "@/lib/cloud-send";
 import { t } from "@/lib/i18n";
 import type { Bot } from "@/state/store";
 import { ConfirmDialog } from "./ConfirmDialog";
-import { NotNowButton, PRIMARY_BUTTON } from "./NoticeCard";
+import { NotNowButton } from "./NoticeCard";
 
 type MenuItem = (icon: ReactNode, label: string, onClick?: () => void, opts?: { disabled?: boolean; hint?: string }) => ReactNode;
 
@@ -28,15 +28,8 @@ export function MoveChooser({ onClose }: { onClose: () => void }) {
   const [shown, setShown] = useState(CHOOSER_PAGE);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const root = useRef<HTMLDivElement>(null);
   const found = useMemo(() => filterBots(bots ?? [], query), [bots, query]);
   const allFound = found.length > 0 && found.every((bot) => chosen.has(bot.id));
-  useEffect(() => {
-    root.current?.querySelector<HTMLElement>("input")?.focus();
-    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onClose(); } };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [onClose]);
   const toggle = (id: string) => setChosen((before) => {
     const next = new Set(before);
     if (!next.delete(id)) next.add(id);
@@ -54,45 +47,44 @@ export function MoveChooser({ onClose }: { onClose: () => void }) {
     void work().then(onClose, (cause: unknown) => setError(ipcErrorText(cause) ?? t("cloudSend.choose.failed"))).finally(() => setBusy(false));
   };
   const page = bridge();
-  return createPortal(<div className="ui-scrim fixed inset-0 z-[80] flex items-center justify-center p-4">
-    <div ref={root} role="dialog" aria-modal="true" aria-labelledby="move-chooser-title" data-move-chooser=""
-      className="ui-modal relative flex max-h-[min(640px,calc(100dvh-32px))] w-[min(440px,calc(100vw-32px))] flex-col border-0 p-5 text-ink">
-      <h2 id="move-chooser-title" className="pe-8 text-[17px] font-semibold">{t("cloudSend.choose.title")}</h2>
-      <p className="mt-1 text-[14px] leading-5 text-ink-secondary">{t("cloudSend.choose.line")}</p>
-      <button type="button" disabled={busy} data-move-everything="" className={`${PRIMARY_BUTTON} mt-4 w-full justify-center`}
-        onClick={() => go(page?.moveEverything)}>{t("cloudSend.choose.everything")}</button>
+  return (
+    <BuiModal open layout="confirm" backdropLayer="z-[80]" maskClosable={false}
+      title={t("cloudSend.choose.title")} closeLabel={t("common.close")} onClose={onClose}
+      dataAttributes={{ "data-move-chooser": "" }}>
+      <p className="text-[13px] leading-5 text-bui-muted">{t("cloudSend.choose.line")}</p>
+      <BuiButton variant="primary" block disabled={busy} data-move-everything="" className="mt-4"
+        onClick={() => go(page?.moveEverything)}>{t("cloudSend.choose.everything")}</BuiButton>
       <div className="mt-4 flex items-center gap-2">
-        <input type="search" value={query} placeholder={t("cloudSend.choose.search")} aria-label={t("cloudSend.choose.search")} data-move-search=""
-          onChange={(event) => { setQuery(event.target.value); setShown(CHOOSER_PAGE); }} className="min-w-0 flex-1 rounded-lg border border-hairline/50 bg-inset px-3 py-2 text-[13px] text-ink placeholder:text-ink-secondary focus:border-accent focus:outline-none disabled:opacity-50" />
-        <button type="button" data-move-select-all="" disabled={!found.length} onClick={toggleFound} className="ui-button whitespace-nowrap px-2.5 py-1.5 text-[13px]">
+        <BuiTextField type="search" value={query} placeholder={t("cloudSend.choose.search")} aria-label={t("cloudSend.choose.search")} data-move-search=""
+          onChange={(event) => { setQuery(event.target.value); setShown(CHOOSER_PAGE); }} className="min-w-0 flex-1" />
+        <BuiButton size="sm" data-move-select-all="" disabled={!found.length} onClick={toggleFound}>
           {t(allFound ? "cloudSend.choose.clear" : "cloudSend.choose.selectAll")}
-        </button>
+        </BuiButton>
       </div>
-      <ul className="mt-2 min-h-[120px] flex-1 overflow-y-auto rounded-md border border-hairline" data-move-bots="">
+      <ul className="bui-scroll mt-2 min-h-24 max-h-[32dvh] overflow-y-auto rounded-bui-control bg-bui-inset p-1" data-move-bots="">
         {found.slice(0, shown).map((bot) => {
           const on = chosen.has(bot.id);
           return <li key={bot.id}>
-            <button type="button" role="checkbox" aria-checked={on} data-move-bot={bot.id} onClick={() => toggle(bot.id)} className="flex w-full items-center gap-2.5 px-3 py-2 text-start text-[14px] interaction:bg-raised/50">
+            <BuiAction kind="row" role="checkbox" aria-checked={on} data-move-bot={bot.id} onClick={() => toggle(bot.id)} className="flex w-full items-center gap-2.5 px-3 py-2 text-start text-[14px] interaction:bg-bui-hover">
               <span className="min-w-0 flex-1 truncate" dir="auto">{bot.name}</span>
               {on && <Check size={15} aria-hidden="true" />}
-            </button>
+            </BuiAction>
           </li>;
         })}
-        {bots !== null && !found.length && <li className="px-3 py-3 text-[13px] text-ink-tertiary">{t("cloudSend.choose.none")}</li>}
-        {found.length > shown && <li><button type="button" data-move-more="" className="w-full px-3 py-2 text-[13px] text-ink-secondary interaction:bg-raised/50" onClick={() => setShown((count) => count + CHOOSER_PAGE)}>
+        {bots !== null && !found.length && <li className="px-3 py-3 text-[13px] text-bui-muted">{t("cloudSend.choose.none")}</li>}
+        {found.length > shown && <li><BuiAction kind="row" data-move-more="" className="w-full px-3 py-2 text-[13px] text-bui-muted interaction:bg-bui-hover" onClick={() => setShown((count) => count + CHOOSER_PAGE)}>
           {t("cloudSend.choose.more", { count: found.length - shown })}
-        </button></li>}
+        </BuiAction></li>}
       </ul>
-      <p className="mt-2 text-[12px] text-ink-tertiary">{t("cloudSend.choose.rooms")}</p>
-      {error && <p role="alert" className="mt-2 text-[13px] text-danger">{error}</p>}
-      <button type="button" disabled={busy || !chosen.size} data-move-chosen="" className="ui-button mt-3 w-full justify-center py-1.5 text-[14px]" onClick={() => go(page?.moveBots && (() => page.moveBots!([...chosen])))}>
+      <p className="mt-2 text-[12px] text-bui-muted">{t("cloudSend.choose.rooms")}</p>
+      {error && <p role="alert" className="mt-2 text-[13px] text-bui-danger">{error}</p>}
+      <BuiButton size="sm" block disabled={busy || !chosen.size} data-move-chosen="" className="mt-3" onClick={() => go(page?.moveBots && (() => page.moveBots!([...chosen])))}>
         {busy && <Loader2 size={14} aria-hidden="true" className="me-1.5 animate-spin" />}
         {chosen.size === 1 ? t("cloudSend.choose.moveOne") : t("cloudSend.choose.moveSome", { count: chosen.size })}
-      </button>
+      </BuiButton>
       <div className="mt-1 flex justify-center"><NotNowButton onClick={onClose} /></div>
-      <button type="button" onClick={onClose} aria-label={t("common.close")} className="ui-icon-button absolute end-3 top-3"><X size={16} /></button>
-    </div>
-  </div>, document.body);
+    </BuiModal>
+  );
 }
 
 /** Whether this computer's bots can move to My Cloud now, read again each time the window is back in front. */
@@ -127,12 +119,12 @@ export function useMoveToMyCloud() {
   return {
     items(bot: Bot, item: MenuItem): ReactNode[] {
       if (!known?.available || bot.defaultBot || bot.movedTo || known.moving.includes(bot.id)) return [];
-      return [item(<Cloud size={16} className="text-ink-secondary" />, t("cloudSend.botMove.menu"), () => { setError(null); setAsked(bot); })];
+      return [item(<Cloud size={16} className="text-bui-muted" />, t("cloudSend.botMove.menu"), () => { setError(null); setAsked(bot); })];
     },
     dialog: <ConfirmDialog open={asked !== null} tone="neutral" icon={<Cloud size={18} />} title={t("cloudSend.botMove.confirmTitle", names)}
       body={<span className="flex flex-col gap-2" data-bot-move-confirm="">
         <span>{t("cloudSend.botMove.confirmBody", names)}</span>
-        {error && <span role="alert" className="text-danger">{error}</span>}
+        {error && <span role="alert" className="text-bui-danger">{error}</span>}
       </span>}
       confirmLabel={t("cloudSend.botMove.confirm")} pending={busy} onCancel={() => setAsked(null)} onConfirm={confirm} />,
   };
@@ -144,11 +136,11 @@ export function MovedToMyCloudRow({ bots }: { bots: readonly Bot[] }) {
   if (!moved.length) return null;
   const page = bridge();
   return <div className="flex flex-col px-2 pb-1">
-    <button type="button" data-moved-to-my-cloud={moved.length} disabled={!page?.openMyCloud} onClick={() => { void page?.openMyCloud?.().catch(() => {}); }}
-      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] text-ink-secondary enabled:interaction:bg-raised/50 enabled:hover:text-ink">
+    <BuiAction kind="row" data-moved-to-my-cloud={moved.length} disabled={!page?.openMyCloud} onClick={() => { void page?.openMyCloud?.().catch(() => {}); }}
+      className="flex w-full items-center gap-2 rounded-bui-control px-2.5 py-1.5 text-left text-[13px] text-bui-muted enabled:interaction:bg-bui-hover enabled:hover:text-bui-ink">
       <ArrowRightLeft size={14} aria-hidden="true" className="shrink-0" />
       <span className="truncate" dir="auto">{moved.length === 1 ? t("cloudSend.botMove.movedOne", { bot: moved[0]!.name }) : t("cloudSend.botMove.movedMany", { count: moved.length })}</span>
-    </button>
+    </BuiAction>
   </div>;
 }
 
@@ -156,14 +148,13 @@ export function MovedToMyCloudRow({ bots }: { bots: readonly Bot[] }) {
 export function BotMoveLine({ move, onChange }: { move: BotMoveView; onChange(next: BotMoveView | null): void }) {
   const page = bridge();
   const line = botMoveLine(move);
-  const link = "font-medium text-accent-text underline underline-offset-2 hover:text-ink";
-  return <div role="status" data-cloud-send-strip={line.kind} data-bot-move-line={move.phase} className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b border-hairline/40 bg-panel px-3 py-1.5 text-[13px] text-ink-secondary">
+  return <div role="status" data-cloud-send-strip={line.kind} data-bot-move-line={move.phase} className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b border-bui-line bg-bui-surface px-3 py-1.5 text-[13px] text-bui-muted">
     <span className="flex min-w-0 max-w-full items-start gap-2">
       {line.kind === "sending" ? <Loader2 size={14} aria-hidden="true" className="mt-0.5 shrink-0 animate-spin" /> : <ArrowRightLeft size={14} aria-hidden="true" className="mt-0.5 shrink-0" />}
       <span className="min-w-0 [overflow-wrap:anywhere]" dir="auto" data-cloud-send-strip-line>{line.text}</span>
     </span>
-    {line.kind === "done" && page?.openMyCloud && <button type="button" className={link} onClick={() => { void page.openMyCloud!().catch(() => {}); }}>{t("cloudSend.botMove.open")}</button>}
-    {line.kind === "failed" && page?.botMoveRetry && <button type="button" className={link} onClick={() => { void page.botMoveRetry!().then(onChange).catch(() => {}); }}>{t("cloudSend.strip.retry")}</button>}
-    {line.kind !== "sending" && <button type="button" className="hover:text-ink" onClick={() => { void page?.dismiss("bot-move").then(() => onChange(null)).catch(() => {}); }}>{t("cloudSend.strip.close")}</button>}
+    {line.kind === "done" && page?.openMyCloud && <BuiAction kind="link" onClick={() => { void page.openMyCloud!().catch(() => {}); }}>{t("cloudSend.botMove.open")}</BuiAction>}
+    {line.kind === "failed" && page?.botMoveRetry && <BuiAction kind="link" onClick={() => { void page.botMoveRetry!().then(onChange).catch(() => {}); }}>{t("cloudSend.strip.retry")}</BuiAction>}
+    {line.kind !== "sending" && <BuiAction kind="link" onClick={() => { void page?.dismiss("bot-move").then(() => onChange(null)).catch(() => {}); }}>{t("cloudSend.strip.close")}</BuiAction>}
   </div>;
 }

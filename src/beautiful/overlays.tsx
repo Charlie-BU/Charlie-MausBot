@@ -12,11 +12,11 @@ import { usePopupDismiss } from "./popup";
 import { renderPortal, useBuiScope, useFloatingPosition, usePortalHost, usePresence } from "./provider";
 
 function isFrontModal(element: HTMLElement) {
-  if (element.closest("[inert]")) return false;
+  if (element.closest("[inert], [hidden]")) return false;
   const doc = element.ownerDocument;
   const native = doc.querySelector("dialog[open]");
   if (native && !native.contains(element)) return false;
-  const modals = Array.from(doc.querySelectorAll('[aria-modal="true"]')).filter((node) => !node.closest("[inert]"));
+  const modals = Array.from(doc.querySelectorAll('[aria-modal="true"]')).filter((node) => !node.closest("[inert], [hidden]"));
   return modals.at(-1) === element;
 }
 
@@ -141,6 +141,7 @@ export function BuiModal({
   inline = false,
   composed = false,
   busy,
+  allowCloseWhileBusy = false,
   children,
 }: {
   open: boolean;
@@ -167,6 +168,8 @@ export function BuiModal({
   /** Supply header, scroll region and footer via children for directories and split panes. */
   composed?: boolean;
   busy?: boolean;
+  /** A background action may finish after the user dismisses the window. */
+  allowCloseWhileBusy?: boolean;
   children: ReactNode;
 }) {
   const portalHost = usePortalHost();
@@ -181,6 +184,7 @@ export function BuiModal({
 
   const scope = useBuiScope(`bui-backdrop ${backdropLayer}`);
   const dismiss = useEffectEvent(onClose);
+  const locked = busy && !allowCloseWhileBusy;
 
   useEffect(() => {
     if (!open) return;
@@ -190,7 +194,7 @@ export function BuiModal({
       if (!dialog || !isFrontModal(dialog)) return;
       if (Array.from(doc.querySelectorAll('[role="menu"]')).some((node) => !node.closest("[inert]"))) return;
       event.preventDefault();
-      if (escToExit && !busy) dismiss();
+      if (escToExit && !locked) dismiss();
     };
     const doc = ref.current?.ownerDocument ?? document;
     const win = doc.defaultView;
@@ -201,7 +205,7 @@ export function BuiModal({
       doc.removeEventListener("keydown", onKey);
       win?.removeEventListener("keydown", windowKey);
     };
-  }, [open, busy, escToExit, ref]);
+  }, [open, locked, escToExit, ref]);
 
   if (!presence.mounted) return null;
   return renderPortal(
@@ -212,7 +216,7 @@ export function BuiModal({
       {...scope}
       {...presence.exitProps}
       onMouseDown={(e) => {
-        if (open && !busy && maskClosable && e.target === e.currentTarget) onClose();
+        if (open && !locked && maskClosable && e.target === e.currentTarget) onClose();
       }}
     >
       <div
@@ -229,7 +233,7 @@ export function BuiModal({
         style={width ? { width } : undefined}
       >
         {(title !== undefined || closable) && (
-          <BuiDialogHeader id={titleId} title={title} closeLabel={closeLabel} onClose={closable ? onClose : undefined} disabled={busy} />
+          <BuiDialogHeader id={titleId} title={title} closeLabel={closeLabel} onClose={closable ? onClose : undefined} disabled={locked} />
         )}
         {toolbar && <div className="bui-dialog-toolbar" inert={busy || undefined}>{toolbar}</div>}
         {composed ? children : <BuiDialogBody busy={busy}>{children}</BuiDialogBody>}
@@ -246,11 +250,19 @@ export function BuiDropdown({
   menu,
   align = "right",
   placement = "bottom",
+  block = false,
+  menuLabel,
+  menuWidth,
+  estimatedHeight = 200,
   children,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   menu: ReactNode;
+  block?: boolean;
+  menuLabel?: string;
+  menuWidth?: number;
+  estimatedHeight?: number;
   align?: "left" | "right";
   placement?: "top" | "bottom";
   children: ReactNode;
@@ -263,8 +275,9 @@ export function BuiDropdown({
     popupRef,
     align,
     placement,
-    minWidth: 132,
-    estimatedHeight: 200,
+    matchWidth: block,
+    minWidth: menuWidth ?? 132,
+    estimatedHeight,
   });
 
   const scope = useBuiScope(`bui-menu-popup ${floating.side === "top" ? "bui-menu-popup-top" : ""} ${align === "right" ? "bui-menu-popup-right" : ""}`);
@@ -286,17 +299,18 @@ export function BuiDropdown({
   });
 
   return (
-    <div ref={ref} style={{ position: "relative", display: "inline-flex" }}>
+    <div ref={ref} style={{ position: "relative", display: "inline-flex", width: block ? "100%" : undefined }}>
       {children}
       {presence.mounted &&
         renderPortal(
           <div
             ref={popupRef}
             role="menu"
+            aria-label={menuLabel}
             data-state={presence.state}
             {...scope}
             {...presence.exitProps}
-            style={floating.style}
+            style={menuWidth ? { ...floating.style, overflowY: "auto", ...(!block && { width: menuWidth }) } : floating.style}
           >
             {menu}
           </div>,

@@ -1,8 +1,6 @@
-import { useMenuMotion } from "./MenuMotion";
-import { useEffect, useRef, useState } from "react";
-import { overlayPortal as createPortal } from "@/components/ModalPresence";
-import { Archive, Loader2, Trash2, X } from "lucide-react";
-
+import { BuiButton, BuiModal } from "@/beautiful";
+import { useEffect, useState } from "react";
+import { Archive, Loader2, Trash2 } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { api, openBot, useStore, type Bot } from "@/state/store";
@@ -75,31 +73,28 @@ export function ArchivedBotRow({
   onDelete: () => void;
 }) {
   return (
-    <div className="flex min-h-[82px] items-center gap-3 border-b border-hairline/35 px-1 py-3">
-      <BotAvatar bot={bot} state="happy" size={42} animated={false} />
+    <div className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-2 py-3 @min-[355px]/archive:grid-cols-[auto_minmax(0,1fr)_auto]">
+      <BotAvatar bot={bot} state="happy" size={36} animated={false} />
       <div className="min-w-0 flex-1">
-        <div className="truncate text-[14px] font-medium text-ink">{bot.name}</div>
-        <div className="mt-0.5 truncate text-[13px] text-ink-secondary">{bot.title || t("sidebar.archived.botFallback")}</div>
+        <div className="truncate text-[14px] font-medium text-bui-ink">{bot.name}</div>
+        <div className="mt-0.5 truncate text-[13px] text-bui-muted">{bot.title || t("sidebar.archived.botFallback")}</div>
       </div>
-      <div className="flex shrink-0 items-center gap-1.5">
-        <button
+      <div className="col-start-2 flex flex-wrap items-center gap-1 @min-[355px]/archive:col-start-auto">
+        <BuiButton size="sm"
           onClick={onRestore}
-          disabled={disabled || deleting}
-          className="flex min-w-[78px] items-center justify-center gap-2 rounded-full bg-raised h-7 px-3.5 text-[13px] font-medium leading-4 text-ink interaction:bg-raised/50 disabled:opacity-40"
+          disabled={disabled || deleting || restoring}
         >
           {restoring && <Loader2 size={13} className="animate-spin" />}
           {t("sidebar.archived.restore")}
-        </button>
-        <button
-          type="button"
+        </BuiButton>
+        <BuiButton variant="ghost" danger size="sm"
           onClick={onDelete}
-          disabled={disabled || deleting}
+          disabled={disabled || deleting || restoring}
           aria-label={t("sidebar.archived.deleteAria", { name: bot.name })}
-          className="flex items-center justify-center gap-2 rounded-full h-7 px-3.5 text-[13px] font-medium leading-4 text-danger interaction:bg-danger/10 disabled:opacity-40"
         >
           {deleting ? <Loader2 size={13} className="animate-spin" /> : <Trash2 size={13} />}
           {t("common.delete")}
-        </button>
+        </BuiButton>
       </div>
     </div>
   );
@@ -116,10 +111,8 @@ export function ArchivedBotsPanel({
   onClose: () => void;
   onRestored: (message: string) => void;
 }) {
-  const motion = useMenuMotion(open);
   const { state, dispatch } = useStore();
   const showThreads = useShowThreads();
-  const dialogRef = useRef<HTMLDivElement>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [restoringAll, setRestoringAll] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<Bot | "all" | null>(null);
@@ -130,16 +123,6 @@ export function ArchivedBotsPanel({
   useEffect(() => {
     if (open && bots.length === 0) onClose();
   }, [open, bots.length, onClose]);
-
-  useEffect(() => {
-    if (!open) return;
-    dialogRef.current?.focus();
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !event.defaultPrevented && !locked) { event.preventDefault(); onClose(); }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, locked, onClose]);
 
   const restore = async (bot: Bot) => {
     setBusyId(bot.id);
@@ -188,79 +171,28 @@ export function ArchivedBotsPanel({
     }
   };
 
-  if (!motion.shown) return null;
-  return createPortal(
-    <div
-      {...motion.exitProps}
-      data-overlay-fade={motion.closing ? "out" : "in"}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-[2px] sm:p-6"
-      onMouseDown={(event) => event.target === event.currentTarget && !locked && onClose()}
-    >
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="archived-bots-title"
-        tabIndex={-1}
-        className="flex max-h-[min(680px,calc(100dvh-2rem))] w-full max-w-[760px] flex-col overflow-hidden rounded-2xl border border-hairline/50 bg-panel shadow-2xl shadow-black/50 outline-none"
-      >
-        <header className="flex items-start justify-between gap-4 px-6 pb-4 pt-6 sm:px-8 sm:pt-7">
-          <div>
-            <h2 id="archived-bots-title" className="text-[22px] font-semibold tracking-[-0.01em] text-ink">{t("sidebar.archived.title")}</h2>
-            <p className="mt-1 text-[13px] text-ink-secondary">{t("sidebar.archived.subtitle")}</p>
-          </div>
-          <div className="flex items-center gap-1">
-            {bots.length > 1 && (
-              <button
-                onClick={() => void restoreAll()}
-                disabled={locked}
-                className="flex items-center gap-2 rounded-full bg-raised h-7 px-3.5 text-[13px] font-medium leading-4 text-ink interaction:bg-raised/50 disabled:opacity-40"
-              >
-                {restoringAll && <Loader2 size={13} className="animate-spin" />}
-                {t("sidebar.archived.restoreAll")}
-              </button>
-            )}
-            {bots.length > 0 && (
-              <button
-                type="button"
-                onClick={() => setPendingDelete("all")}
-                disabled={locked}
-                className="flex items-center gap-2 rounded-full h-7 px-3.5 text-[13px] font-medium leading-4 text-danger interaction:bg-danger/10 disabled:opacity-40"
-              >
-                <Trash2 size={13} />
-                {t("sidebar.archived.deleteAll")}
-              </button>
-            )}
-            <button
-              onClick={onClose}
-              disabled={locked}
-              className="flex size-10 items-center justify-center rounded-lg text-ink-secondary interaction:bg-raised/50 hover:text-ink disabled:opacity-40"
-              aria-label={t("sidebar.archived.close")}
-            >
-              <X size={21} />
-            </button>
-          </div>
-        </header>
-        <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-7 pt-3 sm:px-8">
-          <div className="mb-3 text-[12px] font-medium text-ink-secondary">{t("sidebar.archived.count", { count: bots.length })}</div>
-          <div className="grid grid-cols-1 gap-x-8 md:grid-cols-2">
-            {bots.map((bot) => (
-              <ArchivedBotRow
-                key={bot.id}
-                bot={bot}
-                restoring={busyId === bot.id}
-                deleting={Boolean(state.deletingBots[bot.id])}
-                disabled={locked}
-                onRestore={() => void restore(bot)}
-                onDelete={() => setPendingDelete(bot)}
-              />
-            ))}
-          </div>
-          {error && <div role="alert" className="mt-4 rounded-lg bg-danger/10 px-3 py-2 text-[13px] text-danger">{error}</div>}
-        </div>
+  return <>
+    <BuiModal open={open} width="min(600px, 100%)" title={t("sidebar.archived.title")}
+      onClose={onClose} closeLabel={t("sidebar.archived.close")} busy={locked}
+      footer={<>
+        <span className="me-auto text-[12px] tabular-nums text-bui-muted">{t("sidebar.archived.count", { count: bots.length })}</span>
+        {bots.length > 0 && <BuiButton size="sm" danger variant="ghost" disabled={locked}
+          onClick={() => setPendingDelete("all")}>
+          <Trash2 size={14} aria-hidden />{t("sidebar.archived.deleteAll")}
+        </BuiButton>}
+        {bots.length > 1 && <BuiButton size="sm" loading={restoringAll} disabled={locked}
+          onClick={() => void restoreAll()}>{t("sidebar.archived.restoreAll")}</BuiButton>}
+      </>}>
+      <p className="mb-2 text-[13px] text-bui-muted">{t("sidebar.archived.subtitle")}</p>
+      <div className="@container/archive divide-y divide-bui-soft">
+        {bots.map(bot => <ArchivedBotRow key={bot.id} bot={bot} restoring={busyId === bot.id}
+          deleting={Boolean(state.deletingBots[bot.id])} disabled={locked} onRestore={() => void restore(bot)}
+          onDelete={() => setPendingDelete(bot)} />)}
       </div>
+      {error && <p role="alert" className="mt-3 break-words text-[13px] text-bui-danger">{error}</p>}
+    </BuiModal>
       <ConfirmDialog
-        open={pendingDelete !== null}
+        open={open && pendingDelete !== null}
         {...(pendingDelete === "all"
           ? archivedDeleteAllCopy()
           : botConfirmCopy("delete", pendingDelete?.name ?? ""))}
@@ -277,7 +209,5 @@ export function ArchivedBotsPanel({
           dispatch({ type: "deleteBot", botId: target.id });
         }}
       />
-    </div>,
-    document.body,
-  );
+  </>;
 }

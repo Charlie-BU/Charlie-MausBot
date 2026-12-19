@@ -1,5 +1,7 @@
+import { ConfirmDialog } from "../ConfirmDialog";
+import { BuiAction, BuiButton, BuiCheckbox, BuiEditor, BuiTextField } from "@/beautiful";
 import { FileText, FolderOpen, RotateCcw, Trash2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { cn } from "@/lib/cn";
 import {
@@ -37,10 +39,7 @@ import { roomMemoryCaptureEnabled } from "@/lib/feature-flags";
 import { api, ApiError, useStore, type Bot, type ConfigStatus } from "@/state/store";
 import { Switch } from "../SettingsPrimitives";
 import { useDesktopCapabilities } from "../DesktopCapabilities";
-import { inputCls } from "./field";
 
-const buttonCls = "rounded-lg bg-control px-3 py-1.5 text-[13px] text-ink interaction:bg-raised/50 disabled:opacity-50";
-const quietButtonCls = "rounded-md px-2 py-1 text-[13px] text-ink-secondary interaction:bg-raised/50 hover:text-ink disabled:opacity-50";
 
 interface Editing {
   path: string;
@@ -87,21 +86,21 @@ function localizedJournalSummary(row: MemoryJournalRow, botName: string): string
 
 export function LendingReviewNotice({ changed, stale, busy, onReviewed }: { changed: readonly string[]; stale: boolean; busy: boolean; onReviewed: () => void }) {
   return (
-    <div role="status" className="rounded-xl border border-danger/40 bg-card p-4">
-      <p className="text-[13px] leading-relaxed text-ink">{t(stale ? "memory.lendingReviewStale" : "memory.lendingReview")}</p>
+    <div role="status" className="rounded-bui-card border border-bui-red/40 bg-bui-surface p-4">
+      <p className="text-[13px] leading-relaxed text-bui-ink">{t(stale ? "memory.lendingReviewStale" : "memory.lendingReview")}</p>
       {changed.length > 0 && (
         <>
-          <p className="mt-2 text-[12px] text-ink-secondary">{t("memory.lendingReviewChanged")}</p>
+          <p className="mt-2 text-[12px] text-bui-muted">{t("memory.lendingReviewChanged")}</p>
           <ul className="mt-1 space-y-0.5">
             {changed.map((file) => (
-              <li key={file} className="break-all font-mono text-[12px] text-ink">{file}</li>
+              <li key={file} className="break-all font-mono text-[12px] text-bui-ink">{file}</li>
             ))}
           </ul>
         </>
       )}
-      <button type="button" className={cn(buttonCls, "mt-3")} disabled={busy} onClick={onReviewed}>
+      <BuiButton size="sm" className="mt-3" disabled={busy} onClick={onReviewed}>
         {t("memory.lendingReviewed")}
-      </button>
+      </BuiButton>
     </div>
   );
 }
@@ -115,6 +114,7 @@ export function MemorySection({ bot, active = true, onToggle }: { bot: Bot; acti
   const [savedDraft, setSavedDraft] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<MemoryFileInfo | null>(null);
   const [saving, setSaving] = useState(false);
   const [reverting, setReverting] = useState<string | null>(null);
   const [newTopic, setNewTopic] = useState("");
@@ -128,28 +128,33 @@ export function MemorySection({ bot, active = true, onToggle }: { bot: Bot; acti
   const [roomsSaving, setRoomsSaving] = useState(false);
   const [roomsError, setRoomsError] = useState("");
 
-  const refresh = async (openPath?: string) => {
+  const latestOpen = useRef(0);
+  const refresh = async (openPath?: string, cancelled?: () => boolean) => {
     const [nextOverview, nextJournal, nextUpkeep] = await Promise.all([
       fetchMemoryOverview(bot.id),
       fetchMemoryJournal(bot.id),
       fetchUpkeepStatus(bot.id).catch(() => null),
     ]);
+    if (cancelled?.()) return;
     setOverview(nextOverview);
     setLendingReview(nextOverview.lendingReview ?? null);
     setJournal(nextJournal);
     setUpkeep(nextUpkeep);
     if (openPath) {
       const doc = await fetchMemoryDoc(bot.id, openPath);
-      setEditing({ path: doc.path, text: doc.text, hash: doc.hash, dirty: false, readOnly: openPath.startsWith("memory/log/") });
+      if (cancelled?.()) return;
+      setEditing(current => current !== editing ? current : {
+        path: doc.path, text: doc.text, hash: doc.hash, dirty: false, readOnly: openPath.startsWith("memory/log/"),
+      });
     }
   };
 
   useEffect(() => {
-    if (!active) return;
+    if (!active) { setDeleting(null); return; }
     let cancelled = false;
     setError(null);
     const keepDraft = editing?.dirty === true;
-    refresh(keepDraft ? undefined : (editing?.path ?? MEMORY_INDEX)).catch((e: unknown) => {
+    refresh(keepDraft ? undefined : (editing?.path ?? MEMORY_INDEX), () => cancelled).catch((e: unknown) => {
       if (!cancelled) setError(errorText(e));
     });
     return () => {
@@ -157,14 +162,19 @@ export function MemorySection({ bot, active = true, onToggle }: { bot: Bot; acti
     };
   }, [active, bot.id]);
 
-  const open = async (path: string) => {
+  const open = async (path: string, topic?: string) => {
+    const request = ++latestOpen.current;
     setError(null);
     setConflict(null);
     try {
       const doc = await fetchMemoryDoc(bot.id, path);
-      setEditing({ path: doc.path, text: doc.text, hash: doc.hash, dirty: false, readOnly: path.startsWith("memory/log/") });
+      if (request !== latestOpen.current) return;
+      setEditing({
+        path: doc.path, text: topic && !doc.text ? topicTemplate(topic) : doc.text, hash: doc.hash,
+        dirty: !!topic, readOnly: path.startsWith("memory/log/"),
+      });
     } catch (e) {
-      setError(errorText(e));
+      if (request === latestOpen.current) setError(errorText(e));
     }
   };
 
@@ -180,7 +190,12 @@ export function MemorySection({ bot, active = true, onToggle }: { bot: Bot; acti
       }
       setConflict(null);
       setSavedDraft(null);
-      setEditing({ ...editing, text: result.doc.text, hash: result.doc.hash, dirty: false });
+      setEditing(current => {
+        if (current?.path !== editing.path || current.hash !== editing.hash) return current;
+        return current.text === editing.text
+          ? { ...current, text: result.doc.text, hash: result.doc.hash, dirty: false }
+          : { ...current, hash: result.doc.hash, dirty: true };
+      });
       setOverview(result.overview);
       setJournal(await fetchMemoryJournal(bot.id));
     } catch (e) {
@@ -198,13 +213,12 @@ export function MemorySection({ bot, active = true, onToggle }: { bot: Bot; acti
   };
 
   const remove = async (file: MemoryFileInfo) => {
-    if (!window.confirm(t("memory.confirmDelete", { name: file.name }))) return;
     setError(null);
     try {
       const { overview: next } = await deleteMemoryDoc(bot.id, file.path);
       setOverview(next);
       setJournal(await fetchMemoryJournal(bot.id));
-      if (editing?.path === file.path) setEditing(null);
+      setEditing(current => current?.path === file.path ? null : current);
     } catch (e) {
       setError(errorText(e));
     }
@@ -217,8 +231,7 @@ export function MemorySection({ bot, active = true, onToggle }: { bot: Bot; acti
       return;
     }
     setNewTopic("");
-    await open(`memory/${name}`);
-    setEditing((current) => (current ? { ...current, dirty: true, text: current.text || topicTemplate(name) } : current));
+    await open(`memory/${name}`, name);
   };
 
   const revert = async (row: MemoryJournalRow) => {
@@ -229,7 +242,7 @@ export function MemorySection({ bot, active = true, onToggle }: { bot: Bot; acti
       setOverview(result.overview);
       setJournal(await fetchMemoryJournal(bot.id));
       if (editing?.path === row.path && !editing.dirty) {
-        setEditing({ ...editing, text: result.text, hash: result.hash });
+        setEditing(current => current === editing ? { ...editing, text: result.text, hash: result.hash } : current);
       }
       setNotice(t("memory.restored", { path: row.path }));
     } catch (e) {
@@ -294,31 +307,31 @@ export function MemorySection({ bot, active = true, onToggle }: { bot: Bot; acti
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="rounded-xl bg-card p-4">
-        <div className="text-[15px] font-medium text-ink">{t("memory.title")}</div>
-        <label className="mt-3 flex items-center gap-2 text-[13px] text-ink">
-          <input type="checkbox" checked={bot.memoryEnabled !== false} disabled={bot.busy} onChange={(event) => onToggle(event.target.checked)} />
+      <div className="bui-card min-w-0 p-4">
+        <div className="text-[14px] font-semibold text-bui-ink">{t("memory.title")}</div>
+        <label className="mt-3 flex items-center gap-2 text-[13px] text-bui-ink">
+          <BuiCheckbox checked={bot.memoryEnabled !== false} disabled={bot.busy} onChange={(event) => onToggle(event.target.checked)} />
           {t("memory.enable")}
         </label>
-        <p className="mt-1 text-[13px] text-ink-secondary">
+        <p className="mt-1 text-[13px] text-bui-muted">
           {t("memory.enableHelp")}
           {bot.busy ? ` ${t("memory.busyHelp")}` : ""}
         </p>
-        <p className="mt-1 text-[13px] leading-relaxed text-ink-secondary">
+        <p className="mt-1 text-[13px] leading-relaxed text-bui-muted">
           {t("memory.notesHelp")}
         </p>
         {overview && (
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <span className="min-w-0 flex-1 truncate font-mono text-[12px] text-ink-secondary" title={overview.workspacePath}>
+            <span className="min-w-0 flex-1 truncate font-mono text-[12px] text-bui-muted" title={overview.workspacePath}>
               {shortPath(overview.workspacePath, home)}
             </span>
-            <button type="button" className={buttonCls} onClick={() => void openLocation("obsidian")}>
+            <BuiButton size="sm" onClick={() => void openLocation("obsidian")}>
               {t("memory.openObsidian")}
-            </button>
-            <button type="button" className={cn(buttonCls, "inline-flex items-center gap-1.5")} onClick={() => void openLocation("folder")}>
+            </BuiButton>
+            <BuiButton size="sm" onClick={() => void openLocation("folder")}>
               <FolderOpen size={14} />
               {t("memory.showFileManager")}
-            </button>
+            </BuiButton>
           </div>
         )}
       </div>
@@ -356,16 +369,16 @@ export function MemorySection({ bot, active = true, onToggle }: { bot: Bot; acti
       />}
 
       {editing && (
-        <div className="rounded-xl bg-card p-4">
+        <div className="bui-card min-w-0 p-4">
           <div className="flex items-center justify-between gap-2">
-            <span className="truncate font-mono text-[13px] text-ink">{editing.path}</span>
+            <span className="truncate font-mono text-[13px] text-bui-ink">{editing.path}</span>
             {editing.path !== MEMORY_INDEX && (
-              <button type="button" className={quietButtonCls} onClick={() => void open(MEMORY_INDEX)}>
+              <BuiButton variant="ghost" size="sm" onClick={() => void open(MEMORY_INDEX)}>
                 {t("memory.backToIndex")}
-              </button>
+              </BuiButton>
             )}
           </div>
-          {conflict && (
+          {conflict?.path === editing.path && (
             <ConflictNotice
               botName={bot.name}
               busy={saving}
@@ -373,8 +386,8 @@ export function MemorySection({ bot, active = true, onToggle }: { bot: Bot; acti
               onOverwrite={() => void save(conflict.currentHash)}
             />
           )}
-          <textarea
-            className={cn(inputCls, "mt-2 min-h-[200px] resize-y font-mono text-[13px] leading-relaxed")}
+          <BuiEditor
+            className="mt-2 min-h-[200px] resize-y font-mono text-[13px] leading-relaxed"
             value={editing.text}
             readOnly={editing.readOnly}
             placeholder={
@@ -386,46 +399,46 @@ export function MemorySection({ bot, active = true, onToggle }: { bot: Bot; acti
             onChange={(e) => setEditing({ ...editing, text: e.target.value, dirty: true })}
           />
           {editing.readOnly ? (
-            <p className="mt-2 text-[12px] text-ink-secondary">{t("memory.logsReadOnly")}</p>
+            <p className="mt-2 text-[12px] text-bui-muted">{t("memory.logsReadOnly")}</p>
           ) : (
             <div className="mt-2 flex items-center gap-3">
-              <button type="button" onClick={() => void save(editing.hash)} disabled={saving || !editing.dirty} className={buttonCls}>
+              <BuiButton variant="primary" size="sm" onClick={() => void save(editing.hash)} disabled={saving || !editing.dirty}>
                 {saving ? t("memory.saving") : t("memory.save")}
-              </button>
+              </BuiButton>
               {editing.dirty && (
-                <button type="button" className={quietButtonCls} disabled={saving} onClick={() => void open(editing.path)}>
+                <BuiButton variant="ghost" size="sm" disabled={saving} onClick={() => void open(editing.path)}>
                   {t("memory.discard")}
-                </button>
+                </BuiButton>
               )}
             </div>
           )}
           {savedDraft !== null && (
             <div className="mt-3">
-              <div className="mb-1 text-[12px] text-ink-secondary">{t("memory.unsavedDraft")}</div>
-              <pre className="max-h-[160px] overflow-auto whitespace-pre-wrap rounded-lg border border-hairline/40 bg-inset p-3 font-mono text-[12px] leading-relaxed text-ink">
+              <div className="mb-1 text-[12px] text-bui-muted">{t("memory.unsavedDraft")}</div>
+              <pre className="max-h-[160px] overflow-auto whitespace-pre-wrap rounded-bui-control border border-bui-line bg-bui-inset p-3 font-mono text-[12px] leading-relaxed text-bui-ink">
                 {savedDraft}
               </pre>
-              <button type="button" className={cn(quietButtonCls, "mt-1")} onClick={() => setSavedDraft(null)}>
+              <BuiButton variant="ghost" size="sm" className="mt-1" onClick={() => setSavedDraft(null)}>
                 {t("memory.dismissDraft")}
-              </button>
+              </BuiButton>
             </div>
           )}
         </div>
       )}
 
       {overview && (
-        <div className="rounded-xl bg-card p-4">
+        <div className="bui-card min-w-0 p-4">
           <MemoryFileRows
             title={t("memory.topicFiles")}
             hint={t("memory.topicFilesHint")}
             files={overview.topics}
             selected={editing?.path}
             onOpen={(file) => void open(file.path)}
-            onDelete={(file) => void remove(file)}
+            onDelete={setDeleting}
           />
           <div className="mt-3 flex items-center gap-2">
-            <input
-              className={cn(inputCls, "py-1.5 text-[13px]")}
+            <BuiTextField
+              className="py-1.5 text-[13px]"
               value={newTopic}
               placeholder={t("memory.newTopicPlaceholder")}
               aria-label={t("memory.newTopicLabel")}
@@ -434,9 +447,9 @@ export function MemorySection({ bot, active = true, onToggle }: { bot: Bot; acti
                 if (e.key === "Enter") void createTopic();
               }}
             />
-            <button type="button" className={buttonCls} disabled={!newTopic.trim()} onClick={() => void createTopic()}>
+            <BuiButton size="sm" disabled={!newTopic.trim()} onClick={() => void createTopic()}>
               {t("memory.newTopic")}
-            </button>
+            </BuiButton>
           </div>
           {overview.logs.length > 0 && (
             <div className="mt-4">
@@ -446,16 +459,16 @@ export function MemorySection({ bot, active = true, onToggle }: { bot: Bot; acti
                 files={overview.logs}
                 selected={editing?.path}
                 onOpen={(file) => void open(file.path)}
-                onDelete={(file) => void remove(file)}
+                onDelete={setDeleting}
               />
             </div>
           )}
         </div>
       )}
 
-      <div className="rounded-xl bg-card p-4">
-        <div className="text-[15px] font-medium text-ink">{t("memory.changes")}</div>
-        <p className="mt-1 text-[13px] leading-relaxed text-ink-secondary">
+      <div className="bui-card min-w-0 p-4">
+        <div className="text-[14px] font-semibold text-bui-ink">{t("memory.changes")}</div>
+        <p className="mt-1 text-[13px] leading-relaxed text-bui-muted">
           {t("memory.changesHelp")}
         </p>
         <div className="mt-3">
@@ -463,8 +476,11 @@ export function MemorySection({ bot, active = true, onToggle }: { bot: Bot; acti
         </div>
       </div>
 
-      {notice && <div className="text-[13px] text-ink-secondary">{notice}</div>}
-      {error && <div className="text-[13px] text-danger">{error}</div>}
+      <ConfirmDialog open={active && !!deleting} title={t("memory.delete")} confirmLabel={t("common.delete")}
+        body={deleting && t("memory.confirmDelete", { name: deleting.name })} onCancel={() => setDeleting(null)}
+        onConfirm={() => { if (deleting) void remove(deleting); setDeleting(null); }} />
+      {notice && <div role="status" className="text-[13px] text-bui-muted">{notice}</div>}
+      {error && <div role="alert" className="text-[13px] text-bui-danger">{error}</div>}
     </div>
   );
 }
@@ -491,23 +507,23 @@ export function MemoryUpkeepCard({
   rooms?: { enabled: boolean; saving: boolean; error: string; onToggle: () => void };
 }) {
   return (
-    <div className="rounded-xl bg-card p-4">
+    <div className="bui-card min-w-0 p-4">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <div className="text-[15px] font-medium text-ink">{t("memory.upkeep.title")}</div>
-          <p className="mt-1 text-[13px] leading-relaxed text-ink-secondary">{t("memory.upkeep.help")}</p>
+          <div className="text-[14px] font-semibold text-bui-ink">{t("memory.upkeep.title")}</div>
+          <p className="mt-1 text-[13px] leading-relaxed text-bui-muted">{t("memory.upkeep.help")}</p>
         </div>
         <Switch checked={enabled} aria-label={t("memory.upkeep.title")} onClick={onToggle} />
       </div>
       {enabled && rooms && (
-        <div className="mt-3 flex items-start justify-between gap-3 border-t border-hairline/40 pt-3">
+        <div className="mt-3 flex items-start justify-between gap-3 border-t border-bui-line pt-3">
           <div className="min-w-0">
-            <div className="text-[13px] font-medium text-ink">{t("memory.learnFromRooms.title")}</div>
-            <p className="mt-0.5 text-[13px] leading-relaxed text-ink-secondary">{t("memory.learnFromRooms.subtitle")}</p>
+            <div className="text-[13px] font-medium text-bui-ink">{t("memory.learnFromRooms.title")}</div>
+            <p className="mt-0.5 text-[13px] leading-relaxed text-bui-muted">{t("memory.learnFromRooms.subtitle")}</p>
             {status && !status.modelSteps && (
-              <p className="mt-1 text-[13px] leading-relaxed text-ink-secondary">{t("memory.learnFromRooms.noModelSteps")}</p>
+              <p className="mt-1 text-[13px] leading-relaxed text-bui-muted">{t("memory.learnFromRooms.noModelSteps")}</p>
             )}
-            {rooms.error && <p role="alert" className="mt-1 text-[13px] text-danger">{rooms.error}</p>}
+            {rooms.error && <p role="alert" className="mt-1 text-[13px] text-bui-danger">{rooms.error}</p>}
           </div>
           <Switch
             checked={rooms.enabled}
@@ -519,14 +535,14 @@ export function MemoryUpkeepCard({
         </div>
       )}
       {enabled && status && !status.modelSteps && (
-        <p className="mt-2 text-[13px] text-ink-secondary">{t("memory.upkeep.noModelSteps")}</p>
+        <p className="mt-2 text-[13px] text-bui-muted">{t("memory.upkeep.noModelSteps")}</p>
       )}
       {enabled && (
         <div className="mt-3 flex flex-wrap items-center gap-3">
-          <button type="button" className={buttonCls} disabled={tidying} onClick={onTidy}>
+          <BuiButton size="sm" disabled={tidying} onClick={onTidy}>
             {tidying ? t("memory.upkeep.tidying") : t("memory.upkeep.tidyNow")}
-          </button>
-          <span className="text-[13px] text-ink-secondary">
+          </BuiButton>
+          <span className="text-[13px] text-bui-muted">
             {status?.lastTidy ? t("memory.upkeep.lastTidy", { time: localizedRelativeTime(status.lastTidy.at, activeLocale()), summary: localizedTidySummary(status.lastTidy).toLowerCase() }) : t("memory.upkeep.notTidied")}
             {status?.lastCapture && noticedCount(status.lastCapture) ? ` ${t(noticedCount(status.lastCapture) === 1 ? "memory.upkeep.lastNoticed.one" : "memory.upkeep.lastNoticed.many", { count: noticedCount(status.lastCapture), time: localizedRelativeTime(status.lastCapture.at, activeLocale()) })}` : ""}
           </span>
@@ -538,21 +554,21 @@ export function MemoryUpkeepCard({
 
 export function MemoryGauge({ index }: { index: MemoryCapacity }) {
   const status = capacityStatus(index);
-  const fill = status.level === "over" ? "bg-danger" : status.level === "near" ? "bg-warning" : "bg-accent";
+  const fill = status.level === "over" ? "bg-bui-red" : status.level === "near" ? "bg-bui-orange" : "bg-bui-ink";
   return (
-    <div className={cn("rounded-xl p-4", status.level === "over" ? "border border-danger/30 bg-danger/10" : "bg-card")}>
+    <div className={cn("rounded-bui-card p-4", status.level === "over" ? "border border-bui-red/30 bg-bui-red-tint" : "bg-bui-surface")}>
       <div className="flex items-center justify-between gap-3 text-[13px]">
-        <span className="font-medium text-ink">{t("memory.capacity.title")}</span>
-        <span className={cn("text-[12px]", status.level === "over" ? "text-danger" : "text-ink-secondary")}>
+        <span className="font-medium text-bui-ink">{t("memory.capacity.title")}</span>
+        <span className={cn("text-[12px]", status.level === "over" ? "text-bui-danger" : "text-bui-muted")}>
           {t("memory.capacity.summary", { lines: index.lines, maxLines: index.maxLines, bytes: formatBytes(index.bytes), maxBytes: formatBytes(index.maxBytes) })}
         </span>
       </div>
       <GaugeBar label={t("memory.capacity.lines")} share={status.lineShare} fill={fill} />
       <GaugeBar label={t("memory.capacity.size")} share={status.byteShare} fill={fill} />
-      <p className={cn("mt-2 text-[13px] leading-relaxed", status.level === "over" ? "text-danger" : "text-ink-secondary")}>
+      <p className={cn("mt-2 text-[13px] leading-relaxed", status.level === "over" ? "text-bui-danger" : "text-bui-muted")}>
           {status.warning ?? t("memory.capacity.sentence", { lines: index.lines, maxLines: index.maxLines, bytes: formatBytes(index.bytes), maxBytes: formatBytes(index.maxBytes), maxLoaded: index.maxLines })}
       </p>
-      {status.warning && <p className="mt-1 text-[12px] text-ink-secondary">{t("memory.capacity.sentence", { lines: index.lines, maxLines: index.maxLines, bytes: formatBytes(index.bytes), maxBytes: formatBytes(index.maxBytes), maxLoaded: index.maxLines })}</p>}
+      {status.warning && <p className="mt-1 text-[12px] text-bui-muted">{t("memory.capacity.sentence", { lines: index.lines, maxLines: index.maxLines, bytes: formatBytes(index.bytes), maxBytes: formatBytes(index.maxBytes), maxLoaded: index.maxLines })}</p>}
     </div>
   );
 }
@@ -560,10 +576,10 @@ export function MemoryGauge({ index }: { index: MemoryCapacity }) {
 function GaugeBar({ label, share, fill }: { label: string; share: number; fill: string }) {
   const width = `${Math.min(100, Math.round(share * 100))}%`;
   return (
-    <div className="mt-2 flex items-center gap-2 text-[12px] text-ink-secondary">
+    <div className="mt-2 flex items-center gap-2 text-[12px] text-bui-muted">
       <span className="w-10 shrink-0">{label}</span>
       <div
-        className="h-1.5 flex-1 overflow-hidden rounded-full bg-inset"
+        className="h-1.5 flex-1 overflow-hidden rounded-full bg-bui-inset"
         role="meter"
         aria-label={t("memory.capacity.used", { label })}
         aria-valuemin={0}
@@ -588,18 +604,18 @@ export function ConflictNotice({
   onOverwrite: () => void;
 }) {
   return (
-    <div className="mt-2 rounded-lg border border-warning/25 bg-warning/10 p-3 text-[13px] leading-relaxed text-ink">
+    <div className="mt-2 rounded-bui-control border border-bui-orange/25 bg-bui-orange-tint p-3 text-[13px] leading-relaxed text-bui-ink">
       <div className="font-medium">{t("memory.conflict.title", { name: botName })}</div>
-      <div className="mt-0.5 text-ink-secondary">
+      <div className="mt-0.5 text-bui-muted">
         {t("memory.conflict.help", { name: botName })}
       </div>
       <div className="mt-2 flex gap-2">
-        <button type="button" className={buttonCls} disabled={busy} onClick={onReload}>
+        <BuiButton size="sm" disabled={busy} onClick={onReload}>
           {t("memory.reload")}
-        </button>
-        <button type="button" className={buttonCls} disabled={busy} onClick={onOverwrite}>
+        </BuiButton>
+        <BuiButton danger size="sm" disabled={busy} onClick={onOverwrite}>
           {t("memory.overwrite")}
-        </button>
+        </BuiButton>
       </div>
     </div>
   );
@@ -622,36 +638,35 @@ export function MemoryFileRows({
 }) {
   return (
     <div>
-      <div className="text-[12px] font-medium uppercase tracking-[0.08em] text-ink-secondary">{title}</div>
-      <div className="mt-0.5 text-[12px] text-ink-secondary">{hint}</div>
+      <div className="text-[12px] font-medium uppercase tracking-[0.08em] text-bui-muted">{title}</div>
+      <div className="mt-0.5 text-[12px] text-bui-muted">{hint}</div>
       {files.length === 0 ? (
-        <div className="mt-2 text-[13px] text-ink-secondary">{t("memory.noneYet")}</div>
+        <div className="mt-2 text-[13px] text-bui-muted">{t("memory.noneYet")}</div>
       ) : (
-        <div className="mt-2 overflow-hidden rounded-lg border border-hairline/40">
+        <div className="mt-2 overflow-hidden rounded-bui-control border border-bui-line">
           {files.map((file) => (
             <div
               key={file.path}
               className={cn(
-                "flex items-center gap-2 border-b border-hairline/40 px-3 py-2 last:border-b-0",
-                selected === file.path ? "bg-control/60" : "interaction:bg-raised/50",
+                "flex items-center gap-2 border-b border-bui-line px-3 py-2 last:border-b-0",
+                selected === file.path ? "bg-bui-canvas/60" : "interaction:bg-bui-hover",
               )}
             >
-              <button type="button" onClick={() => onOpen(file)} className="flex min-w-0 flex-1 items-center gap-2 text-left">
-                <FileText size={14} className="shrink-0 text-ink-secondary" />
-                <span className="truncate font-mono text-[13px] text-ink">{file.name}</span>
-                <span className="shrink-0 text-[12px] text-ink-secondary">
+              <BuiAction kind="row" onClick={() => onOpen(file)} className="flex min-w-0 flex-1 items-center gap-2 text-left">
+                <FileText size={14} className="shrink-0 text-bui-muted" />
+                <span className="truncate font-mono text-[13px] text-bui-ink">{file.name}</span>
+                <span className="shrink-0 text-[12px] text-bui-muted">
                   {formatBytes(file.bytes)} · {localizedRelativeTime(file.modifiedAt, activeLocale())}
                 </span>
-              </button>
-              <button
-                type="button"
+              </BuiAction>
+              <BuiAction kind="icon"
                 onClick={() => onDelete(file)}
                 aria-label={t("memory.deleteFile", { name: file.name })}
                 title={t("memory.delete")}
-                className="shrink-0 rounded-md p-1 text-ink-secondary interaction:bg-raised/50 hover:text-danger"
+                className="hover:text-bui-danger"
               >
                 <Trash2 size={14} />
-              </button>
+              </BuiAction>
             </div>
           ))}
         </div>
@@ -673,49 +688,48 @@ export function MemoryJournalList({
   onRevert: (row: MemoryJournalRow) => void;
   now?: number;
 }) {
-  if (!rows) return <div className="text-[13px] text-ink-secondary">{t("memory.loading")}</div>;
-  if (rows.length === 0) return <div className="text-[13px] text-ink-secondary">{t("memory.noChanges")}</div>;
+  if (!rows) return <div className="text-[13px] text-bui-muted">{t("memory.loading")}</div>;
+  if (rows.length === 0) return <div className="text-[13px] text-bui-muted">{t("memory.noChanges")}</div>;
   return (
     <div className="flex flex-col gap-2">
       {rows.map((row) => {
         const source = journalSource(row);
         const sourceKey = journalSourceKey(row);
         return (
-          <div key={row.id} className="rounded-lg bg-inset px-3 py-2">
+          <div key={row.id} className="rounded-bui-control bg-bui-inset px-3 py-2">
             <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0 flex-1 text-[13px] leading-relaxed text-ink">
+              <div className="min-w-0 flex-1 text-[13px] leading-relaxed text-bui-ink">
                 <span>{localizedJournalSummary(row, botName)}</span>
                 {" · "}
-                <span className="text-ink-secondary">{localizedRelativeTime(row.at, activeLocale(), now)}</span>
+                <span className="text-bui-muted">{localizedRelativeTime(row.at, activeLocale(), now)}</span>
                 {source && (
                   <>
                     {" · "}
-                    <span className="text-ink-secondary">{sourceKey ? t(sourceKey, row.threadTitle ? { title: row.threadTitle } : undefined) : source}</span>
+                    <span className="text-bui-muted">{sourceKey ? t(sourceKey, row.threadTitle ? { title: row.threadTitle } : undefined) : source}</span>
                   </>
                 )}
               </div>
               {row.canRevert ? (
-                <button
-                  type="button"
+                <BuiAction kind="custom"
                   disabled={reverting !== null}
                   onClick={() => onRevert(row)}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-[12px] font-medium text-accent-text interaction:bg-raised/50 disabled:opacity-50"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-bui-chip px-2 py-1 text-[12px] font-medium text-bui-link interaction:bg-bui-hover disabled:opacity-50"
                 >
                   <RotateCcw size={12} />
                   {reverting === row.id ? t("memory.undoing") : t("memory.undo")}
-                </button>
+                </BuiAction>
               ) : (
-                <span className="shrink-0 text-[12px] text-ink-secondary" title={row.revertUnavailableReason}>
+                <span className="shrink-0 text-[12px] text-bui-muted" title={row.revertUnavailableReason}>
                   {t("memory.cantUndo")}
                 </span>
               )}
             </div>
             {row.diff && (
               <details className="mt-1">
-                <summary className="cursor-pointer text-[12px] text-ink-secondary">
+                <summary className="cursor-pointer text-[12px] text-bui-muted">
                   +{row.added} −{row.removed} · {t("memory.showChanged")}
                 </summary>
-                <pre className="mt-1 max-h-[240px] overflow-auto whitespace-pre-wrap rounded-md bg-card p-2 font-mono text-[12px] leading-relaxed text-ink">
+                <pre className="mt-1 max-h-[240px] overflow-auto whitespace-pre-wrap rounded-bui-chip bg-bui-surface p-2 font-mono text-[12px] leading-relaxed text-bui-ink">
                   {row.diff}
                 </pre>
               </details>

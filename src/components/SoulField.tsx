@@ -1,3 +1,4 @@
+import { BuiAction, BuiButton, BuiEditor } from "@/beautiful";
 import { useEffect, useState } from "react";
 
 import { BOT_PROFILE_LIMITS } from "../../shared/bot-profile";
@@ -5,7 +6,6 @@ import { cn } from "@/lib/cn";
 import { firstSentence, soulPatchFor, utf8Bytes } from "@/lib/soul";
 import { useStore, type Bot } from "@/state/store";
 import { useBotEditor } from "./bot-settings/BotEditorContext";
-import { inputCls } from "./bot-settings/field";
 import { intlLocale, t } from "@/lib/i18n";
 
 type SoulRead = { soul: string; revision: string; bytes: number; limit: number; file: string; drift: boolean; fileText?: string };
@@ -67,43 +67,40 @@ export function SoulField({
   return (
     <div className="block">
       <div className="mb-1.5 flex items-center justify-between gap-3">
-        <label htmlFor={`bot-soul-${bot.id}`} className={simple ? "text-[12px] text-ink-secondary" : "text-[13px] text-ink-secondary"}>
+        <label htmlFor={`bot-soul-${bot.id}`} className={simple ? "text-[12px] text-bui-muted" : "text-[13px] text-bui-muted"}>
           {simple ? simple.label : t("botIdentity.soul.label")}
         </label>
         {!simple && canMigrate && (
-          <button
-            type="button"
+          <BuiAction kind="link"
             disabled={resolving}
             onClick={() => onPatch({ soul: bot.description, description: firstSentence(bot.description) })}
-            className="rounded-md px-1.5 py-1 text-[12px] font-medium text-accent-text interaction:bg-raised/50"
           >
             {t("botIdentity.soul.moveToFile")}
-          </button>
+          </BuiAction>
         )}
       </div>
       {info?.drift && (
-        <div className="mb-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-[12px] text-ink">
+        <div className="mb-2 rounded-bui-control border border-bui-orange/35 bg-bui-orange-tint p-3 text-[12px] text-bui-ink">
           <div className="font-medium">{t("botIdentity.soul.externalEdit")}</div>
-          <div className="mt-1 text-ink-secondary">
+          <div className="mt-1 text-bui-muted">
             {t("botIdentity.soul.externalEditHelp")} {t("botIdentity.soul.fileLabel")} <span className="break-all">{info.file}</span>
           </div>
-          <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap rounded bg-control p-2 text-[12px]">{info.fileText}</pre>
+          <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap rounded bg-bui-canvas p-2 text-[12px]">{info.fileText}</pre>
           <div className="mt-2 flex gap-2">
-            <button type="button" disabled={resolving} onClick={() => void resolve("apply-file")} className="rounded-lg bg-accent px-3 py-1.5 text-[12px] font-medium text-white hover:brightness-110 disabled:opacity-50">
+            <BuiButton variant="primary" size="sm" disabled={resolving} onClick={() => void resolve("apply-file")}>
               {t("botIdentity.soul.useFile")}
-            </button>
-            <button type="button" disabled={resolving} onClick={() => void resolve("discard-file")} className="rounded-lg bg-control px-3 py-1.5 text-[12px] text-ink interaction:bg-raised/50 disabled:opacity-50">
+            </BuiButton>
+            <BuiButton size="sm" disabled={resolving} onClick={() => void resolve("discard-file")}>
               {t("botIdentity.soul.keepSaved")}
-            </button>
+            </BuiButton>
           </div>
         </div>
       )}
-      <textarea
+      <BuiEditor
         id={`bot-soul-${bot.id}`}
         className={cn(
-          inputCls,
-          simple ? "min-h-[140px] resize-y rounded-xl text-[14px] leading-relaxed" : "min-h-[220px] resize-y font-mono leading-relaxed",
-          over && "ring-2 ring-red-500/60",
+          simple ? "min-h-[140px] resize-y rounded-bui-card text-[14px] leading-relaxed" : "min-h-[220px] resize-y font-mono leading-relaxed",
+          over && "ring-2 ring-bui-red",
         )}
         placeholder={simple ? simple.placeholder : t("bot.soul.placeholder")}
         aria-invalid={over || undefined}
@@ -111,11 +108,11 @@ export function SoulField({
         value={draft}
         onChange={(e) => change(e.target.value)}
       />
-      {(!simple || over) && <div className="mt-1.5 flex items-start justify-between gap-3 text-[11px] text-ink-secondary">
+      {(!simple || over) && <div className="mt-1.5 flex items-start justify-between gap-3 text-[11px] text-bui-muted">
         <span>
           {!simple && <>{t("botIdentity.soul.contextHelp")}{info?.file ? <> {t("botIdentity.soul.mirroredTo")} <span className="break-all">{info.file}</span>.</> : null}</>}
         </span>
-        <span className={cn("shrink-0 tabular-nums", over && "font-medium text-red-500")}>
+        <span className={cn("shrink-0 tabular-nums", over && "font-medium text-bui-danger")}>
           {t(over ? "botIdentity.soul.bytesOver" : "botIdentity.soul.bytes", { bytes: bytes.toLocaleString(intlLocale()), limit: limit.toLocaleString(intlLocale()) })}
         </span>
       </div>}

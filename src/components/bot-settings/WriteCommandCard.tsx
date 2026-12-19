@@ -1,3 +1,4 @@
+import { BuiButton, BuiEditor, BuiTextField } from "@/beautiful";
 import { SquareSlash } from "lucide-react";
 import { useState } from "react";
 
@@ -7,7 +8,6 @@ import {
   WRITTEN_SKILL_SOURCE, writtenSkillMd, writtenSkillProblem, type WrittenSkillProblem,
 } from "../../../shared/written-skill";
 import { useBotEditor } from "./BotEditorContext";
-import { inputCls } from "./field";
 
 const PROBLEM_KEY = {
   name: "skills.write.problem.name",
@@ -60,24 +60,24 @@ export function WriteCommandCard({ bot, taken, onSaved }: { bot: Bot; taken: rea
   };
 
   return (
-    <div className="rounded-xl bg-card p-4">
+    <div className="bui-card min-w-0 p-4">
       <div className="flex items-center gap-2">
-        <SquareSlash size={16} className="text-ink-secondary" />
-        <div className="text-[15px] font-medium text-ink">{t("skills.write.title")}</div>
+        <SquareSlash size={16} className="text-bui-muted" />
+        <div className="text-[14px] font-semibold text-bui-ink">{t("skills.write.title")}</div>
       </div>
-      <div className="mt-1 text-[12px] leading-relaxed text-ink-secondary">{t("skills.write.hint")}</div>
+      <div className="mt-1 text-[12px] leading-relaxed text-bui-muted">{t("skills.write.hint")}</div>
       <form
-        className="mt-3 flex flex-col gap-2"
+        className="@container mt-3 flex flex-col gap-2"
         onSubmit={(e) => {
           e.preventDefault();
           void save();
         }}
       >
-        <div className="flex items-center gap-2">
-          <div className="relative w-44 shrink-0">
-            <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 font-mono text-[15px] text-ink-secondary">/</span>
-            <input
-              className={inputCls + " pl-6 font-mono"}
+        <div className="grid gap-2 @[372px]:grid-cols-[8rem_minmax(0,1fr)]">
+          <div className="relative min-w-0">
+            <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 font-mono text-[15px] text-bui-muted">/</span>
+            <BuiTextField
+              className="pl-6 font-mono"
               placeholder={t("skills.write.namePlaceholder")}
               aria-label={t("skills.write.name")}
               value={name}
@@ -85,8 +85,7 @@ export function WriteCommandCard({ bot, taken, onSaved }: { bot: Bot; taken: rea
               onChange={(e) => setName(e.target.value.toLowerCase().replace(/\s+/g, "-"))}
             />
           </div>
-          <input
-            className={inputCls}
+          <BuiTextField
             placeholder={t("skills.write.descriptionPlaceholder")}
             aria-label={t("skills.write.description")}
             value={description}
@@ -94,26 +93,26 @@ export function WriteCommandCard({ bot, taken, onSaved }: { bot: Bot; taken: rea
             onChange={(e) => setDescription(e.target.value)}
           />
         </div>
-        <textarea
-          className={inputCls + " min-h-24 resize-y leading-relaxed"}
+        <BuiEditor
+          className="min-h-24 resize-y leading-relaxed"
           placeholder={t("skills.write.instructionsPlaceholder")}
           aria-label={t("skills.write.instructions")}
           value={instructions}
           onChange={(e) => setInstructions(e.target.value)}
         />
         <div className="flex items-center justify-between gap-3">
-          <div className="min-w-0 text-[12px] text-ink-secondary">
+          <div className="min-w-0 text-[12px] text-bui-muted">
             {touched && problem ? t(PROBLEM_KEY[problem]) : message}
           </div>
-          <button
-            type="submit"
+          <BuiButton
+            htmlType="submit"
             disabled={saving || Boolean(problem)}
-            className="shrink-0 rounded-lg bg-control px-3 py-2 text-[13px] text-ink interaction:bg-raised/50 disabled:opacity-50"
+            className="shrink-0"
           >
             {saving ? t("skills.write.saving") : t("skills.write.save")}
-          </button>
+          </BuiButton>
         </div>
-        {error && <div role="alert" className="text-[12px] text-danger">{error}</div>}
+        {error && <div role="alert" className="text-[12px] text-bui-danger">{error}</div>}
       </form>
     </div>
   );

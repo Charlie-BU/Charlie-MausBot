@@ -1,3 +1,4 @@
+import { BuiButton } from "@/beautiful";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
@@ -33,15 +34,15 @@ describe("MemoryGauge", () => {
     const markup = render(createElement(MemoryGauge, { index: index() }));
     expect(markup).toContain("Only the first 200 lines load each turn");
     expect(markup).toContain('aria-valuenow="20"');
-    expect(markup).toContain("bg-accent");
-    expect(markup).not.toContain("bg-danger");
+    expect(markup).toContain("bg-bui-ink");
+    expect(markup).not.toContain("bg-bui-red");
   });
 
   it("turns red and says how many lines are not being loaded", () => {
     const markup = render(createElement(MemoryGauge, { index: index({ lines: 260, loadedLines: 200, truncated: true }) }));
     expect(markup).toContain("60 lines are not being loaded");
     expect(markup).toContain("Only the first 200 lines load each turn");
-    expect(markup).toContain("bg-danger");
+    expect(markup).toContain("bg-bui-red");
     expect(markup).toContain('aria-valuenow="100"');
   });
 });
@@ -198,8 +199,8 @@ describe("LendingReviewNotice", () => {
     expect(markup).toContain("Changed:");
     for (const file of changed) expect(markup).toContain(`>${file}<`);
     expect(markup).toContain(">Mark reviewed<");
-    const tree = LendingReviewNotice({ changed, stale: false, busy: false, onReviewed }) as { props: { children: Array<{ type: string; props: { onClick?: () => void } }> } };
-    tree.props.children.find((child) => child.type === "button")!.props.onClick!();
+    const tree = LendingReviewNotice({ changed, stale: false, busy: false, onReviewed }) as { props: { children: Array<{ type: unknown; props: { onClick?: () => void } }> } };
+    tree.props.children.find((child) => child.type === BuiButton)!.props.onClick!();
     expect(onReviewed).toHaveBeenCalledOnce();
   });
   it("says so when the memory changed again after the owner looked", () => {

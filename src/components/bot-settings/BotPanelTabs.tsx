@@ -1,4 +1,4 @@
-import { cn } from "@/lib/cn";
+import { BuiAction } from "@/beautiful";
 import { t } from "@/lib/i18n";
 import type { BotSettingsSection } from "@/state/store";
 
@@ -34,9 +34,10 @@ export function tabForSection(section: BotSettingsSection): BotPanelTabId {
 export function BotPanelTabs({ value, onChange }: { value: BotPanelTabId; onChange: (tab: BotPanelTabId) => void }) {
   const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     const index = TABS.findIndex((tab) => tab.id === value);
+    const direction = getComputedStyle(event.currentTarget).direction === "rtl" ? -1 : 1;
     let next = -1;
-    if (event.key === "ArrowRight") next = (index + 1) % TABS.length;
-    else if (event.key === "ArrowLeft") next = (index - 1 + TABS.length) % TABS.length;
+    if (event.key === "ArrowRight") next = (index + direction + TABS.length) % TABS.length;
+    else if (event.key === "ArrowLeft") next = (index - direction + TABS.length) % TABS.length;
     else if (event.key === "Home") next = 0;
     else if (event.key === "End") next = TABS.length - 1;
     if (next < 0) return;
@@ -50,27 +51,22 @@ export function BotPanelTabs({ value, onChange }: { value: BotPanelTabId; onChan
       role="tablist"
       aria-label={t("botSettings.simple.tabs")}
       onKeyDown={onKeyDown}
-      className="mx-4 mb-3 flex items-center gap-1 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      className="bui-bot-filters"
     >
       {TABS.map((tab) => {
         const active = value === tab.id;
         const label = tab.label();
         return (
-          <button
+          <BuiAction kind="tab"
             key={tab.id}
-            type="button"
             role="tab"
             tabIndex={active ? 0 : -1}
             aria-selected={active}
             aria-label={`${t("botSettings.simple.tabs")}: ${label}`}
-            onClick={() => onChange(tab.id)}
-            className={cn(
-              "shrink-0 rounded-full px-2.5 py-1 text-[12px] font-medium transition-colors touch:min-h-8 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus",
-              active ? "bg-raised text-ink ring-1 ring-inset ring-hairline/50" : "text-ink-secondary hover:text-ink interaction:bg-raised/40",
-            )}
+            onClick={event => { onChange(tab.id); event.currentTarget.scrollIntoView?.({ block: "nearest", inline: "nearest" }); }}
           >
             {label}
-          </button>
+          </BuiAction>
         );
       })}
     </div>

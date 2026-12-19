@@ -1,3 +1,4 @@
+import { BuiAction, BuiTextField, useBuiScope } from "@/beautiful";
 // The searchable voice list for Fish Audio and ElevenLabs. The list floats in a portal so the settings panel's scroll
 // area never clips it, and the focus stays in the search box while the arrow keys walk the rows.
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
@@ -188,8 +189,8 @@ export function VoicePicker({
 
   const heading = (text: string, hint?: string) => (
     <div role="presentation" className="px-2.5 pb-1 pt-2">
-      <div className="text-[10px] font-semibold uppercase tracking-[0.08em] text-ink-secondary">{text}</div>
-      {hint && <div className="mt-0.5 text-[11px] leading-4 text-ink-tertiary">{hint}</div>}
+      <div className="text-[10px] font-semibold uppercase tracking-[0.08em] text-bui-muted">{text}</div>
+      {hint && <div className="mt-0.5 text-[11px] leading-4 text-bui-muted">{hint}</div>}
     </div>
   );
 
@@ -199,8 +200,8 @@ export function VoicePicker({
       <div role="status" aria-label={t("voice.loading")}>
         {Array.from({ length: SKELETON_ROWS }, (_, row) => (
           <div key={row} data-voice-skeleton className="animate-pulse px-2.5 py-2">
-            <span className="block h-3.5 w-2/5 rounded bg-raised" />
-            <span className="mt-1.5 block h-3 w-4/5 rounded bg-raised/70" />
+            <span className="block h-3.5 w-2/5 rounded bg-bui-canvas" />
+            <span className="mt-1.5 block h-3 w-4/5 rounded bg-bui-hover" />
           </div>
         ))}
       </div>
@@ -208,8 +209,8 @@ export function VoicePicker({
   } else if (empty) {
     body = (
       <div role="status" className="px-3 py-6 text-center">
-        <div className="text-[13px] text-ink">{t("voice.noMatches")}</div>
-        <div className="mt-0.5 text-[12px] text-ink-secondary">{t("voice.noMatchesHint")}</div>
+        <div className="text-[13px] text-bui-ink">{t("voice.noMatches")}</div>
+        <div className="mt-0.5 text-[12px] text-bui-muted">{t("voice.noMatchesHint")}</div>
       </div>
     );
   } else {
@@ -218,7 +219,7 @@ export function VoicePicker({
       return (
         <div key={voice.id || "default"}>
           {index === mineStart && heading(t("voice.yourVoices"))}
-          {index === libraryStart && index > 0 && <div role="separator" className="mx-2.5 my-1 h-px bg-hairline/50" />}
+          {index === libraryStart && index > 0 && <div role="separator" className="mx-2.5 my-1 h-px bg-bui-line" />}
           {index === libraryStart && heading(t("voice.library"), t("voice.libraryHint"))}
           <div
             id={`${listId}-${index}`}
@@ -230,45 +231,44 @@ export function VoicePicker({
             onMouseMove={() => index !== active && setActiveId(voice.id)}
             onClick={() => pick(voice)}
             className={cn(
-              "flex items-center gap-2 rounded-lg px-2.5 py-1.5",
+              "flex items-center gap-2 rounded-bui-control px-2.5 py-1.5",
               loading ? "cursor-default" : "cursor-pointer",
-              index === active && "bg-raised",
+              index === active && "bg-bui-hover",
             )}
           >
             <span className="min-w-0 flex-1">
-              <span className={cn("block truncate text-[13px] leading-5 text-ink", current && "font-medium")}>{voice.label}</span>
+              <span className={cn("block truncate text-[13px] leading-5 text-bui-ink", current && "font-medium")}>{voice.label}</span>
               {voice.description && (
-                <span title={voice.description} className="block truncate text-[12px] leading-4 text-ink-secondary">
+                <span title={voice.description} className="block truncate text-[12px] leading-4 text-bui-muted">
                   {voice.description}
                 </span>
               )}
             </span>
-            {current && <Check size={14} aria-hidden className="shrink-0 text-accent" />}
+            {current && <Check size={14} aria-hidden className="shrink-0 text-bui-ink" />}
           </div>
         </div>
       );
     });
   }
 
+  const scope = useBuiScope("bui-flyout z-[2000] flex flex-col overflow-hidden");
   const sheet = motion.shown && (
     <div
       ref={sheetRef}
       data-voice-picker-list data-look="popover"
       {...motion.exitProps}
       style={{ position: "fixed", ...place, visibility: place ? undefined : "hidden" }}
-      className={cn(
-        "popover-surface z-[70] flex flex-col overflow-hidden rounded-xl border border-hairline/50 bg-menu shadow-2xl shadow-black/50",
-        motion.className,
-      )}
+      {...scope}
+      className={cn(scope.className, motion.className)}
     >
       <div className="shrink-0 p-1.5">
-        <div className="flex items-center gap-2 rounded-lg border border-hairline/40 bg-inset px-2.5 py-1.5">
+        <div className="relative flex items-center [&>svg]:pointer-events-none [&>svg]:absolute [&>svg]:start-2.5">
           {loading ? (
-            <Loader2 size={13} aria-hidden className="shrink-0 animate-spin text-ink-secondary" />
+            <Loader2 size={13} aria-hidden className="shrink-0 animate-spin text-bui-muted" />
           ) : (
-            <Search size={13} aria-hidden className="shrink-0 text-ink-secondary" />
+            <Search size={13} aria-hidden className="shrink-0 text-bui-muted" />
           )}
-          <input
+          <BuiTextField
             ref={inputRef}
             type="search"
             role="combobox"
@@ -286,7 +286,7 @@ export function VoicePicker({
             aria-label={t("voice.search")}
             autoComplete="off"
             spellCheck={false}
-            className="w-full bg-transparent text-[13px] text-ink placeholder:text-ink-secondary focus:outline-none [&::-webkit-search-cancel-button]:hidden"
+            className="ps-8 [&::-webkit-search-cancel-button]:hidden"
           />
         </div>
       </div>
@@ -299,7 +299,7 @@ export function VoicePicker({
         // Keep the focus in the search box when a row is clicked.
         onMouseDown={(event) => event.preventDefault()}
         className={cn(
-          "min-h-0 flex-1 overflow-y-auto overscroll-contain px-1.5 pb-1.5 transition-opacity",
+          "bui-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-1.5 pb-1.5 transition-opacity",
           loading && !skeleton && "opacity-60",
         )}
       >
@@ -310,9 +310,8 @@ export function VoicePicker({
 
   return (
     <div ref={rootRef} className="min-w-0 flex-1">
-      <button
+      <BuiAction kind="row"
         ref={triggerRef}
-        type="button"
         data-voice-picker
         aria-label={ariaLabel}
         aria-haspopup="listbox"
@@ -326,20 +325,20 @@ export function VoicePicker({
           show();
         }}
         className={cn(
-          "flex w-full items-center gap-2 rounded-lg border bg-inset py-2 pl-3 pr-2 text-start text-[13px] text-ink disabled:cursor-default",
-          open ? "border-focus" : "border-hairline/40",
+          "bg-bui-surface shadow-bui-card",
+          open && "ring-1 ring-bui-brand",
         )}
       >
         <span className="min-w-0 flex-1 truncate">
           {pending?.label ?? selected?.label ?? (loading ? t("voice.loading") : value ? t("voice.current") : defaultLabel)}
         </span>
-        {pending && <span className="shrink-0 text-[12px] text-ink-secondary">{t("voice.adding")}</span>}
+        {pending && <span className="shrink-0 text-[12px] text-bui-muted">{t("voice.adding")}</span>}
         {pending ? (
-          <Loader2 size={14} aria-hidden className="shrink-0 animate-spin text-ink-secondary" />
+          <Loader2 size={14} aria-hidden className="shrink-0 animate-spin text-bui-muted" />
         ) : (
-          <ChevronDown size={14} aria-hidden className={cn("shrink-0 text-ink-secondary transition-transform", open && "rotate-180")} />
+          <ChevronDown size={14} aria-hidden className={cn("shrink-0 text-bui-muted transition-transform", open && "rotate-180")} />
         )}
-      </button>
+      </BuiAction>
       {sheet && typeof document !== "undefined" ? createPortal(sheet, document.body) : null}
     </div>
   );

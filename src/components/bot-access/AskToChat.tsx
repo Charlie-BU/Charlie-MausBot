@@ -1,3 +1,4 @@
+import { BuiButton } from "@/beautiful";
 import { useState } from "react";
 
 import { botOwner } from "../../../shared/bot-owner";
@@ -18,7 +19,7 @@ export function AskToChat({ bot }: { bot: Pick<Bot, "id" | "createdBy" | "report
   const ownerEmail = botOwner(bot);
   const owner = team.people.find((person) => person.email === ownerEmail);
   const whom = (people: Asked) => (people.length === 1 ? people[0]!.name : t("botAccess.theAdmins"));
-  if (asked) return <span role="status" data-ask-to-chat="asked" className="shrink-0 text-[13px] text-ink-secondary">{t("botAccess.asked", { name: whom(asked) })}</span>;
+  if (asked) return <span role="status" data-ask-to-chat="asked" className="shrink-0 text-[13px] text-bui-muted">{t("botAccess.asked", { name: whom(asked) })}</span>;
   const ask = async () => {
     setBusy(true);
     setError("");
@@ -33,11 +34,11 @@ export function AskToChat({ bot }: { bot: Pick<Bot, "id" | "createdBy" | "report
   };
   return (
     <>
-      {error && <span role="alert" className="min-w-0 text-[12px] text-danger">{error}</span>}
-      <button type="button" data-ask-to-chat disabled={busy} onClick={() => void ask()}
-        className="shrink-0 rounded-full bg-accent px-3 py-1 text-[13px] font-medium text-white hover:brightness-110 disabled:opacity-60">
+      {error && <span role="alert" className="min-w-0 text-[12px] text-bui-danger">{error}</span>}
+      <BuiButton variant="primary" size="sm" data-ask-to-chat disabled={busy} onClick={() => void ask()}
+        className="shrink-0">
         {owner ? t("botAccess.ask", { name: owner.name }) : t("botAccess.askAdmins")}
-      </button>
+      </BuiButton>
     </>
   );
 }

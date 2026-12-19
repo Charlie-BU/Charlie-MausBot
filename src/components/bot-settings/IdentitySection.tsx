@@ -1,15 +1,15 @@
+import { BuiAction, BuiButton, BuiEditor, BuiTextField } from "@/beautiful";
 import { useState } from "react";
 import { DefaultBotHideRow } from "../DefaultBotControls";
 import { BookOpen } from "lucide-react";
 
 import { useStore, type Bot } from "@/state/store";
 import type { MausMotion, MausState } from "@/lib/mascot";
-import { cn } from "@/lib/cn";
 import { BOT_PROFILE_LIMITS } from "../../../shared/bot-profile";
 import { BotAvatar } from "../Avatar";
 import { BotProfileAvatarCard } from "../BotProfileAvatarCard";
 import { BotInstructionsDialog } from "../BotInstructionsDialog";
-import { Field, inputCls } from "./field";
+import { Field } from "./field";
 import type { BotPatch } from "./useBotSettingsDerived";
 import { useBotEditor } from "./BotEditorContext";
 import { PackageProvenance } from "./PackageProvenance";
@@ -42,26 +42,23 @@ export function IdentitySection({
   return (
     <div className="flex flex-col gap-4">
       {shows("avatar") && <div className="flex justify-center">
-        <BotAvatar bot={bot} size={92} state="idle" />
+        <BotAvatar bot={bot} size={66} state="idle" />
       </div>}
       {shows("provenance") && <PackageProvenance bot={bot} />}
 
+      {(shows("name") || shows("title") || shows("blurb")) && <ProposalStatus bot={bot} kind="chief" />}
       {shows("name") && <div>
         <div className="mb-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-          <label htmlFor={`bot-name-${bot.id}`} className="text-[13px] text-ink-secondary">{t("botSettings.identity.name")}</label>
+          <label htmlFor={`bot-name-${bot.id}`} className="text-[13px] font-medium">{t("botSettings.identity.name")}</label>
           {draft && <div className="flex flex-wrap gap-1">
-            {(["female", "male"] as const).map(kind => <button
+            {(["female", "male"] as const).map(kind => <BuiButton variant="ghost" size="sm"
               key={kind}
-              type="button"
-              className="rounded-md px-2 py-1 text-xs text-ink-secondary interaction:bg-raised/50 hover:text-ink"
               onClick={() => patch({ name: randomBotName(kind, bot.name, state.bots.map(existing => existing.name)) })}
-            >{t(kind === "female" ? "newBot.randomFemaleName" : "newBot.randomMaleName")}</button>)}
+            >{t(kind === "female" ? "newBot.randomFemaleName" : "newBot.randomMaleName")}</BuiButton>)}
           </div>}
         </div>
-        <ProposalStatus bot={bot} kind="chief" />
-        <input
+        <BuiTextField
           id={`bot-name-${bot.id}`}
-          className={inputCls}
           maxLength={BOT_PROFILE_LIMITS.name}
           value={bot.name}
           placeholder={namePlaceholder}
@@ -70,9 +67,7 @@ export function IdentitySection({
       </div>}
       {shows("avatar") && <BotProfileAvatarCard bot={bot} activeState={activeState} mascotMotion={mascotMotion} onPatch={patch} />}
       {shows("title") && <Field label={t("botSettings.identity.title")}>
-        <ProposalStatus bot={bot} kind="chief" />
-        <input
-          className={inputCls}
+        <BuiTextField
           maxLength={BOT_PROFILE_LIMITS.title}
           placeholder={t("botSettings.identity.titlePlaceholder")}
           value={bot.title}
@@ -81,28 +76,25 @@ export function IdentitySection({
       </Field>}
       {shows("blurb") && <div className="block">
         <div className="mb-1.5 flex items-center justify-between gap-3">
-          <label htmlFor={`bot-instructions-${bot.id}`} className="text-[13px] text-ink-secondary">
+          <label htmlFor={`bot-instructions-${bot.id}`} className="text-[13px] font-medium">
             {t("botSettings.identity.blurb")}
           </label>
-          <button
-            type="button"
+          <BuiAction kind="link" className="inline-flex items-center gap-1"
             onClick={() => setInstructionsOpen(true)}
-            className="flex items-center gap-1.5 rounded-md px-1.5 py-1 text-[12px] font-medium text-accent-text interaction:bg-raised/50"
           >
             <BookOpen size={12} /> {t("botSettings.identity.viewFull")}
-          </button>
+          </BuiAction>
         </div>
-        <ProposalStatus bot={bot} kind="chief" />
-        <textarea
+        <BuiEditor
           id={`bot-instructions-${bot.id}`}
-          className={cn(inputCls, "min-h-[72px] resize-y leading-relaxed")}
+          className="min-h-[72px] resize-y leading-relaxed"
           maxLength={BOT_PROFILE_LIMITS.description}
           placeholder={t("botSettings.identity.blurbPlaceholder")}
           aria-label={t("botSettings.identity.blurb")}
           value={bot.description}
           onChange={(e) => patch({ description: e.target.value })}
         />
-        <div className="mt-1.5 flex items-start justify-between gap-3 text-[11px] text-ink-secondary">
+        <div className="mt-1.5 flex items-start justify-between gap-3 text-[12px] text-bui-muted">
           <span>{t("botSettings.identity.blurbHelp")}</span>
           {bot.description.length > 3_000 && (
             <span className="shrink-0 tabular-nums">
@@ -113,7 +105,7 @@ export function IdentitySection({
       </div>}
 
       <DefaultBotHideRow bot={bot} />
-      <BotInstructionsDialog open={instructionsOpen} bot={bot} inline={draft} onClose={() => setInstructionsOpen(false)} />
+      <BotInstructionsDialog open={instructionsOpen} bot={bot} onClose={() => setInstructionsOpen(false)} />
     </div>
   );
 }

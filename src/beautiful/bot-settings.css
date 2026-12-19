@@ -1,0 +1,62 @@
+.bui-bot-settings {
+  --bui-bot-expanded: min(420px, 42vw);
+  container: bot-settings / inline-size;
+}
+@media (min-width: 1280px) {
+  .bui-bot-settings { --bui-bot-expanded: min(612px, 45vw); }
+}
+.bui-bot-filters {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--b-r-card);
+  background: var(--b-inset);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.bui-bot-filters .bui-press-tab { padding-inline: 8px; flex-grow: 1; }
+.bui-bot-panes {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.bui-bot-directory {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 10px;
+}
+.bui-bot-directory .bui-press-row {
+  gap: 12px;
+  min-height: 40px;
+  padding-inline: 12px;
+  font-weight: 500;
+}
+.bui-bot-directory .bui-press-row[aria-current="page"] {
+  background: var(--b-hover-2);
+  font-weight: 600;
+}
+.bui-bot-detail:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+.bui-bot-panes[data-expanded="true"] .bui-bot-directory { display: none; }
+@container bot-settings (min-width: 550px) {
+  .bui-bot-panes[data-expanded="true"] .bui-bot-directory {
+    display: block;
+    flex: none;
+    width: 162px;
+    padding: 10px 8px;
+    border-inline-end: 1px dashed var(--b-line);
+    background: var(--b-inset);
+  }
+  .bui-bot-panes[data-expanded="true"] .bui-bot-directory .bui-press-row {
+    min-height: 36px;
+    padding-inline: 8px;
+    gap: 8px;
+  }
+  .bui-bot-chevron { display: none; }
+}

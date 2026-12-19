@@ -1,5 +1,6 @@
+import { BuiAction, BuiButton, BuiSkeleton } from "@/beautiful";
 import { useState } from "react";
-import { ChevronRight, Circle, Sparkles } from "lucide-react";
+import { ChevronRight, Circle, ListChecks, Network, ShieldCheck, Sparkles } from "lucide-react";
 
 import type { BotOverview } from "@/lib/bot-overview-types";
 import { t } from "@/lib/i18n";
@@ -26,7 +27,7 @@ export function OverviewSection({
   const [promptOpen, setPromptOpen] = useState(false);
 
   if (!overview) {
-    return <div className="text-[13px] text-ink-secondary">{t("botOverview.loading")}</div>;
+    return <BuiSkeleton label={t("botOverview.loading")} />;
   }
 
   const setup = overview.setup ?? [];
@@ -36,103 +37,101 @@ export function OverviewSection({
   return (
     <div className="flex flex-col gap-4">
       {refreshError && (
-        <div className="rounded-lg bg-inset px-3 py-2 text-[13px] text-ink-secondary">
+        <div className="rounded-bui-control bg-bui-inset px-3 py-2 text-[13px] text-bui-muted">
           {t("botOverview.refreshError")}
         </div>
       )}
 
       {remaining.length > 0 && (
-        <div className="rounded-xl border border-accent/30 bg-accent/[0.06] p-4">
-          <div className="text-[15px] font-medium text-ink">{t("botSetup.ideas")}</div>
-          <p className="mt-1 text-[13px] text-ink-secondary">{t("botSetup.optional")}</p>
+        <div className="bui-card p-4">
+          <div className="text-[14px] font-semibold text-bui-ink">{t("botSetup.ideas")}</div>
+          <p className="mt-1 text-[13px] text-bui-muted">{t("botSetup.optional")}</p>
           <ul className="mt-2 flex flex-col gap-1">
             {remaining.map((step) => (
               <li key={step.id}>
                 {!step.section ? (
-                  <div className="flex items-center gap-2.5 px-1 py-1 text-[13px] text-ink">
-                    <Circle aria-hidden="true" size={14} className="shrink-0 text-ink-secondary" />
+                  <div className="flex items-center gap-2.5 px-1 py-1 text-[13px] text-bui-ink">
+                    <Circle aria-hidden="true" size={14} className="shrink-0 text-bui-muted" />
                     <span>{setupLabel(step.id, step.label)}</span>
                   </div>
                 ) : (
-                  <button
-                    type="button"
+                  <BuiAction kind="row"
                     onClick={() => onOpen(step.section!)}
-                    className="flex w-full items-center gap-2.5 rounded-lg px-1 py-1 text-left text-[13px] text-ink interaction:bg-raised/50"
+                    className="gap-2.5 px-1"
                   >
-                    <Circle aria-hidden="true" size={14} className="shrink-0 text-ink-secondary" />
+                    <Circle aria-hidden="true" size={14} className="shrink-0 text-bui-muted" />
                     <span className="flex-1">{setupLabel(step.id, step.label)}</span>
-                    <ChevronRight size={14} aria-hidden="true" className="shrink-0 text-ink-secondary rtl:-scale-x-100" />
-                  </button>
+                    <ChevronRight size={14} aria-hidden="true" className="shrink-0 text-bui-muted rtl:-scale-x-100" />
+                  </BuiAction>
                 )}
               </li>
             ))}
           </ul>
           {onSetup && (
-            <div className="mt-3 flex items-center gap-3">
-              <button
-                type="button"
+            <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-bui-soft pt-3">
+              <BuiButton variant="primary" size="sm"
                 onClick={onSetup}
-                className="flex items-center gap-1.5 rounded-lg bg-accent px-3 py-2 text-[13px] font-medium text-accent-ink hover:brightness-110"
               >
                 <Sparkles size={14} /> {t("botSetup.withBot")}
-              </button>
-              <span className="text-[12px] text-ink-secondary">{t("botSetup.help")}</span>
+              </BuiButton>
+              <span className="min-w-0 flex-1 basis-36 text-[12px] text-bui-muted">{t("botSetup.help")}</span>
             </div>
           )}
         </div>
       )}
 
-      <div className="rounded-xl bg-card p-4">
-        <div className="text-[15px] font-medium text-ink">{overview.who.name}</div>
-        {overview.who.title && <div className="mt-0.5 text-[13px] text-ink-secondary">{overview.who.title}</div>}
-        {overview.who.blurb && <p className="mt-2 text-[13px] leading-relaxed text-ink">{overview.who.blurb}</p>}
-        {overview.who.soulLead && (
-          <div className="mt-3 rounded-lg bg-inset px-3 py-2.5">
-            <p className="text-[13px] leading-relaxed text-ink-secondary">{overview.who.soulLead}</p>
-            <button
-              type="button"
-              onClick={() => onOpen("soul")}
-              className="mt-1.5 rounded-md text-[12px] font-medium text-accent-text hover:underline"
-            >
-              {t("botOverview.readAll")}
-            </button>
-          </div>
-        )}
-      </div>
+      <div className="bui-card divide-y divide-bui-soft">
+        <div className="p-3.5">
+          <div className="text-[14px] font-semibold text-bui-ink">{overview.who.name}</div>
+          {overview.who.title && <div className="mt-0.5 text-[13px] text-bui-muted">{overview.who.title}</div>}
+          {overview.who.blurb && <p className="mt-2 text-[13px] leading-relaxed text-bui-ink">{overview.who.blurb}</p>}
+          {overview.who.soulLead && (
+            <div className="mt-3 rounded-bui-control bg-bui-inset px-3 py-2.5">
+              <p className="text-[13px] leading-relaxed text-bui-muted">{overview.who.soulLead}</p>
+              <BuiAction kind="inline"
+                onClick={() => onOpen("soul")}
+                className="mt-1.5 rounded-bui-chip text-[12px] font-medium text-bui-link hover:underline"
+              >
+                {t("botOverview.readAll")}
+              </BuiAction>
+            </div>
+          )}
+        </div>
 
-      <div className="rounded-xl bg-card p-4">
-        <div className="text-[15px] font-medium text-ink">{t("botOverview.does")}</div>
-        {overview.does.length === 0 ? (
-          <p className="mt-2 text-[13px] text-ink-secondary">{t("botOverview.doesEmpty")}</p>
-        ) : (
-          <ul className="mt-2 flex flex-col gap-1.5 text-[13px] leading-relaxed text-ink">
-            {overview.does.map((line, i) => (
-              <li key={i}>{overviewRoutineText(overview.doesRoutines?.[i]) ?? overviewLineText(line)}</li>
-            ))}
-          </ul>
-        )}
-      </div>
+        <div className="p-3.5">
+          <h4 className="flex items-center gap-2 text-[13px] font-semibold"><ListChecks size={15} aria-hidden className="text-bui-muted" />{t("botOverview.does")}</h4>
+          {overview.does.length === 0 ? (
+            <p className="mt-1 ps-[23px] text-[13px] text-bui-muted">{t("botOverview.doesEmpty")}</p>
+          ) : (
+            <ul className="mt-2 flex flex-col gap-1 ps-[23px] text-[13px] leading-relaxed text-bui-muted">
+              {overview.does.map((line, i) => (
+                <li key={i}>{overviewRoutineText(overview.doesRoutines?.[i]) ?? overviewLineText(line)}</li>
+              ))}
+            </ul>
+          )}
+        </div>
 
-      <div className="rounded-xl bg-card p-4">
-        <div className="text-[15px] font-medium text-ink">{t("botOverview.canReach")}</div>
-        {overview.reaches.length === 0 ? (
-          <p className="mt-2 text-[13px] text-ink-secondary">{t("botOverview.reachEmpty")}</p>
-        ) : (
-          <ul className="mt-2 flex flex-col gap-1.5 text-[13px] leading-relaxed text-ink">
-            {overview.reaches.map((line, i) => (
+        <div className="p-3.5">
+          <h4 className="flex items-center gap-2 text-[13px] font-semibold"><Network size={15} aria-hidden className="text-bui-muted" />{t("botOverview.canReach")}</h4>
+          {overview.reaches.length === 0 ? (
+            <p className="mt-1 ps-[23px] text-[13px] text-bui-muted">{t("botOverview.reachEmpty")}</p>
+          ) : (
+            <ul className="mt-2 flex flex-col gap-1 ps-[23px] text-[13px] leading-relaxed text-bui-muted">
+              {overview.reaches.map((line, i) => (
+                <li key={i}>{overviewLineText(line, overview.managedSections)}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        <div className="p-3.5">
+          <h4 className="flex items-center gap-2 text-[13px] font-semibold"><ShieldCheck size={15} aria-hidden className="text-bui-muted" />{t("botOverview.wont")}</h4>
+          <ul className="mt-2 flex flex-col gap-1 ps-[23px] text-[13px] leading-relaxed text-bui-muted">
+            {overview.wont.map((line, i) => (
               <li key={i}>{overviewLineText(line, overview.managedSections)}</li>
             ))}
           </ul>
-        )}
-      </div>
-
-      <div className="rounded-xl bg-card p-4">
-        <div className="text-[15px] font-medium text-ink">{t("botOverview.wont")}</div>
-        <ul className="mt-2 flex flex-col gap-1.5 text-[13px] leading-relaxed text-ink">
-          {overview.wont.map((line, i) => (
-            <li key={i}>{overviewLineText(line, overview.managedSections)}</li>
-          ))}
-        </ul>
+        </div>
       </div>
 
       <PromptPreview
@@ -142,25 +141,24 @@ export function OverviewSection({
         onToggle={() => setPromptOpen((current) => !current)}
       />
 
-      <div className="rounded-xl bg-card p-4">
+      <div className="bui-card min-w-0 p-4">
         <div className="flex items-baseline justify-between gap-3">
-          <div className="text-[15px] font-medium text-ink">{t("botOverview.recentChanges")}</div>
-          <button
-            type="button"
+          <div className="text-[14px] font-semibold text-bui-ink">{t("botOverview.recentChanges")}</div>
+          <BuiAction kind="inline"
             onClick={() => onOpen("history")}
-            className="shrink-0 text-[12px] text-ink-secondary hover:text-ink"
+            className="shrink-0 text-[12px] text-bui-muted hover:text-bui-ink"
           >
             {t("botOverview.viewAll")} <ChevronRight size={14} aria-hidden="true" className="inline align-[-2px] rtl:-scale-x-100" />
-          </button>
+          </BuiAction>
         </div>
         {overview.recent.length === 0 ? (
-          <p className="mt-2 text-[13px] text-ink-secondary">{t("botOverview.recentEmpty")}</p>
+          <p className="mt-2 text-[13px] text-bui-muted">{t("botOverview.recentEmpty")}</p>
         ) : (
-          <ul className="mt-2 flex flex-col gap-1.5 text-[13px] text-ink">
+          <ul className="mt-2 flex flex-col gap-1.5 text-[13px] text-bui-ink">
             {overview.recent.map((entry, i) => (
               <li key={i} className="flex items-baseline justify-between gap-3">
                 <span className="min-w-0 truncate">{recentChangeText(entry.summary)}</span>
-                <span className="shrink-0 text-[12px] text-ink-secondary">· {whenLabel(entry.at)}</span>
+                <span className="shrink-0 text-[12px] text-bui-muted">· {whenLabel(entry.at)}</span>
               </li>
             ))}
           </ul>

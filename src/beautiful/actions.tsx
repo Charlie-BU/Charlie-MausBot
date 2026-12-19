@@ -21,3 +21,7 @@ export function BuiEditor({ className = "", ...props }: ComponentProps<"textarea
 export function BuiCheckbox({ className = "", ...props }: Omit<ComponentProps<"input">, "type">) {
   return <input type="checkbox" className={`bui-checkbox ${className}`.trim()} {...props} />;
 }
+
+export function BuiRadio({ className = "", ...props }: Omit<ComponentProps<"input">, "type">) {
+  return <input type="radio" className={`bui-radio ${className}`.trim()} {...props} />;
+}

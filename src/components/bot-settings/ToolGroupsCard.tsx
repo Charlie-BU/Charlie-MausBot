@@ -24,17 +24,17 @@ export function ToolGroupsCard({ bot, patch }: { bot: Bot; patch: (patch: { tool
   if (groups.length === 0) return null;
   const toggle = (group: ToolGroup) => patch({ toolsOff: off.includes(group) ? off.filter((one) => one !== group) : [...off, group] });
   return (
-    <div className="rounded-xl bg-card p-4" data-testid="access-tool-groups">
-      <div className="text-[15px] font-medium text-ink">{t("botAccess.toolGroups.title")}</div>
-      <p className="mt-0.5 text-[13px] text-ink-secondary">{t("botAccess.toolGroups.description")}</p>
+    <div className="bui-card min-w-0 p-4" data-testid="access-tool-groups">
+      <div className="text-[14px] font-semibold text-bui-ink">{t("botAccess.toolGroups.title")}</div>
+      <p className="mt-0.5 text-[13px] text-bui-muted">{t("botAccess.toolGroups.description")}</p>
       <div className="mt-3 flex flex-col gap-3">
         {groups.map((group) => {
           const [label, hint] = GROUP_WORDS[group];
           return (
             <div key={group} data-tool-group={group} className="flex items-center justify-between gap-4">
               <div className="min-w-0">
-                <div className="text-[13px] font-medium text-ink">{t(label)}</div>
-                <div className="text-[12px] text-ink-tertiary">
+                <div className="text-[13px] font-medium text-bui-ink">{t(label)}</div>
+                <div className="text-[12px] text-bui-muted">
                   {t(hint)} · <span className="tabular-nums">{t("botAccess.toolGroups.size", { tokens: TOOL_GROUP_TOKENS[group].toLocaleString() })}</span>
                 </div>
               </div>
@@ -43,7 +43,7 @@ export function ToolGroupsCard({ bot, patch }: { bot: Bot; patch: (patch: { tool
           );
         })}
       </div>
-      <p className="mt-3 text-[12px] text-ink-tertiary">{t("botAccess.toolGroups.elsewhere")}</p>
+      <p className="mt-3 text-[12px] text-bui-muted">{t("botAccess.toolGroups.elsewhere")}</p>
     </div>
   );
 }

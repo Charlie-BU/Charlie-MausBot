@@ -107,7 +107,6 @@ const DEBT: Record<string, number> = {
   "src/components/ImportSettings.tsx": 8,
   "src/components/LocalComputerSection.tsx": 11,
   "src/components/MacLocalControl.tsx": 2,
-  "src/components/NewBotDialog.tsx": 11,
   "src/components/OrganizationSettings.tsx": 3,
   "src/components/PhoneDevicesSection.tsx": 5,
   "src/components/PlanUsage.tsx": 1,
