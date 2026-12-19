@@ -6,6 +6,9 @@ import "./catalog.css";
 import "./bot-settings.css";
 import "./automations.css";
 import "./team.css";
+import "./workbench.css";
+import "./data.css";
+import "./files.css";
 
 export * from "./theme";
 export * from "./icons";

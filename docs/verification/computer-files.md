@@ -1,6 +1,6 @@
 # Saving recent changed files
 
-Launch the isolated server and real Files component:
+Launch the isolated server and real Bot Library tab:
 
 ```sh
 node --experimental-strip-types scripts/verify-computer-files.ts
@@ -17,12 +17,12 @@ closes both fixture servers and removes only their temporary data.
 Check the following in the browser:
 
 1. `report #1.md` and `metrics.csv` have **Save a copy** buttons. Opening
-   the Files tab must not download either file.
+   the Library tab must not download either file.
 2. Save `report #1.md`. The button reports **Downloaded**, and the saved
    text contains the synthetic review. Its encoded file URL is sent with the
    stored reply's message ID through the existing file endpoint.
 3. **Preview table: metrics.csv** opens the existing table preview, with
-   Alpha / 12 and Beta / 7. Escape returns to the Files panel.
+   Alpha / 12 and Beta / 7. Escape returns to the Library tab.
 4. `missing.txt` is intentionally absent. Saving it shows the server's
    error rather than pretending it was downloaded.
 5. `unshared.txt` says **Not shared**, explains that the bot must share a

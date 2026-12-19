@@ -1,3 +1,4 @@
+import { BuiAction, BuiButton, useBuiScope } from "@/beautiful";
 import {
   AlertTriangle,
   Hand,
@@ -418,11 +419,11 @@ function LocalVmPane({
   return (
     <section
       className={cn(
-        "flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border bg-panel",
-        active ? "border-accent/80 shadow-[0_0_0_1px_rgb(var(--accent)/0.35)]" : "border-hairline/50",
+        "flex min-h-0 min-w-0 flex-col overflow-hidden rounded-bui-card border bg-bui-surface",
+        active ? "border-bui-ink shadow-bui-raised" : "border-bui-line",
       )}
     >
-      <div className="flex min-h-[68px] items-center gap-3 border-b border-hairline/40 px-3 py-2.5">
+      <div className="flex min-h-[68px] items-center gap-3 border-b border-bui-line px-3 py-2.5">
         <div className="min-w-0 flex-1">
           <label className="sr-only" htmlFor={`local-vm-slot-${index}`}>
             {t("vm.workspace.paneLabel", { number: index + 1 })}
@@ -440,68 +441,66 @@ function LocalVmPane({
               </option>
             ))}
           </Select>
-          <div className="mt-1 flex items-center gap-1.5 text-[11px] text-ink-secondary">
+          <div className="mt-1 flex items-center gap-1.5 text-[11px] text-bui-muted">
             <span
               className={cn(
                 "h-1.5 w-1.5 rounded-full",
                 active
-                  ? "bg-accent"
+                  ? "bg-bui-ink"
                   : nativeState.status === "ready"
-                    ? "bg-success"
+                    ? "bg-bui-green"
                     : nativeState.status === "error"
-                      ? "bg-danger"
-                      : "bg-ink-secondary/50",
+                      ? "bg-bui-red"
+                      : "bg-bui-muted/50",
               )}
             />
             {active ? t("vm.workspace.youHaveControl") : heldElsewhere ? t("vm.workspace.controlElsewhere") : label}
           </div>
         </div>
         {bot && active ? (
-          <button
-            type="button"
+          <BuiButton variant="primary" size="sm"
             onClick={onRelease}
             disabled={controlPending}
-            className="flex shrink-0 items-center gap-1.5 rounded-lg bg-accent px-2.5 py-2 text-[12px] font-medium text-white hover:brightness-110 disabled:opacity-50"
+            className="shrink-0"
           >
             {controlPending ? <Loader2 size={13} className="animate-spin" /> : <Hand size={13} />}
             {t("vm.workspace.handBack")}
-          </button>
+          </BuiButton>
         ) : bot ? (
-          <button
-            type="button"
+          <BuiButton size="sm"
             onClick={() => onTake(bot.id)}
             disabled={!canDrive || controlPending || heldElsewhere}
-            className="flex shrink-0 items-center gap-1.5 rounded-lg bg-raised px-2.5 py-2 text-[12px] text-ink interaction:bg-raised/50 disabled:opacity-45"
+            className="shrink-0"
             title={t("vm.workspace.takeControlTitle")}
           >
             {controlPending ? <Loader2 size={13} className="animate-spin" /> : <Hand size={13} />}
             {heldElsewhere ? t("vm.workspace.heldElsewhere") : t("vm.workspace.takeControl")}
-          </button>
+          </BuiButton>
         ) : null}
       </div>
 
       <div
         ref={viewportRef}
         data-native-view-host
-        className="relative min-h-0 flex-1 bg-[#070707]"
+        className="relative min-h-0 flex-1 bg-bui-inset"
       >
         <div className="absolute inset-0 flex items-center justify-center p-6 text-center">
           {!bot ? (
-            <div className="flex max-w-[260px] flex-col items-center gap-2 text-ink-secondary">
+            <div className="flex max-w-[260px] flex-col items-center gap-2 text-bui-muted">
               <Monitor size={22} />
               <span className="text-[12px]">{t("vm.workspace.chooseAnother")}</span>
             </div>
           ) : !status && !error ? (
-            <div className="flex items-center gap-2 text-[12px] text-ink-secondary">
+            <div className="flex items-center gap-2 text-[12px] text-bui-muted">
               <Loader2 size={15} className="animate-spin" /> {t("vm.workspace.checking", { name: bot.name })}
             </div>
           ) : status?.ready && nativeState.status !== "error" && !error ? (
-            <div className="flex items-center gap-2 text-[12px] text-ink-secondary">
+            <div className="flex items-center gap-2 text-[12px] text-bui-muted">
               <Loader2 size={15} className="animate-spin" /> {t("vm.workspace.connecting")}
             </div>
           ) : (
-            <div className="flex max-w-[300px] flex-col items-center gap-3 text-ink-secondary">
-              <AlertTriangle size={21} className="text-warning" />
+            <div className="flex max-w-[300px] flex-col items-center gap-3 text-bui-muted">
+              <AlertTriangle size={21} className="text-bui-warning" />
               <div className="text-[12px] leading-relaxed">
                 {error ??
                   (status?.container === "missing"
@@ -511,20 +510,16 @@ function LocalVmPane({
                       : t("vm.workspace.notReady", { name: bot.name }))}
               </div>
               <div className="flex gap-2">
-                <button
-                  type="button"
+                <BuiButton size="sm"
                   onClick={() => setRetry((value) => value + 1)}
-                  className="flex items-center gap-1.5 rounded-lg bg-raised px-3 py-2 text-[12px] text-ink interaction:bg-raised/50"
                 >
                   <RefreshCw size={13} /> {t("vm.workspace.retryStatus")}
-                </button>
-                <button
-                  type="button"
+                </BuiButton>
+                <BuiButton size="sm"
                   onClick={() => onOpenComputer(bot.id)}
-                  className="rounded-lg bg-raised px-3 py-2 text-[12px] text-ink interaction:bg-raised/50"
                 >
                   {t("vm.workspace.openComputer")}
-                </button>
+                </BuiButton>
               </div>
             </div>
           )}
@@ -762,30 +757,28 @@ export function LocalVmWorkspace({
   );
 
   return (
-    <main className="flex h-full min-w-0 flex-1 flex-col bg-app">
-      <header {...dragProps} className="flex min-h-[60px] items-center gap-3 border-b border-hairline/40 px-5 py-3">
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-accent/15 text-accent">
+    <main {...useBuiScope("flex h-full min-w-0 flex-1 flex-col bg-bui-page")}>
+      <header {...dragProps} className="flex min-h-[60px] items-center gap-3 border-b border-dashed border-bui-strong px-5 py-3">
+        <div className="flex size-8 shrink-0 items-center justify-center rounded-bui-control bg-bui-surface text-bui-ink shadow-bui-card">
           <Monitor size={18} />
         </div>
         <div className="min-w-0 flex-1">
-          <h1 className="truncate text-[14px] font-semibold text-ink">{t("vm.workspace.viewTitle")}</h1>
-          <p className="truncate text-[12px] text-ink-secondary">
+          <h1 className="truncate text-[14px] font-semibold text-bui-ink">{t("vm.workspace.viewTitle")}</h1>
+          <p className="truncate text-[12px] text-bui-muted">
             {t("vm.workspace.viewSubtitle")}
           </p>
         </div>
-        <button
-          type="button"
+        <BuiAction kind="icon"
           onClick={() => void closeWorkspace()}
           disabled={controlPending}
-          className="rounded-md p-1.5 text-ink-secondary interaction:bg-raised/50 hover:text-ink disabled:opacity-50"
           aria-label={t("vm.workspace.closeView")}
         >
           <X size={18} />
-        </button>
+        </BuiAction>
       </header>
 
       {controlError && (
-        <div className="mx-3 mt-3 flex items-center gap-2 rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-[12px] text-danger">
+        <div className="mx-3 mt-3 flex items-center gap-2 rounded-bui-control border border-bui-red/30 bg-bui-red-tint px-3 py-2 text-[12px] text-bui-danger">
           <AlertTriangle size={14} className="shrink-0" /> {controlError}
         </div>
       )}

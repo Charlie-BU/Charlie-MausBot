@@ -142,16 +142,15 @@ describe("the computer panel's recovery row", () => {
   });
 
   it("replaces only after the person confirms that files only on it are lost", async () => {
-    const confirm = vi.fn(() => false);
-    vi.stubGlobal("confirm", confirm);
-    window.confirm = confirm;
     await render();
+    const prompt = () => document.querySelector("[role=alertdialog]")!;
     await act(async () => { button("Replace computer").click(); });
-    expect(confirm).toHaveBeenCalledWith("Replace Ada's cloud computer with a new one? Files that are only on this computer are lost.");
+    expect(prompt().textContent).toContain("Replace Ada's cloud computer with a new one? Files that are only on this computer are lost.");
+    await act(async () => { prompt().querySelector<HTMLButtonElement>("[data-autofocus]")!.click(); });
     expect(calls.some((call) => call.init?.method === "POST")).toBe(false);
-    confirm.mockReturnValue(true);
     answer = { replaced: true };
     await act(async () => { button("Replace computer").click(); });
+    await act(async () => { [...prompt().querySelectorAll("button")].find(el => el.textContent === "Replace computer")!.click(); });
     expect(calls.filter((call) => call.init?.method === "POST").map((call) => call.init?.body)).toEqual([JSON.stringify({ action: "replace" })]);
   });
 });

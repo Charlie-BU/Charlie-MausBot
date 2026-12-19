@@ -1,3 +1,4 @@
+import { BuiAction } from "@/beautiful";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { overlayPortal as createPortal } from "@/components/ModalPresence";
 import { Check, ChevronDown, Clock, X } from "lucide-react";
@@ -190,9 +191,8 @@ export function WidgetTimePicker({ node, bare }: { node: WidgetNode; bare: boole
   const shown = value ? widgetTimeLabel(value) : widgetString(node, "placeholder") ?? t("widget.time.choose");
   return (
     <span className={cn("min-w-0 items-center gap-1", bare ? "inline-flex" : "flex w-full")}>
-      <button
+      <BuiAction kind="custom"
         ref={trigger}
-        type="button"
         role="combobox"
         {...control}
         aria-required={required || undefined}
@@ -207,17 +207,17 @@ export function WidgetTimePicker({ node, bare }: { node: WidgetNode; bare: boole
         onKeyUp={(event) => event.key === " " && event.preventDefault()}
         className={cn(
           bare ? WIDGET_BARE : WIDGET_FIELD, "relative flex items-center gap-2 text-start",
-          bare ? "px-2" : "pe-8", showing && "border-focus",
+          bare ? "px-2" : "pe-8", showing && "border-bui-brand",
         )}
       >
-        <Clock aria-hidden="true" size={14} className="shrink-0 text-ink-secondary" />
-        <span className={cn("min-w-0 truncate tabular-nums", !bare && "flex-1", !value && "font-normal text-ink-tertiary")}>{shown}</span>
-        {!bare && <ChevronDown aria-hidden="true" size={14} className="pointer-events-none absolute end-3 text-ink-tertiary" />}
-      </button>
+        <Clock aria-hidden="true" size={14} className="shrink-0 text-bui-muted" />
+        <span className={cn("min-w-0 truncate tabular-nums", !bare && "flex-1", !value && "font-normal text-bui-muted")}>{shown}</span>
+        {!bare && <ChevronDown aria-hidden="true" size={14} className="pointer-events-none absolute end-3 text-bui-muted" />}
+      </BuiAction>
       {node.clearable === true && value && !field.disabled && (
-        <button type="button" aria-label={t("widget.clear", { label: control["aria-label"] })} onClick={() => field.set("")} className={WIDGET_FIELD_ACTION}>
+        <BuiAction kind="icon" aria-label={t("widget.clear", { label: control["aria-label"] })} onClick={() => field.set("")} className={WIDGET_FIELD_ACTION}>
           <X aria-hidden="true" size={14} />
-        </button>
+        </BuiAction>
       )}
       {showing && createPortal(
         <div
@@ -228,7 +228,7 @@ export function WidgetTimePicker({ node, bare }: { node: WidgetNode; bare: boole
           // preventDefault on mousedown keeps the focus on the trigger.
           onMouseDown={(event) => event.preventDefault()}
           style={{ position: "fixed", ...place, visibility: place ? undefined : "hidden" }}
-          className="popover-surface z-[70] animate-pop-in overflow-y-auto overscroll-contain rounded-xl border border-hairline/50 bg-menu py-1 shadow-2xl shadow-black/50"
+          className="bui-flyout z-[70] animate-pop-in overflow-y-auto overscroll-contain rounded-bui-card border border-bui-line bg-bui-elevated py-1 shadow-2xl shadow-bui-scrim/50"
         >
           {slots.map((slot, index) => (
             <div
@@ -241,12 +241,12 @@ export function WidgetTimePicker({ node, bare }: { node: WidgetNode; bare: boole
               onMouseMove={() => index !== active && setActive(index)}
               onClick={() => take(index)}
               className={cn(
-                "flex h-8 cursor-pointer items-center gap-2 px-3 text-[14px] leading-5 tabular-nums text-ink",
-                index === active && "bg-raised", index === chosen && "font-medium",
+                "flex h-8 cursor-pointer items-center gap-2 px-3 text-[14px] leading-5 tabular-nums text-bui-ink",
+                index === active && "bg-bui-canvas", index === chosen && "font-medium",
               )}
             >
               <span className="min-w-0 flex-1 truncate">{widgetTimeLabel(slot)}</span>
-              {index === chosen && <Check aria-hidden="true" size={14} className="shrink-0 text-accent-text" />}
+              {index === chosen && <Check aria-hidden="true" size={14} className="shrink-0 text-bui-link" />}
             </div>
           ))}
         </div>,

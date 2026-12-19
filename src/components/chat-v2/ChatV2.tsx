@@ -138,7 +138,7 @@ export const Row = memo(function Row({ message: m, botId, botName, color, thread
   useEffect(() => {
     if (!showTrace) return;
     const dismiss = (event: PointerEvent) => {
-      if (event.target instanceof Element && !inlineTrace.current?.contains(event.target) && !event.target.closest("dialog[open]")) {
+      if (event.target instanceof Element && !inlineTrace.current?.contains(event.target) && !event.target.closest('dialog[open], [aria-modal="true"]')) {
         setShowTrace(false);
       }
     };

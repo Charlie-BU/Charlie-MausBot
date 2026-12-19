@@ -1,3 +1,4 @@
+import { BuiAction } from "@/beautiful";
 import { useEffect, useState } from "react";
 import { KeyRound, X } from "lucide-react";
 import type { PasskeyWall } from "../../../shared/passkey-wall";
@@ -28,23 +29,23 @@ export function PasskeyNotice({ wall, botName, onDismiss }: { wall: PasskeyWall;
   const lent = useLentScreen(cloudHome);
   const provider = wall === "google" ? "Google" : "Microsoft";
   return (
-    <section role="status" aria-label={t("browser.passkey.title")} className="shrink-0 border-b border-hairline/30 bg-inset/60 px-3 py-2.5 text-[12px] leading-relaxed text-ink-secondary">
+    <section role="status" aria-label={t("browser.passkey.title")} className="shrink-0 border-b border-bui-line bg-bui-inset/60 px-3 py-2.5 text-[12px] leading-relaxed text-bui-muted">
       <div className="flex items-start gap-2">
-        <KeyRound size={14} className="mt-0.5 shrink-0 text-accent-text" aria-hidden="true" />
+        <KeyRound size={14} className="mt-0.5 shrink-0 text-bui-link" aria-hidden="true" />
         <div className="min-w-0 flex-1">
-          <p className="font-medium text-ink">{t("browser.passkey.title")}</p>
+          <p className="font-medium text-bui-ink">{t("browser.passkey.title")}</p>
           <p>{t("browser.passkey.body", { provider })}</p>
           <ol className="mt-1 list-decimal space-y-1 pl-4">
             <li>
               {t(wall === "google" ? "browser.passkey.appsGoogle" : "browser.passkey.appsMicrosoft", { name: botName })}{" "}
-              <button type="button" className="text-accent-text underline" onClick={() => dispatch({ type: "togglePlugins", open: true, surface: "apps" })}>{t("browser.passkey.connect")}</button>
+              <BuiAction kind="link" onClick={() => dispatch({ type: "togglePlugins", open: true, surface: "apps" })}>{t("browser.passkey.connect")}</BuiAction>
             </li>
             <li>{t(wall === "google" ? "browser.passkey.otherWayGoogle" : "browser.passkey.otherWayMicrosoft")}</li>
             {cloudHome && <li>{lent ? t("browser.passkey.lentPc", { computer: lent, name: botName }) : t("browser.passkey.lendPc", { name: botName })}</li>}
           </ol>
-          <button type="button" className="mt-1 text-accent-text underline" onClick={() => void openExternalLink(PASSKEY_HELP_URL)}>{t("browser.passkey.learnMore")}</button>
+          <BuiAction kind="link" className="mt-1" onClick={() => void openExternalLink(PASSKEY_HELP_URL)}>{t("browser.passkey.learnMore")}</BuiAction>
         </div>
-        <button type="button" className="rounded-md p-1 text-ink-tertiary interaction:bg-raised/50 hover:text-ink" aria-label={t("browser.passkey.dismiss")} onClick={onDismiss}><X size={14} /></button>
+        <BuiAction kind="icon" aria-label={t("browser.passkey.dismiss")} onClick={onDismiss}><X size={14} /></BuiAction>
       </div>
     </section>
   );

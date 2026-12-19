@@ -1,12 +1,14 @@
+import { BuiAction, BuiButton, BuiModal, useBuiScope } from "@/beautiful";
 // A bot's page in the chat, artifact-style: its version stepper, Point, Share, Open in new tab and Full screen.
 import { createContext, useCallback, useEffect, useRef, useState, type MutableRefObject, type ReactNode } from "react";
 import { overlayPortal as createPortal } from "@/components/ModalPresence";
-import { ArrowUpRight, Check, ChevronLeft, ChevronRight, Copy, Crosshair, Download, Globe, Loader2, Maximize2, Pin, PinOff, Share2, Trash2, X } from "lucide-react";
+import { ArrowUpRight, CircleAlert, Check, ChevronLeft, ChevronRight, Copy, Crosshair, Download, Globe, Loader2, Maximize2, Pin, PinOff, Share2, Trash2, X } from "lucide-react";
 import { useStore } from "@/state/store";
 import { openExternalLink } from "@/lib/app-links";
 import { cn } from "@/lib/cn";
 import { useCopyFeedback } from "@/lib/copy-text";
 import { t } from "@/lib/i18n";
+import { imeComposing } from "@/lib/send-key";
 import { serverErrorText } from "@/lib/server-error";
 import { addPointedChip, usePointedChips } from "@/lib/pointed-chips";
 import { latestWebPanels, setWebPanels, useWebPanels } from "@/lib/web-panel-preferences";
@@ -18,13 +20,10 @@ import { canonicalDownloadFilename } from "../AttachmentPreview";
 import { appDownloadPath, publishAppPage, unpublishPage } from "./app-api";
 import { AppFrame, type AppFrameHandle } from "./AppFrame";
 import type { AppSelection } from "./app-frame-host";
-import { ASK_CHIP, ASK_CHIP_IDLE, ASK_CHIP_PICKED, ASK_PRIMARY_BUTTON } from "../AskCard";
 
 /** A page starts at this height in the chat and grows to its content up to the cap, then scrolls inside. */
 export const PAGE_HEIGHT = { start: 520, cap: 560 } as const;
 const FLASH_MS = 2_500;
-const TOOL =
-  "flex size-7 shrink-0 items-center justify-center rounded-full text-ink-tertiary transition-colors interaction:bg-raised/50 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-40";
 
 /** The oldest version a row's page still keeps, and its current one. */
 export function pageVersions(app: AppPayload): { first: number; last: number } {
@@ -156,7 +155,10 @@ export function usePagePoint(args: { frame(): HTMLIFrameElement | null | undefin
       else set(false);
     };
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && on.current) set(false);
+      if (event.key === "Escape" && !event.defaultPrevented && !imeComposing(event) && on.current) {
+        event.preventDefault();
+        set(false);
+      }
     };
     window.addEventListener("message", onMessage);
     window.addEventListener("keydown", onKey);
@@ -185,9 +187,7 @@ export function usePagePoint(args: { frame(): HTMLIFrameElement | null | undefin
   return { pointing, toggle: () => set(!on.current), stop: () => { if (on.current) set(false); } };
 }
 
-/** Pin to sidebar: the page joins the sidebar's pinned panels, which show in Advanced mode, so the button does too. */
 export function usePagePin(page: PinnedChatPage, title: string) {
-
   const panels = useWebPanels();
   const pinned = Boolean(findPinnedPage(panels, page));
   return { show: true, pinned, full: !pinned && panels.length >= MAX_WEB_PANELS, toggle: () => {
@@ -215,47 +215,45 @@ export function PageToolbar({ version, point, share, save, ready, fullScreen, ro
   const label = version.latest ? t("chat.preview.version", { n: version.rev + 1 }) : t("chat.preview.versionOf", { n: version.rev + 1, count: version.last + 1 });
   const busy = share.share.kind === "busy";
   return (
-    <div data-page-tools className={cn("flex flex-wrap items-center gap-x-1.5 gap-y-2", className)}>
-      <div className="flex items-center gap-0.5 text-[13px] text-ink-secondary">
-        <button type="button" className={TOOL} aria-label={t("chat.preview.older")} title={t("chat.preview.older")} disabled={version.rev <= version.first}
-          onClick={() => version.show(version.rev - 1)}><ChevronLeft size={15} /></button>
+    <div data-page-tools className={cn("flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-2", className)}>
+      <div className="flex items-center gap-0.5 text-[13px] text-bui-muted">
+        <BuiAction kind="icon" aria-label={t("chat.preview.older")} title={t("chat.preview.older")} disabled={version.rev <= version.first}
+          onClick={() => version.show(version.rev - 1)}><ChevronLeft size={15} /></BuiAction>
         <span data-page-version className="min-w-6 text-center tabular-nums">{label}</span>
-        <button type="button" className={TOOL} aria-label={t("chat.preview.newer")} title={t("chat.preview.newer")} disabled={version.latest}
-          onClick={() => version.show(version.rev + 1)}><ChevronRight size={15} /></button>
-        {!version.latest && <button type="button" className="ms-1 rounded px-1 text-accent-text hover:underline" onClick={() => version.show(null)}>{t("chat.preview.latest")}</button>}
-        {version.flash && <span role="status" data-page-updated className="ms-1 rounded-full bg-accent/15 px-2 py-px font-medium text-accent-text">{t("chat.preview.updated")}</span>}
+        <BuiAction kind="icon" aria-label={t("chat.preview.newer")} title={t("chat.preview.newer")} disabled={version.latest}
+          onClick={() => version.show(version.rev + 1)}><ChevronRight size={15} /></BuiAction>
+        {!version.latest && <BuiButton size="sm" onClick={() => version.show(null)}>{t("chat.preview.latest")}</BuiButton>}
+        {version.flash && <span role="status" data-page-updated className="ms-1 rounded-full bg-bui-tint px-2 py-px font-medium text-bui-link">{t("chat.preview.updated")}</span>}
       </div>
-      <div className="ms-auto flex flex-wrap items-center gap-1">
-        <button type="button" aria-pressed={point.pointing} onClick={point.toggle} disabled={!ready} title={t("chat.preview.pointHint")}
-          className={cn(ASK_CHIP, point.pointing ? ASK_CHIP_PICKED : ASK_CHIP_IDLE)}>
+      <div className="ms-auto flex min-w-0 flex-wrap items-center justify-end gap-1">
+        <BuiAction kind="chip" aria-pressed={point.pointing} onClick={point.toggle} disabled={!ready} title={t("chat.preview.pointHint")}>
           <Crosshair size={14} />{t("chat.preview.point")}
-        </button>
+        </BuiAction>
         {!room && <>
-          <button type="button" onClick={() => void share.run(version.rev)} disabled={busy} className={cn(ASK_CHIP, ASK_CHIP_IDLE)}>
+          <BuiButton size="sm" onClick={() => void share.run(version.rev)} disabled={busy}>
             {busy ? <Loader2 size={14} className="animate-spin" /> : <Share2 size={14} />}{t("chat.preview.share")}
-          </button>
+          </BuiButton>
           {pin?.show && (
-            <button type="button" data-page-pin aria-pressed={pin.pinned} onClick={pin.toggle} disabled={pin.full}
-              title={pin.full ? t("chat.preview.pinFull", { max: MAX_WEB_PANELS }) : t(pin.pinned ? "chat.preview.unpinHint" : "chat.preview.pinHint")}
-              className={cn(ASK_CHIP, pin.pinned ? ASK_CHIP_PICKED : ASK_CHIP_IDLE)}>
-              {pin.pinned ? <PinOff size={14} /> : <Pin size={14} />}{t(pin.pinned ? "chat.preview.unpin" : "chat.preview.pin")}
-            </button>
+            <BuiAction kind="chip" data-page-pin aria-label={t(pin.pinned ? "chat.preview.unpin" : "chat.preview.pin")} aria-pressed={pin.pinned} onClick={pin.toggle} disabled={pin.full}
+              title={pin.full ? t("chat.preview.pinFull", { max: MAX_WEB_PANELS }) : t(pin.pinned ? "chat.preview.unpinHint" : "chat.preview.pinHint")}>
+              {pin.pinned ? <PinOff size={14} /> : <Pin size={14} />}<span className="bui-page-pin-label">{t(pin.pinned ? "chat.preview.unpin" : "chat.preview.pin")}</span>
+            </BuiAction>
           )}
         </>}
-        <button type="button" className={TOOL} disabled={save.busy} onClick={() => void save.run(version.rev)}
+        <BuiAction kind="icon" disabled={save.busy} onClick={() => void save.run(version.rev)}
           aria-label={t("chat.preview.save")} title={t("chat.preview.save")}>
           {save.busy ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />}
-        </button>
-        <button type="button" className={TOOL} disabled={!share.url} onClick={() => share.url && void openExternalLink(share.url)}
+        </BuiAction>
+        <BuiAction kind="icon" disabled={!share.url} onClick={() => share.url && void openExternalLink(share.url)}
           aria-label={t("chat.preview.openTab")} title={share.url ? t("chat.preview.openTab") : t("chat.preview.openTabNeedsLink")}>
           <ArrowUpRight size={15} />
-        </button>
-        <button type="button" className={TOOL} onClick={fullScreen.toggle} aria-pressed={fullScreen.open}
+        </BuiAction>
+        <BuiAction kind="icon" onClick={fullScreen.toggle} data-autofocus={fullScreen.open ? "" : undefined} aria-pressed={fullScreen.open}
           aria-label={fullScreenLabel(fullScreen)} title={fullScreenLabel(fullScreen)}>
           {fullScreen.open ? <X size={16} /> : <Maximize2 size={14} />}
-        </button>
+        </BuiAction>
       </div>
-      {!room && pin?.show && pin.full && <p data-page-pin-full className="basis-full text-end text-xs text-ink-secondary">{t("chat.preview.pinFull", { max: MAX_WEB_PANELS })}</p>}
+      {!room && pin?.show && pin.full && <p data-page-pin-full className="basis-full text-end text-xs text-bui-muted">{t("chat.preview.pinFull", { max: MAX_WEB_PANELS })}</p>}
     </div>
   );
 }
@@ -269,43 +267,44 @@ export function PageNotes({ version, point, share, save, room, className }: Pick
   const rows: ReactNode[] = [];
   if (share.url) {
     rows.push(
-      <div key="link" data-page-link className="flex min-w-0 flex-wrap items-center gap-2 rounded-2xl bg-inset px-3 py-2 text-[13px]">
+      <div key="link" data-page-link className="flex min-w-0 flex-wrap items-center gap-2 rounded-bui-window bg-bui-inset px-3 py-2 text-[13px]">
         <span className="flex min-w-0 max-w-full flex-[1_1_12rem] items-start gap-2">
-          <Globe size={14} className="mt-0.5 shrink-0 text-ink-tertiary" aria-hidden="true" />
+          <Globe size={14} className="mt-0.5 shrink-0 text-bui-muted" aria-hidden="true" />
           <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
-            <span className="min-w-0 [overflow-wrap:anywhere] font-medium text-ink">{share.again ? t("chat.preview.updatedLink") : t("chat.preview.published")}</span>
+            <span className="min-w-0 [overflow-wrap:anywhere] font-medium text-bui-ink">{share.again ? t("chat.preview.updatedLink") : t("chat.preview.published")}</span>
             <a href={share.url} dir="ltr" onClick={(event) => { event.preventDefault(); void openExternalLink(share.url!); }}
-              className="min-w-0 flex-[1_1_8rem] truncate text-accent-text hover:underline">{share.url}</a>
+              className="min-w-0 flex-[1_1_8rem] truncate text-bui-link hover:underline">{share.url}</a>
           </span>
         </span>
-        <button type="button" onClick={copy} className={cn(ASK_CHIP, ASK_CHIP_IDLE)}>
+        <BuiButton size="sm" onClick={copy}>
           {copied === "copied" ? <Check size={14} /> : <Copy size={14} />}{t(copied === "copied" ? "chat.page.copied" : "chat.page.copyLink")}
-        </button>
+        </BuiButton>
         {!room && (
-          <button type="button" onClick={() => void share.run(version.rev)} disabled={state.kind === "busy"} className={cn(ASK_CHIP, ASK_CHIP_IDLE)}>
+          <BuiButton size="sm" onClick={() => void share.run(version.rev)} disabled={state.kind === "busy"}>
             {t("chat.preview.republish")}
-          </button>
+          </BuiButton>
         )}
-        <button type="button" onClick={() => void share.unpublish()} disabled={state.kind === "unpublishing"} className={cn(ASK_CHIP, ASK_CHIP_IDLE)}>
+        <BuiButton danger size="sm" onClick={() => void share.unpublish()} disabled={state.kind === "unpublishing"}>
           {state.kind === "unpublishing" ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}{t("chat.page.unpublish")}
-        </button>
+        </BuiButton>
       </div>,
     );
   }
-  if (share.unpublished && !share.url) rows.push(<p key="gone" className="px-1 text-[13px] text-ink-secondary">{t("chat.page.unpublished")}</p>);
-  if (state.kind === "unpublish-failed") rows.push(<p key="stuck" role="alert" className="px-1 text-[13px] text-danger">{t("chat.page.unpublishFailed")}</p>);
+  if (share.unpublished && !share.url) rows.push(<p key="gone" className="px-1 text-[13px] text-bui-muted">{t("chat.page.unpublished")}</p>);
+  if (state.kind === "unpublish-failed") rows.push(<p key="stuck" role="alert" className="px-1 text-[13px] text-bui-danger">{t("chat.page.unpublishFailed")}</p>);
   if (state.kind === "refused") {
     rows.push(
-      <div key="refused" role="alert" className="flex items-center gap-2 rounded-2xl bg-inset px-3 py-2 text-[13px] text-ink-secondary">
-        <span dir="auto" className="min-w-0 flex-1">{state.text}</span>
+      <div key="refused" role="alert" className="flex flex-wrap items-center gap-2 rounded-bui-card bg-bui-inset px-3 py-2 text-[13px] text-bui-ink">
+        <CircleAlert aria-hidden size={15} className="shrink-0 text-bui-danger" />
+        <span dir="auto" className="min-w-0 flex-1 [overflow-wrap:anywhere]">{state.text}</span>
         {state.card?.upgrade && window.ogb?.cloudAccount && !window.ogb.remoteClient?.active && (
-          <button type="button" className={ASK_PRIMARY_BUTTON} onClick={() => dispatch({ type: "openCloudAdd", source: "app_pages" })}>{t("chat.page.morePages")}</button>
+          <BuiButton variant="primary" size="sm" onClick={() => dispatch({ type: "openCloudAdd", source: "app_pages" })}>{t("chat.page.morePages")}</BuiButton>
         )}
       </div>,
     );
   }
-  if (save.reason) rows.push(<p key="save" role="alert" dir="auto" className="px-1 text-[13px] text-danger">{save.reason}</p>);
-  if (point.pointing) rows.push(<div key="hint" role="status" className="rounded-2xl bg-accent/10 px-3 py-2 text-[13px] text-ink">{t("chat.preview.pointHint")}</div>);
+  if (save.reason) rows.push(<p key="save" role="alert" dir="auto" className="px-1 text-[13px] text-bui-danger">{save.reason}</p>);
+  if (point.pointing) rows.push(<div key="hint" role="status" className="rounded-bui-window bg-bui-tint px-3 py-2 text-[13px] text-bui-ink">{t("chat.preview.pointHint")}</div>);
   return rows.length ? <div className={cn("flex flex-col gap-2", className)}>{rows}</div> : null;
 }
 
@@ -339,11 +338,15 @@ export function PageFullScreen(props: PageToolsProps & {
 }) {
   const { point, close, pane } = props;
   const closer = useRef<HTMLDivElement | null>(null);
+  const scope = useBuiScope("absolute inset-x-0 top-0 z-[1] bottom-[var(--page-pane-bottom,0px)] flex flex-col bg-bui-surface pt-[var(--glass-top,0px)]");
   useEffect(() => {
+    if (!pane) return;
+    closer.current?.querySelector<HTMLButtonElement>("[data-autofocus]")?.focus({ preventScroll: true });
+  }, [pane]);
+  useEffect(() => {
+    if (!pane) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented) return;
-      // Beside the message box, Esc while typing belongs to the box (it clears a reply), not to the page.
-      if (pane && typing(event.target)) return;
+      if (event.key !== "Escape" || event.defaultPrevented || imeComposing(event) || typing(event.target)) return;
       event.preventDefault();
       if (point.pointing) point.stop();
       else close();
@@ -351,23 +354,31 @@ export function PageFullScreen(props: PageToolsProps & {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [point, close, pane]);
-  useEffect(() => { closer.current?.querySelector<HTMLButtonElement>("[aria-pressed=true]")?.focus(); }, []);
-  return createPortal(
-    <div {...(pane ? { role: "region", "data-page-pane": props.doc.messageId } : { role: "dialog", "aria-modal": true })}
-      aria-label={props.title} data-page-fullscreen={props.doc.messageId}
-      className={cn(pane ? "absolute inset-x-0 top-0 z-[1] bottom-[var(--page-pane-bottom,0px)] pt-[var(--glass-top,0px)]" : "fixed inset-0 z-50",
-        "flex flex-col bg-panel")}>
-      <div ref={closer} className="flex flex-col gap-2 border-b border-hairline/40 px-4 pb-3 pt-3">
-        <div className="truncate text-[15px] font-semibold text-ink" title={props.title}><bdi dir="auto">{props.title}</bdi></div>
+  const content = (
+    <>
+      <div ref={closer} className="flex max-h-[50dvh] shrink-0 flex-col gap-2 overflow-auto border-b border-dashed border-bui-line px-4 py-3">
+        <div className="truncate text-[15px] font-semibold text-bui-ink" title={props.title}><bdi dir="auto">{props.title}</bdi></div>
         <PageToolbar {...props} />
         <PageNotes version={props.version} point={point} share={props.share} save={props.save} room={props.room} />
       </div>
-      <div className={cn("relative min-h-0 flex-1 bg-app", point.pointing && "ring-2 ring-inset ring-accent/60")}>
+      <div className={cn("relative min-h-0 flex-1 bg-bui-page", point.pointing && "inset-ring-2 inset-ring-bui-brand/60")}>
         <AppFrame doc={props.doc} botId={props.botId} threadId={props.threadId} title={props.title} height={600} handle={props.handle}
           onHeight={() => {}} onProblem={() => {}} onTeardownRequested={close} fill
           {...(props.onSelection ? { onSelection: props.onSelection } : {})} />
       </div>
-    </div>,
-    pane ?? document.body,
+    </>
+  );
+  if (pane) {
+    return createPortal(
+      <div role="region" data-page-pane={props.doc.messageId} data-page-fullscreen={props.doc.messageId}
+        aria-label={props.title} {...scope}>{content}</div>, pane,
+    );
+  }
+  return (
+    <BuiModal open layout="preview" composed closable={false} ariaLabel={props.title}
+      dataAttributes={{ "data-page-fullscreen": props.doc.messageId }}
+      onClose={close} onEscape={point.pointing ? point.stop : close}>
+      {content}
+    </BuiModal>
   );
 }

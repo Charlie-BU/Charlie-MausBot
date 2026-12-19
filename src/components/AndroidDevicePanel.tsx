@@ -207,17 +207,17 @@ export function AndroidDevicePanel({ status, serverPhones = false }: { status: A
 
   return (
     <div className="space-y-3 pb-5">
-      <div className="rounded-xl bg-card p-4">
+      <div className="rounded-bui-card bg-bui-surface p-4">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <div className="flex items-center gap-2 text-[15px] font-medium text-ink">
-              <Smartphone size={16} className="text-success" /> {deviceLabel(selected)}
+            <div className="flex items-center gap-2 text-[15px] font-medium text-bui-ink">
+              <Smartphone size={16} className="text-bui-success" /> {deviceLabel(selected)}
             </div>
-            <div className="mt-1 text-[12px] leading-relaxed text-ink-secondary">
+            <div className="mt-1 text-[12px] leading-relaxed text-bui-muted">
               {t(serverPhones ? "computer.android.serverSubtitle" : "computer.android.usbSubtitle")}
             </div>
           </div>
-          <span className="flex shrink-0 items-center gap-1 text-[11px] text-success">
+          <span className="flex shrink-0 items-center gap-1 text-[11px] text-bui-success">
             <ShieldCheck size={12} /> {t("computer.android.usb")}
           </span>
         </div>
@@ -237,7 +237,7 @@ export function AndroidDevicePanel({ status, serverPhones = false }: { status: A
       </div>
 
       {!ready ? (
-        <div className="rounded-xl border border-warning/25 bg-warning/10 p-4 text-[12px] leading-relaxed text-warning">
+        <div className="rounded-bui-card border border-bui-orange/25 bg-bui-orange-tint p-4 text-[12px] leading-relaxed text-bui-warning">
           {selected.state === "unauthorized"
             ? t("computer.android.unauthorized")
             : t("computer.android.badState", { state: selected.state })}
@@ -282,7 +282,7 @@ export function AndroidDevicePanel({ status, serverPhones = false }: { status: A
             onPointerCancel={() => {
               pointerRef.current = null;
             }}
-            className="mx-auto flex h-[520px] w-full touch-none cursor-pointer items-center justify-center overflow-hidden overscroll-none rounded-[28px] bg-black outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-accent"
+            className="mx-auto flex h-[520px] w-full touch-none cursor-pointer items-center justify-center overflow-hidden overscroll-none rounded-bui-window bg-bui-media outline-none ring-1 ring-bui-paper/10 focus:ring-2 focus:ring-bui-brand"
           >
             {frame ? (
               <img
@@ -299,47 +299,47 @@ export function AndroidDevicePanel({ status, serverPhones = false }: { status: A
                 className="pointer-events-none h-full w-full select-none object-contain"
               />
             ) : (
-              <Loader2 size={20} className="animate-spin text-ink-secondary" />
+              <Loader2 size={20} className="animate-spin text-bui-muted" />
             )}
           </div>
           <div className="grid grid-cols-3 gap-2">
             <AndroidNavButtons onKey={(key) => send({ type: "key", key })} />
           </div>
-          <div className="text-center text-[11px] leading-relaxed text-ink-secondary">
+          <div className="text-center text-[11px] leading-relaxed text-bui-muted">
             {t("computer.android.hint")}
           </div>
         </>
       )}
 
       {error && (
-        <div className="rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-[12px] text-danger">
+        <div className="rounded-bui-control border border-bui-red/30 bg-bui-red-tint px-3 py-2 text-[12px] text-bui-danger">
           {error}
         </div>
       )}
 
-      <div className="rounded-xl bg-card p-4">
-        <div className="flex items-center gap-2 text-[13px] font-medium text-ink">
-          <Usb size={15} className="text-accent" /> {t("computer.android.setupTitle")}
+      <div className="rounded-bui-card bg-bui-surface p-4">
+        <div className="flex items-center gap-2 text-[13px] font-medium text-bui-ink">
+          <Usb size={15} className="text-bui-link" /> {t("computer.android.setupTitle")}
         </div>
-        <ol className="mt-2 list-decimal space-y-1.5 pl-4 text-[12px] leading-relaxed text-ink-secondary">
+        <ol className="mt-2 list-decimal space-y-1.5 pl-4 text-[12px] leading-relaxed text-bui-muted">
           <li>{t("computer.android.step1")}</li>
           <li>
             {t("computer.android.step2").split(/(\{buildNumber\}|\{usbDebugging\})/).map((part, index) =>
               part === "{buildNumber}" || part === "{usbDebugging}"
-                ? <span key={index} className="text-ink">{t(part === "{buildNumber}" ? "computer.android.buildNumber" : "computer.android.usbDebugging")}</span>
+                ? <span key={index} className="text-bui-ink">{t(part === "{buildNumber}" ? "computer.android.buildNumber" : "computer.android.usbDebugging")}</span>
                 : part,
             )}
           </li>
           <li>
             {t("computer.android.step3a")}{" "}
-            <span className="text-ink">{t("computer.android.allowUsbDebugging")}</span>{" "}
+            <span className="text-bui-ink">{t("computer.android.allowUsbDebugging")}</span>{" "}
             {t("computer.android.step3b")}
           </li>
         </ol>
-        <div className="mt-2 text-[11px] leading-relaxed text-ink-secondary">
+        <div className="mt-2 text-[11px] leading-relaxed text-bui-muted">
           {t("computer.android.agentNote")}
         </div>
-        <div className="mt-2 rounded-lg bg-inset px-3 py-2 text-[11px] leading-relaxed text-ink-secondary">
+        <div className="mt-2 rounded-bui-control bg-bui-inset px-3 py-2 text-[11px] leading-relaxed text-bui-muted">
           {t("computer.android.harnessNote")}
         </div>
       </div>

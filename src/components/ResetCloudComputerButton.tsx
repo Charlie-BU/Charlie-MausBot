@@ -1,3 +1,5 @@
+import { BuiButton } from "@/beautiful";
+import { useConfirmation } from "./useConfirmation";
 import { useState } from "react";
 import { Loader2, RotateCcw } from "lucide-react";
 import { api } from "@/state/store";
@@ -39,9 +41,14 @@ export function ResetCloudComputerButton({ botId, botName, view, onReset }: {
   const [note, setNote] = useState<string | null>(null);
   // The note outlives the button: after a reset the panel goes back to checking, which hides the button.
   const offered = cloudComputerResettable(view);
+  const { ask, confirmation } = useConfirmation();
   if (!offered && !note) return null;
-  const reset = () => {
-    if (resetting || !window.confirm(t("computer.reset.confirm", { name: botName }))) return;
+  const reset = async () => {
+    if (resetting || !await ask({
+      title: t("computer.reset.button"),
+      body: t("computer.reset.confirm", { name: botName }),
+      confirmLabel: t("computer.reset.button"),
+    })) return;
     setResetting(true);
     setProblem(null);
     setNote(null);
@@ -56,18 +63,16 @@ export function ResetCloudComputerButton({ botId, botName, view, onReset }: {
   };
   return (
     <>
-      {offered && <button
-        type="button"
+      {confirmation}
+      {offered && <BuiButton size="sm" danger
         onClick={reset}
         disabled={resetting}
-        aria-busy={resetting}
-        className="mt-1 inline-flex items-center gap-1.5 rounded-lg bg-control px-3 py-1.5 text-[12px] text-ink interaction:bg-raised/50 disabled:opacity-60"
-      >
+        aria-busy={resetting}>
         {resetting ? <Loader2 size={12} className="animate-spin" /> : <RotateCcw size={12} />}
         {t("computer.reset.button")}
-      </button>}
-      {note && <p role="status" className="text-[12px] text-ink-secondary">{note}</p>}
-      {problem && <p role="alert" className="text-[12px] text-danger">{problem}</p>}
+      </BuiButton>}
+      {note && <p role="status" className="text-[12px] text-bui-muted">{note}</p>}
+      {problem && <p role="alert" className="text-[12px] text-bui-danger">{problem}</p>}
     </>
   );
 }

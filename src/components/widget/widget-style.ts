@@ -5,9 +5,9 @@ export const ALIGN: Record<string, string> = { start: "items-start", center: "it
 export const JUSTIFY: Record<string, string> = {
   start: "justify-start", center: "justify-center", end: "justify-end", between: "justify-between", around: "justify-around", evenly: "justify-evenly", stretch: "justify-stretch",
 };
-export const BACKGROUND: Record<string, string> = { surface: "bg-composer", secondary: "bg-inset", tertiary: "bg-ink/[0.07]", elevated: "bg-card" };
+export const BACKGROUND: Record<string, string> = { surface: "bg-bui-surface", secondary: "bg-bui-inset", tertiary: "bg-bui-canvas", elevated: "bg-bui-surface" };
 export const INK: Record<string, string> = {
-  primary: "text-ink", secondary: "text-ink-secondary", tertiary: "text-ink-tertiary", success: "text-success", warning: "text-warning", danger: "text-danger",
+  primary: "text-bui-ink", secondary: "text-bui-muted", tertiary: "text-bui-muted", success: "text-bui-success", warning: "text-bui-warning", danger: "text-bui-danger",
 };
 export const WEIGHT: Record<string, string> = { normal: "font-normal", medium: "font-medium", semibold: "font-semibold", bold: "font-bold" };
 export const TEXT_ALIGN: Record<string, string> = { start: "text-start", center: "text-center", end: "text-end" };
@@ -26,19 +26,23 @@ export const COL_SIZE: Record<string, number> = { xs: 48, sm: 72, md: 120, lg: 1
 
 /** Classes are written out whole: Tailwind only generates what it can read as text. */
 export const BADGE_INK: Record<string, string> = {
-  secondary: "text-ink-secondary",
-  success: "text-[color:color-mix(in_srgb,var(--color-success)_70%,var(--color-ink))]",
-  danger: "text-[color:color-mix(in_srgb,var(--color-danger)_70%,var(--color-ink))]",
-  warning: "text-[color:color-mix(in_srgb,var(--color-warning)_70%,var(--color-ink))]",
-  info: "text-accent-text",
-  discovery: "text-[color:color-mix(in_srgb,var(--identity-purple,var(--color-accent))_58%,var(--color-ink))]",
+  secondary: "text-bui-muted",
+  success: "text-[color:color-mix(in_srgb,var(--b-green)_70%,var(--b-ink))]",
+  danger: "text-[color:color-mix(in_srgb,var(--b-red)_70%,var(--b-ink))]",
+  warning: "text-[color:color-mix(in_srgb,var(--b-orange)_70%,var(--b-ink))]",
+  info: "text-bui-link",
+  discovery: "text-[color:color-mix(in_srgb,var(--b-purple)_58%,var(--b-ink))]",
 };
 export const BADGE_DOT: Record<string, string> = {
-  secondary: "bg-ink-tertiary", success: "bg-success", danger: "bg-danger", warning: "bg-warning", info: "bg-accent", discovery: "bg-[color:var(--identity-purple,var(--color-accent))]",
+  secondary: "bg-bui-muted", success: "bg-bui-green", danger: "bg-bui-red", warning: "bg-bui-orange", info: "bg-bui-ink", discovery: "bg-bui-purple",
 };
 export const BADGE_SOLID: Record<string, string> = {
-  secondary: "bg-ink text-app", success: "bg-success", danger: "bg-danger text-danger-ink", warning: "bg-warning text-app",
-  info: "bg-accent text-accent-ink", discovery: "bg-[color:var(--identity-purple,var(--color-accent))] text-app",
+  secondary: "bg-bui-ink text-bui-contrast",
+  success: "bg-bui-green-tint text-bui-success",
+  warning: "bg-bui-orange-tint text-bui-warning",
+  danger: "bg-bui-red-tint text-bui-danger",
+  info: "bg-bui-tint text-bui-link",
+  discovery: "bg-bui-purple-tint text-[color:color-mix(in_oklab,var(--b-purple)_55%,var(--b-ink))]",
 };
 export const BADGE_SIZE: Record<string, string> = {
   sm: "h-5 px-2 text-[11px] leading-5", md: "h-[22px] px-[9px] text-[12px] leading-[22px]", lg: "h-[26px] px-[11px] text-[13px] leading-[26px]",

@@ -51,6 +51,25 @@ const surfaces = [
   "routines/LimitResetFields", "routines/LimitResetMarkers", "routines/MiniMonth", "routines/PausedList",
   "routines/QuickComposer", "routines/ResultsDestination", "routines/RoutineDatePicker",
   "routines/RoutineList", "useConfirmation",
+  "ActivityPanel", "ActivityRun", "AndroidDevicePanel", "AttachmentGallery", "AttachmentPreview",
+  "BrowserPanel", "BrowserProfilesManager", "CloudComputerRecovery", "CloudScreenPreview",
+  "CompactMarkdownTable", "ComputerFilesPane", "ComputerPanel", "DataResultChip", "DesktopViewer",
+  "FilePreviewButton", "FilePreviewDialog", "FilesView", "FrameBarPinnedPages", "FullScreenButton",
+  "HtmlFilePreview", "ImagePreviewDialog", "InspectorPanel", "LinuxLocalControl", "LiveDesktop",
+  "LocalScreenPreview", "LocalVmWorkspace", "MacCuaRecoveryActions", "MacLocalControl",
+  "MarkdownFilePreview", "PhoneScreenPanel", "PublishedPageCard", "ResetCloudComputerButton", "RichTable",
+  "RunLog", "ScreenFrame", "SignInAccessCard", "SignInBanner", "SignedInSites", "TableFilePreview",
+  "WebPanelPage", "WindowsLocalControl", "android-device-parts", "announcements/AnnouncementsPage",
+  "app/AppChrome", "app/AppFrame", "app/AppMessage", "app/PageTools", "app/PointedChips",
+  "browser/AgentCursor", "browser/AuthPrompt", "browser/ChromeRow", "browser/ExtensionsMenu",
+  "browser/MoreMenu", "browser/PasskeyNotice", "browser/SelectPopup", "browser/StreamSurface",
+  "data/DataCard", "data/DataChart", "data/DataFilter", "data/DataGrid", "data/DataPanel",
+  "data/InlineDataChart", "data/SourcesStrip", "data/SqlEditor", "published-apps/AppPreviewPanel",
+  "published-apps/FrameLoading", "published-apps/PublishedAppCard", "published-apps/PublishedAppsPage",
+  "published-apps/SiteFrame", "published-apps/SiteThumb", "remote-desktop-panel", "team-files/TeamFilesPage",
+  "usage/TraceIcon", "usage/TraceView", "usage/TraceWaterfall", "widget/WidgetBody", "widget/WidgetChart",
+  "widget/WidgetContent", "widget/WidgetControls", "widget/WidgetDayPicker", "widget/WidgetFields",
+  "widget/WidgetMessage", "widget/WidgetNodes", "widget/WidgetTable", "widget/WidgetTimePicker",
 ].map(name => `${name}.tsx`).concat(
   readdirSync("src/components/inbox").filter(name => name.endsWith(".tsx")).map(name => `inbox/${name}`),
 );
@@ -74,6 +93,7 @@ it("keeps legacy UI confined to screens still awaiting migration", () => {
 it.each(surfaces)("%s keeps controls and colors in Beautiful UI", file => {
   const source = readFileSync(`src/components/${file}`, "utf8");
   expect(source).not.toMatch(legacyColor);
+  expect(source).not.toMatch(/\bui-(?:pill|button|chip)\b/);
   expect(source).not.toMatch(nativePrompt);
   expect(source).not.toMatch(visibleSelect);
 });

@@ -23,7 +23,7 @@ function isFrontModal(element: HTMLElement) {
 
 function tabStops(dialog: HTMLElement) {
   return Array.from(dialog.querySelectorAll<HTMLElement>(
-    'a[href], button, input, select, textarea, [tabindex], [contenteditable="true"]',
+    'a[href], button, input, select, textarea, iframe, [tabindex], [contenteditable="true"]',
   )).filter((element) => element.tabIndex >= 0 && !element.matches(":disabled")
     && !element.closest("[inert], [hidden]") && element.getClientRects().length > 0
     && getComputedStyle(element).visibility !== "hidden");

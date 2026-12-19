@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useMemo } from "react";
+import { BuiEmpty, BuiIconButton } from "@/beautiful";
 import { Check, CheckCircle2, Circle, Copy, Loader2, XCircle } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import { copyText } from "@/lib/copy-text";
+import { useCopyFeedback } from "@/lib/copy-text";
 import { runLogText, type TimelineEvent } from "@/lib/taskTimeline";
 import { formatTime } from "@/state/store";
 
@@ -15,45 +16,37 @@ const STATUS = {
 } as const;
 
 export function RunLog({ events }: { events: TimelineEvent[] }) {
-  const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
-  const recent = events.slice(-200);
-  const copy = async () => {
-    const result = await copyText(runLogText(recent));
-    if (result !== "empty") setCopyState(result);
-  };
+  const recent = useMemo(() => events.slice(-200), [events]);
+  const log = useMemo(() => runLogText(recent), [recent]);
+  const { state: copyState, copy } = useCopyFeedback(log);
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto">
+    <div tabIndex={0} role="region" aria-label={t("inspector.run.title")} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
       <div className="flex items-start gap-3 px-4 py-3">
-        <p className="min-w-0 flex-1 text-[12px] leading-relaxed text-ink-secondary">{t("inspector.run.hint")}</p>
-        {recent.length > 0 && <button
-          type="button"
-          onClick={() => void copy()}
-          aria-label={t("inspector.run.copy")}
-          title={t("inspector.run.copy")}
-          className="rounded-md p-1.5 text-ink-secondary interaction:bg-raised/50 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
-        >
-          {copyState === "copied" ? <Check size={14} /> : <Copy size={14} />}
-        </button>}
+        <p className="min-w-0 flex-1 text-[12px] leading-relaxed text-bui-muted">{t("inspector.run.hint")}</p>
+        {recent.length > 0 && <BuiIconButton
+          onClick={copy} label={t("inspector.run.copy")}
+          icon={copyState === "copied" ? <Check size={15} /> : <Copy size={15} />}
+        />}
       </div>
-      {copyState !== "idle" && <p role="status" className="px-4 pb-2 text-[12px] text-ink-secondary">
+      {copyState !== "idle" && <p role="status" className={cn("px-4 pb-2 text-[12px]", copyState === "failed" ? "text-bui-danger" : "text-bui-success")}>
         {t(copyState === "copied" ? "inspector.run.copied" : "inspector.run.copyFailed")}
       </p>}
-      {events.length > recent.length && <p className="px-4 pb-2 text-[12px] text-ink-secondary">{t("inspector.run.recent", { count: recent.length })}</p>}
-      {recent.length === 0 ? <p className="px-4 py-6 text-[13px] text-ink-secondary">{t("inspector.run.empty")}</p> : (
+      {events.length > recent.length && <p className="px-4 pb-2 text-[12px] text-bui-muted">{t("inspector.run.recent", { count: recent.length })}</p>}
+      {recent.length === 0 ? <BuiEmpty description={t("inspector.run.empty")} /> : (
         <ol aria-label={t("inspector.run.title")} className="px-4 pb-4">
           {recent.map((event) => {
             const Icon = event.state === "failed" ? XCircle : event.state === "complete" ? CheckCircle2 : event.state === "running" ? Loader2 : Circle;
             const label = event.kind === "task" ? t("inspector.run.userInput")
               : event.kind === "screen" ? t("inspector.run.screen")
                 : event.kind === "result" ? t("inspector.run.response") : event.label;
-            return <li key={event.id} className="border-t border-hairline/30 py-3">
-              <div className="flex items-start gap-2 text-[12px]">
-                <Icon size={14} aria-hidden="true" className={cn("mt-0.5 shrink-0", event.state === "failed" ? "text-danger" : event.state === "running" ? "animate-spin text-accent" : "text-ink-secondary")} />
-                <span className="min-w-0 flex-1 break-words font-medium text-ink">{label}</span>
-                <time dateTime={new Date(event.at).toISOString()} className="shrink-0 tabular-nums text-ink-secondary">{formatTime(event.at)}</time>
+            return <li key={event.id} className="border-t border-bui-soft py-3">
+              <div className="flex items-start gap-2 text-[13px]">
+                <Icon size={14} aria-hidden="true" className={cn("mt-0.5 shrink-0", event.state === "failed" ? "text-bui-danger" : event.state === "running" ? "animate-spin text-bui-link" : "text-bui-muted")} />
+                <span className="min-w-0 flex-1 [overflow-wrap:anywhere] font-medium text-bui-ink">{label}</span>
+                <time dateTime={new Date(event.at).toISOString()} className="shrink-0 text-[12px] tabular-nums text-bui-muted">{formatTime(event.at)}</time>
               </div>
-              {event.command && <pre className="mt-2 whitespace-pre-wrap break-all rounded-lg bg-inset p-2 font-mono text-[12px] leading-relaxed text-ink">{event.command}</pre>}
-              {event.kind === "tool" && <p className={cn("mt-1 pl-[22px] text-[11px]", event.state === "failed" ? "text-danger" : "text-ink-secondary")}>{t(STATUS[event.state])}</p>}
+              {event.command && <pre className="mt-2 whitespace-pre-wrap break-all rounded-bui-control bg-bui-inset p-2 font-mono text-[12px] leading-relaxed text-bui-ink">{event.command}</pre>}
+              {event.kind === "tool" && <p className={cn("mt-1 ps-[22px] text-[12px]", event.state === "failed" ? "text-bui-danger" : "text-bui-muted")}>{t(STATUS[event.state])}</p>}
             </li>;
           })}
         </ol>

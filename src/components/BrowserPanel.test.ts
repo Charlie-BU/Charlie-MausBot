@@ -102,7 +102,7 @@ async function streaming(controller = "agent") {
   return socket;
 }
 const pill = () => host.querySelector<HTMLButtonElement>("[data-pill]")!;
-const button = (label: string) => [...host.querySelectorAll("button")].find((candidate) => (candidate.getAttribute("aria-label") ?? candidate.textContent) === label)!;
+const button = (label: string) => [...document.querySelectorAll("button")].find((candidate) => (candidate.getAttribute("aria-label") ?? candidate.textContent) === label)!;
 
 describe("the browser panel's connection", () => {
   it("streams the new engine's browser over the v2 socket, sized to the panel", async () => {
@@ -361,10 +361,10 @@ describe("what the person does in the panel", () => {
   });
 
   it("types into the page from the typing dialog only while it holds the browser", async () => {
-    vi.spyOn(HTMLDialogElement.prototype, "showModal").mockImplementation(function (this: HTMLDialogElement) { this.setAttribute("open", ""); });
     const socket = await streaming("you");
+    await act(async () => button("Browser menu").click());
     await act(async () => button("Type or paste text…").click());
-    const field = host.querySelector<HTMLInputElement>('input[name="pageText"]')!;
+    const field = document.querySelector<HTMLInputElement>('[role=dialog] input[name="pageText"]')!;
     field.value = "hello there";
     await act(async () => { field.form!.requestSubmit(); });
     await flush();
@@ -372,14 +372,28 @@ describe("what the person does in the panel", () => {
     expect(field.value).toBe("");
   });
 
+  it("clears the secret immediately on dismissal without sending it", async () => {
+    const socket = await streaming("you");
+    await act(async () => button("Browser menu").click());
+    await act(async () => button("Type a password or code…").click());
+    const field = document.querySelector<HTMLInputElement>('input[name="pageText"]')!;
+    expect(field.type).toBe("password");
+    field.value = "fixture";
+    await act(async () => button("Close typing").click());
+    expect(field.value).toBe("");
+    expect(socket.sent).not.toContainEqual(expect.objectContaining({ type: "text" }));
+  });
+
   it("sizes and zooms the page from the menu while it holds the browser", async () => {
     const socket = await streaming("you");
+    await act(async () => button("Browser menu").click());
     await act(async () => button("Phone · 390×844").click());
     expect(socket.sent).toContainEqual({ type: "viewport", setting: { mode: "preset", preset: "phone" } });
+    await act(async () => button("Browser menu").click());
     await act(async () => button("Zoom in").click());
     expect(socket.sent).toContainEqual({ type: "zoom", factor: 1.1 });
     await act(async () => socket.message({ type: "viewport", width: 1455, height: 909, zoom: 1.1, setting: { mode: "fill" } }));
-    expect(host.textContent).toContain("110%");
+    expect(document.querySelector("[role=menu]")?.textContent).toContain("110%");
   });
 
   it("takes the browser for a sign-in and opens its page on a blank tab", async () => {

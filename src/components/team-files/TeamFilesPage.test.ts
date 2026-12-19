@@ -90,7 +90,8 @@ describe("the Team files page", () => {
     expect(calls.at(-1)?.path).toBe("/api/team-files?path=payroll");
     expect(host.querySelector("nav [aria-current='page']")?.textContent).toBe("payroll");
     await act(async () => button("Open nov.csv").click());
-    expect(host.querySelector("[data-team-file-preview]")?.textContent).toBe("name,net\nMira,4200\n");
+    expect(document.querySelector("[role=dialog] [data-team-file-preview]")?.textContent).toBe("name,net\nMira,4200\n");
+    await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="Close preview"]')!.click());
     await act(async () => [...host.querySelectorAll("nav button")][0]!.dispatchEvent(new MouseEvent("click", { bubbles: true })));
     await act(async () => {});
     expect(calls.at(-1)?.path).toBe("/api/team-files?path=");
@@ -122,8 +123,15 @@ describe("the Team files page", () => {
     });
     await act(async () => host.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
     expect(calls.find((call) => call.path === "/api/team-files/folder")).toEqual({ path: "/api/team-files/folder", method: "POST", body: JSON.stringify({ path: "Clients" }) });
-    vi.stubGlobal("confirm", () => true);
-    await act(async () => host.querySelector<HTMLElement>("[data-team-file='handbook.md'] [aria-label='Delete']")!.click());
+
+    const remove = host.querySelector<HTMLElement>("[data-team-file='handbook.md'] [aria-label='Delete']")!;
+    await act(async () => remove.click());
+    expect(document.querySelector('[role=alertdialog]')?.textContent).toContain("handbook.md");
+    const actions = () => Array.from(document.querySelectorAll<HTMLButtonElement>('[role=alertdialog] button'));
+    await act(async () => actions()[0]!.click());
+    expect(calls.some(call => call.path === "/api/team-files/delete")).toBe(false);
+    await act(async () => remove.click());
+    await act(async () => actions().find(el => el.textContent === "Delete")!.click());
     expect(calls.find((call) => call.path === "/api/team-files/delete")?.body).toBe(JSON.stringify({ path: "handbook.md" }));
   });
 });

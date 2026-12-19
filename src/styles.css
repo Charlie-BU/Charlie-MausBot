@@ -158,25 +158,6 @@
    rendered values rather than reading the hex. `scripts/check-skin-contrast.mjs`
    re-runs that check.
    ───────────────────────────────────────────────────────────────────────── */
-.table-action {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 30px;
-  min-height: 30px;
-  border-radius: 6px;
-  color: var(--color-ink-secondary);
-  cursor: pointer;
-}
-.table-action:is(:hover, :active) { background: color-mix(in srgb, var(--color-raised) 50%, transparent); color: var(--color-ink); }
-.table-action[aria-pressed="true"] { background: var(--color-raised); color: var(--color-ink); }
-.table-action:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 1px; }
-@media (pointer: coarse) { .table-action { min-width: 40px; min-height: 40px; } }
-/* inside a 28px file pill under a reply, the table preview is a 24px circle */
-.file-chip .table-action { width: 24px; height: 24px; min-width: 24px; min-height: 24px; border-radius: 9999px; }
-/* a table card's hover plate fits the card's 24px top band; touch keeps 40px targets in a taller band */
-@media (pointer: fine) { .table-plate .table-action { width: 24px; height: 24px; min-width: 24px; min-height: 24px; } }
-
 @theme {
   --color-composer-action: var(--color-ink);
   --color-composer-action-ink: var(--color-app);
@@ -3735,33 +3716,6 @@ button:disabled.bg-danger {
   92% { opacity: 0.9; }
   100% { opacity: 0; transform: translate(120px, 36px); }
 }
-
-/* Trace waterfall: AI steps lavender, tools pale teal, errors red, each mixed into the skin's card so every skin keeps its contrast. */
-.trace-bar { border: 1px solid transparent; }
-.trace-bar-step {
-  --trace-hue: #8b7cf6;
-  background: color-mix(in srgb, var(--trace-hue) 20%, var(--color-card));
-  border-color: color-mix(in srgb, var(--trace-hue) 42%, var(--color-card));
-}
-.trace-bar-tool {
-  --trace-hue: #2aa79a;
-  background: color-mix(in srgb, var(--trace-hue) 14%, var(--color-card));
-  border-color: color-mix(in srgb, var(--trace-hue) 36%, var(--color-card));
-}
-.trace-bar-group { background: color-mix(in srgb, #2aa79a 9%, var(--color-card)); border-style: dashed; }
-.trace-bar-error {
-  background: color-mix(in srgb, var(--color-danger) 20%, var(--color-card));
-  border-color: color-mix(in srgb, var(--color-danger) 60%, var(--color-card));
-}
-.trace-bar-span {
-  background: color-mix(in srgb, var(--color-ink) 6%, var(--color-card));
-  border-color: color-mix(in srgb, var(--color-ink) 13%, var(--color-card));
-}
-.trace-bar-span-error { border-color: color-mix(in srgb, var(--color-danger) 55%, var(--color-card)); }
-.trace-bar-running { mask-image: linear-gradient(to right, #000 70%, rgb(0 0 0 / 0.35)); }
-.trace-step-box { background: color-mix(in srgb, #8b7cf6 14%, var(--color-card)); border-color: color-mix(in srgb, #8b7cf6 30%, var(--color-card)); }
-.trace-step-ink { color: color-mix(in srgb, #7c6cf0 85%, var(--color-ink)); }
-.trace-tool-ink { color: color-mix(in srgb, #1f9a8c 80%, var(--color-ink)); }
 
 .fade-end {
   -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);

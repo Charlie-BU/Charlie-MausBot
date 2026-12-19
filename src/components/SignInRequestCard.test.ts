@@ -1,3 +1,4 @@
+import { BuiButton } from "@/beautiful";
 import { Children, createElement, isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -56,7 +57,7 @@ const tree = (signIn?: Record<string, unknown>) => {
   const top = elements(root);
   return [...top, ...top.flatMap((node) => elements((node.props as { footer?: ReactNode }).footer))];
 };
-const button = (nodes: Node[], label: string) => nodes.find((node) => node.type === "button" && Children.toArray(node.props.children).includes(label))!;
+const button = (nodes: Node[], label: string) => nodes.find((node) => (node.type === "button" || node.type === BuiButton) && Children.toArray(node.props.children).includes(label))!;
 const settle = async () => { for (let turn = 0; turn < 10; turn++) await Promise.resolve(); };
 
 beforeEach(() => {
@@ -232,7 +233,7 @@ describe("SignInBanner", () => {
     const takeControl = { onClick: vi.fn() };
     const { html, nodes } = banner(takeControl);
     expect(html).toContain("Take control");
-    nodes.find((node) => node.type === "button" && node.props.onClick === takeControl.onClick)!.props.onClick!();
+    nodes.find((node) => node.type === BuiButton && node.props.onClick === takeControl.onClick)!.props.onClick!();
     expect(takeControl.onClick).toHaveBeenCalledOnce();
   });
 });

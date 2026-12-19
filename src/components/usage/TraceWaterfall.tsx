@@ -1,5 +1,5 @@
-import { useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { SettingsLook } from "../SettingsPrimitives";
+import { BuiAction, BuiBadge } from "@/beautiful";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { ChevronDown, ChevronRight, Sparkles, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -22,36 +22,19 @@ export function modelName(model: string, instances: readonly InstanceInfo[], dri
 
 export function LiveBadge() {
   return (
-    <span className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-accent/12 px-2.5 py-1 text-[13px] font-medium text-accent" data-testid="trace-live">
-      <span className="size-1.5 animate-pulse rounded-full bg-accent" />{t("trace.live")}
+    <span className="inline-flex shrink-0 items-center gap-1.5 rounded-bui-control bg-bui-tint px-2 py-1 text-[13px] font-medium text-bui-link" data-testid="trace-live">
+      <span className="size-1.5 animate-pulse rounded-full bg-bui-ink" />{t("trace.live")}
     </span>
   );
 }
 
 export function StatStrip({ items }: { items: Array<{ label: string; value: string; tone?: "danger"; hint?: string }> }) {
-  // Settings: sentence-case labels that never cut off, three to a row.
-  if (useContext(SettingsLook)) {
-    return (
-      <dl className="grid grid-cols-3">
-        {items.map((item, index) => (
-          <div key={item.label} title={item.hint} className={cn("min-w-0 px-4 py-3", index % 3 !== 0 && "border-l-[0.5px] border-(--settings-edge)", index >= 3 && "border-t-[0.5px] border-(--settings-edge)")}>
-            <dt className="text-[12px] leading-4 text-ink-secondary">{item.label}</dt>
-            <dd className={cn("mt-1 text-[18px] font-medium leading-6 tabular-nums [overflow-wrap:anywhere]", item.tone === "danger" ? "text-danger" : "text-ink")}>{item.value}</dd>
-          </div>
-        ))}
-      </dl>
-    );
-  }
   return (
-    <dl className="grid grid-cols-3 sm:grid-cols-6">
-      {items.map((item, index) => (
-        <div
-          key={item.label}
-          className={cn("min-w-0 px-4 py-3.5 sm:px-5", index % 3 !== 0 && "border-l border-hairline/40", index >= 3 && "border-t border-hairline/40 sm:border-t-0", index === 3 && "sm:border-l")}
-          title={item.hint}
-        >
-          <dt className="truncate text-[11px] font-medium uppercase tracking-[0.08em] text-ink-secondary">{item.label}</dt>
-          <dd className={cn("mt-1 font-medium tabular-nums [overflow-wrap:anywhere]", item.value.length > 6 ? "text-[17px] sm:text-[18px]" : "text-[20px] sm:text-[22px]", item.tone === "danger" ? "text-danger" : "text-ink")}>{item.value}</dd>
+    <dl className="bui-trace-stats">
+      {items.map((item) => (
+        <div key={item.label} title={item.hint}>
+          <dt className="text-[12px] leading-4 text-bui-muted">{item.label}</dt>
+          <dd className={cn("mt-1 text-[16px] font-medium leading-6 tabular-nums", item.tone === "danger" ? "text-bui-danger" : "text-bui-ink")}>{item.value}</dd>
         </div>
       ))}
     </dl>
@@ -127,9 +110,9 @@ function RowName({ row, models }: { row: TraceRow; models: readonly InstanceInfo
   return (
     <>
       {icon}
-      <span className={cn("shrink-0 truncate text-[14px]", node.kind === "turn" ? "font-medium text-ink" : "text-ink", failed && "text-danger")}>{name}</span>
-      {detail && <span className={cn("min-w-0 truncate text-[13px]", failed ? "text-danger/80" : "text-ink-tertiary")}>{detail}</span>}
-      {node.kind === "turn" && !node.timed && <span className="shrink-0 rounded bg-raised px-1.5 text-[11px] text-ink-secondary">{t("trace.notTimed")}</span>}
+      <span title={name} className={cn("truncate text-[13px] text-bui-ink", node.kind === "turn" && "font-semibold", failed && "text-bui-danger")}>{name}</span>
+      {detail && <span title={detail} className={cn("min-w-0 max-w-[52%] shrink truncate text-[12px]", failed ? "text-bui-danger" : "text-bui-muted")}>{detail}</span>}
+      {node.kind === "turn" && !node.timed && <span className="shrink-0 rounded bg-bui-canvas px-1.5 text-[11px] text-bui-muted">{t("trace.notTimed")}</span>}
     </>
   );
 }
@@ -145,10 +128,9 @@ function barClass(row: TraceRow): string {
 
 function Badge({ kind }: { kind: "slowest" | "costliest" }) {
   return (
-    <span className={cn(
-      "ml-2 rounded-md px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-[0.06em]",
-      kind === "slowest" ? "bg-warning/15 text-warning" : "bg-accent/12 text-accent",
-    )}>{t(kind === "slowest" ? "trace.slowest" : "trace.costliest")}</span>
+    <BuiBadge tone={kind === "slowest" ? "orange" : "brand"}>
+      {t(kind === "slowest" ? "trace.slowest" : "trace.costliest")}
+    </BuiBadge>
   );
 }
 
@@ -176,15 +158,17 @@ function RowBar({ row, origin, axisMax, badges, now, trackPx }: {
     hasFiniteCost(row.costUsd) ? formatCost(row.costUsd) : null,
   ].filter(Boolean).join(" · ");
   const badgeCount = (badges.slowest === node.id ? 1 : 0) + (badges.costliest === node.id ? 1 : 0);
-  const place = labelPlace(startPct, endPct, label.length * CHAR_PX + badgeCount * BADGE_PX, trackPx);
+  const labelPx = label.length * CHAR_PX + badgeCount * BADGE_PX;
+  const place = labelPlace(startPct, endPct, labelPx, trackPx);
+  const separate = place === "inside" && labelPx + 18 > endPct * trackPx / 100;
   const labelStyle: CSSProperties = place === "after" ? { left: `calc(${endPct}% + 8px)` }
     : place === "before" ? { right: `calc(${100 - startPct}% + 8px)` } : { right: `calc(${100 - endPct}% + 8px)` };
   return (
     <>
       {point
-        ? <span className="absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rotate-45 rounded-[2px] bg-ink-tertiary" style={{ left: `${startPct}%` }} />
-        : <span className={cn("absolute top-1/2 h-[18px] -translate-y-1/2 rounded-md", barClass(row))} style={{ left: `${startPct}%`, width: `max(${width}%, 3px)` }} />}
-      <span className={cn("absolute top-1/2 flex -translate-y-1/2 items-center whitespace-nowrap text-[13px] tabular-nums", place === "inside" ? "text-ink" : "text-ink-secondary")} style={labelStyle}>
+        ? <span className="absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rotate-45 rounded-[2px] bg-bui-muted" style={{ left: `${startPct}%` }} />
+        : <span className={cn("absolute top-1/2 h-[18px] -translate-y-1/2 rounded-bui-chip", barClass(row))} style={{ left: `${startPct}%`, width: `max(${width}%, 3px)` }} />}
+      <span className={cn("bui-trace-reading", separate && "bui-trace-stacked", place === "inside" ? "text-bui-ink" : "text-bui-muted")} style={separate ? undefined : labelStyle}>
         {label}
         {badges.slowest === node.id && <Badge kind="slowest" />}
         {badges.costliest === node.id && <Badge kind="costliest" />}
@@ -197,6 +181,7 @@ function RowBar({ row, origin, axisMax, badges, now, trackPx }: {
 export function TraceWaterfall({ detail, now, actions }: { detail: TraceDetail; now: number; actions?: ReactNode }) {
   const { state } = useStore();
   const [toggled, setToggled] = useState<ReadonlySet<string>>(() => new Set());
+  const [focusedId, setFocusedId] = useState<string>();
   const root = detail.root;
   const live = root.running;
   const rows = useMemo(() => traceRows(detail.turns, toggled, now), [detail, toggled, now]);
@@ -214,8 +199,10 @@ export function TraceWaterfall({ detail, now, actions }: { detail: TraceDetail; 
     return () => observer.disconnect();
   }, []);
   const nowPct = live ? ((now - origin) / axis.max) * 100 : null;
+  const lastTick = axis.ticks.length - 1;
+  const crowded = trackPx / lastTick < 70;
   const grid: CSSProperties = {
-    backgroundImage: "linear-gradient(to right, color-mix(in srgb, var(--color-hairline) 55%, transparent) 1px, transparent 1px)",
+    backgroundImage: "linear-gradient(to right, color-mix(in srgb, var(--b-line) 55%, transparent) 1px, transparent 1px)",
     backgroundSize: `${100 / (axis.ticks.length - 1)}% 100%`,
   };
   const toggle = (id: string) => setToggled((current) => {
@@ -224,61 +211,92 @@ export function TraceWaterfall({ detail, now, actions }: { detail: TraceDetail; 
     return next;
   });
   const title = runTitle(root, state.bots);
+  const active = rows.some(row => row.node.id === focusedId) ? focusedId : rows[0]?.node.id;
+  function navigate(event: KeyboardEvent<HTMLDivElement>, index: number) {
+    const row = rows[index];
+    let next = index;
+    switch (event.key) {
+      case "ArrowUp": next--; break;
+      case "ArrowDown": next++; break;
+      case "Home": next = 0; break;
+      case "End": next = rows.length - 1; break;
+      case "ArrowRight":
+        if (row.expandable && !row.open) toggle(row.node.id);
+        else if (rows[index + 1]?.depth > row.depth) next++;
+        break;
+      case "ArrowLeft":
+        if (row.expandable && row.open) toggle(row.node.id);
+        else if (row.depth) while (next > 0 && rows[next].depth >= row.depth) next--;
+        break;
+      case "Enter": case " ":
+        if (event.target !== event.currentTarget) return;
+        if (row.expandable) toggle(row.node.id);
+        break;
+      default: return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    if (next !== index) event.currentTarget.parentElement?.querySelectorAll<HTMLElement>('[role="treeitem"]')[next]?.focus();
+  }
 
   return (
-    <section className="trace-waterfall overflow-hidden rounded-2xl border border-hairline/50 bg-card" data-testid="trace-waterfall" aria-label={t("trace.title")}>
-      <header className="flex items-center gap-3 border-b border-hairline/40 px-5 py-4">
-        <Sparkles size={16} className="shrink-0 text-accent" aria-hidden />
-        <span className="shrink-0 text-[15px] font-semibold text-ink">{t("trace.title")}</span>
-        <span className="min-w-0 flex-1 truncate text-[15px] text-ink-secondary" title={title}>{title}</span>
+    <section className="trace-waterfall min-w-0 rounded-bui-card bg-bui-surface shadow-bui-card" data-testid="trace-waterfall" aria-label={t("trace.title")}>
+      <header className="flex items-center gap-2 px-4 py-3">
+        <Sparkles size={16} className="shrink-0 text-bui-muted" aria-hidden />
+        <span className="shrink-0 text-[14px] font-semibold text-bui-ink">{t("trace.title")}</span>
+        <span className="min-w-0 flex-1 truncate text-[13px] text-bui-muted" title={title}>{title}</span>
         {live && <LiveBadge />}
         {actions}
       </header>
       <StatStrip items={totalsStats(root, t("trace.stat.duration"))} />
-      <div role="tree" aria-label={t("trace.spans")} className="border-t border-hairline/40">
-        <div className="grid grid-cols-1 border-b border-hairline/40 sm:grid-cols-[minmax(220px,38%)_1fr]">
-          <div className="hidden px-5 py-2.5 text-[11px] font-medium uppercase tracking-[0.08em] text-ink-secondary sm:block">{t("trace.span")}</div>
-          <div ref={track} className="relative mx-4 h-9 sm:ml-0 sm:mr-6 sm:border-l sm:border-hairline/40">
+      <div role="tree" aria-label={t("trace.spans")} className="bui-trace-tree">
+        <div className="bui-trace-grid bui-trace-axis" aria-hidden="true">
+          <div className="bui-trace-column px-4 py-2 text-[12px] font-medium text-bui-muted">{t("trace.span")}</div>
+          <div ref={track} className="bui-trace-track h-9">
             {axis.ticks.map((tick, index) => (
+              crowded && index !== lastTick && (index % 2 === 1 || index === lastTick - 1) ? null :
               <span
                 key={tick}
-                className={cn("absolute top-1/2 -translate-y-1/2 text-[12px] tabular-nums text-ink-tertiary", index === axis.ticks.length - 1 ? "-translate-x-full" : index > 0 && "-translate-x-1/2", index === 0 && "pl-2")}
+                className={cn("absolute top-1/2 -translate-y-1/2 text-[12px] tabular-nums text-bui-muted", index === lastTick ? "-translate-x-full" : index > 0 && "-translate-x-1/2", index === 0 && "pl-2")}
                 style={{ left: `${(tick / axis.max) * 100}%` }}
               >{formatTick(tick)}</span>
             ))}
-            {nowPct !== null && <span className="absolute bottom-0 size-2 -translate-x-1/2 translate-y-1/2 rounded-full bg-accent" style={{ left: `${nowPct}%` }} />}
+            {nowPct !== null && <span className="absolute bottom-0 size-2 -translate-x-1/2 translate-y-1/2 rounded-full bg-bui-ink" style={{ left: `${nowPct}%` }} />}
           </div>
         </div>
         <div className="py-1.5">
-          {rows.map((row) => {
+          {rows.map((row, index) => {
             const tokens = tokenLine(row.node);
             return (
               <div
                 key={row.node.id}
                 role="treeitem"
+                tabIndex={active === row.node.id ? 0 : -1}
+                onFocus={() => setFocusedId(row.node.id)}
+                onKeyDown={event => navigate(event, index)}
                 aria-level={row.depth + 1}
                 aria-expanded={row.expandable ? row.open : undefined}
-                className="group grid grid-cols-1 interaction:bg-raised/50 sm:grid-cols-[minmax(220px,38%)_1fr]"
+                className="bui-trace-grid rounded-bui-control interaction:bg-bui-hover"
                 title={tokens ?? undefined}
                 data-kind={row.node.kind}
               >
-                <div className="flex h-9 min-w-0 items-center gap-2 pr-3" style={{ paddingLeft: 12 + row.depth * 18 }}>
+                <div className="flex min-h-10 min-w-0 items-center gap-1.5 pr-3" style={{ paddingLeft: 6 + Math.min(5, row.depth) * 14 }}>
                   {row.expandable ? (
-                    <button
-                      type="button"
+                    <BuiAction kind="icon"
+                      tabIndex={-1}
                       onClick={() => toggle(row.node.id)}
-                      className="flex size-5 shrink-0 items-center justify-center rounded text-ink-secondary interaction:bg-raised/50 hover:text-ink"
+                      className="size-6 shrink-0"
                       aria-label={t(row.open ? "trace.collapse" : "trace.expand")}
                     >
                       {row.open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                    </button>
-                  ) : <span className="w-5 shrink-0" />}
+                    </BuiAction>
+                  ) : <span className="w-6 shrink-0" />}
                   <RowName row={row} models={state.instances} />
-                  {rowFailed(row.node) && row.node.kind === "turn" && <X size={13} className="shrink-0 text-danger" aria-label={t("trace.failed")} />}
+                  {rowFailed(row.node) && row.node.kind === "turn" && <X size={13} className="shrink-0 text-bui-danger" aria-label={t("trace.failed")} />}
                 </div>
-                <div className="relative mx-4 h-7 sm:ml-0 sm:mr-6 sm:h-9 sm:border-l sm:border-hairline/40" style={grid}>
+                <div className="bui-trace-track min-h-9" style={grid}>
                   <RowBar row={row} origin={origin} axisMax={axis.max} badges={badges} now={now} trackPx={trackPx} />
-                  {nowPct !== null && <span className="absolute inset-y-0 w-px bg-accent/70" style={{ left: `${nowPct}%` }} />}
+                  {nowPct !== null && <span className="absolute inset-y-0 w-px bg-bui-ink/60" style={{ left: `${nowPct}%` }} />}
                 </div>
               </div>
             );

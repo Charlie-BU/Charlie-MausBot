@@ -1,3 +1,4 @@
+import { BuiButton } from "@/beautiful";
 import { useState } from "react";
 import { missingMacCuaPermissions, type MacCuaPermission } from "@/lib/mac-cua-permissions";
 import { t } from "@/lib/i18n";
@@ -39,16 +40,14 @@ export function MacCuaRecoveryActions({ reason }: { reason: string }) {
   return (
     <div className="mt-2 flex flex-wrap items-center gap-2">
       {permissions.map((permission) => (
-        <button key={permission} type="button" onClick={() => void openSettings(permission)}
-          className="rounded-full border border-current/30 px-2.5 py-1 text-[13px] interaction:bg-danger/15">
+        <BuiButton size="sm" key={permission} onClick={() => void openSettings(permission)}>
           {t(paneName[permission])}
-        </button>
+        </BuiButton>
       ))}
       {typeof window.ogb.relaunch === "function" && (
-        <button type="button" onClick={() => void relaunch()}
-          className="rounded-full border border-current/30 px-2.5 py-1 text-[13px] interaction:bg-danger/15">
+        <BuiButton size="sm" onClick={() => void relaunch()}>
           {t("computer.mac.permission.relaunch")}
-        </button>
+        </BuiButton>
       )}
       {error && <span role="alert" className="w-full text-[12px]">{error}</span>}
     </div>

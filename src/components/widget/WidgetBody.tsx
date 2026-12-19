@@ -1,3 +1,4 @@
+import { BuiAction } from "@/beautiful";
 import { Fragment, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -52,13 +53,12 @@ function ListBody({ root, items, headed }: { root: WidgetNode; items: WidgetNode
   const shown = limit && !all && items.length > limit && chosenAt < limit ? items.slice(0, limit) : items;
   if (!items.length) return null;
   const more = shown.length < items.length && (
-    <button
-      type="button"
+    <BuiAction kind="row"
       onClick={() => setAll(true)}
-      className="flex min-h-11 w-full items-center rounded-[12px] px-3 text-start text-[13px] font-medium leading-[18px] text-ink-secondary transition-colors interaction:bg-raised/50 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+      className="min-h-11 px-3 font-medium"
     >
       {t("widget.showAll", { count: items.length })}
-    </button>
+    </BuiAction>
   );
   return (
     <div className={cn("flex min-w-0 flex-col px-2 pb-2", !headed && "pt-2")}>
@@ -78,7 +78,7 @@ function ListBody({ root, items, headed }: { root: WidgetNode; items: WidgetNode
   );
 }
 
-const CHOICE = "transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus";
+const CHOICE = "transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bui-brand";
 
 function ChoiceRows({ rows, name, required, takesOther, more }: { rows: WidgetNode[]; name: string; required: boolean; takesOther: boolean; more: ReactNode }) {
   const form = useWidgetForm();
@@ -145,7 +145,7 @@ function ChoiceRows({ rows, name, required, takesOther, more }: { rows: WidgetNo
               }}
               className={cn(
                 WIDGET_ROW, ALIGN[widgetString(row, "align") ?? "center"], CHOICE,
-                checked && "bg-inset", (checked || !form.locked) && "group/row", !form.locked && "cursor-pointer interaction:bg-raised/50",
+                checked && "bg-bui-inset", (checked || !form.locked) && "group/row", !form.locked && "cursor-pointer interaction:bg-bui-hover",
               )}
               style={{ gap }}
             >
@@ -159,10 +159,10 @@ function ChoiceRows({ rows, name, required, takesOther, more }: { rows: WidgetNo
           <div
             {...choice(rows.length, choosingOther)}
             onClick={() => choose(rows.length, true)}
-            className={cn(WIDGET_ROW, ALIGN.center, CHOICE, "gap-3", choosingOther && "bg-inset", !form.locked && "cursor-pointer interaction:bg-raised/50")}
+            className={cn(WIDGET_ROW, ALIGN.center, CHOICE, "gap-3", choosingOther && "bg-bui-inset", !form.locked && "cursor-pointer interaction:bg-bui-hover")}
           >
             <WidgetRadioMark on={choosingOther} invalid={invalid} />
-            <span dir="auto" className="min-w-0 text-[14px] leading-5 text-ink">{t("question.other")}</span>
+            <span dir="auto" className="min-w-0 text-[14px] leading-5 text-bui-ink">{t("question.other")}</span>
           </div>
         )}
       </div>

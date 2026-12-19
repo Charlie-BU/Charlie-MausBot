@@ -65,10 +65,15 @@ notice and this permission notice appear in all copies.
 <style>
 :root {
   color-scheme: light;
-  --page: light-dark(#f4f4f5, #18181b);
-  --ink: light-dark(#18181b, #f4f4f5);
-  --quiet: light-dark(#5c5c66, #a1a1aa);
-  --edge: light-dark(#d9d9de, #3a3a40);
+  --b-page: light-dark(oklch(0.985 0.001 286.376), oklch(0.145 0.005 264));
+  --b-canvas: light-dark(oklch(0.961 0.002 247.84), oklch(0.185 0.006 260));
+  --b-surface: light-dark(oklch(1 0 0), oklch(0.205 0.006 260));
+  --b-ink: light-dark(oklch(0.22 0.006 258.361), oklch(0.935 0.005 264));
+  --b-ink-2: light-dark(oklch(0.49 0.01 264.477), oklch(0.735 0.009 264));
+  --b-on-ink: light-dark(oklch(1 0 0), oklch(0.155 0.006 260));
+  --b-line: light-dark(oklch(0.938 0.003 264.542), oklch(0.295 0.007 262));
+  --b-line-strong: light-dark(oklch(0.895 0.005 258.326), oklch(0.358 0.009 260));
+  --b-brand-ink: light-dark(#0369a1, #67d9f7);
   --warn: light-dark(#8a4b00, #f5b35c);
 }
 @media (prefers-color-scheme: dark) {
@@ -78,41 +83,49 @@ notice and this permission notice appear in all copies.
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 body {
-  margin: 0;
-  padding: 12px;
-  background: var(--page);
-  color: var(--ink);
-  font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  overflow-wrap: anywhere;
+  max-width: 472px; margin: 0 auto; padding: 16px;
+  color: var(--b-ink); background: var(--b-page); overflow-wrap: anywhere;
+  font: 14px/1.45 "Inter", ui-sans-serif, -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", system-ui, sans-serif;
+  font-feature-settings: "cv11", "ss01"; -webkit-font-smoothing: antialiased;
 }
 button { font: inherit; color: inherit; }
-.preview-note { margin: 0 0 12px; font-size: 12px; color: var(--quiet); }
-.problem { padding: 12px; border: 1px solid var(--edge); border-radius: 8px; }
-.post-set + .post-set { margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--edge); }
-.post-set-head { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; margin-bottom: 8px; }
-.post-set-head h2 { margin: 0; font-size: 15px; font-weight: 600; }
-.post-set-head span { font-size: 12px; color: var(--quiet); }
-.tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 12px; }
+:focus-visible { outline: 2px solid var(--b-brand-ink); outline-offset: 2px; }
+.preview-note { margin: 12px 0 0; font-size: 12.5px; color: var(--b-ink-2); }
+body > .preview-note { margin: 0 0 16px; padding-block-end: 12px; border-block-end: 1px dashed var(--b-line-strong); }
+.problem { margin: 0; padding: 16px; border-radius: 10px; background: var(--b-surface); box-shadow: 0 0 0 1px var(--b-line); }
+.post-set + .post-set { margin-top: 24px; padding-top: 24px; border-top: 1px dashed var(--b-line-strong); }
+.post-set-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; margin-bottom: 12px; }
+.post-set-head h2 { margin: 0; font-size: 18px; line-height: 1.3; font-weight: 600; letter-spacing: -0.02em; }
+.post-set-head span { font-size: 12.5px; color: var(--b-ink-2); }
+.tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 16px; padding: 4px; border-radius: 10px; background: var(--b-canvas); box-shadow: 0 0 0 1px var(--b-line); }
 .tab {
-  display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 4px 10px;
-  border: 1px solid var(--edge); border-radius: 999px; background: none; color: var(--quiet); font-size: 13px; cursor: pointer;
+  flex: 1 1 29%; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+  min-height: 36px; padding: 4px; border: 0; border-radius: 6px; background: none;
+  color: var(--b-ink-2); font-size: 13px; font-weight: 550; cursor: pointer;
+  transition: background-color .16s, color .16s, transform .16s cubic-bezier(.23, 1, .32, 1);
 }
-.tab[aria-selected="true"] { background: var(--ink); border-color: var(--ink); color: var(--page); }
-.tab-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--warn); }
+.tab:hover { background: var(--b-surface); color: var(--b-ink); }
+.tab:active { transform: scale(.98); }
+.tab[aria-selected="true"] { background: var(--b-ink); color: var(--b-on-ink); }
+.tab-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--warn); }
+.tab[aria-selected="true"] .tab-dot { background: light-dark(#f5b35c, #8a4b00); }
 .tab-dot[hidden] { display: none; }
-:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
-.cards { display: grid; gap: 16px; justify-items: center; }
-.card-wrap { width: 100%; max-width: 440px; min-width: 0; }
+.cards { display: grid; gap: 24px; justify-items: center; }
+.card-wrap { width: 100%; max-width: 440px; min-width: 0; border-radius: 8px; }
 .card-wrap.off { display: none; }
-.card-title { display: none; margin-bottom: 6px; font-size: 12px; color: var(--quiet); }
+.card-title { display: none; margin-bottom: 8px; font-size: 13px; font-weight: 550; }
 @media (min-width: 1040px) {
+  body { max-width: 1416px; padding: 24px; }
+  .post-set-head { margin-bottom: 20px; }
   .tabs { display: none; }
-  .cards { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); align-items: start; }
-  .card-wrap.off { display: block; }
-  .card-title { display: block; }
+  .cards { grid-template-columns: repeat(auto-fit, minmax(min(calc((100% - 48px) / 3), 360px), 1fr)); align-items: start; }
+  .card-wrap.off, .card-title { display: block; }
 }
-.checks { list-style: none; margin: 8px 2px 0; padding: 0; font-size: 12px; color: var(--quiet); }
-.checks li + li { margin-top: 2px; }
+@media (pointer: coarse) { .tab { min-height: 42px; } }
+@media (prefers-reduced-motion: reduce) { .tab { transition: none; } .tab:active { transform: none; } }
+@media (forced-colors: active) { .tab[aria-selected="true"] { border: 2px solid Highlight; } }
+.checks { list-style: none; margin: 8px 2px 0; padding: 0; font-size: 12.5px; color: var(--b-ink-2); font-variant-numeric: tabular-nums; }
+.checks li + li { margin-top: 4px; }
 .checks .warn { color: var(--warn); }
 .checks .warn::before { content: "\25B2\00A0"; font-size: 9px; }
 
@@ -539,7 +552,7 @@ function renderPost(post, account, root, index) {
   const when = post.when ? `<span dir="auto">${esc(post.when)}</span>` : "";
   set.innerHTML = `${title || when ? `<div class="post-set-head">${title}${when}</div>` : ""}<div class="tabs" role="tablist" aria-label="Platforms"></div><div class="cards"></div>`;
   if (!ids.length) {
-    set.querySelector(".cards").innerHTML = `<p class="problem">No platforms to show for this post. Use: ${Object.keys(RULES).join(", ")}.</p>`;
+    set.querySelector(".cards").innerHTML = `<p class="problem" role="status">No platforms to show for this post. Use: ${Object.keys(RULES).join(", ")}.</p>`;
     set.querySelector(".tabs").remove();
     root.append(set);
     return;
@@ -552,12 +565,18 @@ function renderPost(post, account, root, index) {
     tab.className = "tab";
     tab.setAttribute("role", "tab");
     tab.setAttribute("aria-selected", String(position === 0));
+    tab.id = `tab-${index}-${position}`;
+    tab.tabIndex = position ? -1 : 0;
     tab.dataset.tab = id;
     tab.innerHTML = `${esc(RULES[id].name)}<span class="tab-dot" hidden></span>`;
     tabs.append(tab);
     const wrap = document.createElement("div");
     wrap.className = `card-wrap${position ? " off" : ""}`;
     wrap.setAttribute("role", "tabpanel");
+    wrap.id = `panel-${index}-${position}`;
+    wrap.tabIndex = 0;
+    wrap.setAttribute("aria-labelledby", tab.id);
+    tab.setAttribute("aria-controls", wrap.id);
     wrap.dataset.panel = id;
     holder.append(wrap);
     const entry = { id, wrap, tab, variant: variantOf(post, id), account };
@@ -571,10 +590,29 @@ function renderPost(post, account, root, index) {
     for (const entry of entries) {
       const on = entry.id === chosen.dataset.tab;
       entry.tab.setAttribute("aria-selected", String(on));
+      entry.tab.tabIndex = on ? 0 : -1;
       entry.wrap.classList.toggle("off", !on);
       if (on) entry.wrap.querySelectorAll(".clip").forEach(measureClip);
     }
     tellBot(post, chosen.dataset.tab);
+  });
+  tabs.addEventListener("keydown", (event) => {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    const at = entries.findIndex((entry) => entry.tab === event.target);
+    if (at < 0) return;
+    const count = entries.length;
+    const step = getComputedStyle(tabs).direction === "rtl" ? -1 : 1;
+    let next;
+    switch (event.key) {
+      case "Home": next = 0; break;
+      case "End": next = count - 1; break;
+      case "ArrowLeft": next = (at - step + count) % count; break;
+      case "ArrowRight": next = (at + step + count) % count; break;
+      default: return;
+    }
+    event.preventDefault();
+    entries[next].tab.focus();
+    entries[next].tab.click();
   });
   root.append(set);
   if (index === 0) tellBot(post, ids[0]);
@@ -647,7 +685,7 @@ document.addEventListener("click", (event) => {
   if (nav) {
     const swipe = nav.closest(".carousel").querySelector(".swipe");
     const step = swipe.children[1].offsetLeft - swipe.children[0].offsetLeft;
-    swipe.scrollBy({ left: nav.classList.contains("next") ? step : -step, behavior: "smooth" });
+    swipe.scrollBy({ left: nav.classList.contains("next") ? step : -step, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
     return;
   }
   const more = event.target.closest?.(".see-more");
@@ -660,14 +698,14 @@ function start() {
   try {
     data = JSON.parse(document.getElementById("posts-data").textContent);
   } catch (error) {
-    root.innerHTML = `<p class="problem">The posts-data block isn't valid JSON: ${esc(error.message)}</p>`;
+    root.innerHTML = `<p class="problem" role="alert">The posts-data block isn't valid JSON: ${esc(error.message)}</p>`;
     return;
   }
   const given = data.account ?? {};
   const handle = String(given.handle ?? "").trim().replace(/^@/, "");
   const account = { ...given, name: String(given.name ?? "").trim() || handle || "Your name", handle };
   const posts = Array.isArray(data.posts) ? data.posts : [];
-  if (!posts.length) root.innerHTML = `<p class="problem">No posts yet.</p>`;
+  if (!posts.length) root.innerHTML = `<p class="problem" role="status">No posts yet.</p>`;
   posts.forEach((post, index) => renderPost(post && typeof post === "object" ? post : {}, account, root, index));
 }
 start();

@@ -64,7 +64,7 @@ export function SelectPopup({ options, selectedIndex, anchor, bounds, onChoose, 
         tabIndex={0}
         onKeyDown={onKeyDown}
         onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) onClose(); }}
-        className="absolute z-40 overflow-y-auto rounded-lg border border-hairline/60 bg-menu py-1 text-[13px] text-ink shadow-xl outline-none"
+        className="absolute z-40 overflow-y-auto rounded-bui-control border border-bui-line bg-bui-elevated py-1 text-[13px] text-bui-ink shadow-bui-overlay outline-none"
         style={{
           left,
           minWidth: Math.max(anchor.width, 160),
@@ -77,7 +77,7 @@ export function SelectPopup({ options, selectedIndex, anchor, bounds, onChoose, 
           group = option.group;
           return (
             <div key={index}>
-              {heading !== null ? <div className="px-3 pb-0.5 pt-1.5 text-[11px] font-medium text-ink-tertiary" role="presentation">{heading}</div> : null}
+              {heading !== null ? <div className="px-3 pb-0.5 pt-1.5 text-[11px] font-medium text-bui-muted" role="presentation">{heading}</div> : null}
               <div
                 id={`select-option-${index}`}
                 data-index={index}
@@ -87,7 +87,7 @@ export function SelectPopup({ options, selectedIndex, anchor, bounds, onChoose, 
                 onPointerEnter={() => { if (!option.disabled) setActive(index); }}
                 onPointerDown={(event) => event.preventDefault()}
                 onClick={() => { if (!option.disabled) onChoose(index); }}
-                className={`flex cursor-default items-center gap-2 px-3 py-1.5 ${option.group !== undefined ? "pl-5" : ""} ${option.disabled ? "text-ink-tertiary" : index === active ? "bg-accent text-accent-ink" : ""}`}
+                className={`flex cursor-default items-center gap-2 px-3 py-1.5 ${option.group !== undefined ? "pl-5" : ""} ${option.disabled ? "text-bui-muted" : index === active ? "bg-bui-ink text-bui-contrast" : ""}`}
               >
                 <span className="min-w-0 flex-1 truncate">{option.label || " "}</span>
                 {index === selectedIndex ? <Check size={13} aria-hidden="true" /> : null}

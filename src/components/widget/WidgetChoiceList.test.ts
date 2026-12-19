@@ -73,7 +73,7 @@ describe("a list the person picks one row from", () => {
     ]);
     expect(checked()).toEqual(["false", "false", "false"]);
     expect(radios().map((radio) => radio.tabIndex)).toEqual([0, -1, -1]);
-    for (const radio of radios()) expect(radio.firstElementChild!.className).toContain("shadow-[inset_0_0_0_1.5px_var(--color-ink-tertiary)]");
+    for (const radio of radios()) expect(radio.firstElementChild!.className).toContain("shadow-[inset_0_0_0_1.5px_var(--b-ink-2)]");
     expect(find('[role="listitem"]')).toBeNull();
     expect(host.querySelectorAll('[role="radiogroup"] button')).toHaveLength(0);
   });
@@ -82,8 +82,8 @@ describe("a list the person picks one row from", () => {
     mount(row(dinner()));
     await press(radios()[1]!.querySelector<HTMLElement>("div div")!);
     expect(checked()).toEqual(["false", "true", "false"]);
-    expect(radios()[1]!.className).toContain("bg-inset");
-    expect(radios()[1]!.firstElementChild!.className).toContain("shadow-[inset_0_0_0_5.5px_var(--color-accent)]");
+    expect(radios()[1]!.className).toContain("bg-bui-inset");
+    expect(radios()[1]!.firstElementChild!.className).toContain("shadow-[inset_0_0_0_5.5px_var(--b-ink)]");
     expect(radios().map((radio) => radio.tabIndex)).toEqual([-1, 0, -1]);
     expect(fetchMock).not.toHaveBeenCalled();
 
@@ -166,7 +166,7 @@ describe("a list the person picks one row from", () => {
     expect(checked()).toEqual(["false", "false", "true"]);
     expect(radios().map((radio) => radio.getAttribute("aria-disabled"))).toEqual(["true", "true", "true"]);
     expect(radios().map((radio) => radio.tabIndex)).toEqual([-1, -1, -1]);
-    expect(radios()[2]!.className).toContain("bg-inset");
+    expect(radios()[2]!.className).toContain("bg-bui-inset");
     expect(radios()[0]!.className).not.toContain("cursor-pointer");
     await press(radios()[0]!);
     key(radios()[2]!, "ArrowUp");

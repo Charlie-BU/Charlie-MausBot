@@ -99,14 +99,12 @@ const FILES = [
 /** Known debt: how many off-scale classes each file still has. Lower a count when you fix one; never raise it. */
 const DEBT: Record<string, number> = {
   "src/components/ActivitySection.tsx": 4,
-  "src/components/BrowserProfilesManager.tsx": 10,
   "src/components/CloudAccountSettings.tsx": 2,
   "src/components/CloudUsageMeter.tsx": 9,
   "src/components/EnginesSettings.tsx": 14,
   "src/components/HomeLine.tsx": 1,
   "src/components/ImportSettings.tsx": 8,
   "src/components/LocalComputerSection.tsx": 11,
-  "src/components/MacLocalControl.tsx": 2,
   "src/components/OrganizationSettings.tsx": 3,
   "src/components/PhoneDevicesSection.tsx": 5,
   "src/components/PlanUsage.tsx": 1,
@@ -120,7 +118,6 @@ const DEBT: Record<string, number> = {
   "src/components/WorkspaceBackupSettings.tsx": 1,
   "src/components/keys/KeyRow.tsx": 1,
   "src/components/keys/KeysPage.tsx": 1,
-  "src/components/usage/TraceWaterfall.tsx": 15,
 };
 
 describe("Settings' closed scales (§6.8)", () => {

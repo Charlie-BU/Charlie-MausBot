@@ -1,5 +1,7 @@
+import { useConfirmation } from "./useConfirmation";
+import { BuiAction, BuiButton, BuiTextField } from "@/beautiful";
 import { useContext, useEffect, useId, useState } from "react";
-import { SETTINGS_INPUT, SettingRow, SettingsEmptyRow, SettingsField, SettingsGroup, SettingsLook, SettingsRows } from "./SettingsPrimitives";
+import { SettingRow, SettingsEmptyRow, SettingsField, SettingsGroup, SettingsLook, SettingsRows } from "./SettingsPrimitives";
 import { SettingsDialog } from "./settings/SettingsDialog";
 import { Globe, Plus, Trash2 } from "lucide-react";
 import { api, ApiError, useStore, type Bot, type BotAnnouncement, type BrowserProfile, type ConfigStatus } from "@/state/store";
@@ -97,13 +99,18 @@ export function BrowserProfilesManager({ bot, onProfileChanged, disabled = false
     }
   };
 
+  const { ask, confirmation } = useConfirmation();
   const remove = async (profile: BrowserProfile) => {
     if (locked) return;
     const blocked = browserProfileDeletionBlockReason(bots, profile.id);
     if (blocked) return setError(blocked);
     const users = bots.filter((candidate) => candidate.browserProfile === profile.id);
     const summary = users.length ? ` ${t("settings.profiles.deleteUsers", { names: users.map((candidate) => candidate.name).join(", ") })}` : "";
-    if (!window.confirm(t("settings.profiles.confirm", { name: profile.name, bots: summary }))) return;
+    if (!await ask({
+      title: t("settings.profiles.deleteTitle"),
+      body: t("settings.profiles.confirm", { name: profile.name, bots: summary }),
+      confirmLabel: t("common.delete"),
+    })) return;
     setBusy(true);
     setError("");
     try {
@@ -147,24 +154,22 @@ export function BrowserProfilesManager({ bot, onProfileChanged, disabled = false
     }
   };
 
-  if (canManage === false) return <p className="text-[12px] text-ink-secondary">{t("settings.profiles.ownerOnly")}</p>;
+  if (canManage === false) return <p className="text-[12px] text-bui-muted">{t("settings.profiles.ownerOnly")}</p>;
 
-  const inputClass = "min-w-0 flex-1 rounded-md border border-hairline/40 bg-inset px-2.5 py-2 text-[13px] text-ink outline-none focus:border-accent disabled:opacity-50";
-  const buttonClass = "shrink-0 rounded-md bg-control px-2.5 py-2 text-[12px] text-ink interaction:bg-raised/50 disabled:opacity-50";
   const selected = currentBot?.browserProfile ?? "";
   const selectedProfile = profiles.find((profile) => profile.id === selected);
   const usersOf = (profileId: string) => bots.filter((candidate) => candidate.browserProfile === profileId).map((candidate) => candidate.name);
   // On My Cloud a My Chrome profile keeps waiting for a lent Chrome, so it has no built-in sign-ins to list.
   const usesMyChrome = (profile: BrowserProfile | undefined) => profile?.browser === "chrome" && (myChrome || myChromeLendable);
   const chromeNote = <>
-    <p className="text-[11px] leading-relaxed text-ink-secondary">{t("settings.profiles.myChromeHint")}</p>
-    {myChromeOn && <p className="text-[11px] leading-relaxed text-ink-secondary">{t("settings.profiles.myChromeLent", { name: myChromeOn.name, device: computerDeviceText(myChromeOn.device) })}</p>}
-    {myChromeOn?.online === false && <p className="text-[11px] leading-relaxed text-ink-secondary">{t("settings.profiles.myChromeLentOffline", { name: myChromeOn.name })}</p>}
+    <p className="text-[12px] leading-5 text-bui-muted">{t("settings.profiles.myChromeHint")}</p>
+    {myChromeOn && <p className="text-[12px] leading-5 text-bui-muted">{t("settings.profiles.myChromeLent", { name: myChromeOn.name, device: computerDeviceText(myChromeOn.device) })}</p>}
+    {myChromeOn?.online === false && <p className="text-[12px] leading-5 text-bui-muted">{t("settings.profiles.myChromeLentOffline", { name: myChromeOn.name })}</p>}
   </>;
   if (settingsLook && !currentBot) {
     return (
       <SettingsGroup label={t("settings.profiles.title")} block="profiles"
-        actions={<button type="button" disabled={locked || profiles.length >= 20} className="ui-button ui-button-md rounded-full" data-profile-add="" onClick={() => { setAdding(true); setName(""); setError(""); }}>{t("settings.profiles.add")}</button>}>
+        actions={<BuiButton size="sm" disabled={locked || profiles.length >= 20} className="shrink-0" data-profile-add="" onClick={() => { setAdding(true); setName(""); setError(""); }}>{t("settings.profiles.add")}</BuiButton>}>
       <div className="flex min-w-0 flex-col gap-2" aria-busy={busy}>
         <SettingsRows>
           {!profiles.length && <SettingsEmptyRow>{t("settings.profiles.noneYet")}</SettingsEmptyRow>}
@@ -174,9 +179,9 @@ export function BrowserProfilesManager({ bot, onProfileChanged, disabled = false
             const chrome = usesMyChrome(profile);
             return renaming?.id === profile.id ? (
               <form key={profile.id} className="flex items-center gap-2 px-4 py-3" onSubmit={(event) => { event.preventDefault(); void rename(); }}>
-                <input autoFocus value={renaming.name} onChange={(event) => setRenaming({ id: profile.id, name: event.target.value })} maxLength={40} required disabled={locked} className={SETTINGS_INPUT} aria-label={t("settings.profiles.nameAria")} />
-                <button type="button" disabled={busy} onClick={() => setRenaming(null)} className="ui-button shrink-0">{t("common.cancel")}</button>
-                <button type="submit" disabled={locked || !renaming.name.trim()} className="ui-button shrink-0">{t("common.save")}</button>
+                <BuiTextField autoFocus value={renaming.name} onChange={(event) => setRenaming({ id: profile.id, name: event.target.value })} maxLength={40} required disabled={locked} aria-label={t("settings.profiles.nameAria")} />
+                <BuiButton size="sm" disabled={busy} onClick={() => setRenaming(null)} className="shrink-0">{t("common.cancel")}</BuiButton>
+                <BuiButton variant="primary" size="sm" htmlType="submit" disabled={locked || !renaming.name.trim()} className="shrink-0">{t("common.save")}</BuiButton>
               </form>
             ) : (
               <SettingRow key={profile.id} title={profile.name} subtitle={users.length ? t("settings.profiles.usedBy", { names: users.join(", ") }) : t("settings.profiles.notInUse")}
@@ -189,26 +194,27 @@ export function BrowserProfilesManager({ bot, onProfileChanged, disabled = false
                   </span>
                   {chrome ? chromeNote : <SignedInSites target={{ profile: profile.id }} sharedBy={users} disabled={locked} />}
                 </span>}>
-                <button type="button" disabled={locked} onClick={() => { setRenaming({ id: profile.id, name: profile.name }); setError(""); }} className="settings-quiet cursor-pointer">{t("settings.profiles.rename")}</button>
-                <button type="button" onClick={() => void remove(profile)} disabled={locked || Boolean(blocked)} title={blocked ?? t("settings.profiles.deleteTitle")} aria-label={`${t("common.delete")} ${profile.name}`} data-danger="" className="settings-quiet cursor-pointer">{t("common.delete")}</button>
+                <BuiButton variant="ghost" size="sm" disabled={locked} onClick={() => { setRenaming({ id: profile.id, name: profile.name }); setError(""); }} className="shrink-0">{t("settings.profiles.rename")}</BuiButton>
+                <BuiButton variant="ghost" danger size="sm" onClick={() => void remove(profile)} disabled={locked || Boolean(blocked)} title={blocked ?? t("settings.profiles.deleteTitle")} aria-label={`${t("common.delete")} ${profile.name}`} data-danger="" className="shrink-0">{t("common.delete")}</BuiButton>
               </SettingRow>
             );
           })}
         </SettingsRows>
-        {profiles.length >= 20 && <p className="px-4 text-[12px] leading-4 text-ink-secondary">{t("settings.profiles.limit")}</p>}
-        {error && !adding && <p role="alert" className="px-4 text-[12px] leading-4 text-danger">{error}</p>}
+        {profiles.length >= 20 && <p className="px-4 text-[12px] leading-4 text-bui-muted">{t("settings.profiles.limit")}</p>}
+        {error && !adding && <p role="alert" className="px-4 text-[12px] leading-4 text-bui-danger">{error}</p>}
       </div>
+      {confirmation}
       {adding && (
         <SettingsDialog title={t("settings.profiles.addTitle")} onClose={() => setAdding(false)}
           footer={<>
-            <button type="button" className="ui-button ui-button-md rounded-full" onClick={() => setAdding(false)}>{t("common.cancel")}</button>
-            <button type="submit" form={`${fieldId}-new-form`} disabled={locked || !name.trim()} className="ui-button ui-button-md ui-button-primary rounded-full">{t("settings.profiles.add")}</button>
+            <BuiButton size="sm" className="shrink-0" onClick={() => setAdding(false)}>{t("common.cancel")}</BuiButton>
+            <BuiButton variant="primary" size="sm" htmlType="submit" form={`${fieldId}-new-form`} disabled={locked || !name.trim()} className="shrink-0">{t("settings.profiles.add")}</BuiButton>
           </>}>
           <form id={`${fieldId}-new-form`} className="flex flex-col gap-2" onSubmit={(event) => { event.preventDefault(); void create().then(() => setAdding(false)); }}>
             <SettingsField label={t("settings.profiles.newName")}>
-              <input id={`${fieldId}-new`} value={name} onChange={(event) => setName(event.target.value)} maxLength={40} required disabled={locked} className={SETTINGS_INPUT} />
+              <BuiTextField id={`${fieldId}-new`} value={name} onChange={(event) => setName(event.target.value)} maxLength={40} required disabled={locked} />
             </SettingsField>
-            {error && <p role="alert" className="text-[12px] leading-4 text-danger">{error}</p>}
+            {error && <p role="alert" className="text-[12px] leading-4 text-bui-danger">{error}</p>}
           </form>
         </SettingsDialog>
       )}
@@ -217,9 +223,10 @@ export function BrowserProfilesManager({ bot, onProfileChanged, disabled = false
   }
   return (
     <div className="flex min-w-0 flex-col gap-3" aria-busy={busy}>
+      {confirmation}
       {currentBot && (
         <div className="flex flex-col gap-1.5">
-          <label htmlFor={`${fieldId}-profile`} className="text-[12px] font-medium text-ink">{t("settings.profiles.browserSession")}</label>
+          <label htmlFor={`${fieldId}-profile`} className="text-[12px] font-medium text-bui-ink">{t("settings.profiles.browserSession")}</label>
           <Select className="w-full"
             id={`${fieldId}-profile`}
             value={selected}
@@ -232,12 +239,12 @@ export function BrowserProfilesManager({ bot, onProfileChanged, disabled = false
             {selected && selected !== "guest" && !profiles.some((profile) => profile.id === selected)
               ? <option value={selected} disabled>{t("settings.profiles.removed")}</option> : null}
           </Select>
-          <p className="text-[11px] leading-relaxed text-ink-secondary">
+          <p className="text-[12px] leading-5 text-bui-muted">
             {currentBot.busy ? t("settings.profiles.stopToSwitch") : selected === "guest" ? t("settings.profiles.temporaryHint") : t("settings.profiles.sharedHint")}
           </p>
           {usesMyChrome(selectedProfile) ? <>
             {chromeNote}
-            {!myChrome && <p className="text-[11px] leading-relaxed text-ink-secondary">{t("settings.profiles.myChromeShare")}</p>}
+            {!myChrome && <p className="text-[12px] leading-5 text-bui-muted">{t("settings.profiles.myChromeShare")}</p>}
           </>
             : (selected === "" || selectedProfile) && (
               <SignedInSites key={`${currentBot.id}:${selected}`} target={{ bot: currentBot.id }} scope={browserScope(state.config?.team, bot?.threadId)} sharedBy={selected ? usersOf(selected) : [currentBot.name]} disabled={locked} />
@@ -245,17 +252,17 @@ export function BrowserProfilesManager({ bot, onProfileChanged, disabled = false
         </div>
       )}
       <details open={!currentBot} className="min-w-0">
-        <summary className="cursor-pointer text-[12px] font-medium text-ink-secondary hover:text-ink">{t("settings.profiles.manage")}</summary>
+        <summary className="bui-browser-summary">{t("settings.profiles.manage")}</summary>
         <div className="mt-3 flex flex-col gap-3">
           <form className="flex flex-wrap gap-2" onSubmit={(event) => { event.preventDefault(); void create(); }}>
             <label htmlFor={`${fieldId}-new`} className="sr-only">{t("settings.profiles.newName")}</label>
-            <input id={`${fieldId}-new`} value={name} onChange={(event) => setName(event.target.value)} maxLength={40} required disabled={locked || profiles.length >= 20} placeholder={t("settings.profiles.newName")} className={inputClass} />
-            <button type="submit" disabled={locked || !name.trim() || profiles.length >= 20} className={`${buttonClass} flex items-center gap-1`}><Plus size={13} />{t("settings.profiles.create")}</button>
+            <BuiTextField id={`${fieldId}-new`} value={name} onChange={(event) => setName(event.target.value)} maxLength={40} required disabled={locked || profiles.length >= 20} placeholder={t("settings.profiles.newName")} className="min-w-0 flex-1" />
+            <BuiButton variant="primary" size="sm" htmlType="submit" disabled={locked || !name.trim() || profiles.length >= 20} className="shrink-0"><Plus size={13} />{t("settings.profiles.create")}</BuiButton>
           </form>
-          {profiles.length >= 20 && <p className="text-[11px] text-ink-secondary">{t("settings.profiles.limit")}</p>}
-          {!myChrome && profiles.length > 0 && <p className="text-[11px] leading-relaxed text-ink-secondary">{t(myChromeLendable ? "settings.profiles.myChromeShare" : "settings.profiles.myChromeUnavailable")}</p>}
-          {!profiles.length && <p className="text-[12px] text-ink-secondary">{t("settings.profiles.sharedEmpty")}</p>}
-          <div className="divide-y divide-hairline/30">
+          {profiles.length >= 20 && <p className="text-[11px] text-bui-muted">{t("settings.profiles.limit")}</p>}
+          {!myChrome && profiles.length > 0 && <p className="text-[12px] leading-5 text-bui-muted">{t(myChromeLendable ? "settings.profiles.myChromeShare" : "settings.profiles.myChromeUnavailable")}</p>}
+          {!profiles.length && <p className="text-[12px] text-bui-muted">{t("settings.profiles.sharedEmpty")}</p>}
+          <div className="divide-y divide-bui-soft">
             {profiles.map((profile) => {
               const users = usersOf(profile.id);
               const blocked = browserProfileDeletionBlockReason(bots, profile.id);
@@ -263,23 +270,23 @@ export function BrowserProfilesManager({ bot, onProfileChanged, disabled = false
               return (
                 <div key={profile.id} className="flex flex-col gap-1 py-2">
                   <div className="flex min-w-0 items-center gap-2">
-                    <Globe size={14} className="shrink-0 text-ink-secondary" />
+                    <Globe size={14} className="shrink-0 text-bui-muted" />
                     {renaming?.id === profile.id ? (
                       <form className="flex min-w-0 flex-1 flex-wrap gap-2" onSubmit={(event) => { event.preventDefault(); void rename(); }}>
-                        <input autoFocus value={renaming.name} onChange={(event) => setRenaming({ id: profile.id, name: event.target.value })} maxLength={40} required disabled={locked} className={inputClass} aria-label={t("settings.profiles.nameAria")} />
-                        <button type="submit" disabled={locked || !renaming.name.trim()} className={buttonClass}>{t("common.save")}</button>
-                        <button type="button" disabled={busy} onClick={() => setRenaming(null)} className={buttonClass}>{t("common.cancel")}</button>
+                        <BuiTextField autoFocus value={renaming.name} onChange={(event) => setRenaming({ id: profile.id, name: event.target.value })} maxLength={40} required disabled={locked} className="min-w-0 flex-1" aria-label={t("settings.profiles.nameAria")} />
+                        <BuiButton variant="primary" size="sm" htmlType="submit" disabled={locked || !renaming.name.trim()} className="shrink-0">{t("common.save")}</BuiButton>
+                        <BuiButton size="sm" disabled={busy} onClick={() => setRenaming(null)} className="shrink-0">{t("common.cancel")}</BuiButton>
                       </form>
                     ) : (
                       <>
-                        <button type="button" disabled={locked} onClick={() => { setRenaming({ id: profile.id, name: profile.name }); setError(""); }} className="min-w-0 flex-1 truncate text-left text-[13px] font-medium text-ink hover:underline disabled:opacity-50" title={t("settings.profiles.rename")}>{profile.name}</button>
-                        <button type="button" onClick={() => void remove(profile)} disabled={locked || Boolean(blocked)} title={blocked ?? t("settings.profiles.deleteTitle")} aria-label={`${t("common.delete")} ${profile.name}`} className="flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-[12px] text-ink-secondary interaction:bg-raised/50 hover:text-danger disabled:opacity-50"><Trash2 size={13} />{t("common.delete")}</button>
+                        <BuiAction kind="inline" disabled={locked} onClick={() => { setRenaming({ id: profile.id, name: profile.name }); setError(""); }} className="min-w-0 flex-1 truncate text-start text-[13px] font-medium text-bui-ink" title={t("settings.profiles.rename")}>{profile.name}</BuiAction>
+                        <BuiButton variant="ghost" danger size="sm" onClick={() => void remove(profile)} disabled={locked || Boolean(blocked)} title={blocked ?? t("settings.profiles.deleteTitle")} aria-label={`${t("common.delete")} ${profile.name}`} className="shrink-0"><Trash2 size={13} />{t("common.delete")}</BuiButton>
                       </>
                     )}
                   </div>
-                  <p className="break-words pl-6 text-[11px] text-ink-secondary">{users.length ? t("settings.profiles.usedBy", { names: users.join(", ") }) : t("settings.profiles.notInUse")}</p>
+                  <p className="break-words pl-6 text-[11px] text-bui-muted">{users.length ? t("settings.profiles.usedBy", { names: users.join(", ") }) : t("settings.profiles.notInUse")}</p>
                   <div className="flex min-w-0 flex-col gap-2 pl-6 pt-1">
-                    <label className="flex items-center gap-2 text-[12px] text-ink-secondary">
+                    <label className="flex items-center gap-2 text-[12px] text-bui-muted">
                       {t("settings.profiles.browserLabel")}
                       <Select size="sm" value={profile.browser ?? ""} disabled={locked} onChange={(event) => void setBrowser(profile, event.target.value)}>
                         <option value="">{t("settings.profiles.builtIn")}</option>
@@ -294,7 +301,7 @@ export function BrowserProfilesManager({ bot, onProfileChanged, disabled = false
           </div>
         </div>
       </details>
-      {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
+      {error && <p role="alert" className="text-[12px] text-bui-danger">{error}</p>}
     </div>
   );
 }

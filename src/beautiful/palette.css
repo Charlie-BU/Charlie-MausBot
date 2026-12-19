@@ -1,4 +1,6 @@
 @theme inline {
+  --color-bui-media: oklch(0.13 0.003 258);
+  --color-bui-paper: oklch(1 0 0);
   --color-bui-page: var(--b-page);
   --color-bui-canvas: var(--b-canvas);
   --color-bui-surface: var(--b-surface);

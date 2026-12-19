@@ -51,6 +51,24 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe("chart values", () => {
+  it("offers exact readings without relying on a series colour or sending an action", () => {
+    mount(sample("tokenChart"));
+    const toggle = button(t("data.view.table"))!;
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    act(() => toggle.click());
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(all("th[scope=col]").map(cell => cell.textContent)).toEqual(["day", "Opus", "Sonnet"]);
+    const rows = all<HTMLTableRowElement>("tbody tr");
+    expect(rows).toHaveLength(7);
+    expect(Array.from(rows[2]!.cells).map(cell => cell.textContent)).toEqual(["Fri", "9.4", "2.4"]);
+    expect(rows[4]!.cells[1]!.textContent).toBe("0");
+    act(() => toggle.click());
+    expect(find("table")).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
 describe("a field's own label", () => {
   it("is drawn once above the field and tied to it, for every kind of field", () => {
     mount(sample("bookCall"));
@@ -253,7 +271,7 @@ describe("a narrow card", () => {
     expect(label.parentElement!.className).toContain("flex-col");
     expect(field("report").closest(".bui-choice")?.getAttribute("data-variant")).toBe("field");
     expect(field("report").closest(".bui-choice")?.className).toContain("w-full");
-    expect(field("at").className).toContain("bg-inset");
+    expect(field("at").className).toContain("bui-widget-field");
 
     act(() => root.unmount());
     root = createRoot(host);

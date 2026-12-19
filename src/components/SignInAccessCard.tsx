@@ -1,3 +1,4 @@
+import { BuiButton, BuiRadio, BuiTextField } from "@/beautiful";
 import { useEffect, useState } from "react";
 
 import { t } from "@/lib/i18n";
@@ -28,9 +29,6 @@ export function withoutEntry(lists: SignInLists, entry: string): SignInLists {
   return { admins: lists.admins.filter((item) => item !== entry), members: lists.members.filter((item) => item !== entry) };
 }
 
-const input = "w-full rounded-md border border-hairline/40 bg-inset px-3 py-2 text-[14px] text-ink outline-none focus:border-accent-border";
-const button = "ui-button ui-button-primary";
-const quiet = "ui-button ui-button-sm";
 
 export function SignInAccessCard() {
   const [session, setSession] = useState<SessionState | null>(null);
@@ -90,8 +88,8 @@ export function SignInAccessCard() {
   return (
     <Card title={t("remote.signInAccess.title")} subtitle={t("remote.signInAccess.subtitle")}>
       {publicUrl ? (
-        <p className="mt-2 text-[13px] text-ink-secondary">
-          {t("remote.signInAccess.link")} <code className="select-all text-ink">{publicUrl}/pair</code>
+        <p className="mt-2 text-[13px] text-bui-muted">
+          {t("remote.signInAccess.link")} <code className="select-all text-bui-ink">{publicUrl}/pair</code>
         </p>
       ) : null}
       <form
@@ -101,46 +99,46 @@ export function SignInAccessCard() {
           void add();
         }}
       >
-        <input
+        <BuiTextField
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           placeholder={t("remote.signInAccess.placeholder")}
           autoComplete="off"
           spellCheck={false}
-          className={`${input} max-w-[320px] flex-1`}
+          className="min-w-0 max-w-[320px] flex-1"
           aria-label={t("remote.signInAccess.placeholder")}
         />
-        <label className="flex items-center gap-1.5 text-[13px] text-ink">
-          <input type="radio" name="signin-role" checked={role === "admin"} onChange={() => setRole("admin")} />
+        <label className="flex items-center gap-1.5 text-[13px] text-bui-ink">
+          <BuiRadio name="signin-role" checked={role === "admin"} onChange={() => setRole("admin")} />
           {t("remote.serverPairing.scope.admin")}
         </label>
-        <label className="flex items-center gap-1.5 text-[13px] text-ink">
-          <input type="radio" name="signin-role" checked={role === "member"} onChange={() => setRole("member")} />
+        <label className="flex items-center gap-1.5 text-[13px] text-bui-ink">
+          <BuiRadio name="signin-role" checked={role === "member"} onChange={() => setRole("member")} />
           {t("remote.serverPairing.scope.client")}
         </label>
-        <button type="submit" disabled={busy || !draft.trim()} className={button}>
+        <BuiButton variant="primary" size="sm" htmlType="submit" disabled={busy || !draft.trim()} className="shrink-0">
           {t("remote.signInAccess.add")}
-        </button>
+        </BuiButton>
       </form>
       {rows.length === 0 ? (
-        <p className="mt-3 text-[13px] text-ink-secondary">{t("remote.signInAccess.empty")}</p>
+        <p className="mt-3 text-[13px] text-bui-muted">{t("remote.signInAccess.empty")}</p>
       ) : (
-        <ul className="mt-3 divide-y divide-hairline/40">
+        <ul className="mt-3 divide-y divide-bui-soft">
           {rows.map(({ entry, role: entryRole }) => (
             <li key={entry} className="flex flex-wrap items-center justify-between gap-2 py-2 text-[13px]">
-              <span className="text-ink">
+              <span className="text-bui-ink">
                 {entry}
-                <span className="text-ink-secondary"> · {entryRole === "admin" ? t("remote.serverPairing.scope.admin") : t("remote.serverPairing.scope.client")}</span>
+                <span className="text-bui-muted"> · {entryRole === "admin" ? t("remote.serverPairing.scope.admin") : t("remote.serverPairing.scope.client")}</span>
               </span>
-              <button type="button" disabled={busy} onClick={() => void save(withoutEntry(lists, entry))} className={quiet}>
+              <BuiButton variant="ghost" size="sm" disabled={busy} onClick={() => void save(withoutEntry(lists, entry))} className="shrink-0">
                 {t("remote.signInAccess.remove")}
-              </button>
+              </BuiButton>
             </li>
           ))}
         </ul>
       )}
-      <p className="mt-3 text-[12px] leading-relaxed text-ink-secondary">{t("remote.signInAccess.note")}</p>
-      {error ? <p className="mt-2 text-[13px] text-danger">{error}</p> : null}
+      <p className="mt-3 text-[12px] leading-relaxed text-bui-muted">{t("remote.signInAccess.note")}</p>
+      {error ? <p className="mt-2 text-[13px] text-bui-danger">{error}</p> : null}
     </Card>
   );
 }

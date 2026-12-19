@@ -821,6 +821,7 @@ describe("composerTakesFocusOnOpen", () => {
         for (let cur: Fake | undefined = self; cur; cur = cur.parent) {
           if (sel === "[data-tour=composer]" && cur.role === "composer") return cur;
           if (sel.includes("[role=dialog]") && cur.role === "dialog") return cur;
+          if (sel.includes("[data-right-side-panel]") && cur.role === "panel") return cur;
         }
         return null;
       },
@@ -837,6 +838,11 @@ describe("composerTakesFocusOnOpen", () => {
   const sidebar = node({ tagName: "NAV", parent: body });
   const input = Object.assign(node({ tagName: "TEXTAREA", parent: composer }), {
     ownerDocument: { body, documentElement: html },
+  });
+
+  it("keeps keyboard focus on the preview that opened beside a new thread", () => {
+    const panel = node({ tagName: "ASIDE", role: "panel", parent: body });
+    expect(composerTakesFocusOnOpen(node({ tagName: "BUTTON", parent: panel }), input)).toBe(false);
   });
 
   it("takes focus from the thread row or New thread button that opened the thread", () => {

@@ -1,25 +1,45 @@
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
+// @vitest-environment happy-dom
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
-
 import { ExtensionsMenu, extensionsOf } from "./ExtensionsMenu";
 
-const render = (ready: boolean, extensions: Array<{ id: string; name: string }> | null) =>
-  renderToStaticMarkup(createElement(ExtensionsMenu, { ready, extensions, onList: vi.fn(), onOpen: vi.fn() }));
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const vault = { id: "a".repeat(32), name: "Vault" };
+const notes = { id: "b".repeat(32), name: "Notes" };
 
 describe("the Extensions menu", () => {
-  it("lists each installed extension by name for the person holding the browser", () => {
-    const html = render(true, [{ id: "a".repeat(32), name: "Vault" }, { id: "b".repeat(32), name: "Notes" }]);
-    expect(html).toContain('aria-label="Extensions"');
-    expect(html.match(/role="menuitem"/g)).toHaveLength(2);
-    expect(html).toContain("Vault");
-    expect(html).not.toContain("chrome://");
-  });
-
-  it("asks the person to take control first, and says when there is nothing to open", () => {
-    expect(render(false, [{ id: "a".repeat(32), name: "Vault" }])).toContain("Take control to open an extension.");
-    expect(render(false, [{ id: "a".repeat(32), name: "Vault" }])).not.toContain("Vault");
-    expect(render(true, [])).toContain("No extensions with a page to open in this browser.");
+  it("loads on demand, including when control arrives with the menu open", () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    const onList = vi.fn(), onOpen = vi.fn();
+    const render = (ready: boolean, extensions: typeof vault[]) =>
+      act(() => root.render(createElement(ExtensionsMenu, { ready, extensions, onList, onOpen })));
+    const menu = () => document.querySelector('[role="menu"]')!;
+    try {
+      render(false, [vault]);
+      const trigger = host.querySelector<HTMLButtonElement>('button[aria-label="Extensions"]')!;
+      act(() => trigger.click());
+      expect(menu().textContent).toContain("Take control to open an extension.");
+      expect(menu().textContent).not.toContain("Vault");
+      expect(onList).not.toHaveBeenCalled();
+      render(true, []);
+      expect(menu().textContent).toContain("No extensions with a page to open in this browser.");
+      render(true, [vault, notes]);
+      expect(onList).toHaveBeenCalledTimes(1);
+      const items = menu().querySelectorAll<HTMLButtonElement>('[role="menuitem"]');
+      expect([...items].map(item => item.textContent)).toEqual(["Vault", "Notes"]);
+      expect(menu().innerHTML).not.toContain("chrome://");
+      act(() => items[0]!.click());
+      expect(onOpen).toHaveBeenCalledExactlyOnceWith(vault.id);
+      expect(trigger.getAttribute("aria-expanded")).toBe("false");
+      expect(document.activeElement).toBe(trigger);
+    } finally {
+      act(() => root.unmount());
+      host.remove();
+    }
   });
 
   it("keeps only well-formed entries from the browser", () => {

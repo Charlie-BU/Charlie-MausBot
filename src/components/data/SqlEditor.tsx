@@ -12,20 +12,20 @@ const duckdb = SQLDialect.define({ ...PostgreSQL.spec, keywords: `${PostgreSQL.s
 const fromBot = Annotation.define<boolean>();
 const appearance = (scheme: ColorScheme) => [
   syntaxHighlighting(HighlightStyle.define([
-    { tag: tags.keyword, color: scheme === "dark" ? "#c4a7ff" : "#713ab0" },
-    { tag: tags.string, color: scheme === "dark" ? "#a3d6a5" : "#256a35" },
-    { tag: [tags.number, tags.bool, tags.null], color: scheme === "dark" ? "#e6bd7a" : "#8b5510" },
-    { tag: tags.comment, color: "var(--color-ink-secondary)", fontStyle: "italic" },
-    { tag: [tags.operator, tags.punctuation], color: "var(--color-ink-secondary)" },
+    { tag: tags.keyword, color: "color-mix(in oklab, var(--b-purple) 63%, var(--b-ink))" },
+    { tag: tags.string, color: "color-mix(in oklab, var(--b-green) 60%, var(--b-ink))" },
+    { tag: [tags.number, tags.bool, tags.null], color: "color-mix(in oklab, var(--b-orange) 55%, var(--b-ink))" },
+    { tag: tags.comment, color: "var(--b-ink-2)", fontStyle: "italic" },
+    { tag: [tags.operator, tags.punctuation], color: "var(--b-ink-2)" },
   ])),
   EditorView.theme({
-    "&": { height: "100%", backgroundColor: "transparent", color: "var(--color-ink)", fontSize: "12.5px" },
+    "&": { height: "100%", backgroundColor: "transparent", color: "var(--b-ink)", fontSize: "12.5px" },
     "&.cm-focused": { outline: "none" },
     ".cm-scroller": { fontFamily: "var(--font-mono, monospace)", lineHeight: "24px", overflow: "auto" },
-    ".cm-content": { padding: "8px 0", caretColor: "var(--color-ink)" },
+    ".cm-content": { padding: "8px 0", caretColor: "var(--b-ink)" },
     ".cm-line": { padding: "0 12px" },
-    ".cm-cursor": { borderLeftColor: "var(--color-ink)" },
-    ".cm-selectionBackground, &.cm-focused .cm-selectionBackground": { backgroundColor: "color-mix(in srgb, var(--color-accent) 25%, transparent)" },
+    ".cm-cursor": { borderLeftColor: "var(--b-ink)" },
+    ".cm-selectionBackground, &.cm-focused .cm-selectionBackground": { backgroundColor: "color-mix(in srgb, var(--b-brand-ink) 25%, transparent)" },
   }, { dark: scheme === "dark" }),
 ];
 
@@ -58,7 +58,7 @@ export function SqlEditor({ sql, externalRevision, onChange }: { sql: string; ex
   useEffect(() => {
     view.current?.dispatch({ effects: configuration.current.reconfigure([
       ...appearance(scheme),
-      EditorView.contentAttributes.of({ "aria-label": t("data.editor.label"), "aria-multiline": "true", spellcheck: "false" }),
+      EditorView.contentAttributes.of({ "aria-label": t("data.editor.label"), "aria-multiline": "true", tabindex: "0", spellcheck: "false" }),
     ]) });
   }, [scheme]);
   useEffect(() => {
@@ -71,6 +71,6 @@ export function SqlEditor({ sql, externalRevision, onChange }: { sql: string; ex
   }, [externalRevision, sql]);
   return (
     <div ref={host} data-testid="sql-editor"
-      className="min-h-0 w-full flex-1 overflow-hidden rounded-lg border border-hairline/50 bg-transparent focus-within:border-ink-secondary/50" />
+      className="min-h-0 w-full flex-1 overflow-hidden rounded-bui-control border border-bui-line bg-bui-surface shadow-bui-hairline focus-within:border-bui-brand" />
   );
 }

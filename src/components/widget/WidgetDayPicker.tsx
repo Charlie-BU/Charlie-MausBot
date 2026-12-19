@@ -1,3 +1,4 @@
+import { BuiAction } from "@/beautiful";
 import { useState, type KeyboardEvent } from "react";
 import { cn } from "@/lib/cn";
 import { intlLocale, t } from "@/lib/i18n";
@@ -60,33 +61,29 @@ export function WidgetDayPicker({ node, labelledBy, end = false }: { node: Widge
         {WIDGET_WEEKDAYS.map((name, index) => {
           const on = picked.has(name);
           return (
-            <button
+            <BuiAction kind="chip"
               key={name}
-              type="button"
               data-day={name}
               data-widget-field={index === 0 ? field.name : undefined}
               aria-pressed={on}
+              aria-invalid={!on && invalid || undefined}
               aria-label={day.long[index]}
               title={day.long[index]}
               disabled={disabled}
               tabIndex={index === stop ? 0 : -1}
               onFocus={() => setStop(index)}
               onClick={() => toggle(name)}
-              className={cn(
-                "flex size-8 shrink-0 items-center justify-center rounded-full text-[12px] font-semibold leading-none transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-1 focus-visible:ring-offset-composer disabled:cursor-not-allowed",
-                on ? "bg-accent text-accent-ink enabled:hover:brightness-110" : "bg-ink/[0.07] text-ink-secondary enabled:interaction:bg-raised/50 enabled:hover:text-ink",
-                !on && invalid && "shadow-[inset_0_0_0_1.5px_var(--color-danger)]",
-              )}
+              className="size-8 p-0 aria-invalid:inset-ring aria-invalid:inset-ring-bui-danger"
             >
               <span aria-hidden="true">{day.narrow[index]}</span>
-            </button>
+            </BuiAction>
           );
         })}
       </div>
       <span
         aria-live="polite"
         data-days-caption
-        className={cn("text-[12px] leading-4", picked.size ? "text-ink-secondary" : required && invalid ? "text-danger" : "text-ink-tertiary")}
+        className={cn("text-[12px] leading-4", picked.size ? "text-bui-muted" : required && invalid ? "text-bui-danger" : "text-bui-muted")}
       >
         {widgetDaysCaption(field.text)}
       </span>

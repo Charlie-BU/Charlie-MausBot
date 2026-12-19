@@ -122,11 +122,11 @@ describe("drawing a widget", () => {
       "Android: thread pin parity#739 · 2 files · passed 5h agoReady",
       "iOS: file links, send, attach#719 · 9 files · 1 test failingFailing",
     ]);
-    expect(rows[0]!.querySelector(".size-\\[7px\\].bg-success")).not.toBeNull();
-    expect(rows[2]!.querySelector(".size-\\[7px\\].bg-danger")).not.toBeNull();
+    expect(rows[0]!.querySelector(".size-\\[7px\\].bg-bui-green")).not.toBeNull();
+    expect(rows[2]!.querySelector(".size-\\[7px\\].bg-bui-red")).not.toBeNull();
     expect(rows[0]!.firstElementChild!.className).toContain("size-10");
-    expect(button("Merge the two ready")!.className).toContain("bg-accent");
-    expect(button("Fix #719 first")!.className).toContain("ring-composer-ring");
+    expect(button("Merge the two ready")!.className).toContain("bui-btn-primary");
+    expect(button("Fix #719 first")!.className).toContain("bui-widget-outline");
   });
 
   it("sizes the card by its root: sm 360, md 440, otherwise 600", () => {

@@ -1,3 +1,5 @@
+import { BuiAction } from "@/beautiful";
+import { RightSidePanel, useRightSidePanelEscape, useSidePanelFocus } from "../RightSidePanel";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { ExternalLink, RotateCw, X } from "lucide-react";
 
@@ -29,11 +31,13 @@ export function AppPreviewPanel() {
 function PreviewPanel({ url, title, loginOnly, closing }: { closing: boolean; url: string; title: string; loginOnly: boolean }) {
   const { dragProps } = useCaptionChrome();
   const { panelWidth, maxWidth, separatorRef, separatorWidth, onSeparatorKeyDown, onResizeStart, onResizeMove, onResizeEnd } = useComputerPanelResize();
+  const panel = useSidePanelFocus(!closing, "[data-published-app] button, [data-app-link]");
+  useRightSidePanelEscape("app-preview", !closing, closeAppPreview);
   const [attempt, setAttempt] = useState(0);
   const [dragging, setDragging] = useState(false);
   return (
-    <aside data-drawer-motion={closing ? "out" : "in"} inert={closing} aria-hidden={closing || undefined} aria-label={t("publishedApps.preview.aria", { name: title })} data-app-preview={url} style={{ width: panelWidth, "--drawer-width": `${panelWidth}px` } as CSSProperties}
-      className="relative flex h-full shrink-0 flex-col border-l border-hairline/40 bg-panel max-md:absolute max-md:inset-0 max-md:z-40 max-md:w-full!">
+    <RightSidePanel ref={panel} data-right-side-panel="app-preview" data-drawer-motion={closing ? "out" : "in"} inert={closing} aria-hidden={closing || undefined} aria-label={t("publishedApps.preview.aria", { name: title })} data-app-preview={url} style={{ width: panelWidth, "--drawer-width": `${panelWidth}px` } as CSSProperties}
+      className="max-md:absolute max-md:inset-0 max-md:z-40 max-md:w-full!">
       <div
         ref={separatorRef}
         role="separator"
@@ -48,21 +52,21 @@ function PreviewPanel({ url, title, loginOnly, closing }: { closing: boolean; ur
         onPointerMove={onResizeMove}
         onPointerUp={(event) => { setDragging(false); onResizeEnd(event); }}
         onPointerCancel={(event) => { setDragging(false); onResizeEnd(event); }}
-        className="absolute inset-y-0 left-0 z-10 w-1.5 cursor-col-resize hover:bg-accent/40 focus-visible:bg-accent/60 max-md:hidden"
+        className="absolute inset-y-0 left-0 z-10 w-1.5 cursor-col-resize hover:bg-bui-tint focus-visible:bg-bui-tint max-md:hidden"
       />
-      <header {...dragProps} className="ml-1.5 flex items-center gap-1 py-2.5 pl-2.5 pr-3">
+      <header {...dragProps} className="bui-side-head flex items-center gap-1 border-b border-dashed border-bui-line px-4 py-2.5">
         <div className="min-w-0 flex-1">
-          <h2 dir="auto" className="truncate text-[14px] font-semibold text-ink">{title}</h2>
-          <p dir="ltr" className="truncate text-[12px] text-ink-secondary" title={url}>{new URL(url).host}</p>
+          <h2 dir="auto" className="truncate text-[14px] font-semibold text-bui-ink">{title}</h2>
+          <p dir="ltr" className="truncate text-[12px] text-bui-muted" title={url}>{new URL(url).host}</p>
         </div>
-        <button type="button" className="ui-icon-button shrink-0" aria-label={t("webPanels.page.reload")} title={t("webPanels.page.reload")} onClick={() => setAttempt((n) => n + 1)}><RotateCw size={16} /></button>
-        <button type="button" className="ui-icon-button shrink-0" aria-label={t("webPanels.page.openInBrowser")} title={t("webPanels.page.openInBrowser")} onClick={() => void openExternalLink(url).catch(() => undefined)}><ExternalLink size={16} /></button>
-        <button type="button" className="ui-icon-button shrink-0" aria-label={t("publishedApps.preview.close")} title={t("publishedApps.preview.close")} onClick={closeAppPreview}><X size={18} /></button>
+        <BuiAction kind="icon" aria-label={t("webPanels.page.reload")} title={t("webPanels.page.reload")} onClick={() => setAttempt((n) => n + 1)}><RotateCw size={16} /></BuiAction>
+        <BuiAction kind="icon" aria-label={t("webPanels.page.openInBrowser")} title={t("webPanels.page.openInBrowser")} onClick={() => void openExternalLink(url).catch(() => undefined)}><ExternalLink size={16} /></BuiAction>
+        <BuiAction kind="icon" data-autofocus="" aria-label={t("publishedApps.preview.close")} title={t("publishedApps.preview.close")} onClick={closeAppPreview}><X size={18} /></BuiAction>
       </header>
       {/* A cross-origin frame swallows the pointer, so the resize drag would stop the moment it crossed the site. */}
       <div className={dragging ? "pointer-events-none flex min-h-0 flex-1 flex-col" : "flex min-h-0 flex-1 flex-col"}>
         <SiteFrame url={url} title={title} loginOnly={loginOnly} attempt={attempt} />
       </div>
-    </aside>
+    </RightSidePanel>
   );
 }

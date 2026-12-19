@@ -1,3 +1,4 @@
+import { BuiAction, BuiTextField } from "@/beautiful";
 import { useCallback, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ArrowDown, ArrowUp, Check, Copy, Download, Search, WrapText } from "lucide-react";
@@ -52,21 +53,22 @@ export function RichTable({ columns, rows, name = t("table.title"), filePreview 
   const search = (className: string) => (
     <label className={className}>
       <Search size={13} aria-hidden="true" />
-      <input value={query} onChange={(event) => setQuery(event.target.value)} aria-label={t("table.search")}
-        placeholder={t("table.search")} className="w-full min-w-0 bg-transparent py-1 text-xs text-ink outline-none placeholder:text-ink-tertiary focus:bg-raised/50" />
+      <BuiTextField value={query} onChange={(event) => setQuery(event.target.value)} aria-label={t("table.search")}
+        placeholder={t("table.search")} className="bui-table-search" />
     </label>
   );
   const sortBy = (column: number) => setSort(sort?.column !== column ? { column, descending: false } : !sort.descending ? { column, descending: true } : null);
   return <div className="chat-table">
-    <div className={cn("rich-table w-fit min-w-[min(100%,var(--chat-prose-max))] max-w-full overflow-hidden rounded-xl border border-hairline/50 text-ink", "bg-panel")} dir="ltr">
-      <div className="flex flex-wrap items-center gap-1 border-b border-hairline/40 px-2 py-1.5">
-        {search("flex min-w-24 flex-1 items-center gap-2 px-1 text-ink-secondary")}
-        <button type="button" className="table-action" aria-label={t("table.wrap")} title={t("table.wrap")} aria-pressed={wrap} onClick={() => setWrap(!wrap)}><WrapText size={14} /></button>
-        <button type="button" className="table-action" aria-label={t("table.copy")} title={t("table.copy")} onClick={() => void copy()}>{copyState === "copied" ? <Check size={14} /> : <Copy size={14} />}</button>
-        <button type="button" className="table-action" aria-label={t("table.download")} title={t("table.download")} onClick={download}><Download size={14} /></button>
+    <div className={cn("rich-table max-w-full overflow-hidden rounded-bui-card border border-bui-line bg-bui-surface text-bui-ink",
+      filePreview ? "w-full" : "w-fit min-w-[min(100%,var(--chat-prose-max))]")} dir="ltr">
+      <div className="flex flex-wrap items-center gap-1 border-b border-bui-line px-2 py-1.5">
+        {search("flex min-w-24 flex-1 items-center gap-2 px-1 text-bui-muted")}
+        <BuiAction kind="icon" aria-label={t("table.wrap")} title={t("table.wrap")} aria-pressed={wrap} onClick={() => setWrap(!wrap)}><WrapText size={14} /></BuiAction>
+        <BuiAction kind="icon" aria-label={t("table.copy")} title={t("table.copy")} onClick={() => void copy()}>{copyState === "copied" ? <Check size={14} /> : <Copy size={14} />}</BuiAction>
+        <BuiAction kind="icon" aria-label={t("table.download")} title={t("table.download")} onClick={download}><Download size={14} /></BuiAction>
       </div>
       <TableViewport columns={columns} rows={rows} order={order} name={name} wrap={wrap} large={filePreview} sort={sort} direction={direction} headless={headless} onSort={sortBy} />
-      <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline/40 px-3 py-2 text-[11px] text-ink-secondary">
+      <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-bui-line px-3 py-2 text-[11px] text-bui-muted">
         <span role="status">{t("table.count", { shown: order.length.toLocaleString(intlLocale()), total: rows.length.toLocaleString(intlLocale()), columns: columns.length })}</span>
         {copyState !== "idle" && <span role={copyState === "failed" ? "alert" : "status"}>{t(copyState === "failed" ? "table.copyFailed" : "table.copied")}</span>}
       </footer>
@@ -147,7 +149,7 @@ function useTableTooltip() {
   });
   return { bind, close, card: preview && overlayPortal(
     <div ref={tooltip} id={id} role="tooltip" data-look="tooltip" dir="auto"
-      className="fixed z-50 max-h-[min(50dvh,20rem)] w-max max-w-[min(28rem,calc(100vw-1rem))] overflow-auto overscroll-contain whitespace-pre-wrap rounded-xl bg-composer px-3 py-2 text-sm leading-5 text-ink shadow-lg ring-1 ring-hairline/40 [overflow-wrap:anywhere]"
+      className="fixed z-50 max-h-[min(50dvh,20rem)] w-max max-w-[min(28rem,calc(100vw-1rem))] overflow-auto overscroll-contain whitespace-pre-wrap rounded-bui-card bg-bui-surface px-3 py-2 text-sm leading-5 text-bui-ink shadow-bui-overlay ring-1 ring-bui-line [overflow-wrap:anywhere]"
       onPointerEnter={() => clearTimeout(timer.current)}
       onPointerLeave={() => { if (preview.hover) closeSoon(preview.anchor); }}>
       {preview.text}
@@ -217,26 +219,26 @@ function TableViewport({ columns, rows, order, name, wrap, large, sort, onSort, 
   const header = (column: TableColumn, index: number) => column.content ?? (column.text || t("table.column", { number: index + 1 }));
   const arrow = (index: number, className?: string) => sort?.column === index && sort.descending ? <ArrowDown size={12} className={className} /> : <ArrowUp size={12} className={cn(className, sort?.column !== index && "opacity-35")} />;
   return <div ref={scroll} tabIndex={fit ? undefined : 0} role="region" aria-label={name}
-    className={cn("overflow-auto overscroll-x-contain touch-pan-x touch-pan-y focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60")}
+    className="overflow-auto overscroll-x-contain touch-pan-x touch-pan-y focus-visible:outline-none focus-visible:inset-ring-2 focus-visible:inset-ring-bui-brand/60"
     style={{ maxHeight: large ? "65dvh" : virtual || !wrap ? 400 : undefined }} data-fit={fit || undefined}>
     <table dir={direction} aria-label={name} aria-rowcount={order.length + 1} className={cn("border-separate border-spacing-0 text-[14px]", fit ? "w-full table-auto" : "min-w-full table-fixed")} style={fit ? undefined : { width: widths.reduce((a, b) => a + b, 0) }}>
       {!fit && <colgroup>{widths.map((width, index) => <col key={index} style={{ width }} />)}</colgroup>}
-      <thead ref={heading} hidden={headless} className="sticky top-0 z-10 bg-raised"><tr aria-rowindex={1}>
+      <thead ref={heading} hidden={headless} className="sticky top-0 z-10 bg-bui-canvas"><tr aria-rowindex={1}>
         {columns.map((column, index) => <th key={index} scope="col" aria-sort={sort?.column === index ? sort.descending ? "descending" : "ascending" : "none"}
-          className={"h-10 border-b border-hairline/60 px-3 py-2 font-medium"} style={{ textAlign: alignment(column, index) }}>
+          className={"h-10 border-b border-bui-line px-3 py-2 font-medium"} style={{ textAlign: alignment(column, index) }}>
           <div className="inline-flex max-w-full items-center gap-1 whitespace-nowrap" style={fit ? { minWidth: minimums[index] } : undefined}>
             <span dir="auto" className="min-w-0 truncate" {...(column.text ? bind(`heading:${index}`, column.text) : {})}>{header(column, index)}</span>
-            <button type="button" className="inline-flex shrink-0 rounded interaction:bg-raised/50 focus-visible:outline-accent" aria-label={sortLabel(column, index)} title={sortLabel(column, index)} onClick={() => onSort(index)}>{arrow(index)}</button>
+            <BuiAction kind="icon" className="size-5" aria-label={sortLabel(column, index)} title={sortLabel(column, index)} onClick={() => onSort(index)}>{arrow(index)}</BuiAction>
           </div>
         </th>)}
       </tr></thead>
       <tbody>
         {before > 0 && <tr aria-hidden="true"><td colSpan={columns.length} style={{ height: before, padding: 0 }} /></tr>}
         {items.map((item) => <tr key={item.key} data-index={item.index} ref={virtual ? virtualizer.measureElement : undefined} aria-rowindex={item.index + 2}
-          className={item.index % 2 ? "bg-inset/35 interaction:bg-raised/50" : "interaction:bg-raised/50"}>
+          className={item.index % 2 ? "bg-bui-inset/35 interaction:bg-bui-hover" : "interaction:bg-bui-hover"}>
           {columns.map((column, index) => {
             const cell = rows[order[item.index]!]![index];
-            return <td key={index} className={"border-b border-hairline/20 px-3 py-2.5 align-top tabular-nums"} style={{ textAlign: cell?.align ?? alignment(column, index), verticalAlign: cell?.vAlign }}>
+            return <td key={index} className={"border-b border-bui-line/20 px-3 py-2.5 align-top tabular-nums"} style={{ textAlign: cell?.align ?? alignment(column, index), verticalAlign: cell?.vAlign }}>
               <div dir="auto" {...(!wrap && cell?.text ? bind(`${item.key}:${index}`, cell.text) : {})} className={wrap ? "whitespace-pre-wrap break-words [overflow-wrap:anywhere]" : "truncate"}>{cell?.content ?? cell?.text}</div>
             </td>;
           })}
@@ -245,6 +247,6 @@ function TableViewport({ columns, rows, order, name, wrap, large, sort, onSort, 
       </tbody>
     </table>
     {card}
-    {order.length === 0 && <p className="p-8 text-center text-sm text-ink-secondary">{t(rows.length ? "table.noResults" : "table.empty")}</p>}
+    {order.length === 0 && <p className="p-8 text-center text-sm text-bui-muted">{t(rows.length ? "table.noResults" : "table.empty")}</p>}
   </div>;
 }

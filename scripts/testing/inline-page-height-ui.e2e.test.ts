@@ -60,7 +60,6 @@ h2{margin:0;height:40px;font-size:18px;line-height:24px}
 <div class="row">Monday: design review</div><div class="row">Tuesday: ship the beta</div>
 <div class="row">Wednesday: customer calls</div><div class="row">Thursday: retro</div></body></html>`;
 const FLOWING_HEIGHT = 16 + 40 + 4 * 56 + 16;
-const PREVIEW_HEIGHT = 296;
 
 const PAGES = [
   { key: "map-layer", input: { title: "Ferry map", html: MAP_LAYER } },
@@ -78,7 +77,7 @@ afterAll(async () => {
   if (ownsEvidenceDir) await removeTempDir(evidenceDir);
 });
 
-(enabled ? it : it.skip)("shows every page in a fixed preview card, the page inside at its own height", async () => {
+(enabled ? it : it.skip)("keeps inline chat pages interactive at their requested or content height", async () => {
   mkdirSync(evidenceDir, { recursive: true });
   const calls = join(evidenceDir, "tool-calls.json");
   child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "scripts/control-omb.ts"), "ui", "launch"], {
@@ -104,10 +103,11 @@ afterAll(async () => {
       rows: rows.length,
       title: row.getAttribute('aria-label'),
       state: row.dataset.appState,
+      interactive: !row.querySelector('[data-app-box]')?.hasAttribute('inert') && !!row.querySelector('[data-page-tools]'),
       box: Math.round(row.querySelector('[data-app-box]')?.getBoundingClientRect().height ?? 0),
       frame: Math.round(row.querySelector('iframe[data-app-frame]')?.getBoundingClientRect().height ?? 0),
     };
-  })()`)).result as { rows: number; title: string; state: string; box: number; frame: number } | null;
+  })()`)).result as { rows: number; title: string; state: string; interactive: boolean; box: number; frame: number } | null;
 
   const measured: Record<string, { box: number; frame: number }> = {};
   for (const [index, page] of PAGES.entries()) {
@@ -122,16 +122,17 @@ afterAll(async () => {
       const latest = JSON.parse(last[0]!) as Awaited<ReturnType<typeof newest>>;
       return last.length === 4 && new Set(last).size === 1 && latest?.rows === index + 1 && latest.state === "live";
     }, { timeout: 30_000, interval: 1_000 }).toBe(true);
-    const { box, frame } = (await newest())!;
+    const { box, frame, interactive } = (await newest())!;
+    expect(interactive).toBe(true);
     measured[page.key] = { box, frame };
     await ui("screenshot", handle, "--out", join(evidenceDir, `${page.key}.png`));
   }
   writeFileSync(join(evidenceDir, "heights.json"), `${JSON.stringify(measured, null, 2)}\n`);
 
   expect(measured).toEqual({
-    "map-layer": { box: PREVIEW_HEIGHT, frame: 520 },
-    "map-layer-400": { box: PREVIEW_HEIGHT, frame: 400 },
-    "map-percent": { box: PREVIEW_HEIGHT, frame: 520 },
-    flowing: { box: PREVIEW_HEIGHT, frame: FLOWING_HEIGHT },
+    "map-layer": { box: 520, frame: 520 },
+    "map-layer-400": { box: 400, frame: 400 },
+    "map-percent": { box: 520, frame: 520 },
+    flowing: { box: FLOWING_HEIGHT, frame: FLOWING_HEIGHT },
   });
 }, LAUNCH_TIMEOUT_MS + 240_000);

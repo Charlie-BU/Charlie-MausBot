@@ -63,9 +63,10 @@ afterEach(() => {
 describe("a bot's page as a compact card", () => {
   it("keeps the keyboard out of the preview, in a chat and in a room, and leaves the card's own buttons reachable", async () => {
     for (const room of [false, true]) {
-      await render(row(payload()), room);
+      await render(row(payload({ height: 520 })), room);
       const box = card().querySelector<HTMLElement>("[data-app-box]")!;
-      expect(box.querySelector("iframe")).not.toBeNull();
+      expect(box.style.height).toBe("296px");
+      expect(box.querySelector("iframe")?.style.height).toBe("520px");
       expect(box.hasAttribute("inert")).toBe(true);
       expect(opener().closest("[inert]")).toBeNull();
       expect(card().querySelector("[data-page-footer]")!.closest("[inert]")).toBeNull();
@@ -248,7 +249,7 @@ describe("a bot's page as a compact card", () => {
     await render(row(payload()));
     await pageSays(false);
     const fade = card().querySelector<HTMLElement>("[data-app-box] > [data-page-fade]")!;
-    expect(fade.className).toContain("bg-gradient-to-t from-composer to-transparent");
+    expect(fade.className).toContain("bg-gradient-to-t from-bui-surface to-transparent");
     expect(fade.className).toContain("h-8");
     expect(fade.className).not.toMatch(/blur|mask|backdrop/);
     expect(card().querySelector("[data-page-footer]")!.className).toContain("border-t");

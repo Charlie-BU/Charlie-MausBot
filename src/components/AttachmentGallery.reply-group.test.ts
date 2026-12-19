@@ -57,7 +57,7 @@ describe("the group beneath a reply", () => {
   });
 
   it("keeps a right to left file name in its own direction", () => {
-    expect(html).toContain('dir="auto" class="min-w-0 truncate text-ink [unicode-bidi:isolate]">أخبار الذكاء الاصطناعي 9 أكتوبر.md');
+    expect(html).toContain('dir="auto" class="min-w-0 truncate text-bui-ink [unicode-bidi:isolate]">أخبار الذكاء الاصطناعي 9 أكتوبر.md');
   });
 
   it("draws images as small thumbnails", () => {

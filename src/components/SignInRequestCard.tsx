@@ -1,9 +1,9 @@
 import { BuiAlert, BuiChoiceRow } from "@/beautiful";
 import { InboxRequest, InboxPrimary, InboxAction } from "./inbox/InboxRequest";
 import { useRef, useState } from "react";
-import { Check, Hand, KeyRound, Loader2, LockKeyhole, LogIn, RefreshCw, X } from "lucide-react";
+import { Check, KeyRound, Loader2, LockKeyhole, LogIn, RefreshCw, X } from "lucide-react";
 
-import type { ComputerHelpRef } from "../../shared/wire";
+export { SignInBanner } from "./SignInBanner";
 import { browserMatesOf } from "../../shared/logins";
 import { signInOutcome } from "../../shared/sign-in-request";
 import { cn } from "@/lib/cn";
@@ -203,70 +203,5 @@ export function SignInRequestCard({
       )}
       {error && (inbox ? <BuiAlert type="error" content={error} /> : <p role="alert" className="mt-2 text-[12px] text-danger">{error}</p>)}
     </Card>
-  );
-}
-
-export function SignInBanner({
-  help,
-  askerName,
-  takeControl,
-  onError,
-}: {
-  help: ComputerHelpRef;
-  askerName: string;
-  takeControl?: { onClick: () => void; disabled?: boolean; pending?: boolean };
-  onError?: (message: string | null) => void;
-}) {
-  const [pending, setPending] = useState<"done" | "cancel" | null>(null);
-  const answer = async (choice: "done" | "cancel") => {
-    if (pending) return;
-    setPending(choice);
-    onError?.(null);
-    try { await answerSignIn(help, choice); }
-    catch (cause) { onError?.(cause instanceof Error ? cause.message : String(cause)); }
-    finally { setPending(null); }
-  };
-  return (
-    <div className="mt-3 rounded-xl border border-warning/25 bg-warning/10 p-4 text-start" data-testid="sign-in-banner">
-      <div className="text-[13px] leading-relaxed text-warning">
-        <b>{askerName}</b> {t("signIn.banner", { site: help.site })}
-      </div>
-      {help.place === "local" && (
-        <div className="mt-1 text-[12px] leading-relaxed text-ink-secondary">
-          {t(signInHostIsHere() ? "signIn.where.local" : "signIn.where.host", { name: askerName })}
-        </div>
-      )}
-      <div className="mt-2 flex gap-2">
-        {takeControl && (
-          <button
-            type="button"
-            onClick={takeControl.onClick}
-            disabled={takeControl.disabled}
-            className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-accent py-2 text-[13px] font-medium text-accent-ink hover:brightness-110 disabled:opacity-50"
-          >
-            {takeControl.pending ? <Loader2 size={14} className="animate-spin" /> : <Hand size={14} />}
-            {t("computer.takeControl")}
-          </button>
-        )}
-        <button
-          type="button"
-          onClick={() => void answer("done")}
-          disabled={pending !== null}
-          className={cn("flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-[13px] font-medium disabled:opacity-50",
-            takeControl ? "bg-control text-ink interaction:bg-raised/50" : "flex-1 bg-accent text-accent-ink hover:brightness-110")}
-        >
-          {pending === "done" ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
-          {t("signIn.done")}
-        </button>
-        <button
-          type="button"
-          onClick={() => void answer("cancel")}
-          disabled={pending !== null}
-          className="rounded-lg bg-control px-3 py-2 text-[13px] text-ink interaction:bg-raised/50 disabled:opacity-50"
-        >
-          {t("signIn.cancel")}
-        </button>
-      </div>
-    </div>
   );
 }

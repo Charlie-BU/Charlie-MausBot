@@ -1,3 +1,4 @@
+import { BuiAction } from "@/beautiful";
 import { useEffect, useMemo, useState } from "react";
 import { Check, Copy, Maximize2 } from "lucide-react";
 import { isTableAmount, tableCsv } from "@/lib/table-data";
@@ -38,36 +39,32 @@ export function CompactMarkdownTable({
 
   return (
     <div className="chat-table group/table relative my-1">
-      <div className="w-fit min-w-[min(100%,var(--chat-prose-max))] max-w-full overflow-hidden rounded-xl border border-hairline-subtle bg-panel text-ink" dir="ltr">
-        <div className="flex items-center justify-end gap-1 border-b border-hairline-subtle bg-raised/25 px-2 py-1">
-          <button
-            type="button"
-            className="table-action"
+      <div className="w-fit min-w-[min(100%,var(--chat-prose-max))] max-w-full overflow-hidden rounded-bui-card border border-bui-line bg-bui-surface text-bui-ink" dir="ltr">
+        <div className="flex items-center justify-end gap-1 border-b border-bui-line bg-bui-hover px-2 py-1">
+          <BuiAction kind="icon"
             aria-label={t("table.copy")}
             title={t("table.copy")}
             onClick={() => void copyCsv()}
           >
-            {copyState === "copied" ? <Check size={13} className="text-success" aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
-          </button>
-          <button
-            type="button"
-            className="table-action"
+            {copyState === "copied" ? <Check size={13} className="text-bui-success" aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
+          </BuiAction>
+          <BuiAction kind="icon"
             aria-label={t("table.search")}
             title={t("table.search")}
             onClick={onExpand}
           >
             <Maximize2 size={13} aria-hidden="true" />
-          </button>
+          </BuiAction>
         </div>
         <div className="overflow-x-auto overscroll-x-contain touch-pan-x touch-pan-y">
           <table dir={direction} aria-label={t("table.title")} className="w-full border-separate border-spacing-0 text-[14px]">
-            <thead className="bg-raised/45">
+            <thead className="bg-bui-hover">
               <tr>
                 {columns.map((column, index) => (
                   <th
                     key={index}
                     scope="col"
-                    className="border-b border-hairline-subtle px-3 py-2 text-start font-medium text-ink"
+                    className="border-b border-bui-line px-3 py-2 text-start font-medium text-bui-ink"
                     style={{ textAlign: alignment(index) }}
                   >
                     <span dir="auto" className="block whitespace-nowrap">{column.content ?? column.text}</span>
@@ -77,13 +74,13 @@ export function CompactMarkdownTable({
             </thead>
             <tbody>
               {rows.map((row, rowIndex) => (
-                <tr key={rowIndex} className={cn("interaction:bg-raised/40", rowIndex % 2 === 1 && "bg-inset/25")}>
+                <tr key={rowIndex} className={cn("interaction:bg-bui-hover", rowIndex % 2 === 1 && "bg-bui-inset/25")}>
                   {columns.map((_column, colIndex) => {
                     const cell = row[colIndex];
                     return (
                       <td
                         key={colIndex}
-                        className={cn("px-3 py-2 align-top tabular-nums", rowIndex < rows.length - 1 && "border-b border-hairline/15")}
+                        className={cn("px-3 py-2 align-top tabular-nums", rowIndex < rows.length - 1 && "border-b border-bui-line/15")}
                         style={{ textAlign: cell?.align ?? alignment(colIndex), verticalAlign: cell?.vAlign }}
                       >
                         <div dir="auto" className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">

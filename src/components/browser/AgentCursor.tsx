@@ -34,8 +34,8 @@ export function AgentCursor({ phase, sequence, left, top, controller }: {
       aria-hidden="true"
       data-agent-cursor
     >
-      {phase === "click" ? <span key={sequence} className="absolute left-0.5 top-0.5 size-4 animate-ping rounded-full bg-accent/25 motion-reduce:animate-none" /> : null}
-      <MousePointer2 className="relative size-5 -translate-x-0.5 -translate-y-0.5 fill-card text-accent drop-shadow-sm" strokeWidth={2} />
+      {phase === "click" ? <span key={sequence} className="absolute left-0.5 top-0.5 size-4 animate-ping rounded-full bg-bui-tint motion-reduce:animate-none" /> : null}
+      <MousePointer2 className="relative size-5 -translate-x-0.5 -translate-y-0.5 fill-bui-surface text-bui-link drop-shadow-sm" strokeWidth={2} />
     </div>
   );
 }

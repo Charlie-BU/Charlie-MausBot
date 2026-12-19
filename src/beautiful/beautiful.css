@@ -1056,7 +1056,8 @@
   gap: 8px;
   padding: 36px 20px;
   text-align: center;
-  color: var(--b-ink-3);
+  color: var(--b-ink-2);
+  overflow-wrap: anywhere;
 }
 
 @keyframes bui-spin {

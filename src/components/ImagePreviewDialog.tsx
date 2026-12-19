@@ -1,3 +1,4 @@
+import { BuiAction, useBuiScope } from "@/beautiful";
 import { CachedChatImage } from "./CachedChatImage";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { overlayPortal as createPortal } from "@/components/ModalPresence";
@@ -13,7 +14,6 @@ import type { PreviewImage } from "./AttachmentPreview";
 import { previewKeyAction, usePreviewGestures, nextImageIndex } from "./AttachmentPreviewNavigation";
 import { CopyImageButton } from "./CopyImageButton";
 import { useDismissMotion, useHeldMenuMotion } from "./MenuMotion";
-import { MENU_ITEM, MENU_SHEET } from "./menu-recipe";
 
 export function AttachmentPreviewDialog({
   image,
@@ -26,6 +26,7 @@ export function AttachmentPreviewDialog({
   initialIndex?: number;
   onClose: () => void;
 }) {
+  const scope = useBuiScope("fixed inset-0 z-[70] flex touch-none items-center justify-center overflow-hidden overscroll-none bg-bui-media outline-none");
   const items = images?.length ? images : [image];
   const [index, setIndex] = useState(() => Math.min(Math.max(initialIndex, 0), items.length - 1));
   const current = items[index] ?? image;
@@ -68,6 +69,7 @@ export function AttachmentPreviewDialog({
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     dialogRef.current?.focus();
     const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || imeComposing(event)) return;
       if (event.key === "Escape" && menuRef.current && !menuRef.current.hasAttribute("inert")) {
         event.preventDefault();
         event.stopPropagation();
@@ -166,7 +168,7 @@ export function AttachmentPreviewDialog({
       aria-modal="true"
       aria-label={t("attach.previewAria", { name: current.name })}
       tabIndex={-1}
-      className="fixed inset-0 z-[70] flex touch-none items-center justify-center overflow-hidden overscroll-none bg-black outline-none"
+      {...scope}
       {...handlers}
       onClick={event => {
         if (menu && !menuRef.current?.contains(event.target as Node)) {
@@ -184,6 +186,11 @@ export function AttachmentPreviewDialog({
         setMenu({ x: event.clientX, y: event.clientY });
       }}
     >
+      {items.length > 1 && (
+        <span className="sr-only" role="status" aria-atomic="true">
+          {t("attach.position", { index: index + 1, count: items.length })} · <bdi>{current.name}</bdi>
+        </span>
+      )}
       <div ref={trackRef} data-preview-track="" className="pointer-events-none absolute inset-0"
         style={{ transform: `translateX(calc(${-100 * index}% + var(--preview-drag-x, 0px))) translateY(var(--preview-drag-y, 0px))` }}>
         {items.slice(Math.max(0, index - 1), index + 2).map((item, offset) => {
@@ -193,23 +200,22 @@ export function AttachmentPreviewDialog({
             <div key={position} inert={!active} aria-hidden={!active} className="absolute inset-y-0 flex w-full items-center justify-center"
               style={{ left: `${position * 100}%` }}>
               {active && !loaded && !failed && (
-                <div className="absolute inset-0 flex animate-pulse items-center justify-center bg-white/[0.055]" role="status">
-                  <span className="flex items-center gap-2 text-[13px] text-white/55">
+                <div className="absolute inset-0 flex animate-pulse items-center justify-center bg-bui-surface/[0.055]" role="status">
+                  <span className="flex items-center gap-2 text-[13px] text-bui-paper/55">
                     <LoaderCircle size={17} className="animate-spin" /> {t("attach.imageLoading")}
                   </span>
                 </div>
               )}
               {active && failed ? (
-                <div className="pointer-events-auto flex flex-col items-center gap-3 text-white/60" role="alert">
+                <div className="pointer-events-auto flex flex-col items-center gap-3 text-bui-paper/60" role="alert">
                   <ImageOff size={34} />
                   <span className="text-[13px]">{t("attach.imageFailed")}</span>
-                  <button
-                    type="button"
+                  <BuiAction kind="custom"
                     onClick={retry}
-                    className="flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/10 px-3 py-1.5 text-[12px] text-white hover:bg-white/15"
+                    className="flex items-center gap-1.5 rounded-bui-control border border-bui-paper/15 bg-bui-paper/10 px-3 py-1.5 text-[12px] text-bui-paper hover:bg-bui-paper/15"
                   >
                     <RotateCcw size={13} /> {t("chat.retry")}
-                  </button>
+                  </BuiAction>
                 </div>
               ) : (
                 <CachedChatImage
@@ -249,7 +255,7 @@ export function AttachmentPreviewDialog({
       </div>
       {menuMotion.shown && menuMotion.value && (
         <div ref={menuRef} {...menuMotion.exitProps} data-overlay-fade={menuMotion.closing ? "out" : "in"} role="group" aria-label={current.name}
-          className={cn("fixed z-20 w-52 max-w-[calc(100vw-16px)]", MENU_SHEET)}
+          className="bui-flyout fixed z-20 w-52 max-w-[calc(100vw-16px)] p-1"
           style={{ left: Math.max(8, Math.min(menuMotion.value.x, window.innerWidth - 216)), top: Math.max(8, Math.min(menuMotion.value.y, window.innerHeight - 112)) }}
           onContextMenu={event => { event.preventDefault(); event.stopPropagation(); }}>
           <CopyImageButton name={current.name} state={copyState} copy={copy} supported={copySupported} mac={mac} />
@@ -257,9 +263,9 @@ export function AttachmentPreviewDialog({
             target="_blank" rel="noreferrer"
             aria-keyshortcuts={mac ? "Meta+S" : "Control+S"}
             aria-label={t("attach.downloadAria", { name: current.name })}
-            className={cn(MENU_ITEM, "text-ink interaction:bg-raised/50")}>
+            className="bui-press bui-press-option text-[13px] text-bui-ink hover:bg-bui-hover">
             <Download size={16} /> {t("attach.download")}
-            <kbd aria-hidden="true" className="ms-auto text-ink-tertiary">{mac ? "⌘S" : "Ctrl+S"}</kbd>
+            <kbd aria-hidden="true" className="ms-auto text-bui-muted">{mac ? "⌘S" : "Ctrl+S"}</kbd>
           </a>
         </div>
       )}

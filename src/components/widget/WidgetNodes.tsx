@@ -1,3 +1,4 @@
+import { BuiAction } from "@/beautiful";
 import type { CSSProperties, KeyboardEvent, ReactNode } from "react";
 import { Check, LoaderCircle } from "lucide-react";
 import { cn } from "@/lib/cn";
@@ -24,7 +25,7 @@ export interface WidgetWhere {
   cell?: boolean;
 }
 
-const RULE = "bg-ink/[0.12]";
+const RULE = "bg-bui-canvas";
 
 export function WidgetChildren({ nodes, where }: { nodes: WidgetNode[]; where: WidgetWhere }) {
   return <>{nodes.map((child, index) => <WidgetNodeView key={child.id ?? index} node={child} where={where} />)}</>;
@@ -50,7 +51,7 @@ export function WidgetNodeView({ node, where }: { node: WidgetNode; where: Widge
     case "Label":
       return <LabelNode node={node} where={where} />;
     case "Markdown":
-      return <div className="min-w-0 text-[14px] text-ink [&_.chat-md]:leading-[21px]!"><ChatMarkdown text={widgetString(node, "value") ?? ""} /></div>;
+      return <div className="min-w-0 text-[14px] text-bui-ink [&_.chat-md]:leading-[21px]!"><ChatMarkdown text={widgetString(node, "value") ?? ""} /></div>;
     case "Image":
       return <WidgetImage node={node} where={where} />;
     case "Icon": {
@@ -58,7 +59,7 @@ export function WidgetNodeView({ node, where }: { node: WidgetNode; where: Widge
       const ink = INK[widgetString(node, "color") ?? ""];
       if (!(where.item && where.lead)) return <WidgetGlyph name={node.name} size={size} className={ink} />;
       return (
-        <span className={cn("flex size-10 shrink-0 items-center justify-center rounded-[8px] bg-inset group-hover/row:bg-raised/50 group-aria-checked/row:bg-composer", ink ?? "text-ink-secondary")}>
+        <span className={cn("flex size-10 shrink-0 items-center justify-center rounded-[8px] bg-bui-inset group-hover/row:bg-bui-hover group-aria-checked/row:bg-bui-surface", ink ?? "text-bui-muted")}>
           <WidgetGlyph name={node.name} size={size} />
         </span>
       );
@@ -123,7 +124,7 @@ function Layout({ node, where }: { node: WidgetNode; where: WidgetWhere }) {
     JUSTIFY[widgetString(node, "justify") ?? ""],
     axis === "row" && (node.wrap === true || flows(shown)) && "flex-wrap",
     BACKGROUND[widgetString(node, "background") ?? ""],
-    widgetNumber(node, "border") ? "border-solid border-ink/[0.12]" : null,
+    widgetNumber(node, "border") ? "border-solid border-bui-line" : null,
     where.card && node.type === "Row" && (stacked ? "py-2.5" : "min-h-[44px]"),
   );
   const style: CSSProperties = { gap, ...boxStyle(node) };
@@ -131,7 +132,7 @@ function Layout({ node, where }: { node: WidgetNode; where: WidgetWhere }) {
   if (!isForm || where.form) return <div className={className} style={style}>{children}</div>;
   const onKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
     const target = event.target;
-    if (event.key !== "Enter" || imeComposing(event.nativeEvent) || !(target instanceof HTMLInputElement) || target.type === "checkbox" || target.type === "radio") return;
+    if (event.key !== "Enter" || imeComposing(event.nativeEvent) || !(target instanceof HTMLInputElement) || target.type === "checkbox" || target.type === "radio" || target.closest(".rich-table")) return;
     event.preventDefault();
     const ref = submitRef(node, form);
     if (ref) form.press(ref);
@@ -139,7 +140,7 @@ function Layout({ node, where }: { node: WidgetNode; where: WidgetWhere }) {
   return <form noValidate onSubmit={(event) => event.preventDefault()} onKeyDown={onKeyDown} className={className} style={style}>{children}</form>;
 }
 
-export const WIDGET_ROW = "flex min-h-[60px] w-full min-w-0 rounded-2xl px-2 py-2.5 text-start";
+export const WIDGET_ROW = "flex min-h-[60px] w-full min-w-0 rounded-bui-window px-2 py-2.5 text-start";
 export const WIDGET_ROW_CONTROLS = "button, a, input, select, textarea, label, [role='button']";
 
 /**
@@ -157,12 +158,12 @@ export function WidgetListRow({ node }: { node: WidgetNode }) {
   ));
   if (!entry) return <div className={shape} style={style}>{content}</div>;
   const pressed = form.pendingRef === node.id
-    ? <LoaderCircle aria-hidden="true" size={14} className="shrink-0 animate-spin text-ink-tertiary" />
-    : form.sentRef === node.id ? <Check aria-hidden="true" size={14} className="shrink-0 text-success" /> : null;
-  const className = cn(shape, "transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus", live ? "group/row cursor-pointer interaction:bg-raised/50" : "cursor-default");
+    ? <LoaderCircle aria-hidden="true" size={14} className="shrink-0 animate-spin text-bui-muted" />
+    : form.sentRef === node.id ? <Check aria-hidden="true" size={14} className="shrink-0 text-bui-success" /> : null;
+  const className = cn(shape, "transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bui-brand", live ? "group/row cursor-pointer interaction:bg-bui-hover" : "cursor-default");
   const shared = { "data-widget-ref": node.id, "aria-busy": form.pendingRef === node.id || undefined, title: widgetActionUrl(entry), className, style };
   if (!holdsControl(node)) {
-    return <button type="button" {...shared} disabled={!live} onClick={() => form.press(node.id)}>{content}{pressed}</button>;
+    return <BuiAction kind="custom" {...shared} disabled={!live} onClick={() => form.press(node.id)}>{content}{pressed}</BuiAction>;
   }
   return (
     <div
@@ -185,7 +186,7 @@ export function WidgetListRow({ node }: { node: WidgetNode }) {
   );
 }
 
-const CLICKABLE = new Set(["Button", "Image", "ListViewItem", "Markdown"]);
+const CLICKABLE = new Set(["Button", "Image", "ListViewItem", "Markdown", "Chart", "Table"]);
 function holdsControl(node: WidgetNode): boolean {
   return kids(node).some((child) => CLICKABLE.has(child.type) || WIDGET_FIELD_TYPES.has(child.type) || holdsControl(child));
 }
@@ -204,9 +205,9 @@ const CELL: WidgetWhere = { axis: "col", gap: 0, cell: true };
 const drawCell = (cell: WidgetNode): ReactNode => <WidgetChildren nodes={kids(cell)} where={CELL} />;
 
 const TYPE: Record<string, { sizes: Record<string, readonly [string, number]>; weight?: string; ink: string }> = {
-  Text: { sizes: TEXT_SIZE, ink: "text-ink" },
-  Title: { sizes: TITLE_SIZE, weight: "font-semibold", ink: "text-ink" },
-  Caption: { sizes: CAPTION_SIZE, ink: "text-ink-secondary" },
+  Text: { sizes: TEXT_SIZE, ink: "text-bui-ink" },
+  Title: { sizes: TITLE_SIZE, weight: "font-semibold", ink: "text-bui-ink" },
+  Caption: { sizes: CAPTION_SIZE, ink: "text-bui-muted" },
 };
 
 function TextNode({ node, where }: { node: WidgetNode; where: WidgetWhere }) {
@@ -248,7 +249,7 @@ function LabelNode({ node, where }: { node: WidgetNode; where: WidgetWhere }) {
       htmlFor={field && field.type !== "RadioGroup" && field.type !== "DayPicker" ? widgetFieldId(form, field.name) : undefined}
       dir="auto"
       className={cn(
-        "min-w-0", above ? WIDGET_CAPTION : "shrink-0 text-[14px] leading-5 text-ink-secondary",
+        "min-w-0", above ? WIDGET_CAPTION : "shrink-0 text-[14px] leading-5 text-bui-muted",
         TEXT_SIZE[widgetString(node, "size") ?? ""]?.[0], WEIGHT[widgetString(node, "weight") ?? ""], INK[widgetString(node, "color") ?? ""],
         TEXT_ALIGN[widgetString(node, "textAlign") ?? ""],
       )}
