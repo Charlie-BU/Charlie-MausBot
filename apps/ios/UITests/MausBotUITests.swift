@@ -1799,4 +1799,22 @@ final class MausBotUITests: XCTestCase {
         visible("close-panel").tap()
         visible("chief")
     }
+
+    func testLongMarkdownScrollPerformance() {
+        launch(extra: ["--ui-long"])
+        visible("chief").tap()
+        _ = visible("reply-long")
+        let options = XCTMeasureOptions()
+        options.invocationOptions = [.manuallyStop]
+        options.iterationCount = 5
+        let upper = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))
+        let lower = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.72))
+        measure(metrics: [XCTOSSignpostMetric.scrollingAndDecelerationMetric], options: options) {
+            upper.press(forDuration: 0.02, thenDragTo: lower, withVelocity: .fast, thenHoldForDuration: 0)
+            Thread.sleep(forTimeInterval: 0.9)
+            stopMeasuring()
+            lower.press(forDuration: 0.02, thenDragTo: upper, withVelocity: .fast, thenHoldForDuration: 0)
+            Thread.sleep(forTimeInterval: 0.7)
+        }
+    }
 }

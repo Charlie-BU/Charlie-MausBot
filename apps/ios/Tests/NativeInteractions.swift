@@ -309,6 +309,18 @@ final class NativeInteractions: XCTestCase {
         withExtendedLifetime(endpoint) {}
     }
     #endif
+
+    func testLongMarkdownLayoutCost() {
+        let text = Showcase.longMarkdown
+        XCTAssertGreaterThan(text.count, 18_000)
+        measure {
+            let host = UIHostingController(rootView: MarkdownView(text: text).environment(Navigation()).frame(width: 340))
+            let size = host.sizeThatFits(in: CGSize(width: 340, height: CGFloat.greatestFiniteMagnitude))
+            host.view.frame = CGRect(origin: .zero, size: size)
+            host.view.layoutIfNeeded()
+            XCTAssertGreaterThan(size.height, 2000)
+        }
+    }
 }
 
 #if canImport(LiveKitWebRTC)
