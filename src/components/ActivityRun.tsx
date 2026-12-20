@@ -1,4 +1,4 @@
-import { BuiAction, useBuiScope } from "@/beautiful";
+import { BuiButton, useBuiScope } from "@/beautiful";
 import { useEffect, useState } from "react";
 import { ChevronDown, ChevronRight, Check } from "lucide-react";
 import type { Message } from "@/state/store";
@@ -22,14 +22,14 @@ export function ActivityRun({
   }, [forceOpen]);
   return (
     <div {...useBuiScope("flex min-w-0 flex-col items-start gap-1")}>
-      <BuiAction kind="chip" className="min-w-0 max-w-full gap-2"
+      <BuiButton size="sm" className="min-w-0 max-w-full gap-2"
         onClick={() => setOpen(!open)} aria-expanded={open}
-        title={open ? summary : t("chat.run.showSteps")}
+        data-bui-hint={open ? summary : t("chat.run.showSteps")}
       >
         {!open && <Check size={13} aria-hidden className="shrink-0 text-bui-success" />}
         <span className="min-w-0 max-w-[480px] truncate font-medium leading-5">{summary}</span>
         {open ? <ChevronDown size={13} aria-hidden /> : <ChevronRight size={13} aria-hidden />}
-      </BuiAction>
+      </BuiButton>
       {open && <div className="flex w-full min-w-0 flex-col gap-1">{children}</div>}
     </div>
   );

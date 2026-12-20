@@ -1,3 +1,4 @@
+import { BuiIconButton, IconLoader } from "@/beautiful";
 import { OverlayPresence } from "@/components/ModalPresence";
 import { BotEngineMark, BotModelBadge, botTooltip } from "./BotModelBadge";
 import { NeedsYouButton, OwnerPickerHost } from "./TeamOwner";
@@ -7,7 +8,7 @@ import { setAttentionPinned, useAttentionPinned } from "./inbox/attention-pinned
 import { OrganizationIdentity } from "./OrganizationIdentity";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type Dispatch } from "react";
 import { overlayPortal as createPortal } from "@/components/ModalPresence";
-import { Bot as BotIcon, Check, ChevronRight, ClipboardCopy, Crown, FolderInput, FolderPlus, LayoutTemplate, Loader2, MessageSquarePlus, MoreHorizontal, PanelLeft, Pencil, Phone, Pin, Plus, TextQuote, Trash2, Users, X } from "lucide-react";
+import { Bot as BotIcon, Check, ChevronRight, ClipboardCopy, Crown, FolderInput, FolderPlus, LayoutTemplate, MessageSquarePlus, MoreHorizontal, PanelLeft, Pencil, Phone, Pin, Plus, TextQuote, Trash2, Users, X } from "lucide-react";
 import { sidebarState } from "./sidebar-state"; import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select"; import { useStoreRef } from "@/state/store-ref"; import { sameDrawnBots } from "@/lib/drawn-bots";
 import { api, formatTime, visibleMessages, currentTaskBot, openBot, openThread, type Action, type AppState, type Bot, type BotProject, type Group, type InstanceInfo, type Message } from "@/state/store";
 import { approvalModeFor } from "../../shared/approval-mode";
@@ -25,6 +26,7 @@ import { activeLocale, t } from "@/lib/i18n";
 import { copyText } from "@/lib/copy-text";
 import type { LocaleKey } from "@/locales";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { useDepartmentDelete } from "./useDepartmentDelete";
 import { BulkSelectFilters, ThreadListFooter, deleteThreadsInBulk, retitleThreadsInBulk, useBulkSelect } from "./BulkSelectBar";
 import { RoomMark, StackedMauses } from "./StackedMauses";
 import { LocalComputerAutoWarning } from "./LocalComputerAutoWarning";
@@ -74,7 +76,7 @@ import { GlassBar, GlassScrollFrame, GlassScroller } from "./GlassScrollFrame";
 import { DesktopWorkspaceSwitcher, endCloudHowTo } from "./DesktopWorkspaceSwitcher"; import { PlaceTint } from "./PlaceTint"; import { ChromeRailToggle } from "./ChromeRailToggle";
 import { useCloudOwner } from "./CloudOwner"; import { OtherPlaceBots, OwnBotHomeMark } from "./OtherPlaceBots"; import { NewBotOtherPlaceItem, useNewBotHereLabel } from "./NewBotPlaceItems";
 import { SidebarSectionHeader } from "./SidebarSectionHeader";
-import { TeamMenuItems } from "./SidebarTeamMenu";
+import { DepartmentMenu, TeamMenuItems } from "./SidebarTeamMenu";
 import { MENU_ITEM, MENU_SHEET } from "./menu-recipe";
 export { TeamMenuItems };
 import { SidebarResizeHandle, useSidebarWidth } from "./SidebarResizeHandle";
@@ -94,7 +96,7 @@ import { SidebarAttentionPanel } from "./SidebarAttentionPanel";
 import { SidebarPinnedThreadsPanel } from "./SidebarPinnedThreadsPanel";
 import { useLiveMedia } from "@/lib/live-call-media";
 import { LiveCallPill, liveBadgeFor } from "./LiveCallPill";
-import { usePopoverDismiss } from "@/hooks/use-popover-dismiss";
+import { popoverClosesOnKey, usePopoverDismiss } from "@/hooks/use-popover-dismiss";
 import { myDefaultBot, useViewerEmail, useWelcomingBot } from "@/lib/default-bot";
 import { PinnedBotRoster, PinnedCircleThreadSection } from "./PinnedCircleThreads";
 import { archiveBotWithNotice, onArchiveNotice } from "./bot-archive";
@@ -591,7 +593,7 @@ export function BotThreadList({ bot, selected, pendingQueued, routineRuns, revea
             })} className="flex min-h-8 min-w-0 flex-1 cursor-grab select-none items-center gap-1.5 py-1 text-left text-[13px] font-semibold active:cursor-grabbing" title={project.name}>
               <span className="truncate">{project.name}</span>
               <span className="shrink-0 text-[10px] font-normal opacity-50">{projectTasks.length}</span>
-              {!open && (waiting ? <span className="text-[10px] text-warning">{t("task.waiting")}</span> : working ? <Loader2 size={10} className="shrink-0 animate-spin text-success" /> : projectTasks.some((task) => task.unread) ? <span className="size-1.5 shrink-0 rounded-full bg-accent" aria-label={t("task.unreadMany")} /> : null)}
+              {!open && (waiting ? <span className="text-[10px] text-warning">{t("task.waiting")}</span> : working ? <IconLoader size={10} className="shrink-0 text-success" /> : projectTasks.some((task) => task.unread) ? <span className="size-1.5 shrink-0 rounded-full bg-accent" aria-label={t("task.unreadMany")} /> : null)}
             </button>
             <button type="button" title={t("task.newIn", { name: project.name })} aria-label={t("task.newIn", { name: project.name })} onClick={() => dispatch({ type: "newTask", botId: bot.id, projectId: project.id })}
               className="flex size-6 items-center justify-center rounded opacity-0 interaction:bg-raised/50 hover:text-ink focus-visible:opacity-100 group-hover/folder:opacity-100 max-md:opacity-70 touch:opacity-70"><Plus size={12} /></button>
@@ -786,7 +788,7 @@ export const BotListItem = memo(function BotListItem(props: BotRowProps) {
         <div className={cn("flex items-center justify-between gap-2", phoneRow && "mt-0.5")}>
           {deleting ? (
             <span role="status" className={cn("flex min-w-0 items-center gap-1.5 truncate text-ink-secondary", previewSize)}>
-              <Loader2 size={12} className="shrink-0 animate-spin" />
+              <IconLoader size={12} className="shrink-0" />
               {t("sidebar.bot.deletingRow")}
             </span>
           ) : (
@@ -859,7 +861,7 @@ export const BotListItem = memo(function BotListItem(props: BotRowProps) {
       </>}
       {deleting && iconOnly && (
         <span className="pointer-events-none absolute bottom-1 right-1 rounded-full bg-card p-1 text-ink-secondary">
-          <Loader2 size={12} className="animate-spin" />
+          <IconLoader size={12} />
         </span>
       )}
     </div>
@@ -899,11 +901,9 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
   };
   const openTeamMenu = (name: string, x: number, y: number, returnTo: HTMLElement) => {
     teamMenuReturn.current = returnTo;
-    setTeamMenu({ name, x: Math.max(8, Math.min(x, window.innerWidth - 266)), y: Math.max(8, Math.min(y, window.innerHeight - 190)) });
+    setTeamMenu({ name, x, y });
   };
-  const [deletingTeam, setDeletingTeam] = useState<string | null>(null);
-  const [teamDeletePending, setTeamDeletePending] = useState(false);
-  const teamDeleteRunning = useRef(false);
+  const departmentDelete = useDepartmentDelete(dispatch, () => { teamMenuReturn.current = sidebarRef.current; });
   const [moveToTeam, setMoveToTeam] = useState<string | null>(null);
   const [shareTeam, setShareTeam] = useState<string | null>(null);
   const [roomMenu, setRoomMenu] = useState<{ groupId: string; x: number; y: number } | null>(null);
@@ -957,6 +957,22 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
 
   const plusMenuRef = useRef<HTMLDivElement>(null);
   usePopoverDismiss(plusOpen, plusMenuRef, () => setPlusOpen(false));
+
+  const toolDrawer = phone && open && state.activeView !== "chat";
+  useEffect(() => {
+    if (!toolDrawer) return;
+    const escape = (event: KeyboardEvent) => {
+      if (!popoverClosesOnKey(event)) return;
+      const target = event.target;
+      if (target instanceof Element && target !== document.body &&
+        (!sidebarRef.current?.contains(target) || target.closest("input, textarea, [contenteditable=true]"))) return;
+      if (document.querySelector(':is(dialog[open], [aria-modal=true], [role=menu], [role=listbox]):not([inert], [inert] *)')) return;
+      event.preventDefault();
+      onClose();
+    };
+    document.addEventListener("keydown", escape);
+    return () => document.removeEventListener("keydown", escape);
+  }, [toolDrawer, onClose]);
 
   useEffect(() => {
     if (remoteClient) return;
@@ -1014,8 +1030,13 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
     : undefined;
 
   const sections = useSidebarSections({ density, label: sectionLabel, sidebarRef });
-  const departmentNaming = useSidebarDepartmentNaming({ dispatch, bots: state.bots, taken: departmentNames(state), enabled: sections.interactive && !phone, onNamed: sections.focusHeader, onRenamed: sections.renamed,
-    onError: (text) => setTeamFeedback({ error: true, text }), onCancelled: () => sidebarRef.current?.focus() }), roomDrag = useSidebarRoomDrag({ dispatch, announce: sections.announce, enabled: (sections.interactive || density === "icons") && !phone, groups: state.groups });
+  const departmentNaming = useSidebarDepartmentNaming({
+    dispatch, bots: state.bots, taken: departmentNames(state), enabled: sections.interactive && !phone,
+    onNamed: sections.focusHeader, onRenamed: sections.renamed,
+    onError: (text) => setTeamFeedback({ error: true, text }),
+    onCancelled: (section) => section === undefined ? sidebarRef.current?.focus() : sections.focusHeader(section),
+  });
+  const roomDrag = useSidebarRoomDrag({ dispatch, announce: sections.announce, enabled: (sections.interactive || density === "icons") && !phone, groups: state.groups });
 
   const sideLists = useTeamSideLists(state);
   const viewerEmail = useViewerEmail();
@@ -1175,6 +1196,8 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
         )}
         style={corner ? undefined : density !== "icons" && lights && !simpleDesk ? { ...windowDragStyle, height: MAC_TRAFFIC_LIGHT_CENTER_Y * 2 } : windowDragStyle}
       >
+        {toolDrawer && <BuiIconButton data-bot-list-close="" autoFocus label={t("common.close")} onClick={onClose}
+          className={PHONE_TOP_BUTTON} style={windowNoDragStyle} icon={<X size={18} aria-hidden />} />}
         {!phone && lights ? (
           // The traffic lights span 16-76px of the window; nothing clickable starts before 88px, with the window's rail
           // beside the page or not.
@@ -1411,9 +1434,9 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
         onCancel={cancelConfirm} returnFocusRef={sidebarRef} />
       <OwnerPickerHost />
       <OverlayPresence>{newTeam && <TeamDialog onClose={() => setNewTeam(false)} />}</OverlayPresence>
-      {teamMotion.shown && teamMotion.value && createPortal(<div className={cn("fixed inset-0 z-40", teamMotion.closing && "pointer-events-none")} onMouseDown={closeTeamMenu}>
-        <div role="menu" aria-label={teamMotion.value.name} style={{ left: teamMotion.value.x, top: teamMotion.value.y }}
-          className={cn("absolute w-[256px] text-ink", MENU_SHEET, teamMotion.className)} {...teamMotion.exitProps}
+      {teamMotion.shown && teamMotion.value && createPortal(<div className={cn("fixed inset-0 z-[65]", teamMotion.closing && "pointer-events-none")} onMouseDown={closeTeamMenu}>
+        <DepartmentMenu aria-label={teamMotion.value.name} x={teamMotion.value.x} y={teamMotion.value.y}
+          closing={teamMotion.closing} {...teamMotion.exitProps}
           onMouseDown={event => event.stopPropagation()} onKeyDown={event => {
             if (event.key === "Escape" || event.key === "Tab") { event.preventDefault(); event.stopPropagation(); closeTeamMenu(); return; }
             navigateThreadMenu(event);
@@ -1422,24 +1445,12 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
             department={teamMotion.value!.name} onRead={closeTeamMenu} onAddBots={() => { closeTeamMenu(); setMoveToTeam(teamMotion.value!.name); }}
             onRename={() => { closeTeamMenu(); departmentNaming.startRename(teamMotion.value!.name); }}
             onShare={() => { closeTeamMenu(); setShareTeam(teamMotion.value!.name); }}
-            onDelete={() => { closeTeamMenu(); setDeletingTeam(teamMotion.value!.name); }}
+            onDelete={() => { closeTeamMenu(); departmentDelete.request(teamMotion.value!.name); }}
             onSetForAll={teamSettingsAllowed === true ? () => { closeTeamMenu(); setTeamSettings(teamMotion.value!.name); } : undefined}
           />
-        </div>
+        </DepartmentMenu>
       </div>, document.body)}
-      <ConfirmDialog open={deletingTeam !== null} title={t("team.deleteTitle", { name: deletingTeam ?? "" })}
-        body={t("team.deleteKeepBotsSimple")} confirmLabel={t("team.delete")} returnFocusRef={sidebarRef}
-        pending={teamDeletePending}
-        onCancel={() => { if (!teamDeleteRunning.current) setDeletingTeam(null); }} onConfirm={() => {
-          const name = deletingTeam;
-          if (!name || teamDeleteRunning.current) return;
-          teamDeleteRunning.current = true;
-          setTeamDeletePending(true);
-          void api(`/api/sidebar-sections?section=${encodeURIComponent(name)}`, { method: "DELETE" })
-            .then(({ sections }) => { dispatch({ type: "sectionDeleted", section: name, sections }); setDeletingTeam(null); })
-            .catch(cause => setTeamFeedback({ error: true, text: cause instanceof Error ? cause.message : String(cause) }))
-            .finally(() => { teamDeleteRunning.current = false; setTeamDeletePending(false); });
-        }} />
+      <ConfirmDialog {...departmentDelete.dialog} body={t("team.deleteKeepBotsSimple")} returnFocusRef={teamMenuReturn} />
       <OverlayPresence>{moveToTeam && <TeamDialog section={moveToTeam} onClose={() => setMoveToTeam(null)} />}</OverlayPresence>
       <OverlayPresence>{shareTeam !== null && <ShareDepartmentDialog department={shareTeam} onClose={() => setShareTeam(null)} />}</OverlayPresence>
       <OverlayPresence>{teamSettings !== null && <TeamSettingsDialog team={teamSettings} onClose={() => setTeamSettings(null)} />}</OverlayPresence>

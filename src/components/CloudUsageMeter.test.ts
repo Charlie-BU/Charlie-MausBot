@@ -49,7 +49,7 @@ describe("the sidebar card", () => {
   it("shows the tight allowance, used of included with its bar, when it starts over, Upgrade and a quiet hide", () => {
     const { html, tree, onUpgrade, onHide, onSeeAll } = card();
     for (const text of ["You&#x27;re close to your plan&#x27;s limit", "Cloud desktop hours", "285 of 300 hours", "Resets on Nov 1.", "Upgrade to Max", "See all usage"]) expect(html).toContain(text);
-    expect(html).toContain('role="progressbar"'); expect(html).toContain('aria-valuenow="95"'); expect(html).toContain('data-band="near"');
+    expect(html).toContain('<progress'); expect(html).toContain('value="95"'); expect(html).toContain('data-band="near"');
     expect(html).not.toContain("Voice replies");
     button(tree, "Upgrade to Max")!.props.onClick();
     expect(onUpgrade).toHaveBeenCalledOnce();
@@ -75,7 +75,7 @@ describe("Settings → General", () => {
     const { html, tree, onUpgrade } = section(usage({ tier: "starter", upgrades: [{ tier: "max", amount: 9900 }, { tier: "pro", amount: 4900 }] }));
     for (const text of ["MausBot Cloud usage", "What your Starter plan includes this month", "285 of 300 hours", "12,000 of 60,000 characters", "41.2 of 100 GB",
       "Resets on Nov 1.", "Upgrade to Pro · $49/month", "Upgrade to Max · $99/month"]) expect(html).toContain(text);
-    expect(html.match(/role="progressbar"/g)).toHaveLength(3);
+    expect(html.match(/<progress\b/g)).toHaveLength(3);
     button(tree, "Upgrade to Max")!.props.onClick();
     expect(onUpgrade).toHaveBeenCalledWith("max");
   });

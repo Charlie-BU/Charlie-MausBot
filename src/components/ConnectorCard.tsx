@@ -1,11 +1,12 @@
-import { BuiAction, BuiAlert, BuiInput } from "@/beautiful";
-import { InboxRequest, InboxPrimary } from "./inbox/InboxRequest";
+import { BuiAlert, BuiButton, BuiInput, IconLoader } from "@/beautiful";
+import { InboxRequest } from "./inbox/InboxRequest";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Loader2, PlugZap, RefreshCw, X } from "lucide-react";
+import { PlugZap, RefreshCw, X } from "lucide-react";
 
 import { FIRST_HOUR_OFFER_KEY } from "../../shared/person-wait";
 import { api, type Bot, type Message } from "@/state/store";
 import { ApiError } from "@/state/api";
+import { botButton } from "@/lib/bot-button";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { AUTHORIZATION_LINK_MS, reserveConnectionPage, reusableConnectionUrl, type PendingAuthorization } from "@/lib/connector-oauth";
@@ -18,7 +19,7 @@ const STATUS_CHECK_MS = 4_000;
 /** Composio marks an unfinished account EXPIRED shortly after its link lapses; the card keeps asking until it can say so. */
 const STATUS_WATCH_MS = AUTHORIZATION_LINK_MS + 2 * 60 * 1_000;
 
-export function ConnectorCard({ botId, threadId, message, inbox }: { inbox?: boolean; botId: string; color?: Bot["color"]; threadId: string; message: Message }) {
+export function ConnectorCard({ botId, threadId, message, inbox, color }: { inbox?: boolean; botId: string; color?: Bot["color"]; threadId: string; message: Message }) {
   const connector = message.connector!;
   const gone = connector.dismissed || connector.superseded;
   const isMcp = connector.source === "mcp";
@@ -161,10 +162,9 @@ export function ConnectorCard({ botId, threadId, message, inbox }: { inbox?: boo
       <AskSettledLine
         ariaLabel={connector.label}
         action={!connector.resumed && !stopped && (
-          <BuiAction kind="link" onClick={() => void resume()} disabled={busy} className="inline-flex items-center gap-1">
-            {busy ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
+          <BuiButton icon={<RefreshCw size={14} />} loading={Boolean(busy)} variant="link" onClick={() => void resume()} disabled={busy} className="inline-flex items-center gap-1">
             {t("connectors.card.continueTask")}
-          </BuiAction>
+          </BuiButton>
         )}
         detail={error && <p role="alert" className="ms-[19px] mt-1 text-[12px] text-bui-danger">{typeof error === "string" ? error : t(error.key)}</p>}
       >
@@ -190,21 +190,21 @@ export function ConnectorCard({ botId, threadId, message, inbox }: { inbox?: boo
       footer={
         <>
           <span className="bui-meta">
-            {authorizing && <Loader2 size={12} className="shrink-0 animate-spin" />}
+            {authorizing && <IconLoader size={12} className="shrink-0" />}
             {authorizing ? t("connectors.card.waiting") : t("connectors.card.requested")}
           </span>
-          <InboxPrimary
-            type="button"
+          <BuiButton size="sm" variant="primary"
+            {...botButton(inbox ? undefined : color, "", "")}
             onClick={() => void connect(labelNeeded ? label.trim() : undefined)}
             disabled={busy || (labelNeeded && !label.trim())}
           >
-            {busy ? <Loader2 size={14} className="animate-spin" /> : authorizing ? <RefreshCw size={14} /> : <PlugZap size={14} />}
+            {busy ? <IconLoader size={14} /> : authorizing ? <RefreshCw size={14} /> : <PlugZap size={14} />}
             {authorizing
               ? t("connectors.card.openAgain")
               : connector.status === "failed"
                 ? t("connectors.card.tryAgain")
                 : t(isMcp ? "connectors.card.signIn" : "connectors.card.connectSecurely")}
-          </InboxPrimary>
+          </BuiButton>
         </>
       }
     >

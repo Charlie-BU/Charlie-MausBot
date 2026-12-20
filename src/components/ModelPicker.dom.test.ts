@@ -343,11 +343,12 @@ it("keeps the reasoning menu in the same modal layer and accepts a pointer selec
     const trigger = picker.querySelector<HTMLButtonElement>('button[aria-label="Reasoning effort"]')!;
     flushSync(() => trigger.click());
     await settle();
-    const choices = dialog.querySelector<HTMLElement>('[role="menu"][aria-label="Reasoning effort"]')!;
-    expect(choices.parentElement).toBe(picker.parentElement);
-    expect(choices.classList.contains("bui-actions")).toBe(true);
-    expect(choices.dataset.theme).toBeDefined();
-    const high = [...choices.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')].find(row => row.textContent === "High")!;
+    const choices = dialog.querySelector<HTMLElement>('[role="listbox"][aria-label="Reasoning effort"]')!;
+    const popup = choices.closest<HTMLElement>(".bui-menu-popup")!;
+    expect(popup.parentElement).toBe(picker.parentElement);
+    expect(popup.dataset.theme).toBeDefined();
+    expect(trigger.getAttribute("aria-controls")).toBe(choices.id);
+    const high = [...choices.querySelectorAll<HTMLButtonElement>('[role="option"]')].find(row => row.textContent === "High")!;
     flushSync(() => high.dispatchEvent(new Event("pointerdown", { bubbles: true })));
     expect(menu()).toBe(picker);
     flushSync(() => high.click());

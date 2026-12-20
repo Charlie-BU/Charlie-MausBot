@@ -1,4 +1,4 @@
-import { BuiAction } from "@/beautiful";
+import { SegmentedControl } from "@/beautiful";
 import { t } from "@/lib/i18n";
 import type { BotSettingsSection } from "@/state/store";
 
@@ -32,43 +32,11 @@ export function tabForSection(section: BotSettingsSection): BotPanelTabId {
 }
 
 export function BotPanelTabs({ value, onChange }: { value: BotPanelTabId; onChange: (tab: BotPanelTabId) => void }) {
-  const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    const index = TABS.findIndex((tab) => tab.id === value);
-    const direction = getComputedStyle(event.currentTarget).direction === "rtl" ? -1 : 1;
-    let next = -1;
-    if (event.key === "ArrowRight") next = (index + direction + TABS.length) % TABS.length;
-    else if (event.key === "ArrowLeft") next = (index - direction + TABS.length) % TABS.length;
-    else if (event.key === "Home") next = 0;
-    else if (event.key === "End") next = TABS.length - 1;
-    if (next < 0) return;
-    event.preventDefault();
-    const target = TABS[next]!.id;
-    onChange(target);
-    event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
-  };
+  const label = t("botSettings.simple.tabs");
   return (
-    <div
-      role="tablist"
-      aria-label={t("botSettings.simple.tabs")}
-      onKeyDown={onKeyDown}
-      className="bui-bot-filters"
-    >
-      {TABS.map((tab) => {
-        const active = value === tab.id;
-        const label = tab.label();
-        return (
-          <BuiAction kind="tab"
-            key={tab.id}
-            role="tab"
-            tabIndex={active ? 0 : -1}
-            aria-selected={active}
-            aria-label={`${t("botSettings.simple.tabs")}: ${label}`}
-            onClick={event => { onChange(tab.id); event.currentTarget.scrollIntoView?.({ block: "nearest", inline: "nearest" }); }}
-          >
-            {label}
-          </BuiAction>
-        );
-      })}
-    </div>
+    <SegmentedControl<BotPanelTabId> roleMode="tabs" label={label} value={value} onChange={onChange}
+      className="bui-bot-filters" options={TABS.map(tab => ({
+        value: tab.id, label: tab.label(), dataAttributes: { "aria-label": `${label}: ${tab.label()}` },
+      }))} />
   );
 }

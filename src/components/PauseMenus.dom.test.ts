@@ -13,7 +13,7 @@ const fixture = vi.hoisted(() => ({
 vi.mock("@/state/api", () => ({ api: async (path: string, init: { body: string }) => { fixture.calls.push({ path, body: JSON.parse(init.body) }); return { stopped: 2 }; } }));
 vi.mock("@/state/store", () => ({ api: vi.fn(), useStore: () => ({ state: { config: fixture.config, bots: [], groups: [] }, dispatch: vi.fn() }) }));
 vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => fixture.admin }));
-import { TeamMenuItems } from "./SidebarTeamMenu";
+import { DepartmentMenu, TeamMenuItems } from "./SidebarTeamMenu";
 import { RoutineList } from "./routines/RoutineList";
 
 let container: HTMLDivElement, root: Root;
@@ -31,6 +31,22 @@ const baseFrame: ConfigStatusFrame = {
   composio: { configured: false }, box: { configured: false }, vps: { configured: false, sshAlias: "" },
   rooms: { turnTimeoutMinutes: 10 }, localVm: { mode: "shared", maxInstances: 1 },
 };
+
+it("keeps the full department menu on screen as the window or its content changes size", async () => {
+  await act(async () => root.render(createElement(DepartmentMenu, {
+    x: window.innerWidth - 16, y: window.innerHeight - 32, closing: false, "aria-label": "Sales",
+  }, menu())));
+  const popup = container.querySelector<HTMLElement>('[role="menu"][aria-label="Sales"]')!;
+  let height = 224;
+  Object.defineProperties(popup, { offsetHeight: { get: () => height }, offsetWidth: { value: 256 } });
+  window.dispatchEvent(new Event("resize"));
+  expect(popup.style.left).toBe(`${window.innerWidth - 256 - 8}px`);
+  expect(popup.style.top).toBe(`${window.innerHeight - height - 8}px`);
+  height += 42;
+  window.dispatchEvent(new Event("resize"));
+  expect(popup.style.top).toBe(`${window.innerHeight - height - 8}px`);
+  expect(popup.querySelector('[role="menuitem"]:last-child')?.textContent).toBe("Delete department");
+});
 
 it("lets an admin pause a department, and resume it once paused", async () => {
   const onRead = vi.fn();

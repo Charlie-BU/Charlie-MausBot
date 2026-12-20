@@ -1,5 +1,5 @@
 import { useId } from "react";
-import { BuiCollapse, BuiIconButton, useBuiScope } from "@/beautiful";
+import { BuiCollapse, BuiIconButton, GlideMenu, useBuiScope } from "@/beautiful";
 import { ChevronDown, ChevronRight, Pin } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { PinnedThreadRows, type AttentionThread } from "./SidebarBotActivity";
@@ -27,9 +27,9 @@ export function SidebarPinnedThreadsPanel({ entries, now, onJump, onUnpin, colla
         {entries.length > 0 && <span className="bui-count">{entries.length}</span>}
       </div>
       <BuiCollapse id={id} open={!collapsed} lazy>
-        <div className="bui-sidebar-list bui-scroll">
+        <GlideMenu className="bui-sidebar-list bui-scroll">
           <PinnedThreadRows entries={entries} now={now} onJump={onJump} onUnpin={onUnpin} />
-        </div>
+        </GlideMenu>
       </BuiCollapse>
     </section>
   );

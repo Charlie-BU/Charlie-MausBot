@@ -1,5 +1,5 @@
 import { ChevronDown, Table2 } from "lucide-react";
-import { BuiAction } from "@/beautiful";
+import { BuiButton } from "@/beautiful";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { Result } from "vega-embed";
 import { useColorScheme } from "@/lib/color-scheme";
@@ -90,11 +90,11 @@ function ChartValues({ node, label, series }: {
   const rows = node.data as Array<Record<string, unknown>>;
   return (
     <div className="mt-1">
-      <BuiAction kind="inline" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}
+      <BuiButton variant="text" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}
         className="inline-flex items-center gap-1.5 rounded-bui-control px-1.5 py-1 text-[12px] font-medium text-bui-muted">
         <Table2 aria-hidden="true" size={13} />{t("data.view.table")}
         <ChevronDown aria-hidden="true" size={13} className={open ? "rotate-180" : undefined} />
-      </BuiAction>
+      </BuiButton>
       <div id={id} hidden={!open} tabIndex={0} role="region" aria-label={label}
         className="mt-1 max-h-60 overflow-auto rounded-bui-control border border-bui-line focus-visible:outline-bui-brand">
         {open && (

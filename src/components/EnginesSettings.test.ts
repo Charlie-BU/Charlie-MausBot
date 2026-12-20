@@ -1,3 +1,4 @@
+import { Window } from "happy-dom";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -123,8 +124,14 @@ describe("Settings → Engines → setup cards", () => {
       fixture.instances = [instance];
       const html = renderToStaticMarkup(createElement(EnginesSettings));
       expect(html.split(label)).toHaveLength(2);
-      expect(html.indexOf(label)).toBeGreaterThan(html.indexOf(`data-engine-card="${instance.instanceId}"`));
-      expect(html.indexOf(label)).toBeLessThan(html.lastIndexOf("</details>"));
+      const page = new Window();
+      try {
+        page.document.body.innerHTML = html;
+        const card = page.document.querySelector(`[data-engine-card="${instance.instanceId}"]`);
+        expect(card?.querySelector(".bui-collapse")?.textContent).toContain(label);
+      } finally {
+        void page.happyDOM.close();
+      }
       expect(html).not.toContain(other);
       expect(html).not.toContain("Provider icon");
       fixture.instances = [{ ...instance, readOnly: true }];

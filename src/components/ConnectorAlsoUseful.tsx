@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, Loader2 } from "lucide-react";
+import { Check } from "lucide-react";
 
-import { BuiAlert } from "@/beautiful";
+import { BuiAlert, IconLoader } from "@/beautiful";
 import { InboxAction } from "./inbox/InboxRequest";
 import { cardSuggestions } from "@/lib/app-suggestions";
 import { preloadConnectedApps } from "@/lib/connected-apps";
@@ -85,7 +85,7 @@ export function ConnectorAlsoUseful({ botId, slug, inbox }: { botId: string; slu
               onClick={() => void connect(card)}
               aria-label={now === "connected" ? `${card.label} · ${t("connectors.card.connected")}` : t("hostedMcp.connect", { service: card.label })}
             >
-              {now === "busy" ? <Loader2 size={14} className="animate-spin" /> : now === "connected" ? <Check size={14} className={inbox ? undefined : "text-bui-success"} /> : <ServiceIcon card={card} className="size-4 rounded" />}
+              {now === "busy" ? <IconLoader size={14} /> : now === "connected" ? <Check size={14} className={inbox ? undefined : "text-bui-success"} /> : <ServiceIcon card={card} className="size-4 rounded" />}
               {card.label}
             </InboxAction>
           );

@@ -1,4 +1,4 @@
-import { BuiAction, BuiSearch } from "@/beautiful";
+import { BuiButton, BuiSearch, GlideMenu } from "@/beautiful";
 import { Check, KeyRound, Plus } from "lucide-react";
 import type { InstanceInfo } from "@/state/store";
 import { engineDisplayName, isClaudeAccount, SIGN_IN_FAMILY_LABEL, signInFamily, splitEngineRail, type SignInFamily } from "@/lib/engine-rail";
@@ -32,19 +32,19 @@ export function ModelRow({ option, current, defaultId, onPick }: {
   const reason = needsUpdate ? t("chat.claudeUpdate.offer") : t("model.orgBlocked");
   const meta = needsUpdate ? t("engines.updateClaude") : blocked ? reason : [option.provider, option.id === defaultId ? t("model.effort.default") : undefined].filter(Boolean).join(" · ");
   return (
-    <BuiAction kind="option"
+    <BuiButton data-glide-row="" variant="ghost"
       data-menu-row
       data-current-model={current || undefined}
       data-org-blocked={blocked || undefined}
       disabled={blocked}
       aria-pressed={current}
       aria-label={blocked ? `${option.label} · ${reason}` : undefined}
-      title={[modelOptionLabel(option), blocked ? reason : option.provider && t("model.provider", { name: option.provider })].filter(Boolean).join(" · ")}
+      data-bui-hint={[modelOptionLabel(option), blocked ? reason : option.provider && t("model.provider", { name: option.provider })].filter(Boolean).join(" · ")}
       onClick={onPick}
-      className="group gap-1.5"
+      className="bui-menu-item group gap-1.5"
     >
       <span className="min-w-0 flex-1 truncate">{modelOptionLabel(option)}</span>
-      {meta && <span className="max-w-[38%] truncate text-[12px] font-normal text-bui-muted" title={meta}>{meta}</span>}
+      {meta && <span className="max-w-[38%] truncate text-[12px] font-normal text-bui-muted" data-hint-truncated="" data-bui-hint={meta}>{meta}</span>}
       {option.loaded && (
         <span className="flex shrink-0 items-center gap-1 text-[12px] leading-4 text-bui-muted">
           <span className="size-1.5 rounded-full bg-bui-green" aria-hidden="true" />
@@ -52,7 +52,7 @@ export function ModelRow({ option, current, defaultId, onPick }: {
         </span>
       )}
       {current && <Check size={14} className="shrink-0 text-bui-ink" aria-hidden="true" />}
-    </BuiAction>
+    </BuiButton>
   );
 }
 
@@ -112,13 +112,13 @@ export function ModelEngineRail({ instances, selectedInstance, claudeInstance, o
     const attention = needsCli(target) || needsSignIn(target) || Boolean(target.snapshot.update);
     const managedBy = target.policy ? t("policy.managedBy", { organization: target.policy.organizationName }) : undefined;
     return (
-      <BuiAction kind="tab"
+      <BuiButton data-glide-row="" variant="ghost"
         key={instance.instanceId}
         onClick={() => onSelect(target)}
         aria-label={managedBy ? `${label} · ${managedBy}` : label}
         aria-pressed={selected}
-        title={`${label} · ${managedBy ?? engineStatus(target)}`}
-        className={cn(
+        data-bui-hint={`${label} · ${managedBy ?? engineStatus(target)}`}
+        className={cn("rounded-bui-control aria-pressed:bg-bui-surface aria-pressed:shadow-bui-card",
           "group relative size-9 p-0 touch:size-10",
           managedBy && "opacity-40",
         )}
@@ -130,29 +130,26 @@ export function ModelEngineRail({ instances, selectedInstance, claudeInstance, o
           </span>
         )}
         {attention && <span className="absolute bottom-0.5 right-0.5 size-1.5 rounded-full bg-bui-orange ring-2 ring-bui-inset" />}
-      </BuiAction>
+      </BuiButton>
     );
   };
   return (
-    <div role="group" aria-label={t("settings.engines.title")} className="bui-scroll flex w-[70px] shrink-0 flex-col items-center gap-1.5 overflow-y-auto overscroll-contain border-e border-dashed border-bui-line bg-bui-inset px-1.5 py-3">
+    <GlideMenu rowSelector="button" role="group" aria-label={t("settings.engines.title")} className="bui-scroll flex w-[70px] shrink-0 flex-col items-center gap-1.5 overflow-y-auto overscroll-contain border-e border-dashed border-bui-line bg-bui-inset px-1.5 py-3">
       {subscription.length > 0 && <div className={cn(RAIL_LABEL, "pt-0.5")}>{t("model.rail.cloud")}</div>}
       {subscription.map(railButton)}
       {(api.length > 0 || onAddApiKeys) && <div className={cn(RAIL_LABEL, subscription.length > 0 ? "pt-2" : "pt-0.5")}>{t("model.rail.apiKeys")}</div>}
       {api.map(railButton)}
       {onAddApiKeys && (
-        <BuiAction kind="icon"
+        <BuiButton variant="ghost" size="sm"
           data-rail-add-api-key
           onClick={onAddApiKeys}
           aria-label={apiKeysLabel(instances)}
-          title={apiKeysLabel(instances)}
-          className="size-9 border border-dashed border-bui-strong"
-        >
-          <Plus size={16} strokeWidth={1.5} aria-hidden="true" />
-        </BuiAction>
+          data-bui-hint={apiKeysLabel(instances)}
+          className="size-9 border border-dashed border-bui-strong" icon={<Plus size={16} strokeWidth={1.5} aria-hidden="true" />} />
       )}
       {local.length > 0 && <div className={cn(RAIL_LABEL, "pt-2")}>{t("model.rail.local")}</div>}
       {local.map(railButton)}
-    </div>
+    </GlideMenu>
   );
 }
 

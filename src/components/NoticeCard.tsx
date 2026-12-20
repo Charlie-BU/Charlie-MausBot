@@ -1,5 +1,5 @@
-import { BuiAction, BuiButton, BuiIconButton } from "@/beautiful";
-import { useEffect, useState, type ComponentType, type ReactNode } from "react";
+import { BuiButton, BuiIconButton, BuiToast } from "@/beautiful";
+import { useState, type ComponentType, type ReactNode } from "react";
 import { ArrowUpRight, X } from "lucide-react";
 import { openExternalLink } from "@/lib/app-links";
 import { t } from "@/lib/i18n";
@@ -31,12 +31,12 @@ export const PRIMARY_BUTTON = "bui-btn bui-btn-primary";
 export function LinkButton({ url, label, onOpened, className = PRIMARY_BUTTON }: { url: string; label: string; onOpened?: () => void; className?: string }) {
   const [failed, setFailed] = useState(false);
   return <div>
-    <BuiAction kind="custom" className={className} onClick={() => {
+    <BuiButton className={className} onClick={() => {
       setFailed(false);
       void openExternalLink(url).then(onOpened).catch(() => setFailed(true));
     }}>
       {label}<ArrowUpRight size={14} aria-hidden="true" />
-    </BuiAction>
+    </BuiButton>
     {failed && <p role="alert" className="mt-2 text-[12px] text-bui-danger">{t("notice.openFailed")}</p>}
   </div>;
 }
@@ -46,9 +46,5 @@ export function NotNowButton({ onClick, label = t("notice.notNow") }: { onClick:
 }
 
 export function NoticeToast({ text, onDone }: { text: string; onDone: () => void }) {
-  useEffect(() => {
-    const timer = setTimeout(onDone, 5_000);
-    return () => clearTimeout(timer);
-  }, [text]);
-  return <p role="status" data-notice-toast className="bui-flyout fixed bottom-4 left-[calc(var(--rail-beside,0px)_+_1rem)] z-[60] w-[300px] max-w-[calc(100vw_-_var(--rail-beside,0px)_-_32px)] px-3.5 py-2.5 text-[13px]">{text}</p>;
+  return <BuiToast data-notice-toast message={text} durationMs={5_000} onDone={onDone} />;
 }

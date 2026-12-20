@@ -1,5 +1,5 @@
-import { BuiAction } from "@/beautiful";
-import { ArrowRight, Loader2, Zap } from "lucide-react";
+import { BuiButton, BuiDisclosure, IconLoader } from "@/beautiful";
+import { ArrowRight, Zap } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { routineDateTime } from "@/lib/routine-display";
@@ -91,7 +91,7 @@ export function RoutineRunCard({
           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
             <h3 className="truncate text-[14px] font-semibold text-bui-ink">{run.routineName}</h3>
             <span aria-live="polite" className={cn("inline-flex items-center gap-1 text-[12px] font-semibold", copy.tone)}>
-              {run.status === "running" && !run.goalStatus && <Loader2 aria-hidden="true" className="size-3 animate-spin" />}
+              {run.status === "running" && !run.goalStatus && <IconLoader aria-hidden="true" className="size-3" />}
               {t(copy.label)}
             </span>
           </div>
@@ -99,16 +99,15 @@ export function RoutineRunCard({
             {routineDateTime(run.scheduledFor ?? message.at)}
           </time>
           {detail && <p className="mt-1.5 text-[13px] leading-relaxed text-bui-muted">{detail}</p>}
-          {run.status === "completed" && run.summary && run.summary.length > DETAIL_LIMIT && <details className="mt-2 text-[12px] text-bui-muted">
-            <summary className="cursor-pointer font-medium text-bui-muted hover:text-bui-ink">{t("routines.results.showReport")}</summary>
+          {run.status === "completed" && run.summary && run.summary.length > DETAIL_LIMIT && <BuiDisclosure className="mt-2 text-[12px] text-bui-muted" summary={t("routines.results.showReport")}>
             <p className="mt-2 whitespace-pre-wrap leading-relaxed">{run.summary}</p>
-          </details>}
+          </BuiDisclosure>}
         </div>
         {onOpen && run.executionThreadId && (
-          <BuiAction kind="custom"
+          <BuiButton variant="ghost"
             onClick={onOpen}
             aria-label={t("routines.run.actionFor", { action: actionLabel, name: run.routineName })}
-            className={cn(
+            className={cn("h-auto p-0 whitespace-normal",
               "flex shrink-0 items-center gap-1 rounded-bui-chip px-2 py-1 text-[12px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-bui-brand",
               run.goalStatus === "needs-input"
                 ? "bg-bui-orange-tint text-bui-warning interaction:bg-bui-orange-tint"
@@ -117,7 +116,7 @@ export function RoutineRunCard({
           >
             {actionLabel}
             <ArrowRight aria-hidden="true" size={13} />
-          </BuiAction>
+          </BuiButton>
         )}
       </div>
     </section>
@@ -170,13 +169,13 @@ export function AutomationCaption({ message, line, botId }: { message: Message; 
       <CaptionHeading name={line.name} at={line.scheduledFor} tone={tone} />
       {(line.failed || asking) && <span className={cn("shrink-0", tone)}>· {t(line.partial ? "chat.automation.partial" : line.failed ? "chat.automation.failed" : "chat.automation.needsYou")}</span>}
       {canOpen && (
-        <BuiAction kind="inline"
+        <BuiButton variant="text"
           onClick={() => openThread(dispatch, { botId, threadId: line.executionThreadId }, state, showThreads)}
           aria-label={t("chat.automation.openRunFor", { name: line.name })}
           className="shrink-0 rounded px-1 interaction:bg-bui-hover hover:text-bui-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-bui-brand"
         >
           {t("chat.automation.openRun")}
-        </BuiAction>
+        </BuiButton>
       )}
     </div>
   );

@@ -1,4 +1,4 @@
-import { BuiButton, BuiTextField } from "@/beautiful";
+import { BuiButton, BuiInput } from "@/beautiful";
 // The person's own Cloudflare Workers AI key: an account ID (not a secret, shown back) and a write-only token. With it,
 // Clef decides and Clairic reads, and the free tier covers light use.
 import { useState } from "react";
@@ -80,11 +80,11 @@ export function WorkersAiKeyCard({ failureText }: { failureText: (result: { reas
       <SettingsRows>
         <div className="flex flex-col gap-3 px-4 pb-1 pt-3">
           <SettingsField label={t("decider.workersAi.accountId")}>
-            <BuiTextField
+            <BuiInput
               type="text"
               data-testid="workers-ai-account"
               value={account ?? savedAccount}
-              onChange={(event) => { setVerdict(null); setError(null); setAccount(event.target.value); }}
+              onChange={(value) => { setVerdict(null); setError(null); setAccount(value); }}
               disabled={saving}
               placeholder={t("decider.workersAi.accountIdPlaceholder")}
               autoComplete="off"
@@ -92,11 +92,11 @@ export function WorkersAiKeyCard({ failureText }: { failureText: (result: { reas
             />
           </SettingsField>
           <SettingsField label={t("decider.workersAi.token")}>
-            <BuiTextField
+            <BuiInput
               type="password"
               data-testid="workers-ai-token"
               value={token}
-              onChange={(event) => { setVerdict(null); setError(null); setToken(event.target.value); }}
+              onChange={(value) => { setVerdict(null); setError(null); setToken(value); }}
               onKeyDown={(event) => event.key === "Enter" && void save()}
               disabled={saving}
               placeholder={saved ? t("keys.replace") : t("decider.workersAi.tokenPlaceholder")}
@@ -115,7 +115,7 @@ export function WorkersAiKeyCard({ failureText }: { failureText: (result: { reas
         </span>}>
           <BuiButton data-testid="workers-ai-test" onClick={() => void test()} disabled={testing || saving || (!draft && !saved)}>{testing ? t("keys.testing") : t("keys.test")}</BuiButton>
           <BuiButton variant={clearing ? "default" : "primary"} data-testid="workers-ai-save" onClick={() => void save()} disabled={saving || (!draft && !saved && !accountChanged)}
-            title={clearing ? t("keys.removeKey") : t("common.save")}>
+            data-bui-hint={clearing ? t("keys.removeKey") : t("common.save")}>
             {saving ? t("settings.threads.saving") : clearing ? t("keys.clear") : t("common.save")}
           </BuiButton>
         </SettingsFormFoot>

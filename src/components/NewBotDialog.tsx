@@ -1,9 +1,9 @@
-import { BuiAction, BuiButton, BuiCheckbox, BuiDialogBody, BuiEditor, BuiModal, BuiTextField } from "@/beautiful";
+import { BuiButton, BuiCheckbox, BuiDialogBody, BuiInput, BuiModal, BuiTextArea, GlideMenu, IconLoader } from "@/beautiful";
 import { chooseGlyph, glyph } from "../../shared/glyph";
 import { runsOnce } from "../../shared/limit-reset";
 import { OverlayPresence } from "@/components/ModalPresence";
 import { useEffect, useRef, useState } from "react";
-import { Loader2, Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import { api, BotEditorStore, useStore, type Bot } from "@/state/store";
 import { BotCreationDraft, EMPTY_BOT_DEFAULTS } from "@/lib/bot-creation-draft";
 import { createConfiguredBot, preparedBotTemplate } from "@/lib/create-configured-bot";
@@ -136,7 +136,9 @@ function NewBotEditor({ defaultsMode = false, onClose, onCreated, readyBotId }: 
   };
   const title = defaultsMode ? t("newBot.defaults") : t("sidebar.newBot");
   const suspended = !defaultsMode && parent.state.appSettingsOpen;
-  return <div hidden={suspended} inert={suspended}>
+  // OverlayPresence fades this wrapper. Keep its stacking context above Templates
+  // from the first frame so an early click cannot reach a card underneath.
+  return <div className="relative z-[70]" hidden={suspended} inert={suspended}>
     <BuiModal open inline composed layout="directory" width="min(840px, 100%)" title={title}
       closeLabel={t("common.close")} maskClosable={false} onClose={onClose} busy={saving} allowCloseWhileBusy
       dataAttributes={{ "data-bot-editor": defaultsMode ? "defaults" : "create" }} backdropLayer="z-[70]">
@@ -145,7 +147,7 @@ function NewBotEditor({ defaultsMode = false, onClose, onCreated, readyBotId }: 
           <div className="flex flex-wrap items-center gap-2 border-b border-bui-soft px-5 py-2 text-[13px] text-bui-muted" data-new-bot-visibility>
             <label className="flex items-center gap-2">
               {t("botSettings.visibility.title")}
-              <Select size="sm"
+              <Select size="sm" aria-label={t("botSettings.visibility.title")}
                 value={audience}
                 disabled={saving}
                 onChange={(event) => setAudience(event.target.value as VisibilityMode)}
@@ -156,10 +158,10 @@ function NewBotEditor({ defaultsMode = false, onClose, onCreated, readyBotId }: 
               </Select>
             </label>
             {audience === "people" && (
-              <BuiTextField
+              <BuiInput
                 value={people}
                 disabled={saving}
-                onChange={(event) => setPeople(event.target.value)}
+                onChange={setPeople}
                 placeholder={t("botSettings.visibility.peoplePlaceholder")}
                 aria-label={t("botSettings.visibility.peopleLabel")}
                 className="min-w-0 flex-1 basis-52"
@@ -168,22 +170,22 @@ function NewBotEditor({ defaultsMode = false, onClose, onCreated, readyBotId }: 
           </div>
         )}
       <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
-        <nav aria-label={t("newBot.sections")} className="bui-scroll flex shrink-0 gap-0.5 overflow-auto border-b border-dashed border-bui-line bg-bui-inset p-2 sm:w-44 sm:flex-col sm:border-b-0 sm:border-e sm:p-3">
+        <GlideMenu role="navigation" aria-label={t("newBot.sections")} className="bui-scroll flex shrink-0 gap-0.5 overflow-auto border-b border-dashed border-bui-line bg-bui-inset p-2 sm:w-44 sm:flex-col sm:border-b-0 sm:border-e sm:p-3">
           {sections.map(label => {
             const Icon = BOT_SECTIONS.find(section => section.labelKey === SECTION_KEYS[label])?.icon;
-            return <BuiAction kind="row" key={label} aria-current={active === label ? "page" : undefined}
+            return <BuiButton data-glide-row="" variant="ghost" key={label} aria-current={active === label ? "page" : undefined}
               onClick={event => {
                 setActive(label);
                 event.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" });
               }}
-              className="w-auto text-bui-muted aria-[current=page]:font-semibold aria-[current=page]:text-bui-ink aria-[current=page]:bg-bui-pressed">
+              className="bui-menu-item w-auto text-bui-muted aria-[current=page]:font-semibold aria-[current=page]:text-bui-ink aria-[current=page]:bg-bui-pressed">
               {Icon && <Icon size={15} aria-hidden className="shrink-0" />}
               <span>{t(SECTION_KEYS[label])}</span>
-            </BuiAction>;
+            </BuiButton>;
           })}
-        </nav>
+        </GlideMenu>
         <BuiDialogBody resetKey={active}>
-          {!ready && !error && <div role="status" className="flex items-center gap-2 text-[13px] text-bui-muted"><Loader2 size={16} className="animate-spin" />{t("newBot.loading")}</div>}
+          {!ready && !error && <div role="status" className="flex items-center gap-2 text-[13px] text-bui-muted"><IconLoader size={16} />{t("newBot.loading")}</div>}
           {ready && <fieldset disabled={saving} className="min-w-0">
             <BotEditorStore value={scopedStore}><BotEditorContext.Provider value={{ request: draft.request, draft: true }}>
               <DraftSection active={active} draft={draft} defaultsMode={defaultsMode}
@@ -312,10 +314,10 @@ function DraftMemory({ draft }: { draft: BotCreationDraft }) {
     <Select size="lg" className="w-full" aria-label={t("memory.fileLabel", { path })} value={path} onChange={event => setPath(event.target.value)}>
       {[...new Set(["MEMORY.md", ...Object.keys(draft.template.memory)])].map(file => <option key={file}>{file}</option>)}
     </Select>
-    <BuiEditor className="min-h-72 font-mono" aria-label={t("memory.contents")} value={draft.template.memory[path] ?? ""} onChange={event => draft.setMemory(path, event.target.value)} />
-    <div className="flex items-center gap-2"><BuiTextField aria-label={t("memory.newTopicLabel")} placeholder={t("memory.newTopicLabel")} value={name} onChange={event => setName(event.target.value)} />
-      <BuiAction kind="icon" aria-label={t("memory.addTopic")} disabled={!/^[a-zA-Z0-9_-]+$/.test(name)} onClick={() => { const next = `memory/${name}.md`; if (!(next in draft.template.memory)) draft.setMemory(next, ""); setPath(next); setName(""); }}><Plus size={16} /></BuiAction>
-      {path !== "MEMORY.md" && <BuiAction kind="icon" aria-label={t("memory.removeTopic")} className="hover:text-bui-danger" onClick={() => { draft.setMemory(path, null); setPath("MEMORY.md"); }}><Trash2 size={16} /></BuiAction>}
+    <BuiTextArea className="min-h-72 font-mono" aria-label={t("memory.contents")} value={draft.template.memory[path] ?? ""} onChange={(value) => draft.setMemory(path, value)} />
+    <div className="flex items-center gap-2"><BuiInput aria-label={t("memory.newTopicLabel")} placeholder={t("memory.newTopicLabel")} value={name} onChange={setName} />
+      <BuiButton variant="ghost" size="sm" aria-label={t("memory.addTopic")} disabled={!/^[a-zA-Z0-9_-]+$/.test(name)} onClick={() => { const next = `memory/${name}.md`; if (!(next in draft.template.memory)) draft.setMemory(next, ""); setPath(next); setName(""); }} icon={<Plus size={16} />} />
+      {path !== "MEMORY.md" && <BuiButton variant="ghost" size="sm" aria-label={t("memory.removeTopic")} className="hover:text-bui-danger" onClick={() => { draft.setMemory(path, null); setPath("MEMORY.md"); }} icon={<Trash2 size={16} />} />}
     </div>
   </div>;
 }
@@ -325,9 +327,9 @@ function DraftRoutines({ draft }: { draft: BotCreationDraft }) {
   return <div className="space-y-3">
     <BuiButton variant="primary" onClick={() => setEditing("new")}>{t("computer.routines.create")}</BuiButton>
     {draft.routines.filter(routine => !runsOnce(routine.schedule)).map(routine => <div key={routine.id} className="flex items-center gap-2 rounded-bui-control bg-bui-surface p-3 shadow-bui-hairline">
-      <BuiAction kind="inline" className="min-w-0 flex-1 text-start text-[13px] text-bui-ink" onClick={() => setEditing(routine)}>{routine.name}</BuiAction>
+      <BuiButton variant="text" className="min-w-0 flex-1 text-start text-[13px] text-bui-ink" onClick={() => setEditing(routine)}>{routine.name}</BuiButton>
       <label className="flex items-center gap-1.5 text-[12px] text-bui-muted"><BuiCheckbox checked={routine.enabled} onChange={event => draft.setRoutineEnabled(routine.id, event.target.checked)} />{t("newBot.enabled")}</label>
-      <BuiAction kind="icon" aria-label={t("newBot.removeRoutine", { name: routine.name })} onClick={() => draft.removeRoutine(routine.id)} className="hover:text-bui-danger"><Trash2 size={15} /></BuiAction>
+      <BuiButton variant="ghost" size="sm" aria-label={t("newBot.removeRoutine", { name: routine.name })} onClick={() => draft.removeRoutine(routine.id)} className="hover:text-bui-danger" icon={<Trash2 size={15} />} />
     </div>)}
     <OverlayPresence>{editing && <RoutineEditor routine={editing === "new" ? undefined : editing} bots={[draft.bot]} lockedBotId={draft.id} onClose={() => setEditing(null)} />}</OverlayPresence>
   </div>;

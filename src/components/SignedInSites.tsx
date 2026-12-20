@@ -1,4 +1,4 @@
-import { BuiButton } from "@/beautiful";
+import { BuiButton, BuiDisclosure } from "@/beautiful";
 import { useEffect, useState } from "react";
 import { LogOut } from "lucide-react";
 import { api } from "@/state/store";
@@ -49,7 +49,7 @@ export function SignedInSites({ target, scope = {}, sharedBy, disabled = false, 
           <ul className="divide-y divide-bui-soft">
             {sites.map((entry) => (
               <li key={entry.site} className="flex min-w-0 items-center gap-2 py-1.5">
-                <span className="min-w-0 flex-1 truncate text-[13px] text-bui-ink" title={entry.site}>{entry.site}</span>
+                <span className="min-w-0 flex-1 truncate text-[13px] text-bui-ink" data-hint-truncated="" data-bui-hint={entry.site}>{entry.site}</span>
                 <BuiButton variant="ghost" size="sm" disabled={locked} onClick={() => void signOut(entry.site)} aria-label={t("settings.sites.signOutOf", { site: entry.site })} className="shrink-0">
                   <LogOut size={13} />{t("settings.sites.signOut")}
                 </BuiButton>
@@ -67,9 +67,8 @@ export function SignedInSites({ target, scope = {}, sharedBy, disabled = false, 
   );
   if (bare) return list;
   return (
-    <details className="min-w-0" onToggle={(event) => { if (event.currentTarget.open && !busy) void load(); }}>
-      <summary className="bui-browser-summary">{t("settings.sites.title")}</summary>
+    <BuiDisclosure className="min-w-0" onOpenChange={open => { if (open && !busy) void load(); }} triggerClassName="bui-browser-summary" summary={t("settings.sites.title")}>
       {list}
-    </details>
+    </BuiDisclosure>
   );
 }

@@ -1,3 +1,4 @@
+import { BuiDisclosure } from "@/beautiful";
 import { useEffect, useRef, useState } from "react";
 import type { ManagedDesktopState, ManagedMessageCode } from "../../electron/managed-desktop.mjs";
 import { activeLocale, t } from "@/lib/i18n";
@@ -137,12 +138,11 @@ export function OrganizationSettings() {
       {licenseExpired && <p role="alert" className="mb-3 text-[13px] text-ink">{t("organization.licenseExpired")}</p>}
       {connection?.status === "connecting" && <div className="flex flex-col items-start gap-3">
         <p role="status" className="text-[13px] text-ink-secondary">{t("organization.browserConsent")}</p>
-        {connection.enrollment && <details className="w-full text-[12px] text-ink-secondary">
-          <summary className="w-fit cursor-pointer hover:text-ink">{t("organization.securityDetails")}</summary>
+        {connection.enrollment && <BuiDisclosure className="w-full text-[12px] text-ink-secondary" summary={t("organization.securityDetails")}>
           <p className="mt-2">{t("organization.securityDetailsHelp")}</p>
           <div className="mt-3">{t("organization.code")}</div>
           <code dir="ltr" className="mt-1 block w-fit select-all rounded-lg bg-inset px-3 py-2 text-base tracking-widest text-ink">{connection.enrollment.userCode}</code>
-        </details>}
+        </BuiDisclosure>}
         <div className="flex flex-wrap gap-2">
           {connection.enrollment && bridge.reopen && <button type="button" disabled={busy} className="ui-button" onClick={() => void perform(() => bridge.reopen!())}>{t("organization.reopen")}</button>}
           <button type="button" disabled={busy} className="ui-button" onClick={() => void perform(() => bridge.cancelEnrollment())}>{t("organization.cancel")}</button>

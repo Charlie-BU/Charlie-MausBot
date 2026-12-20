@@ -1,5 +1,5 @@
 // What a person can do to an automation, the same from the page, its panel and the chat card.
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { automationRunThread, type Automation } from "@/lib/automations";
 import { copyText } from "@/lib/copy-text";
@@ -19,6 +19,7 @@ export function requestRoutineDeletion(dispatch: (action: Action) => void, routi
 export function useAutomationActions() {
   const { state, dispatch } = useStore();
   const showThreads = useShowThreads();
+  const running = useRef(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
   /** What the error is about, e.g. "toggle:<id>", so it shows beside the thing that was clicked. */
@@ -26,13 +27,15 @@ export function useAutomationActions() {
   const [copied, setCopied] = useState<string | null>(null);
 
   const attempt = async (key: string, work: () => Promise<unknown>) => {
-    if (busy) return false;
+    // State alone cannot block another activation before React commits disabled.
+    if (running.current) return false;
+    running.current = true;
     setBusy(key);
     setError("");
     setErrorFor(null);
     try { await work(); return true; }
     catch (failure) { setError(failure instanceof Error ? failure.message : String(failure)); setErrorFor(key); return false; }
-    finally { setBusy(null); }
+    finally { running.current = false; setBusy(null); }
   };
 
   const toggle = (automation: Automation) => attempt(`toggle:${automation.id}`, async () => {
@@ -45,9 +48,18 @@ export function useAutomationActions() {
     dispatch({ type: "webhookPatched", webhook: response.webhook });
   });
 
-  const runNow = (automation: Automation) => attempt(`run:${automation.id}`, () => automation.kind === "schedule"
-    ? new Promise<void>((resolve, reject) => dispatch({ type: "runRoutine", routineId: automation.id, onStarted: () => resolve(), onError: reject }))
-    : api(`/api/webhooks/${automation.id}/test`, { method: "POST", body: JSON.stringify({ event: "openmaus.test", message: "A test run from Automations" }) }));
+  const runNow = (automation: Automation, onStarted?: (run: RoutineRun) => void) => attempt(`run:${automation.id}`, async () => {
+    if (automation.kind === "schedule") {
+      const run = await new Promise<RoutineRun>((resolve, reject) => {
+        dispatch({ type: "runRoutine", routineId: automation.id, onStarted: resolve, onError: reject });
+      });
+      onStarted?.(run);
+      return;
+    }
+    await api(`/api/webhooks/${automation.id}/test`, {
+      method: "POST", body: JSON.stringify({ event: "openmaus.test", message: "A test run from Automations" }),
+    });
+  });
 
   const deleteConfirmed = async (automation: Automation): Promise<boolean> => {
     if (automation.kind === "schedule") {
@@ -92,5 +104,5 @@ export function useAutomationActions() {
     if (response.run) dispatch({ type: "routineRunPatched", run: response.run });
   });
 
-  return { busy, error, errorFor, setError, copied, toggle, runNow, deleteConfirmed, copyAddress, runThread, openRun, cancelRun };
+  return { attempt, busy, error, errorFor, setError, copied, toggle, runNow, deleteConfirmed, copyAddress, runThread, openRun, cancelRun };
 }

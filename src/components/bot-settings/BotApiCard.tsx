@@ -1,4 +1,4 @@
-import { BuiAction, BuiButton } from "@/beautiful";
+import { BuiButton, BuiCard, BuiDisclosure } from "@/beautiful";
 import { useEffect, useState } from "react";
 import { Copy } from "lucide-react";
 
@@ -75,7 +75,7 @@ function BotApiStarter({ className }: { className?: string }) {
   const { usage, bridge } = useCloudUsage();
   const upgrade = useUpgrade(bridge, usage, "app_settings");
   return (
-    <div className={cn("bui-card min-w-0 p-4", className)} data-testid="bot-api">
+    <BuiCard className={className} data-testid="bot-api">
       <div className="text-[14px] font-semibold text-bui-ink">{t("botApi.title")}</div>
       <div className="mt-0.5 text-[13px] text-bui-muted" data-testid="bot-api-starter">{t("botApi.starter")}</div>
       {bridge && usage && (
@@ -83,7 +83,7 @@ function BotApiStarter({ className }: { className?: string }) {
       )}
       {upgrade.note && <div className="mt-2"><NoteLine note={upgrade.note} /></div>}
       {upgrade.dialog}
-    </div>
+    </BuiCard>
   );
 }
 
@@ -139,7 +139,7 @@ function BotApiSection({ bot, webhooksLink = false, className }: { bot: Bot; web
   const canManage = view?.canManage ?? false;
 
   return (
-    <div className={cn("bui-card min-w-0 p-4", className)} data-testid="bot-api">
+    <BuiCard className={className} data-testid="bot-api">
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
           <div className="text-[14px] font-semibold text-bui-ink">{t("botApi.title")}</div>
@@ -193,8 +193,7 @@ function BotApiSection({ bot, webhooksLink = false, className }: { bot: Bot; web
               </div>
             ) : (
               <div className="flex items-start justify-between gap-3">
-                <details className="min-w-0 flex-1 text-[12px] text-bui-muted" data-testid="bot-api-calls" onToggle={(event) => { if (event.currentTarget.open) refreshCalls(); }}>
-                  <summary className="cursor-pointer">{callsLine(view)}</summary>
+                <BuiDisclosure className="min-w-0 flex-1 text-[12px] text-bui-muted" data-testid="bot-api-calls" onOpenChange={open => { if (open) refreshCalls(); }} summary={callsLine(view)}>
                   <ul className="mt-1.5 flex flex-col gap-1">
                     {(view.calls ?? []).map((call) => (
                       <li key={call.id} className="min-w-0 truncate" title={call.preview}>
@@ -202,7 +201,7 @@ function BotApiSection({ bot, webhooksLink = false, className }: { bot: Bot; web
                       </li>
                     ))}
                   </ul>
-                </details>
+                </BuiDisclosure>
                 <BuiButton size="sm" onClick={() => setConfirmingNewKey(true)} disabled={busy} data-testid="bot-api-new-key">{t("botApi.newKey")}</BuiButton>
               </div>
             )
@@ -211,14 +210,14 @@ function BotApiSection({ bot, webhooksLink = false, className }: { bot: Bot; web
       )}
       {error && <div className="mt-2 text-[12px] text-bui-danger">{error}</div>}
       {webhooksLink && (
-        <BuiAction kind="inline"
+        <BuiButton variant="text"
           onClick={() => dispatch({ type: "showRoutines", view: "list" })}
           className="mt-3 text-[13px] text-bui-muted hover:text-bui-ink"
           data-testid="bot-api-webhooks"
         >
           {webhooksLine(webhookCount)}
-        </BuiAction>
+        </BuiButton>
       )}
-    </div>
+    </BuiCard>
   );
 }

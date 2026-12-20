@@ -1,4 +1,4 @@
-import { BuiButton, BuiRadio, BuiTextField } from "@/beautiful";
+import { BuiButton, BuiInput, BuiRadio } from "@/beautiful";
 import { useEffect, useState } from "react";
 
 import { t } from "@/lib/i18n";
@@ -99,9 +99,9 @@ export function SignInAccessCard() {
           void add();
         }}
       >
-        <BuiTextField
+        <BuiInput
           value={draft}
-          onChange={(e) => setDraft(e.target.value)}
+          onChange={setDraft}
           placeholder={t("remote.signInAccess.placeholder")}
           autoComplete="off"
           spellCheck={false}

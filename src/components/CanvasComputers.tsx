@@ -1,7 +1,7 @@
-import { BuiAction, BuiButton, BuiTextField } from "@/beautiful";
+import { BuiAlert, BuiButton, BuiInput } from "@/beautiful";
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { overlayPortal as createPortal } from "@/components/ModalPresence";
-import { ArrowUpRight, Box, ExternalLink, Loader2, Monitor, Plus, RefreshCw, X } from "lucide-react";
+import { ArrowUpRight, Box, ExternalLink, Monitor, Plus, RefreshCw, X } from "lucide-react";
 import { api, useStore } from "@/state/store";
 import type { TeamComputer } from "../../shared/team-computer";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -192,12 +192,12 @@ export function CanvasComputers({ open, createRequest, drop, sections, onClose, 
     {open && <aside ref={shelf} aria-label={t("canvasComputers.title")} onKeyDown={(event) => { if (event.key === "Escape" && !event.nativeEvent.isComposing && !event.defaultPrevented && !assignment) { event.stopPropagation(); if (pointer.current) clearDrag(); else onClose(); } }} className="flex w-[320px] max-w-[90vw] shrink-0 flex-col border-s border-dashed border-bui-line bg-bui-surface max-sm:absolute max-sm:inset-y-0 max-sm:right-0 max-sm:z-30 max-sm:shadow-bui-overlay">
       <header className="flex items-center gap-2 border-b border-bui-soft px-4 py-3">
         <Monitor size={16} className="text-bui-muted" /><h2 className="flex-1 text-[15px] font-semibold">{t("canvasComputers.title")}</h2>
-        <BuiAction kind="icon" aria-label={t("canvasComputers.refresh")} disabled={loading || busy !== null} onClick={() => { setError(""); void refresh(); }}><RefreshCw size={14} className={loading ? "animate-spin" : ""} /></BuiAction>
-        <BuiAction kind="icon" ref={closeButton} aria-label={t("canvasComputers.close")} onClick={onClose}><X size={15} /></BuiAction>
+        <BuiButton variant="ghost" size="sm" aria-label={t("canvasComputers.refresh")} disabled={loading || busy !== null} onClick={() => { setError(""); void refresh(); }} icon={<RefreshCw size={14} className={loading ? "animate-spin" : ""} />} />
+        <BuiButton variant="ghost" size="sm" ref={closeButton} aria-label={t("canvasComputers.close")} onClick={onClose} icon={<X size={15} />} />
       </header>
       <div className="bui-scroll min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
         <p className="text-[13px] leading-relaxed text-bui-muted">{t("canvasComputers.hint")}</p>
-        {(error || readError || inventory?.problem) && <p role="alert" className="rounded-bui-control bg-bui-red-tint p-3 text-[12px] text-bui-danger">{error || readError || inventory?.problem}</p>}
+        {(error || readError || inventory?.problem) && <BuiAlert type="error" content={error || readError || inventory?.problem} />}
         {inventory && !inventory.configured && <div className="rounded-bui-card border border-bui-line p-3 text-[12px]">
           <p className="mb-3 text-[13px] text-bui-muted">{t("canvasComputers.connectBoatHint")}</p>
           <BuiButton size="sm" onClick={settings}>{t("canvasComputers.connectBoat")}</BuiButton>
@@ -214,15 +214,15 @@ export function CanvasComputers({ open, createRequest, drop, sections, onClose, 
           });
         }}>
           <label className="block text-[12px] font-medium" htmlFor="canvas-computer-name">{t("canvasComputers.newCloud")}</label>
-          <BuiTextField ref={nameInput} id="canvas-computer-name" className="w-full" value={name} maxLength={60} placeholder={t("canvasComputers.namePlaceholder")} disabled={busy !== null || submittedName.current !== null} onChange={(event) => setName(event.target.value)} />
+          <BuiInput ref={nameInput} id="canvas-computer-name" className="w-full" value={name} maxLength={60} placeholder={t("canvasComputers.namePlaceholder")} disabled={busy !== null || submittedName.current !== null} onChange={setName} />
           <p className="text-[11px] leading-relaxed text-bui-muted">{t("canvasComputers.createHint")}</p>
           <div className="flex justify-end gap-1">
-            <BuiAction kind="link" className="px-2" disabled={busy !== null} onClick={() => setCreating(false)}>{t("common.cancel")}</BuiAction>
-            <BuiButton variant="primary" size="sm" htmlType="submit" disabled={!inventory?.configured || !name.trim() || busy !== null}>
-              {busy === "create" && <Loader2 size={13} className="animate-spin" />}{t("canvasComputers.create")}
+            <BuiButton variant="link" className="px-2" disabled={busy !== null} onClick={() => setCreating(false)}>{t("common.cancel")}</BuiButton>
+            <BuiButton loading={busy === "create"} variant="primary" size="sm" htmlType="submit" disabled={!inventory?.configured || !name.trim() || busy !== null}>
+              {t("canvasComputers.create")}
             </BuiButton>
           </div>
-        </form> : <BuiAction kind="custom" className="flex w-full items-center justify-center gap-2 rounded-bui-card border border-dashed border-bui-line px-3 py-3 text-[12px] text-bui-muted interaction:bg-bui-hover hover:text-bui-ink" disabled={busy !== null} onClick={() => setCreating(true)}><Plus size={14} /> {t("canvasComputers.newCloud")}</BuiAction>}
+        </form> : <BuiButton variant="ghost" className="h-auto p-0 whitespace-normal flex w-full items-center justify-center gap-2 rounded-bui-card border border-dashed border-bui-line px-3 py-3 text-[12px] text-bui-muted interaction:bg-bui-hover hover:text-bui-ink" disabled={busy !== null} onClick={() => setCreating(true)}><Plus size={14} /> {t("canvasComputers.newCloud")}</BuiButton>}
         {inventory?.computers.map((computer) => {
           const ready = ["idle", "ready", "running"].includes(computer.state);
           const starting = ["init", "provisioning", "provisioned", "cloning", "starting"].includes(computer.state);
@@ -250,9 +250,9 @@ export function CanvasComputers({ open, createRequest, drop, sections, onClose, 
           </Select>
           {computer.section !== null && <p className="mt-1.5 text-[10px] text-bui-muted">{t("canvasComputers.unassignHint")}</p>}
           <div className="mt-2 flex flex-wrap gap-1">
-            {!ready && !starting && <BuiButton size="sm" title={t("canvasComputers.startTitle")} disabled={busy !== null || held} onClick={() => void mutate(computer.id, () => post(computer.id, "provision", { acknowledgeCost: true }))}>{t("canvasComputers.startRetry")}</BuiButton>}
+            {!ready && !starting && <BuiButton size="sm" data-bui-hint={t("canvasComputers.startTitle")} disabled={busy !== null || held} onClick={() => void mutate(computer.id, () => post(computer.id, "provision", { acknowledgeCost: true }))}>{t("canvasComputers.startRetry")}</BuiButton>}
             {ready && !held && <BuiButton size="sm" disabled={busy !== null} onClick={() => void mutate(computer.id, () => post(computer.id, "sleep"))}>{t("canvasComputers.sleep")}</BuiButton>}
-            {ready && <BuiButton size="sm" title={t("canvasComputers.openTitle")} disabled={busy !== null} onClick={() => void mutate(computer.id, async () => {
+            {ready && <BuiButton size="sm" data-bui-hint={t("canvasComputers.openTitle")} disabled={busy !== null} onClick={() => void mutate(computer.id, async () => {
               await post(computer.id, "control", { action: "take", controlLeaseId: controlLeaseId.current });
               setHeldHere(computer.id);
               return post(computer.id, "join");
@@ -262,12 +262,12 @@ export function CanvasComputers({ open, createRequest, drop, sections, onClose, 
               if (typeof value.joinUrl === "string" && value.joinUrl.startsWith("https://")) setViewer({ id: computer.id, url: value.joinUrl });
             })}>{t("canvasComputers.openDesktop")} <ExternalLink size={11} /></BuiButton>}
             {heldHereNow && <BuiButton size="sm" disabled={busy !== null} onClick={() => void mutate(computer.id, () => post(computer.id, "control", { action: "release", controlLeaseId: controlLeaseId.current }), () => { setHeldHere(null); setViewer(null); })}>{t("canvasComputers.returnToBots")}</BuiButton>}
-            {computer.held && !heldHereNow && <BuiButton size="sm" disabled title={t("canvasComputers.inUseTitle")}>{t("canvasComputers.inUse")}</BuiButton>}
+            {computer.held && !heldHereNow && <BuiButton size="sm" disabled data-bui-hint={t("canvasComputers.inUseTitle")}>{t("canvasComputers.inUse")}</BuiButton>}
           </div>
           {viewer?.id === computer.id && <a href={viewer.url} target="_blank" rel="noopener noreferrer" className="mt-2 block rounded-bui-control px-3 py-2 text-[12px] text-bui-link interaction:bg-bui-hover">{t("canvasComputers.openSecure")} <ArrowUpRight size={14} aria-hidden="true" className="inline align-[-2px]" /></a>}
         </article>; })}
       </div>
-      <footer className="border-t border-bui-line p-3"><BuiAction kind="row" className="w-full text-start" onClick={settings}>{t("canvasComputers.moreSettings")}</BuiAction></footer>
+      <footer className="border-t border-bui-line p-3"><BuiButton data-glide-row="" variant="ghost" className="bui-menu-item w-full text-start" onClick={settings}>{t("canvasComputers.moreSettings")}</BuiButton></footer>
     </aside>}
     {dragging && createPortal(<div role="status" className="pointer-events-none fixed z-[70] rounded-bui-card border border-bui-brand/40 bg-bui-surface px-4 py-3 text-[12px] text-bui-ink shadow-bui-overlay" style={{ left: dragging.x + 14, top: dragging.y + 14 }}>
       <span className="flex items-center gap-2"><Box size={15} />{dragging.name}</span>

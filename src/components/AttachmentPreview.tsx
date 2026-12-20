@@ -1,4 +1,4 @@
-import { BuiAction } from "@/beautiful";
+import { BuiButton } from "@/beautiful";
 import { CachedChatImage, ChatImagePreloads, isExternalImageSource, preloadOnEntry } from "./CachedChatImage";
 // Security: model text never turns an arbitrary local path into a browser request; transcript paths resolve through
 // attachmentImageUrl.
@@ -253,11 +253,11 @@ function MessageFolderFile({ folderPath, name, bytes, message }: {
   const save = useLocalFileSave(folderPath, name, message, name);
   return (
     <li className="flex min-w-0 flex-wrap items-center gap-x-1.5">
-      <BuiAction kind="custom"
+      <BuiButton variant="ghost"
         onClick={() => void save.save()}
         disabled={save.state === "saving"}
         aria-label={t("attach.saveAria", { name })}
-        className="inline-flex min-h-8 min-w-0 items-center gap-1 break-all text-start text-bui-link underline decoration-bui-link/40 hover:decoration-bui-link disabled:cursor-wait"
+        className="h-auto p-0 whitespace-normal inline-flex min-h-8 min-w-0 items-center gap-1 break-all text-start text-bui-link underline decoration-bui-link/40 hover:decoration-bui-link disabled:cursor-wait"
       >
         {save.state === "saving" ? (
           <LoaderCircle size={12} className="shrink-0 animate-spin" aria-hidden="true" />
@@ -267,7 +267,7 @@ function MessageFolderFile({ folderPath, name, bytes, message }: {
           <FileText size={12} className="shrink-0" aria-hidden="true" />
         )}
         {name}
-      </BuiAction>
+      </BuiButton>
       <span className="text-bui-muted">{folderFileSize(bytes)}</span>
       {save.state === "failed" && <span role="alert" className="text-bui-danger">{save.reason}</span>}
     </li>
@@ -323,14 +323,14 @@ export function OutsideWorkspaceFile({ filePath }: { filePath: string }) {
   };
   return (
     <>
-      <BuiAction kind="link"
+      <BuiButton variant="link"
         onClick={() => void show()}
-        title={filePath}
+        data-bui-hint={filePath}
         className="inline-flex items-center gap-1"
       >
         <FolderOpen size={12} className="shrink-0" aria-hidden="true" />
         {t("attach.showInFolder")}
-      </BuiAction>
+      </BuiButton>
       {problem && <span role="alert" className="text-bui-danger">{problem}</span>}
     </>
   );
@@ -383,49 +383,32 @@ export function AttachmentThumbnail({
           ) : (
             <span className="max-w-full truncate text-[12px]">{t("attach.imageUnavailable")}</span>
           )}
-          {!outsideWorkspace && <span
-            role="button"
-            tabIndex={0}
+          {!outsideWorkspace && <BuiButton size="xs"
             onClick={(event) => {
               event.preventDefault();
               event.stopPropagation();
               setState("loading");
               setAttempt((value) => value + 1);
             }}
-            onKeyDown={(event) => {
-              if (event.key !== "Enter" && event.key !== " ") return;
-              event.preventDefault();
-              event.stopPropagation();
-              setState("loading");
-              setAttempt((value) => value + 1);
-            }}
-            className="flex items-center gap-1 rounded-bui-chip border border-bui-line bg-bui-surface px-2 py-1 text-[11px] text-bui-ink interaction:bg-bui-hover"
+            className="gap-1 px-2"
             aria-label={t("attach.retryAria", { name: image.name })}
           >
             <RotateCcw size={11} /> {t("chat.retry")}
-          </span>}
+          </BuiButton>}
         </span>
       ) : (
-        <span
+        <BuiButton variant="ghost"
           data-preview-thumbnail=""
           ref={(element) => registerPreviewThumbnail(element, previewItems)}
-          role="button"
-          tabIndex={state === "ready" ? 0 : -1}
-          aria-disabled={state !== "ready"}
+          disabled={state !== "ready"}
           onClick={(event) => {
             event.preventDefault();
             event.stopPropagation();
             if (state === "ready") onPreview(conversationImages(event.currentTarget, previewItems));
           }}
-          onKeyDown={(event) => {
-            if (state === "ready" && (event.key === "Enter" || event.key === " ")) {
-              event.preventDefault();
-              onPreview(conversationImages(event.currentTarget, previewItems));
-            }
-          }}
-          className="absolute inset-0 block size-full cursor-pointer text-left focus-visible:outline-none focus-visible:inset-ring-2 focus-visible:inset-ring-bui-brand/60 aria-disabled:cursor-default"
+          className="absolute inset-0 block size-full rounded-bui-card p-0 text-start focus-visible:outline-none focus-visible:inset-ring-2 focus-visible:inset-ring-bui-brand/60 disabled:cursor-default"
           aria-label={t("attach.previewImageAria", { name: image.name })}
-          title={t("attach.previewAria", { name: image.name })}
+          data-bui-hint={t("attach.previewAria", { name: image.name })}
         >
           <CachedChatImage
             key={`${image.src}:${attempt}`}
@@ -452,7 +435,7 @@ export function AttachmentThumbnail({
           <span className="absolute right-2 top-2 flex size-7 items-center justify-center rounded-full bg-bui-media/55 text-bui-paper opacity-0 backdrop-blur-sm transition-opacity group-hover/image:opacity-100 group-focus-within/image:opacity-100">
             <Maximize2 size={13} />
           </span>
-        </span>
+        </BuiButton>
       )}
     </span>
   );
@@ -599,10 +582,10 @@ export function AttachedFileChip({ file, message, linked = false, compact = fals
       title={save.state === "saved" && save.savedTo ? t("attach.savedTo", { path: save.savedTo }) : file.name}
       className={cn("max-w-[280px] overflow-hidden rounded-bui-control border border-bui-line bg-bui-inset/70 text-[12px] text-bui-muted", className)}
     >
-      <div className="flex items-center [&>.bui-press-icon]:me-1">
-        <BuiAction kind="custom"
+      <div className="flex items-center [&>.bui-btn-icon]:me-1">
+        <BuiButton variant="ghost"
           {...chipNameAction(preview, save, file.name, save.retryable)}
-          className="flex min-h-10 min-w-0 flex-1 items-center gap-2 px-2.5 py-2 text-left transition-colors interaction:bg-bui-hover focus-visible:outline-none focus-visible:inset-ring-2 focus-visible:inset-ring-bui-brand/60 disabled:cursor-wait disabled:hover:bg-transparent"
+          className="h-auto p-0 whitespace-normal flex min-h-10 min-w-0 flex-1 items-center gap-2 px-2.5 py-2 text-left transition-colors interaction:bg-bui-hover focus-visible:outline-none focus-visible:inset-ring-2 focus-visible:inset-ring-bui-brand/60 disabled:cursor-wait disabled:hover:bg-transparent"
         >
           <FileText size={14} className="shrink-0" aria-hidden="true" />
           <span className="min-w-0 flex-1 truncate text-bui-ink">{file.name}</span>
@@ -615,7 +598,7 @@ export function AttachedFileChip({ file, message, linked = false, compact = fals
           ) : (
             <Download size={13} className="shrink-0" />
           )}
-        </BuiAction>
+        </BuiButton>
         {preview.opens ? <SaveIconButton name={file.name} save={save} retryable={save.retryable} /> : <FilePreviewButton path={file.path} name={file.name} message={message} />}
         {preview.dialog}
       </div>
@@ -670,9 +653,9 @@ function CompactFileChip({ file, message, linked, save, preview, className }: {
         title={save.state === "saved" && save.savedTo ? t("attach.savedTo", { path: save.savedTo }) : file.name}
         className={cn(FILE_CHIP, "file-chip pe-0.5", className)}
       >
-        <BuiAction kind="custom"
+        <BuiButton variant="ghost"
           {...chipNameAction(preview, save, file.name, save.retryable)}
-          className="inline-flex h-7 min-w-0 items-center gap-1.5 rounded-full ps-2.5 pe-2 transition-colors interaction:bg-bui-hover hover:text-bui-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bui-brand disabled:cursor-wait"
+          className="h-auto p-0 whitespace-normal inline-flex h-7 min-w-0 items-center gap-1.5 rounded-full ps-2.5 pe-2 transition-colors interaction:bg-bui-hover hover:text-bui-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bui-brand disabled:cursor-wait"
         >
           <FileText size={14} strokeWidth={1.75} className="shrink-0" aria-hidden="true" />
           {name}
@@ -685,7 +668,7 @@ function CompactFileChip({ file, message, linked, save, preview, className }: {
           ) : (
             <Download size={13} strokeWidth={1.75} className="shrink-0" aria-hidden="true" />
           )}
-        </BuiAction>
+        </BuiButton>
         {preview.opens ? <SaveIconButton name={file.name} save={save} retryable={save.retryable} /> : <FilePreviewButton path={file.path} name={file.name} message={message} />}
         {preview.dialog}
       </span>

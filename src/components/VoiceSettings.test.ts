@@ -88,9 +88,9 @@ describe("VoiceSettings", () => {
     await render(bot("pepper"), vi.fn());
     const radios = [...host.querySelectorAll<HTMLElement>('[role="radiogroup"] [role="radio"]')];
     expect(radios.map((radio) => radio.textContent)).toEqual(["ElevenLabs", "Fish Audio", "OpenAI", "Grok (xAI)", "Gemini", "Built-in Mac voices", "Chatterbox (local)", "DeepSeek"]);
-    expect(radios.map((radio) => radio.className.match(/col-span-\d/)?.[0])).toEqual([
-      "col-span-1", "col-span-1", "col-span-1", "col-span-1", "col-span-1", "col-span-1", "col-span-1", "col-span-1",
-    ]);
+    expect(host.querySelectorAll(".bui-segments-grid > [role=radio]")).toHaveLength(8);
+    expect(radios.filter(radio => radio.tabIndex === 0)).toHaveLength(1);
+    expect(radios.every(radio => radio.hasAttribute("data-glide-row"))).toBe(true);
   });
 });
 

@@ -1,11 +1,8 @@
 import { BuiCalendarMonth } from "@/beautiful";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { fromLocalDateAndTime, toLocalDateInput } from "@/lib/routine-calendar";
 import { intlLocale, t } from "@/lib/i18n";
-import { namesLocale } from "@/lib/clock-time";
-
-export const weekdayLabels = (): string[] =>
-  Array.from({ length: 7 }, (_, day) => new Intl.DateTimeFormat(namesLocale(), { weekday: "narrow", timeZone: "UTC" }).format(Date.UTC(2023, 0, 2 + day)));
+import { calendarLabels } from "@/lib/calendar-labels";
 
 function startOfMonth(value: number | Date) {
   const date = new Date(value);
@@ -26,7 +23,6 @@ export function MiniMonth({ anchor, min, onSelect }: MiniMonthProps) {
   const pending = useRef<string | null>(null);
   const calendar = useRef<HTMLElement>(null);
   const locale = intlLocale();
-  const dayFormat = useMemo(() => new Intl.DateTimeFormat(locale, { dateStyle: "full" }), [locale]);
 
   useEffect(() => {
     setVisibleMonth(startOfMonth(anchor));
@@ -44,13 +40,7 @@ export function MiniMonth({ anchor, min, onSelect }: MiniMonthProps) {
         year={visibleMonth.getFullYear()}
         month={visibleMonth.getMonth()}
         locale={locale.startsWith("zh") ? "zh" : "en"}
-        labels={{
-          month: visibleMonth.toLocaleDateString(locale, { month: "long", year: "numeric" }),
-          weekdays: weekdayLabels(),
-          previous: t("routines.miniCalendar.previous"),
-          next: t("routines.miniCalendar.next"),
-          day: (iso) => dayFormat.format(fromLocalDateAndTime(iso, "00:00")),
-        }}
+        labels={calendarLabels(visibleMonth.getFullYear(), visibleMonth.getMonth())}
         minDate={min === undefined ? undefined : toLocalDateInput(min)}
         selectedStart={toLocalDateInput(anchor)}
         onPrev={() => setVisibleMonth((month) => moveMonth(month, -1))}

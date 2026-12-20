@@ -8,7 +8,6 @@
   "components/GroupCallView.tsx",
   "components/GroupView.tsx",
   "components/HomeScreen.tsx",
-  "components/ImportDialog.tsx",
   "components/ManageMembersPanel.tsx",
   "components/PhoneAppDialog.tsx",
   "components/PlaceAddSheet.tsx",

@@ -1,5 +1,4 @@
 import {
-  useEffect,
   useId,
   useState,
   type CSSProperties,
@@ -7,7 +6,7 @@ import {
   type ReactNode,
 } from "react";
 import { IconChevronDown } from "./icons";
-import { isReducedMotion, isTestDom } from "./provider";
+import { isReducedMotion, isTestDom, usePresence } from "./provider";
 
 export function BuiCollapse({
   open,
@@ -24,47 +23,16 @@ export function BuiCollapse({
   className?: string;
   children: ReactNode;
 }) {
-  const instant = isTestDom || isReducedMotion();
-  const [mounted, setMounted] = useState(() => !lazy || open);
-  const [expanded, setExpanded] = useState(() => open);
+  const { mounted } = usePresence(open || !lazy, durationMs);
+  if (!mounted || (lazy && !open && (isTestDom || isReducedMotion()))) return null;
 
-  if (open && !mounted) {
-    setMounted(true);
-    setExpanded(instant);
-  }
-
-  useEffect(() => {
-    if (instant) {
-      setExpanded(open);
-      if (lazy && !open) setMounted(false);
-      return;
-    }
-    if (open) {
-      let frame2 = 0;
-      const frame1 = window.requestAnimationFrame(() => {
-        frame2 = window.requestAnimationFrame(() => setExpanded(true));
-      });
-      return () => {
-        window.cancelAnimationFrame(frame1);
-        if (frame2) window.cancelAnimationFrame(frame2);
-      };
-    }
-    setExpanded(false);
-    if (!lazy) return;
-    const timer = window.setTimeout(() => setMounted(false), durationMs);
-    return () => window.clearTimeout(timer);
-  }, [open, lazy, durationMs, instant]);
-
-  if (instant && lazy && !open) return null;
-  if (!mounted) return null;
-
-  const isExpanded = instant ? open : expanded;
   return (
     <div
       inert={!open || undefined}
       id={id}
       className={`bui-collapse ${className}`.trim()}
-      data-open={isExpanded ? "true" : "false"}
+      data-open={open ? "true" : "false"}
+      data-lazy={lazy || undefined}
       aria-hidden={!open || undefined}
       style={!open && isTestDom ? { display: "none" } : undefined}
     >
@@ -76,29 +44,40 @@ export function BuiCollapse({
 export function BuiDisclosure({
   summary,
   defaultOpen = false,
-  className = "",
+  open: controlled,
+  onOpenChange,
+  lazy,
+  triggerClassName = "",
   children,
-}: {
+  ...rest
+}: HTMLAttributes<HTMLDivElement> & {
   summary: ReactNode;
   defaultOpen?: boolean;
-  className?: string;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  lazy?: boolean;
+  triggerClassName?: string;
   children: ReactNode;
 }) {
-  const [open, setOpen] = useState(defaultOpen);
+  const [internalOpen, setOpen] = useState(defaultOpen);
+  const open = controlled ?? internalOpen;
   const id = useId();
   return (
-    <div className={className}>
+    <div {...rest} data-disclosure={open ? "open" : "closed"}>
       <button
         type="button"
-        className="bui-disclosure-trigger"
+        className={`bui-disclosure-trigger ${triggerClassName}`.trim()}
         aria-expanded={open}
         aria-controls={id}
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => {
+          if (controlled === undefined) setOpen(!open);
+          onOpenChange?.(!open);
+        }}
       >
         <IconChevronDown size={13} className="bui-disclosure-chevron" />
         <span>{summary}</span>
       </button>
-      <BuiCollapse open={open} id={id}>
+      <BuiCollapse open={open} id={id} lazy={lazy}>
         {children}
       </BuiCollapse>
     </div>
@@ -111,6 +90,7 @@ export interface BuiCardProps extends Omit<HTMLAttributes<HTMLDivElement>, "titl
   size?: "md" | "sm";
   interactive?: boolean;
   bodyStyle?: CSSProperties;
+  bodyClassName?: string;
 }
 
 export function BuiCard({
@@ -119,6 +99,7 @@ export function BuiCard({
   size = "md",
   interactive = false,
   bodyStyle,
+  bodyClassName = "",
   className = "",
   children,
   ...rest
@@ -139,7 +120,7 @@ export function BuiCard({
           {extra !== undefined && <div className="bui-card-extra">{extra}</div>}
         </div>
       )}
-      <div className="bui-card-body" style={bodyStyle}>
+      <div className={`bui-card-body ${bodyClassName}`.trim()} style={bodyStyle}>
         {children}
       </div>
     </div>
@@ -152,21 +133,20 @@ export function BuiAlert({
   content,
   action,
   className = "",
-  style,
-}: {
+  role,
+  ...rest
+}: Omit<HTMLAttributes<HTMLDivElement>, "title" | "content" | "children"> & {
   type?: "neutral" | "info" | "warning" | "error" | "success";
   title?: ReactNode;
   content: ReactNode;
   action?: ReactNode;
-  className?: string;
-  style?: CSSProperties;
 }) {
   const typeClass = type === "neutral" ? "" : `bui-alert-${type}`;
   return (
     <div
-      role={type === "error" || type === "warning" ? "alert" : "status"}
+      role={role ?? (type === "error" || type === "warning" ? "alert" : "status")}
       className={`bui-alert ${typeClass} ${className}`.trim()}
-      style={style}
+      {...rest}
     >
       <div className="bui-alert-body">
         {title && <div className="bui-alert-title">{title}</div>}
@@ -192,10 +172,40 @@ export function BuiBadge({ tone = "neutral", className = "", children, ...rest }
   );
 }
 
-export function BuiEmpty({ description, className = "" }: { description: ReactNode; className?: string }) {
+export function BuiSpin({ size = 18, label, className = "" }: { size?: number; label: string; className?: string }) {
   return (
-    <div className={`bui-empty ${className}`.trim()}>
-      <span>{description}</span>
+    <div className={`bui-spin-wrap ${className}`.trim()} role="status" aria-label={label}>
+      <span className="bui-spinner" style={{ width: size, height: size }} />
+    </div>
+  );
+}
+
+export function BuiEmpty({ description, icon, className = "", ...rest }: HTMLAttributes<HTMLDivElement> & {
+  description: ReactNode;
+  icon?: ReactNode;
+}) {
+  return (
+    <div className={`bui-empty ${className}`.trim()} {...rest}>
+      {icon}
+      <div>{description}</div>
+    </div>
+  );
+}
+
+export function BuiResult({ status, title, subTitle, extra, heading: Heading = "h2", className = "", ...rest }:
+  Omit<HTMLAttributes<HTMLDivElement>, "title"> & {
+    status?: string;
+    title: ReactNode;
+    subTitle?: ReactNode;
+    extra?: ReactNode;
+    heading?: "h1" | "h2";
+  }) {
+  return (
+    <div className={`bui-result ${className}`.trim()} {...rest}>
+      {status && <span className="bui-result-code">{status}</span>}
+      <Heading className="bui-result-title">{title}</Heading>
+      {subTitle && <div className="bui-result-sub">{subTitle}</div>}
+      {extra && <div className="bui-result-extra">{extra}</div>}
     </div>
   );
 }

@@ -1,7 +1,7 @@
 // Security: the invite link is convenience, not a second door; the one-time code still goes to the address itself.
 import { useCallback, useEffect, useState } from "react";
 import { ExternalLink, Link2, Plus, RefreshCw, Users } from "lucide-react";
-import { BuiBadge, BuiButton, BuiInput } from "@/beautiful";
+import { BuiAlert, BuiBadge, BuiButton, BuiInput } from "@/beautiful";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { formatUsd, hasFiniteCost } from "@/lib/usage";
@@ -147,7 +147,7 @@ export function PeopleTable({ people, busy, onRole, onRemove, onLink, readOnly =
                       disabled={busy}
                       onClick={() => onLink(person)}
                       aria-label={t("people.link")}
-                      title={t("people.link")}
+                      data-bui-hint={t("people.link")}
                       icon={<Link2 size={13} />}
                     />
                     <BuiButton
@@ -296,7 +296,7 @@ export function PeopleSection({ simple = false, startOpen = false }: { simple?: 
   const portal = membership?.authority === "portal" ? <PortalPeople peopleUrl={membership.peopleUrl} people={people} /> : null;
   const content = (
     <>
-      {emailOffered === false && (!simple || tried) && <p className="mb-3 rounded-bui-control border border-bui-orange/25 bg-bui-orange-tint px-3 py-2 text-[13px] text-bui-muted">{t(membership?.pairingCodes === false ? "people.portalSignIn" : "people.notHosted")}</p>}
+      {emailOffered === false && (!simple || tried) && <BuiAlert type="warning" className="mb-3" role="note" content={t(membership?.pairingCodes === false ? "people.portalSignIn" : "people.notHosted")} />}
       <form className="flex flex-wrap items-center gap-2" onSubmit={(event) => { event.preventDefault(); void invite(); }}>
         <BuiInput
           value={draft}
@@ -319,7 +319,7 @@ export function PeopleSection({ simple = false, startOpen = false }: { simple?: 
           onClick={() => void load()}
           disabled={loading || busy}
           aria-label={t("people.refresh")}
-          title={t("people.refresh")}
+          data-bui-hint={t("people.refresh")}
           icon={<RefreshCw size={13} className={cn(loading && "animate-spin")} />}
         />
       </form>

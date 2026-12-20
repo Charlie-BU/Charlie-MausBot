@@ -1,4 +1,4 @@
-import { BuiAction, BuiTextField } from "@/beautiful";
+import { BuiButton, BuiInput } from "@/beautiful";
 import { useCallback, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ArrowDown, ArrowUp, Check, Copy, Download, Search, WrapText } from "lucide-react";
@@ -53,7 +53,7 @@ export function RichTable({ columns, rows, name = t("table.title"), filePreview 
   const search = (className: string) => (
     <label className={className}>
       <Search size={13} aria-hidden="true" />
-      <BuiTextField value={query} onChange={(event) => setQuery(event.target.value)} aria-label={t("table.search")}
+      <BuiInput value={query} onChange={setQuery} aria-label={t("table.search")}
         placeholder={t("table.search")} className="bui-table-search" />
     </label>
   );
@@ -63,9 +63,9 @@ export function RichTable({ columns, rows, name = t("table.title"), filePreview 
       filePreview ? "w-full" : "w-fit min-w-[min(100%,var(--chat-prose-max))]")} dir="ltr">
       <div className="flex flex-wrap items-center gap-1 border-b border-bui-line px-2 py-1.5">
         {search("flex min-w-24 flex-1 items-center gap-2 px-1 text-bui-muted")}
-        <BuiAction kind="icon" aria-label={t("table.wrap")} title={t("table.wrap")} aria-pressed={wrap} onClick={() => setWrap(!wrap)}><WrapText size={14} /></BuiAction>
-        <BuiAction kind="icon" aria-label={t("table.copy")} title={t("table.copy")} onClick={() => void copy()}>{copyState === "copied" ? <Check size={14} /> : <Copy size={14} />}</BuiAction>
-        <BuiAction kind="icon" aria-label={t("table.download")} title={t("table.download")} onClick={download}><Download size={14} /></BuiAction>
+        <BuiButton variant="ghost" size="sm" aria-label={t("table.wrap")} data-bui-hint={t("table.wrap")} aria-pressed={wrap} onClick={() => setWrap(!wrap)} icon={<WrapText size={14} />} />
+        <BuiButton variant="ghost" size="sm" aria-label={t("table.copy")} data-bui-hint={t("table.copy")} onClick={() => void copy()} icon={copyState === "copied" ? <Check size={14} /> : <Copy size={14} />} />
+        <BuiButton variant="ghost" size="sm" aria-label={t("table.download")} data-bui-hint={t("table.download")} onClick={download} icon={<Download size={14} />} />
       </div>
       <TableViewport columns={columns} rows={rows} order={order} name={name} wrap={wrap} large={filePreview} sort={sort} direction={direction} headless={headless} onSort={sortBy} />
       <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-bui-line px-3 py-2 text-[11px] text-bui-muted">
@@ -228,7 +228,7 @@ function TableViewport({ columns, rows, order, name, wrap, large, sort, onSort, 
           className={"h-10 border-b border-bui-line px-3 py-2 font-medium"} style={{ textAlign: alignment(column, index) }}>
           <div className="inline-flex max-w-full items-center gap-1 whitespace-nowrap" style={fit ? { minWidth: minimums[index] } : undefined}>
             <span dir="auto" className="min-w-0 truncate" {...(column.text ? bind(`heading:${index}`, column.text) : {})}>{header(column, index)}</span>
-            <BuiAction kind="icon" className="size-5" aria-label={sortLabel(column, index)} title={sortLabel(column, index)} onClick={() => onSort(index)}>{arrow(index)}</BuiAction>
+            <BuiButton variant="ghost" size="sm" className="size-5" aria-label={sortLabel(column, index)} data-bui-hint={sortLabel(column, index)} onClick={() => onSort(index)} icon={arrow(index)} />
           </div>
         </th>)}
       </tr></thead>

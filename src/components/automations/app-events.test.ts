@@ -71,10 +71,11 @@ describe("app events, set up by the person", () => {
     const onSetUpYourself = vi.fn();
     const container = mount(createElement(NewAutomation, { onClose: vi.fn(), onSetUpYourself }));
     flushSync(() => button(container, "Set it up yourself").click());
-    const choice = container.querySelector<HTMLInputElement>('input[type=radio][value="app"]')!;
-    expect(choice.closest("label")?.textContent).toContain("When something happens in an app");
+    const choice = button(container, "When something happens in an app");
+    expect(choice.getAttribute("role")).toBe("radio");
+    expect(choice.getAttribute("aria-checked")).toBe("false");
     flushSync(() => choice.click());
-    expect(choice.checked).toBe(true);
+    expect(choice.getAttribute("aria-checked")).toBe("true");
     flushSync(() => button(container, "Continue").click());
     expect(onSetUpYourself).toHaveBeenCalledWith("app", "bot-a");
   });

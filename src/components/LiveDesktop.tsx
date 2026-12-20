@@ -1,6 +1,6 @@
-import { BuiAction, BuiButton, BuiTextField } from "@/beautiful";
+import { BuiButton, BuiInput, IconLoader } from "@/beautiful";
 import { useEffect, useRef, useState } from "react";
-import { Hand, Loader2, Minimize2, RefreshCw, Send } from "lucide-react";
+import { Hand, Minimize2, RefreshCw, Send } from "lucide-react";
 import type RFB from "@novnc/novnc";
 import { cn } from "@/lib/cn";
 import { connectDesktop, typeOnDesktop } from "@/lib/desktop-connection";
@@ -103,9 +103,9 @@ export function LiveDesktop({ target, threadId, name, poster, expanded, onExpand
               setText("");
             }}
           >
-            <BuiTextField
+            <BuiInput
               value={text}
-              onChange={(event) => setText(event.target.value)}
+              onChange={setText}
               maxLength={4096}
               autoComplete="off"
               autoCapitalize="off"
@@ -114,16 +114,13 @@ export function LiveDesktop({ target, threadId, name, poster, expanded, onExpand
               aria-label={t("desktopViewer.text")}
               className="w-44 min-w-0 max-sm:w-28"
             />
-            <BuiAction kind="icon" type="submit" disabled={connection !== "connected" || !text} title={t("desktopViewer.send")} aria-label={t("desktopViewer.send")}>
-              <Send size={14} aria-hidden="true" />
-            </BuiAction>
+            <BuiButton variant="ghost" size="sm" htmlType="submit" disabled={connection !== "connected" || !text} data-bui-hint={t("desktopViewer.send")} aria-label={t("desktopViewer.send")} icon={<Send size={14} aria-hidden="true" />} />
           </form>
           <BuiButton size="sm" style={noDragStyle} onClick={() => onExpandedChange(false)}>
             <Minimize2 size={14} aria-hidden="true" />
             <span className="max-sm:hidden">{t("desktopViewer.exitFullscreen")}</span>
           </BuiButton>
-          <BuiButton variant="primary" size="sm" style={noDragStyle} onClick={onHandBack} disabled={handingBack}>
-            {handingBack ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Hand size={14} aria-hidden="true" />}
+          <BuiButton icon={<Hand size={14} aria-hidden="true" />} loading={Boolean(handingBack)} variant="primary" size="sm" style={noDragStyle} onClick={onHandBack} disabled={handingBack}>
             {t("computer.handBack")}
           </BuiButton>
         </header>
@@ -135,7 +132,7 @@ export function LiveDesktop({ target, threadId, name, poster, expanded, onExpand
         <div ref={screen} role="application" aria-label={label} className="absolute inset-0" />
         {connection === "connecting" && (
           <div role="status" className="pointer-events-none absolute inset-0 flex items-center justify-center gap-2 text-[12px] text-bui-muted">
-            <Loader2 size={16} className="animate-spin" aria-hidden="true" />
+            <IconLoader size={16} aria-hidden="true" />
             {t("desktopViewer.connecting")}
           </div>
         )}

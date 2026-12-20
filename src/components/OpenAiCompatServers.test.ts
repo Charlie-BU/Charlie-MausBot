@@ -67,7 +67,7 @@ describe("other OpenAI-compatible servers", () => {
 
 describe("adding another OpenAI-compatible server", () => {
   const KEY = "sk-ZZtestSECRET0123456789";
-  type Props = { children?: ReactNode; servers?: unknown; onChange?: (event: { target: { value: string } }) => void; onClick?: () => void; "aria-label"?: string };
+  type Props = { children?: ReactNode; servers?: unknown; onChange?: (value: string) => void; onClick?: () => void; "aria-label"?: string };
   const nodes = (tree: ReactNode): Array<ReactElement<Props>> =>
     Children.toArray(tree).flatMap((child) => isValidElement<Props>(child) ? [child, ...nodes(child.props.children)] : []);
   const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
@@ -87,7 +87,7 @@ describe("adding another OpenAI-compatible server", () => {
   }
   async function add() {
     for (const [label, value] of [["Display name", "Ada's lab box"], ["Base URL", "https://ada.example.com/v1"], ["API key", KEY]] as const) {
-      form().find((node) => node.props["aria-label"] === label)!.props.onChange!({ target: { value } });
+      form().find((node) => node.props["aria-label"] === label)!.props.onChange!(value);
     }
     form().find((node) => node.type === BuiButton && node.props.children && JSON.stringify(node.props.children).includes("Add server"))!.props.onClick!();
     await flush();
@@ -115,7 +115,7 @@ describe("adding another OpenAI-compatible server", () => {
     expect(JSON.stringify(form().map((node) => node.props.children ?? ""))).not.toContain("aistudio.google.com");
     button("Fill in Google Gemini").props.onClick!();
     expect(JSON.stringify(form().map((node) => node.props.children ?? ""))).toContain("aistudio.google.com/apikey");
-    form().find((node) => node.props["aria-label"] === "API key")!.props.onChange!({ target: { value: "gemini-fixture" } });
+    form().find((node) => node.props["aria-label"] === "API key")!.props.onChange!("gemini-fixture");
     button("Add server").props.onClick!();
     await flush();
     expect(fixture.api).toHaveBeenCalledExactlyOnceWith("/api/instances/openai-compat", expect.objectContaining({ method: "POST" }));
@@ -200,7 +200,7 @@ describe("how long a server may take to reply", () => {
 });
 
 describe("LM Studio and Bionic setup", () => {
-  type Props = { children?: ReactNode; onChange?: (event: { target: { value: string } }) => void; onClick?: () => void; "aria-label"?: string };
+  type Props = { children?: ReactNode; onChange?: (value: string) => void; onClick?: () => void; "aria-label"?: string };
   const elementNodes = (tree: ReactNode): Array<ReactElement<Props>> =>
     Children.toArray(tree).flatMap((child) => isValidElement<Props>(child) ? [child, ...elementNodes(child.props.children)] : []);
   it("builds the loopback address from the port alone", () => {
@@ -271,7 +271,7 @@ describe("LM Studio and Bionic setup", () => {
         fixture.counting = false;
       }
     };
-    fields().find((node) => node.props["aria-label"] === "API token (optional)")!.props.onChange!({ target: { value: "studio-token" } });
+    fields().find((node) => node.props["aria-label"] === "API token (optional)")!.props.onChange!("studio-token");
     fields().find((node) => node.type === BuiButton)!.props.onClick!();
     for (let i = 0; i < 20; i++) await Promise.resolve();
     const body = JSON.parse(String(fixture.api.mock.calls[0][1].body)) as { key: string };
@@ -294,7 +294,7 @@ describe("LM Studio and Bionic setup", () => {
 });
 
 describe("changing an added server's model IDs", () => {
-  type Props = { children?: ReactNode; servers?: unknown; value?: unknown; onChange?: (event: { target: { value: string } }) => void; onClick?: () => void; "aria-label"?: string };
+  type Props = { children?: ReactNode; servers?: unknown; value?: unknown; onChange?: (value: string) => void; onClick?: () => void; "aria-label"?: string };
   const nodes = (tree: ReactNode): Array<ReactElement<Props>> =>
     Children.toArray(tree).flatMap((child) => isValidElement<Props>(child) ? [child, ...nodes(child.props.children)] : []);
   const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
@@ -326,7 +326,7 @@ describe("changing an added server's model IDs", () => {
     labelled(row(["glm-4.6", "glm-5"]), "Edit Zhipu")!.props.onClick!();
     const field = labelled(row(["glm-4.6", "glm-5"]), "Model IDs for Zhipu")!;
     expect(field.props.value).toBe("glm-4.6, glm-5");
-    field.props.onChange!({ target: { value: "glm-5，qwen3 glm-5" } });
+    field.props.onChange!("glm-5，qwen3 glm-5");
     save(row(["glm-4.6", "glm-5"], dispatch)).props.onClick!();
     await flush();
     expect(fixture.api).toHaveBeenCalledExactlyOnceWith("/api/instances/openai-compat-1", { method: "PATCH", body: JSON.stringify({ models: ["glm-5", "qwen3"] }) });
@@ -349,7 +349,7 @@ describe("changing an added server's model IDs", () => {
     fixture.values = [];
     fixture.api.mockReset();
     labelled(row(["glm-4.6"]), "Edit Zhipu")!.props.onClick!();
-    labelled(row(["glm-4.6"]), "Model IDs for Zhipu")!.props.onChange!({ target: { value: Array.from({ length: 65 }, (_, i) => `m${i}`).join(" ") } });
+    labelled(row(["glm-4.6"]), "Model IDs for Zhipu")!.props.onChange!(Array.from({ length: 65 }, (_, i) => `m${i}`).join(" "));
     save(row(["glm-4.6"])).props.onClick!();
     await flush();
     expect(fixture.api).not.toHaveBeenCalled();
@@ -365,7 +365,7 @@ describe("changing an added server's model IDs", () => {
     const address = labelled(row(["glm-5"]), "Base URL for Zhipu")!;
     expect(address.props.value).toBe("https://open.bigmodel.cn/api/paas/v4");
     expect(labelled(row(["glm-5"]), "New API key for Zhipu")!.props.value).toBe("");
-    address.props.onChange!({ target: { value: "https://open.bigmodel.cn/api/coding/paas/v4/" } });
+    address.props.onChange!("https://open.bigmodel.cn/api/coding/paas/v4/");
     save(row(["glm-5"])).props.onClick!();
     await flush();
     expect(fixture.api).toHaveBeenCalledExactlyOnceWith("/api/instances/openai-compat-1", {
@@ -378,10 +378,10 @@ describe("changing an added server's model IDs", () => {
     fixture.api.mockReset();
     fixture.api.mockResolvedValue({ instances: [] });
     labelled(row(["glm-5"]), "Edit Zhipu")!.props.onClick!();
-    labelled(row(["glm-5"]), "Base URL for Zhipu")!.props.onChange!({ target: { value: "https://api.z.ai/api/paas/v4" } });
+    labelled(row(["glm-5"]), "Base URL for Zhipu")!.props.onChange!("https://api.z.ai/api/paas/v4");
     expect((save(row(["glm-5"])).props as { disabled?: boolean }).disabled).toBe(true);
     expect(JSON.stringify(row(["glm-5"]).map((node) => node.props.children))).toContain("This address is on another server or protocol.");
-    labelled(row(["glm-5"]), "New API key for Zhipu")!.props.onChange!({ target: { value: " sk-new " } });
+    labelled(row(["glm-5"]), "New API key for Zhipu")!.props.onChange!(" sk-new ");
     expect((save(row(["glm-5"])).props as { disabled?: boolean }).disabled).toBe(false);
     save(row(["glm-5"])).props.onClick!();
     await flush();
@@ -394,7 +394,7 @@ describe("changing an added server's model IDs", () => {
     fixture.values = [];
     fixture.api.mockReset();
     labelled(row(["glm-5"]), "Edit Zhipu")!.props.onClick!();
-    labelled(row(["glm-5"]), "Base URL for Zhipu")!.props.onChange!({ target: { value: "http://open.bigmodel.cn/api/paas/v4" } });
+    labelled(row(["glm-5"]), "Base URL for Zhipu")!.props.onChange!("http://open.bigmodel.cn/api/paas/v4");
     expect((save(row(["glm-5"])).props as { disabled?: boolean }).disabled).toBe(true);
     expect(JSON.stringify(row(["glm-5"]).map((node) => node.props.children))).toContain("This address is on another server or protocol.");
   });
@@ -405,7 +405,7 @@ describe("changing an added server's model IDs", () => {
     fixture.api.mockResolvedValue({ instances: [] });
     const ollama = { url: "http://127.0.0.1:11434", placeholderKey: true };
     labelled(row(undefined, vi.fn(), ollama), "Edit Zhipu")!.props.onClick!();
-    labelled(row(undefined, vi.fn(), ollama), "Base URL for Zhipu")!.props.onChange!({ target: { value: "http://192.168.1.20:11434" } });
+    labelled(row(undefined, vi.fn(), ollama), "Base URL for Zhipu")!.props.onChange!("http://192.168.1.20:11434");
     expect((save(row(undefined, vi.fn(), ollama)).props as { disabled?: boolean }).disabled).toBe(false);
     save(row(undefined, vi.fn(), ollama)).props.onClick!();
     await flush();
@@ -419,7 +419,7 @@ describe("changing an added server's model IDs", () => {
     fixture.api.mockReset();
     fixture.api.mockResolvedValue({ instances: [], warning: "Saved. The model list could not be read" });
     labelled(row(), "Edit Zhipu")!.props.onClick!();
-    labelled(row(), "Base URL for Zhipu")!.props.onChange!({ target: { value: "https://open.bigmodel.cn/api/v5" } });
+    labelled(row(), "Base URL for Zhipu")!.props.onChange!("https://open.bigmodel.cn/api/v5");
     save(row()).props.onClick!();
     await flush();
     const status = row().find((node) => (node.props as { role?: string }).role === "status");

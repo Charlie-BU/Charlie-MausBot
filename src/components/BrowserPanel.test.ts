@@ -278,8 +278,8 @@ describe("who holds the browser", () => {
     await act(async () => pill().click());
     await act(async () => socket.control("you"));
     await flush();
-    expect(pill().title).toBe(t("browser.control.keptHint", { name: "Pepper" }));
-    expect(pill().title).toContain("5 minutes");
+    expect(pill().dataset.buiHint).toBe(t("browser.control.keptHint", { name: "Pepper" }));
+    expect(pill().dataset.buiHint).toContain("5 minutes");
   });
 
   it("shows the person their hold from another of their views, and hands it back from here", async () => {

@@ -1,7 +1,7 @@
-import { BuiAction, BuiButton, BuiEmpty } from "@/beautiful";
+import { BuiButton, BuiEmpty, IconLoader } from "@/beautiful";
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 
-import { CalendarClock, ChevronRight, FileText, History, Link2, Loader2, type LucideIcon } from "lucide-react";
+import { CalendarClock, ChevronRight, FileText, History, Link2, type LucideIcon } from "lucide-react";
 
 import { api, ApiError } from "@/state/store";
 import { t } from "@/lib/i18n";
@@ -118,7 +118,7 @@ export function FollowupsSection({ botId }: { botId: string }) {
 
 function Loading() {
   return <p role="status" className="flex items-center gap-2 px-3 py-2">
-    <Loader2 size={14} aria-hidden="true" className="motion-safe:animate-spin" />{t("history.loading")}
+    <IconLoader size={14} aria-hidden="true" className="motion-safe:animate-spin" />{t("history.loading")}
   </p>;
 }
 
@@ -128,12 +128,12 @@ function Disclosure({ open, onToggle, label, children }: {
   const bodyId = useId();
   return <div className={cn("min-w-0 rounded-bui-card inset-ring inset-ring-bui-line motion-safe:transition-colors",
     open && "bg-bui-inset/50")}>
-    <BuiAction kind="row" aria-expanded={open} aria-controls={bodyId} onClick={onToggle}
-      className={cn("flex min-h-11 w-full items-center justify-between gap-3 rounded-bui-card px-3 py-2 text-start interaction:bg-bui-hover",
+    <BuiButton data-glide-row="" variant="ghost" aria-expanded={open} aria-controls={bodyId} onClick={onToggle}
+      className={cn("bui-menu-item", "flex min-h-11 w-full items-center justify-between gap-3 rounded-bui-card px-3 py-2 text-start interaction:bg-bui-hover",
         SIMPLE_ROW_FOCUS, open && "bg-bui-hover")}>
       {label}
       <ChevronRight size={16} aria-hidden="true" className={cn("shrink-0 text-bui-muted rtl:rotate-180 motion-safe:transition-transform [[data-reduced-motion=true]_&]:transition-none", open && "rotate-90 rtl:rotate-90")} />
-    </BuiAction>
+    </BuiButton>
     <div id={bodyId} inert={!open} aria-hidden={!open || undefined}
       className={cn("grid motion-safe:transition-[grid-template-rows,opacity] motion-safe:duration-200 motion-safe:ease-in-out [[data-reduced-motion=true]_&]:transition-none",
         open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0")}>

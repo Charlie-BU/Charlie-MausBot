@@ -1,4 +1,4 @@
-import { BuiAction } from "@/beautiful";
+import { BuiCard, SegmentedControl } from "@/beautiful";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
@@ -10,7 +10,7 @@ export function PhoneAppsCard({ bot, patch }: { bot: Bot; patch: (patch: BotPatc
   const { phones } = usePhones();
   if (phones.length === 0) return null;
   const rows = phoneAppRows(bot, phones);
-  return <div className="bui-card min-w-0 p-4" data-testid="access-phone-apps">
+  return <BuiCard data-testid="access-phone-apps">
     <div className="text-[14px] font-semibold text-bui-ink">{t("botAccess.phone.title")}</div>
     <div className="mt-0.5 text-[13px] text-bui-muted">{t("botAccess.phone.subtitle", { phone: phoneNames(phones) })}</div>
     {bot.phoneApps === undefined && <div className="mt-1 text-[12px] text-bui-muted">{t("botAccess.phone.default")}</div>}
@@ -19,13 +19,16 @@ export function PhoneAppsCard({ bot, patch }: { bot: Bot; patch: (patch: BotPatc
         const label = t(`botAccess.phone.cap.${cap}` as LocaleKey);
         return <div key={cap} className={cn("flex flex-wrap items-center justify-between gap-3 px-3 py-1.5", !onPhone && "opacity-50")}>
           <span className="min-w-0 text-[13px] text-bui-ink">{label}{!onPhone && <span className="ml-2 text-[11px] text-bui-muted">{t("botAccess.phone.notOnPhone")}</span>}</span>
-          <div className="flex shrink-0 gap-0.5 rounded-bui-chip bg-bui-surface p-0.5" role="group" aria-label={label}>
-            {([[null, t("botAccess.scopes.off")], ["read", t("botAccess.scopes.read")], ["write", t("botAccess.scopes.readWrite")]] as const).map(([value, text]) =>
-              <BuiAction kind="tab" key={text} disabled={!onPhone} aria-pressed={grant === value} onClick={() => patch({ phoneApps: nextPhoneApps(bot, cap, value) })}
-                className={cn("rounded px-2 py-0.5 text-[12px] font-medium", grant === value ? "bg-bui-canvas text-bui-ink" : "text-bui-muted hover:text-bui-ink")}>{text}</BuiAction>)}
-          </div>
+          <SegmentedControl<"off" | "read" | "write"> roleMode="buttons" size="sm" label={label}
+            disabled={!onPhone} value={grant ?? "off"}
+            onChange={value => patch({ phoneApps: nextPhoneApps(bot, cap, value === "off" ? null : value) })}
+            options={[
+              { value: "off", label: t("botAccess.scopes.off") },
+              { value: "read", label: t("botAccess.scopes.read") },
+              { value: "write", label: t("botAccess.scopes.readWrite") },
+            ]} />
         </div>;
       })}
     </div>
-  </div>;
+  </BuiCard>;
 }

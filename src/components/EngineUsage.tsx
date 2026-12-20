@@ -1,6 +1,5 @@
-import { BuiAction, useBuiScope } from "@/beautiful";
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type SyntheticEvent } from "react";
-import { overlayPortal as createPortal } from "@/components/ModalPresence";
+import { BuiButton, BuiDisclosure, BuiHoverPopover, SegmentedControl } from "@/beautiful";
+import { useEffect, useState } from "react";
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -62,10 +61,9 @@ export function usePastLimitNotice(tool: NonNullable<Message["tool"]>, messageAt
   const { cause, notice } = failedTurnNotice(tool);
   if (!codexUsageLimitReached(cause)) return null;
   return (
-    <details className="my-1 w-fit max-w-[min(var(--chat-bubble-max),var(--chat-bubble-pct))] rounded-bui-control border border-bui-line bg-bui-canvas px-3 py-2 text-[12px] text-bui-muted">
-      <summary className="cursor-pointer">{t("chat.error.pastUsageLimit")}</summary>
+    <BuiDisclosure className="my-1 w-fit max-w-[min(var(--chat-bubble-max),var(--chat-bubble-pct))] rounded-bui-control border border-bui-line bg-bui-canvas px-3 py-2 text-[12px] text-bui-muted" summary={t("chat.error.pastUsageLimit")}>
       <p className="mt-2 break-words">{notice ?? cause}</p>
-    </details>
+    </BuiDisclosure>
   );
 }
 
@@ -153,11 +151,11 @@ export function UsageRows({ limit }: { limit: EngineLimit }) {
         <div className="flex items-start justify-between gap-3 border-t border-bui-line pt-2.5 text-[12px] leading-4">
           <p className="min-w-0 text-bui-muted">{t("limits.clearsOnReply", { engine: limit.name })}</p>
           <span className="flex shrink-0 flex-col items-end gap-1.5">
-            <BuiAction kind="inline" data-usage-check disabled={checking} aria-busy={checking}
+            <BuiButton variant="text" data-usage-check disabled={checking} aria-busy={checking}
               onClick={() => { setChecking(true); void loadLimits(true).finally(() => setChecking(false)); }}>
               {t("common.checkAgain")}
-            </BuiAction>
-            {limit.held && <BuiAction kind="inline" data-usage-release disabled={checking} aria-busy={checking}
+            </BuiButton>
+            {limit.held && <BuiButton variant="text" data-usage-release disabled={checking} aria-busy={checking}
               onClick={() => {
                 setChecking(true);
                 void releaseLimit(limit.engine)
@@ -165,7 +163,7 @@ export function UsageRows({ limit }: { limit: EngineLimit }) {
                   .finally(() => setChecking(false));
               }}>
               {t("limits.tryAgainNow")}
-            </BuiAction>}
+            </BuiButton>}
           </span>
         </div>
       )}
@@ -183,40 +181,15 @@ function UsageOverview({ engine }: { engine: string | undefined }) {
   return (
     <div className="flex flex-col gap-2.5">
       {limits.some((limit) => limit.engine !== engine) && (
-        <div data-usage-rings role="group" aria-label={t("limits.title")} className="-mx-1 flex flex-wrap gap-1 rounded-bui-card bg-bui-inset p-1">
-          {limits.map((limit) => (
-            <BuiAction kind="tab" key={limit.engine} data-usage-engine={limit.engine} aria-pressed={limit === shown} aria-label={limitLine(limit, now, ", ")}
-              title={limitLine(limit, now)} onClick={() => setPicked(limit.engine)}
-              className="min-w-0 flex-shrink px-2 py-1">
-              <UsageRing limit={limit} />
-              <span className="max-w-28 truncate">{limit.name}</span>
-            </BuiAction>
-          ))}
-        </div>
+        <SegmentedControl roleMode="buttons" data-usage-rings="" label={t("limits.title")}
+          className="bui-engine-limits bui-scroll" value={shown?.engine} onChange={setPicked}
+          options={limits.map(limit => ({
+            value: limit.engine,
+            label: <><UsageRing limit={limit} /><span className="max-w-28 truncate">{limit.name}</span></>,
+            dataAttributes: { "data-usage-engine": limit.engine, "aria-label": limitLine(limit, now, ", "), "data-bui-hint": limitLine(limit, now) },
+          }))} />
       )}
       {shown && <UsageRows limit={shown} />}
-    </div>
-  );
-}
-
-const HOVER_OPEN_MS = 250;
-const HOVER_CLOSE_MS = 150;
-const CARD_WIDTH = 272;
-const CARD_GAP = 8;
-const keep = (event: SyntheticEvent) => event.stopPropagation();
-
-function UsageCard({ limit, anchor, onEnter, onLeave }: { limit: EngineLimit; anchor: DOMRect; onEnter: () => void; onLeave: () => void }) {
-  const below = anchor.top < window.innerHeight / 2;
-  const style: CSSProperties = {
-    position: "fixed", width: CARD_WIDTH,
-    left: Math.max(CARD_GAP, Math.min(anchor.left + anchor.width / 2 - CARD_WIDTH / 2, window.innerWidth - CARD_WIDTH - CARD_GAP)),
-    ...(below ? { top: anchor.bottom + CARD_GAP } : { bottom: window.innerHeight - anchor.top + CARD_GAP }),
-  };
-  // A portal still bubbles React events to the model button it was opened from, which would open the model menu.
-  return (
-    <div data-usage-card role="group" aria-label={limit.name} style={style} {...useBuiScope("bui-flyout z-[90] px-3 py-2.5")}
-      onPointerEnter={onEnter} onPointerLeave={onLeave} onPointerDown={keep} onMouseDown={keep} onClick={keep} onKeyDown={keep}>
-      <UsageOverview engine={limit.engine} />
     </div>
   );
 }
@@ -226,29 +199,21 @@ function UsageCard({ limit, anchor, onEnter, onLeave }: { limit: EngineLimit; an
  * same rows open at the top of the model menu for keyboard and touch. */
 export function UsageBars({ engine, compact = false, hover = true, className }: { engine: string | undefined; compact?: boolean; hover?: boolean; className?: string }) {
   const limit = useEngineUsage(engine);
-  const [anchor, setAnchor] = useState<DOMRect | null>(null);
-  const spot = useRef<HTMLSpanElement>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(timer.current), []);
   if (!limit) return null;
   const tone = usageTone(limit);
-  const later = (next: () => void, ms: number) => {
-    clearTimeout(timer.current);
-    timer.current = setTimeout(next, ms);
-  };
-  const enter = (event?: ReactPointerEvent) => {
-    if (!hover || event?.pointerType === "touch" || spot.current?.closest("[aria-expanded=true]")) return;
-    later(() => setAnchor(spot.current?.getBoundingClientRect() ?? null), anchor ? 0 : HOVER_OPEN_MS);
-  };
-  const leave = () => later(() => setAnchor(null), HOVER_CLOSE_MS);
   return (
-    // An empty title keeps the button's own tooltip from opening over the card.
-    <span ref={spot} title="" data-usage-bars={tone} data-usage-warn={tone === "fine" ? undefined : ""} className={cn("flex shrink-0 items-center", className)}
-      onPointerEnter={enter} onPointerLeave={leave} onPointerDown={() => later(() => setAnchor(null), 0)}>
+    <BuiHoverPopover
+      title=""
+      data-usage-bars={tone}
+      data-usage-warn={tone === "fine" ? undefined : ""}
+      className={cn("flex shrink-0 items-center", className)}
+      disabled={!hover}
+      label={limit.name}
+      content={<div data-usage-card><UsageOverview engine={limit.engine} /></div>}
+    >
       <UsageGlyph limit={limit} className={compact && tone === "fine" ? "@max-4xl/chathead:hidden" : undefined} />
       <span className="sr-only">{limitLine(limit, Date.now(), ", ")}</span>
-      {anchor && createPortal(<UsageCard limit={limit} anchor={anchor} onEnter={() => enter()} onLeave={leave} />, document.body)}
-    </span>
+    </BuiHoverPopover>
   );
 }
 
@@ -268,9 +233,7 @@ export function UsageAlert({ engine }: { engine: string | undefined }) {
   if (!limit || usageTone(limit) === "fine") return null;
   const line = limitLine(limit, Date.now(), ", ");
   return (
-    <BuiAction kind="icon" data-usage-alert aria-label={line} title={line} onClick={() => openBotSettings(dispatch, "model")}
-      className="shrink-0">
-      <UsageGlyph limit={limit} />
-    </BuiAction>
+    <BuiButton variant="ghost" size="sm" data-usage-alert aria-label={line} data-bui-hint={line} onClick={() => openBotSettings(dispatch, "model")}
+      className="shrink-0" icon={<UsageGlyph limit={limit} />} />
   );
 }

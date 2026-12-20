@@ -1,4 +1,4 @@
-import { BuiAction } from "@/beautiful";
+import { BuiButton } from "@/beautiful";
 import { EyeOff, UserMinus } from "lucide-react";
 
 import { cn } from "@/lib/cn";
@@ -17,16 +17,16 @@ export function showDefaultBot(dispatch: (action: Action) => void, bot: Pick<Bot
 export function HideDefaultBotItem({ bot, onDone, className = "flex w-full items-center gap-3 px-3.5 py-2 text-left text-[14px]" }: { bot: Bot; onDone: () => void; className?: string }) {
   const { dispatch } = useStore();
   return (
-    <BuiAction kind="row"
+    <BuiButton data-glide-row="" variant="ghost"
       role="menuitem"
       data-default-bot-hide=""
       onClick={() => { showDefaultBot(dispatch, bot, false); onDone(); }}
-      title={t("defaultBot.hideHint")}
-      className={cn(className, "text-bui-ink interaction:bg-bui-hover")}
+      data-bui-hint={t("defaultBot.hideHint")}
+      className={cn("bui-menu-item", className, "text-bui-ink interaction:bg-bui-hover")}
     >
       <EyeOff size={16} className="text-bui-muted" />
       {t("defaultBot.hide")}
-    </BuiAction>
+    </BuiButton>
   );
 }
 
@@ -34,19 +34,19 @@ export function HideDefaultBotItem({ bot, onDone, className = "flex w-full items
 export function DemoteDefaultBotItem({ bot, onDone, className = "flex w-full items-center gap-3 px-3.5 py-2 text-left text-[14px]" }: { bot: Bot; onDone: () => void; className?: string }) {
   const { dispatch } = useStore();
   return (
-    <BuiAction kind="row"
+    <BuiButton data-glide-row="" variant="ghost"
       role="menuitem"
       data-default-bot-demote=""
       onClick={() => {
         dispatch({ type: "updateBot", botId: bot.id, patch: { defaultBot: null } });
         onDone();
       }}
-      title={t("defaultBot.demoteHint")}
-      className={cn(className, "text-bui-ink interaction:bg-bui-hover")}
+      data-bui-hint={t("defaultBot.demoteHint")}
+      className={cn("bui-menu-item", className, "text-bui-ink interaction:bg-bui-hover")}
     >
       <UserMinus size={16} className="text-bui-muted" />
       {t("defaultBot.demote")}
-    </BuiAction>
+    </BuiButton>
   );
 }
 

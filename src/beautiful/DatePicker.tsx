@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { IconCalendar, IconChevronLeft, IconChevronRight } from "./icons";
 import { usePopupDismiss } from "./popup";
 import { renderPortal, useBuiScope, useFloatingPosition, usePortalHost, usePresence } from "./provider";
@@ -199,6 +199,10 @@ export function BuiCalendarMonth({
 
 export function BuiDatePicker({
   value,
+  inputProps,
+  className = "",
+  calendarLabel,
+  todayLabel,
   onChange,
   minDate,
   maxDate,
@@ -206,8 +210,20 @@ export function BuiDatePicker({
   disabled = false,
   placeholder = "YYYY-MM-DD",
   "aria-label": ariaLabel,
+  "aria-invalid": invalid,
+  "aria-describedby": describedBy,
+  displayValue,
+  labels,
 }: {
   value: string;
+  inputProps?: Pick<ComponentProps<"input">, "id" | "name" | "required"> & Partial<Record<`data-${string}`, string>>;
+  className?: string;
+  calendarLabel?: string;
+  todayLabel?: string;
+  displayValue?: string;
+  labels?: (year: number, month: number) => ComponentProps<typeof BuiCalendarMonth>["labels"];
+  "aria-invalid"?: boolean;
+  "aria-describedby"?: string;
   onChange: (date: string) => void;
   minDate?: string;
   maxDate?: string;
@@ -223,6 +239,7 @@ export function BuiDatePicker({
   const [cursor, setCursor] = useState(() => parseYM(value));
   const rootRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const popupId = useId();
   const focusDay = useRef<string | null>(null);
   const popupRef = useRef<HTMLDivElement>(null);
@@ -235,7 +252,7 @@ export function BuiDatePicker({
     setCursor(parseYM(value));
   }, [value]);
 
-  const scope = useBuiScope("bui-calendar-popup");
+  const scope = useBuiScope("bui-calendar-popup bui-scroll");
   useEffect(() => { if (disabled) setOpen(false); }, [disabled]);
   usePopupDismiss(open && !disabled, rootRef, popupRef, () => setOpen(false));
   useLayoutEffect(() => {
@@ -253,7 +270,7 @@ export function BuiDatePicker({
   };
   const select = (iso: string) => {
     onChange(iso);
-    inputRef.current?.focus({ preventScroll: true });
+    (triggerRef.current ?? inputRef.current)?.focus({ preventScroll: true });
     setOpen(false);
   };
 
@@ -272,6 +289,10 @@ export function BuiDatePicker({
 
   const today = todayIso();
   const canPickToday = inBounds(today, minDate, maxDate);
+  const openCalendar = () => {
+    const day = isValidIsoDate(draft) ? draft : today;
+    navigate(minDate && day < minDate ? minDate : maxDate && day > maxDate ? maxDate : day);
+  };
   const trigger = {
     "aria-haspopup": "dialog" as const,
     "aria-controls": open && !disabled ? popupId : undefined,
@@ -279,22 +300,43 @@ export function BuiDatePicker({
   };
 
   return (
-    <div ref={rootRef} style={{ position: "relative", display: "inline-flex" }}>
+    <div ref={rootRef} className={`relative inline-flex min-w-0 ${className}`.trim()}>
+      {displayValue !== undefined ? (
+        <button type="button" ref={triggerRef} {...trigger} disabled={disabled}
+          aria-label={ariaLabel ? `${ariaLabel} · ${displayValue}` : displayValue}
+          aria-invalid={invalid} aria-describedby={describedBy}
+          data-open={open} className="bui-date-trigger w-full min-w-0 text-start text-[13px] aria-invalid:ring-1 aria-invalid:ring-bui-red"
+          onClick={() => open ? setOpen(false) : openCalendar()}
+          onKeyDown={event => {
+            if (event.key !== "ArrowDown" || event.nativeEvent.isComposing) return;
+            event.preventDefault();
+            openCalendar();
+          }}>
+          <IconCalendar size={15} className="shrink-0 text-bui-muted" />
+          <span className="min-w-0 truncate">{displayValue}</span>
+        </button>
+      ) : (
       <div className="bui-date-trigger" data-open={open && !disabled ? "true" : "false"}>
         <input
           ref={inputRef}
+          {...inputProps}
           {...trigger}
           role="combobox"
           type="text"
+          autoComplete="off"
+          min={minDate}
+          max={maxDate}
           inputMode="numeric"
           disabled={disabled}
           aria-label={ariaLabel}
+          aria-invalid={invalid}
+          aria-describedby={describedBy}
           value={draft}
           placeholder={placeholder}
           onFocus={() => !disabled && setOpen(true)}
           onClick={() => !disabled && setOpen(true)}
           onChange={(e) => {
-            const next = e.target.value;
+            const next = e.target.value.replace(/^(\d{4})(\d{2})(\d{2})$/, "$1-$2-$3");
             setDraft(next);
             if (!next.trim()) {
               onChange("");
@@ -307,8 +349,7 @@ export function BuiDatePicker({
             if (e.nativeEvent.isComposing) return;
             if (e.key === "ArrowDown") {
               e.preventDefault();
-              const day = isValidIsoDate(draft) ? draft : today;
-              navigate(minDate && day < minDate ? minDate : maxDate && day > maxDate ? maxDate : day);
+              openCalendar();
             } else if (e.key === "Enter") {
               e.preventDefault();
               commit(draft);
@@ -322,12 +363,13 @@ export function BuiDatePicker({
           type="button"
           className="bui-date-icon-btn"
           disabled={disabled}
-          aria-label={isZh ? "打开日历" : "Open calendar"}
+          aria-label={calendarLabel ?? (isZh ? "打开日历" : "Open calendar")}
           onClick={() => !disabled && setOpen((v) => !v)}
         >
           <IconCalendar size={14} />
         </button>
       </div>
+      )}
       {presence.mounted &&
         renderPortal(
           <div
@@ -337,10 +379,20 @@ export function BuiDatePicker({
             {...presence.exitProps}
             data-state={presence.state}
             role="dialog"
+            onKeyDown={event => {
+              if (event.key !== "Tab") return;
+              const stops = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>("button:not(:disabled)"))
+                .filter(button => button.tabIndex >= 0);
+              if (!stops.length) return;
+              event.preventDefault();
+              const index = stops.indexOf(event.target as HTMLButtonElement);
+              stops[(index + (event.shiftKey ? -1 : 1) + stops.length) % stops.length]?.focus();
+            }}
             aria-label={ariaLabel || (isZh ? "日历" : "Calendar")}
             style={floating.style}
           >
             <BuiCalendarMonth
+              labels={labels?.(cursor.year, cursor.month)}
               onNavigate={navigate}
               year={cursor.year}
               month={cursor.month}
@@ -355,7 +407,7 @@ export function BuiDatePicker({
                 setCursor((c) => (c.month === 11 ? { year: c.year + 1, month: 0 } : { year: c.year, month: c.month + 1 }))
               }
               onSelect={select}
-              footer={
+              footer={displayValue === undefined && (
                 <>
                   <span className="bui-meta">
                     {value || placeholder}
@@ -366,11 +418,11 @@ export function BuiDatePicker({
                       className="bui-cal-preset-btn"
                       onClick={() => select(today)}
                     >
-                      {isZh ? "今天" : "Today"}
+                      {todayLabel ?? (isZh ? "今天" : "Today")}
                     </button>
                   )}
                 </>
-              }
+              )}
             />
           </div>,
           host,

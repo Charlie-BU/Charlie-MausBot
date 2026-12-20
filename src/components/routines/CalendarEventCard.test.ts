@@ -42,7 +42,7 @@ describe("a calendar card's fit", () => {
     expect(text).toContain("Daily GitHub commit-streak check");
     expect(text).not.toContain("Hazel");
     expect(text).not.toMatch(/Every/);
-    expect(/title="([^"]*)"/.exec(html)?.[1]).toMatch(/^Daily GitHub commit-streak check · 11:31.* · Hazel · Every 6 hr$/);
+    expect(/data-bui-hint="([^"]*)"/.exec(html)?.[1]).toMatch(/^Daily GitHub commit-streak check · 11:31.* · Hazel · Every 6 hr$/);
   });
 
   it("keeps the second line for an hour-long call, and only the title for a 15-minute one", () => {

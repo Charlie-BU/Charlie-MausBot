@@ -1,6 +1,6 @@
-import { BuiAlert, BuiButton, BuiModal } from "@/beautiful";
+import { BuiAlert, BuiButton, BuiModal, IconLoader } from "@/beautiful";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Check, Loader2 } from "lucide-react";
+import { Check } from "lucide-react";
 import { reserveConnectionPage } from "@/lib/connector-oauth";
 import { t } from "@/lib/i18n";
 import { api, useStore } from "@/state/store";
@@ -13,7 +13,7 @@ export interface OwnApp { slug: string; name: string; connected: boolean; reconn
 
 /** The Apps page for a Team Cloud's member: only the apps that are theirs to connect, used by their own private chats
  * alone. What the team's admins connect for everyone isn't theirs to change, so it isn't here. */
-export function MemberApps() {
+export function MemberApps({ returnFocusRef }: { returnFocusRef?: React.RefObject<HTMLElement | null> } = {}) {
   const { state, dispatch } = useStore();
   const team = state.config?.team?.name ?? "";
   const [apps, setApps] = useState<OwnApp[] | null>(null);
@@ -79,14 +79,14 @@ export function MemberApps() {
 
   return (
     <BuiModal
-      inline open layout="directory" title={t("apps.title")} closeLabel={t("common.close")}
+      inline open layout="directory" blur={false} title={t("apps.title")} closeLabel={t("common.close")}
       dataAttributes={{ "data-member-apps": "", "data-look": "dialog" }}
-      backdropLayer="z-50" className="bui-catalog" onClose={close}
+      backdropLayer="z-50" className="bui-catalog" onClose={close} returnFocusRef={returnFocusRef}
     >
       <p className="mb-4 text-[13px] leading-5 text-bui-muted">{t("memberApps.subtitle", { team })}</p>
       <div className="@container">
         {error && <BuiAlert type="error" className="mb-3" content={error} />}
-        {apps === null ? <div className="flex items-center justify-center py-16 text-bui-muted"><Loader2 size={14} className="animate-spin" /></div>
+        {apps === null ? <div className="flex items-center justify-center py-16 text-bui-muted"><IconLoader size={14} /></div>
           : apps.length === 0 ? <p data-member-apps-none className="py-10 text-center text-[13px] text-bui-muted">{t("memberApps.none", { team })}</p>
           : <AppsSection id="member-apps-yours" title={t("memberApps.yours")}>
               {apps.map((app) => (
@@ -97,10 +97,9 @@ export function MemberApps() {
                       <span className="truncate text-[13px] font-semibold leading-5 text-bui-ink">{app.name}</span>
                       {app.connected && !app.reconnect && <Check size={13} strokeWidth={2.5} className="shrink-0 text-bui-success" aria-label={t("apps.connected")} />}
                     </div>
-                    <BuiButton size="sm" danger={app.connected && !app.reconnect} disabled={busy !== null} className="shrink-0"
+                    <BuiButton loading={busy === app.slug} size="sm" danger={app.connected && !app.reconnect} disabled={busy !== null} className="shrink-0"
                       onClick={() => void (app.connected && !app.reconnect ? disconnect(app) : connect(app))}>
-                      {busy === app.slug ? <Loader2 size={14} className="animate-spin" />
-                        : app.reconnect ? t("connectors.action.reconnect") : app.connected ? t("connectors.disconnect") : t("connectors.action.connect")}
+                      {app.reconnect ? t("connectors.action.reconnect") : app.connected ? t("connectors.disconnect") : t("connectors.action.connect")}
                     </BuiButton>
                   </div>
                   {signIn?.slug === app.slug && (!app.connected || app.reconnect) && <a href={signIn.url} target="_blank" rel="noopener noreferrer" className="ms-[52px] mt-1.5 inline-block text-[12px] text-bui-link underline underline-offset-2">

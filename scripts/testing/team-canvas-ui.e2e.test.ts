@@ -6,7 +6,7 @@ import { expect, it } from "vitest";
 import { resolveAgentBrowserBinary } from "../../server/browser-engine.ts";
 import { waitForExit } from "../../server/testing/cleanup.ts";
 import { runControlOmb } from "../control-omb.ts";
-import { OPEN_SIDEBAR_TOOLS, UI_TOOLS_DIR } from "./control-omb-ui.ts";
+import { buttonReady, OPEN_SIDEBAR_TOOLS, UI_TOOLS_DIR } from "./control-omb-ui.ts";
 import { fixtureApi } from "./preview-fixture.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
@@ -65,12 +65,21 @@ type BotRecord = {
       modelSelection: bot.modelSelection, tasks: bot.tasks.map(task => ({ threadId: task.threadId, title: task.title, modelSelection: task.modelSelection })) });
     const teamSelector = (name: string) => `[data-team-key=${JSON.stringify(name)}]`;
     const cardOrder = (name: string) => evaluate(`[...document.querySelectorAll(${JSON.stringify(`${teamSelector(name)} [data-bot-id]`)})].map(card => card.dataset.botId)`);
-    const manage = (name: string) => evaluate(`(() => {
-      const summary = document.querySelector(${JSON.stringify(`${teamSelector(name)} summary`)});
-      if (!summary) throw new Error('Missing team controls');
-      if (!summary.parentElement.open) summary.click();
-      return summary.parentElement.open;
-    })()`);
+    const openMove = async (name: string, title: "Add bots" | "Add or remove bots") => {
+      const manage = `Manage ${name} department`;
+      const move = `Move bots to ${name}`;
+      await expect.poll(() => evaluate(buttonReady(manage, "canvas")), { timeout: 10_000, message: manage }).toBe(true);
+      await click(manage);
+      await expect.poll(() => evaluate(buttonReady(move, "menu")), { timeout: 10_000, message: move }).toBe(true);
+      await click(move);
+      await expect.poll(snapshot, { timeout: 10_000 }).toContain(`dialog "${title}"`);
+    };
+    const closeSettings = async () => {
+      await click("Close settings");
+      // The selected card loses its Desktop action before the side panel finishes resizing the canvas.
+      await expect.poll(() => evaluate("document.querySelector('[data-right-side-panel=bot-settings]') === null"),
+        { timeout: 10_000 }).toBe(true);
+    };
     const messages = async (id: string) => (await control("messages", "--bot", id, "--limit", "10")).messages;
     const openMap = async () => {
       await evaluate(OPEN_SIDEBAR_TOOLS);
@@ -160,7 +169,7 @@ type BotRecord = {
     // explains paid creation, but cannot allocate anything until connected.
     const beforeComputers = await api("GET", "/api/team-computers");
     expect(beforeComputers.configured).toBe(false);
-    await evaluate("document.querySelector('summary[aria-label=\"Add to team map\"]').focus(); true");
+    await evaluate("document.querySelector('button[aria-label=\"Add to team map\"]').focus(); true");
     await ui("press", "--keys", "Enter");
     await click("Cloud desktop");
     await expect.poll(snapshot).toContain("Connect your Boat account before creating a cloud desktop.");
@@ -186,26 +195,27 @@ type BotRecord = {
       return true;
     })()`);
     await click("Edit Ben");
-    await expect.poll(snapshot).toContain('dialog "Ben"');
+    await expect.poll(snapshot, { timeout: 15_000 }).toContain('dialog "Ben"');
     expect(await evaluate("Boolean(document.querySelector('[data-team-canvas]'))")).toBe(true);
     await expect.poll(() => evaluate("[...document.querySelectorAll('[data-team-canvas] [aria-label^=\"Desktop for \"]')].map(button => button.getAttribute('aria-label'))"))
       .toEqual(["Desktop for Ben"]);
     // The settings pane shifts the canvas between the browser tool's coordinate lookup and click.
     await evaluate(`document.querySelector('[aria-label="Desktop for Ben"]').focus(); true`);
     await ui("press", "--keys", "Enter");
-    await expect.poll(() => evaluate("document.querySelector('[data-bot-settings-section=access] > button')?.getAttribute('aria-expanded')")).toBe("true");
-    await click("Close settings");
+    await expect.poll(() => evaluate("document.querySelector('[data-bot-settings-detail]:not([hidden])')?.dataset.botSettingsDetail")).toBe("access");
+    await closeSettings();
     await expect.poll(() => evaluate("document.querySelectorAll('[data-team-canvas] [aria-label^=\"Desktop for \"]').length")).toBe(0);
+    await expect.poll(() => evaluate(buttonReady("Change default model for Ben", "canvas")), { timeout: 10_000 }).toBe(true);
     await click("Change default model for Ben");
-    await expect.poll(() => evaluate("document.querySelector('[data-bot-settings-section=model] > button')?.getAttribute('aria-expanded')")).toBe("true");
+    await expect.poll(() => evaluate("document.querySelector('[data-bot-settings-detail]:not([hidden])')?.dataset.botSettingsDetail"),
+      { timeout: 10_000 }).toBe("model");
     expect(await snapshot()).toContain("Default model");
     expect(await evaluate("Boolean(document.querySelector('[data-team-canvas]'))")).toBe(true);
-    await click("Close settings");
+    await closeSettings();
 
     // Membership changes go through the real dialog and server. A failed
     // mixed-Chief move must preserve every selected bot's original team.
-    await manage("Delivery");
-    await click("Move bots to Delivery");
+    await openMove("Delivery", "Add bots");
     await click("Ben", "checkbox");
     await click("Dana", "checkbox");
     await click("Save");
@@ -214,8 +224,7 @@ type BotRecord = {
     await expect.poll(() => evaluate(`document.querySelectorAll(${JSON.stringify(`${teamSelector("Delivery")} [data-bot-id]`)}).length`)).toBe(2);
     expect(await messages(ben.id)).toEqual(transcript);
     for (const before of beforeBots) expect(identity(await savedBot(before.id))).toEqual(identity(before));
-    await manage("Engineering");
-    await click("Move bots to Engineering");
+    await openMove("Engineering", "Add or remove bots");
     await click("Cleo", "checkbox");
     await click("Dana", "checkbox");
     await click("Save");
@@ -224,11 +233,10 @@ type BotRecord = {
     expect((await savedBot(dana.id)).section).toBe("Delivery");
     await click("Close department dialog");
     await expect.poll(focused).toBe("Manage Engineering department");
-    await evaluate("document.querySelectorAll('[data-team-key] details').forEach(details => { details.open = false; }); true");
 
     // General has an empty persisted section key. Its menu, picker and Save
-    // are keyboard accessible, and closing the dialog restores its summary.
-    await evaluate(`document.querySelector(${JSON.stringify(`${teamSelector("")} summary`)}).focus(); true`);
+    // are keyboard accessible, and closing the dialog restores its menu trigger.
+    await evaluate(`document.querySelector(${JSON.stringify(`${teamSelector("")} button[aria-haspopup="menu"]`)}).focus(); true`);
     await ui("press", "--keys", "Enter");
     await tabTo("Move bots to General");
     await ui("press", "--keys", "Enter");
@@ -242,8 +250,7 @@ type BotRecord = {
     receipts.keyboardGeneralMove = { botId: dana.id, section: (await savedBot(dana.id)).section ?? "", restoredFocus: await focused() };
     expect(await evaluate("(() => { const canvas = document.querySelector('[data-team-canvas]'); return { x: canvas.scrollLeft, y: canvas.scrollTop }; })()"))
       .toEqual({ x: 0, y: 0 });
-    await manage("Delivery");
-    await click("Move bots to Delivery");
+    await openMove("Delivery", "Add or remove bots");
     await click("Dana", "checkbox");
     await click("Save");
     await expect.poll(async () => (await savedBot(dana.id)).section).toBe("Delivery");
@@ -356,8 +363,8 @@ type BotRecord = {
       // then wait for the real card to reach it before taking evidence.
       const cardColor = await evaluate(`(() => {
         const probe = document.createElement('div');
-        probe.style.cssText = 'display:none;background-color:var(--color-card)';
-        document.body.append(probe);
+        probe.style.cssText = 'display:none;background-color:var(--b-surface-raised)';
+        document.querySelector('[data-team-canvas]').append(probe);
         try { return getComputedStyle(probe).backgroundColor; } finally { probe.remove(); }
       })()`);
       await expect.poll(() => evaluate("getComputedStyle(document.querySelector('[data-team-key] article')).backgroundColor"),

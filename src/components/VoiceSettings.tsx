@@ -1,9 +1,9 @@
-import { BuiAction, BuiButton, BuiTextField } from "@/beautiful";
+import { BuiButton, BuiCard, BuiInput, IconLoader, SegmentedControl } from "@/beautiful";
 // Security: the harness holds the cloud provider keys; the renderer never talks to ElevenLabs or Fish Audio itself.
 import { DEFAULT_OPENAI_VOICE, OPENAI_VOICES } from "../../shared/openai-voice";
 import { DEFAULT_DEEPSEEK_VOICE, DEEPSEEK_VOICES } from "../../shared/deepseek-voice";
 import { useEffect, useRef, useState } from "react";
-import { Check, Loader2, Volume2 } from "lucide-react";
+import { Check, Volume2 } from "lucide-react";
 
 import { api, useStore, type Bot, type ConfigStatus } from "@/state/store";
 import { useDesktopCapabilities } from "@/components/DesktopCapabilities";
@@ -282,7 +282,7 @@ export function VoiceSettings({
   const everyReply = bot.voiceNoteEveryReply ?? tts?.everyReply === true;
 
   return (
-    <div className="bui-card min-w-0 p-4">
+    <BuiCard>
       <div className="text-[14px] font-semibold text-bui-ink">{t("voice.title")}</div>
       <div className="mt-0.5 text-[13px] text-bui-muted">
         {localMacClient
@@ -306,54 +306,34 @@ export function VoiceSettings({
       {localMacClient && (
         <div className="mt-4">
           <div className="mb-2 text-[13px] text-bui-muted">{t("voice.macOutput")}</div>
-          <div className="inline-flex rounded-bui-card bg-bui-inset p-1" role="radiogroup" aria-label={t("voice.macOutput")}>
-            {([
-              { value: "system", label: t("voice.macBuiltIn"), available: true },
-              { value: "host", label: hostProviderLabel, available: hostConfigured },
-            ] as const).map((option) => (
-              <BuiAction kind="tab"
-                key={option.value}
-                role="radio"
-                aria-checked={deviceProvider === option.value}
-                disabled={!option.available}
-                title={!option.available ? t("voice.hostNotConfigured") : undefined}
-                onClick={() => chooseDeviceProvider(option.value)}
-                className="min-w-0 shrink whitespace-normal px-2 leading-snug [overflow-wrap:anywhere]"
-              >
-                {option.label}
-              </BuiAction>
-            ))}
-          </div>
+          <SegmentedControl<"system" | "host"> label={t("voice.macOutput")} value={deviceProvider}
+            onChange={chooseDeviceProvider}
+            options={[
+              { value: "system", label: t("voice.macBuiltIn") },
+              { value: "host", label: hostProviderLabel, disabled: !hostConfigured,
+                dataAttributes: { "data-bui-hint": !hostConfigured ? t("voice.hostNotConfigured") : undefined } },
+            ]} />
         </div>
       )}
 
       {!workspaceConfigurationLocked && (
         <div className="@container mt-4">
           <div className="mb-2 text-[13px] text-bui-muted">{t("voice.engine")}</div>
-          <div className="grid grid-cols-2 @[340px]:grid-cols-4 gap-1 rounded-bui-card bg-bui-inset p-1" role="radiogroup" aria-label={t("voice.engine")}>
-            {([
-              { value: "elevenlabs", label: t("voice.elevenlabs.label"), available: true, span: "col-span-1" },
-              { value: "fish", label: t("voice.fish.label"), available: true, span: "col-span-1" },
-              { value: "openai", label: "OpenAI", available: true, span: "col-span-1" },
-              { value: "xai", label: t("voice.grok.label"), available: true, span: "col-span-1" },
-              { value: "gemini", label: "Gemini", available: true, span: "col-span-1" },
-              { value: "system", label: t("voice.macBuiltIn"), available: systemVoicesAvailable, span: "col-span-1" },
-              { value: "chatterbox", label: t("voice.chatterboxLocal"), available: true, span: "col-span-1" },
-              { value: "deepseek", label: "DeepSeek", available: true, span: "col-span-1" },
-            ] as const).map((option) => (
-              <BuiAction kind="tab"
-                key={option.value}
-                role="radio"
-                aria-checked={provider === option.value}
-                disabled={switching || !option.available}
-                title={!option.available ? t("voice.macOnly") : undefined}
-                onClick={() => setProvider(option.value)}
-                className={`${option.span} min-w-0 shrink whitespace-normal px-1.5 leading-snug [overflow-wrap:anywhere]`}
-              >
-                {option.label}
-              </BuiAction>
-            ))}
-          </div>
+          <SegmentedControl label={t("voice.engine")} value={provider}
+            className="bui-segments-grid" disabled={switching} onChange={setProvider}
+            options={([
+              { value: "elevenlabs", label: t("voice.elevenlabs.label"), available: true },
+              { value: "fish", label: t("voice.fish.label"), available: true },
+              { value: "openai", label: "OpenAI", available: true },
+              { value: "xai", label: t("voice.grok.label"), available: true },
+              { value: "gemini", label: "Gemini", available: true },
+              { value: "system", label: t("voice.macBuiltIn"), available: systemVoicesAvailable },
+              { value: "chatterbox", label: t("voice.chatterboxLocal"), available: true },
+              { value: "deepseek", label: "DeepSeek", available: true },
+            ] as const).map(option => ({
+              value: option.value, label: option.label, disabled: !option.available,
+              dataAttributes: { "data-bui-hint": !option.available ? t("voice.macOnly") : undefined },
+            }))} />
         </div>
       )}
 
@@ -365,10 +345,10 @@ export function VoiceSettings({
           {configured && <span className="text-[11px] text-bui-success">{included ? t("keys.includedWithCloudPro") : t("voice.connected")}</span>}
         </div>
         <div className="flex gap-2">
-          <BuiTextField
+          <BuiInput
             type="password"
             value={key}
-            onChange={(e) => setKeyDraft({ provider: cloudProvider.id, value: e.target.value })}
+            onChange={(nextValue) => setKeyDraft({ provider: cloudProvider.id, value: nextValue })}
             onKeyDown={(e) => e.key === "Enter" && key.trim() && void saveKey()}
             placeholder={configured && !included ? t("voice.keySavedPlaceholder") : cloudProvider.placeholder}
             aria-label={t("voice.keyLabel", { name: cloudProvider.name })}
@@ -380,7 +360,7 @@ export function VoiceSettings({
             disabled={saving || !key.trim()}
             className="shrink-0"
           >
-            {saving ? <Loader2 size={13} className="animate-spin" /> : <><Check size={13} />{t("common.save")}</>}
+            {saving ? <IconLoader size={13} /> : <><Check size={13} />{t("common.save")}</>}
           </BuiButton>
         </div>
         {!configured && (
@@ -444,10 +424,10 @@ export function VoiceSettings({
           {configured && <span className="text-[11px] text-bui-success">{t("common.saved")}</span>}
         </div>
         <div className="flex gap-2">
-          <BuiTextField
+          <BuiInput
             type="url"
             value={serverUrl}
-            onChange={(e) => setServerUrl(e.target.value)}
+            onChange={setServerUrl}
             onKeyDown={(e) => e.key === "Enter" && void saveServer()}
             placeholder="http://127.0.0.1:4123"
             aria-label={t("voice.chatterboxAddress")}
@@ -460,13 +440,13 @@ export function VoiceSettings({
             disabled={savingServer || !serverUrl.trim()}
             className="shrink-0"
           >
-            {savingServer ? <Loader2 size={13} className="animate-spin" /> : <><Check size={13} />{t("common.save")}</>}
+            {savingServer ? <IconLoader size={13} /> : <><Check size={13} />{t("common.save")}</>}
           </BuiButton>
         </div>
-        <BuiTextField
+        <BuiInput
           type="text"
           value={model}
-          onChange={(e) => setModel(e.target.value)}
+          onChange={setModel}
           onKeyDown={(e) => e.key === "Enter" && void saveServer()}
           placeholder={t("voice.chatterboxModelPlaceholder")}
           aria-label={t("voice.chatterboxModel")}
@@ -546,7 +526,7 @@ export function VoiceSettings({
                 ))}
               </Select>
             )}
-            <BuiButton
+            <BuiButton icon={<Volume2 size={14} />} loading={Boolean(preparingSample)}
               onClick={() => void speaker.speak(t("voice.sample"), { voiceId: bot.voice, botId: bot.id })}
               disabled={!ready || preparingSample}
               aria-busy={preparingSample}
@@ -554,7 +534,7 @@ export function VoiceSettings({
               aria-label={t("voice.hear")}
               className="shrink-0"
             >
-              {preparingSample ? <Loader2 size={14} className="animate-spin" /> : <Volume2 size={14} />} {t("voice.try")}
+               {t("voice.try")}
             </BuiButton>
           </div>
           {addError && <div role="alert" className="mt-1.5 text-[12px] text-bui-danger">{addError}</div>}
@@ -604,15 +584,15 @@ export function VoiceSettings({
             {bot.voiceNoteEveryReply == null
               ? t(tts?.everyReply ? "voice.everyReply.followsOn" : "voice.everyReply.followsOff")
               : <>{t("voice.everyReply.own")}{" "}
-                  <BuiAction kind="link" onClick={() => onPatch({ voiceNoteEveryReply: null })}>
+                  <BuiButton variant="link" onClick={() => onPatch({ voiceNoteEveryReply: null })}>
                     {t("voice.everyReply.follow")}
-                  </BuiAction></>}
+                  </BuiButton></>}
           </div>
         </div>
         <Switch checked={everyReply} aria-label={t("voice.everyReply")} onClick={() => onPatch({ voiceNoteEveryReply: !everyReply })} />
       </div>
 
       {error && <div role="alert" className="mt-2 text-[12px] text-bui-danger">{error}</div>}
-    </div>
+    </BuiCard>
   );
 }

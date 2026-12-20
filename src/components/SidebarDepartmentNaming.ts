@@ -27,7 +27,7 @@ export function useSidebarDepartmentNaming({ dispatch, bots, taken, enabled, onN
   onNamed: (name: string) => void;
   onRenamed: (from: string, to: string) => void;
   onError: (message: string) => void;
-  onCancelled: () => void;
+  onCancelled: (section?: string) => void;
 }) {
   const [naming, setNaming] = useState<Naming | null>(null);
   const mayMove = useMayMoveBots();
@@ -120,7 +120,10 @@ export function useSidebarDepartmentNaming({ dispatch, bots, taken, enabled, onN
               .then(() => onRenamed(naming.section, next), cause => onError(cause instanceof Error ? cause.message : String(cause)));
           }
         },
-        onCancel: () => { setNaming(null); onCancelled(); },
+        onCancel: () => {
+          setNaming(null);
+          onCancelled(naming.kind === "rename" ? naming.section : undefined);
+        },
       };
     },
   };

@@ -1,7 +1,7 @@
-import { BuiAction, BuiAlert, BuiButton, BuiDialogBody, BuiModal, BuiSearch, BuiTextField } from "@/beautiful";
+import { BuiAlert, BuiButton, BuiChip, BuiDialogBody, BuiInput, BuiModal, BuiSearch, GlideMenu, IconLoader } from "@/beautiful";
 import { OverlayPresence } from "@/components/ModalPresence";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
-import { Check, ChevronDown, ChevronRight, Loader2, RefreshCw, Server, TriangleAlert, X } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, RefreshCw, Server, TriangleAlert, X } from "lucide-react";
 import { api, useStore, type Bot, type InstanceInfo } from "@/state/store";
 import { cn } from "@/lib/cn";
 import { activeLocale, intlLocale, t } from "@/lib/i18n";
@@ -28,7 +28,7 @@ import {
   type ConnectorStatus,
 } from "@/lib/connector-status";
 import { BotAvatar } from "./Avatar";
-import { SidebarPopoverMenu } from "./SidebarPopoverMenu";
+import { ActionMenu } from "./SidebarPopoverMenu";
 import { appCategoryLabel, CATEGORY_SECTION_SIZE, catalogSections, connectorDescription, inCategory, rankCategories } from "@/lib/app-catalog";
 import { McpServersPanel } from "./McpServersPanel";
 import { HOSTED_MCP_APPS, mcpServerConnected, ownMcpServer, type HostedApp, type HostedConnections } from "@/lib/hosted-mcp-apps";
@@ -107,7 +107,7 @@ export function botsUsingService(bots: Bot[], instances: InstanceInfo[], slug: s
   return botsForApps(bots, instances).filter((bot) => botAppScope(bot, slug) !== null);
 }
 
-export function PluginsPanel() {
+export function PluginsPanel({ returnFocusRef }: { returnFocusRef?: React.RefObject<HTMLElement | null> } = {}) {
   const { state, dispatch } = useStore();
   const remoteClient = window.ogb?.remoteClient?.active === true;
   const surface = state.pluginsSurface;
@@ -410,17 +410,17 @@ export function PluginsPanel() {
 
   return (
     <BuiModal
-      inline composed open layout="directory" closable={false}
+      inline composed open layout="directory" blur={false} closable={false}
       dataAttributes={{ "data-tour": "apps-panel", "data-look": "dialog" }}
-      className="bui-catalog" backdropLayer="z-50" labelledBy="plugins-title" onClose={close}
+      className="bui-catalog" backdropLayer="z-50" labelledBy="plugins-title" onClose={close} returnFocusRef={returnFocusRef}
     >
       <header className="bui-catalog-header">
         <div className="flex min-w-0 items-center justify-between gap-2">
           <h2 id="plugins-title" className="bui-catalog-title">{t("apps.title")}</h2>
           <div className="flex min-w-0 items-center gap-1">
-            <BuiAction kind="chip" className="min-w-0 shrink"
+            <BuiChip className="min-w-0 shrink"
               data-apps-filter="connected"
-              aria-pressed={filter === "connected"}
+              pressed={filter === "connected"}
               onClick={() => chooseFilter(filter === "connected" ? "all" : "connected")}
             >
               {connectedCards.length > 0 && (
@@ -436,21 +436,15 @@ export function PluginsPanel() {
                 {connectedCount > 0 ? t("apps.connectedCount", { count: connectedCount }) : t("apps.filter.connected")}
               </span>
               <ChevronRight size={14} aria-hidden="true" className="shrink-0 rtl:-scale-x-100" />
-            </BuiAction>
-            <BuiAction kind="icon"
+            </BuiChip>
+            <BuiButton variant="ghost" size="sm"
               onClick={() => { setCardsRefresh((value) => value + 1); void loadConnectionInventory(true); }}
               disabled={refreshing}
-              title={t("connectors.refreshTitle")}
-              aria-label={t("connectors.refreshTitle")}
-            >
-              <RefreshCw size={16} className={cn(refreshing && "animate-spin")} />
-            </BuiAction>
-            <BuiAction kind="icon" data-tour="apps-close"
+              data-bui-hint={t("connectors.refreshTitle")}
+              aria-label={t("connectors.refreshTitle")} icon={<RefreshCw size={16} className={cn(refreshing && "animate-spin")} />} />
+            <BuiButton variant="ghost" size="sm" data-tour="apps-close"
               onClick={close}
-              aria-label={t("connectors.closeAria")}
-            >
-              <X size={18} />
-            </BuiAction>
+              aria-label={t("connectors.closeAria")} icon={<X size={18} />} />
           </div>
         </div>
         <p className="bui-catalog-caption">{t("apps.subtitle")}</p>
@@ -460,58 +454,53 @@ export function PluginsPanel() {
               placeholder={filter === "mcp" ? t("settings.search") : undefined} value={search} onChange={setSearch}
               dataAttributes={{ "data-autofocus": "" }} />
           </div>
-          <BuiAction kind="chip"
+          <BuiChip
             data-apps-filter="mcp"
-            aria-pressed={filter === "mcp"}
+            pressed={filter === "mcp"}
             onClick={() => chooseFilter(filter === "mcp" ? "all" : "mcp")}
           >
             <Server size={14} aria-hidden="true" />
             <span className="hidden sm:inline">{t("apps.filter.mcp")}</span>
             <span className="sr-only sm:hidden">{t("apps.filter.mcp")}</span>
-          </BuiAction>
+          </BuiChip>
         </div>
-        <div className="bui-catalog-filters bui-scroll" role="group" aria-label={t("apps.categoriesAria")}>
-          <BuiAction kind="chip"
+        <GlideMenu rowSelector="[aria-pressed]" className="bui-catalog-filters bui-scroll" role="group" aria-label={t("apps.categoriesAria")}>
+          <BuiChip
             data-apps-filter="all"
-            aria-pressed={filter === "all" && category === null}
+            pressed={filter === "all" && category === null}
             onClick={() => { chooseFilter("all"); setCategory(null); }}
           >
             {t("apps.filter.all")}
-          </BuiAction>
+          </BuiChip>
           {ranked.inline.map((name) => (
-            <BuiAction kind="chip"
+            <BuiChip
               key={name}
               data-apps-category={name}
-              aria-pressed={filter === "all" && category === name}
+              pressed={filter === "all" && category === name}
               onClick={() => pickCategory(category === name ? null : name)}
             >
               {appCategoryLabel(name)}
-            </BuiAction>
+            </BuiChip>
           ))}
           {moreCategories.length > 0 && (
-            <SidebarPopoverMenu
+            <ActionMenu
               ariaLabel={t("apps.moreCategories")}
               items={moreCategories.map((name) => ({ key: name, label: appCategoryLabel(name), active: category === name, onSelect: () => pickCategory(name) }))}
-              renderTrigger={({ open }) => (
-                <span className={cn("bui-press bui-press-chip", open && !categoryInMore && "bg-bui-hover text-bui-ink")} data-selected={filter === "all" && categoryInMore || undefined}>
-                  {categoryInMore ? appCategoryLabel(category) : t("apps.more")}
-                  <ChevronDown size={14} aria-hidden="true" />
-                </span>
-              )}
-            />
+              pressed={filter === "all" && categoryInMore}
+            >
+              {categoryInMore ? appCategoryLabel(category) : t("apps.more")}
+              <ChevronDown size={14} aria-hidden="true" />
+            </ActionMenu>
           )}
-        </div>
+        </GlideMenu>
       </header>
 
       <BuiDialogBody resetKey={`${filter}/${category ?? ""}/${search}`}>
         {stale && !loadingApps ? (
-          <div className="mb-3 flex items-start gap-2 rounded-bui-card bg-bui-orange-tint px-3 py-2 text-[13px] text-bui-warning">
-            <TriangleAlert size={14} className="mt-px shrink-0" />
-            <span>
+          <BuiAlert type="warning" className="mb-3" role="note" content={<div className="flex items-start gap-2"><TriangleAlert size={14} className="mt-px shrink-0" /><span>
               {t("connectors.stale")}
               <SavedKeysReset />
-            </span>
-          </div>
+            </span></div>} />
         ) : (
           <SavedKeysReset notice />
         )}
@@ -525,18 +514,18 @@ export function PluginsPanel() {
             {connectedHosted.length > 0
               ? t("hostedMcp.otherAppsSetup", { services: new Intl.ListFormat(activeLocale(), { style: "long", type: "conjunction" }).format(connectedHosted.map((app) => app.label)) })
               : t(setupNotice.key)}{" "}
-            <BuiAction kind="link"
+            <BuiButton variant="link"
               className={cn(remoteClient && "hidden")}
               onClick={() => { close(); dispatch(openKeySettings("composio")); }}
             >
               {t("connectors.openSettings")}
-            </BuiAction>
+            </BuiButton>
           </div>
         )}
         {configured && !remoteClient && source === "curated" && mode === "self-hosted" && filter !== "mcp" && (
           <div className="mb-3 text-[12px] text-bui-muted">
             {t("connectors.featuredBefore")}{" "}
-            <BuiAction kind="link"
+            <BuiButton variant="link"
               className="inline-flex items-center gap-1"
               onClick={() => {
                 close();
@@ -544,7 +533,7 @@ export function PluginsPanel() {
               }}
             >
               {t("connectors.updateKey")}
-            </BuiAction>{" "}
+            </BuiButton>{" "}
             {t("connectors.featuredAfter")}
           </div>
         )}
@@ -593,7 +582,7 @@ export function PluginsPanel() {
                 <>
                   {cards === null && (
                     <div className="flex items-center justify-center gap-2 py-24 text-[13px] text-bui-muted">
-                      <Loader2 size={14} className="animate-spin" /> {t("connectors.loadingCatalog")}
+                      <IconLoader size={14} /> {t("connectors.loadingCatalog")}
                     </div>
                   )}
                   {allCapped && (
@@ -743,7 +732,7 @@ export function PluginsPanel() {
           <BuiButton size="sm"
             aria-expanded={!pending && !reconnect && !included ? addingAccount : undefined}
             disabled={!configured || inventoryPhase !== "ready" || busy || included || Boolean(unavailableReason)}
-            title={unavailableReason ?? undefined}
+            data-bui-hint={unavailableReason ?? undefined}
             onClick={() => {
               if (pending && !failed) {
                 const url = reusableConnectionUrl(pendingAuthorization);
@@ -766,7 +755,7 @@ export function PluginsPanel() {
             {unavailableReason ? (
               t("connectors.selfHostOnly")
             ) : busy ? (
-              <Loader2 size={14} className="animate-spin" />
+              <IconLoader size={14} />
             ) : addingAccount && !pending && !reconnect ? (
               t("common.cancel")
             ) : (
@@ -795,17 +784,17 @@ export function PluginsPanel() {
           )}
           {connected && !pending && (
             <div data-app-bots={card.slug} className="mt-1.5 flex min-w-0 items-center gap-2 text-[12px] leading-5 text-bui-muted">
-              <span className="min-w-0 truncate" title={usedBy.length ? usedByLabel : undefined}>
+              <span className="min-w-0 truncate" data-hint-truncated="" data-bui-hint={usedBy.length ? usedByLabel : undefined}>
                 {usedBy.length ? usedByLabel : t("apps.usedByNone")}
               </span>
               {appGrants.canChange && (
-                <BuiAction kind="link"
+                <BuiButton variant="link"
                   onClick={() => appGrants.change(card.slug)}
                   aria-label={t("apps.whichBots", { app: card.label })}
                   className="ms-auto shrink-0"
                 >
                   {t("apps.usedByChange")}
-                </BuiAction>
+                </BuiButton>
               )}
             </div>
           )}
@@ -817,19 +806,19 @@ export function PluginsPanel() {
                 return (
                   <div key={account.id} className="flex min-w-0 items-center gap-2 text-[12px] leading-5">
                     {active ? <Check size={12} className="shrink-0 text-bui-success" /> : <span className="size-3 shrink-0" />}
-                    <span className="min-w-0 truncate text-bui-ink" title={`${account.alias ? `${account.id} · ` : ""}${account.status.toLowerCase()}`}>
+                    <span className="min-w-0 truncate text-bui-ink" data-bui-hint={`${account.alias ? `${account.id} · ` : ""}${account.status.toLowerCase()}`}>
                       {account.alias || account.id}
                       <span className="text-bui-muted"> · {account.status.toLowerCase()}</span>
                     </span>
                     {reconnectable && (
-                      <BuiAction kind="link"
+                      <BuiButton variant="link"
                         disabled={busy}
                         onClick={() => void connect(card.slug, account.alias, account)}
                         className="ms-auto shrink-0"
                         aria-label={t("connectors.reconnectAria", { account: account.alias || account.id, service: card.label })}
                       >
                         {t("connectors.action.reconnect")}
-                      </BuiAction>
+                      </BuiButton>
                     )}
                     <BuiButton variant="ghost" danger size="sm"
                       disabled={busy}
@@ -853,12 +842,12 @@ export function PluginsPanel() {
             const names = limited.slice(0, 4).map((candidate, index) => (
               <span key={candidate.id}>
                 {index > 0 && ", "}
-                <BuiAction kind="link"
+                <BuiButton variant="link"
                   onClick={() => { close(); openBotSettings(dispatch, "access", { botId: candidate.id }); }}
                   className="inline-flex items-center gap-1"
                 >
                   {candidate.name}
-                </BuiAction>
+                </BuiButton>
               </span>
             ));
             return (
@@ -882,12 +871,12 @@ export function PluginsPanel() {
                 void connect(card.slug, alias);
               }}
             >
-              <BuiTextField
+              <BuiInput
                 autoFocus
                 value={aliasDraft}
                 maxLength={64}
-                onChange={(event) => {
-                  setAliasDraft(event.target.value);
+                onChange={(value) => {
+                  setAliasDraft(value);
                   setError((current) => current && typeof current !== "string" && current.key === "connectors.aliasTaken" ? null : current);
                 }}
                 placeholder={t("connectors.aliasPlaceholder")}

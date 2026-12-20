@@ -1,5 +1,5 @@
 import { ConfirmDialog } from "../ConfirmDialog";
-import { BuiAction, BuiButton, BuiCheckbox, BuiEditor, BuiTextField } from "@/beautiful";
+import { BuiButton, BuiCard, BuiCheckbox, BuiDisclosure, BuiInput, BuiTextArea, GlideMenu } from "@/beautiful";
 import { FileText, FolderOpen, RotateCcw, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
@@ -307,7 +307,7 @@ export function MemorySection({ bot, active = true, onToggle }: { bot: Bot; acti
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="bui-card min-w-0 p-4">
+      <BuiCard>
         <div className="text-[14px] font-semibold text-bui-ink">{t("memory.title")}</div>
         <label className="mt-3 flex items-center gap-2 text-[13px] text-bui-ink">
           <BuiCheckbox checked={bot.memoryEnabled !== false} disabled={bot.busy} onChange={(event) => onToggle(event.target.checked)} />
@@ -322,7 +322,7 @@ export function MemorySection({ bot, active = true, onToggle }: { bot: Bot; acti
         </p>
         {overview && (
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <span className="min-w-0 flex-1 truncate font-mono text-[12px] text-bui-muted" title={overview.workspacePath}>
+            <span className="min-w-0 flex-1 truncate font-mono text-[12px] text-bui-muted" data-hint-truncated="" data-bui-hint={overview.workspacePath}>
               {shortPath(overview.workspacePath, home)}
             </span>
             <BuiButton size="sm" onClick={() => void openLocation("obsidian")}>
@@ -334,7 +334,7 @@ export function MemorySection({ bot, active = true, onToggle }: { bot: Bot; acti
             </BuiButton>
           </div>
         )}
-      </div>
+      </BuiCard>
 
       {lendingReview && (
         <LendingReviewNotice
@@ -369,7 +369,7 @@ export function MemorySection({ bot, active = true, onToggle }: { bot: Bot; acti
       />}
 
       {editing && (
-        <div className="bui-card min-w-0 p-4">
+        <BuiCard>
           <div className="flex items-center justify-between gap-2">
             <span className="truncate font-mono text-[13px] text-bui-ink">{editing.path}</span>
             {editing.path !== MEMORY_INDEX && (
@@ -386,7 +386,7 @@ export function MemorySection({ bot, active = true, onToggle }: { bot: Bot; acti
               onOverwrite={() => void save(conflict.currentHash)}
             />
           )}
-          <BuiEditor
+          <BuiTextArea
             className="mt-2 min-h-[200px] resize-y font-mono text-[13px] leading-relaxed"
             value={editing.text}
             readOnly={editing.readOnly}
@@ -396,7 +396,7 @@ export function MemorySection({ bot, active = true, onToggle }: { bot: Bot; acti
                 : t("memory.notePlaceholder")
             }
             aria-label={editing.path === MEMORY_INDEX ? t("memory.botMemory") : t("memory.fileLabel", { path: editing.path })}
-            onChange={(e) => setEditing({ ...editing, text: e.target.value, dirty: true })}
+            onChange={(value) => setEditing({ ...editing, text: value, dirty: true })}
           />
           {editing.readOnly ? (
             <p className="mt-2 text-[12px] text-bui-muted">{t("memory.logsReadOnly")}</p>
@@ -423,11 +423,11 @@ export function MemorySection({ bot, active = true, onToggle }: { bot: Bot; acti
               </BuiButton>
             </div>
           )}
-        </div>
+        </BuiCard>
       )}
 
       {overview && (
-        <div className="bui-card min-w-0 p-4">
+        <BuiCard>
           <MemoryFileRows
             title={t("memory.topicFiles")}
             hint={t("memory.topicFilesHint")}
@@ -437,12 +437,12 @@ export function MemorySection({ bot, active = true, onToggle }: { bot: Bot; acti
             onDelete={setDeleting}
           />
           <div className="mt-3 flex items-center gap-2">
-            <BuiTextField
+            <BuiInput
               className="py-1.5 text-[13px]"
               value={newTopic}
               placeholder={t("memory.newTopicPlaceholder")}
               aria-label={t("memory.newTopicLabel")}
-              onChange={(e) => setNewTopic(e.target.value)}
+              onChange={setNewTopic}
               onKeyDown={(e) => {
                 if (e.key === "Enter") void createTopic();
               }}
@@ -463,10 +463,10 @@ export function MemorySection({ bot, active = true, onToggle }: { bot: Bot; acti
               />
             </div>
           )}
-        </div>
+        </BuiCard>
       )}
 
-      <div className="bui-card min-w-0 p-4">
+      <BuiCard>
         <div className="text-[14px] font-semibold text-bui-ink">{t("memory.changes")}</div>
         <p className="mt-1 text-[13px] leading-relaxed text-bui-muted">
           {t("memory.changesHelp")}
@@ -474,7 +474,7 @@ export function MemorySection({ bot, active = true, onToggle }: { bot: Bot; acti
         <div className="mt-3">
           <MemoryJournalList rows={journal} botName={bot.name} reverting={reverting} onRevert={(row) => void revert(row)} />
         </div>
-      </div>
+      </BuiCard>
 
       <ConfirmDialog open={active && !!deleting} title={t("memory.delete")} confirmLabel={t("common.delete")}
         body={deleting && t("memory.confirmDelete", { name: deleting.name })} onCancel={() => setDeleting(null)}
@@ -507,7 +507,7 @@ export function MemoryUpkeepCard({
   rooms?: { enabled: boolean; saving: boolean; error: string; onToggle: () => void };
 }) {
   return (
-    <div className="bui-card min-w-0 p-4">
+    <BuiCard>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="text-[14px] font-semibold text-bui-ink">{t("memory.upkeep.title")}</div>
@@ -548,7 +548,7 @@ export function MemoryUpkeepCard({
           </span>
         </div>
       )}
-    </div>
+    </BuiCard>
   );
 }
 
@@ -643,7 +643,7 @@ export function MemoryFileRows({
       {files.length === 0 ? (
         <div className="mt-2 text-[13px] text-bui-muted">{t("memory.noneYet")}</div>
       ) : (
-        <div className="mt-2 overflow-hidden rounded-bui-control border border-bui-line">
+        <GlideMenu className="mt-2 overflow-hidden rounded-bui-control border border-bui-line">
           {files.map((file) => (
             <div
               key={file.path}
@@ -652,24 +652,21 @@ export function MemoryFileRows({
                 selected === file.path ? "bg-bui-canvas/60" : "interaction:bg-bui-hover",
               )}
             >
-              <BuiAction kind="row" onClick={() => onOpen(file)} className="flex min-w-0 flex-1 items-center gap-2 text-left">
+              <BuiButton data-glide-row="" variant="ghost" onClick={() => onOpen(file)} className="bui-menu-item flex min-w-0 flex-1 items-center gap-2 text-left">
                 <FileText size={14} className="shrink-0 text-bui-muted" />
                 <span className="truncate font-mono text-[13px] text-bui-ink">{file.name}</span>
                 <span className="shrink-0 text-[12px] text-bui-muted">
                   {formatBytes(file.bytes)} · {localizedRelativeTime(file.modifiedAt, activeLocale())}
                 </span>
-              </BuiAction>
-              <BuiAction kind="icon"
+              </BuiButton>
+              <BuiButton variant="ghost" size="sm"
                 onClick={() => onDelete(file)}
                 aria-label={t("memory.deleteFile", { name: file.name })}
-                title={t("memory.delete")}
-                className="hover:text-bui-danger"
-              >
-                <Trash2 size={14} />
-              </BuiAction>
+                data-bui-hint={t("memory.delete")}
+                className="hover:text-bui-danger" icon={<Trash2 size={14} />} />
             </div>
           ))}
-        </div>
+        </GlideMenu>
       )}
     </div>
   );
@@ -710,14 +707,14 @@ export function MemoryJournalList({
                 )}
               </div>
               {row.canRevert ? (
-                <BuiAction kind="custom"
+                <BuiButton variant="ghost"
                   disabled={reverting !== null}
                   onClick={() => onRevert(row)}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-bui-chip px-2 py-1 text-[12px] font-medium text-bui-link interaction:bg-bui-hover disabled:opacity-50"
+                  className="h-auto p-0 whitespace-normal inline-flex shrink-0 items-center gap-1 rounded-bui-chip px-2 py-1 text-[12px] font-medium text-bui-link interaction:bg-bui-hover disabled:opacity-50"
                 >
                   <RotateCcw size={12} />
                   {reverting === row.id ? t("memory.undoing") : t("memory.undo")}
-                </BuiAction>
+                </BuiButton>
               ) : (
                 <span className="shrink-0 text-[12px] text-bui-muted" title={row.revertUnavailableReason}>
                   {t("memory.cantUndo")}
@@ -725,14 +722,11 @@ export function MemoryJournalList({
               )}
             </div>
             {row.diff && (
-              <details className="mt-1">
-                <summary className="cursor-pointer text-[12px] text-bui-muted">
-                  +{row.added} −{row.removed} · {t("memory.showChanged")}
-                </summary>
+              <BuiDisclosure className="mt-1" summary={<>+{row.added} −{row.removed} · {t("memory.showChanged")}</>}>
                 <pre className="mt-1 max-h-[240px] overflow-auto whitespace-pre-wrap rounded-bui-chip bg-bui-surface p-2 font-mono text-[12px] leading-relaxed text-bui-ink">
                   {row.diff}
                 </pre>
-              </details>
+              </BuiDisclosure>
             )}
           </div>
         );

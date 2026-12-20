@@ -2,7 +2,7 @@ import { engineDisplayName } from "@/lib/engine-rail";
 import { modelLabel, modelProvider } from "@/lib/model-label";
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { overlayPortal as createPortal } from "@/components/ModalPresence";
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, KeyRound, Loader2, RefreshCw } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, KeyRound, RefreshCw } from "lucide-react";
 import { useStore, currentTaskBot, type Bot, type InstanceInfo, type ModelSelection } from "@/state/store"; import { sameFields, useStoreActions, useStoreSelector } from "@/state/store-select";
 import type { EffortLevel } from "../../shared/wire";
 import { filterCustomModels, partitionCustomModels, suggestedModels } from "@/lib/custom-models";
@@ -13,7 +13,7 @@ import { pickerPlacement, type PickerPlacement } from "@/lib/picker-placement";
 import type { Typeahead } from "@/lib/menu-keys";
 import { usePopoverDismiss } from "@/hooks/use-popover-dismiss";
 import { InstanceProviderMark } from "./ProviderIcons";
-import { BuiAction, BuiBadge, BuiIconButton, useBuiScope } from "@/beautiful";
+import { BuiBadge, BuiButton, BuiCard, BuiChip, BuiIconButton, BuiPortalContext, GlideMenu, IconLoader, useBuiScope } from "@/beautiful";
 import { ApiKeyHint, EngineSetup, EngineUpdateNotice, InstanceAccountNotes, needsCli, needsSignIn, openKeysFor } from "./EngineSetup";
 import { offersLocalModels, probeLocalModels } from "./local-model-probe";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -34,7 +34,6 @@ import { USAGE_WARN_WIDENS, UsageBars, UsageMenuRows } from "./EngineUsage";
 import { PHONE_LAYOUT, useMediaQuery } from "@/lib/use-media-query";
 import { PhoneModelSheet } from "./PhoneModelSheet";
 import { Select } from "./Select";
-import { NestedMenuHost } from "./SidebarPopoverMenu";
 
 const MENU_LABEL = "shrink-0 px-2.5 py-1.5 text-[12px] font-medium leading-4 text-bui-muted";
 const MENU_LINE = "flex min-h-9 shrink-0 items-center gap-2 px-3 text-[13px]";
@@ -85,13 +84,13 @@ export function EffortRow({
   );
 
   return (
-    <div className={className}>
+    <BuiCard className={className}>
       {label}
       <div className="mt-2 flex flex-wrap gap-1" role="group" aria-label={t("model.effort.label")}>
         {[undefined, ...levels].map((level) => (
-          <BuiAction kind="chip" key={level ?? "default"}
-            aria-pressed={selection.effort === level}
-            title={
+          <BuiChip key={level ?? "default"}
+            pressed={selection.effort === level}
+            data-bui-hint={
               level === undefined
                 ? t("model.effort.noLevel")
                 : t("model.effort.ask", { level: effortLabel(level) })
@@ -99,10 +98,10 @@ export function EffortRow({
             onClick={() => dispatch({ type: "setModel", botId: bot.id, threadId, selection: { ...selection, effort: level } })}
           >
             {level === undefined ? t("model.effort.default") : effortLabel(level)}
-          </BuiAction>
+          </BuiChip>
         ))}
       </div>
-    </div>
+    </BuiCard>
   );
 }
 
@@ -144,7 +143,7 @@ export function ModelVariantRow({ bot, threadId, className, label, compact = fal
     </div>
   );
   return (
-    <div className={className}>
+    <BuiCard className={className}>
       {label}
       {(selection.variant === undefined || missing) && (
         <p className="mt-2 text-[12px] text-bui-muted">
@@ -154,26 +153,26 @@ export function ModelVariantRow({ bot, threadId, className, label, compact = fal
         </p>
       )}
       {selection.variant !== undefined && (
-        <BuiAction kind="inline" onClick={() => choose()}
-          title={t("model.variant.clearHint")}
+        <BuiButton variant="text" onClick={() => choose()}
+          data-bui-hint={t("model.variant.clearHint")}
           className="mt-2 block text-[12px] text-bui-muted underline underline-offset-2 hover:text-bui-ink">
           {t("model.variant.clear")}
-        </BuiAction>
+        </BuiButton>
       )}
       {options.length > 0 && (
         <div className="mt-2 flex flex-wrap gap-1" role="group" aria-label={t("model.variant.label")}>
           {options.map((option) => (
-            <BuiAction kind="chip" key={option.id}
-              aria-pressed={selection.variant === option.id}
-              title={t("model.variant.use", { variant: variantLabel(option, instance.driverKind) })}
+            <BuiChip key={option.id}
+              pressed={selection.variant === option.id}
+              data-bui-hint={t("model.variant.use", { variant: variantLabel(option, instance.driverKind) })}
               onClick={() => choose(option.id)}
             >
               {variantLabel(option, instance.driverKind)}
-            </BuiAction>
+            </BuiChip>
           ))}
         </div>
       )}
-    </div>
+    </BuiCard>
   );
 }
 
@@ -215,14 +214,14 @@ export function ModelPicker({
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
-  const menuHost = useRef<HTMLDivElement>(null);
+  const [menuHost, setMenuHost] = useState<HTMLDivElement | null>(null);
   const refreshingRef = useRef(false);
   const lastClaudeIdRef = useRef<string | null>(null);
   const lastOpenaiIdRef = useRef<string | null>(null);
   const focusOnPlace = useRef<string | null>(null);
   const typed = useRef<Typeahead | null>(null);
   const menuId = useId();
-  const inside = useRef({ contains: (target: unknown) => [rootRef.current, menuHost.current].some((node) => node?.contains(target as Node)) });
+  const inside = useRef({ contains: (target: unknown) => [rootRef.current, menuRef.current?.parentElement].some((node) => node?.contains(target as Node)) });
 
   const floating = typeof document !== "undefined";
 
@@ -449,7 +448,7 @@ export function ModelPicker({
   const lookingForLocal = Boolean(railInstance && probing.has(railInstance.instanceId));
   const lookingForLocalStatus = (
     <div role="status" className={cn(MENU_LINE, "justify-center text-bui-muted")}>
-      <Loader2 size={14} className="shrink-0 animate-spin" aria-hidden="true" />
+      <IconLoader size={14} className="shrink-0" aria-hidden="true" />
       {t("model.lookingLocal")}
     </div>
   );
@@ -506,12 +505,12 @@ export function ModelPicker({
     "aria-expanded": open && !locked,
     "aria-haspopup": "dialog" as const,
     "aria-controls": open ? menuId : undefined,
-    title: `${summary}${busyLine}`,
+    "data-bui-hint": `${summary}${busyLine}`,
   };
 
   const menuScope = useBuiScope(cn("bui-flyout bui-model-picker z-[80] flex flex-col overflow-hidden", motion.className));
   const trigger = (
-    <BuiAction kind="custom"
+    <BuiButton variant="ghost"
       {...triggerProps}
       className={cn(
         "group flex items-center gap-1.5 rounded-full py-1 pl-2 pr-2.5 text-[13px] text-bui-ink disabled:cursor-not-allowed",
@@ -559,7 +558,7 @@ export function ModelPicker({
           )}
         />
       </>}
-    </BuiAction>
+    </BuiButton>
   );
 
   const fullPane = (
@@ -605,17 +604,17 @@ export function ModelPicker({
 
               {pane === "custom" && canReturnToOfficial && (
                 <div className="shrink-0 px-1.5 pb-1">
-                  <BuiAction kind="option"
+                  <BuiButton data-glide-row="" variant="ghost"
                     data-menu-row
                     onClick={() => {
                       setPane("main");
                       resetList();
                     }}
-                    className="text-bui-muted hover:text-bui-ink"
+                    className="bui-menu-item text-bui-muted hover:text-bui-ink"
                   >
                     <ChevronLeft size={16} strokeWidth={1.5} className="shrink-0 rtl:-scale-x-100" aria-hidden="true" />
                     <span className="min-w-0 flex-1 truncate">{t("model.backTo", { name: engineDisplayName(railInstance) })}</span>
-                  </BuiAction>
+                  </BuiButton>
                 </div>
               )}
 
@@ -655,10 +654,10 @@ export function ModelPicker({
                     />
                   )}
 
-                  <div data-model-list className="bui-scroll flex min-h-[min(132px,24dvh)] flex-1 flex-col gap-0.5 overflow-y-auto overscroll-contain px-1.5 pb-2">
+                  <GlideMenu rowSelector="[data-menu-row]" data-model-list className="bui-scroll flex min-h-[min(132px,24dvh)] flex-1 flex-col gap-0.5 overflow-y-auto overscroll-contain px-1.5 pb-2">
                     {pane === "main" && loadingList ? (
                       <div role="status" className={cn(MENU_LINE, "justify-center text-bui-muted")}>
-                        <Loader2 size={14} className="shrink-0 animate-spin" aria-hidden="true" />
+                        <IconLoader size={14} className="shrink-0" aria-hidden="true" />
                         {t("model.loadingModels", { name: engineDisplayName(railInstance) })}
                       </div>
                     ) : pane === "main" ? (
@@ -680,16 +679,16 @@ export function ModelPicker({
                           </div>
                         )}
                         {!query && !showAll && official.length > compactOfficial.length && (
-                          <BuiAction kind="option" data-menu-row onClick={() => setShowAll(true)} className="text-bui-muted hover:text-bui-ink">
+                          <BuiButton data-glide-row="" variant="ghost" data-menu-row onClick={() => setShowAll(true)} className="bui-menu-item text-bui-muted hover:text-bui-ink">
                             <span className="min-w-0 flex-1 truncate">{t("model.showAll", { count: official.length })}</span>
                             <ChevronDown size={16} strokeWidth={1.5} className={MENU_TRAILING} aria-hidden="true" />
-                          </BuiAction>
+                          </BuiButton>
                         )}
                         {!query && showAll && official.length > COMPACT_MODEL_COUNT && (
-                          <BuiAction kind="option" data-menu-row onClick={() => setShowAll(false)} className="text-bui-muted hover:text-bui-ink">
+                          <BuiButton data-glide-row="" variant="ghost" data-menu-row onClick={() => setShowAll(false)} className="bui-menu-item text-bui-muted hover:text-bui-ink">
                             <span className="min-w-0 flex-1 truncate">{t("model.showSuggested")}</span>
                             <ChevronUp size={16} strokeWidth={1.5} className={MENU_TRAILING} aria-hidden="true" />
-                          </BuiAction>
+                          </BuiButton>
                         )}
                       </>
                     ) : (
@@ -712,7 +711,7 @@ export function ModelPicker({
                         )}
                       </>
                     )}
-                  </div>
+                  </GlideMenu>
                 </>
               )}
 
@@ -727,7 +726,7 @@ export function ModelPicker({
               )}
 
               {pane === "main" && offersLocalModels(railInstance, custom.length) && (
-                <BuiAction kind="option"
+                <BuiButton data-glide-row="" variant="ghost"
                   data-model-local-entry
                   data-menu-row
                   aria-label={
@@ -737,7 +736,7 @@ export function ModelPicker({
                   }
                   disabled={!canOpenCustom}
                   onClick={() => openLocalModels(railInstance)}
-                  className="min-h-10 justify-between rounded-none border-t border-bui-soft px-3.5"
+                  className="bui-menu-item min-h-10 justify-between rounded-none border-t border-bui-soft px-3.5"
                 >
                   <span>{t("model.useLocal")}</span>
                   <span className="flex items-center gap-2">
@@ -746,7 +745,7 @@ export function ModelPicker({
                     )}
                     <ChevronRight size={16} strokeWidth={1.5} className={MENU_TRAILING} aria-hidden="true" />
                   </span>
-                </BuiAction>
+                </BuiButton>
               )}
             </>
           ) : (
@@ -754,15 +753,15 @@ export function ModelPicker({
           )}
           {!remote && (
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-1 border-t border-bui-soft bg-bui-inset p-1.5">
-              <BuiAction kind="inline" onClick={openEngines}
+              <BuiButton variant="text" onClick={openEngines}
                 className="min-h-7 min-w-0 px-2 text-start hover:text-bui-ink">
                 {t("settings.engines.title")}
-              </BuiAction>
-              <BuiAction kind="inline" data-model-add-api-keys onClick={openApiKeys}
+              </BuiButton>
+              <BuiButton variant="text" data-model-add-api-keys onClick={openApiKeys}
                 className="flex min-h-7 min-w-0 items-center gap-1.5 px-2 text-start hover:text-bui-ink">
                 <KeyRound size={14} strokeWidth={1.5} aria-hidden="true" />
                 {apiKeysLabel(pickerInstances)}
-              </BuiAction>
+              </BuiButton>
             </div>
           )}
         </div>
@@ -778,8 +777,8 @@ export function ModelPicker({
       ) : undefined}
     </PhoneModelSheet>
   ) : motion.shown && (
-    <div ref={menuHost} className="contents">
-      <NestedMenuHost.Provider value={menuHost}>
+    <div ref={setMenuHost} className="contents">
+      <BuiPortalContext.Provider value={menuHost}>
         <div
           ref={menuRef}
           id={menuId}
@@ -806,7 +805,7 @@ export function ModelPicker({
           <UsageMenuRows engine={selection.instanceId} />
           {bot.busy ? <BusyModelMenu bot={shown} threadId={threadId} variants={Boolean(active?.capabilities?.modelVariants)} /> : fullPane}
         </div>
-      </NestedMenuHost.Provider>
+      </BuiPortalContext.Provider>
     </div>
   );
 

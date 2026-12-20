@@ -103,7 +103,8 @@ export function CalendarGrid({
   };
 
   return (
-    <div ref={scrollRef} className="bui-scroll min-h-0 min-w-0 flex-1 overflow-auto overscroll-contain bg-bui-page">
+    <div ref={scrollRef} tabIndex={0} role="region" aria-label={t("routines.calendar.label")}
+      className="bui-calendar-viewport bui-scroll min-h-0 min-w-0 flex-1 overflow-auto overscroll-contain bg-bui-page">
       <div className="sticky top-0 z-30 grid bg-bui-page/95 backdrop-blur" style={{ gridTemplateColumns, minWidth }}>
         <div className="sticky left-0 z-[31] border-b border-r border-bui-line bg-bui-page px-2 py-3 text-center text-[11px] uppercase tracking-wider text-bui-muted">{formatGmtOffset(-new Date(anchor).getTimezoneOffset())}</div>
         {starts.map((start) => {
@@ -112,7 +113,7 @@ export function CalendarGrid({
           return <div key={start} aria-current={isToday ? "date" : undefined} className={cn("border-b border-r border-bui-line px-2 py-2 text-center last:border-r-0", isToday && "bg-bui-inset")}><div className={cn("text-[10px] font-medium uppercase tracking-[0.14em]", isToday ? "text-bui-ink" : "text-bui-muted")}>{dayName(date.getDay())}</div><div className={cn("mx-auto mt-1 flex size-8 items-center justify-center rounded-full text-[15px] font-medium", isToday ? "bg-bui-ink text-bui-contrast" : "text-bui-ink")}>{date.getDate()}</div></div>;
         })}
       </div>
-      <div role="region" aria-label={t("routines.calendar.label")} onDragEnd={() => setDragPreview(null)} className="relative grid" style={{ height: HOUR_HEIGHT * 24, gridTemplateColumns, minWidth }}>
+      <div onDragEnd={() => setDragPreview(null)} className="relative grid" style={{ height: HOUR_HEIGHT * 24, gridTemplateColumns, minWidth }}>
         <div className="sticky left-0 z-[21] border-r border-bui-line bg-bui-page">
           {Array.from({ length: 24 }, (_, hour) => <div key={hour} className="absolute right-2 -translate-y-1/2 text-[11px] tabular-nums text-bui-muted" style={{ top: hour * HOUR_HEIGHT }}>{hour === 0 ? "" : new Date(2000, 0, 1, hour).toLocaleTimeString(intlLocale(), { hour: "numeric" })}</div>)}
         </div>

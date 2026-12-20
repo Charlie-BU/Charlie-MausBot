@@ -1,4 +1,4 @@
-import { BuiAction, BuiBadge } from "@/beautiful";
+import { BuiBadge, BuiButton } from "@/beautiful";
 import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useStore, type Message } from "@/state/store";
 import { t } from "@/lib/i18n";
@@ -351,9 +351,9 @@ function AppRow({ botId, botName, threadId, message, payload, pool, room }: {
               reloading={fetching && Boolean(current)}
             />
             {current && !point.pointing && (
-              <BuiAction kind="custom" data-page-open onClick={tools.fullScreen.toggle} aria-pressed={fullScreen}
+              <BuiButton variant="ghost" data-page-open onClick={tools.fullScreen.toggle} aria-pressed={fullScreen}
                 aria-label={t(fullScreen ? "chat.preview.closePage" : "chat.preview.openPage")}
-                className="absolute inset-0 cursor-pointer rounded-bui-window transition-colors duration-[120ms] interaction:bg-bui-ink/[0.035] focus-visible:outline-none focus-visible:inset-ring-2 focus-visible:inset-ring-bui-brand motion-reduce:transition-none" />
+                className="absolute inset-0 size-full cursor-pointer rounded-bui-window p-0 active:transform-none transition-colors duration-[120ms] interaction:bg-bui-ink/[0.035] focus-visible:outline-none focus-visible:inset-ring-2 focus-visible:inset-ring-bui-brand motion-reduce:transition-none" />
             )}
           </div>
           {info}

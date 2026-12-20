@@ -1,4 +1,4 @@
-import { BuiButton } from "@/beautiful";
+import { BuiButton, BuiCard } from "@/beautiful";
 import { Building2, Check } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -60,7 +60,7 @@ export function OrgSkillsCard({ bot, onAdded }: { bot: Bot; onAdded: () => void 
   };
 
   return (
-    <div className="bui-card min-w-0 p-4">
+    <BuiCard>
       <div className="flex items-center gap-2">
         <Building2 size={16} className="text-bui-muted" />
         <div className="text-[14px] font-semibold text-bui-ink">{t("orgLibrary.tab", { name: organization })}</div>
@@ -94,6 +94,6 @@ export function OrgSkillsCard({ bot, onAdded }: { bot: Bot; onAdded: () => void 
         ))}
       </div>
       {error && <div role="alert" className="mt-2 text-[12px] text-bui-danger">{error}</div>}
-    </div>
+    </BuiCard>
   );
 }

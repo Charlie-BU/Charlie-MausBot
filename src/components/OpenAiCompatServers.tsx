@@ -1,4 +1,4 @@
-import { BuiAction, BuiButton, BuiTextField } from "@/beautiful";
+import { BuiButton, BuiInput } from "@/beautiful";
 import { useState } from "react";
 import { Pencil, RotateCw, Trash2 } from "lucide-react";
 import { api, useStore, type InstanceInfo } from "@/state/store";
@@ -151,7 +151,7 @@ function AddedServers({ servers }: { servers: ReturnType<typeof addedServers> })
               disabled={busy !== null}
               onPick={(minutes) => run("other", () => saveSettings(server.instanceId, { replyWaitMinutes: minutes }))}
             />
-            <BuiAction kind="icon"
+            <BuiButton variant="ghost" size="sm"
               onClick={() => {
                 setEditText((server.managedModels ?? []).join(", "));
                 setEditUrl(server.url ?? "");
@@ -163,42 +163,33 @@ function AddedServers({ servers }: { servers: ReturnType<typeof addedServers> })
               disabled={busy !== null}
               aria-label={t("apiInstances.editServer", { name: server.displayName })}
               aria-expanded={editing === server.instanceId}
-              title={t("apiInstances.editServer", { name: server.displayName })}
-            >
-              <Pencil size={13} aria-hidden="true" />
-            </BuiAction>
-            <BuiAction kind="icon"
+              data-bui-hint={t("apiInstances.editServer", { name: server.displayName })} icon={<Pencil size={13} aria-hidden="true" />} />
+            <BuiButton variant="ghost" size="sm"
               onClick={() => run("other", () => api(`/api/instances/${encodeURIComponent(server.instanceId)}/refresh-models`, { method: "POST" }))}
               disabled={busy !== null}
               aria-label={t("apiInstances.refreshModels", { name: server.displayName })}
-              title={t("apiInstances.refreshModels", { name: server.displayName })}
-            >
-              <RotateCw size={13} aria-hidden="true" />
-            </BuiAction>
-            <BuiAction kind="icon"
+              data-bui-hint={t("apiInstances.refreshModels", { name: server.displayName })} icon={<RotateCw size={13} aria-hidden="true" />} />
+            <BuiButton variant="ghost" size="sm"
               onClick={() => run("other", () => api(`/api/instances/${encodeURIComponent(server.instanceId)}`, { method: "DELETE" }))}
               disabled={busy !== null}
               aria-label={t("apiInstances.remove", { name: server.displayName })}
-              title={t("apiInstances.remove", { name: server.displayName })}
-              className=" text-bui-danger"
-            >
-              <Trash2 size={13} aria-hidden="true" />
-            </BuiAction>
+              data-bui-hint={t("apiInstances.remove", { name: server.displayName })}
+              className=" text-bui-danger" icon={<Trash2 size={13} aria-hidden="true" />} />
           </div>
           {editing === server.instanceId && (
             <div className="mt-1.5 flex flex-col gap-1.5">
               <label className={EDIT_LABEL}>
                 {t("apiInstances.url")}
-                <BuiTextField type="url" value={editUrl} onChange={(e) => setEditUrl(e.target.value)} placeholder="https://api.example.com/v1"
+                <BuiInput type="url" value={editUrl} onChange={setEditUrl} placeholder="https://api.example.com/v1"
                   aria-label={t("apiInstances.urlFor", { name: server.displayName })} spellCheck={false} disabled={busy !== null} className="h-8" />
               </label>
               <label className={EDIT_LABEL}>
                 {t("apiInstances.key")}
-                <BuiTextField type="password" value={editKey} onChange={(e) => setEditKey(e.target.value)} placeholder={t("apiInstances.keepKey")}
+                <BuiInput type="password" value={editKey} onChange={setEditKey} placeholder={t("apiInstances.keepKey")}
                   aria-label={t("apiInstances.keyFor", { name: server.displayName })} autoComplete="off" disabled={busy !== null} className="h-8" />
               </label>
               {needsKey && <p className="text-[12px] leading-4 text-bui-muted">{t("apiInstances.newHostKey")}</p>}
-              <BuiTextField value={editText} onChange={(e) => setEditText(e.target.value)} placeholder={t("apiInstances.models")}
+              <BuiInput value={editText} onChange={setEditText} placeholder={t("apiInstances.models")}
                 aria-label={t("apiInstances.modelsFor", { name: server.displayName })} spellCheck={false} disabled={busy !== null} className="h-8" />
               <p className="text-[12px] leading-4 text-bui-muted">{t("apiInstances.editModelsHint")}</p>
               <div className="flex gap-1.5">
@@ -239,13 +230,13 @@ function AddedServers({ servers }: { servers: ReturnType<typeof addedServers> })
           {t("apiInstances.geminiPreset")}
         </BuiButton>
         {url.trim() === GEMINI_PRESET.url && <p className="text-[12px] leading-4 text-bui-muted">{t("apiInstances.geminiKeyHint")}</p>}
-        <BuiTextField value={name} onChange={(e) => setName(e.target.value)} placeholder={t("apiInstances.name")} aria-label={t("apiInstances.name")}
+        <BuiInput value={name} onChange={setName} placeholder={t("apiInstances.name")} aria-label={t("apiInstances.name")}
           spellCheck={false} disabled={busy !== null} className="h-8" />
-        <BuiTextField type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://api.example.com/v1" aria-label={t("apiInstances.url")}
+        <BuiInput type="url" value={url} onChange={setUrl} placeholder="https://api.example.com/v1" aria-label={t("apiInstances.url")}
           spellCheck={false} disabled={busy !== null} className="h-8" />
-        <BuiTextField type="password" value={key} onChange={(e) => setKey(e.target.value)} placeholder={t("apiInstances.key")} aria-label={t("apiInstances.key")}
+        <BuiInput type="password" value={key} onChange={setKey} placeholder={t("apiInstances.key")} aria-label={t("apiInstances.key")}
           autoComplete="off" disabled={busy !== null} className="h-8" />
-        <BuiTextField value={models} onChange={(e) => setModels(e.target.value)} placeholder={t("apiInstances.models")} aria-label={t("apiInstances.models")}
+        <BuiInput value={models} onChange={setModels} placeholder={t("apiInstances.models")} aria-label={t("apiInstances.models")}
           spellCheck={false} disabled={busy !== null} className="h-8" />
         <p className="text-[12px] leading-4 text-bui-muted">{t("apiInstances.modelsHint")}</p>
         <BuiButton
@@ -318,20 +309,20 @@ export function LmStudioServer({ heading = true }: { heading?: boolean } = {}) {
       <div className="mt-2 flex flex-col gap-1.5">
         <label className="flex flex-col gap-1.5 text-[13px] font-medium leading-[18px] text-bui-ink">
           {t("lmStudio.port")}
-          <BuiTextField
+          <BuiInput
             inputMode="numeric"
             value={port}
-            onChange={(event) => setPort(event.target.value)}
+            onChange={setPort}
             aria-label={t("lmStudio.port")}
             spellCheck={false}
             disabled={busy}
             className="h-8"
           />
         </label>
-        <BuiTextField
+        <BuiInput
           type="password"
           value={token}
-          onChange={(event) => setToken(event.target.value)}
+          onChange={setToken}
           placeholder={t("lmStudio.token")}
           aria-label={t("lmStudio.token")}
           autoComplete="off"
@@ -381,7 +372,7 @@ export function GeminiServer() {
       <p className="text-[12px] leading-4 text-bui-muted">{t("geminiServer.desc")}</p>
       <a href={GEMINI_KEY_URL} target="_blank" rel="noopener noreferrer" className="mt-1 inline-block text-[12px] leading-4 text-bui-link hover:underline">{t("geminiServer.getKey")}</a>
       <div className="mt-2 flex flex-col gap-1.5">
-        <BuiTextField type="password" value={key} onChange={(event) => setKey(event.target.value)} placeholder={t("geminiServer.key")} aria-label={t("geminiServer.key")}
+        <BuiInput type="password" value={key} onChange={setKey} placeholder={t("geminiServer.key")} aria-label={t("geminiServer.key")}
           autoComplete="off" disabled={busy} className="h-8" />
         <BuiButton onClick={add} disabled={busy || !key.trim()} className="self-end">
           {busy ? t("apiInstances.adding") : t("geminiServer.add")}

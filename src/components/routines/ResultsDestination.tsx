@@ -1,5 +1,6 @@
-import { Lock, Users } from "lucide-react";
-import { useId } from "react";
+import { BuiCollapse, BuiIconButton } from "@/beautiful";
+import { Info, Lock, Users } from "lucide-react";
+import { useId, useState } from "react";
 import { RESULTS_JUST_ME } from "../../../shared/routines";
 import { t } from "@/lib/i18n";
 import type { Bot } from "@/state/store";
@@ -51,12 +52,17 @@ export function ResultsDestination({ bot, value, allowCurrent = false, team, onC
   onChange: (threadId: string | null | undefined) => void;
 }) {
   const id = useId(), people = useTeamPeople();
+  const [showHelp, setShowHelp] = useState(false);
   if (team ?? people !== null) return <TeamResultsDestination id={id} bot={bot} value={value} allowCurrent={allowCurrent} onChange={onChange} />;
   const tasks = (bot?.tasks ?? []).filter((task) => !task.routineRunId);
   const selectedMissing = typeof value === "string" && !tasks.some((task) => task.threadId === value);
   const groups = [...(bot?.projects ?? []), { id: "", name: t("folder.none") }];
   return <div className="min-w-0 space-y-1.5">
-    <label htmlFor={id} className="block text-[12px] font-medium text-bui-ink">{t("routines.results.label")}</label>
+    <div className="flex items-center gap-1">
+      <label htmlFor={id} className="text-[12px] font-medium text-bui-ink">{t("routines.results.label")}</label>
+      <BuiIconButton size="xs" className="-my-1" icon={<Info size={13} />} label={t("settings.learnMore")}
+        aria-expanded={showHelp} aria-controls={`${id}-help`} onClick={() => setShowHelp(open => !open)} />
+    </div>
     <Select className="w-full" id={id} aria-describedby={`${id}-help`} disabled={!bot} value={value ?? (value === null ? "new" : "current")}
       onChange={(event) => onChange(event.target.value === "new" ? null : event.target.value === "current" ? undefined : event.target.value)}>
       {allowCurrent && <option value="current">{t("routines.results.keep")}</option>}
@@ -69,7 +75,9 @@ export function ResultsDestination({ bot, value, allowCurrent = false, team, onC
         </optgroup> : null;
       })}
     </Select>
-    <p id={`${id}-help`} className="text-[11px] leading-relaxed text-bui-muted">{t("routines.results.mainHelp")}</p>
+    <BuiCollapse open={showHelp} id={`${id}-help`}>
+      <p className="text-[12px] leading-relaxed text-bui-muted">{t("routines.results.mainHelp")}</p>
+    </BuiCollapse>
   </div>;
 }
 

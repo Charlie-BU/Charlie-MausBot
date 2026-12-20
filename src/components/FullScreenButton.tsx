@@ -1,6 +1,6 @@
-import { BuiButton } from "@/beautiful";
+import { BuiAlert, BuiButton, IconLoader } from "@/beautiful";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Hand, Loader2, Maximize2, Minimize2 } from "lucide-react";
+import { Hand, Maximize2, Minimize2 } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { useDismissMotion } from "./MenuMotion";
@@ -38,7 +38,7 @@ export function FullScreenButton({ held, frame, name, disabled, takeDisabled, er
         onClick={() => (held ? onTakeControl(true) : setWatching(true))}
         disabled={disabled}
         className="flex-auto"
-        title={t(held ? "computer.openLiveDesktop" : "computer.watchFullScreenTitle")}
+        data-bui-hint={t(held ? "computer.openLiveDesktop" : "computer.watchFullScreenTitle")}
       >
         <Maximize2 size={14} />
         {t("computer.fullScreen")}
@@ -109,21 +109,21 @@ function WatchFullScreen({ frame, name, takeDisabled, error, onClose, onTakeCont
           style={noDragStyle}
           onClick={() => { setTried(true); onTakeControl(); }}
           disabled={takeDisabled}
-          title={t("computer.takeControlTitle")}
+          data-bui-hint={t("computer.takeControlTitle")}
         >
           <Hand size={14} aria-hidden="true" />
           {t("computer.takeControl")}
         </BuiButton>
       </header>
       {tried && error && (
-        <div role="alert" className="shrink-0 border-b border-bui-red/30 bg-bui-red-tint px-3 py-2 text-[12px] text-bui-danger">{error}</div>
+        <BuiAlert type="error" className="shrink-0 rounded-none" content={error} />
       )}
       <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-bui-inset">
         {frame ? (
           <img src={frame} alt={label} className="h-full w-full object-contain" />
         ) : (
           <span role="status" className="flex items-center gap-2 text-[12px] text-bui-muted">
-            <Loader2 size={16} className="animate-spin" aria-hidden="true" />
+            <IconLoader size={16} aria-hidden="true" />
             {t("computer.waitingFrame")}
           </span>
         )}

@@ -1,6 +1,6 @@
-import { BuiAction, BuiAlert, BuiBadge, BuiButton, BuiField, BuiInput, BuiSecretInput, BuiTextField } from "@/beautiful";
+import { BuiAlert, BuiBadge, BuiButton, BuiField, BuiInput, BuiSecretInput, IconLoader } from "@/beautiful";
 import { useRef, useState } from "react";
-import { Check, Loader2, X } from "lucide-react";
+import { Check, X } from "lucide-react";
 
 import { api } from "@/state/store";
 import { cn } from "@/lib/cn";
@@ -28,7 +28,7 @@ export function EmailField({ label, value, onChange, type = "text", inbox, disab
     autoComplete: type === "password" ? "new-password" : "off",
     ...(type === "number" ? { min: 1, max: 65535 } : {}),
   };
-  if (!inbox) return <BuiTextField type={type} {...props} placeholder={label} className={className} onChange={(event) => onChange(event.target.value)} />;
+  if (!inbox) return <BuiInput type={type} {...props} placeholder={label} className={className} onChange={onChange} />;
   return <BuiField label={label}>{(attrs) => type === "password"
     ? <BuiSecretInput {...attrs} {...props} onChange={onChange} />
     : <BuiInput {...attrs} {...props} type={type} onChange={onChange} />}</BuiField>;
@@ -41,7 +41,7 @@ function CheckLine({ label, check, inbox }: { label: string; check: EmailCheck; 
   if (inbox) return (
     <li data-email-check={check.state} className="bui-meta flex min-w-0 items-center gap-2">
       <BuiBadge tone={check.state === "done" ? "green" : check.state === "waiting" ? "neutral" : "orange"}>
-        {check.state === "waiting" ? <Loader2 size={12} className="animate-spin" /> : check.state === "done" ? <Check size={13} /> : <X size={13} />}
+        {check.state === "waiting" ? <IconLoader size={12} /> : check.state === "done" ? <Check size={13} /> : <X size={13} />}
         {label}
       </BuiBadge>
       {check.state === "done" && <span dir="ltr" className="truncate">{check.host}</span>}
@@ -51,7 +51,7 @@ function CheckLine({ label, check, inbox }: { label: string; check: EmailCheck; 
   return (
     <li data-email-check={check.state} className="flex min-w-0 items-start gap-1.5 text-[12px] leading-[18px]">
       <span aria-hidden="true" className="flex h-[18px] w-3.5 shrink-0 items-center justify-center">
-        {check.state === "waiting" ? <Loader2 size={12} className="animate-spin text-bui-muted" />
+        {check.state === "waiting" ? <IconLoader size={12} className="text-bui-muted" />
           : check.state === "done" ? <Check size={13} strokeWidth={2.5} className="text-bui-success" />
             : <X size={13} strokeWidth={2.5} className="text-bui-warning" />}
       </span>
@@ -136,8 +136,8 @@ export function EmailSignInNote({ hint, inbox }: { hint: EmailSignInHint; inbox?
       <p role="alert" className="text-[12px] leading-[18px] text-bui-ink">{note}</p>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
         {hint.app && (
-          <BuiButton size="sm" disabled={busy} onClick={() => void signIn(hint.app!)} className="shrink-0">
-            {busy ? <Loader2 size={14} className="animate-spin" /> : t(hint.app === "gmail" ? "email.signInGoogle" : "email.signInMicrosoft")}
+          <BuiButton loading={Boolean(busy)} size="sm" disabled={busy} onClick={() => void signIn(hint.app!)} className="shrink-0">
+            {t(hint.app === "gmail" ? "email.signInGoogle" : "email.signInMicrosoft")}
           </BuiButton>
         )}
         {hint.appPasswordUrl && <a href={hint.appPasswordUrl} target="_blank" rel="noopener noreferrer" className={EMAIL_LINK}>{t("email.makeAppPassword")}</a>}
@@ -201,8 +201,8 @@ export function EmailMailbox({ account, onChanged, compact = false, fieldClassNa
       {!editing && (
         <div className="flex flex-wrap items-center gap-2">
           {!failing && (
-            <BuiButton size="sm" disabled={busy !== null} onClick={() => void test()} className="shrink-0">
-              {busy === "test" ? <Loader2 size={14} className="animate-spin" /> : t(compact ? "email.test" : "email.sendTestToMyself")}
+            <BuiButton loading={busy === "test"} size="sm" disabled={busy !== null} onClick={() => void test()} className="shrink-0">
+              {t(compact ? "email.test" : "email.sendTestToMyself")}
             </BuiButton>
           )}
           <BuiButton variant={failing ? "default" : "ghost"} size="sm" disabled={busy !== null} onClick={() => { setEditing(true); setError(null); setDone(null); }} className={failing ? EMAIL_PILL : EMAIL_LINK}>
@@ -215,8 +215,8 @@ export function EmailMailbox({ account, onChanged, compact = false, fieldClassNa
           <p className="text-[12px] font-medium text-bui-ink">{t("email.outgoing")}</p>
           <OutgoingServerInputs value={fields} onChange={setFields} className={fieldClassName} disabled={busy !== null} />
           <div className="flex items-center gap-2">
-            <BuiButton variant="primary" size="sm" htmlType="submit" disabled={busy !== null} className="shrink-0">{busy === "check" ? <Loader2 size={14} className="animate-spin" /> : t("common.tryAgain")}</BuiButton>
-            {!failing && <BuiAction kind="link" disabled={busy !== null} onClick={() => { setEditing(false); setFields(outgoingFieldsOf(account)); setError(null); }} className="inline-flex items-center gap-1">{t("common.cancel")}</BuiAction>}
+            <BuiButton loading={busy === "check"} variant="primary" size="sm" htmlType="submit" disabled={busy !== null} className="shrink-0">{t("common.tryAgain")}</BuiButton>
+            {!failing && <BuiButton variant="link" disabled={busy !== null} onClick={() => { setEditing(false); setFields(outgoingFieldsOf(account)); setError(null); }} className="inline-flex items-center gap-1">{t("common.cancel")}</BuiButton>}
           </div>
         </form>
       )}

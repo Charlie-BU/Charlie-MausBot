@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, createElement, type ChangeEvent } from "react";
+import { act, createElement, Fragment, type ChangeEvent } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { Select } from "./Select";
@@ -47,7 +47,7 @@ it.each([false, true])("retains labels, disabled groups, the original event targ
   expect(button.getAttribute("aria-label")).toBe("Quality");
   expect(button.textContent).toContain("Low");
   await act(async () => button.click());
-  const items = [...document.querySelectorAll<HTMLButtonElement>(settings ? '[role="option"]' : '[role="menuitemradio"]')];
+  const items = [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')];
   expect(items.map((item) => item.textContent?.trim())).toEqual(["Low", "Unavailable", "High"]);
   expect(items[1]!.disabled).toBe(true);
   await act(async () => items[2]!.click());
@@ -58,4 +58,23 @@ it.each([false, true])("retains labels, disabled groups, the original event targ
   expect(button.textContent).toContain("Low");
   expect(new FormData(form).get("quality")).toBe("low");
   expect(changed).toHaveBeenCalledTimes(1);
+});
+
+it("keeps conditional recurrence options visible through nested fragments and option groups", async () => {
+  const changed = vi.fn();
+  await act(async () => root.render(createElement(Select, {
+    "aria-label": "Repeat", defaultValue: "daily",
+    onChange: event => changed(event.currentTarget.value),
+  }, createElement("option", { value: "daily" }, "Daily"),
+  createElement(Fragment, null,
+    createElement("option", { value: "monthly" }, "Monthly"),
+    createElement("optgroup", { label: "Advanced" },
+      createElement(Fragment, null, createElement("option", { value: "cron" }, "Custom cron")))))));
+  const trigger = host.querySelector<HTMLButtonElement>('[role="combobox"]')!;
+  await act(async () => trigger.click());
+  const options = [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')];
+  expect(options.map(item => item.textContent)).toEqual(["Daily", "Monthly", "Custom cron"]);
+  await act(async () => options[2]!.click());
+  expect(changed.mock.calls).toEqual([["cron"]]);
+  expect(trigger.textContent).toBe("Custom cron");
 });

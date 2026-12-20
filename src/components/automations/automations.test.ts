@@ -6,11 +6,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { saveWebhookCredential } from "@/lib/webhook-credentials";
 import type { Bot } from "@/state/store";
+import * as inboxApi from "@/state/api";
+import { closeInbox, currentInboxPanel, openInbox, setInboxView } from "@/state/inbox";
+import { approvalRow, inboxView, questionRow } from "@/testing/inbox-fixture";
 
 const fixture = vi.hoisted(() => ({
   state: {} as Record<string, unknown>,
   dispatch: vi.fn(),
   api: vi.fn(async (..._args: unknown[]) => ({}) as unknown),
+}));
+vi.mock("@/state/api", async (original) => ({
+  ...await original<typeof import("@/state/api")>(),
+  api: vi.fn(),
 }));
 vi.mock("@/state/store", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/state/store")>(),
@@ -92,10 +99,11 @@ describe("+ New", () => {
     const onSetUpYourself = vi.fn();
     const container = mount(createElement(NewAutomation, { onClose: vi.fn(), onSetUpYourself }));
     flushSync(() => button(container, "Set it up yourself").click());
-    const choice = container.querySelector<HTMLInputElement>('input[type=radio][value="webhook"]')!;
-    expect(choice.closest("label")?.textContent).toContain("When another app sends something");
+    const choice = button(container, "When another app sends something");
+    expect(choice.getAttribute("role")).toBe("radio");
+    expect(choice.getAttribute("aria-checked")).toBe("false");
     flushSync(() => choice.click());
-    expect(choice.checked).toBe(true);
+    expect(choice.getAttribute("aria-checked")).toBe("true");
     flushSync(() => button(container, "Continue").click());
     expect(onSetUpYourself).toHaveBeenCalledWith("webhook", "bot-a");
   });
@@ -130,9 +138,9 @@ describe("the automation panel", () => {
     expect(text).toContain("Recent runs");
     expect(text).toMatch(/Today [^✓]*✓Drafted a follow-up for Ada\./);
     for (const label of ["Copy address", "Run now", "Pause", "Edit", "Delete"]) expect(button(container, label)).toBeTruthy();
-    expect(container.querySelector("details summary")!.textContent).toBe("More");
-    expect(container.querySelector("details")!.textContent).toContain("Show secret / settings");
-    const visible = text.replace(container.querySelector("details")!.textContent ?? "", "");
+    expect(container.querySelector("[data-disclosure] > button")!.textContent).toBe("More");
+    expect(container.querySelector("[data-disclosure]")!.textContent).toContain("Show secret / settings");
+    const visible = text.replace(container.querySelector("[data-disclosure]")!.textContent ?? "", "");
     expect(visible).not.toMatch(/webhook|endpoint|payload|fired|trigger/i);
   });
 
@@ -417,7 +425,7 @@ describe("More, for another app's automation", () => {
     ];
     const [automation] = automationsFrom({ routines: [], webhooks: [webhook] as never, runs: [] });
     const container = mount(createElement(AutomationPanel, { automation: automation!, sentence: "s", onClose: vi.fn(), onEdit: vi.fn(), onDeleted: vi.fn() }));
-    const more = container.querySelector("details")!;
+    const more = container.querySelector("[data-disclosure]")!;
     expect(more.textContent).toContain("Last thing it received");
     expect(more.querySelector("pre")!.textContent).toBe('{ "lead": "Ada", "email": "ada@example.com" }');
     const calls = [...more.querySelectorAll("[data-call]")];
@@ -517,7 +525,7 @@ describe("the secret, under More", () => {
     const [automation] = automationsFrom({ routines: [], webhooks: [webhook] as never, runs: [] });
     const props = { automation: automation!, sentence: "s", onClose: vi.fn(), onEdit: vi.fn(), onDeleted: vi.fn() };
     let container = mount(createElement(AutomationPanel, props));
-    const more = () => container.querySelector("details")!;
+    const more = () => container.querySelector("[data-disclosure]")!;
     expect(more().textContent).toContain("Recent calls");
     expect(more().textContent).toContain("Secret: ••••••••");
     expect(container.innerHTML).not.toContain(secret);
@@ -540,11 +548,60 @@ describe("a run that waits on the person", () => {
   const routine = { id: "routine-1", name: "Morning summary", prompt: "Send me a summary of my inbox.", target: "bot", botId: "bot-a", runOn: "maus", enabled: true,
     schedule: { type: "daily", time: "09:00", weekdays: [0, 1, 2, 3, 4, 5, 6] }, durationMinutes: 30, nextRunAt: now + 3_600_000, createdAt: now, updatedAt: now };
   const run = (status: string) => ({ id: "run-1", routineId: "routine-1", botId: "bot-a", status, scheduledFor: now - 60_000, startedAt: now - 60_000, createdAt: now - 60_000, threadId: "exec-1" });
-  const panel = (status: string) => {
-    const [automation] = automationsFrom({ routines: [routine] as never, webhooks: [], runs: [run(status)] as never });
+  const panel = (status: string, requestId?: string) => {
+    const entry = { ...run(status), ...(requestId ? { asked: { requestId } } : {}) };
+    const [automation] = automationsFrom({ routines: [routine] as never, webhooks: [], runs: [entry] as never });
     return mount(createElement(AutomationPanel, { automation: automation!, sentence: "s", onClose: vi.fn(), onEdit: vi.fn(), onDeleted: vi.fn() }));
   };
   const cancel = (container: HTMLElement) => container.querySelector<HTMLButtonElement>("[data-automation-cancel-run]");
+
+  const ask = { ...approvalRow, unread: false, origin: { ...approvalRow.origin!, botId: botA.id } };
+  const requestId = ask.card!.requestId!;
+  beforeEach(() => {
+    vi.mocked(inboxApi.api).mockResolvedValue(inboxView([questionRow, ask]));
+  });
+  afterEach(() => {
+    vi.mocked(inboxApi.api).mockReset();
+    closeInbox();
+    setInboxView(null);
+  });
+
+  it("answers the exact pending request even with other asks from this bot and another bot", () => {
+    setInboxView(inboxView([
+      { ...ask, id: "settled", tab: "done" },
+      { ...ask, id: "another-bot", origin: { ...ask.origin, botId: botB.id } },
+      { ...questionRow, origin: ask.origin },
+      ask,
+    ]));
+    const container = panel("waiting", requestId);
+    flushSync(() => button(container, "Answer").click());
+    expect(currentInboxPanel()).toEqual({ open: true, reading: ask.id });
+    expect(fixture.dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: "switchTask" }));
+  });
+
+  it.each(["arrives", "navigated", "closed", "cancelled", "absent"])("refreshes a missing request safely (%s)", async (scenario) => {
+    fixture.state.bots = [{ ...botA, tasks: [{ threadId: "exec-1" }] }];
+    setInboxView(inboxView([questionRow]));
+    const reply = Promise.withResolvers<ReturnType<typeof inboxView>>();
+    const read = vi.mocked(inboxApi.api).mockReturnValueOnce(reply.promise);
+    const container = panel("waiting", requestId);
+    flushSync(() => button(container, "Answer").click());
+    expect(button(container, "Answer").disabled).toBe(true);
+    expect(read).toHaveBeenCalledWith("/api/inbox", { background: true });
+    if (scenario === "navigated") openInbox({ reading: questionRow.id });
+    if (scenario === "closed") { root!.unmount(); root = null; }
+    if (scenario === "cancelled") {
+      fixture.api.mockResolvedValue({ run: { ...run("cancelled"), finishedAt: now } });
+      flushSync(() => cancel(container)!.click());
+      expect(fixture.api).toHaveBeenCalledWith("/api/routine-runs/run-1/cancel", { method: "POST" });
+    }
+    reply.resolve(inboxView(scenario === "absent" ? [questionRow] : [questionRow, ask]));
+    await reply.promise;
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(currentInboxPanel().reading).toBe(scenario === "arrives" ? ask.id : scenario === "navigated" ? questionRow.id : null);
+    const switches = fixture.dispatch.mock.calls.filter(([action]) => action.type === "switchTask");
+    expect(switches).toEqual(scenario === "absent" ? [[{ type: "switchTask", botId: botA.id, threadId: "exec-1" }]] : []);
+  });
 
   it("can be cancelled beside Answer, when its question was settled somewhere else", async () => {
     const cancelled = { ...run("cancelled"), finishedAt: now };

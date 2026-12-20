@@ -1,7 +1,7 @@
-import { BuiAction, BuiButton, BuiDialogBody, BuiEditor, BuiTextField, useBuiScope, useModalFocus } from "@/beautiful";
+import { BuiAlert, BuiButton, BuiDialogBody, BuiInput, BuiModal, BuiTextArea, IconLoader } from "@/beautiful";
 import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
-import { overlayPortal as createPortal } from "@/components/ModalPresence";
-import { Loader2, Trash2, X } from "lucide-react";
+import { useOverlayPhase } from "@/components/ModalPresence";
+import { Trash2, X } from "lucide-react";
 import type { CommandAllowRule, CommandAllowlistResponse } from "../../shared/command-allowlist";
 import { api, useStore } from "@/state/store";
 import { t } from "@/lib/i18n";
@@ -29,10 +29,7 @@ export function CommandAllowlistDialog({ botId, botName, threadId, onClose }: {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState<string | null>(null);
   const mounted = useRef(false);
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
-  const dialogRef = useModalFocus<HTMLDivElement>(true);
-  const scope = useBuiScope("bui-backdrop bui-dialog-layer");
+  const open = useOverlayPhase() !== "out";
   const closeRef = useRef<HTMLButtonElement>(null);
   const titleId = useId();
   const scopeId = useId();
@@ -43,20 +40,7 @@ export function CommandAllowlistDialog({ botId, botName, threadId, onClose }: {
 
   useEffect(() => {
     mounted.current = true;
-    closeRef.current?.focus();
-    // A drag-region click can blur the close button, and Bot settings then leaves Escape alone, so the key is taken
-    // here first.
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.isComposing || event.defaultPrevented) return;
-      event.preventDefault();
-      event.stopPropagation();
-      onCloseRef.current();
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => {
-      mounted.current = false;
-      window.removeEventListener("keydown", onKey, true);
-    };
+    return () => { mounted.current = false; };
   }, []);
 
   useEffect(() => {
@@ -80,7 +64,6 @@ export function CommandAllowlistDialog({ botId, botName, threadId, onClose }: {
     if (saving || !data || (!rule && (!command.trim() || !cwd.trim() || !data.supported))) return;
     setSaving(rule?.id ?? "add");
     setError(null);
-    dialogRef.current?.focus();
     try {
       const result = await api<CommandAllowlistResponse>(
         basePath + (rule ? `/${encodeURIComponent(rule.id)}` : "") + query,
@@ -102,80 +85,59 @@ export function CommandAllowlistDialog({ botId, botName, threadId, onClose }: {
     }
   };
 
-  // Portaled so the overlay comes after every drag region and is not trapped in the composer dock (pointer-events none,
-  // z-index 2).
-  const overlay = (
-    <div
-      data-thread-overlay
-      style={overlayStyle}
-      {...scope}
-      onMouseDown={(event) => { event.stopPropagation(); if (event.target === event.currentTarget) onClose(); }}
-    >
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        aria-describedby={scopeId}
-        aria-busy={loading || Boolean(saving) || undefined}
-        tabIndex={-1}
-        className="bui-modal"
-      >
-        <div className="bui-dialog-header">
-          <div className="min-w-0">
-            <h2 id={titleId} className="bui-dialog-title">{t("commandAllowlist.title")}</h2>
-            <p className="mt-1 truncate text-[12px] text-bui-muted">{t("commandAllowlist.forBot", { name: botName })}</p>
-          </div>
-          <BuiAction kind="icon" ref={closeRef} onMouseDown={(event) => event.stopPropagation()} onClick={onClose} aria-label={t("commandAllowlist.close")}><X size={17} className="pointer-events-none" /></BuiAction>
+  return (
+    <BuiModal open={open} composed closable={false} onClose={onClose} labelledBy={titleId} describedBy={scopeId}
+      busy={loading || Boolean(saving)} allowCloseWhileBusy
+      backdropProps={{ "data-thread-overlay": "", style: overlayStyle, onMouseDown: event => event.stopPropagation() }}>
+      <div className="bui-dialog-header">
+        <div className="min-w-0">
+          <h2 id={titleId} className="bui-dialog-title">{t("commandAllowlist.title")}</h2>
+          <p className="mt-1 truncate text-[12px] text-bui-muted">{t("commandAllowlist.forBot", { name: botName })}</p>
         </div>
-        <BuiDialogBody>
-          <p id={scopeId} className="text-[12px] leading-relaxed text-bui-muted">{t("commandAllowlist.scope")}</p>
-          {loading && <p role="status" className="mt-5 flex items-center gap-2 text-[13px] text-bui-muted">
-            <Loader2 size={15} className="animate-spin" aria-hidden="true" />{t("commandAllowlist.loading")}
-          </p>}
-          {error && <div role="alert" className="mt-4 rounded-bui-control bg-bui-red-tint px-3 py-2 text-[12px] text-bui-danger">
-            <p>{error}</p>
-            {!data && !loading && <BuiAction kind="inline" onClick={() => setRevision((value) => value + 1)}
-              className="mt-2 underline underline-offset-2">{t("commandAllowlist.retry")}</BuiAction>}
-          </div>}
-          {data && !loading && <>
-            {data.rules.length ? <ul className="mt-4 divide-y divide-bui-soft rounded-bui-card border border-bui-line">
-              {data.rules.map((rule) => <li key={rule.id} className="flex items-start gap-3 p-3">
-                <div className="min-w-0 flex-1">
-                  <pre tabIndex={0} className="max-h-28 overflow-auto whitespace-pre-wrap break-words font-mono text-[12px] leading-relaxed text-bui-ink">{rule.command}</pre>
-                  <p className="mt-1.5 break-words text-[11px] text-bui-muted">{providerName(rule.providerInstanceId)}</p>
-                  <p className="mt-0.5 break-all font-mono text-[11px] text-bui-muted">{rule.cwd}</p>
-                </div>
-                <BuiAction kind="icon" disabled={Boolean(saving)} onClick={() => void save(rule)}
-                  aria-label={t("commandAllowlist.removeAria", { command: rule.command })}
-                  title={t(saving === rule.id ? "commandAllowlist.removing" : "commandAllowlist.remove")}
-                  className="hover:text-bui-danger">
-                  {saving === rule.id ? <Loader2 size={15} className="animate-spin" /> : <Trash2 size={15} />}
-                </BuiAction>
-              </li>)}
-            </ul> : <p className="mt-4 rounded-bui-card bg-bui-inset px-3 py-4 text-[13px] text-bui-muted">{t("commandAllowlist.empty")}</p>}
-            {data.supported ? <form className="mt-5 border-t border-dashed border-bui-line pt-4" onSubmit={(event) => { event.preventDefault(); void save(); }}>
-              <p className="text-[12px] text-bui-muted">{t("commandAllowlist.provider")}: <span className="text-bui-ink">{providerName(data.context.providerInstanceId)}</span></p>
-              <label className="mt-3 block text-[12px] text-bui-muted">{t("commandAllowlist.command")}
-                <BuiEditor value={command} onChange={(event) => setCommand(event.target.value)} disabled={Boolean(saving)} required rows={2} spellCheck={false}
-                  aria-describedby={exactId}
-                  className="mt-1.5 w-full resize-y font-mono" />
-              </label>
-              <p id={exactId} className="mt-1 text-[11px] leading-relaxed text-bui-muted">{t("commandAllowlist.exact")}</p>
-              <label className="mt-3 block text-[12px] text-bui-muted">{t("commandAllowlist.folder")}
-                <BuiTextField value={cwd} onChange={(event) => setCwd(event.target.value)} disabled={Boolean(saving)} required spellCheck={false}
-                  className="mt-1.5 w-full font-mono" />
-              </label>
-              <div className="mt-4 flex justify-end">
-                <BuiButton variant="primary" htmlType="submit" disabled={Boolean(saving) || !command.trim() || !cwd.trim()}>
-                  {t(saving === "add" ? "commandAllowlist.adding" : "commandAllowlist.add")}
-                </BuiButton>
-              </div>
-            </form> : <p className="mt-4 text-[12px] leading-relaxed text-bui-muted">{t("commandAllowlist.unsupported")}</p>}
-          </>}
-        </BuiDialogBody>
+        <BuiButton variant="ghost" size="sm" ref={closeRef} data-autofocus="" onMouseDown={(event) => event.stopPropagation()} onClick={onClose} aria-label={t("commandAllowlist.close")} icon={<X size={17} className="pointer-events-none" />} />
       </div>
-    </div>
+      <BuiDialogBody>
+        <p id={scopeId} className="text-[12px] leading-relaxed text-bui-muted">{t("commandAllowlist.scope")}</p>
+        {loading && <p role="status" className="mt-5 flex items-center gap-2 text-[13px] text-bui-muted">
+          <IconLoader size={15} aria-hidden="true" />{t("commandAllowlist.loading")}
+        </p>}
+        {error && <BuiAlert type="error" className="mt-4"
+          content={<p>{error}</p>}
+          action={!data && !loading && <BuiButton variant="text" onClick={() => setRevision((value) => value + 1)}>{t("commandAllowlist.retry")}</BuiButton>} />}
+        {data && !loading && <>
+          {data.rules.length ? <ul className="mt-4 divide-y divide-bui-soft rounded-bui-card border border-bui-line">
+            {data.rules.map((rule) => <li key={rule.id} className="flex items-start gap-3 p-3">
+              <div className="min-w-0 flex-1">
+                <pre tabIndex={0} className="max-h-28 overflow-auto whitespace-pre-wrap break-words font-mono text-[12px] leading-relaxed text-bui-ink">{rule.command}</pre>
+                <p className="mt-1.5 break-words text-[11px] text-bui-muted">{providerName(rule.providerInstanceId)}</p>
+                <p className="mt-0.5 break-all font-mono text-[11px] text-bui-muted">{rule.cwd}</p>
+              </div>
+              <BuiButton loading={saving === rule.id} variant="ghost" size="sm" disabled={Boolean(saving)} onClick={() => void save(rule)}
+                aria-label={t("commandAllowlist.removeAria", { command: rule.command })}
+                data-bui-hint={t(saving === rule.id ? "commandAllowlist.removing" : "commandAllowlist.remove")}
+                className="hover:text-bui-danger" icon={<Trash2 size={15} />} />
+            </li>)}
+          </ul> : <p className="mt-4 rounded-bui-card bg-bui-inset px-3 py-4 text-[13px] text-bui-muted">{t("commandAllowlist.empty")}</p>}
+          {data.supported ? <form className="mt-5 border-t border-dashed border-bui-line pt-4" onSubmit={(event) => { event.preventDefault(); void save(); }}>
+            <p className="text-[12px] text-bui-muted">{t("commandAllowlist.provider")}: <span className="text-bui-ink">{providerName(data.context.providerInstanceId)}</span></p>
+            <label className="mt-3 block text-[12px] text-bui-muted">{t("commandAllowlist.command")}
+              <BuiTextArea value={command} onChange={setCommand} disabled={Boolean(saving)} required rows={2} spellCheck={false}
+                aria-describedby={exactId}
+                className="mt-1.5 w-full resize-y font-mono" />
+            </label>
+            <p id={exactId} className="mt-1 text-[11px] leading-relaxed text-bui-muted">{t("commandAllowlist.exact")}</p>
+            <label className="mt-3 block text-[12px] text-bui-muted">{t("commandAllowlist.folder")}
+              <BuiInput value={cwd} onChange={setCwd} disabled={Boolean(saving)} required spellCheck={false}
+                className="mt-1.5 w-full font-mono" />
+            </label>
+            <div className="mt-4 flex justify-end">
+              <BuiButton variant="primary" htmlType="submit" disabled={Boolean(saving) || !command.trim() || !cwd.trim()}>
+                {t(saving === "add" ? "commandAllowlist.adding" : "commandAllowlist.add")}
+              </BuiButton>
+            </div>
+          </form> : <p className="mt-4 text-[12px] leading-relaxed text-bui-muted">{t("commandAllowlist.unsupported")}</p>}
+        </>}
+      </BuiDialogBody>
+    </BuiModal>
   );
-  return createPortal(overlay, document.body);
 }

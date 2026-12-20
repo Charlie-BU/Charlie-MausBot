@@ -1,4 +1,4 @@
-import { BuiAction, BuiButton, BuiCheckbox, BuiTextField } from "@/beautiful";
+import { BuiButton, BuiCard, BuiCheckbox, BuiChip, BuiInput, GlideMenu, SegmentedControl } from "@/beautiful";
 import { useEffect, useState } from "react";
 import { browserUnavailableReason } from "@/lib/feature-flags";
 import { ChevronDown, ChevronRight, FolderOpen, Plus } from "lucide-react";
@@ -78,13 +78,13 @@ export function WorkingFolder({ bot }: { bot: Bot }) {
   const pinnedElsewhere = pinned !== undefined && (pinned ?? undefined) !== bot.cwd && !isOwnThreadFolder(pinned, bot.id, bot.threadId);
 
   return (
-    <div className="bui-card min-w-0 p-4">
+    <BuiCard>
       <div className="text-[14px] font-semibold text-bui-ink">{t("botAccess.folder.title")}</div>
       <div className="mt-0.5 text-[13px] text-bui-muted">{t("botAccess.folder.description")}</div>
       <ProposalStatus bot={bot} kind="chief" />
       {canPick ? (
         <div className="mt-3 flex items-center gap-2">
-          <div className="min-w-0 flex-1 truncate rounded-bui-control border border-bui-line bg-bui-inset px-3 py-2 font-mono text-[13px] text-bui-ink" title={bot.cwd}>
+          <div className="min-w-0 flex-1 truncate rounded-bui-control border border-bui-line bg-bui-inset px-3 py-2 font-mono text-[13px] text-bui-ink" data-hint-truncated="" data-bui-hint={bot.cwd}>
             {bot.cwd ? shortPath(bot.cwd, home) : <span className="text-bui-muted">{t("botAccess.folder.private")}</span>}
           </div>
           <BuiButton size="sm" onClick={() => void pick()} disabled={saving} className="shrink-0">
@@ -104,12 +104,12 @@ export function WorkingFolder({ bot }: { bot: Bot }) {
             void save((draft ?? bot.cwd ?? "").trim() || null);
           }}
         >
-          <BuiTextField
+          <BuiInput
             className="font-mono text-[13px]"
             aria-label={t("botAccess.folder.title")}
             placeholder={t("botAccess.folder.placeholder")}
             value={draft ?? bot.cwd ?? ""}
-            onChange={(e) => setDraft(e.target.value)}
+            onChange={setDraft}
           />
           <BuiButton htmlType="submit" disabled={saving || draft === null} className="shrink-0">
             {t("botAccess.folder.save")}
@@ -122,7 +122,7 @@ export function WorkingFolder({ bot }: { bot: Bot }) {
           {t("botAccess.folder.pinned", { path: pinned ? shortPath(pinned, home) : t("botAccess.folder.home") })}
         </div>
       )}
-    </div>
+    </BuiCard>
   );
 }
 
@@ -147,7 +147,7 @@ export function McpServersCard({ bot, patch }: { bot: Bot; patch: (patch: { mcpS
   };
 
   return (
-    <div className="bui-card min-w-0 p-4">
+    <BuiCard>
       <div className="flex items-center justify-between gap-4">
         <div>
           <div className="text-[14px] font-semibold text-bui-ink">{t("connectors.tab.mcp")}</div>
@@ -159,7 +159,7 @@ export function McpServersCard({ bot, patch }: { bot: Bot; patch: (patch: { mcpS
       </div>
       {error && (
         <div role="alert" className="mt-3 text-[12px] text-bui-danger">
-          {t("botAccess.mcpRefreshError")} <BuiAction kind="inline" onClick={() => void refresh()} className="underline">{t("connectors.action.retry")}</BuiAction>
+          {t("botAccess.mcpRefreshError")} <BuiButton variant="text" onClick={() => void refresh()} className="underline">{t("connectors.action.retry")}</BuiButton>
         </div>
       )}
       {servers === null ? !error && (
@@ -198,7 +198,7 @@ export function McpServersCard({ bot, patch }: { bot: Bot; patch: (patch: { mcpS
         )}
       </div>
       {bot.busy && <p className="mt-2 text-[12px] text-bui-muted">{t("botAccess.nextTurn")}</p>}
-    </div>
+    </BuiCard>
   );
 }
 
@@ -315,7 +315,7 @@ function ConnectorToolsGrants({
     <div className="mt-3">
       <div className="text-[12px] font-medium text-bui-ink">{t("botAccess.grants.header")}</div>
       <div className="mt-0.5 text-[12px] text-bui-muted">{t("botAccess.grants.hint")}</div>
-      <div className="mt-2 divide-y divide-bui-soft overflow-hidden rounded-bui-control border border-bui-line">
+      <GlideMenu className="mt-2 divide-y divide-bui-soft overflow-hidden rounded-bui-control border border-bui-line">
         {slugs.map((slug) => {
           const access = connectorServiceAccess(record, slug);
           const open = openSlug === slug;
@@ -338,13 +338,13 @@ function ConnectorToolsGrants({
           }
           return (
             <div key={slug}>
-              <BuiAction kind="row"
+              <BuiButton data-glide-row="" variant="ghost"
                 aria-expanded={open}
                 onClick={() => {
                   setOpenSlug(open ? null : slug);
                   setSearch("");
                 }}
-                className="flex w-full items-center gap-2 px-3 py-2 text-left interaction:bg-bui-hover"
+                className="bui-menu-item flex w-full items-center gap-2 px-3 py-2 text-left"
               >
                 {open ? <ChevronDown size={14} className="shrink-0 text-bui-muted" /> : <ChevronRight size={14} className="shrink-0 text-bui-muted" />}
                 <span className="min-w-0 flex-1 truncate font-mono text-[13px] text-bui-ink">{slug}</span>
@@ -357,7 +357,7 @@ function ConnectorToolsGrants({
                         ? t("botAccess.grants.noTools")
                         : t("botAccess.grants.toolCount", { count: access.count })}
                 </span>
-              </BuiAction>
+              </BuiButton>
               {open && (
                 <div className="border-t border-bui-line bg-bui-inset/40 px-3 py-3">
                   {!access.editable ? (
@@ -367,11 +367,11 @@ function ConnectorToolsGrants({
                   ) : (
                     <>
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <BuiAction kind="chip"
+                        <BuiChip pressed={isAll}
                           onClick={() => (isAll ? leaveAllForService(slug) : allForService(slug))}
                         >
                           {t("botAccess.grants.allTools")}
-                        </BuiAction>
+                        </BuiChip>
                         {recordExists && (
                           <BuiButton size="sm"
                             onClick={() => patch({ connectorTools: null })}
@@ -383,7 +383,7 @@ function ConnectorToolsGrants({
                       {toolsError ? (
                         <div className="mt-2 text-[12px] text-bui-muted">
                           {t("botAccess.grants.loadError")}{" "}
-                          <BuiAction kind="inline"
+                          <BuiButton variant="text"
                             onClick={() => {
                               setToolsError(null);
                               setTools(null);
@@ -391,7 +391,7 @@ function ConnectorToolsGrants({
                             }}
                           >
                             {t("botAccess.grants.retry")}
-                          </BuiAction>
+                          </BuiButton>
                         </div>
                       ) : tools === null ? (
                         <div className="mt-2 text-[12px] text-bui-muted">{t("botAccess.grants.loading")}</div>
@@ -405,7 +405,7 @@ function ConnectorToolsGrants({
                               return (
                                 <BuiButton size="sm"
                                   key={verb}
-                                  title={t("botAccess.grants.verbHint")}
+                                  data-bui-hint={t("botAccess.grants.verbHint")}
                                   onClick={() => {
                                     const next = [...new Set([...selected, ...names])];
                                     setLastExplicit((prev) => ({ ...prev, [slug]: next }));
@@ -417,12 +417,12 @@ function ConnectorToolsGrants({
                               );
                             })}
                           </div>
-                          <BuiTextField
+                          <BuiInput
                             className="mt-2"
                             placeholder={t("botAccess.grants.search")}
                             aria-label={t("botAccess.grants.search")}
                             value={search}
-                            onChange={(event) => setSearch(event.target.value)}
+                            onChange={setSearch}
                           />
                           <div className="mt-2 max-h-64 space-y-0.5 overflow-y-auto">
                             {matches.map((tool) => {
@@ -436,9 +436,9 @@ function ConnectorToolsGrants({
                                     className="mt-0.5"
                                   />
                                   <span className="min-w-0 flex-1">
-                                    <span className="block truncate font-mono text-[12px] text-bui-ink" title={tool.name}>{tool.name}</span>
+                                    <span className="block truncate font-mono text-[12px] text-bui-ink" data-hint-truncated="" data-bui-hint={tool.name}>{tool.name}</span>
                                     {tool.description && (
-                                      <span className="block truncate text-[11px] text-bui-muted" title={tool.description}>
+                                      <span className="block truncate text-[11px] text-bui-muted" data-hint-truncated="" data-bui-hint={tool.description}>
                                         {tool.description}
                                       </span>
                                     )}
@@ -459,7 +459,7 @@ function ConnectorToolsGrants({
             </div>
           );
         })}
-      </div>
+      </GlideMenu>
     </div>
   );
 }
@@ -475,7 +475,7 @@ function ResearchCard({ bot, patch }: { bot: Bot; patch: (patch: { xResearch: bo
   const line = !available ? t(connecting ? "research.connecting" : "research.addKey")
     : !on ? t("research.off") : t(ownKey ? "research.ownOn" : "research.planOn");
   return (
-    <div className="flex items-center justify-between gap-4 bui-card min-w-0 p-4" data-testid="access-x-research">
+    <BuiCard bodyClassName="flex items-center justify-between gap-4" data-testid="access-x-research">
       <div>
         <div className="text-[14px] font-semibold text-bui-ink">{t("research.title")}</div>
         <div className="mt-0.5 text-[13px] text-bui-muted">{line}</div>
@@ -492,7 +492,7 @@ function ResearchCard({ bot, patch }: { bot: Bot; patch: (patch: { xResearch: bo
         onClick={() => patch({ xResearch: !on })}
         className="disabled:cursor-not-allowed"
       />
-    </div>
+    </BuiCard>
   );
 }
 
@@ -501,7 +501,7 @@ function TeamFilesCard({ bot, patch }: { bot: Bot; patch: (patch: { teamFilesEdi
   const admin = useOwnerOrAdmin();
   const on = bot.teamFilesEdit === true;
   return (
-    <div className="flex items-center justify-between gap-4 bui-card min-w-0 p-4" data-testid="access-team-files">
+    <BuiCard bodyClassName="flex items-center justify-between gap-4" data-testid="access-team-files">
       <div>
         <div className="text-[14px] font-semibold text-bui-ink">{t("botAccess.teamFiles.title")}</div>
         <div className="mt-0.5 text-[13px] text-bui-muted">{t(on ? "botAccess.teamFiles.on" : "botAccess.teamFiles.off")}</div>
@@ -514,7 +514,7 @@ function TeamFilesCard({ bot, patch }: { bot: Bot; patch: (patch: { teamFilesEdi
         onClick={() => patch({ teamFilesEdit: !on })}
         className="disabled:cursor-not-allowed"
       />
-    </div>
+    </BuiCard>
   );
 }
 
@@ -586,12 +586,12 @@ export function VpsAliasField({ bot }: { bot: Bot }) {
           void save(value.trim() || null);
         }}
       >
-        <BuiTextField
+        <BuiInput
           className="font-mono text-[13px]"
           placeholder={defaultAlias || t("botAccess.cloud.serverPlaceholder")}
           value={value}
           aria-label={t("botAccess.cloud.server")}
-          onChange={(e) => setDraft(e.target.value)}
+          onChange={setDraft}
         />
         <BuiButton
           htmlType="submit"
@@ -720,7 +720,7 @@ export function AccessSection({
 
   return (
     <div className="flex flex-col gap-4">
-      {shows("worksOn") && <div className="bui-card min-w-0 p-4" data-testid="access-works-on">
+      {shows("worksOn") && <BuiCard data-testid="access-works-on">
         {draft ? <DraftWorksOn bot={bot} patch={patch} seat={placeSeat} /> : <>
           <div className="text-[14px] font-semibold text-bui-ink">{t("access.worksOn", { name: bot.name, short: worksOn.short })}</div>
           <ProposalStatus bot={bot} kind="owner" />
@@ -735,11 +735,11 @@ export function AccessSection({
           </BuiButton>
         </>}
         <CloudPreference bot={bot} patch={patch} />
-      </div>}
+      </BuiCard>}
 
       {shows("folder") && <WorkingFolder bot={bot} />}
 
-      {shows("apps") && <div className="bui-card min-w-0 p-4">
+      {shows("apps") && <BuiCard>
         <div className="flex items-center justify-between gap-4">
           <div>
             <div className="text-[14px] font-semibold text-bui-ink">{t("botAccess.apps.title")}</div>
@@ -792,14 +792,14 @@ export function AccessSection({
             <Plus size={14} /> {t("botAccess.connectApp")}
           </BuiButton>
         )}
-      </div>}
+      </BuiCard>}
 
       {shows("phone") && <PhoneAppsCard bot={bot} patch={patch} />}
       {shows("mcp") && <McpServersCard bot={bot} patch={patch} />}
       {!draft && shows("tools") && <ToolGroupsCard bot={bot} patch={patch} />}
       {shows("tools") && <ToolSelectionCard key={bot.id} bot={bot} engineKind={derived.engine?.driverKind} />}
 
-      {shows("browser") && <div className="bui-card min-w-0 p-4">
+      {shows("browser") && <BuiCard>
         <div className="flex items-center justify-between gap-4">
           <div>
             <div className="text-[14px] font-semibold text-bui-ink">{t("botAccess.browser.title")}</div>
@@ -840,7 +840,7 @@ export function AccessSection({
             onChange={(recordBrowserSteps) => patch({ recordBrowserSteps })}
           />
         )}
-      </div>}
+      </BuiCard>}
 
       {!draft && shows("xResearch") && <ResearchCard bot={bot} patch={patch} />}
 
@@ -848,7 +848,7 @@ export function AccessSection({
 
       {!draft && shows("webhooks") && <BotApiCard bot={bot} />}
 
-      {!draft && shows("webhooks") && <div className="bui-card min-w-0 p-4">
+      {!draft && shows("webhooks") && <BuiCard>
         <div className="text-[14px] font-semibold text-bui-ink">{t("botAccess.webhooks.title")}</div>
         <div className="mt-0.5 text-[13px] text-bui-muted">{t("botAccess.webhooks.description")}</div>
         <ProposalStatus bot={bot} kind="owner" />
@@ -874,9 +874,9 @@ export function AccessSection({
             ))}
           </div>
         )}
-      </div>}
+      </BuiCard>}
 
-      {!draft && shows("always") && <div className="bui-card min-w-0 p-4">
+      {!draft && shows("always") && <BuiCard>
         <div className="text-[14px] font-semibold text-bui-ink">{t("botAccess.always.title")}</div>
         <div className="mt-0.5 text-[13px] text-bui-muted">{t("botAccess.always.description")}</div>
         <ProposalStatus bot={bot} kind="owner" />
@@ -898,7 +898,7 @@ export function AccessSection({
             ))}
           </div>
         )}
-      </div>}
+      </BuiCard>}
 
     </div>
   );
@@ -946,11 +946,14 @@ export function ConnectorScopesControl({ connectedSlugs, labels = {}, accounts =
       {!slugs.length && <div className="px-3 py-2 text-[12px] text-bui-muted">{t("botAccess.scopes.empty")}</div>}
       {slugs.map((slug) => <div key={slug} className="flex flex-wrap items-center justify-between gap-3 px-3 py-1.5">
         <span className="min-w-0 text-[13px] text-bui-ink">{labels[slug] ?? slug}{!connectedSlugs.includes(slug) && <span className="ml-2 text-[11px] text-bui-muted">{t("botAccess.scopes.notConnected")}</span>}</span>
-        <div className="flex shrink-0 gap-0.5 rounded-bui-chip bg-bui-surface p-0.5" role="group" aria-label={t("botAccess.scopes.accessLabel", { app: slug })}>
-          {([[null, t("botAccess.scopes.off"), t("botAccess.scopes.offHint")], ["read", t("botAccess.scopes.read"), t("botAccess.scopes.readHint")], ["write", t("botAccess.scopes.readWrite"), t("botAccess.scopes.readWriteHint")]] as const).map(([value, label, hint]) =>
-            <BuiAction kind="tab" key={label} title={hint} aria-pressed={(scopes?.apps[slug] ?? null) === value} onClick={() => setScope(slug, value)}
-              className={cn("rounded px-2 py-0.5 text-[12px] font-medium", (scopes?.apps[slug] ?? null) === value ? "bg-bui-canvas text-bui-ink" : "text-bui-muted hover:text-bui-ink")}>{label}</BuiAction>)}
-        </div>
+        <SegmentedControl<"off" | "read" | "write"> roleMode="buttons" size="sm"
+          label={t("botAccess.scopes.accessLabel", { app: slug })} value={scopes?.apps[slug] ?? "off"}
+          onChange={value => setScope(slug, value === "off" ? null : value)}
+          options={[
+            { value: "off", label: t("botAccess.scopes.off"), dataAttributes: { "data-bui-hint": t("botAccess.scopes.offHint") } },
+            { value: "read", label: t("botAccess.scopes.read"), dataAttributes: { "data-bui-hint": t("botAccess.scopes.readHint") } },
+            { value: "write", label: t("botAccess.scopes.readWrite"), dataAttributes: { "data-bui-hint": t("botAccess.scopes.readWriteHint") } },
+          ]} />
         {scopes?.apps[slug] && ((accounts[slug]?.length ?? 0) > 1 || scopes.accounts?.[slug]) && <fieldset className="flex w-full flex-wrap items-center gap-x-3 gap-y-1">
           <legend className="sr-only">{t("botAccess.scopes.accountsLabel")}</legend>
           <span aria-hidden className="text-[12px] text-bui-muted">{t("botAccess.scopes.accountsLabel")}</span>

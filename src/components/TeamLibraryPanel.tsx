@@ -1,4 +1,4 @@
-import { BuiButton, BuiDialogBody, BuiIconButton, BuiModal, BuiSearch } from "@/beautiful";
+import { BuiAlert, BuiButton, BuiDialogBody, BuiIconButton, BuiModal, BuiSearch, IconLoader } from "@/beautiful";
 import { track } from "@/lib/analytics";
 import { t } from "@/lib/i18n";
 import { addTemplate } from "@/lib/template-add";
@@ -9,7 +9,7 @@ import { COMMUNITY_REPOSITORY_URL, type TemplateDetails } from "../../shared/sha
 import type { Routine } from "@/lib/routines";
 import { openExternalLink } from "@/lib/app-links";
 import { api, useStore, type Bot, type Group } from "@/state/store";
-import { ArrowLeft, Check, ExternalLink, Github, Loader2, Users } from "lucide-react";
+import { ArrowLeft, Check, ExternalLink, Github, Users } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { catalogCopy, catalogMatches, type TeamCatalog, type TeamCatalogEntry } from "@/lib/team-catalog";
 
@@ -206,7 +206,7 @@ export function TeamLibraryPanel({
         <p className="mb-3 text-[13px] text-bui-muted">{t("templates.subtitle")}</p>
         <div className="flex items-center gap-3">
           <div className="min-w-0 flex-1"><BuiSearch label={t("templates.search")} value={search} onChange={setSearch} /></div>
-          <BuiButton size="sm" aria-label={t("templates.openRepository")} title={t("templates.openRepository")}
+          <BuiButton size="sm" aria-label={t("templates.openRepository")} data-bui-hint={t("templates.openRepository")}
             onClick={() => void openExternalLink(catalog?.repositoryUrl || COMMUNITY_REPOSITORY_URL).catch(() => {})}>
             <Github size={15} />
             <span className="max-sm:hidden">{t("templates.communityRepo")}</span>
@@ -258,17 +258,16 @@ export function TeamLibraryPanel({
             <div className="mb-3 text-[12px] font-medium text-bui-muted">
               {search ? t("templates.searchResults") : t("templates.communityTemplates")}
             </div>
-            {error && <div role="alert" className="mb-3 rounded-bui-control bg-bui-red-tint px-3 py-2 text-[13px] text-bui-danger">{error}</div>}
+            {error && <BuiAlert type="error" className="mb-3" content={error} />}
             {catalogLoading && (
               <div className="flex items-center justify-center gap-2 py-24 text-[13px] text-bui-muted">
-                <Loader2 size={16} className="animate-spin" /> {t("templates.loading")}
+                <IconLoader size={16} /> {t("templates.loading")}
               </div>
             )}
             {!catalogLoading && catalogError && (
-              <div className="rounded-bui-card bg-bui-red-tint p-4 text-[13px] text-bui-danger">
-                <p>{catalogError}</p>
-                <BuiButton size="sm" onClick={() => void loadCatalog()} className="mt-3">{t("common.tryAgain")}</BuiButton>
-              </div>
+              <BuiAlert type="error"
+                content={<p>{catalogError}</p>}
+                action={<BuiButton size="sm" onClick={() => void loadCatalog()}>{t("common.tryAgain")}</BuiButton>} />
             )}
             {!catalogLoading && catalog && (
               <div className="grid grid-cols-1 gap-x-10 md:grid-cols-2">
@@ -286,12 +285,11 @@ export function TeamLibraryPanel({
                           {entry.setupMinutes && ` · ${t("templates.minutes", { count: entry.setupMinutes })}`}
                         </p>
                       </div>
-                      <BuiButton size="sm"
+                      <BuiButton loading={busySlug === entry.slug} size="sm"
                         onClick={() => void loadLibraryTeam(entry)}
                         disabled={busySlug !== null}
                         className="min-w-[72px] shrink-0"
                       >
-                        {busySlug === entry.slug && <Loader2 size={13} className="animate-spin" />}
                         {busySlug === entry.slug ? t("templates.loadingShort") : t("templates.load")}
                       </BuiButton>
                     </article>

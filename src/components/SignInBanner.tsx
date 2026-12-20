@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Check, Hand, Loader2 } from "lucide-react";
+import { Check, Hand } from "lucide-react";
 import { BuiButton } from "@/beautiful";
 import { t } from "@/lib/i18n";
 import { answerSignIn, signInHostIsHere } from "@/lib/sign-in";
@@ -37,17 +37,15 @@ export function SignInBanner({
       )}
       <div className="mt-2 flex flex-wrap gap-2">
         {takeControl && (
-          <BuiButton variant="primary" size="sm" className="flex-1"
+          <BuiButton icon={<Hand size={14} />} loading={Boolean(takeControl.pending)} variant="primary" size="sm" className="flex-1"
             onClick={takeControl.onClick}
             disabled={takeControl.disabled}>
-            {takeControl.pending ? <Loader2 size={14} className="animate-spin" /> : <Hand size={14} />}
             {t("computer.takeControl")}
           </BuiButton>
         )}
-        <BuiButton size="sm" variant={takeControl ? "default" : "primary"} className={takeControl ? undefined : "flex-1"}
+        <BuiButton icon={<Check size={14} />} loading={pending === "done"} size="sm" variant={takeControl ? "default" : "primary"} className={takeControl ? undefined : "flex-1"}
           onClick={() => void answer("done")}
           disabled={pending !== null}>
-          {pending === "done" ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
           {t("signIn.done")}
         </BuiButton>
         <BuiButton size="sm" variant="ghost"

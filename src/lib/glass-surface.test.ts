@@ -36,7 +36,7 @@ describe("glass surface", () => {
     }
   });
 
-  it("is an opaque sheet for Settings and Apps in Midnight and Daylight in both modes, 920 by 720 at most with radius 16", () => {
+  it("keeps solid sheets opaque on Midnight and Daylight, with a capped simple sheet size", () => {
     const sheet = rule(':root:is([data-skin="midnight"], [data-skin="daylight"]) [data-solid-popup] .glass-surface');
     expect(sheet).toContain("background: var(--color-app)");
     expect(sheet).toContain("backdrop-filter: none");
@@ -73,13 +73,15 @@ describe("glass surface", () => {
     }
   });
 
-  it("is what the Settings and Apps pop-ups are drawn on", () => {
-    for (const file of ["PluginsPanel.tsx"]) {
+  it("keeps glass on the voice setup sheet and uses a solid Beautiful UI surface for Apps", () => {
+    const voice = readFileSync(join(src, "components", "VoiceSetupDialog.tsx"), "utf8");
+    expect(voice).toContain("glass-surface");
+    expect(voice).toContain('className="glass-scrim pointer-events-none absolute inset-0"');
+    for (const file of ["PluginsPanel.tsx", "MemberApps.tsx"]) {
       const source = readFileSync(join(src, "components", file), "utf8");
-      expect(source, file).toContain("glass-surface");
-      expect(source, file).toContain("data-solid-popup");
-      // The scrim is a sibling: a backdrop-filter on an ancestor would hide the app from the pane's own blur.
-      expect(source, file).toContain('className="glass-scrim pointer-events-none absolute inset-0"');
+      expect(source, file).toMatch(/<BuiModal\b[^>]*layout="directory"[^>]*blur=\{false\}/);
+      expect(source, file).toContain('className="bui-catalog"');
+      expect(source, file).not.toContain("glass-surface");
     }
   });
 
@@ -93,22 +95,25 @@ describe("glass surface", () => {
     expect(glassPopupTopInset("mac-inset")).toBe(56);
     expect(glassPopupTopInset("win-caption")).toBe(56);
     expect(glassPopupTopInset("native")).toBe(24);
-    for (const file of ["PluginsPanel.tsx"]) {
-      const source = readFileSync(join(src, "components", file), "utf8");
-      expect(source, file).toContain('className="glass-popup-frame"');
-      expect(source, file).toMatch(/style=\{(\{ \.\.\.)?glassPopupFrameStyle\(\)/);
-      expect(source, file).toMatch(/className="glass-surface glass-popup /);
-      expect(source, file).not.toMatch(/100dvh/);
-    }
+    const surfaces = readFileSync(join(src, "beautiful", "surfaces.css"), "utf8");
+    const catalog = readFileSync(join(src, "beautiful", "catalog.css"), "utf8");
+    expect(surfaces).toMatch(/\.bui-backdrop\[data-dialog-layout="directory"\] \{ padding: var\(--glass-popup-top, 24px\) 24px 24px;/);
+    expect(surfaces).toMatch(/\[data-dialog-layout="directory"\] > \.bui-modal \{[^}]*max-height: 100%/);
+    expect(catalog).toContain("padding: var(--glass-popup-top, 24px) 8px 8px;");
+    expect(catalog).toContain("width: min(860px, 100%)");
+    expect(catalog).toContain("height: min(768px, 90dvh)");
   });
 
   it("lets the Apps contents reflow inside the pop-up rather than overflow it", () => {
     const apps = readFileSync(join(src, "components", "PluginsPanel.tsx"), "utf8");
     expect(apps).toContain('data-apps-grid className="@container flex flex-col gap-7 pt-1"');
     const section = readFileSync(join(src, "components", "AppsSection.tsx"), "utf8");
-    expect(section).toContain("grid grid-cols-1 items-start gap-x-6 gap-y-1 @xl:grid-cols-2");
+    expect(section).toContain('className="bui-catalog-grid"');
+    const catalog = readFileSync(join(src, "beautiful", "catalog.css"), "utf8");
+    expect(catalog).toMatch(/\.bui-catalog-grid \{[^}]*grid-template-columns: minmax\(0,1fr\)/);
+    expect(catalog).toMatch(/@container \(min-width: 678px\) \{\s*\.bui-catalog-grid \{ grid-template-columns: repeat\(2,minmax\(0,1fr\)\)/);
     const mcp = readFileSync(join(src, "components", "McpServersPanel.tsx"), "utf8");
     expect(mcp).toContain('data-mcp-row className="flex flex-wrap items-center gap-3"');
-    expect(mcp).toContain('data-mcp-row-actions className="ml-auto flex flex-wrap items-center justify-end gap-1"');
+    expect(mcp).toContain('data-mcp-row-actions className="ms-auto flex flex-wrap items-center justify-end gap-1"');
   });
 });

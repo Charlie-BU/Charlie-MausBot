@@ -1,8 +1,8 @@
-import { BuiButton } from "@/beautiful";
+import { BuiButton, IconLoader } from "@/beautiful";
 // A sign-in whose engine opens the person's browser itself (Mistral Vibe's ACP authenticate): the app starts the
 // flow, then only polls until the engine reports it done — there is no link or code to show.
 import { useEffect, useRef, useState } from "react";
-import { Loader2, LogIn } from "lucide-react";
+import { LogIn } from "lucide-react";
 import { api, useStore } from "@/state/store";
 import { intlLocale, t } from "@/lib/i18n";
 import { engineSignedIn } from "@/lib/product-events";
@@ -130,15 +130,14 @@ export function EngineBrowserSignIn({ instanceId, autoStart = false, onDone, onS
   return (
     <div className="mt-3 space-y-2" data-engine-browser-sign-in>
       {auth?.phase !== "succeeded" && (
-        <BuiButton variant="primary" block disabled={busy} onClick={() => void start()}>
-          {busy ? <Loader2 size={14} className="animate-spin" /> : <LogIn size={14} />}
+        <BuiButton icon={<LogIn size={14} />} loading={Boolean(busy)} variant="primary" block disabled={busy} onClick={() => void start()}>
           {startLabel}
         </BuiButton>
       )}
       {auth?.phase === "waiting" && (
         <div className="space-y-2 rounded-bui-control border border-bui-line bg-bui-page p-3">
           <p role="status" className="flex items-center gap-1.5 text-[12px] text-bui-muted">
-            <Loader2 size={12} className="animate-spin" /> {t("engineSetup.engineBrowser.waiting")}
+            <IconLoader size={12} /> {t("engineSetup.engineBrowser.waiting")}
           </p>
           {auth.expiresAt && Number.isFinite(Date.parse(auth.expiresAt)) && (
             <p className="text-[11px] text-bui-muted">{t("engineSetup.engineBrowser.expires", { time: new Date(auth.expiresAt).toLocaleTimeString(intlLocale(), { hour: "2-digit", minute: "2-digit" }) })}</p>

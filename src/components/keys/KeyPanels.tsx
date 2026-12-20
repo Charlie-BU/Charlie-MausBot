@@ -1,6 +1,6 @@
-import { BuiButton, BuiTextField } from "@/beautiful";
+import { BuiButton, BuiInput, IconLoader } from "@/beautiful";
 import { useEffect, useRef, useState } from "react";
-import { Loader2, TriangleAlert } from "lucide-react";
+import { TriangleAlert } from "lucide-react";
 import { APP_REPOSITORY } from "@/lib/app-links";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -61,21 +61,21 @@ export function OpenCodeProviderKeys() {
       {names.map((saved) => (
         <div key={saved} data-opencode-provider-key={saved} className="flex flex-wrap items-center gap-2">
           <span className={cn(KEY_FIELD, "block flex-1 truncate text-bui-ink")}>{saved}</span>
-          <BuiButton
+          <BuiButton loading={removing === saved}
             onClick={() => remove(saved)}
             disabled={busy}
             aria-label={t("keys.opencode.otherProviders.removeAria", { name: saved })}
             className="shrink-0"
           >
-            {removing === saved ? <Loader2 size={13} className="animate-spin" aria-hidden="true" /> : t("keys.row.remove")}
+            {t("keys.row.remove")}
           </BuiButton>
         </div>
       ))}
       <div className="flex flex-wrap items-center gap-2">
-        <BuiTextField
+        <BuiInput
           type="text"
           value={name}
-          onChange={(e) => { setError(null); setName(e.target.value); }}
+          onChange={(value) => { setError(null); setName(value); }}
           onKeyDown={(e) => e.key === "Enter" && add()}
           disabled={busy}
           placeholder="VENICE_API_KEY"
@@ -84,10 +84,10 @@ export function OpenCodeProviderKeys() {
           spellCheck={false}
           className={cn("h-8 w-auto min-w-[min(100%,10rem)] flex-1 uppercase placeholder:normal-case")}
         />
-        <BuiTextField
+        <BuiInput
           type="password"
           value={key}
-          onChange={(e) => { setError(null); setKey(e.target.value); }}
+          onChange={(value) => { setError(null); setKey(value); }}
           onKeyDown={(e) => e.key === "Enter" && add()}
           disabled={busy}
           placeholder={t("keys.opencode.otherProviders.keyPlaceholder")}
@@ -95,8 +95,8 @@ export function OpenCodeProviderKeys() {
           autoComplete="off"
           className={cn("h-8 w-auto min-w-[min(100%,10rem)] flex-1")}
         />
-        <BuiButton variant="primary" onClick={add} disabled={busy || !name.trim() || !key.trim()} className="shrink-0">
-          {adding ? <Loader2 size={13} className="animate-spin" aria-hidden="true" /> : t("common.save")}
+        <BuiButton loading={Boolean(adding)} variant="primary" onClick={add} disabled={busy || !name.trim() || !key.trim()} className="shrink-0">
+          {t("common.save")}
         </BuiButton>
       </div>
       {error && <div role="alert" className="text-[12px] leading-4 text-bui-danger">{error}</div>}
@@ -176,11 +176,11 @@ export function VpsConnection() {
       </p>
       <p className="text-[12px] leading-4 text-bui-muted">{t("keys.vps.anyMachine")}</p>
       <div className="flex flex-wrap items-center gap-2">
-        <BuiTextField
+        <BuiInput
           type="text"
           data-key-input
           value={alias}
-          onChange={(e) => setAlias(e.target.value)}
+          onChange={setAlias}
           onKeyDown={(e) => e.key === "Enter" && save()}
           placeholder="my-vps"
           aria-label={t("keys.vps.aria")}
@@ -188,13 +188,13 @@ export function VpsConnection() {
           spellCheck={false}
           className={cn("h-8 w-auto min-w-[min(100%,12rem)] flex-1")}
         />
-        <BuiButton variant={clearing ? "default" : "primary"}
+        <BuiButton loading={Boolean(saving)} variant={clearing ? "default" : "primary"}
           onClick={save}
           disabled={saving || (!alias.trim() && !configured) || alias.trim() === (state.config?.vps?.sshAlias ?? "")}
           className="shrink-0"
-          title={clearing ? t("keys.vps.removeAlias") : undefined}
+          data-bui-hint={clearing ? t("keys.vps.removeAlias") : undefined}
         >
-          {saving ? <Loader2 size={13} className="animate-spin" aria-hidden="true" /> : clearing ? t("keys.row.remove") : t("common.save")}
+          {clearing ? t("keys.row.remove") : t("common.save")}
         </BuiButton>
       </div>
       {error && <div role="alert" className="text-[12px] leading-4 text-bui-danger">{error}</div>}
@@ -227,10 +227,10 @@ export function OpenAiCompatUrl() {
     <div className="flex flex-col gap-1.5">
       <div className="text-[13px] leading-[18px] text-bui-ink">{t("keys.openaiCompat.url")}</div>
       <div className="relative">
-        <BuiTextField
+        <BuiInput
           type="url"
           value={value}
-          onChange={(e) => setValue(e.target.value)}
+          onChange={setValue}
           onBlur={save}
           onKeyDown={(e) => e.key === "Enter" && save()}
           placeholder="https://api.groq.com/openai/v1"
@@ -238,7 +238,7 @@ export function OpenAiCompatUrl() {
           spellCheck={false}
           className={"h-8 pe-8"}
         />
-        {saving && <Loader2 size={13} aria-hidden="true" className="absolute right-2.5 top-1/2 -translate-y-1/2 animate-spin text-bui-muted" />}
+        {saving && <IconLoader size={13} aria-hidden="true" className="absolute right-2.5 top-1/2 -translate-y-1/2 text-bui-muted" />}
       </div>
       <p className="text-[12px] leading-4 text-bui-muted">{t("keys.openaiCompat.urlHint")}</p>
       {error && <div role="alert" className="text-[12px] leading-4 text-bui-danger">{error}</div>}

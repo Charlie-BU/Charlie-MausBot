@@ -1,5 +1,5 @@
 import { useId } from "react";
-import { BuiCollapse, BuiIconButton, useBuiScope } from "@/beautiful";
+import { BuiCollapse, BuiIconButton, GlideMenu, useBuiScope } from "@/beautiful";
 import { Activity, ChevronDown, ChevronRight, PinOff } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { AttentionThreadRows, type AttentionThread } from "./SidebarBotActivity";
@@ -25,9 +25,9 @@ export function SidebarAttentionPanel({ entries, onUnpin, onJump, collapsed, onT
         <BuiIconButton size="xs" onClick={onUnpin} label={t("attention.unpin")} icon={<PinOff size={13} aria-hidden />} />
       </div>
       <BuiCollapse id={id} open={!collapsed} lazy>
-        <div className="bui-sidebar-list bui-scroll">
+        <GlideMenu className="bui-sidebar-list bui-scroll">
           {entries.length === 0 ? <p className="bui-meta">{t("attention.empty")}</p> : <AttentionThreadRows entries={entries} onJump={onJump} />}
-        </div>
+        </GlideMenu>
       </BuiCollapse>
     </section>
   );

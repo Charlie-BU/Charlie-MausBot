@@ -1,4 +1,4 @@
-import { BuiAction, BuiDropdown } from "@/beautiful";
+import { BuiButton, BuiDropdown } from "@/beautiful";
 import { Fragment, useRef, useState } from "react";
 import { Check, ChevronDown, ListChecks } from "lucide-react";
 
@@ -62,7 +62,7 @@ export function ApprovalModeSelector({
   const CurrentIcon = current.Icon;
   const modesDisabled = requiresLocalDesktop;
   const allowlistAction = onManageCommandAllowlist && (
-    <BuiAction kind="option" role="menuitem"
+    <BuiButton data-glide-row="" className="bui-menu-item" variant="ghost" role="menuitem"
       onClick={() => {
         setOpen(false);
         triggerRef.current?.focus();
@@ -71,7 +71,7 @@ export function ApprovalModeSelector({
     >
       <ListChecks size={16} className="shrink-0 text-bui-muted" />
       {t("commandAllowlist.title")}
-    </BuiAction>
+    </BuiButton>
   );
   return (
     <BuiDropdown open={open} onOpenChange={setOpen} align={align} placement={menuDirection === "up" ? "top" : "bottom"}
@@ -82,12 +82,12 @@ export function ApprovalModeSelector({
               {t("approvalMode.question", { provider: providerName })}
             </div>
             {busy && <p role="status" className="mt-1 text-[12px] leading-snug text-bui-muted">{t("approvalMode.whileWorking")}</p>}
-            <BuiAction kind="link" role="menuitem"
+            <BuiButton variant="link" role="menuitem"
               onClick={() => void openExternalLink(APPROVAL_LEVELS_URL)}
               className="mt-1"
             >
               {t("approvalMode.learnMore")}
-            </BuiAction>
+            </BuiButton>
           </div>
           <div role="separator" className="my-1 h-px bg-bui-soft" />
           <div className="flex flex-col gap-1">
@@ -96,18 +96,18 @@ export function ApprovalModeSelector({
               const Icon = option.Icon;
               return (
                 <Fragment key={option.mode}>
-                  <BuiAction kind="option"
+                  <BuiButton data-glide-row="" variant="ghost"
                     role="menuitemradio"
                     aria-checked={selected}
                     disabled={modesDisabled}
-                    title={requiresLocalDesktop ? t("approvalMode.customLocalOnly") : undefined}
+                    data-bui-hint={requiresLocalDesktop ? t("approvalMode.customLocalOnly") : undefined}
                     onClick={() => {
                       if (modesDisabled) return;
                       triggerRef.current?.focus({ preventScroll: true });
                       onSelect(option.mode);
                       setOpen(false);
                     }}
-                    className="items-start text-start"
+                    className="bui-menu-item items-start text-start"
                   >
                     <Icon size={16} className="mt-px shrink-0 text-bui-muted" />
                     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -119,7 +119,7 @@ export function ApprovalModeSelector({
                         {option.description}
                       </span>
                     </span>
-                  </BuiAction>
+                  </BuiButton>
                   {option.mode === "full" && allowlistAction}
                 </Fragment>
               );
@@ -132,12 +132,12 @@ export function ApprovalModeSelector({
             )}
           </div>
       </>}>
-      <BuiAction kind={wide ? "row" : "icon"}
+      <BuiButton variant={wide ? "default" : "ghost"}
         ref={triggerRef}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={t("approvalMode.triggerAria", { mode: current.label, provider: providerName })}
-        title={wide ? undefined : current.chip}
+        data-bui-hint={wide ? undefined : current.chip}
         onClick={() => setOpen((value) => !value)}
         onKeyDown={event => {
           if (!open && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
@@ -145,7 +145,7 @@ export function ApprovalModeSelector({
             setOpen(true);
           }
         }}
-        className={wide ? "justify-between bg-bui-surface shadow-bui-card" : "size-8"}
+        className={wide ? "w-full justify-between rounded-bui-control" : "size-8 p-0"}
       >
         {wide ? (
           <span className="flex min-w-0 items-center gap-2">
@@ -156,7 +156,7 @@ export function ApprovalModeSelector({
           <CurrentIcon size={16} className="shrink-0 opacity-80" />
         )}
         {wide && <ChevronDown size={14} aria-hidden className="shrink-0 text-bui-muted" />}
-      </BuiAction>
+      </BuiButton>
     </BuiDropdown>
   );
 }

@@ -1,4 +1,4 @@
-import { BuiAction, BuiDropdown } from "@/beautiful";
+import { BuiButton, BuiDropdown } from "@/beautiful";
 // The browser panel's menu. Its zoom row follows pingdotgg/t3code@00cdceb1
 // apps/web/src/components/preview/PreviewMoreMenu.tsx, MIT License, Copyright (c) 2026 T3 Tools Inc. (full text in
 // third_party/t3-code/LICENSE); modified: OpenMausBot's items, and viewport sizes instead of a device toolbar.
@@ -66,35 +66,33 @@ export function MoreMenu({ stream, ready, typing, setting, zoom, pip, onViewport
         {stream ? section(<>
           <div className="px-3 pb-1 pt-1.5 text-[11px] text-bui-muted">{t("browser.viewport.title")}</div>
           {VIEWPORTS.map((viewport) => (
-            <BuiAction kind="option" key={viewport.label} role="menuitemradio" aria-checked={sameSetting(viewport.setting, setting)} disabled={!ready} onClick={run(() => onViewport(viewport.setting))}>
+            <BuiButton data-glide-row="" className="bui-menu-item" variant="ghost" key={viewport.label} role="menuitemradio" aria-checked={sameSetting(viewport.setting, setting)} disabled={!ready} onClick={run(() => onViewport(viewport.setting))}>
               <span className="w-3.5 shrink-0">{sameSetting(viewport.setting, setting) ? <Check size={13} aria-hidden="true" /> : null}</span>{t(viewport.label)}
-            </BuiAction>
+            </BuiButton>
           ))}
           <div className="flex items-center justify-between gap-2 px-3 py-1.5">
             <span>{t("settings.profile.avatar.zoom")}</span>
             <span className="flex items-center gap-1">
-              <BuiAction kind="icon" role="menuitem" aria-label={t("browser.zoom.out")} disabled={!ready || zoom <= ZOOM_LEVELS[0]} onClick={() => onZoom(nextZoom(zoom, -1))}><Minus size={12} /></BuiAction>
+              <BuiButton variant="ghost" size="sm" role="menuitem" aria-label={t("browser.zoom.out")} disabled={!ready || zoom <= ZOOM_LEVELS[0]} onClick={() => onZoom(nextZoom(zoom, -1))} icon={<Minus size={12} />} />
               <span className="min-w-11 text-center tabular-nums text-bui-muted" aria-live="polite">{Math.round(zoom * 100)}%</span>
-              <BuiAction kind="icon" role="menuitem" aria-label={t("browser.zoom.in")} disabled={!ready || zoom >= ZOOM_LEVELS.at(-1)!} onClick={() => onZoom(nextZoom(zoom, 1))}><Plus size={12} /></BuiAction>
-              <BuiAction kind="icon" role="menuitem" aria-label={t("browser.zoom.reset")} disabled={!ready || zoom === 1} onClick={() => onZoom(1)}><RotateCcw size={12} /></BuiAction>
+              <BuiButton variant="ghost" size="sm" role="menuitem" aria-label={t("browser.zoom.in")} disabled={!ready || zoom >= ZOOM_LEVELS.at(-1)!} onClick={() => onZoom(nextZoom(zoom, 1))} icon={<Plus size={12} />} />
+              <BuiButton variant="ghost" size="sm" role="menuitem" aria-label={t("browser.zoom.reset")} disabled={!ready || zoom === 1} onClick={() => onZoom(1)} icon={<RotateCcw size={12} />} />
             </span>
           </div>
         </>) : null}
         {section(<>
-          {stream && pip ? <BuiAction kind="option" role="menuitem" onClick={run(onPip)}>{t(pip.open ? "browser.pip.close" : "browser.pip.open")}</BuiAction> : null}
-          <BuiAction kind="option" role="menuitem" disabled={!typing} onClick={run(onType)}>{t("browser.panel.typeTextMenu")}</BuiAction>
-          <BuiAction kind="option" role="menuitem" disabled={!typing} onClick={run(onSecret)}>{t("browser.typeSecret")}</BuiAction>
+          {stream && pip ? <BuiButton data-glide-row="" className="bui-menu-item" variant="ghost" role="menuitem" onClick={run(onPip)}>{t(pip.open ? "browser.pip.close" : "browser.pip.open")}</BuiButton> : null}
+          <BuiButton data-glide-row="" className="bui-menu-item" variant="ghost" role="menuitem" disabled={!typing} onClick={run(onType)}>{t("browser.panel.typeTextMenu")}</BuiButton>
+          <BuiButton data-glide-row="" className="bui-menu-item" variant="ghost" role="menuitem" disabled={!typing} onClick={run(onSecret)}>{t("browser.typeSecret")}</BuiButton>
         </>)}
         {section(<>
-          <BuiAction kind="option" role="menuitem" onClick={run(onReconnect)}>{t("browser.panel.reconnectView")}</BuiAction>
-          <BuiAction kind="option" role="menuitem" onClick={run(onRestart)}>{t("browser.panel.restartBrowser")}</BuiAction>
+          <BuiButton data-glide-row="" className="bui-menu-item" variant="ghost" role="menuitem" onClick={run(onReconnect)}>{t("browser.panel.reconnectView")}</BuiButton>
+          <BuiButton data-glide-row="" className="bui-menu-item" variant="ghost" role="menuitem" onClick={run(onRestart)}>{t("browser.panel.restartBrowser")}</BuiButton>
         </>)}
       </div>
       }>
-      <BuiAction kind="icon" ref={trigger} aria-haspopup="menu" aria-expanded={open} aria-label={label} title={label}
-        onClick={() => setOpen(!open)}>
-        <EllipsisVertical size={16} aria-hidden />
-      </BuiAction>
+      <BuiButton variant="ghost" size="sm" ref={trigger} aria-haspopup="menu" aria-expanded={open} aria-label={label} data-bui-hint={label}
+        onClick={() => setOpen(!open)} icon={<EllipsisVertical size={16} aria-hidden />} />
     </BuiDropdown>
   );
 }

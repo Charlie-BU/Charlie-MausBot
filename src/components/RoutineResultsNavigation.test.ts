@@ -54,7 +54,7 @@ const run: RoutineRun = {
   createdAt: 100, finishedAt: 200, status: "completed", manual: false,
 };
 
-const { BuiAction, BuiButton } = await import("@/beautiful");
+const { BuiButton } = await import("@/beautiful");
 type Button = { children?: ReactNode; onClick?: () => void };
 function textOf(node: ReactNode): string {
   if (typeof node === "string" || typeof node === "number") return String(node);
@@ -67,7 +67,7 @@ function buttonsFrom(render: () => ReactNode): Map<string, Button> {
   function visit(node: ReactNode) {
     Children.forEach(node, (child) => {
       if (!isValidElement<Button>(child)) return;
-      if (child.type === "button" || child.type === BuiButton || child.type === BuiAction) buttons.set(textOf(child.props.children), child.props);
+      if (child.type === "button" || child.type === BuiButton) buttons.set(textOf(child.props.children), child.props);
       visit(child.props.children);
     });
   }

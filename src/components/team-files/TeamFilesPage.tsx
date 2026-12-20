@@ -1,4 +1,4 @@
-import { BuiAction, BuiButton, BuiModal, BuiProgress, BuiSkeleton, BuiTextField } from "@/beautiful";
+import { BuiButton, BuiEmpty, BuiFileUpload, BuiInput, BuiModal, BuiProgress, BuiResult, BuiSkeleton } from "@/beautiful";
 import { useConfirmation } from "../useConfirmation";
 import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
 import { Download, FileText, Folder, FolderPlus, Image as ImageIcon, Pencil, Trash2, Upload } from "lucide-react";
@@ -90,16 +90,14 @@ function TeamFilePreview({ entry, close }: { entry: TeamFileView; close: () => v
   }, [kind, tooLarge, entry.path, attempt]);
 
   return (
-    <BuiModal open title={<span title={entry.name} className="block truncate">{entry.name}</span>} className="bui-team-file"
+    <BuiModal open title={<span data-hint-truncated="" data-bui-hint={entry.name} className="block truncate">{entry.name}</span>} className="bui-team-file"
       closeLabel={t("teamFiles.closePreview")} onClose={close} width="min(780px, 100%)"
-      footer={<a className="bui-press bui-press-link inline-flex items-center gap-2" href={fileUrl(entry.path, true)} download={entry.name}>
+      footer={<a className="bui-btn bui-btn-link inline-flex items-center gap-2" href={fileUrl(entry.path, true)} download={entry.name}>
         <Download size={15} aria-hidden="true" />{t("teamFiles.download")}
       </a>}>
       {failed ? (
-        <div role="alert" className="flex flex-col items-center gap-3 py-8 text-center text-[13px] text-bui-muted">
-          {t("teamFiles.previewFailed")}
-          <BuiButton size="sm" onClick={() => { setFailed(false); setAttempt(n => n + 1); }}>{t("common.tryAgain")}</BuiButton>
-        </div>
+        <BuiResult role="alert" title={t("teamFiles.previewFailed")}
+          extra={<BuiButton size="sm" onClick={() => { setFailed(false); setAttempt(n => n + 1); }}>{t("common.tryAgain")}</BuiButton>} />
       ) : kind === "picture" ? (
         <img key={attempt} src={fileUrl(entry.path)} onError={() => setFailed(true)} alt={entry.name} className="mx-auto max-h-[60dvh] max-w-full rounded-bui-control" />
       ) : !kind || tooLarge ? (
@@ -128,7 +126,6 @@ export function TeamFilesPage() {
   const [revision, setRevision] = useState(0);
   const { ask, confirmation } = useConfirmation();
   const back = useRef<HTMLButtonElement>(null);
-  const picker = useRef<HTMLInputElement>(null);
   const loading = useRef<AbortController | null>(null);
   const limits = { uploadMax: listing?.uploadMax ?? 100 * 1024 ** 2, cap: listing?.cap ?? 5 * 1024 ** 3 };
 
@@ -215,8 +212,8 @@ export function TeamFilesPage() {
         <h1 className={TOOL_PAGE_TITLE}>{t("teamFiles.title")}</h1>
         <ToolPageActions>
           <BuiButton size="sm" disabled={saving} onClick={() => { setProblem(null); setName(""); setEditing({ kind: "folder" }); }}><FolderPlus size={15} />{t("teamFiles.newFolder")}</BuiButton>
-          <BuiButton variant="primary" size="sm" disabled={uploading !== null} onClick={() => picker.current?.click()}><Upload size={15} />{t("teamFiles.upload")}</BuiButton>
-          <input ref={picker} type="file" multiple hidden data-testid="team-files-picker" onChange={(event) => { const files = [...(event.target.files ?? [])]; event.target.value = ""; if (files.length && uploading === null) void upload(files); }} />
+          <BuiFileUpload compact icon={<Upload size={15} />} label={t("teamFiles.upload")} inputTestId="team-files-picker"
+            files={[]} disabled={uploading !== null} onChange={items => void upload(items.map(item => item.file))} />
         </ToolPageActions>
       </ToolPageHeader>
       <div
@@ -230,12 +227,12 @@ export function TeamFilesPage() {
           {team && <p className="mb-3 text-[13px] text-bui-muted">{t("teamFiles.intro", { team })}</p>}
           <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
             <nav aria-label={t("teamFiles.title")} className="flex max-w-full flex-wrap items-center gap-1 text-[13px] font-medium">
-              <BuiAction kind="inline" className="px-1" aria-current={!folder ? "page" : undefined} onClick={() => navigate("")}>{t("teamFiles.title")}</BuiAction>
+              <BuiButton variant="text" className="px-1" aria-current={!folder ? "page" : undefined} onClick={() => navigate("")}>{t("teamFiles.title")}</BuiButton>
               {crumbs.map((part, index) => (
                 <span key={index} className="flex min-w-0 max-w-full items-center gap-1">
                   <span className="text-bui-muted">/</span>
-                  <BuiAction kind="inline" aria-current={index === crumbs.length - 1 ? "page" : undefined} className="min-w-0 truncate px-1" title={part}
-                    onClick={() => navigate(crumbs.slice(0, index + 1).join("/"))}>{part}</BuiAction>
+                  <BuiButton variant="text" aria-current={index === crumbs.length - 1 ? "page" : undefined} className="min-w-0 truncate px-1" data-bui-hint={part}
+                    onClick={() => navigate(crumbs.slice(0, index + 1).join("/"))}>{part}</BuiButton>
                 </span>
               ))}
             </nav>
@@ -250,23 +247,22 @@ export function TeamFilesPage() {
           {problem && <p role="alert" className="mb-2 text-[13px] text-bui-danger">{problem}</p>}
           {editing && (
             <form className="mb-3 flex flex-wrap items-center gap-2" onSubmit={(event) => { event.preventDefault(); void submitName(); }}>
-              <BuiTextField key={editing.kind === "folder" ? "" : editing.entry.path} disabled={saving} autoFocus aria-label={t(editing.kind === "folder" ? "teamFiles.folderName" : "teamFiles.newName")} className="min-w-36 flex-1" value={name} onChange={(event) => setName(event.target.value)} />
+              <BuiInput key={editing.kind === "folder" ? "" : editing.entry.path} disabled={saving} autoFocus aria-label={t(editing.kind === "folder" ? "teamFiles.folderName" : "teamFiles.newName")} className="min-w-36 flex-1" value={name} onChange={setName} />
               <BuiButton variant="primary" size="sm" htmlType="submit" loading={saving} disabled={!name.trim()}>{t(editing.kind === "folder" ? "teamFiles.create" : "teamFiles.save")}</BuiButton>
               <BuiButton size="sm" disabled={saving} onClick={() => { setProblem(null); setEditing(null); }}>{t("common.cancel")}</BuiButton>
             </form>
           )}
           {dragging && <p className="mb-2 text-center text-[13px] text-bui-link">{t("teamFiles.drop")}</p>}
           {failed ? (
-            <section role="alert" className="px-6 py-16 text-center">
-              <p className="text-[14px] text-bui-muted">{t("teamFiles.loadFailed")}</p>
-              <BuiButton size="sm" className="mt-4" onClick={() => void load(folder)}>{t("common.tryAgain")}</BuiButton>
-            </section>
+            <BuiResult role="alert" title={t("teamFiles.loadFailed")}
+              extra={<BuiButton size="sm" onClick={() => void load(folder)}>{t("common.tryAgain")}</BuiButton>} />
           ) : listing && listing.entries.length === 0 ? (
-            <section aria-label={t("teamFiles.empty.title")} className="rounded-bui-card border border-dashed border-bui-line px-6 py-12 text-center">
-              <div className="mx-auto mb-3 flex size-11 items-center justify-center rounded-bui-window bg-bui-tint text-bui-link"><Folder size={20} /></div>
-              <h2 className="text-[16px] font-semibold text-bui-ink">{t("teamFiles.empty.title")}</h2>
-              <p className="mx-auto mt-1 max-w-sm text-[13px] leading-relaxed text-bui-muted">{t("teamFiles.empty.body")}</p>
-            </section>
+            <BuiEmpty role="region" aria-label={t("teamFiles.empty.title")} className="rounded-bui-card border border-dashed border-bui-line"
+              icon={<span className="flex size-11 items-center justify-center rounded-bui-window bg-bui-tint text-bui-link"><Folder size={20} aria-hidden="true" /></span>}
+              description={<>
+                <h2 className="text-[16px] font-semibold text-bui-ink">{t("teamFiles.empty.title")}</h2>
+                <p className="mx-auto mt-1 max-w-sm text-[13px] leading-relaxed">{t("teamFiles.empty.body")}</p>
+              </>} />
           ) : listing ? (
             <ul aria-label={t("teamFiles.title")} className="divide-y divide-bui-soft overflow-hidden rounded-bui-card border border-bui-line bg-bui-surface">
               {listing.entries.map((entry) => {
@@ -275,13 +271,13 @@ export function TeamFilesPage() {
                 return (
                   <li key={entry.path} data-team-file={entry.path} className="flex items-center gap-1 px-2 py-2 transition-colors hover:bg-bui-hover sm:gap-2 sm:px-3">
                     <Icon size={18} className={cn("me-1 shrink-0", entry.kind === "folder" ? "text-bui-link" : "text-bui-muted")} aria-hidden />
-                    <BuiAction kind="custom" className="min-w-0 flex-1 text-start" title={entry.name} aria-label={t("teamFiles.open", { name: entry.name })} onClick={() => entry.kind === "folder" ? navigate(entry.path) : setPreview(entry)}>
+                    <BuiButton variant="text" className="min-w-0 flex-1 text-start" data-bui-hint={entry.name} aria-label={t("teamFiles.open", { name: entry.name })} onClick={() => entry.kind === "folder" ? navigate(entry.path) : setPreview(entry)}>
                       <span className="block truncate text-[13px] font-medium text-bui-ink">{entry.name}</span>
                       <span className="block truncate text-[12px] text-bui-muted">{[entry.kind === "file" ? formatSize(entry.size) : "", line].filter(Boolean).join(" · ")}</span>
-                    </BuiAction>
-                    {entry.kind === "file" && <a className="bui-press bui-press-icon hover:bg-bui-inset hover:text-bui-ink" href={fileUrl(entry.path, true)} download={entry.name} aria-label={t("teamFiles.download")} title={t("teamFiles.download")}><Download size={15} /></a>}
-                    {entry.canDelete && <BuiAction kind="icon" aria-label={t("teamFiles.rename")} title={t("teamFiles.rename")} disabled={saving} onClick={() => { setProblem(null); setName(entry.name); setEditing({ kind: "rename", entry }); }}><Pencil size={15} /></BuiAction>}
-                    {entry.canDelete && <BuiAction kind="icon" className="hover:text-bui-danger" aria-label={t("teamFiles.delete")} title={t("teamFiles.delete")} onClick={() => void remove(entry)}><Trash2 size={15} /></BuiAction>}
+                    </BuiButton>
+                    {entry.kind === "file" && <a className="bui-btn bui-btn-ghost bui-btn-sm bui-btn-icon hover:bg-bui-inset hover:text-bui-ink" href={fileUrl(entry.path, true)} download={entry.name} aria-label={t("teamFiles.download")} data-bui-hint={t("teamFiles.download")}><Download size={15} /></a>}
+                    {entry.canDelete && <BuiButton variant="ghost" size="sm" aria-label={t("teamFiles.rename")} data-bui-hint={t("teamFiles.rename")} disabled={saving} onClick={() => { setProblem(null); setName(entry.name); setEditing({ kind: "rename", entry }); }} icon={<Pencil size={15} />} />}
+                    {entry.canDelete && <BuiButton variant="ghost" size="sm" className="hover:text-bui-danger" aria-label={t("teamFiles.delete")} data-bui-hint={t("teamFiles.delete")} onClick={() => void remove(entry)} icon={<Trash2 size={15} />} />}
                   </li>
                 );
               })}

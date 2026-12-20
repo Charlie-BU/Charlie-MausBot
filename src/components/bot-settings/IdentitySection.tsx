@@ -1,4 +1,4 @@
-import { BuiAction, BuiButton, BuiEditor, BuiTextField } from "@/beautiful";
+import { BuiButton, BuiInput, BuiTextArea } from "@/beautiful";
 import { useState } from "react";
 import { DefaultBotHideRow } from "../DefaultBotControls";
 import { BookOpen } from "lucide-react";
@@ -57,21 +57,21 @@ export function IdentitySection({
             >{t(kind === "female" ? "newBot.randomFemaleName" : "newBot.randomMaleName")}</BuiButton>)}
           </div>}
         </div>
-        <BuiTextField
+        <BuiInput
           id={`bot-name-${bot.id}`}
           maxLength={BOT_PROFILE_LIMITS.name}
           value={bot.name}
           placeholder={namePlaceholder}
-          onChange={(e) => patch({ name: e.target.value })}
+          onChange={(value) => patch({ name: value })}
         />
       </div>}
       {shows("avatar") && <BotProfileAvatarCard bot={bot} activeState={activeState} mascotMotion={mascotMotion} onPatch={patch} />}
       {shows("title") && <Field label={t("botSettings.identity.title")}>
-        <BuiTextField
+        <BuiInput
           maxLength={BOT_PROFILE_LIMITS.title}
           placeholder={t("botSettings.identity.titlePlaceholder")}
           value={bot.title}
-          onChange={(e) => patch({ title: e.target.value })}
+          onChange={(value) => patch({ title: value })}
         />
       </Field>}
       {shows("blurb") && <div className="block">
@@ -79,20 +79,20 @@ export function IdentitySection({
           <label htmlFor={`bot-instructions-${bot.id}`} className="text-[13px] font-medium">
             {t("botSettings.identity.blurb")}
           </label>
-          <BuiAction kind="link" className="inline-flex items-center gap-1"
+          <BuiButton variant="link" className="inline-flex items-center gap-1"
             onClick={() => setInstructionsOpen(true)}
           >
             <BookOpen size={12} /> {t("botSettings.identity.viewFull")}
-          </BuiAction>
+          </BuiButton>
         </div>
-        <BuiEditor
+        <BuiTextArea
           id={`bot-instructions-${bot.id}`}
           className="min-h-[72px] resize-y leading-relaxed"
           maxLength={BOT_PROFILE_LIMITS.description}
           placeholder={t("botSettings.identity.blurbPlaceholder")}
           aria-label={t("botSettings.identity.blurb")}
           value={bot.description}
-          onChange={(e) => patch({ description: e.target.value })}
+          onChange={(value) => patch({ description: value })}
         />
         <div className="mt-1.5 flex items-start justify-between gap-3 text-[12px] text-bui-muted">
           <span>{t("botSettings.identity.blurbHelp")}</span>

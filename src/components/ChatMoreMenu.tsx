@@ -14,7 +14,7 @@ import { t } from "@/lib/i18n";
 import { useContextAction } from "./ContextWarning";
 import { ELEVATED_OPEN } from "./elevated";
 import { ShortcutHint } from "./ShortcutHint";
-import { SidebarPopoverMenu, type SidebarMenuItem } from "./SidebarPopoverMenu";
+import { ActionMenu, SidebarPopoverMenu, type SidebarMenuItem } from "./SidebarPopoverMenu";
 import { openBotSettings } from "./bot-panel/panel-link";
 import { ShareBotButton, useTeamName } from "./bot-access/ShareBotButton";
 import { UsageBars } from "./EngineUsage";
@@ -119,7 +119,7 @@ export function useChatMoreItems(profile: Bot, phoneHeader = false, history?: Bo
       label: t("chat.usage.menu"),
       icon: <Gauge size={16} />,
       separatorBefore: true,
-      trailing: <span title={usage.detail} data-testid="usage-chip" className="tabular-nums text-[12px] text-ink-secondary">{usage.short}</span>,
+      trailing: <span data-bui-hint={usage.detail} data-testid="usage-chip" className="tabular-nums text-[12px] text-bui-muted">{usage.short}</span>,
       onSelect: () => openBotSettings(dispatch, "usage"),
     } satisfies SidebarMenuItem] : []),
     ...(remoteClient ? [] : [{
@@ -200,9 +200,8 @@ const exportItems = (items: SidebarMenuItem[]): SidebarMenuItem[] => [
 export function ExportMore({ bot }: { bot: Bot }) {
   const { items } = useChatMoreItems(bot);
   return (
-    <SidebarPopoverMenu items={exportItems(items)} ariaLabel={t("chat.more")} align="end" triggerTitle={t("chat.more")}
-      triggerClassName="flex shrink-0 rounded-md p-1.5 text-ink-secondary interaction:bg-raised/50 hover:text-ink aria-expanded:bg-ink/[0.06]"
-      renderTrigger={() => <MoreHorizontal size={16} aria-hidden="true" />} />
+    <ActionMenu items={exportItems(items)} ariaLabel={t("chat.more")} triggerTitle={t("chat.more")}
+      icon={<MoreHorizontal size={16} aria-hidden />} triggerClassName="shrink-0 text-bui-muted aria-expanded:bg-bui-hover" />
   );
 }
 
@@ -223,27 +222,13 @@ function ShareMenu({ bot, className }: { bot: Bot; className: string }) {
   );
 }
 
-/** The same menu as the chat header's plain ⋯ in Advanced mode, opening on hover below the header. */
-export function ChatHeaderMenu({ bot, history, openOnHover = true }: { bot: Bot; history?: Bot["messages"]; openOnHover?: boolean }): JSX.Element {
+export function ChatHeaderMenu({ bot, history }: { bot: Bot; history?: Bot["messages"] }): JSX.Element {
   const { items, on } = useChatMoreItems(bot, false, history);
   return (
-    <SidebarPopoverMenu
-      items={items}
-      ariaLabel={t("chat.more")}
-      openOnHover={openOnHover}
-      placement="below"
-      renderTrigger={({ open }) => (
-        <span
-          data-testid="chat-more"
-          className={cn(
-            "flex size-8 max-md:size-11 items-center justify-center rounded-full transition-colors interaction:bg-raised/50",
-            open || on ? "text-accent" : "text-ink-secondary hover:text-ink",
-          )}
-          title={t("chat.more")}
-        >
-          <MoreHorizontal size={18} />
-        </span>
-      )}
-    />
+    <ActionMenu items={items} ariaLabel={t("chat.more")} menuWidth={288} triggerTitle={t("chat.more")}
+      triggerClassName={cn("size-8 rounded-full p-0 max-md:size-11 aria-expanded:bg-bui-hover aria-expanded:text-bui-ink",
+        on ? "text-bui-brand" : "text-bui-muted")}>
+      <MoreHorizontal data-testid="chat-more" size={18} aria-hidden />
+    </ActionMenu>
   );
 }

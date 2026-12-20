@@ -31,7 +31,18 @@ interface SavedBot { id: string; name: string; toolScope?: { allow?: string[]; d
     }, { timeout: 600_000, interval: 250 }).toBe(true);
     const ui = (verb: string, ...args: string[]) => runControlOmb(["ui", verb, "--ui", info.ui, ...args]) as Promise<Record<string, any>>;
     const evaluate = async (js: string) => (await ui("eval", "--js", js)).result;
-    const click = (name: string) => ui("click", "--name", name);
+    const click = async (name: string) => {
+      if (name === "Save tool selection") {
+        await expect.poll(() => evaluate(`(() => {
+          const button = [...document.querySelectorAll('[data-tool-selection] button')].find(b => b.textContent === 'Save tool selection');
+          if (!button || button.disabled) return false;
+          button.scrollIntoView({ block: 'center' });
+          const rect = button.getBoundingClientRect();
+          return button.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+        })()`)).toBe(true);
+      }
+      return ui("click", "--name", name);
+    };
     const snapshot = async () => (await ui("snapshot")).snapshot as string;
     const bots = async (): Promise<SavedBot[]> => (await fetch(`${info.url}/api/bots?messages=0`).then(response => response.json())).bots;
     const initial = await bots();
@@ -41,11 +52,15 @@ interface SavedBot { id: string; name: string; toolScope?: { allow?: string[]; d
       const button = [...document.querySelectorAll('main > div button')].find(button => button.textContent.trim().endsWith(': ' + ${JSON.stringify(name)}));
       if (!button) throw new Error('Missing fixture bot'); button.click(); return true;
     })()`);
-    const mode = (value: "all" | "custom") => evaluate(`(() => {
-      const select = document.querySelector('select[aria-label="Tool selection"]');
-      if (!select || select.disabled) throw new Error('Selection is unavailable');
-      select.value = ${JSON.stringify(value)}; select.dispatchEvent(new Event('change', { bubbles: true })); return true;
-    })()`);
+    const mode = async (value: "all" | "custom") => {
+      const name = value === "custom" ? "Custom selection" : "All current tools";
+      await evaluate(`(() => {
+        const item = [...document.querySelectorAll('[data-tool-selection] [role=radio]')].find(button => button.textContent === ${JSON.stringify(name)});
+        if (!item || item.disabled) throw new Error("Selection is unavailable");
+        item.scrollIntoView({ block: "center" }); item.click(); return true;
+      })()`);
+      await expect.poll(() => evaluate(`document.querySelector('[data-tool-selection] [aria-checked=true][role=radio]')?.textContent`)).toBe(name);
+    };
     const fill = async (name: string, text: string) => {
       // Use the native setter for a deterministic React change, as in the
       // existing UI tests; saving still uses the real button and API.
@@ -78,6 +93,7 @@ interface SavedBot { id: string; name: string; toolScope?: { allow?: string[]; d
     await expect.poll(snapshot).toContain("No tools selected");
     await mode("all"); await click("Save tool selection");
     await expect.poll(() => scope()).toBeUndefined();
+    await expect.poll(() => evaluate("document.querySelector('[data-tool-selection] [role=status]')?.textContent")).toBe("All current tools");
 
     // A rejected save must leave the server and saved status unrestricted,
     // while keeping the edit available for a successful retry.
@@ -96,6 +112,7 @@ interface SavedBot { id: string; name: string; toolScope?: { allow?: string[]; d
     expect(await scope()).toBeUndefined();
     await click("Save tool selection");
     await expect.poll(() => scope()).toEqual({ allow: ["native:*"], deny: [] });
+    await expect.poll(() => evaluate("document.querySelector('[data-tool-selection] [role=status]')?.textContent")).toBe("Custom selection saved");
 
     // Hold a failure across a real bot switch. Its late error and draft
     // cannot populate the second bot's editor or write to that bot.
@@ -140,7 +157,7 @@ interface SavedBot { id: string; name: string; toolScope?: { allow?: string[]; d
     await runControlOmb(["send", "--bot", first.id, "--text", "Stay active for the settings test.", "--url", info.url]);
     await expect.poll(async () => (await bots()).find(bot => bot.id === first.id)?.busy).toBe(true);
     await expect.poll(async () => await snapshot()).toContain("Added access applies from its next turn");
-    expect(await evaluate("document.querySelector('select[aria-label=\"Tool selection\"]')?.disabled")).toBe(false);
+    expect(await evaluate("document.querySelector('[data-tool-selection] [role=radio]')?.disabled")).toBe(false);
     await runControlOmb(["interrupt", "--bot", first.id, "--url", info.url]);
     await runControlOmb(["wait", "--bot", first.id, "--timeout", "30", "--url", info.url]);
     await expect.poll(async () => await snapshot()).not.toContain("Added access applies from its next turn");

@@ -28,7 +28,7 @@ export function ToolPageHeader({ backLabel, onBack, backRef, children }: {
 }) {
   const macInset = useMacInset();
   return (
-    <header className="bui-tool-head ps-14 md:ps-4" style={macInset ? DRAG : undefined}>
+    <header className="bui-tool-head ps-16 md:ps-4" style={macInset ? DRAG : undefined}>
       <div className="flex flex-wrap items-center gap-2">
         <BuiIconButton ref={backRef} onClick={onBack} label={backLabel} className="touch-hit"
           style={macInset ? NO_DRAG : undefined} icon={<ArrowLeft size={18} aria-hidden className="rtl:-scale-x-100" />} />

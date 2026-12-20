@@ -1,14 +1,39 @@
-import { useState } from "react";
-import { CheckCheck, Loader2, Pause, Play, Share2, SlidersHorizontal, SquarePen, Trash2, Users } from "lucide-react";
+import { useLayoutEffect, useRef, useState, type HTMLAttributes } from "react";
+import { CheckCheck, Pause, Play, Share2, SlidersHorizontal, SquarePen, Trash2, Users } from "lucide-react";
 import { isPausedHere, setPaused } from "@/lib/bot-pause";
 import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
 import { cn } from "@/lib/cn";
 import { departmentUnread, markDepartmentRead } from "@/lib/folder-read";
 import { t } from "@/lib/i18n";
 import { api, useStore } from "@/state/store";
-import { MENU_ITEM } from "./menu-recipe";
+import { BuiButton, GlideMenu, useBuiScope } from "@/beautiful";
+import { clampMenuPosition } from "@/lib/clamp-menu-position";
 
-/** A department's menu, from its line's ⋯ or a right-click on its name. */
+export function DepartmentMenu({ x, y, closing, ...props }: HTMLAttributes<HTMLDivElement> & {
+  x: number; y: number; closing: boolean;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const menu = ref.current;
+    if (!menu || closing) return;
+    const place = () => {
+      const { left, top } = clampMenuPosition(x, y, menu.offsetWidth, menu.offsetHeight);
+      menu.style.left = `${left}px`;
+      menu.style.top = `${top}px`;
+    };
+    place();
+    const observer = new ResizeObserver(place);
+    observer.observe(menu);
+    window.addEventListener("resize", place);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", place);
+    };
+  }, [x, y, closing]);
+  return <GlideMenu ref={ref} role="menu" {...props} {...useBuiScope("bui-menu-popup bui-department-menu")}
+    data-state={closing ? "closed" : "open"} />;
+}
+
 /** Reads every conversation of the department's bots and its group chats; shown only while something there is unread. */
 function MarkDepartmentRead({ name, className, onDone }: { name: string; className: string; onDone: () => void }) {
   const { state, dispatch } = useStore();
@@ -26,9 +51,9 @@ function MarkDepartmentRead({ name, className, onDone }: { name: string; classNa
       setReading(false);
     }
   };
-  return <button type="button" role="menuitem" data-team-mark-read className={className} disabled={reading} onClick={() => void read()}>
-    {reading ? <Loader2 size={16} className="animate-spin" /> : <CheckCheck size={16} />}{reading ? t("team.markingAllRead") : t("team.markAllRead")}
-  </button>;
+  return <BuiButton variant="ghost" role="menuitem" data-glide-row="" data-team-mark-read className={className} loading={reading} icon={<CheckCheck size={16} />} onClick={() => void read()}>
+    {reading ? t("team.markingAllRead") : t("team.markAllRead")}
+  </BuiButton>;
 }
 
 /** Pause or resume every bot in the department: only the owner or an admin. */
@@ -48,9 +73,9 @@ function PauseDepartment({ name, className, onDone }: { name: string; className:
       setSaving(false);
     }
   };
-  return <button type="button" role="menuitem" data-team-pause={paused ? "resume" : "pause"} className={className} disabled={saving} onClick={() => void toggle()}>
-    {saving ? <Loader2 size={16} className="animate-spin" /> : paused ? <Play size={16} /> : <Pause size={16} />}{t(paused ? "pause.resumeDepartment" : "pause.pauseDepartment")}
-  </button>;
+  return <BuiButton variant="ghost" role="menuitem" data-glide-row="" data-team-pause={paused ? "resume" : "pause"} className={className} loading={saving} icon={paused ? <Play size={16} /> : <Pause size={16} />} onClick={() => void toggle()}>
+    {t(paused ? "pause.resumeDepartment" : "pause.pauseDepartment")}
+  </BuiButton>;
 }
 
 export function TeamMenuItems({ onAddBots, onRename, onShare, onDelete, onSetForAll, department, onRead }: {
@@ -63,16 +88,16 @@ export function TeamMenuItems({ onAddBots, onRename, onShare, onDelete, onSetFor
   onDelete: () => void;
   onSetForAll?: () => void;
 }) {
-  const item = cn(MENU_ITEM, "interaction:bg-raised/50 [&>svg]:text-ink-secondary");
+  const item = "bui-menu-item";
   return (
     <>
-      <button type="button" role="menuitem" autoFocus className={item} onClick={onAddBots}><Users size={16} />{t("team.addBots")}</button>
+      <BuiButton variant="ghost" role="menuitem" data-glide-row="" autoFocus className={item} onClick={onAddBots}><Users size={16} />{t("team.addBots")}</BuiButton>
       {department !== undefined && <MarkDepartmentRead name={department} className={cn(item, "disabled:opacity-60")} onDone={onRead ?? (() => {})} />}
       {department !== undefined && <PauseDepartment name={department} className={cn(item, "disabled:opacity-60")} onDone={onRead ?? (() => {})} />}
-      {onSetForAll && <button type="button" role="menuitem" className={item} onClick={onSetForAll}><SlidersHorizontal size={16} />{t("teamSettings.menu")}</button>}
-      <button type="button" role="menuitem" className={item} onClick={onRename}><SquarePen size={16} />{t("team.rename")}</button>
-      <button type="button" role="menuitem" className={item} onClick={onShare}><Share2 size={16} />{t("team.shareDepartment")}</button>
-      <button type="button" role="menuitem" className={cn(item, "text-danger [&>svg]:text-danger")} onClick={onDelete}><Trash2 size={16} />{t("team.delete")}</button>
+      {onSetForAll && <BuiButton variant="ghost" role="menuitem" data-glide-row="" className={item} onClick={onSetForAll}><SlidersHorizontal size={16} />{t("teamSettings.menu")}</BuiButton>}
+      <BuiButton variant="ghost" role="menuitem" data-glide-row="" className={item} onClick={onRename}><SquarePen size={16} />{t("team.rename")}</BuiButton>
+      <BuiButton variant="ghost" role="menuitem" data-glide-row="" className={item} onClick={onShare}><Share2 size={16} />{t("team.shareDepartment")}</BuiButton>
+      <BuiButton variant="ghost" role="menuitem" data-glide-row="" className={cn(item, "bui-menu-item-danger")} onClick={onDelete}><Trash2 size={16} />{t("team.delete")}</BuiButton>
     </>
   );
 }

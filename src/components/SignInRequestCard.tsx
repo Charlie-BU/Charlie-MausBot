@@ -1,7 +1,7 @@
-import { BuiAlert, BuiChoiceRow } from "@/beautiful";
+import { BuiAlert, BuiChoiceRow, IconLoader } from "@/beautiful";
 import { InboxRequest, InboxPrimary, InboxAction } from "./inbox/InboxRequest";
 import { useRef, useState } from "react";
-import { Check, KeyRound, Loader2, LockKeyhole, LogIn, RefreshCw, X } from "lucide-react";
+import { Check, KeyRound, LockKeyhole, LogIn, RefreshCw, X } from "lucide-react";
 
 export { SignInBanner } from "./SignInBanner";
 import { browserMatesOf } from "../../shared/logins";
@@ -105,14 +105,14 @@ export function SignInRequestCard({
     const retry = !card.resumed && !stopped && error ? (
       <button type="button" onClick={() => void answer(outcome === "done" ? "done" : "cancel")} disabled={pending !== null}
         className={cn(STATUS_TEXT_ACTION, "text-accent-text")}>
-        {pending ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
+        {pending ? <IconLoader size={14} /> : <RefreshCw size={14} />}
         {t("signIn.retry")}
       </button>
     ) : undefined;
     return (
       <AskSettledLine
         ariaLabel={t("signIn.title")}
-        icon={outcome === "cancelled" ? <X size={13} className="text-ink-tertiary" /> : card.resumed || stopped ? undefined : error ? <LogIn size={13} /> : <Loader2 size={13} className="animate-spin" />}
+        icon={outcome === "cancelled" ? <X size={13} className="text-ink-tertiary" /> : card.resumed || stopped ? undefined : error ? <LogIn size={13} /> : <IconLoader size={13} />}
         action={retry}
         detail={error && <p role="alert" className="ms-[19px] mt-1 text-[12px] text-danger">{error}</p>}
       >
@@ -144,7 +144,7 @@ export function SignInRequestCard({
       stays
       footer={saving ? undefined : <>
         <Action type="button" onClick={() => void answer("cancel")} disabled={pending !== null} className={cn(ASK_CHIP, ASK_CHIP_IDLE)}>
-          {pending === "cancel" ? <Loader2 size={14} className="animate-spin" /> : <X size={14} />}
+          {pending === "cancel" ? <IconLoader size={14} /> : <X size={14} />}
           {t("signIn.cancel")}
         </Action>
         <Action type="button" onClick={open} disabled={pending !== null} className={cn(ASK_CHIP, ASK_CHIP_IDLE)}>
@@ -158,7 +158,7 @@ export function SignInRequestCard({
           </Action>
         )}
         <Primary type="button" onClick={() => void answer("done")} disabled={pending !== null} {...askPrimary(color)}>
-          {pending === "done" ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
+          {pending === "done" ? <IconLoader size={14} /> : <Check size={14} />}
           {t("signIn.done")}
         </Primary>
       </>}

@@ -1,4 +1,4 @@
-import { BuiAction } from "@/beautiful";
+import { BuiButton } from "@/beautiful";
 import { cn } from "@/lib/cn";
 import type { TeamPeople } from "@/state/team-people";
 import { nameOf, personOf } from "./access";
@@ -30,11 +30,11 @@ export function PeopleStack({ entries, team, size = 22, shown = STACK_SHOWN, rin
   return (
     <span role="group" aria-label={names(entries)} data-access-stack={entries.length} className={cn("flex shrink-0 rtl:space-x-reverse", overlap)}>
       {entries.slice(0, shown).map((entry) => (
-        <BuiAction kind="custom" key={entry} aria-haspopup="dialog" data-access-face={entry} title={nameOf(entry, team)} aria-label={nameOf(entry, team)} onClick={onOpen}
-          className={cn("flex ring-2", ring, face)}><EntryFace person={personOf(entry, team)} size={size} /></BuiAction>
+        <BuiButton variant="ghost" key={entry} aria-haspopup="dialog" data-access-face={entry} data-bui-hint={nameOf(entry, team)} aria-label={nameOf(entry, team)} onClick={onOpen}
+          className={cn("flex h-auto p-0 ring-2", ring, face)}><EntryFace person={personOf(entry, team)} size={size} /></BuiButton>
       ))}
-      {rest.length > 0 && <BuiAction kind="custom" aria-haspopup="dialog" data-access-more={rest.length} title={names(rest)} aria-label={names(rest)} onClick={onOpen}
-        style={box} className={cn(more, face)}>+{rest.length}</BuiAction>}
+      {rest.length > 0 && <BuiButton variant="ghost" aria-haspopup="dialog" data-access-more={rest.length} data-bui-hint={names(rest)} aria-label={names(rest)} onClick={onOpen}
+        style={box} className={cn(more, face, "h-auto gap-0")}>+{rest.length}</BuiButton>}
     </span>
   );
 }

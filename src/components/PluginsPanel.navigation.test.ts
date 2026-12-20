@@ -78,7 +78,7 @@ const SEARCH = 15;
 const HOSTED_CONNECTED = 18;
 const TAB = 16;
 
-type Node = ReactElement<{ children?: ReactNode; "aria-pressed"?: boolean; "data-apps-filter"?: string; onClick?: () => void; [key: string]: unknown }>;
+type Node = ReactElement<{ children?: ReactNode; pressed?: boolean; "data-apps-filter"?: string; onClick?: () => void; [key: string]: unknown }>;
 function nodes(value: ReactNode): Node[] {
   return Children.toArray(value).flatMap((child) => {
     if (!isValidElement(child)) return [];
@@ -467,13 +467,14 @@ describe("Apps pop-up", () => {
 
   it("filters with chips, keeping the MCP chip on the store's surface", () => {
     const initial = render();
-    expect(chip(initial.nodes, "all").props["aria-pressed"]).toBe(true);
+    expect(chip(initial.nodes, "all").props.pressed).toBe(true);
+    expect(initial.html).toMatch(/<button(?=[^>]*data-apps-filter="all")(?=[^>]*aria-pressed="true")[^>]*>/);
     chip(initial.nodes, "mcp").props.onClick!();
     expect(fixture.dispatch).toHaveBeenLastCalledWith({ type: "togglePlugins", open: true, surface: "mcp" });
 
     fixture.surface = "mcp";
     const mcp = render();
-    expect(chip(mcp.nodes, "mcp").props["aria-pressed"]).toBe(true);
+    expect(chip(mcp.nodes, "mcp").props.pressed).toBe(true);
     expect(mcp.html).toContain("MCP inventory");
     expect(mcp.html).not.toContain("data-app-tile");
     chip(mcp.nodes, "connected").props.onClick!();
@@ -491,7 +492,7 @@ describe("Apps pop-up", () => {
   it("shows only connected apps, and no MCP section, under Connected", () => {
     fixture.overrides.set(16, "connected");
     const { html, nodes: tree } = render();
-    expect(chip(tree, "connected").props["aria-pressed"]).toBe(true);
+    expect(chip(tree, "connected").props.pressed).toBe(true);
     expect(html).toContain('data-app-tile="slack"');
     expect(html).not.toContain('data-app-tile="gmail"');
     expect(html).not.toContain("MCP inventory");
@@ -519,8 +520,8 @@ describe("Apps pop-up", () => {
     const design = render();
     expect(design.html.match(/data-app-tile="(?!whop)[^"]*"/g)).toEqual(['data-app-tile="figma"']);
     expect([...design.html.matchAll(/<h3 id="[^"]*"[^>]*>([^<]*)/g)].map((match) => match[1])).toEqual(["Design"]);
-    expect(chip(design.nodes, "all").props["aria-pressed"]).toBe(false);
-    expect(design.nodes.find((node) => node.props["data-apps-category"] === "Design")!.props["aria-pressed"]).toBe(true);
+    expect(chip(design.nodes, "all").props.pressed).toBe(false);
+    expect(design.nodes.find((node) => node.props["data-apps-category"] === "Design")!.props.pressed).toBe(true);
     fixture.overrides.set(20, null);
     const again = render();
     expect(again.html.match(/>View all</g)).toHaveLength(1);
@@ -542,7 +543,7 @@ describe("Apps pop-up", () => {
     let { html, nodes: tree } = render();
     expect(tiles(html)).toEqual(["notion"]);
     expect(headings(html)).toEqual(["Search results"]);
-    expect(chip(tree, "connected").props["aria-pressed"]).toBe(true);
+    expect(chip(tree, "connected").props.pressed).toBe(true);
 
     fixture.overrides.set(TAB, "marketplace");
     fixture.overrides.set(CATEGORY, "Design");
@@ -628,9 +629,9 @@ describe("Apps pop-up", () => {
 
   it("pairs the search with an MCP servers pill and puts the connected count, with app icons, in the header", () => {
     const { html, nodes: tree } = render();
-    expect(chip(tree, "mcp").props["aria-pressed"]).toBe(false);
+    expect(chip(tree, "mcp").props.pressed).toBe(false);
     const indicator = chip(tree, "connected");
-    expect(indicator.props["aria-pressed"]).toBe(false);
+    expect(indicator.props.pressed).toBe(false);
     expect(html).toContain("1 connected");
     indicator.props.onClick!();
     expect(fixture.overrides.get(16)).toBe("connected");

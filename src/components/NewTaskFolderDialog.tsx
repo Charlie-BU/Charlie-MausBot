@@ -1,4 +1,4 @@
-import { BuiButton, BuiModal, BuiTextField } from "@/beautiful";
+import { BuiButton, BuiInput, BuiModal } from "@/beautiful";
 import { useEffect, useId, useRef, useState } from "react";
 import { FolderOpen } from "lucide-react";
 import { useStore, type Bot } from "@/state/store";
@@ -42,8 +42,8 @@ export function NewTaskFolderDialog({ bot, onClose, onReturnFocus }: { bot: Bot;
           onError: (message) => { pending.current = false; setSaving(false); setError(message); } });
       }}>
         <label className="mt-4 block text-[12px] text-bui-muted">{t("task.folder.path")}
-          <BuiTextField ref={input} aria-invalid={!!error} value={cwd} disabled={saving} aria-describedby="new-task-folder-description" autoComplete="off" spellCheck={false}
-            onChange={(event) => { setCwd(event.target.value); setError(null); }} placeholder={t("task.folder.placeholder")}
+          <BuiInput ref={input} aria-invalid={!!error} value={cwd} disabled={saving} aria-describedby="new-task-folder-description" autoComplete="off" spellCheck={false}
+            onChange={(value) => { setCwd(value); setError(null); }} placeholder={t("task.folder.placeholder")}
             className="mt-1 w-full font-mono" />
         </label>
         {error && <p role="alert" className="mt-2 text-[12px] text-bui-danger">{error}</p>}

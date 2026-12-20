@@ -1,4 +1,4 @@
-import { BuiAction } from "@/beautiful";
+import { BuiButton } from "@/beautiful";
 import { useEffect, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Video } from "lucide-react";
 
@@ -109,11 +109,11 @@ export function CalendarEventCard({
     : primary ? <BotAvatar bot={primary} state={status ? statusState(status) : paused ? "sleeping" : "idle"} size={size} animated={status === "running" || status === "waiting"} /> : null;
 
   return (
-    <BuiAction kind="custom"
+    <BuiButton variant="ghost"
       data-event-card
       data-event-fit={fit}
       draggable={canMove}
-      title={cronHint ? `${details}\n${cronHint}` : details}
+      data-bui-hint={cronHint ? `${details}\n${cronHint}` : details}
       onDragStart={(event) => {
         if (!canMove) return event.preventDefault();
         event.dataTransfer.effectAllowed = "move";
@@ -123,7 +123,7 @@ export function CalendarEventCard({
       aria-pressed={selected}
       aria-label={`${name}, ${niceTime(item.at)}${paused ? `, ${t("routines.pausedSchedule")}` : statusLabel ? `, ${statusLabel}` : ""}`}
       className={cn(
-        "bui-calendar-event group absolute z-10 overflow-hidden rounded-bui-chip border border-l-[3px] text-left transition hover:z-20 focus:z-20 focus:outline-none focus-visible:ring-2 focus-visible:ring-bui-brand",
+        "bui-calendar-event group absolute z-10 block overflow-hidden active:transform-none rounded-bui-chip border border-l-[3px] text-left transition hover:z-20 focus:z-20 focus:outline-none focus-visible:ring-2 focus-visible:ring-bui-brand",
         fit === "roomy" ? "px-1.5 py-1" : "px-1.5 py-0",
         paused && "border-dashed opacity-85",
         status === "cancelled" && "opacity-55",
@@ -161,6 +161,6 @@ export function CalendarEventCard({
         <div className="flex h-full min-w-0 items-center truncate text-[10px] font-semibold leading-none">{name}</div>
       )}
       {isCall && <div onPointerDown={beginResize} className="absolute inset-x-1 bottom-0 h-1.5 cursor-ns-resize rounded-full opacity-0 transition group-hover:opacity-100" aria-label={t("routines.event.resize")}><div className="mx-auto mt-0.5 h-0.5 w-5 rounded-full bg-current opacity-50" /></div>}
-    </BuiAction>
+    </BuiButton>
   );
 }

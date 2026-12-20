@@ -2,13 +2,14 @@
 import { act, createElement as h, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
-import { BuiSelect } from "./controls";
-import { BuiAction, BuiEditor, BuiTextField } from "./actions";
+import { BuiButton, BuiChip, BuiInput, BuiTextArea, BuiSelect } from "./controls";
 import { BuiDatePicker } from "./DatePicker";
+import { GlideMenu } from "./GlideMenu";
+import { BuiTooltip } from "./Tooltip";
 import { BuiField, BuiIconButton, BuiProgress, BuiSearch, BuiSecretInput } from "./fields";
 import { BuiDialogBody, BuiDropdown, BuiModal } from "./overlays";
 import { ConfirmDialog } from "../components/ConfirmDialog";
-import { BuiApp, BuiProvider, buiToast } from "./provider";
+import { BuiApp, BuiProvider, BuiToast, buiToast } from "./provider";
 
 beforeAll(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -42,20 +43,39 @@ it("shares the app palette with portals without changing the host's type or them
   const html = document.documentElement;
   const existing = [html.className, html.dataset.theme, html.dataset.buiTheme];
   html.dataset.skin = "midnight";
-  await act(async () => root.render(h(BuiApp, { children: h(BuiAction, { kind: "chip" }, "Send") })));
+  await act(async () => root.render(h(BuiApp, { children: h(BuiChip, { pressed: false }, "Send") })));
   expect([html.className, html.dataset.theme, html.dataset.buiTheme]).toEqual([existing[0], existing[1], "dark"]);
   await act(async () => root.render(null));
   expect([html.className, html.dataset.theme, html.dataset.buiTheme]).toEqual(existing);
 });
 
+it.each([["darwin", "56px"], ["win32", "56px"], [undefined, "24px"]])(
+  "places directory dialogs below the %s window controls", async (platform, inset) => {
+    const original = Object.getOwnPropertyDescriptor(window, "ogb");
+    try {
+      Object.defineProperty(window, "ogb", { value: platform ? { platform } : undefined, configurable: true });
+      await act(async () => root.render(h(BuiModal, {
+        open: true, inline: true, layout: "directory", blur: false, title: "Apps", onClose: vi.fn(), children: "Catalog",
+      })));
+      const frame = find('[data-dialog-layout="directory"]');
+      expect(frame.style.getPropertyValue("--glass-popup-top")).toBe(inset);
+      expect(frame.classList.contains("bui-backdrop-flat")).toBe(true);
+      expect(frame.querySelector('[role="dialog"]')?.textContent).toContain("Catalog");
+    } finally {
+      if (original) Object.defineProperty(window, "ogb", original);
+      else Reflect.deleteProperty(window, "ogb");
+    }
+  },
+);
+
 it("preserves native field refs and form actions without submitting on a row click", async () => {
   const submit = vi.fn();
   const ref = { current: null as HTMLInputElement | null };
   await act(async () => root.render(h("form", { onSubmit: e => { e.preventDefault(); submit(); } },
-    h(BuiTextField, { ref, name: "secret", type: "password", defaultValue: "test", autoComplete: "off" }),
-    h(BuiEditor, { name: "note", defaultValue: "First line\nSecond line" }),
-    h(BuiAction, { kind: "option", "aria-pressed": true }, "Pick"),
-    h(BuiAction, { kind: "inline", type: "submit" }, "Save"),
+    h(BuiInput, { ref, name: "secret", type: "password", defaultValue: "test", autoComplete: "off" }),
+    h(BuiTextArea, { name: "note", defaultValue: "First line\nSecond line" }),
+    h(BuiChip, { pressed: true }, "Pick"),
+    h(BuiButton, { htmlType: "submit" }, "Save"),
   )));
   expect(ref.current).toBe(find("input"));
   expect(ref.current?.autocomplete).toBe("off");
@@ -182,6 +202,131 @@ it("dismisses search, then dialog, ignores IME Escape and returns to the invokin
   expect(document.body.style.overflow).toBe("auto");
 });
 
+it("moves the same hover surface between rows and accounts for scroll, padding and disabled items", async () => {
+  await act(async () => root.render(h(GlideMenu, null, ["first", "second", "locked"].map(id => {
+    const props = { key: id, id, disabled: id === "locked", "data-glide-row": "" };
+    return h(BuiButton, props, id);
+  }))));
+  const menu = find(".bui-glide");
+  const highlight = find(".bui-glide-highlight");
+  menu.scrollTop = 35;
+  menu.scrollLeft = 11;
+  vi.spyOn(menu, "getBoundingClientRect").mockReturnValue(new DOMRect(8, 52, 250, 125));
+  for (const [id, top] of [["first", 61], ["second", 101]] as const) {
+    const row = find("#" + id);
+    vi.spyOn(row, "getBoundingClientRect").mockReturnValue(new DOMRect(17, top, 202, 40));
+    await act(async () => { row.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })); });
+    expect(find(".bui-glide-highlight")).toBe(highlight);
+    expect(highlight.style.opacity).toBe("1");
+    expect(highlight.style.transform).toBe(`translate3d(${9 + menu.scrollLeft}px, ${top - 52 + menu.scrollTop}px, 0)`);
+    expect(highlight.style.width).toBe("202px");
+  }
+  await act(async () => { find("#locked").dispatchEvent(new MouseEvent("mouseover", { bubbles: true })); });
+  expect(highlight.style.opacity).toBe("0");
+});
+
+it("reveals keyboard options without scrolling a clipped option on pointer movement", async () => {
+  const scroll = vi.fn();
+  function Picker() {
+    const [id, setId] = useState("first");
+    return h(GlideMenu, {
+      activeId: id, rowSelector: "[role=option]", role: "listbox", firstScroll: "center", tabIndex: 0,
+      onKeyDown: () => setId("last"),
+    }, ["first", "second", "last"].map(key => h("div", {
+      key, id: key, role: "option", onMouseMove: () => setId(key),
+      ref: (node: HTMLDivElement | null) => { if (node) node.scrollIntoView = scroll; },
+    }, key)));
+  }
+  await act(async () => root.render(h(Picker)));
+  expect(scroll).toHaveBeenCalledWith({ block: "center" });
+  scroll.mockClear();
+  await act(async () => {
+    find("[role=listbox]").focus();
+    find("#second").dispatchEvent(new MouseEvent("mousemove", { bubbles: true }));
+  });
+  expect(scroll).not.toHaveBeenCalled();
+  expect(find(".bui-glide-highlight").style.opacity).toBe("1");
+  await act(async () => { find("[role=listbox]").dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true })); });
+  expect(scroll).toHaveBeenCalledWith({ block: "nearest" });
+});
+
+it("shows a clipped row's full title without covering rows that fit", async () => {
+  vi.useFakeTimers();
+  try {
+    await act(async () => root.render(h("div", null, h(BuiTooltip), h("button", {
+      "data-bui-hint": "Project check-in", "data-hint-truncated": "",
+    }, h("span", { className: "bui-row-title" }, "Project check-in")))));
+    const row = host.querySelector("button")!;
+    const title = host.querySelector(".bui-row-title")!;
+    const over = () => act(async () => {
+      row.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }));
+      vi.advanceTimersByTime(600);
+    });
+    await over();
+    expect(find('[role="tooltip"]')).toBeNull();
+    Object.defineProperty(title, "scrollWidth", { value: 250 });
+    await over();
+    expect(find('[role="tooltip"]').textContent).toBe("Project check-in");
+    await key("Escape");
+    expect(find('[role="tooltip"]')).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("opens the action menu at either end, skips unavailable actions and returns focus on Escape", async () => {
+  function Actions() {
+    const [open, setOpen] = useState(false);
+    return h(BuiDropdown, { open, onOpenChange: setOpen,
+      menu: ["locked", "first", "last"].map(id => h(BuiButton, { id, key: id, disabled: id === "locked", role: "menuitem" }, id)),
+      children: h(BuiButton, { id: "actions", onClick: () => setOpen(true) }, "More"),
+    });
+  }
+  await act(async () => root.render(h(Actions)));
+  find("#actions").focus();
+  await key("ArrowUp");
+  expect(document.activeElement).toBe(find("#last"));
+  await key("ArrowDown");
+  expect(document.activeElement).toBe(find("#first"));
+  await key("l");
+  expect(document.activeElement).toBe(find("#last"));
+  await key("Home");
+  expect(document.activeElement).toBe(find("#first"));
+  await key("Escape");
+  expect(document.activeElement).toBe(find("#actions"));
+  await key("ArrowDown");
+  expect(document.activeElement).toBe(find("#first"));
+});
+
+it("keeps a top-layer select inside its native dialog and only shows a singleton once", async () => {
+  const select = vi.fn();
+  const close = vi.fn();
+  const modal = (name: string) => h(BuiModal, {
+    key: name, title: name, open: true, topLayer: true, singleton: "welcome", onClose: close,
+    children: h(BuiSelect, {
+      "aria-label": "Engine", options: [{ value: "one", label: "One" }, { value: "two", label: "Two" }],
+      value: "one", onChange: select,
+    }),
+  });
+  await act(async () => root.render([modal("First"), modal("Second")]));
+  const dialog = find<HTMLDialogElement>("dialog[open]");
+  expect(document.querySelectorAll("dialog[open]")).toHaveLength(1);
+  expect(dialog.textContent).toContain("First");
+  await click('dialog[open] [role="combobox"]');
+  expect(dialog.contains(find('[role="listbox"]'))).toBe(true);
+  await click('dialog[open] [role="option"][data-value="two"]');
+  expect(select).toHaveBeenCalledWith("two");
+  expect(close).not.toHaveBeenCalled();
+  find<HTMLElement>('dialog[open] [role="combobox"]').focus();
+  await key("Escape", { isComposing: true });
+  expect(close).not.toHaveBeenCalled();
+  await key("Escape");
+  expect(close).toHaveBeenCalledOnce();
+  close.mockClear();
+  await act(async () => { dialog.dispatchEvent(new Event("cancel", { cancelable: true })); });
+  expect(close).toHaveBeenCalledOnce();
+});
+
 it("keeps Tab in the dialog when the focused action is in a portaled menu", async () => {
   function Actions() {
     const [open, setOpen] = useState(false);
@@ -219,8 +364,34 @@ it("confirms the current target and blocks dismissal or a second decision while 
   expect(remove.mock.calls).toEqual([["B"]]);
   expect(cancel).not.toHaveBeenCalled();
   await render("B");
+  expect(document.activeElement).toBe(find("[data-autofocus]"));
   await key("Escape");
   expect(cancel).toHaveBeenCalledOnce();
+});
+
+it("returns to a visible trigger after a drawer closes without stealing the next dialog's focus", async () => {
+  const trigger = document.createElement("button");
+  document.body.append(trigger);
+  const returnFocusRef = { current: trigger };
+  const show = (first: boolean, second: boolean) => act(async () => root.render([
+    h(BuiModal, { key: "apps", open: first, title: "Apps", onClose: vi.fn(), returnFocusRef,
+      children: h("input", { id: "search-apps" }) }),
+    h(BuiModal, { key: "settings", open: second, title: "Settings", onClose: vi.fn(),
+      children: h("input", { id: "search-settings" }) }),
+  ]));
+  try {
+    await show(true, false);
+    expect(document.activeElement).toBe(find("#search-apps"));
+    await show(false, false);
+    expect(document.activeElement).toBe(trigger);
+    await show(true, false);
+    await show(true, true);
+    expect(document.activeElement).toBe(find("#search-settings"));
+    await show(false, true);
+    expect(document.activeElement).toBe(find("#search-settings"));
+  } finally {
+    trigger.remove();
+  }
 });
 
 it("keeps the outer scroll lock when dismissing the top dialog and traps Tab at its edges", async () => {
@@ -274,4 +445,29 @@ it("restores the search caret, labels field errors and only reveals secrets on r
   await click(".bui-input-suffix button");
   expect(secret.type).toBe("password");
   expect(find("progress").hasAttribute("value")).toBe(false);
+});
+
+it("stacks owned notices with global feedback and keeps Undo reachable until focus leaves", async () => {
+  vi.useFakeTimers();
+  const done = vi.fn();
+  try {
+    await act(async () => {
+      root.render(h(BuiApp, { children: h(BuiToast, {
+        message: "Shared", durationMs: 5_000, onDone: done, children: h("button", null, "Undo"),
+      }) }));
+    });
+    await act(async () => buiToast.success("Updated"));
+    expect(document.querySelectorAll(".bui-toast-host")).toHaveLength(1);
+    expect(document.querySelectorAll(".bui-toast-host .bui-toast")).toHaveLength(2);
+    const action = find(".bui-toast button");
+    await act(async () => action.focus());
+    await act(async () => vi.advanceTimersByTime(6_000));
+    expect(done).not.toHaveBeenCalled();
+    expect(find(".bui-toast-host").textContent).toBe("SharedUndo");
+    await act(async () => action.blur());
+    await act(async () => vi.advanceTimersByTime(5_000));
+    expect(done).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.useRealTimers();
+  }
 });

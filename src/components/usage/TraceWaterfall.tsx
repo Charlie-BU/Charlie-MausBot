@@ -1,4 +1,4 @@
-import { BuiAction, BuiBadge } from "@/beautiful";
+import { BuiBadge, BuiButton } from "@/beautiful";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { ChevronDown, ChevronRight, Sparkles, X } from "lucide-react";
 import { cn } from "@/lib/cn";
@@ -110,8 +110,8 @@ function RowName({ row, models }: { row: TraceRow; models: readonly InstanceInfo
   return (
     <>
       {icon}
-      <span title={name} className={cn("truncate text-[13px] text-bui-ink", node.kind === "turn" && "font-semibold", failed && "text-bui-danger")}>{name}</span>
-      {detail && <span title={detail} className={cn("min-w-0 max-w-[52%] shrink truncate text-[12px]", failed ? "text-bui-danger" : "text-bui-muted")}>{detail}</span>}
+      <span data-hint-truncated="" data-bui-hint={name} className={cn("truncate text-[13px] text-bui-ink", node.kind === "turn" && "font-semibold", failed && "text-bui-danger")}>{name}</span>
+      {detail && <span data-bui-hint={detail} className={cn("min-w-0 max-w-[52%] shrink truncate text-[12px]", failed ? "text-bui-danger" : "text-bui-muted")}>{detail}</span>}
       {node.kind === "turn" && !node.timed && <span className="shrink-0 rounded bg-bui-canvas px-1.5 text-[11px] text-bui-muted">{t("trace.notTimed")}</span>}
     </>
   );
@@ -244,7 +244,7 @@ export function TraceWaterfall({ detail, now, actions }: { detail: TraceDetail; 
       <header className="flex items-center gap-2 px-4 py-3">
         <Sparkles size={16} className="shrink-0 text-bui-muted" aria-hidden />
         <span className="shrink-0 text-[14px] font-semibold text-bui-ink">{t("trace.title")}</span>
-        <span className="min-w-0 flex-1 truncate text-[13px] text-bui-muted" title={title}>{title}</span>
+        <span className="min-w-0 flex-1 truncate text-[13px] text-bui-muted" data-hint-truncated="" data-bui-hint={title}>{title}</span>
         {live && <LiveBadge />}
         {actions}
       </header>
@@ -282,14 +282,11 @@ export function TraceWaterfall({ detail, now, actions }: { detail: TraceDetail; 
               >
                 <div className="flex min-h-10 min-w-0 items-center gap-1.5 pr-3" style={{ paddingLeft: 6 + Math.min(5, row.depth) * 14 }}>
                   {row.expandable ? (
-                    <BuiAction kind="icon"
+                    <BuiButton variant="ghost" size="xs"
                       tabIndex={-1}
                       onClick={() => toggle(row.node.id)}
                       className="size-6 shrink-0"
-                      aria-label={t(row.open ? "trace.collapse" : "trace.expand")}
-                    >
-                      {row.open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                    </BuiAction>
+                      aria-label={t(row.open ? "trace.collapse" : "trace.expand")} icon={row.open ? <ChevronDown size={14} /> : <ChevronRight size={14} />} />
                   ) : <span className="w-6 shrink-0" />}
                   <RowName row={row} models={state.instances} />
                   {rowFailed(row.node) && row.node.kind === "turn" && <X size={13} className="shrink-0 text-bui-danger" aria-label={t("trace.failed")} />}

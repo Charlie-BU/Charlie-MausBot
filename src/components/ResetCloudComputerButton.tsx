@@ -1,7 +1,7 @@
 import { BuiButton } from "@/beautiful";
 import { useConfirmation } from "./useConfirmation";
 import { useState } from "react";
-import { Loader2, RotateCcw } from "lucide-react";
+import { RotateCcw } from "lucide-react";
 import { api } from "@/state/store";
 import { busyBoatView } from "@/lib/local-computer";
 import { t } from "@/lib/i18n";
@@ -64,11 +64,10 @@ export function ResetCloudComputerButton({ botId, botName, view, onReset }: {
   return (
     <>
       {confirmation}
-      {offered && <BuiButton size="sm" danger
+      {offered && <BuiButton icon={<RotateCcw size={12} />} loading={Boolean(resetting)} size="sm" danger
         onClick={reset}
         disabled={resetting}
         aria-busy={resetting}>
-        {resetting ? <Loader2 size={12} className="animate-spin" /> : <RotateCcw size={12} />}
         {t("computer.reset.button")}
       </BuiButton>}
       {note && <p role="status" className="text-[12px] text-bui-muted">{note}</p>}

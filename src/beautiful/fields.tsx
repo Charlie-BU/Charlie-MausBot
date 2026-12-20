@@ -1,5 +1,6 @@
 import { useId, useState, type ComponentProps, type ReactNode } from "react";
 import { Eye, EyeOff, Search } from "lucide-react";
+import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { BuiButton, BuiInput, type BuiButtonProps } from "./controls";
 
@@ -41,8 +42,12 @@ export function BuiField({ label, hint, error, children }: {
   );
 }
 
-export function BuiProgress({ label, value, max = 100 }: { label: string; value?: number; max?: number }) {
-  return <progress className="bui-progress" aria-label={label} max={max} value={value} />;
+export function BuiProgress({ label, value, max = 100, className, ...props }: Omit<ComponentProps<"progress">, "value" | "max" | "aria-label"> & {
+  label: string;
+  value?: number;
+  max?: number;
+}) {
+  return <progress {...props} className={cn("bui-progress", className)} aria-label={label} max={max} value={value} />;
 }
 
 export function BuiSkeleton({ label, rows = 3 }: { label: string; rows?: number }) {

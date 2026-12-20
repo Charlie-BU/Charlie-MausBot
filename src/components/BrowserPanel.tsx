@@ -1,6 +1,6 @@
-import { BuiAction, BuiButton, BuiModal, BuiTextField } from "@/beautiful";
+import { BuiButton, BuiInput, BuiModal, IconLoader } from "@/beautiful";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Globe, Hand, Loader2, LockKeyhole, Moon } from "lucide-react";
+import { Globe, Hand, LockKeyhole, Moon } from "lucide-react";
 import { browserUnavailableReason } from "@/lib/feature-flags";
 import { t } from "@/lib/i18n";
 import { usePageVisible } from "@/lib/page-visible";
@@ -343,7 +343,7 @@ export function LiveBrowser({ bot, signIn, page }: { bot: Bot; signIn?: BrowserS
         onRestart={restart}
       /></>}
     />
-    {error && <div role="alert" className="flex shrink-0 items-center justify-between gap-2 border-b border-bui-line px-3 py-2 text-[12px] text-bui-danger"><span>{error}</span>{!connected && <BuiAction kind="link" className="shrink-0" onClick={reconnect}>{t("browser.panel.reconnect")}</BuiAction>}</div>}
+    {error && <div role="alert" className="flex shrink-0 items-center justify-between gap-2 border-b border-bui-line px-3 py-2 text-[12px] text-bui-danger"><span>{error}</span>{!connected && <BuiButton variant="link" className="shrink-0" onClick={reconnect}>{t("browser.panel.reconnect")}</BuiButton>}</div>}
     {takeStatus === "stale" && <div role="status" className="shrink-0 border-b border-bui-line px-3 py-1.5 text-[12px] text-bui-link">{t("browser.control.stale", { name: bot.name })}</div>}
     {passkeyWall && passkeyDismissed !== nav.url && <PasskeyNotice wall={passkeyWall} botName={bot.name} onDismiss={() => setPasskeyDismissed(nav.url)} />}
     <div className="relative flex min-h-0 flex-1 flex-col bg-bui-page">
@@ -367,7 +367,7 @@ export function LiveBrowser({ bot, signIn, page }: { bot: Bot; signIn?: BrowserS
       ) : null}
       {asleep || heldElsewhere || gone || !connected || starting ? (
         <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-bui-surface/95 p-6 text-center text-[13px] text-bui-muted">
-          {asleep ? <Moon size={24} /> : heldElsewhere ? <Hand size={24} /> : gone ? <Globe size={24} /> : <Loader2 size={24} className="animate-spin" />}
+          {asleep ? <Moon size={24} /> : heldElsewhere ? <Hand size={24} /> : gone ? <Globe size={24} /> : <IconLoader size={24} />}
           <span>{asleep ? t("browser.panel.asleep") : heldElsewhere ? BROWSER_HELD_ELSEWHERE : gone ? t("browser.panel.disconnected") : !starting ? t("browser.panel.opening") : stream ? t("browser.panel.starting") : t("browser.live.botBusy", { name: bot.name })}</span>
           {asleep ? <BuiButton size="sm" disabled={asleep === "waking"} onClick={wake}>{t(asleep === "waking" ? "browser.panel.waking" : "browser.panel.wake")}</BuiButton>
             : gone ? <BuiButton size="sm" onClick={reconnect}>{t("browser.panel.reconnect")}</BuiButton> : null}
@@ -390,7 +390,7 @@ export function LiveBrowser({ bot, signIn, page }: { bot: Bot; signIn?: BrowserS
       <form className="flex flex-col gap-3" onSubmit={(e) => {
         e.preventDefault(); const field = e.currentTarget.elements.namedItem("pageText") as HTMLInputElement;
         if (typingReady && field.value) { interact({ type: "text", text: field.value }); closeTyping(); }
-      }}><BuiTextField ref={typingField} data-autofocus="" key={masked ? "secret" : "text"} name="pageText" type={masked ? "password" : "text"} aria-label={masked ? t("browser.typeSecret.field") : t("browser.panel.typeTextField")} autoComplete={masked ? "new-password" : "off"} spellCheck={false} maxLength={4096} placeholder={masked ? "••••••••" : t("browser.panel.typeTextPlaceholder")} />
+      }}><BuiInput ref={typingField} data-autofocus="" key={masked ? "secret" : "text"} name="pageText" type={masked ? "password" : "text"} aria-label={masked ? t("browser.typeSecret.field") : t("browser.panel.typeTextField")} autoComplete={masked ? "new-password" : "off"} spellCheck={false} maxLength={4096} placeholder={masked ? "••••••••" : t("browser.panel.typeTextPlaceholder")} />
         {masked && <p className="flex items-center gap-1 text-[12px] text-bui-muted"><LockKeyhole size={11} aria-hidden="true" />{t("browser.typeSecret.note")}</p>}
         <BuiButton htmlType="submit" variant="primary" size="sm" disabled={!typingReady} className="self-end">{t("browser.panel.typeButton")}</BuiButton></form>
     </BuiModal>

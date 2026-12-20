@@ -1,6 +1,5 @@
-import { BuiButton, BuiTextField } from "@/beautiful";
+import { BuiButton, BuiInput, IconLoader } from "@/beautiful";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Loader2 } from "lucide-react";
 import { api, useStore, type InstanceInfo } from "@/state/store";
 import { t } from "@/lib/i18n";
 import { keySaved } from "@/lib/product-events";
@@ -71,17 +70,17 @@ export function OllamaServer({ visible }: { visible: boolean }) {
     <div data-ollama-server>
       <div role="status" aria-live="polite">
         {checking
-          ? <p className="flex items-center gap-1.5 text-[12px] leading-4 text-bui-muted"><Loader2 size={12} className="animate-spin" aria-hidden="true" />{t("ollama.checking")}</p>
+          ? <p className="flex items-center gap-1.5 text-[12px] leading-4 text-bui-muted"><IconLoader size={12} aria-hidden="true" />{t("ollama.checking")}</p>
           : status && <OllamaStatusLine status={status} />}
       </div>
       {!checking && status?.state === "not-running" && (
         <a href={DOWNLOAD_URL} target="_blank" rel="noopener noreferrer" className="mt-1 inline-block text-[12px] font-medium text-bui-link hover:underline">{t("ollama.download")}</a>
       )}
       <div className="mt-2 flex flex-col gap-1.5">
-        <BuiTextField
+        <BuiInput
           type="url"
           value={address}
-          onChange={(event) => setAddress(event.target.value)}
+          onChange={setAddress}
           onKeyDown={(event) => { if (event.key === "Enter") check(address.trim()); }}
           placeholder="http://127.0.0.1:11434"
           aria-label={t("ollama.address")}

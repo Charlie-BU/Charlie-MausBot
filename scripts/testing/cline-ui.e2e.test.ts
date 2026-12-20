@@ -9,7 +9,7 @@ const enabled = process.env.OMB_UI_E2E === "1";
 
 (enabled ? it : it.skip)("selects the configured Cline model in both picker modes and sends a specialist turn", async () => {
   const tools = await ensureUiBrowser();
-  const fixture = await launchVerificationServer({}, undefined, undefined, undefined, undefined, undefined, ["cline"]);
+  const fixture = await launchVerificationServer({}, undefined, undefined, { binaryPath: tools.binary, executablePath: tools.chrome ?? "" }, undefined, undefined, ["cline"]);
   let preview: Awaited<ReturnType<typeof mountPreview>> | undefined;
   const env = sessionEnv({ home: fixture.info.dataDir, session: `omb-cline-ui-${new URL(fixture.info.url).port}`, chrome: tools.chrome });
   const browser = (...args: string[]) => agentBrowser(tools.binary, env, args);
@@ -26,7 +26,7 @@ const enabled = process.env.OMB_UI_E2E === "1";
     const bot = (await cli("new-bot", "--name", "Cline specialist")).bot;
     preview = await mountPreview(fixture, { entry: "/scripts/testing/threads-preview.tsx", route: "/__cline.html", title: "Cline verification", logLevel: "warn" });
     await browser("open", preview.previewUrl);
-    await expect.poll(() => evaluate("document.querySelector('textarea[aria-label=\"Message Cline specialist\"]') !== null"), { timeout: 15_000 }).toBe(true);
+    await expect.poll(() => evaluate("document.querySelector('[data-tour=composer] [role=textbox][aria-label=\"Message Cline specialist\"]') !== null"), { timeout: 15_000 }).toBe(true);
     await evaluate("document.querySelector('button[data-tour=\"model\"]').click(); true");
     await expect.poll(() => evaluate("document.querySelector('[data-model-picker-content]') !== null")).toBe(true);
     const provider = `[...document.querySelectorAll('[data-model-picker-content] button')].find(button => button.getAttribute('aria-label') === ${JSON.stringify(clineName)} || button.textContent.trim().endsWith(${JSON.stringify(clineName)}))`;

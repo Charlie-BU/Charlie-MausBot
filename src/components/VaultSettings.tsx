@@ -1,19 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { KeyRound, LockKeyhole, ShieldCheck } from "lucide-react";
-import {
-  BuiAction,
-  BuiBadge,
-  BuiCheckbox,
-  BuiTextField,
-  BuiButton,
-  BuiCollapse,
-  BuiDropdown,
-  BuiInput,
-  IconChevronDown,
-  IconSearch,
-  IconTrash,
-  SegmentedControl,
-} from "@/beautiful";
+import { BuiBadge, BuiButton, BuiCheckbox, BuiCollapse, BuiDropdown, BuiInput, IconChevronDown, IconSearch, IconTrash, SegmentedControl } from "@/beautiful";
 
 import { loginHeldBackFor, normalizeLoginHost, type BitwardenStatus, type LoginBots, type LoginSummary, type OnePasswordItemRef, type OnePasswordStatus, type OnePasswordVault } from "../../shared/logins";
 import type { LinkedSecret, VaultSecret } from "../../shared/vault";
@@ -186,7 +173,7 @@ export function VaultSettings() {
         <LockKeyhole size={14} aria-hidden="true" className="mt-[3px] shrink-0 text-bui-muted" />
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-            <span dir="ltr" className="truncate text-[13px] font-medium text-bui-ink" title={login.site}>{login.site}</span>
+            <span dir="ltr" className="truncate text-[13px] font-medium text-bui-ink" data-hint-truncated="" data-bui-hint={login.site}>{login.site}</span>
             {login.hasTotp && (
               <BuiBadge tone="green">
                 <ShieldCheck size={11} aria-hidden="true" />
@@ -239,7 +226,7 @@ export function VaultSettings() {
       <div className="flex min-w-0 items-start gap-2">
         <KeyRound size={14} aria-hidden="true" className="mt-[3px] shrink-0 text-bui-muted" />
         <div className="min-w-0 flex-1">
-          <div dir="auto" className="truncate text-[13px] font-medium text-bui-ink" title={secret.name}>{secret.name}</div>
+          <div dir="auto" className="truncate text-[13px] font-medium text-bui-ink" data-hint-truncated="" data-bui-hint={secret.name}>{secret.name}</div>
           <div className="mt-0.5 text-[12px] leading-4 text-bui-muted">
             {[t(sourceKey(secret)), whoLine(secret.bots, secret.source === "linked" ? secret.onePassword : undefined), used(secret.lastUsedAt)].join(" · ")}
           </div>
@@ -269,13 +256,13 @@ export function VaultSettings() {
               menu={
                 <div className="bui-menu-list" data-vault-add="">
                   {ADD_CHOICES.map(([kind, key]) => (
-                    <BuiAction kind="option" className="bui-menu-item"
+                    <BuiButton data-glide-row="" variant="ghost" className="bui-menu-item"
                       key={kind}
                       role="menuitem"
                       onClick={() => startAdding(kind)}
                     >
                       <span>{t(key)}</span>
-                    </BuiAction>
+                    </BuiButton>
                   ))}
                 </div>
               }
@@ -527,8 +514,8 @@ function OnePasswordConnection({ status, disabled, bots, botNames, team, onChang
               <p className="text-[13px] leading-[18px] text-bui-muted">{t("settings.logins.onePassword.guide")}</p>
               {team && <p className="text-[13px] leading-[18px] text-bui-muted">{t("settings.logins.onePassword.team")}</p>}
               <SettingsField label={t("settings.logins.onePassword.token")} hint={t("settings.logins.onePassword.note")}>
-                <BuiTextField name="onePasswordToken" type="password" autoComplete="off" spellCheck={false} maxLength={8192} value={token}
-                  onChange={(event) => setToken(event.target.value)} disabled={disabled || busy !== null} />
+                <BuiInput name="onePasswordToken" type="password" autoComplete="off" spellCheck={false} maxLength={8192} value={token}
+                  onChange={setToken} disabled={disabled || busy !== null} />
               </SettingsField>
               {error && <p role="alert" className="text-[12px] leading-4 text-bui-danger">{error}</p>}
             </form>

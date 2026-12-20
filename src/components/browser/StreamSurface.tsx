@@ -1,4 +1,4 @@
-import { BuiAction, BuiButton, BuiTextField } from "@/beautiful";
+import { BuiButton, BuiFileUpload, BuiInput, IconLoader } from "@/beautiful";
 import { OverlayPresence } from "@/components/ModalPresence";
 // Adapted from pingdotgg/t3code@00cdceb1 apps/web/src/browser/ServerBrowserSurface.tsx, MIT License, Copyright (c)
 // 2026 T3 Tools Inc. (full text in third_party/t3-code/LICENSE); modified: OpenMausBot's UI, the panel picks the
@@ -6,7 +6,7 @@ import { OverlayPresence } from "@/components/ModalPresence";
 // first press takes the browser, Shift+Escape returns to the address bar, a larger frame cap is sent in place rather
 // than by reconnecting, so the person keeps the browser they hold, and the page's dropdown lists, cursor shape and HTTP
 // sign-in are drawn here.
-import { Download, FileUp, Loader2, X } from "lucide-react";
+import { Download, FileUp, X } from "lucide-react";
 import {
   type FormEvent,
   type KeyboardEvent,
@@ -214,7 +214,6 @@ export function StreamSurface(props: {
   const [notices, setNotices] = useState<Notice[]>([]);
   const [hostSetup, setHostSetup] = useState<PreviewStreamHostSetup | null>(null);
   const noticeId = useRef(0);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const pendingMoveRef = useRef<MouseInput | null>(null);
   const pendingWheelRef = useRef<WheelInput | null>(null);
   const inputFrameRef = useRef<number | null>(null);
@@ -677,7 +676,7 @@ export function StreamSurface(props: {
           }}
         />
         {connected && !painted && !hostSetup ? (
-          <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-bui-muted" aria-hidden="true"><Loader2 size={22} className="animate-spin" /></div>
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-bui-muted" aria-hidden="true"><IconLoader size={22} /></div>
         ) : null}
         {select && selectAnchor && canvas ? (
           <SelectPopup
@@ -700,21 +699,10 @@ export function StreamSurface(props: {
         <OverlayPresence>{fileChooser && you ? (
           <div className="absolute inset-x-3 top-3 z-20 mx-auto flex max-w-sm flex-col gap-2 rounded-bui-card border border-bui-line bg-bui-surface p-3 text-bui-ink shadow-bui-overlay" role="dialog" aria-label={t("browser.page.chooseFilesLabel")}>
             <p className="flex items-center gap-2 text-[13px]"><FileUp size={14} aria-hidden="true" />{t(fileChooser.multiple ? "browser.page.asksFiles" : "browser.page.asksFile")}</p>
-            <input
-              ref={fileInputRef}
-              type="file"
-              className="hidden"
-              multiple={fileChooser.multiple}
-              accept={fileChooser.accept}
-              onChange={(event) => {
-                const files = [...(event.currentTarget.files ?? [])];
-                event.currentTarget.value = "";
-                if (files.length > 0) answerFileChooser(files);
-              }}
-            />
             <div className="flex justify-end gap-2">
               <BuiButton variant="ghost" size="sm" onClick={() => answerFileChooser([])}>{t("common.cancel")}</BuiButton>
-              <BuiButton variant="primary" size="sm" onClick={() => fileInputRef.current?.click()}>{t(fileChooser.multiple ? "browser.page.chooseFiles" : "browser.page.chooseFile")}</BuiButton>
+              <BuiFileUpload compact files={[]} label={t(fileChooser.multiple ? "browser.page.chooseFiles" : "browser.page.chooseFile")}
+                multiple={fileChooser.multiple} accept={fileChooser.accept} onChange={items => answerFileChooser(items.map(item => item.file))} />
             </div>
           </div>
         ) : null}</OverlayPresence>
@@ -723,7 +711,7 @@ export function StreamSurface(props: {
             <p className="break-words text-[13px]">{control.dialog.message}</p>
             {you ? (
               <>
-                {control.dialog.type === "prompt" ? <BuiTextField aria-label={t("browser.dialog.response")} value={promptText} onChange={(event) => setPromptText(event.target.value)} /> : null}
+                {control.dialog.type === "prompt" ? <BuiInput aria-label={t("browser.dialog.response")} value={promptText} onChange={setPromptText} /> : null}
                 <div className="flex justify-end gap-2">
                   <BuiButton variant="ghost" size="sm" onClick={() => direct({ type: "dialog", accept: false })}>{t("browser.dialog.dismiss")}</BuiButton>
                   <BuiButton variant="primary" size="sm" onClick={() => direct({ type: "dialog", accept: true, ...(control.dialog?.type === "prompt" ? { promptText } : {}) })}>{t("browser.dialog.accept")}</BuiButton>
@@ -759,7 +747,7 @@ export function StreamSurface(props: {
                     <BuiButton variant="primary" size="xs" className="shrink-0" onClick={() => { void copyText(notice.text); dismiss(notice.id); }}>{t("common.copy")}</BuiButton>
                   </>
                 ) : <span role="alert" className="min-w-0 text-bui-danger">{notice.message}</span>}
-                <BuiAction kind="icon" aria-label={t("browser.dialog.dismiss")} onClick={() => dismiss(notice.id)}><X size={12} /></BuiAction>
+                <BuiButton variant="ghost" size="sm" aria-label={t("browser.dialog.dismiss")} onClick={() => dismiss(notice.id)} icon={<X size={12} />} />
               </div>
             ))}
           </div>

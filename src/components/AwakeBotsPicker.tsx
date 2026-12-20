@@ -1,4 +1,4 @@
-import { BuiAction, BuiButton } from "@/beautiful";
+import { BuiButton, GlideMenu } from "@/beautiful";
 import { useState } from "react";
 import { Check } from "lucide-react";
 import { awakeCandidates, showBotLimit } from "@/lib/bot-limit";
@@ -51,22 +51,22 @@ export function AwakeBotsPicker({ limit, onSaved, swapIn }: { limit: number; onS
   return (
     <div className="mt-4 w-full text-start" data-awake-bots="">
       <p className="mb-1.5 text-[12px] text-bui-muted">{t("botLimit.paused.chosen", { chosen: chosen.size, count: wanted })}</p>
-      <ul className="max-h-[220px] overflow-y-auto rounded-bui-chip border border-bui-line">
+      <GlideMenu className="max-h-[220px] overflow-y-auto rounded-bui-chip border border-bui-line"><ul>
         {bots.map((bot) => {
           const on = chosen.has(bot.id);
           return (
             <li key={bot.id}>
-              <BuiAction kind="row" role="checkbox" aria-checked={on} disabled={!on && chosen.size >= wanted} onClick={() => toggle(bot.id)}
-                className="flex w-full items-center gap-2.5 px-3 py-2 text-[14px] interaction:bg-bui-hover disabled:opacity-50">
+              <BuiButton data-glide-row="" variant="ghost" role="checkbox" aria-checked={on} disabled={!on && chosen.size >= wanted} onClick={() => toggle(bot.id)}
+                className="bui-menu-item flex w-full items-center gap-2.5 px-3 py-2 text-[14px] disabled:opacity-50">
                 <BotAvatar bot={bot} size={22} animated={false} />
                 <span className="min-w-0 flex-1 truncate">{bot.name}</span>
                 {!on && <span className="text-[12px] text-bui-muted">{t("botLimit.paused.badge")}</span>}
                 {on && <Check size={15} aria-hidden="true" />}
-              </BuiAction>
+              </BuiButton>
             </li>
           );
         })}
-      </ul>
+      </ul></GlideMenu>
       <BuiButton disabled={busy || chosen.size !== wanted} onClick={() => void save()} variant="primary" block className="mt-3">
         {t("botLimit.paused.keep")}
       </BuiButton>

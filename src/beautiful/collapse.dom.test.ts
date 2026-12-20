@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { BuiCollapse } from "./display";
+import * as provider from "./provider";
 
 beforeAll(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -21,10 +22,27 @@ afterEach(async () => {
   await act(async () => {
     root.unmount();
   });
+  vi.restoreAllMocks();
   host.remove();
 });
 
 describe("BuiCollapse", () => {
+  it("opens a lazy panel even when animation frames are suspended", async () => {
+    vi.spyOn(provider, "isTestDom", "get").mockReturnValue(false);
+    vi.spyOn(provider, "isReducedMotion").mockReturnValue(false);
+    vi.spyOn(window, "requestAnimationFrame").mockReturnValue(1);
+    const render = (open: boolean) => act(async () => {
+      root.render(createElement(BuiCollapse, { open, lazy: true, id: "providers", children: "CLI path" }));
+    });
+    await render(false);
+    await render(true);
+    expect(host.querySelector("#providers")?.getAttribute("data-open")).toBe("true");
+    await render(false);
+    await render(true);
+    expect(host.querySelector("#providers")?.getAttribute("data-open")).toBe("true");
+    expect(host.querySelector("#providers")?.hasAttribute("inert")).toBe(false);
+  });
+
   it("lazily omits closed content until opened and unmounts cleanly on close in test DOM", async () => {
     await act(async () => {
       root.render(createElement(BuiCollapse, { open: false, lazy: true, id: "fold-1", children: "Hidden panel" }));

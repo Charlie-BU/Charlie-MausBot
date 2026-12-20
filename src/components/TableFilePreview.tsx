@@ -1,4 +1,4 @@
-import { BuiAction, BuiButton } from "@/beautiful";
+import { BuiButton } from "@/beautiful";
 import { keyboardFocusTarget } from "@/lib/keyboard-focus-target";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { LoaderCircle, Table2 } from "lucide-react";
@@ -44,7 +44,7 @@ export function TableFileButton({ path, name, message }: { path: string; name: s
   const delimiter = tableDelimiter(name) ?? tableDelimiter(path);
   if (!delimiter) return null;
   return <>
-    <BuiAction kind="icon" title={t("table.preview", { name })} aria-label={t("table.preview", { name })} onClick={() => { trigger.current = keyboardFocusTarget(); setOpen(true); }}><Table2 size={14} /></BuiAction>
+    <BuiButton variant="ghost" size="sm" data-bui-hint={t("table.preview", { name })} aria-label={t("table.preview", { name })} onClick={() => { trigger.current = keyboardFocusTarget(); setOpen(true); }} icon={<Table2 size={14} />} />
     {open && <FilePreviewDialog title={name} closeLabel={t("table.close")} returnFocus={trigger.current} onClose={() => setOpen(false)}><TableFileContent key={`${message.threadId}:${message.messageId}:${path}`} path={path} name={name} message={message} delimiter={delimiter} /></FilePreviewDialog>}
   </>;
 }

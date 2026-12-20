@@ -1,13 +1,14 @@
 // The real chat header button, the real panel, and real key presses: the
 // renderer's focus hand-off is only provable in a browser.
 import { spawn, type ChildProcess } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 import { resolveAgentBrowserBinary } from "../../server/browser-engine.ts";
 import { waitForExit } from "../../server/testing/cleanup.ts";
 import { runControlOmb } from "../control-omb.ts";
-import { UI_TOOLS_DIR } from "./control-omb-ui.ts";
+import { agentBrowser, sessionEnv, UI_TOOLS_DIR, type UiHandle } from "./control-omb-ui.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const binary = resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.env });
@@ -37,11 +38,11 @@ if (!enabled) console.info("skipping computer panel focus UI e2e: set OMB_UI_E2E
       const tabs = document.querySelector('[data-testid="computer-tabs"]');
       return {
         tab: Boolean(active && tabs && tabs.contains(active) && active.getAttribute('aria-selected') === 'true'),
-        close: Boolean(active && active.hasAttribute('data-computer-panel-close')),
+        close: Boolean(active && active.matches('[data-computer-panel] [data-side-panel-close]')),
         ring: Boolean(active && active.matches(':focus-visible')),
       };
     })()`);
-    const panelOpen = () => visible('[data-computer-panel-close]');
+    const panelOpen = () => visible('[data-computer-panel] [data-side-panel-close]');
 
     await expect.poll(() => visible('[data-tour="computer"]'), { timeout: 15_000 }).toBe(true);
 
@@ -52,16 +53,21 @@ if (!enabled) console.info("skipping computer panel focus UI e2e: set OMB_UI_E2E
     await expect.poll(entryFocus, { timeout: 5_000 }).toMatchObject({ tab: true, close: false, ring: true });
 
     // Enter on the panel's own close button hands focus back to the chat button.
-    await evaluate("document.querySelector('[data-computer-panel-close]').focus(); true");
+    await evaluate("document.querySelector('[data-computer-panel] [data-side-panel-close]').focus(); true");
     await ui("press", "--keys", "Enter");
     await expect.poll(panelOpen, { timeout: 5_000 }).toBe(false);
     await expect.poll(() => evaluate("document.activeElement.getAttribute('data-tour')"), { timeout: 5_000 }).toBe("computer");
 
     // A pointer click carries no keyboard intent: the panel must not take focus.
-    await ui("click", "--name", "Bot's screen");
+    const browser = JSON.parse(readFileSync(info!.ui, "utf8")) as UiHandle;
+    await agentBrowser(browser.binary, sessionEnv(browser), ["click", '[data-tour="computer"]']);
     await expect.poll(panelOpen, { timeout: 15_000 }).toBe(true);
-    await expect.poll(() => evaluate("document.activeElement.getAttribute('data-tour')"), { timeout: 5_000 }).toBe("computer");
+    await expect.poll(() => evaluate("document.querySelector('[data-tour=computer]').getAttribute('aria-expanded')")).toBe("true");
+    expect(await evaluate("document.querySelector('[data-computer-panel]').contains(document.activeElement)")).toBe(false);
     expect(await entryFocus()).toMatchObject({ tab: false, close: false });
+    await agentBrowser(browser.binary, sessionEnv(browser), ["click", "[data-computer-panel] [data-side-panel-close]"]);
+    await expect.poll(panelOpen, { timeout: 5_000 }).toBe(false);
+    await expect.poll(() => evaluate("document.activeElement.matches('[data-tour=composer] [role=textbox]')")).toBe(true);
   } finally {
     await waitForExit(child, { signal: "SIGINT", graceMs: 30_000 });
   }

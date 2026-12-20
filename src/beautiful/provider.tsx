@@ -3,6 +3,7 @@ import {
   useContext,
   useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useState,
   useSyncExternalStore,
@@ -13,7 +14,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { useAppBuiTheme, type BuiTheme } from "./theme";
-import { BuiTooltipHost } from "./Tooltip";
+import { BuiTooltip } from "./Tooltip";
 
 // shortcut: skip exit timers under SSR/jsdom/happy-dom so synchronous unmount tests stay deterministic; real browsers run full exit transitions.
 export const isTestDom =
@@ -73,9 +74,8 @@ function BuiRoot({ children }: { children: ReactNode }) {
   }, [theme]);
   return (
     <ThemeContext.Provider value={theme}>
-      {children}
-      <BuiToastHost />
-      <BuiTooltipHost />
+      <BuiToastHost>{children}</BuiToastHost>
+      <BuiTooltip />
     </ThemeContext.Provider>
   );
 }
@@ -130,9 +130,8 @@ export function BuiProvider({
     >
       <ThemeContext.Provider value={activeTheme}>
         <BuiPortalContext.Provider value={host}>
-          {children}
-          {withToast && !parent && <BuiToastHost />}
-          {!parent && <BuiTooltipHost />}
+          {withToast && !parent ? <BuiToastHost>{children}</BuiToastHost> : children}
+          {!parent && <BuiTooltip />}
         </BuiPortalContext.Provider>
       </ThemeContext.Provider>
     </div>
@@ -143,7 +142,7 @@ export function useFloatingPosition(
   anchorRef: { current: HTMLElement | null },
   open: boolean,
   options: {
-    align?: "left" | "right";
+    align?: "left" | "right" | "center";
     placement?: "top" | "bottom";
     matchWidth?: boolean;
     minWidth?: number;
@@ -200,7 +199,8 @@ export function useFloatingPosition(
         style.right = Math.max(8, Math.min(vw - rect.right, vw - width - 8));
         style.left = "auto";
       } else {
-        style.left = Math.max(8, Math.min(rect.left, vw - width - 8));
+        const left = align === "center" ? rect.left + (rect.width - width) / 2 : rect.left;
+        style.left = Math.max(8, Math.min(left, vw - width - 8));
         style.right = "auto";
       }
 
@@ -275,7 +275,41 @@ export const buiToast = {
   },
 };
 
-export function BuiToastHost() {
+const ToastContainer = createContext<HTMLElement | null>(null);
+
+// Local actions (e.g. Undo) must be removed with their owner, even if another toast stays on screen.
+export function BuiToast({ message, durationMs, onDone, busy = false, children, ...props }: {
+  message: string;
+  durationMs: number;
+  onDone: () => void;
+  busy?: boolean;
+  children?: ReactNode;
+}) {
+  const container = useContext(ToastContainer);
+  const scope = useBuiScope("bui-toast-host");
+  const [hover, setHover] = useState(false);
+  const [focus, setFocus] = useState(false);
+  const dismiss = useEffectEvent(onDone);
+  const paused = busy || (!!children && (hover || focus));
+  useEffect(() => {
+    if (paused) return;
+    const timer = setTimeout(() => dismiss(), durationMs);
+    return () => clearTimeout(timer);
+  }, [message, durationMs, paused]);
+  const content = (
+    <div {...props} className="bui-toast" role="status" data-state="open"
+      onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}
+      onFocus={() => setFocus(true)} onBlur={() => setFocus(false)}>
+      <span>{message}</span>
+      {children}
+    </div>
+  );
+  if (container) return renderPortal(content, container);
+  return renderPortal(<div {...scope}>{content}</div>, bodyHost());
+}
+
+export function BuiToastHost({ children }: { children?: ReactNode }) {
+  const [container, setContainer] = useState<HTMLDivElement | null>(null);
   const scope = useBuiScope("bui-toast-host");
   const [items, setItems] = useState<ToastItem[]>(toastItems);
   useLayoutEffect(() => {
@@ -285,9 +319,9 @@ export function BuiToastHost() {
       toastListeners.delete(setItems);
     };
   }, []);
-  if (!items.length) return null;
-  return (
-    <div {...scope} aria-live="polite">
+  return <ToastContainer.Provider value={container}>
+    {children}
+    <div {...scope} ref={setContainer} aria-live="polite">
       {items.map((item) => (
         <div
           key={item.id}
@@ -299,5 +333,5 @@ export function BuiToastHost() {
         </div>
       ))}
     </div>
-  );
+  </ToastContainer.Provider>;
 }

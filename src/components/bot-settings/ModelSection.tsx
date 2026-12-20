@@ -1,4 +1,4 @@
-import { BuiAction } from "@/beautiful";
+import { BuiButton, BuiCard } from "@/beautiful";
 import { EffortRow, ModelPicker } from "../ModelPicker";
 import { X } from "lucide-react";
 import { cn } from "@/lib/cn";
@@ -15,7 +15,7 @@ export function ModelSection({ bot }: { bot: Bot }) {
   const modelVariants = state.instances.find((instance) => instance.instanceId === bot.modelSelection.instanceId)?.capabilities?.modelVariants;
   return (
     <div className="flex flex-col gap-4">
-      <div className="bui-card min-w-0 p-4">
+      <BuiCard>
         <ModelPicker
           bot={bot}
           contained
@@ -28,11 +28,10 @@ export function ModelSection({ bot }: { bot: Bot }) {
           }
         />
         {!draft && <div className="mt-3 text-[13px] text-bui-muted">{t("model.section.installationDefault")}</div>}
-      </div>
+      </BuiCard>
 
       <EffortRow
         bot={bot}
-        className="bui-card min-w-0 p-4"
         label={
           <div>
             <div className="text-[14px] font-semibold text-bui-ink">{modelVariants ? t("model.simple.reasoning") : t("model.section.effort")}</div>
@@ -56,7 +55,7 @@ export function ModelSection({ bot }: { bot: Bot }) {
 function KeepWarmRow({ bot, workspaceOn, onChange }: { bot: Bot; workspaceOn: boolean; onChange: (value: boolean | null) => void }) {
   const value = bot.cacheKeepWarm === true ? "on" : bot.cacheKeepWarm === false ? "off" : "follow";
   return (
-    <div className="bui-card min-w-0 p-4">
+    <BuiCard>
       <label htmlFor="bot-cache-keepwarm" className="text-[14px] font-semibold text-bui-ink">{t("bot.keepWarm.title")}</label>
       <div className="mt-0.5 text-[13px] text-bui-muted">{t("bot.keepWarm.help")}</div>
       <Select className="mt-3 max-w-full" id="bot-cache-keepwarm" value={value}
@@ -65,7 +64,7 @@ function KeepWarmRow({ bot, workspaceOn, onChange }: { bot: Bot; workspaceOn: bo
         <option value="on">{t("bot.keepWarm.on")}</option>
         <option value="off">{t("bot.keepWarm.off")}</option>
       </Select>
-    </div>
+    </BuiCard>
   );
 }
 
@@ -107,7 +106,7 @@ export function FallbackChain({ bot, onChange }: { bot: Bot; onChange: (fallback
   };
 
   return (
-    <div className="bui-card min-w-0 p-4">
+    <BuiCard>
       <div className="text-[14px] font-semibold text-bui-ink">{t("model.fallback.title")}</div>
       <div className="mt-0.5 text-[13px] text-bui-muted">
         {t("model.fallback.uses")}
@@ -123,12 +122,9 @@ export function FallbackChain({ bot, onChange }: { bot: Bot; onChange: (fallback
                 onChange={(event) => onChange(chain.map((candidate, at) => at === index ? { ...candidate, model: event.target.value } : candidate))}>
                 {modelsOf(entry, index).map((model) => <option key={model.id} value={model.id}>{model.label}</option>)}
               </Select>
-              <BuiAction kind="icon"
+              <BuiButton variant="ghost" size="sm"
                 onClick={() => onChange(chain.filter((_, at) => at !== index))}
-                aria-label={t("model.fallback.remove", { name: nameOf(entry.instanceId) })}
-              >
-                <X size={13} />
-              </BuiAction>
+                aria-label={t("model.fallback.remove", { name: nameOf(entry.instanceId) })} icon={<X size={13} />} />
             </li>
           ))}
         </ol>
@@ -150,6 +146,6 @@ export function FallbackChain({ bot, onChange }: { bot: Bot; onChange: (fallback
           </Select>
         </div>
       )}
-    </div>
+    </BuiCard>
   );
 }

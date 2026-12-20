@@ -1,4 +1,4 @@
-import { BuiButton, BuiProgress, BuiSkeleton } from "@/beautiful";
+import { BuiButton, BuiEmpty, BuiProgress, BuiResult, BuiSkeleton } from "@/beautiful";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Globe } from "lucide-react";
 
@@ -92,16 +92,15 @@ export function PublishedAppsPage() {
             </div>
           )}
           {failed && !apps ? (
-            <section role="alert" className="px-6 py-16 text-center">
-              <p className="text-[14px] text-bui-muted">{t("publishedApps.loadFailed")}</p>
-              <BuiButton size="sm" className="mt-4" onClick={() => void load()}>{t("common.tryAgain")}</BuiButton>
-            </section>
+            <BuiResult role="alert" title={t("publishedApps.loadFailed")}
+              extra={<BuiButton size="sm" onClick={() => void load()}>{t("common.tryAgain")}</BuiButton>} />
           ) : apps && apps.length === 0 ? (
-            <section aria-label={t("publishedApps.empty.title")} className="px-6 py-16 text-center">
-              <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-bui-window bg-bui-tint text-bui-link"><Globe size={22} /></div>
-              <h2 className="text-[17px] font-semibold text-bui-ink">{t("publishedApps.empty.title")}</h2>
-              <p className="mx-auto mt-2 max-w-sm text-[14px] leading-relaxed text-bui-muted">{t("publishedApps.empty.body")}</p>
-            </section>
+            <BuiEmpty role="region" aria-label={t("publishedApps.empty.title")}
+              icon={<span className="flex size-11 items-center justify-center rounded-bui-window bg-bui-tint text-bui-link"><Globe size={20} aria-hidden="true" /></span>}
+              description={<>
+                <h2 className="text-[16px] font-semibold text-bui-ink">{t("publishedApps.empty.title")}</h2>
+                <p className="mx-auto mt-1 max-w-sm text-[13px] leading-relaxed">{t("publishedApps.empty.body")}</p>
+              </>} />
           ) : apps ? (
             <ul aria-label={t("publishedApps.title")} className="grid grid-cols-[repeat(auto-fill,minmax(min(340px,100%),1fr))] gap-4">
               {apps.map((app) => (

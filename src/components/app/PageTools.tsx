@@ -1,8 +1,8 @@
-import { BuiAction, BuiButton, BuiModal, useBuiScope } from "@/beautiful";
+import { BuiButton, BuiChip, BuiModal, useBuiScope } from "@/beautiful";
 // A bot's page in the chat, artifact-style: its version stepper, Point, Share, Open in new tab and Full screen.
 import { createContext, useCallback, useEffect, useRef, useState, type MutableRefObject, type ReactNode } from "react";
 import { overlayPortal as createPortal } from "@/components/ModalPresence";
-import { ArrowUpRight, CircleAlert, Check, ChevronLeft, ChevronRight, Copy, Crosshair, Download, Globe, Loader2, Maximize2, Pin, PinOff, Share2, Trash2, X } from "lucide-react";
+import { ArrowUpRight, CircleAlert, Check, ChevronLeft, ChevronRight, Copy, Crosshair, Download, Globe, Maximize2, Pin, PinOff, Share2, Trash2, X } from "lucide-react";
 import { useStore } from "@/state/store";
 import { openExternalLink } from "@/lib/app-links";
 import { cn } from "@/lib/cn";
@@ -217,41 +217,35 @@ export function PageToolbar({ version, point, share, save, ready, fullScreen, ro
   return (
     <div data-page-tools className={cn("flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-2", className)}>
       <div className="flex items-center gap-0.5 text-[13px] text-bui-muted">
-        <BuiAction kind="icon" aria-label={t("chat.preview.older")} title={t("chat.preview.older")} disabled={version.rev <= version.first}
-          onClick={() => version.show(version.rev - 1)}><ChevronLeft size={15} /></BuiAction>
+        <BuiButton variant="ghost" size="sm" aria-label={t("chat.preview.older")} data-bui-hint={t("chat.preview.older")} disabled={version.rev <= version.first}
+          onClick={() => version.show(version.rev - 1)} icon={<ChevronLeft size={15} />} />
         <span data-page-version className="min-w-6 text-center tabular-nums">{label}</span>
-        <BuiAction kind="icon" aria-label={t("chat.preview.newer")} title={t("chat.preview.newer")} disabled={version.latest}
-          onClick={() => version.show(version.rev + 1)}><ChevronRight size={15} /></BuiAction>
+        <BuiButton variant="ghost" size="sm" aria-label={t("chat.preview.newer")} data-bui-hint={t("chat.preview.newer")} disabled={version.latest}
+          onClick={() => version.show(version.rev + 1)} icon={<ChevronRight size={15} />} />
         {!version.latest && <BuiButton size="sm" onClick={() => version.show(null)}>{t("chat.preview.latest")}</BuiButton>}
         {version.flash && <span role="status" data-page-updated className="ms-1 rounded-full bg-bui-tint px-2 py-px font-medium text-bui-link">{t("chat.preview.updated")}</span>}
       </div>
       <div className="ms-auto flex min-w-0 flex-wrap items-center justify-end gap-1">
-        <BuiAction kind="chip" aria-pressed={point.pointing} onClick={point.toggle} disabled={!ready} title={t("chat.preview.pointHint")}>
+        <BuiChip pressed={point.pointing} onClick={point.toggle} disabled={!ready} data-bui-hint={t("chat.preview.pointHint")}>
           <Crosshair size={14} />{t("chat.preview.point")}
-        </BuiAction>
+        </BuiChip>
         {!room && <>
-          <BuiButton size="sm" onClick={() => void share.run(version.rev)} disabled={busy}>
-            {busy ? <Loader2 size={14} className="animate-spin" /> : <Share2 size={14} />}{t("chat.preview.share")}
+          <BuiButton icon={<Share2 size={14} />} loading={Boolean(busy)} size="sm" onClick={() => void share.run(version.rev)} disabled={busy}>
+            {t("chat.preview.share")}
           </BuiButton>
           {pin?.show && (
-            <BuiAction kind="chip" data-page-pin aria-label={t(pin.pinned ? "chat.preview.unpin" : "chat.preview.pin")} aria-pressed={pin.pinned} onClick={pin.toggle} disabled={pin.full}
-              title={pin.full ? t("chat.preview.pinFull", { max: MAX_WEB_PANELS }) : t(pin.pinned ? "chat.preview.unpinHint" : "chat.preview.pinHint")}>
+            <BuiChip data-page-pin aria-label={t(pin.pinned ? "chat.preview.unpin" : "chat.preview.pin")} pressed={pin.pinned} onClick={pin.toggle} disabled={pin.full}
+              data-bui-hint={pin.full ? t("chat.preview.pinFull", { max: MAX_WEB_PANELS }) : t(pin.pinned ? "chat.preview.unpinHint" : "chat.preview.pinHint")}>
               {pin.pinned ? <PinOff size={14} /> : <Pin size={14} />}<span className="bui-page-pin-label">{t(pin.pinned ? "chat.preview.unpin" : "chat.preview.pin")}</span>
-            </BuiAction>
+            </BuiChip>
           )}
         </>}
-        <BuiAction kind="icon" disabled={save.busy} onClick={() => void save.run(version.rev)}
-          aria-label={t("chat.preview.save")} title={t("chat.preview.save")}>
-          {save.busy ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />}
-        </BuiAction>
-        <BuiAction kind="icon" disabled={!share.url} onClick={() => share.url && void openExternalLink(share.url)}
-          aria-label={t("chat.preview.openTab")} title={share.url ? t("chat.preview.openTab") : t("chat.preview.openTabNeedsLink")}>
-          <ArrowUpRight size={15} />
-        </BuiAction>
-        <BuiAction kind="icon" onClick={fullScreen.toggle} data-autofocus={fullScreen.open ? "" : undefined} aria-pressed={fullScreen.open}
-          aria-label={fullScreenLabel(fullScreen)} title={fullScreenLabel(fullScreen)}>
-          {fullScreen.open ? <X size={16} /> : <Maximize2 size={14} />}
-        </BuiAction>
+        <BuiButton loading={Boolean(save.busy)} variant="ghost" size="sm" disabled={save.busy} onClick={() => void save.run(version.rev)}
+          aria-label={t("chat.preview.save")} data-bui-hint={t("chat.preview.save")} icon={<Download size={15} />} />
+        <BuiButton variant="ghost" size="sm" disabled={!share.url} onClick={() => share.url && void openExternalLink(share.url)}
+          aria-label={t("chat.preview.openTab")} data-bui-hint={share.url ? t("chat.preview.openTab") : t("chat.preview.openTabNeedsLink")} icon={<ArrowUpRight size={15} />} />
+        <BuiButton variant="ghost" size="sm" onClick={fullScreen.toggle} data-autofocus={fullScreen.open ? "" : undefined} aria-pressed={fullScreen.open}
+          aria-label={fullScreenLabel(fullScreen)} data-bui-hint={fullScreenLabel(fullScreen)} icon={fullScreen.open ? <X size={16} /> : <Maximize2 size={14} />} />
       </div>
       {!room && pin?.show && pin.full && <p data-page-pin-full className="basis-full text-end text-xs text-bui-muted">{t("chat.preview.pinFull", { max: MAX_WEB_PANELS })}</p>}
     </div>
@@ -284,8 +278,8 @@ export function PageNotes({ version, point, share, save, room, className }: Pick
             {t("chat.preview.republish")}
           </BuiButton>
         )}
-        <BuiButton danger size="sm" onClick={() => void share.unpublish()} disabled={state.kind === "unpublishing"}>
-          {state.kind === "unpublishing" ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}{t("chat.page.unpublish")}
+        <BuiButton icon={<Trash2 size={14} />} loading={state.kind === "unpublishing"} danger size="sm" onClick={() => void share.unpublish()} disabled={state.kind === "unpublishing"}>
+          {t("chat.page.unpublish")}
         </BuiButton>
       </div>,
     );
@@ -357,7 +351,7 @@ export function PageFullScreen(props: PageToolsProps & {
   const content = (
     <>
       <div ref={closer} className="flex max-h-[50dvh] shrink-0 flex-col gap-2 overflow-auto border-b border-dashed border-bui-line px-4 py-3">
-        <div className="truncate text-[15px] font-semibold text-bui-ink" title={props.title}><bdi dir="auto">{props.title}</bdi></div>
+        <div className="truncate text-[15px] font-semibold text-bui-ink" data-hint-truncated="" data-bui-hint={props.title}><bdi dir="auto">{props.title}</bdi></div>
         <PageToolbar {...props} />
         <PageNotes version={props.version} point={point} share={props.share} save={props.save} room={props.room} />
       </div>

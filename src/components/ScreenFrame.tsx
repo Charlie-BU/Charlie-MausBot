@@ -1,4 +1,4 @@
-import { BuiAction } from "@/beautiful";
+import { BuiButton } from "@/beautiful";
 import { CachedChatImage } from "./CachedChatImage";
 import { useState } from "react";
 import { ZoomIn } from "lucide-react";
@@ -23,10 +23,10 @@ export function ScreenFrame({ threadId, message }: { threadId: string; message: 
   const image = screenFramePreview({ threadId, messageId: message.id }, message.mime);
   return (
     <div className="flex justify-start">
-      <BuiAction kind="custom"
+      <BuiButton variant="ghost"
         onClick={() => setOpen(true)}
         aria-label={t("attach.previewAria", { name: image.name })}
-        className="group/image relative w-fit max-w-[min(var(--chat-bubble-max),var(--chat-bubble-pct))] overflow-hidden rounded-bui-window border border-bui-line text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-bui-brand"
+        className="group/image relative block h-auto w-fit p-0 max-w-[min(var(--chat-bubble-max),var(--chat-bubble-pct))] overflow-hidden rounded-bui-window border border-bui-line text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-bui-brand"
       >
         <CachedChatImage
           src={image.src}
@@ -39,7 +39,7 @@ export function ScreenFrame({ threadId, message }: { threadId: string; message: 
         >
           <ZoomIn size={13} />
         </span>
-      </BuiAction>
+      </BuiButton>
       {open && <AttachmentPreviewDialog image={image} onClose={() => setOpen(false)} />}
     </div>
   );

@@ -101,7 +101,7 @@ describe("a bot's page in the chat", () => {
     expect(card().querySelector<HTMLElement>("[data-app-box]")!.style.height).toBe(`${PAGE_HEIGHT.start}px`);
     for (const label of ["Point", "Share", "Full screen"]) expect(button(label, card()).disabled, label).toBe(false);
     expect(button("Open in new tab", card()).disabled).toBe(true);
-    expect(button("Open in new tab", card()).title).toBe("Share the page to open it in a new tab");
+    expect(button("Open in new tab", card()).getAttribute("data-bui-hint")).toBe("Share the page to open it in a new tab");
     expect(documents()[0]!.searchParams.get("origin")).toBe(window.location.origin);
   });
 

@@ -1,6 +1,6 @@
 import { BuiButton } from "@/beautiful";
 import { useState } from "react";
-import { ArrowUpRight, Check, Copy, Globe, Loader2, X } from "lucide-react";
+import { ArrowUpRight, Check, Copy, Globe, X } from "lucide-react";
 import type { PublishedPageCard as Card } from "../../shared/published-page";
 import { cloudPlanLabel } from "@/lib/cloud-plan";
 import { useCopyFeedback } from "@/lib/copy-text";
@@ -40,7 +40,7 @@ export function PublishedPageCard({ message }: { message: Message }) {
     <div data-published-page={card.pageId ?? "limit"} className="w-full max-w-md overflow-hidden rounded-bui-card border border-bui-line bg-bui-surface px-3 py-2.5 text-sm">
       <div className="flex min-w-0 items-center gap-2">
         <Globe size={16} className="shrink-0 text-bui-muted" aria-hidden="true" />
-        <span dir="auto" className="min-w-0 truncate font-medium text-bui-ink" title={card.title}>{card.title}</span>
+        <span dir="auto" className="min-w-0 truncate font-medium text-bui-ink" data-hint-truncated="" data-bui-hint={card.title}>{card.title}</span>
         {usage && <span className="ms-auto shrink-0 text-xs text-bui-muted">{usage}</span>}
       </div>
       {card.state === "live" && card.url && <>
@@ -55,8 +55,8 @@ export function PublishedPageCard({ message }: { message: Message }) {
           <BuiButton size="sm" onClick={() => openPage(card.url!)}>
             <ArrowUpRight size={14} />{t("chat.page.open")}
           </BuiButton>
-          <BuiButton danger size="sm" onClick={() => void unpublish()} disabled={busy}>
-            {busy ? <Loader2 size={14} className="animate-spin" /> : <X size={14} />}{t("chat.page.unpublish")}
+          <BuiButton icon={<X size={14} />} loading={Boolean(busy)} danger size="sm" onClick={() => void unpublish()} disabled={busy}>
+            {t("chat.page.unpublish")}
           </BuiButton>
         </div>
         {failed && <p role="alert" className="mt-1.5 text-[12px] text-bui-danger">{t("chat.page.unpublishFailed")}</p>}

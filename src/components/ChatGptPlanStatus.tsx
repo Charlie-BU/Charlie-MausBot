@@ -1,6 +1,5 @@
-import { BuiButton, useBuiScope } from "@/beautiful";
-import { OverlayPresence } from "./ModalPresence";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { BuiButton, BuiModal } from "@/beautiful";
+import { useId, useState, type ReactNode } from "react";
 import { ExternalLink } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { openExternalLink } from "@/lib/app-links";
@@ -22,16 +21,9 @@ export function ChatGptPlanStatus({ instanceId, welcome = true }: { instanceId: 
     if (!welcome) return true;
     try { return localStorage.getItem(key) === "1"; } catch { return false; }
   });
-  const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
-  const scope = useBuiScope("fading-dialog m-auto w-[min(420px,calc(100vw-32px))] rounded-bui-window bg-bui-surface p-6 shadow-bui-overlay backdrop:bg-bui-scrim");
-  useEffect(() => {
-    if (!acknowledged && !document.querySelector("dialog[data-chatgpt-plan-welcome][open]")) dialog.current?.showModal();
-  }, [acknowledged]);
-
   const dismiss = () => {
     try { localStorage.setItem(key, "1"); } catch {}
-    dialog.current?.close();
     setAcknowledged(true);
   };
 
@@ -40,13 +32,14 @@ export function ChatGptPlanStatus({ instanceId, welcome = true }: { instanceId: 
       <span>{t("engineSetup.chatgpt.using")}</span>
       <ManageUsageLink href={CHATGPT_USAGE_URL} className="inline-flex items-center gap-1 text-bui-link hover:underline"><ExternalLink size={11} /></ManageUsageLink>
     </div>
-    <OverlayPresence>{!acknowledged && <dialog ref={dialog} data-chatgpt-plan-welcome aria-labelledby={titleId} {...scope} onKeyDown={(event) => { if (event.key === "Escape") event.stopPropagation(); }} onCancel={(event) => { event.preventDefault(); dismiss(); }}>
+    <BuiModal topLayer singleton="chatgpt-plan-welcome" open={!acknowledged} labelledBy={titleId} onClose={dismiss}
+      dataAttributes={{ "data-chatgpt-plan-welcome": "" }} width="min(420px, calc(100vw - 32px))" maskClosable={false} closable={false}>
       <CodexMark size={28} />
       <h2 id={titleId} className="mt-4 text-lg font-semibold">{t("engineSetup.chatgpt.welcome")}</h2>
       <p className="mt-2 text-[13px] leading-relaxed text-bui-muted">{t("engineSetup.chatgpt.welcomeBody")}</p>
       <form method="dialog" onSubmit={(event) => { event.preventDefault(); dismiss(); }}>
         <BuiButton variant="primary" block htmlType="submit" className="mt-5">{t("onboarding.spot.gotIt")}</BuiButton>
       </form>
-    </dialog>}</OverlayPresence>
+    </BuiModal>
   </>;
 }

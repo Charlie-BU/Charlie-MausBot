@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { cronScheduleLabel } from "../../shared/cron-label";
-import { weekdayLabels } from "@/components/routines/MiniMonth";
+import { weekdayLabels } from "./calendar-labels";
 import { cronPresetText, cronText } from "./cron-text";
 import { setLocale } from "./i18n";
 

@@ -1,5 +1,5 @@
-import { BuiAction, BuiButton } from "@/beautiful";
-import { ArrowUpRight, KeyRound, Loader2, RefreshCw } from "lucide-react";
+import { BuiButton } from "@/beautiful";
+import { ArrowUpRight, KeyRound, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { useStore } from "@/state/store";
 import { EngineGroupLabel } from "@/components/EngineGroupLabel";
@@ -79,10 +79,10 @@ export function NoEngines() {
                 {subscription.length > 0 && <EngineGroupLabel className="px-1">{t("engines.cloud")}</EngineGroupLabel>}
                 {subscription.map(card)}
                 {api.length > 0 && window.ogb?.remoteClient?.active !== true && (
-                  <BuiAction kind="tile"
+                  <BuiButton
                     data-no-engines-api-keys
                     onClick={() => dispatch(openKeySettings())}
-                    className="flex items-center gap-3 rounded-bui-card border border-bui-line bg-bui-surface p-3.5 text-left interaction:bg-bui-hover"
+                    className="h-auto text-start whitespace-normal flex items-center gap-3 rounded-bui-card border border-bui-line bg-bui-surface p-3.5 text-left interaction:bg-bui-hover"
                   >
                     <KeyRound size={16} className="shrink-0 text-bui-muted" />
                     <span className="min-w-0 flex-1">
@@ -90,7 +90,7 @@ export function NoEngines() {
                       <span className="block text-[12px] text-bui-muted">{t("cloudSignIn.apiKeyHint")}</span>
                     </span>
                     <ArrowUpRight size={14} className="shrink-0 text-bui-muted" />
-                  </BuiAction>
+                  </BuiButton>
                 )}
                 {custom.length > 0 && <EngineGroupLabel className="px-1 pt-1">{t("engines.local")}</EngineGroupLabel>}
                 {custom.map(card)}
@@ -99,12 +99,11 @@ export function NoEngines() {
           })()}
         </div>
 
-        <BuiButton
+        <BuiButton icon={<RefreshCw size={14} />} loading={Boolean(rechecking)}
           onClick={recheck}
           disabled={rechecking}
           className="mt-6"
         >
-          {rechecking ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
           {rechecking ? t("common.checking") : t("common.checkAgain")}
         </BuiButton>
       </div>

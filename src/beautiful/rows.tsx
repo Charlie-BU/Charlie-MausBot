@@ -1,8 +1,9 @@
 import type { ComponentProps, ReactNode } from "react";
+import { BuiButton } from "./controls";
 import { Check } from "lucide-react";
 import { cn } from "@/lib/cn";
 
-export function BuiListRow({ leading, title, tooltip, description, trailing, className, ...rest }: Omit<ComponentProps<"button">, "title"> & {
+export function BuiListRow({ leading, title, tooltip, description, trailing, className, ...rest }: Omit<ComponentProps<"button">, "title" | "type"> & {
   leading?: ReactNode;
   title: ReactNode;
   tooltip?: string;
@@ -10,14 +11,14 @@ export function BuiListRow({ leading, title, tooltip, description, trailing, cla
   trailing?: ReactNode;
 }) {
   return (
-    <button type="button" title={tooltip} {...rest} className={cn("bui-row", className)}>
+    <BuiButton variant="ghost" data-glide-row="" data-bui-hint={tooltip} {...rest} className={cn("bui-row", className)}>
       {leading}
       <span className="bui-row-body">
         <span className="bui-row-title" dir="auto">{title}</span>
         {description && <span className="bui-row-description">{description}</span>}
       </span>
       {trailing}
-    </button>
+    </BuiButton>
   );
 }
 

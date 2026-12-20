@@ -1,4 +1,4 @@
-import { BuiAction, BuiAlert, BuiBadge, BuiEmpty, BuiIconButton, BuiSkeleton } from "@/beautiful";
+import { BuiAlert, BuiBadge, BuiButton, BuiEmpty, BuiIconButton, BuiSkeleton, SegmentedControl } from "@/beautiful";
 import { RightSidePanel, RightSidePanelHeader, useRightSidePanelEscape, useSidePanelFocus } from "./RightSidePanel";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Bug, ChevronDown, ChevronRight, RefreshCw } from "lucide-react";
@@ -176,33 +176,12 @@ export function InspectorPanel({ bot, closing = false }: { bot: Bot; closing?: b
         </h2>
       </RightSidePanelHeader>
       <div className="flex flex-wrap items-center gap-2 border-b border-dashed border-bui-line px-4 pb-3">
-        <div role="tablist" aria-label={t("inspector.views")} className="flex max-w-full items-center overflow-auto rounded-bui-control bg-bui-inset p-0.5" onKeyDown={(event) => {
-          const tabs = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
-          const current = tabs.indexOf(document.activeElement as HTMLButtonElement);
-          const next = event.key === "ArrowRight" ? (current + 1) % tabs.length
-            : event.key === "ArrowLeft" ? (current + tabs.length - 1) % tabs.length
-              : event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 : -1;
-          if (next < 0) return;
-          event.preventDefault();
-          tabs[next].focus();
-          tabs[next].click();
-        }}>
-          {(["run", "events", "raw"] as const).map((l) => (
-            <BuiAction kind="tab"
-              key={l}
-              role="tab"
-              id={`inspector-tab-${l}`}
-              aria-selected={lens === l}
-              data-autofocus={lens === l ? "" : undefined}
-              className={cn("shrink-0", activeLocale() === "en" && "capitalize")}
-              aria-controls="inspector-panel"
-              tabIndex={lens === l ? 0 : -1}
-              onClick={() => setLens(l)}
-            >
-              {tabLabel(l === "run" ? "inspector.run.title" : l === "events" ? "inspector.tab.events" : "inspector.tab.raw")}
-            </BuiAction>
-          ))}
-        </div>
+        <SegmentedControl roleMode="tabs" label={t("inspector.views")} className="bui-inspector-tabs"
+          value={lens} onChange={setLens}
+          options={(["run", "events", "raw"] as const).map(l => ({
+            value: l, label: tabLabel(l === "run" ? "inspector.run.title" : l === "events" ? "inspector.tab.events" : "inspector.tab.raw"),
+            dataAttributes: { id: `inspector-tab-${l}`, "aria-controls": "inspector-panel", "data-autofocus": lens === l ? "" : undefined },
+          }))} />
         {lens !== "run" && <span className="ms-auto text-[12px] tabular-nums text-bui-muted">
           {page ? (shown < total ? t("inspector.entries.lastOf", { shown, total }) : t("inspector.entries.count", { count: shown })) : t("inspector.entries.loading")}
         </span>}
@@ -232,7 +211,7 @@ function Row({ row, open, onToggle }: { row: InspectorRow; open: boolean; onTogg
         row.tone === "error" && "bg-bui-red-tint",
       )}
     >
-      <BuiAction kind="row" aria-expanded={open} onClick={onToggle} className="gap-1.5 rounded-none px-3 py-2 font-mono text-[12px]">
+      <BuiButton data-glide-row="" variant="ghost" aria-expanded={open} onClick={onToggle} className="bui-menu-item gap-1.5 rounded-none px-3 py-2 font-mono text-[12px]">
         <span className="mt-[1px] shrink-0 text-bui-muted">{open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}</span>
         <span className="shrink-0 tabular-nums text-bui-muted">{formatTime(row.at)}</span>
         <BuiBadge tone={row.tone === "error" ? "red" : row.kind === "native" ? "brand" : "neutral"} className="max-w-[35%] shrink-0 truncate">
@@ -240,7 +219,7 @@ function Row({ row, open, onToggle }: { row: InspectorRow; open: boolean; onTogg
           {row.count > 1 ? ` ×${row.count}` : ""}
         </BuiBadge>
         <span className={cn("min-w-0 flex-1 truncate", row.tone === "error" ? "text-bui-danger" : "text-bui-ink")}>{row.summary}</span>
-      </BuiAction>
+      </BuiButton>
       {open && (
         <pre tabIndex={0} className="max-h-[50dvh] overflow-auto whitespace-pre-wrap break-all border-t border-dashed border-bui-line bg-bui-inset px-3 py-2 text-[12px] leading-relaxed text-bui-ink">
           {JSON.stringify(row.data, null, 2)}

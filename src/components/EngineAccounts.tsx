@@ -1,6 +1,6 @@
-import { BuiAction, BuiButton, BuiDropdown, BuiTextField } from "@/beautiful";
+import { BuiButton, BuiDisclosure, BuiDropdown, BuiInput } from "@/beautiful";
 import { useId, useState, type ReactNode } from "react";
-import { Check, Loader2, MoreHorizontal, Plus } from "lucide-react";
+import { Check, MoreHorizontal, Plus } from "lucide-react";
 import { api, useStore, type InstanceInfo } from "@/state/store";
 import { t } from "@/lib/i18n";
 import { engineDisplayName } from "@/lib/engine-name";
@@ -99,21 +99,19 @@ function AccountMenu({ group, instance, onRename }: { group: AccountGroup; insta
   return (
     <div className="relative flex items-center gap-1">
       {canRemove && <BuiButton variant="ghost" danger size="sm" disabled={busy || usedBy > 0} onClick={() => setConfirm("remove")}
-        title={usedBy > 0 ? t("accounts.inUse", { count: String(usedBy) }) : undefined}>
+        data-bui-hint={usedBy > 0 ? t("accounts.inUse", { count: String(usedBy) }) : undefined}>
         {t("accounts.remove")}
       </BuiButton>}
       <BuiDropdown open={open} onOpenChange={setOpen} menu={
         <div className="w-[min(214px,calc(100vw-48px))]">
-          <BuiAction kind="option" role="menuitem" onClick={() => { setOpen(false); onRename(); }}>{t("accounts.rename")}</BuiAction>
-          {canSignOut && <BuiAction kind="option" role="menuitem" onClick={() => { setOpen(false); setConfirm("signOut"); }}>{t("accounts.signOut")}</BuiAction>}
-          {canHide && <BuiAction kind="option" role="menuitem" disabled={usedBy > 0} title={t("engines.hideHint")} onClick={() => { setOpen(false); void run("hide"); }}>{t("engines.hide")}</BuiAction>}
+          <BuiButton data-glide-row="" className="bui-menu-item" variant="ghost" role="menuitem" onClick={() => { setOpen(false); onRename(); }}>{t("accounts.rename")}</BuiButton>
+          {canSignOut && <BuiButton data-glide-row="" className="bui-menu-item" variant="ghost" role="menuitem" onClick={() => { setOpen(false); setConfirm("signOut"); }}>{t("accounts.signOut")}</BuiButton>}
+          {canHide && <BuiButton data-glide-row="" className="bui-menu-item" variant="ghost" role="menuitem" disabled={usedBy > 0} data-bui-hint={t("engines.hideHint")} onClick={() => { setOpen(false); void run("hide"); }}>{t("engines.hide")}</BuiButton>}
           {(canRemove || canHide) && usedBy > 0 && <p className="px-3 pb-1 pt-0.5 text-[11px] leading-snug text-bui-muted">{t("accounts.inUse", { count: String(usedBy) })}</p>}
         </div>
       }>
-        <BuiAction kind="icon" onClick={() => setOpen((value) => !value)} disabled={busy} aria-haspopup="menu" aria-expanded={open}
-          aria-label={t("accounts.menu", { name: engineDisplayName(instance) })}>
-          {busy ? <Loader2 size={14} className="animate-spin" /> : <MoreHorizontal size={16} />}
-        </BuiAction>
+        <BuiButton loading={Boolean(busy)} variant="ghost" size="sm" onClick={() => setOpen((value) => !value)} disabled={busy} aria-haspopup="menu" aria-expanded={open}
+          aria-label={t("accounts.menu", { name: engineDisplayName(instance) })} icon={<MoreHorizontal size={16} />} />
       </BuiDropdown>
       {error && <p role="alert" className="absolute end-0 top-full z-30 mt-1 w-[260px] rounded-bui-control bg-bui-surface p-2 text-[12px] text-bui-danger shadow-bui-overlay">{error}</p>}
       <ConfirmDialog
@@ -160,12 +158,12 @@ function RenameForm({ instance, onDone }: { instance: InstanceInfo; onDone: () =
   return (
     <form className="flex min-w-0 flex-1 flex-col gap-1" onSubmit={(event) => { event.preventDefault(); void save(); }}>
       <div className="flex gap-2">
-        <BuiTextField value={name} onChange={(event) => setName(event.target.value)} maxLength={80} autoFocus disabled={saving}
+        <BuiInput value={name} onChange={setName} maxLength={80} autoFocus disabled={saving}
           aria-label={t("accounts.nameLabel")}
           onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); onDone(); } }}
           className="min-w-0 flex-1" />
-        <BuiButton size="sm" htmlType="submit" disabled={saving || !name.trim()}>
-          {saving ? <Loader2 size={13} className="animate-spin" /> : t("common.save")}
+        <BuiButton loading={Boolean(saving)} size="sm" htmlType="submit" disabled={saving || !name.trim()}>
+          {t("common.save")}
         </BuiButton>
         <BuiButton variant="ghost" size="sm" onClick={onDone} disabled={saving}>{t("common.cancel")}</BuiButton>
       </div>
@@ -202,8 +200,8 @@ function AccountRow({ group, instance, signingIn, onSignIn, onSignInDone }: {
         {renaming ? <RenameForm instance={instance} onDone={() => setRenaming(false)} /> : (
           <>
             <div className="min-w-0 flex-1">
-              <div className="truncate text-[13px] font-medium text-bui-ink" title={engineDisplayName(instance)}>{engineDisplayName(instance)}</div>
-              <div className="truncate text-[12px] text-bui-muted" title={detail}>{detail}</div>
+              <div className="truncate text-[13px] font-medium text-bui-ink" data-hint-truncated="" data-bui-hint={engineDisplayName(instance)}>{engineDisplayName(instance)}</div>
+              <div className="truncate text-[12px] text-bui-muted" data-bui-hint={detail}>{detail}</div>
             </div>
             {state !== "signedIn" && state !== "unavailable" && !blocked && !signingIn && (
               <BuiButton variant={state === "signedOut" ? "primary" : "default"} size="sm" onClick={onSignIn} className="shrink-0">
@@ -220,10 +218,9 @@ function AccountRow({ group, instance, signingIn, onSignIn, onSignInDone }: {
             ? <>
               <ClaudeSignIn instanceId={instance.instanceId} autoStart onDone={onSignInDone} />
               {instance.claudeAccount?.signInCommand && (
-                <details className="mt-2 text-[12px] text-bui-muted">
-                  <summary className="cursor-pointer select-none hover:text-bui-ink">{t("engineSetup.preferTerminal")}</summary>
+                <BuiDisclosure className="mt-2 text-[12px] text-bui-muted" summary={t("engineSetup.preferTerminal")}>
                   <CommandRow command={instance.claudeAccount.signInCommand} actionLabel={t("engineSetup.openSignIn")} compact />
-                </details>
+                </BuiDisclosure>
               )}
             </>
             : <DeviceSignIn instanceId={instance.instanceId} provider="codex" browserPkce={instance.authentication?.method === "browser-pkce"} autoStart onDone={onSignInDone} />}
@@ -282,22 +279,21 @@ export function AddAccount({ label, endpoint, extra, folder: offerFolder = false
     <form data-add-account={endpoint} className="space-y-2.5 rounded-bui-card border border-bui-line bg-bui-page p-3" onSubmit={(event) => { event.preventDefault(); void add(); }}>
       <label className="flex flex-col gap-1 text-[12px] font-medium text-bui-ink">
         {t("accounts.nameLabel")}
-        <BuiTextField value={name} onChange={(event) => setName(event.target.value)} placeholder={t("accounts.namePlaceholder")} maxLength={80} autoFocus required disabled={saving} aria-describedby={describedBy} />
+        <BuiInput value={name} onChange={setName} placeholder={t("accounts.namePlaceholder")} maxLength={80} autoFocus required disabled={saving} aria-describedby={describedBy} />
       </label>
       {offerFolder && (
-        <details className="text-[12px] text-bui-muted">
-          <summary className="cursor-pointer select-none hover:text-bui-ink">{t("accounts.folderToggle")}</summary>
-          <BuiTextField value={folder} onChange={(event) => setFolder(event.target.value)} placeholder="~/.claude-work" maxLength={4096} spellCheck={false} disabled={saving}
+        <BuiDisclosure className="text-[12px] text-bui-muted" summary={t("accounts.folderToggle")}>
+          <BuiInput value={folder} onChange={setFolder} placeholder="~/.claude-work" maxLength={4096} spellCheck={false} disabled={saving}
             aria-label={t("accounts.folderToggle")}
             className="mt-2 w-full font-mono" />
           <p className="mt-1 leading-relaxed">{t("accounts.folderHint")}</p>
-        </details>
+        </BuiDisclosure>
       )}
       {error && <p role="alert" className="text-[12px] text-bui-danger">{error}</p>}
       <div className="flex justify-end gap-2">
         <BuiButton variant="ghost" size="sm" onClick={() => { setOpen(false); setError(null); }} disabled={saving}>{t("common.cancel")}</BuiButton>
-        <BuiButton variant="primary" size="sm" htmlType="submit" disabled={saving || !name.trim()}>
-          {saving && <Loader2 size={13} className="animate-spin" />}{t("accounts.addSubmit")}
+        <BuiButton loading={Boolean(saving)} variant="primary" size="sm" htmlType="submit" disabled={saving || !name.trim()}>
+          {t("accounts.addSubmit")}
         </BuiButton>
       </div>
     </form>

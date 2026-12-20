@@ -1,3 +1,4 @@
+import { BuiAlert } from "@/beautiful";
 import { attemptLine, skippedToday } from "@/lib/app-automations";
 import { useAppTriggers, type AppTrigger } from "@/lib/app-triggers";
 import { lastWhen } from "@/lib/automations";
@@ -14,7 +15,7 @@ export function AppEventsSection({ trigger }: { trigger: AppTrigger }) {
   return (
     <section data-app-events={trigger.id}>
       <h3 className="mb-2 text-[12px] font-semibold uppercase tracking-wider text-bui-muted">{t("automations.panel.events")}</h3>
-      {skipped && <p className="mb-2 rounded-bui-control bg-bui-orange-tint px-2.5 py-1.5 text-[12px] text-bui-warning">{skipped}</p>}
+      {skipped && <BuiAlert type="warning" className="mb-2" role="note" content={skipped} />}
       {recent.length === 0
         ? <p className="text-[13px] text-bui-muted">{t("automations.panel.noEvents")}</p>
         : <ul className="space-y-1">{recent.map((attempt) => {
@@ -24,7 +25,7 @@ export function AppEventsSection({ trigger }: { trigger: AppTrigger }) {
             <li key={attempt.id} className="flex items-baseline gap-2 px-2 py-1 text-[13px]">
               <span className="shrink-0 text-bui-muted">{when.charAt(0).toLocaleUpperCase() + when.slice(1)}</span>
               <span className={cn("shrink-0 font-semibold", line.mark === "✓" ? "text-bui-success" : line.mark === "✗" ? "text-bui-danger" : "text-bui-muted")}>{line.mark}</span>
-              <span className="min-w-0 truncate text-bui-ink" title={line.text}>{line.text}</span>
+              <span className="min-w-0 truncate text-bui-ink" data-hint-truncated="" data-bui-hint={line.text}>{line.text}</span>
             </li>
           );
         })}</ul>}

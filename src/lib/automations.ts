@@ -264,7 +264,8 @@ const waitsOnTeammates = (run: Pick<RoutineRun, "target" | "attention">) => run.
 
 /** The run whose question the person should answer: the newest run, looking past runs that only wait on teammates. */
 export function runAwaitingAnswer(runs: readonly RoutineRun[]): RoutineRun | undefined {
-  const run = runs.find((candidate) => candidate.status !== "cancelled" && candidate.status !== "queued" && !(candidate.status === "waiting" && waitsOnTeammates(candidate)));
+  const run = runs.find((candidate) => candidate.status !== "cancelled" && candidate.status !== "queued"
+    && !isCountedSkip(candidate) && !(candidate.status === "waiting" && waitsOnTeammates(candidate)));
   return run?.status === "waiting" ? run : undefined;
 }
 

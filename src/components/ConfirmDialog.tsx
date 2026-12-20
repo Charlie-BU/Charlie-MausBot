@@ -21,6 +21,7 @@ export interface ConfirmDialogProps {
   /** A gentler way to the same end, offered beside the confirm button ("Archive instead"). */
   alternative?: { label: string; onClick: () => void };
   pending?: boolean;
+  error?: string | null;
   /** The confirm button waits for a choice the body asks for. */
   confirmDisabled?: boolean;
   returnFocusRef?: RefObject<HTMLElement | null>;
@@ -36,7 +37,7 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
 
 export function ConfirmDialogCard({
   open, title, body, cancelLabel = t("common.cancel"), confirmLabel, tone = "danger",
-  icon, pending = false, confirmDisabled, alternative, onCancel, onConfirm, returnFocusRef, layer,
+  icon, pending = false, error, confirmDisabled, alternative, onCancel, onConfirm, returnFocusRef, layer,
 }: ConfirmDialogProps) {
   const bodyId = useId();
   const danger = tone === "danger";
@@ -61,6 +62,7 @@ export function ConfirmDialogCard({
       </>}
     >
       <div id={bodyId} className="bui-confirm-copy">{body}</div>
+      {error && <p role="alert" className="mt-2 text-[13px] text-bui-danger wrap-anywhere">{error}</p>}
     </BuiModal>
   );
 }

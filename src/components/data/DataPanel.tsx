@@ -1,5 +1,6 @@
+import { BuiAlert, IconLoader } from "@/beautiful";
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
-import { Database, Loader2 } from "lucide-react";
+import { Database } from "lucide-react";
 import { DATA_ROUTES, type DataRunRequest } from "../../../shared/data-surface";
 import { api, useStore, type Bot } from "@/state/store";
 import { t } from "@/lib/i18n";
@@ -211,10 +212,10 @@ function BotDataPanel({ bot, requestedCard }: { bot: Bot; requestedCard?: { id: 
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden [container-type:size]" data-testid="data-result">
         {!sheet && !loadError && (
           <p className="flex items-center justify-center gap-2 py-10 text-[13px] text-bui-muted" role="status">
-            <Loader2 size={14} className="animate-spin" aria-hidden="true" />{t("data.loading")}
+            <IconLoader size={14} aria-hidden="true" />{t("data.loading")}
           </p>
         )}
-        {loadError && <p role="alert" className="rounded-bui-card border border-bui-red/30 bg-bui-red-tint px-3 py-2 text-[12px] text-bui-danger">{t("data.loadFailed", { reason: loadError })}</p>}
+        {loadError && <BuiAlert type="error" content={t("data.loadFailed", { reason: loadError })} />}
         {unavailable && <p role="status" className="px-3 py-8 text-center text-[13px] text-bui-muted">{t("data.resultUnavailable")}</p>}
         {empty && (
           <div className="m-auto flex max-w-80 flex-col items-center gap-3 overflow-auto px-4 py-8 text-center" data-testid="data-empty">

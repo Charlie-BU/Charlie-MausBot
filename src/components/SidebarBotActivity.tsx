@@ -8,7 +8,7 @@ import { formatUpdatedAt, isArchived, orderedSidebarThreads, orderedThreadList, 
 import type { SidebarDensity } from "@/lib/sidebar-preferences";
 import { localizedTaskTitle } from "@/lib/task-title";
 import { endedOnFailure } from "@/lib/mascot";
-import { BuiIconButton, BuiListRow, useBuiScope } from "@/beautiful";
+import { BuiButton, BuiIconButton, BuiListRow, GlideMenu, useBuiScope } from "@/beautiful";
 
 export function sidebarBotActivityTasks(bot: Bot, queued: Record<string, unknown[]>, archivedApprovals = false): Array<Task & { queued: boolean }> {
   const tasks = bot.tasks ?? [{
@@ -189,7 +189,7 @@ export function AttentionThreadRows({ entries, onJump, inset = false, unreadDot 
       const unread = unreadDot && entry.task.unread === true;
       const open = isOpenThread(entry, current);
       return <BuiListRow key={`${entry.kind}-${entry.kind === "bot" ? entry.botId : entry.groupId}-${entry.task.threadId}`}
-        aria-label={label} tooltip={label} aria-current={open ? "page" : undefined} data-open-thread={open || undefined}
+        aria-label={label} tooltip={label} data-hint-truncated="" aria-current={open ? "page" : undefined} data-open-thread={open || undefined}
         className="bui-thread" data-unread={unread || undefined} onClick={() => onJump(entry)}
         leading={<Icon size={inset ? 16 : 15} aria-hidden className={colorClass} />}
         title={entry.task.title} description={<>{name} · {status}</>}
@@ -240,7 +240,7 @@ export function SidebarBotActivity({ bot, rowThreadId, density, pendingQueued, d
   const iconOnly = density === "icons";
   const scope = useBuiScope(cn("bui-bot-activity", iconOnly && "is-icons"));
   if (!tasks.length) return null;
-  return <div data-sidebar-bot-activity={bot.id} {...scope}>
+  return <GlideMenu data-sidebar-bot-activity={bot.id} {...scope}>
     {tasks.map((task) => {
       const waiting = task.activity === "waiting-on-you";
       const teammateWait = !waiting && task.waitingForTeammates === true;
@@ -251,7 +251,7 @@ export function SidebarBotActivity({ bot, rowThreadId, density, pendingQueued, d
       const title = localizedTaskTitle(task.title);
       const label = `${bot.name}: ${title} · ${status}${task.unread && (waiting || working || teammateWait || task.queued) ? ` · ${t("task.unread")}` : ""}`;
       const Icon = waiting ? CircleAlert : working ? Loader2 : teammateWait || task.queued ? Clock3 : pinnedOnly ? Pin : BellDot;
-      return <button key={task.threadId} type="button" data-sidebar-activity-row={task.threadId} aria-label={label} title={label}
+      return <BuiButton data-bui-hint={label} data-glide-row="" variant="ghost" key={task.threadId} data-sidebar-activity-row={task.threadId} aria-label={label}
         onClick={() => dispatch({ type: "switchTask", botId: bot.id, threadId: task.threadId })}
         className={cn("bui-row", waiting && "bui-waiting")}>
         <Icon size={13} aria-hidden className={cn(working && "bui-working", teammateWait && "bui-waiting",
@@ -261,7 +261,7 @@ export function SidebarBotActivity({ bot, rowThreadId, density, pendingQueued, d
           {!pinnedOnly && <span className="bui-count">{waiting ? t("task.waiting") : status}</span>}
           {task.unread && (waiting || working || teammateWait || task.queued) && <span className="bui-unread" aria-hidden />}
         </>}
-      </button>;
+      </BuiButton>;
     })}
-  </div>;
+  </GlideMenu>;
 }

@@ -1,3 +1,4 @@
+import { BuiButton } from "@/beautiful";
 import { useBuiScope } from "@/beautiful/provider";
 import { useId, useState } from "react";
 import { cn } from "@/lib/cn";
@@ -24,15 +25,14 @@ export function ExpandableText({ text, className }: { text: string; className?: 
     <div>
       <div id={id} className={cn(className, expandableTextClass(long ? expanded : true))}>{text}</div>
       {long && (
-        <button
-          type="button"
+        <BuiButton variant="link"
           aria-controls={id}
           aria-expanded={expanded}
           onClick={() => setExpanded((open) => !open)}
           {...link}
         >
           {expanded ? t("question.showLess") : t("question.showFull")}
-        </button>
+        </BuiButton>
       )}
     </div>
   );

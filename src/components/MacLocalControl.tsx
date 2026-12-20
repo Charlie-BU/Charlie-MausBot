@@ -1,4 +1,4 @@
-import { BuiButton } from "@/beautiful";
+import { BuiButton, BuiDisclosure } from "@/beautiful";
 import { useContext, useEffect, useState, useSyncExternalStore } from "react";
 import { AlertTriangle, Shield } from "lucide-react";
 import { useDesktopCapabilities } from "./DesktopCapabilities";
@@ -87,10 +87,9 @@ export function MacLocalControl() {
         <h3 className="text-[13px] font-medium text-bui-ink">{t("computer.mac.allowTitle")}</h3>
         <p className="mt-1 text-[12px] leading-5 text-bui-muted">{permissionMessage ?? t("computer.mac.permission.generic")}</p>
         {!settings && reason && (
-          <details className="mt-2 text-[12px] text-bui-muted">
-            <summary className="cursor-pointer">{t("computer.mac.permission.driverDetail")}</summary>
+          <BuiDisclosure className="mt-2 text-[12px] text-bui-muted" summary={t("computer.mac.permission.driverDetail")}>
             <p className="mt-1 break-words">{reason}</p>
-          </details>
+          </BuiDisclosure>
         )}
         {error && <p role="alert" className="mt-2 text-[12px] text-bui-danger">{error}</p>}
         {permissionMessage && reason && <MacCuaRecoveryActions reason={reason} />}

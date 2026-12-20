@@ -67,7 +67,9 @@ describe("Share a department in the real renderer", () => {
     expect(zip).toContain("team.md");
     expect(zip).not.toContain("UIFIXTURESECRET");
     expect(zip).not.toContain("UI_FIXTURE_MEMORY");
+    expect(await snapshot()).toContain('button "Done"');
     await click("Close");
+    await expect.poll(() => evaluate("document.querySelector('[data-share-department]') === null")).toBe(true);
     process.stdout.write(`${JSON.stringify({ fixture: info!, departmentShared: true, savedZip: true })}\n`);
   }, launchTimeout + 120_000);
 });

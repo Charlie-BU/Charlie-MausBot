@@ -1,4 +1,4 @@
-import { BuiAction, BuiDropdown } from "@/beautiful";
+import { BuiButton, BuiDropdown } from "@/beautiful";
 // The browser panel's Extensions menu: the extensions installed in this bot's browser, each opening its own page for the
 // person holding the browser. The server picks the page from the extension's id; chrome:// pages never open from here.
 import { Puzzle } from "lucide-react";
@@ -45,16 +45,14 @@ export function ExtensionsMenu({ ready, extensions, onList, onOpen }: {
         {!ready ? <div className="px-3 py-1.5 text-bui-muted">{t("browser.extensions.takeControl")}</div>
           : extensions && extensions.length === 0 ? <div className="px-3 py-1.5 text-bui-muted">{t("browser.extensions.empty")}</div>
           : (extensions ?? []).map((extension) => (
-            <BuiAction kind="option" key={extension.id} role="menuitem" onClick={() => { close(); onOpen(extension.id); }}>
+            <BuiButton data-glide-row="" className="bui-menu-item" variant="ghost" key={extension.id} role="menuitem" onClick={() => { close(); onOpen(extension.id); }}>
               <span className="truncate">{extension.name}</span>
-            </BuiAction>
+            </BuiButton>
           ))}
       </div>
       }>
-      <BuiAction kind="icon" ref={trigger} aria-haspopup="menu" aria-expanded={open} aria-label={label} title={label}
-        onClick={() => setOpen(!open)}>
-        <Puzzle size={16} aria-hidden />
-      </BuiAction>
+      <BuiButton variant="ghost" size="sm" ref={trigger} aria-haspopup="menu" aria-expanded={open} aria-label={label} data-bui-hint={label}
+        onClick={() => setOpen(!open)} icon={<Puzzle size={16} aria-hidden />} />
     </BuiDropdown>
   );
 }

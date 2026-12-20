@@ -1,5 +1,5 @@
 import { useConfirmation } from "./useConfirmation";
-import { BuiAction } from "@/beautiful";
+import { BuiButton } from "@/beautiful";
 import { brandStatus } from "@/lib/brand";
 import { buyOfferAllowed, type CloudPlanView } from "@/lib/cloud-plan";
 import { t } from "@/lib/i18n";
@@ -33,8 +33,8 @@ export function RoutineScheduleNote() {
   return <><p data-routine-schedule-note={place.kind === "local" ? place.next ?? "local" : place.kind} className="text-[11px] leading-relaxed text-bui-muted">
     {place.kind === "cloud" ? t("routines.scheduleNote.cloud") : place.kind === "server" ? t("routines.scheduleNote.server") : <>
       {t("routines.scheduleNote.local")}
-      {place.next === "add-cloud" && <> <BuiAction kind="link" onClick={() => dispatch({ type: "openCloudAdd", source: "app_routines" })}>{t("routines.scheduleNote.addCloud")}</BuiAction></>}
-      {place.next === "open-cloud" && <> {t("routines.scheduleNote.openCloud")} <BuiAction kind="link" onClick={openCloud}>{t("cloudHome.connect")}</BuiAction></>}
+      {place.next === "add-cloud" && <> <BuiButton variant="link" onClick={() => dispatch({ type: "openCloudAdd", source: "app_routines" })}>{t("routines.scheduleNote.addCloud")}</BuiButton></>}
+      {place.next === "open-cloud" && <> {t("routines.scheduleNote.openCloud")} <BuiButton variant="link" onClick={openCloud}>{t("cloudHome.connect")}</BuiButton></>}
     </>}
   </p>{confirmation}</>;
 }

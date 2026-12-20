@@ -1,4 +1,4 @@
-import { BuiButton, BuiCollapse, BuiTextField } from "@/beautiful";
+import { BuiButton, BuiCollapse, BuiInput } from "@/beautiful";
 import { useState, type FormEvent } from "react";
 
 import { BITWARDEN_SERVERS, type BitwardenStatus } from "../../shared/logins";
@@ -83,21 +83,21 @@ export function BitwardenConnection({ status, disabled, team, onChange }: {
               </SettingsField>
               <BuiCollapse open={server === SELF_HOSTED} lazy>
                 <SettingsField label={t("settings.vault.bitwarden.address")}>
-                  <BuiTextField name="bitwardenServerUrl" type="url" autoComplete="off" spellCheck={false} placeholder="https://vault.example.com" maxLength={2048}
-                    value={ownServer} onChange={(event) => setOwnServer(event.target.value)} disabled={busy !== null} />
+                  <BuiInput name="bitwardenServerUrl" type="url" autoComplete="off" spellCheck={false} placeholder="https://vault.example.com" maxLength={2048}
+                    value={ownServer} onChange={setOwnServer} disabled={busy !== null} />
                 </SettingsField>
               </BuiCollapse>
               <SettingsField label="client_id">
-                <BuiTextField name="bitwardenClientId" type="text" autoComplete="off" spellCheck={false} maxLength={200} value={clientId}
-                  onChange={(event) => setClientId(event.target.value)} disabled={busy !== null} />
+                <BuiInput name="bitwardenClientId" type="text" autoComplete="off" spellCheck={false} maxLength={200} value={clientId}
+                  onChange={setClientId} disabled={busy !== null} />
               </SettingsField>
               <SettingsField label="client_secret">
-                <BuiTextField name="bitwardenClientSecret" type="password" autoComplete="off" spellCheck={false} maxLength={256} value={clientSecret}
-                  onChange={(event) => setClientSecret(event.target.value)} disabled={busy !== null} />
+                <BuiInput name="bitwardenClientSecret" type="password" autoComplete="off" spellCheck={false} maxLength={256} value={clientSecret}
+                  onChange={setClientSecret} disabled={busy !== null} />
               </SettingsField>
               <SettingsField label={t("settings.vault.bitwarden.password")} hint={t("settings.vault.bitwarden.note")}>
-                <BuiTextField name="bitwardenPassword" type="password" autoComplete="off" spellCheck={false} maxLength={1024} value={password}
-                  onChange={(event) => setPassword(event.target.value)} disabled={busy !== null} />
+                <BuiInput name="bitwardenPassword" type="password" autoComplete="off" spellCheck={false} maxLength={1024} value={password}
+                  onChange={setPassword} disabled={busy !== null} />
               </SettingsField>
               {error && <p role="alert" className="text-[12px] leading-4 text-bui-danger">{error}</p>}
             </form>

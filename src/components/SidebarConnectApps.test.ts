@@ -24,7 +24,7 @@ describe("the Apps faces", () => {
 
   it("draws a 36px pill with a 13px medium label and three overlapping 16px logos whose outer two fan out on hover", () => {
     const html = renderToStaticMarkup(createElement(SidebarConnectApps));
-    expect(html).toMatch(/class="bui-press bui-press-tab bui group\/apps h-9 min-w-0 flex-1 [^"]*rounded-full [^"]*text-\[13px\] font-medium text-bui-ink/);
+    expect(html).toMatch(/class="bui-btn bui group\/apps h-9 min-w-0 flex-1 [^"]*rounded-full [^"]*text-\[13px\] font-medium text-bui-ink/);
     const faces = [...html.matchAll(/data-app-face="[^"]+" class="([^"]*)"/g)].map(([, classes]) => classes!);
     expect(faces).toHaveLength(3);
     for (const face of faces) expect(face).toContain("size-[18px] shrink-0 items-center justify-center overflow-hidden rounded-bui-chip p-px");
@@ -36,7 +36,7 @@ describe("the Apps faces", () => {
 
   it("is a rounded 36px puzzle button on the collapsed rail, named for screen readers", () => {
     const html = renderToStaticMarkup(createElement(SidebarConnectApps, { circle: true }));
-    expect(html).toMatch(/class="bui-press bui-press-icon bui size-9 rounded-full [^"]*"[^>]*data-tour="nav-apps"[^>]*aria-label="Apps" title="Apps"/);
+    expect(html).toMatch(/class="bui-btn bui size-9 rounded-full [^"]*"[^>]*data-tour="nav-apps"[^>]*aria-label="Apps" data-bui-hint="Apps"/);
     expect(html).toContain("lucide-puzzle");
     expect(html).not.toContain("data-app-face");
   });

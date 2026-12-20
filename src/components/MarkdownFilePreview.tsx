@@ -1,4 +1,4 @@
-import { BuiAction, BuiButton } from "@/beautiful";
+import { BuiButton } from "@/beautiful";
 import { useEffect, useState } from "react";
 import { Code2, Download, Eye, LoaderCircle, RotateCcw } from "lucide-react";
 import { requestMessageFile, useLocalFileSave, type MessageAttachmentContext } from "./AttachmentPreview";
@@ -43,9 +43,9 @@ export default function MarkdownFileContent({ path, name, message }: { path: str
   if (source === null) return <div className="p-12 text-center text-sm text-bui-muted"><span role="status" className="inline-flex items-center gap-2"><LoaderCircle size={16} className="animate-spin" />{t("markdown.loading")}</span>{recovery}</div>;
   return <div className="flex flex-col gap-2">
     <div className="flex items-center justify-end gap-1">
-      <BuiAction kind="icon" aria-pressed={showSource} aria-label={t(showSource ? "markdown.rendered" : "html.source")} title={t(showSource ? "markdown.rendered" : "html.source")} onClick={() => setShowSource(!showSource)}>{showSource ? <Eye size={14} /> : <Code2 size={14} />}</BuiAction>
-      <BuiAction kind="icon" aria-label={t("html.reload")} title={t("html.reload")} onClick={() => setAttempt(attempt + 1)}><RotateCcw size={14} /></BuiAction>
-      <BuiAction kind="icon" aria-label={t("attach.saveAria", { name })} title={t("attach.saveAria", { name })} disabled={save.state === "saving"} onClick={() => void save.save()}><Download size={14} /></BuiAction>
+      <BuiButton variant="ghost" size="sm" aria-pressed={showSource} aria-label={t(showSource ? "markdown.rendered" : "html.source")} data-bui-hint={t(showSource ? "markdown.rendered" : "html.source")} onClick={() => setShowSource(!showSource)} icon={showSource ? <Eye size={14} /> : <Code2 size={14} />} />
+      <BuiButton variant="ghost" size="sm" aria-label={t("html.reload")} data-bui-hint={t("html.reload")} onClick={() => setAttempt(attempt + 1)} icon={<RotateCcw size={14} />} />
+      <BuiButton variant="ghost" size="sm" aria-label={t("attach.saveAria", { name })} data-bui-hint={t("attach.saveAria", { name })} disabled={save.state === "saving"} onClick={() => void save.save()} icon={<Download size={14} />} />
     </div>
     {save.state === "failed" && <p role="alert" className="text-end text-[12px] text-bui-danger">{save.reason}</p>}
     <MarkdownFileView source={source} showSource={showSource} />

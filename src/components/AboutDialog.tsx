@@ -53,5 +53,5 @@ export function AboutDialog({ open, onClose }: { open: boolean; onClose: () => v
 }
 
 function AboutLink({ href, label }: { href: string; label: string }) {
-  return <button type="button" onClick={() => void openExternalLink(href)} className="bui-link">{label}</button>;
+  return <BuiButton variant="link" onClick={() => void openExternalLink(href)} className="bui-link">{label}</BuiButton>;
 }

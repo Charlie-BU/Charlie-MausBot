@@ -1,4 +1,4 @@
-import { BuiAction } from "@/beautiful";
+import { BuiButton } from "@/beautiful";
 import type { CSSProperties, KeyboardEvent, ReactNode } from "react";
 import { Check, LoaderCircle } from "lucide-react";
 import { cn } from "@/lib/cn";
@@ -132,7 +132,7 @@ function Layout({ node, where }: { node: WidgetNode; where: WidgetWhere }) {
   if (!isForm || where.form) return <div className={className} style={style}>{children}</div>;
   const onKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
     const target = event.target;
-    if (event.key !== "Enter" || imeComposing(event.nativeEvent) || !(target instanceof HTMLInputElement) || target.type === "checkbox" || target.type === "radio" || target.closest(".rich-table")) return;
+    if (event.defaultPrevented || event.key !== "Enter" || imeComposing(event.nativeEvent) || !(target instanceof HTMLInputElement) || target.type === "checkbox" || target.type === "radio" || target.closest(".rich-table")) return;
     event.preventDefault();
     const ref = submitRef(node, form);
     if (ref) form.press(ref);
@@ -160,10 +160,10 @@ export function WidgetListRow({ node }: { node: WidgetNode }) {
   const pressed = form.pendingRef === node.id
     ? <LoaderCircle aria-hidden="true" size={14} className="shrink-0 animate-spin text-bui-muted" />
     : form.sentRef === node.id ? <Check aria-hidden="true" size={14} className="shrink-0 text-bui-success" /> : null;
-  const className = cn(shape, "transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bui-brand", live ? "group/row cursor-pointer interaction:bg-bui-hover" : "cursor-default");
-  const shared = { "data-widget-ref": node.id, "aria-busy": form.pendingRef === node.id || undefined, title: widgetActionUrl(entry), className, style };
+  const className = cn(shape, "h-auto justify-start whitespace-normal text-bui-ink disabled:opacity-100 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bui-brand", live ? "group/row cursor-pointer interaction:bg-bui-hover" : "cursor-default");
+  const shared = { "data-widget-ref": node.id, "aria-busy": form.pendingRef === node.id || undefined, "data-bui-hint": widgetActionUrl(entry), className, style };
   if (!holdsControl(node)) {
-    return <BuiAction kind="custom" {...shared} disabled={!live} onClick={() => form.press(node.id)}>{content}{pressed}</BuiAction>;
+    return <BuiButton variant="ghost" {...shared} disabled={!live} onClick={() => form.press(node.id)}>{content}{pressed}</BuiButton>;
   }
   return (
     <div
@@ -226,7 +226,7 @@ function TextNode({ node, where }: { node: WidgetNode; where: WidgetWhere }) {
   return (
     <div
       dir="auto"
-      title={oneLine ? value : undefined}
+      data-hint-truncated="" data-bui-hint={oneLine ? value : undefined}
       className={cn(
         "min-w-0", !inCell && size, WEIGHT[widgetString(node, "weight") ?? ""] ?? face.weight, INK[widgetString(node, "color") ?? ""] ?? face.ink,
         TEXT_ALIGN[widgetString(node, "textAlign") ?? ""], node.italic === true && "italic", node.lineThrough === true && "line-through",

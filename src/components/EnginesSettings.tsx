@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Check, Loader2, RefreshCw, TriangleAlert } from "lucide-react";
+import { Check, RefreshCw } from "lucide-react";
 
 import { api, useStore, type InstanceInfo } from "@/state/store";
 import { EngineCard, EngineSections, RefreshEngines, engineReady } from "./EngineLibrary";
 import { cn } from "@/lib/cn";
-import { useMenuMotion } from "./MenuMotion";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { ApiKeyEngineManage, EngineSetup, EngineUpdateNotice, EngineWarningNotice, isApiKeyEngine } from "./EngineSetup";
@@ -18,7 +17,7 @@ import { AntigravityFreeSpace } from "./AntigravityFreeSpace";
 import { CacheKeepWarmSettings } from "./CacheKeepWarmSettings";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { Select } from "./Select";
-import { BuiCollapse } from "@/beautiful";
+import { BuiAlert, BuiButton, BuiCollapse, BuiDisclosure, BuiInput } from "@/beautiful";
 import { SettingsFoldRow, SettingsGroup, SettingsMark, SettingsRows, StatusDot } from "./SettingsPrimitives";
 import { OllamaModels, ollamaShortStatus } from "./OllamaStatusLine";
 import { isAddedServer } from "@/lib/openai-compat-endpoints";
@@ -42,27 +41,23 @@ function CustomPicker({ instance, cliDefault, onClose, onSaved }: {
   onSaved: () => Promise<void>;
 }) {
   const [candidates, setCandidates] = useState<string[] | null>(instance.cliCandidates ?? null);
-  // Starts empty: a select whose value names a missing option shows the placeholder yet still holds that value.
-  const [selected, setSelected] = useState<string>("");
-  const [manual, setManual] = useState<string>(
-    instance.cli && !(instance.cliCandidates ?? []).includes(instance.cli) ? instance.cli : "",
-  );
+  const [choice, setChoice] = useState<{ manual: string; selected: string } | null>(null);
+  const current = instance.cli ?? "";
+  const { manual, selected } = choice ?? (candidates?.includes(current)
+    ? { manual: "", selected: current }
+    : { manual: current, selected: "" });
   const [probing, setProbing] = useState(false);
   const [probe, setProbe] = useState<ProbeResult | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const fetchedRef = useRef(false);
+  const pathRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (fetchedRef.current) return;
     fetchedRef.current = true;
     api(`/api/cli-candidates?name=${encodeURIComponent(cliDefault ?? "")}`)
-      .then(({ candidates: found }: { candidates: string[] }) => {
-        setCandidates(found);
-        if (!instance.cli) return;
-        if (found.includes(instance.cli)) setSelected(instance.cli);
-        else setManual(instance.cli);
-      })
+      .then(({ candidates: found }: { candidates: string[] }) => setCandidates(found))
       .catch(() => setCandidates((prev) => prev ?? []));
   }, [cliDefault, instance.cli]);
 
@@ -106,15 +101,12 @@ function CustomPicker({ instance, cliDefault, onClose, onSaved }: {
   };
 
   return (
-    <div className="mt-2.5 flex flex-col gap-2">
+    <div className="mt-3 flex flex-col gap-2">
       {candidates !== null && candidates.length > 0 && (
         <Select
           className="w-full font-mono"
-          value={manual.trim() ? "" : selected}
-          onChange={(e) => {
-            setSelected(e.target.value);
-            setManual("");
-          }}
+          value={selected}
+          onChange={(event) => setChoice({ selected: event.target.value, manual: "" })}
           aria-label={t("engines.detectedAria", { name: instance.displayName })}
           disabled={busy}
         >
@@ -124,69 +116,38 @@ function CustomPicker({ instance, cliDefault, onClose, onSaved }: {
           ))}
         </Select>
       )}
-      <input
-        type="text"
+      <BuiInput
+        ref={pathRef}
         value={manual}
-        onChange={(e) => setManual(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key !== "Enter") return;
-          e.preventDefault();
-          if (!value || !dirty) return;
+        onChange={(path) => setChoice({ selected: "", manual: path })}
+        onKeyDown={(event) => {
+          if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+          event.preventDefault();
           save();
         }}
         placeholder={candidates?.length ? t("engines.manualPath") : "/absolute/path/to/cli"}
         aria-label={t("engines.customAria", { name: instance.displayName })}
+        dir="ltr"
+        autoCapitalize="none"
         spellCheck={false}
         disabled={busy}
-        className="w-full rounded-lg border border-hairline/40 bg-inset px-3 py-2 font-mono text-[12px] text-ink placeholder:font-sans placeholder:text-ink-secondary focus:outline-none disabled:opacity-50"
+        className="w-full font-mono text-[12px]"
       />
-      {probe && !probe.ok && probe.message && (
-        <div role="alert" className="flex gap-1.5 rounded-lg border border-warning/25 bg-warning/10 px-2.5 py-2 text-[12px] leading-relaxed text-warning">
-          <TriangleAlert size={13} className="mt-0.5 shrink-0" />
-          <span>{t("engines.testFailed", { message: probe.message })}</span>
-        </div>
-      )}
-      {probe?.ok && probe.version && (
-        <div className="text-[12px] text-success">{t("engines.testPassed", { version: probe.version })}</div>
-      )}
-      {error && <div role="alert" className="text-[12px] text-danger">{error}</div>}
-      <div className="flex justify-end gap-2">
-        <button
-          onClick={onClose}
-          disabled={busy}
-          className="rounded-lg px-3 py-1.5 text-[13px] text-ink-secondary interaction:bg-raised/50 hover:text-ink disabled:opacity-50"
-        >
-          {t("common.cancel")}
-        </button>
-        {probe && !probe.ok ? (
-          <>
-            <button
-              onClick={() => setProbe(null)}
-              disabled={busy}
-              className="rounded-lg px-3 py-1.5 text-[13px] text-ink-secondary interaction:bg-raised/50 hover:text-ink disabled:opacity-50"
-            >
-              {t("engines.editPath")}
-            </button>
-            <button
-              onClick={() => persist()}
-              disabled={busy}
-              className="flex items-center gap-1.5 rounded-lg bg-raised px-3 py-1.5 text-[13px] text-danger interaction:bg-raised/50 disabled:opacity-50"
-            >
-              {saving ? <Loader2 size={13} className="animate-spin" /> : t("engines.saveAnyway")}
-            </button>
-          </>
-        ) : (
-          <button
-            onClick={save}
-            disabled={busy || !value || !dirty}
-            className={cn(
-              "flex w-[72px] items-center justify-center gap-1.5 rounded-lg py-1.5 text-[13px]",
-              "bg-raised text-ink interaction:bg-raised/50",
-              "disabled:cursor-not-allowed disabled:opacity-50",
-            )}
-          >
-            {busy ? <Loader2 size={13} className="animate-spin" /> : <><Check size={13} />{t("common.save")}</>}
-          </button>
+      {probe && !probe.ok && probe.message && <BuiAlert type="warning" content={t("engines.testFailed", { message: probe.message })} />}
+      {probe?.ok && probe.version && <BuiAlert type="success" content={t("engines.testPassed", { version: probe.version })} />}
+      {error && <BuiAlert type="error" content={error} />}
+      <div className="flex flex-wrap justify-end gap-2">
+        <BuiButton size="sm" variant="ghost" onClick={onClose} disabled={busy}>{t("common.cancel")}</BuiButton>
+        {probe && !probe.ok ? <>
+          <BuiButton size="sm" disabled={busy} onClick={() => {
+            setProbe(null);
+            setChoice({ selected: "", manual: value });
+            pathRef.current?.focus();
+          }}>{t("engines.editPath")}</BuiButton>
+          <BuiButton size="sm" danger onClick={persist} loading={saving} disabled={busy}>{t("engines.saveAnyway")}</BuiButton>
+        </> : (
+          <BuiButton size="sm" variant="primary" icon={<Check size={13} />} loading={busy} onClick={save}
+            disabled={!value || !dirty}>{t("common.save")}</BuiButton>
         )}
       </div>
     </div>
@@ -197,7 +158,6 @@ function CustomPicker({ instance, cliDefault, onClose, onSaved }: {
 function EngineAdvanced({ instance }: { instance: InstanceInfo }) {
   const { refreshInstances } = useStore();
   const [open, setOpen] = useState(false);
-  const cliMotion = useMenuMotion(open);
   const [switching, setSwitching] = useState(false);
   const [updating, setUpdating] = useState(false);
   const [updatedVersion, setUpdatedVersion] = useState<string | null>(null);
@@ -253,82 +213,47 @@ function EngineAdvanced({ instance }: { instance: InstanceInfo }) {
   };
 
   return (
-      <details className="mt-4 border-t border-hairline/40 pt-3">
-        <summary className="cursor-pointer rounded-md py-1 text-[12px] font-medium text-ink-secondary outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-accent">{t("engines.library.advanced")}</summary>
-        <p className="mt-2 text-[12px] leading-relaxed text-ink-secondary">{t("engines.footer")}</p>
+      <BuiDisclosure className="mt-4 border-t border-bui-line pt-3" summary={t("engines.library.advanced")}>
+        <p className="mt-2 text-[12px] leading-5 text-bui-muted">{t("engines.footer")}</p>
         <div className="mt-3 flex flex-wrap items-center gap-2 text-[13px]">
           {instance.cli ? (
-            <span className="w-full break-all font-mono text-[12px] text-ink-secondary" title={instance.cli}>
+            <span className="w-full break-all font-mono text-[12px] text-bui-muted">
               {instance.cli}
             </span>
           ) : (
             instance.cliDefault && (
-              <span className="break-all font-mono text-[11px] text-ink-secondary">{instance.cliDefault}</span>
+              <span className="break-all font-mono text-[11px] text-bui-muted">{instance.cliDefault}</span>
             )
           )}
           {instance.snapshot.version && (
-            <span className="break-all text-[11px] text-ink-secondary" title={instance.snapshot.version}>
+            <span className="break-all text-[11px] text-bui-muted">
               {instance.snapshot.version}
             </span>
           )}
-          <span className="flex-1" />
-          {instance.driverKind === "claudeAgent" && (
-            <button
-              onClick={updateClaude}
-              disabled={switching || updating}
-              className="flex shrink-0 items-center gap-1 text-[12px] text-ink-secondary hover:text-ink disabled:opacity-50"
-            >
-              {updating ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />}
-              {updating ? t("engines.updating") : t("engines.updateClaude")}
-            </button>
-          )}
-          {instance.cli && (
-            <button
-              onClick={reset}
-              disabled={switching || updating}
-              className="shrink-0 text-[12px] text-ink-secondary hover:text-ink disabled:opacity-50"
-            >
-              {switching ? t("engines.resetting") : t("engines.reset")}
-            </button>
-          )}
-          <button
-            type="button"
-            data-hide-engine={instance.instanceId}
-            onClick={hide}
-            disabled={switching || updating}
-            title={t("engines.hideHint")}
-            className="shrink-0 text-[12px] text-ink-secondary hover:text-ink disabled:opacity-50"
-          >
-            {t("engines.hide")}
-          </button>
-          <button
-            onClick={() => setOpen((v) => !v)}
-            disabled={updating}
-            aria-expanded={open}
-            className={cn(
-              "shrink-0 rounded-lg border border-hairline/40 px-3 py-1 text-[12px]",
-              open ? "bg-accent/15 text-accent" : "text-ink-secondary interaction:bg-raised/50 hover:text-ink",
-              "disabled:opacity-50",
+          <div className="flex w-full flex-wrap items-center gap-1">
+            {instance.driverKind === "claudeAgent" && (
+              <BuiButton size="sm" variant="ghost" icon={<RefreshCw size={12} />} loading={updating} onClick={updateClaude} disabled={switching}>
+                {updating ? t("engines.updating") : t("engines.updateClaude")}
+              </BuiButton>
             )}
-          >
-            {t("engines.setCli")}
-          </button>
-        </div>
-        {updatedVersion && (
-          <div role="status" className="mt-1 text-[12px] text-success">{t("engines.claudeUpdated", { version: updatedVersion })}</div>
-        )}
-        {error && <div role="alert" className="mt-1 text-[12px] text-danger">{error}</div>}
-        {cliMotion.shown && (
-          <div className={cliMotion.className} {...cliMotion.exitProps}>
-            <CustomPicker
-              instance={instance}
-              cliDefault={instance.cliDefault}
-              onClose={() => setOpen(false)}
-              onSaved={refreshInstances}
-            />
+            {instance.cli && (
+              <BuiButton size="sm" variant="ghost" onClick={reset} disabled={switching || updating}>
+                {switching ? t("engines.resetting") : t("engines.reset")}
+              </BuiButton>
+            )}
+            <BuiButton size="sm" variant="ghost" data-hide-engine={instance.instanceId} onClick={hide}
+              disabled={switching || updating} data-bui-hint={t("engines.hideHint")}>{t("engines.hide")}</BuiButton>
+            <BuiButton size="sm" onClick={() => setOpen((value) => !value)} disabled={switching || updating}
+              aria-expanded={open} className="ms-auto">{t("engines.setCli")}</BuiButton>
           </div>
-        )}
-      </details>
+        </div>
+        {updatedVersion && <BuiAlert type="success" className="mt-2" content={t("engines.claudeUpdated", { version: updatedVersion })} />}
+        {error && <BuiAlert type="error" className="mt-2" content={error} />}
+        <BuiCollapse open={open} lazy>
+          <CustomPicker key={instance.instanceId} instance={instance} cliDefault={instance.cliDefault}
+            onClose={() => setOpen(false)} onSaved={refreshInstances} />
+        </BuiCollapse>
+      </BuiDisclosure>
   );
 }
 
@@ -359,12 +284,13 @@ function EngineAccountAction({ instance, action, cli = false, removeBody = "acco
   };
   return <>
     <div className="flex flex-wrap items-center gap-2">
-      <button type="button" disabled={running || usedBy > 0} onClick={() => setConfirming(true)} aria-label={remove ? undefined : t("accounts.signOutAria", { name: instance.displayName })} className={cn("rounded-lg px-2.5 py-1.5 text-[12px] font-medium disabled:cursor-not-allowed disabled:opacity-50", remove ? "text-danger interaction:bg-danger/10" : "text-ink-secondary interaction:bg-raised/50 hover:text-ink")}>
-        {running ? <Loader2 size={13} className="animate-spin" /> : label}
-      </button>
-      {usedBy > 0 && <p className="text-[11px] text-ink-secondary">{t("accounts.inUse", { count: String(usedBy) })}</p>}
+      <BuiButton size="sm" variant="ghost" danger={remove} disabled={usedBy > 0} loading={running}
+        onClick={() => setConfirming(true)} aria-label={remove ? undefined : t("accounts.signOutAria", { name: instance.displayName })}>
+        {label}
+      </BuiButton>
+      {usedBy > 0 && <p className="text-[11px] text-bui-muted">{t("accounts.inUse", { count: String(usedBy) })}</p>}
     </div>
-    {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
+    {error && <BuiAlert type="error" content={error} />}
     <ConfirmDialog open={confirming} title={t(remove ? "accounts.removeTitle" : "accounts.signOutTitle", { name: instance.displayName })}
       body={remove ? t(removeBody) : cli
         // The CLI's own sign-in is the one removed: its files in the home folder of the computer this app runs on.
@@ -385,17 +311,17 @@ function AntigravityAddAccount({ source }: { source: InstanceInfo }) {
 }
 
 function EngineRow({ instance, bare = false }: { instance: InstanceInfo; bare?: boolean }) {
-  const policyNote = instance.policy && <p className="mb-2 text-[12px] leading-relaxed text-ink-secondary">
-    <span className="font-medium text-ink">{t("policy.managedBy", { organization: instance.policy.organizationName })}</span> · {instance.policy.reason}
+  const policyNote = instance.policy && <p className="mb-2 text-[12px] leading-5 text-bui-muted">
+    <span className="font-medium text-bui-ink">{t("policy.managedBy", { organization: instance.policy.organizationName })}</span> · {instance.policy.reason}
   </p>;
   if (instance.trialCredit) return <EngineCard instance={instance} bare={bare}>
-    <p data-trial-credit={instance.trialCredit} className="text-[13px] leading-relaxed text-ink-secondary">{t(instance.trialCredit === "used_up" ? "engines.trialCreditUsedUp"
+    <p data-trial-credit={instance.trialCredit} className="text-[13px] leading-5 text-bui-muted">{t(instance.trialCredit === "used_up" ? "engines.trialCreditUsedUp"
       : instance.trialCredit === "ended" ? "engines.trialCreditEnded" : engineReady(instance) ? "engines.trialCredit" : "engines.trialCreditOwn")}</p>
   </EngineCard>;
   if (instance.readOnly) return <EngineCard instance={instance} bare={bare}>
     {policyNote}
-    <p className="text-[13px] leading-relaxed text-ink-secondary">{t("organization.managedEngine")}</p>
-    {!engineReady(instance) && <p className="mt-2 text-[12px] text-ink-secondary">{t("organization.engineUnavailable")}</p>}
+    <p className="text-[13px] leading-5 text-bui-muted">{t("organization.managedEngine")}</p>
+    {!engineReady(instance) && <p className="mt-2 text-[12px] text-bui-muted">{t("organization.engineUnavailable")}</p>}
   </EngineCard>;
 
   return (
@@ -412,9 +338,9 @@ function EngineRow({ instance, bare = false }: { instance: InstanceInfo; bare?: 
       {instance.snapshot.warning && <EngineWarningNotice warning={instance.snapshot.warning} className="mt-3" />}
       {engineReady(instance) && instance.snapshot.authenticated === true && (
         instance.authentication?.method === "device-code"
-          ? <p className="flex items-center gap-1.5 text-[12px] text-success"><Check size={13} />{t(DEVICE_SIGN_IN_COPY[deviceSignInProvider(instance.driverKind)].connectedAccount)}</p>
+          ? <p className="flex items-center gap-1.5 text-[12px] text-bui-success"><Check size={13} />{t(DEVICE_SIGN_IN_COPY[deviceSignInProvider(instance.driverKind)].connectedAccount)}</p>
           : instance.authentication?.method === "paste-code" && (
-            <p className="flex items-center gap-1.5 text-[12px] text-success"><Check size={13} />{t("engineSetup.claude.connectedAccount")}</p>
+            <p className="flex items-center gap-1.5 text-[12px] text-bui-success"><Check size={13} />{t("engineSetup.claude.connectedAccount")}</p>
           )
       )}
       {/* Not for an engine a provider key signs in: removing its own sign-in would leave it connected. */}
@@ -424,7 +350,7 @@ function EngineRow({ instance, bare = false }: { instance: InstanceInfo; bare?: 
       {instance.freeUpSpace && <AntigravityFreeSpace instance={instance} />}
       {instance.driverKind === "antigravityAgent" && (
         <div className="mt-3 space-y-3">
-          {instance.snapshot.authenticated && <p className="break-words text-[12px] text-ink-secondary">{instance.snapshot.account?.email ?? t("engineSetup.antigravity.emailUnavailable")}</p>}
+          {instance.snapshot.authenticated && <p className="break-words text-[12px] text-bui-muted">{instance.snapshot.account?.email ?? t("engineSetup.antigravity.emailUnavailable")}</p>}
           <AntigravityAddAccount source={instance} />
           {instance.snapshot.authenticated === true && instance.authentication?.signOut === true && <EngineAccountAction instance={instance} action="signOut" />}
           {instance.instanceId.startsWith("antigravity-") && <EngineAccountAction instance={instance} action="remove" />}
@@ -458,15 +384,15 @@ function ProviderRow({ instance, ready, open, onToggle, compact, children }: {
     <div data-simple-engine={instance.instanceId} className={cn("flex items-center gap-3 px-4", compact && !ready && !status.tone ? "min-h-11 py-1.5" : "min-h-16 py-3")}>
       <SettingsMark><InstanceProviderMark instance={instance} size={18} subtle /></SettingsMark>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="truncate text-[14px] leading-5 text-ink">{instance.displayName}</span>
-        {!(compact && !ready && !status.tone) && <span className="truncate text-[13px] leading-[18px] text-ink-secondary"><StatusDot tone={status.tone} />{status.text}</span>}
+        <span className="truncate text-[14px] leading-5 text-bui-ink">{instance.displayName}</span>
+        {!(compact && !ready && !status.tone) && <span className="truncate text-[13px] leading-[18px] text-bui-muted"><StatusDot tone={status.tone} />{status.text}</span>}
       </span>
-      <button type="button" aria-expanded={open} className="ui-button ml-3 shrink-0" onClick={onToggle}>
+      <BuiButton size="sm" aria-expanded={open} className="shrink-0" onClick={onToggle}>
         {t(open ? "common.close" : ready ? "settings.simple.ai.manage" : "settings.simple.ai.setUp")}
-      </button>
+      </BuiButton>
     </div>
     <BuiCollapse open={open} lazy>
-      <div data-provider-fold={instance.instanceId} className="pb-4 pl-[60px] pr-4 pt-3">{children}</div>
+      <div data-provider-fold={instance.instanceId} className="px-4 pb-4 pt-3 sm:ps-[60px]">{children}</div>
     </BuiCollapse>
   </>;
 }
@@ -478,13 +404,13 @@ function GeminiProviderRow({ open, onToggle }: { open: boolean; onToggle: () => 
   return <>
     <div data-simple-engine="google-ai-studio" className="flex min-h-11 items-center gap-3 px-4 py-1.5">
       <SettingsMark><InstanceProviderMark instance={GOOGLE_MARK} size={18} subtle /></SettingsMark>
-      <span className="min-w-0 flex-1 truncate text-[14px] leading-5 text-ink">{t("geminiServer.title")}</span>
-      <button type="button" aria-expanded={open} className="ui-button ml-3 shrink-0" onClick={onToggle}>
+      <span className="min-w-0 flex-1 truncate text-[14px] leading-5 text-bui-ink">{t("geminiServer.title")}</span>
+      <BuiButton size="sm" aria-expanded={open} className="shrink-0" onClick={onToggle}>
         {t(open ? "common.close" : "settings.simple.ai.setUp")}
-      </button>
+      </BuiButton>
     </div>
     <BuiCollapse open={open} lazy>
-      <div data-provider-fold="google-ai-studio" className="pb-4 pl-[60px] pr-4 pt-3"><GeminiServer /></div>
+      <div data-provider-fold="google-ai-studio" className="px-4 pb-4 pt-3 sm:ps-[60px]"><GeminiServer /></div>
     </BuiCollapse>
   </>;
 }
@@ -588,8 +514,8 @@ export function EnginesSettings({ simple = false, more }: { simple?: boolean; mo
     <div className="flex min-w-0 flex-col gap-6 pb-2">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1 basis-60 space-y-2 px-4">
-          <h1 className="text-[22px] font-semibold tracking-tight text-ink">{t("settings.engines.title")}</h1>
-          <p className="mt-2 max-w-lg text-[13px] leading-relaxed text-ink-secondary">{t("engines.library.intro")}</p>
+          <h1 className="text-[20px] font-semibold tracking-[-0.02em] text-bui-ink">{t("settings.engines.title")}</h1>
+          <p className="mt-2 max-w-lg text-[13px] leading-5 text-bui-muted">{t("engines.library.intro")}</p>
         </div>
         <RefreshEngines />
       </div>

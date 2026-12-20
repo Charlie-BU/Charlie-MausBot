@@ -1,6 +1,6 @@
-import { BuiAction } from "@/beautiful";
+import { BuiButton } from "@/beautiful";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
-import { Loader2, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { api } from "@/state/store";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
@@ -218,7 +218,7 @@ export function PlanUsageSummary() {
       note={spending.budget.spend ? formatPlanSpend(spending.budget.spend) : null} />;
   }
   if (!busiest) {
-    return <section data-usage-summary="own-ai" className={cn(SIMPLE_CARD, "px-4 py-3.5 text-[14px] leading-5 text-bui-muted")}>{t("settings.simple.billing.ownAi")}</section>;
+    return <section data-usage-summary="own-ai" className={cn(SIMPLE_CARD, "px-4 py-4 text-[14px] leading-5 text-bui-muted")}>{t("settings.simple.billing.ownAi")}</section>;
   }
   const percent = Math.round(Math.min(100, Math.max(0, busiest.used)));
   const when = formatResetDistance(busiest.provider.weekly.resetsAt, now);
@@ -234,16 +234,15 @@ export function PlanUsage() {
   const settings = useContext(SettingsLook);
 
   const refreshButton = (
-    <BuiAction kind="inline"
+    <BuiButton icon={<RefreshCw size={14} aria-hidden="true" />} loading={Boolean(loading)} variant="text"
       onClick={() => void load(true)}
       disabled={loading}
       aria-label={!settings ? t("planUsage.refresh") : undefined}
-      title={!settings ? t("planUsage.refresh") : undefined}
+      data-bui-hint={!settings ? t("planUsage.refresh") : undefined}
       className="flex items-center gap-1.5 p-1.5"
     >
-      {loading ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <RefreshCw size={14} aria-hidden="true" />}
       {settings ? t("planUsage.refresh") : null}
-    </BuiAction>
+    </BuiButton>
   );
 
   // Settings: an empty state is one quiet row, and Refresh is the section's action.

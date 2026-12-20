@@ -4128,5 +4128,10 @@
   "chat.notice.phone.denied.alarms": "Wecker ist auf dem Telefon nicht erlaubt",
   "chat.notice.phone.write.PHONE_CREATE_ALARM": "Wecker auf {phone} erstellen",
   "chat.notice.phone.write.PHONE_UPDATE_ALARM": "Wecker auf {phone} aktualisieren",
-  "chat.notice.phone.write.PHONE_DELETE_ALARM": "Wecker auf {phone} löschen"
+  "chat.notice.phone.write.PHONE_DELETE_ALARM": "Wecker auf {phone} löschen",
+  "routines.repeat.interval": "Festes Intervall",
+  "routines.interval.on": "Ausführungstage",
+  "routines.interval.during": "Zeitfenster",
+  "routines.interval.ends": "Ende",
+  "routines.editor.currentSetupHint": "Verwendet das Modell und den Computer des Bots. Das kann auch dein eigener Server sein."
 }

@@ -1,4 +1,4 @@
-import { BuiTextField } from "@/beautiful";
+import { BuiInput } from "@/beautiful";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 
@@ -46,9 +46,9 @@ export function McpResultBudgetField({ value, onChange }: { value: string; onCha
   return (
     <label className="block">
       <span className="text-[12px] font-medium text-bui-muted">{t("mcp.field.resultBudget")}</span>
-      <BuiTextField
+      <BuiInput
         value={value}
-        onChange={(event) => onChange(event.target.value)}
+        onChange={onChange}
         inputMode="numeric"
         placeholder="8000"
         className="mt-1.5 w-full"

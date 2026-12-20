@@ -7945,5 +7945,10 @@
   "chat.notice.phone.denied.alarms": "スマートフォンでアラームが許可されていません",
   "chat.notice.phone.write.PHONE_CREATE_ALARM": "{phone} でアラームを作成",
   "chat.notice.phone.write.PHONE_UPDATE_ALARM": "{phone} のアラームを更新",
-  "chat.notice.phone.write.PHONE_DELETE_ALARM": "{phone} のアラームを削除"
+  "chat.notice.phone.write.PHONE_DELETE_ALARM": "{phone} のアラームを削除",
+  "routines.repeat.interval": "一定間隔",
+  "routines.interval.on": "実行日",
+  "routines.interval.during": "実行時間帯",
+  "routines.interval.ends": "終了条件",
+  "routines.editor.currentSetupHint": "ボットに設定したモデルとコンピュータを使用します。自分のサーバーも使用できます。"
 }

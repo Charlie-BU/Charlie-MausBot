@@ -1,6 +1,6 @@
-import { BuiAction } from "@/beautiful";
+import { BuiButton, IconLoader } from "@/beautiful";
 import { memo } from "react";
-import { Loader2, Moon, MonitorOff, TriangleAlert } from "lucide-react";
+import { Moon, MonitorOff, TriangleAlert } from "lucide-react";
 import type { Bot } from "@/state/store";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -41,14 +41,14 @@ export const ComputerNode = memo(function ComputerNode({ computer, bots, frameUr
   const name = computer.kind === "team" ? computer.name : t("mapComputer.botComputer", { name: computer.name });
   return <div data-computer-node={computer.id} className="absolute" style={{ left: x, top: y, width: MONITOR_WIDTH, height: MONITOR_HEIGHT }}>
     {live && <span aria-hidden className="pointer-events-none absolute -inset-[5px] animate-computer-glow rounded-bui-window border-2 border-bui-green/70 shadow-bui-card" />}
-    <BuiAction kind="custom" onClick={onOpen} disabled={!onOpen} title={activity ? `${name} · ${activity}` : name}
+    <BuiButton variant="ghost" onClick={onOpen} disabled={!onOpen} data-bui-hint={activity ? `${name} · ${activity}` : name}
       aria-label={t("mapComputer.open", { name, state: t(STATE_LABEL[state]) })}
-      className="relative flex size-full flex-col rounded-bui-window border border-bui-line bg-bui-elevated p-2 text-start shadow-bui-card outline-none transition-transform hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-bui-brand disabled:cursor-default">
+      className="relative flex size-full flex-col items-stretch justify-start gap-0 rounded-bui-window border border-bui-line bg-bui-elevated p-2 text-start shadow-bui-card outline-none transition-transform hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-bui-brand disabled:cursor-default disabled:opacity-100">
       <span className="relative block h-[160px] w-full overflow-hidden rounded-bui-control bg-bui-canvas [contain:paint]">
         {frameUrl
           ? <img src={frameUrl} alt="" draggable={false} decoding="async" className={cn("size-full object-cover", state === "asleep" || state === "off" ? "opacity-40 grayscale" : "")} />
           : <span className="flex size-full flex-col items-center justify-center gap-2 bg-bui-inset text-[12px] text-bui-muted">
-            {state === "starting" ? <Loader2 size={20} className="animate-spin" /> : state === "asleep" ? <Moon size={20} /> : state === "problem" ? <TriangleAlert size={20} /> : <MonitorOff size={20} />}
+            {state === "starting" ? <IconLoader size={20} /> : state === "asleep" ? <Moon size={20} /> : state === "problem" ? <TriangleAlert size={20} /> : <MonitorOff size={20} />}
             {t(state === "starting" ? "mapComputer.empty.starting" : state === "asleep" ? "mapComputer.empty.asleep" : state === "problem" ? "mapComputer.empty.problem" : state === "off" ? "mapComputer.empty.off" : "mapComputer.empty.waiting")}
           </span>}
         <span className="absolute left-2 top-2 flex items-center gap-1.5 rounded-full bg-bui-elevated/95 px-2 py-0.5 text-[11px] font-medium text-bui-ink shadow-bui-card">
@@ -63,6 +63,6 @@ export const ComputerNode = memo(function ComputerNode({ computer, bots, frameUr
         <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-bui-ink">{name}</span>
         {bots.length > 3 && <span className="shrink-0 text-[11px] text-bui-muted">+{bots.length - 3}</span>}
       </span>
-    </BuiAction>
+    </BuiButton>
   </div>;
 });

@@ -1,6 +1,7 @@
 import type { CalendarCall } from "@/lib/calendar-calls";
-import { toLocalTimeInput } from "@/lib/routine-calendar";
+import { CALENDAR_SLOT_MINUTES, toLocalTimeInput } from "@/lib/routine-calendar";
 
+export const EVENT_DURATION_OPTIONS = Array.from({ length: 240 / CALENDAR_SLOT_MINUTES }, (_, index) => (index + 1) * CALENDAR_SLOT_MINUTES);
 export const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6];
 export const WEEKDAYS = [1, 2, 3, 4, 5];
 export type CalendarRecurrenceChoice = "none" | "daily" | "weekdays" | "weekly" | "custom";

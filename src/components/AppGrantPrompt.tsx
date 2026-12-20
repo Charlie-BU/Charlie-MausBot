@@ -159,7 +159,7 @@ export function AppGrantPrompt({ app, slug, bots, onDone, onDismiss }: {
         {bots.map((bot) => (
           <div key={bot.id} className="flex min-h-12 items-center gap-2.5">
             <BotAvatar bot={bot} size={26} animated={false} />
-            <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-bui-ink" title={bot.name}>{bot.name}</span>
+            <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-bui-ink" data-hint-truncated="" data-bui-hint={bot.name}>{bot.name}</span>
             <BuiSwitch checked={on.has(bot.id)} aria-label={t("botSettings.simple.appToggle", { name: bot.name, app })} onChange={() => toggle(bot.id)} />
           </div>
         ))}

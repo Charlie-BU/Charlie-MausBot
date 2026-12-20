@@ -1,6 +1,6 @@
-import { BuiAction, BuiButton, BuiTextField } from "@/beautiful";
+import { BuiButton, BuiInput } from "@/beautiful";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Check, ExternalLink, Loader2 } from "lucide-react";
+import { Check, ExternalLink } from "lucide-react";
 
 import { api, useStore, type ConfigStatus } from "@/state/store";
 import { activeLocale, t } from "@/lib/i18n";
@@ -165,10 +165,10 @@ export function XCard({ refreshKey = 0, onConnection }: {
         {status === null ? (
           loadFailed
             ? <BuiButton size="sm" onClick={() => void load(true)} className="shrink-0">{t("connectors.action.retry")}</BuiButton>
-            : <BuiButton size="sm" disabled className="shrink-0" aria-label={t("common.checking")}><Loader2 size={14} className="animate-spin" /></BuiButton>
+            : <BuiButton loading size="sm" disabled className="shrink-0" aria-label={t("common.checking")} />
         ) : using === "own" ? (
-          <BuiButton size="sm" disabled={busy !== null} onClick={() => void test()} className="shrink-0">
-            {busy === "test" ? <Loader2 size={14} className="animate-spin" /> : t("keys.test")}
+          <BuiButton loading={busy === "test"} size="sm" disabled={busy !== null} onClick={() => void test()} className="shrink-0">
+            {t("keys.test")}
           </BuiButton>
         ) : using === null ? (
           <BuiButton size="sm" disabled={busy !== null} aria-expanded={addingOwn}
@@ -187,21 +187,20 @@ export function XCard({ refreshKey = 0, onConnection }: {
           <p data-x-usage className={usage.usedUp ? "mt-1 text-[12px] leading-relaxed text-bui-warning" : "mt-1 text-[12px] leading-relaxed text-bui-muted"}>{usage.line}</p>
         )}
         {using === "own" && (
-          <BuiAction kind="inline" disabled={busy !== null} onClick={() => void remove()} className="mt-1.5 inline-flex items-center gap-1.5 text-bui-danger">
-            {busy === "remove" && <Loader2 size={12} className="animate-spin" aria-hidden="true" />}
+          <BuiButton loading={busy === "remove"} variant="text" disabled={busy !== null} onClick={() => void remove()} className="mt-1.5 inline-flex items-center gap-1.5 text-bui-danger">
             {t("apps.x.remove")}
-          </BuiAction>
+          </BuiButton>
         )}
         {using === "included" && !showForm && (
-          <BuiAction kind="link" onClick={() => { setAddingOwn(true); setError(null); }} className="mt-1.5">
+          <BuiButton variant="link" onClick={() => { setAddingOwn(true); setError(null); }} className="mt-1.5">
             {t("apps.x.useOwnKey")}
-          </BuiAction>
+          </BuiButton>
         )}
         {showForm && (
           <form data-x-key-form className="mt-2 flex flex-col gap-2" onSubmit={(event) => { event.preventDefault(); void save(); }}>
             {using === null && <p className="text-[12px] leading-relaxed text-bui-muted">{t("apps.x.addKeyHelp")}</p>}
             <div className="flex items-center gap-2">
-              <BuiTextField
+              <BuiInput
                 autoFocus={addingOwn}
                 type="password"
                 autoComplete="off"
@@ -210,11 +209,11 @@ export function XCard({ refreshKey = 0, onConnection }: {
                 placeholder={t("keys.treg.placeholder")}
                 value={key}
                 disabled={busy === "save"}
-                onChange={(event) => { setError(null); setKey(event.target.value); }}
+                onChange={(value) => { setError(null); setKey(value); }}
                 onPaste={() => { saveAfterPaste.current = true; }}
               />
-              <BuiButton variant="primary" size="sm" htmlType="submit" disabled={busy !== null || !key.trim()} className="shrink-0">
-                {busy === "save" ? <Loader2 size={14} className="animate-spin" /> : t("common.save")}
+              <BuiButton loading={busy === "save"} variant="primary" size="sm" htmlType="submit" disabled={busy !== null || !key.trim()} className="shrink-0">
+                {t("common.save")}
               </BuiButton>
             </div>
             <a href={TREG_URL} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[12px] font-medium text-bui-link hover:underline">

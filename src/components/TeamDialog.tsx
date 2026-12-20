@@ -1,4 +1,4 @@
-import { BuiAction, BuiButton, BuiModal, BuiTextField } from "@/beautiful";
+import { BuiButton, BuiInput, BuiModal } from "@/beautiful";
 import { useRef, useState } from "react";
 import { useOverlayPhase } from "@/components/ModalPresence";
 import { Plus } from "lucide-react";
@@ -67,7 +67,7 @@ export function TeamDialog({ section, rename = false, onClose, onRenamed }: {
         </BuiButton>
       </>}>
       {(!moving || rename) && <label className="mb-3 block text-[13px] text-bui-muted">{t("team.name")}
-        <BuiTextField value={name} maxLength={60} disabled={saving} onChange={(event) => setName(event.target.value)}
+        <BuiInput value={name} maxLength={60} disabled={saving} onChange={setName}
           onKeyDown={(event) => { if (event.key === "Enter" && !imeComposing(event.nativeEvent)) void save(); }}
           className="mt-1 w-full" />
       </label>}
@@ -75,10 +75,10 @@ export function TeamDialog({ section, rename = false, onClose, onRenamed }: {
         <p className="mb-3 text-[13px] leading-relaxed text-bui-muted">
           {managing ? t("team.manageIntro") : moving ? t("team.moveIntro") : t("team.createIntro")} {t("team.moveWarning")}
         </p>
-        {managing && <BuiAction kind="link" disabled={saving || state.botCreationPending} onClick={createBot}
+        {managing && <BuiButton variant="link" disabled={saving || state.botCreationPending} onClick={createBot}
           className="mb-3">
           <Plus size={14} />{t("sidebar.newBot")}
-        </BuiAction>}
+        </BuiButton>}
         <fieldset disabled={saving}>
           <legend className="mb-1 text-[12px] font-medium text-bui-muted">{t("team.existingBots")}</legend>
           <BotPickerList bots={candidates} picked={picked} emptyHint={t("team.noBots")} onToggle={(id) => setPicked((previous) => {

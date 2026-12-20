@@ -1,5 +1,5 @@
 import { useConfirmation } from "./useConfirmation";
-import { BuiAction, BuiButton, BuiTextField } from "@/beautiful";
+import { BuiButton, BuiDisclosure, BuiInput } from "@/beautiful";
 import { useContext, useEffect, useId, useState } from "react";
 import { SettingRow, SettingsEmptyRow, SettingsField, SettingsGroup, SettingsLook, SettingsRows } from "./SettingsPrimitives";
 import { SettingsDialog } from "./settings/SettingsDialog";
@@ -179,7 +179,7 @@ export function BrowserProfilesManager({ bot, onProfileChanged, disabled = false
             const chrome = usesMyChrome(profile);
             return renaming?.id === profile.id ? (
               <form key={profile.id} className="flex items-center gap-2 px-4 py-3" onSubmit={(event) => { event.preventDefault(); void rename(); }}>
-                <BuiTextField autoFocus value={renaming.name} onChange={(event) => setRenaming({ id: profile.id, name: event.target.value })} maxLength={40} required disabled={locked} aria-label={t("settings.profiles.nameAria")} />
+                <BuiInput autoFocus value={renaming.name} onChange={(value) => setRenaming({ id: profile.id, name: value })} maxLength={40} required disabled={locked} aria-label={t("settings.profiles.nameAria")} />
                 <BuiButton size="sm" disabled={busy} onClick={() => setRenaming(null)} className="shrink-0">{t("common.cancel")}</BuiButton>
                 <BuiButton variant="primary" size="sm" htmlType="submit" disabled={locked || !renaming.name.trim()} className="shrink-0">{t("common.save")}</BuiButton>
               </form>
@@ -195,7 +195,7 @@ export function BrowserProfilesManager({ bot, onProfileChanged, disabled = false
                   {chrome ? chromeNote : <SignedInSites target={{ profile: profile.id }} sharedBy={users} disabled={locked} />}
                 </span>}>
                 <BuiButton variant="ghost" size="sm" disabled={locked} onClick={() => { setRenaming({ id: profile.id, name: profile.name }); setError(""); }} className="shrink-0">{t("settings.profiles.rename")}</BuiButton>
-                <BuiButton variant="ghost" danger size="sm" onClick={() => void remove(profile)} disabled={locked || Boolean(blocked)} title={blocked ?? t("settings.profiles.deleteTitle")} aria-label={`${t("common.delete")} ${profile.name}`} data-danger="" className="shrink-0">{t("common.delete")}</BuiButton>
+                <BuiButton variant="ghost" danger size="sm" onClick={() => void remove(profile)} disabled={locked || Boolean(blocked)} data-bui-hint={blocked ?? t("settings.profiles.deleteTitle")} aria-label={`${t("common.delete")} ${profile.name}`} data-danger="" className="shrink-0">{t("common.delete")}</BuiButton>
               </SettingRow>
             );
           })}
@@ -212,7 +212,7 @@ export function BrowserProfilesManager({ bot, onProfileChanged, disabled = false
           </>}>
           <form id={`${fieldId}-new-form`} className="flex flex-col gap-2" onSubmit={(event) => { event.preventDefault(); void create().then(() => setAdding(false)); }}>
             <SettingsField label={t("settings.profiles.newName")}>
-              <BuiTextField id={`${fieldId}-new`} value={name} onChange={(event) => setName(event.target.value)} maxLength={40} required disabled={locked} />
+              <BuiInput id={`${fieldId}-new`} value={name} onChange={setName} maxLength={40} required disabled={locked} />
             </SettingsField>
             {error && <p role="alert" className="text-[12px] leading-4 text-bui-danger">{error}</p>}
           </form>
@@ -251,12 +251,11 @@ export function BrowserProfilesManager({ bot, onProfileChanged, disabled = false
             )}
         </div>
       )}
-      <details open={!currentBot} className="min-w-0">
-        <summary className="bui-browser-summary">{t("settings.profiles.manage")}</summary>
+      <BuiDisclosure defaultOpen={!currentBot} className="min-w-0" triggerClassName="bui-browser-summary" summary={t("settings.profiles.manage")}>
         <div className="mt-3 flex flex-col gap-3">
           <form className="flex flex-wrap gap-2" onSubmit={(event) => { event.preventDefault(); void create(); }}>
             <label htmlFor={`${fieldId}-new`} className="sr-only">{t("settings.profiles.newName")}</label>
-            <BuiTextField id={`${fieldId}-new`} value={name} onChange={(event) => setName(event.target.value)} maxLength={40} required disabled={locked || profiles.length >= 20} placeholder={t("settings.profiles.newName")} className="min-w-0 flex-1" />
+            <BuiInput id={`${fieldId}-new`} value={name} onChange={setName} maxLength={40} required disabled={locked || profiles.length >= 20} placeholder={t("settings.profiles.newName")} className="min-w-0 flex-1" />
             <BuiButton variant="primary" size="sm" htmlType="submit" disabled={locked || !name.trim() || profiles.length >= 20} className="shrink-0"><Plus size={13} />{t("settings.profiles.create")}</BuiButton>
           </form>
           {profiles.length >= 20 && <p className="text-[11px] text-bui-muted">{t("settings.profiles.limit")}</p>}
@@ -273,14 +272,14 @@ export function BrowserProfilesManager({ bot, onProfileChanged, disabled = false
                     <Globe size={14} className="shrink-0 text-bui-muted" />
                     {renaming?.id === profile.id ? (
                       <form className="flex min-w-0 flex-1 flex-wrap gap-2" onSubmit={(event) => { event.preventDefault(); void rename(); }}>
-                        <BuiTextField autoFocus value={renaming.name} onChange={(event) => setRenaming({ id: profile.id, name: event.target.value })} maxLength={40} required disabled={locked} className="min-w-0 flex-1" aria-label={t("settings.profiles.nameAria")} />
+                        <BuiInput autoFocus value={renaming.name} onChange={(value) => setRenaming({ id: profile.id, name: value })} maxLength={40} required disabled={locked} className="min-w-0 flex-1" aria-label={t("settings.profiles.nameAria")} />
                         <BuiButton variant="primary" size="sm" htmlType="submit" disabled={locked || !renaming.name.trim()} className="shrink-0">{t("common.save")}</BuiButton>
                         <BuiButton size="sm" disabled={busy} onClick={() => setRenaming(null)} className="shrink-0">{t("common.cancel")}</BuiButton>
                       </form>
                     ) : (
                       <>
-                        <BuiAction kind="inline" disabled={locked} onClick={() => { setRenaming({ id: profile.id, name: profile.name }); setError(""); }} className="min-w-0 flex-1 truncate text-start text-[13px] font-medium text-bui-ink" title={t("settings.profiles.rename")}>{profile.name}</BuiAction>
-                        <BuiButton variant="ghost" danger size="sm" onClick={() => void remove(profile)} disabled={locked || Boolean(blocked)} title={blocked ?? t("settings.profiles.deleteTitle")} aria-label={`${t("common.delete")} ${profile.name}`} className="shrink-0"><Trash2 size={13} />{t("common.delete")}</BuiButton>
+                        <BuiButton variant="text" disabled={locked} onClick={() => { setRenaming({ id: profile.id, name: profile.name }); setError(""); }} className="min-w-0 flex-1 truncate text-start text-[13px] font-medium text-bui-ink" data-bui-hint={t("settings.profiles.rename")}>{profile.name}</BuiButton>
+                        <BuiButton variant="ghost" danger size="sm" onClick={() => void remove(profile)} disabled={locked || Boolean(blocked)} data-bui-hint={blocked ?? t("settings.profiles.deleteTitle")} aria-label={`${t("common.delete")} ${profile.name}`} className="shrink-0"><Trash2 size={13} />{t("common.delete")}</BuiButton>
                       </>
                     )}
                   </div>
@@ -300,7 +299,7 @@ export function BrowserProfilesManager({ bot, onProfileChanged, disabled = false
             })}
           </div>
         </div>
-      </details>
+      </BuiDisclosure>
       {error && <p role="alert" className="text-[12px] text-bui-danger">{error}</p>}
     </div>
   );

@@ -1,6 +1,6 @@
-import { BuiAction, BuiButton } from "@/beautiful";
+import { BuiButton, IconLoader } from "@/beautiful";
 import { useState } from "react";
-import { Check, Copy, Download, Loader2, RefreshCw, X } from "lucide-react";
+import { Check, Copy, Download, RefreshCw, X } from "lucide-react";
 
 import { t } from "@/lib/i18n";
 import { useCopyFeedback } from "@/lib/copy-text";
@@ -72,7 +72,7 @@ export function ClaudeUpdatePrompt({
       )}
       {phase.kind === "updating" && (
         <p className="flex items-center gap-2 text-bui-muted" aria-live="polite">
-          <Loader2 size={13} className="animate-spin" aria-hidden="true" /> {t("chat.claudeUpdate.updating")}
+          <IconLoader size={13} aria-hidden="true" /> {t("chat.claudeUpdate.updating")}
         </p>
       )}
       {phase.kind === "updated" && (
@@ -89,13 +89,10 @@ export function ClaudeUpdatePrompt({
           <p className="leading-relaxed text-bui-muted">{t("chat.claudeUpdate.manual")}</p>
           <div className="mt-1.5 flex items-center gap-1 rounded-bui-chip bg-bui-inset/60 px-2 py-1 font-mono text-[12px]">
             <span className="flex-1 select-all">{UPDATE_COMMAND}</span>
-            <BuiAction kind="icon"
+            <BuiButton variant="ghost" size="sm"
               onClick={copyCommand}
               aria-label={copyLabel}
-              title={copyLabel}
-            >
-              {copyState === "copied" ? <Check size={13} className="text-bui-success" /> : copyState === "failed" ? <X size={13} className="text-bui-danger" /> : <Copy size={13} />}
-            </BuiAction>
+              data-bui-hint={copyLabel} icon={copyState === "copied" ? <Check size={13} className="text-bui-success" /> : copyState === "failed" ? <X size={13} className="text-bui-danger" /> : <Copy size={13} />} />
           </div>
           <div className="mt-2 flex flex-wrap gap-2">
             {retry}

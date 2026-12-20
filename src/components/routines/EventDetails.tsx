@@ -1,4 +1,4 @@
-import { BuiAction, BuiButton } from "@/beautiful";
+import { BuiButton, IconLoader } from "@/beautiful";
 import { useRef, useState, type ReactNode } from "react";
 import {
   CheckCircle2,
@@ -7,7 +7,6 @@ import {
   ExternalLink,
   FileText,
   Laptop,
-  Loader2,
   Pause,
   Play,
   Trash2,
@@ -192,11 +191,11 @@ export function EventDetails({
             <span className="text-[12px] text-bui-muted">{niceDate(item.at)} · {niceTime(item.at)}{isCall ? ` – ${niceTime(item.at + item.durationMinutes * 60_000)}` : ""}</span>
           </div>
         </div>
-        <BuiAction kind="icon" onClick={onClose} aria-label={t("routines.drawer.close")}><X size={16} /></BuiAction>
+        <BuiButton variant="ghost" size="sm" onClick={onClose} aria-label={t("routines.drawer.close")} icon={<X size={16} />} />
       </div>
 
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4">
-        {run && <div role="status" aria-live="polite" className="rounded-bui-card border border-bui-line bg-bui-inset p-3"><div className="flex items-center gap-2 text-[12px] font-medium text-bui-ink">{run.status === "running" && <Loader2 size={13} className="animate-spin text-bui-link" />}{routineRunLabel(run)}</div>{run.output && <div className="mt-2 max-h-48 overflow-y-auto whitespace-pre-wrap text-[12px] leading-relaxed text-bui-muted">{routineRunText(run, "output")}</div>}{run.error && <div className={cn("mt-2 text-[12px]", partlyDone(run) ? "text-bui-warning" : "text-bui-danger")}>{routineRunText(run, "error")}</div>}</div>}
+        {run && <div role="status" aria-live="polite" className="rounded-bui-card border border-bui-line bg-bui-inset p-3"><div className="flex items-center gap-2 text-[12px] font-medium text-bui-ink">{run.status === "running" && <IconLoader size={13} className="text-bui-link" />}{routineRunLabel(run)}</div>{run.output && <div className="mt-2 max-h-48 overflow-y-auto whitespace-pre-wrap text-[12px] leading-relaxed text-bui-muted">{routineRunText(run, "output")}</div>}{run.error && <div className={cn("mt-2 text-[12px]", partlyDone(run) ? "text-bui-warning" : "text-bui-danger")}>{routineRunText(run, "error")}</div>}</div>}
         {run?.attention && <div className="flex items-start gap-2 rounded-bui-card border border-bui-orange/30 bg-bui-orange-tint px-3 py-2.5 text-bui-warning"><CircleAlert size={15} className="mt-0.5 shrink-0" /><div className="min-w-0 whitespace-pre-wrap text-[12px] leading-relaxed">{routineRunText(run, "attention")}</div></div>}
         {run?.status === "waiting" && !run.attention && <div className="rounded-bui-card border border-bui-orange/30 bg-bui-orange-tint px-3 py-2.5 text-[12px] text-bui-warning">{t("routines.drawer.runWaiting")}</div>}
 
@@ -224,7 +223,7 @@ export function EventDetails({
         {attachments.length > 0 && <DrawerField label={t("routines.drawer.attachments")}><AttachmentChips attachments={attachments} />{call && <div className="mt-1.5 text-[12px] leading-relaxed text-bui-muted">{t(call.botIds.length > 1 ? "routines.drawer.callSharedHelp" : "routines.drawer.callKeptHelp")}</div>}</DrawerField>}
         {!isCall && <DrawerField label={t("routines.drawer.runLimit")}><div className="text-[13px] text-bui-ink">{safetyLimit == null ? t("routines.drawer.noTimeLimit", { duration: durationLabel(isRoomGoal ? ROUTINE_GOAL_RUN_LIMIT_MINUTES : ROUTINE_RUN_LIMIT_MINUTES) }) : t("routines.drawer.stopsAfter", { duration: durationLabel(safetyLimit) })}</div></DrawerField>}
         {!isCall && (
-          <DrawerField label={t("routines.logs")} action={routine && <BuiAction kind="link" onClick={() => { dispatch({ type: "showRoutines", section: "logs", routineId: routine.id, botId: routine.botId }); onClose(); }}><FileText size={11} />{t("routines.drawer.allRuns")}</BuiAction>}>
+          <DrawerField label={t("routines.logs")} action={routine && <BuiButton variant="link" onClick={() => { dispatch({ type: "showRoutines", section: "logs", routineId: routine.id, botId: routine.botId }); onClose(); }}><FileText size={11} />{t("routines.drawer.allRuns")}</BuiButton>}>
             {recentRuns.length === 0
               ? <div className="text-[12px] text-bui-muted">{t("routines.drawer.noRuns")}</div>
               : <div className="space-y-1">{recentRuns.map((recent) => <RecentRunRow key={recent.id} run={recent} current={recent.id === run?.id} onOpen={() => onOpenRun?.(recent)} />)}</div>}
@@ -236,7 +235,7 @@ export function EventDetails({
       <div className="space-y-2 border-t border-bui-line px-4 py-3">
         {routine && (
           <div className="flex items-center gap-2">
-            <BuiButton size="sm" onClick={runRoutineNow} disabled={working} className="flex-1">{starting ? <Loader2 size={13} className="animate-spin" /> : <Play size={13} />}{starting ? t("routines.starting") : t("routines.runNow")}</BuiButton>
+            <BuiButton icon={<Play size={13} />} loading={Boolean(starting)} size="sm" onClick={runRoutineNow} disabled={working} className="flex-1">{starting ? t("routines.starting") : t("routines.runNow")}</BuiButton>
             <BuiButton size="sm" disabled={working} onClick={() => void invoke(`/api/routines/${routine.id}`, "PATCH", { enabled: !routine.enabled })} title={t(routine.enabled ? "routines.drawer.pauseRoutine" : "routines.drawer.resumeRoutine")} className="flex-1">{routine.enabled ? <Pause size={13} /> : <Play size={13} />}{routine.enabled ? t("routines.pause") : t("routines.resume")}</BuiButton>
           </div>
         )}
@@ -249,7 +248,7 @@ export function EventDetails({
           {run && ["queued", "running", "waiting"].includes(run.status) && <BuiButton size="sm" onClick={() => void invoke(`/api/routine-runs/${run.id}/cancel`)} disabled={working}><X size={13} />{t("routines.drawer.cancelRun")}</BuiButton>}
           <div className="ml-auto flex items-center gap-1">
             {(routine || call) && <BuiButton variant="ghost" size="sm" disabled={working} onClick={onEdit}>{t("routines.edit")}</BuiButton>}
-            {(routine || call) && <BuiAction kind="icon" disabled={working} onClick={() => void deleteEvent()} className="hover:text-bui-danger" title={t("routines.delete")} aria-label={t("routines.delete")}><Trash2 size={14} /></BuiAction>}
+            {(routine || call) && <BuiButton variant="ghost" size="sm" disabled={working} onClick={() => void deleteEvent()} className="hover:text-bui-danger" data-bui-hint={t("routines.delete")} aria-label={t("routines.delete")} icon={<Trash2 size={14} />} />}
           </div>
         </div>
       </div>
@@ -284,21 +283,21 @@ function RecentRunRow({ run, current, onOpen }: { run: RoutineRun; current: bool
   const problem = isRoutineProblemRun(run) || run.goalStatus === "failed" || run.goalStatus === "blocked";
   const active = ["queued", "running", "waiting"].includes(run.status);
   return (
-    <BuiAction kind="row"
+    <BuiButton data-glide-row="" variant="ghost"
       onClick={onOpen}
       aria-label={t("routines.openRun", { name: run.routineName, status: routineRunLabel(run) })}
       aria-current={current || undefined}
-      className={cn("flex w-full items-center gap-2 rounded-bui-control px-2 py-1.5 text-left interaction:bg-bui-hover", current && "bg-bui-canvas")}
+      className={cn("bui-menu-item", "flex w-full items-center gap-2 rounded-bui-control px-2 py-1.5 text-left interaction:bg-bui-hover", current && "bg-bui-canvas")}
     >
       {ok
         ? <CheckCircle2 size={14} className="shrink-0 text-bui-success" aria-hidden="true" />
         : problem
           ? partlyDone(run) ? <CircleAlert size={14} className="shrink-0 text-bui-warning" aria-hidden="true" /> : <XCircle size={14} className="shrink-0 text-bui-danger" aria-hidden="true" />
           : active
-            ? <Loader2 size={14} className="shrink-0 animate-spin text-bui-link" aria-hidden="true" />
+            ? <IconLoader size={14} className="shrink-0 text-bui-link" aria-hidden="true" />
             : <CircleAlert size={14} className="shrink-0 text-bui-muted" aria-hidden="true" />}
       <span className="min-w-0 flex-1 truncate text-[12px] text-bui-ink">{new Date(at).toLocaleDateString(intlLocale(), { month: "short", day: "numeric" })}</span>
       <span className="shrink-0 text-[12px] tabular-nums text-bui-muted">{niceTime(at)}{duration ? ` · ${duration}` : ""}</span>
-    </BuiAction>
+    </BuiButton>
   );
 }

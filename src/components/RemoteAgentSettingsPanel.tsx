@@ -1,4 +1,4 @@
-import { BuiAction, BuiEditor, BuiTextField } from "@/beautiful";
+import { BuiButton, BuiCard, BuiDisclosure, BuiInput, BuiTextArea } from "@/beautiful";
 import { useRef, useState } from "react";
 import { Bell, ChevronLeft, ListChecks } from "lucide-react";
 
@@ -6,7 +6,6 @@ import { api, useStore, type Bot } from "@/state/store";
 import { cn } from "@/lib/cn";
 import { useCaptionChrome } from "@/components/DesktopCapabilities";
 import { RightSidePanel, RightSidePanelHeader, useRightSidePanelEscape } from "./RightSidePanel";
-import { SettingsSectionRow } from "./bot-settings/SettingsSectionRow";
 import { FollowupsSection } from "./bot-settings/FollowupsSection";
 import { VoiceSettings } from "./VoiceSettings";
 import { Switch } from "./SettingsPrimitives";
@@ -26,7 +25,6 @@ export function RemoteAgentSettingsPanel({ bot, closing = false, overlay = false
 }) {
   const { dispatch } = useStore();
   const { dragProps } = useCaptionChrome();
-  const [followupsOpen, setFollowupsOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const pendingPatch = useRef<RemoteProfilePatch | null>(null);
@@ -68,34 +66,33 @@ export function RemoteAgentSettingsPanel({ bot, closing = false, overlay = false
       className={cn("[--side-panel-width:min(400px,42vw)] absolute inset-0 z-40 min-w-0 max-md:w-full!",
         overlay ? "md:left-auto md:shadow-bui-overlay" : "md:relative md:z-20")}>
       <RightSidePanelHeader {...dragProps} onClose={close} label={t("remoteAgent.close")} className="border-b border-dashed border-bui-line pb-3">
-        <BuiAction kind="icon" onClick={close} aria-label={t("remoteAgent.collapse")}>
-          <ChevronLeft size={16} className="rtl:-scale-x-100" />
-        </BuiAction>
+        <BuiButton variant="ghost" size="sm" onClick={close} aria-label={t("remoteAgent.collapse")} icon={<ChevronLeft size={16} className="rtl:-scale-x-100" />} />
         <span className="min-w-0 flex-1 truncate text-[15px] font-semibold leading-7">{t("remoteAgent.title")}</span>
       </RightSidePanelHeader>
 
       <div className="bui-scroll min-h-0 flex-1 overflow-y-auto p-4">
         <div className="flex flex-col gap-4">
-          <div className="bui-card min-w-0 p-4">
+          <BuiCard>
             <div className="mb-4 space-y-3">
               <div className="flex justify-center"><BotAvatar bot={bot} size={64} /></div>
               <fieldset disabled={saving}><GlyphPicker bot={bot} onPatch={({ mascotBody }) => void patch({ mascotBody })} /></fieldset>
             </div>
             <label className="block text-[12px] font-medium text-bui-muted">{t("botSettings.identity.name")}
-              <BuiTextField key={bot.id} defaultValue={bot.name} maxLength={BOT_PROFILE_LIMITS.name} onBlur={(event) => { const name = event.currentTarget.value.trim(); if (name && name !== bot.name) void patch({ name }); }} className="mt-1 w-full" />
+              <BuiInput key={bot.id} defaultValue={bot.name} maxLength={BOT_PROFILE_LIMITS.name} onBlur={(event) => { const name = event.currentTarget.value.trim(); if (name && name !== bot.name) void patch({ name }); }} className="mt-1 w-full" />
             </label>
             <label className="mt-3 block text-[12px] font-medium text-bui-muted">{t("botSettings.identity.title")}
-              <BuiTextField key={bot.id} defaultValue={bot.title ?? ""} maxLength={BOT_PROFILE_LIMITS.title} onBlur={(event) => { if (event.currentTarget.value !== (bot.title ?? "")) void patch({ title: event.currentTarget.value }); }} className="mt-1 w-full" />
+              <BuiInput key={bot.id} defaultValue={bot.title ?? ""} maxLength={BOT_PROFILE_LIMITS.title} onBlur={(event) => { if (event.currentTarget.value !== (bot.title ?? "")) void patch({ title: event.currentTarget.value }); }} className="mt-1 w-full" />
             </label>
             <label className="mt-3 block text-[12px] font-medium text-bui-muted">{t("remoteAgent.description")}
-              <BuiEditor key={bot.id} defaultValue={bot.description ?? ""} maxLength={BOT_PROFILE_LIMITS.description} rows={4} onBlur={(event) => { if (event.currentTarget.value !== (bot.description ?? "")) void patch({ description: event.currentTarget.value }); }} className="mt-1 w-full resize-y" />
+              <BuiTextArea key={bot.id} defaultValue={bot.description ?? ""} maxLength={BOT_PROFILE_LIMITS.description} rows={4} onBlur={(event) => { if (event.currentTarget.value !== (bot.description ?? "")) void patch({ description: event.currentTarget.value }); }} className="mt-1 w-full resize-y" />
             </label>
-          </div>
+          </BuiCard>
 
-          <SettingsSectionRow id="followups" icon={ListChecks} label={t("followups.title")} open={followupsOpen}
-            hidden={false} keepMounted={false} onToggle={() => setFollowupsOpen(!followupsOpen)}>
-            <FollowupsSection key={bot.id} botId={bot.id} />
-          </SettingsSectionRow>
+          <BuiDisclosure lazy data-bot-settings-section="followups" className="rounded-bui-card data-[disclosure=open]:bg-bui-surface"
+            triggerClassName="ms-0 min-h-10 w-full px-3 text-[13px] text-bui-ink"
+            summary={<span className="flex items-center gap-2"><ListChecks size={15} aria-hidden="true" />{t("followups.title")}</span>}>
+            <div className="px-3 pb-3 pt-2.5"><FollowupsSection key={bot.id} botId={bot.id} /></div>
+          </BuiDisclosure>
 
           <VoiceSettings
             bot={bot}
@@ -103,7 +100,7 @@ export function RemoteAgentSettingsPanel({ bot, closing = false, overlay = false
             onPatch={(next) => void patch(next)}
           />
 
-          <div className="flex items-center justify-between gap-4 bui-card min-w-0 p-4">
+          <BuiCard bodyClassName="flex items-center justify-between gap-4">
             <div className="flex min-w-0 items-start gap-3">
               <Bell size={16} className="mt-0.5 shrink-0 text-bui-muted" />
               <div>
@@ -119,7 +116,7 @@ export function RemoteAgentSettingsPanel({ bot, closing = false, overlay = false
               aria-label={t("remoteAgent.notifications")}
               onClick={() => void patch({ notifications: !bot.notifications })}
             />
-          </div>
+          </BuiCard>
 
           {error ? <div role="alert" className="text-[12px] text-bui-danger">{error}</div> : null}
         </div>

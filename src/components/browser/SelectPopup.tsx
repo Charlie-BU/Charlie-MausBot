@@ -1,5 +1,6 @@
 import { Check } from "lucide-react";
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { GlideMenu } from "@/beautiful";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { t } from "@/lib/i18n";
 
 export interface SelectPopupOption {
@@ -21,12 +22,11 @@ export function SelectPopup({ options, selectedIndex, anchor, bounds, onChoose, 
 }) {
   const [active, setActive] = useState(() => (selectedIndex >= 0 ? selectedIndex : options.findIndex((option) => !option.disabled)));
   const list = useRef<HTMLDivElement>(null);
+  const listId = useId();
+  const activeId = active >= 0 ? `${listId}-${active}` : undefined;
   useEffect(() => {
     list.current?.focus({ preventScroll: true });
   }, []);
-  useEffect(() => {
-    list.current?.querySelector(`[data-index="${active}"]`)?.scrollIntoView?.({ block: "nearest" });
-  }, [active]);
   const below = bounds.height - (anchor.top + anchor.height);
   const above = anchor.top;
   const upward = below < 160 && above > below;
@@ -56,15 +56,17 @@ export function SelectPopup({ options, selectedIndex, anchor, bounds, onChoose, 
   return (
     <>
       <div className="absolute inset-0 z-30" aria-hidden="true" onPointerDown={(event) => { event.preventDefault(); onClose(); }} />
-      <div
+      <GlideMenu
         ref={list}
+        rowSelector="[role=option]"
+        activeId={activeId}
         role="listbox"
         aria-label={t("browser.select.label")}
-        aria-activedescendant={active >= 0 ? `select-option-${active}` : undefined}
+        aria-activedescendant={activeId}
         tabIndex={0}
         onKeyDown={onKeyDown}
         onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) onClose(); }}
-        className="absolute z-40 overflow-y-auto rounded-bui-control border border-bui-line bg-bui-elevated py-1 text-[13px] text-bui-ink shadow-bui-overlay outline-none"
+        className="bui-flyout bui-scroll absolute z-40 overflow-y-auto p-1 text-[13px] text-bui-ink outline-none"
         style={{
           left,
           minWidth: Math.max(anchor.width, 160),
@@ -79,15 +81,15 @@ export function SelectPopup({ options, selectedIndex, anchor, bounds, onChoose, 
             <div key={index}>
               {heading !== null ? <div className="px-3 pb-0.5 pt-1.5 text-[11px] font-medium text-bui-muted" role="presentation">{heading}</div> : null}
               <div
-                id={`select-option-${index}`}
+                id={`${listId}-${index}`}
                 data-index={index}
                 role="option"
                 aria-selected={index === selectedIndex}
                 aria-disabled={option.disabled || undefined}
-                onPointerEnter={() => { if (!option.disabled) setActive(index); }}
+                onMouseMove={() => { if (!option.disabled) setActive(index); }}
                 onPointerDown={(event) => event.preventDefault()}
                 onClick={() => { if (!option.disabled) onChoose(index); }}
-                className={`flex cursor-default items-center gap-2 px-3 py-1.5 ${option.group !== undefined ? "pl-5" : ""} ${option.disabled ? "text-bui-muted" : index === active ? "bg-bui-ink text-bui-contrast" : ""}`}
+                className={`flex cursor-default items-center gap-2 px-3 py-1.5 ${option.group !== undefined ? "pl-5" : ""} ${option.disabled ? "text-bui-muted" : ""}`}
               >
                 <span className="min-w-0 flex-1 truncate">{option.label || " "}</span>
                 {index === selectedIndex ? <Check size={13} aria-hidden="true" /> : null}
@@ -95,7 +97,7 @@ export function SelectPopup({ options, selectedIndex, anchor, bounds, onChoose, 
             </div>
           );
         })}
-      </div>
+      </GlideMenu>
     </>
   );
 }

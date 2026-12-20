@@ -1,5 +1,5 @@
 import type { CloudBackend } from "../../shared/wire";
-import { BuiAction } from "@/beautiful";
+import { SegmentedControl } from "@/beautiful";
 import { useStore } from "@/state/store";
 import { t } from "@/lib/i18n";
 
@@ -24,17 +24,12 @@ export function CloudBackendPicker({
           ? t("botAccess.cloud.vpsAutoDescription")
           : t("botAccess.cloud.hostedBackendDescription")}
       </div>
-      <div className="mt-2 flex gap-0.5 rounded-bui-control bg-bui-canvas p-1">
-        {(["box", "vps"] as const).map((backend) => (
-          <BuiAction kind="tab" aria-pressed={backend === value}
-            key={backend}
-            onClick={() => onChange(backend)}
-            className="min-w-0 flex-1 px-1 text-center [overflow-wrap:anywhere]"
-          >
-            {backend === "vps" ? t("botAccess.cloud.selfHostedVps") : t("botAccess.cloud.boat")}
-          </BuiAction>
-        ))}
-      </div>
+      <SegmentedControl<CloudBackend> roleMode="buttons" label={compact ? t("botAccess.cloud.provider") : t("botAccess.cloud.backend")}
+        className="bui-segments-fill mt-2" value={value} onChange={onChange}
+        options={[
+          { value: "box", label: t("botAccess.cloud.boat") },
+          { value: "vps", label: t("botAccess.cloud.selfHostedVps") },
+        ]} />
     </div>
   );
 }

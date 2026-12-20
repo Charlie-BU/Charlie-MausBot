@@ -1,3 +1,4 @@
+import { BuiCard } from "@/beautiful";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { useStore, type Bot } from "@/state/store";
@@ -24,7 +25,7 @@ export function ToolGroupsCard({ bot, patch }: { bot: Bot; patch: (patch: { tool
   if (groups.length === 0) return null;
   const toggle = (group: ToolGroup) => patch({ toolsOff: off.includes(group) ? off.filter((one) => one !== group) : [...off, group] });
   return (
-    <div className="bui-card min-w-0 p-4" data-testid="access-tool-groups">
+    <BuiCard data-testid="access-tool-groups">
       <div className="text-[14px] font-semibold text-bui-ink">{t("botAccess.toolGroups.title")}</div>
       <p className="mt-0.5 text-[13px] text-bui-muted">{t("botAccess.toolGroups.description")}</p>
       <div className="mt-3 flex flex-col gap-3">
@@ -44,6 +45,6 @@ export function ToolGroupsCard({ bot, patch }: { bot: Bot; patch: (patch: { tool
         })}
       </div>
       <p className="mt-3 text-[12px] text-bui-muted">{t("botAccess.toolGroups.elsewhere")}</p>
-    </div>
+    </BuiCard>
   );
 }

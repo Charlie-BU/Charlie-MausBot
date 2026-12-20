@@ -12,10 +12,10 @@ import { WELCOME_VERSION } from "../../electron/onboarding-record.mjs";
 import { hostTimeout } from "../../server/testing/host-timeout.ts";
 import { SPOTLIGHTS } from "../../src/lib/first-conversation.ts";
 import { TOUR_STEPS } from "../../src/lib/guided-tour.ts";
-import { NOTICES } from "../../src/lib/notices.ts";
 import { launchCloudSendFixture, type CloudSendFixture, type CloudTeamFixture } from "./cloud-send-fixture.ts";
-import { agentBrowser, ensureUiBrowser, sessionEnv } from "./control-omb-ui.ts";
-import { mountPreview, REPO_ROOT } from "./preview-fixture.ts";
+import { ensureUiBrowser } from "./control-omb-ui.ts";
+import { REPO_ROOT } from "./preview-fixture.ts";
+import { openTeamBrowser } from "./team-browser.ts";
 
 const enabled = process.env.OMB_UI_E2E === "1";
 if (!enabled) console.info("skipping the conversation sharing UI e2e: set OMB_UI_E2E=1");
@@ -32,14 +32,12 @@ const DISMISS = `(() => { [...document.querySelectorAll('[role="dialog"] button,
 
 type Who = "olive" | "rui" | "marta" | "ana";
 type Row = { text: string; tab: string; origin?: { threadId: string } };
-type App = Awaited<ReturnType<typeof openAs>>;
 
 let fx: CloudSendFixture, team: CloudTeamFixture;
 let tools: { binary: string; chrome: string | null };
 const tokens: Record<Who, string> = { olive: "", rui: "", marta: "", ana: "" };
 const emails: Record<Who, string> = { olive: "olive@acme.test", rui: "rui@acme.test", marta: "marta@acme.test", ana: "ana@acme.test" };
 let scout = "", handoff = "", other = "";
-const apps: App[] = [];
 
 const as = (who: Who, method: string, path: string, body?: unknown) => team.as(tokens[who], method, path, body);
 const status = async (who: Who, threadId: string) => (await as(who, "GET", `/api/threads/${threadId}/messages?limit=50`)).status;
@@ -49,20 +47,12 @@ const dump = () => JSON.parse(readFileSync(join(team.home, "dump.json"), "utf8")
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function openAs(who: Who, size: readonly [string, string]) {
-  const preview = await mountPreview({ info: { url: team.base } }, { entry: "/scripts/testing/threads-preview.tsx", route: "/__threads.html", title: "Sharing",
-    logLevel: "warn", proxyHeaders: { ...fx.edge, authorization: `Bearer ${tokens[who]}` } });
-  const home = join(fx.root, `b${apps.length}`);
-  mkdirSync(join(home, "tmp"), { recursive: true });
-  const env = sessionEnv({ home, session: `s${apps.length}`, chrome: tools.chrome });
-  const browser = (...args: string[]) => agentBrowser(tools.binary, env, args, 120_000);
-  await browser("set", "viewport", ...size);
-  const evaluate = async <T>(js: string) => (await browser("eval", js)).result as T;
-  await browser("open", new URL("/package.json", preview.previewUrl).href);
-  await evaluate(`(() => { for (const notice of ${JSON.stringify(NOTICES)}) localStorage.setItem(notice, "1"); return true; })()`);
-  await browser("open", preview.previewUrl);
+  const { browser, evaluate, close } = await openTeamBrowser({
+    fx, tools, token: tokens[who], size, title: "Sharing",
+  });
   const audience = () => evaluate<string | null>("(() => { const label = document.querySelector('[data-team-audience]'); return label ? label.dataset.teamAudience + ':' + label.textContent : null; })()");
   const clickText = (selector: string, text: string) => evaluate<boolean>(`(() => { const hit = [...document.querySelectorAll(${JSON.stringify(selector)})].find((each) => each.textContent.trim().includes(${JSON.stringify(text)})); hit?.click(); return Boolean(hit); })()`);
-  const app = {
+  return {
     who, evaluate, audience, clickText,
     words: () => evaluate<string>("document.body.innerText"),
     async shot(name: string) {
@@ -75,9 +65,7 @@ async function openAs(who: Who, size: readonly [string, string]) {
       await expect.poll(async () => (await audience())?.split(":")[0], { timeout: 30_000 }).toBe(on);
     },
     async say(text: string) {
-      await evaluate(`(() => { const field = document.querySelector('textarea[placeholder^="Message"]'); field.focus();
-        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(field, ${JSON.stringify(text)});
-        field.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
+      await browser("fill", "[data-composer-editor] [role=textbox]", text);
       await browser("press", "Enter");
       await expect.poll(() => evaluate<string>("document.querySelector('main')?.innerText ?? ''"), { timeout: 30_000 }).toContain(text);
       await sleep(500);
@@ -101,13 +89,8 @@ async function openAs(who: Who, size: readonly [string, string]) {
       await expect.poll(() => clickText("[data-inbox-row] button", text), { timeout: 30_000, interval: 500 }).toBe(true);
       await expect.poll(() => evaluate<boolean>(`(() => { const open = document.querySelector('[data-inbox-action="open"]'); open?.click(); return Boolean(open); })()`), { timeout: 30_000 }).toBe(true);
     },
-    async close() {
-      await browser("close").catch(() => {});
-      await preview.close();
-    },
+    close,
   };
-  apps.push(app);
-  return app;
 }
 
 (enabled ? describe : describe.skip)("sharing a conversation and saving to team memory on a Team Cloud, in the real app", () => {
@@ -133,7 +116,6 @@ async function openAs(who: Who, size: readonly [string, string]) {
     scout = created.body.bot.id;
   }, hostTimeout(300_000));
   afterAll(async () => {
-    for (const app of apps) await app.close().catch(() => {});
     await fx?.close();
   }, hostTimeout(120_000));
 
@@ -173,7 +155,8 @@ async function openAs(who: Who, size: readonly [string, string]) {
     await marta.shot("03-marta-inbox-desktop");
     await marta.openInboxLine("Rui shared");
     await expect.poll(marta.audience, { timeout: 30_000 }).toBe("team:Shared · only you and Rui can see");
-    expect(await marta.evaluate<string>("document.querySelector('main')?.innerText ?? ''"), "everything already in it").toContain(HANDOFF);
+    await expect.poll(() => marta.evaluate<string>("document.querySelector('main')?.innerText ?? ''"),
+      { timeout: 15_000, message: "the entire conversation has loaded" }).toContain(HANDOFF);
     rmSync(join(team.home, "dump.json"), { force: true });
     await marta.say(MARTA_LINE);
     await expect.poll(() => existsSync(join(team.home, "dump.json")), { timeout: 30_000 }).toBe(true);
@@ -192,7 +175,7 @@ async function openAs(who: Who, size: readonly [string, string]) {
     await rui.shot("05-rui-inbox-back-desktop");
     await rui.openInboxLine("answered Marta");
     await expect.poll(rui.audience, { timeout: 30_000 }).toBe("team:Shared · only you and Marta can see");
-    expect(await rui.evaluate<string>("document.querySelector('main')?.innerText ?? ''")).toContain(MARTA_LINE);
+    await expect.poll(() => rui.evaluate<string>("document.querySelector('main')?.innerText ?? ''"), { timeout: 15_000 }).toContain(MARTA_LINE);
     await rui.say(DECISION);
     expect(await openRows("rui", handoff), "he answered, so nothing waits on him").toEqual([]);
     expect((await openRows("marta", handoff)).length, "now it waits on Marta").toBe(1);

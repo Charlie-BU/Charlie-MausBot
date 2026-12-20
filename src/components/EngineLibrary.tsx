@@ -1,8 +1,8 @@
-import { BuiButton } from "@/beautiful";
+import { BuiButton, BuiDisclosure } from "@/beautiful";
 import { useContext, useState, type ReactNode } from "react";
 import { SettingsLook } from "./SettingsPrimitives";
 import { useUpdatedOnce } from "@/hooks/use-updated-once";
-import { ArrowUpRight, Check, ChevronDown, RefreshCw } from "lucide-react";
+import { ArrowUpRight, Check, RefreshCw } from "lucide-react";
 import { useStore, type InstanceInfo } from "@/state/store";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -43,19 +43,17 @@ export function EngineCard({ instance, children, summary, bare = false }: { inst
   const version = instance.snapshot.version?.match(/\d+\.\d+(?:\.\d+)?(?:[-+][\w.-]+)?/)?.[0];
   const updatedTo = useUpdatedOnce(instance);
   return (
-    <details data-engine-card={instance.instanceId} className="group/engine min-w-0 rounded-bui-card bg-bui-surface shadow-bui-card transition-shadow open:col-span-full open:shadow-bui-raised hover:shadow-bui-raised">
-      <summary className="cursor-pointer list-none rounded-bui-window p-4 outline-none focus-visible:ring-2 focus-visible:ring-bui-brand [&::-webkit-details-marker]:hidden">
-        <div className="flex min-w-0 items-center gap-3">
+    <BuiDisclosure data-engine-card={instance.instanceId} className="min-w-0 rounded-bui-card bg-bui-surface shadow-bui-card transition-shadow data-[disclosure=open]:col-span-full data-[disclosure=open]:shadow-bui-raised hover:shadow-bui-raised" triggerClassName="bui-engine-header" summary={<>
+        <span className="flex min-w-0 items-center gap-3">
           <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-bui-card bg-bui-inset shadow-bui-hairline">
             <InstanceProviderMark instance={instance} size={28} />
           </span>
-          <div className="min-w-0 flex-1">
-            <div className="truncate text-[14px] font-semibold text-bui-ink" title={title}>{title}</div>
-            <div className="mt-1 truncate text-[12px] text-bui-muted" title={subtitle}>{subtitle}</div>
-          </div>
-          <ChevronDown size={16} aria-hidden="true" className="shrink-0 text-bui-muted transition-transform group-open/engine:rotate-180 motion-reduce:transition-none" />
-        </div>
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[14px] font-semibold text-bui-ink" data-bui-hint={title}>{title}</span>
+            <span className="mt-1 block truncate text-[12px] text-bui-muted" data-bui-hint={subtitle}>{subtitle}</span>
+          </span>
+        </span>
+        <span className="mt-4 flex flex-wrap items-center justify-between gap-2">
           <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-[12px] font-medium", ready ? "bg-bui-green-tint text-bui-success" : "bg-bui-canvas text-bui-muted")}>
             {ready ? <Check size={12} aria-hidden="true" /> : <span className="size-1.5 rounded-full bg-bui-orange" aria-hidden="true" />}
             {summary?.status ?? (ready ? t("onboarding.engines.ready") : instance.snapshot.state === "available" && instance.snapshot.authenticated === false
@@ -70,10 +68,10 @@ export function EngineCard({ instance, children, summary, bare = false }: { inst
               {t("engines.library.setup")}<ArrowUpRight size={13} aria-hidden="true" />
             </span>
           )}
-        </div>
-      </summary>
+        </span>
+      </>}>
       <div className="min-w-0 border-t border-dashed border-bui-line p-4">{children}</div>
-    </details>
+    </BuiDisclosure>
   );
 }
 
@@ -119,7 +117,7 @@ export function RefreshEngines() {
   // the card's control edge like every other quiet button; a failure is the button's tooltip and its status.
   if (settings) {
     return <BuiButton variant="ghost" size="sm" disabled={busy} onClick={() => void check()}
-      title={error ? t("engineSetup.checkFailed", { reason: error }) : undefined} aria-live="polite">
+      data-bui-hint={error ? t("engineSetup.checkFailed", { reason: error }) : undefined} aria-live="polite">
       {busy ? t("common.checking") : error ? t("common.tryAgain") : t("engines.library.refresh")}
     </BuiButton>;
   }

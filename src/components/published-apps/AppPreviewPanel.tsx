@@ -1,4 +1,4 @@
-import { BuiAction } from "@/beautiful";
+import { BuiButton } from "@/beautiful";
 import { RightSidePanel, useRightSidePanelEscape, useSidePanelFocus } from "../RightSidePanel";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { ExternalLink, RotateCw, X } from "lucide-react";
@@ -57,11 +57,11 @@ function PreviewPanel({ url, title, loginOnly, closing }: { closing: boolean; ur
       <header {...dragProps} className="bui-side-head flex items-center gap-1 border-b border-dashed border-bui-line px-4 py-2.5">
         <div className="min-w-0 flex-1">
           <h2 dir="auto" className="truncate text-[14px] font-semibold text-bui-ink">{title}</h2>
-          <p dir="ltr" className="truncate text-[12px] text-bui-muted" title={url}>{new URL(url).host}</p>
+          <p dir="ltr" className="truncate text-[12px] text-bui-muted" data-hint-truncated="" data-bui-hint={url}>{new URL(url).host}</p>
         </div>
-        <BuiAction kind="icon" aria-label={t("webPanels.page.reload")} title={t("webPanels.page.reload")} onClick={() => setAttempt((n) => n + 1)}><RotateCw size={16} /></BuiAction>
-        <BuiAction kind="icon" aria-label={t("webPanels.page.openInBrowser")} title={t("webPanels.page.openInBrowser")} onClick={() => void openExternalLink(url).catch(() => undefined)}><ExternalLink size={16} /></BuiAction>
-        <BuiAction kind="icon" data-autofocus="" aria-label={t("publishedApps.preview.close")} title={t("publishedApps.preview.close")} onClick={closeAppPreview}><X size={18} /></BuiAction>
+        <BuiButton variant="ghost" size="sm" aria-label={t("webPanels.page.reload")} data-bui-hint={t("webPanels.page.reload")} onClick={() => setAttempt((n) => n + 1)} icon={<RotateCw size={16} />} />
+        <BuiButton variant="ghost" size="sm" aria-label={t("webPanels.page.openInBrowser")} data-bui-hint={t("webPanels.page.openInBrowser")} onClick={() => void openExternalLink(url).catch(() => undefined)} icon={<ExternalLink size={16} />} />
+        <BuiButton variant="ghost" size="sm" data-autofocus="" aria-label={t("publishedApps.preview.close")} data-bui-hint={t("publishedApps.preview.close")} onClick={closeAppPreview} icon={<X size={18} />} />
       </header>
       {/* A cross-origin frame swallows the pointer, so the resize drag would stop the moment it crossed the site. */}
       <div className={dragging ? "pointer-events-none flex min-h-0 flex-1 flex-col" : "flex min-h-0 flex-1 flex-col"}>

@@ -1,6 +1,6 @@
-import { BuiButton, BuiTextField } from "@/beautiful";
+import { BuiButton, BuiInput, IconLoader } from "@/beautiful";
 import { useEffect, useRef, useState } from "react";
-import { Hand, Loader2, Power } from "lucide-react";
+import { Hand, Power } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { createPhoneStreamClient, PHONE_STREAM_CLOSE, type PhoneStreamClient, type PhoneStreamView } from "@/lib/phone-stream-client";
@@ -137,7 +137,7 @@ export function PhoneScreenPanel({ serial, name }: { serial: string; name: strin
         {status.kind !== "live" && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-6 text-center text-[12px] leading-relaxed text-bui-paper/90">
             {status.kind === "connecting" ? (
-              <Loader2 size={20} className="animate-spin" />
+              <IconLoader size={20} />
             ) : status.kind === "closed" ? (
               <>
                 <span role="alert">{status.reason || t("computer.android.liveStopped")}</span>
@@ -166,7 +166,7 @@ export function PhoneScreenPanel({ serial, name }: { serial: string; name: strin
             </AndroidKeyButton>
           </div>
           <form onSubmit={sendText}>
-            <BuiTextField
+            <BuiInput
               ref={textRef}
               type="text"
               autoComplete="off"

@@ -276,12 +276,12 @@ describe("a menu opening below its trigger", () => {
       root.render(createElement(SidebarPopoverMenu, {
         items: [item("Find"), item("All threads", { submenu: [item("Trip plan"), item("Our chat")] })],
         ariaLabel: "More",
-        placement: "below",
+        align: "end",
         renderTrigger: () => "More",
       }));
     });
     await act(async () => host.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')!.click());
-    const row = [...host.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((node) => node.textContent?.includes("All threads"))!;
+    const row = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((node) => node.textContent?.includes("All threads"))!;
     await act(async () => row.click());
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
     const sub = document.querySelector<HTMLElement>("[data-sidebar-popover-submenu]")!;

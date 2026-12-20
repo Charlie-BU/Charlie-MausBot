@@ -1,6 +1,6 @@
-import { BuiAction, BuiButton, BuiCheckbox, BuiEditor, BuiTextField } from "@/beautiful";
+import { BuiButton, BuiCard, BuiCheckbox, BuiInput, BuiTextArea, SegmentedControl } from "@/beautiful";
 import { useState } from "react";
-import { ChevronDown, ChevronRight, Loader2 } from "lucide-react";
+import { ChevronDown, ChevronRight } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -74,7 +74,7 @@ export function McpServerEditor({ server, fixKeys = false, taken, team, busy, on
   const missing = !details && drafts.some((each) => each.urlGap || each.headers.some((row) => row.gap) || each.env.some((row) => row.gap));
 
   return (
-    <div data-mcp-editor className="mt-4 rounded-bui-card bg-bui-surface p-4 shadow-bui-card sm:p-5">
+    <BuiCard data-mcp-editor className="mt-4">
       <div className="text-[14px] font-medium text-bui-ink">{adding ? t("mcp.editorNew") : t(keysOnly ? "mcp.fixKeys.title" : "mcp.editorEdit", { name: server.name })}</div>
       {keysOnly && draft && !details && (
         <div className="mt-3 space-y-3">
@@ -87,7 +87,7 @@ export function McpServerEditor({ server, fixKeys = false, taken, team, busy, on
       {adding && (
         <label className="mt-3 block">
           <span className="text-[13px] text-bui-ink">{t("mcp.paste.prompt")}</span>
-          <BuiEditor autoFocus aria-label={t("mcp.paste.label")} value={text} onChange={(event) => paste(event.target.value)} spellCheck={false} rows={3}
+          <BuiTextArea autoFocus aria-label={t("mcp.paste.label")} value={text} onChange={paste} spellCheck={false} rows={3}
             placeholder="https://mcp.example.com/mcp"
             className="mt-2 w-full resize-y font-mono" />
         </label>
@@ -106,7 +106,7 @@ export function McpServerEditor({ server, fixKeys = false, taken, team, busy, on
               {each.urlGap && (
                 <label className="block">
                   <span className={LABEL}>{t("mcp.field.url")}</span>
-                  <BuiTextField value={each.url} spellCheck={false} onChange={(event) => setDrafts((current) => current.map((other, at) => at === index ? { ...other, url: event.target.value } : other))} className={FIELD} />
+                  <BuiInput value={each.url} spellCheck={false} onChange={(value) => setDrafts((current) => current.map((other, at) => at === index ? { ...other, url: value } : other))} className={FIELD} />
                   <span className="mt-1 block text-[11px] text-bui-warning">{t("mcp.paste.urlMissing")}</span>
                 </label>
               )}
@@ -117,34 +117,32 @@ export function McpServerEditor({ server, fixKeys = false, taken, team, busy, on
         </div>
       )}
       {(adding || keysOnly) && drafts.length <= 1 && (
-        <BuiAction kind="link" aria-expanded={details} onClick={() => { setDetails(!details); if (!drafts.length) setDrafts([emptyDraft()]); }}
+        <BuiButton variant="link" aria-expanded={details} onClick={() => { setDetails(!details); if (!drafts.length) setDrafts([emptyDraft()]); }}
           className="inline-flex items-center gap-1">
           {details ? <ChevronDown size={14} /> : <ChevronRight size={14} />} {t("mcp.details")}
-        </BuiAction>
+        </BuiButton>
       )}
       {details && draft && (
         <div className="mt-3">
           {adding && (
-            <div className="inline-flex rounded-bui-control bg-bui-canvas p-0.5" role="radiogroup" aria-label={t("mcp.field.type")}>
-              {(["remote", "stdio"] as const).map((transport) => (
-                <BuiAction kind="tab" key={transport} role="radio" aria-checked={draft.transport === transport} onClick={() => setDraft((current) => ({ ...current, transport }))}>
-                  {t(transport === "stdio" ? "mcp.transport.stdio" : "mcp.transport.remote")}
-                </BuiAction>
-              ))}
-            </div>
+            <SegmentedControl label={t("mcp.field.type")} value={draft.transport}
+              options={(["remote", "stdio"] as const).map(transport => ({
+                value: transport, label: t(transport === "stdio" ? "mcp.transport.stdio" : "mcp.transport.remote"),
+              }))}
+              onChange={transport => setDraft(current => ({ ...current, transport }))} />
           )}
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
             <label className="block">
               <span className={LABEL}>{t("mcp.field.name")}</span>
-              <BuiTextField disabled={!adding} value={draft.name} maxLength={32} placeholder="github" className={cn(FIELD, "disabled:opacity-60")}
-                onChange={(event) => setDraft((current) => ({ ...current, name: event.target.value.toLowerCase() }))} />
+              <BuiInput disabled={!adding} value={draft.name} maxLength={32} placeholder="github" className={cn(FIELD, "disabled:opacity-60")}
+                onChange={(value) => setDraft((current) => ({ ...current, name: value.toLowerCase() }))} />
             </label>
             {draft.transport === "remote" ? (
               <>
                 <label className="block">
                   <span className={LABEL}>{t("mcp.field.url")}</span>
-                  <BuiTextField autoFocus={!adding} value={draft.url} spellCheck={false} placeholder="https://mcp.example.com/mcp" className={FIELD}
-                    onChange={(event) => setDraft((current) => ({ ...current, url: event.target.value }))} />
+                  <BuiInput autoFocus={!adding} value={draft.url} spellCheck={false} placeholder="https://mcp.example.com/mcp" className={FIELD}
+                    onChange={(value) => setDraft((current) => ({ ...current, url: value }))} />
                   {draft.urlGap && <span className="mt-1 block text-[11px] text-bui-warning">{t("mcp.paste.urlMissing")}</span>}
                 </label>
                 <label className="block">
@@ -165,26 +163,26 @@ export function McpServerEditor({ server, fixKeys = false, taken, team, busy, on
                   <div className="mt-2 grid gap-4 sm:grid-cols-2">
                     <label className="block">
                       <span className={LABEL}>{t("mcp.oauth.clientId")}</span>
-                      <BuiTextField value={draft.oauthClientId} spellCheck={false} autoComplete="off" className={cn(FIELD, "font-mono text-[12px]")}
-                        onChange={(event) => setDraft((current) => ({ ...current, oauthClientId: event.target.value }))} />
+                      <BuiInput value={draft.oauthClientId} spellCheck={false} autoComplete="off" className={cn(FIELD, "font-mono text-[12px]")}
+                        onChange={(value) => setDraft((current) => ({ ...current, oauthClientId: value }))} />
                     </label>
                     <label className="block">
                       <span className="flex items-center justify-between gap-2 text-[12px] font-medium text-bui-muted">
                         {t("mcp.oauth.clientSecret")}
                         {secretKept && (
-                          <BuiAction kind="inline" onClick={() => setDraft((current) => ({ ...current, oauthClientSecret: "", oauthForgetSecret: true }))}>
+                          <BuiButton variant="text" onClick={() => setDraft((current) => ({ ...current, oauthClientSecret: "", oauthForgetSecret: true }))}>
                             {t("mcp.oauth.removeSecret")}
-                          </BuiAction>
+                          </BuiButton>
                         )}
                       </span>
-                      <BuiTextField type="password" value={draft.oauthClientSecret} autoComplete="new-password" className={cn(FIELD, "font-mono text-[12px]")}
+                      <BuiInput type="password" value={draft.oauthClientSecret} autoComplete="new-password" className={cn(FIELD, "font-mono text-[12px]")}
                         placeholder={secretKept ? t("mcp.oauth.secretSaved") : t("mcp.oauth.secretOptional")}
-                        onChange={(event) => setDraft((current) => ({ ...current, oauthClientSecret: event.target.value }))} />
+                        onChange={(value) => setDraft((current) => ({ ...current, oauthClientSecret: value }))} />
                     </label>
                     <label className="block sm:col-span-2">
                       <span className={LABEL}>{t("mcp.oauth.scopes")}</span>
-                      <BuiTextField value={draft.oauthScopes} placeholder="offline_access api://my-app/mcp.read" spellCheck={false} className={cn(FIELD, "font-mono text-[12px]")}
-                        onChange={(event) => setDraft((current) => ({ ...current, oauthScopes: event.target.value }))} />
+                      <BuiInput value={draft.oauthScopes} placeholder="offline_access api://my-app/mcp.read" spellCheck={false} className={cn(FIELD, "font-mono text-[12px]")}
+                        onChange={(value) => setDraft((current) => ({ ...current, oauthScopes: value }))} />
                     </label>
                   </div>
                 </div>
@@ -193,13 +191,13 @@ export function McpServerEditor({ server, fixKeys = false, taken, team, busy, on
               <>
                 <label className="block">
                   <span className={LABEL}>{t("mcp.field.command")}</span>
-                  <BuiTextField autoFocus={!adding} value={draft.command} placeholder="npx" className={FIELD}
-                    onChange={(event) => setDraft((current) => ({ ...current, command: event.target.value }))} />
+                  <BuiInput autoFocus={!adding} value={draft.command} placeholder="npx" className={FIELD}
+                    onChange={(value) => setDraft((current) => ({ ...current, command: value }))} />
                 </label>
                 <label className="block sm:col-span-2">
                   <span className={LABEL}>{t("mcp.field.args")}</span>
-                  <BuiEditor value={draft.args} placeholder={"-y\n@modelcontextprotocol/server-github"} rows={4} className={cn(FIELD, "resize-y font-mono text-[12px]")}
-                    onChange={(event) => setDraft((current) => ({ ...current, args: event.target.value }))} />
+                  <BuiTextArea value={draft.args} placeholder={"-y\n@modelcontextprotocol/server-github"} rows={4} className={cn(FIELD, "resize-y font-mono text-[12px]")}
+                    onChange={(value) => setDraft((current) => ({ ...current, args: value }))} />
                 </label>
                 <div className="sm:col-span-2">
                   <div className={cn(LABEL, "mb-1.5")}>{t("mcp.field.envRows")}</div>
@@ -224,10 +222,10 @@ export function McpServerEditor({ server, fixKeys = false, taken, team, busy, on
       {error && <p role="alert" className="mt-3 text-[12px] text-bui-danger">{t(error.key, error.params)}</p>}
       <div className="mt-4 flex justify-end gap-2">
         <BuiButton variant="ghost" onClick={onCancel}>{t("mcp.cancel")}</BuiButton>
-        <BuiButton variant="primary" disabled={busy || !drafts.length} onClick={submit}>
-          {busy && <Loader2 size={13} className="animate-spin" />} {t(adding ? "mcp.add" : "mcp.save")}
+        <BuiButton loading={Boolean(busy)} variant="primary" disabled={busy || !drafts.length} onClick={submit}>
+           {t(adding ? "mcp.add" : "mcp.save")}
         </BuiButton>
       </div>
-    </div>
+    </BuiCard>
   );
 }

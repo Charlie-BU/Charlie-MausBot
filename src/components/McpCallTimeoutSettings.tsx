@@ -1,4 +1,4 @@
-import { BuiTextField } from "@/beautiful";
+import { BuiInput } from "@/beautiful";
 import { SettingRow } from "./SettingsPrimitives";
 import { cn } from "@/lib/cn";
 import { useEffect, useRef, useState } from "react";
@@ -56,7 +56,7 @@ export function McpCallTimeoutSettings() {
       message={error ? <span id="mcp-call-timeout-error" role="alert" className="text-bui-danger">{error}</span> : undefined}>
       {/* The field and its unit fill the card's 160 px control column, so the field starts where the selects do. */}
       <span className="flex w-[160px] items-center gap-2 text-[13px] leading-5 text-bui-muted">
-        <BuiTextField
+        <BuiInput
           id="mcp-call-timeout"
           type="number"
           min={MIN_MCP_CALL_TIMEOUT_MINUTES}
@@ -69,8 +69,8 @@ export function McpCallTimeoutSettings() {
           aria-invalid={Boolean(error)}
           aria-describedby={error ? "mcp-call-timeout-error" : undefined}
           title={t("settings.mcpCalls.help")}
-          onChange={(event) => {
-            setValue(event.target.value);
+          onChange={(value) => {
+            setValue(value);
             setDirty(true);
             setError("");
           }}

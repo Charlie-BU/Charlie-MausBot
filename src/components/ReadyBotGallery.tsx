@@ -1,4 +1,4 @@
-import { BuiAction, BuiButton } from "@/beautiful";
+import { BuiButton, BuiChip } from "@/beautiful";
 import { OverlayPresence } from "@/components/ModalPresence";
 import { useState } from "react";
 import { overlayPortal as createPortal } from "@/components/ModalPresence";
@@ -44,10 +44,10 @@ export function ReadyBotGallery({ search, onDialog, onAdded }: {
       <p className="text-[12px] text-bui-muted">{t("readyBots.subtitle")}</p>
     </div>
     <div className="mb-3 mt-2 flex flex-wrap gap-1.5" role="group" aria-label={t("readyBots.categories")}>
-      {[null, ...READY_BOT_CATEGORIES].map((value) => <BuiAction kind="chip" key={value ?? "all"} aria-pressed={category === value}
+      {[null, ...READY_BOT_CATEGORIES].map((value) => <BuiChip key={value ?? "all"} pressed={category === value}
         onClick={() => setCategory(value)}>
         {value ? t(CATEGORY_KEYS[value]) : t("readyBots.all")}
-      </BuiAction>)}
+      </BuiChip>)}
     </div>
     <div className="grid grid-cols-1 gap-3 @min-[575px]/ready:grid-cols-2 @min-[860px]/ready:grid-cols-3">
       {visible.map((bot) => { const copy = readyBotCopy(bot); return <article key={bot.id} data-ready-bot={bot.id} className="flex min-w-0 flex-col rounded-bui-card bg-bui-surface p-4 shadow-bui-card">

@@ -1,9 +1,9 @@
-import { BuiAction, BuiButton, BuiEditor, BuiIconButton, BuiModal, BuiSwitch, BuiBadge } from "@/beautiful";
+import { BuiAlert, BuiBadge, BuiButton, BuiDisclosure, BuiIconButton, BuiModal, BuiSwitch, BuiTextArea, IconLoader } from "@/beautiful";
 import { OverlayPresence, useOverlayPhase } from "@/components/ModalPresence";
 import { useHeldMenuMotion } from "./MenuMotion";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useConfirmation } from "./useConfirmation";
-import { ArrowRight, Box, Loader2, Monitor, Users, UsersRound, X } from "lucide-react";
+import { ArrowRight, Box, Monitor, Users, UsersRound, X } from "lucide-react";
 
 import { api, formatTime, openBot, openThread, useStore, type Bot } from "@/state/store";
 import {
@@ -24,6 +24,7 @@ import { TeamCanvas } from "./TeamCanvas";
 import { TeamDialog } from "./TeamDialog";
 import { TeamMemoryDialog } from "./TeamMemoryDialog";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { useDepartmentDelete } from "./useDepartmentDelete";
 import { intlLocale, t } from "@/lib/i18n";
 import { CanvasComputers } from "./CanvasComputers";
 import { useMapComputers, useShowComputers } from "@/lib/map-computers";
@@ -40,13 +41,13 @@ export function EdgeRow({ edge, bots }: { edge: TeamMapEdge; bots: Bot[] }) {
   if (!source || !target) return null;
   const live = edge.state !== "connected";
   return (
-    <BuiAction kind="row"
+    <BuiButton data-glide-row="" variant="ghost"
       onClick={() => {
         if (!edge.groupId && edge.threadId) openThread(dispatch, { botId: target.id, threadId: edge.threadId }, state, showThreads);
         else if (edge.groupId) dispatch({ type: "select", id: edge.groupId });
         else openBot(dispatch, target, showThreads);
       }}
-      className="flex w-full items-center gap-3 rounded-bui-card border border-bui-line bg-bui-surface px-3 py-2.5 text-left transition interaction:bg-bui-hover"
+      className="bui-menu-item flex w-full items-center gap-3 rounded-bui-card border border-bui-line bg-bui-surface px-3 py-2.5 text-left transition interaction:bg-bui-hover"
     >
       <div className="flex min-w-0 flex-1 items-center gap-2">
         <span className="truncate text-[13px] font-medium text-bui-ink">{source.name}</span>
@@ -66,7 +67,7 @@ export function EdgeRow({ edge, bots }: { edge: TeamMapEdge; bots: Bot[] }) {
       >
       {edge.state === "running" ? t("canvas.edge.running") : edge.state === "queued" ? t("canvas.edge.queued") : edge.lastAt ? formatTime(edge.lastAt) : t("canvas.edge.connected")}
       </span>
-    </BuiAction>
+    </BuiButton>
   );
 }
 
@@ -158,14 +159,14 @@ export function SectionContextDialog({ section, label, onClose }: { section: str
       <p className="mb-4 text-[13px] leading-relaxed text-bui-muted">{t("team.instructionsHint")}</p>
       {loading ? (
         <div className="flex min-h-[260px] items-center justify-center text-bui-muted">
-          <Loader2 size={20} className="animate-spin" aria-label={t("team.instructionsLoading")} />
+          <IconLoader size={20} aria-label={t("team.instructionsLoading")} />
         </div>
       ) : (
         <>
-          <BuiEditor
+          <BuiTextArea
             ref={textareaRef}
             value={text}
-            onChange={(event) => setText(event.target.value)}
+            onChange={setText}
             placeholder={t("team.instructionsPlaceholder")}
             aria-label={t("team.instructionsTitle", { name: label })}
             className="min-h-[min(36dvh,280px)] w-full resize-y"
@@ -201,8 +202,12 @@ export function TeamMapPage() {
   const [contextEditor, setContextEditor] = useState<{ section: string; label: string } | null>(null);
   const [memoryEditor, setMemoryEditor] = useState<{ section: string; label: string } | null>(null);
   const memoryMotion = useHeldMenuMotion(memoryEditor);
-  const [teamEditor, setTeamEditor] = useState<{ section?: string; rename?: boolean } | null>(null);
-  const [deletingTeam, setDeletingTeam] = useState<string | null>(null);
+  // A second edit can start while the previous editor is still fading out.
+  // Its initial members and pending save must belong to the new selection.
+  const editorSequence = useRef(0);
+  const [teamEditor, setTeamEditor] = useState<{ id: number; section?: string; rename?: boolean } | null>(null);
+  const editTeam = (section?: string, rename?: boolean) => setTeamEditor({ id: ++editorSequence.current, section, rename });
+  const departmentDelete = useDepartmentDelete(dispatch);
   const [computersOpen, setComputersOpen] = useState(false);
   const [createComputerRequest, setCreateComputerRequest] = useState(0);
   const [computers, setComputers] = useState<TeamComputer[]>([]);
@@ -293,23 +298,22 @@ export function TeamMapPage() {
           <BuiIconButton variant="ghost" onClick={() => setComputersOpen(value => !value)} label={t("canvas.computers")}
             aria-expanded={computersOpen} icon={<Monitor size={17} />} />
           {admin !== false && <TeamMenu add label={t("canvas.addToMap")} open={adding} onOpenChange={setAdding}>
-            <BuiAction kind="option" role="menuitem" onClick={() => setTeamEditor({})}>
+            <BuiButton data-glide-row="" className="bui-menu-item" variant="ghost" role="menuitem" onClick={() => editTeam()}>
               <Users size={15} />{t("team.create")}
-            </BuiAction>
-            <BuiAction kind="option" role="menuitem" onClick={() => { setComputersOpen(true); setCreateComputerRequest(value => value + 1); }}>
+            </BuiButton>
+            <BuiButton data-glide-row="" className="bui-menu-item" variant="ghost" role="menuitem" onClick={() => { setComputersOpen(true); setCreateComputerRequest(value => value + 1); }}>
               <Box size={15} />{t("canvas.cloudComputer")}
-            </BuiAction>
-            {placeOffered("vm", state.config) && <BuiAction kind="option" role="menuitem"
+            </BuiButton>
+            {placeOffered("vm", state.config) && <BuiButton data-glide-row="" className="bui-menu-item" variant="ghost" role="menuitem"
               onClick={() => dispatch({ type: "toggleAppSettings", section: "computer", open: true })}>
               <Monitor size={15} />{t("canvas.localVm")}
-            </BuiAction>}
+            </BuiButton>}
           </TeamMenu>}
         </div>}
       </header>
-      {(error || refreshError) && <div role="alert" className="flex shrink-0 items-center justify-between gap-3 border-b border-bui-red/20 bg-bui-red-tint px-6 py-2 text-[12px] text-bui-danger">
-        {error || refreshError}
-        <BuiAction kind="icon" aria-label={t("common.close")} onClick={() => { setError(null); setRefreshError(null); }}><X size={14} /></BuiAction>
-      </div>}
+      {(error || refreshError) && <BuiAlert type="error" className="shrink-0 rounded-none"
+        content={error || refreshError}
+        action={<BuiButton variant="ghost" size="sm" aria-label={t("common.close")} onClick={() => { setError(null); setRefreshError(null); }} icon={<X size={14} />} />} />}
       <div className="relative flex min-h-0 flex-1">
       <div className="bui-map-stage relative flex min-h-0 min-w-0 flex-1">
       <TeamCanvas sections={sections} canManage={!remoteClient && admin !== false} onMove={requestMove} taggedBotIds={taggedBotIds} sent={sent} bottomInset={bots.length ? 96 : 0}
@@ -322,18 +326,17 @@ export function TeamMapPage() {
         onComputerDrop={(id, section) => { if (!remoteClient) { setComputersOpen(true); setComputerDrop({ id, section }); } }}
         onInstructions={(section, label) => setContextEditor({ section, label })}
         onMemory={(section, label) => setMemoryEditor({ section, label })}
-        onEditTeam={(section, rename) => setTeamEditor({ section, rename })}
-        onDeleteTeam={setDeletingTeam}
+        onEditTeam={editTeam}
+        onDeleteTeam={departmentDelete.request}
         isEmpty={(key) => ![...state.bots, ...state.groups].some((record) => record.section?.trim() === key)} />
       {bots.length > 0 && <MapComposer bots={bots} teams={composerTeams} onTagged={setTaggedBotIds} onSent={acknowledgeSent} />}
       </div>
       {!remoteClient && <CanvasComputers open={computersOpen} createRequest={createComputerRequest} drop={computerDrop} sections={sections}
         onClose={() => setComputersOpen(false)} onDropHandled={clearComputerDrop} onChange={setComputers} />}
       </div>
-      {edges.length > 0 && <details className="shrink-0 border-t border-bui-line bg-bui-surface px-6 py-3">
-        <summary className="cursor-pointer text-[12px] text-bui-muted">{t("canvas.whoHandsOn")} · {edges.length}</summary>
+      {edges.length > 0 && <BuiDisclosure className="shrink-0 border-t border-bui-line bg-bui-surface px-6 py-3" summary={<>{t("canvas.whoHandsOn")} · {edges.length}</>}>
         <div className="mt-3 max-h-48 space-y-2 overflow-y-auto">{edges.slice(0, 12).map((edge) => <EdgeRow key={`${edge.sourceBotId}:${edge.targetBotId}`} edge={edge} bots={bots} />)}</div>
-      </details>}
+      </BuiDisclosure>}
       <OverlayPresence>{contextEditor && (
         <SectionContextDialog
           section={contextEditor.section}
@@ -341,8 +344,8 @@ export function TeamMapPage() {
           onClose={() => setContextEditor(null)}
         />
       )}</OverlayPresence>
-      <OverlayPresence>{teamEditor && <TeamDialog {...teamEditor} onClose={() => setTeamEditor(null)} />}</OverlayPresence>
-      {memoryMotion.shown && memoryMotion.value && <TeamMemoryDialog open={memoryEditor !== null} key={memoryMotion.value.section} {...memoryMotion.value} onClose={() => setMemoryEditor(null)} />}
+      <OverlayPresence>{teamEditor && <TeamDialog key={teamEditor.id} section={teamEditor.section} rename={teamEditor.rename} onClose={() => setTeamEditor(null)} />}</OverlayPresence>
+      {memoryMotion.shown && memoryMotion.value && <TeamMemoryDialog open={memoryEditor !== null} key={memoryMotion.value.section} {...memoryMotion.value} onBackgroundError={setError} onClose={() => setMemoryEditor(null)} />}
       <ConfirmDialog open={pendingMove !== null} tone="neutral" title={t("canvas.moveConfirmTitle", { name: pendingMove?.bot.name ?? t("canvas.bot"), team: pendingMove?.destination || t("settings.section.general") })}
         body={t("canvas.moveConfirmBody")}
         confirmLabel={t("canvas.moveConfirm") } onCancel={cancelMove} onConfirm={() => {
@@ -351,16 +354,7 @@ export function TeamMapPage() {
           setPendingMove(null);
           void moveBot(move.bot, move.destination).then(() => move.resolve(true), () => move.resolve(false));
         }} />
-      <ConfirmDialog open={deletingTeam !== null} title={t("team.deleteTitle", { name: deletingTeam ?? "" })}
-        body={t("team.deleteKeepBotsDescription")}
-        confirmLabel={t("team.delete")} onCancel={() => setDeletingTeam(null)} onConfirm={() => {
-          const name = deletingTeam;
-          setDeletingTeam(null);
-          if (!name) return;
-          void api(`/api/sidebar-sections?section=${encodeURIComponent(name)}`, { method: "DELETE" })
-            .then(({ sections: names }) => dispatch({ type: "sections", sections: names }))
-            .catch((cause) => setError(cause instanceof Error ? cause.message : String(cause)));
-        }} />
+      <ConfirmDialog {...departmentDelete.dialog} body={t("team.deleteKeepBotsDescription")} />
     </ToolPage>
   );
 }

@@ -1,6 +1,6 @@
 import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { BuiAlert, BuiButton, BuiField, BuiInput } from "@/beautiful";
-import { Loader2, LockKeyhole } from "lucide-react";
+import { BuiAlert, BuiButton, BuiField, BuiInput, IconLoader } from "@/beautiful";
+import { LockKeyhole } from "lucide-react";
 
 import type { LoginBots } from "../../shared/logins";
 import { cn } from "@/lib/cn";
@@ -133,7 +133,7 @@ export function LoginForm({
           <button type="button" onClick={onCancel} disabled={pending} className="ui-button ui-button-md">{t("logins.cancel")}</button>
         )}
         <button type="submit" disabled={pending} className="ui-button ui-button-md ui-button-primary inline-flex items-center gap-1.5">
-          {pending && <Loader2 size={13} className="animate-spin" />}{submitLabel}
+          {pending && <IconLoader size={13} />}{submitLabel}
         </button>
       </div>
     </form>

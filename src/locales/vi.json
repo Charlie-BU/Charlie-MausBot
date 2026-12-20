@@ -5961,5 +5961,10 @@
   "chat.notice.phone.denied.alarms": "Báo thức không được cho phép trên điện thoại",
   "chat.notice.phone.write.PHONE_CREATE_ALARM": "Tạo báo thức trên {phone}",
   "chat.notice.phone.write.PHONE_UPDATE_ALARM": "Cập nhật báo thức trên {phone}",
-  "chat.notice.phone.write.PHONE_DELETE_ALARM": "Xóa báo thức trên {phone}"
+  "chat.notice.phone.write.PHONE_DELETE_ALARM": "Xóa báo thức trên {phone}",
+  "routines.repeat.interval": "Khoảng cách cố định",
+  "routines.interval.on": "Ngày chạy",
+  "routines.interval.during": "Khung giờ",
+  "routines.interval.ends": "Kết thúc",
+  "routines.editor.currentSetupHint": "Dùng mô hình và máy tính đã cấu hình cho bot. Bạn cũng có thể dùng máy chủ riêng."
 }

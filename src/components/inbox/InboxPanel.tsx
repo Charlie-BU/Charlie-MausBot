@@ -1,9 +1,8 @@
 import { useMenuMotion } from "../MenuMotion";
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { overlayPortal as createPortal } from "@/components/ModalPresence";
 import { Check, ChevronDown, Inbox } from "lucide-react";
 import type { InboxRow } from "../../../shared/inbox";
-import { BuiBadge, BuiButton, BuiCollapse, BuiSearch, useBuiScope, useModalFocus } from "@/beautiful";
+import { BuiBadge, BuiButton, BuiCollapse, BuiDrawer, BuiEmpty, BuiSearch, GlideMenu } from "@/beautiful";
 import { NotificationBell } from "../NotificationsPanel";
 import { t } from "@/lib/i18n";
 import { PHONE_LAYOUT, useMediaQuery } from "@/lib/use-media-query";
@@ -44,9 +43,7 @@ export function InboxPanel({ open: shown = true, notifications, returnFocusRef }
   const markingAll = useInboxMarkingAll();
   const phone = useMediaQuery(PHONE_LAYOUT);
 
-  const sheet = useModalFocus<HTMLElement>(shown && phone, returnFocusRef);
   const side = useSidePanelFocus(shown && !phone, "[data-sidebar-inbox]");
-  const scope = useBuiScope("bui-sheet-backdrop");
   const list = useRef<HTMLDivElement>(null);
   const scroll = useRef(0);
   const lastRead = useRef<string | null>(null);
@@ -56,10 +53,11 @@ export function InboxPanel({ open: shown = true, notifications, returnFocusRef }
   const now = useSharedClock(30_000);
   const [query, setQuery] = useState("");
   const [showDone, setShowDone] = useState(false);
-  useRightSidePanelEscape("inbox", shown && panel.open, () => {
+  const dismiss = () => {
     if (panel.reading) readInboxLine(null);
     else closeInbox();
-  });
+  };
+  useRightSidePanelEscape("inbox", shown && panel.open && !phone, dismiss);
   const reading = panel.reading ? view?.rows.find((row) => row.id === panel.reading) : undefined;
   /** An ask waits for an answer here and a message waits for a reply, so those open in the panel; finished work opens
    * the conversation it came from, at the message it is about. */
@@ -178,26 +176,24 @@ export function InboxPanel({ open: shown = true, notifications, returnFocusRef }
               <BuiSearch label={t("inbox.search")} value={query} onChange={setQuery} />
             </div>
           )}
-          <div ref={list} tabIndex={-1} className="bui-feed-scroll bui-scroll" onScroll={(event) => { scroll.current = event.currentTarget.scrollTop; }}>
+          <GlideMenu ref={list} tabIndex={-1} className="bui-feed-scroll bui-scroll" onScroll={(event) => { scroll.current = event.currentTarget.scrollTop; }}>
             <PinnedThreads rows={pins} now={now} current={openThread} onOpen={jumpToThread} onUnpin={(row) => dispatch(attentionUnpinAction(row))} />
             <div role="list" data-inbox-list aria-label={t("inbox.panel.title")} className="bui-feed-section">
               <InboxRows rows={rows} now={now} onOpen={open} onAction={run} />
             </div>
             {empty && (searching
-              ? !done.length && !finished.length && <p role="status" className="bui-empty-search">{t("inbox.noMatch")}</p>
-              : <div data-inbox-empty className="bui-feed-empty">
-                  <Inbox size={20} strokeWidth={1.6} aria-hidden />
-                  <div><p>{t("inbox.empty")}</p><p className="bui-meta">{t("inbox.emptyHint")}</p></div>
-                </div>)}
+              ? !done.length && !finished.length && <BuiEmpty role="status" className="text-[13px]" description={t("inbox.noMatch")} />
+              : <BuiEmpty data-inbox-empty="" className="bui-feed-empty" icon={<Inbox size={20} strokeWidth={1.6} aria-hidden />}
+                  description={<><p>{t("inbox.empty")}</p><p className="bui-meta">{t("inbox.emptyHint")}</p></>} />)}
             <InboxActive onJump={jumpToThread} entries={entries} fixes={fixes} searching={searching} current={openThread} />
             <FinishedThreads rows={finished} now={now} current={openThread} onOpen={jumpToThread} />
             {done.length > 0 && (
               <section data-inbox-done className="bui-feed-section">
-                <button type="button" data-inbox-done-toggle aria-expanded={expanded} aria-controls={expanded ? doneId : undefined}
+                <BuiButton variant="ghost" data-inbox-done-toggle aria-expanded={expanded} aria-controls={expanded ? doneId : undefined}
                   className="bui-feed-label bui-feed-toggle" disabled={searching} onClick={() => setShowDone(!showDone)}>
                   <Check size={14} aria-hidden />{t("common.done")}<span className="bui-count">{done.length}</span>
                   {!searching && <ChevronDown size={14} aria-hidden />}
-                </button>
+                </BuiButton>
                 <BuiCollapse key={searching && !showDone ? "results" : "history"} id={doneId} open={expanded} lazy>
                   <div role="list" aria-label={t("common.done")}>
                     <InboxRows rows={done} now={now} onOpen={open} onAction={run} />
@@ -205,21 +201,19 @@ export function InboxPanel({ open: shown = true, notifications, returnFocusRef }
                 </BuiCollapse>
               </section>
             )}
-          </div>
+          </GlideMenu>
         </>
       )}
     </>
   );
   if (phone) {
-    return createPortal(
-      <div {...scope} {...motion.exitProps} data-overlay-fade={motion.closing ? "out" : "in"}
-        onMouseDown={(event) => { if (event.target === event.currentTarget) closeInbox(); }}>
-        <section ref={sheet} className="bui-sheet bui-feed" tabIndex={-1} role="dialog" aria-modal="true"
-          aria-label={t("inbox.panel.title")} data-inbox-panel="sheet" data-right-side-panel="inbox">
-          {body}
-        </section>
-      </div>,
-      document.body,
+    return (
+      <BuiDrawer side="bottom" open={shown} composed closable={false} backdropLayer="z-50"
+        className="bui-feed" ariaLabel={t("inbox.panel.title")} returnFocusRef={returnFocusRef}
+        onClose={closeInbox} onEscape={dismiss}
+        dataAttributes={{ "data-inbox-panel": "sheet", "data-right-side-panel": "inbox" }}>
+        {body}
+      </BuiDrawer>
     );
   }
   return (

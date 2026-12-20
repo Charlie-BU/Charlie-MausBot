@@ -1,4 +1,4 @@
-import { BuiAction } from "@/beautiful";
+import { BuiButton } from "@/beautiful";
 import { useId, useState } from "react";
 import { ArrowUpRight, ChartNoAxesCombined, ChevronRight, Table2 } from "lucide-react";
 import { useStore, type Message } from "@/state/store";
@@ -19,19 +19,19 @@ export function DataResultChip({ message }: { message: Message }) {
     <div data-data-result={result.cardId} className="w-full max-w-[min(var(--chat-prose-max),var(--chat-card-pct))] overflow-hidden rounded-bui-card border border-bui-line bg-bui-surface text-sm">
       <div className="flex items-center gap-3 px-3 py-2">
         <Icon size={16} className="shrink-0 text-bui-muted" aria-hidden="true" />
-        {result.sql ? <BuiAction kind="inline" aria-expanded={expanded} aria-controls={queryId}
+        {result.sql ? <BuiButton variant="text" aria-expanded={expanded} aria-controls={queryId}
           onClick={() => setExpanded(!expanded)} className="flex min-w-0 items-center gap-1.5 font-medium text-bui-ink">
-          <span className="truncate" title={result.title}>{result.title}</span>
+          <span className="truncate" data-hint-truncated="" data-bui-hint={result.title}>{result.title}</span>
           <ChevronRight size={13} className={`shrink-0 text-bui-muted ${expanded ? "rotate-90" : ""}`} aria-hidden="true" />
-        </BuiAction> : <span className="min-w-0 truncate text-bui-ink" title={result.title}>{result.title}</span>}
-        <BuiAction kind="link"
+        </BuiButton> : <span className="min-w-0 truncate text-bui-ink" data-hint-truncated="" data-bui-hint={result.title}>{result.title}</span>}
+        <BuiButton variant="link"
           disabled={!available}
-          title={companion ? t("data.openInWorkspace") : undefined}
+          data-bui-hint={companion ? t("data.openInWorkspace") : undefined}
           onClick={() => dispatch({ type: "openDataResult", botId: result.botId, cardId: result.cardId })}
           className="ms-auto inline-flex shrink-0 items-center gap-1"
         >
           {t("data.openResult")}<ArrowUpRight size={13} aria-hidden="true" />
-        </BuiAction>
+        </BuiButton>
       </div>
       {result.sql && expanded && <div id={queryId} className="border-t border-bui-line px-3 py-2">
         <div className="mb-1 text-[11px] font-medium text-bui-muted">{t("data.card.sql")}</div>

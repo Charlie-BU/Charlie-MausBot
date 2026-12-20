@@ -7,7 +7,7 @@ import { expect, it } from "vitest";
 import { resolveAgentBrowserBinary } from "../../server/browser-engine.ts";
 import { waitForExit } from "../../server/testing/cleanup.ts";
 import { runControlOmb } from "../control-omb.ts";
-import { UI_TOOLS_DIR } from "./control-omb-ui.ts";
+import { OPEN_SIDEBAR_TOOLS, UI_TOOLS_DIR } from "./control-omb-ui.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const binary = resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.env });
@@ -52,7 +52,7 @@ type Bot = { id: string; name: string; threadId: string; chiefOfStaff?: boolean;
       chief = { ...first, chiefOfStaff: true };
     }
     await expect.poll(pageText, { timeout: 20_000 }).toContain("Calendar");
-    if (!await press("Team map")) await press("Tools");
+    await evaluate(OPEN_SIDEBAR_TOOLS);
     await expect.poll(() => press("Team map").then(() => evaluate("Boolean(document.querySelector('textarea[aria-label=\"Message bots on the map\"]'))")), { timeout: 20_000 }).toBe(true);
     const before = new Map(await Promise.all((await bots()).map(async (bot) => [bot.id, (await linesTo(bot)).length] as const)));
     const say = async (text: string) => {
@@ -79,9 +79,11 @@ type Bot = { id: string; name: string; threadId: string; chiefOfStaff?: boolean;
 
     // No Chief: everyone gets the line, as before.
     await call("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: false });
+    const recipients = await bots();
+    expect(recipients.some((bot) => bot.chiefOfStaff)).toBe(false);
     await say("@everyone hello all");
-    await expect.poll(pageText).not.toContain("who passes it on");
+    await expect.poll(pageText, { timeout: 10_000 }).toContain(`Goes to ${recipients.length} tagged bots, each in its own chat`);
     await send();
-    for (const bot of await bots()) await expect.poll(() => linesTo(bot), { message: bot.name, timeout: 10_000 }).toContain("@everyone hello all");
+    for (const bot of recipients) await expect.poll(() => linesTo(bot), { message: bot.name, timeout: 10_000 }).toContain("@everyone hello all");
   } finally { await waitForExit(child, { signal: "SIGINT", graceMs: 30_000 }); }
 }, 720_000);

@@ -1,4 +1,4 @@
-import { BuiAction, BuiButton } from "@/beautiful";
+import { BuiButton } from "@/beautiful";
 // An engine whose CLI runs the copy OpenMausBot installed: the person's terminal does not reach it, so it is
 // finished here, never with a terminal step.
 import { Check, KeyRound, X } from "lucide-react";
@@ -18,13 +18,10 @@ export function AppCopyNotice({ instance, className }: { instance: InstanceInfo;
       <p role="status" className="min-w-0 flex-1 text-[12px] leading-relaxed text-bui-muted">
         {t("engineSetup.usingAppCopy", { name: instance.displayName })}
       </p>
-      <BuiAction kind="icon"
+      <BuiButton variant="ghost" size="sm"
         aria-label={t("engineSetup.usingAppCopyDismiss")}
         onClick={() => dismissAppCopySwitch(instance.instanceId)}
-        className="shrink-0"
-      >
-        <X size={12} aria-hidden="true" />
-      </BuiAction>
+        className="shrink-0" icon={<X size={12} aria-hidden="true" />} />
     </div>
   );
 }

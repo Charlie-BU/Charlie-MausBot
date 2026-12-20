@@ -1,15 +1,35 @@
-import { BuiAction } from "@/beautiful";
+import { BuiButton, BuiIconButton, BuiToast, useBuiScope } from "@/beautiful";
 import { OverlayPresence } from "@/components/ModalPresence";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { overlayPortal as createPortal } from "@/components/ModalPresence";
-import { Share } from "lucide-react";
+import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Share, Users } from "lucide-react";
 
 import { t } from "@/lib/i18n";
 import { useStore, type Bot } from "@/state/store";
-import { saveAccess } from "./access";
+import { useTeamPeople } from "@/state/team-people";
+import { botSharingSummary, saveAccess } from "./access";
+import { PeopleStack } from "./PeopleStack";
 import { ShareBotDialog, type AccessChange } from "./ShareBotDialog";
 
 const TOAST_MS = 6_000;
+
+export function TeamBotAccess({ bot, teamName }: { bot: Bot; teamName: string }) {
+  const team = useTeamPeople();
+  const scope = useBuiScope("bui-bot-access");
+  const summary = botSharingSummary(bot);
+  if (!summary) return null;
+  const label = summary.kind === "added" ? t("botAccess.onlyAdded") : t("teamSettings.everyone", { team: teamName });
+  return <span {...scope} data-header-share={summary.kind}>
+    <ShareBotButton bot={bot} leading={open => {
+      if (summary.kind === "private") return null;
+      if (summary.kind === "people") return <>
+        <span className="bui-access-roster"><PeopleStack entries={summary.entries} team={team} shown={3} onOpen={open} /></span>
+        <span className="bui-access-count"><PeopleStack entries={summary.entries} team={team} shown={0} size={34} onOpen={open} /></span>
+      </>;
+      return <BuiButton variant="ghost" size="sm" data-shared-with-marker={summary.kind} aria-haspopup="dialog"
+        data-bui-hint={label} aria-label={label} onClick={open} icon={<Users size={16} aria-hidden="true" />} />;
+    }} />
+  </span>;
+}
 
 /** The team's name, or null anywhere but a team. */
 export function useTeamName(): string | null {
@@ -21,7 +41,7 @@ export function useTeamName(): string | null {
 /** A bot's Share button on a team: opens who has access. `headerMenu` holds what else the button offers there, and
  * `leading` what sits before the button and opens the same dialog. */
 export function ShareBotButton({ bot, className, headerMenu, iconSize = 16, leading }: {
-  bot: Bot; className: string; headerMenu?: ReactNode; iconSize?: number; leading?: (open: () => void) => ReactNode;
+  bot: Bot; className?: string; headerMenu?: ReactNode; iconSize?: number; leading?: (open: () => void) => ReactNode;
 }) {
   const teamName = useTeamName();
   const [open, setOpen] = useState(false);
@@ -31,10 +51,8 @@ export function ShareBotButton({ bot, className, headerMenu, iconSize = 16, lead
   return (
     <>
       {leading?.(() => setOpen(true))}
-      <BuiAction kind="custom" data-panel-share data-share-bot-button aria-label={t("botAccess.share")} title={t("botAccess.share")}
-        aria-haspopup="dialog" onClick={() => setOpen(true)} className={className}>
-        <Share size={iconSize} aria-hidden="true" className="pointer-events-none" />
-      </BuiAction>
+      <BuiIconButton icon={<Share size={iconSize} aria-hidden="true" className="pointer-events-none" />} size="sm" data-panel-share data-share-bot-button label={t("botAccess.share")}
+        aria-haspopup="dialog" onClick={() => setOpen(true)} className={className} />
       <OverlayPresence>{open && <ShareBotDialog bot={bot} teamName={teamName} onClose={() => setOpen(false)} onChanged={setChange} headerMenu={headerMenu} />}</OverlayPresence>
       {change && <UndoToast key={`${change.text}:${JSON.stringify(change.after)}`} text={change.text}
         onUndo={() => saveAccess(bot.id, change.before)} onDone={settled} />}
@@ -44,20 +62,27 @@ export function ShareBotButton({ bot, className, headerMenu, iconSize = 16, lead
 
 /** "Bob can now chat · Undo", for a few seconds; Undo puts the sharing back as it was. */
 export function UndoToast({ text, onUndo, onDone, actionLabel = t("common.undo") }: { text: string; onUndo: () => Promise<unknown>; onDone: () => void; actionLabel?: string }) {
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    const timer = window.setTimeout(onDone, TOAST_MS);
-    return () => window.clearTimeout(timer);
-  }, [onDone]);
-  return createPortal(
-    <div role="status" data-access-toast className="fixed bottom-5 left-1/2 z-[70] flex max-w-[min(420px,calc(100vw-32px))] -translate-x-1/2 items-center gap-3 rounded-bui-card border border-bui-line bg-bui-surface px-3.5 py-2.5 text-[13px] text-bui-ink shadow-bui-overlay">
-      <span className="min-w-0 flex-1">{failed ? t("botAccess.undoFailed") : text}</span>
-      {!failed && (
-        <BuiAction kind="inline" onClick={() => void onUndo().then(onDone, () => setFailed(true))} className="shrink-0 rounded-bui-chip px-1.5 py-0.5 font-medium text-bui-link interaction:bg-bui-hover">
-          {actionLabel}
-        </BuiAction>
-      )}
-    </div>,
-    document.body,
+  const [state, setState] = useState<"idle" | "pending" | "failed">("idle");
+  const pending = useRef(false);
+  useLayoutEffect(() => () => { pending.current = false; }, []);
+  const undo = async () => {
+    if (pending.current) return;
+    pending.current = true;
+    setState("pending");
+    try {
+      await onUndo();
+    } catch {
+      setState("failed");
+      return;
+    }
+    if (pending.current) onDone();
+  };
+  return (
+    <BuiToast data-access-toast message={state === "failed" ? t("botAccess.undoFailed") : text}
+      durationMs={TOAST_MS} onDone={onDone} busy={state === "pending"}>
+      {state !== "failed" && <BuiButton variant="text" size="sm" loading={state === "pending"} onClick={undo}>
+        {actionLabel}
+      </BuiButton>}
+    </BuiToast>
   );
 }

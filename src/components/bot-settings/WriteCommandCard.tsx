@@ -1,4 +1,4 @@
-import { BuiButton, BuiEditor, BuiTextField } from "@/beautiful";
+import { BuiButton, BuiCard, BuiInput, BuiTextArea } from "@/beautiful";
 import { SquareSlash } from "lucide-react";
 import { useState } from "react";
 
@@ -60,7 +60,7 @@ export function WriteCommandCard({ bot, taken, onSaved }: { bot: Bot; taken: rea
   };
 
   return (
-    <div className="bui-card min-w-0 p-4">
+    <BuiCard>
       <div className="flex items-center gap-2">
         <SquareSlash size={16} className="text-bui-muted" />
         <div className="text-[14px] font-semibold text-bui-ink">{t("skills.write.title")}</div>
@@ -76,29 +76,29 @@ export function WriteCommandCard({ bot, taken, onSaved }: { bot: Bot; taken: rea
         <div className="grid gap-2 @[372px]:grid-cols-[8rem_minmax(0,1fr)]">
           <div className="relative min-w-0">
             <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 font-mono text-[15px] text-bui-muted">/</span>
-            <BuiTextField
+            <BuiInput
               className="pl-6 font-mono"
               placeholder={t("skills.write.namePlaceholder")}
               aria-label={t("skills.write.name")}
               value={name}
               maxLength={64}
-              onChange={(e) => setName(e.target.value.toLowerCase().replace(/\s+/g, "-"))}
+              onChange={(value) => setName(value.toLowerCase().replace(/\s+/g, "-"))}
             />
           </div>
-          <BuiTextField
+          <BuiInput
             placeholder={t("skills.write.descriptionPlaceholder")}
             aria-label={t("skills.write.description")}
             value={description}
             maxLength={1024}
-            onChange={(e) => setDescription(e.target.value)}
+            onChange={setDescription}
           />
         </div>
-        <BuiEditor
+        <BuiTextArea
           className="min-h-24 resize-y leading-relaxed"
           placeholder={t("skills.write.instructionsPlaceholder")}
           aria-label={t("skills.write.instructions")}
           value={instructions}
-          onChange={(e) => setInstructions(e.target.value)}
+          onChange={setInstructions}
         />
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0 text-[12px] text-bui-muted">
@@ -114,6 +114,6 @@ export function WriteCommandCard({ bot, taken, onSaved }: { bot: Bot; taken: rea
         </div>
         {error && <div role="alert" className="text-[12px] text-bui-danger">{error}</div>}
       </form>
-    </div>
+    </BuiCard>
   );
 }

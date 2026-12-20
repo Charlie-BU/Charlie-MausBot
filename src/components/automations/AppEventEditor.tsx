@@ -1,8 +1,7 @@
-import { BuiButton, BuiEditor, BuiModal, BuiTextField } from "@/beautiful";
+import { BuiAlert, BuiButton, BuiDisclosure, BuiInput, BuiModal, BuiTextArea, IconLoader } from "@/beautiful";
 // "When something happens in an app": pick the bot, the app and what happens in it, a few plain filters, and what the
 // bot does. Only connected apps the chosen bot may use are offered.
 import { useEffect, useState } from "react";
-import { Loader2 } from "lucide-react";
 
 import { BotPicker } from "@/components/automations/BotPicker";
 import { useOverlayPhase } from "@/components/ModalPresence";
@@ -78,7 +77,7 @@ export function AppEventEditor({ trigger, bots, initialBotId, onClose, onSaved }
   const filterField = (key: keyof AppTriggerFilter, label: string, placeholder: string) => (
     <label className="block" key={key}>
       <span className={LABEL}>{label}</span>
-      <BuiTextField value={filter[key] ?? ""} onChange={(input) => setFilter((current) => ({ ...current, [key]: input.target.value }))} placeholder={placeholder} />
+      <BuiInput value={filter[key] ?? ""} onChange={(value) => setFilter((current) => ({ ...current, [key]: value }))} placeholder={placeholder} />
     </label>
   );
   const title = trigger ? t("automations.editor.app.editTitle") : t("automations.editor.appEvent.title");
@@ -97,7 +96,7 @@ export function AppEventEditor({ trigger, bots, initialBotId, onClose, onSaved }
               <BotPicker bots={bots} selected={[botId]} multiple={false} onChange={([id]) => setBotId(id)} />
             </div>
           )}
-          {!trigger && !catalog && !error && <p className="flex items-center gap-2 text-[13px] text-bui-muted"><Loader2 size={14} className="animate-spin" />{t("automations.editor.appEvent.loading")}</p>}
+          {!trigger && !catalog && !error && <p className="flex items-center gap-2 text-[13px] text-bui-muted"><IconLoader size={14} />{t("automations.editor.appEvent.loading")}</p>}
           {!trigger && catalog && (catalog.unavailable || !catalog.apps.some((candidate) => candidate.events.length)) && (
             <div className="rounded-bui-card border border-bui-line/45 bg-bui-inset/50 p-3.5 text-[13px] text-bui-muted">
               <p>{catalog.unavailable ?? t("automations.editor.appEvent.noApps")}</p>
@@ -130,7 +129,7 @@ export function AppEventEditor({ trigger, bots, initialBotId, onClose, onSaved }
               {required.map((field) => (
                 <label className="block sm:col-span-2" key={field.name}>
                   <span className={LABEL}>{field.name}</span>
-                  <BuiTextField value={config[field.name] ?? ""} onChange={(input) => setConfig((current) => ({ ...current, [field.name]: input.target.value }))} placeholder={field.description} />
+                  <BuiInput value={config[field.name] ?? ""} onChange={(value) => setConfig((current) => ({ ...current, [field.name]: value }))} placeholder={field.description} />
                 </label>
               ))}
             </div>
@@ -148,16 +147,15 @@ export function AppEventEditor({ trigger, bots, initialBotId, onClose, onSaved }
           {(trigger || appEntry) && (
             <label className="block">
               <span className="mb-2 block text-[13px] font-medium text-bui-ink">{t("automations.editor.app.what")}</span>
-              <BuiEditor value={prompt} onChange={(input) => setPrompt(input.target.value)} rows={3} placeholder={t("automations.editor.appEvent.whatPlaceholder")} className="min-h-24" />
+              <BuiTextArea value={prompt} onChange={setPrompt} rows={3} placeholder={t("automations.editor.appEvent.whatPlaceholder")} className="min-h-24" />
             </label>
           )}
           {(trigger || appEntry) && (
-            <details className="rounded-bui-card border border-bui-soft bg-bui-inset px-4 py-3">
-              <summary className="cursor-pointer text-[13px] font-medium text-bui-ink">{t("automations.more")}</summary>
-              <label className="mt-4 block"><span className={LABEL}>{t("automations.editor.app.name")}</span><BuiTextField value={name} onChange={(input) => setName(input.target.value)} placeholder={suggestedName(prompt, bots.find((bot) => bot.id === botId))} /></label>
-            </details>
+            <BuiDisclosure className="rounded-bui-card border border-bui-soft bg-bui-inset px-4 py-3" summary={t("automations.more")}>
+              <label className="mt-4 block"><span className={LABEL}>{t("automations.editor.app.name")}</span><BuiInput value={name} onChange={setName} placeholder={suggestedName(prompt, bots.find((bot) => bot.id === botId))} /></label>
+            </BuiDisclosure>
           )}
-          {error && <div role="alert" className="rounded-bui-card border border-bui-red/30 bg-bui-red-tint px-3.5 py-3 text-[12px] text-bui-danger">{error}</div>}
+          {error && <BuiAlert type="error" content={error} />}
         </div>
     </BuiModal>
   );

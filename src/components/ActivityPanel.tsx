@@ -1,4 +1,4 @@
-import { BuiAction, BuiAlert, BuiBadge, BuiEmpty, BuiIconButton, BuiSkeleton } from "@/beautiful";
+import { BuiAlert, BuiBadge, BuiButton, BuiEmpty, BuiIconButton, BuiSkeleton, GlideMenu } from "@/beautiful";
 import { RightSidePanel, RightSidePanelHeader, useRightSidePanelEscape, useSidePanelFocus } from "./RightSidePanel";
 import { routineLineText } from "@/lib/activity-text";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -118,7 +118,7 @@ export function ActivityPanel({ bot, closing = false }: { bot: Bot; closing?: bo
         {t("activity.panel.subtitle", { name: bot.name })}
       </p>
 
-      <div ref={list} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+      <GlideMenu ref={list} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         {error && <div className="p-3"><BuiAlert type="error" content={t("activity.panel.error", { message: error })} /></div>}
         {rows && !rows.length && !error && <BuiEmpty description={t("activity.panel.empty", { name: bot.name })} />}
         {!rows && !error && <div className="p-4"><BuiSkeleton rows={5} label={t("activity.panel.loading")} /></div>}
@@ -132,7 +132,7 @@ export function ActivityPanel({ bot, closing = false }: { bot: Bot; closing?: bo
             ))}
           </section>
         ))}
-      </div>
+      </GlideMenu>
     </RightSidePanel>
   );
 }
@@ -140,12 +140,12 @@ export function ActivityPanel({ bot, closing = false }: { bot: Bot; closing?: bo
 function ActivityLine({ row, current, focused, onJump }: { row: ActivityRow; current: boolean; focused: boolean; onJump: () => void }) {
   const chip = outcomeChip(row.outcome);
   return (
-    <BuiAction kind="row"
-      className={cn("items-start gap-2.5 px-2.5 py-2.5", focused && "bg-bui-hover")}
+    <BuiButton data-glide-row="" variant="ghost"
+      className={cn("bui-menu-item", "items-start gap-2.5 px-2.5 py-2.5", focused && "bg-bui-hover")}
       onClick={onJump}
       aria-current={focused || undefined}
       data-activity-focused={focused ? "" : undefined}
-      title={current ? row.tool : t("activity.panel.openOtherTask", { tool: row.tool })}
+      data-bui-hint={current ? row.tool : t("activity.panel.openOtherTask", { tool: row.tool })}
     >
       <span className="mt-[2px] shrink-0 tabular-nums text-[11px] text-bui-muted">{formatActivityTime(row.at)}</span>
       <span className="min-w-0 flex-1">
@@ -159,6 +159,6 @@ function ActivityLine({ row, current, focused, onJump }: { row: ActivityRow; cur
         )}
       </span>
       <BuiBadge className="mt-px max-w-[38%] shrink-0 truncate" tone={TONE[chip.tone]}>{chip.text}</BuiBadge>
-    </BuiAction>
+    </BuiButton>
   );
 }

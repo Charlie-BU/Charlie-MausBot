@@ -1,4 +1,4 @@
-import { BuiAction } from "@/beautiful";
+import { BuiButton } from "@/beautiful";
 import { AppWindow, Globe } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
@@ -7,7 +7,7 @@ import { t } from "@/lib/i18n";
 import { useWebPanels } from "@/lib/web-panel-preferences";
 import { useStore } from "@/state/store";
 import type { WebPanel } from "@/lib/web-panels";
-import { SidebarPopoverMenu, type SidebarMenuItem } from "./SidebarPopoverMenu";
+import { ActionMenu, type SidebarMenuItem } from "./SidebarPopoverMenu";
 import { useWindowPlace } from "./WindowPlaceTitle";
 
 /** The frame bar's own button recipe, as WindowFrameBar draws its buttons (kept here so this file does not import
@@ -81,24 +81,24 @@ export function FrameBarPinnedPages() {
   return (
     <div ref={wrapRef} data-frame-bar-pages className="relative flex min-w-0 items-center gap-0.5">
       {roomy ? panels.map((panel) => (
-        <BuiAction kind="custom"
+        <BuiButton variant="ghost"
           key={panel.id}
           data-frame-bar-page={panel.id}
           aria-label={panel.name}
-          title={panel.name}
+          data-bui-hint={panel.name}
           onClick={() => open(panel.id)}
-          className={cn(PAGE_CHIP, panel.id === activeId && "text-bui-link")}
+          className={cn("h-auto p-0 whitespace-normal", PAGE_CHIP, panel.id === activeId && "text-bui-link")}
         >
           <PageIcon panel={panel} size={14} />
           <span className="min-w-0 truncate">{panel.name}</span>
-        </BuiAction>
+        </BuiButton>
       )) : (
-        <SidebarPopoverMenu
+        <ActionMenu
           items={items}
           ariaLabel={t("webPanels.bar.label")}
           triggerTitle={t("webPanels.bar.label")}
           triggerClassName={BAR_BUTTON}
-          renderTrigger={() => <Globe size={15} strokeWidth={1.75} aria-hidden="true" />}
+          icon={<Globe size={15} strokeWidth={1.75} aria-hidden="true" />}
         />
       )}
       <MeasureRow refEl={measureRef} panels={panels} />

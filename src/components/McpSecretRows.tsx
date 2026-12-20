@@ -1,4 +1,4 @@
-import { BuiAction, BuiTextField } from "@/beautiful";
+import { BuiButton, BuiInput } from "@/beautiful";
 import type { ClipboardEvent } from "react";
 import { Plus, X } from "lucide-react";
 
@@ -32,9 +32,9 @@ export function McpSecretRows({ kind, rows, onChange, valuesOf, placeholder }: {
     update(row.id, { name: text.slice(0, at).trim(), value: text.slice(at + 1).trim() });
   };
   const valueInput = (row: SecretRow) => (
-    <BuiTextField type="password" aria-label={row.name.trim() || t("mcp.row.value")} value={row.value} autoComplete="new-password" spellCheck={false}
+    <BuiInput type="password" aria-label={row.name.trim() || t("mcp.row.value")} value={row.value} autoComplete="new-password" spellCheck={false}
       placeholder={placeholder ?? (row.saved ? t("mcp.oauth.secretSaved") : t("mcp.row.value"))}
-      onChange={(event) => update(row.id, { value: event.target.value })} className={INPUT} />
+      onChange={(nextValue) => update(row.id, { value: nextValue })} className={INPUT} />
   );
   return (
     <div className="space-y-2">
@@ -47,24 +47,22 @@ export function McpSecretRows({ kind, rows, onChange, valuesOf, placeholder }: {
             </label>
           ) : (
             <div className="flex items-center gap-2">
-              <BuiTextField aria-label={t(kind === "header" ? "mcp.row.headerName" : "mcp.row.envName")} value={row.name} spellCheck={false} autoComplete="off"
-                placeholder={kind === "header" ? "Authorization" : "API_KEY"} onChange={(event) => update(row.id, { name: event.target.value })}
+              <BuiInput aria-label={t(kind === "header" ? "mcp.row.headerName" : "mcp.row.envName")} value={row.name} spellCheck={false} autoComplete="off"
+                placeholder={kind === "header" ? "Authorization" : "API_KEY"} onChange={(value) => update(row.id, { name: value })}
                 onPaste={(event) => pasteName(row, event)}
                 className={`${INPUT} max-w-[42%]`} />
               {valueInput(row)}
-              <BuiAction kind="icon" aria-label={t("mcp.row.remove", { name: row.name.trim() || t("mcp.row.value") })}
-                onClick={() => onChange(rows.length > 1 ? rows.filter((other) => other.id !== row.id) : [secretRow()])}>
-                <X size={14} />
-              </BuiAction>
+              <BuiButton variant="ghost" size="sm" aria-label={t("mcp.row.remove", { name: row.name.trim() || t("mcp.row.value") })}
+                onClick={() => onChange(rows.length > 1 ? rows.filter((other) => other.id !== row.id) : [secretRow()])} icon={<X size={14} />} />
             </div>
           )}
           {row.gap && !row.value.trim() && <p className="mt-1 text-[11px] leading-relaxed text-bui-warning">{gapHint(row.gap)}</p>}
         </div>
       ))}
       {!valuesOf && (
-        <BuiAction kind="link" onClick={() => onChange([...rows, secretRow()])} className="inline-flex items-center gap-1">
+        <BuiButton variant="link" onClick={() => onChange([...rows, secretRow()])} className="inline-flex items-center gap-1">
           <Plus size={13} /> {t("mcp.row.add")}
-        </BuiAction>
+        </BuiButton>
       )}
     </div>
   );

@@ -216,7 +216,10 @@ describe.each(HOSTED_MCP_APPS.filter((app) => !("key" in app)))("The $label card
 
   it("opens each visible bot's Access settings from Bot access", async () => {
     await mount();
-    const buttons = [...card(app).querySelectorAll("details button")];
+    const toggle = card(app).querySelector<HTMLButtonElement>('[data-disclosure="closed"] > button')!;
+    await act(async () => toggle.click());
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    const buttons = [...card(app).querySelectorAll('[data-disclosure="open"] .bui-collapse button')];
     expect(buttons.map((element) => element.textContent)).toEqual(["Manage Atlas’s access"]);
     await act(async () => (buttons[0] as HTMLButtonElement).click());
     expect(fixture.dispatch).toHaveBeenCalledWith({ type: "togglePlugins", open: false });
@@ -226,7 +229,7 @@ describe.each(HOSTED_MCP_APPS.filter((app) => !("key" in app)))("The $label card
   it("shows its logo, or its glyph and no image when the service publishes no logo we may ship", async () => {
     await mount();
     expect(card(app).querySelector("img") !== null).toBe("image" in app.icon);
-    expect(card(app).querySelector("svg") !== null).toBe("glyph" in app.icon);
+    expect(card(app).querySelector(":scope > :first-child svg") !== null).toBe("glyph" in app.icon);
   });
 });
 

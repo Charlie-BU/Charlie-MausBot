@@ -1,4 +1,4 @@
-import { BuiAction, BuiButton, BuiEditor } from "@/beautiful";
+import { BuiButton, BuiTextArea } from "@/beautiful";
 import { useEffect, useState } from "react";
 
 import { BOT_PROFILE_LIMITS } from "../../shared/bot-profile";
@@ -71,12 +71,12 @@ export function SoulField({
           {simple ? simple.label : t("botIdentity.soul.label")}
         </label>
         {!simple && canMigrate && (
-          <BuiAction kind="link"
+          <BuiButton variant="link"
             disabled={resolving}
             onClick={() => onPatch({ soul: bot.description, description: firstSentence(bot.description) })}
           >
             {t("botIdentity.soul.moveToFile")}
-          </BuiAction>
+          </BuiButton>
         )}
       </div>
       {info?.drift && (
@@ -96,7 +96,7 @@ export function SoulField({
           </div>
         </div>
       )}
-      <BuiEditor
+      <BuiTextArea
         id={`bot-soul-${bot.id}`}
         className={cn(
           simple ? "min-h-[140px] resize-y rounded-bui-card text-[14px] leading-relaxed" : "min-h-[220px] resize-y font-mono leading-relaxed",
@@ -106,7 +106,7 @@ export function SoulField({
         aria-invalid={over || undefined}
         disabled={resolving}
         value={draft}
-        onChange={(e) => change(e.target.value)}
+        onChange={change}
       />
       {(!simple || over) && <div className="mt-1.5 flex items-start justify-between gap-3 text-[11px] text-bui-muted">
         <span>

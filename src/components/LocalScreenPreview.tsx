@@ -1,6 +1,6 @@
-import { BuiButton } from "@/beautiful";
+import { BuiButton, IconLoader } from "@/beautiful";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Loader2, Monitor, RotateCcw, Square } from "lucide-react";
+import { Monitor, RotateCcw, Square } from "lucide-react";
 
 import { requestScreenPreview, stopScreenPreview } from "@/lib/screen-preview";
 import { t } from "@/lib/i18n";
@@ -148,7 +148,7 @@ export function LocalScreenPreview() {
         {phase !== "streaming" && (
           <div className="flex flex-col items-center gap-2 px-6 text-center text-bui-muted">
             {phase === "requesting" ? (
-              <Loader2 size={18} className="animate-spin" />
+              <IconLoader size={18} />
             ) : (
               <Monitor size={22} />
             )}
@@ -163,7 +163,7 @@ export function LocalScreenPreview() {
 
       {phase === "streaming" && (
         <div className="mt-2 flex items-center justify-between gap-3 text-[11px] text-bui-muted">
-          <span className="truncate" title={screenLabel}>
+          <span className="truncate" data-hint-truncated="" data-bui-hint={screenLabel}>
             {preview.interaction === "portal-picker" ? screenLabel : t("vm.dest.local")}
           </span>
           <span className="flex items-center gap-1.5 text-bui-success">
@@ -182,7 +182,7 @@ export function LocalScreenPreview() {
         className="mt-3"
       >
         {phase === "requesting" ? (
-          <Loader2 size={14} className="animate-spin" />
+          <IconLoader size={14} />
         ) : phase === "streaming" ? (
           <Square size={13} />
         ) : retry ? (

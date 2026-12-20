@@ -1,4 +1,4 @@
-import { BuiRadio } from "@/beautiful";
+import { BuiCard, BuiRadio } from "@/beautiful";
 import { t } from "@/lib/i18n";
 import type { Bot } from "@/state/store";
 import { REPLY_STYLES, type ReplyStyle } from "../../../shared/reply-style";
@@ -12,7 +12,7 @@ export const REPLY_STYLE_LABELS = {
 export function ReplyStyleField({ bot, patch }: { bot: Bot; patch: (patch: BotPatch) => void }) {
   const current: ReplyStyle = bot.replyStyle ?? "default";
   return (
-    <div className="flex flex-col gap-3 bui-card min-w-0 p-4" data-reply-style>
+    <BuiCard bodyClassName="flex flex-col gap-3" data-reply-style>
       <div>
         <div className="text-[14px] font-semibold text-bui-ink">{t("botSettings.replyStyle.title")}</div>
         <div className="mt-0.5 text-[13px] text-bui-muted">{t("botSettings.replyStyle.subtitle")}</div>
@@ -34,6 +34,6 @@ export function ReplyStyleField({ bot, patch }: { bot: Bot; patch: (patch: BotPa
           </label>
         ))}
       </div>
-    </div>
+    </BuiCard>
   );
 }

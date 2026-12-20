@@ -33,7 +33,7 @@ describe("browser profile manager", () => {
     expect(html).toContain("Work");
     expect(html).toContain("used by Pepper, Scout");
     expect(html).not.toContain("LegacyWork");
-    expect(html).toMatch(/<details[^>]*\bopen/);
+    expect(html).toContain('data-disclosure="open"');
   });
 
   it("offers own, shared and temporary sessions without changing the current selection", () => {
@@ -42,7 +42,7 @@ describe("browser profile manager", () => {
     expect(html).toContain('value="work" selected="">Work</option>');
     expect(html).toContain('value="guest"');
     expect(html).toContain("Bots on a shared profile share whatever it is signed in to; a saved login kept to some bots is filled there only if every bot on the profile may use it.");
-    expect(html).not.toMatch(/<details[^>]*\bopen/);
+    expect(html).not.toContain('data-disclosure="open"');
     expect(html.match(/<select[^>]*>/)?.[0]).toContain('disabled=""');
   });
 
@@ -138,7 +138,7 @@ describe("browser profile manager", () => {
     const html = renderToStaticMarkup(createElement(BrowserProfilesManager));
     expect(html).toContain("act inside your real Chrome");
     expect(html).not.toContain("Signed-in sites");
-    const botPanel = renderToStaticMarkup(createElement(BrowserProfilesManager, { bot })).split("<details")[0]!;
+    const botPanel = renderToStaticMarkup(createElement(BrowserProfilesManager, { bot })).split("data-disclosure=")[0]!;
     expect(botPanel).toContain("act inside your real Chrome");
     expect(botPanel).toContain("it shares its Chrome by itself");
     expect(botPanel).not.toContain("Signed-in sites");

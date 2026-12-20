@@ -8435,7 +8435,7 @@
   "routines.editor.to": "até",
   "routines.editor.callDuration": "Duração da chamada",
   "routines.repeat.none": "Não se repete",
-  "routines.repeat.interval": "A cada X minutos",
+  "routines.repeat.interval": "Intervalo fixo",
   "routines.repeat.dailyOption": "Diariamente",
   "routines.repeat.weekdaysOption": "De segunda a sexta",
   "routines.repeat.selectedWeekdays": "Dias da semana escolhidos",
@@ -8467,13 +8467,13 @@
   "routines.interval.custom": "Personalizado…",
   "routines.interval.customMinutes": "Intervalo personalizado em minutos",
   "routines.interval.minutesUnit": "minutos",
-  "routines.interval.on": "Dias",
+  "routines.interval.on": "Dias de execução",
   "routines.interval.daysLabel": "Dias em que a rotina se repete",
-  "routines.interval.during": "Horário",
+  "routines.interval.during": "Faixa de horário",
   "routines.interval.hoursLabel": "Horários em que a rotina se repete",
   "routines.interval.allDay": "O dia todo",
   "routines.interval.customHours": "Horário personalizado…",
-  "routines.interval.ends": "Termina",
+  "routines.interval.ends": "Término",
   "routines.interval.endsLabel": "Quando este intervalo termina",
   "routines.interval.never": "Nunca",
   "routines.interval.onDate": "Em uma data…",
@@ -11162,5 +11162,6 @@
   "settings.bui.about.repository": "GitHub repository",
   "settings.bui.about.releases": "Release notes",
   "settings.bui.about.issues": "Report an issue",
-  "settings.bui.about.license": "Apache-2.0 license"
+  "settings.bui.about.license": "Apache-2.0 license",
+  "routines.editor.currentSetupHint": "Usa o modelo e o computador configurados para o bot, que pode ser o seu próprio servidor."
 }

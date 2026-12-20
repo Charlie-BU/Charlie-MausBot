@@ -1,4 +1,4 @@
-import { BuiAction, BuiDropdown, BuiListRow, useBuiScope } from "@/beautiful";
+import { BuiButton, BuiDropdown, BuiListRow, GlideMenu, useBuiScope } from "@/beautiful";
 // A team bot's owner on a Team Cloud: the picker that changes it (for an Admin, or its owner now), a teammate's face,
 // and this person's Needs you.
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
@@ -102,20 +102,20 @@ export function OwnerPicker({ target, onClose }: { target: OwnerPickerTarget | n
     <div ref={menu} data-owner-picker role="menu" aria-label={t("lookedAfter.owner")} style={{ top, left }}
       {...scope} {...motion.exitProps}>
       <div className="px-2 pb-1 pt-2 text-[12px] font-medium text-bui-muted">{t("lookedAfter.owner")}</div>
-      <div className="flex max-h-[260px] flex-col gap-1 overflow-y-auto">
+      <GlideMenu className="flex max-h-[260px] flex-col gap-1 overflow-y-auto">
         {team.people.map((person) => (
-          <BuiAction kind="row" key={person.email} role="menuitemradio" aria-checked={person.email === shown.current} disabled={busy}
+          <BuiButton data-glide-row="" variant="ghost" key={person.email} role="menuitemradio" aria-checked={person.email === shown.current} disabled={busy}
             onClick={() => void pick(person)}
-            className={cn("flex w-full items-center gap-2.5 rounded-bui-chip px-2 py-1.5 text-left text-[14px] leading-[18px] text-bui-ink", person.email === shown.current ? "bg-bui-hover" : "interaction:bg-bui-hover")}>
+            className={cn("bui-menu-item", "flex w-full items-center gap-2.5 rounded-bui-chip px-2 py-1.5 text-left text-[14px] leading-[18px] text-bui-ink", person.email === shown.current ? "bg-bui-hover" : "interaction:bg-bui-hover")}>
             <PersonFace person={person} size={20} />
             <span className="min-w-0 flex-1">
               <span className="block truncate">{person.you ? t("owner.you", { name: person.name }) : person.name}</span>
               <span className="block truncate text-[11px] text-bui-muted">{person.email}</span>
             </span>
             {person.email === shown.current && <Check size={14} className="shrink-0 text-bui-link" />}
-          </BuiAction>
+          </BuiButton>
         ))}
-      </div>
+      </GlideMenu>
       <div className="px-2 pb-1 text-[12px] leading-4 text-bui-muted">{t("lookedAfter.pickHint")}</div>
     </div>,
     document.body,
@@ -167,11 +167,11 @@ export function NeedsYouLine({ item, onOpened, inbox }: { item: NeedsYouItem; on
     if (item.kind === "message") readConversation(state.groups, botId, item.threadId);
   };
   if (inbox) return <BuiListRow title={title} description={text} onClick={open} />;
-  return <BuiAction kind="row" role="menuitem" onClick={open}
-    className="flex w-full flex-col items-start rounded-bui-chip px-2 py-1.5 text-left interaction:bg-bui-hover">
+  return <BuiButton data-glide-row="" variant="ghost" role="menuitem" onClick={open}
+    className="bui-menu-item flex w-full flex-col items-start rounded-bui-chip px-2 py-1.5 text-left">
     <NeedsYouTitle item={item} title={title} />
     {text && <span className="w-full truncate text-[12px] text-bui-muted">{text}</span>}
-  </BuiAction>;
+  </BuiButton>;
 }
 
 /** For a server older than this page, where the person has no inbox: what the bots ask of them, newest first. */
@@ -188,12 +188,12 @@ export function NeedsYouButton({ compact = false }: { compact?: boolean }) {
         align="left" block menu={<div role="none" className="bui-scroll max-h-[340px] overflow-y-auto">
           {items.map(item => <NeedsYouLine key={`${item.kind}:${item.id}`} item={item} onOpened={() => setOpen(false)} />)}
         </div>}>
-      <BuiAction kind="row" aria-expanded={open} aria-haspopup="menu" aria-label={label} title={label} onClick={() => setOpen((value) => !value)}
-        className="flex w-full items-center gap-2 rounded-bui-control px-2 py-1.5 text-left text-[13px] font-medium text-bui-warning interaction:bg-bui-hover">
+      <BuiButton data-glide-row="" variant="ghost" aria-expanded={open} aria-haspopup="menu" aria-label={label} data-bui-hint={label} onClick={() => setOpen((value) => !value)}
+        className="bui-menu-item flex w-full items-center gap-2 rounded-bui-control px-2 py-1.5 text-left text-[13px] font-medium text-bui-warning">
         <Bell size={15} aria-hidden="true" className="shrink-0" />
         {!compact && <span className="min-w-0 flex-1 truncate">{t("needsYou.title")}</span>}
         <span className="rounded-full bg-bui-orange-tint px-1.5 text-[11px] font-semibold tabular-nums text-bui-warning">{items.length}</span>
-      </BuiAction>
+      </BuiButton>
       </BuiDropdown>
     </div>
   );

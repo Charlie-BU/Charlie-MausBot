@@ -110,7 +110,7 @@ describe("approval mode selector", () => {
       approvalMode: "full", providerName: "Grok", driverKind: "grokAgent", onSelect: () => {},
     }));
     expect(compact).toContain('aria-label="Full access for Grok"');
-    expect(compact).toContain('title="Full access"');
+    expect(compact).toContain('data-bui-hint="Full access"');
     expect(compact).not.toMatch(/<span class="truncate">Full access<\/span>/);
     const settings = renderToStaticMarkup(createElement(ApprovalModeSelector, {
       approvalMode: "full", providerName: "Grok", driverKind: "grokAgent", onSelect: () => {}, wide: true,

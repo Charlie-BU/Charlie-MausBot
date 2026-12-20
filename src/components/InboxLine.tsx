@@ -1,6 +1,6 @@
 // On a Team Cloud: a line in the person's inbox says who it is from and where it came from, with the way back there, and
 // what their assistant answered for them. An answer that came back from someone's inbox says who answered.
-import { useBuiScope } from "@/beautiful";
+import { BuiButton, useBuiScope } from "@/beautiful";
 import { useStore, openThread, type Message } from "@/state/store";
 import { useStoreSelector } from "@/state/store-select";
 import { isQuestionCard } from "@/lib/question-card";
@@ -54,11 +54,11 @@ export function InboxCaption({ message }: { message: Message }) {
       <span className="truncate">{who}</span>
       {item.via && <span className="truncate">· {t("inbox.via", { name: item.via.name })}</span>}
       {origin && (
-        <button type="button" onClick={() => openThread(dispatch, { botId: origin.botId, threadId: origin.threadId }, state, showThreads)}
-          aria-label={t("inbox.openOrigin", { title: origin.title })} title={t("inbox.openOrigin", { title: origin.title })}
+        <BuiButton variant="link" onClick={() => openThread(dispatch, { botId: origin.botId, threadId: origin.threadId }, state, showThreads)}
+          aria-label={t("inbox.openOrigin", { title: origin.title })} data-bui-hint={t("inbox.openOrigin", { title: origin.title })}
           className="bui-link truncate">
           · {t("inbox.in", { title: origin.title })}
-        </button>
+        </BuiButton>
       )}
     </div>
   );

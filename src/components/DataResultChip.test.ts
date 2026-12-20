@@ -137,7 +137,7 @@ describe("Data result receipt", () => {
       vi.stubGlobal("ogb", { remoteClient: { active: true } });
       flushSync(() => root.render(createElement(DataResultChip, { message })));
       expect(container.querySelector("button")!.disabled).toBe(true);
-      expect(container.querySelector("button")!.title).toContain("companion");
+      expect(container.querySelector("button")!.getAttribute("data-bui-hint")).toContain("companion");
     } finally { root.unmount(); vi.unstubAllGlobals(); }
   });
 

@@ -1,9 +1,9 @@
-import { BuiAction, BuiTextField, useBuiScope } from "@/beautiful";
+import { BuiButton, BuiInput, GlideMenu, IconLoader, useBuiScope } from "@/beautiful";
 // The searchable voice list for Fish Audio and ElevenLabs. The list floats in a portal so the settings panel's scroll
 // area never clips it, and the focus stays in the search box while the arrow keys walk the rows.
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { overlayPortal as createPortal } from "@/components/ModalPresence";
-import { Check, ChevronDown, Loader2, Search } from "lucide-react";
+import { Check, ChevronDown, Search } from "lucide-react";
 
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
@@ -100,7 +100,6 @@ export function VoicePicker({
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
-  const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const lastSelected = useRef<PickerVoice | undefined>(undefined);
 
@@ -158,11 +157,6 @@ export function VoicePicker({
   useEffect(() => {
     if (open && placed) inputRef.current?.focus();
   }, [open, placed]);
-
-  useLayoutEffect(() => {
-    if (!open || !placed) return;
-    listRef.current?.querySelector<HTMLElement>(`[data-index="${active}"]`)?.scrollIntoView?.({ block: "nearest" });
-  }, [open, placed, active]);
 
   const onSearchKey = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.nativeEvent.isComposing) return;
@@ -233,13 +227,12 @@ export function VoicePicker({
             className={cn(
               "flex items-center gap-2 rounded-bui-control px-2.5 py-1.5",
               loading ? "cursor-default" : "cursor-pointer",
-              index === active && "bg-bui-hover",
             )}
           >
             <span className="min-w-0 flex-1">
               <span className={cn("block truncate text-[13px] leading-5 text-bui-ink", current && "font-medium")}>{voice.label}</span>
               {voice.description && (
-                <span title={voice.description} className="block truncate text-[12px] leading-4 text-bui-muted">
+                <span data-hint-truncated="" data-bui-hint={voice.description} className="block truncate text-[12px] leading-4 text-bui-muted">
                   {voice.description}
                 </span>
               )}
@@ -264,11 +257,11 @@ export function VoicePicker({
       <div className="shrink-0 p-1.5">
         <div className="relative flex items-center [&>svg]:pointer-events-none [&>svg]:absolute [&>svg]:start-2.5">
           {loading ? (
-            <Loader2 size={13} aria-hidden className="shrink-0 animate-spin text-bui-muted" />
+            <IconLoader size={13} aria-hidden className="shrink-0 text-bui-muted" />
           ) : (
             <Search size={13} aria-hidden className="shrink-0 text-bui-muted" />
           )}
-          <BuiTextField
+          <BuiInput
             ref={inputRef}
             type="search"
             role="combobox"
@@ -277,9 +270,9 @@ export function VoicePicker({
             aria-autocomplete="list"
             aria-activedescendant={!skeleton && !empty && rows[active] ? `${listId}-${active}` : undefined}
             value={query}
-            onChange={(event) => {
+            onChange={(value) => {
               setActiveId(null);
-              onQuery(event.target.value);
+              onQuery(value);
             }}
             onKeyDown={onSearchKey}
             placeholder={t("voice.search")}
@@ -290,8 +283,9 @@ export function VoicePicker({
           />
         </div>
       </div>
-      <div
-        ref={listRef}
+      <GlideMenu
+        rowSelector="[role=option]"
+        activeId={placed && !skeleton && !empty && !loading && rows[active] ? `${listId}-${active}` : undefined}
         id={listId}
         role="listbox"
         aria-label={ariaLabel}
@@ -304,13 +298,13 @@ export function VoicePicker({
         )}
       >
         {body}
-      </div>
+      </GlideMenu>
     </div>
   );
 
   return (
     <div ref={rootRef} className="min-w-0 flex-1">
-      <BuiAction kind="row"
+      <BuiButton data-glide-row="" variant="ghost"
         ref={triggerRef}
         data-voice-picker
         aria-label={ariaLabel}
@@ -324,7 +318,7 @@ export function VoicePicker({
           event.preventDefault();
           show();
         }}
-        className={cn(
+        className={cn("bui-menu-item",
           "bg-bui-surface shadow-bui-card",
           open && "ring-1 ring-bui-brand",
         )}
@@ -334,11 +328,11 @@ export function VoicePicker({
         </span>
         {pending && <span className="shrink-0 text-[12px] text-bui-muted">{t("voice.adding")}</span>}
         {pending ? (
-          <Loader2 size={14} aria-hidden className="shrink-0 animate-spin text-bui-muted" />
+          <IconLoader size={14} aria-hidden className="shrink-0 text-bui-muted" />
         ) : (
           <ChevronDown size={14} aria-hidden className={cn("shrink-0 text-bui-muted transition-transform", open && "rotate-180")} />
         )}
-      </BuiAction>
+      </BuiButton>
       {sheet && typeof document !== "undefined" ? createPortal(sheet, document.body) : null}
     </div>
   );

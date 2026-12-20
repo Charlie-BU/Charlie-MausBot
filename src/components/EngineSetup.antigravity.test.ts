@@ -58,7 +58,7 @@ it("shows the paste-the-redirect field the whole time the card waits, on the per
   await startSignIn({ phase: "waiting", flowId: "flow-1" });
   const field = host.querySelector<HTMLInputElement>("[data-redirect-paste] input")!;
   expect(field.getAttribute("aria-label")).toBeTruthy();
-  expect(host.querySelector("details")).toBeNull();
+  expect(host.querySelector("[data-disclosure]")).toBeNull();
   await new Promise((resolve) => setTimeout(resolve, 2_300));
   expect(host.querySelector("[data-redirect-paste] input")).not.toBeNull();
 }, 15_000);

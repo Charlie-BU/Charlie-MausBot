@@ -1,4 +1,4 @@
-import { BuiAction, BuiTextField } from "@/beautiful";
+import { BuiButton, BuiInput } from "@/beautiful";
 import { useRef, useState } from "react";
 import { Crosshair, StickyNote, X } from "lucide-react";
 import { t } from "@/lib/i18n";
@@ -24,23 +24,21 @@ export function PointedChips({ threadId }: { threadId: string }) {
             <span key={chip.id} data-pointed-chip={chip.selector} title={`${chip.title} · <${chip.tag}> ${chip.selector}${chip.note ? `\n${chip.note}` : ""}`}
               className="inline-flex min-h-7 max-w-full items-center gap-1.5 rounded-full border border-bui-brand/25 bg-bui-tint ps-2.5 pe-1 text-[13px] text-bui-ink">
               <Crosshair size={13} aria-hidden="true" className="shrink-0 text-bui-link" />
-              <BuiAction kind="inline" data-pointed-note-for={chip.id} onClick={() => setEditing(editing === chip.id ? null : chip.id)} aria-expanded={editing === chip.id}
+              <BuiButton variant="text" data-pointed-note-for={chip.id} onClick={() => setEditing(editing === chip.id ? null : chip.id)} aria-expanded={editing === chip.id}
                 aria-label={t("chat.preview.notePoint", { label })} className="flex min-w-0 items-center gap-1.5">
                 <span className="shrink-0 text-[12px] font-semibold text-bui-link">{index + 1}</span>
                 <bdi dir="auto" className="min-w-0 truncate">{label}</bdi>
                 <span className="shrink-0 text-[12px] text-bui-muted">{`<${chip.tag}>`}</span>
                 {chip.note ? <StickyNote size={12} aria-hidden="true" className="shrink-0 text-bui-link" /> : null}
-              </BuiAction>
-              <BuiAction kind="icon" className="size-5 rounded-full touch:size-8" onClick={() => removePointedChip(threadId, chip.id)} aria-label={t("chat.preview.removePoint", { label })}>
-                <X size={12} />
-              </BuiAction>
+              </BuiButton>
+              <BuiButton variant="ghost" size="md" className="size-5 rounded-full touch:size-8" onClick={() => removePointedChip(threadId, chip.id)} aria-label={t("chat.preview.removePoint", { label })} icon={<X size={12} />} />
             </span>
           );
         })}
       </div>
       {open ? (
-        <BuiTextField data-pointed-note autoFocus value={open.note ?? ""}
-          onChange={(event) => setPointedNote(threadId, open.id, event.target.value)}
+        <BuiInput data-pointed-note autoFocus value={open.note ?? ""}
+          onChange={(value) => setPointedNote(threadId, open.id, value)}
           onKeyDown={(event) => {
             if (imeComposing(event.nativeEvent) || (event.key !== "Enter" && event.key !== "Escape")) return;
             event.preventDefault();

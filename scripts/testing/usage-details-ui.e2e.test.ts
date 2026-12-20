@@ -36,7 +36,7 @@ if (!enabled) console.log("skipping usage details UI: set OMB_UI_E2E=1 to instal
     await ui("click", "--name", "More");
     const read = () => ui("eval", "--js", `(() => {
       const chip = document.querySelector('[data-testid="usage-chip"]');
-      return { title: chip?.getAttribute('title'), text: chip?.textContent };
+      return { title: chip?.dataset.buiHint, text: chip?.textContent };
     })()`);
     await expect.poll(async () => (await read()).result?.title, { timeout: 15_000 }).toContain("Last message: 10 uncached input · 2 cached input · 5 output");
     const chip = (await read()).result;
@@ -46,21 +46,51 @@ if (!enabled) console.log("skipping usage details UI: set OMB_UI_E2E=1 to instal
     // Header actions stay usable in the consolidated menu, including a
     // denied clipboard. Only this disposable browser's clipboard is stubbed.
     const evaluate = async (js: string) => (await ui("eval", "--js", js)).result;
+    const rendered = (js: string) => expect.poll(() => evaluate(js), { timeout: 10_000 });
     await evaluate(`Object.defineProperty(navigator.clipboard, 'writeText', { configurable: true, value: async () => { throw new Error('fixture denial'); } }); document.execCommand = () => false; true`);
     await ui("click", "--name", "Copy as Markdown");
-    await expect.poll(() => evaluate("document.querySelector('[role=menu] [role=status]')?.textContent")).toBe("Couldn't copy. Use Download instead.");
+    await rendered("document.querySelector('[role=menu] [role=status]')?.textContent").toBe("Couldn't copy. Use Download instead.");
     await evaluate(`Object.defineProperty(navigator.clipboard, 'writeText', { configurable: true, value: async text => { window.copiedTranscript = text; } }); true`);
     await evaluate(`document.querySelector('[role=menu] button:has([role=status])').click(); true`);
-    await expect.poll(() => evaluate("document.querySelector('[role=menu] [role=status]')?.textContent")).toBe("Copied");
+    await rendered("document.querySelector('[role=menu] [role=status]')?.textContent").toBe("Copied");
     expect(await evaluate("window.copiedTranscript")).toContain("Check the fixture usage");
     await ui("press", "--keys", "Escape");
+    await rendered("Boolean(document.querySelector('[role=menu][aria-label=More]'))").toBe(false);
 
     const browser = JSON.parse(readFileSync(handle.ui, "utf8")) as UiHandle;
-    const geometry = [];
-    for (const width of [390, 800, 1100, 1600]) {
+    const resize = async (width: number) => {
       await agentBrowser(browser.binary, sessionEnv(browser), ["set", "viewport", String(width), "900"]);
-      if (width < 768) await expect.poll(() => evaluate("document.querySelector('[data-sidebar]').getBoundingClientRect().right")).toBeLessThanOrEqual(0);
+      // A background headless tab can defer matchMedia change delivery until a frame is painted.
+      await ui("screenshot", "--out", `${handle.logPath}.resize-${width}.png`);
+      await rendered("innerWidth").toBe(width);
+    };
+    const geometry = [];
+    const header = () => evaluate(`(() => {
+      const button = document.querySelector('.v2-controls button[aria-label=More]');
+      const identity = document.querySelector('.v2-identity'), chat = button?.closest("main");
+      if (!button || !identity || !chat) return null;
+      const r = button.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2;
+      return { x, y, title: identity.getBoundingClientRect().top,
+        ready: button.contains(document.elementFromPoint(x, y)) && Math.abs(innerWidth - chat.getBoundingClientRect().right) < 0.5
+          && !document.querySelector('[data-sidebar]')?.getAnimations().some(a => a instanceof CSSTransition) };
+    })()`);
+    for (const width of [390, 800, 1100, 1600]) {
+      await resize(width);
+      // The drawer stays underneath the chat in its closed position.
+      if (width < 768) await rendered(`(() => {
+        const sidebar = document.querySelector('[data-sidebar]');
+        return sidebar.inert && !!sidebar.closest('[data-bot-list-stage=closed]')
+          && document.querySelector('main').getBoundingClientRect().left === 0
+          && !sidebar.contains(document.elementFromPoint(20, 100));
+      })()`).toBe(true);
+      // Entering or leaving the narrow layout animates the sidebar across the header.
+      await expect.poll(async () => (await header())?.ready, { timeout: 10_000 }).toBe(true);
+      const before = await header();
       await ui("click", "--name", "More");
+      await rendered("Boolean(document.querySelector('[role=menu][aria-label=More]:not([inert])'))").toBe(true);
+      const after = await header();
+      expect(after, `opening More at ${width} must leave the trigger and title in place`).toEqual(before);
+      await rendered("document.documentElement.scrollWidth").toBeLessThanOrEqual(width);
       const layout = await evaluate(`(() => {
         const rect = selector => { const r = document.querySelector(selector).getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width }; };
         return { viewport: innerWidth, scroll: document.documentElement.scrollWidth,
@@ -68,7 +98,10 @@ if (!enabled) console.log("skipping usage details UI: set OMB_UI_E2E=1 to instal
           row: rect('[data-composer-row]'), controls: rect('[data-composer-actions]'),
           wraps: getComputedStyle(document.querySelector('[data-composer-row]')).flexWrap === 'wrap' };
       })()`);
-      expect(await evaluate("document.querySelectorAll('[data-chathead-controls] > div').length")).toBeLessThan(6);
+      const controls = await evaluate("document.querySelectorAll('.v2-controls button:not([role=menu] button)').length");
+      expect(controls).toBeGreaterThan(0);
+      expect(controls).toBeLessThan(6);
+      expect(await evaluate("document.querySelector('[data-composer-editor] [role=textbox]').innerText")).toContain("A draft that stays editable at every width");
       expect(layout.scroll).toBeLessThanOrEqual(width);
       expect(layout.viewport).toBe(width);
       expect(layout.menu.left).toBeGreaterThanOrEqual(0);
@@ -79,45 +112,56 @@ if (!enabled) console.log("skipping usage details UI: set OMB_UI_E2E=1 to instal
         expect(layout.editor.width).toBeGreaterThanOrEqual(layout.row.width - 1);
         expect(layout.editor.bottom).toBeLessThanOrEqual(layout.controls.top);
       }
-      geometry.push(layout);
+      geometry.push({ ...layout, before, after });
       await ui("screenshot", "--out", `${handle.logPath}.header-${width}.png`);
       await ui("press", "--keys", "Escape");
+      await rendered("Boolean(document.querySelector('[role=menu][aria-label=More]'))").toBe(false);
+      expect(await header()).toEqual(before);
     }
-    await agentBrowser(browser.binary, sessionEnv(browser), ["set", "viewport", "1100", "900"]);
-    await expect.poll(() => evaluate("innerWidth")).toBe(1100);
+    await resize(1100);
     const density = await evaluate("localStorage.getItem('openmausbot.sidebarDensity')");
     const activate = async (selector: string) => {
-      await expect.poll(() => evaluate(`(() => {
+      await rendered(`(() => {
         const button = document.querySelector(${JSON.stringify(selector)});
         if (!button) return false;
         button.focus();
         return document.activeElement === button;
-      })()`), { timeout: 10_000 }).toBe(true);
+      })()`).toBe(true);
       await ui("press", "--keys", "Enter");
     };
-    const openMore = () => activate('[data-chathead-controls] button[aria-label="More"][aria-expanded="false"]');
+    const openMore = () => activate('.v2-controls button[aria-label="More"][aria-expanded="false"]');
     const openUsage = async () => {
       await openMore();
       await activate('[role="menu"][aria-label="More"] button[data-menu-key="usage"]');
     };
     await openUsage();
-    await expect.poll(() => evaluate("document.querySelector('[data-sidebar]').getBoundingClientRect().width")).toBe(80);
+    await rendered("document.querySelector('[data-sidebar]').getBoundingClientRect().width").toBe(92);
     expect(await evaluate("localStorage.getItem('openmausbot.sidebarDensity')")).toBe(density);
-    await expect.poll(() => evaluate("Boolean(document.querySelector('[role=dialog]'))"), { timeout: 10_000 }).toBe(true);
+    await rendered("Boolean(document.querySelector('[data-right-side-panel=bot-settings]'))").toBe(true);
+    await rendered("Boolean(document.querySelector('[data-bot-settings-detail=usage]'))").toBe(true);
     await ui("screenshot", "--out", `${handle.logPath}.settings-1100.png`);
     await ui("press", "--keys", "Escape");
-    await expect.poll(() => evaluate("document.querySelector('[data-sidebar]').getBoundingClientRect().width")).toBe(320);
+    await rendered("Boolean(document.querySelector('[data-right-side-panel=bot-settings]:not([inert]) [data-bot-settings-section=usage]')) && !document.querySelector('[data-bot-settings-detail=usage]')").toBe(true);
+    await ui("press", "--keys", "Escape");
+    await rendered("document.querySelector('[data-sidebar]').getBoundingClientRect().width").toBe(280);
     await openMore();
     await activate('[role="menu"][aria-label="More"] button[data-menu-key="inspector"]');
-    await expect.poll(() => evaluate("Boolean(document.querySelector('[aria-label=Inspector]'))"), { timeout: 10_000 }).toBe(true);
+    await rendered("Boolean(document.querySelector('[aria-label=Inspector]'))").toBe(true);
     await openUsage();
-    await expect.poll(() => evaluate("document.querySelector('[role=dialog]') && getComputedStyle(document.querySelector('[role=dialog]')).position")).toBe("absolute");
+    await rendered("document.querySelector('[data-right-side-panel=bot-settings]') && getComputedStyle(document.querySelector('[data-right-side-panel=bot-settings]')).position").toBe("absolute");
     expect(await evaluate("document.querySelector('main').getBoundingClientRect().width")).toBeGreaterThan(400);
     await ui("screenshot", "--out", `${handle.logPath}.two-panels-1100.png`);
-    await agentBrowser(browser.binary, sessionEnv(browser), ["set", "viewport", "1600", "900"]);
-    await expect.poll(() => evaluate("getComputedStyle(document.querySelector('[role=dialog]')).position")).toBe("static");
+    await resize(1600);
+    await rendered(`(() => {
+      const panel = document.querySelector('[data-right-side-panel=bot-settings]');
+      return [innerWidth, getComputedStyle(panel).position, panel.getBoundingClientRect().left >= document.querySelector('main').getBoundingClientRect().right - 1];
+    })()`).toEqual([1600, "static", true]);
+    await ui("screenshot", "--out", `${handle.logPath}.two-panels-1600.png`);
     await ui("press", "--keys", "Escape");
-    expect(await evaluate("Boolean(document.querySelector('[aria-label=Inspector]'))")).toBe(true);
+    await rendered("Boolean(document.querySelector('[data-bot-settings-detail=usage]'))").toBe(false);
+    await ui("press", "--keys", "Escape");
+    await rendered("Boolean(document.querySelector('[data-right-side-panel=bot-settings]'))").toBe(false);
+    expect(await evaluate("Boolean(document.querySelector('[aria-label=Inspector]:not([inert])'))")).toBe(true);
     const consoleResult = await ui("console");
     expect((consoleResult.messages ?? []).filter((row: { type?: string }) => row.type === "error")).toEqual([]);
     const evidence = handle.logPath + ".usage-details.json";

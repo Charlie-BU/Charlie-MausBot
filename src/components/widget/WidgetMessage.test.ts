@@ -189,7 +189,7 @@ describe("drawing a widget", () => {
   it("keeps a remote image behind a click, as a bot's Markdown does, then draws it lazily with no referrer", () => {
     mount(row(sample("kitchenSink")));
     expect(find("img")).toBeNull();
-    act(() => find<HTMLButtonElement>(`button[title="${t("attach.externalHidden")}"]`)!.click());
+    act(() => find<HTMLButtonElement>(`button[data-bui-hint="${t("attach.externalHidden")}"]`)!.click());
     const image = find<HTMLImageElement>("img")!;
     expect(image.getAttribute("src")).toBe("https://mausbot.com/og.png");
     expect(image.getAttribute("alt")).toBe("MausBot");
@@ -226,11 +226,11 @@ describe("drawing a widget", () => {
 
   it("lets a clipped button label be read in full, with a link's address under it", () => {
     mount(row(sample("kitchenSink")));
-    expect(button("Send feedback")!.title).toBe("Send feedback");
-    expect(button("Open the docs")!.title).toBe("Open the docs\nhttps://mausbot.com/docs");
+    expect(button("Send feedback")!.dataset.buiHint).toBe("Send feedback");
+    expect(button("Open the docs")!.dataset.buiHint).toBe("Open the docs\nhttps://mausbot.com/docs");
     mount(row(sample("pullRequests")));
-    expect(button("Merge the two ready")!.title).toBe("Merge the two ready");
-    expect(button("Fix #719 first")!.title).toBe("Fix #719 first");
+    expect(button("Merge the two ready")!.dataset.buiHint).toBe("Merge the two ready");
+    expect(button("Fix #719 first")!.dataset.buiHint).toBe("Fix #719 first");
   });
 
   it("speaks a field with no label by its placeholder, and records it by its name", async () => {
@@ -255,7 +255,7 @@ describe("drawing a widget", () => {
     expect(at.getAttribute("role")).toBe("combobox");
     expect(at.value).toBe("09:00");
     expect(all<HTMLLabelElement>("label").find((label) => label.textContent === "At")!.htmlFor).toBe(at.id);
-    expect(field<HTMLInputElement>("starts").type).toBe("date");
+    expect(field<HTMLInputElement>("starts").getAttribute("aria-haspopup")).toBe("dialog");
     expect(field<HTMLInputElement>("starts").min).toBe("2026-10-13");
     expect(field<HTMLInputElement>("stopOnRed").checked).toBe(true);
     const reportOptions = find<HTMLSelectElement>('select[name="report"]')!;
@@ -264,7 +264,7 @@ describe("drawing a widget", () => {
     expect(reportOptions.options[0]!.disabled).toBe(true);
     expect(reportOptions.value).toBe("");
     act(() => report.click());
-    const choices = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]'));
+    const choices = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="option"]'));
     expect(choices).toHaveLength(3);
     act(() => choices[0]!.click());
     expect(reportOptions.value).toBe("discord:releases");
@@ -539,7 +539,7 @@ describe("pressing", () => {
   it("opens an open_url link on this device and posts nothing", async () => {
     mount(row(sample("sources")));
     const link = find<HTMLButtonElement>('[role="listitem"] > button')!;
-    expect(link.title).toBe("https://developers.openai.com/api/docs/guides/chatkit-widgets");
+    expect(link.dataset.buiHint).toBe("https://developers.openai.com/api/docs/guides/chatkit-widgets");
     await press(link);
     expect(openExternal).toHaveBeenCalledWith("https://developers.openai.com/api/docs/guides/chatkit-widgets");
     expect(all('[role="listitem"]')[1]!.querySelector("button")).not.toBeNull();

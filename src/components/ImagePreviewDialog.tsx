@@ -1,4 +1,4 @@
-import { BuiAction, useBuiScope } from "@/beautiful";
+import { BuiButton, useBuiScope } from "@/beautiful";
 import { CachedChatImage } from "./CachedChatImage";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { overlayPortal as createPortal } from "@/components/ModalPresence";
@@ -210,12 +210,12 @@ export function AttachmentPreviewDialog({
                 <div className="pointer-events-auto flex flex-col items-center gap-3 text-bui-paper/60" role="alert">
                   <ImageOff size={34} />
                   <span className="text-[13px]">{t("attach.imageFailed")}</span>
-                  <BuiAction kind="custom"
+                  <BuiButton variant="ghost"
                     onClick={retry}
-                    className="flex items-center gap-1.5 rounded-bui-control border border-bui-paper/15 bg-bui-paper/10 px-3 py-1.5 text-[12px] text-bui-paper hover:bg-bui-paper/15"
+                    className="h-auto p-0 whitespace-normal flex items-center gap-1.5 rounded-bui-control border border-bui-paper/15 bg-bui-paper/10 px-3 py-1.5 text-[12px] text-bui-paper hover:bg-bui-paper/15"
                   >
                     <RotateCcw size={13} /> {t("chat.retry")}
-                  </BuiAction>
+                  </BuiButton>
                 </div>
               ) : (
                 <CachedChatImage
@@ -263,7 +263,7 @@ export function AttachmentPreviewDialog({
             target="_blank" rel="noreferrer"
             aria-keyshortcuts={mac ? "Meta+S" : "Control+S"}
             aria-label={t("attach.downloadAria", { name: current.name })}
-            className="bui-press bui-press-option text-[13px] text-bui-ink hover:bg-bui-hover">
+            className="bui-menu-item justify-start text-[13px] text-bui-ink hover:bg-bui-hover">
             <Download size={16} /> {t("attach.download")}
             <kbd aria-hidden="true" className="ms-auto text-bui-muted">{mac ? "⌘S" : "Ctrl+S"}</kbd>
           </a>

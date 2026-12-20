@@ -1,6 +1,6 @@
-import { BuiAction, BuiButton } from "@/beautiful";
+import { BuiButton, IconLoader } from "@/beautiful";
 import { useEffect, useState, type ReactNode } from "react";
-import { AppWindow, CircleAlert, CircleCheck, Info, Loader2, RotateCw } from "lucide-react";
+import { AppWindow, CircleAlert, CircleCheck, Info, RotateCw } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { intlLocale, t } from "@/lib/i18n";
 import { openExternalLink } from "@/lib/app-links";
@@ -41,27 +41,22 @@ export function AppHeader({
   return (
     <div data-app-header className={cn("flex items-start gap-3", bordered ? "px-4 pb-3 pt-3.5" : "pb-2")}>
       <div className="min-w-0 flex-1">
-        <div title={title} className="truncate text-[15px] font-semibold leading-6 text-bui-ink"><bdi dir="auto">{title}</bdi></div>
+        <div data-hint-truncated="" data-bui-hint={title} className="truncate text-[15px] font-semibold leading-6 text-bui-ink"><bdi dir="auto">{title}</bdi></div>
         <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[13px] leading-snug text-bui-muted">
           <AppWindow aria-hidden="true" size={13} className="shrink-0 text-bui-muted" />
           <span dir="auto" className="min-w-0 truncate">{origin}</span>
         </div>
       </div>
       <div className="-me-1.5 mt-0.5 flex shrink-0 items-center gap-0.5">
-        <BuiAction kind="icon"
+        <BuiButton variant="ghost" size="sm"
           aria-label={t("app.info")}
-          title={t("app.info")}
+          data-bui-hint={t("app.info")}
           aria-expanded={infoOpen}
           aria-controls={infoId}
           onClick={onInfo}
-          className={infoOpen ? "bg-bui-inset text-bui-ink" : undefined}
-        >
-          <Info size={15} />
-        </BuiAction>
+          className={infoOpen ? "bg-bui-inset text-bui-ink" : undefined} icon={<Info size={15} />} />
         {onReload && (
-          <BuiAction kind="icon" aria-label={t("app.reload")} title={t("app.reload")} onClick={onReload} disabled={reloading}>
-            <RotateCw size={14} className={cn(reloading && "animate-spin motion-reduce:animate-none")} />
-          </BuiAction>
+          <BuiButton variant="ghost" size="sm" aria-label={t("app.reload")} data-bui-hint={t("app.reload")} onClick={onReload} disabled={reloading} icon={<RotateCw size={14} className={cn(reloading && "animate-spin motion-reduce:animate-none")} />} />
         )}
       </div>
     </div>
@@ -84,7 +79,7 @@ export function PageCardFooter({ title, detail, updated, infoId, infoOpen, onInf
         <AppWindow aria-hidden="true" size={16} />
       </span>
       <div className="min-w-0 flex-1">
-        <div title={title} className="truncate text-sm font-medium leading-[18px] text-bui-ink"><bdi dir="auto">{title}</bdi></div>
+        <div data-hint-truncated="" data-bui-hint={title} className="truncate text-sm font-medium leading-[18px] text-bui-ink"><bdi dir="auto">{title}</bdi></div>
         <div className="truncate text-[13px] leading-[18px] text-bui-muted">{detail}</div>
       </div>
       {updated && <span role="status" data-page-updated className="shrink-0 rounded-full bg-bui-tint px-2 py-px text-[13px] font-medium text-bui-link">{t("chat.preview.updated")}</span>}
@@ -93,14 +88,10 @@ export function PageCardFooter({ title, detail, updated, infoId, infoOpen, onInf
         "group-hover/page:opacity-100 group-focus-within/page:opacity-100 touch:opacity-100",
         !infoOpen && "opacity-0",
       )}>
-        <BuiAction kind="icon" aria-label={t("app.info")} title={t("app.info")} aria-expanded={infoOpen} aria-controls={infoId} onClick={onInfo}
-          className={infoOpen ? "bg-bui-inset text-bui-ink" : undefined}>
-          <Info size={15} />
-        </BuiAction>
+        <BuiButton variant="ghost" size="sm" aria-label={t("app.info")} data-bui-hint={t("app.info")} aria-expanded={infoOpen} aria-controls={infoId} onClick={onInfo}
+          className={infoOpen ? "bg-bui-inset text-bui-ink" : undefined} icon={<Info size={15} />} />
         {onReload && (
-          <BuiAction kind="icon" aria-label={t("app.reload")} title={t("app.reload")} onClick={onReload} disabled={reloading}>
-            <RotateCw size={14} className={cn(reloading && "animate-spin motion-reduce:animate-none")} />
-          </BuiAction>
+          <BuiButton variant="ghost" size="sm" aria-label={t("app.reload")} data-bui-hint={t("app.reload")} onClick={onReload} disabled={reloading} icon={<RotateCw size={14} className={cn(reloading && "animate-spin motion-reduce:animate-none")} />} />
         )}
       </div>
     </div>
@@ -145,7 +136,7 @@ export function AppStrip({ text, action, bordered, tone = "warning" }: {
     <div role="status" data-app-strip className={cn("flex items-baseline gap-2 border-t border-bui-line py-2.5 text-[13px] leading-[18px] text-bui-muted", bordered ? "mx-4" : "mt-2")}>
       <CircleAlert aria-hidden="true" size={14} className={cn("relative top-0.5 shrink-0", tone === "warning" ? "text-bui-warning" : "text-bui-muted")} />
       <span dir="auto" className="min-w-0 flex-1 break-words">{text}</span>
-      {action && <BuiAction kind="link" onClick={action.onClick} className="shrink-0">{action.label}</BuiAction>}
+      {action && <BuiButton variant="link" onClick={action.onClick} className="shrink-0">{action.label}</BuiButton>}
     </div>
   );
 }
@@ -156,7 +147,7 @@ export function AppDone({ done, bordered }: { done: AppDoneState; bordered: bool
     <div role="status" data-app-done className={cn("flex items-baseline gap-2 border-t border-bui-line py-2.5 text-[13px] leading-[18px] text-bui-muted", bordered ? "mx-4" : "mt-2")}>
       <CircleCheck aria-hidden="true" size={14} className="relative top-0.5 shrink-0 text-bui-success" />
       <span dir="auto" className="min-w-0 flex-1 break-words">{t("app.done", { tool: done.tool })}{done.text ? ` · ${done.text}` : ""}</span>
-      {done.url && <BuiAction kind="link" onClick={() => openExternalLink(done.url!)} className="shrink-0">{t("app.doneOpen")}</BuiAction>}
+      {done.url && <BuiButton variant="link" onClick={() => openExternalLink(done.url!)} className="shrink-0">{t("app.doneOpen")}</BuiButton>}
     </div>
   );
 }
@@ -180,7 +171,7 @@ export function AppPlaceholder({ height, loading, open, label, children }: {
       {children}
       {loading && slow && (
         <span role="status" className="flex items-center gap-1.5 text-[13px] text-bui-muted">
-          <Loader2 aria-hidden="true" size={14} className="animate-spin motion-reduce:animate-none" />
+          <IconLoader aria-hidden="true" size={14} className="motion-reduce:animate-none" />
           {t("app.loading")}
         </span>
       )}

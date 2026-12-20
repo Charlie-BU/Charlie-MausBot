@@ -52,7 +52,7 @@
 .bui-catalog-grid {
   display: grid;
   grid-template-columns: minmax(0,1fr);
-  gap: 10px;
+  gap: 8px 10px;
 }
 @container (min-width: 678px) {
   .bui-catalog-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
@@ -62,14 +62,14 @@
   border-radius: var(--b-r-card);
   box-shadow: var(--b-shadow-hairline);
   background: var(--b-surface);
-  padding: 14px;
+  padding: 12px 14px;
   transition: box-shadow 160ms var(--b-ease);
 }
-.bui-catalog-tile:has(:is(form,details[open],input)) {
+.bui-catalog-tile:has(:is(form,[data-disclosure="open"],input)) {
   grid-column: 1 / -1;
   box-shadow: var(--b-shadow-card);
 }
-.bui-catalog-tile:has(:is(form,details[open],input)) > .bui-catalog-details {
+.bui-catalog-tile:has(:is(form,[data-disclosure="open"],input)) > .bui-catalog-details {
   border-top: 1px dashed var(--b-line);
   margin-top: 12px;
   padding: 8px 0 0;
@@ -90,28 +90,6 @@
   font-size: 12px;
   line-height: 18px;
 }
-.bui-catalog-details summary {
-  list-style: none;
-  width: fit-content;
-  padding-block: 2px;
-  font-weight: 500;
-  cursor: pointer;
-}
-.bui-catalog-details summary::-webkit-details-marker { display: none; }
-.bui-catalog-details summary::after {
-  display: inline-block;
-  content: "";
-  vertical-align: 3px;
-  margin-inline-start: 7px;
-  width: 5px;
-  height: 5px;
-  border-inline-end: 1px solid currentColor;
-  border-bottom: 1px solid currentColor;
-  transform: rotate(45deg);
-}
-.bui-catalog-details:dir(rtl) summary::after { transform: rotate(-45deg); }
-.bui-catalog-details details[open] > summary::after { rotate: 180deg; }
-.bui-catalog-details summary:hover { color: var(--b-ink); }
 .bui-catalog-details form { margin-top: 6px; }
 .bui-catalog-details [data-email-form] { max-width: 480px; }
 .bui-catalog-details .bui-btn, .bui-catalog-tile > div > .bui-btn {
@@ -123,9 +101,9 @@
   overflow-wrap: anywhere;
 }
 @media (max-width: 540px), (max-height: 520px) {
-  .bui-backdrop[data-dialog-layout="directory"]:has(> .bui-catalog) { padding: 8px; }
+  .bui-backdrop[data-dialog-layout="directory"]:has(> .bui-catalog) { padding: var(--glass-popup-top, 24px) 8px 8px; }
   .bui-backdrop[data-dialog-layout="directory"] .bui-modal.bui-catalog {
-    max-height: calc(100dvh - 16px);
+    max-height: 100%;
     height: 100%;
     --catalog-gutter: 14px;
   }

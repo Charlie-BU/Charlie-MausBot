@@ -1,4 +1,4 @@
-import { BuiAction } from "@/beautiful";
+import { SegmentedControl } from "@/beautiful";
 import { Box, Check, Cloud, Globe, Monitor, Power, Sparkles } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { Bot, ConfigStatus } from "@/state/store";
@@ -48,25 +48,26 @@ export interface WorksOnOption {
 
 export function WorksOnGrid({ options, onSelect }: { options: readonly WorksOnOption[]; onSelect: (mode: WorksOnMode) => void }) {
   return (
-    <div role="group" aria-label={t("computer.destinationAria")} className="mt-3 grid grid-cols-2 gap-2">
-      {options.map(({ mode, labelKey, descriptionKey, Icon, selected, managedBy, disabled, unavailableTitle, note, issue, view }) => (
-        <BuiAction kind="tile"
-          key={mode ?? "auto"}
-          disabled={disabled}
-          title={unavailableTitle}
-          onClick={() => onSelect(mode)}
-          aria-pressed={selected}
-          className="flex min-w-0 flex-col items-start p-3 aria-pressed:ring-1 aria-pressed:ring-bui-ink"
-        >
+    <SegmentedControl<NonNullable<WorksOnMode> | "auto">
+      className="bui-segments-grid bui-places mt-3"
+      roleMode="buttons"
+      label={t("computer.destinationAria")}
+      value={options.find(option => option.selected)?.mode ?? "auto"}
+      onChange={mode => onSelect(mode === "auto" ? null : mode)}
+      options={options.map(({ mode, labelKey, descriptionKey, Icon, selected, managedBy, disabled, unavailableTitle, note, issue, view }) => ({
+        value: mode ?? "auto",
+        disabled,
+        dataAttributes: { "data-bui-hint": unavailableTitle },
+        label: <>
           <span className="flex items-center gap-2 text-[13px] font-medium leading-4 [overflow-wrap:anywhere]">
             {selected ? <Check size={14} className="shrink-0 text-bui-ink" /> : <Icon size={14} className="shrink-0 text-bui-muted" />}
             <span>{t(labelKey)}</span>
           </span>
-          <span className="mt-1.5 block text-[12px] leading-4 [overflow-wrap:anywhere] text-bui-muted">
+          <span className="block text-[12px] font-normal leading-4 text-bui-muted">
             {managedBy ?? note ?? (disabled ? view.line : issue ? view.short : t(descriptionKey))}
           </span>
-        </BuiAction>
-      ))}
-    </div>
+        </>,
+      }))}
+    />
   );
 }

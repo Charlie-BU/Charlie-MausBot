@@ -115,6 +115,10 @@ describe("status: Working, Paused, Needs you", () => {
     expect(statusLine(automation([counted, run("running", at(0, 9, 2))]), NOW)).toContain("running now");
     // One the owner was told about is a result like any other.
     const told = { ...counted, seenAt: undefined, skipped: { ...counted.skipped!, told: true as const } };
+    const waiting = run("waiting", at(0, 9), { attention: "Approve this?" });
+    expect(automationStatus(automation([counted, waiting]))).toMatchObject({ fix: "answer" });
+    expect(runAwaitingAnswer([counted, waiting])).toBe(waiting);
+    expect(runAwaitingAnswer([told, waiting])).toBeUndefined();
     expect(automationStatus(automation([told, run("failed", at(0, 9), { error: "Provider crashed" })])).state).toBe("needs-you");
   });
 

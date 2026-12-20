@@ -28,9 +28,8 @@ afterEach(() => {
 async function render(props: Parameters<typeof SignedInSites>[0]) {
   await act(async () => root.render(createElement(SignedInSites, props)));
 }
-// Opening a <details> fires its toggle event, as in a browser.
 async function open() {
-  await act(async () => { host.querySelector("details")!.open = true; });
+  await act(async () => { host.querySelector<HTMLButtonElement>('[data-disclosure="closed"] > button')!.click(); });
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
 }
 const button = (label: string) => [...host.querySelectorAll("button")].find((candidate) => (candidate.getAttribute("aria-label") ?? candidate.textContent) === label)!;
@@ -56,7 +55,7 @@ describe("signed-in sites", () => {
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
     expect(fixture.api).toHaveBeenCalledTimes(1);
     expect(fixture.api).toHaveBeenCalledWith("/api/browser-sites?bot=pepper");
-    expect(host.querySelector("details")).toBeNull();
+    expect(host.querySelector("[data-disclosure]")).toBeNull();
     expect(host.textContent).not.toContain("Signed-in sites");
     expect(listed()).toEqual(["example.com", "google.com"]);
     await click("Sign out of example.com");
@@ -90,7 +89,7 @@ describe("signed-in sites", () => {
     await click("Sign out of all");
     expect(fixture.api).toHaveBeenLastCalledWith("/api/browser-sites/sign-out", { method: "POST", body: JSON.stringify({ profile: "profile-work" }) });
     expect(host.textContent).toContain("Not signed in to any site.");
-    expect(host.querySelector("button")).toBeNull();
+    expect(host.querySelector(".bui-collapse button")).toBeNull();
   });
 
   it("shows the server's reason when it cannot read the browser, and keeps buttons off while disabled", async () => {
@@ -100,7 +99,7 @@ describe("signed-in sites", () => {
     expect(host.querySelector('[role="alert"]')?.textContent).toBe("The browser did not answer. Try again when the bot has finished.");
     fixture.api.mockResolvedValueOnce({ running: false, sites: [google] });
     await render({ target: { profile: "profile-other" }, sharedBy: [], disabled: true });
-    await act(async () => { host.querySelector("details")!.open = false; });
+    await act(async () => { host.querySelector<HTMLButtonElement>('[data-disclosure="open"] > button')!.click(); });
     await open();
     expect(button("Sign out of google.com").disabled).toBe(true);
     expect(button("Sign out of all").disabled).toBe(true);

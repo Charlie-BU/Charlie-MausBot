@@ -1,17 +1,5 @@
 import { createContext, useContext, useId, useState, type ComponentProps, type ReactNode } from "react";
-import {
-  BuiBadge,
-  BuiButton,
-  BuiCollapse,
-  BuiSwitch,
-  useBuiScope,
-  IconCheck,
-  IconChevronRight,
-  IconClose,
-  IconCopy,
-  IconExternalLink,
-  SegmentedControl,
-} from "@/beautiful";
+import { BuiBadge, BuiButton, BuiCollapse, BuiSwitch, IconCheck, IconChevronRight, IconClose, IconCopy, IconExternalLink, SegmentedControl, useBuiScope } from "@/beautiful";
 import { cn } from "@/lib/cn";
 import { useCopyFeedback } from "@/lib/copy-text";
 import { t } from "@/lib/i18n";
@@ -244,8 +232,7 @@ export function SettingsLinkRow({
   data?: Record<string, string>;
 }) {
   return (
-    <button
-      type="button"
+    <BuiButton variant="ghost"
       onClick={onClick}
       {...data}
       {...useBuiScope("bui-setting-row-btn")}
@@ -268,7 +255,7 @@ export function SettingsLinkRow({
           <IconChevronRight size={14} className="bui-setting-chevron rtl:-scale-x-100" />
         )}
       </span>
-    </button>
+    </BuiButton>
   );
 }
 
@@ -295,8 +282,7 @@ export function SettingsFoldRow({
   return (
     <>
       <div data-settings-disclosure={id} data-settings-fold="">
-        <button
-          type="button"
+        <BuiButton variant="ghost"
           aria-expanded={open}
           aria-controls={open ? panelId : undefined}
           onClick={onToggle}
@@ -318,7 +304,7 @@ export function SettingsFoldRow({
               className={cn("bui-setting-chevron rtl:-scale-x-100", open && "is-open")}
             />
           </span>
-        </button>
+        </BuiButton>
       </div>
       <BuiCollapse open={open} id={panelId} lazy>
         <div className="bui-fold-stack">{children}</div>
@@ -464,13 +450,12 @@ export function LearnMore({ onClick, href, label }: { onClick?: () => void; href
     );
   }
   return (
-    <button
-      type="button"
+    <BuiButton variant="link"
       onClick={onClick}
       {...scope}
     >
       {text}
-    </button>
+    </BuiButton>
   );
 }
 

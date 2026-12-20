@@ -7211,5 +7211,10 @@
   "chat.notice.phone.denied.alarms": "Будильники не разрешены на телефоне",
   "chat.notice.phone.write.PHONE_CREATE_ALARM": "Создать будильник на {phone}",
   "chat.notice.phone.write.PHONE_UPDATE_ALARM": "Обновить будильник на {phone}",
-  "chat.notice.phone.write.PHONE_DELETE_ALARM": "Удалить будильник на {phone}"
+  "chat.notice.phone.write.PHONE_DELETE_ALARM": "Удалить будильник на {phone}",
+  "routines.repeat.interval": "Фиксированный интервал",
+  "routines.interval.on": "Дни запуска",
+  "routines.interval.during": "Время работы",
+  "routines.interval.ends": "Завершение",
+  "routines.editor.currentSetupHint": "Используются модель и компьютер, настроенные для бота. Можно использовать свой сервер."
 }

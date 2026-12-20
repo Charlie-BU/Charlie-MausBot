@@ -1,36 +1,20 @@
 // The automation actions with app events added: pause, run now and delete reach /api/app-triggers for kind "app".
-import { useState } from "react";
 
 import { appTriggerApi } from "@/lib/app-triggers";
 import type { Automation } from "@/lib/automations";
+import type { RoutineRun } from "@/lib/routines";
 import { useAutomationActions } from "./actions";
 
 export function useAllAutomationActions() {
-  const base = useAutomationActions();
-  const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState("");
-  const [errorFor, setErrorFor] = useState<string | null>(null);
-  const attempt = async (key: string, work: () => Promise<unknown>) => {
-    if (busy || base.busy) return false;
-    setBusy(key);
-    setError("");
-    setErrorFor(null);
-    try { await work(); return true; }
-    catch (failure) { setErrorFor(key); setError(failure instanceof Error ? failure.message : String(failure)); return false; }
-    finally { setBusy(null); }
-  };
+  const { attempt, ...base } = useAutomationActions();
   return {
     ...base,
-    busy: busy ?? base.busy,
-    error: error || base.error,
-    errorFor: error ? errorFor : base.errorFor,
-    setError: (message: string) => { setError(message); base.setError(message); },
     toggle: (automation: Automation) => automation.kind === "app"
       ? void attempt(`toggle:${automation.id}`, () => appTriggerApi.update(automation.id, { enabled: !automation.enabled }))
       : base.toggle(automation),
-    runNow: (automation: Automation) => automation.kind === "app"
+    runNow: (automation: Automation, onStarted?: (run: RoutineRun) => void) => automation.kind === "app"
       ? attempt(`run:${automation.id}`, () => appTriggerApi.test(automation.id))
-      : base.runNow(automation),
+      : base.runNow(automation, onStarted),
     deleteConfirmed: (automation: Automation) => automation.kind === "app"
       ? attempt(`delete:${automation.id}`, () => appTriggerApi.remove(automation.id))
       : base.deleteConfirmed(automation),

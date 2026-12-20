@@ -43,7 +43,12 @@ function nodes(value: ReactNode): Node[] {
 function render() {
   fixture.index = 0; fixture.effects = [];
   let tree: ReactNode;
-  function Capture() { tree = OrganizationSettings(); return tree; }
+  function Capture() {
+    tree = OrganizationSettings();
+    // A newly mounted disclosure must receive its own initial state.
+    fixture.values.length = fixture.index;
+    return tree;
+  }
   const html = renderToStaticMarkup(createElement(Capture));
   return { html, nodes: nodes(tree) };
 }
@@ -108,7 +113,7 @@ describe("optional desktop Organisation settings", () => {
     let view = render();
     expect(view.html).toContain("Sign in with your organization");
     expect(view.html).toContain("Use another sign-in address");
-    expect(view.html).not.toContain("<details");
+    expect(view.html).not.toContain("data-disclosure");
     expect(view.html).toContain("Your chats are not uploaded.");
     expect(bridge.begin).not.toHaveBeenCalled();
     const signIn = () => view.nodes.find(node => node.type === "button" && (node.props as { "data-organization-sign-in"?: string })["data-organization-sign-in"] === "")!.props.onClick!();
@@ -118,9 +123,9 @@ describe("optional desktop Organisation settings", () => {
     const progress = render().html;
     expect(progress).toContain("Finish signing in through your browser");
     expect(progress).toContain("connect automatically");
-    expect(progress).toMatch(/<details[^>]*><summary[^>]*>Security details<\/summary>[\s\S]*ABCDE-FGHIJ[\s\S]*<\/details>/);
+    expect(progress).toMatch(/data-disclosure="closed"[^>]*>[\s\S]*?aria-expanded="false"[^>]*>[\s\S]*?Security details[\s\S]*?<\/button>[\s\S]*?aria-hidden="true"[\s\S]*?ABCDE-FGHIJ/);
     expect(progress).not.toContain("admin.example.test/enroll");
-    expect(progress).not.toMatch(/<details[^>]*\bopen/);
+    expect(progress).not.toContain('data-disclosure="open"');
     button("Cancel sign-in").props.onClick!(); await flush();
     expect(bridge.cancelEnrollment).toHaveBeenCalledOnce(); view = render();
     view.nodes.find(node => node.type === "input")!.props.onChange!({ target: { value: " https://admin.example.test " } });

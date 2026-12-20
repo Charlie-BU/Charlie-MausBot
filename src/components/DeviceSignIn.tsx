@@ -1,6 +1,6 @@
-import { BuiButton } from "@/beautiful";
+import { BuiButton, IconLoader } from "@/beautiful";
 import { useEffect, useRef, useState } from "react";
-import { Check, Copy, ExternalLink, Loader2, LogIn, X } from "lucide-react";
+import { Check, Copy, ExternalLink, LogIn, X } from "lucide-react";
 import { api, ApiError, useStore } from "@/state/store";
 import { intlLocale, t } from "@/lib/i18n";
 import { openExternalLink } from "@/lib/app-links";
@@ -138,7 +138,7 @@ export function DeviceSignInProgress({ auth, browserPkce = false, provider = "co
         {t(browserPkce ? "engineSetup.chatgpt.start" : copy.open)} <ExternalLink size={13} />
       </a>
       <p role="status" className="flex items-center gap-1.5 text-[12px] text-bui-muted">
-        <Loader2 size={12} className="animate-spin" /> {t("engineSetup.device.waiting")}
+        <IconLoader size={12} /> {t("engineSetup.device.waiting")}
       </p>
       {auth.expiresAt && Number.isFinite(Date.parse(auth.expiresAt)) && (
         <p className="text-[11px] text-bui-muted">{t(!codeShown ? "engineSetup.chatgpt.expires" : "engineSetup.device.expires", { time: new Date(auth.expiresAt).toLocaleTimeString(intlLocale(), { hour: "2-digit", minute: "2-digit" }) })}</p>
@@ -258,7 +258,7 @@ export function DeviceSignIn({ instanceId, browserPkce = false, provider = "code
         </BuiButton>
       ) : auth?.phase !== "succeeded" && (
         <BuiButton block variant="primary" disabled={busy} onClick={() => void start()}>
-          {busy ? <Loader2 size={14} className="animate-spin" /> : browserPkce ? <CodexMark size={16} className="fill-current" /> : <LogIn size={14} />}
+          {busy ? <IconLoader size={14} /> : browserPkce ? <CodexMark size={16} className="fill-current" /> : <LogIn size={14} />}
           {startLabel}
         </BuiButton>
       )}

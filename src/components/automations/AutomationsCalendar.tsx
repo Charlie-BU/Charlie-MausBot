@@ -1,4 +1,4 @@
-import { BuiAction, BuiButton, SegmentedControl } from "@/beautiful";
+import { BuiButton, SegmentedControl } from "@/beautiful";
 import { OverlayPresence } from "@/components/ModalPresence";
 import { useConfirmation } from "../useConfirmation";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -138,14 +138,14 @@ export function AutomationsCalendar({ botFilter, department = "all", selectedAut
   return (
     <div className="@container/routines relative flex min-h-0 min-w-0 flex-1 flex-col">
       <div className="flex flex-wrap items-center gap-2 border-b border-bui-soft px-3 py-2.5">
-        <BuiAction kind="icon" onClick={() => setAnchor((current) => addDays(current, -days))} aria-label={t("routines.previous")}><ChevronLeft size={16} /></BuiAction>
-        <BuiAction kind="icon" onClick={() => setAnchor((current) => addDays(current, days))} aria-label={t("routines.next")}><ChevronRight size={16} /></BuiAction>
+        <BuiButton variant="ghost" size="sm" onClick={() => setAnchor((current) => addDays(current, -days))} aria-label={t("routines.previous")} icon={<ChevronLeft size={16} />} />
+        <BuiButton variant="ghost" size="sm" onClick={() => setAnchor((current) => addDays(current, days))} aria-label={t("routines.next")} icon={<ChevronRight size={16} />} />
         <div className="min-w-0 truncate px-1 text-[14px] font-semibold text-bui-ink" aria-live="polite">{calendarRangeLabel(rangeStart, days)}</div>
         <BuiButton size="sm" onClick={() => setAnchor(startOfDay(Date.now()))}>{t("routines.today")}</BuiButton>
         <SegmentedControl label={t("routines.view.label")} value={days === 1 ? "day" : "week"}
           options={[{ value: "day", label: t("routines.view.day") }, { value: "week", label: t("routines.view.week") }]}
           onChange={view => setDays(view === "day" ? 1 : 7)} size="sm" className="ms-auto" />
-        {error && <BuiAction kind="custom" onClick={() => setError("")} className="w-full text-left text-[12px] text-bui-danger">{error}</BuiAction>}
+        {error && <BuiButton variant="text" onClick={() => setError("")} className="w-full text-left text-[12px] text-bui-danger">{error}</BuiButton>}
       </div>
       <div className="relative flex min-h-0 flex-1">
         {!liveSelected && <div className="hidden shrink-0 @min-[1040px]/routines:block"><CalendarSidebar bots={visibleBots} anchor={anchor} onSelectDate={(at) => setAnchor(startOfDay(at))} /></div>}

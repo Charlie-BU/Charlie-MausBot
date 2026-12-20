@@ -16,7 +16,7 @@ const { closeConversationDialog, openConversationDialog, savesToTeamMemory, shar
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 let sent: Array<{ method: string; path: string; body: unknown }> = [];
-let answer: (method: string, path: string) => Response;
+let answer: (method: string, path: string) => Response | Promise<Response>;
 let host: HTMLDivElement;
 let root: Root;
 
@@ -65,6 +65,7 @@ describe("which actions a conversation offers", () => {
   it("saves to team memory for a team bot the person can chat with, never their own MausBot", () => {
     expect(savesToTeamMemory({ yourAccess: "chat" }, true)).toBe(true);
     expect(savesToTeamMemory({ yourAccess: "view" }, true)).toBe(false);
+    expect(savesToTeamMemory({ yourAccess: "none" }, true)).toBe(false);
     expect(savesToTeamMemory({ defaultBot: { person: "rui@acme.test" } }, true)).toBe(false);
     expect(savesToTeamMemory({ yourAccess: "chat" }, false)).toBe(false);
   });
@@ -124,6 +125,22 @@ describe("the confirm step", () => {
     expect(document.querySelector("[data-access-toast]")).toBeNull();
   });
 
+  it("submits Undo once and never dismisses a newer save when the old request finishes", async () => {
+    let finish!: (response: Response) => void;
+    const pending = new Promise<Response>(resolve => { finish = resolve; });
+    answer = method => method === "DELETE" ? pending : reply(201, { entry: { id: "entry", text: "x", at: 1 } });
+    const message = { kind: "memory" as const, botId: "scout", threadId: "t9", text: "Launch" };
+    await show({ ...message, messageId: "m1" });
+    const undo = () => document.querySelector<HTMLButtonElement>("[data-access-toast] button")!;
+    await act(async () => { undo().click(); undo().click(); });
+    expect(sent.filter(row => row.method === "DELETE")).toHaveLength(1);
+    expect(undo().disabled).toBe(true);
+    await show({ ...message, messageId: "m2" });
+    await act(async () => finish(reply(200, { ok: true, removed: true })));
+    await settle();
+    expect(undo().disabled).toBe(false);
+  });
+
   it("says why a save was refused and tries again when asked", async () => {
     let tries = 0;
     answer = () => (++tries === 1 ? reply(409, { error: "This conversation came in from outside the team, so nothing from it goes into team memory." }) : reply(201, { entry: { id: "e2", text: "x", at: 1 } }));
@@ -134,5 +151,6 @@ describe("the confirm step", () => {
     await settle();
     expect(sent.filter((each) => each.method === "POST").length).toBe(2);
     expect(toast()?.textContent).toContain("Saved to Scout's team memory");
+    expect(toast()?.querySelector("button")?.disabled).toBe(false);
   });
 });

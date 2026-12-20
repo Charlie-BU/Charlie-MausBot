@@ -1,4 +1,4 @@
-import { BuiButton, BuiModal, BuiTextField } from "@/beautiful";
+import { BuiButton, BuiInput, BuiModal } from "@/beautiful";
 import { useEffect, useId, useState } from "react";
 import { t } from "@/lib/i18n";
 import { chooseGlyph, glyph } from "../../shared/glyph";
@@ -39,8 +39,8 @@ export function NewBotNameHost() {
         onKeyDown={(event) => { if (imeComposing(event.nativeEvent)) event.stopPropagation(); }}>
         <div className="flex justify-center"><GlyphAvatar bot={look} size={72} /></div>
         <label className="block text-[13px] font-medium">{t("botSettings.simple.name")}
-          <BuiTextField data-autofocus="" dir="auto" value={name} maxLength={BOT_PROFILE_LIMITS.name}
-            onChange={(event) => setName(event.target.value)} className="mt-1.5" />
+          <BuiInput data-autofocus="" dir="auto" value={name} maxLength={BOT_PROFILE_LIMITS.name}
+            onChange={setName} className="mt-1.5" />
         </label>
         <GlyphPicker bot={look} onPatch={patch => setLook(prev => ({ ...prev, ...patch }))} />
       </form>

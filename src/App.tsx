@@ -1,3 +1,4 @@
+import { BuiIconButton, IconLoader } from "@/beautiful";
 import { BuiApp } from "@/beautiful/provider";
 import { watchWebBuild } from "@/lib/web-build";
 import { useBotListSwipe } from "@/hooks/use-bot-list-swipe";
@@ -5,7 +6,7 @@ import { SettingsDialog } from "@/components/settings/SettingsDialog";
 import { useMenuMotion } from "@/components/MenuMotion";
 import { ModalPresence } from "@/components/ModalPresence";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ChevronLeft, Loader2, Menu } from "lucide-react";
+import { ChevronLeft, Menu } from "lucide-react";
 import { CLOUD_LINK_SETTINGS, openBot, StoreProvider, useStore } from "@/state/store";
 import { nextShortcutBot, shortcutBots, shownBotIds } from "@/lib/sidebar-shortcut-order";
 import { useShowThreads } from "@/lib/thread-preferences";
@@ -67,6 +68,7 @@ import { CloudSetup } from "@/components/CloudSetup";
 import { CloudWelcome } from "@/components/cloud-welcome/CloudWelcome";
 import { TeamWelcome } from "@/components/TeamWelcome";
 import { ConversationShareDialogs } from "@/components/conversation-share/ConversationShareDialogs";
+import { savesToTeamMemory, TeamMemorySavesContext } from "@/components/conversation-share/conversation-share";
 import { invitedToTeam, teamWelcomeDue, useTeamWelcomeRecord } from "@/lib/team-welcome";
 import { WelcomeKeeper } from "@/components/cloud-welcome/WelcomeKeeper";
 import { EmptyChatShell } from "@/components/onboarding/EmptyChatShell";
@@ -400,19 +402,19 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
         className="relative flex min-h-0 min-w-0 flex-1"
         {...drawerGesture}>
       <div data-bot-list-trigger-layer="" className="pointer-events-none absolute inset-0 z-30 md:hidden">
-        <button
-          type="button"
+        <BuiIconButton
           ref={menuButtonRef}
           data-bot-list-trigger=""
           inert={phoneLayout && drawerOpen}
-          aria-label={t("app.openBotList")}
+          label={t("app.openBotList")}
           aria-expanded={drawerOpen}
           onClick={openDrawer}
-          className="pointer-events-auto absolute start-2 top-2.5 rounded-md p-1.5 text-ink-secondary interaction:bg-raised/50 hover:text-ink max-md:flex max-md:size-11 max-md:items-center max-md:justify-center max-md:rounded-full max-md:border max-md:border-edge max-md:bg-composer max-md:p-0 max-md:text-ink md:hidden"
-        >
-          <Menu size={18} className="max-md:hidden" />
-          <ChevronLeft size={20} aria-hidden="true" className="hidden max-md:block rtl:-scale-x-100" />
-        </button>
+          className={cn("pointer-events-auto absolute start-2 size-11 rounded-full border border-bui-line bg-bui-surface p-0 text-bui-ink md:hidden",
+            state.activeView === "chat" ? "top-2.5" : "top-1.5")}
+          icon={state.activeView === "chat"
+            ? <ChevronLeft size={20} aria-hidden="true" className="rtl:-scale-x-100" />
+            : <Menu size={18} aria-hidden="true" />}
+        />
       </div>
 
         <div
@@ -470,7 +472,11 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
         <EmptyChatShell />
       ) : group || bot ? (
           <div ref={chatPane} className="flex h-full min-w-0 flex-1">
-          {group ? <GroupView key={group.id} group={group} /> : bot && <ChatV2 key={bot.threadId} profile={bot} phoneLayout={phoneLayout} />}
+          {group ? <GroupView key={group.id} group={group} /> : bot && (
+            <TeamMemorySavesContext.Provider value={savesToTeamMemory(bot, Boolean(team))}>
+              <ChatV2 key={bot.threadId} profile={bot} phoneLayout={phoneLayout} />
+            </TeamMemorySavesContext.Provider>
+          )}
           </div>
       ) : noEngines ? (
         <NoEngines />
@@ -478,7 +484,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
         <main data-app-loading={loading.text} className="relative flex h-full min-w-0 flex-1 flex-col items-center justify-center gap-3 bg-app text-ink-secondary">
           <WindowDragStrip />
           <div className="w-full max-w-md"><ChatNotice notice={state.notice} /></div>
-          {loading.busy && <Loader2 size={20} className="animate-spin" />}
+          {loading.busy && <IconLoader size={20} />}
           <div className="text-[14px]">{t(loading.text)}</div>
           {loading.command && (
             <div className="text-[12px]">
@@ -524,7 +530,11 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
       <CloudHowTo />
       <CloudSetup viewer={viewer} welcomeShown={welcomeOnScreen} />
       <WelcomeKeeper viewer={viewer} />
-      <ModalPresence open={state.pluginsOpen}>{team && viewer?.canSave === false ? <MemberApps /> : <PluginsPanel />}</ModalPresence>
+      <ModalPresence open={state.pluginsOpen}>
+        {team && viewer?.canSave === false
+          ? <MemberApps returnFocusRef={phoneLayout ? menuButtonRef : undefined} />
+          : <PluginsPanel returnFocusRef={phoneLayout ? menuButtonRef : undefined} />}
+      </ModalPresence>
       <AppGrantNotice />
       {shortcutsMotion.shown && (
         <KeyboardShortcutsModal

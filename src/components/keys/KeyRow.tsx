@@ -1,6 +1,6 @@
-import { BuiAction, BuiButton, BuiTextField } from "@/beautiful";
+import { BuiButton, BuiInput, IconLoader } from "@/beautiful";
 import { useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Check, CircleAlert, ExternalLink, Eye, EyeOff, Loader2, TriangleAlert } from "lucide-react";
+import { Check, CircleAlert, ExternalLink, Eye, EyeOff, TriangleAlert } from "lucide-react";
 import { useStore } from "@/state/store";
 import { installCommandFor } from "@/state/engine-install";
 import { cn } from "@/lib/cn";
@@ -12,8 +12,8 @@ import { SettingsLook, SettingsMark } from "../SettingsPrimitives";
 import { keyEntry, keyForInstance, looksLikeOtherKey, savedState, shownKeyEntry, type KeyEntry, type KeyId, type SavedState } from "./key-catalog";
 import { checkKey, cleanKey, looksLikeKey, saveKey } from "./key-save";
 
-export const KEY_FIELD = "bui-native-field h-8 leading-8";
-export const KEY_ROW = "group flex scroll-mt-24 flex-col gap-2 px-4 py-3 transition-[background-color,box-shadow] duration-500 data-[key-highlight]:bg-bui-tint data-[key-highlight]:ring-1 data-[key-highlight]:ring-bui-brand/40 motion-reduce:transition-none";
+export const KEY_FIELD = "bui-input h-8 leading-8";
+export const KEY_ROW = "group @container flex scroll-mt-24 flex-col gap-2 px-4 py-3 transition-[background-color,box-shadow] duration-500 data-[key-highlight]:bg-bui-tint data-[key-highlight]:ring-1 data-[key-highlight]:ring-bui-brand/40 motion-reduce:transition-none";
 const MASK = "••••••••";
 
 export function KeyMarkIcon({ entry }: { entry: KeyEntry }) {
@@ -30,7 +30,7 @@ export type KeyStatus = { tone: "busy" | "ok" | "bad"; text: string } | null;
 export function KeyStatusChip({ status }: { status: KeyStatus }) {
   return (
     <span aria-live="polite" className="flex min-h-5 shrink-0 items-center gap-1 text-[12px] leading-5 text-bui-muted">
-      {status?.tone === "busy" && <Loader2 size={12} aria-hidden="true" className="animate-spin" />}
+      {status?.tone === "busy" && <IconLoader size={12} aria-hidden="true" />}
       {status?.tone === "ok" && <Check size={13} aria-hidden="true" className="text-bui-success" />}
       {status?.tone === "bad" && <CircleAlert size={13} aria-hidden="true" className="text-bui-danger" />}
       {status && <span className={cn(status.tone === "bad" && "text-bui-danger")}>{status.text}</span>}
@@ -63,12 +63,11 @@ export function SavedKeyLine({ id }: { id: KeyId }) {
   );
 }
 
-/** Where a key row's content starts: past the 32 px leading slot and its 12 px gap, so it shares the title's edge. */
-export const KEY_CONTENT = "pl-11";
+export const KEY_CONTENT = "min-w-0 @sm:ps-12";
 
 export function RowHeading({ entry, status, titleId }: { entry: KeyEntry; status: KeyStatus; titleId?: string }) {
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex items-center gap-3 @sm:gap-4">
       <span data-settings-slot="" className="flex size-8 shrink-0 items-center justify-center"><SettingsMark><KeyMarkIcon entry={entry} /></SettingsMark></span>
       <div className="min-w-0 flex-1">
         <div id={titleId} className="text-[14px] leading-5 text-bui-ink">{t(entry.labelKey)}</div>
@@ -296,12 +295,12 @@ export function KeyRow({
   };
 
   const input = (
-    <BuiTextField
+    <BuiInput
       ref={inputRef}
       data-key-input
       type="password"
       value={draft}
-      onChange={(event) => { setDraft(event.target.value); setNotice(null); setProblem(null); }}
+      onChange={(value) => { setDraft(value); setNotice(null); setProblem(null); }}
       onPaste={(event) => {
         const pasted = cleanKey(event.clipboardData.getData("text"));
         if (!pasted) return;
@@ -348,12 +347,12 @@ export function KeyRow({
   const field = settings ? settingsField : (
     <div className="flex flex-wrap items-center gap-2">
       <div className="relative min-w-[min(100%,12rem)] flex-1">
-        <BuiTextField
+        <BuiInput
           ref={inputRef}
           data-key-input
           type={shown ? "text" : "password"}
           value={draft}
-          onChange={(event) => { setDraft(event.target.value); setNotice(null); setProblem(null); }}
+          onChange={(value) => { setDraft(value); setNotice(null); setProblem(null); }}
           onPaste={(event) => {
             const pasted = cleanKey(event.clipboardData.getData("text"));
             if (!pasted) return;
@@ -380,14 +379,11 @@ export function KeyRow({
           spellCheck={false}
           className="h-8 pe-9"
         />
-        <BuiAction kind="icon"
+        <BuiButton variant="ghost" size="sm"
           onClick={() => setShown((current) => !current)}
           aria-label={shown ? t("keys.row.hide") : t("keys.row.show")}
           aria-pressed={shown}
-          className="absolute end-0.5 top-1/2 size-7 -translate-y-1/2"
-        >
-          {shown ? <EyeOff size={14} aria-hidden="true" /> : <Eye size={14} aria-hidden="true" />}
-        </BuiAction>
+          className="absolute end-0.5 top-1/2 size-7 -translate-y-1/2" icon={shown ? <EyeOff size={14} aria-hidden="true" /> : <Eye size={14} aria-hidden="true" />} />
       </div>
       <span className="flex shrink-0 items-center gap-2">
         <BuiButton variant="primary" data-key-save disabled={!draft.trim() || busy !== null} onClick={() => void save(draft)}>
@@ -455,10 +451,10 @@ export function KeyRow({
                   <span>{t("keys.row.engineMissing", { engine: missingEngine.displayName })}</span>
                 </p>
                 <code className="select-all break-all rounded-bui-chip bg-bui-inset px-2 py-1 font-mono text-[12px] text-bui-ink">{installCommand}</code>
-                <BuiAction kind="inline" data-key-engine-check className="self-start" disabled={enginesChecking}
+                <BuiButton variant="text" data-key-engine-check className="self-start" disabled={enginesChecking}
                   onClick={() => void checkEngines()}>
                   {enginesChecking ? t("common.checking") : t("common.checkAgain")}
-                </BuiAction>
+                </BuiButton>
                 {engineCheckError && <p role="alert" className="text-bui-danger">{t("engineSetup.checkFailed", { reason: engineCheckError })}</p>}
               </div>
             )}
@@ -473,9 +469,9 @@ export function KeyRow({
                   </a>
                 )}
                 {!fieldShown && saved.configured && target.test && (
-                  <BuiAction kind="inline" data-key-check disabled={busy !== null} onClick={() => void recheck()}>
+                  <BuiButton variant="text" data-key-check disabled={busy !== null} onClick={() => void recheck()}>
                     {t("common.checkAgain")}
-                  </BuiAction>
+                  </BuiButton>
                 )}
               </div>
             ) : null}

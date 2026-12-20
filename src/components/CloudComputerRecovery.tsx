@@ -1,7 +1,7 @@
 import { BuiButton } from "@/beautiful";
 import { useConfirmation } from "./useConfirmation";
 import { useCallback, useEffect, useState } from "react";
-import { Loader2, RefreshCw, RotateCcw } from "lucide-react";
+import { RefreshCw, RotateCcw } from "lucide-react";
 import { api } from "@/state/store";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
@@ -102,18 +102,16 @@ export function CloudComputerRecoveryRow({ botId, name, always }: { botId: strin
       {recovery && <p className="text-[12px] leading-5 text-bui-muted" role="status">{recoveryLine(recovery, name)}</p>}
       {result && <p className="text-[12px] leading-5 text-bui-danger" role="alert">{result}</p>}
       <div className="mt-2 flex flex-wrap gap-2">
-        <BuiButton size="sm" className="flex-auto"
+        <BuiButton icon={<RotateCcw size={14} />} loading={pending === "restart"} size="sm" className="flex-auto"
           onClick={() => void act("restart")}
           disabled={busy}
           title={t("computer.recovery.restartTitle")}>
-          {pending === "restart" ? <Loader2 size={14} className="animate-spin" /> : <RotateCcw size={14} />}
           {t("computer.recovery.restart")}
         </BuiButton>
-        <BuiButton size="sm" danger className="flex-auto"
+        <BuiButton icon={<RefreshCw size={14} />} loading={pending === "replace"} size="sm" danger className="flex-auto"
           onClick={() => void act("replace")}
           disabled={busy}
           title={t("computer.recovery.replaceTitle")}>
-          {pending === "replace" ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
           {t("computer.recovery.replace")}
         </BuiButton>
       </div>

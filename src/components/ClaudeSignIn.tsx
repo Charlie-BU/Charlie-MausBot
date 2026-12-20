@@ -1,6 +1,6 @@
-import { BuiButton, BuiTextField } from "@/beautiful";
+import { BuiButton, BuiInput } from "@/beautiful";
 import { useEffect, useRef, useState } from "react";
-import { ExternalLink, Loader2, LogIn } from "lucide-react";
+import { ExternalLink, LogIn } from "lucide-react";
 import { api, ApiError, useStore } from "@/state/store";
 import { t } from "@/lib/i18n";
 import { openExternalLink } from "@/lib/app-links";
@@ -147,18 +147,17 @@ export function ClaudeSignIn({ instanceId, autoStart = false, onDone, onStart }:
         <div className="space-y-1.5">
           <label className="block text-[12px] font-medium text-bui-ink" htmlFor={`claude-code-${instanceId}`}>{t("accounts.claude.step2")}</label>
           <div className="flex gap-2">
-            <BuiTextField
+            <BuiInput
               id={`claude-code-${instanceId}`}
               value={code}
-              onChange={(event) => setCode(event.target.value)}
+              onChange={setCode}
               autoComplete="off"
               spellCheck={false}
               autoFocus
               placeholder={t("accounts.claude.codePlaceholder")}
               className="min-w-0 flex-1 font-mono"
             />
-            <BuiButton variant="primary" htmlType="submit" disabled={busy !== null || code.trim().length < 8} className="shrink-0">
-              {busy === "finish" && <Loader2 size={13} className="animate-spin" />}
+            <BuiButton loading={busy === "finish"} variant="primary" htmlType="submit" disabled={busy !== null || code.trim().length < 8} className="shrink-0">
               {busy === "finish" ? t("engineSetup.claude.finishing") : t("accounts.claude.finish")}
             </BuiButton>
           </div>
@@ -180,11 +179,10 @@ export function ClaudeSignIn({ instanceId, autoStart = false, onDone, onStart }:
     <div className="mt-3 space-y-2" data-claude-sign-in>
       {outcome && <p role="status" className="text-[12px] text-bui-muted">{outcome}</p>}
       <div className="flex flex-wrap items-center gap-2">
-        <BuiButton variant="primary"
+        <BuiButton icon={<LogIn size={14} />} loading={busy === "start"} variant="primary"
           disabled={busy !== null}
           onClick={() => void start()}
         >
-          {busy === "start" ? <Loader2 size={14} className="animate-spin" /> : <LogIn size={14} />}
           {busy === "start" ? t("engineSetup.claude.starting") : auth || error ? t("engineSetup.device.tryAgain") : t("engineSetup.claude.start")}
         </BuiButton>
         {onDone && (auth || error) && busy === null && (

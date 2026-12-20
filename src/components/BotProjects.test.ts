@@ -50,7 +50,7 @@ describe("folder controls", () => {
   it("keeps New thread as one plain button without a folder dropdown", () => {
     const markup = renderToStaticMarkup(createElement(StoreProvider, null,
       createElement(NewThreadButton, { bot })));
-    expect(markup).toContain('title="New thread in Email"');
+    expect(markup).toContain('data-bui-hint="New thread in Email"');
     expect(markup).not.toContain("aria-haspopup");
     expect(markup).not.toContain("Choose folder");
     expect(markup.match(/<button /g)).toHaveLength(1);

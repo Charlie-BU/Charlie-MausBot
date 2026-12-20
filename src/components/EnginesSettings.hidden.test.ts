@@ -43,7 +43,10 @@ describe("hidden providers in Settings", () => {
     flushSync(() => root.render(createElement(HiddenEngines)));
     await settle();
     const list = host.querySelector("[data-hidden-engines]")!;
-    expect(list.querySelector("summary")!.textContent).toBe("Hidden (2)");
+    const trigger = list.querySelector<HTMLButtonElement>('button[aria-expanded="false"]')!;
+    expect(trigger.textContent).toBe("Hidden (2)");
+    flushSync(() => trigger.click());
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
     expect(list.textContent).toContain("Hermes");
     flushSync(() => host.querySelector<HTMLButtonElement>('[data-unhide-engine="hermes"]')!.click());
     await settle();

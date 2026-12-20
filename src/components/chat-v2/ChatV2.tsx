@@ -1,3 +1,4 @@
+import { IconLoader } from "@/beautiful";
 import { reducedMotion } from "@/lib/onboarding";
 import { ChatImagePreloads } from "../CachedChatImage";
 import type { MentionPeer } from "@/lib/mentions";
@@ -12,13 +13,14 @@ import { JumpToLatestButton } from "../JumpToLatestButton";
 import { CopyButton, MESSAGE_ROW, MessageActions, messageActionClass, ReplyAction } from "../MessageActions";
 import { ReactAction, ReactionChips } from "../Reactions";
 import { ChatPins, useChatPins } from "./ChatPins";
-import { type PinAction, pinItem, deleteMessageItem, replyAndCopy, useBotMessageMenu } from "../message-menu";
+import { type PinAction, pinItem, deleteMessageItem, replyAndCopy, useBotMessageMenu, useTeamMemoryItem } from "../message-menu";
 import { ChatHeaderMenu } from "../ChatMoreMenu";
+import { TeamBotAccess } from "../bot-access/ShareBotButton";
 import { ChatFindBar } from "../ChatFindBar";
 import { InlineMessageEdit } from "../InlineMessageEdit";
 import { useChatFindRequests, useChatFindShortcut } from "@/lib/chat-find";
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ClipboardList, ChevronRight, Loader2 } from "lucide-react";
+import { ClipboardList, ChevronRight } from "lucide-react";
 import { WorkingTimer } from "../WorkingIndicator";
 import { currentTaskBot, formatTime, type Bot, type Message } from "@/state/store";
 import { rememberComputerPanelOpen } from "@/lib/computer-panel-focus";
@@ -77,6 +79,21 @@ import { useRotatingPhrase } from "../TurnPresence";
 import { useHiddenMessages } from "../HiddenMessages";
 
 const EMPTY_TRANSCRIPT: Message[] = [];
+
+function UserBubbleActions({ message, text, pin, botId, threadId, onReply, onDelete }: {
+  message: Message; text: string; pin?: PinAction; botId: string; threadId: string;
+  onReply?: () => void; onDelete?: (id: string) => void;
+}) {
+  // Only offer the text shown in the bubble, without attachment paths or citation markup.
+  const save = useTeamMemoryItem(text, message.id, botId, threadId);
+  return <MessageActions side="user" className="v2-bubble-actions"
+    menu={[...save, ...pinItem(pin), ...deleteMessageItem(message, onDelete)]}
+    contextItems={onReply ? replyAndCopy(onReply, text) : []}>
+    {onReply && <ReplyAction onReply={onReply} />}
+    {text && <CopyButton text={text} className={messageActionClass} />}
+    <span className="v2-message-time">{formatTime(message.at)}</span>
+  </MessageActions>;
+}
 
 function BotBubbleActions({ pin, message, botId, threadId, text, canReact, onReply, raw, toggleRaw, onShowTrace, onDelete }: {
   pin?: PinAction; message: Message; botId: string; threadId: string; text: string; canReact: boolean;
@@ -214,12 +231,9 @@ export const Row = memo(function Row({ message: m, botId, botName, color, thread
     </div>
     <div className="v2-action-stack">
       <div className="v2-action-layer" inert={showTrace}>
-        {own ? <MessageActions side="user" className="v2-bubble-actions" menu={[...pinItem(pin), ...deleteMessageItem(m, onDelete)]}
-          contextItems={reply ? replyAndCopy(() => reply(m), text) : []}>
-          {reply && <ReplyAction onReply={() => reply(m)} />}
-          {text && <CopyButton text={text} className={messageActionClass} />}
-          <span className="v2-message-time">{formatTime(m.at)}</span>
-        </MessageActions> : <BotBubbleActions pin={pin} onDelete={onDelete} message={m} botId={botId} threadId={threadId} text={text} canReact={Boolean(reply) && !peer}
+        {own ? <UserBubbleActions pin={pin} message={m} botId={botId} threadId={threadId} text={text}
+          onReply={reply && (() => reply(m))} onDelete={onDelete} /> :
+          <BotBubbleActions pin={pin} onDelete={onDelete} message={m} botId={botId} threadId={threadId} text={text} canReact={Boolean(reply) && !peer}
           onReply={reply && (() => reply(m))} raw={raw} onShowTrace={digest ? () => setShowTrace(v => !v) : undefined} toggleRaw={() => setRaw(value => !value)} />}
       </div>
       {!own && digest && <div ref={inlineTrace} className="v2-action-layer" inert={!showTrace}><DigestChip message={digest} inline /></div>}
@@ -303,6 +317,7 @@ export function ChatV2({ profile, phoneLayout = false }: { profile: Bot; phoneLa
   const focusId = focused?.threadId === bot.threadId ? focused.messageId : undefined;
   const { hiddenIds, requestDelete, dialog: deleteDialog } = useHiddenMessages(bot.threadId);
   const userName = useStoreSelector(s => s.config?.profile?.name);
+  const teamName = useStoreSelector(s => s.config?.team?.name);
   const { pins, update, pinnedIds, pendingIds } = useChatPins(bot, messageById, userName, writable);
   const visiblePins = useMemo(() => pins.filter(pin => !hiddenIds.has(pin.id)), [pins, hiddenIds]);
   const hiddenRoutines = useStoreSelector(s => s.oneShotRevisions);
@@ -441,7 +456,8 @@ export function ChatV2({ profile, phoneLayout = false }: { profile: Bot; phoneLa
         dispatch({ type: "toggleComputer" });
       }}><BotAvatar bot={bot} size={24} state={stateForBot(bot)} hovered={botButtonHovered} /><span className="v2-identity-name">{bot.name}</span><span className="v2-identity-arrow" aria-hidden="true"><ChevronRight size={16} /></span></button>
       <div className="v2-controls">
-        <ChatHeaderMenu bot={bot} history={history} openOnHover={false} />
+        {teamName && <TeamBotAccess key={bot.id} bot={bot} teamName={teamName} />}
+        <ChatHeaderMenu bot={bot} history={history} />
       </div>
     </div>
     <div className="v2-banners">
@@ -454,7 +470,7 @@ export function ChatV2({ profile, phoneLayout = false }: { profile: Bot; phoneLa
         {viewport.hasEarlier && <div ref={viewport.topSentinelRef} aria-hidden="true" className="h-px w-full" />}
         {(viewport.olderPending || ((bot.switchingTo || bot.awaitingThreadSnapshot) && !messages.length)) && (
           <div role="status" className="absolute inset-x-0 top-[var(--v2-top-space,68px)] flex -translate-y-full justify-center py-1 text-ink-secondary">
-            <Loader2 size={18} aria-hidden="true" className="motion-safe:animate-spin" />
+            <IconLoader size={18} aria-hidden="true" className="motion-safe:animate-spin" />
             <span className="sr-only">{t("chat.loadingEarlier")}</span>
           </div>
         )}

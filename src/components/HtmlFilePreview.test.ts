@@ -64,7 +64,7 @@ describe("HTML file chip (#4406)", () => {
     const html = chip("report.html");
     expect(html).toMatch(/aria-label="Preview page: report.html"[^>]*>[^]*report\.html/);
     expect(html).not.toMatch(/<button[^>]*aria-label="Save a copy of report.html"[^>]*class="flex min-h-10/);
-    expect(html).toMatch(/class="bui-press bui-press-icon" aria-label="Save a copy of report.html"/);
+    expect(html).toMatch(/class="bui-btn bui-btn-ghost bui-btn-sm bui-btn-icon" aria-label="Save a copy of report.html"/);
   });
 
   it("leaves other files as they were: the name saves, the side button previews", () => {

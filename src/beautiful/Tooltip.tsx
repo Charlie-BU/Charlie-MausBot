@@ -1,13 +1,19 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { renderPortal, usePresence } from "./provider";
 
 function hintTarget(node: EventTarget | null) {
   return node instanceof Element ? node.closest<HTMLElement>("[data-bui-hint]") : null;
 }
 
-export function BuiTooltipHost() {
+// One tooltip serves all anchors so rows and grid cells don't need a wrapper or a timer per item.
+export function BuiTooltip() {
+  const [open, setOpen] = useState(false);
+  const presence = usePresence(open, 130);
   const [hint, setHint] = useState<{ anchor: HTMLElement; text: string; theme?: string } | null>(null);
-  const bubble = useRef<HTMLDivElement>(null);
+  const bubble = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!presence.mounted) setHint(null);
+  }, [presence.mounted]);
   useEffect(() => {
     let timer: number | undefined;
     let target: HTMLElement | null = null;
@@ -18,7 +24,7 @@ export function BuiTooltipHost() {
       window.clearTimeout(timer);
       stopObserving?.();
       stopObserving = undefined;
-      setHint(null);
+      setOpen(false);
     };
     const show = (event: FocusEvent | PointerEvent) => {
       if ("pointerType" in event && event.pointerType === "touch") return;
@@ -33,7 +39,12 @@ export function BuiTooltipHost() {
           if (target !== button) return;
           const text = button.dataset.buiHint;
           if (!text || !button.isConnected || button.closest("[inert]")) return hide();
+          if (button.hasAttribute("data-hint-truncated")) {
+            const parts = [button, ...button.querySelectorAll<HTMLElement>(".bui-row-title, .bui-row-description, [data-truncate]")];
+            if (!parts.some(el => el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight + 1)) return hide();
+          }
           setHint({ anchor: button, text, theme: scope?.dataset.theme });
+          setOpen(true);
         };
         const changes = new MutationObserver(update);
         changes.observe(button, { attributeFilter: ["data-bui-hint", "data-theme"] });
@@ -82,13 +93,14 @@ export function BuiTooltipHost() {
     const left = box.left + (box.width - tip.offsetWidth) / 2;
     const top = box.top - tip.offsetHeight - 6;
     tip.style.left = `${Math.max(8, Math.min(left, window.innerWidth - tip.offsetWidth - 8))}px`;
-    tip.style.top = `${top < 8 ? box.bottom + 6 : top}px`;
+    const preferred = top < 8 ? box.bottom + 6 : top;
+    tip.style.top = `${Math.max(8, Math.min(preferred, window.innerHeight - tip.offsetHeight - 8))}px`;
   }, [hint]);
-  if (!hint?.anchor.isConnected) return null;
-  return createPortal(
-    <div ref={bubble} role="tooltip" className="bui bui-tooltip-bubble" data-theme={hint.theme}>
+  if (!presence.mounted || !hint?.anchor.isConnected) return null;
+  return renderPortal(
+    <span ref={bubble} role="tooltip" data-state={presence.state} {...presence.exitProps} className="bui bui-tooltip-bubble" data-theme={hint.theme}>
       {hint.text}
-    </div>,
+    </span>,
     hint.anchor.closest("dialog[open]") ?? hint.anchor.ownerDocument.body,
   );
 }

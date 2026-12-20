@@ -3,7 +3,7 @@
 // never loads) falls back to a button that opens it in the browser.
 // A pinned chat page (a bot's show_html page) is fetched from the server and
 // framed exactly as the chat frames it.
-import { BuiAction, BuiButton, useBuiScope } from "@/beautiful";
+import { BuiButton, BuiResult, useBuiScope } from "@/beautiful";
 import { FrameLoading } from "./published-apps/FrameLoading";
 import { TOOL_PAGE_TITLE, ToolPageActions, ToolPageHeader } from "./ToolPageShell";
 import { ExternalLink, GlobeLock, PinOff, RotateCw } from "lucide-react";
@@ -63,15 +63,12 @@ export function WebPanelPage() {
   return (
     <main {...scope} aria-label={panel.name}>
       <ToolPageHeader backLabel={t("automations.back")} onBack={() => dispatch({ type: "showChat" })}>
-        <h1 className={`${TOOL_PAGE_TITLE} min-w-16 flex-1 truncate`} title={panel.url}>{panel.name}</h1>
+        <h1 className={`${TOOL_PAGE_TITLE} min-w-16 flex-1 truncate`} data-hint-truncated="" data-bui-hint={panel.url}>{panel.name}</h1>
         <ToolPageActions>
-          <BuiAction kind="icon"
+          <BuiButton variant="ghost" size="sm"
             aria-label={t("webPanels.page.reload")}
-            title={t("webPanels.page.reload")}
-            onClick={() => setReloads((n) => n + 1)}
-          >
-            <RotateCw size={16} />
-          </BuiAction>
+            data-bui-hint={t("webPanels.page.reload")}
+            onClick={() => setReloads((n) => n + 1)} icon={<RotateCw size={16} />} />
           <BuiButton size="sm" onClick={openInBrowser}>
             <ExternalLink size={14} />
             {t("webPanels.page.openInBrowser")}
@@ -146,15 +143,12 @@ function PinnedChatPageView({ panel, page, panels }: { panel: WebPanel; page: Pi
   return (
     <main {...scope} aria-label={panel.name} data-pinned-page={page.messageId}>
       <ToolPageHeader backLabel={t("automations.back")} onBack={() => dispatch({ type: "showChat" })}>
-        <h1 className={`${TOOL_PAGE_TITLE} min-w-16 flex-1 truncate`} title={panel.name}>{panel.name}</h1>
+        <h1 className={`${TOOL_PAGE_TITLE} min-w-16 flex-1 truncate`} data-hint-truncated="" data-bui-hint={panel.name}>{panel.name}</h1>
         <ToolPageActions>
-          <BuiAction kind="icon"
+          <BuiButton variant="ghost" size="sm"
             aria-label={t("webPanels.page.reload")}
-            title={t("webPanels.page.reload")}
-            onClick={() => setReloads((n) => n + 1)}
-          >
-            <RotateCw size={16} />
-          </BuiAction>
+            data-bui-hint={t("webPanels.page.reload")}
+            onClick={() => setReloads((n) => n + 1)} icon={<RotateCw size={16} />} />
           <BuiButton size="sm" onClick={unpin}>
             <PinOff size={14} />
             {t("chat.preview.unpin")}
@@ -177,10 +171,7 @@ function PinnedChatPageView({ panel, page, panels }: { panel: WebPanel; page: Pi
           />
         </div>
       ) : load ? (
-        <div role="alert" className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
-          <p className="text-[14px] font-medium text-bui-ink">{t("webPanels.page.pageGone")}</p>
-          <p className="max-w-sm text-[13px] text-bui-muted">{load.failure}</p>
-        </div>
+        <BuiResult role="alert" className="flex-1" title={t("webPanels.page.pageGone")} subTitle={load.failure} />
       ) : (
         <div className="flex min-h-0 flex-1 items-center justify-center">
           <AppPlaceholder height={120} loading />

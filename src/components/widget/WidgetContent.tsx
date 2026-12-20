@@ -1,4 +1,4 @@
-import { BuiAction } from "@/beautiful";
+import { BuiButton } from "@/beautiful";
 import type { CSSProperties } from "react";
 import { ImageOff } from "lucide-react";
 import { cn } from "@/lib/cn";
@@ -29,20 +29,20 @@ export function WidgetImage({ node, where }: { node: WidgetNode; where: WidgetWh
   const frame = node.frame === true && "bg-bui-inset ring-1 ring-bui-line";
   if (!form.imagesAllowed) {
     return (
-      <BuiAction kind="custom"
-        title={t("attach.externalHidden")}
+      <BuiButton variant="ghost"
+        data-bui-hint={t("attach.externalHidden")}
         aria-label={alt ? `${t("attach.loadImage")}: ${alt}` : t("attach.loadImage")}
         onClick={(event) => {
           event.stopPropagation();
           form.allowImages();
         }}
-        className={cn("flex max-w-full flex-col items-center justify-center gap-1 bg-bui-inset px-3 text-center text-[12px] leading-4 text-bui-muted hover:text-bui-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bui-brand", !thumb && "min-h-[88px] py-3", frame)}
+        className={cn("flex h-auto max-w-full flex-col whitespace-normal rounded-bui-control items-center justify-center gap-1 bg-bui-inset px-3 text-center text-[12px] leading-4 text-bui-muted hover:text-bui-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bui-brand", !thumb && "min-h-[88px] py-3", frame)}
         style={style}
       >
         <ImageOff aria-hidden="true" size={thumb ? 16 : 18} className="shrink-0" />
         {!thumb && <span>{t("attach.externalHidden")}</span>}
         {!thumb && <span className="font-medium text-bui-ink underline decoration-bui-ink/30 underline-offset-2">{t("attach.loadImage")}</span>}
-      </BuiAction>
+      </BuiButton>
     );
   }
   return (

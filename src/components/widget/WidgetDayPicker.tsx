@@ -1,4 +1,4 @@
-import { BuiAction } from "@/beautiful";
+import { BuiChip } from "@/beautiful";
 import { useState, type KeyboardEvent } from "react";
 import { cn } from "@/lib/cn";
 import { intlLocale, t } from "@/lib/i18n";
@@ -57,26 +57,26 @@ export function WidgetDayPicker({ node, labelledBy, end = false }: { node: Widge
       aria-describedby={field.control["aria-describedby"]}
       className={cn("flex min-w-0 flex-col gap-1.5", end ? "items-end" : "items-start", disabled && "opacity-60")}
     >
-      <div className="flex flex-wrap gap-1.5" onKeyDown={onKeyDown}>
+      <div className="bui-weekdays w-full max-w-80" onKeyDown={onKeyDown}>
         {WIDGET_WEEKDAYS.map((name, index) => {
           const on = picked.has(name);
           return (
-            <BuiAction kind="chip"
+            <BuiChip
               key={name}
               data-day={name}
               data-widget-field={index === 0 ? field.name : undefined}
-              aria-pressed={on}
+              pressed={on}
               aria-invalid={!on && invalid || undefined}
               aria-label={day.long[index]}
-              title={day.long[index]}
+              data-bui-hint={day.long[index]}
               disabled={disabled}
               tabIndex={index === stop ? 0 : -1}
               onFocus={() => setStop(index)}
               onClick={() => toggle(name)}
-              className="size-8 p-0 aria-invalid:inset-ring aria-invalid:inset-ring-bui-danger"
+              className="min-w-0 aria-invalid:inset-ring aria-invalid:inset-ring-bui-danger"
             >
               <span aria-hidden="true">{day.narrow[index]}</span>
-            </BuiAction>
+            </BuiChip>
           );
         })}
       </div>

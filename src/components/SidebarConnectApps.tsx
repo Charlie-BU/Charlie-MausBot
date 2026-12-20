@@ -1,4 +1,4 @@
-import { BuiAction, useBuiScope } from "@/beautiful";
+import { BuiButton, useBuiScope } from "@/beautiful";
 import { Puzzle } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -65,15 +65,15 @@ export function SidebarConnectApps({ circle = false }: { circle?: boolean }) {
   const faces = useSidebarAppFaces();
   const label = t("sidebar.nav.apps");
   const scope = useBuiScope(circle
-    ? "size-9 rounded-full bg-bui-elevated shadow-bui-card"
+    ? "size-9 rounded-full p-0 bg-bui-elevated shadow-bui-card"
     : "group/apps h-9 min-w-0 flex-1 gap-2 rounded-full bg-bui-elevated px-2.5 text-[13px] font-medium text-bui-ink shadow-bui-card");
   return (
-    <BuiAction kind={circle ? "icon" : "tab"}
+    <BuiButton variant="default"
       data-tour="nav-apps"
       data-sidebar-nav="apps"
       aria-pressed={state.pluginsOpen}
       aria-label={circle ? label : undefined}
-      title={circle ? label : undefined}
+      data-bui-hint={circle ? label : undefined}
       onClick={() => dispatch({ type: "togglePlugins", open: true })}
       {...scope}
     >
@@ -85,6 +85,6 @@ export function SidebarConnectApps({ circle = false }: { circle?: boolean }) {
             className={cn(faces.length > 1 && FAN[index === 0 ? 0 : index === faces.length - 1 ? 2 : 1], "motion-safe:transition-transform motion-safe:duration-150")} />)}
         </span>
       </>}
-    </BuiAction>
+    </BuiButton>
   );
 }

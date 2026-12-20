@@ -3,12 +3,11 @@ import {
   AlertTriangle,
   CheckCircle2,
   ExternalLink,
-  Loader2,
   MonitorCog,
   Power,
   RotateCcw,
 } from "lucide-react";
-import { BuiAlert, BuiBadge, BuiButton, IconExternalLink } from "@/beautiful";
+import { BuiAlert, BuiBadge, BuiButton, IconExternalLink, IconLoader } from "@/beautiful";
 import { APP_REPOSITORY, openExternalLink } from "@/lib/app-links";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -240,7 +239,7 @@ export function LinuxLocalControl() {
             {ready ? (
               <CheckCircle2 size={15} className="mt-0.5 shrink-0 text-bui-success" />
             ) : busy ? (
-              <Loader2 size={15} className="mt-0.5 shrink-0 animate-spin" />
+              <IconLoader size={15} className="mt-0.5 shrink-0" />
             ) : (
               <AlertTriangle size={15} className="mt-0.5 shrink-0 text-bui-warning" />
             )}
@@ -263,33 +262,29 @@ export function LinuxLocalControl() {
 
       {!waylandSafetyBlocked && <div className="mt-3 flex gap-2">
         {pluginRequired ? (
-          <BuiButton className="flex-1" size="sm"
+          <BuiButton icon={<RotateCcw size={14} />} loading={pending === "enable"} className="flex-1" size="sm"
             disabled={busy}
             onClick={() => void run("enable")}>
-            {pending === "enable" ? <Loader2 size={14} className="animate-spin" /> : <RotateCcw size={14} />}
             {t("computer.linux.tryAgain")}
           </BuiButton>
         ) : !local.enabled ? (
-          <BuiButton variant="primary" className="flex-1" size="sm"
+          <BuiButton icon={<Power size={14} />} loading={pending === "enable"} variant="primary" className="flex-1" size="sm"
             disabled={busy}
             onClick={() => void run("enable")}>
-            {pending === "enable" ? <Loader2 size={14} className="animate-spin" /> : <Power size={14} />}
             {t("computer.linux.enable")}
           </BuiButton>
         ) : (
           <>
             {!ready && (
-              <BuiButton className="flex-1" size="sm"
+              <BuiButton icon={<RotateCcw size={14} />} loading={pending === "retry"} className="flex-1" size="sm"
                 disabled={busy}
                 onClick={() => void run("retry")}>
-                {pending === "retry" ? <Loader2 size={14} className="animate-spin" /> : <RotateCcw size={14} />}
                 {t("computer.linux.tryAgain")}
               </BuiButton>
             )}
-            <BuiButton className="flex-1" size="sm"
+            <BuiButton icon={<Power size={14} />} loading={pending === "disable"} className="flex-1" size="sm"
               disabled={pending !== null}
               onClick={() => void run("disable")}>
-              {pending === "disable" ? <Loader2 size={14} className="animate-spin" /> : <Power size={14} />}
               {t("computer.linux.disable")}
             </BuiButton>
           </>

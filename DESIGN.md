@@ -321,40 +321,48 @@ to `src/beautiful/` and reuse it everywhere.
 |---|---|
 | Theme scope, portals & toast host | `BuiApp` at the root, `useBuiScope` on surfaces and portal roots, `BuiProvider` for a local portal container |
 | Class merging | `cn()` from `src/lib/cn.ts` |
-| Buttons | `BuiButton` (`variant="default" \| "primary" \| "ghost"`, `danger`, `size="md" \| "sm" \| "xs"`, `icon`, `loading`) |
+| Buttons | `BuiButton` (`variant="default" \| "primary" \| "ghost" \| "text" \| "link"`, `danger`, `size="md" \| "sm" \| "xs"`, `icon`, `loading`) |
 | Icon actions | `BuiIconButton` with a localized `label` for the accessible name and keyboard or hover tooltip |
 | Toggle switch | `BuiSwitch` (`role="switch"`, `aria-checked`), or `Switch` from `src/components/SettingsPrimitives.tsx` |
-| Segmented tabs / pill switcher | `SegmentedControl` (`roleMode="group" \| "tabs"`, GPU `translate3d` sliding thumb, RTL-aware arrow keys) |
-| Hover-gliding nav list | `GlideMenu` wrapping items marked with `data-glide-row` |
+| Segmented tabs / pill switcher | `SegmentedControl` (`roleMode="group" \| "tabs" \| "buttons"`, GPU `translate3d` sliding thumb, RTL-aware arrow keys) |
+| Hover-gliding nav list | `GlideMenu` wrapping items marked with `data-glide-row`. Use `rowSelector` and `activeId` for listboxes with virtual focus. The track handles scrolling and RTL offsets. |
 | Text inputs | `BuiInput` (`prefix`, `allowClear`) and `BuiTextArea` (`.bui-scroll`, `showWordLimit`) |
+| Choice controls | `BuiCheckbox`, `BuiRadio`, `BuiChip` for independent filters, `SegmentedControl` for a single selection |
 | Labeled fields | `BuiField` with `hint` and `error`, `BuiSearch` with clear, `BuiSecretInput` with reveal |
 | List and choice rows | `BuiListRow`, `BuiChoiceRow` in a labeled radio or checkbox group |
 | Loading and quota | `BuiSkeleton`, `BuiProgress` with a localized label and an optional value for indeterminate progress |
-| Dropdown select | `BuiSelect` (portal popup, viewport flip, `showSearch`, keyboard nav). The `Select` adapter uses a hidden native field for form submission, reset and change events. |
+| Dropdown select | `BuiSelect` and `BuiMultiSelect` (portal popup, viewport flip, `showSearch`, keyboard nav). The `Select` adapter uses a hidden native field for form submission, reset and change events. |
 | Date picker | `BuiDatePicker` (`YYYY-MM-DD`, zero external date deps, localized calendar popup) |
 | File upload | `BuiFileUpload` (keyboard-accessible drag-and-drop dropzone + file list) |
-| Cards, alerts, badges, empty states | `BuiCard`, `BuiAlert`, `BuiBadge`, `BuiEmpty` (`src/beautiful/display.tsx`) |
+| Cards, alerts, badges, empty states | `BuiCard`, `BuiAlert`, `BuiBadge`, `BuiEmpty`, `BuiResult` (`src/beautiful/display.tsx`) |
 | Smooth expand / collapse | `BuiCollapse` and `BuiDisclosure` (CSS Grid `0fr` ↔ `1fr` + `inert` when closed) |
 | Modal dialogs & confirmations | `BuiModal` (portal, focus trap, `Escape`, `returnFocusRef`, enter/exit presence); `ConfirmDialog` for destructive/modal confirmations |
 | Action menus | `BuiDropdown` with `.bui-menu-item` / `.bui-menu-item-danger` |
+| Hints and previews | `BuiTooltip` at the root reads `data-bui-hint` on hover and focus. Use `data-hint-truncated` for clipped text, `BuiHoverPopover` for rich content. |
 | Toast feedback | `buiToast.success(...)` / `buiToast.error(...)` |
 | Floating & presence hooks | `usePresence(open, durationMs)` and `useFloatingPosition(anchorRef, open, opts)` |
 | Grouped setting rows | `SettingsGroup`, `SettingRow`, `SettingsDisclosureRow` (`src/components/SettingsPrimitives.tsx`) |
 | Keyboard shortcut hint | `.bui-kbd` / `ShortcutHint` |
 | Copy to clipboard | `copyText` from `src/lib/copy-text.ts` |
 
+Use the existing Beautiful UI primitives first. A product component can
+compose them to preserve a form contract, access rules or geometry. Keep
+specialized pointer targets for free-form dragging, screen input and image
+hotspots. Avoid duplicating menu motion, focus handling, control skins or
+popover placement inside a feature.
+
 ### Surface boundaries
 
 - For an adjacent or overlay panel use `RightSidePanel` and
   `RightSidePanelHeader`. Keep chat interactive while the panel is beside it.
-  A modal sheet uses `useModalFocus` and restores the opener when dismissed.
+  A modal sheet uses `BuiDrawer` and restores the opener when dismissed.
 - For a full page use `ToolPage`, `ToolPageHeader` and `ToolPageActions` from
   `ToolPageShell`. Keep native window drag regions clear of the actions. The
   body owns its scroll position.
 - For dialogs use `BuiModal` with `layout="confirm"`, `"form"`, `"directory"`
-  or `"preview"`. Keep actions outside the scrolling body. Keyboard shortcuts
-  use a native modal dialog for browser top-layer behavior with the shared
-  header, search, keys and buttons.
+  or `"preview"`. Keep actions outside the scrolling body. For keyboard shortcuts,
+  attachment previews and other dialogs that require the browser top layer,
+  pass `topLayer` to `BuiModal`. Nested popups render inside that dialog.
 - `Layer` and `ModalPresence` provide portal placement and exit behavior for
   existing call sites. Keep the theme on the visible surface. Existing
   Settings class exports retain fallbacks for callers outside a scope.

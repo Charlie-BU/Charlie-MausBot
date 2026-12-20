@@ -589,6 +589,9 @@
 .bui-setting-row-btn {
   display: flex;
   width: 100%;
+  height: auto;
+  white-space: normal;
+  border-radius: 0;
   min-height: 48px;
   align-items: center;
   gap: 12px;
@@ -1409,3 +1412,14 @@
     padding-inline-start: 14px;
   }
 }
+
+.bui-disclosure-trigger.bui-engine-header,
+.bui-disclosure-trigger.bui-engine-notice {
+  width: 100%;
+  margin: 0;
+  padding: 16px;
+  border-radius: var(--b-r-card);
+}
+.bui-disclosure-trigger.bui-engine-notice { padding: 8px 10px; }
+.bui-engine-header > .bui-disclosure-chevron,
+.bui-engine-notice > .bui-disclosure-chevron { order: 1; }

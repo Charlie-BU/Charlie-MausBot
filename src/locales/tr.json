@@ -5961,5 +5961,10 @@
   "chat.notice.phone.denied.alarms": "Telefonda Alarmlar izni verilmedi",
   "chat.notice.phone.write.PHONE_CREATE_ALARM": "{phone} üzerinde alarm oluştur",
   "chat.notice.phone.write.PHONE_UPDATE_ALARM": "{phone} üzerindeki alarmı güncelle",
-  "chat.notice.phone.write.PHONE_DELETE_ALARM": "{phone} üzerindeki alarmı sil"
+  "chat.notice.phone.write.PHONE_DELETE_ALARM": "{phone} üzerindeki alarmı sil",
+  "routines.repeat.interval": "Sabit aralık",
+  "routines.interval.on": "Çalışma günleri",
+  "routines.interval.during": "Zaman aralığı",
+  "routines.interval.ends": "Bitiş",
+  "routines.editor.currentSetupHint": "Bot için ayarlanan modeli ve bilgisayarı kullanır. Kendi sunucunuzu da kullanabilirsiniz."
 }

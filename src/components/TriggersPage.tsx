@@ -1,4 +1,4 @@
-import { BuiAction, BuiButton, BuiEmpty, BuiSkeleton, SegmentedControl } from "@/beautiful";
+import { BuiAlert, BuiButton, BuiCard, BuiEmpty, BuiSkeleton, GlideMenu, SegmentedControl } from "@/beautiful";
 import { popoverClosesOnKey } from "@/hooks/use-popover-dismiss";
 import { useHeldMenuMotion } from "./MenuMotion";
 import { OverlayPresence } from "@/components/ModalPresence";
@@ -111,30 +111,30 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
           </ToolPageActions>
       </ToolPageHeader>
 
-      <div className="bui-automation-page relative flex min-h-0 flex-1 overflow-hidden">
-        <div key={view} className="flex min-h-0 min-w-0 flex-1 motion-safe:animate-fade-in">
+      <div data-automation-view={view} data-detail-open={Boolean(open)} className="bui-automation-page relative flex min-h-0 flex-1 overflow-hidden">
+        <div key={view} className="bui-automation-content flex min-h-0 min-w-0 flex-1 motion-safe:animate-fade-in">
         {view === "calendar" ? <AutomationsCalendar botFilter={botFilter} department={activeDepartment} selectedAutomationId={openId} onOpenAutomation={setOpenId} onOpenRoom={onOpenRoom} /> : (
           <div className="bui-scroll min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain">
             <div className="bui-automation-directory">
               <LimitWarnings botFilter={showFilter ? botFilter : "all"} />
-              {state.config?.routinesUnreadable && <div role="alert" className="mb-4 rounded-bui-control bg-bui-red-tint p-3 text-[12px] leading-relaxed text-bui-danger" data-routines-unreadable="">{t("routines.unreadable")}</div>}
+              {state.config?.routinesUnreadable && <BuiAlert type="error" data-routines-unreadable="" className="mb-4" content={t("routines.unreadable")} />}
               {all.length === 0 && (!state.hydrated || state.routinesLoadState === "loading") ? (
                 <BuiSkeleton label={t("routines.loading")} rows={5} />
               ) : all.length === 0 && !state.config?.routinesUnreadable ? (
                 <section aria-label={t("automations.empty.title")} className="px-6 py-16 text-center">
                   <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-bui-card bg-bui-surface text-bui-muted shadow-bui-card"><Zap size={22} /></div>
                   <h2 className="text-[17px] font-semibold text-bui-ink">{t("automations.empty.title")}</h2>
-                  <BuiAction kind="link" onClick={() => setNewText(t("automations.empty.example"))} className="mt-3">{t("automations.empty.try")}</BuiAction>
+                  <BuiButton variant="link" onClick={() => setNewText(t("automations.empty.example"))} className="mt-3">{t("automations.empty.try")}</BuiButton>
                   <div><BuiButton variant="primary" onClick={() => setNewText("")} className="mt-6"><Plus size={15} />{t("automations.new")}</BuiButton></div>
                 </section>
               ) : listed.length ? (
-                <ul aria-label={t("automations.title")} className="bui-card divide-y divide-bui-soft overflow-hidden">
+                <BuiCard bodyClassName="p-0" className="overflow-hidden"><GlideMenu role="list" rowSelector=".bui-automation-row" aria-label={t("automations.title")} className="divide-y divide-bui-soft">
                   {listed.map(automation => (
                     <AutomationRow key={automation.id} automation={automation} actions={actions}
                       botName={botName(automation.botId)} active={automation.id === openId}
                       onOpen={() => setOpenId(automation.id)} onEdit={() => setEditing({ kind: automation.kind, id: automation.id })} />
                   ))}
-                </ul>
+                </GlideMenu></BuiCard>
               ) : all.length > 0 && (
                 <BuiEmpty description={<>
                   {t("rail.noMatch")}
@@ -151,8 +151,10 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
         </div>
         <div {...panel.exitProps} className={cn(
           "bui-automation-drawer shrink-0 overflow-hidden bg-bui-page",
-          "motion-safe:transition-[width,opacity] motion-safe:duration-200 motion-safe:ease-out",
-          open ? "w-[min(396px,100%)] opacity-100 starting:w-0 starting:opacity-0" : "w-0 opacity-0",
+          // A width transition moves Pause under the pointer on a quick click on Edit.
+          "motion-safe:transition-opacity motion-safe:duration-[125ms] motion-safe:ease-out",
+          panel.shown ? "w-[var(--drawer-width)]" : "w-0",
+          open ? "opacity-100" : "opacity-0",
         )}>
           {panel.shown && panel.value && <AutomationPanel key={panel.value.id} automation={panel.value} sentence={sentenceOf(panel.value)}
             onClose={() => setOpenId(null)} onDeleted={() => setOpenId(current => current === panel.value?.id ? null : current)}
@@ -163,11 +165,17 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
       <OverlayPresence>{newText !== null && (
         <NewAutomation initialText={newText} onClose={() => setNewText(null)} onSetUpYourself={(kind, botId) => { setNewText(null); setEditing({ kind, botId }); }} />
       )}</OverlayPresence>
-      <OverlayPresence>{editing?.kind === "schedule" && (editRoutine || !editing.id) && <RoutineEditor routine={editRoutine} bots={schedulableBots(visibleBots, team, editRoutine?.botId)} initialBotId={editing.botId} plain onClose={() => setEditing(null)} />}</OverlayPresence>
-      <OverlayPresence>{editing?.kind === "webhook" && (editWebhook || !editing.id) && (
-        <WebhookEditor webhook={editWebhook} bots={visibleBots} initialBotId={editing.botId} onClose={() => setEditing(null)} onCredential={(credential, id) => { saveWebhookCredential(webhookCredentialStore(), id, credential); setOpenId(id); }} />
+      <OverlayPresence>{editing?.kind === "schedule" && (editRoutine || !editing.id) && (
+        <RoutineEditor key={editing.id} routine={editRoutine} bots={schedulableBots(visibleBots, team, editRoutine?.botId)}
+          initialBotId={editing.botId} plain onClose={() => setEditing(null)} />
       )}</OverlayPresence>
-      <OverlayPresence>{editing?.kind === "app" && (editApp || !editing.id) && <AppEventEditor trigger={editApp} bots={visibleBots} initialBotId={editing.botId} onClose={() => setEditing(null)} onSaved={(trigger) => setOpenId(trigger.id)} />}</OverlayPresence>
+      <OverlayPresence>{editing?.kind === "webhook" && (editWebhook || !editing.id) && (
+        <WebhookEditor key={editing.id} webhook={editWebhook} bots={visibleBots} initialBotId={editing.botId} onClose={() => setEditing(null)} onCredential={(credential, id) => { saveWebhookCredential(webhookCredentialStore(), id, credential); setOpenId(id); }} />
+      )}</OverlayPresence>
+      <OverlayPresence>{editing?.kind === "app" && (editApp || !editing.id) && (
+        <AppEventEditor key={editing.id} trigger={editApp} bots={visibleBots} initialBotId={editing.botId}
+          onClose={() => setEditing(null)} onSaved={(trigger) => setOpenId(trigger.id)} />
+      )}</OverlayPresence>
     </ToolPage>
   );
 }

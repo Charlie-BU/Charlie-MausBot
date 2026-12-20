@@ -1,9 +1,13 @@
-import { Check, ChevronDown } from "lucide-react";
-import { Children, isValidElement, useContext, useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { Children, Fragment, isValidElement, useContext, useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { BuiSelect, useBuiScope } from "@/beautiful";
 import { cn } from "@/lib/cn";
 import { SettingsLook } from "./SettingsPrimitives";
-import { SidebarPopoverMenu } from "./SidebarPopoverMenu";
+
+function optionChildren(nodes: ReactNode): ReactNode[] {
+  return Children.toArray(nodes).flatMap(child =>
+    isValidElement<{ children?: ReactNode }>(child) && child.type === Fragment
+      ? optionChildren(child.props.children) : [child]);
+}
 
 function optionText(node: ReactNode): string {
   return Children.toArray(node).map((child) =>
@@ -52,7 +56,7 @@ export function Select({
   }, [value, props.form]);
   const readOptions = (nodes: ReactNode, group?: ComponentProps<"optgroup">) => {
     let heading = group?.label;
-    return Children.toArray(nodes).flatMap((child) => {
+    return optionChildren(nodes).flatMap((child) => {
       if (!isValidElement<ComponentProps<"option">>(child) || child.type !== "option") return [];
       const { label, value, disabled, hidden, children } = child.props;
       const text = label ?? optionText(children);
@@ -61,7 +65,7 @@ export function Select({
       return [option];
     });
   };
-  const options = Children.toArray(children).flatMap((child) =>
+  const options = optionChildren(children).flatMap((child) =>
     isValidElement<ComponentProps<"optgroup">>(child) && child.type === "optgroup"
       ? readOptions(child.props.children, child.props)
       : readOptions(child));
@@ -84,28 +88,11 @@ export function Select({
   };
   return (
     <div {...scope} data-settings-select={settings ? "" : undefined} data-variant={variant} data-size={size}>
-      {settings && !triggerContent ? (
-        <BuiSelect id={id} aria-label={label} disabled={disabled} value={selected} style={{ width: "100%" }}
-          options={visible.map(option => ({ ...option, label: option.text }))}
-          triggerProps={{ ...triggerProps, title }}
-          onChange={change} />
-      ) : (
-        <SidebarPopoverMenu align="end" triggerLook="select"
-          ariaLabel={label ?? options.find((option) => option.value === selected)?.text ?? ""}
-          triggerLabel={label ?? null} triggerTitle={title}
-          triggerProps={{ ...triggerProps, id, disabled }}
-          triggerClassName={triggerContent ? "grid w-full min-w-0 place-items-center" : "bui-select-trigger"}
-          items={visible.map((option, index) => ({
-            key: String(index), label: option.text, heading: option.heading, checked: option.value === selected,
-            disabled: option.disabled, trailing: option.value === selected ? <Check size={14} aria-hidden /> : undefined,
-            onSelect: () => change(option.value),
-          }))}
-          renderTrigger={() => triggerContent ?? <>
-            <span className="bui-select-value">{options.find((option) => option.value === selected)?.text}</span>
-            <ChevronDown size={14} aria-hidden className="bui-select-caret" />
-          </>}
-        />
-      )}
+      <BuiSelect id={id} aria-label={label} disabled={disabled} value={selected} style={{ width: "100%" }}
+        options={visible.map(option => ({ ...option, label: option.text }))}
+        placeholder={options.find(option => option.value === selected)?.text}
+        triggerContent={triggerContent} triggerProps={{ ...triggerProps, "data-bui-hint": title }}
+        onChange={change} />
       <select {...props} ref={field} hidden aria-hidden="true" aria-label={label} tabIndex={-1}
         onFocus={onFocus} onBlur={onBlur} disabled={disabled} value={value} defaultValue={defaultValue}
         onChange={(event) => { setUncontrolled(event.currentTarget.value); onChange?.(event); }}>

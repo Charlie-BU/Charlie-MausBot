@@ -1,10 +1,11 @@
-import { BuiButton, BuiTextField } from "@/beautiful";
+import { BuiButton, BuiDisclosure, BuiInput } from "@/beautiful";
 import { useEffect, useState } from "react";
-import { AlertTriangle, Check, ChevronRight, Copy, Download, ExternalLink, KeyRound, Loader2, LogIn, TerminalSquare, X } from "lucide-react";
+import { AlertTriangle, Check, Copy, Download, ExternalLink, KeyRound, LogIn, TerminalSquare, X } from "lucide-react";
 import { api, ApiError, type InstanceInfo, useStore } from "@/state/store";
 import { cn } from "@/lib/cn";
 import { useSignInStarted } from "@/lib/connect-ai-events";
 import { t } from "@/lib/i18n";
+import { en } from "@/locales";
 import { engineDisplayName } from "@/lib/engine-name";
 import { copyText } from "@/lib/copy-text";
 import { DEVICE_SIGN_IN_COPY, DeviceSignIn, deviceSignInProvider } from "./DeviceSignIn";
@@ -81,7 +82,7 @@ export function CommandRow({
         <BuiButton variant="ghost" size="sm"
           onClick={() => void copy()}
           aria-label={t("engineSetup.copyCommand")}
-          title={t("engineSetup.copyCommand")}
+          data-bui-hint={t("engineSetup.copyCommand")}
           className="shrink-0"
         >
           {copyIcon(12)}
@@ -91,7 +92,7 @@ export function CommandRow({
           <BuiButton variant="primary" size="sm"
             onClick={() => void openTerminal()}
             aria-label={actionLabel}
-            title={actionLabel}
+            data-bui-hint={actionLabel}
             className="shrink-0"
           >
             {status === "opened" ? <Check size={12} /> : <TerminalSquare size={12} />}
@@ -115,7 +116,7 @@ export function CommandRow({
           <BuiButton variant="ghost" size="sm"
             onClick={() => void copy()}
             aria-label={t("engineSetup.copyCommand")}
-            title={t("engineSetup.copyCommand")}
+            data-bui-hint={t("engineSetup.copyCommand")}
             className="shrink-0"
           >
             {copyIcon(12)}
@@ -183,11 +184,10 @@ function ServerEngineInstall({ instance, mode, command, quiet = false }: { insta
 
   return (
     <div className="mt-3 space-y-2">
-      <BuiButton variant={quiet ? "default" : "primary"} block
+      <BuiButton icon={<Download size={14} />} loading={Boolean(busy)} variant={quiet ? "default" : "primary"} block
         disabled={busy}
         onClick={() => void run()}
       >
-        {busy ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
         {busy
           ? t("engineSetup.serverInstalling")
           : t(mode === "update" ? "engineSetup.serverUpdate" : "engineSetup.serverInstall", { name: engineDisplayName(instance) })}
@@ -202,10 +202,9 @@ function ServerEngineInstall({ instance, mode, command, quiet = false }: { insta
       {!busy && <AppCopyNotice instance={instance} />}
       {error && <p role="alert" className="whitespace-pre-wrap text-[12px] leading-relaxed text-bui-danger">{error}</p>}
       {terminalCommand && (
-        <details className="rounded-bui-control border border-bui-line bg-bui-page px-2.5 py-2 text-[12px] text-bui-muted">
-          <summary className="cursor-pointer select-none">{t("engineSetup.preferTerminal")}</summary>
+        <BuiDisclosure className="rounded-bui-control border border-bui-line bg-bui-page px-2.5 py-2 text-[12px] text-bui-muted" summary={t("engineSetup.preferTerminal")}>
           <CommandRow command={terminalCommand} actionLabel={t(mode === "update" ? "engineSetup.openUpdate" : "engineSetup.openInstall")} compact allowTerminal={state.config?.cloudHome !== true} />
-        </details>
+        </BuiDisclosure>
       )}
     </div>
   );
@@ -225,22 +224,18 @@ export function EngineUpdateNotice({
   compact?: boolean;
   quiet?: boolean;
 }) {
+  const title = update.title === en["engineSetup.contextUpdate"] ? t("engineSetup.contextUpdate") : update.title;
   const action = update.command && (instance?.install?.server && update.serverInstall !== false
     ? <ServerEngineInstall instance={instance} mode="update" command={update.command} quiet={quiet} />
     : <CommandRow command={update.command} actionLabel={t("engineSetup.openUpdate")} compact />);
   if (compact) {
     return (
-      <details data-engine-update-notice className={cn("group/update shrink-0 rounded-bui-control bg-bui-orange-tint", className)}>
-        <summary className="flex cursor-pointer list-none items-center gap-2 rounded-bui-control px-2.5 py-2 text-[12px] font-medium leading-4 text-bui-warning [&::-webkit-details-marker]:hidden">
-          <AlertTriangle size={14} aria-hidden className="shrink-0" />
-          <span className="min-w-0 flex-1 break-words">{update.title}</span>
-          <ChevronRight size={14} aria-hidden className="shrink-0 transition-transform group-open/update:rotate-90 rtl:-scale-x-100" />
-        </summary>
+      <BuiDisclosure data-engine-update-notice className={cn("shrink-0 rounded-bui-control bg-bui-orange-tint", className)} triggerClassName="bui-engine-notice" summary={<span className="flex items-center gap-2 text-bui-warning"><AlertTriangle size={14} aria-hidden className="shrink-0" />{title}</span>}>
         <div className="px-2.5 pb-2.5 text-[12px] leading-relaxed text-bui-ink">
           <p className="break-words">{update.message}</p>
           {action}
         </div>
-      </details>
+      </BuiDisclosure>
     );
   }
   return (
@@ -251,7 +246,7 @@ export function EngineUpdateNotice({
       <div className="flex items-start gap-2">
         <AlertTriangle size={14} className="mt-0.5 shrink-0 text-bui-warning" aria-hidden="true" />
         <div className="min-w-0">
-          <div className="text-[13px] font-semibold text-bui-ink">{update.title}</div>
+          <div className="text-[13px] font-semibold text-bui-ink">{title}</div>
           <p className="mt-0.5 text-[12px] leading-relaxed text-bui-muted">{update.message}</p>
         </div>
       </div>
@@ -375,11 +370,10 @@ function ManagedEngineSetup({ instance, signInOnly }: { instance: InstanceInfo; 
   if (!signInOnly) {
     return (
       <div className="mt-3">
-        <BuiButton variant="primary" block
+        <BuiButton icon={<Download size={14} />} loading={busy === "install"} variant="primary" block
           disabled={busy !== null}
           onClick={() => void install()}
         >
-          {busy === "install" ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
           {busy === "install" ? t("engineSetup.installing") : managed.label}
         </BuiButton>
         <p className="mt-1.5 text-center text-[11px] text-bui-muted">
@@ -394,11 +388,10 @@ function ManagedEngineSetup({ instance, signInOnly }: { instance: InstanceInfo; 
   return (
     <div className="mt-3 space-y-2">
       {cloudHome && <p className="text-[12px] leading-relaxed text-bui-muted">{t("engineSetup.cloudPasteHint")}</p>}
-      <BuiButton variant="primary" block
+      <BuiButton icon={<LogIn size={14} />} loading={busy === "signin"} variant="primary" block
         disabled={busy !== null}
         onClick={() => void signIn()}
       >
-        {busy === "signin" ? <Loader2 size={14} className="animate-spin" /> : <LogIn size={14} />}
         {busy === "signin"
           ? t("engineSetup.startingGoogle")
           : flow
@@ -414,9 +407,9 @@ function ManagedEngineSetup({ instance, signInOnly }: { instance: InstanceInfo; 
           <div data-redirect-paste className="rounded-bui-control border border-bui-line bg-bui-page px-2.5 py-2 text-[12px] text-bui-muted">
             <p>{t(cloudHome ? "engineSetup.cloudPasteSummary" : "engineSetup.otherComputer")}</p>
             <p className="mt-2 leading-relaxed">{t("engineSetup.otherComputerHint")}</p>
-            <BuiTextField
+            <BuiInput
               value={callbackUrl}
-              onChange={(event) => setCallbackUrl(event.target.value)}
+              onChange={setCallbackUrl}
               aria-label={t("engineSetup.otherComputerUrl")}
               placeholder="http://127.0.0.1:…/?code=…"
               className="mt-2 w-full"
@@ -476,7 +469,7 @@ export function InstanceAccountNotes({ instance, listsModels }: { instance: Inst
     : null;
   return (
     <>
-      {account !== null && <p className="mt-1 truncate text-[12px] leading-4 text-bui-muted" title={account}>{account}</p>}
+      {account !== null && <p className="mt-1 truncate text-[12px] leading-4 text-bui-muted" data-hint-truncated="" data-bui-hint={account}>{account}</p>}
       {instance.modelsUnconfirmed && listsModels && (
         <p data-models-unconfirmed className="mt-1 text-[12px] leading-4 text-bui-muted">
           {t("model.unconfirmed", { name: instance.displayName })}
@@ -541,8 +534,7 @@ function CheckEnginesAgain() {
   const { refreshInstances } = useStore();
   const [busy, setBusy] = useState(false);
   return (
-    <BuiButton disabled={busy} onClick={() => { setBusy(true); void refreshInstances().finally(() => setBusy(false)); }}>
-      {busy && <Loader2 size={12} className="animate-spin" aria-hidden="true" />}
+    <BuiButton loading={Boolean(busy)} disabled={busy} onClick={() => { setBusy(true); void refreshInstances().finally(() => setBusy(false)); }}>
       {t("common.checkAgain")}
     </BuiButton>
   );
@@ -662,10 +654,9 @@ export function EngineSetup({
       </div>
 
       {instance.snapshot.state === "unavailable" && instance.snapshot.reason && !cloudReasonHidden && (quiet ? (
-        <details data-engine-setup-reason className="mt-2 text-[12px] leading-4 text-bui-muted">
-          <summary className="cursor-pointer select-none hover:text-bui-muted">{t("engineSetup.details")}</summary>
+        <BuiDisclosure data-engine-setup-reason className="mt-2 text-[12px] leading-4 text-bui-muted" summary={t("engineSetup.details")}>
           <p className="mt-1 whitespace-pre-wrap">{instance.snapshot.reason}</p>
-        </details>
+        </BuiDisclosure>
       ) : (
         <p role="alert" className="mt-2 text-[12px] leading-relaxed text-bui-danger">
           {instance.snapshot.reason}
@@ -678,10 +669,9 @@ export function EngineSetup({
         <>
           <DeviceSignIn key={instance.instanceId} instanceId={instance.instanceId} browserPkce={browserSignIn} provider={provider} onStart={signInStarted} />
           {deviceSignIn && provider !== "codex" && signInCommand && serverTerminal(cloudHome) && (
-            <details className="mt-2 rounded-bui-control border border-bui-line bg-bui-page px-2.5 py-2 text-[12px] text-bui-muted">
-              <summary className="cursor-pointer select-none">{t("engineSetup.preferTerminal")}</summary>
+            <BuiDisclosure className="mt-2 rounded-bui-control border border-bui-line bg-bui-page px-2.5 py-2 text-[12px] text-bui-muted" summary={t("engineSetup.preferTerminal")}>
               <CommandRow command={signInCommand} actionLabel={t("engineSetup.openSignIn")} compact />
-            </details>
+            </BuiDisclosure>
           )}
         </>
       ) : pasteSignIn ? (

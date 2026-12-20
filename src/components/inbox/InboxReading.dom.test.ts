@@ -19,7 +19,7 @@ import { initialState, StoreContext, type AppState } from "@/state/store";
 import { beginInboxResponse, closeInbox, currentInboxPanel, currentInbox, doneInboxRow, openInbox, readInboxLine, setInboxView } from "@/state/inbox";
 import type { InboxRow, InboxView } from "../../../shared/inbox";
 import { InboxPanel } from "./InboxPanel";
-import { answerKindOf, choicesLine, headlineOf, nextAfter, recommendedOf } from "./inbox-answer";
+import { answerKindOf, choicesLine, headlineOf, matchesSearch, nextAfter, recommendedOf } from "./inbox-answer";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -76,6 +76,17 @@ afterEach(() => {
 });
 
 describe("the inbox's words", () => {
+  it("names a structured tool request while keeping its arguments searchable and commands intact", () => {
+    const row: InboxRow = { ...why, text: "Approval", card: {
+      title: "Approval", tool: "mcp__composio__COMPOSIO_SEARCH_TOOLS", subtitle: '{"queries":["mail"]}', options: [], requestId: "req-tools",
+    } };
+    expect(headlineOf(row)).toBe("search tools");
+    expect(matchesSearch(row, "search tools")).toBe(true);
+    expect(matchesSearch(row, "mail")).toBe(true);
+    expect(headlineOf({ ...row, card: { ...row.card!, tool: "Bash", subtitle: "[ -f report.md ]" } })).toBe("[ -f report.md ]");
+    expect(headlineOf({ ...row, card: { ...row.card!, subtitle: "[Open report](report.md)" } })).toBe("[Open report](report.md)");
+  });
+
   it("marks the recommended choice, joins the choices and says what a line is about", () => {
     expect(recommendedOf("Small team (Recommended)")).toEqual({ label: "Small team", recommended: true });
     expect(recommendedOf("Enterprise")).toEqual({ label: "Enterprise", recommended: false });

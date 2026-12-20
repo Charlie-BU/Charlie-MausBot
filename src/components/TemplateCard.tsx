@@ -1,11 +1,10 @@
-import { BuiAction, BuiButton, BuiCheckbox, BuiDialogBody, BuiDialogHeader, BuiTextField, useBuiScope } from "@/beautiful";
-import { useDialogResize } from "@/hooks/use-dialog-resize";
+import { useOverlayPhase } from "@/components/ModalPresence";
+import { BuiButton, BuiCheckbox, BuiDisclosure, BuiInput, BuiModal, IconLoader } from "@/beautiful";
 import { OverlayPresence } from "@/components/ModalPresence";
 // A shareable template of a bot or a department: its card (in the chat and in the department's Share), what it brings
 // (the Details sheet, also Import's preview), and the card's actions.
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { overlayPortal as createPortal } from "@/components/ModalPresence";
-import { ArrowUpRight, Check, ChevronDown, Copy, FolderDown, Github, Library, Loader2, MoreHorizontal, RefreshCw, Trash2, Upload } from "lucide-react";
+import { useEffect, useId, useState, type ReactNode } from "react";
+import { ArrowUpRight, Check, Copy, FolderDown, Github, Library, MoreHorizontal, RefreshCw, Trash2, Upload } from "lucide-react";
 
 import { COMMUNITY_UPLOAD_URL, TEMPLATE_UPDATE_MESSAGE, type TemplateAvatar, type TemplateCard, type TemplateDetails, type TemplateRepoPublish } from "../../shared/share-card";
 import { botBodyId } from "../../shared/bot-body";
@@ -16,10 +15,9 @@ import { useCopyFeedback } from "@/lib/copy-text";
 import { t } from "@/lib/i18n";
 import { addToTeamTemplates, askBot, countsLine, deleteTemplate, githubConnection, publishTemplate, publishToRepo, saveTemplateFolder, templateDetails } from "@/lib/template-share";
 import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
-import { useModalDialog } from "@/hooks/use-modal-dialog";
 import { useStore, type Message } from "@/state/store";
 import { BotAvatar } from "./Avatar";
-import { SidebarPopoverMenu, type SidebarMenuItem } from "./SidebarPopoverMenu";
+import { ActionMenu, type SidebarMenuItem } from "./SidebarPopoverMenu";
 
 const FACES = 4;
 const STATUS_KEY = {
@@ -56,13 +54,13 @@ export function TemplateCardBody({ card }: { card: TemplateCard }) {
       <TemplateFaces avatars={card.avatars} />
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-2">
-          <span dir="auto" className="min-w-0 truncate text-[13px] font-medium text-bui-ink" title={card.name}>{card.name}</span>
+          <span dir="auto" className="min-w-0 truncate text-[13px] font-medium text-bui-ink" data-hint-truncated="" data-bui-hint={card.name}>{card.name}</span>
           <span className={cn("shrink-0 rounded-bui-chip px-2 py-1 text-[12px] bg-bui-canvas", card.status === "failed" ? "text-bui-danger" : "text-bui-muted")}>
-            {card.status === "publishing" && <Loader2 size={11} aria-hidden="true" className="animate-spin motion-reduce:animate-none" />}
+            {card.status === "publishing" && <IconLoader size={11} aria-hidden="true" className="motion-reduce:animate-none" />}
             {t(STATUS_KEY[card.status])}
           </span>
         </div>
-        {card.tagline && <p dir="auto" className="mt-0.5 truncate text-[13px] text-bui-muted" title={card.tagline}>{card.tagline}</p>}
+        {card.tagline && <p dir="auto" className="mt-0.5 truncate text-[13px] text-bui-muted" data-hint-truncated="" data-bui-hint={card.tagline}>{card.tagline}</p>}
         {counts && <p className="mt-0.5 text-[12px] text-bui-muted">{counts}</p>}
         <p className="mt-0.5 text-[12px] text-bui-muted">{t("template.neverShared")}</p>
         {card.redacted > 0 && <p className="mt-0.5 text-[12px] text-bui-muted">{card.redacted === 1 ? t("template.redactedOne") : t("template.redactedMany", { count: card.redacted })}</p>}
@@ -141,8 +139,8 @@ export function TemplateButtons({ actions, primary, view, extra }: {
   const { card, busy } = actions;
   if (card.status === "gone") return null;
   const saveButton = (
-    <BuiButton variant={card.fallback ? "primary" : "default"} size="sm" data-template-save onClick={() => void actions.save()} disabled={busy !== null}>
-      {busy === "save" ? <Loader2 size={14} aria-hidden="true" className="animate-spin motion-reduce:animate-none" /> : <FolderDown size={14} aria-hidden="true" />}{t("template.saveFolder")}
+    <BuiButton icon={<FolderDown size={14} aria-hidden="true" />} loading={busy === "save"} variant={card.fallback ? "primary" : "default"} size="sm" data-template-save onClick={() => void actions.save()} disabled={busy !== null}>
+      {t("template.saveFolder")}
     </BuiButton>
   );
   return (
@@ -158,8 +156,7 @@ export function TemplateButtons({ actions, primary, view, extra }: {
           <ArrowUpRight size={14} aria-hidden="true" />{view.label}
         </BuiButton>}
       </> : (
-        <BuiButton variant="primary" size="sm" data-template-publish onClick={() => void actions.publish()} disabled={busy !== null || card.status === "publishing"}>
-          {card.status === "publishing" ? <Loader2 size={14} aria-hidden="true" className="animate-spin motion-reduce:animate-none" /> : <Upload size={14} aria-hidden="true" />}
+        <BuiButton icon={<Upload size={14} aria-hidden="true" />} loading={card.status === "publishing"} variant="primary" size="sm" data-template-publish onClick={() => void actions.publish()} disabled={busy !== null || card.status === "publishing"}>
           {card.status === "failed" ? t("common.tryAgain") : primary}
         </BuiButton>
       )}
@@ -175,7 +172,7 @@ export function TemplateNotes({ actions }: { actions: TemplateActions }) {
     {card.fallback && <p className="mt-1.5 text-[12px] text-bui-muted">{t(card.fallback === "sign_in" ? "template.signInToPublish" : "template.publishUnavailable")}</p>}
     {card.status === "failed" && card.error && <p role="alert" dir="auto" className="mt-1.5 text-[12px] text-bui-danger">{card.error}</p>}
     {error && <p role="alert" dir="auto" className="mt-1.5 text-[12px] text-bui-danger">{error}</p>}
-    {saved && <p role="status" dir="auto" className="mt-1.5 truncate text-[12px] text-bui-muted" title={saved}>{t("template.savedTo", { path: saved })}</p>}
+    {saved && <p role="status" dir="auto" className="mt-1.5 truncate text-[12px] text-bui-muted" data-hint-truncated="" data-bui-hint={saved}>{t("template.savedTo", { path: saved })}</p>}
     {teamNote && <p role="status" dir="auto" className="mt-1.5 text-[12px] text-bui-muted">{teamNote}</p>}
   </>;
 }
@@ -217,9 +214,8 @@ export function TemplateChatCard({ message, botId, threadId }: { message: Messag
       <TemplateButtons actions={actions} primary={t("template.publish")} view={{ label: t("template.viewOnGithub"), url: card.link }}
         extra={card.status === "gone" ? null : <>
           <BuiButton size="sm" data-template-details onClick={() => setDetails(true)}>{t("template.details")}</BuiButton>
-          <SidebarPopoverMenu items={overflow} ariaLabel={t("template.more")} triggerTitle={t("template.more")} align="end"
-            triggerClassName="flex shrink-0 rounded-full"
-            renderTrigger={() => <span className="bui-press bui-press-icon"><MoreHorizontal size={14} aria-hidden="true" /></span>} />
+          <ActionMenu items={overflow} ariaLabel={t("template.more")} triggerTitle={t("template.more")} align="end"
+            icon={<MoreHorizontal size={14} aria-hidden="true" />} />
         </>} />
       <TemplateNotes actions={actions} />
       <OverlayPresence>{details && <TemplateDetailsSheet id={card.id} name={card.name} onClose={() => setDetails(false)} />}</OverlayPresence>
@@ -229,18 +225,14 @@ export function TemplateChatCard({ message, botId, threadId }: { message: Messag
 }
 
 function Disclosure({ label, count, children }: { label: string; count?: number; children: ReactNode }) {
-  const [open, setOpen] = useState(false);
-  const id = useId();
   return (
-    <div className="border-b border-bui-line/35 last:border-b-0">
-      <BuiAction kind="row" aria-expanded={open} aria-controls={id} onClick={() => setOpen((value) => !value)}
-        className="flex min-h-9 w-full items-center gap-2 rounded-bui-chip px-1 text-start text-[13px] text-bui-ink interaction:bg-bui-hover">
-        <span className="min-w-0 flex-1 truncate font-medium">{label}</span>
+    <BuiDisclosure className="border-b border-bui-line/35 last:border-b-0" triggerClassName="w-full min-h-9"
+      summary={<span className="flex min-w-0 items-center justify-between gap-2">
+        <span className="truncate">{label}</span>
         {count !== undefined && <span className="text-[12px] text-bui-muted tabular-nums">{count}</span>}
-        <ChevronDown size={14} aria-hidden="true" className={cn("shrink-0 text-bui-muted transition-transform duration-[120ms] motion-reduce:transition-none", open && "rotate-180")} />
-      </BuiAction>
-      <div id={id} hidden={!open} className="px-1 pb-3 text-[13px] leading-relaxed text-bui-muted">{children}</div>
-    </div>
+      </span>}>
+      <div className="px-1 pb-3 text-[13px] leading-relaxed text-bui-muted">{children}</div>
+    </BuiDisclosure>
   );
 }
 
@@ -290,32 +282,11 @@ export function TemplateDetailsBody({ details }: { details: TemplateDetails }) {
   );
 }
 
-/** A modal frame: title, a scrolling body and a footer. Escape and a click outside close it. */
-export function TemplateModal({ title, onClose, children, footer, labelledBy }: {
-  title: ReactNode; onClose: () => void; children: ReactNode; footer?: ReactNode; labelledBy: string;
-}) {
-  const scope = useBuiScope("bui-backdrop z-[60]");
-  const dialogRef = useRef<HTMLDivElement | null>(null);
-  useModalDialog(dialogRef, onClose);
-  useDialogResize(dialogRef);
-  return createPortal(
-    <div {...scope} onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={labelledBy} tabIndex={-1}
-        className="bui-modal">
-        <BuiDialogHeader id={labelledBy} title={title} onClose={onClose} closeLabel={t("common.close")} />
-        <BuiDialogBody>{children}</BuiDialogBody>
-        {footer && <footer className="bui-dialog-footer">{footer}</footer>}
-      </div>
-    </div>,
-    document.body,
-  );
-}
-
 /** The read-only Details sheet for a template this app made. */
 export function TemplateDetailsSheet({ id, name, onClose }: { id: string; name: string; onClose: () => void }) {
+  const open = useOverlayPhase() !== "out";
   const [details, setDetails] = useState<TemplateDetails | null>(null);
   const [error, setError] = useState("");
-  const titleId = useId();
   useEffect(() => {
     let live = true;
     templateDetails(id).then((answer) => { if (live) setDetails(answer.details); },
@@ -323,12 +294,12 @@ export function TemplateDetailsSheet({ id, name, onClose }: { id: string; name: 
     return () => { live = false; };
   }, [id]);
   return (
-    <TemplateModal title={name} labelledBy={titleId} onClose={onClose}
-      footer={<BuiButton onClick={onClose}>{t("common.close")}</BuiButton>}>
+    <BuiModal open={open} animateResize closeLabel={t("common.close")} title={name} onClose={onClose}
+      footer={<BuiButton onClick={onClose}>{t("common.done")}</BuiButton>}>
       {details ? <TemplateDetailsBody details={details} />
         : error ? <p role="alert" className="text-[13px] text-bui-danger">{error}</p>
-        : <p role="status" className="flex items-center gap-2 text-[13px] text-bui-muted"><Loader2 size={14} aria-hidden="true" className="animate-spin motion-reduce:animate-none" />{t("template.loading")}</p>}
-    </TemplateModal>
+        : <p role="status" className="flex items-center gap-2 text-[13px] text-bui-muted"><IconLoader size={14} aria-hidden="true" className="motion-reduce:animate-none" />{t("template.loading")}</p>}
+    </BuiModal>
   );
 }
 
@@ -338,9 +309,10 @@ export function TemplateDetailsSheet({ id, name, onClose }: { id: string; name: 
 /** `missing`: connect GitHub in Apps; `refused`: the server's own sentence (the team's Rules, Apps unreachable, no access). */
 type Connection = { state: "checking" } | { state: "connected" } | { state: "missing" } | { state: "refused"; error: string };
 
-const repoSpinner = <Loader2 size={14} aria-hidden="true" className="animate-spin motion-reduce:animate-none" />;
+const repoSpinner = <IconLoader size={14} aria-hidden="true" className="motion-reduce:animate-none" />;
 
 export function TemplateRepoPublishDialog({ card, onClose }: { card: Pick<TemplateCard, "id" | "name">; onClose: () => void }) {
+  const open = useOverlayPhase() !== "out";
   const { dispatch } = useStore();
   const [connection, setConnection] = useState<Connection>({ state: "checking" });
   const [repo, setRepo] = useState("");
@@ -352,13 +324,15 @@ export function TemplateRepoPublishDialog({ card, onClose }: { card: Pick<Templa
   const titleId = useId(), repoId = useId(), folderId = useId();
 
   useEffect(() => {
+    if (!open) return;
     let live = true;
+    setConnection({ state: "checking" });
     githubConnection().then((answer) => {
       if (!live) return;
       setConnection(answer.connected ? { state: "connected" } : answer.reason === "not_connected" || !answer.error ? { state: "missing" } : { state: "refused", error: answer.error });
     }, (cause: unknown) => { if (live) setConnection({ state: "refused", error: cause instanceof Error && cause.message ? cause.message : t("template.failed") }); });
     return () => { live = false; };
-  }, []);
+  }, [open, card.id]);
 
   const publish = async () => {
     if (busy || !repo.trim()) return;
@@ -379,7 +353,7 @@ export function TemplateRepoPublishDialog({ card, onClose }: { card: Pick<Templa
   };
 
   const footer = done ? <>
-    <BuiButton onClick={onClose}>{t("common.close")}</BuiButton>
+    <BuiButton onClick={onClose}>{t("common.done")}</BuiButton>
     <BuiButton variant="primary" onClick={() => void openExternalLink(done.url).catch(() => {})}>
       <ArrowUpRight size={14} aria-hidden="true" />{t(done.kind === "pull_request" ? "template.viewPullRequest" : "template.viewOnGithub")}
     </BuiButton>
@@ -387,7 +361,7 @@ export function TemplateRepoPublishDialog({ card, onClose }: { card: Pick<Templa
     <BuiButton onClick={onClose}>{t("common.cancel")}</BuiButton>
     <BuiButton variant="primary" data-template-open-apps onClick={openApps}>{t("template.repo.openApps")}</BuiButton>
   </> : connection.state === "refused" ? (
-    <BuiButton onClick={onClose}>{t("common.close")}</BuiButton>
+    <BuiButton onClick={onClose}>{t("common.done")}</BuiButton>
   ) : <>
     <BuiButton onClick={onClose} disabled={busy}>{t("common.cancel")}</BuiButton>
     <BuiButton variant="primary" htmlType="submit" form={titleId} data-template-repo-publish disabled={busy || connection.state !== "connected" || !repo.trim()}>
@@ -396,7 +370,7 @@ export function TemplateRepoPublishDialog({ card, onClose }: { card: Pick<Templa
   </>;
 
   return (
-    <TemplateModal title={t("template.repo.title")} labelledBy={`${titleId}-title`} onClose={() => { if (!busy) onClose(); }} footer={footer}>
+    <BuiModal open={open} animateResize closeLabel={t("common.close")} title={t("template.repo.title")} onClose={() => { if (!busy) onClose(); }} footer={footer}>
       <div data-template-repo={card.id}>
         {done ? (
           <p role="status" dir="auto" className="text-[13px] text-bui-muted">{t(done.kind === "pull_request" ? "template.repo.pullRequestOpened" : "template.repo.committed", { branch: done.branch })}</p>
@@ -410,11 +384,11 @@ export function TemplateRepoPublishDialog({ card, onClose }: { card: Pick<Templa
           <form id={titleId} onSubmit={(event) => { event.preventDefault(); void publish(); }} className="flex flex-col gap-3">
             <div>
               <label htmlFor={repoId} className="text-[13px] font-medium text-bui-ink">{t("template.repo.repoLabel")}</label>
-              <BuiTextField id={repoId} dir="ltr" autoFocus value={repo} onChange={(event) => setRepo(event.target.value)} placeholder={t("template.repo.repoPlaceholder")} spellCheck={false} className="mt-1.5" />
+              <BuiInput id={repoId} dir="ltr" autoFocus value={repo} onChange={setRepo} placeholder={t("template.repo.repoPlaceholder")} spellCheck={false} className="mt-1.5" />
             </div>
             <div>
               <label htmlFor={folderId} className="text-[13px] font-medium text-bui-ink">{t("template.repo.folderLabel")}</label>
-              <BuiTextField id={folderId} dir="ltr" value={folder} onChange={(event) => setFolder(event.target.value)} spellCheck={false} className="mt-1.5" />
+              <BuiInput id={folderId} dir="ltr" value={folder} onChange={setFolder} spellCheck={false} className="mt-1.5" />
             </div>
             <label className="flex items-center gap-2 text-[13px] text-bui-ink">
               <BuiCheckbox checked={direct} onChange={(event) => setDirect(event.target.checked)} />{t("template.repo.direct")}
@@ -424,6 +398,6 @@ export function TemplateRepoPublishDialog({ card, onClose }: { card: Pick<Templa
         )}
         {error && <p role="alert" dir="auto" className="mt-3 text-[13px] text-bui-danger">{error}</p>}
       </div>
-    </TemplateModal>
+    </BuiModal>
   );
 }

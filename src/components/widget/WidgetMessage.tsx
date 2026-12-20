@@ -1,4 +1,4 @@
-import { BuiAction, useBuiScope } from "@/beautiful";
+import { BuiButton, useBuiScope } from "@/beautiful";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { CircleAlert, X } from "lucide-react";
 import { useStore, type Message } from "@/state/store";
@@ -244,7 +244,7 @@ function WidgetCard({ botId, threadId, messageId, payload, viewOnly }: { botId: 
                     <bdi dir="auto" className="min-w-0 truncate">{statusText}</bdi>
                   </p>
                 )}
-                {title && <div title={title} className="truncate text-[15px] font-semibold leading-6 text-bui-ink"><bdi dir="auto">{title}</bdi></div>}
+                {title && <div data-hint-truncated="" data-bui-hint={title} className="truncate text-[15px] font-semibold leading-6 text-bui-ink"><bdi dir="auto">{title}</bdi></div>}
                 {caption && <div dir="auto" className="mt-0.5 text-[13px] leading-snug text-bui-muted">{caption}</div>}
               </div>
               {meta && <span dir="auto" className="mt-1 shrink-0 whitespace-nowrap text-[12px] leading-4 tabular-nums text-bui-muted">{meta}</span>}
@@ -276,9 +276,9 @@ function WidgetCard({ botId, threadId, messageId, payload, viewOnly }: { botId: 
       ariaLabel={name}
       icon={settled.tone === "cancel" ? <X size={13} /> : undefined}
       action={(
-        <BuiAction kind="inline" aria-expanded={details} aria-controls={detailsId} onClick={() => setDetails((open) => !open)} className="inline-flex items-center gap-1 hover:underline">
+        <BuiButton variant="text" aria-expanded={details} aria-controls={detailsId} onClick={() => setDetails((open) => !open)} className="inline-flex items-center gap-1 hover:underline">
           {details ? t("question.hideDetails") : t("question.details")}
-        </BuiAction>
+        </BuiButton>
       )}
       detail={details && <div id={detailsId} className="mt-2">{card}</div>}
     >

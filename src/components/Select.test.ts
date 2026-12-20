@@ -9,7 +9,7 @@ describe("Select", () => {
       createElement("option", { value: "low" }, "Low"), createElement("option", { value: "high" }, "High")));
     expect(html).toContain('data-theme="system"');
     expect(html).toContain("bui-select-trigger");
-    expect(html).toContain('aria-haspopup="menu"');
+    expect(html).toContain('aria-haspopup="listbox"');
     expect(html).toContain('aria-label="Effort"');
     expect(html).toMatch(/<select[^>]*hidden=""[^>]*tabindex="-1"/i);
     expect(html).toContain('class="bui-select-value">Low');

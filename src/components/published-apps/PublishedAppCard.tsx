@@ -1,4 +1,4 @@
-import { BuiAction, BuiBadge, BuiButton } from "@/beautiful";
+import { BuiBadge, BuiButton } from "@/beautiful";
 import { useState } from "react";
 import { ArrowUpRight, Check, Copy, Eye, MessageSquare, Settings2, Trash2 } from "lucide-react";
 
@@ -47,15 +47,15 @@ export function PublishedAppCard({ app, onOpen, onPreview, onAsk, onDelete }: {
   return (
     <li data-published-app={app.id} data-source={app.source} className="flex flex-col overflow-hidden rounded-bui-card bg-bui-surface shadow-bui-card">
       {online ? (
-        <BuiAction kind="custom" onClick={onPreview} aria-label={t("publishedApps.card.previewOf", { name: app.title })} className="block w-full border-b border-bui-line text-left focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-bui-brand">
+        <BuiButton variant="ghost" onClick={onPreview} aria-label={t("publishedApps.card.previewOf", { name: app.title })} className="block h-auto w-full rounded-none p-0 border-b border-bui-line text-left focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-bui-brand">
           <SiteThumb url={app.url} title={app.title} loginOnly={app.access === "netlify-team"} />
-        </BuiAction>
+        </BuiButton>
       ) : (
         <div className="border-b border-bui-line"><SiteThumb url="" title={app.title} loginOnly /></div>
       )}
       <div className="flex min-w-0 flex-1 flex-col gap-2 p-3.5">
         <div className="min-w-0">
-          <h2 dir="auto" className="truncate text-[15px] font-semibold text-bui-ink" title={app.title}>{app.title}</h2>
+          <h2 dir="auto" className="truncate text-[15px] font-semibold text-bui-ink" data-hint-truncated="" data-bui-hint={app.title}>{app.title}</h2>
           <p dir="auto" className="mt-0.5 truncate text-[13px] text-bui-muted">{facts}</p>
           <p className="mt-1.5 flex flex-wrap gap-1.5">
             <BuiBadge data-app-source={app.source}>{t(SOURCE[app.source])}</BuiBadge>
@@ -68,19 +68,17 @@ export function PublishedAppCard({ app, onOpen, onPreview, onAsk, onDelete }: {
           {online && <BuiButton size="sm" onClick={() => onOpen(app.url)}><ArrowUpRight size={14} aria-hidden="true" />{t("chat.page.open")}</BuiButton>}
           <span className="ms-auto flex items-center">
             {online && (
-              <BuiAction kind="icon" onClick={copy} aria-label={t("chat.page.copyLink")} title={t(copied === "copied" ? "chat.page.copied" : "chat.page.copyLink")}>
-                {copied === "copied" ? <Check size={15} /> : <Copy size={15} />}
-              </BuiAction>
+              <BuiButton variant="ghost" size="sm" onClick={copy} aria-label={t("chat.page.copyLink")} data-bui-hint={t(copied === "copied" ? "chat.page.copied" : "chat.page.copyLink")} icon={copied === "copied" ? <Check size={15} /> : <Copy size={15} />} />
             )}
-            {onAsk && <BuiAction kind="icon" onClick={onAsk} aria-label={t("publishedApps.card.ask", { bot: app.bot.name })} title={t("publishedApps.card.ask", { bot: app.bot.name })}><MessageSquare size={15} /></BuiAction>}
-            {app.manageUrl && <BuiAction kind="icon" onClick={() => onOpen(app.manageUrl!)} aria-label={t("publishedApps.card.manage")} title={t("publishedApps.card.manage")}><Settings2 size={15} /></BuiAction>}
-            {app.canDelete && <BuiAction kind="icon" className="hover:text-bui-danger" onClick={() => { setProblem(null); setConfirming(true); }} aria-label={t("publishedApps.card.delete", { name: app.title })} title={t("common.delete")}><Trash2 size={15} /></BuiAction>}
+            {onAsk && <BuiButton variant="ghost" size="sm" onClick={onAsk} aria-label={t("publishedApps.card.ask", { bot: app.bot.name })} data-bui-hint={t("publishedApps.card.ask", { bot: app.bot.name })} icon={<MessageSquare size={15} />} />}
+            {app.manageUrl && <BuiButton variant="ghost" size="sm" onClick={() => onOpen(app.manageUrl!)} aria-label={t("publishedApps.card.manage")} data-bui-hint={t("publishedApps.card.manage")} icon={<Settings2 size={15} />} />}
+            {app.canDelete && <BuiButton variant="ghost" size="sm" className="hover:text-bui-danger" onClick={() => { setProblem(null); setConfirming(true); }} aria-label={t("publishedApps.card.delete", { name: app.title })} data-bui-hint={t("common.delete")} icon={<Trash2 size={15} />} />}
           </span>
         </div>
         {problem && (
           <p role="alert" className="text-[12px] leading-snug text-bui-danger">
             {problem.text}{" "}
-            {problem.manageUrl && <BuiAction kind="link" onClick={() => onOpen(problem.manageUrl!)}>{t("publishedApps.card.manage")}</BuiAction>}
+            {problem.manageUrl && <BuiButton variant="link" onClick={() => onOpen(problem.manageUrl!)}>{t("publishedApps.card.manage")}</BuiButton>}
           </p>
         )}
       </div>

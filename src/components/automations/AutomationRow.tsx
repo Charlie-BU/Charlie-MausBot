@@ -1,6 +1,6 @@
 import { useId } from "react";
 import { AppWindow, CalendarClock, Share2 } from "lucide-react";
-import { BuiAction, BuiSwitch } from "@/beautiful";
+import { BuiButton, BuiSwitch } from "@/beautiful";
 import { automationSentence, automationStatus, automationSubtitle, runLine, statusLine, type Automation } from "@/lib/automations";
 import { t } from "@/lib/i18n";
 import { isRoutineProblemRun } from "@/lib/routines";
@@ -34,11 +34,11 @@ export function AutomationRow({ automation, botName, active, actions, onOpen, on
       <div className="min-w-0 flex-1">
         <div className="bui-automation-summary">
           <div className="min-w-0">
-            <BuiAction kind="custom" onClick={onOpen} aria-expanded={active}
+            <BuiButton variant="ghost" data-automation-open="" onClick={onOpen} aria-expanded={active}
               aria-describedby={name ? description : undefined}
-              className="block max-w-full text-start text-[14px] font-semibold leading-5 [overflow-wrap:anywhere] after:absolute after:inset-0">
+              className="block h-auto max-w-full p-0 text-start text-bui-ink whitespace-normal text-[14px] font-semibold leading-5 [overflow-wrap:anywhere] after:absolute after:inset-0">
               {name || sentence}
-            </BuiAction>
+            </BuiButton>
             {name && schedule && <span id={description} className="sr-only">{sentence}</span>}
             {name && schedule && automation.instructions.trim() && (
               <div aria-hidden title={sentence} className="mt-1 line-clamp-1 text-[13px] leading-5 text-bui-muted">{automation.instructions.trim().slice(0, 180)}</div>
@@ -56,9 +56,9 @@ export function AutomationRow({ automation, botName, active, actions, onOpen, on
           </div>
         )}
         {problem && (
-          <BuiAction kind="inline" onClick={onOpen} className="relative mt-1 text-start text-bui-danger">
+          <BuiButton variant="text" onClick={onOpen} className="relative mt-1 text-start text-bui-danger">
             {problem.when} {problem.mark} {problem.text}
-          </BuiAction>
+          </BuiButton>
         )}
         {!!automation.noStartStreak && (
           <div className="mt-1 text-[13px] text-bui-warning" data-automation-no-start="">{t("routines.noStartStreak", { count: automation.noStartStreak })}</div>

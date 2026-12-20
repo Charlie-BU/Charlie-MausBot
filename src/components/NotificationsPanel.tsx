@@ -10,7 +10,7 @@ import { BotAvatar, type BotAvatarProps } from "./Avatar";
 import { threadUpdatedLabel } from "./SidebarThreadRow";
 import type { NotificationLogEntry, NotifyKind } from "../../shared/notification";
 import { plainPreviewText } from "../../shared/plain-preview";
-import { BuiBadge, BuiButton, BuiIconButton, BuiListRow, BuiSelect, useBuiScope, type BadgeTone } from "@/beautiful";
+import { BuiBadge, BuiButton, BuiEmpty, BuiIconButton, BuiListRow, BuiSelect, GlideMenu, type BadgeTone, useBuiScope } from "@/beautiful";
 import { RightSidePanel, RightSidePanelHeader, useRightSidePanelEscape, useSidePanelFocus } from "./RightSidePanel";
 import { useSharedClock } from "@/lib/shared-clock";
 
@@ -178,15 +178,15 @@ export function NotificationsPanel({ closing = false }: { closing?: boolean } = 
             ...bots.map((bot) => ({ value: bot.id, label: bot.name }))]} />
         <BuiButton size="xs" variant="ghost" disabled={!unreadCount} onClick={markAllRead}>{t("notifications.markAllRead")}</BuiButton>
       </div>
-      <div className="bui-feed-scroll bui-scroll">
+      <GlideMenu className="bui-feed-scroll bui-scroll">
         {visible.length === 0 && (
-          <p role="status" className="bui-empty-search">{t(state.notifications.length === 0 ? "notifications.empty" : "notifications.emptyForBot")}</p>
+          <BuiEmpty role="status" className="text-[13px]" description={t(state.notifications.length === 0 ? "notifications.empty" : "notifications.emptyForBot")} />
         )}
         {visible.map((entry) => (
           <NotificationRow key={entry.id} entry={entry} title={entry.title} now={now} bot={notificationBotForAvatar(entry, state.bots)}
             threadName={notificationThreadName(entry, state)} onOpen={() => openRow(entry)} />
         ))}
-      </div>
+      </GlideMenu>
       <footer className="bui-meta">{t("notifications.retention")}</footer>
     </RightSidePanel>
   );

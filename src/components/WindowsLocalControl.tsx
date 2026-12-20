@@ -1,6 +1,6 @@
-import { BuiButton } from "@/beautiful";
+import { BuiButton, BuiDisclosure } from "@/beautiful";
 import { useState } from "react";
-import { AlertTriangle, Loader2, MonitorX } from "lucide-react";
+import { AlertTriangle, MonitorX } from "lucide-react";
 import { useDesktopCapabilities } from "./DesktopCapabilities";
 import { t } from "@/lib/i18n";
 
@@ -36,10 +36,9 @@ export function WindowsLocalControl() {
             {local.reasonCode === "cua-driver-blocked" && <> {t("computer.windows.blocked")}</>}
           </p>
           {local.message && (
-            <details className="mt-2 text-[12px] text-bui-muted">
-              <summary className="cursor-pointer">{t("computer.windows.detail")}</summary>
+            <BuiDisclosure className="mt-2 text-[12px] text-bui-muted" summary={t("computer.windows.detail")}>
               <p className="mt-1 break-words">{local.message}</p>
-            </details>
+            </BuiDisclosure>
           )}
           {error && (
             <div role="alert" className="mt-2 flex gap-1.5 text-[12px] text-bui-danger">
@@ -48,10 +47,9 @@ export function WindowsLocalControl() {
             </div>
           )}
           <div className="mt-3 flex flex-wrap gap-2">
-            <BuiButton variant="primary" size="sm"
+            <BuiButton loading={Boolean(pending)} variant="primary" size="sm"
               onClick={() => void start()}
               disabled={pending}>
-              {pending && <Loader2 size={13} className="animate-spin" aria-hidden="true" />}
               {t(pending ? "computer.windows.starting" : "computer.windows.start")}
             </BuiButton>
           </div>

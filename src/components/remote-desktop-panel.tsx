@@ -1,4 +1,4 @@
-import { BuiAction, BuiButton, SegmentedControl } from "@/beautiful";
+import { BuiAlert, BuiButton, GlideMenu, IconLoader, SegmentedControl } from "@/beautiful";
 import { OverlayPresence } from "@/components/ModalPresence";
 import { RightSidePanel, RightSidePanelHeader, useRightSidePanelEscape } from "./RightSidePanel";
 import { boatCapableEngine } from "@/lib/remote-desktop";
@@ -247,7 +247,7 @@ export function RemoteDesktopPanel({ bot, closing = false }: { bot: Bot; closing
         <div className="flex min-h-0 flex-1 flex-col px-4 pb-4 pt-1">
           {help?.place === "browser" && <div className="-mt-2 mb-3"><SignInBanner help={help} askerName={asker} onError={setError} /></div>}
           <BrowserPanel bot={bot} signIn={signIn} />
-          {error && <div role="alert" className="mt-2 rounded-bui-control border border-bui-red/30 bg-bui-red-tint px-3 py-2 text-[12px] text-bui-danger">{error}</div>}
+          {error && <BuiAlert type="error" className="mt-2" content={error} />}
           <p className="mt-2 text-[11px] leading-relaxed text-bui-muted">
             {t("remoteDesktop.browserHint")}
           </p>
@@ -255,16 +255,16 @@ export function RemoteDesktopPanel({ bot, closing = false }: { bot: Bot; closing
       ) : (
       <div className="flex flex-1 flex-col items-center gap-3 overflow-y-auto px-4 pb-5 pt-1 text-center">
         {help && help.place !== "browser" && <div className="-mt-3 w-full"><SignInBanner help={help} askerName={asker} onError={setError} /></div>}
-        <BuiAction kind="custom"
+        <BuiButton variant="ghost"
           onClick={() => void open()}
           disabled={pending || !frame}
-          className={cn(frame ? "aspect-video" : "min-h-28", "group relative flex w-full shrink-0 items-center justify-center overflow-hidden rounded-bui-card border border-bui-line bg-bui-inset disabled:cursor-default disabled:opacity-100")}
+          className={cn(frame ? "aspect-video" : "min-h-28", "group relative flex h-auto w-full p-0 whitespace-normal shrink-0 items-center justify-center overflow-hidden rounded-bui-card border border-bui-line bg-bui-inset disabled:cursor-default disabled:opacity-100")}
           aria-label={frame ? t("computer.openLiveDesktopAria", { name: bot.name }) : t("remoteDesktop.previewUnavailableLabel")}
         >
           {frame ? (
             <img src={frame} alt={t("remoteDesktop.previewAlt", { name: bot.name })} className="h-full w-full object-contain" />
           ) : previewPending ? (
-            <Loader2 size={22} className="animate-spin text-bui-muted" />
+            <IconLoader size={22} className="text-bui-muted" />
           ) : (
             <div className="flex flex-col items-center gap-2 text-bui-muted">
               <ImageOff size={24} />
@@ -276,30 +276,27 @@ export function RemoteDesktopPanel({ bot, closing = false }: { bot: Bot; closing
               {t("computer.openLiveDesktop")}
             </span>
           )}
-        </BuiAction>
+        </BuiButton>
         <div>
           <div className="text-[14px] font-medium text-bui-ink">{t("remoteDesktop.openLive")}</div>
           <p className="mt-2 text-[12px] leading-relaxed text-bui-muted">
             {t("remoteDesktop.relayHint")}
           </p>
         </div>
-        <BuiButton variant="primary" block
+        <BuiButton icon={<Monitor size={15} />} loading={Boolean(pending)} variant="primary" block
           onClick={() => void open()}
           disabled={pending}
         >
-          {pending ? <Loader2 size={15} className="animate-spin" /> : <Monitor size={15} />}
           {t(pending ? "settings.updates.opening" : "computer.takeControl")}
         </BuiButton>
         {error && (
-          <div role="alert" className="w-full rounded-bui-control border border-bui-red/30 bg-bui-red-tint px-3 py-2 text-left text-[12px] text-bui-danger">
-            {error}
-          </div>
+          <BuiAlert type="error" className="w-full text-left" content={error} />
         )}
         <p className="text-[11px] leading-relaxed text-bui-muted">
           {t("remoteDesktop.accessHint")}
         </p>
 
-        <div className="w-full rounded-bui-card bg-bui-surface p-3 text-start shadow-bui-card">
+        <GlideMenu className="w-full rounded-bui-card bg-bui-surface p-3 text-start shadow-bui-card">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-[15px] font-medium text-bui-ink">
               <CalendarClock size={16} className="text-bui-link" />
@@ -312,23 +309,23 @@ export function RemoteDesktopPanel({ bot, closing = false }: { bot: Bot; closing
             )}
           </div>
           {activeRoutineRun && (
-            <BuiAction kind="row"
+            <BuiButton data-glide-row="" variant="ghost"
               onClick={() => dispatch({ type: "showRoutines" })}
-              className="mt-3 bg-bui-tint text-bui-link"
+              className="bui-menu-item mt-3 bg-bui-tint text-bui-link"
             >
               <Loader2 size={13} className={activeRoutineRun.status === "queued" ? "" : "animate-spin"} />
               <span className="min-w-0 flex-1 truncate">
                 {activeRoutineRun.routineName} · {t(activeRoutineRun.status === "waiting" ? "computer.routines.needsYou" : activeRoutineRun.status === "queued" ? "computer.runStatus.queued" : "computer.runStatus.running")}
               </span>
-            </BuiAction>
+            </BuiButton>
           )}
           {botRoutines.length > 0 && (
             <div className="mt-3 space-y-1.5">
               {botRoutines.slice(0, 3).map((routine) => (
-                <BuiAction kind="row"
+                <BuiButton data-glide-row="" variant="ghost"
                   key={routine.id}
                   onClick={() => dispatch({ type: "showRoutines" })}
-                  className="py-2"
+                  className="bui-menu-item py-2"
                 >
                   <span className={cn("size-1.5 shrink-0 rounded-full", routine.enabled ? "bg-bui-green" : "bg-bui-muted/40")} />
                   <span className="min-w-0 flex-1">
@@ -338,7 +335,7 @@ export function RemoteDesktopPanel({ bot, closing = false }: { bot: Bot; closing
                     </span>
                   </span>
                   <span className="shrink-0 text-[10px] text-bui-muted">{nextRunLabel(routine.nextRunAt)}</span>
-                </BuiAction>
+                </BuiButton>
               ))}
             </div>
           )}
@@ -352,13 +349,13 @@ export function RemoteDesktopPanel({ bot, closing = false }: { bot: Bot; closing
             </BuiButton>
             <BuiButton size="sm"
               onClick={() => dispatch({ type: "showRoutines" })}
-              title={t("computer.routines.openTitle")}
+              data-bui-hint={t("computer.routines.openTitle")}
             >
               <CalendarDays size={14} />
               {t("computer.routines.schedules")}
             </BuiButton>
           </div>
-        </div>
+        </GlideMenu>
       </div>
       )}
       <OverlayPresence>{creatingRoutine && (

@@ -1,4 +1,4 @@
-import { BuiAction } from "@/beautiful";
+import { BuiButton } from "@/beautiful";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowUp, X } from "lucide-react";
 import { openBot, useStore, type Bot } from "@/state/store";
@@ -104,11 +104,11 @@ export function MapComposer({ bots, teams, onTagged, onSent }: {
           {chief && <span>{t("mapComposer.sentViaChief", { name: chief.name })}{names.length > 0 ? " ·" : ""}</span>}
           {names.length > 0 && <span>{t("mapComposer.sentTo")}</span>}
           {shownNames.map((bot, index) => <span key={bot.id}>
-            <BuiAction kind="link" onClick={() => openBot(dispatch, bot, showThreads)}>{bot.name}</BuiAction>
+            <BuiButton variant="link" onClick={() => openBot(dispatch, bot, showThreads)}>{bot.name}</BuiButton>
             {index < shownNames.length - 1 ? "," : ""}
           </span>)}
-          {!sent.expanded && summary.more > 0 && <BuiAction kind="link" onClick={() => setSent({ ...sent, expanded: true })}>{t("mapComposer.andMore", { count: summary.more })}</BuiAction>}
-          <BuiAction kind="icon" aria-label={t("common.close")} className="ml-auto" onClick={() => setSent(null)}><X size={12} /></BuiAction>
+          {!sent.expanded && summary.more > 0 && <BuiButton variant="link" onClick={() => setSent({ ...sent, expanded: true })}>{t("mapComposer.andMore", { count: summary.more })}</BuiButton>}
+          <BuiButton variant="ghost" size="sm" aria-label={t("common.close")} className="ml-auto" onClick={() => setSent(null)} icon={<X size={12} />} />
         </p>}
         <div className="bui-map-input relative flex items-end gap-2 px-3 py-2">
           <MentionMenu listRef={listRef} motion={motion} choices={choices} highlight={highlight} everyoneCount={visible.length}
@@ -135,11 +135,11 @@ export function MapComposer({ bots, teams, onTagged, onSent }: {
               }
               if (sendsMessage(event.nativeEvent, sendKey)) { event.preventDefault(); void send(); }
             }} />
-          <BuiAction kind="custom" onClick={() => void send()} disabled={!canSend} aria-label={t("mapComposer.send")}
-            title={!canSend ? t("mapComposer.tagHint") : preview.botIds.length === 1 ? t("mapComposer.sendToOne") : t("mapComposer.sendTo", { count: preview.botIds.length })}
-            className={cn("mb-0.5 flex size-8 shrink-0 items-center justify-center rounded-full text-bui-contrast transition-opacity", canSend ? "bg-bui-ink hover:brightness-110" : "bg-bui-muted/30")}>
+          <BuiButton variant="primary" onClick={() => void send()} disabled={!canSend} aria-label={t("mapComposer.send")}
+            data-bui-hint={!canSend ? t("mapComposer.tagHint") : preview.botIds.length === 1 ? t("mapComposer.sendToOne") : t("mapComposer.sendTo", { count: preview.botIds.length })}
+            className={cn("h-auto p-0 whitespace-normal", "mb-0.5 flex size-8 shrink-0 items-center justify-center rounded-full text-bui-contrast transition-opacity", canSend ? "bg-bui-ink hover:brightness-110" : "bg-bui-muted/30")}>
             <ArrowUp size={16} />
-          </BuiAction>
+          </BuiButton>
         </div>
         {(hint || targets.botIds.length > 0) && <p className="mt-1.5 px-3 text-[12px] text-bui-muted">
           {hint ?? (preview.botIds.length === 1 ? t("mapComposer.willSendOne") : t("mapComposer.willSend", { count: preview.botIds.length }))}

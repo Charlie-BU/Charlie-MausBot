@@ -1,5 +1,5 @@
 import { TeamMenu } from "./TeamMenu";
-import { BuiAction, BuiBadge } from "@/beautiful";
+import { BuiBadge, BuiButton } from "@/beautiful";
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { ArrowRight, BookOpen, Brain, Crown, GripVertical, MessageCircle, Minus, Monitor, Pencil, Plus, Trash2, Users } from "lucide-react";
 import { api, openBot, useStore, type Bot } from "@/state/store";
@@ -48,39 +48,39 @@ function BotCard({ bot, selected, moving, connected, tagged = false, sent, onCom
   return <article className={cn("bui-map-node relative h-[126px] w-[236px] shrink-0 rounded-bui-card border shadow-bui-card transition-colors",
     selected ? "border-bui-brand/60 ring-1 ring-bui-brand/15" : connected ? "border-bui-brand/40" : "border-bui-line hover:border-bui-muted/40", tagged && "border-bui-brand ring-4 ring-bui-brand/25", moving && "opacity-35")}>
     {sent !== undefined && <span key={sent} data-sent-highlight aria-hidden className="pointer-events-none absolute -inset-px animate-sent-border rounded-bui-card border-2 border-bui-brand" />}
-    <BuiAction kind="custom" data-bot-id={bot.id} aria-label={t("canvas.editBot", { name })}
+    <BuiButton variant="ghost" data-bot-id={bot.id} aria-label={t("canvas.editBot", { name })}
       onClick={() => openBotSettings(dispatch, "identity", { botId: bot.id })}
-      title={onArrange ? t("canvas.reorderHint") : undefined}
+      data-bui-hint={onArrange ? t("canvas.reorderHint") : undefined}
       onKeyDown={(event) => {
         if (!onArrange || !event.altKey || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
         event.preventDefault(); event.stopPropagation();
         onArrange(bot, event.key === "ArrowUp" ? -1 : 1);
       }}
-      className="flex h-[81px] w-full cursor-grab items-center gap-3 rounded-t-xl px-4 text-left active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-bui-brand">
+      className="flex h-[81px] w-full cursor-grab items-center gap-3 rounded-b-none rounded-t-xl px-4 text-left text-bui-ink active:cursor-grabbing active:transform-none focus-visible:outline-2 focus-visible:outline-bui-brand">
       <BotAvatar bot={bot} size={38} motion="none" motionKey={0} animated={false} />
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-1.5"><span className="truncate text-[14px] font-semibold">{name}</span>
           {bot.chiefOfStaff && <Crown size={12} className="shrink-0 text-bui-warning" aria-label={t("chat.chiefOfStaff")} />}</span>
         <span className="mt-1 block truncate text-[12px] text-bui-muted">{bot.title || (bot.chiefOfStaff ? t("chat.chiefOfStaff") : t("canvas.bot"))}</span>
       </span>
-    </BuiAction>
+    </BuiButton>
     <div className="flex h-[43px] items-center gap-1 border-t border-dashed border-bui-line px-2">
-      <BuiAction kind="icon" aria-label={t("canvas.openBotChat", { name: bot.name })} title={t("canvas.openChat")}
-        onClick={() => openBot(dispatch, bot, showThreads)}><MessageCircle size={13} /></BuiAction>
+      <BuiButton variant="ghost" size="sm" aria-label={t("canvas.openBotChat", { name: bot.name })} data-bui-hint={t("canvas.openChat")}
+        onClick={() => openBot(dispatch, bot, showThreads)} icon={<MessageCircle size={13} />} />
       {status.tone !== "idle" && <span className="flex items-center gap-1.5 text-[11px] text-bui-muted" title={status.label}>
         <span className={cn("size-1.5 rounded-full", status.tone === "success" ? "bg-bui-green" : status.tone === "warning" ? "bg-bui-orange" : status.tone === "danger" ? "bg-bui-red" : "bg-bui-muted/35")} />
         {status.label}
       </span>}
-      {selected && onComputer && <BuiAction kind="icon" aria-label={t("canvas.botComputer", { name: bot.name })} title={t("computer.tab.computer")}
-        onClick={() => onComputer(bot)}><Monitor size={13} /></BuiAction>}
-      <BuiAction kind="custom" aria-label={t("canvas.changeModel", { name: bot.name })} title={`${t("canvas.defaultModel")}: ${model}`}
+      {selected && onComputer && <BuiButton variant="ghost" size="sm" aria-label={t("canvas.botComputer", { name: bot.name })} data-bui-hint={t("computer.tab.computer")}
+        onClick={() => onComputer(bot)} icon={<Monitor size={13} />} />}
+      <BuiButton variant="ghost" aria-label={t("canvas.changeModel", { name: bot.name })} data-bui-hint={`${t("canvas.defaultModel")}: ${model}`}
         onClick={() => openBotSettings(dispatch, "model", { botId: bot.id })}
-        className="ml-auto flex h-8 min-w-0 max-w-[165px] items-center gap-1.5 rounded-bui-chip px-2 text-[11px] text-bui-muted interaction:bg-bui-hover hover:text-bui-ink focus-visible:outline-2 focus-visible:outline-bui-brand">
+        className="h-auto p-0 whitespace-normal ml-auto flex h-8 min-w-0 max-w-[165px] items-center gap-1.5 rounded-bui-chip px-2 text-[11px] text-bui-muted interaction:bg-bui-hover hover:text-bui-ink focus-visible:outline-2 focus-visible:outline-bui-brand">
         <span className="flex size-3.5 shrink-0 items-center justify-center">{instance
           ? <InstanceProviderMark instance={instance} size={13} />
           : <ProviderMark driverKind="" size={13} />}</span>
         <span className="truncate">{model || t("canvas.defaultModel")}</span>
-      </BuiAction>
+      </BuiButton>
     </div>
   </article>;
 }
@@ -411,8 +411,8 @@ export function TeamCanvas({ sections, canManage, onMove, onInstructions, onMemo
           className={cn("bui-map-team absolute rounded-bui-window border data-[computer-dropping=true]:border-bui-brand data-[computer-dropping=true]:ring-2 data-[computer-dropping=true]:ring-bui-brand/25", dropping ? "border-bui-brand ring-2 ring-bui-brand/25" : "border-bui-line")}
           style={{ left: tile.x, top: tile.y, width: tile.width, height: tile.height }}>
           <header className="flex h-16 items-center gap-2 px-5">
-            <BuiAction kind="custom" data-arrange-team={section.key} disabled={!layoutLoaded} aria-label={t("canvas.arrange", { name: section.name })}
-              title={t("canvas.arrangeHint")} className="flex min-w-0 flex-1 cursor-grab items-center gap-1.5 rounded-bui-chip py-2 text-left active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-bui-brand"
+            <BuiButton variant="ghost" data-arrange-team={section.key} disabled={!layoutLoaded} aria-label={t("canvas.arrange", { name: section.name })}
+              data-bui-hint={t("canvas.arrangeHint")} className="flex h-auto min-w-0 flex-1 cursor-grab items-center justify-start gap-1.5 rounded-bui-chip px-0 py-2 text-left text-bui-ink active:cursor-grabbing active:transform-none focus-visible:outline-2 focus-visible:outline-bui-brand"
               onKeyDown={(event) => {
                 const delta = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, number[]>)[event.key];
                 if (!delta) return;
@@ -422,20 +422,20 @@ export function TeamCanvas({ sections, canManage, onMove, onInstructions, onMemo
               }}>
               <GripVertical size={15} aria-hidden className="shrink-0 text-bui-muted" />
               <span className="truncate text-[14px] font-semibold">{section.name}</span>
-            </BuiAction>
-            {computer && <BuiAction kind="custom" aria-label={t("canvas.teamComputer", { team: section.name, name: computer.name })} title={`${computer.name}${computer.state ? ` · ${computer.state}` : ""}`}
+            </BuiButton>
+            {computer && <BuiButton variant="ghost" aria-label={t("canvas.teamComputer", { team: section.name, name: computer.name })} data-bui-hint={`${computer.name}${computer.state ? ` · ${computer.state}` : ""}`}
               disabled={!onTeamComputer} onClick={() => onTeamComputer?.(section.key)}
-              className="flex min-w-0 max-w-[120px] shrink items-center gap-1.5 rounded-bui-chip px-1.5 py-2 text-[11px] text-bui-muted interaction:bg-bui-hover hover:text-bui-ink focus-visible:outline-2 focus-visible:outline-bui-brand disabled:pointer-events-none">
+              className="h-auto p-0 whitespace-normal flex min-w-0 max-w-[120px] shrink items-center gap-1.5 rounded-bui-chip px-1.5 py-2 text-[11px] text-bui-muted interaction:bg-bui-hover hover:text-bui-ink focus-visible:outline-2 focus-visible:outline-bui-brand disabled:pointer-events-none">
               <Monitor size={12} className="shrink-0" /><span className="truncate">{computer.name}</span>
-            </BuiAction>}
+            </BuiButton>}
             <BuiBadge>{section.chiefs.length + section.members.length}</BuiBadge>
             {canManage && <TeamMenu label={t("canvas.manageTeam", { name: section.name })}
               open={menuTeam === section.key} onOpenChange={open => setMenuTeam(current => open ? section.key : current === section.key ? null : current)}>
-                <BuiAction kind="option" role="menuitem" onClick={() => onEditTeam(section.key)} aria-label={t("team.moveTo", { name: section.name })}><Users size={14} />{t("team.moveTo", { name: section.name })}</BuiAction>
-                <BuiAction kind="option" role="menuitem" onClick={() => onInstructions(section.key, section.name)} aria-label={t("team.instructionsEdit", { name: section.name })}><BookOpen size={14} />{t("team.instructions")}</BuiAction>
-                {onMemory && <BuiAction kind="option" role="menuitem" onClick={() => onMemory(section.key, section.name)} aria-label={t("team.memoryFor", { name: section.name })}><Brain size={14} />{t("team.memory")}</BuiAction>}
-                {section.key && <BuiAction kind="option" role="menuitem" onClick={() => onEditTeam(section.key, true)} aria-label={t("team.renameAria", { name: section.name })}><Pencil size={14} />{t("team.rename")}</BuiAction>}
-                {section.key && <BuiAction kind="option" role="menuitem" className="text-bui-danger" onClick={() => onDeleteTeam(section.key)} aria-label={t("team.deleteAria", { name: section.name })}><Trash2 size={14} />{t("team.delete")}</BuiAction>}
+                <BuiButton data-glide-row="" className="bui-menu-item" variant="ghost" role="menuitem" onClick={() => onEditTeam(section.key)} aria-label={t("team.moveTo", { name: section.name })}><Users size={14} />{t("team.moveTo", { name: section.name })}</BuiButton>
+                <BuiButton data-glide-row="" className="bui-menu-item" variant="ghost" role="menuitem" onClick={() => onInstructions(section.key, section.name)} aria-label={t("team.instructionsEdit", { name: section.name })}><BookOpen size={14} />{t("team.instructions")}</BuiButton>
+                {onMemory && <BuiButton data-glide-row="" className="bui-menu-item" variant="ghost" role="menuitem" onClick={() => onMemory(section.key, section.name)} aria-label={t("team.memoryFor", { name: section.name })}><Brain size={14} />{t("team.memory")}</BuiButton>}
+                {section.key && <BuiButton data-glide-row="" className="bui-menu-item" variant="ghost" role="menuitem" onClick={() => onEditTeam(section.key, true)} aria-label={t("team.renameAria", { name: section.name })}><Pencil size={14} />{t("team.rename")}</BuiButton>}
+                {section.key && <BuiButton data-glide-row="" variant="ghost" role="menuitem" className="bui-menu-item text-bui-danger" onClick={() => onDeleteTeam(section.key)} aria-label={t("team.deleteAria", { name: section.name })}><Trash2 size={14} />{t("team.delete")}</BuiButton>}
             </TeamMenu>}
           </header>
           {dropping && <div className="pointer-events-none absolute -top-7 left-2 z-30 max-w-[calc(100%-16px)] truncate rounded-bui-chip bg-bui-ink px-2 py-1 text-[11px] text-bui-contrast shadow-bui-card">{dropHint}</div>}
@@ -481,9 +481,9 @@ export function TeamCanvas({ sections, canManage, onMove, onInstructions, onMemo
         <p role="status" aria-live="polite" className="max-w-[440px]">{dropHint ?? announcement}</p>
       </div>
       <div className="pointer-events-auto flex shrink-0 items-center gap-0.5 rounded-bui-card border border-bui-line bg-bui-surface p-1 shadow-bui-card">
-        <BuiAction kind="icon" aria-label={t("canvas.zoomOut")} onClick={() => zoom(1 / 1.2)}><Minus size={15} /></BuiAction>
-        <BuiAction kind="custom" className="min-w-12 rounded-bui-chip px-1 py-2 text-[11px] tabular-nums text-bui-muted interaction:bg-bui-hover" aria-label={t("canvas.fit")} title={t("canvas.fitHint")} onClick={fit}>{Math.round(view.scale * 100)}%</BuiAction>
-        <BuiAction kind="icon" aria-label={t("canvas.zoomIn")} onClick={() => zoom(1.2)}><Plus size={15} /></BuiAction>
+        <BuiButton variant="ghost" size="sm" aria-label={t("canvas.zoomOut")} onClick={() => zoom(1 / 1.2)} icon={<Minus size={15} />} />
+        <BuiButton variant="ghost" className="h-auto p-0 whitespace-normal min-w-12 rounded-bui-chip px-1 py-2 text-[11px] tabular-nums text-bui-muted interaction:bg-bui-hover" aria-label={t("canvas.fit")} data-bui-hint={t("canvas.fitHint")} onClick={fit}>{Math.round(view.scale * 100)}%</BuiButton>
+        <BuiButton variant="ghost" size="sm" aria-label={t("canvas.zoomIn")} onClick={() => zoom(1.2)} icon={<Plus size={15} />} />
       </div>
     </div>
   </div>;

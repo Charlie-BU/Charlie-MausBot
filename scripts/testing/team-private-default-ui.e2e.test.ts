@@ -14,10 +14,10 @@ import { WELCOME_VERSION } from "../../electron/onboarding-record.mjs";
 import { hostTimeout } from "../../server/testing/host-timeout.ts";
 import { SPOTLIGHTS } from "../../src/lib/first-conversation.ts";
 import { TOUR_STEPS } from "../../src/lib/guided-tour.ts";
-import { NOTICES } from "../../src/lib/notices.ts";
 import { launchCloudSendFixture, type CloudSendFixture, type CloudTeamFixture } from "./cloud-send-fixture.ts";
-import { agentBrowser, ensureUiBrowser, sessionEnv } from "./control-omb-ui.ts";
-import { mountPreview, REPO_ROOT } from "./preview-fixture.ts";
+import { ensureUiBrowser } from "./control-omb-ui.ts";
+import { REPO_ROOT } from "./preview-fixture.ts";
+import { openTeamBrowser } from "./team-browser.ts";
 
 const enabled = process.env.OMB_UI_E2E === "1";
 if (!enabled) console.info("skipping the private-until-shared UI e2e: set OMB_UI_E2E=1");
@@ -33,30 +33,19 @@ const DISMISS = `(() => { [...document.querySelectorAll('[role="dialog"] button,
 
 type Access = { everyone: string; people: Record<string, string> };
 type Bot = { id: string; name: string; threadId: string; mainThreadId?: string; access?: Access; yourAccess?: string; defaultBot?: { person?: string } };
-type App = Awaited<ReturnType<typeof openAs>>;
 
 let fx: CloudSendFixture, team: CloudTeamFixture;
 let tools: { binary: string; chrome: string | null };
 const tokens = {} as Record<Who, string>;
-const apps: App[] = [];
 
 const botsOf = async (who: Who) => (await team.as(tokens[who], "GET", "/api/bots?messages=0")).body.bots as Bot[];
 const notices = async (who: Who) => (((await team.as(tokens[who], "GET", "/api/inbox")).body.rows ?? []) as Array<{ kind: string; text: string }>).filter((row) => row.kind === "notice").map((row) => row.text);
 
 /** The real renderer on the team's Cloud, signed in as one person, and what they do with it. */
 async function openAs(who: Who, size: readonly [string, string], query = "") {
-  const preview = await mountPreview({ info: { url: team.base } }, { entry: "/scripts/testing/threads-preview.tsx", route: "/__threads.html", title: "Private until shared",
-    logLevel: "warn", proxyHeaders: { ...fx.edge, authorization: `Bearer ${tokens[who]}` } });
-  // agent-browser 0.37 refuses a socket path over 103 bytes, and it lives under this home.
-  const home = join(fx.root, `b${apps.length}`);
-  mkdirSync(join(home, "tmp"), { recursive: true });
-  const env = sessionEnv({ home, session: `t${apps.length}`, chrome: tools.chrome });
-  const browser = (...args: string[]) => agentBrowser(tools.binary, env, args, 120_000);
-  await browser("set", "viewport", ...size);
-  const evaluate = async <T>(js: string) => (await browser("eval", js)).result as T;
-  await browser("open", new URL("/package.json", preview.previewUrl).href);
-  await evaluate(`(() => { for (const notice of ${JSON.stringify(NOTICES)}) localStorage.setItem(notice, "1"); return true; })()`);
-  await browser("open", `${preview.previewUrl}${query}`);
+  const { browser, evaluate, close } = await openTeamBrowser({
+    fx, tools, token: tokens[who], size, query, title: "Private until shared",
+  });
   await evaluate(`(() => { window.__pageErrors = []; window.addEventListener("error", (event) => window.__pageErrors.push(String(event.error?.stack ?? event.message).slice(0, 1500))); return true; })()`);
   const until = (js: string, timeout = 60_000) => expect.poll(() => evaluate<boolean>(`Boolean(${js})`), { timeout, interval: 400 }).toBe(true).catch(async (cause: unknown) => {
     await browser("screenshot", join(SHOTS, `failed-${who}.png`)).catch(() => {});
@@ -67,7 +56,7 @@ async function openAs(who: Who, size: readonly [string, string], query = "") {
     await until(`document.querySelector(${JSON.stringify(selector)})`);
     await evaluate(`document.querySelector(${JSON.stringify(selector)}).click(); true`);
   };
-  const app = {
+  return {
     who, evaluate, until, click, browser,
     side: () => evaluate<string | null>("document.querySelector('[data-team-side]')?.dataset.teamSide ?? null"),
     audience: () => evaluate<string | null>("(() => { const label = document.querySelector('[data-team-audience]'); return label ? label.dataset.teamAudience + ':' + label.textContent : null; })()"),
@@ -75,8 +64,8 @@ async function openAs(who: Who, size: readonly [string, string], query = "") {
     words: () => evaluate<string>("document.body.innerText"),
     /** Who the header says the bot is shared with: "private", "people", "everyone" or "added". */
     sharedWith: () => evaluate<string | null>("document.querySelector('[data-header-share]')?.dataset.headerShare ?? null"),
-    faces: () => evaluate<string[]>("[...document.querySelectorAll('[data-header-share] [data-access-stack]')].filter((stack) => stack.getClientRects().length).flatMap((stack) => [...stack.querySelectorAll('button')].map((face) => (face.dataset.accessFace ? 'face:' : 'more:') + face.title))"),
-    marker: () => evaluate<string | null>("document.querySelector('[data-header-share] [data-shared-with-marker]')?.title ?? null"),
+    faces: () => evaluate<string[]>("[...document.querySelectorAll('[data-header-share] [data-access-stack]')].filter((stack) => stack.getClientRects().length).flatMap((stack) => [...stack.querySelectorAll('button')].map((face) => (face.dataset.accessFace ? 'face:' : 'more:') + face.getAttribute('aria-label')))"),
+    marker: () => evaluate<string | null>("document.querySelector('[data-header-share] [data-shared-with-marker]')?.getAttribute('aria-label') ?? null"),
     fits: (selector: string) => evaluate<boolean>(`(() => { const box = document.querySelector(${JSON.stringify(selector)})?.getBoundingClientRect(); return Boolean(box && box.width > 0 && box.left >= 0 && box.right <= window.innerWidth && box.top >= 0 && box.bottom <= window.innerHeight); })()`),
     async shot(name: string) {
       await new Promise((resolve) => setTimeout(resolve, 500));
@@ -84,7 +73,7 @@ async function openAs(who: Who, size: readonly [string, string], query = "") {
     },
     async ready() {
       await evaluate(DISMISS);
-      await until("document.querySelector('[data-sidebar-bot-row]') || document.querySelector('textarea')");
+      await until("document.querySelector('[data-sidebar-bot-row]') || document.querySelector('[data-composer-editor] [role=textbox]')");
       await evaluate(DISMISS);
       // An admin is shown the team's setup first, then its checklist over the foot of the sidebar, where this run clicks bots.
       for (const label of ["Skip setup", "Hide setup"]) {
@@ -94,12 +83,12 @@ async function openAs(who: Who, size: readonly [string, string], query = "") {
     },
     async choose(next: "me" | "team") {
       await click(`[data-team-side-option="${next}"]`);
-      await expect.poll(app.side, { timeout: 30_000 }).toBe(next);
+      await expect.poll(this.side, { timeout: 30_000 }).toBe(next);
     },
     async openBot(id: string) {
       await evaluate(DISMISS);
       await click(`[data-sidebar-bot-row="${id}"]`);
-      await until(`document.querySelector('textarea[placeholder^="Message"]')`);
+      await until(`document.querySelector('[data-composer-editor] [role=textbox]')`);
     },
     async openList() {
       await evaluate(DISMISS);
@@ -107,9 +96,7 @@ async function openAs(who: Who, size: readonly [string, string], query = "") {
       await until(`document.querySelector('button[aria-label="Open bot list"][aria-expanded="true"]')`, 30_000);
     },
     async say(text: string) {
-      await evaluate(`(() => { const field = document.querySelector('textarea[placeholder^="Message"]'); field.focus();
-        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(field, ${JSON.stringify(text)});
-        field.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
+      await browser("fill", "[data-composer-editor] [role=textbox]", text);
       await browser("press", "Enter");
       await expect.poll(() => evaluate<string>("document.querySelector('main')?.innerText ?? ''"), { timeout: 30_000 }).toContain(text);
     },
@@ -128,13 +115,8 @@ async function openAs(who: Who, size: readonly [string, string], query = "") {
       await evaluate(`[...document.querySelectorAll('[data-share-bot] footer button')].at(-1).click(); true`);
       await until("!document.querySelector('[data-share-bot]')");
     },
-    async close() {
-      await browser("close").catch(() => {});
-      await preview.close();
-    },
+    close,
   };
-  apps.push(app);
-  return app;
 }
 
 (enabled ? describe : describe.skip)("a team bot is its maker's until they share it, in the real app", () => {
@@ -160,7 +142,6 @@ async function openAs(who: Who, size: readonly [string, string], query = "") {
     scout = created.body.bot.id;
   }, hostTimeout(300_000));
   afterAll(async () => {
-    for (const app of apps) await app.close().catch(() => {});
     await fx?.close();
   }, hostTimeout(120_000));
 
@@ -184,7 +165,7 @@ async function openAs(who: Who, size: readonly [string, string], query = "") {
     expect([(quotes as Bot & { createdBy?: string }).createdBy, quotes.yourAccess], "he looks after it").toEqual([address("rui"), "edit"]);
     for (const admin of ["olive", "ada"] as const) expect((await botsOf(admin)).find((bot) => bot.id === quotes.id)?.yourAccess, admin).toBe("edit");
 
-    await rui.until(`document.querySelector('[data-sidebar-bot-row="${quotes.id}"]') && document.querySelector('textarea[placeholder^="Message"]')`);
+    await rui.until(`document.querySelector('[data-sidebar-bot-row="${quotes.id}"]') && document.querySelector('[data-composer-editor] [role=textbox]')`);
     await expect.poll(rui.audience, { timeout: 30_000 }).toBe("me:Private · only you");
     await expect.poll(rui.sharedWith, { timeout: 30_000 }).toBe("private");
     expect(await rui.faces(), "no face and no mark beside Share").toEqual([]);
@@ -313,15 +294,20 @@ async function openAs(who: Who, size: readonly [string, string], query = "") {
     await rui.ready();
     await rui.openList();
     await rui.click(`[data-sidebar-bot-row="${quotes.id}"]`);
-    await rui.until("document.querySelector('textarea[placeholder^=\"Message\"]') && document.querySelector('[data-header-share]')");
+    await rui.until("document.querySelector('[data-composer-editor] [role=textbox]') && document.querySelector('[data-header-share]')");
     await expect.poll(rui.sharedWith, { timeout: 30_000 }).toBe("people");
     expect(await rui.faces(), "one count for the two people").toEqual(["more:Marta, Ben"]);
-    expect(await rui.fits("[data-header-share]"), "who it is shared with and Share are on screen").toBe(true);
+    await expect.poll(() => rui.fits("[data-header-share]"), { message: "the roster is visible when the bot list has closed" }).toBe(true);
+    await rui.shot("09-rui-shared-with-two-phone");
+    expect(await rui.evaluate<boolean>(`(() => {
+      const identity = document.querySelector('.v2-identity').getBoundingClientRect();
+      const access = document.querySelector('[data-header-share]').getBoundingClientRect();
+      return identity.right <= access.left;
+    })()`), "the roster does not overlap the bot name").toBe(true);
     expect(await rui.evaluate<boolean>(`[...document.querySelectorAll('main *')].some((node) => { const box = node.getBoundingClientRect();
       return node.children.length === 0 && node.textContent.trim() === ${JSON.stringify(quotes.name)} && node.scrollWidth <= node.clientWidth && box.width > 20 && box.right <= window.innerWidth; })`), "the bot's whole name is still shown").toBe(true);
     expect(await rui.evaluate<number>("document.scrollingElement.scrollWidth - window.innerWidth"), "no sideways scroll").toBeLessThanOrEqual(1);
-    await rui.shot("09-rui-shared-with-two-phone");
-    await rui.evaluate(`[...document.querySelectorAll('[data-header-share] [data-access-more]')].find((chip) => chip.getClientRects().length).click(); true`);
+    await rui.browser("click", '[data-header-share] [data-access-more="2"]');
     await rui.until("document.querySelector('[data-share-bot]')");
     await rui.shot("10-rui-share-dialog-phone");
     await rui.closeShare();
@@ -333,7 +319,7 @@ async function openAs(who: Who, size: readonly [string, string], query = "") {
     await marta.click(`[data-sidebar-bot-row="${quotes.id}"]`);
     await marta.until("document.querySelector('[data-header-share] [data-shared-with-marker]')");
     expect(await marta.marker()).toBe("Only people added");
-    expect(await marta.fits("[data-header-share]")).toBe(true);
+    await expect.poll(() => marta.fits("[data-header-share]")).toBe(true);
     expect(await marta.evaluate<number>("document.scrollingElement.scrollWidth - window.innerWidth")).toBeLessThanOrEqual(1);
     await marta.shot("11-marta-shared-mark-phone");
     await marta.close();
@@ -349,6 +335,7 @@ async function openAs(who: Who, size: readonly [string, string], query = "") {
       await rui.evaluate(`[...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find((item) => /templates/i.test(item.textContent)).click(); true`);
       await rui.click("[data-ready-bot] button");
       await rui.until("document.querySelector('[data-new-bot-shared]')");
+      await rui.until(`[...document.querySelectorAll('[data-bot-editor="create"] button')].some(button => button.textContent.trim() === "Create bot" && !button.disabled)`);
       expect(await rui.evaluate<string>("document.querySelector('[data-new-bot-shared]').dataset.newBotShared"), "preset to Just me").toBe("me");
       expect(await rui.evaluate<string[]>("[...document.querySelectorAll('[data-new-bot-shared] option')].map((option) => option.textContent)")).toEqual(["Just me", "Everyone in Acme"]);
       expect(await rui.evaluate<boolean>("Boolean(document.querySelector('[data-new-bot-visibility]'))"), "one choice, not two").toBe(false);
@@ -359,7 +346,7 @@ async function openAs(who: Who, size: readonly [string, string], query = "") {
         await rui.until(`document.querySelector('[data-new-bot-shared]').dataset.newBotShared === "everyone"`);
       }
       await rui.shot(everyone ? "13-admin-form-everyone-desktop" : "12-admin-form-just-me-desktop");
-      await rui.evaluate(`[...document.querySelectorAll('[role="dialog"][aria-label] button')].find((button) => button.textContent.trim() === "Create bot").click(); true`);
+      await rui.evaluate(`[...document.querySelectorAll('[data-bot-editor="create"] button')].find((button) => button.textContent.trim() === "Create bot").click(); true`);
       await expect.poll(async () => (await botsOf("ada")).filter((bot) => !before.has(bot.id)).length, { timeout: 90_000, interval: 500 }).toBe(1);
       await rui.until("!document.querySelector('[data-new-bot-shared]')");
       return (await botsOf("ada")).find((bot) => !before.has(bot.id))!;

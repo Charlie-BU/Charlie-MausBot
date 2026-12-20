@@ -1,5 +1,5 @@
-import { BuiButton } from "@/beautiful";
-import { Building2, Check, Loader2 } from "lucide-react";
+import { BuiAlert, BuiButton } from "@/beautiful";
+import { Building2, Check } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -49,7 +49,7 @@ export function OrgLibraryTab({
         </div>
       )}
       {notice && <div role="status" className="mt-4 rounded-bui-control bg-bui-hover px-3 py-2 text-[13px] text-bui-muted">{notice}</div>}
-      {error && <div role="alert" className="mt-4 rounded-bui-control bg-bui-red-tint px-3 py-2 text-[13px] text-bui-danger">{error}</div>}
+      {error && <BuiAlert type="error" className="mt-4" content={error} />}
     </div>
   );
 }
@@ -89,13 +89,12 @@ function OrgPackageCard({
       </div>
       <div className="flex shrink-0 flex-col items-end gap-1.5">
         {action === "add" && (
-          <BuiButton variant="primary"
+          <BuiButton loading={Boolean(adding)} variant="primary"
             onClick={() => onAdd(entry)}
             disabled={busy !== null}
             aria-label={t("orgLibrary.addAria", { name: entry.name })}
             className="min-w-[72px]"
           >
-            {adding && <Loader2 size={13} className="animate-spin" />}
             {adding ? t("orgLibrary.adding") : t("orgLibrary.add")}
           </BuiButton>
         )}

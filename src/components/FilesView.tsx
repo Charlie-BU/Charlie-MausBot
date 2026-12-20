@@ -1,4 +1,4 @@
-import { BuiAction, BuiButton, BuiCheckbox, BuiDropdown, BuiModal, BuiProgress, BuiSkeleton, BuiSwitch } from "@/beautiful";
+import { BuiButton, BuiCheckbox, BuiDropdown, BuiModal, BuiProgress, BuiSkeleton, BuiSwitch } from "@/beautiful";
 import { OverlayPresence } from "@/components/ModalPresence";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Folder, FolderOpen, MoreHorizontal } from "lucide-react";
@@ -161,7 +161,7 @@ function FilesPage({ bridge }: { bridge: CloudFilesBridge }) {
             <BuiCheckbox className="mt-1" disabled={Boolean(check.refusal)} checked={!check.refusal && ask.chosen.includes(check.token)}
               onChange={(event) => setAsk({ ...ask, chosen: event.target.checked ? [...ask.chosen, check.token] : ask.chosen.filter((token) => token !== check.token) })} />
             <span className="flex min-w-0 flex-col">
-              <span className="truncate text-[14px] text-bui-ink" title={check.pcPath}>{check.name}</span>
+              <span className="truncate text-[14px] text-bui-ink" data-hint-truncated="" data-bui-hint={check.pcPath}>{check.name}</span>
               <span className="text-[12px] text-bui-muted">{check.refusal ? refusalText(check.refusal, true) : folderSize(check)}</span>
             </span>
           </label>
@@ -186,7 +186,7 @@ function FolderRow({ folder, bridge, busy, run, onStop }: { folder: SharedFolder
   return <li data-files-folder={folder.status} className="flex items-start gap-3 px-4 py-3">
     <Folder size={18} className="mt-0.5 shrink-0 text-bui-muted" />
     <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-      <span className="truncate text-[14px] text-bui-ink" title={folder.pcPath}>{folder.name}</span>
+      <span className="truncate text-[14px] text-bui-ink" data-hint-truncated="" data-bui-hint={folder.pcPath}>{folder.name}</span>
       <span className={cn("text-[12px]", folder.status === "problem" || folder.status === "missing" ? "text-bui-danger" : "text-bui-muted")}>{folderStatus(folder)}</span>
       {actions && <div className="mt-1.5 flex flex-wrap gap-2">{actions}</div>}
     </div>
@@ -198,14 +198,14 @@ function FolderMenu({ name, busy, onOpen, onStop }: { name: string; busy: boolea
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const label = t("files.more", { name });
-  const item = (label: string, action: () => void, danger = false) => <BuiAction kind="option" role="menuitem" disabled={busy}
-    className={danger ? "text-bui-danger" : undefined} onClick={() => { setOpen(false); trigger.current?.focus({ preventScroll: true }); action(); }}>{label}</BuiAction>;
+  const item = (label: string, action: () => void, danger = false) => <BuiButton data-glide-row="" variant="ghost" role="menuitem" disabled={busy}
+    className={danger ? "bui-menu-item text-bui-danger" : "bui-menu-item"} onClick={() => { setOpen(false); trigger.current?.focus({ preventScroll: true }); action(); }}>{label}</BuiButton>;
   return (
     <BuiDropdown open={open} onOpenChange={setOpen} menuWidth={220} menuLabel={label} menu={<>
       {item(t("files.openHere"), onOpen)}
       {item(t("files.stop"), onStop, true)}
     </>}>
-      <BuiAction kind="icon" ref={trigger} aria-label={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}><MoreHorizontal size={16} /></BuiAction>
+      <BuiButton variant="ghost" size="sm" ref={trigger} aria-label={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)} icon={<MoreHorizontal size={16} />} />
     </BuiDropdown>
   );
 }

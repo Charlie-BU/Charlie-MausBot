@@ -1,4 +1,4 @@
-import { BuiAction, BuiButton, BuiSkeleton } from "@/beautiful";
+import { BuiButton, BuiCard, BuiSkeleton, GlideMenu } from "@/beautiful";
 import { useState } from "react";
 import { ChevronRight, Circle, ListChecks, Network, ShieldCheck, Sparkles } from "lucide-react";
 
@@ -43,10 +43,10 @@ export function OverviewSection({
       )}
 
       {remaining.length > 0 && (
-        <div className="bui-card p-4">
+        <BuiCard>
           <div className="text-[14px] font-semibold text-bui-ink">{t("botSetup.ideas")}</div>
           <p className="mt-1 text-[13px] text-bui-muted">{t("botSetup.optional")}</p>
-          <ul className="mt-2 flex flex-col gap-1">
+          <GlideMenu><ul className="mt-2 flex flex-col gap-1">
             {remaining.map((step) => (
               <li key={step.id}>
                 {!step.section ? (
@@ -55,18 +55,18 @@ export function OverviewSection({
                     <span>{setupLabel(step.id, step.label)}</span>
                   </div>
                 ) : (
-                  <BuiAction kind="row"
+                  <BuiButton data-glide-row="" variant="ghost"
                     onClick={() => onOpen(step.section!)}
-                    className="gap-2.5 px-1"
+                    className="bui-menu-item gap-2.5 px-1"
                   >
                     <Circle aria-hidden="true" size={14} className="shrink-0 text-bui-muted" />
                     <span className="flex-1">{setupLabel(step.id, step.label)}</span>
                     <ChevronRight size={14} aria-hidden="true" className="shrink-0 text-bui-muted rtl:-scale-x-100" />
-                  </BuiAction>
+                  </BuiButton>
                 )}
               </li>
             ))}
-          </ul>
+          </ul></GlideMenu>
           {onSetup && (
             <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-bui-soft pt-3">
               <BuiButton variant="primary" size="sm"
@@ -77,10 +77,10 @@ export function OverviewSection({
               <span className="min-w-0 flex-1 basis-36 text-[12px] text-bui-muted">{t("botSetup.help")}</span>
             </div>
           )}
-        </div>
+        </BuiCard>
       )}
 
-      <div className="bui-card divide-y divide-bui-soft">
+      <BuiCard bodyClassName="divide-y divide-bui-soft p-0">
         <div className="p-3.5">
           <div className="text-[14px] font-semibold text-bui-ink">{overview.who.name}</div>
           {overview.who.title && <div className="mt-0.5 text-[13px] text-bui-muted">{overview.who.title}</div>}
@@ -88,12 +88,12 @@ export function OverviewSection({
           {overview.who.soulLead && (
             <div className="mt-3 rounded-bui-control bg-bui-inset px-3 py-2.5">
               <p className="text-[13px] leading-relaxed text-bui-muted">{overview.who.soulLead}</p>
-              <BuiAction kind="inline"
+              <BuiButton variant="text"
                 onClick={() => onOpen("soul")}
                 className="mt-1.5 rounded-bui-chip text-[12px] font-medium text-bui-link hover:underline"
               >
                 {t("botOverview.readAll")}
-              </BuiAction>
+              </BuiButton>
             </div>
           )}
         </div>
@@ -132,7 +132,7 @@ export function OverviewSection({
             ))}
           </ul>
         </div>
-      </div>
+      </BuiCard>
 
       <PromptPreview
         data={prompt}
@@ -141,15 +141,15 @@ export function OverviewSection({
         onToggle={() => setPromptOpen((current) => !current)}
       />
 
-      <div className="bui-card min-w-0 p-4">
+      <BuiCard>
         <div className="flex items-baseline justify-between gap-3">
           <div className="text-[14px] font-semibold text-bui-ink">{t("botOverview.recentChanges")}</div>
-          <BuiAction kind="inline"
+          <BuiButton variant="text"
             onClick={() => onOpen("history")}
             className="shrink-0 text-[12px] text-bui-muted hover:text-bui-ink"
           >
             {t("botOverview.viewAll")} <ChevronRight size={14} aria-hidden="true" className="inline align-[-2px] rtl:-scale-x-100" />
-          </BuiAction>
+          </BuiButton>
         </div>
         {overview.recent.length === 0 ? (
           <p className="mt-2 text-[13px] text-bui-muted">{t("botOverview.recentEmpty")}</p>
@@ -163,7 +163,7 @@ export function OverviewSection({
             ))}
           </ul>
         )}
-      </div>
+      </BuiCard>
     </div>
   );
 }

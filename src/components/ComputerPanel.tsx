@@ -1,4 +1,4 @@
-import { BuiAction, BuiButton } from "@/beautiful";
+import { BuiAlert, BuiButton, BuiCard, IconLoader, SegmentedControl } from "@/beautiful";
 import type { CSSProperties } from "react";
 import { boatCapableEngine, cloudEngineOf } from "@/lib/remote-desktop";
 import { canWorkOnCloud } from "../../shared/cloud-computer";
@@ -8,7 +8,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
 import { z } from "zod";
 import { waitForLocalVmReady } from "@/lib/local-vm-readiness";
 import { RightSidePanel, RightSidePanelHeader, useRightSidePanelEscape } from "./RightSidePanel";
-import { CalendarClock, ChevronRight, Columns2, Globe, Hand, Loader2, Maximize2, Monitor, Moon, Power, Settings } from "lucide-react";
+import { CalendarClock, ChevronRight, Columns2, Globe, Hand, Maximize2, Monitor, Moon, Power, Settings } from "lucide-react";
 import { api, ApiError, currentTaskBot, useStore, type Bot, type ConfigStatus } from "@/state/store";
 import { effectivePlace, isComputerPlace, personPin, placeLabelKey, placeOffered } from "@/lib/place";
 import type { CloudBackend } from "../../shared/wire";
@@ -39,7 +39,7 @@ import { LinuxLocalControl } from "./LinuxLocalControl";
 import { MacLocalControl } from "./MacLocalControl"; import { WindowsLocalControl } from "./WindowsLocalControl";
 import { LocalComputerAutoWarning } from "./LocalComputerAutoWarning";
 import { busyBoatView, instanceSupportsLocalComputer, localComputerDisabledReason, localComputerSelectable, persistedComputerSelectionMatches, isReadyBoatState, resolveBoatPanelAction, shouldPollCloudPreview } from "@/lib/local-computer";
-import { moveBetweenTabs, PANEL_TABS, panelTabProps, scrollTabsWithWheel, TAB_PANEL_FOCUS, tabPanelProps, useAndroidTabFallback } from "./computer-panel-tabs";
+import { PANEL_TABS, panelTabProps, scrollTabsWithWheel, TAB_PANEL_FOCUS, tabPanelProps, useAndroidTabFallback } from "./computer-panel-tabs";
 import { releaseComputerPanelFocus, useComputerPanelEntry } from "@/lib/computer-panel-focus";
 import { PANEL_MIN_WIDTH, useComputerPanelResize } from "./computer-panel-resize";
 import {
@@ -1065,7 +1065,7 @@ export function ComputerPanel({
     dispatch({ type: "updateBot", botId: profileBot.id, patch: { browser: false } });
   };
   const browserSwitchRow = (
-    <div data-testid="browser-switch-row" className="mb-3 flex items-center gap-3 rounded-bui-card bg-bui-surface px-3 py-2.5 shadow-bui-card">
+    <BuiCard size="sm" bodyClassName="flex items-center gap-3" data-testid="browser-switch-row" className="mb-3">
       <Globe size={15} className="shrink-0 text-bui-muted" aria-hidden="true" />
       <div className="min-w-0 flex-1">
         <div className="text-[13px] font-medium text-bui-ink">{t("computer.browserSwitch.title", { name: bot.name })}</div>
@@ -1077,7 +1077,7 @@ export function ComputerPanel({
         aria-label={t("computer.browserSwitch.title", { name: bot.name })}
         onClick={() => (browserEnabled ? turnOffBrowser() : void turnOnBrowser())}
       />
-    </div>
+    </BuiCard>
   );
 
   const managedPolicy = state.config?.managedPolicy;
@@ -1125,7 +1125,7 @@ export function ComputerPanel({
     if (!action || !panelOffers(action.id)) return null;
     const run = () => runPlaceAction(action.id);
     return inline
-      ? <BuiAction kind="link" data-testid="place-action" className="mt-1 block" onClick={run}>{action.label}</BuiAction>
+      ? <BuiButton variant="link" data-testid="place-action" className="mt-1 block" onClick={run}>{action.label}</BuiButton>
       : <BuiButton variant="primary" size="sm" data-testid="place-action" onClick={run}>{action.label}</BuiButton>;
   };
   const selectPlace = (mode: (typeof placeOptions)[number]["mode"]) => {
@@ -1197,33 +1197,34 @@ export function ComputerPanel({
       <RightSidePanelHeader className="mb-1.5 px-4" {...dragProps} label={t("computer.close")} onClose={closePanel}>
         <div className="flex h-7 min-w-0 flex-1 items-center justify-between gap-2">
           <span className="truncate text-[16px] font-semibold tracking-tight text-bui-ink">{bot.name}</span>
-          <BuiAction kind="icon"
+          <BuiButton variant="ghost" size="sm"
             onClick={() => {
               releaseComputerPanelFocus(panelRef.current, bot.id);
               dispatch({ type: "toggleComputer", open: false });
               dispatch({ type: "toggleSettings", open: true });
             }}
             aria-label={t("computer.botSettings")}
-            title={t("computer.botSettings")}
-          >
-            <Settings size={16} aria-hidden="true" />
-          </BuiAction>
+            data-bui-hint={t("computer.botSettings")} icon={<Settings size={16} aria-hidden="true" />} />
         </div>
       </RightSidePanelHeader>
-      <div className="bui-workbench-tabs" data-tour="computer-tabs" data-testid="computer-tabs" role="tablist" aria-label={t("computer.tabsAria")} onWheel={scrollTabsWithWheel} onKeyDown={(event) => moveBetweenTabs(event, panelTabs, chooseTab)}>
-        {panelTabs.map((view) => {
+      <SegmentedControl<ComputerPanelView>
+        roleMode="tabs" label={t("computer.tabsAria")} value={panelView} onChange={chooseTab}
+        className="bui-workbench-tabs" data-tour="computer-tabs" data-testid="computer-tabs" onWheel={scrollTabsWithWheel}
+        options={panelTabs.map(view => {
           const { Icon, label, tour } = PANEL_TABS[view];
           const live = !placeLive ? undefined
             : view === "computer" && isComputerPlace(livePlace) ? "computer-tab-live"
             : view === "browser" && livePlace === "browser" ? "browser-tab-live" : undefined;
-          return (
-            <BuiAction kind="tab" key={view} data-tour={tour} {...panelTabProps(view, view === panelView)} title={t(label)} onClick={() => chooseTab(view)}>
-              <Icon size={15} strokeWidth={1.75} aria-hidden="true" className="shrink-0" /><span>{t(label)}</span>
+          return {
+            value: view,
+            dataAttributes: { ...panelTabProps(view), "data-tour": tour },
+            label: <>
+              <Icon size={15} strokeWidth={1.75} aria-hidden /><span>{t(label)}</span>
               {live && <span className="absolute end-1.5 top-1.5 size-1.5 rounded-full bg-bui-green" role="img" aria-label={t("place.live")} data-testid={live} />}
-            </BuiAction>
-          );
+            </>,
+          };
         })}
-      </div>
+      />
 
       {panelView === "routines" ? (
         <div {...tabPanelProps("routines")} className={cn("min-h-0 flex-1 overflow-y-auto px-4 pb-4", TAB_PANEL_FOCUS)}>
@@ -1235,9 +1236,7 @@ export function ComputerPanel({
           {signInHelp?.place === "browser" && <div className="-mt-1 mb-3">{signInBanner()}</div>}
           <BrowserPanel bot={bot} signIn={signInRequest} page={pageRequest} />
           {errorText && (
-            <div role="alert" className="mt-2 rounded-bui-control border border-bui-red/30 bg-bui-red-tint px-3 py-2 text-[12px] text-bui-danger">
-              {errorText}
-            </div>
+            <BuiAlert type="error" className="mt-2" content={errorText} />
           )}
         </div>
       ) : panelView === "browser" ? (
@@ -1250,9 +1249,7 @@ export function ComputerPanel({
               {browserCanTurnOn ? t("computer.browserOff.body", { name: bot.name }) : browserUnavailableReason(state.config)}
             </p>
             {errorText && (
-              <div role="alert" className="w-full rounded-bui-control border border-bui-red/30 bg-bui-red-tint px-3 py-2 text-[12px] text-bui-danger">
-                {errorText}
-              </div>
+              <BuiAlert type="error" className="w-full" content={errorText} />
             )}
           </div>
         </div>
@@ -1281,7 +1278,7 @@ export function ComputerPanel({
         </div>
         <div className={cn("bui-screen-stage", liveHere && "outline-2 outline-bui-brand")}>
           {liveHere && liveTarget ? (
-            <Suspense fallback={<Loader2 size={18} className="animate-spin text-bui-muted" />}>
+            <Suspense fallback={<IconLoader size={18} className="text-bui-muted" />}>
               <LiveDesktop
                 target={liveTarget} threadId={bot.threadId} name={bot.name} poster={frameSrc}
                 expanded={takeover.expanded} onExpandedChange={takeover.setExpanded}
@@ -1310,12 +1307,12 @@ export function ComputerPanel({
               }}
             />
           ) : frameSrc && previewOpensDesktop ? (
-            <BuiAction kind="custom"
+            <BuiButton variant="ghost"
               onClick={() => void takeControl()}
               disabled={controlPending || pending === "join"}
-              className="group relative flex h-full w-full cursor-pointer items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bui-brand disabled:cursor-wait"
+              className="group relative flex h-full w-full p-0 gap-0 rounded-none cursor-pointer items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bui-brand disabled:cursor-wait"
               aria-label={t("computer.openLiveDesktopAria", { name: bot.name })}
-              title={t("computer.openLiveDesktop")}
+              data-bui-hint={t("computer.openLiveDesktop")}
             >
               <img
                 src={frameSrc}
@@ -1323,10 +1320,10 @@ export function ComputerPanel({
                 className="h-full w-full object-contain transition group-hover:brightness-75 group-focus-visible:brightness-75"
               />
               <span className="pointer-events-none absolute right-2 top-2 flex items-center gap-1 rounded-bui-chip bg-bui-media/75 px-2 py-1 text-[11px] font-medium text-bui-paper shadow-bui-card">
-                {pending === "join" ? <Loader2 size={12} className="animate-spin" /> : <Maximize2 size={12} />}
+                {pending === "join" ? <IconLoader size={12} /> : <Maximize2 size={12} />}
                 {t("computer.open")}
               </span>
-            </BuiAction>
+            </BuiButton>
           ) : frameSrc ? (
             <img
               src={frameSrc}
@@ -1338,7 +1335,7 @@ export function ComputerPanel({
             <div className="bui-screen-state">
               <span aria-hidden className="bui-screen-symbol">
               {phase === "checking" || phase === "starting" || (phase === "busy-boat" && busyBoat.spinner) || phase === "vm" || (phase === "local" && !isLinux) ? (
-                <Loader2 size={18} className="animate-spin" />
+                <IconLoader size={18} />
               ) : phase === "off" ? (
                 <Power size={18} />
               ) : (
@@ -1401,24 +1398,20 @@ export function ComputerPanel({
               )}
               {phase === "vm-unavailable" && (
                 canManageVm && vmResumable && vmStatus.mode !== "pool" ? (
-                  <BuiButton variant="primary" size="sm"
+                  <BuiButton loading={pending === "vm-start"} variant="primary" size="sm"
                     onClick={() => void runVmAction("vm-start")}
                     disabled={pending !== null}
                     aria-busy={pending === "vm-start"}
                     className="mt-1"
                   >
-                    {pending === "vm-start" && <Loader2 size={13} className="animate-spin" />}
                     {t(pending === "vm-start" ? "vm.setup.starting" : "vm.setup.start")}
                   </BuiButton>
                 ) : canManageVm && vmStatus?.mode === "per-bot" && vmStatus.image && vmStatus.create_supported ? (
-                  <BuiButton variant="primary" size="sm"
+                  <BuiButton loading={pending === "vm-create" || pending === "vm-recreate"} variant="primary" size="sm"
                     onClick={() => void runVmAction(vmStatus.container === "missing" ? "vm-create" : "vm-recreate")}
                     disabled={pending !== null}
                     className="mt-1"
                   >
-                    {(pending === "vm-create" || pending === "vm-recreate") && (
-                      <Loader2 size={13} className="mr-1.5 inline animate-spin" />
-                    )}
                     {vmStatus.container === "missing"
                       ? t("computer.createVm", { name: bot.name })
                       : t("computer.replaceVm", { name: bot.name })}
@@ -1442,22 +1435,20 @@ export function ComputerPanel({
                 </BuiButton>
               )}
               {canProvisionVps && (
-                <BuiButton size="sm"
+                <BuiButton loading={pending === "provision"} size="sm"
                   onClick={() => run("provision")}
                   disabled={pending === "provision"}
                   className="mt-1"
                 >
-                  {pending === "provision" && <Loader2 size={13} className="mr-1.5 inline animate-spin" />}
                   {phase === "vps-stopped" ? t("computer.startVps") : t("computer.prepareVps")}
                 </BuiButton>
               )}
               {canReplaceVps && (
-                <BuiButton variant="primary" size="sm"
+                <BuiButton loading={pending === "vps-replace"} variant="primary" size="sm"
                   onClick={() => void replaceVpsComputer()}
                   disabled={pending === "vps-replace"}
                   className="mt-1"
                 >
-                  {pending === "vps-replace" && <Loader2 size={13} className="mr-1.5 inline animate-spin" />}
                   {t("computer.replaceVps")}
                 </BuiButton>
               )}
@@ -1466,9 +1457,7 @@ export function ComputerPanel({
         </div>
 
         {errorText && !cloudRefused && (
-          <div role="alert" className="mt-2 rounded-bui-control border border-bui-red/30 bg-bui-red-tint px-3 py-2 text-[12px] text-bui-danger">
-            {errorText}
-          </div>
+          <BuiAlert type="error" className="mt-2" content={errorText} />
         )}
         {(boatKeyShown || (phase === "unconfigured" && cloudView.action?.id === "add-boat-key")) && (
           <div data-boat-key className="mt-3 rounded-bui-card bg-transparent py-1.5">
@@ -1498,7 +1487,7 @@ export function ComputerPanel({
               onClick={() => onOpenVmWorkspace(bot.id)}
               disabled={pending !== null}
               className="mt-3"
-              title={t("computer.twoDesktopsTitle")}
+              data-bui-hint={t("computer.twoDesktopsTitle")}
             >
               <Columns2 size={14} />
               {t("computer.twoDesktops")}
@@ -1529,20 +1518,19 @@ export function ComputerPanel({
             onClick={() => void takeControl(control.held)}
             disabled={controlPending || !liveTarget}
             className="mt-3"
-            title={control.held ? t("computer.openLiveDesktop") : t("computer.takeControlTitle")}
+            data-bui-hint={control.held ? t("computer.openLiveDesktop") : t("computer.takeControlTitle")}
           >
-            {controlPending ? <Loader2 size={14} className="animate-spin" /> : control.held ? <Maximize2 size={14} /> : <Hand size={14} />}
+            {controlPending ? <IconLoader size={14} /> : control.held ? <Maximize2 size={14} /> : <Hand size={14} />}
             {t(control.held ? "computer.fullScreen" : "computer.takeControl")}
           </BuiButton>
         )}
         {canManageVm && phase === "vm" && vmStatus?.mode === "per-bot" && (
-          <BuiButton danger size="sm" block
+          <BuiButton icon={<Power size={14} />} loading={pending === "vm-delete"} danger size="sm" block
             onClick={() => void runVmAction("vm-delete")}
             disabled={pending !== null || profileBot.busy}
             className="mt-2"
-            title={profileBot.busy ? t("computer.deleteVmBlocked") : t("computer.deleteVmTitle", { name: bot.name })}
+            data-bui-hint={profileBot.busy ? t("computer.deleteVmBlocked") : t("computer.deleteVmTitle", { name: bot.name })}
           >
-            {pending === "vm-delete" ? <Loader2 size={14} className="animate-spin" /> : <Power size={14} />}
             {t("computer.deleteVm")}
           </BuiButton>
         )}
@@ -1550,13 +1538,12 @@ export function ComputerPanel({
         {cloudPreviewReady && (
           <div className="mt-3 flex flex-wrap gap-2">
             {!control.held && !bannerTakesControl && (
-              <BuiButton size="sm"
+              <BuiButton icon={<Hand size={14} />} loading={pending === "join"} size="sm"
                 onClick={() => void takeControl()}
                 disabled={controlPending || pending === "join"}
                 className=" flex-auto"
-                title={t("computer.takeControlTitle")}
+                data-bui-hint={t("computer.takeControlTitle")}
               >
-                {pending === "join" ? <Loader2 size={14} className="animate-spin" /> : <Hand size={14} />}
                 {t("computer.takeControl")}
               </BuiButton>
             )}
@@ -1566,18 +1553,17 @@ export function ComputerPanel({
                 disabled={pending === "join"}
                 className=" flex-auto"
               >
-                {pending === "join" ? <Loader2 size={14} className="animate-spin" /> : liveTarget ? <Maximize2 size={14} /> : <Monitor size={14} />}
+                {pending === "join" ? <IconLoader size={14} /> : liveTarget ? <Maximize2 size={14} /> : <Monitor size={14} />}
                 {t(liveTarget ? "computer.fullScreen" : "computer.openLiveDesktop")}
               </BuiButton>
             )}
             {canManageCloud && (cloudBackend === "vps" || boatState !== "archived") && (
-              <BuiButton size="sm"
+              <BuiButton icon={<Moon size={14} />} loading={pending === "sleep"} size="sm"
                 onClick={() => run("sleep")}
                 disabled={pending === "sleep" || profileBot.busy}
                 className=" flex-auto"
-                title={t("computer.sleepTitle")}
+                data-bui-hint={t("computer.sleepTitle")}
               >
-                {pending === "sleep" ? <Loader2 size={14} className="animate-spin" /> : <Moon size={14} />}
                 {t("vm.cloud.sleep")}
               </BuiButton>
             )}
@@ -1614,14 +1600,14 @@ export function ComputerPanel({
           )}
         </section>
 
-        <BuiAction kind="row" onClick={() => selectPanelView("routines")} className="mt-3 gap-3 bg-bui-surface px-3 py-3 shadow-bui-card">
+        <BuiButton data-glide-row="" variant="ghost" onClick={() => selectPanelView("routines")} className="bui-menu-item mt-3 gap-3 bg-bui-surface px-3 py-3 shadow-bui-card">
           <CalendarClock size={17} className="shrink-0 text-bui-muted" />
           <span className="min-w-0 flex-1">
             <span className="block text-[13px] font-medium text-bui-ink">{t("computer.tab.routines")} <span className="ml-1 text-[11px] text-bui-muted">{botRoutines.length}</span></span>
             <span className={cn("mt-1 block truncate text-[12px]", activeRoutineRun ? routineRunTone(activeRoutineRun) : "text-bui-muted")}>{activeRoutineRun ? `${activeRoutineRun.routineName} · ${routineRunLabel(activeRoutineRun)}` : t("computer.routines.openTitle")}</span>
           </span>
           <ChevronRight size={14} className="shrink-0 text-bui-muted rtl:-scale-x-100" aria-hidden="true" />
-        </BuiAction>
+        </BuiButton>
       </div>
       )}
 

@@ -1,6 +1,6 @@
 import { Component, type ReactNode } from "react";
 
-import { BuiButton, useBuiScope } from "@/beautiful";
+import { BuiButton, BuiResult, useBuiScope } from "@/beautiful";
 import { initAnalytics, track } from "@/lib/analytics";
 import { t } from "@/lib/i18n";
 
@@ -27,12 +27,9 @@ export class PageBoundary extends Component<{ children: ReactNode }, { error: Er
 function PageError({ message }: { message: string }) {
   return (
     <div role="alert" {...useBuiScope("bui-page-error")}>
-      <div className="bui-error-body">
-        <h1>{t("page.broken.title")}</h1>
-        <p>{t("page.broken.body")}</p>
-        <p dir="auto" className="bui-meta">{message}</p>
-        <BuiButton variant="primary" onClick={() => location.reload()}>{t("page.broken.reload")}</BuiButton>
-      </div>
+      <BuiResult heading="h1" title={t("page.broken.title")}
+        subTitle={<><p>{t("page.broken.body")}</p><p dir="auto" className="bui-meta mt-3">{message}</p></>}
+        extra={<BuiButton variant="primary" onClick={() => location.reload()}>{t("page.broken.reload")}</BuiButton>} />
     </div>
   );
 }

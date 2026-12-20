@@ -1,4 +1,4 @@
-import { BuiAction } from "@/beautiful";
+import { BuiButton } from "@/beautiful";
 // One section of the Apps page (PluginsPanel.tsx): its title, a note beside it, View all, and its apps in a grid.
 export function AppsSection({ id, title, note, viewAll, after, children }: {
   id: string;
@@ -16,12 +16,12 @@ export function AppsSection({ id, title, note, viewAll, after, children }: {
           {note && <span className="ms-2 text-[12px] font-normal text-bui-muted">{note}</span>}
         </h3>
         {viewAll && (
-          <BuiAction kind="link"
+          <BuiButton variant="link"
             onClick={viewAll.onClick}
             className="inline-flex items-center gap-1"
           >
             {viewAll.label}
-          </BuiAction>
+          </BuiButton>
         )}
       </div>
       <div className="bui-catalog-grid">{children}</div>

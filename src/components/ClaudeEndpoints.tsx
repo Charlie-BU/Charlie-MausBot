@@ -1,6 +1,6 @@
-import { BuiAction, BuiButton, BuiTextField } from "@/beautiful";
+import { BuiButton, BuiInput } from "@/beautiful";
 import { useState } from "react";
-import { Loader2, Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 
 import { api, useStore, type InstanceInfo } from "@/state/store";
 import { t } from "@/lib/i18n";
@@ -33,7 +33,7 @@ function EndpointForm({ instance, engine, onDone }: { instance?: InstanceInfo; e
   const [error, setError] = useState<string | null>(null);
   const field = (key: keyof Draft) => ({
     value: draft[key],
-    onChange: (event: { target: { value: string } }) => setDraft((current) => ({ ...current, [key]: event.target.value })),
+    onChange: (value: string) => setDraft((current) => ({ ...current, [key]: value })),
     spellCheck: false,
     disabled: saving,
   });
@@ -69,27 +69,27 @@ function EndpointForm({ instance, engine, onDone }: { instance?: InstanceInfo; e
       <p className="text-[12px] leading-4 text-bui-muted">{t(engine === "codex" ? "agentEndpoints.responses" : "agentEndpoints.messages")}</p>
       <label className="flex flex-col gap-1 text-[12px] font-medium text-bui-ink">
         {t("claudeEndpoints.name")}
-        <BuiTextField {...field("name")} maxLength={80} autoFocus aria-label={t("claudeEndpoints.name")} className="h-8" />
+        <BuiInput {...field("name")} maxLength={80} autoFocus aria-label={t("claudeEndpoints.name")} className="h-8" />
       </label>
       <label className="flex flex-col gap-1 text-[12px] font-medium text-bui-ink">
         {t("claudeEndpoints.baseUrl")}
-        <BuiTextField {...field("url")} type="url" maxLength={2048} placeholder={official.url} aria-label={t("claudeEndpoints.baseUrl")} className="h-8 font-mono" />
+        <BuiInput {...field("url")} type="url" maxLength={2048} placeholder={official.url} aria-label={t("claudeEndpoints.baseUrl")} className="h-8 font-mono" />
       </label>
       <label className="flex flex-col gap-1 text-[12px] font-medium text-bui-ink">
         {t("claudeEndpoints.token")}
-        <BuiTextField {...field("token")} type="password" maxLength={4096} autoComplete="off" aria-label={t("claudeEndpoints.token")} className="h-8 font-mono"
+        <BuiInput {...field("token")} type="password" maxLength={4096} autoComplete="off" aria-label={t("claudeEndpoints.token")} className="h-8 font-mono"
           placeholder={instance ? t("claudeEndpoints.tokenKeep") : ""} />
       </label>
       <label className="flex flex-col gap-1 text-[12px] font-medium text-bui-ink">
         {t("claudeEndpoints.model")}
-        <BuiTextField {...field("model")} maxLength={160} placeholder={official.model} aria-label={t("claudeEndpoints.model")} className="h-8 font-mono" />
+        <BuiInput {...field("model")} maxLength={160} placeholder={official.model} aria-label={t("claudeEndpoints.model")} className="h-8 font-mono" />
       </label>
       <p className="text-[12px] leading-4 text-bui-muted">{t("claudeEndpoints.modelHint")}</p>
       {error && <p role="alert" className="text-[12px] text-bui-danger">{error}</p>}
       <div className="flex justify-end gap-2">
         <BuiButton variant="ghost" size="sm" onClick={onDone} disabled={saving}>{t("common.cancel")}</BuiButton>
-        <BuiButton variant="primary" size="sm" htmlType="submit" disabled={saving || !ready}>
-          {saving && <Loader2 size={13} className="animate-spin" />}{t("common.save")}
+        <BuiButton loading={Boolean(saving)} variant="primary" size="sm" htmlType="submit" disabled={saving || !ready}>
+          {t("common.save")}
         </BuiButton>
       </div>
     </form>
@@ -121,18 +121,16 @@ function EndpointRow({ instance, onEdit }: { instance: InstanceInfo; onEdit: () 
     <li data-claude-endpoint={instance.claudeEndpoint ? instance.instanceId : undefined} data-codex-endpoint={instance.codexEndpoint ? instance.instanceId : undefined} className="px-3 py-2.5">
       <div className="flex min-h-9 items-center gap-3">
         <div className="min-w-0 flex-1">
-          <div className="truncate text-[13px] font-medium text-bui-ink" title={instance.displayName}>{instance.displayName}</div>
-          <div className="truncate font-mono text-[11px] text-bui-muted" title={endpoint?.baseUrl}>{endpoint?.baseUrl}</div>
+          <div className="truncate text-[13px] font-medium text-bui-ink" data-hint-truncated="" data-bui-hint={instance.displayName}>{instance.displayName}</div>
+          <div className="truncate font-mono text-[11px] text-bui-muted" data-hint-truncated="" data-bui-hint={endpoint?.baseUrl}>{endpoint?.baseUrl}</div>
         </div>
         <BuiButton variant="ghost" size="sm" onClick={onEdit} disabled={removing} className="shrink-0">
           {t("claudeEndpoints.edit")}
         </BuiButton>
-        <BuiAction kind="icon" disabled={removing || usedBy > 0} onClick={() => setConfirming(true)}
-          title={usedBy > 0 ? t("accounts.inUse", { count: String(usedBy) }) : t("accounts.remove")}
+        <BuiButton loading={Boolean(removing)} variant="ghost" size="sm" disabled={removing || usedBy > 0} onClick={() => setConfirming(true)}
+          data-bui-hint={usedBy > 0 ? t("accounts.inUse", { count: String(usedBy) }) : t("accounts.remove")}
           aria-label={t("claudeEndpoints.remove", { name: instance.displayName })}
-          className="shrink-0 text-bui-danger">
-          {removing ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
-        </BuiAction>
+          className="shrink-0 text-bui-danger" icon={<Trash2 size={14} />} />
       </div>
       {error && <p role="alert" className="mt-1 text-[12px] text-bui-danger">{error}</p>}
       <ConfirmDialog open={confirming} title={t("accounts.removeTitle", { name: instance.displayName })}

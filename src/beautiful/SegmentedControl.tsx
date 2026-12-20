@@ -6,13 +6,17 @@ import {
   useState,
   type KeyboardEvent,
   type ReactNode,
+  type WheelEventHandler,
 } from "react";
+import { nextChoiceIndex } from "@/lib/menu-keys";
+import { GlideMenu } from "./GlideMenu";
 
 export interface SegmentOption<T extends string> {
   value: T;
   label: ReactNode;
   count?: number;
-  dataAttributes?: Record<string, string>;
+  disabled?: boolean;
+  dataAttributes?: Record<string, string | undefined>;
 }
 
 export function SegmentedControl<T extends string>({
@@ -25,35 +29,38 @@ export function SegmentedControl<T extends string>({
   vertical = false,
   disabled = false,
   className = "",
-  "data-theme": theme,
+  ...track
 }: {
   label: string;
   options: readonly SegmentOption<T>[];
-  value: T;
+  value: T | null | undefined;
   onChange: (next: T) => void;
   size?: "sm" | "md";
-  roleMode?: "group" | "tabs";
+  roleMode?: "group" | "tabs" | "buttons";
   vertical?: boolean;
   disabled?: boolean;
   className?: string;
+  onWheel?: WheelEventHandler<HTMLDivElement>;
   "data-theme"?: string;
 }) {
   const trackRef = useRef<HTMLDivElement>(null);
   const btnRefs = useRef<Map<T, HTMLButtonElement>>(new Map());
-  const [thumb, setThumb] = useState<{ offset: number; length: number; animated: boolean } | null>(null);
+  const [thumb, setThumb] = useState<{ x: number; y: number; width: number; height: number; animated: boolean } | null>(null);
 
   const measure = useCallback(
     (animate: boolean) => {
-      const btn = btnRefs.current.get(value);
-      if (!btn) return;
-      const offset = vertical ? btn.offsetTop : btn.offsetLeft;
-      const length = vertical ? btn.offsetHeight : btn.offsetWidth;
+      const btn = value == null ? null : btnRefs.current.get(value);
+      if (!btn) {
+        setThumb(null);
+        return;
+      }
+      const { offsetLeft: x, offsetTop: y, offsetWidth: width, offsetHeight: height } = btn;
       setThumb((prev) => {
-        if (prev && prev.offset === offset && prev.length === length) return prev;
-        return { offset, length, animated: animate && prev !== null };
+        if (prev && prev.x === x && prev.y === y && prev.width === width && prev.height === height) return prev;
+        return { x, y, width, height, animated: animate && prev !== null };
       });
     },
-    [value, vertical],
+    [value],
   );
 
   const optionsKey = options
@@ -74,35 +81,32 @@ export function SegmentedControl<T extends string>({
   }, [measure, optionsKey]);
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (disabled || options.length === 0) return;
-    const current = Math.max(0, options.findIndex((o) => o.value === value));
-    const rtl =
-      trackRef.current && typeof getComputedStyle === "function"
-        ? getComputedStyle(trackRef.current).direction === "rtl"
-        : false;
-    let nextIndex = -1;
-    if (event.key === "ArrowRight") nextIndex = (current + (rtl ? -1 : 1) + options.length) % options.length;
-    else if (event.key === "ArrowLeft") nextIndex = (current + (rtl ? 1 : -1) + options.length) % options.length;
-    else if (event.key === "ArrowDown") nextIndex = (current + 1) % options.length;
-    else if (event.key === "ArrowUp") nextIndex = (current - 1 + options.length) % options.length;
-    else if (event.key === "Home") nextIndex = 0;
-    else if (event.key === "End") nextIndex = options.length - 1;
-    if (nextIndex < 0) return;
+    if (disabled || event.ctrlKey || event.metaKey || event.altKey || event.nativeEvent.isComposing) return;
+    const enabled = options.filter(option => !option.disabled);
+    if (!enabled.length) return;
+    const focused = enabled.findIndex(option => btnRefs.current.get(option.value) === event.target);
+    const current = focused === -1 ? Math.max(0, enabled.findIndex(option => option.value === value)) : focused;
+    const rtl = typeof getComputedStyle === "function" && getComputedStyle(event.currentTarget).direction === "rtl";
+    const useVerticalKeys = vertical || roleMode !== "tabs";
+    const next = nextChoiceIndex(event.key, current, enabled.length, rtl, useVerticalKeys);
+    if (next === null) return;
     event.preventDefault();
-    const picked = options[nextIndex]!;
+    const picked = enabled[next]!;
     onChange(picked.value);
     btnRefs.current.get(picked.value)?.focus();
   };
 
   const isTabs = roleMode === "tabs";
-  const selectedIndex = options.findIndex((o) => o.value === value);
+  const pressed = roleMode === "buttons";
+  const selectedIndex = options.findIndex(o => o.value === value && !o.disabled);
+  const tabStop = selectedIndex < 0 ? options.findIndex(o => !o.disabled) : selectedIndex;
   return (
-    <div
+    <GlideMenu
+      {...track}
       ref={trackRef}
-      role={isTabs ? "tablist" : "radiogroup"}
+      role={isTabs ? "tablist" : pressed ? "group" : "radiogroup"}
       aria-label={label}
       aria-orientation={vertical ? "vertical" : undefined}
-      data-theme={theme}
       aria-disabled={disabled || undefined}
       data-settings-segmented=""
       onKeyDown={onKeyDown}
@@ -115,8 +119,9 @@ export function SegmentedControl<T extends string>({
         style={
           thumb
             ? {
-                [vertical ? "height" : "width"]: `${thumb.length}px`,
-                transform: vertical ? `translate3d(0, ${thumb.offset}px, 0)` : `translate3d(${thumb.offset}px, 0, 0)`,
+                width: thumb.width,
+                height: thumb.height,
+                transform: `translate3d(${thumb.x}px, ${thumb.y}px, 0)`,
                 opacity: 1,
               }
             : { opacity: 0 }
@@ -124,7 +129,6 @@ export function SegmentedControl<T extends string>({
       />
       {options.map((opt, idx) => {
         const isSelected = opt.value === value;
-        const tabIndex = isSelected || (selectedIndex === -1 && idx === 0) ? 0 : -1;
         return (
           <button
             key={opt.value}
@@ -133,13 +137,20 @@ export function SegmentedControl<T extends string>({
               else btnRefs.current.delete(opt.value);
             }}
             type="button"
-            role={isTabs ? "tab" : "radio"}
-            tabIndex={disabled ? -1 : tabIndex}
-            disabled={disabled}
+            role={isTabs ? "tab" : pressed ? undefined : "radio"}
+            tabIndex={!disabled && idx === tabStop ? 0 : -1}
+            disabled={disabled || opt.disabled}
+            data-glide-row=""
             aria-selected={isTabs ? isSelected : undefined}
-            aria-checked={!isTabs ? isSelected : undefined}
-            onClick={() => {
-              if (!disabled) onChange(opt.value);
+            aria-pressed={pressed ? isSelected : undefined}
+            aria-checked={roleMode === "group" ? isSelected : undefined}
+            onClick={event => {
+              if (disabled || opt.disabled) return;
+              const group = trackRef.current;
+              if (group && group.scrollWidth > group.clientWidth) {
+                event.currentTarget.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+              }
+              onChange(opt.value);
             }}
             {...opt.dataAttributes}
           >
@@ -152,6 +163,6 @@ export function SegmentedControl<T extends string>({
           </button>
         );
       })}
-    </div>
+    </GlideMenu>
   );
 }

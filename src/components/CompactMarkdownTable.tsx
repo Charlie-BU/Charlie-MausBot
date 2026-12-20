@@ -1,4 +1,4 @@
-import { BuiAction } from "@/beautiful";
+import { BuiButton } from "@/beautiful";
 import { useEffect, useMemo, useState } from "react";
 import { Check, Copy, Maximize2 } from "lucide-react";
 import { isTableAmount, tableCsv } from "@/lib/table-data";
@@ -41,20 +41,14 @@ export function CompactMarkdownTable({
     <div className="chat-table group/table relative my-1">
       <div className="w-fit min-w-[min(100%,var(--chat-prose-max))] max-w-full overflow-hidden rounded-bui-card border border-bui-line bg-bui-surface text-bui-ink" dir="ltr">
         <div className="flex items-center justify-end gap-1 border-b border-bui-line bg-bui-hover px-2 py-1">
-          <BuiAction kind="icon"
+          <BuiButton variant="ghost" size="sm"
             aria-label={t("table.copy")}
-            title={t("table.copy")}
-            onClick={() => void copyCsv()}
-          >
-            {copyState === "copied" ? <Check size={13} className="text-bui-success" aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
-          </BuiAction>
-          <BuiAction kind="icon"
+            data-bui-hint={t("table.copy")}
+            onClick={() => void copyCsv()} icon={copyState === "copied" ? <Check size={13} className="text-bui-success" aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />} />
+          <BuiButton variant="ghost" size="sm"
             aria-label={t("table.search")}
-            title={t("table.search")}
-            onClick={onExpand}
-          >
-            <Maximize2 size={13} aria-hidden="true" />
-          </BuiAction>
+            data-bui-hint={t("table.search")}
+            onClick={onExpand} icon={<Maximize2 size={13} aria-hidden="true" />} />
         </div>
         <div className="overflow-x-auto overscroll-x-contain touch-pan-x touch-pan-y">
           <table dir={direction} aria-label={t("table.title")} className="w-full border-separate border-spacing-0 text-[14px]">

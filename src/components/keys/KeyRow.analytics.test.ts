@@ -1,4 +1,4 @@
-import { BuiButton, BuiTextField } from "@/beautiful";
+import { BuiButton, BuiInput } from "@/beautiful";
 import { Children, isValidElement, type ReactElement, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -36,7 +36,7 @@ vi.mock("@/lib/analytics", () => ({ track: fixture.track }));
 const { ApiError } = await import("@/state/store");
 const { KeyRow } = await import("./KeyRow");
 
-type Props = { children?: ReactNode; type?: string; onChange?: (event: { target: { value: string } }) => void; onKeyDown?: (event: { key: string; preventDefault: () => void }) => void; onClick?: () => void; "data-key-remove"?: boolean };
+type Props = { children?: ReactNode; type?: string; onChange?: (value: string) => void; onKeyDown?: (event: { key: string; preventDefault: () => void }) => void; onClick?: () => void; "data-key-remove"?: boolean };
 function nodes(tree: ReactNode): Array<ReactElement<Props>> {
   return Children.toArray(tree).flatMap((child) => isValidElement<Props>(child) ? [child, ...nodes(child.props.children)] : []);
 }
@@ -46,10 +46,10 @@ function render(props: Parameters<typeof KeyRow>[0]) {
   return nodes(KeyRow(props));
 }
 const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
-const input = (tree: Array<ReactElement<Props>>) => tree.find((node) => node.type === BuiTextField)!;
+const input = (tree: Array<ReactElement<Props>>) => tree.find((node) => node.type === BuiInput)!;
 
 async function enterKey(props: Parameters<typeof KeyRow>[0]) {
-  input(render(props)).props.onChange!({ target: { value: KEY } });
+  input(render(props)).props.onChange!(KEY);
   input(render(props)).props.onKeyDown!({ key: "Enter", preventDefault: () => {} });
   await flush();
 }

@@ -1,4 +1,4 @@
-import { BuiAction } from "@/beautiful";
+import { BuiButton } from "@/beautiful";
 // The ＋ menu's New bot, with "This computer and My Cloud together" on: it asks one thing, where the bot lives. The menu's
 // own item names the place on screen; the item here is the other place, which makes the bot itself once main has opened it.
 import { useEffect, useState } from "react";
@@ -50,13 +50,13 @@ export function NewBotOtherPlaceItem({ itemClass, onClose }: { itemClass: string
   const unable = together?.other?.newBot === false;
   const line = unable ? t("sidebar.newBotOn.needsUpdate") : differenceLine(hereAis, choice);
   return (
-    <BuiAction kind="row" role="menuitem" data-new-bot-home={other} disabled={unable} className={`${itemClass} disabled:cursor-default disabled:opacity-50 disabled:hover:bg-transparent`}
+    <BuiButton data-glide-row="" variant="ghost" role="menuitem" data-new-bot-home={other} disabled={unable} className={`bui-menu-item ${itemClass} disabled:cursor-default disabled:opacity-50 disabled:hover:bg-transparent`}
       onClick={() => { onClose(); newBotInOtherPlace(); }}>
       {other === "cloud" ? <Cloud size={16} className="shrink-0 text-bui-muted" /> : <BotIcon size={16} className="shrink-0 text-bui-muted" />}
       <span className="flex min-w-0 flex-1 flex-col">
         <span>{label(other)}</span>
         {line && <span data-new-bot-differs="" className={`${SIMPLE_MENU_META} whitespace-normal`}>{line}</span>}
       </span>
-    </BuiAction>
+    </BuiButton>
   );
 }

@@ -1,4 +1,4 @@
-import { BuiAction } from "@/beautiful";
+import { BuiButton } from "@/beautiful";
 import { Children, createElement, isValidElement, type EffectCallback, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -27,7 +27,7 @@ const deep = (value: ReactNode): Node[] => {
 const text = (node: Node): string => Children.toArray(node.props.children).map((child) => isValidElement(child) ? text(child as Node) : String(child)).join("");
 const html = (component: () => ReactNode) => { f.index = 0; f.effects = []; return renderToStaticMarkup(createElement(component)).replaceAll("&#x27;", "'"); };
 const tree = (component: () => ReactNode) => { f.index = 0; f.effects = []; return deep(component()); };
-const button = (component: () => ReactNode, label: string) => tree(component).find((node) => node.type === BuiAction && text(node) === label);
+const button = (component: () => ReactNode, label: string) => tree(component).find((node) => node.type === BuiButton && text(node) === label);
 
 const ACME = { id: "team-acme", name: "Acme" };
 const SCOUT = { id: "scout", name: "Scout", threadId: "scout-main", hidden: false } as Bot;
@@ -51,7 +51,7 @@ const line = (move: TeamMoveView, onChange = vi.fn()) => () => TeamMoveLine({ mo
 it("says how the move goes on My Cloud's page: on its way with nothing to press, failed with Try again, done with Open it there", async () => {
   const moving: TeamMoveView = { bot: { id: "scout", name: "Scout" }, team: ACME, phase: "moving" };
   expect(html(line(moving))).toContain("Moving Scout to Acme…");
-  expect(tree(line(moving)).some((node) => node.type === BuiAction)).toBe(false);
+  expect(tree(line(moving)).some((node) => node.type === BuiButton)).toBe(false);
   const failed = { ...moving, phase: "failed" as const };
   expect(html(line(failed))).toContain("Couldn't move Scout. It's still here, unchanged.");
   const changed = vi.fn();

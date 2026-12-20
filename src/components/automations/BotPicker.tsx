@@ -1,6 +1,4 @@
-import { useState } from "react";
-import { Check } from "lucide-react";
-import { BuiAction, BuiEmpty, BuiSearch } from "@/beautiful";
+import { BuiMultiSelect, BuiSelect } from "@/beautiful";
 import { BotAvatar } from "@/components/Avatar";
 import { t } from "@/lib/i18n";
 import type { Bot } from "@/state/store";
@@ -10,36 +8,46 @@ export function BotPicker({
   selected,
   multiple,
   locked,
+  label = t(multiple ? "routines.event.addGuests" : "routines.event.assignBot"),
+  allowEmpty = false,
   onChange,
 }: {
   bots: Bot[];
   selected: string[];
   multiple: boolean;
   locked?: boolean;
+  label?: string;
+  allowEmpty?: boolean;
   onChange: (ids: string[]) => void;
 }) {
-  const [query, setQuery] = useState("");
-  const filtered = bots.filter((bot) => `${bot.name} ${bot.title}`.toLowerCase().includes(query.toLowerCase()));
-  return (
-    <div className="space-y-2">
-      {!locked && bots.length > 5 && (
-        <BuiSearch label={t("routines.findBot")} value={query} onChange={setQuery} />
-      )}
-      <div className="bui-scroll grid max-h-44 grid-cols-[repeat(auto-fit,minmax(min(165px,100%),1fr))] gap-1.5 overflow-y-auto overscroll-contain rounded-bui-card bg-bui-inset p-1.5">
-        {filtered.map((bot) => {
-          const active = selected.includes(bot.id);
-          return (
-            <BuiAction kind="tab" key={bot.id} aria-pressed={active} disabled={locked} aria-label={bot.name} title={bot.name}
-              onClick={() => onChange(multiple ? (active ? selected.filter((id) => id !== bot.id) : [...selected, bot.id]) : [bot.id])}
-              className="min-w-0 justify-start gap-2 px-2 py-1.5 text-start disabled:opacity-100">
-              <BotAvatar bot={bot} state={active ? "happy" : "idle"} size={26} animated={false} />
-              <span className="min-w-0 flex-1 truncate text-[13px]">{bot.name}</span>
-              {active && <Check size={14} aria-hidden className="shrink-0" />}
-            </BuiAction>
-          );
-        })}
-        {!filtered.length && query && <BuiEmpty description={t("sidebar.newChat.noMatch", { query })} />}
+  const bot = bots.find(candidate => candidate.id === selected[0]);
+  if (locked && !multiple) {
+    return (
+      <div data-assigned-bot="" className="flex min-w-0 items-center gap-2 text-[13px] font-medium">
+        {bot && <BotAvatar bot={bot} state="idle" size={22} animated={false} />}
+        <span className="min-w-0 truncate" dir="auto">{bot?.name ?? t("routines.unavailableBot")}</span>
       </div>
-    </div>
+    );
+  }
+  const options = bots.map(item => ({
+    value: item.id,
+    label: item.name,
+    searchText: `${item.name} ${item.title ?? ""}`,
+    icon: <BotAvatar bot={item} state="idle" size={20} animated={false} />,
+  }));
+  const common = {
+    className: "w-full",
+    "aria-label": label,
+    disabled: locked || !bots.length,
+    emptyText: t("routines.sidebar.noMatch"),
+  };
+  return multiple ? (
+    <BuiMultiSelect {...common} options={options} placeholder={t("routines.findBot")}
+      removeLabel={name => `${t("people.remove")} ${name}`} value={selected} onChange={onChange} />
+  ) : (
+    <BuiSelect {...common} value={bot?.id ?? ""} placeholder={label}
+      options={allowEmpty ? [{ value: "", label }, ...options] : options}
+      showSearch={bots.length > 5} searchPlaceholder={t("routines.findBot")}
+      onChange={id => onChange(id ? [id] : [])} />
   );
 }

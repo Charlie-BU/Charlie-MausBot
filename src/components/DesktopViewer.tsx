@@ -1,4 +1,4 @@
-import { useBuiScope, BuiAction, BuiButton, BuiEditor } from "@/beautiful";
+import { BuiButton, BuiTextArea, useBuiScope } from "@/beautiful";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ChevronLeft, ChevronRight, Clipboard, Keyboard, Maximize, Minimize, Monitor, RefreshCw, Send, X, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/cn";
@@ -135,16 +135,14 @@ export function DesktopViewer() {
         {controlError && <p role="alert" className="absolute inset-x-3 bottom-3 rounded-bui-card border border-bui-line bg-bui-surface p-3 text-bui-ink">{controlError}</p>}
       </main>
 
-      <a id="viewer-notice" href="/novnc-NOTICE.txt" target="_blank" rel="license noopener noreferrer" title={t("desktopViewer.notice")} aria-label={t("desktopViewer.notice")} className="absolute bottom-2 right-2 z-10 flex min-h-6 w-11 items-center justify-center rounded-bui-control bg-bui-page/80 text-[10px] text-bui-muted hover:text-bui-ink hover:underline" style={{ marginRight: "env(safe-area-inset-right)", marginBottom: "env(safe-area-inset-bottom)" }}>noVNC</a>
+      <a id="viewer-notice" href="/novnc-NOTICE.txt" target="_blank" rel="license noopener noreferrer" data-bui-hint={t("desktopViewer.notice")} aria-label={t("desktopViewer.notice")} className="absolute bottom-2 right-2 z-10 flex min-h-6 w-11 items-center justify-center rounded-bui-control bg-bui-page/80 text-[10px] text-bui-muted hover:text-bui-ink hover:underline" style={{ marginRight: "env(safe-area-inset-right)", marginBottom: "env(safe-area-inset-bottom)" }}>noVNC</a>
 
       {panelMotion.shown && <section {...panelMotion.exitProps} aria-label={t(keyboardPanel ? "desktopViewer.keyboard" : "desktopViewer.clipboard")} onKeyDown={event => {
         if (event.key === "Escape") { event.stopPropagation(); closePanel(); }
       }} className={cn("absolute left-[72px] top-1/2 z-20 max-h-[calc(100dvh-24px)] w-[min(320px,calc(100%-84px))] -translate-y-1/2 overflow-y-auto rounded-bui-window border border-bui-line bg-bui-surface p-4 shadow-2xl", panelMotion.className)} style={{ marginLeft: "env(safe-area-inset-left)" }}>
         <div className="mb-3 flex items-center justify-between gap-2">
           <h1 className="font-medium">{t(keyboardPanel ? "desktopViewer.keyboard" : "desktopViewer.clipboard")}</h1>
-          <BuiAction kind="icon" title={t("desktopViewer.closePanel")} aria-label={t("desktopViewer.closePanel")} onClick={closePanel}>
-            <X size={18} aria-hidden="true" />
-          </BuiAction>
+          <BuiButton variant="ghost" size="sm" data-bui-hint={t("desktopViewer.closePanel")} aria-label={t("desktopViewer.closePanel")} onClick={closePanel} icon={<X size={18} aria-hidden="true" />} />
         </div>
         <form onSubmit={event => {
           event.preventDefault();
@@ -153,8 +151,7 @@ export function DesktopViewer() {
           setText("");
         }}>
           <label className="mb-2 block text-xs leading-relaxed text-bui-muted" htmlFor={keyboardPanel ? "text" : "clipboard-text"}>{t(keyboardPanel ? "desktopViewer.text" : "desktopViewer.clipboardHint")}</label>
-          <BuiEditor id={keyboardPanel ? "text" : "clipboard-text"} className="w-full resize-y" rows={4} maxLength={keyboardPanel ? 4096 : 65536} autoComplete="off" autoCapitalize="off" spellCheck={false} value={keyboardPanel ? text : clipboard} disabled={!keyboardPanel && !connected} onChange={event => {
-            const value = event.target.value;
+          <BuiTextArea id={keyboardPanel ? "text" : "clipboard-text"} className="w-full resize-y" rows={4} maxLength={keyboardPanel ? 4096 : 65536} autoComplete="off" autoCapitalize="off" spellCheck={false} value={keyboardPanel ? text : clipboard} disabled={!keyboardPanel && !connected} onChange={(value) => {
             if (keyboardPanel) setText(value);
             else {
               setClipboard(value);
@@ -178,5 +175,5 @@ export function DesktopViewer() {
 function ViewerTool({ id, label, icon: Icon, disabled, active, expanded, onClick }: {
   id?: string; label: string; icon: LucideIcon; disabled?: boolean; active?: boolean; expanded?: boolean; onClick: () => void;
 }) {
-  return <BuiAction kind="icon" id={id} title={label} aria-label={label} aria-pressed={active} aria-expanded={expanded} disabled={disabled} onClick={onClick} className="size-11 rounded-bui-control aria-pressed:bg-bui-tint aria-pressed:text-bui-link"><Icon size={19} strokeWidth={1.75} aria-hidden="true" /></BuiAction>;
+  return <BuiButton variant="ghost" size="sm" id={id} data-bui-hint={label} aria-label={label} aria-pressed={active} aria-expanded={expanded} disabled={disabled} onClick={onClick} className="size-11 rounded-bui-control aria-pressed:bg-bui-tint aria-pressed:text-bui-link" icon={<Icon size={19} strokeWidth={1.75} aria-hidden="true" />} />;
 }

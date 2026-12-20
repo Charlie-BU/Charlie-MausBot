@@ -1,4 +1,4 @@
-import { BuiAction } from "@/beautiful";
+import { BuiButton } from "@/beautiful";
 import { useEffect, useState } from "react";
 import { KeyRound, X } from "lucide-react";
 import type { PasskeyWall } from "../../../shared/passkey-wall";
@@ -38,14 +38,14 @@ export function PasskeyNotice({ wall, botName, onDismiss }: { wall: PasskeyWall;
           <ol className="mt-1 list-decimal space-y-1 pl-4">
             <li>
               {t(wall === "google" ? "browser.passkey.appsGoogle" : "browser.passkey.appsMicrosoft", { name: botName })}{" "}
-              <BuiAction kind="link" onClick={() => dispatch({ type: "togglePlugins", open: true, surface: "apps" })}>{t("browser.passkey.connect")}</BuiAction>
+              <BuiButton variant="link" onClick={() => dispatch({ type: "togglePlugins", open: true, surface: "apps" })}>{t("browser.passkey.connect")}</BuiButton>
             </li>
             <li>{t(wall === "google" ? "browser.passkey.otherWayGoogle" : "browser.passkey.otherWayMicrosoft")}</li>
             {cloudHome && <li>{lent ? t("browser.passkey.lentPc", { computer: lent, name: botName }) : t("browser.passkey.lendPc", { name: botName })}</li>}
           </ol>
-          <BuiAction kind="link" className="mt-1" onClick={() => void openExternalLink(PASSKEY_HELP_URL)}>{t("browser.passkey.learnMore")}</BuiAction>
+          <BuiButton variant="link" className="mt-1" onClick={() => void openExternalLink(PASSKEY_HELP_URL)}>{t("browser.passkey.learnMore")}</BuiButton>
         </div>
-        <BuiAction kind="icon" aria-label={t("browser.passkey.dismiss")} onClick={onDismiss}><X size={14} /></BuiAction>
+        <BuiButton variant="ghost" size="sm" aria-label={t("browser.passkey.dismiss")} onClick={onDismiss} icon={<X size={14} />} />
       </div>
     </section>
   );

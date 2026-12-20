@@ -1,6 +1,6 @@
 import { BuiButton, BuiModal } from "@/beautiful";
 import { useEffect, useState } from "react";
-import { Archive, Loader2, Trash2 } from "lucide-react";
+import { Archive, Trash2 } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { api, openBot, useStore, type Bot } from "@/state/store";
@@ -80,19 +80,17 @@ export function ArchivedBotRow({
         <div className="mt-0.5 truncate text-[13px] text-bui-muted">{bot.title || t("sidebar.archived.botFallback")}</div>
       </div>
       <div className="col-start-2 flex flex-wrap items-center gap-1 @min-[355px]/archive:col-start-auto">
-        <BuiButton size="sm"
+        <BuiButton loading={Boolean(restoring)} size="sm"
           onClick={onRestore}
           disabled={disabled || deleting || restoring}
         >
-          {restoring && <Loader2 size={13} className="animate-spin" />}
           {t("sidebar.archived.restore")}
         </BuiButton>
-        <BuiButton variant="ghost" danger size="sm"
+        <BuiButton icon={<Trash2 size={13} />} loading={Boolean(deleting)} variant="ghost" danger size="sm"
           onClick={onDelete}
           disabled={disabled || deleting || restoring}
           aria-label={t("sidebar.archived.deleteAria", { name: bot.name })}
         >
-          {deleting ? <Loader2 size={13} className="animate-spin" /> : <Trash2 size={13} />}
           {t("common.delete")}
         </BuiButton>
       </div>

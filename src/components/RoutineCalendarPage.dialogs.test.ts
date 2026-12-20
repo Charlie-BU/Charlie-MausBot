@@ -121,7 +121,11 @@ describe("calendar event editor", () => {
       seed: { kind: "routine", at: 1, durationMinutes: 30, botIds: [bot.id], routine },
       bots: [bot], plain: true, onClose: vi.fn(), onSavedCall: vi.fn(),
     }));
-    expect(page.querySelector(".bui-backdrop.bui-backdrop-flat [data-routine-editor]")).not.toBeNull();
+    const editor = page.querySelector(".bui-backdrop.bui-backdrop-flat [data-routine-editor]")!;
+    const heading = editor.querySelector(".bui-dialog-title")!;
+    expect(heading.textContent).toBe(t("automations.editor.edit"));
+    expect(editor.getAttribute("aria-labelledby")).toBe(heading.id);
+    expect(editor.hasAttribute("aria-label")).toBe(false);
   });
 
   it.each([

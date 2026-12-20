@@ -83,7 +83,7 @@ export function TeamSideSwitch({ compact, listOnly = false }: { compact: boolean
         className="bui-team-side"
         options={SIDES.map(({ side: option, label, Icon }) => ({
           value: option,
-          dataAttributes: { "data-team-side-option": option, "aria-label": t(label), title: t(label) },
+          dataAttributes: { "data-team-side-option": option, "aria-label": t(label), "data-bui-hint": compact ? t(label) : undefined },
           label: <>
             {compact ? <Icon size={16} strokeWidth={1.75} aria-hidden /> : t(label)}
             {option !== side && view.unread[option] && <span role="img" data-team-side-unread={option} aria-label={t("task.unread")}

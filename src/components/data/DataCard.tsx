@@ -1,6 +1,6 @@
-import { BuiAction, BuiButton, BuiDropdown, SegmentedControl } from "@/beautiful";
+import { BuiButton, BuiDropdown, IconLoader, SegmentedControl } from "@/beautiful";
 import { useMemo, useRef, useState, type RefObject } from "react";
-import { ChevronDown, Download, Loader2 } from "lucide-react";
+import { ChevronDown, Download } from "lucide-react";
 import { DATA_ROUTES, type DataCard as DataCardModel, type DataColumn, type DataExportFormat, type DataExportRequest, type DataReduction } from "../../../shared/data-surface";
 import { api, type Bot } from "@/state/store";
 import { t } from "@/lib/i18n";
@@ -23,7 +23,7 @@ export interface DataCardProps {
 
 export function RunningStatus({ onCancel }: { onCancel: () => void }) {
   return <span className="flex items-center gap-2 text-[12px] text-bui-muted" role="status">
-    <Loader2 size={13} className="animate-spin" aria-hidden="true" />{t("data.card.running")}
+    <IconLoader size={13} aria-hidden="true" />{t("data.card.running")}
     <BuiButton size="xs" onClick={onCancel}>{t("data.card.cancel")}</BuiButton>
   </span>;
 }
@@ -73,18 +73,18 @@ export function ExportMenu({ formats, busy, onExport, onCopyMarkdown }: { format
     <BuiDropdown open={open} onOpenChange={setOpen} placement="top" align="right" menuWidth={206}
       menuLabel={t("data.card.export")} menu={<>
         {formats.map(format => (
-          <BuiAction key={format} kind="option" role="menuitem" disabled={busy}
-            onClick={() => { close(); onExport(format); }}>{labels[format]}</BuiAction>
+          <BuiButton data-glide-row="" className="bui-menu-item" variant="ghost" key={format} role="menuitem" disabled={busy}
+            onClick={() => { close(); onExport(format); }}>{labels[format]}</BuiButton>
         ))}
         {onCopyMarkdown && (
-          <BuiAction kind="option" role="menuitem" onClick={() => { close(); onCopyMarkdown(); }}>
+          <BuiButton data-glide-row="" className="bui-menu-item" variant="ghost" role="menuitem" onClick={() => { close(); onCopyMarkdown(); }}>
             {t("data.card.copyMarkdown")}
-          </BuiAction>
+          </BuiButton>
         )}
       </>}>
-      <BuiButton ref={trigger} size="xs" variant="ghost" aria-label={t("data.card.export")} title={t("data.card.export")}
+      <BuiButton ref={trigger} size="xs" variant="ghost" aria-label={t("data.card.export")} data-bui-hint={t("data.card.export")}
         aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
-        {busy ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <Download size={14} aria-hidden />}
+        {busy ? <IconLoader size={14} aria-hidden /> : <Download size={14} aria-hidden />}
         <span className="hidden @min-[460px]/data:inline">{t("data.card.export")}</span>
         <ChevronDown size={11} aria-hidden />
       </BuiButton>
@@ -125,7 +125,7 @@ export function DataCard({ bot, card, theme, running, onCancel }: DataCardProps)
 
   const table = card.status === "ready" && card.kind !== "text" && !(card.kind === "chart" && card.vegaLite && view === "chart");
   const body = card.status === "running"
-    ? <div className="flex min-h-0 flex-1 items-center justify-center text-[12px] text-bui-muted"><Loader2 size={18} className="animate-spin" aria-hidden="true" /></div>
+    ? <div className="flex min-h-0 flex-1 items-center justify-center text-[12px] text-bui-muted"><IconLoader size={18} aria-hidden="true" /></div>
     : card.status === "failed"
       ? <div role="alert" className="min-h-0 flex-1 overflow-auto px-3 py-2 text-[12px] text-bui-danger" data-testid="card-error">
           <div className="font-medium">{t("data.card.failed")}{card.error?.line ? ` · ${t("data.card.line", { line: card.error.line })}` : ""}</div>
@@ -134,7 +134,7 @@ export function DataCard({ bot, card, theme, running, onCancel }: DataCardProps)
         </div>
       : card.kind === "chart" && card.vegaLite && view === "chart"
         ? <div className="min-h-0 flex-1 overflow-auto" data-testid="data-chart-viewport"><div className="mx-auto flex h-full min-h-0 w-full max-w-5xl flex-col p-3">
-            {card.title && <h3 className="mb-2 line-clamp-2 shrink-0 break-words text-[14px] font-semibold leading-5" title={card.title}>{card.title}</h3>}
+            {card.title && <h3 className="mb-2 line-clamp-2 shrink-0 break-words text-[14px] font-semibold leading-5" data-hint-truncated="" data-bui-hint={card.title}>{card.title}</h3>}
             <DataChart botId={bot.id} cardId={card.id} spec={card.vegaLite} rowCount={card.rowCount} theme={theme} revision={card.result ?? card.updatedAt} />
             {reduction && <p className="mt-1 shrink-0 text-[11px] text-bui-muted">{reduction}</p>}
           </div></div>

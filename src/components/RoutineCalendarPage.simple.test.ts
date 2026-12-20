@@ -87,12 +87,12 @@ function capture(render: () => ReactNode): Node[] {
   renderToStaticMarkup(createElement(Capture));
   return tree;
 }
-const { BuiAction, BuiButton, BuiCheckbox } = await import("@/beautiful");
+const { BuiButton, BuiSwitch } = await import("@/beautiful");
 const page = () => capture(() => RoutinesPage({ onBack: vi.fn(), onOpenRoom: vi.fn() }));
 function buttons(tree: Node[]): Map<string, Node["props"]> {
   const map = new Map<string, Node["props"]>();
   for (const node of tree) {
-    if (node.type !== "button" && node.type !== BuiButton && node.type !== BuiAction) continue;
+    if (node.type !== "button" && node.type !== BuiButton) continue;
     const props = node.props as { "aria-label"?: string; title?: string; children?: ReactNode };
     map.set(props["aria-label"] ?? props.title ?? textOf(props.children), node.props);
   }
@@ -280,7 +280,7 @@ describe("routine editor", () => {
     seed: { kind: "routine", at: Date.now() + 3_600_000, durationMinutes: 30, botIds: [bot.id], routine: routineToEdit },
     bots: [bot], plain, onClose: vi.fn(), onSavedCall: vi.fn(),
   }));
-  const hidden = ['<select hidden="" aria-hidden="true" aria-label="Repeat"', "Routine safety limit", "Runs the whole job on the bot&#x27;s cloud desktop", "Add attachment", "Post results to", "Routine type"];
+  const hidden = ['<select hidden="" aria-hidden="true" aria-label="Repeat"', "Routine safety limit", "Uses the bot’s model and configured computer", "Add attachment", "Post results to", "Routine type"];
 
 
   it("marks the routine's repeat choice", () => {
@@ -297,12 +297,12 @@ describe("routine editor", () => {
   it("shows a saved startup choice when the simple editor opens", () => {
     const html = editor({ ...routine, runOnStartup: true });
     expect(html).toContain('aria-expanded="true"');
-    expect(html).toMatch(/<input type="checkbox"[^>]*aria-label="Also run when MausBot starts"[^>]*checked[^>]*>/);
+    expect(html).toMatch(/<button(?=[^>]*role="switch")(?=[^>]*aria-label="Also run when MausBot starts")(?=[^>]*aria-checked="true")[^>]*>/);
   });
 
   it("offers Remember the last run for a repeating routine, off unless the routine has it", () => {
-    expect(editor(routine)).toMatch(/<input type="checkbox"[^>]*aria-label="Remember the last run"(?![^>]*checked)[^>]*>/);
-    expect(editor({ ...routine, continuity: true })).toMatch(/<input type="checkbox"[^>]*aria-label="Remember the last run"[^>]*checked[^>]*>/);
+    expect(editor(routine)).toMatch(/<button(?=[^>]*role="switch")(?=[^>]*aria-label="Remember the last run")(?=[^>]*aria-checked="false")[^>]*>/);
+    expect(editor({ ...routine, continuity: true })).toMatch(/<button(?=[^>]*role="switch")(?=[^>]*aria-label="Remember the last run")(?=[^>]*aria-checked="true")[^>]*>/);
     expect(editor(routine)).toContain("Each run starts with the previous run&#x27;s report");
   });
 
@@ -328,16 +328,20 @@ describe("routine editor", () => {
     expect(editor(undefined, false)).not.toContain('value="none"');
   });
 
-  it("switches a new routine to a one-time call and back to a daily routine", () => {
+  it("switches a new routine to a one-time call and back to a daily routine", async () => {
     const props = { seed: { kind: "routine" as const, at: Date.now() + 3_600_000, durationMinutes: 30, botIds: [bot.id], name: "Review", description: "Review plans" }, bots: [bot], onClose: vi.fn(), onSavedCall: vi.fn() };
     const tree = () => capture(() => EventEditor(props));
     const choose = (label: string) => click(buttons(tree()).get(label));
-    choose(t("routines.kind.call"));
-    choose(t("routines.event.scheduleCall"));
+    const switchKind = (next: "routine" | "call") =>
+      (tree().find(named("EventKindControl"))!.props.onChange as (kind: string) => void)(next);
+    switchKind("call");
+    fixture.api.mockRejectedValueOnce(new Error("Call could not be scheduled"));
+    await choose(t("routines.event.scheduleCall"));
+    expect(props.onClose).not.toHaveBeenCalled();
     const [callPath, callInit] = fixture.api.mock.calls.at(-1) as unknown as [string, { body: string }];
     expect(callPath).toBe("/api/calendar-calls");
     expect(JSON.parse(callInit.body).schedule.type).toBe("once");
-    choose(t("routines.kind.routine"));
+    switchKind("routine");
     choose("Save");
     const [routinePath, routineInit] = fixture.api.mock.calls.at(-1) as unknown as [string, { body: string }];
     expect(routinePath).toBe("/api/routines");
@@ -351,8 +355,8 @@ describe("routine editor", () => {
     };
     fixture.values = [];
     let tree = capture(() => EventEditor(props));
-    const toggle = () => tree.find((node) => node.type === BuiCheckbox && node.props["aria-label"] === "Remember the last run")!;
-    (toggle().props.onChange as (event: unknown) => void)({ target: { checked: true } });
+    const toggle = () => tree.find((node) => node.type === BuiSwitch && node.props["aria-label"] === "Remember the last run")!;
+    (toggle().props.onChange as (value: boolean) => void)(true);
     tree = capture(() => EventEditor(props));
     expect(toggle().props.checked).toBe(true);
     click(buttons(tree).get("Save"));
@@ -364,7 +368,7 @@ describe("routine editor", () => {
     fixture.values = [];
     const on = { ...props, seed: { ...props.seed, routine: { ...routine, continuity: true } } };
     tree = capture(() => EventEditor(on));
-    (toggle().props.onChange as (event: unknown) => void)({ target: { checked: false } });
+    (toggle().props.onChange as (value: boolean) => void)(false);
     tree = capture(() => EventEditor(on));
     click(buttons(tree).get("Save"));
     const [, off] = fixture.api.mock.calls.at(-1) as unknown as [string, { body: string }];
@@ -405,7 +409,7 @@ describe("routine editor", () => {
   it("keeps the Advanced editor controls available", () => {
     fixture.advanced = true;
     const html = editor(undefined, false);
-    for (const text of ['placeholder="Add title"', 'aria-label="Repeat"', "Assign a bot", "Runs the whole job on the bot&#x27;s cloud desktop", "Post results to", "Routine type", "New event"]) {
+    for (const text of ['placeholder="Add title"', 'aria-label="Repeat"', "Assign a bot", "Uses the bot’s model and configured computer", "Post results to", "Routine type", "New event"]) {
       expect(html, text).toContain(text);
     }
     expect(html).not.toContain("More options");
@@ -455,8 +459,8 @@ describe("a new routine's audience on a team's Cloud", () => {
   it("opened where no chat is on screen, or moved to another bot, it is private until the person chooses", () => {
     expect(opened({ ...quotes, threadId: "main" }, { activeView: "routines" }).saved().resultsThreadId).toBe("just-me");
     const form = opened({ ...quotes, threadId: "main" });
-    const picker = form.tree().find(node => node.props["aria-label"] === "Who does it")!;
-    (picker.props.onChange as (event: unknown) => void)({ target: { value: "other" } });
+    const picker = form.tree().find(named("BotPicker"))!;
+    (picker.props.onChange as (ids: string[]) => void)(["other"]);
     expect(form.line().value, "the shared chat on screen was Quotes', not Other's").toBe("just-me");
     expect(form.saved().resultsThreadId).toBe("just-me");
   });

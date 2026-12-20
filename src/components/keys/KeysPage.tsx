@@ -1,4 +1,4 @@
-import { BuiAction, BuiButton, BuiSearch, useBuiScope } from "@/beautiful";
+import { BuiButton, BuiSearch, useBuiScope } from "@/beautiful";
 import { SettingsFoldRow, SettingsRows } from "../SettingsPrimitives";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
@@ -91,11 +91,11 @@ function KeySection({ id, rows, open, onToggle }: { id: KeySectionId; rows: KeyE
   const count = rows.filter((entry) => connected(entry, state.config)).length;
   return (
     <section data-keys-section={id} aria-labelledby={headId} className={CARD}>
-      <BuiAction kind="row"
+      <BuiButton data-glide-row="" variant="ghost"
         aria-expanded={open}
         aria-controls={bodyId}
         onClick={onToggle}
-        className="flex w-full cursor-pointer items-center gap-3 rounded-[inherit] px-4 py-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bui-brand/60"
+        className="bui-menu-item flex w-full cursor-pointer items-center gap-3 rounded-[inherit] px-4 py-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bui-brand/60"
       >
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span id={headId} className="text-[14px] font-medium leading-5 text-bui-ink">{t(section.titleKey)}</span>
@@ -103,7 +103,7 @@ function KeySection({ id, rows, open, onToggle }: { id: KeySectionId; rows: KeyE
         </span>
         {count > 0 && <span className="shrink-0 text-[12px] leading-4 text-bui-muted">{t("keys.section.connected", { count })}</span>}
         <ChevronRight size={14} aria-hidden="true" className={cn("shrink-0 text-bui-muted transition-transform motion-reduce:transition-none", open && "rotate-90")} />
-      </BuiAction>
+      </BuiButton>
       <div id={bodyId} hidden={!open} className="flex flex-col gap-0.5 border-t border-dashed border-bui-line px-1 py-1.5">
         {rows.map((entry) => <KeyCatalogRow key={entry.id} entry={entry} visible={open} />)}
         {id === "voice" && <VoiceEveryReplySetting />}

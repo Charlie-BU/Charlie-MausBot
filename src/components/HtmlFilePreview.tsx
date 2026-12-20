@@ -1,4 +1,4 @@
-import { BuiAction, BuiButton } from "@/beautiful";
+import { BuiButton } from "@/beautiful";
 import { keyboardFocusTarget } from "@/lib/keyboard-focus-target";
 import { Component, lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { Check, Code2, Download, ExternalLink, Eye, LoaderCircle, RotateCcw } from "lucide-react";
@@ -77,7 +77,7 @@ export function useHtmlPreview(path: string, name: string, message?: MessageAtta
 export function HtmlFileButton({ path, name, message }: { path: string; name: string; message: MessageAttachmentContext }) {
   const preview = useHtmlPreview(path, name, message);
   return <>
-    <BuiAction kind="icon" title={preview.label} aria-label={preview.label} onClick={preview.show}><Eye size={14} /></BuiAction>
+    <BuiButton variant="ghost" size="sm" data-bui-hint={preview.label} aria-label={preview.label} onClick={preview.show} icon={<Eye size={14} />} />
     {preview.dialog}
   </>;
 }
@@ -92,8 +92,7 @@ export function chipNameAction(preview: ReturnType<typeof useHtmlPreview>, save:
 export function SaveIconButton({ name, save, retryable }: { name: string; save: ReturnType<typeof useLocalFileSave>; retryable: boolean }) {
   const label = retryable ? t("attach.retrySaveAria", { name }) : t("attach.saveAria", { name });
   return (
-    <BuiAction kind="icon" aria-label={label} title={label} disabled={save.state === "saving"} onClick={() => void save.save()}>
-      {save.state === "saving" ? (
+    <BuiButton variant="ghost" size="sm" aria-label={label} data-bui-hint={label} disabled={save.state === "saving"} onClick={() => void save.save()} icon={save.state === "saving" ? (
         <LoaderCircle size={14} className="animate-spin" aria-hidden="true" />
       ) : save.state === "saved" ? (
         <Check size={14} className="text-bui-success" aria-hidden="true" />
@@ -101,8 +100,7 @@ export function SaveIconButton({ name, save, retryable }: { name: string; save: 
         <RotateCcw size={14} className="text-bui-danger" aria-hidden="true" />
       ) : (
         <Download size={14} aria-hidden="true" />
-      )}
-    </BuiAction>
+      )} />
   );
 }
 
@@ -110,10 +108,10 @@ export function OpenInBrowserButton({ source, name, onError }: { source: string;
   const open = htmlBrowserBridge();
   if (!open) return null;
   const label = t("html.openInBrowser", { name });
-  return <BuiAction kind="icon" aria-label={label} title={label} onClick={() => {
+  return <BuiButton variant="ghost" size="sm" aria-label={label} data-bui-hint={label} onClick={() => {
     onError("");
     open(source, name).catch((reason: unknown) => onError(reason instanceof Error && reason.message ? reason.message : t("html.openFailed")));
-  }}><ExternalLink size={14} /></BuiAction>;
+  }} icon={<ExternalLink size={14} />} />;
 }
 
 function HtmlFileContent({ path, name, message }: { path: string; name: string; message: MessageAttachmentContext }) {
@@ -147,10 +145,10 @@ function HtmlFileContent({ path, name, message }: { path: string; name: string; 
   if (source === null) return <div role="status" className="flex items-center justify-center gap-2 p-12 text-sm text-bui-muted"><LoaderCircle size={16} className="animate-spin" />{t("html.loading")}</div>;
   return <div className="flex flex-col gap-2">
     <div className="flex items-center justify-end gap-1">
-      <BuiAction kind="icon" aria-pressed={showSource} aria-label={t(showSource ? "html.rendered" : "html.source")} title={t(showSource ? "html.rendered" : "html.source")} onClick={() => setShowSource(!showSource)}>{showSource ? <Eye size={14} /> : <Code2 size={14} />}</BuiAction>
-      <BuiAction kind="icon" aria-label={t("html.reload")} title={t("html.reload")} onClick={() => setAttempt(attempt + 1)}><RotateCcw size={14} /></BuiAction>
+      <BuiButton variant="ghost" size="sm" aria-pressed={showSource} aria-label={t(showSource ? "html.rendered" : "html.source")} data-bui-hint={t(showSource ? "html.rendered" : "html.source")} onClick={() => setShowSource(!showSource)} icon={showSource ? <Eye size={14} /> : <Code2 size={14} />} />
+      <BuiButton variant="ghost" size="sm" aria-label={t("html.reload")} data-bui-hint={t("html.reload")} onClick={() => setAttempt(attempt + 1)} icon={<RotateCcw size={14} />} />
       <OpenInBrowserButton source={source} name={name} onError={setOpenFailed} />
-      <BuiAction kind="icon" aria-label={t("attach.saveAria", { name })} title={t("attach.saveAria", { name })} disabled={save.state === "saving"} onClick={() => void save.save()}><Download size={14} /></BuiAction>
+      <BuiButton variant="ghost" size="sm" aria-label={t("attach.saveAria", { name })} data-bui-hint={t("attach.saveAria", { name })} disabled={save.state === "saving"} onClick={() => void save.save()} icon={<Download size={14} />} />
     </div>
     {save.state === "failed" && <p role="alert" className="text-end text-[12px] text-bui-danger">{save.reason}</p>}
     {openFailed && <p role="alert" className="text-end text-[12px] text-bui-danger">{openFailed}</p>}

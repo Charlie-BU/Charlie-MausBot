@@ -1,4 +1,4 @@
-import { BuiAction, BuiButton } from "@/beautiful";
+import { BuiButton, BuiDisclosure } from "@/beautiful";
 import { useEffect, useState } from "react";
 
 import { api, useStore } from "@/state/store";
@@ -69,21 +69,20 @@ export function HiddenEngines() {
   const { busy, error, unhide } = useUnhide();
   if (hidden.length === 0) return null;
   return (
-    <details data-hidden-engines className="px-4">
-      <summary className="cursor-pointer text-[13px] font-medium text-bui-muted hover:text-bui-ink">{t("engines.hiddenTitle", { count: String(hidden.length) })}</summary>
+    <BuiDisclosure data-hidden-engines className="px-4" summary={<>{t("engines.hiddenTitle", { count: String(hidden.length) })}</>}>
       <p className="mt-2 text-[12px] text-bui-muted">{t("engines.hiddenHint")}</p>
       <div className="mt-2 flex flex-col gap-1.5">
         {hidden.map((entry) => (
           <div key={entry.instanceId} className="flex items-center justify-between gap-3 rounded-bui-control bg-bui-canvas px-3 py-2">
             <span className="min-w-0 truncate text-[13px] text-bui-ink">{entry.displayName}</span>
-            <BuiAction kind="link" data-unhide-engine={entry.instanceId} disabled={busy !== null} onClick={() => unhide(entry.instanceId)} aria-label={t("engines.unhideAria", { name: entry.displayName })}
+            <BuiButton variant="link" data-unhide-engine={entry.instanceId} disabled={busy !== null} onClick={() => unhide(entry.instanceId)} aria-label={t("engines.unhideAria", { name: entry.displayName })}
               className="shrink-0">
               {busy === entry.instanceId ? t("engines.unhiding") : t("engines.unhide")}
-            </BuiAction>
+            </BuiButton>
           </div>
         ))}
       </div>
       {error && <div role="alert" className="mt-1 text-[12px] text-bui-danger">{error}</div>}
-    </details>
+    </BuiDisclosure>
   );
 }

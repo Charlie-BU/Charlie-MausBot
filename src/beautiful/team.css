@@ -1,3 +1,14 @@
+.bui-department-menu[role="menu"] {
+  min-width: min(256px, calc(100vw - 24px));
+  max-height: calc(100dvh - 16px);
+  margin: 0;
+}
+.bui-department-menu .bui-menu-item { justify-content: flex-start; overflow-wrap: anywhere; }
+.bui-department-menu .bui-menu-item svg { flex: none; }
+.bui-department-menu .bui-menu-item:not(.bui-menu-item-danger) svg { color: var(--b-ink-3); }
+@media (pointer: coarse) {
+  .bui-department-menu .bui-menu-item { min-height: 40px; }
+}
 .bui-map-team {
   background: color-mix(in srgb, var(--b-inset) 50%, var(--b-surface));
   box-shadow: var(--b-shadow-card);

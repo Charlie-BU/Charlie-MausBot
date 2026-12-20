@@ -1,12 +1,12 @@
-import { BuiAction, BuiAlert, BuiButton } from "@/beautiful";
+import { BuiAlert, BuiButton } from "@/beautiful";
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { Check, Loader2, Mail, MoreHorizontal, Plus } from "lucide-react";
+import { Check, Mail, MoreHorizontal, Plus } from "lucide-react";
 
 import { api } from "@/state/store";
 import { t } from "@/lib/i18n";
 import type { EmailConnectAnswer, EmailConnectRequest, EmailServerFields, EmailSignInHint, EmailStatus } from "../../shared/email";
 import { EMAIL_FIELD, EMAIL_PILL, EmailCheckLines, EmailField, EmailMailbox, EmailSignInNote, OutgoingServerInputs } from "./EmailMailbox";
-import { SidebarPopoverMenu } from "./SidebarPopoverMenu";
+import { ActionMenu } from "./SidebarPopoverMenu";
 
 export function EmailIcon() {
   return (
@@ -35,7 +35,7 @@ export function EmailServerInputs({ value, onChange, className = EMAIL_FIELD, in
       </div>
       {outgoing ? <OutgoingServerInputs value={value} onChange={onChange} className={className} inbox={inbox} disabled={disabled} />
         : inbox ? <BuiButton variant="ghost" size="sm" disabled={disabled} onClick={() => setOutgoing(true)}>{t("email.outgoing")}</BuiButton>
-          : <BuiAction kind="link" onClick={() => setOutgoing(true)} className="inline-flex items-center gap-1">{t("email.outgoing")}</BuiAction>}
+          : <BuiButton variant="link" onClick={() => setOutgoing(true)} className="inline-flex items-center gap-1">{t("email.outgoing")}</BuiButton>}
     </div>
   );
 }
@@ -92,10 +92,10 @@ export function EmailConnectForm({ initialAddress = "", submit, reading, fieldCl
         {!needsServer && !busy && <BuiButton size="sm" variant="ghost" onClick={() => setNeedsServer(true)}>{t("email.typeServer")}</BuiButton>}
         <BuiButton size="sm" htmlType="submit" loading={busy} disabled={!address.trim() || !password} variant="primary">{t("connectors.action.connect")}</BuiButton>
       </div> : <div className="flex flex-wrap items-center gap-2">
-        <BuiButton variant="primary" size="sm" htmlType="submit" disabled={busy || !address.trim() || !password} className={submitClassName} style={submitStyle}>
-          {busy ? <Loader2 size={14} className="animate-spin" /> : t("connectors.action.connect")}
+        <BuiButton loading={Boolean(busy)} variant="primary" size="sm" htmlType="submit" disabled={busy || !address.trim() || !password} className={submitClassName} style={submitStyle}>
+          {t("connectors.action.connect")}
         </BuiButton>
-        {!needsServer && !busy && <BuiAction kind="link" onClick={() => setNeedsServer(true)} className="inline-flex items-center gap-1">{t("email.typeServer")}</BuiAction>}
+        {!needsServer && !busy && <BuiButton variant="link" onClick={() => setNeedsServer(true)} className="inline-flex items-center gap-1">{t("email.typeServer")}</BuiButton>}
       </div>}
       {footer}
     </form>
@@ -163,20 +163,19 @@ export function EmailCard({ refreshKey = 0, onConnection }: {
         {status === null ? (
           loadFailed
             ? <BuiButton size="sm" onClick={() => void load()} className="shrink-0">{t("connectors.action.retry")}</BuiButton>
-            : <BuiButton size="sm" disabled className="shrink-0" aria-label={t("common.checking")}><Loader2 size={14} className="animate-spin" /></BuiButton>
+            : <BuiButton loading size="sm" disabled className="shrink-0" aria-label={t("common.checking")} />
         ) : (
           <div className="flex shrink-0 items-center gap-1.5">
             {(!connected || open) && <BuiButton size="sm" onClick={() => { setOpen(!open); setError(null); }} className="shrink-0" aria-expanded={open}>{open ? t("common.cancel") : t("connectors.action.connect")}</BuiButton>}
             {connected && (
-              <SidebarPopoverMenu
-                placement="below"
+              <ActionMenu
                 ariaLabel={t("email.menu")}
                 triggerClassName="shrink-0"
                 items={[
                   { key: "email-add", label: t("email.addAnother"), onSelect: () => { setOpen(true); setError(null); } },
                   ...accounts.map((account) => ({ key: `email-remove-${account.address}`, label: t("email.disconnect", { address: account.address }), onSelect: () => void disconnect(account.address) })),
                 ]}
-                renderTrigger={() => <span className="inline-flex size-7 items-center justify-center rounded-full bg-bui-canvas/80 text-bui-ink interaction:bg-bui-hover"><MoreHorizontal size={15} aria-hidden="true" /></span>}
+                icon={<MoreHorizontal size={15} aria-hidden="true" />}
               />
             )}
           </div>
@@ -188,9 +187,9 @@ export function EmailCard({ refreshKey = 0, onConnection }: {
         {error && <p role="alert" className="text-[12px] text-bui-danger">{error}</p>}
         {open && <EmailConnectForm submit={connect} footer={<p className="text-[12px] leading-relaxed text-bui-muted">{t("email.help")}</p>} />}
         {connected && !open && (
-          <BuiAction kind="inline" onClick={() => { setOpen(true); setError(null); }} className="inline-flex items-center gap-1 self-start text-[12px] text-bui-muted hover:text-bui-ink">
+          <BuiButton variant="text" onClick={() => { setOpen(true); setError(null); }} className="inline-flex items-center gap-1 self-start text-[12px] text-bui-muted hover:text-bui-ink">
             <Plus size={12} aria-hidden="true" />{t("email.addAnotherAddress")}
-          </BuiAction>
+          </BuiButton>
         )}
       </div>
     </div>

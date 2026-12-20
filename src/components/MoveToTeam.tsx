@@ -1,10 +1,10 @@
-import { BuiAction } from "@/beautiful";
+import { BuiButton, GlideMenu, IconLoader } from "@/beautiful";
 // "Move to Acme" on My Cloud, in the desktop app only: one item per team in a bot's menu, one confirm that names what
 // goes and what stays, the line that says how it goes (in CloudSendStrip), and the line a moved bot leaves in the
 // sidebar, which opens it in the team. Main runs the move (electron/team-move-main.mjs); the teams come from the
 // MausBot Cloud sign-in it verified, never from this page.
 import { useEffect, useState, type ReactNode } from "react";
-import { ArrowRightLeft, Loader2, Users } from "lucide-react";
+import { ArrowRightLeft, Users } from "lucide-react";
 import type { TeamMoveView } from "../../electron/team-move.mjs";
 import type { Bot } from "@/state/store";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -85,14 +85,14 @@ export function MovedBotRows({ bots }: { bots: readonly Bot[] }) {
   const moved = bots.filter((bot) => bot.movedTo?.state === "moved" && bot.movedTo.team.id !== MY_CLOUD_TEAM);
   if (!moved.length) return null;
   const page = bridge();
-  return <div className="flex flex-col px-2 pb-1" data-moved-bots>
-    {moved.map((bot) => <BuiAction kind="row" key={bot.id} data-moved-bot={bot.id} disabled={!page?.openTeam}
+  return <GlideMenu className="flex flex-col px-2 pb-1" data-moved-bots>
+    {moved.map((bot) => <BuiButton data-glide-row="" variant="ghost" key={bot.id} data-moved-bot={bot.id} disabled={!page?.openTeam}
       onClick={() => { void page?.openTeam?.(bot.movedTo!.team.id).catch(() => {}); }}
-      className="flex w-full items-center gap-2 rounded-bui-control px-2.5 py-1.5 text-left text-[13px] text-bui-muted enabled:interaction:bg-bui-hover enabled:hover:text-bui-ink">
+      className="bui-menu-item flex w-full items-center gap-2 rounded-bui-control px-2.5 py-1.5 text-left text-[13px] text-bui-muted enabled:interaction:bg-bui-hover enabled:hover:text-bui-ink">
       <ArrowRightLeft size={14} aria-hidden="true" className="shrink-0" />
       <span className="truncate" dir="auto">{t("teamMove.pointer", { bot: bot.name, team: bot.movedTo!.team.name })}</span>
-    </BuiAction>)}
-  </div>;
+    </BuiButton>)}
+  </GlideMenu>;
 }
 
 /** The move's line, in the strip My Cloud's page shows: on its way, failed (Try again), or done (Open it there). */
@@ -109,17 +109,17 @@ export function TeamMoveLine({ move, onChange }: { move: TeamMoveView; onChange(
   const close = () => { void page?.dismiss("team-move").then(() => onChange(null)).catch(() => {}); };
   return <div role="status" data-cloud-send-strip={line.kind} data-team-move-line={move.phase} className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b border-bui-line bg-bui-surface px-3 py-1.5 text-[13px] text-bui-muted">
     <span className="flex min-w-0 max-w-full items-start gap-2">
-      {line.kind === "sending" || busy ? <Loader2 size={14} aria-hidden="true" className="mt-0.5 shrink-0 animate-spin" /> : <ArrowRightLeft size={14} aria-hidden="true" className="mt-0.5 shrink-0" />}
+      {line.kind === "sending" || busy ? <IconLoader size={14} aria-hidden="true" className="mt-0.5 shrink-0" /> : <ArrowRightLeft size={14} aria-hidden="true" className="mt-0.5 shrink-0" />}
       <span className="min-w-0 [overflow-wrap:anywhere]" dir="auto" data-cloud-send-strip-line>{line.text}</span>
     </span>
     {line.kind === "done" && page?.openTeam && <>
-      <BuiAction kind="link" data-team-move-open onClick={() => { void page.openTeam!(move.team.id).catch(() => {}); }}>{t("teamMove.open", names)}</BuiAction>
+      <BuiButton variant="link" data-team-move-open onClick={() => { void page.openTeam!(move.team.id).catch(() => {}); }}>{t("teamMove.open", names)}</BuiButton>
       <span aria-hidden="true">·</span>
     </>}
     {line.kind === "failed" && !busy && <>
-      <BuiAction kind="link" data-team-move-retry onClick={retry}>{t("cloudSend.strip.retry")}</BuiAction>
+      <BuiButton variant="link" data-team-move-retry onClick={retry}>{t("cloudSend.strip.retry")}</BuiButton>
       <span aria-hidden="true">·</span>
     </>}
-    {line.kind !== "sending" && <BuiAction kind="link" onClick={close}>{t("cloudSend.strip.close")}</BuiAction>}
+    {line.kind !== "sending" && <BuiButton variant="link" onClick={close}>{t("cloudSend.strip.close")}</BuiButton>}
   </div>;
 }

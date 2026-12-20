@@ -8,7 +8,7 @@ import { NotificationBell } from "../NotificationsPanel";
 import { focusWithinPanel, RightSidePanelHeader } from "../RightSidePanel";
 import { ChatMarkdown } from "../ChatMarkdown";
 import { InboxSender } from "../InboxLine";
-import { SidebarPopoverMenu, type SidebarMenuItem } from "../SidebarPopoverMenu";
+import { ActionMenu, type SidebarMenuItem } from "../SidebarPopoverMenu";
 import { threadUpdatedLabel } from "../SidebarThreadRow";
 import { accessRequestWords } from "../bot-access/access-card";
 import { InboxAnswer } from "./InboxAnswer";
@@ -69,7 +69,7 @@ export function InboxReading({ view, row, now, position, onStep, notifications }
   return (
     <article data-inbox-reading={row.id} aria-label={`${senderLabel(row)} · ${headline}`} className="bui-reading">
       <RightSidePanelHeader label={t("inbox.action.closePanel")} onClose={closeInbox} className="bui-feed-head">
-        <BuiButton ref={back} data-autofocus="" onClick={() => readInboxLine(null)} aria-label={t("inbox.action.back")} title={t("inbox.action.back")}
+        <BuiButton ref={back} data-autofocus="" onClick={() => readInboxLine(null)} aria-label={t("inbox.action.back")} data-bui-hint={t("inbox.action.back")}
           variant="ghost" size="sm" icon={<ChevronLeft size={15} aria-hidden className="rtl:rotate-180" />}>
           <span className="truncate">{t("inbox.panel.title")}</span>
         </BuiButton>
@@ -79,17 +79,16 @@ export function InboxReading({ view, row, now, position, onStep, notifications }
         <BuiIconButton size="sm" onClick={() => onStep(1)} disabled={!position || position.index >= position.count - 1}
           label={t("inbox.action.next")} icon={<ChevronDown size={16} aria-hidden />} />
         {menu.length > 0 && (
-          <SidebarPopoverMenu items={menu} ariaLabel={t("inbox.action.more")} align="end"
-            triggerClassName="bui-btn bui-btn-sm bui-btn-icon bui-btn-ghost" triggerTitle={t("inbox.action.more")}
-            renderTrigger={() => <MoreHorizontal size={16} aria-hidden />} />
+          <ActionMenu items={menu} ariaLabel={t("inbox.action.more")} align="end"
+            triggerTitle={t("inbox.action.more")} icon={<MoreHorizontal size={16} aria-hidden />} />
         )}
         {notifications && <NotificationBell />}
       </RightSidePanelHeader>
       <nav aria-label={t("inbox.breadcrumb")} className="bui-meta">
-        <button type="button" data-inbox-action="open" onClick={() => openInChat(row)} title={t("inbox.action.openInChat")}
-          className="bui-link truncate" dir="auto">{place}</button>
+        <BuiButton variant="link" data-inbox-action="open" onClick={() => openInChat(row)} data-bui-hint={t("inbox.action.openInChat")}
+          className="bui-link truncate" dir="auto">{place}</BuiButton>
         <ChevronRight size={12} aria-hidden className="rtl:rotate-180" />
-        <span className="truncate" title={headline} dir="auto">{headline}</span>
+        <span className="truncate" data-bui-hint={headline} data-hint-truncated="" dir="auto">{headline}</span>
       </nav>
       <div className="bui-feed-scroll bui-scroll">
         <section aria-label={senderLabel(row)}>

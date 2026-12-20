@@ -3,7 +3,7 @@ import { AtSign, Check, ChevronDown } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { TeamPerson } from "@/state/team-people";
-import { SidebarPopoverMenu, type SidebarMenuItem } from "../SidebarPopoverMenu";
+import { ActionMenu, type SidebarMenuItem } from "../SidebarPopoverMenu";
 import { PersonFace } from "../TeamOwner";
 
 const gutter = (checked: boolean) => (checked ? <Check size={14} aria-hidden="true" /> : <span aria-hidden="true" />);
@@ -13,9 +13,11 @@ export function QuietMenu({ label, shown, items, align = "end", className }: {
   label: string; shown: string; items: SidebarMenuItem[]; align?: "start" | "end"; className?: string;
 }) {
   return (
-    <SidebarPopoverMenu items={items} ariaLabel={label} align={align}
+    <ActionMenu items={items} ariaLabel={label} align={align}
       triggerClassName={cn("flex max-w-full items-center gap-1 rounded-bui-chip px-2 py-1 text-[13px] leading-[18px] interaction:bg-bui-hover aria-expanded:bg-bui-canvas", className ?? "text-bui-muted hover:text-bui-ink")}
-      renderTrigger={() => <><span className="truncate">{shown}</span><ChevronDown size={14} aria-hidden="true" className="shrink-0 opacity-70" /></>} />
+    >
+      <span className="truncate">{shown}</span><ChevronDown size={14} aria-hidden="true" className="shrink-0 opacity-70" />
+    </ActionMenu>
   );
 }
 

@@ -1,6 +1,6 @@
-import { BuiButton, BuiEditor, BuiRadio } from "@/beautiful";
+import { BuiButton, BuiRadio, BuiTextArea } from "@/beautiful";
 import { useEffect, useState } from "react";
-import { Check, Loader2 } from "lucide-react";
+import { Check } from "lucide-react";
 
 import { api, useStore, type Bot } from "@/state/store";
 import { t } from "@/lib/i18n";
@@ -130,9 +130,9 @@ export function VisibilitySection({ bot }: { bot: Bot }) {
       {mode === "people" && (
         <label className="flex flex-col gap-1 text-[12px] text-bui-muted">
           {t("botSettings.visibility.peopleLabel")}
-          <BuiEditor
+          <BuiTextArea
             value={people}
-            onChange={(e) => { setPeople(e.target.value); setStatus(null); }}
+            onChange={(value) => { setPeople(value); setStatus(null); }}
             placeholder={t("botSettings.visibility.peoplePlaceholder")}
             rows={4}
             disabled={busy}
@@ -158,11 +158,10 @@ export function VisibilitySection({ bot }: { bot: Bot }) {
         </div>
       )}
       <div className="flex items-center gap-3">
-        <BuiButton variant="primary" size="sm"
+        <BuiButton loading={Boolean(busy)} variant="primary" size="sm"
           onClick={() => void save()}
           disabled={busy || !dirty}
         >
-          {busy && <Loader2 size={13} className="animate-spin" />}
           {busy ? t("botSettings.visibility.saving") : t("botSettings.visibility.save")}
         </BuiButton>
         {status === "saved" && !dirty && (

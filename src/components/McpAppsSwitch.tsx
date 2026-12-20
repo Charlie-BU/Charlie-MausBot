@@ -1,8 +1,7 @@
 import { useState } from "react";
-import { Loader2 } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { api } from "@/state/store";
-import { BuiSwitch } from "@/beautiful";
+import { BuiSwitch, IconLoader } from "@/beautiful";
 
 export function McpAppsSwitch<T>({ server, disabled, onSaved }: {
   server: { name: string; apps?: boolean; hasApps?: boolean };
@@ -32,7 +31,7 @@ export function McpAppsSwitch<T>({ server, disabled, onSaved }: {
         <div className="text-[13px] font-medium text-bui-ink">{t("mcp.apps.title")}</div>
         <div role={error ? "alert" : undefined} className={error ? "mt-0.5 text-[12px] text-bui-danger" : "mt-0.5 text-[12px] text-bui-muted"}>{error ?? t("mcp.apps.desc")}</div>
       </div>
-      {busy && <Loader2 aria-hidden="true" size={13} className="animate-spin text-bui-muted" />}
+      {busy && <IconLoader aria-hidden="true" size={13} className="text-bui-muted" />}
       <BuiSwitch checked={on} disabled={disabled || busy} onClick={() => void toggle()} aria-label={t("mcp.apps.toggleAria", { name: server.name })} className="disabled:opacity-40" />
     </div>
   );

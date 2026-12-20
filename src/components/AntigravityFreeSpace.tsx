@@ -2,7 +2,7 @@ import { BuiButton } from "@/beautiful";
 // On Windows, Antigravity's runtime unpacks a large set of files on every start and leaves them behind when stopped by
 // force.
 import { useState } from "react";
-import { HardDrive, Loader2 } from "lucide-react";
+import { HardDrive } from "lucide-react";
 import { api, type InstanceInfo } from "@/state/store";
 import { t } from "@/lib/i18n";
 
@@ -66,12 +66,11 @@ export function AntigravityFreeSpace({ instance, initial = { kind: "idle" } }: {
           <span className="min-w-0 [overflow-wrap:anywhere] text-[12px] font-medium text-bui-ink">{t("engines.freeSpace.title")}</span>
         </span>
         {(phase.kind === "idle" || phase.kind === "none" || phase.kind === "done" || busy) && (
-          <BuiButton size="sm"
+          <BuiButton loading={Boolean(busy)} size="sm"
             onClick={() => void scan()}
             disabled={busy}
             className="shrink-0"
           >
-            {busy && <Loader2 size={12} className="animate-spin" />}
             {t("engines.freeSpace.action")}
           </BuiButton>
         )}

@@ -42,6 +42,7 @@ vi.mock("@/state/store", async (importOriginal) => {
 });
 
 import { initialState } from "@/state/store";
+import { BuiButton, BuiModal } from "@/beautiful";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { ArchivedBotsPanel, BotContextMenu, Sidebar } from "./Sidebar";
 const drawSidebar = (Sidebar as unknown as { type: (props: ComponentProps<typeof Sidebar>) => ReactNode }).type;
@@ -123,7 +124,8 @@ describe.each([false, true])("with threads shown: %s", (shown) => {
     await flush();
     expect(actions()).toEqual([opened("atlas")]);
     fixture.dispatch.mockReset();
-    panel().find((node) => node.type === "button" && label(node) === "Restore all")!.props.onClick!();
+    const modal = panel().find((node) => node.type === BuiModal)!;
+    nodes(modal.props.footer as ReactNode).find((node) => node.type === BuiButton && label(node) === "Restore all")!.props.onClick!();
     await flush();
     expect(actions()).toEqual([opened("scout")]);
   });

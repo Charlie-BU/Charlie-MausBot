@@ -70,11 +70,11 @@ export function FinishedThreads({ rows, now, current, onOpen }: {
         const open = isOpenThread(row, current);
         return (
           <BuiListRow key={`${row.kind}-${row.kind === "bot" ? row.botId : row.groupId}-${row.task.threadId}`}
-            aria-label={label} tooltip={label} aria-current={open ? "page" : undefined}
+            aria-label={label} tooltip={label} data-hint-truncated="" aria-current={open ? "page" : undefined}
             data-open-thread={open || undefined} onClick={() => onOpen(row)} className="bui-thread"
             leading={<CheckCircle2 size={16} aria-hidden className="bui-muted" />}
             title={row.task.title} description={<>{name} · {t("inbox.settled.read")} · <time data-finished-when
-              dateTime={new Date(at).toISOString()} title={formatUpdatedAt(at)}>{threadUpdatedLabel(at, now)}</time></>} />
+              dateTime={new Date(at).toISOString()} data-bui-hint={formatUpdatedAt(at)}>{threadUpdatedLabel(at, now)}</time></>} />
         );
       })}
     </section>

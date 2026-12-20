@@ -1,4 +1,4 @@
-import { BuiAction, BuiBadge, BuiButton, BuiEmpty } from "@/beautiful";
+import { BuiBadge, BuiButton, BuiEmpty } from "@/beautiful";
 import { useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { ChevronRight, Cloud, Gift, Rocket, UsersRound } from "lucide-react";
 import type { CloudOffer } from "../../../electron/cloud-home.mjs";
@@ -63,7 +63,7 @@ function Row({ item, locale, onModal, canReopen, to }: {
   const modal = item.source === "built-in" && "modal" in item.entry.open ? item.entry.open.modal : null;
   if (modal && canReopen(modal)) {
     return <li data-announcement-item={item.id}>
-      <BuiAction kind="row" className="items-start gap-3 px-4 py-4 sm:gap-4 sm:px-5 sm:py-5" onClick={() => onModal(modal)}>
+      <BuiButton data-glide-row="" variant="ghost" className="bui-menu-item items-start gap-3 px-4 py-4 sm:gap-4 sm:px-5 sm:py-5" onClick={() => onModal(modal)}>
         <Mark item={item} />
         <span className="min-w-0 flex-1">
           {words}
@@ -71,7 +71,7 @@ function Row({ item, locale, onModal, canReopen, to }: {
             {t("announcements.showAgain")} <ChevronRight size={14} aria-hidden />
           </span>
         </span>
-      </BuiAction>
+      </BuiButton>
     </li>;
   }
   let buttons: ReactNode = null;

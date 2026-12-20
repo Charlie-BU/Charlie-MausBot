@@ -3,14 +3,15 @@ import { expect, it } from "vitest";
 import legacyScreens from "./legacy-screens.json";
 
 const surfaces = [
+  "CloudUsageMeter", "ImportDialog",
   "AboutDialog", "ConfirmDialog", "ExpandableText", "GlassScrollFrame", "InboxLine",
   "KeyboardShortcutsModal", "NotificationsPanel", "OptionCard", "PageBoundary", "RightSidePanel",
   "Select", "SettingsPrimitives", "ShortcutHint", "SidebarAttentionPanel", "SidebarBotActivity",
-  "SidebarInboxButton", "SidebarPinnedThreadsPanel", "SidebarPopoverMenu", "SwatchRadios", "ToolPageShell",
+  "SidebarInboxButton", "SidebarPinnedThreadsPanel", "SidebarPopoverMenu", "SidebarTeamMenu", "SwatchRadios", "ToolPageShell",
   "AntigravityFreeSpace", "BotModelBadge", "ChatGptPlanStatus", "ClaudeBedrock", "ClaudeCodeSwitches",
   "ClaudeEndpoints", "ClaudeSignIn", "ClaudeUpdatePrompt", "CliLoginCard", "DeviceSignIn", "EngineAccounts",
   "EngineAppCopy", "EngineBrowserSignIn", "EngineGroupLabel", "EngineLibrary", "EngineLiveCheck",
-  "EngineSetup", "EngineUsage", "HelperKeySuggestion", "HiddenProviders", "ModelPicker",
+  "EngineSetup", "EnginesSettings", "EngineUsage", "HelperKeySuggestion", "HiddenProviders", "ModelPicker",
   "ModelPickerBusyMenu", "ModelPickerFull", "ModelgoOffer", "NoEngines", "NoticeCard", "OllamaServer",
   "OllamaStatusLine", "OpenAiCompatServers", "PhoneModelSheet", "PlanUsage", "ProviderIcons",
   "WorkersAiKeyCard", "keys/KeyPanels", "keys/KeyRow", "keys/KeysLink", "keys/KeysPage",
@@ -32,7 +33,7 @@ const surfaces = [
   "bot-settings/MemorySection", "bot-settings/ModelSection", "bot-settings/OrgSkillsCard",
   "bot-settings/OverviewSection", "bot-settings/PackageProvenance", "bot-settings/PermissionsSection",
   "bot-settings/PhoneAppsCard", "bot-settings/PromptPreview", "bot-settings/ProposalStatus",
-  "bot-settings/ReplyStyleField", "bot-settings/RoutinesSection", "bot-settings/SettingsSectionRow",
+  "bot-settings/ReplyStyleField", "bot-settings/RoutinesSection",
   "bot-settings/SkillsSection", "bot-settings/SlackSection", "bot-settings/SoulSection",
   "bot-settings/ToolBudgetLine", "bot-settings/ToolGroupsCard", "bot-settings/ToolSelectionCard",
   "bot-settings/UsageSection", "bot-settings/VisibilitySection", "bot-settings/VoiceSection",
@@ -48,6 +49,7 @@ const surfaces = [
   "automations/BotPicker", "automations/LimitWarnings", "automations/NewAutomation", "automations/parts",
   "routines/AttachmentChips", "routines/CalendarEventCard", "routines/CalendarGrid",
   "routines/CalendarSidebar", "routines/CronScheduleFields", "routines/EventDetails",
+  "routines/EventKindControl", "routines/ExecutionOptions", "routines/IntervalFields",
   "routines/LimitResetFields", "routines/LimitResetMarkers", "routines/MiniMonth", "routines/PausedList",
   "routines/QuickComposer", "routines/ResultsDestination", "routines/RoutineDatePicker",
   "routines/RoutineList", "useConfirmation",
@@ -90,10 +92,20 @@ it("keeps legacy UI confined to screens still awaiting migration", () => {
   expect(legacy.sort()).toEqual(legacyScreens);
 });
 
+// Remote IME composition and the hidden form bridge require direct DOM controls.
+const directControls: Record<string, string[]> = {
+  "browser/StreamSurface.tsx": ["textarea"],
+  "Select.tsx": ["select"],
+};
+
 it.each(surfaces)("%s keeps controls and colors in Beautiful UI", file => {
   const source = readFileSync(`src/components/${file}`, "utf8");
   expect(source).not.toMatch(legacyColor);
   expect(source).not.toMatch(/\bui-(?:pill|button|chip)\b/);
   expect(source).not.toMatch(nativePrompt);
   expect(source).not.toMatch(visibleSelect);
+  expect(source).not.toMatch(/role="(?:tab|switch)"/);
+  expect(source).not.toMatch(/(?:createElement\(\s*|\bconst\s+[A-Z]\w*\s*=\s*[^;\n"']*)["'](?:button|input|select|textarea|details|summary|dialog)["']/);
+  const controls = [...source.matchAll(/<(button|input|select|textarea|details|summary|dialog)\b/g)].map(m => m[1]);
+  expect(controls).toEqual(directControls[file] ?? []);
 });

@@ -2,12 +2,12 @@ import { memo, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight, Send, ShieldCheck, TriangleAlert } from "lucide-react";
 import { useStore, type Action, type Bot, type Message } from "@/state/store";
 import { cn } from "@/lib/cn";
-import { t, tFromServer } from "@/lib/i18n";
+import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { SkillRequestPreview } from "@/components/SkillRequestPreview";
 import { titledCard, titledCardAction, toolLabel } from "./ApprovalCard";
 import { ASK_QUIET_ANSWER, ASK_QUIET_BUTTON, ASK_SECONDARY_BUTTON, AskDetail, AskHeader, askPrimary, type Asker } from "./AskCard";
-import { approvalDetailText, outboundSummary } from "@/lib/approval-summary";
+import { approvalDetailText, approvalHeldText, outboundSummary } from "@/lib/approval-summary";
 import { reviewedSkillSha256 } from "../../shared/skill-request";
 import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
 import { useInboxOrigin } from "./InboxLine";
@@ -145,7 +145,7 @@ export function approvalPresentation(pending: Pending, botName?: string) {
   const outbound = pending.message.card ? outboundSummary(pending.message.card) : undefined;
   const heldNote = outbound?.opaque && pending.heldCode === "approval.held.outbound"
     ? t("approval.opaqueCode")
-    : tFromServer(pending.heldCode, pending.held);
+    : approvalHeldText(pending);
   const { line, summary, inline, note, detail } = approvalWords(pending, botName);
   const hidden = detail && detail !== inline ? detail : "";
   const skill = pending.message.card?.skillRequest;

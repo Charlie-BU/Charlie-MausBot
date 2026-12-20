@@ -1,4 +1,4 @@
-import { BuiButton, BuiTextField } from "@/beautiful";
+import { BuiButton, BuiInput } from "@/beautiful";
 import { Children, isValidElement, type ReactElement, type ReactNode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
@@ -90,8 +90,8 @@ it.each([undefined, "google-original"])("adds a named account, then hands its id
   fixture.index = 0;
   nodes(AddAccount(props)).find((node) => node.type === BuiButton)!.props.onClick!();
   fixture.index = 0;
-  const input = nodes(AddAccount(props)).find((node) => node.type === BuiTextField) as ReactElement<{ onChange: (event: { target: { value: string } }) => void }>;
-  input.props.onChange({ target: { value: " Work " } });
+  const input = nodes(AddAccount(props)).find((node) => node.type === BuiInput) as ReactElement<{ onChange: (value: string) => void }>;
+  input.props.onChange(" Work ");
   fixture.index = 0;
   const form = nodes(AddAccount(props)).find((node) => node.type === "form") as ReactElement<{ onSubmit: (event: { preventDefault: () => void }) => void }>;
   form.props.onSubmit({ preventDefault: () => {} });

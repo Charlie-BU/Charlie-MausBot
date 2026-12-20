@@ -1,4 +1,4 @@
-import { BuiAction } from "@/beautiful";
+import { BuiButton } from "@/beautiful";
 import { useEffect, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/cn";
@@ -40,11 +40,11 @@ export function ModelgoOption({ open, onToggle, children }: { open: boolean; onT
   </>;
   return <div data-modelgo-option="">
     <div className="flex items-center gap-2 pr-4 transition-colors interaction:bg-bui-hover">
-      {children ? <BuiAction kind="row" aria-expanded={open} onClick={() => { if (!open) reportModelgoOffer("add_key", "onboarding"); onToggle(); }}
-        className="flex min-w-0 flex-1 items-center gap-3 py-2.5 pl-4 text-left focus-visible:outline-offset-[-2px]">
+      {children ? <BuiButton data-glide-row="" variant="ghost" aria-expanded={open} onClick={() => { if (!open) reportModelgoOffer("add_key", "onboarding"); onToggle(); }}
+        className="bui-menu-item flex min-w-0 flex-1 items-center gap-3 py-2.5 pl-4 text-left focus-visible:outline-offset-[-2px]">
         {name}
         <ChevronDown size={14} className={cn("shrink-0 text-bui-muted transition-transform duration-200", open && "rotate-180")} />
-      </BuiAction> : <div className="flex min-w-0 flex-1 items-center gap-3 py-2.5 pl-4">{name}</div>}
+      </BuiButton> : <div className="flex min-w-0 flex-1 items-center gap-3 py-2.5 pl-4">{name}</div>}
       <LinkButton url={MODELGO_URL} label={t("modelgoOffer.link")} className={GET_KEY_LINK} onOpened={() => reportModelgoOffer("get_key", "onboarding")} />
     </div>
     {open && children}

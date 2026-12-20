@@ -60,7 +60,7 @@ describe("ArchivedBotRow", () => {
     }));
 
     expect(markup.match(/disabled=""/g)?.length).toBeGreaterThanOrEqual(2);
-    expect(markup).toContain("animate-spin");
+    expect(markup).toContain("bui-icon-spin");
     expect(markup).toContain(">Restore</button>");
     expect(markup).toContain(">Delete</button>");
   });

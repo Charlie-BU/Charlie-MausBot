@@ -1,8 +1,7 @@
-import { BuiAction, BuiButton, useBuiScope } from "@/beautiful";
+import { BuiAlert, BuiButton, IconLoader, useBuiScope } from "@/beautiful";
 import {
   AlertTriangle,
   Hand,
-  Loader2,
   Monitor,
   RefreshCw,
   X,
@@ -458,22 +457,20 @@ function LocalVmPane({
           </div>
         </div>
         {bot && active ? (
-          <BuiButton variant="primary" size="sm"
+          <BuiButton icon={<Hand size={13} />} loading={Boolean(controlPending)} variant="primary" size="sm"
             onClick={onRelease}
             disabled={controlPending}
             className="shrink-0"
           >
-            {controlPending ? <Loader2 size={13} className="animate-spin" /> : <Hand size={13} />}
             {t("vm.workspace.handBack")}
           </BuiButton>
         ) : bot ? (
-          <BuiButton size="sm"
+          <BuiButton icon={<Hand size={13} />} loading={Boolean(controlPending)} size="sm"
             onClick={() => onTake(bot.id)}
             disabled={!canDrive || controlPending || heldElsewhere}
             className="shrink-0"
-            title={t("vm.workspace.takeControlTitle")}
+            data-bui-hint={t("vm.workspace.takeControlTitle")}
           >
-            {controlPending ? <Loader2 size={13} className="animate-spin" /> : <Hand size={13} />}
             {heldElsewhere ? t("vm.workspace.heldElsewhere") : t("vm.workspace.takeControl")}
           </BuiButton>
         ) : null}
@@ -492,11 +489,11 @@ function LocalVmPane({
             </div>
           ) : !status && !error ? (
             <div className="flex items-center gap-2 text-[12px] text-bui-muted">
-              <Loader2 size={15} className="animate-spin" /> {t("vm.workspace.checking", { name: bot.name })}
+              <IconLoader size={15} /> {t("vm.workspace.checking", { name: bot.name })}
             </div>
           ) : status?.ready && nativeState.status !== "error" && !error ? (
             <div className="flex items-center gap-2 text-[12px] text-bui-muted">
-              <Loader2 size={15} className="animate-spin" /> {t("vm.workspace.connecting")}
+              <IconLoader size={15} /> {t("vm.workspace.connecting")}
             </div>
           ) : (
             <div className="flex max-w-[300px] flex-col items-center gap-3 text-bui-muted">
@@ -768,19 +765,14 @@ export function LocalVmWorkspace({
             {t("vm.workspace.viewSubtitle")}
           </p>
         </div>
-        <BuiAction kind="icon"
+        <BuiButton variant="ghost" size="sm"
           onClick={() => void closeWorkspace()}
           disabled={controlPending}
-          aria-label={t("vm.workspace.closeView")}
-        >
-          <X size={18} />
-        </BuiAction>
+          aria-label={t("vm.workspace.closeView")} icon={<X size={18} />} />
       </header>
 
       {controlError && (
-        <div className="mx-3 mt-3 flex items-center gap-2 rounded-bui-control border border-bui-red/30 bg-bui-red-tint px-3 py-2 text-[12px] text-bui-danger">
-          <AlertTriangle size={14} className="shrink-0" /> {controlError}
-        </div>
+        <BuiAlert type="error" className="mx-3 mt-3" content={<div className="flex items-start gap-2"><AlertTriangle size={14} className="shrink-0" />{controlError}</div>} />
       )}
 
       <div className="grid min-h-0 flex-1 grid-cols-2 gap-3 p-3">

@@ -1,5 +1,6 @@
+import { BuiAlert, IconLoader } from "@/beautiful";
 import { useEffect, useRef, useState } from "react";
-import { Loader2, ShieldCheck, Smartphone, Usb } from "lucide-react";
+import { ShieldCheck, Smartphone, Usb } from "lucide-react";
 import { usePageVisible } from "@/lib/page-visible";
 import { t } from "@/lib/i18n";
 import { api, ApiError } from "@/state/api";
@@ -237,11 +238,9 @@ export function AndroidDevicePanel({ status, serverPhones = false }: { status: A
       </div>
 
       {!ready ? (
-        <div className="rounded-bui-card border border-bui-orange/25 bg-bui-orange-tint p-4 text-[12px] leading-relaxed text-bui-warning">
-          {selected.state === "unauthorized"
+        <BuiAlert type="warning" role="note" content={selected.state === "unauthorized"
             ? t("computer.android.unauthorized")
-            : t("computer.android.badState", { state: selected.state })}
-        </div>
+            : t("computer.android.badState", { state: selected.state })} />
       ) : serverPhones ? (
         <PhoneScreenPanel key={selected.serial} serial={selected.serial} name={deviceLabel(selected)} />
       ) : (
@@ -299,7 +298,7 @@ export function AndroidDevicePanel({ status, serverPhones = false }: { status: A
                 className="pointer-events-none h-full w-full select-none object-contain"
               />
             ) : (
-              <Loader2 size={20} className="animate-spin text-bui-muted" />
+              <IconLoader size={20} className="text-bui-muted" />
             )}
           </div>
           <div className="grid grid-cols-3 gap-2">
@@ -312,9 +311,7 @@ export function AndroidDevicePanel({ status, serverPhones = false }: { status: A
       )}
 
       {error && (
-        <div className="rounded-bui-control border border-bui-red/30 bg-bui-red-tint px-3 py-2 text-[12px] text-bui-danger">
-          {error}
-        </div>
+        <BuiAlert type="error" content={error} />
       )}
 
       <div className="rounded-bui-card bg-bui-surface p-4">

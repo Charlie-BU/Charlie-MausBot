@@ -1,4 +1,4 @@
-import { BuiAction, BuiButton } from "@/beautiful";
+import { BuiButton } from "@/beautiful";
 import { useState } from "react";
 import { Check, Copy, X } from "lucide-react";
 import { useCopyFeedback } from "@/lib/copy-text";
@@ -29,12 +29,9 @@ export function ConnectionDetail({ label, value }: { label: string; value: strin
       >
         {t(revealed ? "connectionDetail.hide" : "connectionDetail.reveal")}
       </BuiButton>
-      <BuiAction kind="icon"
+      <BuiButton variant="ghost" size="sm"
         onClick={copy}
-        aria-label={copyState === "failed" ? t("common.copyFailed") : t("connectionDetail.copy", { label })}
-      >
-        {copyState === "copied" ? <Check size={13} className="text-bui-success" /> : copyState === "failed" ? <X size={13} className="text-bui-danger" /> : <Copy size={13} />}
-      </BuiAction>
+        aria-label={copyState === "failed" ? t("common.copyFailed") : t("connectionDetail.copy", { label })} icon={copyState === "copied" ? <Check size={13} className="text-bui-success" /> : copyState === "failed" ? <X size={13} className="text-bui-danger" /> : <Copy size={13} />} />
     </div>
   );
 }

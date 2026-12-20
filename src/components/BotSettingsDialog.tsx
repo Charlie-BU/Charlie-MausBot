@@ -1,4 +1,4 @@
-import { BuiAction, BuiEmpty, BuiSearch } from "@/beautiful";
+import { BuiButton, BuiEmpty, BuiSearch, GlideMenu } from "@/beautiful";
 import { BotAvatar } from "./Avatar";
 import { BotPanelTabs, tabForSection, tabIncludesSection, type BotPanelTabId } from "./bot-settings/BotPanelTabs";
 import { keyboardFocusTarget } from "@/lib/keyboard-focus-target";
@@ -197,10 +197,10 @@ export function BotSettingsDialog({ bot, overlay = false, closing = false }: {
       >
         <RightSidePanelHeader {...dragProps} className="mb-2 px-4" label={t("botSettings.simple.close")} onClose={close}>
           <span id="bot-settings-title" className="flex min-h-7 min-w-0 flex-1 items-center gap-2.5">
-            <BotAvatar bot={bot} size={28} animated={false} />
+            <span aria-hidden="true" className="flex shrink-0"><BotAvatar bot={bot} size={28} animated={false} /></span>
             <span className="truncate text-[16px] font-semibold tracking-tight" dir="auto">{bot.name}</span>
           </span>
-          <ShareBotButton bot={bot} className="bui-press-icon" />
+          <ShareBotButton bot={bot} />
         </RightSidePanelHeader>
 
         <div className="shrink-0 space-y-2 border-b border-dashed border-bui-line px-4 pb-3 pt-1">
@@ -224,27 +224,25 @@ export function BotSettingsDialog({ bot, overlay = false, closing = false }: {
         </div>
 
         <div className="bui-bot-panes" data-expanded={!!detail}>
-          <nav className="bui-bot-directory bui-scroll" aria-label={t("newBot.sections")}>
+          <GlideMenu role="navigation" className="bui-bot-directory bui-scroll" aria-label={t("newBot.sections")}>
             {!visibleSections.length && <div role="status"><BuiEmpty description={searchEmptyText(query.trim(), appSearchPhase(searchApps))} /></div>}
             {visibleSections.map(entry => {
               const { id, icon: Icon } = entry;
               const open = detail?.id === id;
               const label = sectionLabel(entry);
               return <div key={id} data-bot-settings-section={id}>
-                <BuiAction kind="row" aria-expanded={open} aria-current={open ? "page" : undefined} title={label}
+                <BuiButton className="bui-menu-item" variant="ghost" data-glide-row="" aria-expanded={open} aria-current={open ? "page" : undefined} data-bui-hint={label} data-hint-truncated=""
                   onClick={() => open ? back() : dispatch({ type: "toggleSettings", open: true, section: id })}>
                   <Icon size={16} strokeWidth={1.75} aria-hidden className="shrink-0 text-bui-muted" />
-                  <span className="min-w-0 flex-1 truncate">{label}</span>
+                  <span className="min-w-0 flex-1 truncate" data-truncate="">{label}</span>
                   <ChevronRight size={14} aria-hidden className="bui-bot-chevron shrink-0 text-bui-faint rtl:-scale-x-100" />
-                </BuiAction>
+                </BuiButton>
               </div>;
             })}
-          </nav>
+          </GlideMenu>
           <div className="bui-bot-detail" hidden={!detail} data-bot-settings-detail={detail?.id}>
             {detail && <div className="flex shrink-0 items-center gap-2 px-3 py-2.5">
-              <BuiAction data-bot-settings-back kind="icon" aria-label={t("rail.back")} onClick={back}>
-                <ArrowLeft size={16} className="rtl:-scale-x-100" aria-hidden />
-              </BuiAction>
+              <BuiButton variant="ghost" size="sm" data-bot-settings-back aria-label={t("rail.back")} onClick={back} icon={<ArrowLeft size={16} className="rtl:-scale-x-100" aria-hidden />} />
               <h3 className="min-w-0 truncate text-[14px] font-semibold">{sectionLabel(detail)}</h3>
             </div>}
             <div ref={body} className="bui-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-5 pt-1">

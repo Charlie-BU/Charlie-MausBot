@@ -6,7 +6,6 @@ import { BuiAlert, BuiButton, BuiChoiceRow, SegmentedControl } from "@/beautiful
 import { AnswerField } from "./AnswerField";
 import { InboxRequest } from "./inbox/InboxRequest";
 import { useStore, type Message } from "@/state/store";
-import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import {
   answerWithoutPreamble,
@@ -23,7 +22,6 @@ import {
   AskReply,
   AskSettledLine,
   STATUS_TEXT_ACTION,
-  ASK_SMALL_PILL,
   askPrimary,
   moveChoiceFocus,
   returnFocusToComposer,
@@ -169,6 +167,17 @@ export function QuestionCard({
     : undefined;
   const needsSubmit = !oneTap || multi || questions.length > 1;
 
+  const questionTabs = (
+    <div className="bui-questions-tabs bui-scroll">
+      <SegmentedControl label={t("question.aria.tabs")} roleMode="tabs" size="sm" value={String(currentIndex)}
+        onChange={(value) => setActive(Number(value))}
+        options={questions.map((question, index) => ({
+          value: String(index),
+          label: <>{answered[index] && <Check size={13} aria-hidden />}<span dir="auto">{tabLabel(question, index)}</span></>,
+        }))} />
+    </div>
+  );
+
   if (onSubmitInbox) {
     return (
       <InboxRequest ariaLabel={t("question.aria.card")} title={t("question.card.title")}
@@ -179,14 +188,7 @@ export function QuestionCard({
           </BuiButton>
         )}>
         {card.questionRequest?.origin === "output" && <p className="bui-meta">{t("question.origin.badge")}</p>}
-        <div className="bui-questions-tabs bui-scroll">
-          <SegmentedControl label={t("question.aria.tabs")} roleMode="tabs" size="sm" value={String(currentIndex)}
-            onChange={(value) => setActive(Number(value))}
-            options={questions.map((question, index) => ({
-              value: String(index),
-              label: <>{answered[index] && <Check size={13} aria-hidden />}<span dir="auto">{tabLabel(question, index)}</span></>,
-            }))} />
-        </div>
+        {questionTabs}
         <ExpandableText text={current.question} />
         {multi && <p className="bui-meta">{t("question.multiHint")}</p>}
         {current.options.length > 0 && (
@@ -219,44 +221,7 @@ export function QuestionCard({
       ) : undefined}
     >
       {card.questionRequest?.origin === "output" && <p className="-mt-1 mb-2 text-[12px] text-ink-secondary">{t("question.origin.badge")}</p>}
-      {questions.length > 1 && (
-        <div
-          role="tablist"
-          aria-label={t("question.aria.tabs")}
-          onKeyDown={(event) => {
-            const keys = ["ArrowLeft", "ArrowRight", "Home", "End"];
-            if (!keys.includes(event.key)) return;
-            const rtl = getComputedStyle(event.currentTarget).direction === "rtl";
-            const forward = rtl ? "ArrowLeft" : "ArrowRight";
-            let next = currentIndex;
-            if (event.key === "Home") next = 0;
-            else if (event.key === "End") next = questions.length - 1;
-            else next = event.key === forward
-              ? (currentIndex + 1) % questions.length
-              : (currentIndex - 1 + questions.length) % questions.length;
-            event.preventDefault();
-            setActive(next);
-            const tabs = event.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]');
-            tabs[next]?.focus();
-          }}
-          className="-mt-1 mb-3 flex flex-wrap items-center gap-1.5"
-        >
-          {questions.map((question, index) => (
-            <button
-              key={`${index}-${question.question}`}
-              type="button"
-              role="tab"
-              aria-selected={index === currentIndex}
-              tabIndex={index === currentIndex ? 0 : -1}
-              onClick={() => setActive(index)}
-              className={cn(ASK_SMALL_PILL, index === currentIndex ? "bg-ink/[0.08] text-ink" : "text-ink-secondary interaction:bg-raised/50 hover:text-ink")}
-            >
-              {answered[index] && <Check size={13} strokeWidth={2.4} className="text-success" />}
-              {tabLabel(question, index)}
-            </button>
-          ))}
-        </div>
-      )}
+      {questions.length > 1 && questionTabs}
       {!title && <ExpandableText text={current.question} className="mb-3 text-[15px] leading-[22px] text-ink" />}
       {multi && <p className="-mt-1 mb-2 text-[12px] text-ink-tertiary">{t("question.multiHint")}</p>}
       {current.options.length > 0 && (

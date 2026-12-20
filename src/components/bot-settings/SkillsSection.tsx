@@ -1,4 +1,4 @@
-import { BuiAction, BuiButton, BuiModal, BuiTextField } from "@/beautiful";
+import { BuiAlert, BuiButton, BuiCard, BuiInput, BuiModal } from "@/beautiful";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { BookOpen, Trash2 } from "lucide-react";
 import { t } from "@/lib/i18n";
@@ -210,9 +210,7 @@ export function SkillReviewDialog({
           {t("skills.source", { source: skill.source })}
         </div>
         {skill.warnings.length > 0 && (
-          <div className="mt-2 rounded-bui-control bg-bui-orange-tint px-3 py-2 text-[12px] text-bui-warning">
-            {skill.warnings.join(" · ")}
-          </div>
+          <BuiAlert type="warning" className="mt-2" role="note" content={skill.warnings.join(" · ")} />
         )}
         <pre
           tabIndex={0}
@@ -309,7 +307,7 @@ export function SkillsSection({ bot }: { bot: Bot }) {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="bui-card min-w-0 p-4">
+      <BuiCard>
         <div className="flex items-center gap-2">
           <BookOpen size={16} className="text-bui-muted" />
           <div className="text-[14px] font-semibold text-bui-ink">{t("skills.learned.title")}</div>
@@ -353,11 +351,11 @@ export function SkillsSection({ bot }: { bot: Bot }) {
             void importSkill();
           }}
         >
-          <BuiTextField
+          <BuiInput
             placeholder={t("skills.import.placeholder")}
             aria-label={t("skills.import.label")}
             value={source}
-            onChange={(e) => setSource(e.target.value)}
+            onChange={setSource}
           />
           <BuiButton
             htmlType="submit"
@@ -378,7 +376,7 @@ export function SkillsSection({ bot }: { bot: Bot }) {
             {skills.map((skill) => (
               <div key={skill.name} className="px-3 py-2.5">
                 <div className="flex items-center gap-2">
-                  <BuiAction kind="custom"
+                  <BuiButton variant="text"
                     onClick={() => void view(skill)}
                     className="min-w-0 flex-1 text-start hover:text-bui-link"
                   >
@@ -391,7 +389,7 @@ export function SkillsSection({ bot }: { bot: Bot }) {
                     </span>
                     <div className="mt-0.5 line-clamp-2 text-[12px] text-bui-muted">{skill.description}</div>
                     <div className="mt-0.5 text-[11px] text-bui-muted">{t(skill.enabled && skill.listed === false ? "skills.foundWhenNeeded" : "skills.usedWhenRelevant")}</div>
-                  </BuiAction>
+                  </BuiButton>
                   {skill.origin !== "project" && (
                     <Switch
                       checked={skillSwitchOn(skill)}
@@ -401,18 +399,15 @@ export function SkillsSection({ bot }: { bot: Bot }) {
                     />
                   )}
                   {skill.origin !== "imported" && !inFolder(skill) && (
-                    <BuiAction kind="icon"
+                    <BuiButton variant="ghost" size="sm"
                       aria-label={t("skills.removeName", { name: skill.name })}
-                      title={t("skills.remove")}
+                      data-bui-hint={t("skills.remove")}
                       disabled={Boolean(working)}
                       onClick={() => setRemoving(skill)}
-                      className="hover:text-bui-danger"
-                    >
-                      <Trash2 size={15} />
-                    </BuiAction>
+                      className="hover:text-bui-danger" icon={<Trash2 size={15} />} />
                   )}
                 </div>
-                <div className="mt-1 truncate text-[11px] text-bui-muted" title={skill.source}>{t("skills.source", { source: skill.source })}</div>
+                <div className="mt-1 truncate text-[11px] text-bui-muted" data-hint-truncated="" data-bui-hint={skill.source}>{t("skills.source", { source: skill.source })}</div>
                 {skill.warnings.length > 0 && (
                   <div className="mt-1 text-[11px] text-bui-warning">{skill.warnings.join(" · ")}</div>
                 )}
@@ -426,7 +421,7 @@ export function SkillsSection({ bot }: { bot: Bot }) {
           </div>
         )}
         {error && <div role="alert" className="mt-2 text-[12px] text-bui-danger">{error}</div>}
-      </div>
+      </BuiCard>
 
       <WriteCommandCard bot={bot} taken={skills.map((skill) => skill.name)} onSaved={() => void refresh()} />
 

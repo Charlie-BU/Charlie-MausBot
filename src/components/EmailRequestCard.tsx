@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
-import { LockKeyhole, Loader2, Mail } from "lucide-react";
+import { LockKeyhole, Mail } from "lucide-react";
 
 import { BuiAlert, BuiButton } from "@/beautiful";
 import { api } from "@/state/store";
@@ -47,8 +47,7 @@ export function EmailOutgoingRequestForm({ address, initial, submit, fieldClassN
       <p dir="ltr" className="truncate text-start text-[13px] font-medium leading-5 text-bui-ink">{address}</p>
       <OutgoingServerInputs value={fields} onChange={setFields} className={fieldClassName} disabled={busy} />
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <BuiButton variant="primary" size="sm" htmlType="submit" disabled={busy} className={submitClassName} style={submitStyle}>
-          {busy ? <Loader2 size={14} className="animate-spin" /> : <LockKeyhole size={14} />}
+        <BuiButton icon={<LockKeyhole size={14} />} loading={Boolean(busy)} variant="primary" size="sm" htmlType="submit" disabled={busy} className={submitClassName} style={submitStyle}>
           {t("chat.secret.save")}
         </BuiButton>
         <span className="flex items-center gap-1 text-[12px] text-bui-muted"><LockKeyhole size={11} /> {t("secretCard.email")}</span>

@@ -2,7 +2,6 @@
 @import "@fontsource-variable/geist";
 @import "@fontsource-variable/geist-mono";
 @import "./beautiful/palette.css";
-@import "./beautiful/actions.css";
 
 @custom-variant interaction {
   @media (hover: hover) {
@@ -3926,35 +3925,9 @@ button:disabled.bg-danger {
   }
 }
 
-[data-phone-model-sheet] {
-  height: var(--sheet-height, auto);
-}
-
 @media (prefers-reduced-motion: no-preference) {
-  :root:not([data-reduced-motion="true"]) [data-phone-model-sheet] {
-    transition: height 200ms ease, translate 200ms ease, opacity 200ms ease;
-  }
-  :root:not([data-reduced-motion="true"]) [data-phone-model-sheet]::backdrop {
-    transition: opacity 200ms ease;
-  }
-  :root:not([data-reduced-motion="true"]) [data-phone-model-sheet="closing"] {
-    translate: 0 100%;
-    opacity: 0;
-  }
-  :root:not([data-reduced-motion="true"]) [data-phone-model-sheet="closing"]::backdrop {
-    opacity: 0;
-  }
   :root:not([data-reduced-motion="true"]) [data-phone-model-list] {
     animation: phone-model-list-in 180ms ease-out;
-  }
-  @starting-style {
-    :root:not([data-reduced-motion="true"]) [data-phone-model-sheet][open] {
-      translate: 0 100%;
-      opacity: 0;
-    }
-    :root:not([data-reduced-motion="true"]) [data-phone-model-sheet][open]::backdrop {
-      opacity: 0;
-    }
   }
 }
 
