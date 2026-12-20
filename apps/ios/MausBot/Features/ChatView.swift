@@ -15,8 +15,10 @@ struct ChatView: View {
     @State private var position = TimelinePosition()
     @State private var follow = true
     @State private var pendingCount = 0
+    private enum SliceReturn: Equatable { case tail, item(String) }
     @State var actions: String? = nil
     @State private var sourceMessages: Set<String> = []
+    @State private var sliceReturn: SliceReturn?
     @State private var flash: String?
     @Environment(\.layoutDirection) private var direction
     @State private var swipe = MessageSwipe()
@@ -148,11 +150,14 @@ struct ChatView: View {
         .onChange(of: navigation.focusedComposer) {
             if navigation.focusedComposer != nil { navigation.selectedPassage = nil }
         }
-        .onChange(of: actions) { if actions != nil { navigation.selectedPassage = nil } }
+        .onChange(of: actions) {
+            if actions != nil { navigation.selectedPassage = nil }
+            else if navigation.selectedPassage == nil && sourceMessages.isEmpty { sliceReturn = nil }
+        }
         .onChange(of: model.history.lastID) {
             if let actions, !model.rows.contains(where: { $0.id == actions || actions.hasPrefix($0.id + "#") }) { self.actions = nil }
         }
-        .onChange(of: model.thread) { sourceMessages.removeAll() }
+        .onChange(of: model.thread) { sourceMessages.removeAll(); sliceReturn = nil }
         .onChange(of: model.focus?.id) { actions = nil }
         .onChange(of: navigation.panel?.id) { if navigation.panel != nil { actions = nil } }
         .onChange(of: model.working || model.history.completion?.state == .ended) { before, after in
@@ -272,8 +277,10 @@ struct ChatView: View {
     }
 
     private var timeline: some View {
-        ScrollViewReader { proxy in
-            messageScroll(proxy)
+        let rows = model.rows
+        let fullSlices = fullSliceIDs(in: rows)
+        return ScrollViewReader { proxy in
+            messageScroll(rows, fullSlices: fullSlices, proxy: proxy)
                 .id(model.displayed.identity)
                 .transition(reduced ? .identity :
                     .asymmetric(insertion: .opacity.combined(with: .offset(y: model.browsing ? -72 : 72)),
@@ -286,6 +293,28 @@ struct ChatView: View {
                     }
                 }
                 .overlay { empty }
+                .onChange(of: fullSlices) { before, after in
+                    if before.isEmpty && !after.isEmpty && sliceReturn == nil {
+                        sliceReturn = (follow || atTail) ? .tail : after.first.map(SliceReturn.item)
+                    } else if !before.isEmpty && after.isEmpty {
+                        let destination = sliceReturn ?? ((follow || atTail) ? .tail : nil)
+                        sliceReturn = nil
+                        switch destination {
+                        case .tail, nil:
+                            resumeFollowing()
+                            keepLatest(proxy)
+                        case .item(let id):
+                            follow = false
+                            model.atBottom = false
+                            Task { @MainActor in
+                                await Task.yield()
+                                var update = Transaction(animation: nil)
+                                update.disablesAnimations = true
+                                withTransaction(update) { proxy.scrollTo(id, anchor: .center) }
+                            }
+                        }
+                    }
+                }
                 // A disclosure changes content height, not the user's scroll intent.
                 .onChange(of: navigation.workDisclosureID) {
                     actions = nil
@@ -366,24 +395,35 @@ struct ChatView: View {
         var isLead: Bool { slice?.first ?? true }
     }
 
-    private func slices(for message: Message) -> [Range<Int>] {
+    private func rawSlices(for message: Message) -> [Range<Int>] {
         guard !message.isMine, message.kind == "text", !message.id.hasPrefix("stream-"),
               message.card == nil, message.call == nil, message.routineRun == nil,
               message.goalRun == nil, message.failure == nil, message.chatLink == nil,
               message.helperIntro != true,
-              navigation.selectedPassage?.id != message.id,
-              !sourceMessages.contains(message.id),
               let text = message.text, text.utf8.count > 3000 else { return [] }
         return MarkdownCache.slices(text)
     }
 
-    private func messageScroll(_ proxy: ScrollViewProxy) -> some View {
-        let rows = model.rows
+    private func fullSliceIDs(in rows: [TimelineRow]) -> Set<String> {
+        let selected = navigation.selectedPassage?.id
+        guard selected != nil || !sourceMessages.isEmpty else { return [] }
+        var ids: Set<String> = []
+        for row in rows {
+            if case .message(let message) = row,
+               (selected == message.id || sourceMessages.contains(message.id)),
+               !rawSlices(for: message).isEmpty {
+                ids.insert(message.id)
+            }
+        }
+        return ids
+    }
+
+    private func messageScroll(_ rows: [TimelineRow], fullSlices: Set<String>, proxy: ScrollViewProxy) -> some View {
         var items: [TimelineItem] = []
         items.reserveCapacity(rows.count)
         for (index, row) in rows.enumerated() {
-            if case .message(let message) = row {
-                let ranges = slices(for: message)
+            if case .message(let message) = row, !fullSlices.contains(message.id) {
+                let ranges = rawSlices(for: message)
                 if !ranges.isEmpty {
                     for (k, range) in ranges.enumerated() {
                         let id = k == 0 ? row.id : row.id + "#\(k)"
@@ -426,7 +466,7 @@ struct ChatView: View {
                             guard model.online, !model.listVisible, navigation.images.thread == model.thread else { return }
                             model.thumbnails.prefetch(navigation.images.near(item.row.anchor), using: model.server)
                         }
-                        .onDisappear { position.forget(item.row.anchor) }
+                        .onDisappear { if fullSliceIDs(in: model.rows) == fullSlices { position.forget(item.row.anchor) } }
                         .id(item.id)
                     } else if case .message(let message) = item.row {
                         bubble(message, itemID: item.id, slice: item.slice)
@@ -440,7 +480,7 @@ struct ChatView: View {
                         let end = geometry.frame(in: .named(space)).maxY
                         return bottomEdge > 0 && end > 0 && end <= bottomEdge + 8
                     } action: { endVisible = $0 }
-                    .onDisappear { endVisible = false }
+                    .onDisappear { if fullSliceIDs(in: model.rows) == fullSlices { endVisible = false } }
                     .id(tail)
             }
             .padding(.horizontal, 12).padding(.top, showsToolbar ? 0 : 12)
@@ -505,6 +545,8 @@ struct ChatView: View {
             if next == .idle && atTail && !model.browsing && model.focus == nil { resumeFollowing() }
             if next == .idle && anchorsBottom && !atTail { keepLatest(proxy) }
         }
+        .transition(.identity)
+        .id(fullSlices)
     }
 
     private func keepLatest(_ proxy: ScrollViewProxy) {
@@ -615,6 +657,9 @@ struct ChatView: View {
         return MessageView(message: message, peer: peer, expanded: expanded, compactRequest: compactRequest,
                            highlighted: flash == message.rowID, slice: slice, showSource: showSource) {
             guard canRespond else { return }
+            if !expanded, let slice {
+                sliceReturn = (follow || atTail || slice.last) ? .tail : .item(itemID)
+            }
             if !expanded && timelineHeight < 340 { navigation.focusedComposer = nil }
             withAnimation(reduced ? nil : MausMotion.menu) {
                 actions = expanded ? nil : itemID
