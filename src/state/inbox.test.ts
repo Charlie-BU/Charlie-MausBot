@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { InboxView } from "../../shared/inbox";
 import { inboxView, messageRow } from "@/testing/inbox-fixture";
 import { api } from "./api";
-import { currentInbox, doneInboxRow, readInboxRow, refreshInbox, setInboxView } from "./inbox";
+import { beginInboxResponse, currentInbox, doneInboxRow, markAllInboxRead, readInboxRow, refreshInbox, setInboxView } from "./inbox";
 
 vi.mock("./api", () => ({ api: vi.fn() }));
 
@@ -38,11 +38,53 @@ afterEach(async () => {
 
 it("keeps Done when the read sent before it answers last", async () => {
   readInboxRow(messageRow);
+  readInboxRow(messageRow);
+  doneInboxRow(messageRow);
   doneInboxRow(messageRow);
   await reply(1, done);
   await reply(0, inboxView([{ ...messageRow, unread: false }]));
   expect(currentInbox()?.rows[0]).toMatchObject({ tab: "done", unread: false });
   expect(requests.map((request) => request.path)).toEqual(["/api/inbox/line-message/read", "/api/inbox/line-message/done"]);
+});
+
+it("isolates responses across inbox resets and ignores stale completion callbacks", () => {
+  const finish = beginInboxResponse("a")!;
+  expect(beginInboxResponse("a")).toBeNull();
+  setInboxView(null);
+  const next = beginInboxResponse("a")!;
+  finish();
+  expect(beginInboxResponse("a")).toBeNull();
+  next();
+  expect(beginInboxResponse("a")).toBeTypeOf("function");
+});
+
+it("does not hide a current inbox when an older server lookup comes back missing", async () => {
+  const loading = refreshInbox();
+  setInboxView(done);
+  requests[0]!.settled = true;
+  requests[0]!.reject(Object.assign(new Error("missing"), { status: 404 }));
+  await loading;
+  expect(currentInbox()).toBe(done);
+});
+
+it("does not undo a newer Done when an older read and its retry both fail", async () => {
+  readInboxRow(messageRow);
+  doneInboxRow(messageRow);
+  await reply(1, done);
+  await fail(0);
+  await fail(2);
+  expect(currentInbox()?.rows[0]).toMatchObject({ tab: "done", unread: false });
+});
+
+it("marks all once and restores only unchanged entries after an offline failure", async () => {
+  setInboxView(inboxView([messageRow, { ...messageRow, id: "second" }]));
+  markAllInboxRead();
+  markAllInboxRead();
+  expect(requests.map((call) => call.path)).toEqual(["/api/inbox/read-all"]);
+  doneInboxRow(messageRow);
+  await fail(0);
+  await fail(2);
+  expect(currentInbox()?.rows).toMatchObject([{ unread: false, tab: "done" }, { unread: true, tab: "info" }]);
 });
 
 it("drops a list read before Done, whichever answers first", async () => {

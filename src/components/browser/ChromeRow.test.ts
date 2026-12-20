@@ -20,8 +20,8 @@ describe("browser window controls", () => {
   ])("distinguishes the app window from the whole display in %s", (locale, maximizeHint, fullscreenHint, maximize, fullscreen) => {
     setLocale(locale);
     const html = renderToStaticMarkup(createElement(ChromeRow, props));
-    expect(html).toContain(`title="${maximizeHint}" aria-label="${maximize}"`);
-    expect(html).toContain(`title="${fullscreenHint}" aria-label="${fullscreen}"`);
+    expect(html).toContain(`data-bui-hint="${maximizeHint}" aria-label="${maximize}"`);
+    expect(html).toContain(`data-bui-hint="${fullscreenHint}" aria-label="${fullscreen}"`);
   });
 
   it.each([
@@ -30,7 +30,7 @@ describe("browser window controls", () => {
   ])("keeps restore and exit labels in %s", (locale, restore, exit) => {
     setLocale(locale);
     const html = renderToStaticMarkup(createElement(ChromeRow, { ...props, maximized: true, fullscreen: true }));
-    expect(html).toContain(`title="${restore}" aria-label="${restore}"`);
-    expect(html).toContain(`title="${exit}" aria-label="${exit}"`);
+    expect(html).toContain(`data-bui-hint="${restore}" aria-label="${restore}"`);
+    expect(html).toContain(`data-bui-hint="${exit}" aria-label="${exit}"`);
   });
 });

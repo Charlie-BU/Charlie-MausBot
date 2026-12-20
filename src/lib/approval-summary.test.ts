@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  approvalHeldText,
   composioActionPhrase,
   outboundApp,
   outboundCalls,
@@ -9,6 +10,22 @@ import {
   type OutboundCall,
 } from "./approval-summary";
 import type { OptionCardData } from "@/state/store";
+import { activeLocale, loadLocale } from "@/lib/i18n";
+import { en } from "@/locales";
+
+it("uses the localized reason for uncoded routine restrictions, leaving unknown details intact", async () => {
+  const previous = activeLocale();
+  try {
+    await loadLocale("zh");
+    const held = en["server.outside.routineFromOutside"];
+    expect(approvalHeldText({ held })).toContain("受限权限");
+    expect(approvalHeldText({ held, heldCode: "approval.held.outbound" })).toContain("以你的名义");
+    expect(approvalHeldText({ held: `${held} Extra detail` })).toBe(`${held} Extra detail`);
+    expect(approvalHeldText({})).toBeUndefined();
+  } finally {
+    await loadLocale(previous);
+  }
+});
 
 // The subtitle the computer writes for two held Linear comments: heading, then raw arguments.
 const linearSubtitle = [

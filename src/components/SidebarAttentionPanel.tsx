@@ -1,3 +1,5 @@
+import { useId } from "react";
+import { BuiCollapse, BuiIconButton, GlideMenu, useBuiScope } from "@/beautiful";
 import { Activity, ChevronDown, ChevronRight, PinOff } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { AttentionThreadRows, type AttentionThread } from "./SidebarBotActivity";
@@ -9,46 +11,24 @@ export function SidebarAttentionPanel({ entries, onUnpin, onJump, collapsed, onT
   collapsed: boolean;
   onToggle?: () => void;
 }) {
+  const id = useId();
   const Chevron = collapsed ? ChevronRight : ChevronDown;
+  const title = t("attention.title");
   return (
-    <section
-      data-testid="sidebar-attention-panel"
-      aria-label={t("attention.title")}
-      className="mx-2 mb-2 overflow-hidden border-b border-hairline/30 pb-1"
-    >
-      <div className="flex items-center gap-1.5 px-2.5 pb-1 pt-1.5 text-[12px] font-medium text-ink-secondary">
-        <button
-          type="button"
-          onClick={onToggle}
-          disabled={!onToggle}
-          aria-expanded={!collapsed}
-          aria-label={t(collapsed ? "sidebar.section.expand" : "sidebar.section.collapse", { name: t("attention.title") })}
-          className="flex size-5 shrink-0 items-center justify-center rounded text-ink-secondary interaction:bg-raised/50 hover:text-ink"
-        >
-          <Chevron size={12} aria-hidden="true" />
-        </button>
-        <Activity size={12} aria-hidden="true" className="shrink-0" />
-        <span className="min-w-0 flex-1 truncate">{t("attention.title")}</span>
-        {entries.length > 0 && (
-          <span className="text-[11px] font-normal tabular-nums">{entries.length}</span>
-        )}
-        <button
-          type="button"
-          onClick={onUnpin}
-          aria-label={t("attention.unpin")}
-          title={t("attention.unpin")}
-          className="flex size-5 shrink-0 items-center justify-center rounded text-ink-secondary interaction:bg-raised/50 hover:text-ink"
-        >
-          <PinOff size={12} aria-hidden="true" />
-        </button>
+    <section {...useBuiScope("bui-sidebar-section")} data-testid="sidebar-attention-panel" aria-label={title}>
+      <div className="bui-feed-label">
+        <BuiIconButton size="xs" onClick={onToggle} disabled={!onToggle} aria-expanded={!collapsed} aria-controls={collapsed ? undefined : id}
+          label={t(collapsed ? "sidebar.section.expand" : "sidebar.section.collapse", { name: title })}
+          icon={<Chevron size={13} className={collapsed ? "rtl:rotate-180" : undefined} aria-hidden />} />
+        <Activity size={13} aria-hidden /><h3>{title}</h3>
+        {entries.length > 0 && <span className="bui-count">{entries.length}</span>}
+        <BuiIconButton size="xs" onClick={onUnpin} label={t("attention.unpin")} icon={<PinOff size={13} aria-hidden />} />
       </div>
-      {!collapsed && (entries.length === 0 ? (
-        <div className="px-2.5 pb-1.5 pt-0.5 text-[11px] text-ink-secondary">{t("attention.empty")}</div>
-      ) : (
-        <div className="max-h-56 overflow-y-auto">
-          <AttentionThreadRows entries={entries} onJump={onJump} />
-        </div>
-      ))}
+      <BuiCollapse id={id} open={!collapsed} lazy>
+        <GlideMenu className="bui-sidebar-list bui-scroll">
+          {entries.length === 0 ? <p className="bui-meta">{t("attention.empty")}</p> : <AttentionThreadRows entries={entries} onJump={onJump} />}
+        </GlideMenu>
+      </BuiCollapse>
     </section>
   );
 }

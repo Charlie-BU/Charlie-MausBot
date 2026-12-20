@@ -4173,5 +4173,10 @@
   "chat.notice.phone.denied.alarms": "Будильники не дозволені на телефоні",
   "chat.notice.phone.write.PHONE_CREATE_ALARM": "Створити будильник на {phone}",
   "chat.notice.phone.write.PHONE_UPDATE_ALARM": "Оновити будильник на {phone}",
-  "chat.notice.phone.write.PHONE_DELETE_ALARM": "Видалити будильник на {phone}"
+  "chat.notice.phone.write.PHONE_DELETE_ALARM": "Видалити будильник на {phone}",
+  "routines.repeat.interval": "Фіксований інтервал",
+  "routines.interval.on": "Дні запуску",
+  "routines.interval.during": "Часовий проміжок",
+  "routines.interval.ends": "Завершення",
+  "routines.editor.currentSetupHint": "Використовує налаштовані для бота модель і комп’ютер. Можна використовувати власний сервер."
 }

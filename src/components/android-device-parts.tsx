@@ -1,3 +1,4 @@
+import { BuiButton } from "@/beautiful";
 import type { ReactNode } from "react";
 import { ArrowLeft, Circle, RotateCcw } from "lucide-react";
 import { t } from "@/lib/i18n";
@@ -41,13 +42,13 @@ export const ANDROID_KEY_NAMES: Readonly<Record<string, PhoneKey>> = {
 
 export function AndroidKeyButton({ onClick, disabled, children }: { onClick: () => void; disabled?: boolean; children: ReactNode }) {
   return (
-    <button
+    <BuiButton size="sm"
       onClick={onClick}
       disabled={disabled}
-      className="flex items-center justify-center gap-1.5 rounded-lg bg-raised py-2 text-[12px] text-ink interaction:bg-raised/50 disabled:opacity-50 "
+      className="flex-1"
     >
       {children}
-    </button>
+    </BuiButton>
   );
 }
 

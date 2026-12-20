@@ -1,3 +1,4 @@
+import { BuiButton } from "@/beautiful";
 import type { CSSProperties } from "react";
 import { ImageOff } from "lucide-react";
 import { cn } from "@/lib/cn";
@@ -25,24 +26,23 @@ export function WidgetImage({ node, where }: { node: WidgetNode; where: WidgetWh
     borderRadius: edge ? 0 : box.borderRadius ?? (thumb ? 10 : 12),
     ...(edge ? { marginLeft: -edge.left, marginRight: -edge.right, marginTop: -edge.top, width: `calc(100% + ${edge.left + edge.right}px)`, maxWidth: "none" } : {}),
   };
-  const frame = node.frame === true && "bg-inset ring-1 ring-ink/10";
+  const frame = node.frame === true && "bg-bui-inset ring-1 ring-bui-line";
   if (!form.imagesAllowed) {
     return (
-      <button
-        type="button"
-        title={t("attach.externalHidden")}
+      <BuiButton variant="ghost"
+        data-bui-hint={t("attach.externalHidden")}
         aria-label={alt ? `${t("attach.loadImage")}: ${alt}` : t("attach.loadImage")}
         onClick={(event) => {
           event.stopPropagation();
           form.allowImages();
         }}
-        className={cn("flex max-w-full flex-col items-center justify-center gap-1 bg-inset px-3 text-center text-[12px] leading-4 text-ink-secondary hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus", !thumb && "min-h-[88px] py-3", frame)}
+        className={cn("flex h-auto max-w-full flex-col whitespace-normal rounded-bui-control items-center justify-center gap-1 bg-bui-inset px-3 text-center text-[12px] leading-4 text-bui-muted hover:text-bui-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bui-brand", !thumb && "min-h-[88px] py-3", frame)}
         style={style}
       >
         <ImageOff aria-hidden="true" size={thumb ? 16 : 18} className="shrink-0" />
         {!thumb && <span>{t("attach.externalHidden")}</span>}
-        {!thumb && <span className="font-medium text-ink underline decoration-ink/30 underline-offset-2">{t("attach.loadImage")}</span>}
-      </button>
+        {!thumb && <span className="font-medium text-bui-ink underline decoration-bui-ink/30 underline-offset-2">{t("attach.loadImage")}</span>}
+      </BuiButton>
     );
   }
   return (
@@ -65,7 +65,7 @@ export function WidgetBadge({ node }: { node: WidgetNode }) {
   const variant = widgetString(node, "variant") ?? "soft";
   if (variant === "dot") {
     return (
-      <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[13px] leading-[18px] text-ink-secondary">
+      <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[13px] leading-[18px] text-bui-muted">
         <span aria-hidden="true" className={cn("size-[7px] shrink-0 rounded-full", BADGE_DOT[color] ?? BADGE_DOT.secondary)} />
         <span dir="auto">{label}</span>
       </span>
@@ -99,13 +99,13 @@ export function WidgetProgress({ node }: { node: WidgetNode }) {
         aria-valuemax={100}
         aria-valuenow={percent}
         aria-valuetext={label ? `${percent}%, ${label}` : undefined}
-        className="h-1.5 overflow-hidden rounded-full bg-ink/[0.1]"
+        className="h-1.5 overflow-hidden rounded-full bg-bui-canvas"
       >
-        <div className="h-full rounded-full bg-accent transition-[width] duration-300" style={{ width: `${percent}%` }} />
+        <div className="h-full rounded-full bg-bui-ink transition-[width] duration-300" style={{ width: `${percent}%` }} />
       </div>
       <div className="mt-2 flex items-baseline justify-between gap-3 text-[13px] leading-[18px]">
-        <span className="tabular-nums text-ink-secondary">{percent}%</span>
-        {label && <span dir="auto" className="min-w-0 truncate text-ink-tertiary">{label}</span>}
+        <span className="tabular-nums text-bui-muted">{percent}%</span>
+        {label && <span dir="auto" className="min-w-0 truncate text-bui-muted">{label}</span>}
       </div>
     </div>
   );

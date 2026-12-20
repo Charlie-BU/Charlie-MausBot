@@ -1,3 +1,4 @@
+import { BuiButton, BuiInput } from "@/beautiful";
 import { Children, isValidElement, type ReactElement, type ReactNode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
@@ -32,7 +33,7 @@ function render() {
   fixture.effects = [];
   return nodes(DeviceSignIn({ instanceId: "chatgpt", browserPkce: true }));
 }
-function click() { render().find((node) => node.type === "button")!.props.onClick!(); }
+function click() { render().find((node) => node.type === BuiButton)!.props.onClick!(); }
 const flush = async () => { for (let i = 0; i < 15; i++) await Promise.resolve(); };
 const waiting = {
   phase: "waiting", flowId: "flow-one", authorizationUrl: "https://auth.openai.com/api/accounts/authorize?state=fixture",
@@ -87,10 +88,10 @@ it.each([undefined, "google-original"])("adds a named account, then hands its id
     ...(antigravityInstanceId ? { extra: { sourceInstanceId: antigravityInstanceId } } : {}) };
   fixture.api.mockResolvedValueOnce({ instanceId: "chatgpt-second", instances: accounts });
   fixture.index = 0;
-  nodes(AddAccount(props)).find((node) => node.type === "button")!.props.onClick!();
+  nodes(AddAccount(props)).find((node) => node.type === BuiButton)!.props.onClick!();
   fixture.index = 0;
-  const input = nodes(AddAccount(props)).find((node) => node.type === "input") as ReactElement<{ onChange: (event: { target: { value: string } }) => void }>;
-  input.props.onChange({ target: { value: " Work " } });
+  const input = nodes(AddAccount(props)).find((node) => node.type === BuiInput) as ReactElement<{ onChange: (value: string) => void }>;
+  input.props.onChange(" Work ");
   fixture.index = 0;
   const form = nodes(AddAccount(props)).find((node) => node.type === "form") as ReactElement<{ onSubmit: (event: { preventDefault: () => void }) => void }>;
   form.props.onSubmit({ preventDefault: () => {} });

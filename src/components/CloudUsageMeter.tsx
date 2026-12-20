@@ -1,10 +1,11 @@
+import { BuiButton, BuiCard, BuiIconButton, BuiProgress } from "@/beautiful";
 import { useContext, useRef, useState, type ReactNode } from "react";
-import { ArrowUpRight, Gauge, Loader2, X } from "lucide-react";
+import { ArrowUpRight, Gauge, X } from "lucide-react";
 import type { CloudPlanBridge, CloudPlanSnapshot, CloudUpgradePreview, CloudUpgradeRefusal } from "../../electron/cloud-account.mjs";
 import type { CloudUsage, CloudUsageMeter } from "../../electron/cloud-home.mjs";
 import { cloudPlanChanged, useCloudPlanSnapshot } from "./CloudTrialNotice";
 import { ConfirmDialog } from "./ConfirmDialog";
-import { Card, SettingsLook, SIMPLE_CARD } from "./SettingsPrimitives";
+import { Card, SettingsLook } from "./SettingsPrimitives";
 import { localDesktopPage } from "./onboarding/WelcomeGate";
 import { cloudPlanLabel } from "@/lib/cloud-plan";
 import { cn } from "@/lib/cn";
@@ -36,21 +37,18 @@ export function MeterBar({ meter, label, compact = false }: { meter: CloudUsageM
   // Settings draws its bars in ink on an ink 8% track: accent is only for links there.
   const settings = useContext(SettingsLook);
   return (
-    <div role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} aria-valuetext={meterAmounts(meter)}
-      data-meter={meter.kind} data-band={band} className={cn("w-full overflow-hidden rounded-full", settings ? "bg-ink/[0.08]" : "bg-inset", compact ? "h-1.5" : "h-2")}>
-      <div className={cn("h-full rounded-full", settings && band === "ok" ? "bg-ink" : BAR[band])} style={{ width: `${Math.max(percent, meter.used > 0 ? 2 : 0)}%` }} />
-    </div>
+    <BuiProgress label={label} value={percent} aria-valuetext={meterAmounts(meter)} data-meter={meter.kind} data-band={band}
+      data-settings={settings || undefined} data-positive={meter.used > 0 || undefined} data-compact={compact || undefined} />
   );
 }
-const BAR: Record<MeterBand, string> = { ok: "bg-accent", near: "bg-warning", full: "bg-danger" };
-const AMOUNT: Record<MeterBand, string> = { ok: "text-ink-secondary", near: "text-warning", full: "text-danger" };
+const AMOUNT: Record<MeterBand, string> = { ok: "text-bui-muted", near: "text-bui-warning", full: "text-bui-danger" };
 
 export function MeterRow({ meter, compact = false }: { meter: CloudUsageMeter; compact?: boolean }) {
   const label = meterLabel(meter.kind), band = meterBand(meterPercent(meter));
   return (
-    <div className={compact ? "mt-2.5" : "py-2.5"}>
+    <div className={compact ? "mt-3" : "py-3"}>
       <div className={cn("mb-1 flex flex-wrap items-baseline justify-between gap-x-3", compact ? "text-[12px]" : "text-[13px]")}>
-        <span className="min-w-0 text-ink">{label}</span>
+        <span className="min-w-0 text-bui-ink">{label}</span>
         <span className={cn("ms-auto shrink-0 tabular-nums", AMOUNT[band])}>{meterAmounts(meter)}</span>
       </div>
       <MeterBar meter={meter} label={label} compact={compact} />
@@ -127,7 +125,7 @@ export function useUpgrade(bridge: CloudPlanBridge | undefined, usage: CloudUsag
     <ConfirmDialog
       open={preview !== null}
       tone="neutral"
-      icon={<Gauge size={18} className="text-accent" />}
+      icon={<Gauge size={18} className="text-bui-brand" />}
       title={preview ? t("usageMeter.confirm.title", { plan: cloudPlanLabel(preview.plan) }) : ""}
       body={preview ? upgradeConfirmBody(preview, { trialEndsAt: usage?.trialEndsAt }) : ""}
       confirmLabel={preview ? t("usageMeter.confirm.action", { plan: cloudPlanLabel(preview.plan) }) : ""}
@@ -143,7 +141,7 @@ export function useUpgrade(bridge: CloudPlanBridge | undefined, usage: CloudUsag
 
 export function NoteLine({ note }: { note: UpgradeNote | null }) {
   if (!note) return null;
-  return <p role={note.tone === "bad" ? "alert" : "status"} className={cn("text-[12px] leading-relaxed", note.tone === "bad" ? "text-danger" : note.tone === "good" ? "text-success" : "text-ink-secondary")}>{note.text}</p>;
+  return <p role={note.tone === "bad" ? "alert" : "status"} className={cn("text-[12px] leading-5", note.tone === "bad" ? "text-bui-danger" : note.tone === "good" ? "text-bui-success" : "text-bui-muted")}>{note.text}</p>;
 }
 
 export type UpgradeUi = { busy: "preview" | "change" | null; note: UpgradeNote | null; onUpgrade: (tier?: string) => void };
@@ -153,25 +151,25 @@ export function CloudUsageCardView({ usage, meters, band, upgrade, onHide, onSee
 }) {
   const path = upgradePath(usage), target = nextPlan(usage);
   return (
-    <section aria-labelledby="cloud-usage-card-title" data-cloud-usage-card={band}
-      className="mb-2 rounded-xl border border-hairline/50 bg-card p-3 text-ink shadow-sm">
+    <BuiCard role="region" aria-labelledby="cloud-usage-card-title" data-cloud-usage-card={band} className="mb-2 text-bui-ink" bodyClassName="p-3">
       <div className="flex items-start justify-between gap-2">
         <h2 id="cloud-usage-card-title" className="min-w-0 text-[13px] font-semibold leading-5">{t(band === "full" ? "usageMeter.card.full" : "usageMeter.card.near")}</h2>
-        <button type="button" onClick={onHide} aria-label={t("usageMeter.card.hide")} title={t("usageMeter.card.hide")} className="ui-icon-button -me-1 -mt-0.5 shrink-0"><X size={14} /></button>
+        <BuiIconButton size="xs" onClick={onHide} label={t("usageMeter.card.hide")} icon={<X size={14} aria-hidden />}
+          className="-me-1 -mt-0.5 shrink-0" />
       </div>
       {meters.map((meter) => <MeterRow key={meter.kind} meter={meter} compact />)}
-      <p className="mt-2 text-[12px] text-ink-secondary">{resetLine(usage)}</p>
+      <p className="mt-2 text-[12px] text-bui-muted">{resetLine(usage)}</p>
       {path !== "top" && (
-        <button type="button" className="ui-button ui-button-primary mt-2.5 w-full justify-center gap-1.5" disabled={upgrade.busy !== null} onClick={() => upgrade.onUpgrade()}>
-          {upgrade.busy === "preview" && <Loader2 size={13} className="animate-spin" aria-hidden="true" />}
+        <BuiButton variant="primary" block size="sm" className="mt-3" loading={upgrade.busy === "preview"}
+          disabled={upgrade.busy !== null} onClick={() => upgrade.onUpgrade()}>
           {target ? t("usageMeter.upgradeToShort", { plan: cloudPlanLabel(target.tier) }) : t("usageMeter.upgrade")}
           {path === "browser" && <ArrowUpRight size={13} aria-hidden="true" />}
-        </button>
+        </BuiButton>
       )}
-      <button type="button" className="mt-1.5 w-full py-1 text-center text-[12px] text-ink-secondary hover:text-ink" onClick={onSeeAll}>{t("usageMeter.card.seeAll")}</button>
+      <BuiButton variant="ghost" size="sm" block className="mt-1.5 text-[12px] text-bui-muted" onClick={onSeeAll}>{t("usageMeter.card.seeAll")}</BuiButton>
       {upgrade.note && <div className="mt-1"><NoteLine note={upgrade.note} /></div>}
       {children}
-    </section>
+    </BuiCard>
   );
 }
 
@@ -193,19 +191,19 @@ export function CloudUsageCard() {
 }
 
 function MeterList({ usage }: { usage: CloudUsage }) {
-  return usage.meters.length ? <div className="divide-y divide-hairline/30">{usage.meters.map((meter) => <MeterRow key={meter.kind} meter={meter} />)}</div>
-    : <p className="text-[13px] text-ink-secondary">{t("usageMeter.empty")}</p>;
+  return usage.meters.length ? <div className="divide-y divide-bui-soft">{usage.meters.map((meter) => <MeterRow key={meter.kind} meter={meter} />)}</div>
+    : <p className="text-[13px] text-bui-muted">{t("usageMeter.empty")}</p>;
 }
 
 function TopPlanNote({ usage }: { usage: CloudUsage }) {
-  return <p className="text-[13px] text-ink-secondary">{t(TEAM_TIERS.includes(usage.tier) ? "usageMeter.teamPlan" : "usageMeter.topPlan")}</p>;
+  return <p className="text-[13px] text-bui-muted">{t(TEAM_TIERS.includes(usage.tier) ? "usageMeter.teamPlan" : "usageMeter.topPlan")}</p>;
 }
 
 function OtherPlans({ usage, upgrade }: { usage: CloudUsage; upgrade: UpgradeUi }) {
   if (upgradePath(usage) !== "app") return null;
   return <>{[...usage.upgrades].sort((a, b) => a.amount - b.amount).slice(1).map((other) => (
-    <button key={other.tier} type="button" disabled={upgrade.busy !== null} onClick={() => upgrade.onUpgrade(other.tier)}
-      className="cursor-pointer text-[13px] text-ink-secondary underline underline-offset-2 hover:text-ink disabled:opacity-50">{upgradeLabel(other)}</button>
+    <BuiButton key={other.tier} variant="text" size="sm" disabled={upgrade.busy !== null} onClick={() => upgrade.onUpgrade(other.tier)}
+      className="text-[13px] text-bui-muted underline underline-offset-2 hover:text-bui-ink">{upgradeLabel(other)}</BuiButton>
   ))}</>;
 }
 
@@ -214,7 +212,7 @@ export function CloudUsageSettingsView({ usage, upgrade, children }: { usage: Cl
     <Card title={t("usageMeter.title")} subtitle={t("usageMeter.subtitle", { plan: cloudPlanLabel(usage.tier) })}>
       <div data-cloud-usage={usage.tier}>
         <MeterList usage={usage} />
-        <p className="mt-2 text-[12px] text-ink-secondary">{resetLine(usage)}</p>
+        <p className="mt-2 text-[12px] text-bui-muted">{resetLine(usage)}</p>
         <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
           {upgradePath(usage) === "top" ? <TopPlanNote usage={usage} /> : <UpgradeButton usage={usage} upgrade={upgrade} />}
           <OtherPlans usage={usage} upgrade={upgrade} />
@@ -243,15 +241,13 @@ export function UpgradeButton({ usage, upgrade, className, secondary = false }: 
   const path = upgradePath(usage), target = nextPlan(usage);
   if (path === "top") return null;
   return (
-    <button type="button" className={cn("ui-button gap-1.5", !secondary && "ui-button-primary", className)} disabled={upgrade.busy !== null} onClick={() => upgrade.onUpgrade()}>
-      {upgrade.busy === "preview" && <Loader2 size={13} className="animate-spin" aria-hidden="true" />}
+    <BuiButton variant={secondary ? "default" : "primary"} className={className} loading={upgrade.busy === "preview"}
+      disabled={upgrade.busy !== null} onClick={() => upgrade.onUpgrade()}>
       {target ? upgradeLabel(target) : t("usageMeter.upgrade")}
       {path === "browser" && <ArrowUpRight size={13} aria-hidden="true" />}
-    </button>
+    </BuiButton>
   );
 }
-
-const SUMMARY_BAR: Record<MeterBand, string> = { ok: "bg-ink/80", near: "bg-warning", full: "bg-danger" };
 
 export function UsageSummaryCard({ kind, title, percent, label, note, children }: {
   kind: "cloud" | "plan";
@@ -263,18 +259,16 @@ export function UsageSummaryCard({ kind, title, percent, label, note, children }
 }) {
   const band = meterBand(percent);
   return (
-    <section data-usage-summary={kind} data-band={band} aria-label={label} className={cn(SIMPLE_CARD, "px-4 py-3.5")}>
-      <p className="text-[13px] leading-[18px] text-ink">{title}</p>
+    <BuiCard role="region" data-usage-summary={kind} data-band={band} aria-label={label} bodyClassName="px-4 py-4">
+      <p className="text-[13px] leading-[18px] text-bui-ink">{title}</p>
       <p className="mt-2 flex items-baseline gap-1.5">
-        <span className="text-[22px] font-medium leading-7 tracking-[-0.012em] text-ink tabular-nums">{percent}%</span>
-        <span className="text-[13px] text-ink-secondary">{t("settings.simple.billing.used")}</span>
+        <span className="text-[20px] font-medium leading-7 tracking-[-0.012em] text-bui-ink tabular-nums">{percent}%</span>
+        <span className="text-[13px] text-bui-muted">{t("settings.simple.billing.used")}</span>
       </p>
-      <div role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} className="mt-2 h-1 w-full overflow-hidden rounded-full bg-ink/[0.04]">
-        <div className={cn("h-full rounded-full", SUMMARY_BAR[band])} style={{ width: `${percent > 0 ? Math.max(percent, 1) : 0}%` }} />
-      </div>
-      <p className="mt-2 text-[12px] leading-4 text-ink-secondary">{note}</p>
+      <BuiProgress className="mt-2" label={label} value={percent} data-band={band} data-positive={percent > 0 || undefined} />
+      <p className="mt-2 text-[12px] leading-4 text-bui-muted">{note}</p>
       {children}
-    </section>
+    </BuiCard>
   );
 }
 
@@ -282,7 +276,7 @@ export function CloudUsageSummaryView({ usage, upgrade, children }: { usage: Clo
   const percent = includedUsePercent(usage);
   return (
     <UsageSummaryCard kind="cloud" title={t("settings.simple.billing.included")} percent={percent} label={t("settings.simple.billing.summary", { percent: String(percent) })} note={resetLine(usage)}>
-      <UpgradeButton usage={usage} upgrade={upgrade} className="mt-3.5" />
+      <UpgradeButton usage={usage} upgrade={upgrade} className="mt-4" />
       {upgrade.note && <div className="mt-2"><NoteLine note={upgrade.note} /></div>}
       {children}
     </UsageSummaryCard>

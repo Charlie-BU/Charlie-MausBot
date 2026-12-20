@@ -1,3 +1,4 @@
+import { BuiBadge, BuiButton } from "@/beautiful";
 import { useState } from "react";
 import { ArrowUpRight, Check, Copy, Eye, MessageSquare, Settings2, Trash2 } from "lucide-react";
 
@@ -35,7 +36,6 @@ export function PublishedAppCard({ app, onOpen, onPreview, onAsk, onDelete }: {
   const [problem, setProblem] = useState<DeleteProblem | null>(null);
   const access = ACCESS[app.access];
   const online = !app.status && Boolean(app.url);
-  const pill = "inline-block rounded-full bg-inset px-2 py-0.5 text-[12px]";
   const facts = [app.bot.name, relativeTime(app.publishedAt)].filter(Boolean).join(" · ");
   const confirmDelete = async () => {
     setDeleting(true);
@@ -44,44 +44,41 @@ export function PublishedAppCard({ app, onOpen, onPreview, onAsk, onDelete }: {
     setConfirming(false);
     setProblem(failed);
   };
-  const icon = "ui-icon-button shrink-0 interaction:bg-raised/50 hover:text-ink";
   return (
-    <li data-published-app={app.id} data-source={app.source} className="flex flex-col overflow-hidden rounded-2xl border border-hairline/40 bg-card">
+    <li data-published-app={app.id} data-source={app.source} className="flex flex-col overflow-hidden rounded-bui-card bg-bui-surface shadow-bui-card">
       {online ? (
-        <button type="button" onClick={onPreview} aria-label={t("publishedApps.card.previewOf", { name: app.title })} className="block w-full border-b border-hairline/30 text-left focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus">
+        <BuiButton variant="ghost" onClick={onPreview} aria-label={t("publishedApps.card.previewOf", { name: app.title })} className="block h-auto w-full rounded-none p-0 border-b border-bui-line text-left focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-bui-brand">
           <SiteThumb url={app.url} title={app.title} loginOnly={app.access === "netlify-team"} />
-        </button>
+        </BuiButton>
       ) : (
-        <div className="border-b border-hairline/30"><SiteThumb url="" title={app.title} loginOnly /></div>
+        <div className="border-b border-bui-line"><SiteThumb url="" title={app.title} loginOnly /></div>
       )}
       <div className="flex min-w-0 flex-1 flex-col gap-2 p-3.5">
         <div className="min-w-0">
-          <h2 dir="auto" className="truncate text-[15px] font-semibold text-ink" title={app.title}>{app.title}</h2>
-          <p dir="auto" className="mt-0.5 truncate text-[13px] text-ink-secondary">{facts}</p>
+          <h2 dir="auto" className="truncate text-[15px] font-semibold text-bui-ink" data-hint-truncated="" data-bui-hint={app.title}>{app.title}</h2>
+          <p dir="auto" className="mt-0.5 truncate text-[13px] text-bui-muted">{facts}</p>
           <p className="mt-1.5 flex flex-wrap gap-1.5">
-            <span data-app-source={app.source} className={`${pill} text-ink-secondary`}>{t(SOURCE[app.source])}</span>
-            {app.status ? <span data-app-status={app.status} className={`${pill} text-danger`}>{t(STATUS[app.status])}</span>
-              : access && <span data-app-access={app.access} className={`${pill} text-ink-secondary`}>{t(access)}</span>}
+            <BuiBadge data-app-source={app.source}>{t(SOURCE[app.source])}</BuiBadge>
+            {app.status ? <BuiBadge data-app-status={app.status} tone={app.status === "taken_down" ? "red" : "orange"}>{t(STATUS[app.status])}</BuiBadge>
+              : access && <BuiBadge data-app-access={app.access}>{t(access)}</BuiBadge>}
           </p>
         </div>
         <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-1">
-          {online && <button type="button" className="ui-button ui-button-md" onClick={onPreview}><Eye size={14} aria-hidden="true" />{t("publishedApps.card.preview")}</button>}
-          {online && <button type="button" className="ui-button ui-button-md" onClick={() => onOpen(app.url)}><ArrowUpRight size={14} aria-hidden="true" />{t("chat.page.open")}</button>}
-          <span className="ml-auto flex items-center">
+          {online && <BuiButton variant="primary" size="sm" onClick={onPreview}><Eye size={14} aria-hidden="true" />{t("publishedApps.card.preview")}</BuiButton>}
+          {online && <BuiButton size="sm" onClick={() => onOpen(app.url)}><ArrowUpRight size={14} aria-hidden="true" />{t("chat.page.open")}</BuiButton>}
+          <span className="ms-auto flex items-center">
             {online && (
-              <button type="button" className={icon} onClick={copy} aria-label={t("chat.page.copyLink")} title={t(copied === "copied" ? "chat.page.copied" : "chat.page.copyLink")}>
-                {copied === "copied" ? <Check size={15} /> : <Copy size={15} />}
-              </button>
+              <BuiButton variant="ghost" size="sm" onClick={copy} aria-label={t("chat.page.copyLink")} data-bui-hint={t(copied === "copied" ? "chat.page.copied" : "chat.page.copyLink")} icon={copied === "copied" ? <Check size={15} /> : <Copy size={15} />} />
             )}
-            {onAsk && <button type="button" className={icon} onClick={onAsk} aria-label={t("publishedApps.card.ask", { bot: app.bot.name })} title={t("publishedApps.card.ask", { bot: app.bot.name })}><MessageSquare size={15} /></button>}
-            {app.manageUrl && <button type="button" className={icon} onClick={() => onOpen(app.manageUrl!)} aria-label={t("publishedApps.card.manage")} title={t("publishedApps.card.manage")}><Settings2 size={15} /></button>}
-            {app.canDelete && <button type="button" className={`${icon} hover:text-danger`} onClick={() => { setProblem(null); setConfirming(true); }} aria-label={t("publishedApps.card.delete", { name: app.title })} title={t("common.delete")}><Trash2 size={15} /></button>}
+            {onAsk && <BuiButton variant="ghost" size="sm" onClick={onAsk} aria-label={t("publishedApps.card.ask", { bot: app.bot.name })} data-bui-hint={t("publishedApps.card.ask", { bot: app.bot.name })} icon={<MessageSquare size={15} />} />}
+            {app.manageUrl && <BuiButton variant="ghost" size="sm" onClick={() => onOpen(app.manageUrl!)} aria-label={t("publishedApps.card.manage")} data-bui-hint={t("publishedApps.card.manage")} icon={<Settings2 size={15} />} />}
+            {app.canDelete && <BuiButton variant="ghost" size="sm" className="hover:text-bui-danger" onClick={() => { setProblem(null); setConfirming(true); }} aria-label={t("publishedApps.card.delete", { name: app.title })} data-bui-hint={t("common.delete")} icon={<Trash2 size={15} />} />}
           </span>
         </div>
         {problem && (
-          <p role="alert" className="text-[12px] leading-snug text-danger">
+          <p role="alert" className="text-[12px] leading-snug text-bui-danger">
             {problem.text}{" "}
-            {problem.manageUrl && <button type="button" className="font-medium underline underline-offset-2" onClick={() => onOpen(problem.manageUrl!)}>{t("publishedApps.card.manage")}</button>}
+            {problem.manageUrl && <BuiButton variant="link" onClick={() => onOpen(problem.manageUrl!)}>{t("publishedApps.card.manage")}</BuiButton>}
           </p>
         )}
       </div>

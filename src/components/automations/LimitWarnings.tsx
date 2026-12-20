@@ -1,3 +1,4 @@
+import { BuiButton } from "@/beautiful";
 import { useState } from "react";
 import { Hourglass } from "lucide-react";
 
@@ -38,24 +39,24 @@ export function LimitWarnings({ botFilter = "all" }: { botFilter?: string }) {
         const due = dueBeforeReset(routines, botEngine, limit);
         return (
           <div key={limit.engine} data-limit-warning={limit.engine} role="status"
-            className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 rounded-xl border border-warning/40 bg-warning/10 px-3.5 py-2.5 text-[13px] text-ink">
+            className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 rounded-bui-card border border-bui-orange/40 bg-bui-orange-tint px-3.5 py-2.5 text-[13px] text-bui-ink">
             <span className="flex min-w-0 max-w-full items-start gap-2.5">
-              <Hourglass size={15} className="mt-0.5 shrink-0 text-warning" aria-hidden="true" />
+              <Hourglass size={15} className="mt-0.5 shrink-0 text-bui-warning" aria-hidden="true" />
               <span className="min-w-0 [overflow-wrap:anywhere] font-medium tabular-nums">{limitLine(limit)}</span>
             </span>
             {due.length > 0 ? (
               <>
-                <span className="text-ink-secondary">{t(due.length === 1 ? "limits.dueOne" : "limits.dueMany", { count: due.length })}</span>
-                <button type="button" disabled={busy === limit.engine} onClick={() => void move(limit, due)}
-                  className="ml-auto rounded-lg bg-accent px-3 py-1.5 text-[13px] font-medium text-accent-ink hover:brightness-110 disabled:opacity-50">
+                <span className="text-bui-muted">{t(due.length === 1 ? "limits.dueOne" : "limits.dueMany", { count: due.length })}</span>
+                <BuiButton variant="primary" size="sm" disabled={busy === limit.engine} onClick={() => void move(limit, due)}
+                  className="ml-auto">
                   {t("limits.moveAfterReset")}
-                </button>
+                </BuiButton>
               </>
-            ) : moved === limit.engine && <span className="text-ink-secondary">{t("limits.moved")}</span>}
+            ) : moved === limit.engine && <span className="text-bui-muted">{t("limits.moved")}</span>}
           </div>
         );
       })}
-      {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
+      {error && <p role="alert" className="text-[12px] text-bui-danger">{error}</p>}
     </section>
   );
 }

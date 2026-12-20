@@ -1,4 +1,4 @@
-import { useMenuMotion } from "./MenuMotion";
+import { BuiAlert, BuiButton, BuiDialogBody, BuiIconButton, BuiModal, BuiSearch, IconLoader } from "@/beautiful";
 import { track } from "@/lib/analytics";
 import { t } from "@/lib/i18n";
 import { addTemplate } from "@/lib/template-add";
@@ -9,9 +9,8 @@ import { COMMUNITY_REPOSITORY_URL, type TemplateDetails } from "../../shared/sha
 import type { Routine } from "@/lib/routines";
 import { openExternalLink } from "@/lib/app-links";
 import { api, useStore, type Bot, type Group } from "@/state/store";
-import { ArrowLeft, Check, ExternalLink, Github, Loader2, Search, Users, X } from "lucide-react";
+import { ArrowLeft, Check, ExternalLink, Github, Users } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { overlayPortal as createPortal } from "@/components/ModalPresence";
 import { catalogCopy, catalogMatches, type TeamCatalog, type TeamCatalogEntry } from "@/lib/team-catalog";
 
 import { ReadyBotGallery } from "./ReadyBotGallery";
@@ -30,7 +29,7 @@ type Pending = { details: TemplateDetails; manifest: unknown; org?: undefined } 
 
 function TeamGlyph() {
   return (
-    <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-ink/[0.06] text-ink-secondary">
+    <div className="flex size-11 shrink-0 items-center justify-center rounded-bui-card bg-bui-canvas text-bui-muted">
       <Users size={20} />
     </div>
   );
@@ -49,9 +48,8 @@ export function TeamLibraryPanel({
   onImported: (result: TeamImportResult) => void;
   returnFocusRef: React.RefObject<HTMLButtonElement | null>;
 }) {
-  const motion = useMenuMotion(open);
   const { dispatch } = useStore();
-  const dialogRef = useRef<HTMLDivElement>(null);
+  const backRef = useRef<HTMLButtonElement>(null);
   const [catalog, setCatalog] = useState<TeamCatalog | null>(null);
   const [catalogLoading, setCatalogLoading] = useState(true);
   const [catalogError, setCatalogError] = useState("");
@@ -96,44 +94,13 @@ export function TeamLibraryPanel({
     if (open) void loadOrgLibrary();
   }, [open, loadOrgLibrary]);
 
+  const back = () => {
+    setPending(null);
+    setError("");
+  };
   useEffect(() => {
-    if (!open) return;
-    dialogRef.current?.focus();
-    return () => returnFocusRef.current?.focus();
-  }, [open, returnFocusRef]);
-
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (nestedDialog) return;
-      if (event.key === "Escape" && !importing) {
-        event.preventDefault();
-        event.stopPropagation();
-        if (pending) setPending(null);
-        else onClose();
-        return;
-      }
-      if (event.key !== "Tab") return;
-      const dialog = dialogRef.current;
-      const items = Array.from(
-        dialog?.querySelectorAll<HTMLElement>(
-          'button:not([disabled]), a[href], input:not([disabled]), [tabindex]:not([tabindex="-1"])',
-        ) ?? [],
-      ).filter((item) => !item.closest("[hidden]"));
-      if (!dialog || items.length === 0) return;
-      const first = items[0]!;
-      const last = items.at(-1)!;
-      if (event.shiftKey && (document.activeElement === first || !dialog.contains(document.activeElement))) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown, true);
-    return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [open, importing, onClose, pending, nestedDialog]);
+    if (open && pending) backRef.current?.focus({ preventScroll: true });
+  }, [open, pending]);
 
   const loadLibraryTeam = async (entry: TeamCatalogEntry) => {
     setBusySlug(entry.slug);
@@ -224,177 +191,121 @@ export function TeamLibraryPanel({
 
   const normalizedSearch = search.trim().toLowerCase();
   const visibleTeams = (catalog?.teams ?? []).filter((entry) => !normalizedSearch || catalogMatches(entry, normalizedSearch));
-  const primary = "flex shrink-0 items-center justify-center gap-2 rounded-full bg-accent px-5 py-2.5 text-[14px] font-medium text-accent-ink hover:bg-accent/90 disabled:opacity-60";
 
-  if (!motion.shown) return null;
-  return createPortal(
-    // Dim only: a full-window backdrop blur is redrawn every frame without a GPU and keeps the page laggy while it is open.
-    <div
-      {...motion.exitProps}
-      data-overlay-fade={motion.closing ? "out" : "in"}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 sm:p-6"
-      onMouseDown={(event) => event.target === event.currentTarget && !importing && onClose()}
-    >
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="team-library-title"
-        tabIndex={-1}
-        className="flex h-[min(780px,calc(100dvh-2rem))] w-full max-w-[1040px] flex-col overflow-hidden rounded-2xl border border-hairline/50 bg-panel shadow-2xl shadow-black/50 outline-none"
-      >
-        <header className="flex items-start justify-between gap-4 px-6 pb-3 pt-6 sm:px-8 sm:pt-7">
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              {pending && (
-                <button
-                  onClick={() => { setPending(null); setError(""); }}
-                  disabled={importing}
-                  className="rounded-lg p-1.5 text-ink-secondary interaction:bg-raised/50 hover:text-ink disabled:opacity-50"
-                  aria-label={t("templates.back")}
-                >
-                  <ArrowLeft size={18} />
-                </button>
-              )}
-              <h2 id="team-library-title" className="truncate text-[20px] font-semibold tracking-[-0.01em] text-ink">
-                {pending ? pending.details.name : t("templates.title")}
-              </h2>
-            </div>
-            {!pending && <p className="mt-1 text-[13px] text-ink-secondary">{t("templates.subtitle")}</p>}
-          </div>
-          <div className="flex shrink-0 items-center gap-1">
-            {!pending && (
-              <button
-                onClick={() => void openExternalLink(catalog?.repositoryUrl || COMMUNITY_REPOSITORY_URL).catch(() => {})}
-                className="flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-[13px] text-ink-secondary interaction:bg-raised/50 hover:text-ink"
-                title={t("templates.openRepository")}
-              >
-                <Github size={16} />
-                <span className="max-sm:hidden">{t("templates.communityRepo")}</span>
-                <ExternalLink size={12} />
-              </button>
-            )}
-            <button
-              onClick={onClose}
-              disabled={importing}
-              className="rounded-lg p-2 text-ink-secondary interaction:bg-raised/50 hover:text-ink disabled:opacity-50"
-              aria-label={t("templates.close")}
-            >
-              <X size={21} />
-            </button>
-          </div>
-        </header>
+  return (
+    <BuiModal open={open} onClose={onClose} escToExit={!nestedDialog} maskClosable={!nestedDialog}
+      onEscape={pending ? back : onClose} returnFocusRef={returnFocusRef} busy={importing}
+      blur={false} layout="directory" backdropLayer="z-50" composed
+      className="bui-templates" width="min(1000px, 100%)" closeLabel={t("templates.close")}
+      title={<span className="flex min-w-0 items-center gap-2">
+        {pending && <BuiIconButton ref={backRef} variant="ghost" label={t("templates.back")} onClick={back}
+          disabled={importing} icon={<ArrowLeft size={17} className="rtl:-scale-x-100" />} />}
+        <span className="min-w-0 truncate">{pending ? pending.details.name : t("templates.title")}</span>
+      </span>}
+      toolbar={pending ? undefined : <>
+        <p className="mb-3 text-[13px] text-bui-muted">{t("templates.subtitle")}</p>
+        <div className="flex items-center gap-3">
+          <div className="min-w-0 flex-1"><BuiSearch label={t("templates.search")} value={search} onChange={setSearch} /></div>
+          <BuiButton size="sm" aria-label={t("templates.openRepository")} data-bui-hint={t("templates.openRepository")}
+            onClick={() => void openExternalLink(catalog?.repositoryUrl || COMMUNITY_REPOSITORY_URL).catch(() => {})}>
+            <Github size={15} />
+            <span className="max-sm:hidden">{t("templates.communityRepo")}</span>
+            <ExternalLink size={12} />
+          </BuiButton>
+        </div>
+      </>}
+      footer={!pending ? undefined : <>
+        {pending.org ? (
+          orgCardAction(pending.org) === "add" ? (
+            <BuiButton variant="primary" onClick={() => void addOrgPackage(pending.org!)} loading={importing} aria-label={t("orgLibrary.addAria", { name: pending.org.name })}>
 
-        {pending ? (
-          <>
-            <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-6 pt-4 sm:px-8">
-              <div className="max-w-2xl"><TemplateDetailsBody details={pending.details} /></div>
-              {error && <div role="alert" className="mt-4 rounded-lg bg-danger/10 px-3 py-2 text-[13px] text-danger">{error}</div>}
-            </div>
-            <footer className="flex items-center justify-end gap-3 border-t border-hairline/35 px-6 py-4 sm:px-8">
-              {pending.org ? (
-                orgCardAction(pending.org) === "add" ? (
-                  <button onClick={() => void addOrgPackage(pending.org!)} disabled={importing} aria-label={t("orgLibrary.addAria", { name: pending.org.name })} className={primary}>
-                    {importing && <Loader2 size={15} className="animate-spin" />}
-                    {importing ? t("orgLibrary.adding") : t("orgLibrary.add")}
-                  </button>
-                ) : (
-                  <span className="flex shrink-0 items-center gap-1 rounded-full bg-raised px-4 py-2 text-[13px] text-ink-secondary">
-                    <Check size={14} className="text-success" />{t("orgLibrary.added")}
-                  </span>
-                )
-              ) : (
-                <button onClick={() => void importTeam(pending.manifest, pending.details.name)} disabled={importing} className={primary}>
-                  {importing && <Loader2 size={15} className="animate-spin" />}
-                  {importing ? t("templates.importing") : t("templates.addTeam")}
-                </button>
-              )}
-            </footer>
-          </>
+              {importing ? t("orgLibrary.adding") : t("orgLibrary.add")}
+            </BuiButton>
+          ) : (
+            <span className="flex shrink-0 items-center gap-1 rounded-full bg-bui-canvas px-4 py-2 text-[13px] text-bui-muted">
+              <Check size={14} className="text-bui-success" />{t("orgLibrary.added")}
+            </span>
+          )
         ) : (
-          <>
-            <div className="px-6 pb-2 pt-3 sm:px-8">
-              <label className="flex h-9 w-full items-center gap-2.5 rounded-lg bg-inset px-3 sm:w-[320px]">
-                <Search size={16} className="shrink-0 text-ink-secondary" />
-                <input
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value)}
-                  placeholder={t("templates.search")}
-                  aria-label={t("templates.search")}
-                  className="min-w-0 flex-1 bg-transparent text-[13px] text-ink placeholder:text-ink-tertiary focus:outline-none"
-                />
-              </label>
-            </div>
-            <div data-template-gallery className="min-h-0 flex-1 overflow-y-auto px-6 pb-7 pt-4 sm:px-8">
-              {orgListing?.organization && (
-                <section className="mb-8" aria-label={t("orgLibrary.tab", { name: orgListing.organization.name })}>
-                  <div className="mb-2 text-[12px] font-medium text-ink-tertiary">{t("orgLibrary.tab", { name: orgListing.organization.name })}</div>
-                  <OrgLibraryTab
-                    listing={orgListing as OrgLibraryListing & { organization: { id: string; name: string } }}
-                    busy={orgBusy}
-                    notice={orgNotice}
-                    error={orgError}
-                    onAdd={(entry) => void addOrgPackage(entry)}
-                    onDetails={(entry) => void loadOrgDetails(entry)}
-                  />
-                </section>
-              )}
-              <ReadyBotGallery search={search} onDialog={setNestedDialog} onAdded={onClose} />
-              <div className="mb-3 text-[12px] font-medium text-ink-tertiary">
-                {search ? t("templates.searchResults") : t("templates.communityTemplates")}
-              </div>
-              {error && <div role="alert" className="mb-3 rounded-lg bg-danger/10 px-3 py-2 text-[13px] text-danger">{error}</div>}
-              {catalogLoading && (
-                <div className="flex items-center justify-center gap-2 py-24 text-[13px] text-ink-secondary">
-                  <Loader2 size={16} className="animate-spin" /> {t("templates.loading")}
-                </div>
-              )}
-              {!catalogLoading && catalogError && (
-                <div className="rounded-xl bg-danger/10 p-4 text-[13px] text-danger">
-                  <p>{catalogError}</p>
-                  <button onClick={() => void loadCatalog()} className="mt-3 rounded-full bg-raised px-3.5 py-2 text-ink interaction:bg-raised/50">{t("common.tryAgain")}</button>
-                </div>
-              )}
-              {!catalogLoading && catalog && (
-                <div className="grid grid-cols-1 gap-x-10 md:grid-cols-2">
-                  {visibleTeams.map((entry) => {
-                    const copy = catalogCopy(entry);
-                    return (
-                      <article key={entry.slug} className="flex min-h-[104px] items-center gap-3 border-b border-hairline/35 px-1 py-4">
-                        <TeamGlyph />
-                        <div className="min-w-0 flex-1">
-                          <h3 className="truncate text-[13px] font-medium text-ink">{copy.name}</h3>
-                          <p className="mt-0.5 truncate text-[13px] text-ink-secondary">{copy.outcome ?? copy.summary}</p>
-                          <p className="mt-1 truncate text-[12px] text-ink-tertiary">
-                            {t("templates.botCount", { count: entry.members })} · {t("templates.playbookCount", { count: entry.skills.length })}
-                            {entry.requires.apps.length > 0 && ` · ${entry.requires.apps.join(", ")}`}
-                            {entry.setupMinutes && ` · ${t("templates.minutes", { count: entry.setupMinutes })}`}
-                          </p>
-                        </div>
-                        <button
-                          onClick={() => void loadLibraryTeam(entry)}
-                          disabled={busySlug !== null}
-                          className="flex min-w-[72px] items-center justify-center gap-1.5 rounded-full bg-raised px-3.5 py-2 text-[13px] text-ink interaction:bg-raised/50 disabled:opacity-40"
-                        >
-                          {busySlug === entry.slug && <Loader2 size={13} className="animate-spin" />}
-                          {busySlug === entry.slug ? t("templates.loadingShort") : t("templates.load")}
-                        </button>
-                      </article>
-                    );
-                  })}
-                </div>
-              )}
-              {!catalogLoading && catalog && visibleTeams.length === 0 && (
-                <div className="flex min-h-56 flex-col items-center justify-center text-center">
-                  <div className="text-[13px] font-medium text-ink">{t("templates.noneFound")}</div>
-                  <div className="mt-1 text-[13px] text-ink-secondary">{t("templates.tryDifferentSearch")}</div>
-                </div>
-              )}
-            </div>
-          </>
+          <BuiButton variant="primary" onClick={() => void importTeam(pending.manifest, pending.details.name)} loading={importing}>
+
+            {importing ? t("templates.importing") : t("templates.addTeam")}
+          </BuiButton>
         )}
-      </div>
-    </div>,
-    document.body,
+      </>}>
+      <BuiDialogBody resetKey={pending ? "details" : search} busy={importing}>
+        {pending ? (
+          <div className="mx-auto max-w-2xl">
+            <TemplateDetailsBody details={pending.details} />
+            {error && <p role="alert" className="mt-4 text-[13px] text-bui-danger">{error}</p>}
+          </div>
+        ) : (
+          <div data-template-gallery="">
+            {orgListing?.organization && (
+              <section className="mb-8" aria-label={t("orgLibrary.tab", { name: orgListing.organization.name })}>
+                <div className="mb-2 text-[12px] font-medium text-bui-muted">{t("orgLibrary.tab", { name: orgListing.organization.name })}</div>
+                <OrgLibraryTab
+                  listing={orgListing as OrgLibraryListing & { organization: { id: string; name: string } }}
+                  busy={orgBusy}
+                  notice={orgNotice}
+                  error={orgError}
+                  onAdd={(entry) => void addOrgPackage(entry)}
+                  onDetails={(entry) => void loadOrgDetails(entry)}
+                />
+              </section>
+            )}
+            <ReadyBotGallery search={search} onDialog={setNestedDialog} onAdded={onClose} />
+            <div className="mb-3 text-[12px] font-medium text-bui-muted">
+              {search ? t("templates.searchResults") : t("templates.communityTemplates")}
+            </div>
+            {error && <BuiAlert type="error" className="mb-3" content={error} />}
+            {catalogLoading && (
+              <div className="flex items-center justify-center gap-2 py-24 text-[13px] text-bui-muted">
+                <IconLoader size={16} /> {t("templates.loading")}
+              </div>
+            )}
+            {!catalogLoading && catalogError && (
+              <BuiAlert type="error"
+                content={<p>{catalogError}</p>}
+                action={<BuiButton size="sm" onClick={() => void loadCatalog()}>{t("common.tryAgain")}</BuiButton>} />
+            )}
+            {!catalogLoading && catalog && (
+              <div className="grid grid-cols-1 gap-x-10 md:grid-cols-2">
+                {visibleTeams.map((entry) => {
+                  const copy = catalogCopy(entry);
+                  return (
+                    <article key={entry.slug} className="flex min-h-[104px] items-center gap-3 border-b border-bui-soft px-1 py-4">
+                      <TeamGlyph />
+                      <div className="min-w-0 flex-1">
+                        <h3 className="truncate text-[13px] font-medium text-bui-ink">{copy.name}</h3>
+                        <p className="mt-0.5 truncate text-[13px] text-bui-muted">{copy.outcome ?? copy.summary}</p>
+                        <p className="mt-1 truncate text-[12px] text-bui-muted">
+                          {t("templates.botCount", { count: entry.members })} · {t("templates.playbookCount", { count: entry.skills.length })}
+                          {entry.requires.apps.length > 0 && ` · ${entry.requires.apps.join(", ")}`}
+                          {entry.setupMinutes && ` · ${t("templates.minutes", { count: entry.setupMinutes })}`}
+                        </p>
+                      </div>
+                      <BuiButton loading={busySlug === entry.slug} size="sm"
+                        onClick={() => void loadLibraryTeam(entry)}
+                        disabled={busySlug !== null}
+                        className="min-w-[72px] shrink-0"
+                      >
+                        {busySlug === entry.slug ? t("templates.loadingShort") : t("templates.load")}
+                      </BuiButton>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+            {!catalogLoading && catalog && visibleTeams.length === 0 && (
+              <div className="flex min-h-56 flex-col items-center justify-center text-center">
+                <div className="text-[13px] font-medium text-bui-ink">{t("templates.noneFound")}</div>
+                <div className="mt-1 text-[13px] text-bui-muted">{t("templates.tryDifferentSearch")}</div>
+              </div>
+            )}
+          </div>
+        )}
+      </BuiDialogBody>
+    </BuiModal>
   );
 }

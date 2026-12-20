@@ -1,4 +1,5 @@
-import { ArrowUpRight, KeyRound, Loader2, RefreshCw } from "lucide-react";
+import { BuiButton } from "@/beautiful";
+import { ArrowUpRight, KeyRound, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { useStore } from "@/state/store";
 import { EngineGroupLabel } from "@/components/EngineGroupLabel";
@@ -25,16 +26,16 @@ export function NoEngines() {
 
   if (remoteClient) {
     return (
-      <main className="relative flex h-full min-w-0 flex-1 items-center justify-center bg-app px-6">
+      <main className="relative flex h-full min-w-0 flex-1 items-center justify-center bg-bui-page px-6">
         <WindowDragStrip />
-        <div className="max-w-[520px] rounded-2xl border border-hairline/40 bg-card p-6 text-center">
-          <h1 className="text-[20px] font-semibold text-ink">{t("noEngines.remote.title")}</h1>
-          <p className="mt-2 text-[14px] leading-relaxed text-ink-secondary">
+        <div className="max-w-[520px] rounded-bui-window border border-bui-line bg-bui-surface p-6 text-center">
+          <h1 className="text-[20px] font-semibold text-bui-ink">{t("noEngines.remote.title")}</h1>
+          <p className="mt-2 text-[14px] leading-relaxed text-bui-muted">
             {t("noEngines.remote.body", { app: productName() })}
           </p>
-          <button onClick={() => void recheck()} disabled={rechecking} className="mt-5 rounded-lg bg-raised px-3 py-2 text-[13px] text-ink interaction:bg-raised/50 disabled:opacity-60">
+          <BuiButton onClick={() => void recheck()} disabled={rechecking} className="mt-5">
             {t(rechecking ? "common.checking" : "common.checkAgain")}
-          </button>
+          </BuiButton>
         </div>
       </main>
     );
@@ -49,11 +50,11 @@ export function NoEngines() {
     });
 
   return (
-    <main className="relative flex h-full min-w-0 flex-1 flex-col overflow-y-auto bg-app">
+    <main className="relative flex h-full min-w-0 flex-1 flex-col overflow-y-auto bg-bui-page">
       <WindowDragStrip />
       <div className="mx-auto w-full max-w-[560px] px-6 py-12">
-        <h1 className="text-[20px] font-semibold text-ink">{t("noEngines.title")}</h1>
-        <p className="mt-1.5 text-[14px] leading-relaxed text-ink-secondary">
+        <h1 className="text-[20px] font-semibold text-bui-ink">{t("noEngines.title")}</h1>
+        <p className="mt-1.5 text-[14px] leading-relaxed text-bui-muted">
           {t("noEngines.intro", { app: productName() })}
         </p>
 
@@ -61,8 +62,8 @@ export function NoEngines() {
           {(() => {
             const { subscription, api, custom } = splitEngineRail(engines);
             const card = (instance: (typeof engines)[number]) => (
-              <div key={instance.instanceId} className="rounded-xl border border-hairline/40 bg-card p-3.5">
-                <div className="flex items-center gap-2 text-[14px] font-medium text-ink">
+              <div key={instance.instanceId} className="rounded-bui-card border border-bui-line bg-bui-surface p-3.5">
+                <div className="flex items-center gap-2 text-[14px] font-medium text-bui-ink">
                   <InstanceProviderMark instance={instance} size={16} />
                   {instance.displayName}
                 </div>
@@ -78,19 +79,18 @@ export function NoEngines() {
                 {subscription.length > 0 && <EngineGroupLabel className="px-1">{t("engines.cloud")}</EngineGroupLabel>}
                 {subscription.map(card)}
                 {api.length > 0 && window.ogb?.remoteClient?.active !== true && (
-                  <button
-                    type="button"
+                  <BuiButton
                     data-no-engines-api-keys
                     onClick={() => dispatch(openKeySettings())}
-                    className="flex items-center gap-3 rounded-xl border border-hairline/40 bg-card p-3.5 text-left interaction:bg-raised/50"
+                    className="h-auto text-start whitespace-normal flex items-center gap-3 rounded-bui-card border border-bui-line bg-bui-surface p-3.5 text-left interaction:bg-bui-hover"
                   >
-                    <KeyRound size={16} className="shrink-0 text-ink-secondary" />
+                    <KeyRound size={16} className="shrink-0 text-bui-muted" />
                     <span className="min-w-0 flex-1">
-                      <span className="block text-[14px] font-medium text-ink">{t("cloudSignIn.apiKey")}</span>
-                      <span className="block text-[12px] text-ink-secondary">{t("cloudSignIn.apiKeyHint")}</span>
+                      <span className="block text-[14px] font-medium text-bui-ink">{t("cloudSignIn.apiKey")}</span>
+                      <span className="block text-[12px] text-bui-muted">{t("cloudSignIn.apiKeyHint")}</span>
                     </span>
-                    <ArrowUpRight size={14} className="shrink-0 text-ink-secondary" />
-                  </button>
+                    <ArrowUpRight size={14} className="shrink-0 text-bui-muted" />
+                  </BuiButton>
                 )}
                 {custom.length > 0 && <EngineGroupLabel className="px-1 pt-1">{t("engines.local")}</EngineGroupLabel>}
                 {custom.map(card)}
@@ -99,14 +99,13 @@ export function NoEngines() {
           })()}
         </div>
 
-        <button
+        <BuiButton icon={<RefreshCw size={14} />} loading={Boolean(rechecking)}
           onClick={recheck}
           disabled={rechecking}
-          className="mt-6 flex items-center gap-2 rounded-lg bg-raised px-3 py-2 text-[13px] text-ink interaction:bg-raised/50 disabled:opacity-60"
+          className="mt-6"
         >
-          {rechecking ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
           {rechecking ? t("common.checking") : t("common.checkAgain")}
-        </button>
+        </BuiButton>
       </div>
     </main>
   );

@@ -3,7 +3,10 @@
 // never loads) falls back to a button that opens it in the browser.
 // A pinned chat page (a bot's show_html page) is fetched from the server and
 // framed exactly as the chat frames it.
-import { AppWindow, ExternalLink, Globe, PinOff, RotateCw } from "lucide-react";
+import { BuiButton, BuiResult, useBuiScope } from "@/beautiful";
+import { FrameLoading } from "./published-apps/FrameLoading";
+import { TOOL_PAGE_TITLE, ToolPageActions, ToolPageHeader } from "./ToolPageShell";
+import { ExternalLink, GlobeLock, PinOff, RotateCw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { openExternalLink } from "@/lib/app-links";
@@ -22,6 +25,7 @@ const LOAD_TIMEOUT_MS = 10_000;
 
 export function WebPanelPage() {
   const { state, dispatch } = useStore();
+  const scope = useBuiScope("bui-tool-page");
   const panels = useWebPanels();
   const panel = panels.find((entry) => entry.id === state.webPanelId);
   const [reloads, setReloads] = useState(0);
@@ -45,7 +49,9 @@ export function WebPanelPage() {
     if (!url) return;
     const check = new AbortController();
     api<{ framing?: string }>(`/api/web-panels/framing?url=${encodeURIComponent(url)}&origin=${encodeURIComponent(window.location.origin)}`, { background: true, signal: check.signal })
-      .then(({ framing }) => setRefusedUrl(framing === "blocked" ? url : undefined), () => undefined);
+      .then(({ framing }) => {
+        if (!check.signal.aborted) setRefusedUrl(framing === "blocked" ? url : undefined);
+      }, () => undefined);
     return () => check.abort();
   }, [panel?.url, reloads]);
 
@@ -55,43 +61,43 @@ export function WebPanelPage() {
   const openInBrowser = () => void openExternalLink(panel.url).catch(() => undefined);
 
   return (
-    <main className="flex min-w-0 flex-1 flex-col bg-app" aria-label={panel.name}>
-      <header className="flex items-center gap-2 border-b border-hairline/40 px-4 py-2.5">
-        <Globe size={16} className="shrink-0 text-ink-secondary" />
-        <h1 className="min-w-0 flex-1 truncate text-[14px] font-semibold text-ink" title={panel.url}>{panel.name}</h1>
-        <button
-          type="button"
-          className="ui-icon-button shrink-0"
-          aria-label={t("webPanels.page.reload")}
-          title={t("webPanels.page.reload")}
-          onClick={() => setReloads((n) => n + 1)}
-        >
-          <RotateCw size={16} />
-        </button>
-        <button type="button" className="ui-button" onClick={openInBrowser}>
-          <ExternalLink size={14} />
-          {t("webPanels.page.openInBrowser")}
-        </button>
-      </header>
-      {refused || status === "failed" || isAppOrigin(panel.url, window.location.origin) ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
-          <p className="text-[14px] font-medium text-ink">{t("webPanels.page.cantEmbed")}</p>
-          <p className="max-w-sm text-[13px] text-ink-secondary">{refused ? t("webPanels.page.refusedBody", { site: new URL(panel.url).host }) : t("webPanels.page.cantEmbedBody")}</p>
-          <button type="button" className="ui-button ui-button-primary" onClick={openInBrowser}>
+    <main {...scope} aria-label={panel.name}>
+      <ToolPageHeader backLabel={t("automations.back")} onBack={() => dispatch({ type: "showChat" })}>
+        <h1 className={`${TOOL_PAGE_TITLE} min-w-16 flex-1 truncate`} data-hint-truncated="" data-bui-hint={panel.url}>{panel.name}</h1>
+        <ToolPageActions>
+          <BuiButton variant="ghost" size="sm"
+            aria-label={t("webPanels.page.reload")}
+            data-bui-hint={t("webPanels.page.reload")}
+            onClick={() => setReloads((n) => n + 1)} icon={<RotateCw size={16} />} />
+          <BuiButton size="sm" onClick={openInBrowser}>
+            <ExternalLink size={14} />
             {t("webPanels.page.openInBrowser")}
-          </button>
+          </BuiButton>
+        </ToolPageActions>
+      </ToolPageHeader>
+      {refused || status === "failed" || isAppOrigin(panel.url, window.location.origin) ? (
+        <div role="status" className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 overflow-auto p-6 text-center">
+          <GlobeLock aria-hidden="true" size={26} className="text-bui-muted" />
+          <p className="text-[14px] font-medium text-bui-ink">{t("webPanels.page.cantEmbed")}</p>
+          <p className="max-w-sm text-[13px] text-bui-muted">{refused ? t("webPanels.page.refusedBody", { site: new URL(panel.url).host }) : t("webPanels.page.cantEmbedBody")}</p>
+          <BuiButton variant="primary" size="sm" onClick={openInBrowser}>
+            {t("webPanels.page.openInBrowser")}
+          </BuiButton>
         </div>
       ) : (
-        <iframe
-          key={`${panel.id}:${reloads}`}
-          src={panel.url}
-          title={panel.name}
-          sandbox={SITE_FRAME_SANDBOX}
-          referrerPolicy="no-referrer"
-          onLoad={() => setStatus("loaded")}
-          onError={() => setStatus("failed")}
-          className="min-h-0 w-full flex-1 border-0 bg-app"
-        />
+        <div className="relative flex min-h-0 flex-1 flex-col">
+          {status === "loading" && <FrameLoading />}
+          <iframe
+            key={`${panel.id}:${reloads}`}
+            src={panel.url}
+            title={panel.name}
+            sandbox={SITE_FRAME_SANDBOX}
+            referrerPolicy="no-referrer"
+            onLoad={() => setStatus("loaded")}
+            onError={() => setStatus("failed")}
+            className="min-h-0 w-full flex-1 border-0 bg-bui-page"
+          />
+        </div>
       )}
     </main>
   );
@@ -110,6 +116,7 @@ function storedPageVersion(bots: readonly Bot[] | undefined, page: PinnedChatPag
 
 function PinnedChatPageView({ panel, page, panels }: { panel: WebPanel; page: PinnedChatPage; panels: readonly WebPanel[] }) {
   const { state, dispatch } = useStore();
+  const scope = useBuiScope("bui-tool-page");
   // Only a new stored version means the page changed: while its chat is not loaded (switching threads) it stays put.
   const stored = storedPageVersion(state.bots, page);
   const [version, setVersion] = useState(stored);
@@ -134,24 +141,20 @@ function PinnedChatPageView({ panel, page, panels }: { panel: WebPanel; page: Pi
   const unpin = () => setWebPanels(panels.filter((entry) => entry.id !== panel.id));
 
   return (
-    <main className="flex min-w-0 flex-1 flex-col bg-app" aria-label={panel.name} data-pinned-page={page.messageId}>
-      <header className="flex items-center gap-2 border-b border-hairline/40 px-4 py-2.5">
-        <AppWindow size={16} className="shrink-0 text-ink-secondary" />
-        <h1 className="min-w-0 flex-1 truncate text-[14px] font-semibold text-ink">{panel.name}</h1>
-        <button
-          type="button"
-          className="ui-icon-button shrink-0"
-          aria-label={t("webPanels.page.reload")}
-          title={t("webPanels.page.reload")}
-          onClick={() => setReloads((n) => n + 1)}
-        >
-          <RotateCw size={16} />
-        </button>
-        <button type="button" className="ui-button" onClick={unpin}>
-          <PinOff size={14} />
-          {t("chat.preview.unpin")}
-        </button>
-      </header>
+    <main {...scope} aria-label={panel.name} data-pinned-page={page.messageId}>
+      <ToolPageHeader backLabel={t("automations.back")} onBack={() => dispatch({ type: "showChat" })}>
+        <h1 className={`${TOOL_PAGE_TITLE} min-w-16 flex-1 truncate`} data-hint-truncated="" data-bui-hint={panel.name}>{panel.name}</h1>
+        <ToolPageActions>
+          <BuiButton variant="ghost" size="sm"
+            aria-label={t("webPanels.page.reload")}
+            data-bui-hint={t("webPanels.page.reload")}
+            onClick={() => setReloads((n) => n + 1)} icon={<RotateCw size={16} />} />
+          <BuiButton size="sm" onClick={unpin}>
+            <PinOff size={14} />
+            {t("chat.preview.unpin")}
+          </BuiButton>
+        </ToolPageActions>
+      </ToolPageHeader>
       {load && "doc" in load ? (
         <div className="relative min-h-0 flex-1">
           <AppFrame
@@ -168,10 +171,7 @@ function PinnedChatPageView({ panel, page, panels }: { panel: WebPanel; page: Pi
           />
         </div>
       ) : load ? (
-        <div role="alert" className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
-          <p className="text-[14px] font-medium text-ink">{t("webPanels.page.pageGone")}</p>
-          <p className="max-w-sm text-[13px] text-ink-secondary">{load.failure}</p>
-        </div>
+        <BuiResult role="alert" className="flex-1" title={t("webPanels.page.pageGone")} subTitle={load.failure} />
       ) : (
         <div className="flex min-h-0 flex-1 items-center justify-center">
           <AppPlaceholder height={120} loading />

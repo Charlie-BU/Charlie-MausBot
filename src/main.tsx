@@ -24,7 +24,7 @@ import { endedBeforeReload, forgetEndedSession } from "./lib/session-ended";
 import { signInGateShown } from "./lib/sign-in-gate";
 import { installKeyboardModality } from "./lib/keyboard-modality";
 import "./styles.css";
-import "./beautiful";
+import { BuiApp } from "./beautiful";
 
 installKeyboardModality();
 applySkinChoice(readSkinChoice());
@@ -99,8 +99,8 @@ function LaunchReady() {
 }
 
 void withLaunchTimeout(Promise.all([bootstrapBrand(), chooseRoot(), pageLanguage])).then(([, root]) => {
-  createRoot(document.getElementById("root")!).render(<StrictMode><LaunchReady /><PageBoundary>{root}</PageBoundary></StrictMode>);
+  createRoot(document.getElementById("root")!).render(<StrictMode><LaunchReady /><BuiApp><PageBoundary>{root}</PageBoundary></BuiApp></StrictMode>);
 }).catch(error => {
   function StartupError(): never { throw error; }
-  createRoot(document.getElementById("root")!).render(<><LaunchReady /><PageBoundary><StartupError /></PageBoundary></>);
+  createRoot(document.getElementById("root")!).render(<><LaunchReady /><BuiApp><PageBoundary><StartupError /></PageBoundary></BuiApp></>);
 });

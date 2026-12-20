@@ -71,7 +71,11 @@ describe("app events, set up by the person", () => {
     const onSetUpYourself = vi.fn();
     const container = mount(createElement(NewAutomation, { onClose: vi.fn(), onSetUpYourself }));
     flushSync(() => button(container, "Set it up yourself").click());
-    flushSync(() => button(container, "When something happens in an app").click());
+    const choice = button(container, "When something happens in an app");
+    expect(choice.getAttribute("role")).toBe("radio");
+    expect(choice.getAttribute("aria-checked")).toBe("false");
+    flushSync(() => choice.click());
+    expect(choice.getAttribute("aria-checked")).toBe("true");
     flushSync(() => button(container, "Continue").click());
     expect(onSetUpYourself).toHaveBeenCalledWith("app", "bot-a");
   });
@@ -88,8 +92,8 @@ describe("app events, set up by the person", () => {
     fixture.api.mockResolvedValue(catalog);
     const container = mount(createElement(AppEventEditor, { bots: [scout], onClose: vi.fn() }));
     const overlay = container.querySelector('[role="dialog"]')!.parentElement!;
-    expect(overlay.className).toContain("fixed inset-0");
-    expect(overlay.classList.contains("bg-black/60")).toBe(true);
+    expect(overlay.classList.contains("bui-backdrop")).toBe(true);
+    expect(overlay.classList.contains("bui-backdrop-flat")).toBe(true);
     expect(overlay.className).not.toMatch(/backdrop-blur|backdrop-filter/);
     await vi.waitFor(() => expect(fixture.api).toHaveBeenCalled());
   });
@@ -152,8 +156,13 @@ describe("the panel of an app-event automation", () => {
     flushSync(() => button(container, "Run now").click());
     await vi.waitFor(() => expect(fixture.api).toHaveBeenCalledWith("/api/app-triggers/acme/test", expect.objectContaining({ method: "POST" })));
     await vi.waitFor(() => expect(button(container, "Delete").hasAttribute("disabled")).toBe(false));
-    window.confirm = () => true;
     flushSync(() => button(container, "Delete").click());
+    const modal = () => document.querySelector<HTMLElement>('[role="alertdialog"]')!;
+    expect(modal()).toBeTruthy();
+    flushSync(() => button(modal(), "Cancel").click());
+    expect(fixture.api).not.toHaveBeenCalledWith("/api/app-triggers/acme", expect.objectContaining({ method: "DELETE" }));
+    flushSync(() => button(container, "Delete").click());
+    flushSync(() => button(modal(), "Delete").click());
     await vi.waitFor(() => expect(fixture.api).toHaveBeenCalledWith("/api/app-triggers/acme", expect.objectContaining({ method: "DELETE" })));
   });
 });

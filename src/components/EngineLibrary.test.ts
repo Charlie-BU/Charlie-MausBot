@@ -51,11 +51,11 @@ describe("engine library", () => {
 
   it("uses an accessible disclosure and keeps controls mounted while collapsed", () => {
     const html = renderToStaticMarkup(createElement(EngineCard, { instance: instance(), children: createElement("input", { "aria-label": "Path draft" }) }));
-    expect(html).toContain('<details data-engine-card="claude"');
-    expect(html).toContain("<summary");
+    expect(html).toContain('<div data-engine-card="claude"');
+    expect(html).toContain('data-disclosure="closed"');
     expect(html).toContain('aria-label="Path draft"');
-    expect(html).toContain("focus-visible:ring-2");
-    expect(html).not.toContain('open=""');
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).toMatch(/<div inert=""[^>]*class="bui-collapse"/);
   });
 
   it("never displays a stale signed-out account identity", () => {

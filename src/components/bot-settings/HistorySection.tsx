@@ -1,3 +1,4 @@
+import { BuiButton, BuiCard, BuiEmpty, BuiSkeleton } from "@/beautiful";
 import { whenLabel } from "@/lib/schedule-label";
 import { t } from "@/lib/i18n";
 
@@ -28,10 +29,10 @@ export function HistorySection({
   rollingBack?: boolean;
 }) {
   if (!rows) {
-    return <div className="text-[13px] text-ink-secondary">{t("history.loading")}</div>;
+    return <BuiSkeleton label={t("history.loading")} />;
   }
   if (rows.length === 0) {
-    return <div className="text-[13px] text-ink-secondary">{t("history.empty")}</div>;
+    return <BuiEmpty description={t("history.empty")} />;
   }
 
   const sorted = [...rows].sort((a, b) => b.at - a.at);
@@ -39,13 +40,13 @@ export function HistorySection({
   return (
     <div className="flex flex-col gap-2">
       {refreshError && (
-        <div className="rounded-lg bg-inset px-3 py-2 text-[13px] text-ink-secondary">{t("history.refreshError")}</div>
+        <div className="rounded-bui-control bg-bui-inset px-3 py-2 text-[13px] text-bui-muted">{t("history.refreshError")}</div>
       )}
       {sorted.map((row) => (
-        <div key={`${bot.id}-${row.id}`} className="rounded-xl bg-card p-4">
+        <BuiCard key={`${bot.id}-${row.id}`}>
           <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0 flex-1 text-[13px] leading-relaxed text-ink">
-              <span className="text-ink-secondary">{whenLabel(row.at)}</span>
+            <div className="min-w-0 flex-1 text-[13px] leading-relaxed text-bui-ink">
+              <span className="text-bui-muted">{whenLabel(row.at)}</span>
               {" · "}
               <span>
                 {row.actor} via {row.via}
@@ -54,22 +55,21 @@ export function HistorySection({
               <span>{row.summary}</span>
             </div>
             {row.field === "soul" && row.canRestore === true && (
-              <button
-                type="button"
+              <BuiButton variant="link"
                 disabled={rollingBack}
                 onClick={() => onRollback(row.id)}
-                className="shrink-0 rounded-md px-2 py-1 text-[12px] font-medium text-accent-text interaction:bg-raised/50 disabled:opacity-50"
+                className="shrink-0"
               >
                 {t("history.undo")}
-              </button>
+              </BuiButton>
             )}
           </div>
           {row.field === "soul" && row.canRestore !== true && (
-            <p className="mt-2 text-[12px] leading-relaxed text-ink-secondary">
+            <p className="mt-2 text-[12px] leading-relaxed text-bui-muted">
               {row.restoreUnavailableReason ?? t("history.restoreUnavailable")}
             </p>
           )}
-        </div>
+        </BuiCard>
       ))}
     </div>
   );

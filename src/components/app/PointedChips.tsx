@@ -1,6 +1,8 @@
+import { BuiButton, BuiInput } from "@/beautiful";
 import { useRef, useState } from "react";
 import { Crosshair, StickyNote, X } from "lucide-react";
 import { t } from "@/lib/i18n";
+import { imeComposing } from "@/lib/send-key";
 import { removePointedChip, setPointedNote, usePointedChips } from "@/lib/pointed-chips";
 import { pointedLabel } from "../../../shared/app-frame/point";
 
@@ -20,35 +22,32 @@ export function PointedChips({ threadId }: { threadId: string }) {
           const label = pointedLabel(chip) ?? t("chat.preview.pointedPart");
           return (
             <span key={chip.id} data-pointed-chip={chip.selector} title={`${chip.title} · <${chip.tag}> ${chip.selector}${chip.note ? `\n${chip.note}` : ""}`}
-              className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-full border border-[color-mix(in_srgb,var(--color-composer),var(--color-accent)_40%)] bg-[color-mix(in_srgb,var(--color-composer),var(--color-accent)_10%)] ps-2.5 pe-1 text-[13px] text-ink">
-              <Crosshair size={13} aria-hidden="true" className="shrink-0 text-accent-text" />
-              <button type="button" data-pointed-note-for={chip.id} onClick={() => setEditing(editing === chip.id ? null : chip.id)} aria-expanded={editing === chip.id}
+              className="inline-flex min-h-7 max-w-full items-center gap-1.5 rounded-full border border-bui-brand/25 bg-bui-tint ps-2.5 pe-1 text-[13px] text-bui-ink">
+              <Crosshair size={13} aria-hidden="true" className="shrink-0 text-bui-link" />
+              <BuiButton variant="text" data-pointed-note-for={chip.id} onClick={() => setEditing(editing === chip.id ? null : chip.id)} aria-expanded={editing === chip.id}
                 aria-label={t("chat.preview.notePoint", { label })} className="flex min-w-0 items-center gap-1.5">
-                <span className="shrink-0 text-[12px] font-semibold text-accent-text">{index + 1}</span>
+                <span className="shrink-0 text-[12px] font-semibold text-bui-link">{index + 1}</span>
                 <bdi dir="auto" className="min-w-0 truncate">{label}</bdi>
-                <span className="shrink-0 text-[12px] text-ink-tertiary">{`<${chip.tag}>`}</span>
-                {chip.note ? <StickyNote size={12} aria-hidden="true" className="shrink-0 text-accent-text" /> : null}
-              </button>
-              <button type="button" onClick={() => removePointedChip(threadId, chip.id)} aria-label={t("chat.preview.removePoint", { label })}
-                className="flex size-5 shrink-0 items-center justify-center rounded-full text-ink-secondary interaction:bg-raised/50 hover:text-ink">
-                <X size={12} />
-              </button>
+                <span className="shrink-0 text-[12px] text-bui-muted">{`<${chip.tag}>`}</span>
+                {chip.note ? <StickyNote size={12} aria-hidden="true" className="shrink-0 text-bui-link" /> : null}
+              </BuiButton>
+              <BuiButton variant="ghost" size="md" className="size-5 rounded-full touch:size-8" onClick={() => removePointedChip(threadId, chip.id)} aria-label={t("chat.preview.removePoint", { label })} icon={<X size={12} />} />
             </span>
           );
         })}
       </div>
       {open ? (
-        <input data-pointed-note autoFocus value={open.note ?? ""}
-          onChange={(event) => setPointedNote(threadId, open.id, event.target.value)}
+        <BuiInput data-pointed-note autoFocus value={open.note ?? ""}
+          onChange={(value) => setPointedNote(threadId, open.id, value)}
           onKeyDown={(event) => {
-            if (event.key !== "Enter" && event.key !== "Escape") return;
+            if (imeComposing(event.nativeEvent) || (event.key !== "Enter" && event.key !== "Escape")) return;
             event.preventDefault();
             event.stopPropagation();
             setEditing(null);
             list.current?.querySelector<HTMLButtonElement>(`[data-pointed-note-for="${CSS.escape(open.id)}"]`)?.focus();
           }}
           placeholder={t("chat.preview.pointNote", { label: openLabel })} aria-label={t("chat.preview.pointNote", { label: openLabel })}
-          className="mt-1.5 h-8 w-full rounded-lg border border-ink/[0.12] bg-composer px-2.5 text-[13px] text-ink outline-none focus:border-accent/60" />
+          className="mt-1.5 h-8 w-full" />
       ) : null}
     </div>
   );

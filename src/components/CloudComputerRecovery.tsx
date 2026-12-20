@@ -1,5 +1,7 @@
+import { BuiButton } from "@/beautiful";
+import { useConfirmation } from "./useConfirmation";
 import { useCallback, useEffect, useState } from "react";
-import { Loader2, RefreshCw, RotateCcw } from "lucide-react";
+import { RefreshCw, RotateCcw } from "lucide-react";
 import { api } from "@/state/store";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
@@ -69,8 +71,13 @@ export function CloudComputerRecoveryRow({ botId, name, always }: { botId: strin
     return () => window.clearInterval(timer);
   }, [refresh]);
 
+  const { ask, confirmation } = useConfirmation();
   const act = async (action: "restart" | "replace") => {
-    if (action === "replace" && !window.confirm(t("computer.recovery.confirmReplace", { name }))) return;
+    if (action === "replace" && !await ask({
+      title: t("computer.recovery.replace"),
+      body: t("computer.recovery.confirmReplace", { name }),
+      confirmLabel: t("computer.recovery.replace"),
+    })) return;
     setPending(action);
     setResult(null);
     try {
@@ -90,30 +97,23 @@ export function CloudComputerRecoveryRow({ botId, name, always }: { botId: strin
   if (!always && !recovery && !result && !state) return null;
   return (
     <div className="mt-3" data-testid="cloud-computer-recovery">
-      {state && <p className="text-[12px] leading-5 text-ink-secondary" role="status" data-testid="cloud-computer-answering">{state}</p>}
-      {recovery && <p className="text-[12px] leading-5 text-ink-secondary" role="status">{recoveryLine(recovery, name)}</p>}
-      {result && <p className="text-[12px] leading-5 text-danger" role="alert">{result}</p>}
+      {confirmation}
+      {state && <p className="text-[12px] leading-5 text-bui-muted" role="status" data-testid="cloud-computer-answering">{state}</p>}
+      {recovery && <p className="text-[12px] leading-5 text-bui-muted" role="status">{recoveryLine(recovery, name)}</p>}
+      {result && <p className="text-[12px] leading-5 text-bui-danger" role="alert">{result}</p>}
       <div className="mt-2 flex flex-wrap gap-2">
-        <button
-          type="button"
+        <BuiButton icon={<RotateCcw size={14} />} loading={pending === "restart"} size="sm" className="flex-auto"
           onClick={() => void act("restart")}
           disabled={busy}
-          className="flex flex-auto items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-control px-3 py-2 text-[13px] text-ink interaction:bg-raised/50 disabled:opacity-50"
-          title={t("computer.recovery.restartTitle")}
-        >
-          {pending === "restart" ? <Loader2 size={14} className="animate-spin" /> : <RotateCcw size={14} />}
+          title={t("computer.recovery.restartTitle")}>
           {t("computer.recovery.restart")}
-        </button>
-        <button
-          type="button"
+        </BuiButton>
+        <BuiButton icon={<RefreshCw size={14} />} loading={pending === "replace"} size="sm" danger className="flex-auto"
           onClick={() => void act("replace")}
           disabled={busy}
-          className="flex flex-auto items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-danger/30 px-3 py-2 text-[13px] text-danger interaction:bg-danger/10 disabled:opacity-50"
-          title={t("computer.recovery.replaceTitle")}
-        >
-          {pending === "replace" ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
+          title={t("computer.recovery.replaceTitle")}>
           {t("computer.recovery.replace")}
-        </button>
+        </BuiButton>
       </div>
     </div>
   );

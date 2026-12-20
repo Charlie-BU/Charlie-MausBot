@@ -86,7 +86,7 @@ describe("VoicePicker", () => {
     expect(options().map((row) => row.querySelector("span > span")!.textContent)).toEqual(["Pick a voice", "British Narrator", "Studio Voice"]);
     const description = [...options()[1]!.querySelectorAll("span")].find((span) => span.textContent === NARRATOR.description)!;
     expect(description.className).toContain("truncate");
-    expect(description.getAttribute("title")).toBe(NARRATOR.description);
+    expect(description.getAttribute("data-bui-hint")).toBe(NARRATOR.description);
     expect(options().map((row) => row.getAttribute("aria-selected"))).toEqual(["false", "true", "false"]);
     expect(options().map((row) => Boolean(row.querySelector("svg")))).toEqual([false, true, false]);
   });
@@ -187,7 +187,7 @@ describe("VoicePicker", () => {
     await mount({ value: STUDIO.id, pending: LIBRARY });
     expect(trigger().textContent).toBe("Library RachelAdding…");
     expect(trigger().disabled).toBe(true);
-    expect(trigger().querySelector(".animate-spin")).not.toBeNull();
+    expect(trigger().querySelector(".bui-icon-spin")).not.toBeNull();
   });
 });
 

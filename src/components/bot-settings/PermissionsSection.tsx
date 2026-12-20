@@ -1,3 +1,4 @@
+import { BuiButton, BuiCard, SegmentedControl } from "@/beautiful";
 import { OverlayPresence } from "@/components/ModalPresence";
 // LocalComputerAutoWarning remembers its bot, so a bot switch while it is up never applies the choice to the new bot.
 import { useTeamPeople } from "@/state/team-people";
@@ -58,22 +59,22 @@ export function PermissionsSection({
     <div className="flex flex-col gap-4">
       {shows("chief") && !team && <div
         className={cn(
-          "rounded-xl border p-4",
-          bot.chiefOfStaff ? "border-accent/40 bg-accent/10" : "border-hairline/40 bg-card",
+          "rounded-bui-card border p-4",
+          bot.chiefOfStaff ? "border-bui-brand/40 bg-bui-tint" : "border-bui-line bg-bui-surface",
         )}
       >
         <div className="flex items-center gap-3">
           <span
             className={cn(
-              "flex size-8 shrink-0 items-center justify-center rounded-lg",
-              bot.chiefOfStaff ? "bg-accent text-white" : "bg-control text-ink-secondary",
+              "flex size-8 shrink-0 items-center justify-center rounded-bui-control",
+              bot.chiefOfStaff ? "bg-bui-ink text-bui-contrast" : "bg-bui-canvas text-bui-muted",
             )}
           >
             <Crown size={17} />
           </span>
           <div className="min-w-0 flex-1">
-            <div className="text-[15px] font-medium text-ink">{t("permissions.chief.title")}</div>
-            <div className="text-[12px] text-ink-secondary">{t("permissions.chief.oneFor", { section: displaySectionName })}</div>
+            <div className="text-[14px] font-semibold text-bui-ink">{t("permissions.chief.title")}</div>
+            <div className="text-[12px] text-bui-muted">{t("permissions.chief.oneFor", { section: displaySectionName })}</div>
           </div>
           <Switch
             checked={Boolean(bot.chiefOfStaff)}
@@ -84,7 +85,7 @@ export function PermissionsSection({
             className="disabled:cursor-not-allowed"
           />
         </div>
-        <div className="mt-3 text-[13px] leading-relaxed text-ink-secondary">
+        <div className="mt-3 text-[13px] leading-relaxed text-bui-muted">
           {bot.chiefOfStaff && !canCoordinate
             ? t("permissions.chief.unsupportedCurrent")
             : bot.chiefOfStaff
@@ -97,7 +98,7 @@ export function PermissionsSection({
         </div>
         <ProposalStatus bot={bot} kind="chief" />
         {bot.chiefOfStaff && <ManagedTeamsSettings
-          key={bot.id + JSON.stringify(bot.managedSections ?? [])}
+          key={bot.id}
           name={bot.name} ownTeam={bot.section?.trim() || ""}
           teams={["", ...(state.sections ?? []), ...[...state.bots, ...state.groups].map(member => member.section?.trim() || "")]}
           allowed={bot.managedSections ?? []}
@@ -106,9 +107,9 @@ export function PermissionsSection({
         {bot.chiefOfStaff && <ProposalStatus bot={bot} kind="owner" />}
       </div>}
 
-      {shows("approval") && <div className="rounded-xl bg-card p-4">
-        <div className="text-[15px] font-medium text-ink">{t("permissions.approval.title")}</div>
-        <div className="mt-0.5 text-[13px] text-ink-secondary">
+      {shows("approval") && <BuiCard>
+        <div className="text-[14px] font-semibold text-bui-ink">{t("permissions.approval.title")}</div>
+        <div className="mt-0.5 text-[13px] text-bui-muted">
           {draft ? t("permissions.approval.draftHanded") : t("permissions.approval.helpHanded")}
         </div>
         <ProposalStatus bot={bot} kind="owner" />
@@ -126,17 +127,15 @@ export function PermissionsSection({
             onManageCommandAllowlist={!draft && ownerOrAdmin === true ? () => setCommandAllowlistTarget({ botId: bot.id, botName: bot.name }) : undefined}
           />
         </div>
-        {!draft && approvalMode === "full" && <button
-          type="button"
-          className="mt-3 text-[13px] text-accent hover:underline disabled:opacity-40"
+        {!draft && approvalMode === "full" && <BuiButton variant="link"
+          className="mt-3"
           onClick={applyFullEverywhere}
-        >{t("permissions.approval.applyFull")}</button>}
-        {!draft && ownerOrAdmin === true && <button
-          type="button"
-          className="mt-3 block text-[13px] text-accent hover:underline"
+        >{t("permissions.approval.applyFull")}</BuiButton>}
+        {!draft && ownerOrAdmin === true && <BuiButton variant="link"
+          className="mt-3"
           onClick={() => setCommandAllowlistTarget({ botId: bot.id, botName: bot.name })}
-        >{t("commandAllowlist.manage")}</button>}
-      </div>}
+        >{t("commandAllowlist.manage")}</BuiButton>}
+      </BuiCard>}
 
       <OverlayPresence>{commandAllowlistTarget && <CommandAllowlistDialog
         key={`command-allowlist:${commandAllowlistTarget.botId}`}
@@ -162,35 +161,18 @@ function OutboundControl({ bot, onChange }: { bot: Bot; onChange: (policy: Outbo
   const policy = bot.outbound ?? DEFAULT_OUTBOUND_POLICY;
 
   return (
-    <div className="rounded-xl bg-card p-4">
-      <div className="text-[15px] font-medium text-ink">{t("permissions.outbound.title")}</div>
-      <div className="mt-0.5 text-[13px] text-ink-secondary">
+    <BuiCard>
+      <div className="text-[14px] font-semibold text-bui-ink">{t("permissions.outbound.title")}</div>
+      <div className="mt-0.5 text-[13px] text-bui-muted">
         {t("permissions.outbound.help")}
       </div>
-      <div className="mt-3 flex gap-1 rounded-lg bg-inset p-0.5">
-        {(
-          [
-            ["ask", t("permissions.outbound.ask"), t("permissions.outbound.askHint")],
-            ["allow", t("permissions.outbound.allow"), t("permissions.outbound.allowHint")],
-          ] as const
-        ).map(([value, label, hint]) => (
-          <button
-            key={value}
-            title={hint}
-            type="button"
-            aria-pressed={policy.policy === value}
-            onClick={() => {
-              if (value !== policy.policy) onChange({ policy: value });
-            }}
-            className={cn(
-              "flex-1 rounded-md px-2.5 py-1.5 text-[13px] font-medium",
-              policy.policy === value ? "bg-raised text-ink" : "text-ink-secondary hover:text-ink",
-            )}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-    </div>
+      <SegmentedControl<"ask" | "allow"> roleMode="buttons" className="bui-segments-fill mt-3"
+        label={t("permissions.outbound.title")} value={policy.policy}
+        onChange={value => { if (value !== policy.policy) onChange({ policy: value }); }}
+        options={[
+          { value: "ask", label: t("permissions.outbound.ask"), dataAttributes: { "data-bui-hint": t("permissions.outbound.askHint") } },
+          { value: "allow", label: t("permissions.outbound.allow"), dataAttributes: { "data-bui-hint": t("permissions.outbound.allowHint") } },
+        ]} />
+    </BuiCard>
   );
 }

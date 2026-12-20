@@ -1,19 +1,17 @@
+import { BuiAlert, BuiButton, BuiDisclosure, BuiInput, BuiModal, BuiTextArea, IconLoader } from "@/beautiful";
 // "When something happens in an app": pick the bot, the app and what happens in it, a few plain filters, and what the
 // bot does. Only connected apps the chosen bot may use are offered.
-import { useEffect, useRef, useState } from "react";
-import { Loader2, X } from "lucide-react";
+import { useEffect, useState } from "react";
 
-import { BotAvatar } from "@/components/Avatar";
-import { useModalDialog } from "@/hooks/use-modal-dialog";
+import { BotPicker } from "@/components/automations/BotPicker";
+import { useOverlayPhase } from "@/components/ModalPresence";
 import { appTriggerApi, type AppEventCatalog, type AppTrigger, type AppTriggerFilter } from "@/lib/app-triggers";
-import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { useStore, type Bot } from "@/state/store";
 import { Select } from "../Select";
 import { suggestedName } from "../WebhookTrigger";
 
-const FIELD = "w-full rounded-xl border border-hairline/60 bg-panel px-3.5 py-2.5 text-[13px] text-ink outline-none placeholder:text-ink-tertiary focus:border-accent/70";
-const LABEL = "mb-1.5 block text-[12px] font-medium text-ink-secondary";
+const LABEL = "mb-1.5 block text-[12px] font-medium text-bui-muted";
 
 export function AppEventEditor({ trigger, bots, initialBotId, onClose, onSaved }: { trigger?: AppTrigger; bots: Bot[]; initialBotId?: string; onClose: () => void; onSaved?: (trigger: AppTrigger) => void }) {
   const { dispatch } = useStore();
@@ -28,8 +26,7 @@ export function AppEventEditor({ trigger, bots, initialBotId, onClose, onSaved }
   const [name, setName] = useState(trigger?.name ?? "");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const dialogRef = useRef<HTMLDivElement>(null);
-  useModalDialog(dialogRef, onClose);
+  const open = useOverlayPhase() !== "out";
 
   useEffect(() => {
     if (trigger || !botId) return;
@@ -80,34 +77,30 @@ export function AppEventEditor({ trigger, bots, initialBotId, onClose, onSaved }
   const filterField = (key: keyof AppTriggerFilter, label: string, placeholder: string) => (
     <label className="block" key={key}>
       <span className={LABEL}>{label}</span>
-      <input value={filter[key] ?? ""} onChange={(input) => setFilter((current) => ({ ...current, [key]: input.target.value }))} placeholder={placeholder} className={FIELD} />
+      <BuiInput value={filter[key] ?? ""} onChange={(value) => setFilter((current) => ({ ...current, [key]: value }))} placeholder={placeholder} />
     </label>
   );
   const title = trigger ? t("automations.editor.app.editTitle") : t("automations.editor.appEvent.title");
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-5" onMouseDown={(click) => click.target === click.currentTarget && onClose()}>
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} className="flex max-h-[90vh] w-full max-w-[560px] flex-col overflow-hidden rounded-2xl border border-hairline/60 bg-panel shadow-2xl">
-        <div className="flex items-start justify-between border-b border-hairline/40 px-5 py-4">
-          <div className="text-[17px] font-semibold text-ink">{title}</div>
-          <button type="button" onClick={onClose} aria-label={t("automations.newBox.cancel")} className="rounded-lg p-2 text-ink-secondary interaction:bg-raised/50 hover:text-ink"><X size={18} /></button>
-        </div>
-        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-5">
+    <BuiModal open={open} blur={false} inline width="min(560px, 100%)" backdropLayer="z-50" busy={saving} allowCloseWhileBusy
+      title={title} onClose={onClose} closeLabel={t("automations.newBox.cancel")}
+      footer={<>
+          <BuiButton variant="ghost" onClick={onClose}>{t("automations.newBox.cancel")}</BuiButton>
+          <BuiButton variant="primary" loading={saving} disabled={!botId || (!trigger && !chosen) || required.some((field) => !config[field.name]?.trim())} onClick={() => void save()}>{trigger ? t("automations.editor.app.save") : t("automations.editor.app.create")}</BuiButton>
+      </>}>
+        <div className="space-y-5">
           {!trigger && (
             <div>
-              <div className="mb-2 text-[13px] font-medium text-ink">{t("automations.editor.app.who")}</div>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">{bots.map((bot) => (
-                <button key={bot.id} type="button" onClick={() => setBotId(bot.id)} className={cn("flex min-w-0 items-center gap-2 rounded-xl border px-3 py-2 text-left", botId === bot.id ? "border-accent/70 bg-accent/10" : "border-hairline/50 bg-inset interaction:bg-raised/50")}>
-                  <BotAvatar bot={bot} state={botId === bot.id ? "happy" : "idle"} size={32} animated={false} /><span className="min-w-0 flex-1 truncate text-[13px] font-medium text-ink">{bot.name}</span>
-                </button>
-              ))}</div>
+              <div className="mb-2 text-[13px] font-medium text-bui-ink">{t("automations.editor.app.who")}</div>
+              <BotPicker bots={bots} selected={[botId]} multiple={false} onChange={([id]) => setBotId(id)} />
             </div>
           )}
-          {!trigger && !catalog && !error && <p className="flex items-center gap-2 text-[13px] text-ink-secondary"><Loader2 size={14} className="animate-spin" />{t("automations.editor.appEvent.loading")}</p>}
+          {!trigger && !catalog && !error && <p className="flex items-center gap-2 text-[13px] text-bui-muted"><IconLoader size={14} />{t("automations.editor.appEvent.loading")}</p>}
           {!trigger && catalog && (catalog.unavailable || !catalog.apps.some((candidate) => candidate.events.length)) && (
-            <div className="rounded-xl border border-hairline/45 bg-inset/50 p-3.5 text-[13px] text-ink-secondary">
+            <div className="rounded-bui-card border border-bui-line/45 bg-bui-inset/50 p-3.5 text-[13px] text-bui-muted">
               <p>{catalog.unavailable ?? t("automations.editor.appEvent.noApps")}</p>
-              {!catalog.unavailable && <button type="button" onClick={() => dispatch({ type: "togglePlugins", open: true, surface: "apps" })} className="mt-2.5 rounded-lg bg-accent px-3 py-1.5 text-[13px] font-medium text-accent-ink hover:brightness-110">{t("automations.editor.appEvent.connect")}</button>}
+              {!catalog.unavailable && <BuiButton variant="primary" size="sm" onClick={() => dispatch({ type: "togglePlugins", open: true, surface: "apps" })} className="mt-2.5">{t("automations.editor.appEvent.connect")}</BuiButton>}
             </div>
           )}
           {!trigger && catalog && appEntry && (
@@ -136,7 +129,7 @@ export function AppEventEditor({ trigger, bots, initialBotId, onClose, onSaved }
               {required.map((field) => (
                 <label className="block sm:col-span-2" key={field.name}>
                   <span className={LABEL}>{field.name}</span>
-                  <input value={config[field.name] ?? ""} onChange={(input) => setConfig((current) => ({ ...current, [field.name]: input.target.value }))} placeholder={field.description} className={FIELD} />
+                  <BuiInput value={config[field.name] ?? ""} onChange={(value) => setConfig((current) => ({ ...current, [field.name]: value }))} placeholder={field.description} />
                 </label>
               ))}
             </div>
@@ -148,28 +141,22 @@ export function AppEventEditor({ trigger, bots, initialBotId, onClose, onSaved }
                 filterField("subject", t("automations.editor.appEvent.subject"), "order"),
                 filterField("label", t("automations.editor.appEvent.label"), "Customers"),
               ] : filterField("text", t("automations.editor.appEvent.text"), "urgent")}
-              {delivery && <p className="self-end text-[12px] text-ink-secondary sm:col-span-2">{delivery === "poll" ? t("automations.editor.appEvent.checks") : t("automations.editor.appEvent.instant")}</p>}
+              {delivery && <p className="self-end text-[12px] text-bui-muted sm:col-span-2">{delivery === "poll" ? t("automations.editor.appEvent.checks") : t("automations.editor.appEvent.instant")}</p>}
             </div>
           )}
           {(trigger || appEntry) && (
             <label className="block">
-              <span className="mb-2 block text-[13px] font-medium text-ink">{t("automations.editor.app.what")}</span>
-              <textarea value={prompt} onChange={(input) => setPrompt(input.target.value)} rows={3} placeholder={t("automations.editor.appEvent.whatPlaceholder")} className={cn(FIELD, "resize-y py-3 leading-relaxed")} />
+              <span className="mb-2 block text-[13px] font-medium text-bui-ink">{t("automations.editor.app.what")}</span>
+              <BuiTextArea value={prompt} onChange={setPrompt} rows={3} placeholder={t("automations.editor.appEvent.whatPlaceholder")} className="min-h-24" />
             </label>
           )}
           {(trigger || appEntry) && (
-            <details className="rounded-xl border border-hairline/45 bg-inset/45 px-4 py-3">
-              <summary className="cursor-pointer text-[13px] font-medium text-ink">{t("automations.more")}</summary>
-              <label className="mt-4 block"><span className={LABEL}>{t("automations.editor.app.name")}</span><input value={name} onChange={(input) => setName(input.target.value)} placeholder={suggestedName(prompt, bots.find((bot) => bot.id === botId))} className={FIELD} /></label>
-            </details>
+            <BuiDisclosure className="rounded-bui-card border border-bui-soft bg-bui-inset px-4 py-3" summary={t("automations.more")}>
+              <label className="mt-4 block"><span className={LABEL}>{t("automations.editor.app.name")}</span><BuiInput value={name} onChange={setName} placeholder={suggestedName(prompt, bots.find((bot) => bot.id === botId))} /></label>
+            </BuiDisclosure>
           )}
-          {error && <div role="alert" className="rounded-xl border border-danger/30 bg-danger/10 px-3.5 py-3 text-[12px] text-danger">{error}</div>}
+          {error && <BuiAlert type="error" content={error} />}
         </div>
-        <div className="flex justify-end gap-2 border-t border-hairline/40 px-5 py-4">
-          <button type="button" onClick={onClose} className="rounded-xl px-4 py-2 text-[13px] text-ink-secondary interaction:bg-raised/50 hover:text-ink">{t("automations.newBox.cancel")}</button>
-          <button type="button" disabled={saving || !botId || (!trigger && !chosen) || required.some((field) => !config[field.name]?.trim())} onClick={() => void save()} className="flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-[13px] font-medium text-accent-ink hover:brightness-110 disabled:opacity-40">{saving && <Loader2 size={14} className="animate-spin" />}{trigger ? t("automations.editor.app.save") : t("automations.editor.app.create")}</button>
-        </div>
-      </div>
-    </div>
+    </BuiModal>
   );
 }

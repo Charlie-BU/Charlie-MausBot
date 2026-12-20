@@ -69,6 +69,16 @@ function namedCard(target: "greenferenceApiKey" | "geminiTtsKey", reason: string
 
 const escapedText = (text: string) => renderToStaticMarkup(createElement("span", null, text)).slice(6, -7);
 
+function captureCard(secret: Record<string, unknown>): ReactNode {
+  let card: ReactNode;
+  function Capture() {
+    card = SecretRequestCard({ botId: "bot-1", threadId: "thread-1", message: secretCard(secret) });
+    return null;
+  }
+  renderToStaticMarkup(createElement(Capture));
+  return card;
+}
+
 beforeEach(() => {
   vi.stubGlobal("window", {});
   dispatch.mockReset();
@@ -270,7 +280,7 @@ describe("SecretRequestCard key analytics", () => {
     fixture.counting = true;
     fixture.index = 0;
     try {
-      return nodes(SecretRequestCard({ botId: "bot-1", threadId: "thread-1", message: secretCard({ target, label: "Key", ...extra }) }));
+      return nodes(captureCard({ target, label: "Key", ...extra }));
     } finally {
       fixture.counting = false;
     }
@@ -415,7 +425,7 @@ describe("SecretRequestCard saved secrets", () => {
     Children.toArray(tree).flatMap((child) => isValidElement<Props>(child) ? [child, ...nodes(child.props.children)] : []);
   const offered = (secret: Record<string, unknown>) => {
     Object.assign(fixture, { counting: true, index: 0, values: [] });
-    try { return nodes(SecretRequestCard({ botId: "bot-1", threadId: "thread-1", message: secretCard(secret) })).some((node) => node.type === VaultChoices); }
+    try { return nodes(captureCard(secret)).some((node) => node.type === VaultChoices); }
     finally { fixture.counting = false; }
   };
 

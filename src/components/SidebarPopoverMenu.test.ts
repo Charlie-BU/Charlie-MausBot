@@ -1,15 +1,17 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
+import { ActionMenu } from "./SidebarPopoverMenu";
 
-// Drawn open: the menu's own motion and dismissal are not what is tested here.
-vi.mock("./MenuMotion", () => ({ useMenuMotion: () => ({ shown: true, exitProps: {}, className: "" }) }));
-vi.mock("@/hooks/use-popover-dismiss", () => ({ usePopoverDismiss: () => {} }));
-import { SidebarPopoverMenu } from "./SidebarPopoverMenu";
+// Render the shared rows inline. The portal, placement and keyboard behavior have DOM coverage.
+vi.mock("@/beautiful", async importOriginal => ({
+  ...await importOriginal<typeof import("@/beautiful")>(),
+  BuiDropdown: ({ children, menu }: { children: React.ReactNode; menu: React.ReactNode }) =>
+    createElement("div", null, children, createElement("div", { role: "menu" }, menu)),
+}));
 
-// The inline "below" sheet; the anchored "above" one renders in a portal and is driven in a DOM elsewhere.
-const render = (items: Parameters<typeof SidebarPopoverMenu>[0]["items"]) =>
-  renderToStaticMarkup(createElement(SidebarPopoverMenu, { items, ariaLabel: "Menu", placement: "below", renderTrigger: () => "trigger" }));
+const render = (items: Parameters<typeof ActionMenu>[0]["items"]) =>
+  renderToStaticMarkup(createElement(ActionMenu, { items, ariaLabel: "Menu", children: "trigger" }));
 
 it("draws an item's second line (where it connects) and third line (a note) under its label", () => {
   const html = render([
@@ -30,10 +32,10 @@ it("draws an item's attention dot on the item itself, in its tone", () => {
     { key: "plain", label: "Settings", onSelect: () => {} },
   ]);
   const item = (label: string) => html.split('role="menuitem"').find((chunk) => chunk.includes(`>${label}</span>`)) ?? "";
-  expect(item("Restart to update")).toContain("rounded-full bg-accent");
-  expect(item("Update failed")).toContain("rounded-full bg-danger");
-  expect(item("Settings")).not.toMatch(/rounded-full bg-(accent|danger)/);
-  expect(html.split('role="menu"')[0]).not.toMatch(/rounded-full bg-(accent|danger)/);
+  expect(item("Restart to update")).toContain("rounded-full bui-menu-dot\"");
+  expect(item("Update failed")).toContain("rounded-full bui-menu-dot is-danger");
+  expect(item("Settings")).not.toMatch(/bui-menu-dot/);
+  expect(html.split('role="menu"')[0]).not.toMatch(/bui-menu-dot/);
 });
 
 it("lets a sentence wrap instead of cutting it short, with its icon on the first line", () => {
@@ -54,10 +56,10 @@ it("puts what a one-line row leaves out in its tooltip, drawn the same as every 
     { key: "settings", label: "Settings", icon: "!", onSelect: () => {} },
   ]);
   const row = (key: string) => html.match(new RegExp(`<button[^>]*data-menu-key="${key}"[^>]*>.*?</button>`))?.[0] ?? "";
-  expect(row("cloud-move")).toContain('title="My Cloud did not answer."');
-  expect(row("settings")).not.toContain("title=");
+  expect(row("cloud-move")).toContain('data-bui-hint="My Cloud did not answer."');
+  expect(row("settings")).not.toContain("data-bui-hint=");
   const look = (key: string) => row(key).match(/ class="([^"]*)"/)?.[1];
-  expect(look("settings")).toMatch(/\bitems-center\b/);
+  expect(look("settings")).toMatch(/\bbui-menu-item\b/);
   expect(look("cloud-move")).toBe(look("settings"));
   expect(row("cloud-move")).toContain('<span class="flex-1 truncate">Try My Cloud move again</span>');
 });

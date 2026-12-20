@@ -59,6 +59,8 @@ describe("Reset saved keys", () => {
   it("comes with its own warning line when there is no other notice to sit in", async () => {
     const button = await show(true);
     expect(button).not.toBeNull();
-    expect(host.querySelector(".bg-warning\\/10")?.textContent).toContain("couldn't be read");
+    const warning = button.closest('[role="alert"]');
+    expect(warning?.classList.contains("bui-alert-warning")).toBe(true);
+    expect(warning?.textContent).toContain("couldn't be read");
   });
 });

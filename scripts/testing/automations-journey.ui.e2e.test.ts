@@ -15,7 +15,7 @@ import { removeTempDir, waitForExit } from "../../server/testing/cleanup.ts";
 import { freePortBlock } from "../../server/testing/ports.ts";
 import { launchRestartableServer, type RestartableServer } from "../../server/testing/restartable-server.ts";
 import { runControlOmb } from "../control-omb.ts";
-import { agentBrowser, ensureUiBrowser, sessionEnv, type UiHandle } from "./control-omb-ui.ts";
+import { agentBrowser, ensureUiBrowser, OPEN_SIDEBAR_TOOLS, sessionEnv, type UiHandle } from "./control-omb-ui.ts";
 import { fixtureApi, mountPreview } from "./preview-fixture.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
@@ -103,12 +103,12 @@ type App = Awaited<ReturnType<typeof openApp>>;
     app = await openApp(server, { shots: join(SHOTS, "notification"), bots: { [bot.name]: bot.id } });
     await app.openAutomations();
     await expect.poll(() => app!.rowText(routine.name)).toContain("Provider disconnected.");
-    expect(await app.evaluate('Boolean(document.querySelector(\'[data-testid="routines-attention"]\'))')).toBe(true);
+    expect(await app.evaluate('Boolean(document.querySelector(\'button[aria-label*="Automations need you"]:has([data-sidebar-account])\'))')).toBe(true);
     await app.screenshot("unread-failure-explained");
     await app.openRow(routine.name);
     await expect.poll(app.panel).toContain("Provider disconnected.");
     await expect.poll(async () => Boolean((await api("GET", "/api/routines")).runs.find((run: { id: string }) => run.id === failedId)?.seenAt)).toBe(true);
-    await expect.poll(() => app!.evaluate('Boolean(document.querySelector(\'[data-testid="routines-attention"]\'))')).toBe(false);
+    await expect.poll(() => app!.evaluate('Boolean(document.querySelector(\'button[aria-label*="Automations need you"]:has([data-sidebar-account])\'))')).toBe(false);
     await app.screenshot("failure-read");
     await app.close();
     app = undefined;
@@ -118,7 +118,7 @@ type App = Awaited<ReturnType<typeof openApp>>;
     await app.openAutomations();
     await expect.poll(() => app!.rowText(routine.name)).toContain("Keep an eye on my day");
     expect(await app.rowText(routine.name)).not.toContain("Provider disconnected.");
-    expect(await app.evaluate('Boolean(document.querySelector(\'[data-testid="routines-attention"]\'))')).toBe(false);
+    expect(await app.evaluate('Boolean(document.querySelector(\'button[aria-label*="Automations need you"]:has([data-sidebar-account])\'))')).toBe(false);
     await app.screenshot("notification-cleared-after-restart");
   } finally {
     await app?.close();
@@ -178,14 +178,14 @@ async function openApp(server: { url: string; port: number; dataDir: string; log
   const openAutomations = async () => {
     // A narrow window keeps the sidebar behind its menu button.
     await evaluate(`document.querySelector('button[aria-label="Open bot list"]')?.click(); true`);
-    await evaluate(`document.querySelector("[data-sidebar-account]")?.closest("button")?.click(); true`);
+    await evaluate(OPEN_SIDEBAR_TOOLS);
     await expect.poll(() => evaluate(`(() => { const entry = [...document.querySelectorAll('[role="menuitem"], nav button')].find((button) => button.textContent.trim() === "Automations"); entry?.click(); return Boolean(entry); })()`)).toBe(true);
     await expect.poll(() => text("main h1"), { timeout: 15_000 }).toBe("Automations");
   };
   const openChat = async (bot: string, expectedMessage?: string) => {
     const id = options.bots[bot];
     await expect.poll(() => evaluate(`(() => { const row = document.querySelector('[data-sidebar-bot-row="${id}"]'); row?.click(); return Boolean(row); })()`), { timeout: 15_000 }).toBe(true);
-    await expect.poll(() => evaluate("document.querySelector('textarea')?.getAttribute('placeholder') ?? ''"), { timeout: 15_000 }).toBe(`Message ${bot}`);
+    await expect.poll(() => evaluate("document.querySelector('[data-tour=composer] [role=textbox]')?.getAttribute('aria-label') ?? ''"), { timeout: 15_000 }).toBe(`Message ${bot}`);
     if (expectedMessage) await expect.poll(() => text(), { timeout: 15_000 }).toContain(expectedMessage);
   };
   const say = async (bot: string, message: string, thread?: string) => { await openChat(bot, thread); await ui("type", "--name", `Message ${bot}`, "--text", message); await ui("press", "--keys", "Enter"); };
@@ -210,7 +210,8 @@ async function openApp(server: { url: string; port: number; dataDir: string; log
       return value;
     };
     const starter = (await api("GET", "/api/bots?messages=0")).bots[0];
-    await api("PATCH", `/api/bots/${starter.id}/profile`, { name: "Hazel", welcomed: true });
+    await api("PATCH", `/api/bots/${starter.id}/profile`, { name: "Hazel" });
+    await api("PATCH", `/api/bots/${starter.id}`, { welcomed: true });
     const newBot = async (name: string) => ((await runControlOmb(["new-bot", "--name", name, "--url", live.url])) as { bot: { id: string } }).bot.id;
     const scout = await newBot("Scout");
     const ledger = await newBot("Ledger");
@@ -259,14 +260,14 @@ async function openApp(server: { url: string; port: number; dataDir: string; log
     await expect.poll(() => rowText(FORM)).toMatch(/On · last ran today/);
     await openRow(FORM);
     await expect.poll(panel).toMatch(/recent runs/i);
-    await evaluate(`document.querySelector('aside[aria-label="Automation"] details summary').click(); true`);
-    await expect.poll(() => text('aside[aria-label="Automation"] details')).toContain("Recent calls");
+    await evaluate(`document.querySelector('aside[aria-label="Automation"] [data-disclosure] > button').click(); true`);
+    await expect.poll(() => text('aside[aria-label="Automation"] [data-disclosure]')).toContain("Recent calls");
     const calls = await evaluate(`[...document.querySelectorAll('aside[aria-label="Automation"] [data-call]')].map((item) => item.innerText.replace(/\\n/g, " "))`) as string[];
     expect(calls).toHaveLength(2);
     expect(calls[0]).toMatch(/✗ Wrong secret$/);
     expect(calls[1]).toMatch(/✓ Received$/);
     expect(await text('aside[aria-label="Automation"] section[aria-label="Last thing it received"]')).toContain('"lead": "Ada Lovelace"');
-    expect(await text('aside[aria-label="Automation"] details')).toContain("Secret: ••••••••");
+    expect(await text('aside[aria-label="Automation"] [data-disclosure]')).toContain("Secret: ••••••••");
     expect(await evaluate(`document.querySelector('aside[aria-label="Automation"]').innerHTML.includes("whsec_")`), "the secret stays masked when More opens").toBe(false);
     await evaluate(`document.querySelectorAll('aside[aria-label="Automation"] [data-call] button')[1].click(); true`);
     await expect.poll(() => evaluate(`document.querySelectorAll('aside[aria-label="Automation"] [data-call]')[1].querySelector("pre")?.innerText ?? ""`)).toContain('"email": "ada@example.com"');
@@ -333,14 +334,15 @@ async function openApp(server: { url: string; port: number; dataDir: string; log
     await expect.poll(() => rowText(SCHEDULE)).toMatch(/On · last ran today [^·]+ · next: /);
     await screenshot("run-now");
     await clickIn('aside[aria-label="Automation"]', "Edit");
-    await expect.poll(() => text("[role=dialog]")).toContain("Edit automation");
-    await fill("[role=dialog] input[type=time]", "10:30");
-    await fill("[role=dialog] textarea", "Send me a summary of my inbox and my calendar.");
+    await expect.poll(() => text("[data-routine-editor]")).toContain("Edit automation");
+    await fill("[data-routine-editor] input[type=time]", "10:30");
+    await fill("[data-routine-editor] textarea", "Send me a summary of my inbox and my calendar.");
     await screenshot("edit");
-    await clickIn("[role=dialog]", "Save");
-    await expect.poll(() => evaluate("Boolean(document.querySelector('[role=dialog]'))")).toBe(false);
+    await clickIn("[data-routine-editor]", "Save");
+    await expect.poll(() => evaluate("Boolean(document.querySelector('[data-routine-editor]'))")).toBe(false);
     await expect.poll(() => rowText(EDITED)).toMatch(/next: (today|tomorrow) 10:30 AM/);
-    expect(await panel()).toContain(EDITED);
+    expect(await panel()).toContain("Every day at 10:30 AM · Scout");
+    expect(await panel()).toContain("Send me a summary of my inbox and my calendar.");
     await screenshot("edited");
     await click("Close");
 
@@ -349,7 +351,8 @@ async function openApp(server: { url: string; port: number; dataDir: string; log
     await expect.poll(() => evaluate(`document.querySelectorAll('[data-event-card][aria-label^="Morning inbox summary"]').length`)).toBeGreaterThan(0);
     await screenshot("calendar-week");
     await evaluate(`[...document.querySelectorAll('[data-event-card][aria-label^="Morning inbox summary"]')].at(-1).click(); true`);
-    await expect.poll(panel).toContain(EDITED);
+    await expect.poll(panel).toContain("Every day at 10:30 AM · Scout");
+    expect(await panel()).toContain("Send me a summary of my inbox and my calendar.");
     await screenshot("calendar-event-panel");
     await click("Close");
     await click("List");
@@ -378,8 +381,9 @@ async function openApp(server: { url: string; port: number; dataDir: string; log
 
     // 7. Delete one from its panel; Undo one a bot just made from its card.
     await openRow(FAILING);
-    await evaluate("window.confirm = () => true; true");
     await clickIn('aside[aria-label="Automation"]', "Delete");
+    await expect.poll(() => text("[role=alertdialog]")).toContain("Delete");
+    await clickIn("[role=alertdialog]", "Delete");
     await expect.poll(() => rowStatus(FAILING)).toBe("gone");
     await screenshot("deleted");
     await say("Scout", "every friday at 4pm, send me a weekly report", MAIN);
@@ -441,6 +445,18 @@ async function openApp(server: { url: string; port: number; dataDir: string; log
     await noOverflow("the narrow list");
     expect(await evaluate(`(() => { const menu = document.querySelector('button[aria-label="Open bot list"]').getBoundingClientRect(); const back = document.querySelector('main header button[aria-label="Back"]').getBoundingClientRect(); return back.left >= menu.right; })()`), "the Back button sits clear of the menu button").toBe(true);
     await screenshot("narrow-list");
+    await expect.poll(() => evaluate(`(() => {
+      const card = document.querySelector('[data-automation]').closest('.bui-card').getBoundingClientRect();
+      return Boolean(document.elementFromPoint(card.left + 4, card.top + 24)?.closest('[data-automation-open]'));
+    })()`), { message: "the first row opens from the leading edge of the card" }).toBe(true);
+    await click("Open bot list");
+    await expect.poll(() => evaluate(`document.activeElement?.hasAttribute("data-bot-list-close")`)).toBe(true);
+    await ui("press", "--keys", "Escape");
+    await expect.poll(() => evaluate(`(() => {
+      const page = document.querySelector("[data-bot-list-chat]");
+      return document.activeElement?.matches('[data-bot-list-trigger][aria-expanded="false"]')
+        && page.getBoundingClientRect().left === 0 && !page.getAnimations().some(animation => animation.transitionProperty === "transform");
+    })()`), { message: "the drawer has settled and returned focus to its trigger" }).toBe(true);
     await openRow(EDITED);
     await expect.poll(panel).toMatch(/recent runs/i);
     await noOverflow("the narrow panel");
@@ -449,8 +465,15 @@ async function openApp(server: { url: string; port: number; dataDir: string; log
     await click("Close");
     await click("Calendar");
     await noOverflow("the narrow calendar");
-    expect(await evaluate(`[...document.querySelectorAll("[aria-pressed=true]")].map((button) => button.textContent.trim())`)).toContain("Day");
+    expect(await evaluate(`[...document.querySelectorAll("[role=radio][aria-checked=true]")].map((button) => button.textContent.trim())`)).toContain("Day");
     await screenshot("narrow-calendar");
+    const grid = 'document.querySelector(\'[role="region"][aria-label="Routine and call calendar"]\')';
+    expect(await evaluate(`${grid}.tabIndex`)).toBe(0);
+    await evaluate(`${grid}.focus(); true`);
+    await ui("press", "--keys", "Home");
+    await expect.poll(() => evaluate(`${grid}.scrollTop`)).toBe(0);
+    await ui("press", "--keys", "PageDown");
+    await expect.poll(() => evaluate(`${grid}.scrollTop`)).toBeGreaterThan(0);
     await click("List");
     await reload();
     await openChat("Scout", MAIN);
@@ -560,7 +583,7 @@ await import(${JSON.stringify(pathToFileURL(join(ROOT, "server", "testing", "fak
     const state = async () => ({ ...(await api("GET", "/api/routines")), ...(await api("GET", "/api/webhooks")) }) as { routines: any[]; runs: any[]; webhooks: any[] };
 
     app = await openApp({ url: cloud.url, port: cloud.port, dataDir: cloud.dataDir, logPath: cloud.logPath }, { shots, bots: { Scout: scout, Ledger: ledger }, proxyHeaders: cloud.owner });
-    const { evaluate, click, screenshot, text, clickIn, rowText, rowStatus, flip, switchState, panel, cardText, clickCard, openAutomations, say } = app;
+    const { ui, evaluate, click, screenshot, text, clickIn, rowText, rowStatus, flip, switchState, panel, cardText, clickCard, openAutomations, say } = app;
 
     await evaluate(`[...document.querySelectorAll("button")].find((button) => button.textContent.trim() === "Skip setup")?.click(); true`);
 
@@ -586,7 +609,7 @@ await import(${JSON.stringify(pathToFileURL(join(ROOT, "server", "testing", "fak
     await evaluate(`${"[...document.querySelectorAll('[data-automation]')]"}.find((item) => item.innerText.includes(${JSON.stringify(FORM)})).querySelector("button").click(); true`);
     await expect.poll(panel).toContain("Copy address");
     expect(await panel()).not.toContain("Keep OpenMausBot open");
-    await evaluate(`document.querySelector('aside[aria-label="Automation"] details summary').click(); true`);
+    await evaluate(`document.querySelector('aside[aria-label="Automation"] [data-disclosure] > button').click(); true`);
     await expect.poll(() => evaluate(`[...document.querySelectorAll('aside[aria-label="Automation"] [data-call]')].map((item) => item.innerText.replace(/\\n/g, " "))`))
       .toEqual([expect.stringMatching(/✗ Wrong secret$/), expect.stringMatching(/✓ Received$/)]);
     expect(await text('aside[aria-label="Automation"] section[aria-label="Last thing it received"]')).toContain('"lead": "Ada Lovelace"');
@@ -612,8 +635,12 @@ await import(${JSON.stringify(pathToFileURL(join(ROOT, "server", "testing", "fak
     await expect.poll(panel, { timeout: 30_000 }).toMatch(/✓\nInbox: 3 new emails, nothing urgent\./);
     const ownersRun = turns().findLast((turn) => String(JSON.stringify(turn.prompt)).includes("Send me a summary of my inbox."));
     expect(ownersRun).toMatchObject({ restricted: false, permissionMode: ownerTurn.permissionMode });
-    const ownersRunThread = (await state()).runs.find((run) => run.routineName === "Morning inbox summary")?.threadId;
-    expect((await api("GET", `/api/threads/${ownersRunThread}/messages`)).messages.filter((message: any) => message.card?.held || message.card?.guestConfined)).toEqual([]);
+    const ownersRunThread = (await state()).runs.find((run) => run.routineName === "Morning inbox summary")?.resultsThreadId;
+    // The run's execution thread is private. Check the delivered result in the owner's visible conversation.
+    expect(ownersRunThread).toBeTruthy();
+    const delivered = (await api("GET", `/api/threads/${ownersRunThread}/messages`)).messages;
+    expect(JSON.stringify(delivered)).toContain("Inbox: 3 new emails, nothing urgent.");
+    expect(delivered.filter((message: any) => message.card?.held || message.card?.guestConfined)).toEqual([]);
     await screenshot("cloud-owner-routine-ran");
     await click("Close");
 
@@ -627,10 +654,18 @@ await import(${JSON.stringify(pathToFileURL(join(ROOT, "server", "testing", "fak
     await expect.poll(async () => (await api("GET", `/api/threads/${ordersThread}/messages`)).messages.find((message: any) => message.card?.held)?.card.held, { timeout: 30_000 }).toBe(OUTSIDE_WHY);
     await expect.poll(panel).toContain("Needs you");
     await clickIn('aside[aria-label="Automation"]', "Answer");
-    await expect.poll(() => evaluate(`Boolean(document.querySelector('[role=region] button[aria-expanded="false"][aria-controls^="approval-details-"]'))`), { timeout: 15_000 }).toBe(true);
-    await evaluate(`document.querySelector('[role=region] button[aria-controls^="approval-details-"]').click(); true`);
-    await expect.poll(() => evaluate(`document.querySelector('[id^="approval-details-"]:not([hidden]) .text-warning')?.innerText ?? ""`)).toBe(OUTSIDE_WHY);
+    const approval = '[data-inbox-panel] [data-ask-card="approval"]';
+    await expect.poll(() => text(approval), { timeout: 15_000 }).toContain(OUTSIDE_WHY);
+    for (const choice of ["deny", "allow"]) {
+      expect(await evaluate(`Boolean(document.querySelector('${approval} [data-inbox-action="${choice}"]:enabled'))`)).toBe(true);
+    }
     await screenshot("cloud-webhook-made-routine-held");
+    await clickIn('[data-inbox-panel] [data-ask-card="approval"]', "Deny");
+    await expect.poll(async () => (await state()).runs.find((run) => run.routineName === "Hourly orders")?.status, { timeout: 30_000 }).toBe("completed");
+    await expect.poll(panel).toContain("Sent. (approval deny)");
+    await expect.poll(() => text(approval)).toBe("");
+    await screenshot("cloud-denied");
+    await ui("press", "--keys", "Escape");
 
     // Deleting a bot takes its automations with it, on a Cloud too.
     await api("POST", "/api/webhooks", { name: "Ledger leads", prompt: "Log the lead.", botId: ledger });

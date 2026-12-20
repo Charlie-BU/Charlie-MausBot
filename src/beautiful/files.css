@@ -1,0 +1,58 @@
+dialog.bui-file-preview {
+  width: min(96vw, 1400px);
+  max-width: none;
+  max-height: 94dvh;
+}
+dialog.bui-file-preview:has([data-markdown-file], [data-markdown-source]) { width: min(96vw, 840px); }
+dialog.bui-file-preview:has(.rich-table) {
+  width: fit-content;
+  min-width: min(96vw, 800px);
+  max-width: min(96vw, 1400px);
+}
+.bui-file-preview .bui-dialog-title {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bui-file-preview .bui-dialog-body { padding: clamp(12px, 2vw, 20px); }
+@media (pointer: fine) {
+  .file-chip .bui-btn-icon, .table-plate .bui-btn-icon { width: 24px; height: 24px; }
+}
+
+.bui-storage {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.bui-storage .bui-progress { background: var(--b-inset); }
+.bui-storage[data-warn] .bui-progress::-webkit-progress-value { background: var(--b-orange); }
+.bui-storage[data-warn] .bui-progress::-moz-progress-bar { background: var(--b-orange); }
+.bui-team-file .bui-dialog-title { min-width: 0; }
+
+[data-frame-loading] { overflow: hidden; background: var(--b-canvas); }
+[data-frame-loading] .bui-progress { height: 3px; }
+[data-frame-loading]::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  width: 35%;
+  border-radius: 3px;
+  background: var(--b-ink-2);
+  animation: bui-frame-wait 1.5s ease-in-out infinite alternate;
+}
+@keyframes bui-frame-wait { from { transform: translateX(-20%); } to { transform: translateX(205%); } }
+@media (prefers-reduced-motion: reduce) {
+  [data-frame-loading]::after { animation: none; }
+}
+[data-reduced-motion="true"] [data-frame-loading]::after { animation: none; }
+
+[data-page-tools] { container-type: inline-size; }
+@container (max-width: 430px) {
+  [data-page-tools] .bui-page-pin-label {
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    position: absolute;
+    clip-path: inset(50%);
+  }
+}

@@ -6,7 +6,7 @@ import { expect, it } from "vitest";
 import { resolveAgentBrowserBinary } from "../../server/browser-engine.ts";
 import { waitForExit } from "../../server/testing/cleanup.ts";
 import { runControlOmb } from "../control-omb.ts";
-import { OPEN_SIDEBAR_TOOLS, UI_TOOLS_DIR } from "./control-omb-ui.ts";
+import { buttonReady, OPEN_SIDEBAR_TOOLS, UI_TOOLS_DIR } from "./control-omb-ui.ts";
 import { fixtureApi } from "./preview-fixture.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
@@ -65,8 +65,7 @@ type Computer = { id: string; name: string; section: string | null; state: strin
     await expect.poll(snapshot).toContain('complementary "Desktops"');
     expect((await receipts()).calls.every((call: { method: string }) => call.method === "GET")).toBe(true);
     await click("Close desktops");
-    // Native <summary> appears in AX but agent-browser does not assign a ref.
-    await evaluate("document.querySelector('summary[aria-label=\"Add to team map\"]').focus(); true");
+    await evaluate("document.querySelector('button[aria-label=\"Add to team map\"]').focus(); true");
     await ui("press", "--keys", "Enter");
     await click("Cloud desktop");
     await expect.poll(() => evaluate("document.activeElement?.id")).toBe("canvas-computer-name");
@@ -127,19 +126,17 @@ type Computer = { id: string; name: string; section: string | null; state: strin
     await expect.poll(snapshot).toContain("Unassign Engineering desktop from Engineering before moving");
     expect((await record(machine.id))?.section).toBe("Engineering");
 
-    // Exercise the native select's change handler; popup keyboard behavior
-    // varies by OS, while confirmation still uses real accessible controls.
-    const selectTeam = async (value: string) => {
+    // Use the real department picker, including its menu and confirmation.
+    const selectTeam = async (label: string) => {
       await expect.poll(() => evaluate(`document.getElementById('computer-team-${machine.id}')?.disabled`)).toBe(false);
-      await expect.poll(() => evaluate(`[...document.getElementById('computer-team-${machine.id}').options].some(option => option.value === ${JSON.stringify(value)})`)).toBe(true);
-      await evaluate(`(() => { const select = document.getElementById('computer-team-${machine.id}');
-        select.focus(); select.value = ${JSON.stringify(value)}; select.dispatchEvent(new Event('change', { bubbles: true })); return select.value; })()`);
+      await click("Department for Engineering desktop", "combobox");
+      await click(label, "option");
     };
-    await selectTeam("unassigned");
+    await selectTeam("Not assigned");
     await expect.poll(snapshot).toContain('alertdialog "Unassign Engineering desktop?"');
     await click("Unassign desktop");
     await expect.poll(async () => (await record(machine.id))?.section).toBeNull();
-    await selectTeam("team:Research");
+    await selectTeam("Research");
     await expect.poll(snapshot).toContain('alertdialog "Assign Engineering desktop to Research?"');
     await click("Assign desktop");
     await expect.poll(async () => (await record(machine.id))?.section).toBe("Research");
@@ -151,7 +148,7 @@ type Computer = { id: string; name: string; section: string | null; state: strin
     await expect.poll(snapshot, { timeout: 10_000 }).not.toContain('complementary "Desktops"');
     await click("Open chat with Ben");
     await expect.poll(snapshot, { timeout: 10_000 }).toContain('log "Conversation with Ben"');
-    await click("Bot's screen");
+    await evaluate(`document.querySelector('[data-tour="computer"]').click(); true`);
     await expect.poll(snapshot, { timeout: 10_000 }).toContain("Ben's screen");
     await expect.poll(snapshot, { timeout: 20_000, interval: 250 }).toContain("Uses Engineering desktop, the cloud desktop this department shares.");
     expect(await snapshot()).not.toContain("Choose Cloud");
@@ -160,8 +157,9 @@ type Computer = { id: string; name: string; section: string | null; state: strin
     await evaluate("location.reload(); true");
     await expect.poll(snapshot, { timeout: 15_000 }).toContain("Actions for Ada");
     await openMap();
-    await expect.poll(snapshot).toContain("Desktop for Research department: Engineering desktop");
-    await click("Desktop for Research department: Engineering desktop");
+    const desktopLabel = "Desktop for Research department: Engineering desktop";
+    await expect.poll(() => evaluate(buttonReady(desktopLabel, "canvas")), { timeout: 10_000 }).toBe(true);
+    await click(desktopLabel);
     await click("Open desktop");
     await expect.poll(snapshot).toContain("Open secure desktop");
     expect((await record(machine.id))?.held).toBe(true);

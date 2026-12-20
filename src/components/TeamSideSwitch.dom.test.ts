@@ -88,6 +88,19 @@ describe("the Just me / Team switch at the top of a team's sidebar", () => {
     expect(host.querySelector("[disabled]")).toBeNull();
   });
 
+  it("navigates both sides with the keyboard, keeping one tab stop", async () => {
+    sidebar(acme());
+    const me = option("me")!;
+    expect(me.tabIndex).toBe(0);
+    expect(option("team")!.tabIndex).toBe(-1);
+    act(() => { me.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true })); });
+    await settle();
+    expect(teamSide()).toBe("team");
+    expect(checked()).toBe("team");
+    expect(option("team")!.tabIndex).toBe(0);
+    expect(me.tabIndex).toBe(-1);
+  });
+
   it("choosing Team shows the shared side and opens this bot's shared chat, making nothing", async () => {
     sidebar(acme({ bots: [bot({ threadId: "ada-own" }), MINE] }));
     act(() => option("team")!.click());

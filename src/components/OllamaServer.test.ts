@@ -31,7 +31,7 @@ describe("the Ollama card's states", () => {
   it("shows the command as one line to copy", () => {
     const markup = renderToStaticMarkup(createElement(OllamaStatusLine, { status: status("no-models") }));
     expect(markup).toContain('data-ollama-state="no-models"');
-    expect(markup).toContain(`<code class="self-start rounded-md bg-inset px-2 py-1 font-mono text-[12px] leading-4 text-ink select-all">${OLLAMA_PULL}</code>`);
+    expect(markup).toContain(`<code class="self-start rounded-bui-chip bg-bui-inset px-2 py-1 font-mono text-[12px] leading-4 text-bui-ink select-all">${OLLAMA_PULL}</code>`);
   });
 
   it("has a few words for the engine list", () => {

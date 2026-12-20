@@ -1,5 +1,6 @@
+import { BuiButton, BuiInput, IconLoader } from "@/beautiful";
 import { useEffect, useRef, useState } from "react";
-import { Hand, Loader2, Minimize2, RefreshCw, Send } from "lucide-react";
+import { Hand, Minimize2, RefreshCw, Send } from "lucide-react";
 import type RFB from "@novnc/novnc";
 import { cn } from "@/lib/cn";
 import { connectDesktop, typeOnDesktop } from "@/lib/desktop-connection";
@@ -72,26 +73,25 @@ export function LiveDesktop({ target, threadId, name, poster, expanded, onExpand
 
   const label = t("computer.viewerTitle", { name });
   const pill = (
-    <span className="pointer-events-none flex items-center gap-1.5 rounded-full bg-black/70 px-2.5 py-1 text-[11px] font-medium text-white shadow-sm">
-      <span className="size-1.5 rounded-full bg-success" aria-hidden="true" />
+    <span className="pointer-events-none flex items-center gap-1.5 rounded-full bg-bui-media/70 px-2.5 py-1 text-[11px] font-medium text-bui-paper shadow-bui-card">
+      <span className="size-1.5 rounded-full bg-bui-green" aria-hidden="true" />
       {t("computer.inControl")}
     </span>
   );
-  const iconButton = "flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-50";
 
   return (
     <div
       data-live-desktop
       data-state={connection}
       data-expanded={expanded ? "true" : undefined}
-      className={cn(expanded ? "fixed inset-0 z-[65] flex flex-col bg-app" : "relative h-full w-full")}
+      className={cn(expanded ? "fixed inset-0 z-[65] flex flex-col bg-bui-page" : "relative h-full w-full")}
       onKeyDown={(event) => {
         if (expanded && event.key === "Escape" && !(event.target instanceof HTMLCanvasElement)) onExpandedChange(false);
       }}
     >
       {expanded && (
-        <header {...dragProps} className={cn("flex shrink-0 flex-wrap items-center gap-2 border-b border-hairline/40 bg-panel px-3 py-2", macInset && "pl-[86px]")}>
-          <span className="min-w-0 truncate text-[13px] font-medium text-ink">{label}</span>
+        <header {...dragProps} className={cn("flex shrink-0 flex-wrap items-center gap-2 border-b border-bui-line bg-bui-surface px-3 py-2", macInset && "pl-[86px]")}>
+          <span className="min-w-0 truncate text-[13px] font-medium text-bui-ink">{label}</span>
           {pill}
           <form
             style={noDragStyle}
@@ -103,49 +103,46 @@ export function LiveDesktop({ target, threadId, name, poster, expanded, onExpand
               setText("");
             }}
           >
-            <input
+            <BuiInput
               value={text}
-              onChange={(event) => setText(event.target.value)}
+              onChange={setText}
               maxLength={4096}
               autoComplete="off"
               autoCapitalize="off"
               spellCheck={false}
               placeholder={t("desktopViewer.text")}
               aria-label={t("desktopViewer.text")}
-              className="w-44 min-w-0 rounded-lg border border-hairline bg-inset px-2.5 py-1.5 text-[12px] text-ink outline-none focus:border-focus max-sm:w-28"
+              className="w-44 min-w-0 max-sm:w-28"
             />
-            <button type="submit" disabled={connection !== "connected" || !text} title={t("desktopViewer.send")} aria-label={t("desktopViewer.send")} className={cn(iconButton, "bg-control text-ink interaction:bg-raised/50")}>
-              <Send size={14} aria-hidden="true" />
-            </button>
+            <BuiButton variant="ghost" size="sm" htmlType="submit" disabled={connection !== "connected" || !text} data-bui-hint={t("desktopViewer.send")} aria-label={t("desktopViewer.send")} icon={<Send size={14} aria-hidden="true" />} />
           </form>
-          <button type="button" style={noDragStyle} onClick={() => onExpandedChange(false)} className={cn(iconButton, "bg-control text-ink interaction:bg-raised/50")}>
+          <BuiButton size="sm" style={noDragStyle} onClick={() => onExpandedChange(false)}>
             <Minimize2 size={14} aria-hidden="true" />
             <span className="max-sm:hidden">{t("desktopViewer.exitFullscreen")}</span>
-          </button>
-          <button type="button" style={noDragStyle} onClick={onHandBack} disabled={handingBack} className={cn(iconButton, "bg-accent font-medium text-accent-ink hover:brightness-110")}>
-            {handingBack ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Hand size={14} aria-hidden="true" />}
+          </BuiButton>
+          <BuiButton icon={<Hand size={14} aria-hidden="true" />} loading={Boolean(handingBack)} variant="primary" size="sm" style={noDragStyle} onClick={onHandBack} disabled={handingBack}>
             {t("computer.handBack")}
-          </button>
+          </BuiButton>
         </header>
       )}
-      <div className={cn("relative overflow-hidden bg-inset", expanded ? "min-h-0 flex-1" : "h-full w-full")}>
+      <div className={cn("relative overflow-hidden bg-bui-inset", expanded ? "min-h-0 flex-1" : "h-full w-full")}>
         {poster && connection !== "connected" && (
           <img src={poster} alt="" aria-hidden="true" className="absolute inset-0 h-full w-full object-contain opacity-50" />
         )}
         <div ref={screen} role="application" aria-label={label} className="absolute inset-0" />
         {connection === "connecting" && (
-          <div role="status" className="pointer-events-none absolute inset-0 flex items-center justify-center gap-2 text-[12px] text-ink-secondary">
-            <Loader2 size={16} className="animate-spin" aria-hidden="true" />
+          <div role="status" className="pointer-events-none absolute inset-0 flex items-center justify-center gap-2 text-[12px] text-bui-muted">
+            <IconLoader size={16} aria-hidden="true" />
             {t("desktopViewer.connecting")}
           </div>
         )}
         {connection === "disconnected" && (
-          <div role="alert" className="absolute inset-x-0 bottom-0 flex flex-col items-center gap-2 bg-card/95 p-3 text-center text-[12px] text-ink-secondary">
+          <div role="alert" className="absolute inset-x-0 bottom-0 flex flex-col items-center gap-2 bg-bui-surface/95 p-3 text-center text-[12px] text-bui-muted">
             <span>{t("desktopViewer.disconnected")}</span>
-            <button type="button" onClick={() => setAttempt((value) => value + 1)} className="flex items-center gap-1.5 rounded-md bg-control px-3 py-1.5 text-ink interaction:bg-raised/50">
+            <BuiButton size="sm" onClick={() => setAttempt((value) => value + 1)}>
               <RefreshCw size={13} aria-hidden="true" />
               {t("desktopViewer.reconnect")}
-            </button>
+            </BuiButton>
           </div>
         )}
       </div>

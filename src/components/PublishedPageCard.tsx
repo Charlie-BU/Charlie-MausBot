@@ -1,13 +1,12 @@
+import { BuiButton } from "@/beautiful";
 import { useState } from "react";
-import { ArrowUpRight, Check, Copy, Globe, Loader2, X } from "lucide-react";
+import { ArrowUpRight, Check, Copy, Globe, X } from "lucide-react";
 import type { PublishedPageCard as Card } from "../../shared/published-page";
 import { cloudPlanLabel } from "@/lib/cloud-plan";
-import { cn } from "@/lib/cn";
 import { useCopyFeedback } from "@/lib/copy-text";
 import { usePageOpener } from "@/lib/page-open";
 import { t } from "@/lib/i18n";
 import { api, useStore, type Message } from "@/state/store";
-import { ASK_CHIP, ASK_CHIP_IDLE, ASK_PRIMARY_BUTTON } from "./AskCard";
 
 const usageLine = (card: Card) => card.usage ? t("chat.page.usage", { pages: card.usage.pages, limit: card.usage.limit }) : null;
 
@@ -38,35 +37,35 @@ export function PublishedPageCard({ message }: { message: Message }) {
   };
   const usage = usageLine(card);
   return (
-    <div data-published-page={card.pageId ?? "limit"} className="w-full max-w-md overflow-hidden rounded-xl border border-hairline/40 bg-panel px-3 py-2.5 text-sm">
+    <div data-published-page={card.pageId ?? "limit"} className="w-full max-w-md overflow-hidden rounded-bui-card border border-bui-line bg-bui-surface px-3 py-2.5 text-sm">
       <div className="flex min-w-0 items-center gap-2">
-        <Globe size={16} className="shrink-0 text-ink-tertiary" aria-hidden="true" />
-        <span dir="auto" className="min-w-0 truncate font-medium text-ink" title={card.title}>{card.title}</span>
-        {usage && <span className="ms-auto shrink-0 text-xs text-ink-tertiary">{usage}</span>}
+        <Globe size={16} className="shrink-0 text-bui-muted" aria-hidden="true" />
+        <span dir="auto" className="min-w-0 truncate font-medium text-bui-ink" data-hint-truncated="" data-bui-hint={card.title}>{card.title}</span>
+        {usage && <span className="ms-auto shrink-0 text-xs text-bui-muted">{usage}</span>}
       </div>
       {card.state === "live" && card.url && <>
-        {card.uncertain && <p role="status" className="mt-1 text-[13px] text-ink-secondary">{t("chat.page.uncertain")}</p>}
+        {card.uncertain && <p role="status" className="mt-1 text-[13px] text-bui-muted">{t("chat.page.uncertain")}</p>}
         <a href={card.url} dir="ltr" onClick={(event) => { event.preventDefault(); openPage(card.url!); }}
-          className="mt-1 block truncate text-[13px] text-accent-text hover:underline">{card.url}</a>
+          className="mt-1 block truncate text-[13px] text-bui-link hover:underline">{card.url}</a>
         <div className="mt-2 flex flex-wrap gap-1.5">
-          <button type="button" onClick={copy} className={cn(ASK_CHIP, ASK_CHIP_IDLE)}>
+          <BuiButton size="sm" onClick={copy}>
             {copied === "copied" ? <Check size={14} /> : <Copy size={14} />}
             {t(copied === "copied" ? "chat.page.copied" : "chat.page.copyLink")}
-          </button>
-          <button type="button" onClick={() => openPage(card.url!)} className={cn(ASK_CHIP, ASK_CHIP_IDLE)}>
+          </BuiButton>
+          <BuiButton size="sm" onClick={() => openPage(card.url!)}>
             <ArrowUpRight size={14} />{t("chat.page.open")}
-          </button>
-          <button type="button" onClick={() => void unpublish()} disabled={busy} className={cn(ASK_CHIP, ASK_CHIP_IDLE)}>
-            {busy ? <Loader2 size={14} className="animate-spin" /> : <X size={14} />}{t("chat.page.unpublish")}
-          </button>
+          </BuiButton>
+          <BuiButton icon={<X size={14} />} loading={Boolean(busy)} danger size="sm" onClick={() => void unpublish()} disabled={busy}>
+            {t("chat.page.unpublish")}
+          </BuiButton>
         </div>
-        {failed && <p role="alert" className="mt-1.5 text-[12px] text-danger">{t("chat.page.unpublishFailed")}</p>}
+        {failed && <p role="alert" className="mt-1.5 text-[12px] text-bui-danger">{t("chat.page.unpublishFailed")}</p>}
       </>}
-      {card.state === "unpublished" && <p className="mt-1 text-[13px] text-ink-secondary">{t("chat.page.unpublished")}</p>}
+      {card.state === "unpublished" && <p className="mt-1 text-[13px] text-bui-muted">{t("chat.page.unpublished")}</p>}
       {card.state === "limit" && <>
-        <p dir="auto" className="mt-1 text-[13px] leading-snug text-ink-secondary">{limitLine(card)}</p>
-        {card.upgrade && bridge && <button type="button" className={cn(ASK_PRIMARY_BUTTON, "mt-2")}
-          onClick={() => dispatch({ type: "openCloudAdd", source: "app_pages" })}>{t("chat.page.morePages")}</button>}
+        <p dir="auto" className="mt-1 text-[13px] leading-snug text-bui-muted">{limitLine(card)}</p>
+        {card.upgrade && bridge && <BuiButton variant="primary" size="sm" className="mt-2"
+          onClick={() => dispatch({ type: "openCloudAdd", source: "app_pages" })}>{t("chat.page.morePages")}</BuiButton>}
       </>}
     </div>
   );

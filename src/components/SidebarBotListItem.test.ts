@@ -377,7 +377,7 @@ describe("archive / delete confirmation", () => {
     expect(markup).toContain("Delete Willow?");
     expect(markup).toContain(">Cancel</button>");
     expect(markup).toContain(">Delete</button>");
-    expect(markup).toContain("bg-danger");
+    expect(markup).toContain("bui-btn-danger");
   });
 });
 
@@ -389,7 +389,7 @@ describe("bot deletion feedback", () => {
     }));
 
     expect(markup).toContain("Deleting the bot and its desktop…");
-    expect(markup).toContain('title="Deleting this bot and any desktop it owns"');
+    expect(markup).toContain('data-bui-hint="Deleting this bot and any desktop it owns"');
     expect(markup).toContain('disabled=""');
     expect(markup).toContain('aria-busy="true"');
   });

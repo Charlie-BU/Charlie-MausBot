@@ -49,7 +49,7 @@ it("stays above Settings and every dialog, and its Allow still answers with one 
     const text = readFileSync(path, "utf8").replace(/\r\n/g, "\n");
     for (const [, z] of text.matchAll(/fixed inset-0\b[^"`\n]*?\bz-\[?(\d+)\]?/g)) dialogLayers.push(Number(z));
     for (const [, z] of text.matchAll(/(?:LAYER = |layer=)"z-\[?(\d+)\]?"/g)) dialogLayers.push(Number(z));
-    for (const [, z] of text.matchAll(/^\.glass-popup-frame \{[^}]*?z-index: (\d+)/gm)) dialogLayers.push(Number(z));
+    for (const [, z] of text.matchAll(/^\.(?:glass-popup-frame|bui-dialog-layer) \{[^}]*?z-index: (\d+)/gm)) dialogLayers.push(Number(z));
   }
   expect(dialogLayers).toContain(50);
   expect(zOf(CLI_LOGIN_LAYER)).toBeGreaterThan(Math.max(...dialogLayers));

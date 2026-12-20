@@ -9,7 +9,7 @@ const fixture = vi.hoisted(() => {
   return {
     advanced: false,
     threadsChosen: true,
-    menus: [] as { ariaLabel: string; items: SidebarMenuItem[]; placement?: string; openOnHover?: boolean; trigger: string }[],
+    menus: [] as { ariaLabel: string; items: SidebarMenuItem[]; trigger: string }[],
     dispatch: vi.fn(),
     run: vi.fn(),
     inspectorOpen: false,
@@ -34,7 +34,11 @@ vi.mock("@/lib/chat-find", async (importOriginal) => ({
 vi.mock("./ContextWarning", () => ({ useContextAction: () => ({ pending: false, run: fixture.run }) }));
 vi.mock("./SidebarPopoverMenu", async (importOriginal) => ({
   ...await importOriginal<typeof import("./SidebarPopoverMenu")>(),
-  SidebarPopoverMenu: (props: { ariaLabel: string; items: SidebarMenuItem[]; placement?: string; openOnHover?: boolean; renderTrigger: (state: { open: boolean }) => React.ReactNode }) => {
+  ActionMenu: (props: { ariaLabel: string; items: SidebarMenuItem[]; children?: React.ReactNode }) => {
+    fixture.menus.push({ ...props, trigger: renderToStaticMarkup(createElement("div", null, props.children)) });
+    return props.children;
+  },
+  SidebarPopoverMenu: (props: { ariaLabel: string; items: SidebarMenuItem[]; renderTrigger: (state: { open: boolean }) => React.ReactNode }) => {
     const trigger = props.renderTrigger({ open: false });
     fixture.menus.push({ ...props, trigger: renderToStaticMarkup(createElement("div", null, trigger)) });
     return trigger;

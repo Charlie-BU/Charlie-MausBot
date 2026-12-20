@@ -101,19 +101,28 @@ async function until<T>(probe: () => Promise<T> | T, what: string, timeoutMs = 3
     const shows = async (text: string) => JSON.stringify(await ui("snapshot")).includes(JSON.stringify(text).slice(1, -1));
     const shot = async (name: string) => { await new Promise((done) => setTimeout(done, 500)); await ui("screenshot", "--out", join(evidenceDir, `${name}.png`)); };
     const press = (selector: string) => evaluate(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) return false; el.click(); return true; })()`);
-    const openPage = async () => {
-      if (!await press('[data-sidebar-nav="published-apps"]')) throw new Error("the Tools section has no Published apps entry");
+    const choose = async (key: "published-apps" | "automations", menuShot?: string) => {
+      const trigger = await evaluate(`innerWidth < 768`)
+        ? '[data-sidebar-phone-bar] button[aria-label="Tools"]'
+        : '[data-sidebar-account]';
+      await until(() => evaluate(`Boolean(document.querySelector('${trigger}'))`), "the navigation menu");
+      await press(trigger);
+      const action = `[role="menu"]:not([inert]) [data-menu-key="${key}"]`;
+      await until(() => evaluate(`Boolean(document.querySelector('${action}'))`), `the ${key} menu entry`);
+      if (menuShot) await shot(menuShot);
+      await press(action);
+      await until(() => evaluate(`!document.querySelector('${action}')`), "the menu to close");
+    };
+    const openPage = async (menuShot?: string) => {
+      await choose("published-apps", menuShot);
       await until(() => evaluate(`Boolean(document.querySelector('[data-published-apps]:not([data-published-apps="loading"])'))`), "the Published apps page to load");
     };
     const cards = () => evaluate(`[...document.querySelectorAll('[data-published-app]')].map((card) => card.querySelector('h2').textContent)`) as Promise<string[]>;
     mkdirSync(evidenceDir, { recursive: true });
     await viewport(1280, 860);
-    // Advanced mode keeps the Tools section in the sidebar; Simple mode has the same entry in the account menu.
 
     // Nothing published yet: the page says what it is and how to get the first app.
-    await until(() => evaluate(`Boolean(document.querySelector('[data-sidebar-nav="published-apps"]'))`), "the Tools section's Published apps entry");
-    await shot("tools-menu-desktop");
-    await openPage();
+    await openPage("tools-menu-desktop");
     expect(await cards()).toEqual([]);
     expect(await evaluate(`document.querySelector('main[aria-label="Published apps"]').textContent`)).toContain("Ask a bot to build a site or app and publish it.");
     await shot("empty-desktop");
@@ -158,10 +167,10 @@ async function until<T>(probe: () => Promise<T> | T, what: string, timeoutMs = 3
     // The same page chrome as Automations and its calendar: the sidebar stays, and the header is the one they share.
     const chrome = () => evaluate(`(() => { const header = document.querySelector("main > header"), title = header.querySelector("h1"), back = header.querySelector("button"), style = getComputedStyle(title);
       const box = (el) => { const r = el.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.height)]; };
-      return { header: box(header), back: box(back), title: box(title).slice(0, 2), font: [style.fontSize, style.fontWeight], sidebar: Boolean(document.querySelector('[data-sidebar-nav="automations"]')),
+      return { header: box(header), back: box(back), title: box(title).slice(0, 2), font: [style.fontSize, style.fontWeight], sidebar: Boolean(document.querySelector('[data-sidebar-account]')?.getClientRects().length),
         main: getComputedStyle(header.parentElement).backgroundColor }; })()`);
     const appsChrome = await chrome();
-    await press('[data-sidebar-nav="automations"]');
+    await choose("automations");
     await until(() => evaluate(`document.querySelector("main > header h1")?.textContent === "Automations"`), "the Automations page");
     await shot("automations-desktop");
     expect(appsChrome).toEqual(await chrome());
@@ -170,7 +179,7 @@ async function until<T>(probe: () => Promise<T> | T, what: string, timeoutMs = 3
 
     // Preview: the bot's chat on the left, the site on the right, in the sandbox.
     await press(`${card(bakery.siteId)} button[aria-label="Preview Bakery order page"]`);
-    await until(() => evaluate(`Boolean(document.querySelector('aside[data-app-preview] iframe[data-app-preview-frame]') && document.querySelector('textarea[aria-label="Message Pepper"]'))`), "the preview beside Pepper's chat");
+    await until(() => evaluate(`Boolean(document.querySelector('aside[data-app-preview] iframe[data-app-preview-frame]') && document.querySelector('[role="textbox"][aria-label="Message Pepper"]'))`), "the preview beside Pepper's chat");
     expect(await evaluate(`(() => { const frame = document.querySelector('aside[data-app-preview] iframe'); return [frame.getAttribute("src"), frame.getAttribute("sandbox"), frame.getAttribute("referrerpolicy")]; })()`))
       .toEqual([bakery.url, "allow-scripts allow-same-origin allow-forms allow-popups", "no-referrer"]);
     await until(() => shows("probe referrer: none"), "the framed site to report its probes");
@@ -228,23 +237,15 @@ async function until<T>(probe: () => Promise<T> | T, what: string, timeoutMs = 3
     await viewport(390, 844);
     // The fixture's own offer card sits over the corner at this width.
     await evaluate(`[...document.querySelectorAll("button")].find((button) => button.textContent.trim() === "Not now")?.click(); true`);
-    await evaluate(`(document.querySelector('[data-sidebar-nav="published-apps"]') ?? document.querySelector('button[aria-label="Tools"], [data-sidebar-phone-bar] button'))?.click(); true`);
-    if (!await evaluate(`Boolean(document.querySelector('[data-published-apps]'))`)) {
-      await shot("tools-menu-phone");
-      await evaluate(`[...document.querySelectorAll('[role="menuitem"], button')].find((item) => item.textContent.trim() === "Published apps")?.click(); true`);
-    }
-    await until(() => evaluate(`Boolean(document.querySelector('[data-published-apps]:not([data-published-apps="loading"])'))`), "the page at phone width");
+    await openPage("tools-menu-phone");
     await shot("page-phone");
     const phoneChrome = await chrome();
-    await evaluate(`document.querySelector('[data-sidebar-phone-bar] button')?.click(); true`);
-    await evaluate(`[...document.querySelectorAll('[role="menuitem"], button')].find((item) => item.textContent.trim() === "Automations")?.click(); true`);
+    await choose("automations");
     await until(() => evaluate(`document.querySelector("main > header h1")?.textContent === "Automations"`), "the Automations page at phone width");
     await shot("automations-phone");
     // Automations' own controls wrap under its title at this width, so only its header is taller.
     expect({ ...phoneChrome, sidebar: null, header: null }).toEqual({ ...await chrome(), sidebar: null, header: null });
-    await evaluate(`document.querySelector('[data-sidebar-phone-bar] button')?.click(); true`);
-    await evaluate(`[...document.querySelectorAll('[role="menuitem"], button')].find((item) => item.textContent.trim() === "Published apps")?.click(); true`);
-    await until(() => evaluate(`Boolean(document.querySelector('[data-published-apps]:not([data-published-apps="loading"])'))`), "the page at phone width again");
+    await openPage();
     await press(`${card(bakery.siteId)} button[aria-label="Preview Bakery order page"]`);
     await until(() => evaluate(`Boolean(document.querySelector('aside[data-app-preview] iframe'))`), "the preview at phone width");
     await until(() => evaluate(`(() => { const box = document.querySelector('aside[data-app-preview]').getBoundingClientRect(); return Math.round(box.left) === 0 && Math.round(box.width) === 390; })()`), "the preview to cover the phone's screen");

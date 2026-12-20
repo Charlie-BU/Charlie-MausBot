@@ -123,6 +123,9 @@ describe("the X card in Apps", () => {
     await mount({});
     expect(card().dataset.xState).toBe("none");
     expect(text()).toContain("Add your treg key");
+    expect(field()).toBeNull();
+    await click("Connect");
+    expect(field()!.type).toBe("password");
     expect(host.querySelector<HTMLAnchorElement>('a[href="https://treg.to"]')?.textContent).toContain("Get a key at treg.to");
     expect(onConnection).toHaveBeenLastCalledWith(false);
     await type(KEY);
@@ -144,6 +147,7 @@ describe("the X card in Apps", () => {
     const setCredential = vi.fn(async (_name: string, value: string) => { server.own = Boolean(value); return configStatus(); });
     (window as unknown as { ogb: unknown }).ogb = { setCredential };
     await mount({});
+    await click("Connect");
     await type(KEY);
     await submit();
     expect(setCredential).toHaveBeenCalledWith("tregApiKey", KEY);
@@ -152,6 +156,7 @@ describe("the X card in Apps", () => {
 
   it("refuses something that is not a key without saving it", async () => {
     await mount({});
+    await click("Connect");
     await type("my treg key");
     await submit();
     expect(text()).toContain("doesn't look like an API key");
@@ -180,7 +185,9 @@ describe("the X card in Apps", () => {
     expect(text()).toContain("Your bots search and read X with your own treg key. Calls are billed to your treg balance.");
     await click("Remove key");
     expect(card().dataset.xState).toBe("none");
-    expect(field()).not.toBeNull();
+    expect(field()).toBeNull();
+    await click("Connect");
+    expect(field()!.value).toBe("");
     expect(onConnection).toHaveBeenLastCalledWith(false);
   });
 

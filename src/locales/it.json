@@ -7023,5 +7023,10 @@
   "chat.notice.phone.denied.alarms": "Sveglie non è consentito sul telefono",
   "chat.notice.phone.write.PHONE_CREATE_ALARM": "Crea sveglia su {phone}",
   "chat.notice.phone.write.PHONE_UPDATE_ALARM": "Aggiorna sveglia su {phone}",
-  "chat.notice.phone.write.PHONE_DELETE_ALARM": "Elimina sveglia su {phone}"
+  "chat.notice.phone.write.PHONE_DELETE_ALARM": "Elimina sveglia su {phone}",
+  "routines.repeat.interval": "Intervallo fisso",
+  "routines.interval.on": "Giorni di esecuzione",
+  "routines.interval.during": "Fascia oraria",
+  "routines.interval.ends": "Fine",
+  "routines.editor.currentSetupHint": "Usa il modello e il computer configurati per il bot. Puoi usare anche il tuo server."
 }

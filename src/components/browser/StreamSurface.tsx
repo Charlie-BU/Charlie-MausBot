@@ -1,3 +1,4 @@
+import { BuiButton, BuiFileUpload, BuiInput, IconLoader } from "@/beautiful";
 import { OverlayPresence } from "@/components/ModalPresence";
 // Adapted from pingdotgg/t3code@00cdceb1 apps/web/src/browser/ServerBrowserSurface.tsx, MIT License, Copyright (c)
 // 2026 T3 Tools Inc. (full text in third_party/t3-code/LICENSE); modified: OpenMausBot's UI, the panel picks the
@@ -5,7 +6,7 @@ import { OverlayPresence } from "@/components/ModalPresence";
 // first press takes the browser, Shift+Escape returns to the address bar, a larger frame cap is sent in place rather
 // than by reconnecting, so the person keeps the browser they hold, and the page's dropdown lists, cursor shape and HTTP
 // sign-in are drawn here.
-import { Download, FileUp, Loader2, X } from "lucide-react";
+import { Download, FileUp, X } from "lucide-react";
 import {
   type FormEvent,
   type KeyboardEvent,
@@ -213,7 +214,6 @@ export function StreamSurface(props: {
   const [notices, setNotices] = useState<Notice[]>([]);
   const [hostSetup, setHostSetup] = useState<PreviewStreamHostSetup | null>(null);
   const noticeId = useRef(0);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const pendingMoveRef = useRef<MouseInput | null>(null);
   const pendingWheelRef = useRef<WheelInput | null>(null);
   const inputFrameRef = useRef<number | null>(null);
@@ -676,7 +676,7 @@ export function StreamSurface(props: {
           }}
         />
         {connected && !painted && !hostSetup ? (
-          <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-ink-secondary" aria-hidden="true"><Loader2 size={22} className="animate-spin" /></div>
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-bui-muted" aria-hidden="true"><IconLoader size={22} /></div>
         ) : null}
         {select && selectAnchor && canvas ? (
           <SelectPopup
@@ -697,38 +697,27 @@ export function StreamSurface(props: {
           />
         ) : null}
         <OverlayPresence>{fileChooser && you ? (
-          <div className="absolute inset-x-3 top-3 z-20 mx-auto flex max-w-sm flex-col gap-2 rounded-xl border border-hairline/60 bg-card p-3 text-ink shadow-xl" role="dialog" aria-label={t("browser.page.chooseFilesLabel")}>
+          <div className="absolute inset-x-3 top-3 z-20 mx-auto flex max-w-sm flex-col gap-2 rounded-bui-card border border-bui-line bg-bui-surface p-3 text-bui-ink shadow-bui-overlay" role="dialog" aria-label={t("browser.page.chooseFilesLabel")}>
             <p className="flex items-center gap-2 text-[13px]"><FileUp size={14} aria-hidden="true" />{t(fileChooser.multiple ? "browser.page.asksFiles" : "browser.page.asksFile")}</p>
-            <input
-              ref={fileInputRef}
-              type="file"
-              className="hidden"
-              multiple={fileChooser.multiple}
-              accept={fileChooser.accept}
-              onChange={(event) => {
-                const files = [...(event.currentTarget.files ?? [])];
-                event.currentTarget.value = "";
-                if (files.length > 0) answerFileChooser(files);
-              }}
-            />
             <div className="flex justify-end gap-2">
-              <button type="button" className="rounded-lg px-3 py-1.5 text-[12px] text-ink-secondary interaction:bg-raised/50" onClick={() => answerFileChooser([])}>{t("common.cancel")}</button>
-              <button type="button" className="rounded-lg bg-accent px-3 py-1.5 text-[12px] text-accent-ink" onClick={() => fileInputRef.current?.click()}>{t(fileChooser.multiple ? "browser.page.chooseFiles" : "browser.page.chooseFile")}</button>
+              <BuiButton variant="ghost" size="sm" onClick={() => answerFileChooser([])}>{t("common.cancel")}</BuiButton>
+              <BuiFileUpload compact files={[]} label={t(fileChooser.multiple ? "browser.page.chooseFiles" : "browser.page.chooseFile")}
+                multiple={fileChooser.multiple} accept={fileChooser.accept} onChange={items => answerFileChooser(items.map(item => item.file))} />
             </div>
           </div>
         ) : null}</OverlayPresence>
         <OverlayPresence>{control?.dialog && control.controller !== "another-viewer" ? (
-          <div className="absolute inset-x-3 top-3 z-20 mx-auto flex max-w-sm flex-col gap-2 rounded-xl border border-hairline/60 bg-card p-3 text-ink shadow-xl" role="dialog" aria-label={t("browser.dialog.label")}>
+          <div className="absolute inset-x-3 top-3 z-20 mx-auto flex max-w-sm flex-col gap-2 rounded-bui-card border border-bui-line bg-bui-surface p-3 text-bui-ink shadow-bui-overlay" role="dialog" aria-label={t("browser.dialog.label")}>
             <p className="break-words text-[13px]">{control.dialog.message}</p>
             {you ? (
               <>
-                {control.dialog.type === "prompt" ? <input aria-label={t("browser.dialog.response")} value={promptText} onChange={(event) => setPromptText(event.target.value)} className="rounded-lg bg-inset px-3 py-2 text-[13px] outline-none focus:ring-1 focus:ring-accent" /> : null}
+                {control.dialog.type === "prompt" ? <BuiInput aria-label={t("browser.dialog.response")} value={promptText} onChange={setPromptText} /> : null}
                 <div className="flex justify-end gap-2">
-                  <button type="button" className="rounded-lg px-3 py-1.5 text-[12px] text-ink-secondary interaction:bg-raised/50" onClick={() => direct({ type: "dialog", accept: false })}>{t("browser.dialog.dismiss")}</button>
-                  <button type="button" className="rounded-lg bg-accent px-3 py-1.5 text-[12px] text-accent-ink" onClick={() => direct({ type: "dialog", accept: true, ...(control.dialog?.type === "prompt" ? { promptText } : {}) })}>{t("browser.dialog.accept")}</button>
+                  <BuiButton variant="ghost" size="sm" onClick={() => direct({ type: "dialog", accept: false })}>{t("browser.dialog.dismiss")}</BuiButton>
+                  <BuiButton variant="primary" size="sm" onClick={() => direct({ type: "dialog", accept: true, ...(control.dialog?.type === "prompt" ? { promptText } : {}) })}>{t("browser.dialog.accept")}</BuiButton>
                 </div>
               </>
-            ) : <p className="text-[12px] text-ink-secondary">{t("browser.dialog.takeControl")}</p>}
+            ) : <p className="text-[12px] text-bui-muted">{t("browser.dialog.takeControl")}</p>}
           </div>
         ) : null}</OverlayPresence>
         <OverlayPresence>{authPrompt && you ? (
@@ -745,34 +734,34 @@ export function StreamSurface(props: {
         {notices.length ? (
           <div className="absolute inset-x-3 bottom-3 z-20 flex flex-col items-center gap-2" role="status">
             {notices.map((notice) => (
-              <div key={notice.id} className="flex max-w-full items-center gap-2 rounded-xl border border-hairline/60 bg-card px-3 py-2 text-[12px] text-ink shadow-lg">
+              <div key={notice.id} className="flex max-w-full items-center gap-2 rounded-bui-card border border-bui-line bg-bui-surface px-3 py-2 text-[12px] text-bui-ink shadow-bui-overlay">
                 {notice.kind === "download" ? (
                   <>
                     <Download size={13} aria-hidden="true" className="shrink-0" />
                     <span className="min-w-0 truncate">{t("browser.notice.downloaded", { name: notice.download.fileName })}</span>
-                    <button type="button" className="shrink-0 rounded-md bg-accent px-2 py-0.5 text-accent-ink" onClick={() => { save(notice.download); dismiss(notice.id); }}>{t("common.save")}</button>
+                    <BuiButton variant="primary" size="xs" className="shrink-0" onClick={() => { save(notice.download); dismiss(notice.id); }}>{t("common.save")}</BuiButton>
                   </>
                 ) : notice.kind === "clipboard" ? (
                   <>
                     <span className="min-w-0 truncate">{t("browser.notice.copied")}</span>
-                    <button type="button" className="shrink-0 rounded-md bg-accent px-2 py-0.5 text-accent-ink" onClick={() => { void copyText(notice.text); dismiss(notice.id); }}>{t("common.copy")}</button>
+                    <BuiButton variant="primary" size="xs" className="shrink-0" onClick={() => { void copyText(notice.text); dismiss(notice.id); }}>{t("common.copy")}</BuiButton>
                   </>
-                ) : <span role="alert" className="min-w-0 text-danger">{notice.message}</span>}
-                <button type="button" aria-label={t("browser.dialog.dismiss")} className="shrink-0 rounded-md p-0.5 text-ink-secondary interaction:bg-raised/50" onClick={() => dismiss(notice.id)}><X size={12} /></button>
+                ) : <span role="alert" className="min-w-0 text-bui-danger">{notice.message}</span>}
+                <BuiButton variant="ghost" size="sm" aria-label={t("browser.dialog.dismiss")} onClick={() => dismiss(notice.id)} icon={<X size={12} />} />
               </div>
             ))}
           </div>
         ) : null}
       </div>
       {hostSetup ? (
-        <div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-3 bg-card p-4 text-center">
-          <p role="alert" className="max-w-sm text-[13px] text-ink-secondary">{previewStreamHostSetupMessage(hostSetup)}</p>
+        <div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-3 bg-bui-surface p-4 text-center">
+          <p role="alert" className="max-w-sm text-[13px] text-bui-muted">{previewStreamHostSetupMessage(hostSetup)}</p>
           {hostSetup.need !== "sandbox" ? (
-            <code className="max-w-md select-all break-all rounded-lg bg-inset px-3 py-2 text-left text-[12px] text-ink">{hostSetup.command}</code>
+            <code className="max-w-md select-all break-all rounded-bui-control bg-bui-inset px-3 py-2 text-left text-[12px] text-bui-ink">{hostSetup.command}</code>
           ) : (
-            <a href={PREVIEW_STREAM_SANDBOX_STEPS_URL} target="_blank" rel="noopener noreferrer" className="text-[12px] text-ink underline">Browser sandbox setup steps</a>
+            <a href={PREVIEW_STREAM_SANDBOX_STEPS_URL} target="_blank" rel="noopener noreferrer" className="text-[12px] text-bui-ink underline">Browser sandbox setup steps</a>
           )}
-          <button type="button" className="rounded-lg border border-hairline px-3 py-1.5 text-[12px] text-ink interaction:bg-raised/50" onClick={() => setHostSetup(null)}>{t("common.tryAgain")}</button>
+          <BuiButton size="sm" onClick={() => setHostSetup(null)}>{t("common.tryAgain")}</BuiButton>
         </div>
       ) : null}
     </div>

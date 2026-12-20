@@ -1,3 +1,4 @@
+import { BuiButton, BuiCard } from "@/beautiful";
 import { EffortRow, ModelPicker } from "../ModelPicker";
 import { X } from "lucide-react";
 import { cn } from "@/lib/cn";
@@ -14,29 +15,28 @@ export function ModelSection({ bot }: { bot: Bot }) {
   const modelVariants = state.instances.find((instance) => instance.instanceId === bot.modelSelection.instanceId)?.capabilities?.modelVariants;
   return (
     <div className="flex flex-col gap-4">
-      <div className="rounded-xl bg-card p-4">
+      <BuiCard>
         <ModelPicker
           bot={bot}
           contained
           label={
             <div>
-              <div className="text-[15px] font-medium text-ink">{t("model.section.default")}</div>
-              {draft && <div className="mt-0.5 text-[13px] text-ink-secondary">{t("model.section.starting")}</div>}
+              <div className="text-[14px] font-semibold text-bui-ink">{t("model.section.default")}</div>
+              {draft && <div className="mt-0.5 text-[13px] text-bui-muted">{t("model.section.starting")}</div>}
               <ProposalStatus bot={bot} kind="chief" />
             </div>
           }
         />
-        {!draft && <div className="mt-3 text-[13px] text-ink-secondary">{t("model.section.installationDefault")}</div>}
-      </div>
+        {!draft && <div className="mt-3 text-[13px] text-bui-muted">{t("model.section.installationDefault")}</div>}
+      </BuiCard>
 
       <EffortRow
         bot={bot}
-        className="rounded-xl bg-card p-4"
         label={
           <div>
-            <div className="text-[15px] font-medium text-ink">{modelVariants ? t("model.simple.reasoning") : t("model.section.effort")}</div>
+            <div className="text-[14px] font-semibold text-bui-ink">{modelVariants ? t("model.simple.reasoning") : t("model.section.effort")}</div>
             {/* Codex applies a level to the whole thread and cannot take one back, so this says what the app sends, not where the engine ends up. */}
-            <div className="mt-0.5 text-[13px] text-ink-secondary">
+            <div className="mt-0.5 text-[13px] text-bui-muted">
               {modelVariants ? (draft && t("model.section.startingReasoning")) : t(bot.modelSelection.effort ? "model.section.effortHelp" : "model.section.effortHelpDefault")}
             </div>
             <ProposalStatus bot={bot} kind="chief" />
@@ -55,16 +55,16 @@ export function ModelSection({ bot }: { bot: Bot }) {
 function KeepWarmRow({ bot, workspaceOn, onChange }: { bot: Bot; workspaceOn: boolean; onChange: (value: boolean | null) => void }) {
   const value = bot.cacheKeepWarm === true ? "on" : bot.cacheKeepWarm === false ? "off" : "follow";
   return (
-    <div className="rounded-xl bg-card p-4">
-      <label htmlFor="bot-cache-keepwarm" className="text-[15px] font-medium text-ink">{t("bot.keepWarm.title")}</label>
-      <div className="mt-0.5 text-[13px] text-ink-secondary">{t("bot.keepWarm.help")}</div>
+    <BuiCard>
+      <label htmlFor="bot-cache-keepwarm" className="text-[14px] font-semibold text-bui-ink">{t("bot.keepWarm.title")}</label>
+      <div className="mt-0.5 text-[13px] text-bui-muted">{t("bot.keepWarm.help")}</div>
       <Select className="mt-3 max-w-full" id="bot-cache-keepwarm" value={value}
         onChange={(event) => onChange(event.target.value === "on" ? true : event.target.value === "off" ? false : null)}>
         <option value="follow">{t("bot.keepWarm.follow", { state: t(workspaceOn ? "bot.keepWarm.on" : "bot.keepWarm.off") })}</option>
         <option value="on">{t("bot.keepWarm.on")}</option>
         <option value="off">{t("bot.keepWarm.off")}</option>
       </Select>
-    </div>
+    </BuiCard>
   );
 }
 
@@ -106,30 +106,25 @@ export function FallbackChain({ bot, onChange }: { bot: Bot; onChange: (fallback
   };
 
   return (
-    <div className="rounded-xl bg-card p-4">
-      <div className="text-[15px] font-medium text-ink">{t("model.fallback.title")}</div>
-      <div className="mt-0.5 text-[13px] text-ink-secondary">
+    <BuiCard>
+      <div className="text-[14px] font-semibold text-bui-ink">{t("model.fallback.title")}</div>
+      <div className="mt-0.5 text-[13px] text-bui-muted">
         {t("model.fallback.uses")}
       </div>
       {chain.length > 0 && (
         <ol className="mt-3 flex flex-col gap-1">
           {chain.map((entry, index) => (
-            <li key={index} className="flex items-center gap-2 rounded-lg bg-inset px-3 py-1.5 text-[13px]">
-              <span className="w-4 shrink-0 tabular-nums text-ink-secondary">{index + 1}.</span>
-              <span className="min-w-0 flex-1 truncate text-ink">{nameOf(entry.instanceId)}</span>
+            <li key={index} className="flex items-center gap-2 rounded-bui-control bg-bui-inset px-3 py-1.5 text-[13px]">
+              <span className="w-4 shrink-0 tabular-nums text-bui-muted">{index + 1}.</span>
+              <span className="min-w-0 flex-1 truncate text-bui-ink">{nameOf(entry.instanceId)}</span>
               <Select size="sm" className="max-w-[45%] shrink-0" value={entry.model}
                 aria-label={t("model.fallback.model", { name: nameOf(entry.instanceId) })}
                 onChange={(event) => onChange(chain.map((candidate, at) => at === index ? { ...candidate, model: event.target.value } : candidate))}>
                 {modelsOf(entry, index).map((model) => <option key={model.id} value={model.id}>{model.label}</option>)}
               </Select>
-              <button
-                type="button"
+              <BuiButton variant="ghost" size="sm"
                 onClick={() => onChange(chain.filter((_, at) => at !== index))}
-                aria-label={t("model.fallback.remove", { name: nameOf(entry.instanceId) })}
-                className="shrink-0 rounded p-0.5 text-ink-secondary hover:text-ink"
-              >
-                <X size={13} />
-              </button>
+                aria-label={t("model.fallback.remove", { name: nameOf(entry.instanceId) })} icon={<X size={13} />} />
             </li>
           ))}
         </ol>
@@ -151,6 +146,6 @@ export function FallbackChain({ bot, onChange }: { bot: Bot; onChange: (fallback
           </Select>
         </div>
       )}
-    </div>
+    </BuiCard>
   );
 }

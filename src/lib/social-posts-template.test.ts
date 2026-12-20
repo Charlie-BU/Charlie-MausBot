@@ -48,6 +48,27 @@ describe("social-posts template", () => {
     expect(template).toMatch(/Preview: a close likeness/);
   });
 
+  it("moves focus and selection together without switching other posts", () => {
+    const platforms = { instagram: {}, x: {}, linkedin: {} };
+    mount({ posts: [{ platforms }, { platforms }] });
+    const tabs = [...document.querySelectorAll<HTMLButtonElement>("[data-tab]")];
+    const press = (key: string, next: number) => {
+      document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+      expect(document.activeElement).toBe(tabs[next]);
+      expect(tabs.filter((tab) => tab.tabIndex === 0)).toEqual([tabs[next], tabs[3]]);
+      expect(tabs[next]!.getAttribute("aria-selected")).toBe("true");
+      const active = document.getElementById(tabs[next]!.getAttribute("aria-controls")!)!;
+      expect(active.getAttribute("aria-labelledby")).toBe(tabs[next]!.id);
+      expect(active.classList.contains("off")).toBe(false);
+    };
+    tabs[0]!.focus();
+    press("ArrowLeft", 2);
+    press("ArrowRight", 0);
+    press("End", 2);
+    press("Home", 0);
+    expect(new Set(tabs.map((tab) => tab.id)).size).toBe(6);
+  });
+
   it("counts X as X does: weighted characters, a whole emoji as 2, any link as 23", () => {
     mount(post({ x: { text: "a".repeat(280) } }));
     expect(warnings("x")).toEqual([]);

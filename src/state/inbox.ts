@@ -28,6 +28,26 @@ function store<T>(initial: T) {
 }
 
 const list = store<InboxView | null>(null);
+let sent = 0, shown = 0;
+const responding = store<ReadonlyMap<string, symbol>>(new Map());
+
+export function useInboxResponding(id: string): boolean {
+  const active = () => responding.get().has(id);
+  return useSyncExternalStore(responding.subscribe, active, active);
+}
+
+export function beginInboxResponse(id: string): (() => void) | null {
+  if (responding.get().has(id)) return null;
+  const token = Symbol(id);
+  responding.set(new Map(responding.get()).set(id, token));
+  return () => {
+    if (responding.get().get(id) !== token) return;
+    const next = new Map(responding.get());
+    next.delete(id);
+    responding.set(next);
+  };
+}
+
 export const currentInbox = list.get;
 export const useInboxView = (): InboxView | null => useSyncExternalStore(list.subscribe, list.get, list.get);
 const hasList = () => list.get() !== null;
@@ -39,11 +59,13 @@ export const useInboxSupport = (): InboxSupport => useSyncExternalStore(support.
 /** Tests and previews say what the server does. */
 export const setInboxSupport = support.set;
 /** Tests and previews show a list of their own. */
-export const setInboxView = (view: InboxView | null): void => { list.set(view); support.set(view ? "yes" : "unknown"); };
+export const setInboxView = (view: InboxView | null): void => {
+  shown = ++sent;
+  if (!view) responding.set(new Map());
+  list.set(view);
+  support.set(view ? "yes" : "unknown");
+};
 
-// Every read and every change here takes the next number; a list from the server lands only if nothing later was shown,
-// so an older answer never moves a row back.
-let sent = 0, shown = 0;
 const show = (seq: number, view: InboxView) => {
   if (seq < shown) return;
   shown = seq;
@@ -62,7 +84,11 @@ export function refreshInbox(): Promise<void> {
         readAgain = false;
         const seq = ++sent;
         const view = await api<InboxView>("/api/inbox", { background: true }).catch((error: unknown) => {
-          if ((error as { status?: number }).status === 404) { list.set(null); support.set("no"); }
+          if ((error as { status?: number }).status === 404 && seq >= shown) {
+            shown = seq;
+            list.set(null);
+            support.set("no");
+          }
           return null;
         });
         if (view && Array.isArray(view.rows)) show(seq, view);
@@ -88,25 +114,35 @@ export function useInboxLoader(version: string): void {
 }
 
 const patchRow = (id: string, patch: Partial<InboxRow>) => {
-  shown = ++sent;
   const view = list.get();
-  if (view) list.set({ ...view, rows: view.rows.map((row) => (row.id === id ? { ...row, ...patch } : row)) });
+  const before = view?.rows.find((item) => item.id === id);
+  if (!view || !before) return;
+  const optimistic = { ...before, ...patch };
+  shown = ++sent;
+  list.set({ ...view, rows: view.rows.map((item) => item === before ? optimistic : item) });
+  return () => {
+    const latest = list.get();
+    if (!latest?.rows.includes(optimistic)) return;
+    shown = ++sent;
+    list.set({ ...latest, rows: latest.rows.map((item) => item === optimistic ? before : item) });
+  };
 };
 
-/** Tells the server; if it can't be told, the row goes back to how it was (`undo`) and the list is read again. */
-async function mark(id: string, what: "read" | "done", undo: Partial<InboxRow>): Promise<void> {
+async function mark(id: string, what: "read" | "done"): Promise<void> {
+  const current = list.get()?.rows.find((row) => row.id === id);
+  if (current && (what === "read" ? !current.unread : current.tab === "done")) return;
+  const undo = patchRow(id, what === "read" ? { unread: false } : { tab: "done", unread: false });
   const seq = ++sent;
   const view = await api<InboxView>(`/api/inbox/${id}/${what}`, { method: "POST", background: true }).catch(() => null);
   if (view && Array.isArray(view.rows)) return show(seq, view);
-  patchRow(id, undo);
+  undo?.();
   void refreshInbox();
 }
 
 /** The person read a line: it is no longer bold. */
 export function readInboxRow(row: Pick<InboxRow, "id" | "unread">): void {
   if (!row.unread) return;
-  patchRow(row.id, { unread: false });
-  void mark(row.id, "read", { unread: true });
+  void mark(row.id, "read");
 }
 
 const marking = store(false);
@@ -116,24 +152,34 @@ export const useInboxMarkingAll = (): boolean => useSyncExternalStore(marking.su
 export function markAllInboxRead(): void {
   if (marking.get()) return;
   const view = list.get();
-  if (view) { shown = ++sent; list.set({ ...view, rows: view.rows.map((row) => (row.unread ? { ...row, unread: false } : row)) }); }
+  if (!view?.rows.some((row) => row.unread)) return;
+  const changed = new Set<InboxRow>();
+  const rows = view.rows.map((row) => {
+    if (!row.unread) return row;
+    const updated = { ...row, unread: false };
+    changed.add(updated);
+    return updated;
+  });
+  shown = ++sent;
+  list.set({ ...view, rows });
   const seq = ++sent;
   marking.set(true);
   void api<InboxView>("/api/inbox/read-all", { method: "POST", background: true }).catch(() => null).then((next) => {
     marking.set(false);
     if (next && Array.isArray(next.rows)) return show(seq, next);
+    const latest = list.get();
+    if (latest) list.set({ ...latest, rows: latest.rows.map((row) => changed.has(row) ? { ...row, unread: true } : row) });
     void refreshInbox();
   });
 }
 
 /** An ask the person just answered here: it leaves the list at once, before the server's next read says so. */
-export const settleInboxRow = (row: Pick<InboxRow, "id">): void => patchRow(row.id, { tab: "done", unread: false });
+export const settleInboxRow = (row: Pick<InboxRow, "id">) => patchRow(row.id, { tab: "done", unread: false });
 
 /** The person is done with a line of news: it moves to Done. */
 export function doneInboxRow(row: Pick<InboxRow, "id">): void {
-  const before = list.get()?.rows.find((one) => one.id === row.id);
-  patchRow(row.id, { tab: "done", unread: false });
-  void mark(row.id, "done", before ? { tab: before.tab, unread: before.unread } : {});
+  if (responding.get().has(row.id)) return;
+  void mark(row.id, "done");
 }
 
 /** A reply to a line of news that waits on one: it goes back where the line came from, as a Reply in the chat does. */

@@ -29,7 +29,10 @@ function mount(element: ReturnType<typeof createElement>) {
   document.body.append(container);
   const root = createRoot(container);
   flushSync(() => root.render(element));
-  return { unmount: () => { root.unmount(); container.remove(); } };
+  return {
+    render: (next: ReturnType<typeof createElement>) => flushSync(() => root.render(next)),
+    unmount: () => { root.unmount(); container.remove(); },
+  };
 }
 const button = (label: string) => [...document.querySelectorAll("button")].find((each) => each.textContent?.trim() === label);
 const typeInto = (input: HTMLInputElement, value: string) => {
@@ -105,6 +108,57 @@ describe("Import", () => {
       await new Promise((resolve) => setTimeout(resolve, 20));
       expect(document.querySelector("[data-team-templates]")).toBeNull();
       expect(api).not.toHaveBeenCalledWith("/api/share/library", undefined);
+    } finally { view.unmount(); }
+  });
+
+  it("keeps the latest preview and its source when a previous link finishes later", async () => {
+    let finish!: (value: unknown) => void;
+    const first = new Promise(resolve => { finish = resolve; });
+    const latest = LINK.replace("quill", "news");
+    api.mockReturnValueOnce(first).mockResolvedValueOnce({ details: { ...details, name: "Newsletter" } })
+      .mockResolvedValueOnce({ name: "Newsletter", section: "", bots: [], appsToConnect: 0 });
+    const show = (initialUrl: string) => createElement(ImportDialog, { initialUrl, onClose: vi.fn(), onAdded: vi.fn() });
+    const view = mount(show(LINK));
+    try {
+      await vi.waitFor(() => expect(api).toHaveBeenCalledOnce());
+      view.render(show(latest));
+      await vi.waitFor(() => expect(document.body.textContent).toContain("Newsletter"));
+      finish({ details });
+      await new Promise(resolve => setTimeout(resolve, 0));
+      expect(document.body.textContent).toContain("Newsletter");
+      button("Add")!.click();
+      await vi.waitFor(() => expect(api).toHaveBeenLastCalledWith("/api/share/import", { method: "POST", body: JSON.stringify({ url: latest }) }));
+    } finally { view.unmount(); }
+  });
+
+  it("previews a folder picked on the web with nested relative paths", async () => {
+    api.mockResolvedValue({ details });
+    const view = mount(createElement(ImportDialog, { onClose: vi.fn(), onAdded: vi.fn() }));
+    try {
+      const input = document.querySelector<HTMLInputElement>("[data-import-form] input[type=file][webkitdirectory]")!;
+      const file = new File(["# Quill"], "bot.md", { type: "text/markdown" });
+      Object.defineProperty(file, "webkitRelativePath", { value: "quill/bot.md" });
+      Object.defineProperty(input, "files", { value: [file] });
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+      await vi.waitFor(() => expect(api).toHaveBeenCalledWith("/api/share/import?preview=1", {
+        method: "POST", body: JSON.stringify({ files: { "quill/bot.md": "# Quill" } }),
+      }));
+      await vi.waitFor(() => expect(button("Add")).toBeTruthy());
+    } finally { view.unmount(); }
+  });
+
+  it("lets the person retry after a failed desktop picker without requesting a preview on cancel", async () => {
+    const pick = vi.fn().mockRejectedValueOnce(new Error("Picker unavailable")).mockResolvedValueOnce(null);
+    (window as { ogb?: unknown }).ogb = { pickFolder: pick };
+    const view = mount(createElement(ImportDialog, { onClose: vi.fn(), onAdded: vi.fn() }));
+    try {
+      button("Choose folder…")!.click();
+      await vi.waitFor(() => expect(document.querySelector("[role=alert]")?.textContent).toContain("Picker unavailable"));
+      button("Choose folder…")!.click();
+      await vi.waitFor(() => expect(document.querySelector("[role=alert]")).toBeNull());
+      expect(pick).toHaveBeenCalledTimes(2);
+      expect(api).not.toHaveBeenCalled();
+      expect(button("Choose folder…")!.disabled).toBe(false);
     } finally { view.unmount(); }
   });
 

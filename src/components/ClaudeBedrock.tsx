@@ -1,14 +1,12 @@
+import { BuiButton, BuiDisclosure, BuiInput } from "@/beautiful";
 import { useState } from "react";
-import { Loader2, Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 
 import { api, useStore, type InstanceInfo } from "@/state/store";
 import { t } from "@/lib/i18n";
-import { cn } from "@/lib/cn";
 import { ConfirmDialog } from "./ConfirmDialog";
-import { KEY_FIELD } from "./keys/KeyRow";
 import { PresetProviderMark } from "./ProviderIcons";
 
-const INPUT = cn(KEY_FIELD, "font-sans");
 const TIER_PLACEHOLDER = {
   opusModel: "global.anthropic.claude-opus-5-5",
   sonnetModel: "global.anthropic.claude-sonnet-5-5",
@@ -59,7 +57,7 @@ function BedrockForm({ instance, onDone }: { instance?: InstanceInfo; onDone: ()
   const [error, setError] = useState<string | null>(null);
   const field = (key: keyof Draft) => ({
     value: draft[key],
-    onChange: (event: { target: { value: string } }) => setDraft((current) => ({ ...current, [key]: event.target.value })),
+    onChange: (value: string) => setDraft((current) => ({ ...current, [key]: value })),
     spellCheck: false,
     disabled: saving,
   });
@@ -90,43 +88,42 @@ function BedrockForm({ instance, onDone }: { instance?: InstanceInfo; onDone: ()
   };
 
   return (
-    <form data-claude-bedrock-form={instance?.instanceId ?? "new"} className="flex flex-col gap-2 rounded-xl border border-hairline/50 bg-inset p-3"
+    <form data-claude-bedrock-form={instance?.instanceId ?? "new"} className="flex flex-col gap-2 rounded-bui-card border border-bui-line bg-bui-inset p-3"
       onSubmit={(event) => { event.preventDefault(); void save(); }}>
-      <p className="text-[12px] leading-4 text-ink-secondary">{t("claudeBedrock.awsHint")}</p>
-      <label className="flex flex-col gap-1 text-[12px] font-medium text-ink">
+      <p className="text-[12px] leading-4 text-bui-muted">{t("claudeBedrock.awsHint")}</p>
+      <label className="flex flex-col gap-1 text-[12px] font-medium text-bui-ink">
         {t("claudeBedrock.name")}
-        <input {...field("name")} maxLength={80} autoFocus aria-label={t("claudeBedrock.name")} className={INPUT} />
+        <BuiInput {...field("name")} maxLength={80} autoFocus aria-label={t("claudeBedrock.name")} className="h-8" />
       </label>
-      <label className="flex flex-col gap-1 text-[12px] font-medium text-ink">
+      <label className="flex flex-col gap-1 text-[12px] font-medium text-bui-ink">
         {t("claudeBedrock.profile")}
-        <input {...field("awsProfile")} maxLength={128} placeholder="default" aria-label={t("claudeBedrock.profile")} className={cn(INPUT, "font-mono")} />
+        <BuiInput {...field("awsProfile")} maxLength={128} placeholder="default" aria-label={t("claudeBedrock.profile")} className="h-8 font-mono" />
       </label>
-      <label className="flex flex-col gap-1 text-[12px] font-medium text-ink">
+      <label className="flex flex-col gap-1 text-[12px] font-medium text-bui-ink">
         {t("claudeBedrock.region")}
-        <input {...field("awsRegion")} maxLength={32} placeholder="us-east-1" aria-label={t("claudeBedrock.region")} className={cn(INPUT, "font-mono")} />
+        <BuiInput {...field("awsRegion")} maxLength={32} placeholder="us-east-1" aria-label={t("claudeBedrock.region")} className="h-8 font-mono" />
       </label>
-      <label className="flex flex-col gap-1 text-[12px] font-medium text-ink">
+      <label className="flex flex-col gap-1 text-[12px] font-medium text-bui-ink">
         {t("claudeBedrock.model")}
-        <input {...field("model")} maxLength={160} placeholder="global.anthropic.claude-sonnet-5-5" aria-label={t("claudeBedrock.model")} className={cn(INPUT, "font-mono")} />
+        <BuiInput {...field("model")} maxLength={160} placeholder="global.anthropic.claude-sonnet-5-5" aria-label={t("claudeBedrock.model")} className="h-8 font-mono" />
       </label>
-      <p className="text-[12px] leading-4 text-ink-secondary">{t("claudeBedrock.modelHint")}</p>
-      <details className="rounded-lg border border-hairline/40 px-2.5 py-2">
-        <summary className="cursor-pointer text-[12px] font-medium text-ink-secondary outline-none hover:text-ink">{t("claudeBedrock.tiers")}</summary>
+      <p className="text-[12px] leading-4 text-bui-muted">{t("claudeBedrock.modelHint")}</p>
+      <BuiDisclosure className="rounded-bui-control border border-bui-line px-2.5 py-2" summary={t("claudeBedrock.tiers")}>
         <div className="mt-2 flex flex-col gap-2">
           {TIERS.map((tier) => (
-            <label key={tier} className="flex flex-col gap-1 text-[12px] font-medium text-ink">
+            <label key={tier} className="flex flex-col gap-1 text-[12px] font-medium text-bui-ink">
               {t(TIER_LABEL[tier])}
-              <input {...field(tier)} maxLength={160} placeholder={TIER_PLACEHOLDER[tier]} aria-label={t(TIER_LABEL[tier])} className={cn(INPUT, "font-mono")} />
+              <BuiInput {...field(tier)} maxLength={160} placeholder={TIER_PLACEHOLDER[tier]} aria-label={t(TIER_LABEL[tier])} className="h-8 font-mono" />
             </label>
           ))}
         </div>
-      </details>
-      {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
+      </BuiDisclosure>
+      {error && <p role="alert" className="text-[12px] text-bui-danger">{error}</p>}
       <div className="flex justify-end gap-2">
-        <button type="button" onClick={onDone} disabled={saving} className="rounded-lg px-3 py-1.5 text-[12px] text-ink-secondary interaction:bg-raised/50 disabled:opacity-50">{t("common.cancel")}</button>
-        <button type="submit" disabled={saving || !ready} className="flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-[12px] font-semibold text-white hover:brightness-110 disabled:opacity-50">
-          {saving && <Loader2 size={13} className="animate-spin" />}{t("common.save")}
-        </button>
+        <BuiButton variant="ghost" size="sm" onClick={onDone} disabled={saving}>{t("common.cancel")}</BuiButton>
+        <BuiButton loading={Boolean(saving)} variant="primary" size="sm" htmlType="submit" disabled={saving || !ready}>
+          {t("common.save")}
+        </BuiButton>
       </div>
     </form>
   );
@@ -158,20 +155,18 @@ function BedrockRow({ instance, onEdit }: { instance: InstanceInfo; onEdit: () =
       <div className="flex min-h-9 items-center gap-3">
         <PresetProviderMark preset="aws" size={16} className="shrink-0" />
         <div className="min-w-0 flex-1">
-          <div className="truncate text-[13px] font-medium text-ink" title={instance.displayName}>{instance.displayName}</div>
-          <div className="truncate font-mono text-[11px] text-ink-secondary">{t("claudeBedrock.rowSubtitle", { profile: bedrock?.awsProfile ?? "", region: bedrock?.awsRegion ?? "" })}</div>
+          <div className="truncate text-[13px] font-medium text-bui-ink" data-hint-truncated="" data-bui-hint={instance.displayName}>{instance.displayName}</div>
+          <div className="truncate font-mono text-[11px] text-bui-muted">{t("claudeBedrock.rowSubtitle", { profile: bedrock?.awsProfile ?? "", region: bedrock?.awsRegion ?? "" })}</div>
         </div>
-        <button type="button" onClick={onEdit} disabled={removing} className="shrink-0 rounded-lg px-2.5 py-1.5 text-[12px] font-medium text-ink-secondary interaction:bg-raised/50 hover:text-ink disabled:opacity-50">
+        <BuiButton variant="ghost" size="sm" onClick={onEdit} disabled={removing} className="shrink-0">
           {t("claudeBedrock.edit")}
-        </button>
-        <button type="button" disabled={removing || usedBy > 0} onClick={() => setConfirming(true)}
-          title={usedBy > 0 ? t("accounts.inUse", { count: String(usedBy) }) : t("accounts.remove")}
+        </BuiButton>
+        <BuiButton loading={Boolean(removing)} variant="ghost" size="sm" disabled={removing || usedBy > 0} onClick={() => setConfirming(true)}
+          data-bui-hint={usedBy > 0 ? t("accounts.inUse", { count: String(usedBy) }) : t("accounts.remove")}
           aria-label={t("claudeBedrock.remove", { name: instance.displayName })}
-          className="flex size-8 shrink-0 items-center justify-center rounded-lg text-danger interaction:bg-danger/10 disabled:cursor-not-allowed disabled:opacity-50">
-          {removing ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
-        </button>
+          className="shrink-0 text-bui-danger" icon={<Trash2 size={14} />} />
       </div>
-      {error && <p role="alert" className="mt-1 text-[12px] text-danger">{error}</p>}
+      {error && <p role="alert" className="mt-1 text-[12px] text-bui-danger">{error}</p>}
       <ConfirmDialog open={confirming} title={t("accounts.removeTitle", { name: instance.displayName })}
         body={t("claudeBedrock.removeBody")} confirmLabel={t("accounts.remove")} tone="neutral" pending={removing}
         onCancel={() => setConfirming(false)} onConfirm={() => void remove()} />
@@ -185,20 +180,20 @@ export function ClaudeBedrockEndpoints() {
   const [open, setOpen] = useState<string | null>(null);
   return (
     <div data-claude-bedrock-endpoints="" className="mt-3 space-y-2">
-      <div className="text-[13px] leading-[18px] text-ink">{t("claudeBedrock.title")}</div>
-      <p className="text-[12px] leading-4 text-ink-secondary">{t("claudeBedrock.hint")}</p>
+      <div className="text-[13px] leading-[18px] text-bui-ink">{t("claudeBedrock.title")}</div>
+      <p className="text-[12px] leading-4 text-bui-muted">{t("claudeBedrock.hint")}</p>
       {instances.length === 0
-        ? <p className="text-[12px] leading-4 text-ink-secondary">{t("claudeBedrock.empty")}</p>
-        : <ul className="divide-y divide-hairline/40 rounded-xl border border-hairline/50 bg-panel/40">
+        ? <p className="text-[12px] leading-4 text-bui-muted">{t("claudeBedrock.empty")}</p>
+        : <ul className="divide-y divide-bui-soft rounded-bui-card border border-bui-line bg-bui-surface/40">
           {instances.map((instance) => open === instance.instanceId
             ? <li key={instance.instanceId} className="p-3"><BedrockForm instance={instance} onDone={() => setOpen(null)} /></li>
             : <BedrockRow key={instance.instanceId} instance={instance} onEdit={() => setOpen(instance.instanceId)} />)}
         </ul>}
       {open === "new"
         ? <BedrockForm onDone={() => setOpen(null)} />
-        : <button type="button" onClick={() => setOpen("new")} className="flex min-h-8 w-fit items-center gap-1.5 rounded-lg px-2 py-1.5 text-[13px] font-medium text-ink-secondary outline-none interaction:bg-raised/50 hover:text-ink focus-visible:ring-2 focus-visible:ring-accent">
+        : <BuiButton variant="ghost" size="sm" onClick={() => setOpen("new")} className="w-fit">
           <Plus size={14} />{t("claudeBedrock.add")}
-        </button>}
+        </BuiButton>}
     </div>
   );
 }

@@ -160,11 +160,11 @@ describe("install from Settings on the server", () => {
     const reason = "`kimi` isn't installed, or isn't on this app's PATH.";
     const engine = npmEngine({ state: "unavailable", reason });
     const quiet = renderToStaticMarkup(createElement(StoreProvider, null, createElement(EngineSetup, { instance: engine, quiet: true })));
-    expect(quiet).toMatch(/<details data-engine-setup-reason="true" class="[^"]*text-ink-tertiary"><summary[^>]*>Details<\/summary><p[^>]*>`kimi` isn&#x27;t installed/);
+    expect(quiet).toMatch(/<div data-engine-setup-reason="true" class="[^"]*text-bui-muted" data-disclosure="closed"><button[^>]*>.*?Details<\/span><\/button>.*?<p[^>]*>`kimi` isn&#x27;t installed/);
     expect(quiet).not.toContain('role="alert"');
-    expect(quiet).not.toContain("text-danger");
+    expect(quiet).not.toContain("text-bui-danger");
     expect(quiet).toContain("Install Kimi here");
-    expect(render(engine)).toMatch(/role="alert" class="[^"]*text-danger">`kimi` isn&#x27;t installed/);
+    expect(render(engine)).toMatch(/role="alert" class="[^"]*text-bui-danger">`kimi` isn&#x27;t installed/);
   });
 
   it("falls back to the terminal command when the server cannot install", () => {

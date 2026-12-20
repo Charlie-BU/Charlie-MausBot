@@ -28,10 +28,10 @@ describe("an empty key row", () => {
     const html = render({ id: "anthropic" });
     expect(html).toContain("Anthropic API key");
     expect(html).toContain("Claude models, billed per token");
-    expect(html).toMatch(/<input[^>]*type="password"[^>]*placeholder="sk-ant-…"[^>]*aria-label="Anthropic API key"[^>]*value=""/);
+    expect(html).toMatch(/<input(?=[^>]*type="password")(?=[^>]*placeholder="sk-ant-…")(?=[^>]*aria-label="Anthropic API key")(?=[^>]*value="")[^>]*>/);
     expect(html).toContain('aria-label="Show key"');
     expect(html.match(/data-key-save=/g)).toHaveLength(1);
-    expect(html).toMatch(/data-key-save="true"[^>]*disabled=""/);
+    expect(html).toMatch(/<button(?=[^>]*data-key-save="true")(?=[^>]*disabled="")/);
     expect(html).toMatch(/<a href="https:\/\/console\.anthropic\.com\/settings\/keys"[^>]*>Get a key/);
     expect(html).not.toContain("Connected");
     expect(html).not.toContain("data-key-masked");

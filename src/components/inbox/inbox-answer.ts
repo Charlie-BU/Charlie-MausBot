@@ -3,6 +3,7 @@ import type { InboxRow } from "../../../shared/inbox";
 import { personWait, type PersonWaitKind } from "../../../shared/person-wait";
 import type { Message } from "@/state/store";
 import { t } from "@/lib/i18n";
+import { outboundSummary, toolLabel } from "@/lib/approval-summary";
 import { cardQuestions } from "../QuestionCard";
 import { accessRequestWords } from "../bot-access/access-card";
 import { senderLabel, subjectOf, textOf } from "./inbox-view";
@@ -54,6 +55,12 @@ export function choicesLine(row: InboxRow): string | null {
 
 const firstLine = (text: string) => text.split("\n").map((line) => line.replace(/^[#>*\-\s]+/, "").trim()).find(Boolean) ?? "";
 
+function structuredArguments(text: string): boolean {
+  const start = text.trimStart()[0];
+  if (start !== "{" && start !== "[") return false;
+  try { JSON.parse(text); return true; } catch { return false; }
+}
+
 /** What a line is about, in a few words: a question's short header or its first line, what an approval asks for, the
  * password or site asked for, else the first line of what it says. */
 export function headlineOf(row: InboxRow): string {
@@ -64,7 +71,11 @@ export function headlineOf(row: InboxRow): string {
     const question = row.card && !row.card.tool ? singleQuestion(row) : null;
     if (question) return question.header ?? firstLine(accessRequestWords(row.card)?.question ?? question.question);
     if (row.card?.questionRequest) return row.card.questionRequest.questions[0]?.header ?? subjectOf(row);
-    return firstLine(row.card?.subtitle || row.card?.title || row.text) || subjectOf(row);
+    const detail = row.card?.subtitle || row.card?.title || row.text;
+    if (row.card?.tool && row.card.tool !== "Bash" && row.card.tool !== "shell" && structuredArguments(detail)) {
+      return outboundSummary(row.card)?.headline ?? toolLabel(row.card.tool);
+    }
+    return firstLine(detail) || subjectOf(row);
   }
   return firstLine(textOf(row)) || subjectOf(row);
 }
@@ -79,10 +90,14 @@ export function snippetOf(row: InboxRow): string | null {
 
 /** The search box keeps a line whose sender, conversation, headline, words or choices hold every word typed. */
 export function matchesSearch(row: InboxRow, query: string): boolean {
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  if (!words.length) return true;
-  const hay = [senderLabel(row), row.origin?.title ?? "", headlineOf(row), textOf(row), choicesLine(row) ?? ""].join(" ").toLowerCase();
-  return words.every((word) => hay.includes(word));
+  if (!query.trim()) return true;
+  return matchesInboxText(query, senderLabel(row), row.origin?.title, headlineOf(row), textOf(row), choicesLine(row),
+    row.card?.tool && row.card.subtitle ? firstLine(row.card.subtitle) : null);
+}
+
+export function matchesInboxText(query: string, ...parts: (string | null | undefined)[]): boolean {
+  const hay = parts.join(" ").toLowerCase();
+  return query.toLowerCase().split(/\s+/).every((word) => hay.includes(word));
 }
 
 /** Where the reading view goes once a line is answered: the next line down, else the one above, else back to the list. */

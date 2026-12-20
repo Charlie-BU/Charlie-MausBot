@@ -1,3 +1,4 @@
+import { BuiBadge, BuiButton } from "@/beautiful";
 import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useStore, type Message } from "@/state/store";
 import { t } from "@/lib/i18n";
@@ -18,7 +19,7 @@ import { PAGE_HEIGHT, PAGE_PREVIEW_HEIGHT, PageFullScreen, PageNotes, PagePaneCo
 
 const WIDTH = "max-w-[760px]";
 const CARD_WIDTH = "max-w-[560px]";
-const CARD_TITLE = "truncate px-5 pt-5 text-[17px] font-semibold leading-6 text-ink";
+const CARD_TITLE = "truncate px-5 pt-5 text-[17px] font-semibold leading-6 text-bui-ink";
 const CARD_TITLE_HEIGHT = 44;
 const DOC_REUSE_MS = 60_000;
 
@@ -79,7 +80,7 @@ export function AppMessage({ botId, botName, threadId, message, pool, room }: {
   const payload = message.app;
   if (!isAppPayload(payload) || !threadId) {
     return message.text
-      ? <div className="chat-text w-fit max-w-[min(42rem,78%)] rounded-2xl bg-card px-4 py-2.5 text-[15px] leading-relaxed whitespace-pre-wrap text-ink">{message.text}</div>
+      ? <div className="chat-text w-fit max-w-[min(42rem,78%)] rounded-bui-window bg-bui-surface px-4 py-2.5 text-[15px] leading-relaxed whitespace-pre-wrap text-bui-ink">{message.text}</div>
       : null;
   }
   return <AppRow botId={botId} botName={botName} threadId={threadId} message={message} payload={payload} pool={pool} room={room} />;
@@ -272,15 +273,15 @@ function AppRow({ botId, botName, threadId, message, payload, pool, room }: {
   const previewHeight = height + (titled ? CARD_TITLE_HEIGHT : 0);
   const boxHeight = compact ? Math.min(previewHeight, PAGE_PREVIEW_HEIGHT) : height;
   const body = collapsed ? null : fullScreen && current ? (
-    <div data-app-box className={cn("relative w-full", bordered && !compact && "border-t border-ink/[0.08]")} style={{ height: boxHeight }}>
+    <div data-app-box className={cn("relative w-full", bordered && !compact && "border-t border-bui-line")} style={{ height: boxHeight }}>
       {compact
-        ? <AppPlaceholder height={boxHeight}><span className="ui-pill">{t("chat.preview.closePage")}</span></AppPlaceholder>
+        ? <AppPlaceholder height={boxHeight}><BuiBadge>{t("chat.preview.closePage")}</BuiBadge></AppPlaceholder>
         : <AppPlaceholder height={boxHeight} open={() => setFullScreen(false)} label={t("chat.preview.exitFullScreen")} />}
     </div>
   ) : noPage ? (
-    message.text ? <div dir="auto" className={cn("line-clamp-6 whitespace-pre-wrap text-[13px] leading-[18px] text-ink-secondary", compact ? "px-4 pt-3" : bordered ? "px-4 pb-3" : "pb-2")}>{message.text}</div> : null
+    message.text ? <div dir="auto" className={cn("line-clamp-6 whitespace-pre-wrap text-[13px] leading-[18px] text-bui-muted", compact ? "px-4 pt-3" : bordered ? "px-4 pb-3" : "pb-2")}>{message.text}</div> : null
   ) : (
-    <div data-app-box className={cn("relative w-full", compact && "overflow-hidden", bordered && !compact && "border-t border-ink/[0.08]", point.pointing && "ring-2 ring-inset ring-accent/60")}
+    <div data-app-box className={cn("relative w-full", compact && "overflow-hidden", bordered && !compact && "border-t border-bui-line", point.pointing && "inset-ring-2 inset-ring-bui-brand/60")}
       // The whole card opens the page, so the keyboard must not reach what the preview shows underneath it.
       inert={(compact && Boolean(current) && !point.pointing) || undefined}
       style={{ height: boxHeight }}>
@@ -305,12 +306,12 @@ function AppRow({ botId, botName, threadId, message, payload, pool, room }: {
         <AppPlaceholder height={boxHeight - (titled ? CARD_TITLE_HEIGHT : 0)} loading={slot.live} open={slot.live ? undefined : reloadNow} />
       )}
       {undecided && (
-        <div data-page-settling className="absolute inset-0 bg-composer">
+        <div data-page-settling className="absolute inset-0 bg-bui-surface">
           <AppPlaceholder height={boxHeight} loading />
         </div>
       )}
       {compact && current && !undecided && previewHeight > PAGE_PREVIEW_HEIGHT && (
-        <div data-page-fade aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-composer to-transparent" />
+        <div data-page-fade aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-bui-surface to-transparent" />
       )}
     </div>
   );
@@ -350,9 +351,9 @@ function AppRow({ botId, botName, threadId, message, payload, pool, room }: {
               reloading={fetching && Boolean(current)}
             />
             {current && !point.pointing && (
-              <button type="button" data-page-open onClick={tools.fullScreen.toggle} aria-pressed={fullScreen}
+              <BuiButton variant="ghost" data-page-open onClick={tools.fullScreen.toggle} aria-pressed={fullScreen}
                 aria-label={t(fullScreen ? "chat.preview.closePage" : "chat.preview.openPage")}
-                className="absolute inset-0 cursor-pointer rounded-2xl transition-colors duration-[120ms] interaction:bg-raised/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus motion-reduce:transition-none" />
+                className="absolute inset-0 size-full cursor-pointer rounded-bui-window p-0 active:transform-none transition-colors duration-[120ms] interaction:bg-bui-ink/[0.035] focus-visible:outline-none focus-visible:inset-ring-2 focus-visible:inset-ring-bui-brand motion-reduce:transition-none" />
             )}
           </div>
           {info}

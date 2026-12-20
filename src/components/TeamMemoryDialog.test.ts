@@ -95,3 +95,38 @@ it("restores a historical name even when its detail is unchanged", async () => {
   expect(JSON.parse(request.mock.calls.find(([, init]) => init?.method === "PATCH")![1].body))
     .toEqual({ name: "Earlier colour", detail: entry.detail, expectedRevision: entry.revision });
 });
+
+it.each(["success", "failure"])("isolates a reopened department from an earlier save (%s)", async outcome => {
+  let release!: () => void;
+  const onClose = vi.fn();
+  const onBackgroundError = vi.fn();
+  const show = (open: boolean) => flushSync(() => root.render(createElement(TeamMemoryDialog, {
+    section: "Editing", label: "Editing", open, onClose, onBackgroundError,
+  })));
+  request.mockImplementation(async (_path: string, init?: RequestInit) => {
+    if (init?.method === "PATCH") {
+      await new Promise<void>(resolve => { release = resolve; });
+      if (outcome === "failure") throw new Error("Unable to save Editing");
+      return { entries: [{ ...entry, detail: "Orange", revision: "old-edit" }], loadedIds: [entry.id] };
+    }
+    return { entries: [entry], loadedIds: [entry.id] };
+  });
+  const field = () => document.querySelector<HTMLInputElement>('[aria-label="Colour detail"]');
+  show(true);
+  await vi.waitFor(() => expect(field()?.value).toBe("Green"));
+  field()!.value = "Orange";
+  flushSync(() => field()!.dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
+  expect(document.querySelector<HTMLButtonElement>('[aria-label="Remove Colour"]')!.disabled).toBe(true);
+  flushSync(() => document.querySelector<HTMLButtonElement>('[aria-label="Close department memory"]')!.click());
+  expect(onClose).toHaveBeenCalledOnce();
+  show(false);
+  show(true);
+  await vi.waitFor(() => expect(field()?.disabled).toBe(false));
+  expect(request.mock.calls.filter(([, init]) => !init?.method)).toHaveLength(2);
+  release();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  expect(field()?.value).toBe("Green");
+  expect(document.body.textContent).not.toContain("Your unsaved draft");
+  expect(onBackgroundError.mock.calls).toEqual(outcome === "failure" ? [["Unable to save Editing"]] : []);
+  expect(document.querySelector('[role="alert"]')).toBeNull();
+});

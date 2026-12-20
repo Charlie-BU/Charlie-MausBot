@@ -4,9 +4,9 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { setLocale } from "@/lib/i18n";
 
-const f = vi.hoisted(() => ({ api: vi.fn(), dispatch: vi.fn(), open: vi.fn(async () => true) }));
+const f = vi.hoisted(() => ({ api: vi.fn(), dispatch: vi.fn(), cancel: vi.fn(), open: vi.fn(async () => true) }));
 vi.mock("@/state/store", () => ({ api: f.api, useStore: () => ({ state: { config: { team: { id: "team-acme", name: "Acme" } } }, dispatch: f.dispatch }) }));
-vi.mock("@/lib/connector-oauth", () => ({ reserveConnectionPage: () => ({ open: f.open, cancel: vi.fn() }) }));
+vi.mock("@/lib/connector-oauth", () => ({ reserveConnectionPage: () => ({ open: f.open, cancel: f.cancel }) }));
 const { MemberApps } = await import("./MemberApps");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -19,7 +19,7 @@ const calls = () => f.api.mock.calls.map(([path, init]) => `${(init as RequestIn
 beforeEach(() => {
   setLocale("en");
   apps = [{ slug: "gmail", name: "Gmail", connected: false }, { slug: "googlecalendar", name: "Google Calendar", connected: true }];
-  f.api.mockReset(); f.dispatch.mockReset(); f.open.mockClear();
+  f.api.mockReset(); f.dispatch.mockReset(); f.open.mockClear(); f.cancel.mockClear();
   f.api.mockImplementation(async (path: string, init?: RequestInit) => {
     if (path === "/api/team/my-connections") return { apps };
     if (init?.method === "POST") return { url: "https://connect.example.test/link" };
@@ -64,4 +64,15 @@ it("says so when nothing is theirs to connect, and says the server's own words w
   f.api.mockRejectedValueOnce(new Error("Your own apps can't be connected on Acme yet."));
   await act(async () => { window.dispatchEvent(new Event("focus")); });
   expect(host.querySelector('[role="alert"]')?.textContent).toBe("Your own apps can't be connected on Acme yet.");
+});
+
+it("cancels the reserved tab and ignores a sign-in response after leaving the directory", async () => {
+  await show();
+  let resolve!: (value: unknown) => void;
+  f.api.mockImplementationOnce(() => new Promise((done) => { resolve = done; }));
+  await press("Connect");
+  await act(async () => root.render(null));
+  expect(f.cancel).toHaveBeenCalledOnce();
+  await act(async () => resolve({ url: "https://connect.example.test/late" }));
+  expect(f.open).not.toHaveBeenCalled();
 });

@@ -99,6 +99,7 @@ function SaveToTeamMemory({ dialog, botName }: { dialog: ConversationDialog & { 
   useEffect(() => {
     if (started.current === attempt) return;
     started.current = attempt;
+    retrying.current = false;
     void saveToTeamMemory({ ...dialog, text: dialog.text.slice(0, MEMORY_TEXT_SENT) }).then(
       (answer) => setState({ saved: answer.entry.id }),
       (cause: unknown) => setState({ error: cause instanceof Error ? cause.message : String(cause) }),
@@ -108,7 +109,7 @@ function SaveToTeamMemory({ dialog, botName }: { dialog: ConversationDialog & { 
   if ("error" in state) {
     const retry = async () => { retrying.current = true; setState(null); setAttempt((count) => count + 1); };
     const done = () => { if (retrying.current) retrying.current = false; else closeConversationDialog(); };
-    return <UndoToast text={state.error} actionLabel={t("common.tryAgain")} onDone={done} onUndo={retry} />;
+    return <UndoToast key={attempt} text={state.error} actionLabel={t("common.tryAgain")} onDone={done} onUndo={retry} />;
   }
   return <UndoToast text={t("teamMemorySave.saved", { bot: botName })} onDone={closeConversationDialog}
     onUndo={() => removeTeamMemoryEntry(dialog.botId, state.saved)} />;

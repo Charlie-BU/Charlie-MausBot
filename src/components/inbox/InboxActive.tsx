@@ -1,5 +1,5 @@
-// Under the inbox's lines: what else is going on, each opening where it is. What a team's person has to fix, and the
-// conversations at work, with the pin that keeps them open in the sidebar.
+import { useMemo } from "react";
+import { BuiIconButton } from "@/beautiful";
 import { Pin, PinOff } from "lucide-react";
 import type { InboxView } from "../../../shared/inbox";
 import { t } from "@/lib/i18n";
@@ -9,7 +9,7 @@ import { AttentionThreadRows, crossBotAttentionThreads, type AttentionThread, ty
 import { NeedsYouLine } from "../TeamOwner";
 import { setAttentionPinned, useAttentionPinned } from "./attention-pinned";
 import { closeInbox } from "@/state/inbox";
-import { inboxFixes } from "./inbox-view";
+import { inboxFixes, waitingCount } from "./inbox-view";
 
 /** The conversations this list shows: the work in progress — at work, waiting on a teammate or on the person, or
  * finished but still unread. A conversation the person has read leaves for the finished list below, so the two lists
@@ -57,32 +57,39 @@ export function unreadConversations(entries: readonly AttentionThread[], view?: 
   return entries.filter((entry) => entry.task.unread === true && !lined.has(entry.task.threadId)).length;
 }
 
-export function InboxActive({ view, current, exclude, onJump }: {
-  view: InboxView | null; current?: OpenThread;
-  onJump(entry: AttentionThread): void;
-  /** Conversations the pinned section at the top already shows: these lists leave them out so none appears twice. */
-  exclude?: ReadonlySet<string>;
-}) {
-  const { state } = useStore();
+export function useInboxActivity(view: InboxView | null) {
+  const { state: { bots, groups, pendingQueued } } = useStore();
   const team = useTeamPeople();
+  return useMemo(() => {
+    const entries = inboxAttentionEntries({ bots, groups, pendingQueued }, view);
+    const fixes = inboxFixes(team?.needsYou, view);
+    const count = waitingCount(view) + fixes.length + unreadConversations(entries, view);
+    return { entries, fixes, count };
+  }, [bots, groups, pendingQueued, team?.needsYou, view]);
+}
+
+export function InboxActive({ entries, fixes, searching, current, onJump }: {
+  entries: AttentionThread[];
+  fixes: ReturnType<typeof inboxFixes>;
+  searching: boolean;
+  current?: OpenThread;
+  onJump(entry: AttentionThread): void;
+}) {
   const pinned = useAttentionPinned();
-  const entries = inboxAttentionEntries(state, view).filter((entry) => !exclude?.has(entry.task.threadId));
-  const fixes = inboxFixes(team?.needsYou, view);
   return (
     <>
       {fixes.length > 0 && (
-        <section data-inbox-fixes className="border-t border-hairline/40 px-1.5 py-1.5">
-          {fixes.map((item) => <NeedsYouLine key={`${item.kind}:${item.id}`} item={item} onOpened={closeInbox} />)}
+        <section data-inbox-fixes className="bui-feed-section">
+          {fixes.map((item) => <NeedsYouLine inbox key={`${item.kind}:${item.id}`} item={item} onOpened={closeInbox} />)}
         </section>
       )}
-      {(entries.length > 0 || pinned) && (
-        <section data-inbox-active aria-label={t("attention.title")} className="border-t border-hairline/40 px-1.5 py-1.5">
-          <div className="flex items-center gap-1 px-2 py-0.5">
-            <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-ink-secondary">{t("attention.title")}</span>
-            <button type="button" data-inbox-pin onClick={() => setAttentionPinned(!pinned)} aria-label={t(pinned ? "attention.unpin" : "attention.pin")} title={t(pinned ? "attention.unpin" : "attention.pin")}
-              className="flex size-6 items-center justify-center rounded-md text-ink-secondary interaction:bg-raised/50 hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
-              {pinned ? <PinOff size={14} aria-hidden="true" /> : <Pin size={14} aria-hidden="true" />}
-            </button>
+      {(entries.length > 0 || (pinned && !searching)) && (
+        <section data-inbox-active aria-label={t("attention.title")} className="bui-feed-section">
+          <div className="bui-feed-label">
+            <h3>{t("attention.title")}</h3>
+            <BuiIconButton size="xs" data-inbox-pin onClick={() => setAttentionPinned(!pinned)}
+              label={t(pinned ? "attention.unpin" : "attention.pin")} aria-pressed={pinned}
+              icon={pinned ? <PinOff size={14} aria-hidden /> : <Pin size={14} aria-hidden />} />
           </div>
           <AttentionThreadRows inset entries={entries} unreadDot current={current} onJump={onJump} />
         </section>

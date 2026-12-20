@@ -116,13 +116,13 @@ describe("remote desktop panel entry focus", () => {
   });
 
   it("opens on the Browser view only when Watch asked for it during a browser call", async () => {
-    const pressed = () => document.querySelector<HTMLElement>('[aria-pressed="true"]')?.textContent;
+    const checked = () => document.querySelector<HTMLElement>('[role="radiogroup"] [role="radio"][aria-checked="true"]')?.textContent;
     rememberComputerPanelOpen({ botId: "scout", opener: null, tabs: false, browser: true });
     await open(makeBot());
-    expect(pressed()).toBe("Browser");
+    expect(checked()).toBe("Browser");
     root!.unmount();
     rememberComputerPanelOpen({ botId: "scout", opener: null, tabs: false });
     await open(makeBot());
-    expect(pressed()).toBe("Desktop");
+    expect(checked()).toBe("Desktop");
   });
 });

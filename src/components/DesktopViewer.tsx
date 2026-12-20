@@ -1,3 +1,4 @@
+import { BuiButton, BuiTextArea, useBuiScope } from "@/beautiful";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ChevronLeft, ChevronRight, Clipboard, Keyboard, Maximize, Minimize, Monitor, RefreshCw, Send, X, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/cn";
@@ -104,47 +105,44 @@ export function DesktopViewer() {
   const focusSoon = (id: string) => requestAnimationFrame(() => document.getElementById(id)?.focus());
   const togglePanel = (next: "keyboard" | "clipboard") => setPanel(value => value === next ? null : next);
   const slide = "transition-[width,translate,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none";
-  const action = "ui-button min-h-11 rounded-xl focus-visible:outline-2 focus-visible:outline-focus";
 
   return (
-    <div className="relative flex h-dvh overflow-hidden bg-app text-sm text-ink" style={{ paddingLeft: "env(safe-area-inset-left)", paddingRight: "env(safe-area-inset-right)" }}>
+    <div {...useBuiScope("relative flex h-dvh overflow-hidden bg-bui-page text-[13px] text-bui-ink")} style={{ paddingLeft: "env(safe-area-inset-left)", paddingRight: "env(safe-area-inset-right)" }}>
       <aside aria-label={t("desktopViewer.controls")} aria-hidden={!expanded} inert={!expanded} className={cn("z-10 flex shrink-0 items-center justify-center py-3", slide, expanded ? "w-[72px]" : "w-0")}>
-        <div className={cn("flex max-h-full w-14 shrink-0 flex-col items-center gap-1 overflow-y-auto rounded-2xl border border-hairline bg-panel p-1 shadow-xl", slide, expanded ? "translate-x-0 opacity-100" : "-translate-x-12 opacity-0")}>
-          <div className="relative flex h-11 w-11 shrink-0 items-center justify-center text-ink-secondary" title={status}>
+        <div className={cn("flex max-h-full w-14 shrink-0 flex-col items-center gap-1 overflow-y-auto rounded-bui-window border border-bui-line bg-bui-surface p-1 shadow-bui-overlay", slide, expanded ? "translate-x-0 opacity-100" : "-translate-x-12 opacity-0")}>
+          <div className="relative flex h-11 w-11 shrink-0 items-center justify-center text-bui-muted" title={status}>
             <Monitor size={20} aria-hidden="true" />
-            <span className={cn("absolute right-2 bottom-2 size-2 rounded-full ring-2 ring-panel", connected ? "bg-success" : "bg-warning")} />
+            <span className={cn("absolute right-2 bottom-2 size-2 rounded-full ring-2 ring-bui-surface", connected ? "bg-bui-green" : "bg-bui-orange")} />
           </div>
-          <div className="my-1 h-px w-7 shrink-0 bg-hairline" />
+          <div className="my-1 h-px w-7 shrink-0 bg-bui-line" />
           <ViewerTool id="keyboard" label={t("desktopViewer.keyboard")} icon={Keyboard} disabled={!connected} active={panel === "keyboard"} expanded={panel === "keyboard"} onClick={() => togglePanel("keyboard")} />
           <ViewerTool id="clipboard" label={t("desktopViewer.clipboard")} icon={Clipboard} disabled={!connected} active={panel === "clipboard"} expanded={panel === "clipboard"} onClick={() => togglePanel("clipboard")} />
           {document.fullscreenEnabled && <ViewerTool id="fullscreen" label={t(fullscreen ? "desktopViewer.exitFullscreen" : "desktopViewer.fullscreen")} icon={fullscreen ? Minimize : Maximize} onClick={() => { void toggleFullscreen(); }} />}
-          <div className="my-1 h-px w-7 shrink-0 bg-hairline" />
+          <div className="my-1 h-px w-7 shrink-0 bg-bui-line" />
           <ViewerTool id="retry" label={t("desktopViewer.reconnect")} icon={RefreshCw} onClick={() => { setClipboard(""); setAttempt(value => value + 1); }} />
           <ViewerTool id="hide-controls" label={t("desktopViewer.hideControls")} icon={ChevronLeft} onClick={() => { setExpanded(false); setPanel(null); focusSoon("show-controls"); }} />
         </div>
       </aside>
-      {handleMotion.shown && <div {...handleMotion.exitProps} className={cn("absolute left-0 top-1/2 z-10 -translate-y-1/2 rounded-r-2xl border border-l-0 border-hairline bg-panel p-1 shadow-xl", handleMotion.className)}>
+      {handleMotion.shown && <div {...handleMotion.exitProps} className={cn("absolute left-0 top-1/2 z-10 -translate-y-1/2 rounded-r-2xl border border-l-0 border-bui-line bg-bui-surface p-1 shadow-bui-overlay", handleMotion.className)}>
         <ViewerTool id="show-controls" label={t("desktopViewer.showControls")} icon={ChevronRight} onClick={() => { setExpanded(true); focusSoon("hide-controls"); }} />
       </div>}
 
-      <main className={cn("relative flex min-w-0 flex-1 items-center justify-center overflow-hidden bg-inset", !fullscreen && "my-2 mr-2 rounded-2xl border border-hairline", !fullscreen && !expanded && "ml-2")}>
+      <main className={cn("relative flex min-w-0 flex-1 items-center justify-center overflow-hidden bg-bui-inset", !fullscreen && "my-2 mr-2 rounded-bui-window border border-bui-line", !fullscreen && !expanded && "ml-2")}>
         <div id="screen" ref={screen} role="application" aria-label={t("desktopViewer.title")} className={cn("overflow-hidden", fullscreen ? "h-full w-full" : "h-[95%] w-[95%]")} />
         <div className={connected ? "sr-only" : "pointer-events-none absolute inset-x-3 top-3 flex justify-center"}>
-          <span id="status" role="status" className="max-w-full rounded-full border border-hairline bg-panel/95 px-3 py-1.5 text-center text-xs text-ink-secondary shadow-sm">{status}</span>
+          <span id="status" role="status" className="max-w-full rounded-full border border-bui-line bg-bui-surface/95 px-3 py-1.5 text-center text-xs text-bui-muted shadow-bui-card">{status}</span>
         </div>
-        {controlError && <p role="alert" className="absolute inset-x-3 bottom-3 rounded-xl border border-hairline bg-panel p-3 text-ink">{controlError}</p>}
+        {controlError && <p role="alert" className="absolute inset-x-3 bottom-3 rounded-bui-card border border-bui-line bg-bui-surface p-3 text-bui-ink">{controlError}</p>}
       </main>
 
-      <a id="viewer-notice" href="/novnc-NOTICE.txt" target="_blank" rel="license noopener noreferrer" title={t("desktopViewer.notice")} aria-label={t("desktopViewer.notice")} className="absolute bottom-2 right-2 z-10 flex min-h-6 w-11 items-center justify-center rounded-lg bg-app/80 text-[10px] text-ink-secondary hover:text-ink hover:underline" style={{ marginRight: "env(safe-area-inset-right)", marginBottom: "env(safe-area-inset-bottom)" }}>noVNC</a>
+      <a id="viewer-notice" href="/novnc-NOTICE.txt" target="_blank" rel="license noopener noreferrer" data-bui-hint={t("desktopViewer.notice")} aria-label={t("desktopViewer.notice")} className="absolute bottom-2 right-2 z-10 flex min-h-6 w-11 items-center justify-center rounded-bui-control bg-bui-page/80 text-[10px] text-bui-muted hover:text-bui-ink hover:underline" style={{ marginRight: "env(safe-area-inset-right)", marginBottom: "env(safe-area-inset-bottom)" }}>noVNC</a>
 
       {panelMotion.shown && <section {...panelMotion.exitProps} aria-label={t(keyboardPanel ? "desktopViewer.keyboard" : "desktopViewer.clipboard")} onKeyDown={event => {
         if (event.key === "Escape") { event.stopPropagation(); closePanel(); }
-      }} className={cn("absolute left-[72px] top-1/2 z-20 max-h-[calc(100dvh-24px)] w-[min(320px,calc(100%-84px))] -translate-y-1/2 overflow-y-auto rounded-2xl border border-hairline bg-panel p-4 shadow-2xl", panelMotion.className)} style={{ marginLeft: "env(safe-area-inset-left)" }}>
+      }} className={cn("absolute left-[72px] top-1/2 z-20 max-h-[calc(100dvh-24px)] w-[min(320px,calc(100%-84px))] -translate-y-1/2 overflow-y-auto rounded-bui-window border border-bui-line bg-bui-surface p-4 shadow-2xl", panelMotion.className)} style={{ marginLeft: "env(safe-area-inset-left)" }}>
         <div className="mb-3 flex items-center justify-between gap-2">
           <h1 className="font-medium">{t(keyboardPanel ? "desktopViewer.keyboard" : "desktopViewer.clipboard")}</h1>
-          <button type="button" title={t("desktopViewer.closePanel")} aria-label={t("desktopViewer.closePanel")} onClick={closePanel} className="ui-icon-button shrink-0">
-            <X size={18} aria-hidden="true" />
-          </button>
+          <BuiButton variant="ghost" size="sm" data-bui-hint={t("desktopViewer.closePanel")} aria-label={t("desktopViewer.closePanel")} onClick={closePanel} icon={<X size={18} aria-hidden="true" />} />
         </div>
         <form onSubmit={event => {
           event.preventDefault();
@@ -152,23 +150,22 @@ export function DesktopViewer() {
           typeOnDesktop(rfb.current, text);
           setText("");
         }}>
-          <label className="mb-2 block text-xs leading-relaxed text-ink-secondary" htmlFor={keyboardPanel ? "text" : "clipboard-text"}>{t(keyboardPanel ? "desktopViewer.text" : "desktopViewer.clipboardHint")}</label>
-          <textarea id={keyboardPanel ? "text" : "clipboard-text"} className="w-full resize-y rounded-xl border border-hairline bg-inset p-3 text-base text-ink outline-none focus:border-focus" rows={4} maxLength={keyboardPanel ? 4096 : 65536} autoComplete="off" autoCapitalize="off" spellCheck={false} value={keyboardPanel ? text : clipboard} disabled={!keyboardPanel && !connected} onChange={event => {
-            const value = event.target.value;
+          <label className="mb-2 block text-xs leading-relaxed text-bui-muted" htmlFor={keyboardPanel ? "text" : "clipboard-text"}>{t(keyboardPanel ? "desktopViewer.text" : "desktopViewer.clipboardHint")}</label>
+          <BuiTextArea id={keyboardPanel ? "text" : "clipboard-text"} className="w-full resize-y" rows={4} maxLength={keyboardPanel ? 4096 : 65536} autoComplete="off" autoCapitalize="off" spellCheck={false} value={keyboardPanel ? text : clipboard} disabled={!keyboardPanel && !connected} onChange={(value) => {
             if (keyboardPanel) setText(value);
             else {
               setClipboard(value);
               if (connected) rfb.current?.clipboardPasteFrom(value);
             }
           }} />
-          {keyboardPanel && <button id="send" type="submit" className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-accent px-3 font-medium text-accent-ink transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:opacity-40" disabled={!connected || !text}>
+          {keyboardPanel && <BuiButton variant="primary" block id="send" htmlType="submit" className="mt-3 min-h-11" disabled={!connected || !text}>
             <Send size={16} aria-hidden="true" />{t("desktopViewer.send")}
-          </button>}
+          </BuiButton>}
         </form>
-        {keyboardPanel && <div className="mt-4 grid grid-cols-2 gap-2 border-t border-hairline pt-4">
-          <button className={action} disabled={!connected} onClick={() => rfb.current?.sendKey(0xff09, "Tab")}>{t("desktopViewer.keyTab")}</button>
-          <button className={action} disabled={!connected} onClick={() => rfb.current?.sendKey(0xff1b, "Escape")}>{t("desktopViewer.keyEscape")}</button>
-          <button id="ctrl-alt-del" className={cn(action, "col-span-2")} disabled={!connected} onClick={() => rfb.current?.sendCtrlAltDel()}>{t("desktopViewer.keyCtrlAltDel")}</button>
+        {keyboardPanel && <div className="mt-4 grid grid-cols-2 gap-2 border-t border-bui-line pt-4">
+          <BuiButton className="min-h-11" disabled={!connected} onClick={() => rfb.current?.sendKey(0xff09, "Tab")}>{t("desktopViewer.keyTab")}</BuiButton>
+          <BuiButton className="min-h-11" disabled={!connected} onClick={() => rfb.current?.sendKey(0xff1b, "Escape")}>{t("desktopViewer.keyEscape")}</BuiButton>
+          <BuiButton id="ctrl-alt-del" className="col-span-2 min-h-11" disabled={!connected} onClick={() => rfb.current?.sendCtrlAltDel()}>{t("desktopViewer.keyCtrlAltDel")}</BuiButton>
         </div>}
       </section>}
     </div>
@@ -178,8 +175,5 @@ export function DesktopViewer() {
 function ViewerTool({ id, label, icon: Icon, disabled, active, expanded, onClick }: {
   id?: string; label: string; icon: LucideIcon; disabled?: boolean; active?: boolean; expanded?: boolean; onClick: () => void;
 }) {
-  return <button id={id} type="button" title={label} aria-label={label} aria-pressed={active} aria-expanded={expanded} disabled={disabled} onClick={onClick} className={cn(
-    "ui-icon-button size-11 min-h-11 shrink-0 rounded-xl focus-visible:outline-2 focus-visible:outline-focus",
-    active ? "bg-accent/15 text-accent-text interaction:bg-raised/50" : "text-ink-secondary interaction:bg-raised/50 hover:text-ink",
-  )}><Icon size={19} strokeWidth={1.75} aria-hidden="true" /></button>;
+  return <BuiButton variant="ghost" size="sm" id={id} data-bui-hint={label} aria-label={label} aria-pressed={active} aria-expanded={expanded} disabled={disabled} onClick={onClick} className="size-11 rounded-bui-control aria-pressed:bg-bui-tint aria-pressed:text-bui-link" icon={<Icon size={19} strokeWidth={1.75} aria-hidden="true" />} />;
 }

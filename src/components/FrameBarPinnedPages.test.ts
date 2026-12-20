@@ -136,8 +136,8 @@ describe("pinned pages in the window's top bar", () => {
     fixture.webPanelId = "panel-1";
     layout(1400, 200, 104, 300);
     await mount(createElement(WindowFrameBar));
-    expect(host.querySelector("[data-frame-bar-page='panel-1']")!.className).toContain("text-accent");
-    expect(host.querySelector("[data-frame-bar-page='panel-2']")!.className).not.toContain("text-accent");
+    expect(host.querySelector("[data-frame-bar-page='panel-1']")!.className).toContain("text-bui-link");
+    expect(host.querySelector("[data-frame-bar-page='panel-2']")!.className).not.toContain("text-bui-link");
   });
 });
 

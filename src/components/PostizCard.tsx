@@ -1,5 +1,7 @@
+import { BuiButton, BuiCheckbox, BuiInput, IconLoader } from "@/beautiful";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Check, ExternalLink, Loader2, MoreHorizontal } from "lucide-react";
+import { Check, ExternalLink, MoreHorizontal } from "lucide-react";
 
 import { api, useStore, type ConfigStatus } from "@/state/store";
 import { t } from "@/lib/i18n";
@@ -10,11 +12,8 @@ import { keySaved, keySaveFailure } from "@/lib/product-events";
 import { POSTIZ_API, postizErrorText, postizHost, postizSaveErrorText } from "@/lib/postiz";
 import { isPostizStatus, POSTIZ_CLOUD, POSTIZ_KEY_PAGE, POSTIZ_SERVER, type PostizStatus } from "../../shared/postiz";
 import { cleanKey, looksLikeKey, saveCredential } from "./keys/key-save";
-import { SidebarPopoverMenu } from "./SidebarPopoverMenu";
+import { ActionMenu } from "./SidebarPopoverMenu";
 
-const pill = "inline-flex h-7 min-w-[64px] shrink-0 items-center justify-center gap-2 rounded-full bg-control/80 px-3 text-[13px] font-medium leading-5 text-ink transition-colors interaction:bg-raised/50 disabled:opacity-40";
-const field = "h-8 w-full min-w-0 rounded-lg bg-inset px-2.5 text-[13px] text-ink placeholder:text-ink-secondary focus:outline-none focus:ring-1 focus:ring-accent/50";
-const link = "text-[12px] text-accent-text underline underline-offset-2";
 const SERVER = encodeURIComponent(POSTIZ_SERVER);
 const OWN_SIGN_IN_POLL_MS = 1_500;
 const OWN_SIGN_IN_WAIT_MS = 5 * 60_000;
@@ -22,7 +21,7 @@ const OWN_SIGN_IN_WAIT_MS = 5 * 60_000;
 /** OpenMausBot's own mark for Postiz: no Postiz artwork is bundled. */
 export function PostizIcon() {
   return (
-    <svg viewBox="0 0 40 40" className="size-10 shrink-0 rounded-[8px]" aria-hidden="true">
+    <svg viewBox="0 0 40 40" className="size-9 shrink-0 rounded-bui-control" aria-hidden="true">
       <rect width="40" height="40" rx="10" fill="#612bd3" />
       <path d="M14 29V11h7.2c4.1 0 6.8 2.3 6.8 5.9s-2.7 5.9-6.8 5.9h-3.1V29zm4.1-9.7h2.8c1.9 0 3-0.9 3-2.4s-1.1-2.4-3-2.4h-2.8z" fill="#fff" fillRule="evenodd" />
     </svg>
@@ -215,8 +214,10 @@ export function PostizCard({ refreshKey = 0, onConnection }: {
     }
   };
 
+  const [confirming, setConfirming] = useState(false);
   const disconnect = async () => {
-    if (busy || !window.confirm(t("postiz.disconnectConfirm"))) return;
+    if (busy) return;
+    setConfirming(false);
     setBusy("disconnect");
     setError(null);
     try {
@@ -252,104 +253,101 @@ export function PostizCard({ refreshKey = 0, onConnection }: {
           : refused ? t("postiz.keyRefused")
             : t("postiz.description");
   const menu = (connected || needsSignIn || refused) && (
-    <SidebarPopoverMenu
-      placement="below"
+    <ActionMenu
       ariaLabel={t("postiz.menu")}
       triggerClassName="shrink-0"
-      items={[{ key: "disconnect", label: t("connectors.disconnect"), disabled: busy !== null, onSelect: () => void disconnect() }]}
-      renderTrigger={() => (
-        <span className="inline-flex size-7 items-center justify-center rounded-full bg-control/80 text-ink interaction:bg-raised/50">
-          {busy === "disconnect" ? <Loader2 size={14} className="animate-spin" /> : <MoreHorizontal size={15} aria-hidden="true" />}
-        </span>
-      )}
+      items={[{ key: "disconnect", label: t("connectors.disconnect"), disabled: busy !== null, onSelect: () => setConfirming(true) }]}
+      icon={busy === "disconnect" ? <IconLoader size={14} /> : <MoreHorizontal size={15} aria-hidden="true" />}
     />
   );
   const offerConnect = status !== null && !connected && !blocked;
 
   return (
-    <div data-app-tile="postiz" data-postiz-state={status?.state ?? "loading"} className="flex min-w-0 flex-col rounded-xl px-2 py-2 transition-colors interaction:bg-raised/50">
+    <div data-app-tile="postiz" data-postiz-state={status?.state ?? "loading"} className="bui-catalog-tile">
       <div className="flex items-center gap-3">
         <PostizIcon />
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-1.5">
-            <span className="truncate text-[14px] font-semibold leading-5 text-ink">Postiz</span>
-            {connected && <Check size={13} strokeWidth={2.5} className="shrink-0 text-success" aria-label={t("apps.connected")} />}
+            <span className="truncate text-[13px] font-semibold leading-5 text-bui-ink">Postiz</span>
+            {connected && <Check size={13} strokeWidth={2.5} className="shrink-0 text-bui-success" aria-label={t("apps.connected")} />}
           </div>
-          <p className="truncate text-[13px] leading-[18px] text-ink-secondary" title={description}>{description}</p>
+          <p className="bui-catalog-desc" title={description}>{description}</p>
         </div>
         {waiting ? (
-          <button type="button" onClick={cancel} className={pill}>{t("mcp.auth.cancel")}</button>
+          <BuiButton size="sm" onClick={cancel} className="shrink-0">{t("mcp.auth.cancel")}</BuiButton>
         ) : status === null ? (
           loadFailed
-            ? <button type="button" onClick={() => void load()} className={pill}>{t("connectors.action.retry")}</button>
-            : <button type="button" disabled className={pill} aria-label={t("common.checking")}><Loader2 size={14} className="animate-spin" /></button>
+            ? <BuiButton size="sm" onClick={() => void load()} className="shrink-0">{t("connectors.action.retry")}</BuiButton>
+            : <BuiButton loading size="sm" disabled className="shrink-0" aria-label={t("common.checking")} />
         ) : connected ? menu : offerConnect && !keyMode ? (
           <div className="flex shrink-0 items-center gap-1.5">
-            <button type="button" aria-label={t(needsSignIn || refused ? "postiz.reconnect" : "postiz.connect")} disabled={busy !== null}
-              onClick={() => refused ? (setKeyMode(true), setError(null)) : void connect()} className={pill}>
+            <BuiButton size="sm" aria-label={t(needsSignIn || refused ? "postiz.reconnect" : "postiz.connect")} disabled={busy !== null}
+              onClick={() => refused ? (setKeyMode(true), setError(null)) : void connect()} className="shrink-0">
               {t(needsSignIn || refused ? "connectors.action.reconnect" : "connectors.action.connect")}
-            </button>
+            </BuiButton>
             {menu}
           </div>
         ) : null}
       </div>
-      <div className="ps-[52px]">
+      <div className="bui-catalog-details">
         {waiting && (
-          <div role="status" className="mt-1.5 flex flex-col gap-1.5 text-[12px] text-ink-secondary">
+          <div role="status" className="mt-1.5 flex flex-col gap-1.5 text-[12px] text-bui-muted">
             <p className="flex items-center gap-2">
-              <Loader2 size={12} className="shrink-0 animate-spin" aria-hidden="true" />
+              <IconLoader size={12} className="shrink-0" aria-hidden="true" />
               <span>{t(loadingTools ? "postiz.loadingTools" : "postiz.finishInBrowser")}</span>
               {flow?.authorizationUrl && mcpSignInLink(flow.authorizationUrl) && (
-                <button type="button" onClick={() => void openExternalLink(flow.authorizationUrl!).catch(() => setError(t("mcp.auth.openFailed")))} className={link}>
+                <BuiButton variant="link" onClick={() => void openExternalLink(flow.authorizationUrl!).catch(() => setError(t("mcp.auth.openFailed")))} className="inline-flex items-center gap-1">
                   {t("mcp.auth.openAgain")}
-                </button>
+                </BuiButton>
               )}
             </p>
             {flow?.flowId && flow.pasteBack && (
               <form data-postiz-paste className="flex flex-col gap-1.5" onSubmit={(event) => { event.preventDefault(); void completePasted(); }}>
-                <span className="leading-relaxed text-ink">{t("mcp.auth.pasteBackHint")}</span>
-                <input type="text" value={callbackUrl} onChange={(event) => setCallbackUrl(event.target.value)} autoComplete="off" spellCheck={false}
-                  aria-label={t("mcp.auth.callbackUrl")} placeholder="http://127.0.0.1:…/mcp-oauth/callback?…" className={field} />
-                <button type="submit" disabled={!callbackUrl.trim()} className={pill}>{t("mcp.auth.complete")}</button>
+                <span className="leading-relaxed text-bui-ink">{t("mcp.auth.pasteBackHint")}</span>
+                <BuiInput type="text" value={callbackUrl} onChange={setCallbackUrl} autoComplete="off" spellCheck={false}
+                  aria-label={t("mcp.auth.callbackUrl")} placeholder="http://127.0.0.1:…/mcp-oauth/callback?…" />
+                <BuiButton variant="primary" size="sm" htmlType="submit" disabled={!callbackUrl.trim()} className="shrink-0">{t("mcp.auth.complete")}</BuiButton>
               </form>
             )}
           </div>
         )}
-        {error && <p role="alert" className="mt-1.5 text-[12px] text-danger">{error}</p>}
+        {error && <p role="alert" className="mt-1.5 text-[12px] text-bui-danger">{error}</p>}
         {offerConnect && !waiting && status.team && !person && (
-          <label data-postiz-only-me className="mt-1.5 flex items-center gap-2 text-[12px] text-ink-secondary">
-            <input type="checkbox" checked={onlyMe} onChange={(event) => setOnlyMe(event.target.checked)} /> {t("mcp.team.onlyMe")}
+          <label data-postiz-only-me className="mt-1.5 flex items-center gap-2 text-[12px] text-bui-muted">
+            <BuiCheckbox checked={onlyMe} onChange={(event) => setOnlyMe(event.target.checked)} /> {t("mcp.team.onlyMe")}
           </label>
         )}
-        {person && !connected && !waiting && <p className="mt-1.5 text-[12px] leading-relaxed text-ink-secondary">{t("postiz.personScope")}</p>}
+        {person && !connected && !waiting && <p className="mt-1.5 text-[12px] leading-relaxed text-bui-muted">{t("postiz.personScope")}</p>}
         {offerConnect && !waiting && (keyMode ? (
           <form data-postiz-key-form className="mt-2 flex flex-col gap-2" onSubmit={(event) => { event.preventDefault(); void connectWithKey(); }}>
-            <input type="password" autoComplete="off" spellCheck={false} aria-label={t("postiz.keyField")} placeholder={t("keys.postiz.placeholder")}
-              value={key} disabled={busy === "key"} onChange={(event) => { setError(null); setKey(event.target.value); }} className={field} />
+            <BuiInput type="password" autoComplete="off" spellCheck={false} aria-label={t("postiz.keyField")} placeholder={t("keys.postiz.placeholder")}
+              value={key} disabled={busy === "key"} onChange={(value) => { setError(null); setKey(value); }} />
             {!person && !onlyMe && (
-              <input type="url" autoComplete="off" spellCheck={false} aria-label={t("postiz.addressField")} placeholder={POSTIZ_CLOUD}
-                value={address} disabled={busy === "key"} onChange={(event) => { setError(null); setAddress(event.target.value); }} className={field} />
+              <BuiInput type="url" autoComplete="off" spellCheck={false} aria-label={t("postiz.addressField")} placeholder={POSTIZ_CLOUD}
+                value={address} disabled={busy === "key"} onChange={(value) => { setError(null); setAddress(value); }} />
             )}
-            <p className="text-[12px] leading-relaxed text-ink-secondary">{t(person || onlyMe ? "postiz.keyHelp" : "postiz.keyAndAddressHelp")}</p>
+            <p className="text-[12px] leading-relaxed text-bui-muted">{t(person || onlyMe ? "postiz.keyHelp" : "postiz.keyAndAddressHelp")}</p>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-              <button type="submit" disabled={busy !== null || !key.trim()} className={pill}>
-                {busy === "key" ? <Loader2 size={14} className="animate-spin" /> : t("connectors.action.connect")}
-              </button>
-              <a href={POSTIZ_KEY_PAGE} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[12px] font-medium text-accent-text hover:underline">
+              <BuiButton loading={busy === "key"} variant="primary" size="sm" htmlType="submit" disabled={busy !== null || !key.trim()} className="shrink-0">
+                {t("connectors.action.connect")}
+              </BuiButton>
+              <a href={POSTIZ_KEY_PAGE} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[12px] font-medium text-bui-link hover:underline">
                 {t("postiz.keyLink")}
                 <ExternalLink size={11} aria-hidden="true" />
               </a>
-              <button type="button" onClick={() => { setKeyMode(false); setError(null); }} className="text-[12px] text-ink-secondary underline underline-offset-2 hover:text-ink">
+              <BuiButton variant="link" onClick={() => { setKeyMode(false); setError(null); }} className="inline-flex items-center gap-1">
                 {t("postiz.useSignIn")}
-              </button>
+              </BuiButton>
             </div>
           </form>
         ) : (
-          <button type="button" onClick={() => { setKeyMode(true); setError(null); setAddress(status.selfHosted ? status.address : ""); }} className={`mt-1.5 inline-block ${link}`}>
+          <BuiButton variant="link" onClick={() => { setKeyMode(true); setError(null); setAddress(status.selfHosted ? status.address : ""); }} className="mt-1.5">
             {t("postiz.useKey")}
-          </button>
+          </BuiButton>
         ))}
       </div>
+      <ConfirmDialog open={confirming} title="Postiz" body={t("postiz.disconnectConfirm")} confirmLabel={t("connectors.disconnect")}
+        confirmDisabled={busy !== null} onCancel={() => setConfirming(false)} onConfirm={() => void disconnect()} />
     </div>
   );
 }

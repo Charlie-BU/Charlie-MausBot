@@ -1,5 +1,6 @@
+import { BuiAlert, IconLoader } from "@/beautiful";
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
-import { Database, Loader2 } from "lucide-react";
+import { Database } from "lucide-react";
 import { DATA_ROUTES, type DataRunRequest } from "../../../shared/data-surface";
 import { api, useStore, type Bot } from "@/state/store";
 import { t } from "@/lib/i18n";
@@ -207,19 +208,19 @@ function BotDataPanel({ bot, requestedCard }: { bot: Bot; requestedCard?: { id: 
 
   const empty = sheet && cards.length === 0 && !selection;
   return (
-    <div ref={panel} className="@container/data flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-hairline/50 bg-card text-ink" data-testid="data-panel">
+    <div ref={panel} className="@container/data flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-bui-card border border-bui-line bg-bui-surface text-bui-ink shadow-bui-card" data-testid="data-panel">
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden [container-type:size]" data-testid="data-result">
         {!sheet && !loadError && (
-          <p className="flex items-center justify-center gap-2 py-10 text-[13px] text-ink-secondary" role="status">
-            <Loader2 size={14} className="animate-spin" aria-hidden="true" />{t("data.loading")}
+          <p className="flex items-center justify-center gap-2 py-10 text-[13px] text-bui-muted" role="status">
+            <IconLoader size={14} aria-hidden="true" />{t("data.loading")}
           </p>
         )}
-        {loadError && <p role="alert" className="rounded-xl border border-danger/30 bg-danger/10 px-3 py-2 text-[12px] text-danger">{t("data.loadFailed", { reason: loadError })}</p>}
-        {unavailable && <p role="status" className="px-3 py-8 text-center text-[13px] text-ink-secondary">{t("data.resultUnavailable")}</p>}
+        {loadError && <BuiAlert type="error" content={t("data.loadFailed", { reason: loadError })} />}
+        {unavailable && <p role="status" className="px-3 py-8 text-center text-[13px] text-bui-muted">{t("data.resultUnavailable")}</p>}
         {empty && (
-          <div className="flex flex-col items-center gap-3 px-4 py-8 text-center" data-testid="data-empty">
-            <Database size={22} className="text-ink-secondary" aria-hidden="true" />
-            <p className="px-6 text-[13px] text-ink-secondary">{t("data.empty")}</p>
+          <div className="m-auto flex max-w-80 flex-col items-center gap-3 overflow-auto px-4 py-8 text-center" data-testid="data-empty">
+            <span className="grid size-10 shrink-0 place-items-center rounded-bui-card bg-bui-canvas text-bui-muted"><Database size={18} aria-hidden /></span>
+            <p className="text-[13px] leading-5 text-bui-muted">{t("data.empty")}</p>
           </div>
         )}
         {card && <DataCard key={card.id} bot={bot} card={card} theme={theme} running={running} onCancel={cancel} />}
@@ -229,13 +230,16 @@ function BotDataPanel({ bot, requestedCard }: { bot: Bot; requestedCard?: { id: 
         aria-valuemin={bounds.min} aria-valuemax={bounds.max} aria-valuenow={queryHeight ?? undefined} tabIndex={0}
         onPointerDown={startResize} onPointerMove={moveResize} onPointerUp={endResize} onPointerCancel={endResize}
         onLostPointerCapture={() => { resizeFrom.current = null; }} onKeyDown={resizeByKey} data-testid="data-query-resize"
-        className="group flex h-1.5 shrink-0 cursor-row-resize touch-none items-center justify-center border-t border-hairline/40 hover:bg-accent/10 focus-visible:bg-accent/10 focus-visible:outline-none">
-        <span className="h-0.5 w-8 rounded-full bg-hairline group-hover:bg-accent/60 group-focus-visible:bg-accent/60" />
+        className="group flex h-1.5 shrink-0 cursor-row-resize touch-none items-center justify-center border-t border-bui-line hover:bg-bui-tint focus-visible:bg-bui-tint focus-visible:outline-none">
+        <span className="h-0.5 w-8 rounded-full bg-bui-line group-hover:bg-bui-tint group-focus-visible:bg-bui-tint" />
       </div>
-      <div ref={query} id={queryId} style={{ height: queryHeight ?? undefined }} className="flex min-h-0 shrink-0 flex-col overflow-hidden px-3 py-2" data-testid="data-query">
+      <div ref={query} id={queryId} style={{ height: queryHeight ?? undefined }} className="flex min-h-0 shrink-0 flex-col overflow-hidden bg-bui-inset px-3 pb-2 pt-1" data-testid="data-query">
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <div className="mb-1 flex shrink-0 items-center justify-between text-[12px] font-medium text-bui-muted">
+            {t("data.editor.label")}
+          </div>
           <SqlEditor sql={shown.sql} externalRevision={String(shown.revision)} onChange={edit} />
-          <p role={runError ? "alert" : undefined} title={runError ?? undefined} className="mt-1 h-4 shrink-0 truncate text-[12px] text-danger" data-testid="data-query-error">{runError}</p>
+          <p role={runError ? "alert" : undefined} title={runError ?? undefined} className="mt-1 max-h-8 shrink-0 overflow-auto text-[12px] leading-4 wrap-anywhere text-bui-danger empty:hidden" data-testid="data-query-error">{runError}</p>
         </div>
         <div className="shrink-0"><SourcesStrip sources={tables} /></div>
       </div>

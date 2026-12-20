@@ -1,12 +1,41 @@
-import { useEffect, type ComponentProps, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, type ComponentProps, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { cn } from "@/lib/cn";
-import { roundButtonCls } from "./bot-panel/rows";
+import { BuiIconButton, useBuiScope } from "@/beautiful";
 
 const PANEL = "[data-right-side-panel]";
 const BLOCKING = `:is(dialog[open], [aria-modal="true"], [role="menu"]):not(${PANEL}, [inert], [inert] *)`;
 
+export function focusWithinPanel(target: HTMLElement | null) {
+  if (!target) return;
+  const doc = target.ownerDocument;
+  if (doc.activeElement === doc.body || target.closest(PANEL)?.contains(doc.activeElement)) {
+    target.focus({ preventScroll: true });
+  }
+}
+
+export function useSidePanelFocus(open: boolean, trigger: string) {
+  const ref = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const panel = ref.current;
+    if (!open || !panel) return;
+    const doc = panel.ownerDocument;
+    const previous = doc.activeElement;
+    if (previous === doc.body || previous?.matches(trigger)) {
+      panel.querySelector<HTMLElement>("[data-autofocus]")?.focus({ preventScroll: true });
+    }
+    return () => {
+      if (doc.activeElement !== doc.body && !panel.contains(doc.activeElement)) return;
+      const button = previous instanceof HTMLElement && previous.isConnected && previous.matches(trigger)
+        ? previous : Array.from(doc.querySelectorAll<HTMLElement>(trigger)).find((item) => item.getClientRects().length);
+      button?.focus({ preventScroll: true });
+    };
+  }, [open, trigger]);
+  return ref;
+}
+
 export function useRightSidePanelEscape(name: string, open: boolean, onEscape: () => void) {
+  const dismiss = useEffectEvent(onEscape);
   useEffect(() => {
     if (!open) return;
     const escape = (event: KeyboardEvent) => {
@@ -18,21 +47,18 @@ export function useRightSidePanelEscape(name: string, open: boolean, onEscape: (
       const panel = modal ?? focused ?? panels[panels.length - 1];
       if (panel?.getAttribute("data-right-side-panel") !== name) return;
       event.preventDefault();
-      onEscape();
+      dismiss();
     };
     document.addEventListener("keydown", escape);
     return () => document.removeEventListener("keydown", escape);
-  }, [name, open, onEscape]);
+  }, [name, open]);
 }
 
 export function RightSidePanel({ className, ...props }: ComponentProps<"aside">) {
   return (
     <aside
       {...props}
-      className={cn(
-        "relative flex h-full max-w-full shrink-0 flex-col overflow-hidden border-s-[0.5px] border-ink/[0.06] bg-app aria-[modal=true]:shadow-xl",
-        className,
-      )}
+      {...useBuiScope(cn("bui-side-panel relative flex h-full max-w-full shrink-0 flex-col overflow-hidden", className))}
     />
   );
 }
@@ -43,11 +69,9 @@ export function RightSidePanelHeader({ children, label, onClose, className, ...p
   onClose: () => void;
 }) {
   return (
-    <div {...props} className={cn("flex h-[50px] shrink-0 items-start gap-2.5 px-[13px] pt-[13px]", className)}>
+    <div {...props} className={cn("bui-side-head flex min-h-[50px] shrink-0 items-start gap-2.5 px-4 pt-[13px]", className)}>
       {children}
-      <button type="button" data-side-panel-close onClick={onClose} aria-label={label} title={label} className={roundButtonCls}>
-        <X size={16} aria-hidden="true" />
-      </button>
+      <BuiIconButton data-side-panel-close onClick={onClose} label={label} icon={<X size={16} aria-hidden />} />
     </div>
   );
 }

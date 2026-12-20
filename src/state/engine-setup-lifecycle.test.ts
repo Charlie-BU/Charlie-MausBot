@@ -39,8 +39,10 @@ it("recovers from offline, detects installation, and becomes ready on focus with
   try {
     await act(async () => root.render(createElement(StoreProvider, null, createElement(Preview))));
     await act(async () => controls.refreshInstances({ reportErrors: true }));
-    const card = host.querySelector("details")!;
-    card.open = true;
+    const card = host.querySelector('[data-engine-card="kimi"]')!;
+    const trigger = card.querySelector<HTMLButtonElement>("button[aria-expanded]")!;
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    await act(async () => trigger.click());
     expect(host.textContent).toContain("Set up Kimi");
     offline = true;
     await check();
@@ -51,13 +53,13 @@ it("recovers from offline, detects installation, and becomes ready on focus with
     await check();
     expect(host.textContent).toContain("Sign in to Kimi");
     expect(host.textContent).toContain("Sign-in required");
-    expect(host.querySelector("details")).toBe(card);
-    expect(card.open).toBe(true);
+    expect(host.querySelector('[data-engine-card="kimi"]')).toBe(card);
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
     snapshot = { state: "available", authenticated: true, version: "1.0.0" };
     await act(async () => { window.dispatchEvent(new Event("focus")); });
     expect(host.textContent).toContain("Ready to use");
-    expect(host.querySelector("details")).toBe(card);
-    expect(card.open).toBe(true);
+    expect(host.querySelector('[data-engine-card="kimi"]')).toBe(card);
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
   } finally {
     act(() => root.unmount()); host.remove();
   }

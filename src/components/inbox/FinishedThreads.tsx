@@ -1,10 +1,6 @@
-import { sidebarRowTone } from "../SidebarRowMarkers";
-// The conversations that are finished and already read, under the Inbox's active list, so a thread the person
-// just read stays findable for a while instead of vanishing. Nothing here is stored: a thread qualifies while it is
-// idle, has nothing unread and is not archived, and the ten most recent ones are shown.
+import { BuiListRow } from "@/beautiful";
 import { CheckCircle2 } from "lucide-react";
 import type { Bot, Group, Task } from "@/state/store";
-import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { roomThreadSpeakerId, roomThreadWorking } from "@/lib/room-threads";
 import { attentionOwnerName, isOpenThread, type AttentionThread, type OpenThread } from "../SidebarBotActivity";
@@ -55,44 +51,30 @@ export function finishedThreads(bots: readonly Bot[], groups: readonly Group[] =
   return found.sort((a, b) => b.at - a.at).slice(0, limit).map(({ at: _at, ...row }) => row);
 }
 
-export function FinishedThreads({ bots, groups, queued, readThreads, exclude, now, current, onOpen }: {
-  bots: readonly Bot[];
-  groups: readonly Group[];
-  queued: Record<string, unknown[]>;
-  /** Conversations the person has already read in the Inbox, even if the chat itself was never opened. */
-  readThreads?: ReadonlySet<string>;
-  /** Conversations the pinned section at the top already shows: this list leaves them out. */
-  exclude?: ReadonlySet<string>;
+export function FinishedThreads({ rows, now, current, onOpen }: {
+  rows: AttentionThread[];
   /** The clock the row's last-activity label is relative to. */
   now: number;
   /** The conversation the chat window has open, marked like a selected sidebar row. */
   current?: OpenThread;
   onOpen(row: FinishedThread): void;
 }) {
-  const rows = finishedThreads(bots, groups, queued, FINISHED_LIMIT, readThreads, exclude);
   if (!rows.length) return null;
   return (
-    <section data-inbox-finished aria-label={t("inbox.settled.title")} className="border-t border-hairline/40 px-1.5 py-1.5">
-      <div className="flex items-center gap-1 px-2 py-0.5">
-        <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-ink-secondary">{t("inbox.settled.title")}</span>
-      </div>
+    <section data-inbox-finished aria-label={t("inbox.settled.title")} className="bui-feed-section">
+      <h3 className="bui-feed-label">{t("inbox.settled.title")}</h3>
       {rows.map((row) => {
         const name = attentionOwnerName(row);
         const at = threadRecency(row.task);
         const label = t("attention.item", { title: row.task.title, name, status: t("inbox.settled.read") });
         const open = isOpenThread(row, current);
         return (
-          <button key={`${row.kind}-${row.kind === "bot" ? row.botId : row.groupId}-${row.task.threadId}`} type="button" aria-label={label} title={label}
-            aria-current={open ? "page" : undefined} data-open-thread={open || undefined} onClick={() => onOpen(row)}
-            className={cn("flex w-full items-center gap-2.5 rounded-[8px] px-2 py-2 text-left text-[14px] text-ink transition-colors duration-150", sidebarRowTone(open))}>
-            <CheckCircle2 size={16} aria-hidden="true" className="shrink-0 text-ink-tertiary" />
-            <span className="min-w-0 flex-1">
-              <span className="block truncate">{row.task.title}</span>
-              <span className="block truncate text-[13px] text-ink-secondary">
-                {name} · {t("inbox.settled.read")} · <time data-finished-when dateTime={new Date(at).toISOString()} title={formatUpdatedAt(at)}>{threadUpdatedLabel(at, now)}</time>
-              </span>
-            </span>
-          </button>
+          <BuiListRow key={`${row.kind}-${row.kind === "bot" ? row.botId : row.groupId}-${row.task.threadId}`}
+            aria-label={label} tooltip={label} data-hint-truncated="" aria-current={open ? "page" : undefined}
+            data-open-thread={open || undefined} onClick={() => onOpen(row)} className="bui-thread"
+            leading={<CheckCircle2 size={16} aria-hidden className="bui-muted" />}
+            title={row.task.title} description={<>{name} · {t("inbox.settled.read")} · <time data-finished-when
+              dateTime={new Date(at).toISOString()} data-bui-hint={formatUpdatedAt(at)}>{threadUpdatedLabel(at, now)}</time></>} />
         );
       })}
     </section>

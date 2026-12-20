@@ -32,8 +32,8 @@ function mount(message: Message) {
 }
 
 const find = <T extends Element = HTMLElement>(selector: string) => host.querySelector<T>(selector);
-const radios = () => Array.from(host.querySelectorAll<HTMLElement>('[role="radio"]'));
-const checked = () => radios().map((radio) => radio.getAttribute("aria-checked"));
+const radios = () => Array.from(host.querySelectorAll<HTMLInputElement>('input[type="radio"][data-widget-choice]'));
+const checked = () => radios().map((radio) => String(radio.checked));
 const button = (label: string) => Array.from(host.querySelectorAll<HTMLButtonElement>("button")).find((element) => element.textContent?.trim() === label)!;
 const press = (element: HTMLElement) => act(async () => { element.click(); });
 const key = (element: HTMLElement, name: string) => act(() => {
@@ -66,24 +66,24 @@ describe("a list the person picks one row from", () => {
     const group = find('[role="radiogroup"]')!;
     expect(group.getAttribute("aria-label")).toBe("Dinner tonight");
     expect(group.getAttribute("aria-required")).toBe("true");
-    expect(radios().map((radio) => radio.textContent)).toEqual([
+    expect(radios().map((radio) => document.getElementById(radio.getAttribute("aria-labelledby")!)!.textContent)).toEqual([
       "Butter chicken with naanRich, creamy, classic comfort food45 min",
       "Grilled veggie bowl with quinoaLight, healthy, quick to prepare20 min",
       "Margherita pizzaEasy, crowd-pleasing, order-in friendlyOrder in",
     ]);
     expect(checked()).toEqual(["false", "false", "false"]);
     expect(radios().map((radio) => radio.tabIndex)).toEqual([0, -1, -1]);
-    for (const radio of radios()) expect(radio.firstElementChild!.className).toContain("shadow-[inset_0_0_0_1.5px_var(--color-ink-tertiary)]");
+    for (const radio of radios()) expect(radio.classList.contains("bui-radio")).toBe(true);
     expect(find('[role="listitem"]')).toBeNull();
     expect(host.querySelectorAll('[role="radiogroup"] button')).toHaveLength(0);
   });
 
   it("chooses the row that is clicked, marks it, and sends its value with confirm", async () => {
     mount(row(dinner()));
-    await press(radios()[1]!.querySelector<HTMLElement>("div div")!);
+    await press(radios()[1]!.nextElementSibling!.querySelector<HTMLElement>("div")!);
     expect(checked()).toEqual(["false", "true", "false"]);
-    expect(radios()[1]!.className).toContain("bg-inset");
-    expect(radios()[1]!.firstElementChild!.className).toContain("shadow-[inset_0_0_0_5.5px_var(--color-accent)]");
+    expect(radios()[1]!.parentElement!.className).toContain("bg-bui-inset");
+    expect(radios()[1]!.matches(":checked")).toBe(true);
     expect(radios().map((radio) => radio.tabIndex)).toEqual([-1, 0, -1]);
     expect(fetchMock).not.toHaveBeenCalled();
 
@@ -152,7 +152,7 @@ describe("a list the person picks one row from", () => {
     await press(radios()[0]!);
     await press(button("Pick this"));
     expect(find('[data-widget="w1"]')!.getAttribute("data-widget-state")).toBe("sending");
-    expect(radios().map((radio) => radio.getAttribute("aria-disabled"))).toEqual(["true", "true", "true"]);
+    expect(radios().map((radio) => String(radio.disabled))).toEqual(["true", "true", "true"]);
     expect(radios().map((radio) => radio.tabIndex)).toEqual([-1, -1, -1]);
     await press(radios()[2]!);
     key(radios()[0]!, "ArrowDown");
@@ -164,10 +164,10 @@ describe("a list the person picks one row from", () => {
     expect(find('[role="radiogroup"]')).toBeNull();
     act(() => button(t("question.details")).click());
     expect(checked()).toEqual(["false", "false", "true"]);
-    expect(radios().map((radio) => radio.getAttribute("aria-disabled"))).toEqual(["true", "true", "true"]);
+    expect(radios().map((radio) => String(radio.disabled))).toEqual(["true", "true", "true"]);
     expect(radios().map((radio) => radio.tabIndex)).toEqual([-1, -1, -1]);
-    expect(radios()[2]!.className).toContain("bg-inset");
-    expect(radios()[0]!.className).not.toContain("cursor-pointer");
+    expect(radios()[2]!.parentElement!.className).toContain("bg-bui-inset");
+    expect(radios()[0]!.parentElement!.className).not.toContain("cursor-pointer");
     await press(radios()[0]!);
     key(radios()[2]!, "ArrowUp");
     expect(checked()).toEqual(["false", "false", "true"]);
@@ -213,7 +213,7 @@ describe("a list the person may answer in their own words", () => {
   it("offers Other after the rows as one more choice, with no field until it is chosen", () => {
     mount(row(openDinner()));
     expect(radios()).toHaveLength(4);
-    expect(radios()[3]!.textContent).toBe(t("question.other"));
+    expect(radios()[3]!.parentElement!.textContent).toBe(t("question.other"));
     expect(checked()).toEqual(["false", "false", "false", "false"]);
     expect(other()).toBeNull();
   });

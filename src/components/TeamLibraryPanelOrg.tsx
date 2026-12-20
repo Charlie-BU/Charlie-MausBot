@@ -1,4 +1,5 @@
-import { Building2, Check, Loader2 } from "lucide-react";
+import { BuiAlert, BuiButton } from "@/beautiful";
+import { Building2, Check } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -37,9 +38,9 @@ export function OrgLibraryTab({
   const name = listing.organization.name;
   return (
     <div>
-      <p className="max-w-2xl text-[13px] leading-relaxed text-ink-secondary">{t("orgLibrary.intro", { name })}</p>
+      <p className="max-w-2xl text-[13px] leading-relaxed text-bui-muted">{t("orgLibrary.intro", { name })}</p>
       {listing.packages.length === 0 ? (
-        <p className="mt-6 text-[13px] text-ink-secondary">{t("orgLibrary.empty", { name })}</p>
+        <p className="mt-6 text-[13px] text-bui-muted">{t("orgLibrary.empty", { name })}</p>
       ) : (
         <div className="mt-4 grid grid-cols-1 gap-x-10 md:grid-cols-2">
           {listing.packages.map((entry, index) => (
@@ -47,8 +48,8 @@ export function OrgLibraryTab({
           ))}
         </div>
       )}
-      {notice && <div role="status" className="mt-4 rounded-lg bg-raised/60 px-3 py-2 text-[13px] text-ink-secondary">{notice}</div>}
-      {error && <div role="alert" className="mt-4 rounded-lg bg-danger/10 px-3 py-2 text-[13px] text-danger">{error}</div>}
+      {notice && <div role="status" className="mt-4 rounded-bui-control bg-bui-hover px-3 py-2 text-[13px] text-bui-muted">{notice}</div>}
+      {error && <BuiAlert type="error" className="mt-4" content={error} />}
     </div>
   );
 }
@@ -71,50 +72,48 @@ function OrgPackageCard({
   const notes = orgCardNotes(entry);
   const adding = busy === entry.packageId;
   return (
-    <article className="flex min-h-[104px] items-center gap-3 border-b border-hairline/35 px-1 py-4">
-      <div className={cn("flex size-11 shrink-0 items-center justify-center rounded-xl", GLYPHS[index % GLYPHS.length])}>
+    <article className="flex min-h-[104px] items-center gap-3 border-b border-bui-soft px-1 py-4">
+      <div className={cn("flex size-11 shrink-0 items-center justify-center rounded-bui-card", GLYPHS[index % GLYPHS.length])}>
         <Building2 size={20} />
       </div>
       <div className="min-w-0 flex-1">
-        <h3 className="truncate text-[14px] font-medium text-ink">{entry.name}</h3>
-        <p className="mt-0.5 truncate text-[13px] text-ink-secondary">{entry.tagline}</p>
-        <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-ink-tertiary">
+        <h3 className="truncate text-[14px] font-medium text-bui-ink">{entry.name}</h3>
+        <p className="mt-0.5 truncate text-[13px] text-bui-muted">{entry.tagline}</p>
+        <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-bui-muted">
           <span>{orgPublisherLine(entry)}</span>
-          {badge && <span className="rounded-full bg-accent/10 px-2 py-0.5 text-accent-text">{badge}</span>}
+          {badge && <span className="rounded-full bg-bui-tint px-2 py-0.5 text-bui-link">{badge}</span>}
           {entry.release && <span>{entry.release.version}</span>}
         </p>
-        <p className="mt-0.5 truncate text-[12px] text-ink-tertiary">{orgContentsLine(entry.contents)}</p>
-        {notes.map((note) => <p key={note} className="mt-0.5 text-[12px] text-warning">{note}</p>)}
+        <p className="mt-0.5 truncate text-[12px] text-bui-muted">{orgContentsLine(entry.contents)}</p>
+        {notes.map((note) => <p key={note} className="mt-0.5 text-[12px] text-bui-warning">{note}</p>)}
       </div>
       <div className="flex shrink-0 flex-col items-end gap-1.5">
         {action === "add" && (
-          <button
+          <BuiButton loading={Boolean(adding)} variant="primary"
             onClick={() => onAdd(entry)}
             disabled={busy !== null}
             aria-label={t("orgLibrary.addAria", { name: entry.name })}
-            className="flex min-w-[72px] items-center justify-center gap-1.5 rounded-full bg-accent px-3.5 py-2 text-[13px] font-medium text-white hover:bg-accent/90 disabled:opacity-40"
+            className="min-w-[72px]"
           >
-            {adding && <Loader2 size={13} className="animate-spin" />}
             {adding ? t("orgLibrary.adding") : t("orgLibrary.add")}
-          </button>
+          </BuiButton>
         )}
         {action === "added" && (
-          <span className="flex items-center gap-1 rounded-full bg-raised px-3 py-1.5 text-[12px] text-ink-secondary">
-            <Check size={13} className="text-success" />{t("orgLibrary.added")}
+          <span className="flex items-center gap-1 rounded-full bg-bui-canvas px-3 py-1.5 text-[12px] text-bui-muted">
+            <Check size={13} className="text-bui-success" />{t("orgLibrary.added")}
           </span>
         )}
-        {action === "updateApp" && <span className="max-w-[140px] text-right text-[12px] text-ink-secondary">{t("orgLibrary.updateApp")}</span>}
-        {action === "notReady" && <span className="text-[12px] text-ink-secondary">{t("orgLibrary.notReady")}</span>}
-        {action === "noRelease" && <span className="text-[12px] text-ink-secondary">{t("orgLibrary.noRelease")}</span>}
+        {action === "updateApp" && <span className="max-w-[140px] text-right text-[12px] text-bui-muted">{t("orgLibrary.updateApp")}</span>}
+        {action === "notReady" && <span className="text-[12px] text-bui-muted">{t("orgLibrary.notReady")}</span>}
+        {action === "noRelease" && <span className="text-[12px] text-bui-muted">{t("orgLibrary.noRelease")}</span>}
         {entry.blob === "ready" && (
-          <button
+          <BuiButton size="sm"
             onClick={() => onDetails(entry)}
             disabled={busy !== null}
             aria-label={t("orgLibrary.detailsAria", { name: entry.name })}
-            className="rounded-full px-2.5 py-1 text-[12px] text-ink-secondary interaction:bg-raised/50 hover:text-ink disabled:opacity-40"
           >
             {t("orgLibrary.details")}
-          </button>
+          </BuiButton>
         )}
       </div>
     </article>

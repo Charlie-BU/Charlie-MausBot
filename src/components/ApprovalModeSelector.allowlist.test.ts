@@ -1,87 +1,98 @@
-import { Children, createElement, isValidElement, type ReactElement, type ReactNode } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+// @vitest-environment happy-dom
+import { createElement } from "react";
+import { flushSync } from "react-dom";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApprovalMode } from "../../shared/approval-mode";
-
-const fixture = vi.hoisted(() => ({ open: false }));
-vi.mock("react", async (original) => ({
-  ...await original<typeof import("react")>(),
-  useState: () => [fixture.open, (next: boolean | ((current: boolean) => boolean)) => {
-    fixture.open = typeof next === "function" ? next(fixture.open) : next;
-  }],
-}));
 import { ApprovalModeSelector } from "./ApprovalModeSelector";
 
-type Node = ReactElement<{ children?: ReactNode; role?: string; onClick?: () => void; disabled?: boolean; "aria-haspopup"?: string }>;
-function nodes(value: ReactNode): Node[] {
-  if (!isValidElement(value)) return [];
-  const node = value as Node;
-  return [node, ...Children.toArray(node.props.children).flatMap(nodes)];
-}
+let host: HTMLDivElement;
+let root: Root;
+beforeEach(() => {
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+});
+afterEach(() => {
+  flushSync(() => root.unmount());
+  host.remove();
+});
+
 function render(onSelect: (mode: ApprovalMode) => void, onManageCommandAllowlist?: () => void, trustedModesAvailable = true, busy = false) {
-  let tree: ReactNode;
-  function Capture() {
-    tree = ApprovalModeSelector({ providerName: "Codex", driverKind: "codex", approvalMode: "ask", onSelect, onManageCommandAllowlist, trustedModesAvailable, busy });
-    return tree;
-  }
-  return { html: renderToStaticMarkup(createElement(Capture)), nodes: nodes(tree) };
+  flushSync(() => root.render(createElement(ApprovalModeSelector, {
+    providerName: "Codex", driverKind: "codex", approvalMode: "ask", onSelect, onManageCommandAllowlist, trustedModesAvailable, busy,
+  })));
+  const trigger = host.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')!;
+  if (trigger.getAttribute("aria-expanded") === "false") flushSync(() => trigger.click());
+  const menu = document.querySelector<HTMLElement>('[role="menu"]:not([inert])')!;
+  const modes = [...menu.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')];
+  const full = modes.find(option => option.textContent.includes("Full access"))!;
+  return { trigger, menu, modes, full };
 }
-beforeEach(() => { fixture.open = false; });
 
 describe("command allowlist menu access", () => {
   it("places the management action after Full access and opens it without changing approval mode", () => {
     const select = vi.fn(), manage = vi.fn();
-    render(select, manage).nodes.find((node) => node.props["aria-haspopup"] === "menu")!.props.onClick!();
-    const open = render(select, manage);
-    expect(open.html.indexOf("Full access")).toBeLessThan(open.html.indexOf("Command allowlist"));
-    expect(open.html.indexOf("Command allowlist")).toBeLessThan(open.html.indexOf("Custom (config.toml)"));
-    open.nodes.find((node) => node.props.role === "menuitem")!.props.onClick!();
+    const { menu, trigger } = render(select, manage);
+    const text = menu.textContent;
+    expect(text.indexOf("Full access")).toBeLessThan(text.indexOf("Command allowlist"));
+    expect(text.indexOf("Command allowlist")).toBeLessThan(text.indexOf("Custom (config.toml)"));
+    const action = [...menu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
+      .find(row => row.textContent.includes("Command allowlist"))!;
+    flushSync(() => action.click());
     expect(manage).toHaveBeenCalledOnce();
     expect(select).not.toHaveBeenCalled();
-    expect(render(select, manage).html).not.toContain('role="menu"');
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(trigger);
   });
 
   it("leaves Full access selection on its existing callback", () => {
     const select = vi.fn(), manage = vi.fn();
-    fixture.open = true;
-    const full = render(select, manage).nodes.filter((node) => node.props.role === "menuitemradio")
-      .find((node) => renderToStaticMarkup(node).includes("Full access"))!;
-    full.props.onClick!();
+    const { full } = render(select, manage);
+    flushSync(() => full.click());
     expect(select).toHaveBeenCalledExactlyOnceWith("full");
     expect(manage).not.toHaveBeenCalled();
   });
 
   it("offers Full access without the desktop bridge and sends only Custom to the desktop app", () => {
     const select = vi.fn();
-    fixture.open = true;
-    const open = render(select, undefined, false);
-    expect(open.html).not.toContain("Custom (config.toml)");
-    expect(open.html).toContain("Custom approval must be changed in the local packaged desktop app.");
-    expect(open.html).not.toContain("Full and Custom are available in the packaged desktop app.");
-    open.nodes.filter((node) => node.props.role === "menuitemradio")
-      .find((node) => renderToStaticMarkup(node).includes("Full access"))!.props.onClick!();
+    const { menu, full } = render(select, undefined, false);
+    expect(menu.textContent).not.toContain("Custom (config.toml)");
+    expect(menu.textContent).toContain("Custom approval must be changed in the local packaged desktop app.");
+    expect(menu.textContent).not.toContain("Full and Custom are available in the packaged desktop app.");
+    flushSync(() => full.click());
     expect(select).toHaveBeenCalledExactlyOnceWith("full");
   });
 
   it("offers the action without trusted modes, and omits it when the caller lacks management authority", () => {
-    fixture.open = true;
-    expect(render(vi.fn(), vi.fn(), false).html).toContain("Command allowlist");
-    expect(render(vi.fn()).html).not.toContain("Command allowlist");
+    expect(render(vi.fn(), vi.fn(), false).menu.textContent).toContain("Command allowlist");
+    expect(render(vi.fn()).menu.textContent).not.toContain("Command allowlist");
   });
 
   it("keeps every level selectable while the bot works, and says from when a change applies", () => {
     const select = vi.fn();
-    const trigger = render(select, undefined, true, true).nodes.find((node) => node.props["aria-haspopup"] === "menu")!;
-    expect(trigger.props.disabled).toBeUndefined();
-    trigger.props.onClick!();
-    const open = render(select, undefined, true, true);
-    expect(open.html).toContain("The bot is working. A change applies from its next step");
-    const modes = open.nodes.filter((node) => node.props.role === "menuitemradio");
+    const { trigger, menu, modes, full } = render(select, undefined, true, true);
+    expect(trigger.disabled).toBe(false);
+    expect(menu.textContent).toContain("The bot is working. A change applies from its next step");
     expect(modes.length).toBeGreaterThan(0);
-    expect(modes.every((mode) => !mode.props.disabled)).toBe(true);
-    modes.find((node) => renderToStaticMarkup(node).includes("Full access"))!.props.onClick!();
+    expect(modes.every(mode => !mode.disabled)).toBe(true);
+    flushSync(() => full.click());
     expect(select).toHaveBeenCalledExactlyOnceWith("full");
-    fixture.open = true;
-    expect(render(select).html).not.toContain("The bot is working");
+    expect(render(select).menu.textContent).not.toContain("The bot is working");
+  });
+
+  it("confines keyboard navigation to the portaled menu and returns focus on Escape", () => {
+    const select = vi.fn();
+    const { trigger, menu } = render(select);
+    const press = (key: string) => flushSync(() => document.activeElement?.dispatchEvent(
+      new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
+    ));
+    trigger.focus();
+    press("End");
+    expect(menu.contains(document.activeElement)).toBe(true);
+    press("Escape");
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(trigger);
+    expect(select).not.toHaveBeenCalled();
   });
 });

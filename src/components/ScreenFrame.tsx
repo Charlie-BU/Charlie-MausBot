@@ -1,3 +1,4 @@
+import { BuiButton } from "@/beautiful";
 import { CachedChatImage } from "./CachedChatImage";
 import { useState } from "react";
 import { ZoomIn } from "lucide-react";
@@ -22,11 +23,10 @@ export function ScreenFrame({ threadId, message }: { threadId: string; message: 
   const image = screenFramePreview({ threadId, messageId: message.id }, message.mime);
   return (
     <div className="flex justify-start">
-      <button
-        type="button"
+      <BuiButton variant="ghost"
         onClick={() => setOpen(true)}
         aria-label={t("attach.previewAria", { name: image.name })}
-        className="group/image relative w-fit max-w-[min(var(--chat-bubble-max),var(--chat-bubble-pct))] overflow-hidden rounded-2xl border border-hairline/40 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        className="group/image relative block h-auto w-fit p-0 max-w-[min(var(--chat-bubble-max),var(--chat-bubble-pct))] overflow-hidden rounded-bui-window border border-bui-line text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-bui-brand"
       >
         <CachedChatImage
           src={image.src}
@@ -35,11 +35,11 @@ export function ScreenFrame({ threadId, message }: { threadId: string; message: 
         />
         <span
           aria-hidden
-          className="absolute right-2 top-2 flex size-7 items-center justify-center rounded-full bg-black/55 text-white opacity-0 backdrop-blur-sm transition-opacity group-hover/image:opacity-100 group-focus-within/image:opacity-100"
+          className="absolute right-2 top-2 flex size-7 items-center justify-center rounded-full bg-bui-media/55 text-bui-paper opacity-0 backdrop-blur-sm transition-opacity group-hover/image:opacity-100 group-focus-within/image:opacity-100"
         >
           <ZoomIn size={13} />
         </span>
-      </button>
+      </BuiButton>
       {open && <AttachmentPreviewDialog image={image} onClose={() => setOpen(false)} />}
     </div>
   );

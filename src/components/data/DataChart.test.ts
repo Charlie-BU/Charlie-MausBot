@@ -43,7 +43,7 @@ beforeEach(() => {
   viewportHeight = 0;
   candidateHeight = 0;
   vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(function (this: HTMLElement) {
-    return this.className === "relative h-full w-full" ? viewportHeight : candidateHeight;
+    return this.parentElement?.dataset.testid === "data-chart" ? viewportHeight : candidateHeight;
   });
   vi.stubGlobal("ResizeObserver", class {
     constructor(callback: () => void) { observer = { callback, observe: vi.fn(), disconnect: vi.fn() }; }

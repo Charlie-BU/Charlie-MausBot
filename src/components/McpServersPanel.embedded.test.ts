@@ -73,7 +73,7 @@ describe("Your MCP servers inside the Apps pop-up", () => {
     expect(html).toMatch(/aria-label="Turn notes off" type="button" role="switch" aria-checked="true"/);
     expect(html).toMatch(/aria-label="Turn docs on" type="button" role="switch" aria-checked="false"/);
     expect(html).toContain('aria-label="Edit notes"');
-    expect(html.match(/> Test</g)).toHaveLength(2);
+    expect(html.match(/>\s*Test<\/button>/g)).toHaveLength(2);
     expect(html).not.toContain("overflow-y-auto");
   });
 
@@ -149,7 +149,7 @@ describe("Your MCP servers inside the Apps pop-up", () => {
         expect(html).toContain("your browser shows a page that can&#x27;t load. Copy that page&#x27;s full address and paste it here.");
         expect(html).not.toContain("Signing in from another computer?");
       } else {
-        expect(html).toContain("<summary");
+        expect(html).toContain('data-disclosure="closed"');
         expect(html).toContain("Signing in from another computer?");
         expect(html).not.toContain("a page that can&#x27;t load");
       }

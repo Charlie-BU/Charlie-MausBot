@@ -1,13 +1,13 @@
 import { memo, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight, Send, ShieldCheck, TriangleAlert } from "lucide-react";
-import { useStore, type Bot, type Message } from "@/state/store";
+import { useStore, type Action, type Bot, type Message } from "@/state/store";
 import { cn } from "@/lib/cn";
-import { t, tFromServer } from "@/lib/i18n";
+import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { SkillRequestPreview } from "@/components/SkillRequestPreview";
 import { titledCard, titledCardAction, toolLabel } from "./ApprovalCard";
 import { ASK_QUIET_ANSWER, ASK_QUIET_BUTTON, ASK_SECONDARY_BUTTON, AskDetail, AskHeader, askPrimary, type Asker } from "./AskCard";
-import { approvalDetailText, outboundSummary } from "@/lib/approval-summary";
+import { approvalDetailText, approvalHeldText, outboundSummary } from "@/lib/approval-summary";
 import { reviewedSkillSha256 } from "../../shared/skill-request";
 import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
 import { useInboxOrigin } from "./InboxLine";
@@ -141,6 +141,20 @@ function approvalWords(pending: Pending, botName?: string): { line: string; summ
   return { line: botName ? t("approval.card.namedWantsTo", { name: botName, action }) : label(pending), inline: detail, detail };
 }
 
+export function approvalPresentation(pending: Pending, botName?: string) {
+  const outbound = pending.message.card ? outboundSummary(pending.message.card) : undefined;
+  const heldNote = outbound?.opaque && pending.heldCode === "approval.held.outbound"
+    ? t("approval.opaqueCode")
+    : approvalHeldText(pending);
+  const { line, summary, inline, note, detail } = approvalWords(pending, botName);
+  const hidden = detail && detail !== inline ? detail : "";
+  const skill = pending.message.card?.skillRequest;
+  const ariaLabel = isSkillApproval(pending) ? t("approval.aria.pendingSkill")
+    : isRoutineApproval(pending) ? t("approval.aria.pendingRoutine")
+      : isProfileApproval(pending) ? t("approval.aria.pendingProfile") : t("approval.aria.pending");
+  return { outbound, heldNote, line, summary, inline, note, hidden, skill, ariaLabel };
+}
+
 /** An inbox's copy names the conversation it was asked in, as the way back there. */
 function CopyHeader({ message, asker, line }: { message: Message; asker: Asker; line: string }) {
   return <AskHeader asker={asker} line={line} origin={useInboxOrigin(message)} />;
@@ -170,26 +184,12 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
   locale?: string;
 }) {
   const [open, setOpen] = useState(false);
-  const outbound = pending.message.card ? outboundSummary(pending.message.card) : undefined;
-  const heldNote = outbound?.opaque && pending.heldCode === "approval.held.outbound"
-    ? t("approval.opaqueCode")
-    : tFromServer(pending.heldCode, pending.held);
-  const { line, summary, inline, note, detail } = approvalWords(pending, botName ?? asker?.name);
+  const { outbound, heldNote, line, summary, inline, note, hidden, skill, ariaLabel } = approvalPresentation(pending, botName ?? asker?.name);
   const detailsId = `approval-details-${pending.requestId}`;
-  const hidden = detail && detail !== inline ? detail : "";
-  const skill = pending.message.card?.skillRequest;
   return (
     <div
       role="region"
-      aria-label={
-        isSkillApproval(pending)
-          ? t("approval.aria.pendingSkill")
-          : isRoutineApproval(pending)
-            ? t("approval.aria.pendingRoutine")
-            : isProfileApproval(pending)
-              ? t("approval.aria.pendingProfile")
-              : t("approval.aria.pending")
-      }
+      aria-label={ariaLabel}
       data-ask-card="approval" data-look="approval-card"
       className="px-4 pb-3.5 pt-3"
     >
@@ -271,23 +271,9 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
   );
 });
 
-export function PendingApprovalActions({
-  pending,
-  threadId,
-  bot,
-  onCancelTurn,
-  part,
-  tag,
-}: {
-  pending: Pending;
-  threadId: string;
-  bot?: Bot;
-  onCancelTurn: () => void;
-  part?: "primary" | "more";
-  /** Marks each answer for the surface that shows it, as data-<tag>-action. */
-  tag?: string;
-}) {
-  const { dispatch } = useStore();
+export type ApprovalDecision = Extract<Action, { type: "decideRequest" }>;
+
+export function useApprovalDecision(pending: Pending, threadId: string, bot: Bot | undefined, dispatch: (action: ApprovalDecision) => void) {
   const ownerOrAdmin = useOwnerOrAdmin();
   const isRoutineRequest = isRoutineApproval(pending);
   const isSkillRequest = isSkillApproval(pending);
@@ -311,11 +297,49 @@ export function PendingApprovalActions({
       rememberCommand: rememberCommand || undefined,
     });
 
+  const turnOn = computerAskWords(pending.message.card, bot?.name ?? t("approval.someone"));
+  const always = durableRequest ? null
+    : bot && pending.allowKey
+      ? { label: t("approval.action.alwaysAllow"), name: t("approval.action.alwaysAllow"), hint: t("approval.action.stopAsking", { name: bot.name, key: pending.allowKey }), run: () => decide("allow", true) }
+      : canRememberCommand && pending.commandAllowlist
+        ? { label: t("approval.action.alwaysAllow"), name: t("approval.action.alwaysAllowCommand"), hint: t("approval.action.alwaysAllowCommandHint", { cwd: pending.commandAllowlist.cwd }), run: () => decide("allow", false, true) }
+        : !pending.allowKey && pending.allowSession
+          // Nothing is saved for this one: it lasts while the AI's session does, and the button says so.
+          ? { label: t("approval.action.allowSession"), name: t("approval.action.allowSession"), hint: t("approval.action.alwaysAllowSessionHint"), run: () => decide("allow", true) }
+          : null;
+  const denyLabel = pending.message.card?.lendingLift ? pending.message.card.options[1] : isRoutineRequest || isProfileRequest || titled ? t("approval.action.cancel") : t("approval.action.deny");
+  const allowLabel = titled && pending.message.card ? titledCardAction(pending.message.card) : isSkillRequest
+        ? pending.message.card?.skillRequest?.action === "update"
+          ? t("approval.action.update")
+          : t("approval.action.enable")
+        : isRoutineRequest || isProfileRequest
+          ? t("approval.action.confirm")
+          : t("approval.action.allowOnce");
+  return { durableRequest, decide, titled, turnOn, always, denyLabel, allowLabel, blocked: isSkillRequest && !reviewedSha256 };
+}
+
+export function PendingApprovalActions({
+  pending,
+  threadId,
+  bot,
+  onCancelTurn,
+  part,
+  tag,
+}: {
+  pending: Pending;
+  threadId: string;
+  bot?: Bot;
+  onCancelTurn: () => void;
+  part?: "primary" | "more";
+  /** Marks each answer for the surface that shows it, as data-<tag>-action. */
+  tag?: string;
+}) {
+  const { dispatch } = useStore();
+  const { durableRequest, decide, titled, turnOn, always, denyLabel, allowLabel, blocked } = useApprovalDecision(pending, threadId, bot, dispatch);
   const allow = askPrimary(bot?.color);
   const marked = (action: string) => (tag ? { [`data-${tag}-action`]: action } : {});
   const showPrimary = part !== "more";
   const showMore = part !== "primary";
-  const turnOn = computerAskWords(pending.message.card, bot?.name ?? t("approval.someone"));
   if (turnOn) {
     if (!showPrimary) return null;
     return (
@@ -332,15 +356,6 @@ export function PendingApprovalActions({
       </>
     );
   }
-  const always = durableRequest ? null
-    : bot && pending.allowKey
-      ? { label: t("approval.action.alwaysAllow"), name: t("approval.action.alwaysAllow"), hint: t("approval.action.stopAsking", { name: bot.name, key: pending.allowKey }), run: () => decide("allow", true) }
-      : canRememberCommand && pending.commandAllowlist
-        ? { label: t("approval.action.alwaysAllow"), name: t("approval.action.alwaysAllowCommand"), hint: t("approval.action.alwaysAllowCommandHint", { cwd: pending.commandAllowlist.cwd }), run: () => decide("allow", false, true) }
-        : !pending.allowKey && pending.allowSession
-          // Nothing is saved for this one: it lasts while the AI's session does, and the button says so.
-          ? { label: t("approval.action.allowSession"), name: t("approval.action.allowSession"), hint: t("approval.action.alwaysAllowSessionHint"), run: () => decide("allow", true) }
-          : null;
   const more = showMore && !durableRequest ? [
     <button key="cancel" type="button" onClick={onCancelTurn} className={ASK_QUIET_ANSWER}>
       {t("approval.action.cancelTurn")}
@@ -367,24 +382,18 @@ export function PendingApprovalActions({
       autoFocus={titled}
       className={ASK_SECONDARY_BUTTON}
     >
-      {pending.message.card?.lendingLift ? pending.message.card.options[1] : isRoutineRequest || isProfileRequest || titled ? t("approval.action.cancel") : t("approval.action.deny")}
+      {denyLabel}
     </button>,
     <button
       key="allow"
       {...marked("allow")}
       type="button"
       onClick={() => decide("allow")}
-      disabled={isSkillRequest && !reviewedSha256}
+      disabled={blocked}
       className={allow.className}
       style={allow.style}
     >
-      {titled && pending.message.card ? titledCardAction(pending.message.card) : isSkillRequest
-        ? pending.message.card?.skillRequest?.action === "update"
-          ? t("approval.action.update")
-          : t("approval.action.enable")
-        : isRoutineRequest || isProfileRequest
-          ? t("approval.action.confirm")
-          : t("approval.action.allowOnce")}
+      {allowLabel}
     </button>,
   ].filter(Boolean) : [];
   if (part === "primary") return <>{primary}</>;

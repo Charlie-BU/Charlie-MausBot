@@ -1,9 +1,11 @@
+import { BuiButton, BuiDisclosure, BuiInput } from "@/beautiful";
 import { useEffect, useState } from "react";
-import { AlertTriangle, Check, Copy, Download, ExternalLink, KeyRound, Loader2, LogIn, TerminalSquare, X } from "lucide-react";
+import { AlertTriangle, Check, Copy, Download, ExternalLink, KeyRound, LogIn, TerminalSquare, X } from "lucide-react";
 import { api, ApiError, type InstanceInfo, useStore } from "@/state/store";
 import { cn } from "@/lib/cn";
 import { useSignInStarted } from "@/lib/connect-ai-events";
 import { t } from "@/lib/i18n";
+import { en } from "@/locales";
 import { engineDisplayName } from "@/lib/engine-name";
 import { copyText } from "@/lib/copy-text";
 import { DEVICE_SIGN_IN_COPY, DeviceSignIn, deviceSignInProvider } from "./DeviceSignIn";
@@ -63,8 +65,8 @@ export function CommandRow({
     const result = await copyText(command);
     if (result !== "empty") settle(result);
   };
-  const copyIcon = (size: number) => status === "copied" ? <Check size={size} className="text-success" />
-    : status === "failed" ? <X size={size} className="text-danger" /> : <Copy size={size} />;
+  const copyIcon = (size: number) => status === "copied" ? <Check size={size} className="text-bui-success" />
+    : status === "failed" ? <X size={size} className="text-bui-danger" /> : <Copy size={size} />;
 
   const openTerminal = async () => {
     const opened = await window.ogb!.openInstallTerminal!(command);
@@ -73,31 +75,29 @@ export function CommandRow({
 
   if (compact) {
     return (
-      <div className="mt-2 flex min-w-0 items-center gap-1.5 rounded-lg border border-hairline/50 bg-app px-2 py-1.5">
-        <code className="min-w-0 flex-1 truncate font-mono text-[11px] text-ink-secondary" title={command}>
+      <div className="mt-2 flex min-w-0 items-center gap-1.5 rounded-bui-control border border-bui-line bg-bui-page px-2 py-1.5">
+        <code className="min-w-0 flex-1 truncate font-mono text-[11px] text-bui-muted" title={command}>
           {command}
         </code>
-        <button
-          type="button"
+        <BuiButton variant="ghost" size="sm"
           onClick={() => void copy()}
           aria-label={t("engineSetup.copyCommand")}
-          title={t("engineSetup.copyCommand")}
-          className="flex shrink-0 items-center gap-1 rounded-md px-1.5 py-1 text-[11px] font-medium text-ink-secondary interaction:bg-raised/50 hover:text-ink"
+          data-bui-hint={t("engineSetup.copyCommand")}
+          className="shrink-0"
         >
           {copyIcon(12)}
           {t(status === "copied" ? "engineSetup.copied" : status === "failed" ? "common.copyFailed" : "engineSetup.copy")}
-        </button>
+        </BuiButton>
         {canOpen && (
-          <button
-            type="button"
+          <BuiButton variant="primary" size="sm"
             onClick={() => void openTerminal()}
             aria-label={actionLabel}
-            title={actionLabel}
-            className="flex shrink-0 items-center gap-1 rounded-md bg-accent px-2 py-1 text-[11px] font-semibold text-white hover:brightness-110"
+            data-bui-hint={actionLabel}
+            className="shrink-0"
           >
             {status === "opened" ? <Check size={12} /> : <TerminalSquare size={12} />}
             {status === "opened" ? t("engineSetup.opened") : t("engineSetup.terminal")}
-          </button>
+          </BuiButton>
         )}
         <span aria-live="polite" className="sr-only">
           {status === "opened" ? t("engineSetup.openedHint") : ""}
@@ -108,47 +108,44 @@ export function CommandRow({
 
   return (
     <div className="mt-3">
-      <div className="flex min-w-0 items-center gap-2 rounded-lg border border-hairline/50 bg-app px-2.5 py-2">
-        <code className="min-w-0 flex-1 truncate font-mono text-[12px] text-ink-secondary" title={command}>
+      <div className="flex min-w-0 items-center gap-2 rounded-bui-control border border-bui-line bg-bui-page px-2.5 py-2">
+        <code className="min-w-0 flex-1 truncate font-mono text-[12px] text-bui-muted" title={command}>
           {command}
         </code>
         {canOpen && (
-          <button
-            type="button"
+          <BuiButton variant="ghost" size="sm"
             onClick={() => void copy()}
             aria-label={t("engineSetup.copyCommand")}
-            title={t("engineSetup.copyCommand")}
-            className="flex shrink-0 items-center gap-1 rounded-md px-1.5 py-1 text-[12px] font-medium text-ink-secondary interaction:bg-raised/50 hover:text-ink"
+            data-bui-hint={t("engineSetup.copyCommand")}
+            className="shrink-0"
           >
             {copyIcon(12)}
             {t(status === "copied" ? "engineSetup.copied" : status === "failed" ? "common.copyFailed" : "engineSetup.copy")}
-          </button>
+          </BuiButton>
         )}
       </div>
 
       {canOpen ? (
         <>
-          <button
-            type="button"
+          <BuiButton variant="primary" block
             onClick={() => void openTerminal()}
-            className="mt-2 flex w-full items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-accent px-3 py-2 text-[13px] font-semibold text-white hover:brightness-110"
+            className="mt-2"
           >
             {status === "opened" ? <Check size={14} /> : <TerminalSquare size={14} />}
             {status === "opened" ? t("engineSetup.terminalOpened") : actionLabel}
-          </button>
-          <p aria-live="polite" className="mt-1.5 text-center text-[11px] text-ink-tertiary">
+          </BuiButton>
+          <p aria-live="polite" className="mt-1.5 text-center text-[11px] text-bui-muted">
             {status === "opened" ? t("engineSetup.pasteHint") : t("engineSetup.copyOnOpenHint")}
           </p>
         </>
       ) : (
-        <button
-          type="button"
+        <BuiButton block
           onClick={() => void copy()}
-          className="mt-2 flex w-full items-center justify-center gap-2 rounded-lg bg-control px-3 py-2 text-[13px] font-semibold text-ink interaction:bg-raised/50"
+          className="mt-2"
         >
           {copyIcon(14)}
           {t(status === "copied" ? "engineSetup.commandCopied" : status === "failed" ? "common.copyFailed" : "engineSetup.copyCommand")}
-        </button>
+        </BuiButton>
       )}
     </div>
   );
@@ -187,32 +184,27 @@ function ServerEngineInstall({ instance, mode, command, quiet = false }: { insta
 
   return (
     <div className="mt-3 space-y-2">
-      <button
-        type="button"
+      <BuiButton icon={<Download size={14} />} loading={Boolean(busy)} variant={quiet ? "default" : "primary"} block
         disabled={busy}
         onClick={() => void run()}
-        className={cn("flex w-full items-center justify-center gap-2 rounded-lg px-3 py-2 text-[13px] font-semibold disabled:cursor-wait disabled:opacity-70",
-          quiet ? "bg-control text-ink interaction:bg-raised/50" : "ui-button-primary bg-accent text-white hover:brightness-110")}
       >
-        {busy ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
         {busy
           ? t("engineSetup.serverInstalling")
           : t(mode === "update" ? "engineSetup.serverUpdate" : "engineSetup.serverInstall", { name: engineDisplayName(instance) })}
-      </button>
+      </BuiButton>
       {standalone && mode === "install" && !busy && !done && (
-        <p className="text-center text-[11px] text-ink-tertiary">
+        <p className="text-center text-[11px] text-bui-muted">
           {/* Decimal megabytes, as macOS and Windows show file sizes. */}
           {t("engineSetup.standaloneDownloadNote", { mb: Math.max(1, Math.round(standalone.downloadBytes / 1_000_000)) })}
         </p>
       )}
-      {done && !busy && <p role="status" className="text-center text-[11px] text-success">{t("engineSetup.installVerified")}</p>}
+      {done && !busy && <p role="status" className="text-center text-[11px] text-bui-success">{t("engineSetup.installVerified")}</p>}
       {!busy && <AppCopyNotice instance={instance} />}
-      {error && <p role="alert" className="whitespace-pre-wrap text-[12px] leading-relaxed text-danger">{error}</p>}
+      {error && <p role="alert" className="whitespace-pre-wrap text-[12px] leading-relaxed text-bui-danger">{error}</p>}
       {terminalCommand && (
-        <details className="rounded-lg border border-hairline/50 bg-app px-2.5 py-2 text-[12px] text-ink-secondary">
-          <summary className="cursor-pointer select-none">{t("engineSetup.preferTerminal")}</summary>
+        <BuiDisclosure className="rounded-bui-control border border-bui-line bg-bui-page px-2.5 py-2 text-[12px] text-bui-muted" summary={t("engineSetup.preferTerminal")}>
           <CommandRow command={terminalCommand} actionLabel={t(mode === "update" ? "engineSetup.openUpdate" : "engineSetup.openInstall")} compact allowTerminal={state.config?.cloudHome !== true} />
-        </details>
+        </BuiDisclosure>
       )}
     </div>
   );
@@ -223,28 +215,42 @@ export function EngineUpdateNotice({
   update,
   instance,
   className,
+  compact = false,
   quiet = false,
 }: {
   update: NonNullable<InstanceInfo["snapshot"]["update"]>;
   instance?: InstanceInfo;
   className?: string;
+  compact?: boolean;
   quiet?: boolean;
 }) {
+  const title = update.title === en["engineSetup.contextUpdate"] ? t("engineSetup.contextUpdate") : update.title;
+  const action = update.command && (instance?.install?.server && update.serverInstall !== false
+    ? <ServerEngineInstall instance={instance} mode="update" command={update.command} quiet={quiet} />
+    : <CommandRow command={update.command} actionLabel={t("engineSetup.openUpdate")} compact />);
+  if (compact) {
+    return (
+      <BuiDisclosure data-engine-update-notice className={cn("shrink-0 rounded-bui-control bg-bui-orange-tint", className)} triggerClassName="bui-engine-notice" summary={<span className="flex items-center gap-2 text-bui-warning"><AlertTriangle size={14} aria-hidden className="shrink-0" />{title}</span>}>
+        <div className="px-2.5 pb-2.5 text-[12px] leading-relaxed text-bui-ink">
+          <p className="break-words">{update.message}</p>
+          {action}
+        </div>
+      </BuiDisclosure>
+    );
+  }
   return (
     <div
       data-engine-update-notice
-      className={cn("rounded-xl border border-warning/25 bg-warning/5 p-2.5", className)}
+      className={cn("rounded-bui-card border border-bui-orange/25 bg-bui-orange-tint p-2.5", className)}
     >
       <div className="flex items-start gap-2">
-        <AlertTriangle size={14} className="mt-0.5 shrink-0 text-warning" aria-hidden="true" />
+        <AlertTriangle size={14} className="mt-0.5 shrink-0 text-bui-warning" aria-hidden="true" />
         <div className="min-w-0">
-          <div className="text-[13px] font-semibold text-ink">{update.title}</div>
-          <p className="mt-0.5 text-[12px] leading-relaxed text-ink-secondary">{update.message}</p>
+          <div className="text-[13px] font-semibold text-bui-ink">{title}</div>
+          <p className="mt-0.5 text-[12px] leading-relaxed text-bui-muted">{update.message}</p>
         </div>
       </div>
-      {update.command && (instance?.install?.server && update.serverInstall !== false
-        ? <ServerEngineInstall instance={instance} mode="update" command={update.command} quiet={quiet} />
-        : <CommandRow command={update.command} actionLabel={t("engineSetup.openUpdate")} compact />)}
+      {action}
     </div>
   );
 }
@@ -259,13 +265,13 @@ export function EngineWarningNotice({
   return (
     <div
       data-engine-warning-notice
-      className={cn("rounded-xl border border-warning/25 bg-warning/5 p-2.5", className)}
+      className={cn("rounded-bui-card border border-bui-orange/25 bg-bui-orange-tint p-2.5", className)}
     >
       <div className="flex items-start gap-2">
-        <AlertTriangle size={14} className="mt-0.5 shrink-0 text-warning" aria-hidden="true" />
+        <AlertTriangle size={14} className="mt-0.5 shrink-0 text-bui-warning" aria-hidden="true" />
         <div className="min-w-0">
-          <div className="text-[13px] font-semibold text-ink">{warning.title}</div>
-          <p className="mt-0.5 text-[12px] leading-relaxed text-ink-secondary">{warning.message}</p>
+          <div className="text-[13px] font-semibold text-bui-ink">{warning.title}</div>
+          <p className="mt-0.5 text-[12px] leading-relaxed text-bui-muted">{warning.message}</p>
         </div>
       </div>
     </div>
@@ -364,19 +370,16 @@ function ManagedEngineSetup({ instance, signInOnly }: { instance: InstanceInfo; 
   if (!signInOnly) {
     return (
       <div className="mt-3">
-        <button
-          type="button"
+        <BuiButton icon={<Download size={14} />} loading={busy === "install"} variant="primary" block
           disabled={busy !== null}
           onClick={() => void install()}
-          className="flex w-full items-center justify-center gap-2 rounded-lg bg-accent px-3 py-2 text-[13px] font-semibold text-white hover:brightness-110 disabled:cursor-wait disabled:opacity-70"
         >
-          {busy === "install" ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
           {busy === "install" ? t("engineSetup.installing") : managed.label}
-        </button>
-        <p className="mt-1.5 text-center text-[11px] text-ink-tertiary">
+        </BuiButton>
+        <p className="mt-1.5 text-center text-[11px] text-bui-muted">
           {t("engineSetup.downloadNote", { mb: Math.ceil(managed.downloadBytes / 1024 / 1024) })}
         </p>
-        {error && <p className="mt-2 text-[12px] text-danger">{error}</p>}
+        {error && <p className="mt-2 text-[12px] text-bui-danger">{error}</p>}
       </div>
     );
   }
@@ -384,48 +387,44 @@ function ManagedEngineSetup({ instance, signInOnly }: { instance: InstanceInfo; 
   const cloudHome = state.config?.cloudHome === true;
   return (
     <div className="mt-3 space-y-2">
-      {cloudHome && <p className="text-[12px] leading-relaxed text-ink-secondary">{t("engineSetup.cloudPasteHint")}</p>}
-      <button
-        type="button"
+      {cloudHome && <p className="text-[12px] leading-relaxed text-bui-muted">{t("engineSetup.cloudPasteHint")}</p>}
+      <BuiButton icon={<LogIn size={14} />} loading={busy === "signin"} variant="primary" block
         disabled={busy !== null}
         onClick={() => void signIn()}
-        className="flex w-full items-center justify-center gap-2 rounded-lg bg-accent px-3 py-2 text-[13px] font-semibold text-white hover:brightness-110 disabled:cursor-wait disabled:opacity-70"
       >
-        {busy === "signin" ? <Loader2 size={14} className="animate-spin" /> : <LogIn size={14} />}
         {busy === "signin"
           ? t("engineSetup.startingGoogle")
           : flow
             ? t("engineSetup.openGoogleAgain")
             : t("engineSetup.signInGoogle")}
-      </button>
-      {busy === "signin" && <p role="status" className="text-[12px] text-ink-secondary">{t("engineSetup.antigravitySlow")}</p>}
+      </BuiButton>
+      {busy === "signin" && <p role="status" className="text-[12px] text-bui-muted">{t("engineSetup.antigravitySlow")}</p>}
       {flow && (
         <>
-          <button type="button" onClick={() => void check()} className="w-full rounded-lg bg-control px-3 py-2 text-[12px] font-semibold text-ink interaction:bg-raised/50">
+          <BuiButton size="sm" block onClick={() => void check()}>
             {busy === "check" ? t("common.checking") : t("engineSetup.finishedSignIn")}
-          </button>
-          <div data-redirect-paste className="rounded-lg border border-hairline/50 bg-app px-2.5 py-2 text-[12px] text-ink-secondary">
+          </BuiButton>
+          <div data-redirect-paste className="rounded-bui-control border border-bui-line bg-bui-page px-2.5 py-2 text-[12px] text-bui-muted">
             <p>{t(cloudHome ? "engineSetup.cloudPasteSummary" : "engineSetup.otherComputer")}</p>
             <p className="mt-2 leading-relaxed">{t("engineSetup.otherComputerHint")}</p>
-            <input
+            <BuiInput
               value={callbackUrl}
-              onChange={(event) => setCallbackUrl(event.target.value)}
+              onChange={setCallbackUrl}
               aria-label={t("engineSetup.otherComputerUrl")}
               placeholder="http://127.0.0.1:…/?code=…"
-              className="mt-2 w-full rounded-md border border-hairline bg-inset px-2 py-1.5 text-[11px] text-ink outline-none focus:border-accent"
+              className="mt-2 w-full"
             />
-            <button
-              type="button"
+            <BuiButton size="sm" block
               disabled={!callbackUrl.trim() || busy !== null}
               onClick={() => void complete()}
-              className="mt-2 w-full rounded-md bg-control px-2 py-1.5 font-medium text-ink disabled:opacity-50"
+              className="mt-2"
             >
               {busy === "complete" ? t("engineSetup.sending") : t("engineSetup.sendRedirect")}
-            </button>
+            </BuiButton>
           </div>
         </>
       )}
-      {error && <p className="text-[12px] text-danger">{error}</p>}
+      {error && <p className="text-[12px] text-bui-danger">{error}</p>}
     </div>
   );
 }
@@ -458,7 +457,7 @@ export function ApiKeyHint({ instance }: { instance: InstanceInfo }) {
   const key = window.ogb?.remoteClient?.active === true ? undefined : inlineKey(instance);
   return (
     <>
-      <div className="mt-0.5 text-[12px] leading-4 text-ink-tertiary">{t("model.apiKeyHint")}</div>
+      <div className="mt-0.5 text-[12px] leading-4 text-bui-muted">{t("model.apiKeyHint")}</div>
       {key && <SavedKeyLine id={key} />}
     </>
   );
@@ -470,9 +469,9 @@ export function InstanceAccountNotes({ instance, listsModels }: { instance: Inst
     : null;
   return (
     <>
-      {account !== null && <p className="mt-1 truncate text-[12px] leading-4 text-ink-tertiary" title={account}>{account}</p>}
+      {account !== null && <p className="mt-1 truncate text-[12px] leading-4 text-bui-muted" data-hint-truncated="" data-bui-hint={account}>{account}</p>}
       {instance.modelsUnconfirmed && listsModels && (
-        <p data-models-unconfirmed className="mt-1 text-[12px] leading-4 text-ink-tertiary">
+        <p data-models-unconfirmed className="mt-1 text-[12px] leading-4 text-bui-muted">
           {t("model.unconfirmed", { name: instance.displayName })}
         </p>
       )}
@@ -483,12 +482,12 @@ export function InstanceAccountNotes({ instance, listsModels }: { instance: Inst
 function GrokKeyInstead({ className, unframed }: { className?: string; unframed: boolean }) {
   const remote = window.ogb?.remoteClient?.active === true;
   return (
-    <div data-engine-setup-key-instead className={cn(!unframed && "rounded-xl border border-hairline/40 bg-control/30 p-3", className)}>
+    <div data-engine-setup-key-instead className={cn(!unframed && "rounded-bui-card border border-bui-line bg-bui-canvas/30 p-3", className)}>
       <div className="flex items-start gap-2.5">
-        <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg bg-inset text-ink-secondary">
+        <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-bui-control bg-bui-inset text-bui-muted">
           <KeyRound size={14} />
         </span>
-        <p className="min-w-0 text-[13px] leading-relaxed text-ink">{t("engineSetup.grok.notInstalled")}</p>
+        <p className="min-w-0 text-[13px] leading-relaxed text-bui-ink">{t("engineSetup.grok.notInstalled")}</p>
       </div>
       {!remote && <KeyRow id="xai" bare via="model_picker" className="mt-2 px-0 pb-0" />}
     </div>
@@ -503,30 +502,29 @@ function ApiKeyEngineSetup({ instance, className, unframed, configured = false }
     ? { title: "engineSetup.apiKey.configuredTitle", description: remote ? "engineSetup.apiKey.configuredRemote" : inline ? null : "engineSetup.apiKey.configuredDescription", action: "engineSetup.apiKey.change" } as const
     : { title: "engineSetup.apiKey.title", description: remote ? "engineSetup.apiKey.remote" : inline ? "engineSetup.apiKey.inline" : "engineSetup.apiKey.description", action: "engineSetup.apiKey.open" } as const;
   return (
-    <div data-engine-setup-api-key={configured ? "configured" : ""} className={cn(!unframed && "rounded-xl border border-hairline/40 bg-control/30 p-3", className)}>
+    <div data-engine-setup-api-key={configured ? "configured" : ""} className={cn(!unframed && "rounded-bui-card border border-bui-line bg-bui-canvas/30 p-3", className)}>
       <div className="flex items-start gap-2.5">
-        <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg bg-inset text-ink-secondary">
+        <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-bui-control bg-bui-inset text-bui-muted">
           <KeyRound size={14} />
         </span>
         <div className="min-w-0">
-          <div className="text-[13px] font-semibold text-ink">{t(copy.title, { name: engineDisplayName(instance) })}</div>
-          {copy.description && <p className="mt-0.5 text-[12px] leading-relaxed text-ink-secondary">{t(copy.description)}</p>}
+          <div className="text-[13px] font-semibold text-bui-ink">{t(copy.title, { name: engineDisplayName(instance) })}</div>
+          {copy.description && <p className="mt-0.5 text-[12px] leading-relaxed text-bui-muted">{t(copy.description)}</p>}
         </div>
       </div>
       {/* An API-only engine is available only with a saved key, so unauthenticated means rejected.
           A key engine with its own CLI (DeepSeek Harness) is unauthenticated simply when no key is saved yet. */}
       {!inline && isApiKeyEngine(instance) && needsSignIn(instance) && (
-        <p role="alert" className="mt-2 text-[12px] leading-relaxed text-danger">{t("engineSetup.apiKey.rejected")}</p>
+        <p role="alert" className="mt-2 text-[12px] leading-relaxed text-bui-danger">{t("engineSetup.apiKey.rejected")}</p>
       )}
       {inline ? <KeyRow id={inline} bare via="model_picker" rejected={isApiKeyEngine(instance) && needsSignIn(instance)} className="mt-2 px-0 pb-0" /> : !remote && (
-        <button
-          type="button"
+        <BuiButton size="sm"
           onClick={() => dispatch(openKeysFor(instance))}
-          className="mt-3 flex items-center gap-1.5 rounded-lg bg-raised px-3 py-1.5 text-[13px] font-medium text-ink interaction:bg-raised/50"
+          className="mt-3"
         >
           <KeyRound size={13} aria-hidden="true" />
           {t(copy.action)}
-        </button>
+        </BuiButton>
       )}
     </div>
   );
@@ -536,10 +534,9 @@ function CheckEnginesAgain() {
   const { refreshInstances } = useStore();
   const [busy, setBusy] = useState(false);
   return (
-    <button type="button" disabled={busy} className="ui-button" onClick={() => { setBusy(true); void refreshInstances().finally(() => setBusy(false)); }}>
-      {busy && <Loader2 size={12} className="animate-spin" aria-hidden="true" />}
+    <BuiButton loading={Boolean(busy)} disabled={busy} onClick={() => { setBusy(true); void refreshInstances().finally(() => setBusy(false)); }}>
       {t("common.checkAgain")}
-    </button>
+    </BuiButton>
   );
 }
 
@@ -611,9 +608,9 @@ export function EngineSetup({
   // The host does not open its sign-in and setup calls to a paired desktop, so point the person there instead.
   if (onHost) {
     return (
-      <div data-engine-setup-on-host className={cn(!unframed && "rounded-xl border border-hairline/40 bg-control/30 p-3", className)}>
-        <div className="text-[13px] font-semibold text-ink">{title}</div>
-        <p className="mt-1 text-[12px] leading-relaxed text-ink-secondary">{t("remote.client.setUpOnHost", { name: instance.displayName })}</p>
+      <div data-engine-setup-on-host className={cn(!unframed && "rounded-bui-card border border-bui-line bg-bui-canvas/30 p-3", className)}>
+        <div className="text-[13px] font-semibold text-bui-ink">{title}</div>
+        <p className="mt-1 text-[12px] leading-relaxed text-bui-muted">{t("remote.client.setUpOnHost", { name: instance.displayName })}</p>
       </div>
     );
   }
@@ -628,11 +625,11 @@ export function EngineSetup({
 
   if (!install || instance.snapshot.authenticationUnavailableReason || instance.serverKind === "ollama") {
     return (
-      <div className={cn(!unframed && "rounded-xl border border-hairline/40 bg-control/30 p-3", className)}>
-        <div className="text-[13px] font-semibold text-ink">{t("engineSetup.notReady", { name: engineDisplayName(instance) })}</div>
+      <div className={cn(!unframed && "rounded-bui-card border border-bui-line bg-bui-canvas/30 p-3", className)}>
+        <div className="text-[13px] font-semibold text-bui-ink">{t("engineSetup.notReady", { name: engineDisplayName(instance) })}</div>
         {instance.snapshot.ollama
           ? <div className="mt-1 flex flex-col items-start gap-2"><OllamaStatusLine status={instance.snapshot.ollama} /><CheckEnginesAgain /></div>
-          : <p className="mt-1 text-[12px] leading-relaxed text-ink-secondary">
+          : <p className="mt-1 text-[12px] leading-relaxed text-bui-muted">
               {instance.snapshot.authenticationUnavailableReason ?? instance.snapshot.reason ?? t("engineSetup.noReason")}
             </p>}
       </div>
@@ -645,24 +642,23 @@ export function EngineSetup({
   }
 
   return (
-    <div className={cn(!unframed && "rounded-xl border border-hairline/40 bg-control/30 p-3", className)}>
+    <div className={cn(!unframed && "rounded-bui-card border border-bui-line bg-bui-canvas/30 p-3", className)}>
       <div className="flex items-start gap-2.5">
-        <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg bg-inset text-ink-secondary">
+        <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-bui-control bg-bui-inset text-bui-muted">
           {signInOnly ? <LogIn size={14} /> : <Download size={14} />}
         </span>
         <div className="min-w-0">
-          <div className="text-[13px] font-semibold text-ink">{title}</div>
-          <p className="mt-0.5 text-[12px] leading-relaxed text-ink-secondary">{description}</p>
+          <div className="text-[13px] font-semibold text-bui-ink">{title}</div>
+          <p className="mt-0.5 text-[12px] leading-relaxed text-bui-muted">{description}</p>
         </div>
       </div>
 
       {instance.snapshot.state === "unavailable" && instance.snapshot.reason && !cloudReasonHidden && (quiet ? (
-        <details data-engine-setup-reason className="mt-2 text-[12px] leading-4 text-ink-tertiary">
-          <summary className="cursor-pointer select-none hover:text-ink-secondary">{t("engineSetup.details")}</summary>
+        <BuiDisclosure data-engine-setup-reason className="mt-2 text-[12px] leading-4 text-bui-muted" summary={t("engineSetup.details")}>
           <p className="mt-1 whitespace-pre-wrap">{instance.snapshot.reason}</p>
-        </details>
+        </BuiDisclosure>
       ) : (
-        <p role="alert" className="mt-2 text-[12px] leading-relaxed text-danger">
+        <p role="alert" className="mt-2 text-[12px] leading-relaxed text-bui-danger">
           {instance.snapshot.reason}
         </p>
       ))}
@@ -673,10 +669,9 @@ export function EngineSetup({
         <>
           <DeviceSignIn key={instance.instanceId} instanceId={instance.instanceId} browserPkce={browserSignIn} provider={provider} onStart={signInStarted} />
           {deviceSignIn && provider !== "codex" && signInCommand && serverTerminal(cloudHome) && (
-            <details className="mt-2 rounded-lg border border-hairline/50 bg-app px-2.5 py-2 text-[12px] text-ink-secondary">
-              <summary className="cursor-pointer select-none">{t("engineSetup.preferTerminal")}</summary>
+            <BuiDisclosure className="mt-2 rounded-bui-control border border-bui-line bg-bui-page px-2.5 py-2 text-[12px] text-bui-muted" summary={t("engineSetup.preferTerminal")}>
               <CommandRow command={signInCommand} actionLabel={t("engineSetup.openSignIn")} compact />
-            </details>
+            </BuiDisclosure>
           )}
         </>
       ) : pasteSignIn ? (
@@ -687,7 +682,7 @@ export function EngineSetup({
         <ManagedEngineSetup instance={instance} signInOnly={signInOnly} />
       ) : cloudCantInstall ? (
         // A Cloud has no terminal: a command to copy, or a path to set, only invites pasting it where it can't run.
-        <p data-cloud-cant-install className="mt-3 rounded-lg bg-inset px-2.5 py-2 text-[12px] leading-relaxed text-ink-secondary">
+        <p data-cloud-cant-install className="mt-3 rounded-bui-control bg-bui-inset px-2.5 py-2 text-[12px] leading-relaxed text-bui-muted">
           {t("engineSetup.cloudCantInstall", { name: instance.displayName })}
         </p>
       ) : command ? (
@@ -697,13 +692,13 @@ export function EngineSetup({
           allowTerminal={!cloudHome}
         />
       ) : (
-        <p className="mt-3 rounded-lg bg-inset px-2.5 py-2 text-[12px] leading-relaxed text-ink-secondary">
+        <p className="mt-3 rounded-bui-control bg-bui-inset px-2.5 py-2 text-[12px] leading-relaxed text-bui-muted">
           {t("engineSetup.noInstaller")}
         </p>
       )}
 
       {!signInOnly && install.needsNode && !install.server && (
-        <p className="mt-2 text-[11px] leading-relaxed text-ink-tertiary">
+        <p className="mt-2 text-[11px] leading-relaxed text-bui-muted">
           {t("engineSetup.needsNode").split("{npm}").flatMap((part, index) =>
             index === 0
               ? [part]
@@ -713,9 +708,9 @@ export function EngineSetup({
       )}
 
       {(install.command || signInCommand) && !deviceSignIn && !browserSignIn && !pasteSignIn && !install.managed && (
-        <div className="mt-3 border-t border-hairline/40 pt-2">
-          {!cloudHome && <p className="mb-1 text-[12px] leading-relaxed text-ink-secondary">{t("engineSetup.sameMachine")}</p>}
-          {!cloudHome && needsCli(instance) && <p className="mb-1 text-[12px] leading-relaxed text-ink-secondary">{t("engineSetup.pathHint")}</p>}
+        <div className="mt-3 border-t border-bui-line pt-2">
+          {!cloudHome && <p className="mb-1 text-[12px] leading-relaxed text-bui-muted">{t("engineSetup.sameMachine")}</p>}
+          {!cloudHome && needsCli(instance) && <p className="mb-1 text-[12px] leading-relaxed text-bui-muted">{t("engineSetup.pathHint")}</p>}
           <RefreshEngines key={instance.instanceId} />
         </div>
       )}
@@ -725,7 +720,7 @@ export function EngineSetup({
           href={install.docsUrl}
           target="_blank"
           rel="noreferrer"
-          className="mt-2.5 inline-flex items-center gap-1.5 text-[12px] font-medium text-accent hover:underline"
+          className="mt-2.5 inline-flex items-center gap-1.5 text-[12px] font-medium text-bui-link hover:underline"
         >
           <ExternalLink size={12} /> {t("engineSetup.viewGuide")}
         </a>

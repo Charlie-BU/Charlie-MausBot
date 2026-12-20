@@ -6459,5 +6459,10 @@
   "chat.notice.phone.denied.alarms": "Alarmas no está permitido en el teléfono",
   "chat.notice.phone.write.PHONE_CREATE_ALARM": "Crear alarma en {phone}",
   "chat.notice.phone.write.PHONE_UPDATE_ALARM": "Actualizar alarma en {phone}",
-  "chat.notice.phone.write.PHONE_DELETE_ALARM": "Eliminar alarma en {phone}"
+  "chat.notice.phone.write.PHONE_DELETE_ALARM": "Eliminar alarma en {phone}",
+  "routines.repeat.interval": "Intervalo fijo",
+  "routines.interval.on": "Días de ejecución",
+  "routines.interval.during": "Franja horaria",
+  "routines.interval.ends": "Finalización",
+  "routines.editor.currentSetupHint": "Usa el modelo y el equipo configurados para el bot. Puedes usar tu propio servidor."
 }

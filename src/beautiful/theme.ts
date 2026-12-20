@@ -49,7 +49,7 @@ function subscribeActiveSkin(onChange: () => void): () => void {
   };
 }
 
-export function useSettingsBuiTheme(): ResolvedBuiTheme {
+export function useAppBuiTheme(): ResolvedBuiTheme {
   const [systemDark, setSystemDark] = useState<boolean>(() => getSystemTheme() === "dark");
 
   useEffect(() => subscribeSystemTheme((resolved) => setSystemDark(resolved === "dark")), []);

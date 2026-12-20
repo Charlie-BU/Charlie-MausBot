@@ -21,3 +21,21 @@ export function typeaheadMatch(labels: readonly string[], focused: number, text:
 export function isTypeaheadKey(event: { key: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean }): boolean {
   return event.key.length === 1 && event.key !== " " && !event.ctrlKey && !event.metaKey && !event.altKey;
 }
+
+export function nextMenuIndex(key: string, current: number, count: number): number | null {
+  if (count === 0) return null;
+  switch (key) {
+    case "ArrowDown": return current < 0 ? 0 : (current + 1) % count;
+    case "ArrowUp": return current < 0 ? count - 1 : (current - 1 + count) % count;
+    case "Home": return 0;
+    case "End": return count - 1;
+    default: return null;
+  }
+}
+
+export function nextChoiceIndex(key: string, current: number, count: number, rtl: boolean, vertical = true): number | null {
+  if (!vertical && (key === "ArrowUp" || key === "ArrowDown")) return null;
+  const direction = key === "ArrowRight" ? (rtl ? "ArrowUp" : "ArrowDown")
+    : key === "ArrowLeft" ? (rtl ? "ArrowDown" : "ArrowUp") : key;
+  return nextMenuIndex(direction, current, count);
+}

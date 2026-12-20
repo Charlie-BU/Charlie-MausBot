@@ -66,7 +66,7 @@ describe("Phone & devices", () => {
   it("shows each route on since its date as a switch, and lists paired phones with Pair a phone beside the list", () => {
     f.state = state({ routes: routes({ wifi: true, tailscale: true }) });
     let html = page();
-    expect(html).toMatch(/Same Wi-Fi[\s\S]*?data-route-row="wifi"[\s\S]*?aria-checked="true"[\s\S]*?On · waiting for a paired device/);
+    expect(html).toMatch(/Same Wi-Fi[\s\S]*?On · waiting for a paired device[\s\S]*?data-route-row="wifi"[\s\S]*?aria-checked="true"/);
     expect(html).toMatch(/data-settings-disclosure="more-ways"[\s\S]*?aria-expanded="true"[\s\S]*?More ways in/);
     f.state = state({ enabled: true, routes: routes({ wifi: true }), devices: [phone] });
     html = page();

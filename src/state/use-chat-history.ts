@@ -162,5 +162,5 @@ export function useChatHistory(bot: Bot) {
     if (loaded) dispatch({ type: "focusMessage", threadId, messageId });
     else if (combined.hasMore) void read(combined.messages[0]?.id, messageId);
   }, [dispatch, threadId, combined, read]);
-  return { history, pending, load, jumpTo, hasMore: combined.hasMore };
+  return { history, pending, load, jumpTo, hasMore: combined.hasMore, switching: Boolean(bot.switchingTo) };
 }

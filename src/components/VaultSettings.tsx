@@ -1,16 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { KeyRound, LockKeyhole, ShieldCheck } from "lucide-react";
-import {
-  BuiBadge,
-  BuiButton,
-  BuiCollapse,
-  BuiDropdown,
-  BuiInput,
-  IconChevronDown,
-  IconSearch,
-  IconTrash,
-  SegmentedControl,
-} from "@/beautiful";
+import { BuiBadge, BuiButton, BuiCheckbox, BuiCollapse, BuiDropdown, BuiInput, IconChevronDown, IconSearch, IconTrash, SegmentedControl } from "@/beautiful";
 
 import { loginHeldBackFor, normalizeLoginHost, type BitwardenStatus, type LoginBots, type LoginSummary, type OnePasswordItemRef, type OnePasswordStatus, type OnePasswordVault } from "../../shared/logins";
 import type { LinkedSecret, VaultSecret } from "../../shared/vault";
@@ -24,7 +14,7 @@ import { useStore } from "@/state/store";
 import { BitwardenConnection } from "./BitwardenConnection";
 import { LoginBotPicker, LoginForm } from "./LoginForm";
 import { OverlayPresence } from "./ModalPresence";
-import { Card, LearnMore, SETTINGS_INPUT, SettingsEmptyRow, SettingsField, SettingsGroup, SettingsLinkRow, SettingsRows } from "./SettingsPrimitives";
+import { Card, LearnMore, SettingsEmptyRow, SettingsField, SettingsGroup, SettingsLinkRow, SettingsRows } from "./SettingsPrimitives";
 import { SettingsDialog } from "./settings/SettingsDialog";
 import { EnvImportForm, SecretForm } from "./VaultSecretForms";
 
@@ -178,12 +168,12 @@ export function VaultSettings() {
   const empty = logins !== null && logins.length === 0 && secrets.length === 0;
 
   const loginRow = (login: LoginSummary) => (
-    <li key={login.id} className="flex flex-col gap-2 py-2.5" data-login-row={login.site}>
+    <li key={login.id} className="flex flex-col gap-2 py-3" data-login-row={login.site}>
       <div className="flex min-w-0 items-start gap-2">
-        <LockKeyhole size={14} aria-hidden="true" className="mt-[3px] shrink-0 text-ink-tertiary" />
+        <LockKeyhole size={14} aria-hidden="true" className="mt-[3px] shrink-0 text-bui-muted" />
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-            <span dir="ltr" className="truncate text-[13px] font-medium text-ink" title={login.site}>{login.site}</span>
+            <span dir="ltr" className="truncate text-[13px] font-medium text-bui-ink" data-hint-truncated="" data-bui-hint={login.site}>{login.site}</span>
             {login.hasTotp && (
               <BuiBadge tone="green">
                 <ShieldCheck size={11} aria-hidden="true" />
@@ -191,13 +181,13 @@ export function VaultSettings() {
               </BuiBadge>
             )}
           </div>
-          <div dir="auto" className="truncate text-[12px] text-ink-secondary">{login.username || t("settings.logins.noUsername")}</div>
-          {signInHostsLine(login) && <div dir="ltr" className="truncate text-[12px] text-ink-tertiary" data-login-hosts>{signInHostsLine(login)}</div>}
-          <div className="mt-0.5 text-[12px] leading-snug text-ink-tertiary">
+          <div dir="auto" className="truncate text-[12px] text-bui-muted">{login.username || t("settings.logins.noUsername")}</div>
+          {signInHostsLine(login) && <div dir="ltr" className="truncate text-[12px] text-bui-muted" data-login-hosts>{signInHostsLine(login)}</div>}
+          <div className="mt-0.5 text-[12px] leading-4 text-bui-muted">
             {[t(SOURCE_KEYS[login.source]), whoLine(login.bots, login.onePassword), used(login.lastUsedAt)].join(" · ")}
           </div>
           {loginHeldBackFor(login, state.bots).length > 0 && (
-            <div className="mt-0.5 text-[12px] leading-snug text-warning" data-login-held-back>
+            <div className="mt-0.5 text-[12px] leading-4 text-bui-warning" data-login-held-back>
               {t("settings.logins.sharedBrowser", { bots: botNames(loginHeldBackFor(login, state.bots)) })}
             </div>
           )}
@@ -207,7 +197,7 @@ export function VaultSettings() {
       </div>
       {editing === login.id && login.onePassword && itemEditor(login.onePassword, login.bots)}
       {editing === login.id && !login.onePassword && (
-        <div className="ms-6 rounded-lg bg-inset/60 p-3">
+        <div className="ms-6 rounded-bui-control bg-bui-inset/60 p-3">
           <LoginForm site={{ value: editSite, onChange: setEditSite }} username={false} replacing submitLabel={t("settings.logins.saveChange")} autoFocus
             onCancel={() => setEditing(null)}
             onSubmit={async (fields) => {
@@ -217,8 +207,8 @@ export function VaultSettings() {
               await load();
             }}>
             {login.hasTotp && (
-              <label className="flex items-center gap-2 text-[13px] text-ink">
-                <input type="checkbox" checked={removeTotp} onChange={(event) => setRemoveTotp(event.target.checked)} />
+              <label className="flex items-center gap-2 text-[13px] text-bui-ink">
+                <BuiCheckbox checked={removeTotp} onChange={(event) => setRemoveTotp(event.target.checked)} />
                 {t("settings.logins.removeTotp")}
               </label>
             )}
@@ -232,12 +222,12 @@ export function VaultSettings() {
   );
 
   const secretRow = (secret: VaultSecret | LinkedSecret) => (
-    <li key={secret.id} className="flex flex-col gap-2 py-2.5" data-secret-row={secret.name}>
+    <li key={secret.id} className="flex flex-col gap-2 py-3" data-secret-row={secret.name}>
       <div className="flex min-w-0 items-start gap-2">
-        <KeyRound size={14} aria-hidden="true" className="mt-[3px] shrink-0 text-ink-tertiary" />
+        <KeyRound size={14} aria-hidden="true" className="mt-[3px] shrink-0 text-bui-muted" />
         <div className="min-w-0 flex-1">
-          <div dir="auto" className="truncate text-[13px] font-medium text-ink" title={secret.name}>{secret.name}</div>
-          <div className="mt-0.5 text-[12px] leading-snug text-ink-tertiary">
+          <div dir="auto" className="truncate text-[13px] font-medium text-bui-ink" data-hint-truncated="" data-bui-hint={secret.name}>{secret.name}</div>
+          <div className="mt-0.5 text-[12px] leading-4 text-bui-muted">
             {[t(sourceKey(secret)), whoLine(secret.bots, secret.source === "linked" ? secret.onePassword : undefined), used(secret.lastUsedAt)].join(" · ")}
           </div>
         </div>
@@ -246,7 +236,7 @@ export function VaultSettings() {
       </div>
       {editing === secret.id && secret.source === "linked" && secret.onePassword && itemEditor(secret.onePassword, secret.bots)}
       {editing === secret.id && secret.source !== "linked" && (
-        <div className="ms-6 rounded-lg bg-inset/60 p-3">
+        <div className="ms-6 rounded-bui-control bg-bui-inset/60 p-3">
           <SecretForm secret={secret} bots={bots} onCancel={() => setEditing(null)} onSaved={async () => { setEditing(null); await load(); }} />
         </div>
       )}
@@ -266,15 +256,13 @@ export function VaultSettings() {
               menu={
                 <div className="bui-menu-list" data-vault-add="">
                   {ADD_CHOICES.map(([kind, key]) => (
-                    <button
+                    <BuiButton data-glide-row="" variant="ghost" className="bui-menu-item"
                       key={kind}
-                      type="button"
                       role="menuitem"
-                      className="bui-menu-item"
                       onClick={() => startAdding(kind)}
                     >
                       <span>{t(key)}</span>
-                    </button>
+                    </BuiButton>
                   ))}
                 </div>
               }
@@ -354,8 +342,8 @@ export function VaultSettings() {
             </ul>
           )}
         </SettingsRows>
-        {keysOff.length > 0 && <p role="status" className="px-4 text-[12px] leading-4 text-warning" data-vault-keys-off>{t("settings.vault.secret.keyOff", { servers: keysOff.join(", ") })}</p>}
-        {error && <p role="alert" className="px-4 text-[12px] leading-4 text-danger">{error}</p>}
+        {keysOff.length > 0 && <p role="status" className="px-4 text-[12px] leading-4 text-bui-warning" data-vault-keys-off>{t("settings.vault.secret.keyOff", { servers: keysOff.join(", ") })}</p>}
+        {error && <p role="alert" className="px-4 text-[12px] leading-4 text-bui-danger">{error}</p>}
       </SettingsGroup>
       {!member && <SettingsGroup label={t("settings.vault.elsewhere")} block="vault-more">
         <SettingsRows>
@@ -381,8 +369,8 @@ function signInHostsLine(login: LoginSummary): string | null {
 
 function ExactHostChoice({ checked, onChange, label }: { checked: boolean; onChange: (checked: boolean) => void; label: string }) {
   return (
-    <label className="flex items-start gap-2 text-[13px] leading-snug text-ink">
-      <input type="checkbox" name="exactHost" className="mt-[2px]" checked={checked} onChange={(event) => onChange(event.target.checked)} />
+    <label className="flex items-start gap-2 text-[13px] leading-4 text-bui-ink">
+      <BuiCheckbox name="exactHost" className="mt-[2px]" checked={checked} onChange={(event) => onChange(event.target.checked)} />
       {label}
     </label>
   );
@@ -407,10 +395,10 @@ function OnePasswordItemAccess({ item, value: initial, bots, onCancel, onSaved }
     finally { setBusy(false); }
   };
   return (
-    <div className="ms-6 flex flex-col gap-2 rounded-lg bg-inset/60 p-3" data-onepassword-item={item.item}>
+    <div className="ms-6 flex flex-col gap-2 rounded-bui-control bg-bui-inset/60 p-3" data-onepassword-item={item.item}>
       <LoginBotPicker value={value} onChange={setValue} bots={bots} disabled={busy} />
-      <p className="text-[12px] text-ink-tertiary">{t("settings.logins.onePassword.itemNote")}</p>
-      {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
+      <p className="text-[12px] text-bui-muted">{t("settings.logins.onePassword.itemNote")}</p>
+      {error && <p role="alert" className="text-[12px] text-bui-danger">{error}</p>}
       <div className="flex flex-wrap justify-end gap-2">
         {item.ownBots && (
           <BuiButton size="sm" disabled={busy} onClick={() => void save(null)}>{t("settings.logins.onePassword.useVaultChoice")}</BuiButton>
@@ -444,8 +432,8 @@ function VaultAccess({ vault, bots, botNames, disabled, onChange }: {
     <li className="flex flex-col gap-2 py-2" data-vault={vault.title}>
       <div className="flex min-w-0 items-start gap-2">
         <div className="min-w-0 flex-1">
-          <div className="truncate text-[13px] font-medium text-ink">{vault.title}</div>
-          <div className="text-[12px] text-ink-tertiary">{t("settings.logins.onePassword.vaultUse", { count: String(vault.items), who: botNames(vault.bots) })}</div>
+          <div className="truncate text-[13px] font-medium text-bui-ink">{vault.title}</div>
+          <div className="text-[12px] text-bui-muted">{t("settings.logins.onePassword.vaultUse", { count: String(vault.items), who: botNames(vault.bots) })}</div>
         </div>
         {!editing && (
           <BuiButton variant="ghost" size="xs" disabled={disabled || busy} onClick={() => { setValue(vault.bots); setEditing(true); }}
@@ -453,9 +441,9 @@ function VaultAccess({ vault, bots, botNames, disabled, onChange }: {
         )}
       </div>
       <BuiCollapse open={editing} lazy>
-        <div className="flex flex-col gap-2 rounded-lg bg-inset/60 p-3">
+        <div className="flex flex-col gap-2 rounded-bui-control bg-bui-inset/60 p-3">
           <LoginBotPicker value={value} onChange={setValue} bots={bots} disabled={busy} />
-          {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
+          {error && <p role="alert" className="text-[12px] text-bui-danger">{error}</p>}
           <div className="flex flex-wrap justify-end gap-2">
             <BuiButton size="sm" disabled={busy} onClick={() => setEditing(false)}>{t("logins.cancel")}</BuiButton>
             <BuiButton variant="primary" size="sm" loading={busy} disabled={busy} onClick={() => void save()}>{t("settings.logins.saveChange")}</BuiButton>
@@ -495,8 +483,8 @@ function OnePasswordConnection({ status, disabled, bots, botNames, team, onChang
     <section className="flex flex-col gap-2 px-4 py-3" aria-label={t("settings.vault.manager")} data-onepassword>
       <div className="flex items-center gap-6">
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="text-[14px] leading-5 text-ink">{t("settings.vault.connectManager")}</span>
-          <span className="text-[13px] leading-[18px] text-ink-secondary">{status.connected
+          <span className="text-[14px] leading-5 text-bui-ink">{t("settings.vault.connectManager")}</span>
+          <span className="text-[13px] leading-[18px] text-bui-muted">{status.connected
             ? t("settings.logins.onePassword.connected", { vaults: (status.vaults ?? []).map((vault) => vault.title).join(", ") || "—", count: String(status.items ?? 0) })
             : t("settings.vault.managerLine")}</span>
         </div>
@@ -505,14 +493,14 @@ function OnePasswordConnection({ status, disabled, bots, botNames, team, onChang
           <BuiButton size="sm" loading={busy === "disconnect"} disabled={disabled || busy !== null} onClick={() => void run("disconnect", disconnectOnePassword)}>{t("settings.logins.onePassword.disconnect")}</BuiButton>
         </> : <BuiButton size="sm" disabled={disabled} onClick={() => setOpen(true)}>{t("settings.logins.onePassword.connect")}</BuiButton>}
       </div>
-      {team && <p className="text-[12px] leading-4 text-ink-tertiary" data-onepassword-team>{t("settings.logins.onePassword.team")}</p>}
-      {status.connected && status.error && <p role="alert" className="text-[12px] leading-4 text-danger">{status.error}</p>}
+      {team && <p className="text-[12px] leading-4 text-bui-muted" data-onepassword-team>{t("settings.logins.onePassword.team")}</p>}
+      {status.connected && status.error && <p role="alert" className="text-[12px] leading-4 text-bui-danger">{status.error}</p>}
       {status.connected && !!status.vaults?.length && (
         <ul className="divide-y-[0.5px] divide-(--settings-edge)" aria-label={t("settings.logins.onePassword.vaults")}>
           {status.vaults.map((vault) => <VaultAccess key={vault.id} vault={vault} bots={bots} botNames={botNames} disabled={disabled} onChange={onChange} />)}
         </ul>
       )}
-      {error && !open && <p role="alert" className="text-[12px] leading-4 text-danger">{error}</p>}
+      {error && !open && <p role="alert" className="text-[12px] leading-4 text-bui-danger">{error}</p>}
       <OverlayPresence>
         {open && !status.connected && (
           <SettingsDialog title={t("settings.vault.connectManager")} onClose={() => setOpen(false)}
@@ -523,13 +511,13 @@ function OnePasswordConnection({ status, disabled, bots, botNames, team, onChang
               </BuiButton>
             </>}>
             <form id="onepassword-connect" className="flex flex-col gap-3" onSubmit={(event) => { connect(event); }}>
-              <p className="text-[13px] leading-[18px] text-ink-secondary">{t("settings.logins.onePassword.guide")}</p>
-              {team && <p className="text-[13px] leading-[18px] text-ink-secondary">{t("settings.logins.onePassword.team")}</p>}
+              <p className="text-[13px] leading-[18px] text-bui-muted">{t("settings.logins.onePassword.guide")}</p>
+              {team && <p className="text-[13px] leading-[18px] text-bui-muted">{t("settings.logins.onePassword.team")}</p>}
               <SettingsField label={t("settings.logins.onePassword.token")} hint={t("settings.logins.onePassword.note")}>
-                <input name="onePasswordToken" type="password" autoComplete="off" spellCheck={false} maxLength={8192} value={token}
-                  onChange={(event) => setToken(event.target.value)} disabled={disabled || busy !== null} className={SETTINGS_INPUT} />
+                <BuiInput name="onePasswordToken" type="password" autoComplete="off" spellCheck={false} maxLength={8192} value={token}
+                  onChange={setToken} disabled={disabled || busy !== null} />
               </SettingsField>
-              {error && <p role="alert" className="text-[12px] leading-4 text-danger">{error}</p>}
+              {error && <p role="alert" className="text-[12px] leading-4 text-bui-danger">{error}</p>}
             </form>
           </SettingsDialog>
         )}

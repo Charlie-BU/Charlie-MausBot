@@ -1,5 +1,6 @@
+import { BuiButton, BuiInput, IconLoader } from "@/beautiful";
 import { useEffect, useRef, useState } from "react";
-import { Hand, Loader2, Power } from "lucide-react";
+import { Hand, Power } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { createPhoneStreamClient, PHONE_STREAM_CLOSE, type PhoneStreamClient, type PhoneStreamView } from "@/lib/phone-stream-client";
@@ -84,21 +85,18 @@ export function PhoneScreenPanel({ serial, name }: { serial: string; name: strin
   return (
     <>
       {streaming && (
-        <div className="flex items-center justify-between gap-3 rounded-xl bg-card px-4 py-2.5">
-          <span role="status" className="flex items-center gap-1.5 text-[12px] text-ink-secondary">
-            {held && <span className="size-1.5 rounded-full bg-success" />}
+        <div className="flex items-center justify-between gap-3 rounded-bui-card bg-bui-surface px-4 py-2.5">
+          <span role="status" className="flex items-center gap-1.5 text-[12px] text-bui-muted">
+            {held && <span className="size-1.5 rounded-full bg-bui-green" />}
             {t(held ? "computer.inControl" : "computer.android.watching")}
           </span>
-          <button
+          <BuiButton variant={held ? "primary" : "default"} size="sm"
             onClick={() => (held ? clientRef.current?.handBack() : clientRef.current?.take())}
             disabled={status.kind !== "live"}
-            className={cn(
-              "flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12px] disabled:opacity-50",
-              held ? "bg-accent font-medium text-accent-ink hover:brightness-110" : "bg-control text-ink interaction:bg-raised/50",
-            )}
+            className="shrink-0"
           >
             <Hand size={13} /> {t(held ? "computer.handBack" : "computer.takeControl")}
-          </button>
+          </BuiButton>
         </div>
       )}
 
@@ -131,25 +129,25 @@ export function PhoneScreenPanel({ serial, name }: { serial: string; name: strin
         onPointerCancel={(event) => lift(event, null)}
         onLostPointerCapture={(event) => lift(event, null)}
         className={cn(
-          "relative mx-auto flex h-[520px] w-full touch-none items-center justify-center overflow-hidden overscroll-none rounded-[28px] bg-black outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-accent",
+          "relative mx-auto flex h-[520px] w-full touch-none items-center justify-center overflow-hidden overscroll-none rounded-bui-window bg-bui-media outline-none ring-1 ring-bui-paper/10 focus:ring-2 focus:ring-bui-brand",
           driving && "cursor-pointer",
         )}
       >
         <canvas ref={canvasRef} className={cn("pointer-events-none h-full w-full select-none object-contain", status.kind !== "live" && "opacity-40")} />
         {status.kind !== "live" && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-6 text-center text-[12px] leading-relaxed text-white/80">
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-6 text-center text-[12px] leading-relaxed text-bui-paper/90">
             {status.kind === "connecting" ? (
-              <Loader2 size={20} className="animate-spin" />
+              <IconLoader size={20} />
             ) : status.kind === "closed" ? (
               <>
                 <span role="alert">{status.reason || t("computer.android.liveStopped")}</span>
                 {status.code === PHONE_STREAM_CLOSE.failed && (
-                  <button
+                  <BuiButton size="sm"
                     onClick={() => setAttempt((count) => count + 1)}
-                    className="rounded-lg bg-white/15 px-3 py-1.5 text-white hover:bg-white/25"
+                    className="shrink-0"
                   >
                     {t("computer.android.retry")}
-                  </button>
+                  </BuiButton>
                 )}
               </>
             ) : (
@@ -168,7 +166,7 @@ export function PhoneScreenPanel({ serial, name }: { serial: string; name: strin
             </AndroidKeyButton>
           </div>
           <form onSubmit={sendText}>
-            <input
+            <BuiInput
               ref={textRef}
               type="text"
               autoComplete="off"
@@ -177,13 +175,13 @@ export function PhoneScreenPanel({ serial, name }: { serial: string; name: strin
               placeholder={t("computer.android.textPlaceholder")}
               onCompositionStart={() => { composingRef.current = true; }}
               onCompositionEnd={() => { composingRef.current = false; }}
-              className="w-full rounded-lg bg-raised px-3 py-2 text-[12px] text-ink outline-none placeholder:text-ink-secondary focus:ring-2 focus:ring-accent disabled:opacity-50"
+              className="w-full"
             />
           </form>
         </>
       )}
 
-      <div className="text-center text-[11px] leading-relaxed text-ink-secondary">
+      <div className="text-center text-[11px] leading-relaxed text-bui-muted">
         {t("computer.android.secureNote")}
       </div>
     </>

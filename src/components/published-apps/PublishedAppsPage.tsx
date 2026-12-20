@@ -1,3 +1,4 @@
+import { BuiButton, BuiEmpty, BuiProgress, BuiResult, BuiSkeleton } from "@/beautiful";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Globe } from "lucide-react";
 
@@ -84,18 +85,22 @@ export function PublishedAppsPage() {
       </ToolPageHeader>
       <div className="min-h-0 flex-1 overflow-y-auto" data-published-apps={apps ? apps.length : "loading"}>
         <div className="mx-auto w-full max-w-5xl p-4 sm:p-6">
-          {apps && included && <p data-included-apps={`${included.used}/${included.max}`} className="mb-3 text-[13px] text-ink-secondary">{t("publishedApps.included.used", included)}</p>}
+          {apps && included && (
+            <div data-included-apps={`${included.used}/${included.max}`} className="mb-4 flex flex-wrap items-center gap-3 text-[12px] text-bui-muted">
+              <span className="w-24"><BuiProgress value={included.used} max={Math.max(1, included.max)} label={t("publishedApps.included.used", included)} /></span>
+              {t("publishedApps.included.used", included)}
+            </div>
+          )}
           {failed && !apps ? (
-            <section role="alert" className="px-6 py-16 text-center">
-              <p className="text-[14px] text-ink-secondary">{t("publishedApps.loadFailed")}</p>
-              <button type="button" className="ui-button mt-4" onClick={() => void load()}>{t("common.tryAgain")}</button>
-            </section>
+            <BuiResult role="alert" title={t("publishedApps.loadFailed")}
+              extra={<BuiButton size="sm" onClick={() => void load()}>{t("common.tryAgain")}</BuiButton>} />
           ) : apps && apps.length === 0 ? (
-            <section aria-label={t("publishedApps.empty.title")} className="px-6 py-16 text-center">
-              <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-2xl bg-accent/10 text-accent"><Globe size={22} /></div>
-              <h2 className="text-[17px] font-semibold text-ink">{t("publishedApps.empty.title")}</h2>
-              <p className="mx-auto mt-2 max-w-sm text-[14px] leading-relaxed text-ink-secondary">{t("publishedApps.empty.body")}</p>
-            </section>
+            <BuiEmpty role="region" aria-label={t("publishedApps.empty.title")}
+              icon={<span className="flex size-11 items-center justify-center rounded-bui-window bg-bui-tint text-bui-link"><Globe size={20} aria-hidden="true" /></span>}
+              description={<>
+                <h2 className="text-[16px] font-semibold text-bui-ink">{t("publishedApps.empty.title")}</h2>
+                <p className="mx-auto mt-1 max-w-sm text-[13px] leading-relaxed">{t("publishedApps.empty.body")}</p>
+              </>} />
           ) : apps ? (
             <ul aria-label={t("publishedApps.title")} className="grid grid-cols-[repeat(auto-fill,minmax(min(340px,100%),1fr))] gap-4">
               {apps.map((app) => (
@@ -103,7 +108,7 @@ export function PublishedAppsPage() {
                   onAsk={app.bot.name && chatFor(app, state) ? () => void openChat(app) : undefined} onDelete={() => remove(app)} />
               ))}
             </ul>
-          ) : null}
+          ) : <BuiSkeleton label={t("publishedApps.title")} rows={5} />}
         </div>
       </div>
     </ToolPage>

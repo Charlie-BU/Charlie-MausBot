@@ -206,15 +206,15 @@ describe("the bars", () => {
       return ink;
     };
     expect([glyph(windows(38, 10)), glyph(claude(92)), glyph(claude(100, true))]).toEqual([
-      expect.stringContaining("text-ink-tertiary"), expect.stringContaining("text-warning"), expect.stringContaining("text-danger"),
+      expect.stringContaining("text-bui-muted"), expect.stringContaining("text-bui-warning"), expect.stringContaining("text-bui-danger"),
     ]);
     const tracks = (limit: EngineLimit) => {
       const fills = [...mount(createElement(UsageRows, { limit })).querySelectorAll("[data-usage-track]")].map((track) => track.className.match(/bg-[\w-]+/)?.[0]);
       root!.unmount();
       return fills;
     };
-    expect(tracks(windows(92, 20, { blocked: true, usedPercent: 100 }))).toEqual(["bg-danger", "bg-ink-tertiary"]);
-    expect(tracks(windows(95, 20))).toEqual(["bg-warning", "bg-ink-tertiary"]);
+    expect(tracks(windows(92, 20, { blocked: true, usedPercent: 100 }))).toEqual(["bg-bui-red", "bg-bui-muted"]);
+    expect(tracks(windows(95, 20))).toEqual(["bg-bui-orange", "bg-bui-muted"]);
   });
 
   it("open every window in a card on a mouse hover, never on a touch, and keep the card's clicks from the model button", async () => {

@@ -310,10 +310,10 @@ describe("Activity on the app's live stream", () => {
       at: "2026-10-04T09:00:00.000Z", threadId: "thread", tool, app: "Email", appKey: "activity.app.email", label: "Send email", outcome: "ran",
     }] }))));
     await mount(ActivityPanel);
-    const line = [...document.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.title === tool)!;
+    const line = [...document.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.getAttribute("data-bui-hint") === tool)!;
     expect(line.querySelector(".font-medium")?.textContent).toBe(app);
     expect(line.textContent).toContain("Send email");
-    expect(line.title).toBe(tool);
+    expect(line.getAttribute("data-bui-hint")).toBe(tool);
   });
 
   it("reloads when one of the bot's turns settles, with no stream of its own", async () => {

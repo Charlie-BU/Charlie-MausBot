@@ -45,6 +45,8 @@ function render(outer = false) {
   let tree: ReactNode;
   function Capture() {
     tree = outer ? CompanyBackupSettings() : ConnectedCompanyBackupSettings({ connection: connected, bridge });
+    // Persist the schedule and backup hooks, without reusing one conditional child's state for another.
+    if (!outer) fixture.values.length = fixture.index;
     return tree;
   }
   const html = renderToStaticMarkup(createElement(Capture));

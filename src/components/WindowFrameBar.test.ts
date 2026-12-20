@@ -167,7 +167,7 @@ describe("the window frame's top bar", () => {
     fixture.notificationsOpen = true;
     await act(async () => root!.render(createElement(WindowFrameBar, { notifications: true })));
     expect(bell().getAttribute("aria-pressed"), "it stays in the bar while the tray is open, to close it").toBe("true");
-    expect(bell().className.split(" ")).toContain("text-accent");
+    expect(bell().matches('.bui-bell.is-bar[aria-pressed="true"]')).toBe(true);
   });
 
   it("has no bell where the tray is off (turned off, a remote client, the calendar)", async () => {

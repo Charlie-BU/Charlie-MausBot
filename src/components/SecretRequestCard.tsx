@@ -1,5 +1,7 @@
-import { useState, type FormEvent } from "react";
-import { ExternalLink, KeyRound, Loader2, LockKeyhole, RefreshCw, X } from "lucide-react";
+import { BuiAlert, BuiSecretInput, IconLoader } from "@/beautiful";
+import { InboxRequest, InboxPrimary } from "./inbox/InboxRequest";
+import { useRef, useState, type FormEvent } from "react";
+import { ExternalLink, KeyRound, LockKeyhole, RefreshCw, X } from "lucide-react";
 
 import { CUSTOM_SECRET_TARGET, credentialResumeOutcome, credentialSaveRequest, desktopCredentialSlot, isConfigCredentialTarget, isProviderCredentialTarget } from "../../shared/credential-request";
 import { credentialProvider } from "@/lib/analytics-allowlist";
@@ -23,7 +25,9 @@ export function SecretRequestCard({
   color,
   threadId,
   message,
+  inbox,
 }: {
+  inbox?: boolean;
   botId: string;
   botName?: string;
   color?: Bot["color"];
@@ -44,6 +48,7 @@ export function SecretRequestCard({
     : secret.description;
   const [value, setValue] = useState("");
   const [saving, setSaving] = useState(false);
+  const submitting = useRef(false);
   const [savedLocally, setSavedLocally] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
   const email = secret.delivery === "email";
@@ -92,7 +97,8 @@ export function SecretRequestCard({
   };
 
   const retryResume = async () => {
-    if (saving) return;
+    if (submitting.current) return;
+    submitting.current = true;
     setSaving(true);
     setLocalError(null);
     try {
@@ -103,51 +109,61 @@ export function SecretRequestCard({
     } catch (error) {
       setLocalError(error instanceof Error ? error.message : String(error));
     } finally {
+      submitting.current = false;
       setSaving(false);
     }
   };
 
   // Kept behind the card on the server, never in Settings; saving it resumes the bot, and no product event names it.
   const saveCustom = async () => {
-    if (saving || !value.trim()) return;
+    if (submitting.current || !value.trim()) return;
+    submitting.current = true;
     setSaving(true);
     setLocalError(null);
     try {
       await api(`${endpoint}/save`, { method: "POST", body: JSON.stringify({ threadId, value: value.trim() }) });
       setValue("");
-      returnFocusToComposer();
+      if (!inbox) returnFocusToComposer();
     } catch (error) {
       setLocalError(error instanceof Error ? error.message : String(error));
     } finally {
+      submitting.current = false;
       setSaving(false);
     }
   };
 
   const saveEmail = async ({ password, ...fields }: EmailConnectRequest): Promise<EmailConnectRefusal | null> => {
+    if (inbox) setSaving(true);
     try {
       await api(`${endpoint}/save`, { method: "POST", body: JSON.stringify({ threadId, value: password, ...fields }) });
-      returnFocusToComposer();
+      if (!inbox) returnFocusToComposer();
       return null;
     } catch (error) {
       const body = (error as { body?: Partial<EmailConnectRefusal> }).body;
       return { error: error instanceof Error ? error.message : String(error), ...(body?.needsServer === true ? { needsServer: true } : {}), ...(body?.signIn ? { signIn: body.signIn } : {}) };
+    } finally {
+      if (inbox) setSaving(false);
     }
   };
 
   const saveOutgoing = async (fields: EmailOutgoingFields): Promise<string | null> => {
+    if (inbox) setSaving(true);
     try {
       await api(`${endpoint}/save`, { method: "POST", body: JSON.stringify({ threadId, ...fields }) });
-      returnFocusToComposer();
+      if (!inbox) returnFocusToComposer();
       return null;
     } catch (error) {
       return error instanceof Error ? error.message : String(error);
+    } finally {
+      if (inbox) setSaving(false);
     }
   };
 
   const save = async (event?: FormEvent) => {
     event?.preventDefault();
     if (custom) return saveCustom();
-    if (saving || (!value.trim() && !savedLocally)) return;
+    if (submitting.current || (!value.trim() && !savedLocally)) return;
+    submitting.current = true;
     setSaving(true);
     setLocalError(null);
     const provider = credentialProvider(secret.target);
@@ -171,20 +187,22 @@ export function SecretRequestCard({
         setSavedLocally(true);
       }
       await notifyProvided();
-      returnFocusToComposer();
+      if (!inbox) returnFocusToComposer();
     } catch (error) {
       if (!saved) keySaved(provider, "chat_request", keySaveFailure(error));
       setLocalError(error instanceof Error ? error.message : String(error));
     } finally {
+      submitting.current = false;
       setSaving(false);
     }
   };
 
   const dismiss = () => {
-    void api(`${endpoint}/dismiss`, {
+    const request = api(`${endpoint}/dismiss`, {
       method: "POST",
       body: JSON.stringify({ threadId }),
-    }).catch(() => {});
+    });
+    return inbox ? request : request.catch(() => {});
   };
 
   if (superseded) {
@@ -208,7 +226,7 @@ export function SecretRequestCard({
   if (provided || declined) {
     const retry = !secret.resumed && !stopped && error ? (
       <button type="button" onClick={() => void retryResume()} disabled={saving} className={cn(STATUS_TEXT_ACTION, "text-accent-text")}>
-        {saving ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
+        {saving ? <IconLoader size={14} /> : <RefreshCw size={14} />}
         {t("common.tryAgain")}
       </button>
     ) : undefined;
@@ -221,7 +239,7 @@ export function SecretRequestCard({
             ? <X size={13} className="text-danger" />
             : error
               ? <KeyRound size={13} />
-              : <Loader2 size={13} className="animate-spin" />}
+              : <IconLoader size={13} />}
         action={retry}
         detail={error && <p role="alert" className="ms-[19px] mt-1 text-[12px] text-danger">{error}</p>}
       >
@@ -233,18 +251,23 @@ export function SecretRequestCard({
     return line;
   }
 
+  const Card = inbox ? InboxRequest : AskCard;
+  const Primary = inbox ? InboxPrimary : "button";
+  const emailLook = inbox ? { inbox } : {
+    fieldClassName: cn(ASK_FIELD, "w-full"), submitClassName: askPrimary(color).className, submitStyle: askPrimary(color).style,
+  };
   return (
-    <AskCard
+    <Card
       ariaLabel={label}
       icon={<KeyRound size={15} />}
       title={label}
       explanation={description}
-      onDismiss={dismiss}
+      onDismiss={inbox && saving ? undefined : dismiss}
       dismissLabel={t("notice.notNow")}
       stays
     >
       {onlyOnHost ? (
-        <div className="text-[13px] leading-relaxed text-ink-secondary">
+        <div className={inbox ? "bui-meta" : "text-[13px] leading-relaxed text-ink-secondary"}>
           {t("chat.secret.remoteClient")}
         </div>
       ) : email && secret.emailOutgoing && secret.address ? (
@@ -252,42 +275,43 @@ export function SecretRequestCard({
           address={secret.address}
           initial={secret.emailOutgoing}
           submit={saveOutgoing}
-          fieldClassName={cn(ASK_FIELD, "w-full")}
-          submitClassName={askPrimary(color).className}
-          submitStyle={askPrimary(color).style}
+          {...emailLook}
         />
       ) : email ? (
         <EmailConnectForm
           initialAddress={secret.address ?? ""}
           reading={secret.emailReading}
           submit={saveEmail}
-          fieldClassName={cn(ASK_FIELD, "w-full")}
-          submitClassName={askPrimary(color).className}
-          submitStyle={askPrimary(color).style}
-          footer={<span className="flex items-center gap-1 text-[12px] text-ink-tertiary"><LockKeyhole size={11} /> {t("secretCard.email")}</span>}
+          {...emailLook}
+          footer={<span className={inbox ? "bui-meta flex items-center gap-1" : "flex items-center gap-1 text-[12px] text-ink-tertiary"}><LockKeyhole size={11} aria-hidden /> {t("secretCard.email")}</span>}
         />
       ) : (<>
-        {custom && <VaultChoices kind="secret" botId={botId} botName={authorName} threadId={threadId} messageId={message.id} />}
+        {custom && <VaultChoices inbox={inbox} kind="secret" botId={botId} botName={authorName} threadId={threadId} messageId={message.id} />}
         <form onSubmit={(event) => void save(event)}>
-          <div className="flex flex-wrap gap-2">
-            <input
-              type="password"
-              autoComplete="new-password"
-              spellCheck={false}
-              dir="ltr"
-              value={value}
-              onChange={(event) => setValue(event.target.value)}
-              placeholder={placeholder}
-              disabled={saving || savedLocally}
-              aria-label={label}
-              className={cn(ASK_FIELD, "min-w-[10rem] flex-1")}
-            />
-            <button type="submit" disabled={saving || (!value.trim() && !savedLocally)} {...askPrimary(color)}>
-              {saving ? <Loader2 size={14} className="animate-spin" /> : <LockKeyhole size={14} />}
+          <div className={inbox ? "bui-request-secret" : "flex flex-wrap gap-2"}>
+            {inbox ? (
+              <BuiSecretInput dir="ltr" value={value} onChange={setValue} placeholder={placeholder}
+                disabled={saving || savedLocally} aria-label={label} />
+            ) : (
+              <input
+                type="password"
+                autoComplete="new-password"
+                spellCheck={false}
+                dir="ltr"
+                value={value}
+                onChange={(event) => setValue(event.target.value)}
+                placeholder={placeholder}
+                disabled={saving || savedLocally}
+                aria-label={label}
+                className={cn(ASK_FIELD, "min-w-[10rem] flex-1")}
+              />
+            )}
+            <Primary type="submit" disabled={saving || (!value.trim() && !savedLocally)} {...askPrimary(color)}>
+              {saving ? <IconLoader size={14} /> : <LockKeyhole size={14} />}
               {t(savedLocally ? "chat.secret.continue" : "chat.secret.save")}
-            </button>
+            </Primary>
           </div>
-          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-ink-tertiary">
+          <div className={inbox ? "bui-meta bui-request-footer" : "mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-ink-tertiary"}>
             <span className="flex items-center gap-1">
               <LockKeyhole size={11} />{" "}
               {!custom ? t("chat.secret.storedHint", { app: productName() }) : secret.delivery === "file" ? t("secretCard.file") : t("secretCard.ref")}
@@ -297,7 +321,7 @@ export function SecretRequestCard({
                 href={secret.helpUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-accent-text hover:underline"
+                className={inbox ? "bui-link" : "inline-flex items-center gap-1 text-accent-text hover:underline"}
               >
                 {t("chat.secret.whereToGet")} <ExternalLink size={11} />
               </a>
@@ -305,7 +329,7 @@ export function SecretRequestCard({
           </div>
         </form>
       </>)}
-      {error && <p role="alert" className="mt-2 text-[12px] text-danger">{error}</p>}
-    </AskCard>
+      {error && (inbox ? <BuiAlert type="error" content={error} /> : <p role="alert" className="mt-2 text-[12px] text-danger">{error}</p>)}
+    </Card>
   );
 }

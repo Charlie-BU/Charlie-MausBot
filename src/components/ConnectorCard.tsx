@@ -1,23 +1,25 @@
+import { BuiAlert, BuiButton, BuiInput, IconLoader } from "@/beautiful";
+import { InboxRequest } from "./inbox/InboxRequest";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Loader2, PlugZap, RefreshCw, X } from "lucide-react";
+import { PlugZap, RefreshCw, X } from "lucide-react";
 
 import { FIRST_HOUR_OFFER_KEY } from "../../shared/person-wait";
 import { api, type Bot, type Message } from "@/state/store";
 import { ApiError } from "@/state/api";
+import { botButton } from "@/lib/bot-button";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { AUTHORIZATION_LINK_MS, reserveConnectionPage, reusableConnectionUrl, type PendingAuthorization } from "@/lib/connector-oauth";
 import { accountAliasTaken, requiresAccountAlias } from "@/lib/connector-status";
 import { mcpSignInLink } from "@/lib/mcp-sign-in";
-import { cn } from "@/lib/cn";
-import { askPrimary, STATUS_TEXT_ACTION, AskCard, AskSettledLine } from "./AskCard";
+import { AskSettledLine } from "./AskCard";
 import { ConnectorAlsoUseful } from "./ConnectorAlsoUseful";
 
 const STATUS_CHECK_MS = 4_000;
 /** Composio marks an unfinished account EXPIRED shortly after its link lapses; the card keeps asking until it can say so. */
 const STATUS_WATCH_MS = AUTHORIZATION_LINK_MS + 2 * 60 * 1_000;
 
-export function ConnectorCard({ botId, color, threadId, message }: { botId: string; color?: Bot["color"]; threadId: string; message: Message }) {
+export function ConnectorCard({ botId, threadId, message, inbox, color }: { inbox?: boolean; botId: string; color?: Bot["color"]; threadId: string; message: Message }) {
   const connector = message.connector!;
   const gone = connector.dismissed || connector.superseded;
   const isMcp = connector.source === "mcp";
@@ -135,7 +137,8 @@ export function ConnectorCard({ botId, color, threadId, message }: { botId: stri
     opening.current = null;
     setBusy(false);
     setAuthorization(null);
-    void api(`${endpoint}/dismiss`, { method: "POST", body: JSON.stringify({ threadId }) }).catch(() => {});
+    const request = api(`${endpoint}/dismiss`, { method: "POST", body: JSON.stringify({ threadId }) });
+    return inbox ? request : request.catch(() => {});
   };
 
   const connected = connector.status === "connected";
@@ -148,7 +151,7 @@ export function ConnectorCard({ botId, color, threadId, message }: { botId: stri
   if (stopped && !connected) {
     return (
       <AskSettledLine icon={<X size={13} />} ariaLabel={connector.label}>
-        <span className="text-ink-secondary">{connector.label}</span>
+        <span className="text-bui-muted">{connector.label}</span>
         <span> · {t("chat.turnStopped")}</span>
       </AskSettledLine>
     );
@@ -159,14 +162,13 @@ export function ConnectorCard({ botId, color, threadId, message }: { botId: stri
       <AskSettledLine
         ariaLabel={connector.label}
         action={!connector.resumed && !stopped && (
-          <button type="button" onClick={() => void resume()} disabled={busy} className={cn(STATUS_TEXT_ACTION, "text-accent-text")}>
-            {busy ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
+          <BuiButton icon={<RefreshCw size={14} />} loading={Boolean(busy)} variant="link" onClick={() => void resume()} disabled={busy} className="inline-flex items-center gap-1">
             {t("connectors.card.continueTask")}
-          </button>
+          </BuiButton>
         )}
-        detail={error && <p role="alert" className="ms-[19px] mt-1 text-[12px] text-danger">{typeof error === "string" ? error : t(error.key)}</p>}
+        detail={error && <p role="alert" className="ms-[19px] mt-1 text-[12px] text-bui-danger">{typeof error === "string" ? error : t(error.key)}</p>}
       >
-        <span className="text-ink-secondary" title={connector.resumed ? t("connectors.card.resumed") : t("connectors.card.paused")}>
+        <span className="text-bui-muted" title={connector.resumed ? t("connectors.card.resumed") : t("connectors.card.paused")}>
           {connector.label}
         </span>
         <span> · {t("connectors.card.connected")}{connector.resumed ? ` · ${t("connectors.card.continuing")}` : stopped ? ` · ${t("chat.turnStopped")}` : ""}</span>
@@ -175,7 +177,8 @@ export function ConnectorCard({ botId, color, threadId, message }: { botId: stri
   }
 
   return (
-    <AskCard
+    <InboxRequest
+      chat={!inbox}
       tour="connector"
       ariaLabel={connector.label}
       stays={!connector.resumeKey.startsWith(FIRST_HOUR_OFFER_KEY)}
@@ -186,28 +189,27 @@ export function ConnectorCard({ botId, color, threadId, message }: { botId: stri
       dismissLabel={t("connectors.card.notNow")}
       footer={
         <>
-          <span className="me-auto flex min-w-0 items-center gap-1.5 text-[12px] text-ink-tertiary">
-            {authorizing && <Loader2 size={12} className="shrink-0 animate-spin" />}
+          <span className="bui-meta">
+            {authorizing && <IconLoader size={12} className="shrink-0" />}
             {authorizing ? t("connectors.card.waiting") : t("connectors.card.requested")}
           </span>
-          <button
-            type="button"
+          <BuiButton size="sm" variant="primary"
+            {...botButton(inbox ? undefined : color, "", "")}
             onClick={() => void connect(labelNeeded ? label.trim() : undefined)}
             disabled={busy || (labelNeeded && !label.trim())}
-            {...askPrimary(color)}
           >
-            {busy ? <Loader2 size={14} className="animate-spin" /> : authorizing ? <RefreshCw size={14} /> : <PlugZap size={14} />}
+            {busy ? <IconLoader size={14} /> : authorizing ? <RefreshCw size={14} /> : <PlugZap size={14} />}
             {authorizing
               ? t("connectors.card.openAgain")
               : connector.status === "failed"
                 ? t("connectors.card.tryAgain")
                 : t(isMcp ? "connectors.card.signIn" : "connectors.card.connectSecurely")}
-          </button>
+          </BuiButton>
         </>
       }
     >
-      <p className="text-[12px] text-ink-tertiary">{t(isMcp ? "connectors.card.mcpSignInHint" : "connectors.card.signInHint")}</p>
-      {refusal && <p role="status" className="mt-1.5 text-[12px] text-ink-secondary">{refusal}</p>}
+      <p className="bui-meta">{t(isMcp ? "connectors.card.mcpSignInHint" : "connectors.card.signInHint")}</p>
+      {refusal && <p role="status" className="bui-meta">{refusal}</p>}
       {labelNeeded ? (
         <form
           className="mt-1.5"
@@ -216,30 +218,22 @@ export function ConnectorCard({ botId, color, threadId, message }: { botId: stri
             if (label.trim()) void connect(label.trim());
           }}
         >
-          <p role="alert" className="text-[12px] text-danger">
-            {t(requiresAccountAlias(errorText) ? "connectors.aliasNeeded" : "connectors.aliasTaken")}
-          </p>
-          <input
-            value={label}
-            maxLength={64}
-            onChange={(event) => setLabel(event.target.value)}
-            placeholder={t("connectors.aliasPlaceholder")}
-            aria-label={t("connectors.aliasAriaAnother", { service: connector.label })}
-            className="mt-1.5 h-8 w-full rounded-full bg-inset px-3 text-[13px] text-ink placeholder:text-ink-secondary focus:outline-none focus:ring-1 focus:ring-accent"
-          />
+          <BuiAlert type="error" content={t(requiresAccountAlias(errorText) ? "connectors.aliasNeeded" : "connectors.aliasTaken")} />
+          <BuiInput value={label} maxLength={64} onChange={setLabel} placeholder={t("connectors.aliasPlaceholder")}
+            aria-label={t("connectors.aliasAriaAnother", { service: connector.label })} />
         </form>
-      ) : error && <p role="alert" className="mt-1.5 text-[12px] text-danger">{typeof error === "string" ? error : t(error.key)}</p>}
+      ) : error && <BuiAlert type="error" content={typeof error === "string" ? error : t(error.key)} />}
       {authorizationUrl && (
         <a href={authorizationUrl} target="_blank" rel="noopener noreferrer" onClick={(event) => {
           if (!reusableConnectionUrl(pendingAuthorization)) {
             event.preventDefault();
             void connect();
           }
-        }} className="mt-1.5 inline-block text-[12px] text-accent-text underline underline-offset-2">
+        }} className="bui-link">
           {t("connectors.openAuthorizationPage")}
         </a>
       )}
-      {!isMcp && <ConnectorAlsoUseful botId={botId} slug={connector.slug} />}
-    </AskCard>
+      {!isMcp && <ConnectorAlsoUseful botId={botId} slug={connector.slug} inbox={inbox} />}
+    </InboxRequest>
   );
 }

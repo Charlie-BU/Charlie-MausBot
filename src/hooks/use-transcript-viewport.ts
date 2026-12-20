@@ -57,7 +57,7 @@ export function useTranscriptViewport<T extends { id: string; role?: string }>({
   pinOn: DependencyList;
   transcriptShown?: boolean;
   hasMore?: boolean;
-  historyPage?: { pending: boolean; load: () => void };
+  historyPage?: { pending: boolean; load: () => void; switching?: boolean };
   /** A card work rests on until the person answers it; the newest one stays drawn when the window has left it behind. */
   rests?: (row: T) => boolean;
 }) {
@@ -65,6 +65,7 @@ export function useTranscriptViewport<T extends { id: string; role?: string }>({
   const storePending = useStoreSelector((state) => Boolean(state.loadingOlder[threadId]));
   const olderPending = historyPage?.pending ?? storePending;
   const loadPage = historyPage?.load;
+  const switching = historyPage?.switching;
   const dispatch = useStoreDispatch();
   const scrollRef = useRef<HTMLDivElement>(null);
   const transcriptRef = useRef<HTMLDivElement>(null);
@@ -185,12 +186,20 @@ export function useTranscriptViewport<T extends { id: string; role?: string }>({
 
   const preExpandHeight = useRef<{ key: string; height: number } | null>(null);
   const appliedFocus = useRef<number | null>(null);
+  const requestedPage = useRef<{ nonce: number; before: string } | null>(null);
   // Before the follow scroll below: a search jump into the conversation just opened wins over its end.
   useLayoutEffect(() => {
     const focus = focusMessage;
-    if (!focus || focus.consumed || focus.threadId !== threadId || appliedFocus.current === focus.nonce) return;
+    if (!focus || focus.consumed || focus.threadId !== threadId || switching || appliedFocus.current === focus.nonce) return;
     const targetIndex = messages.findIndex((message) => message.id === focus.messageId);
-    if (targetIndex < 0) return;
+    if (targetIndex < 0) {
+      if (!focus.loadOlder || !hasMore || olderPending || !oldestId) return;
+      if (requestedPage.current?.nonce === focus.nonce && requestedPage.current.before === oldestId) return;
+      requestedPage.current = { nonce: focus.nonce, before: oldestId };
+      if (loadPage) loadPage();
+      else dispatch({ type: "loadOlderMessages", threadId });
+      return;
+    }
     appliedFocus.current = focus.nonce;
     const range = focusWindowRange(messages.length, targetIndex);
     followEvent({ type: "navigated" });
@@ -198,8 +207,9 @@ export function useTranscriptViewport<T extends { id: string; role?: string }>({
     reading.current = null;
     preExpandHeight.current = null;
     setTranscriptWindow({ key: transcriptKey, start: range.start, end: range.end });
-  }, [threadId, messages, followEvent, focusMessage, transcriptKey]);
-  useFocusMessage(threadId, windowedMessages.some(message => message.id === focusMessage?.messageId), scrollRef);
+  }, [threadId, messages, followEvent, focusMessage, transcriptKey, hasMore, switching, olderPending, oldestId, loadPage, dispatch]);
+  const focusReady = !switching && windowedMessages.some(message => message.id === focusMessage?.messageId);
+  useFocusMessage(threadId, focusReady, scrollRef);
 
   // Before paint, so a conversation opens at its end with no frame elsewhere. `follow` is omitted on purpose: re-arming
   // only arms future content and never scrolls.

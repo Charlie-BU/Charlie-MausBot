@@ -20,13 +20,17 @@ const stuck: View = {
 
 it("keeps saying the old cloud desktop is still being deleted after the panel goes back to checking", async () => {
   setLocale("en");
-  vi.stubGlobal("confirm", () => true);
   api.mockResolvedValue({ ok: true, pending: true });
   const host = document.createElement("div"); document.body.append(host);
   const root = createRoot(host);
   const draw = (view: View) => createElement(ResetCloudComputerButton, { botId: "bot-a", botName: "Ada", view, onReset: () => root.render(draw({ ...view, phase: "checking", boatState: null })) });
   await act(async () => { root.render(draw(stuck)); });
   await act(async () => { host.querySelector("button")!.click(); });
+  const prompt = document.querySelector("[role=alertdialog]")!;
+  expect(prompt.textContent).toContain("Reset Ada's cloud desktop?");
+  expect(api).not.toHaveBeenCalled();
+  await act(async () => { [...prompt.querySelectorAll("button")].find(el => el.textContent === "Reset cloud desktop")!.click(); });
+  expect(api).toHaveBeenCalledWith("/api/bots/bot-a/computer/remove", { method: "POST", body: "{}" });
   expect(host.querySelector("button")).toBeNull();
   expect(host.querySelector("[role=status]")?.textContent).toContain("Ada");
   await act(async () => { root.unmount(); });

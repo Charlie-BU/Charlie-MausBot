@@ -1,3 +1,4 @@
+import { BuiAlert, BuiBadge, BuiButton, BuiCard, BuiDisclosure, BuiInput, BuiSwitch, IconLoader } from "@/beautiful";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Check,
@@ -5,7 +6,6 @@ import {
   ExternalLink,
   FlaskConical,
   Globe,
-  Loader2,
   LogIn,
   LogOut,
   Pencil,
@@ -15,6 +15,7 @@ import {
   Trash2,
 } from "lucide-react";
 
+import { matchesCatalogSearch } from "../../shared/app-suggestions";
 import { openExternalLink } from "@/lib/app-links";
 import { cn } from "@/lib/cn";
 import { activeLocale, t } from "@/lib/i18n";
@@ -26,7 +27,7 @@ import { listenLiveFrames } from "@/lib/live-events";
 import { api, useStore } from "@/state/store";
 
 import { McpAppsSwitch } from "./McpAppsSwitch";
-import { Switch } from "./SettingsPrimitives";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { ClaudeCodeSwitches } from "./ClaudeCodeSwitches";
 import { HostedMcpIcon } from "./HostedMcpIcon";
 import type { McpMessage } from "./McpResultBudgetField";
@@ -108,10 +109,11 @@ export interface HostedCardsProps {
 
 /** `hostedCards`: render the one-click card of each hosted MCP app (one instance, one server load, one sign-in at a time)
  * instead of the server list. `hideHosted`: leave hosted apps' servers (and Postiz's) out of the list, since their cards show them. */
-export function McpServersPanel({ embedded = false, hostedCards, hideHosted = false, refreshKey = 0 }: {
+export function McpServersPanel({ embedded = false, hostedCards, hideHosted = false, refreshKey = 0, search = "" }: {
   embedded?: boolean;
   hostedCards?: HostedCardsProps;
   hideHosted?: boolean;
+  search?: string;
   refreshKey?: number;
 } = {}) {
   const { state: store, dispatch } = useStore();
@@ -433,6 +435,7 @@ export function McpServersPanel({ embedded = false, hostedCards, hideHosted = fa
       if (!tested.ok) return;
       listed((await api(`/api/mcp/servers/${name}`, { method: "PATCH", body: JSON.stringify({ enabled: true }) })).servers);
       setKeys((current) => ({ ...current, [app.id]: "" }));
+      setEnteringKey(null);
       setNotice({ key: "hostedMcp.connected", params: { service: app.label } });
     } catch (cause) {
       if (mounted.current) setCardFailure({ id: app.id, message: cause instanceof Error ? cause.message : String(cause) });
@@ -481,8 +484,11 @@ export function McpServersPanel({ embedded = false, hostedCards, hideHosted = fa
 
   useEffect(() => () => signInAbort.current?.abort(), []);
 
+  const [removing, setRemoving] = useState<McpServerListing | null>(null);
+  const [enteringKey, setEnteringKey] = useState<HostedMcpAppId | null>(null);
   const remove = async (server: McpServerListing) => {
-    if (!window.confirm(t("mcp.removeConfirm", { name: server.name }))) return;
+    if (busy !== null || signingIn !== null) return;
+    setRemoving(null);
     setBusy(`delete:${server.name}`);
     loadGeneration.current += 1;
     setError(null);
@@ -503,14 +509,13 @@ export function McpServersPanel({ embedded = false, hostedCards, hideHosted = fa
     return (
       <>
         <label className="mt-3 block" htmlFor={`mcp-callback-${server.name}`}>{t("mcp.auth.callbackUrl")}</label>
-        <input id={`mcp-callback-${server.name}`} type="text" value={callbackUrl} disabled={completingSignIn} onChange={(event) => setCallbackUrl(event.target.value)}
+        <BuiInput id={`mcp-callback-${server.name}`} type="text" value={callbackUrl} disabled={completingSignIn} onChange={setCallbackUrl}
           autoComplete="off" spellCheck={false} placeholder="http://127.0.0.1:…/mcp-oauth/callback?…"
-          className="mt-1 w-full rounded-lg border border-hairline bg-inset px-3 py-2 text-ink outline-none focus:border-accent" />
-        <button type="button" disabled={!callbackUrl.trim() || completingSignIn} aria-busy={completingSignIn} onClick={() => void completeSignIn()}
-          className="mt-2 inline-flex items-center gap-2 rounded-lg bg-accent px-3 py-2 font-medium text-white disabled:opacity-40">
-          {completingSignIn && <Loader2 size={14} className="animate-spin" aria-hidden="true" />}
+          className="mt-1 w-full" />
+        <BuiButton loading={Boolean(completingSignIn)} variant="primary" disabled={!callbackUrl.trim() || completingSignIn} aria-busy={completingSignIn} onClick={() => void completeSignIn()}
+          className="mt-2">
           {t(completingSignIn ? "mcp.auth.completing" : "mcp.auth.complete")}
-        </button>
+        </BuiButton>
       </>
     );
   }
@@ -518,26 +523,25 @@ export function McpServersPanel({ embedded = false, hostedCards, hideHosted = fa
   function renderSignIn(server: McpServerListing) {
     const hosted = hostedOf(server);
     return signingIn === server.name && (
-      <div className="mt-3 space-y-3 rounded-lg bg-raised px-3 py-3 text-[12px] text-ink-secondary">
+      <div className="mt-3 space-y-3 rounded-bui-control bg-bui-canvas px-3 py-3 text-[12px] text-bui-muted">
         <div role="status" className="flex items-center gap-2">
-          <Loader2 size={13} className="animate-spin" /> {signInFlow?.phase !== "succeeded" ? t("mcp.auth.waiting") : hosted ? t("hostedMcp.loadingTools", { service: hosted.label }) : t("mcp.auth.loadingTools")}
+          <IconLoader size={13} /> {signInFlow?.phase !== "succeeded" ? t("mcp.auth.waiting") : hosted ? t("hostedMcp.loadingTools", { service: hosted.label }) : t("mcp.auth.loadingTools")}
         </div>
         {signInFlow?.authorizationUrl && mcpSignInLink(signInFlow.authorizationUrl) && (
-          <button type="button" onClick={() => { setCallbackError(null); void openExternalLink(signInFlow.authorizationUrl!).catch(() => setCallbackError(t("mcp.auth.openFailed"))); }} className="text-accent hover:underline">
+          <BuiButton variant="link" onClick={() => { setCallbackError(null); void openExternalLink(signInFlow.authorizationUrl!).catch(() => setCallbackError(t("mcp.auth.openFailed"))); }}>
             {t("mcp.auth.openAgain")}
-          </button>
+          </BuiButton>
         )}
         {signInFlow?.flowId && (signInFlow.pasteBack
           ? <div>
-              <p className="leading-relaxed text-ink">{t("mcp.auth.pasteBackHint")}</p>
+              <p className="leading-relaxed text-bui-ink">{t("mcp.auth.pasteBackHint")}</p>
               {renderPasteBack(server)}
             </div>
-          : <details>
-              <summary className="cursor-pointer font-medium text-ink">{t("mcp.auth.otherComputer")}</summary>
+          : <BuiDisclosure summary={t("mcp.auth.otherComputer")}>
               <p className="mt-2 leading-relaxed">{t("mcp.auth.otherComputerHint")}</p>
               {renderPasteBack(server)}
-            </details>)}
-        {callbackError && <p role="alert" className="text-danger">{callbackError}</p>}
+            </BuiDisclosure>)}
+        {callbackError && <p role="alert" className="text-bui-danger">{callbackError}</p>}
       </div>
     );
   }
@@ -548,45 +552,57 @@ export function McpServersPanel({ embedded = false, hostedCards, hideHosted = fa
     const result = server && probe[server.name];
     const failed = error || (cardFailure?.id === app.id ? cardFailure.message : null) || (result && !result.ok ? result.error : null);
     const pending = busy !== null || signingIn !== null;
+    const needsKey = "key" in app && !connected && servers !== null;
+    const expanded = needsKey && enteringKey === app.id;
+    const blocked = !connected && servers !== null && (Boolean(server?.managedBy) || (restricted && !policy?.mcp.allowlist.length));
     const mine = busy === `hosted:${app.id}` || (server !== undefined && (signingIn === server.name || busy === `signout:${server.name}`));
-    return <div data-app-tile={app.id} className="flex min-w-0 flex-col rounded-xl px-2 py-2 transition-colors interaction:bg-raised/50">
+    return <div data-app-tile={app.id} className="bui-catalog-tile">
       <div className="flex items-center gap-3">
         <HostedMcpIcon app={app} />
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-1.5">
-            <span className="truncate text-[14px] font-semibold leading-5 text-ink">{app.label}</span>
-            {connected && <Check size={13} strokeWidth={2.5} className="shrink-0 text-success" aria-label={t("apps.connected")} />}
+            <span className="truncate text-[13px] font-semibold leading-5 text-bui-ink">{app.label}</span>
+            {connected && <Check size={13} strokeWidth={2.5} className="shrink-0 text-bui-success" aria-label={t("apps.connected")} />}
           </div>
-          <p className="truncate text-[13px] leading-[18px] text-ink-secondary" title={t(app.description)}>{t(app.description)}</p>
+          <p className="bui-catalog-desc" title={t(app.description)}>{t(app.description)}</p>
         </div>
-        {server && signingIn === server.name ? <button type="button" onClick={() => signInAbort.current?.abort()} className="inline-flex h-7 shrink-0 items-center rounded-full bg-control/80 px-3 text-[13px] font-medium leading-5 text-ink">{t("mcp.auth.cancel")}</button> :
-          <button type="button" aria-label={t(connected ? "hostedMcp.disconnect" : "hostedMcp.connect", { service: app.label })}
-            disabled={pending || (servers !== null && !connected && (Boolean(server?.managedBy) || (restricted && !policy?.mcp.allowlist.length) || ("key" in app && !keys[app.id]?.trim())))}
-            onClick={() => void (servers === null ? load() : connected && server ? signOut(server, app) : connectHosted(app))}
-            className="inline-flex h-7 min-w-[64px] shrink-0 items-center justify-center gap-2 rounded-full bg-control/80 px-3 text-[13px] font-medium leading-5 text-ink interaction:bg-raised/50 disabled:opacity-40">
-            {pending && (mine || busy === "load") ? <Loader2 size={14} className="animate-spin" /> : servers === null ? t("connectors.action.retry") : t(connected ? "connectors.disconnect" : "connectors.action.connect")}
-          </button>}
+        {server && signingIn === server.name ? <BuiButton size="sm" onClick={() => signInAbort.current?.abort()} className="shrink-0">{t("mcp.auth.cancel")}</BuiButton> :
+          <BuiButton loading={pending && (mine || busy === "load")} size="sm" aria-label={t(connected ? "hostedMcp.disconnect" : "hostedMcp.connect", { service: app.label })}
+            aria-expanded={needsKey ? expanded : undefined} variant={expanded ? "primary" : "default"}
+            disabled={pending || blocked || (expanded && !keys[app.id]?.trim())}
+            onClick={() => {
+              if (needsKey && !expanded) { setEnteringKey(app.id); return; }
+              void (servers === null ? load() : connected && server ? signOut(server, app) : connectHosted(app));
+            }}
+            className="shrink-0">
+            {servers === null ? t("connectors.action.retry") : t(connected ? "connectors.disconnect" : "connectors.action.connect")}
+          </BuiButton>}
       </div>
-      <div className="ps-[52px]">
-      {"key" in app && !connected && servers !== null && <div className="mt-2 flex flex-col items-start gap-2">
-        <input type="password" value={keys[app.id] ?? ""} disabled={pending} autoComplete="off" spellCheck={false}
+      <div className="bui-catalog-details">
+      {expanded && <div className="mt-2 grid gap-2">
+        <BuiInput autoFocus type="password" value={keys[app.id] ?? ""} disabled={pending || blocked} autoComplete="off" spellCheck={false}
           aria-label={t("hostedMcp.keyLabel", { service: app.label })} placeholder={t("hostedMcp.keyPlaceholder", { service: app.label })}
-          onChange={(event) => { const value = event.target.value; setKeys((current) => ({ ...current, [app.id]: value })); }}
-          onKeyDown={(event) => { if (event.key === "Enter") void connectHosted(app); }}
-          className="h-8 w-full min-w-0 rounded-lg bg-inset px-2.5 text-[13px] text-ink placeholder:text-ink-secondary focus:outline-none focus:ring-1 focus:ring-accent/50" />
-        <button type="button" onClick={() => void openExternalLink(app.key.url)} className="inline-flex items-center gap-1 text-[12px] font-medium text-accent-text hover:underline">
-          {t("hostedMcp.getKey", { service: app.label })}
-          <ExternalLink size={11} aria-hidden="true" />
-        </button>
+          onChange={value => setKeys(current => ({ ...current, [app.id]: value }))}
+          onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing && !blocked) void connectHosted(app); }}
+          className="h-8 w-full min-w-0" />
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <BuiButton variant="link" onClick={() => void openExternalLink(app.key.url)} className="inline-flex items-center gap-1">
+            {t("hostedMcp.getKey", { service: app.label })}
+            <ExternalLink size={11} aria-hidden="true" />
+          </BuiButton>
+          <BuiButton variant="text" disabled={pending} onClick={() => {
+            setKeys((current) => ({ ...current, [app.id]: "" }));
+            setEnteringKey(null);
+          }}>{t("common.cancel")}</BuiButton>
+        </div>
       </div>}
-      {failed && <p role="alert" className="mt-1.5 text-[12px] text-danger">{typeof failed === "string" ? failed : t(failed.key, failed.params)}</p>}
+      {failed && <p role="alert" className="mt-1.5 text-[12px] text-bui-danger">{typeof failed === "string" ? failed : t(failed.key, failed.params)}</p>}
       {server && renderSignIn(server)}
-      <details className="mt-1 text-[12px] text-ink-secondary">
-        <summary className="cursor-pointer">{t("hostedMcp.access")}</summary>
+      <BuiDisclosure className="mt-1 text-[12px] text-bui-muted" summary={t("hostedMcp.access")}>
         <p className="mt-2 leading-relaxed">{t(app.notice)}</p>
         <p className="mt-2 leading-relaxed">{t("hostedMcp.accessHint")}</p>
-        <div className="mt-2 flex flex-wrap gap-2">{(store.bots ?? []).filter((bot) => !bot.hidden).map((bot) => <button key={bot.id} type="button" onClick={() => { dispatch({ type: "togglePlugins", open: false }); openBotSettings(dispatch, "access", { botId: bot.id }); }} className="rounded-lg bg-control px-2.5 py-1.5 text-ink interaction:bg-raised/50">{t("hostedMcp.botSettings", { name: bot.name })}</button>)}</div>
-      </details>
+        <div className="mt-2 flex flex-wrap gap-2">{(store.bots ?? []).filter((bot) => !bot.hidden).map((bot) => <BuiButton size="sm" key={bot.id} onClick={() => { dispatch({ type: "togglePlugins", open: false }); openBotSettings(dispatch, "access", { botId: bot.id }); }} className="shrink-0">{t("hostedMcp.botSettings", { name: bot.name })}</BuiButton>)}</div>
+      </BuiDisclosure>
       </div>
     </div>;
   }
@@ -596,25 +612,25 @@ export function McpServersPanel({ embedded = false, hostedCards, hideHosted = fa
     const result = probe[server.name];
     const failure = result && !result.ok && !result.auth ? t("mcp.check.failed", { reason: failureReason(server, result) }) : null;
     const status = needsSignIn ? t("mcp.auth.needsSignIn") : server.offFor?.length ? t("mcp.offFor", { bots: server.offFor.map(botName).join(", ") }) : isRemoteMcpListing(server) ? server.url : [server.command, ...server.args].join(" ");
-    return <div key={server.name} data-app-tile={server.name} data-mcp-tile="" className="flex min-w-0 flex-col rounded-xl px-2 py-2 transition-colors interaction:bg-raised/50">
+    return <div key={server.name} data-app-tile={server.name} data-mcp-tile="" className="bui-catalog-tile">
       <div className="flex items-center gap-3">
-        <div className="flex size-10 shrink-0 items-center justify-center rounded-[8px] bg-raised text-ink-secondary">{isRemoteMcpListing(server) ? <Globe size={19} /> : <ServerCog size={19} />}</div>
+        <div className="flex size-10 shrink-0 items-center justify-center rounded-[8px] bg-bui-canvas text-bui-muted">{isRemoteMcpListing(server) ? <Globe size={19} /> : <ServerCog size={19} />}</div>
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-1.5">
-            <span className="truncate text-[14px] font-semibold leading-5 text-ink">{server.name}</span>
-            {mcpServerConnected(server) && <Check size={13} strokeWidth={2.5} className="shrink-0 text-success" aria-label={t("apps.connected")} />}
+            <span className="truncate text-[13px] font-semibold leading-5 text-bui-ink">{server.name}</span>
+            {mcpServerConnected(server) && <Check size={13} strokeWidth={2.5} className="shrink-0 text-bui-success" aria-label={t("apps.connected")} />}
           </div>
-          <p className={cn("truncate text-[13px] leading-[18px]", needsSignIn ? "text-warning" : "text-ink-secondary")} title={status}>{status}</p>
+          <p className={cn("truncate text-[13px] leading-[18px]", needsSignIn ? "text-bui-warning" : "text-bui-muted")} data-hint-truncated="" data-bui-hint={status}>{status}</p>
         </div>
         {signingIn === server.name
-          ? <button type="button" onClick={() => signInAbort.current?.abort()} className="inline-flex h-7 shrink-0 items-center rounded-full bg-control/80 px-3 text-[13px] font-medium leading-5 text-ink">{t("mcp.auth.cancel")}</button>
-          : <button type="button" disabled={needsSignIn && (busy !== null || signingIn !== null || Boolean(server.managedBy))} onClick={() => void (needsSignIn ? signIn(server) : manage())}
-              className="inline-flex h-7 min-w-[64px] shrink-0 items-center justify-center rounded-full bg-control/80 px-3 text-[13px] font-medium leading-5 text-ink interaction:bg-raised/50 disabled:opacity-40">
+          ? <BuiButton size="sm" onClick={() => signInAbort.current?.abort()} className="shrink-0">{t("mcp.auth.cancel")}</BuiButton>
+          : <BuiButton size="sm" disabled={needsSignIn && (busy !== null || signingIn !== null || Boolean(server.managedBy))} onClick={() => void (needsSignIn ? signIn(server) : manage())}
+              className="shrink-0">
               {t(needsSignIn ? "mcp.auth.signIn" : "apps.mcp.manage")}
-            </button>}
+            </BuiButton>}
       </div>
-      <div className="ps-[52px]">
-        {failure && <p role="alert" className="mt-1.5 text-[12px] text-danger">{failure}</p>}
+      <div className="bui-catalog-details">
+        {failure && <p role="alert" className="mt-1.5 text-[12px] text-bui-danger">{failure}</p>}
         {renderSignIn(server)}
       </div>
     </div>;
@@ -628,7 +644,11 @@ export function McpServersPanel({ embedded = false, hostedCards, hideHosted = fa
     </>;
   }
 
-  const visibleServers = servers?.filter((server) => !hideHosted || ownMcpServer(server));
+  const visibleServers = servers?.filter((server) => {
+    if (hideHosted && !ownMcpServer(server)) return false;
+    const address = isRemoteMcpListing(server) ? server.url : [server.command, ...server.args].join(" ");
+    return !search.trim() || matchesCatalogSearch(`${server.name} ${hostedOf(server)?.label ?? ""} ${address}`, search);
+  });
 
   return (
     <section
@@ -639,56 +659,46 @@ export function McpServersPanel({ embedded = false, hostedCards, hideHosted = fa
       <div className={embedded ? "" : "mx-auto max-w-[840px]"}>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0 flex-[1_1_280px]">
-            <h3 id="mcp-servers-title" className="text-[15px] font-semibold text-ink">{t("mcp.title")}</h3>
-            <p className="mt-1 max-w-[610px] break-words text-[13px] leading-relaxed text-ink-secondary">
+            <h3 id="mcp-servers-title" className="text-[15px] font-semibold text-bui-ink">{t("mcp.title")}</h3>
+            <p className="mt-1 max-w-[610px] break-words text-[13px] leading-relaxed text-bui-muted">
               {t("mcp.subtitle")}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
+            <BuiButton variant="ghost" size="sm"
               onClick={() => void load()}
               disabled={busy !== null}
-              className="rounded-lg p-2 text-ink-secondary transition-colors interaction:bg-raised/50 hover:text-ink disabled:opacity-40"
-              aria-label={t("mcp.refreshAria")}
-            >
-              <RefreshCw size={16} className={cn(busy === "load" && "animate-spin")} />
-            </button>
-            <button
-              type="button"
+              aria-label={t("mcp.refreshAria")} icon={<RefreshCw size={16} className={cn(busy === "load" && "animate-spin")} />} />
+            <BuiButton variant="primary"
               disabled={busy !== null || (restricted && !policy?.mcp.allowlist.length)}
-              title={restricted && policy ? t("policy.managedBy", { organization: policy.organizationName }) : undefined}
+              data-bui-hint={restricted && policy ? t("policy.managedBy", { organization: policy.organizationName }) : undefined}
               onClick={() => openEditor("new")}
-              className="flex items-center gap-1.5 rounded-lg bg-accent px-3 py-2 text-[13px] font-medium text-white disabled:opacity-40"
             >
               <Plus size={14} /> {t(embedded ? "apps.mcp.add" : "mcp.addServer")}
-            </button>
+            </BuiButton>
           </div>
         </div>
 
-        {restricted && policy && <p role="status" className="mt-3 text-[13px] leading-relaxed text-ink-secondary">{t("policy.mcpRestricted", { organization: policy.organizationName })}</p>}
+        {restricted && policy && <p role="status" className="mt-3 text-[13px] leading-relaxed text-bui-muted">{t("policy.mcpRestricted", { organization: policy.organizationName })}</p>}
         {(editing === "new" || editingServer) && (
           <McpServerEditor key={`${editing}${fixingKeys ? ":keys" : ""}`} server={editingServer} fixKeys={fixingKeys} taken={(servers ?? []).map((server) => server.name)} team={Boolean(store.config?.team)}
             busy={busy !== null} onCancel={closeEditor} onSubmit={(items) => void (editing === "new" ? addServers(items) : saveEdit(items))} />
         )}
-        {error && <div role="alert" className="mt-3 rounded-lg bg-danger/10 px-3 py-2 text-[12px] text-danger">{typeof error === "string" ? error : t(error.key, error.params)}</div>}
-        {notice && <div role="status" className="mt-3 rounded-lg bg-success/10 px-3 py-2 text-[12px] text-success">{t(notice.key, {
+        {error && <BuiAlert type="error" className="mt-3" content={typeof error === "string" ? error : t(error.key, error.params)} />}
+        {notice && <BuiAlert type="success" className="mt-3" content={t(notice.key, {
           ...notice.params,
           ...(notice.stateKey ? { state: t(notice.stateKey) } : {}),
-        })}</div>}
-        <ClaudeCodeSwitches />
+        })} />}
 
-        <div className="mt-4 rounded-xl border border-hairline/50 bg-raised/35 px-4 py-3 text-[12px] leading-relaxed text-ink-secondary">
-          {t("mcp.trustNotice")}
-        </div>
+        <BuiAlert className="mt-4" content={t("mcp.trustNotice")} />
 
         {servers === null ? (
-          <div className="flex items-center justify-center gap-2 py-24 text-[13px] text-ink-secondary"><Loader2 size={14} className="animate-spin" /> {t("mcp.loading")}</div>
+          <div className="flex items-center justify-center gap-2 py-24 text-[13px] text-bui-muted"><IconLoader size={14} /> {t("mcp.loading")}</div>
         ) : visibleServers?.length === 0 && !editing ? (
-          <div className="mt-5 flex min-h-32 flex-col items-center justify-center rounded-2xl border border-dashed border-hairline/60 text-center">
-            <div className="flex size-11 items-center justify-center rounded-xl bg-raised text-ink-secondary"><ServerCog size={21} /></div>
-            <div className="mt-3 text-[14px] font-medium text-ink">{t("mcp.empty.title")}</div>
-            <div className="mt-1 max-w-sm text-[13px] text-ink-secondary">{t("mcp.empty.desc")}</div>
+          <div className="mt-5 flex min-h-32 flex-col items-center justify-center rounded-bui-window border border-dashed border-bui-line text-center">
+            <div className="flex size-11 items-center justify-center rounded-bui-card bg-bui-canvas text-bui-muted"><ServerCog size={21} /></div>
+            <div className="mt-3 text-[14px] font-medium text-bui-ink">{t(search.trim() ? "connectors.noAppsFound" : "mcp.empty.title")}</div>
+            <div className="mt-1 max-w-sm text-[13px] text-bui-muted">{t(search.trim() ? "connectors.tryDifferentSearch" : "mcp.empty.desc")}</div>
           </div>
         ) : (
           <div className="mt-5 space-y-3">
@@ -699,53 +709,53 @@ export function McpServersPanel({ embedded = false, hostedCards, hideHosted = fa
               const canSignIn = isRemoteMcpListing(server) && !server.runsOn
                 && (auth === "needs-sign-in" || result?.auth === "required" || ((Boolean(hosted) || Boolean(server.oauth)) && auth !== "signed-in"));
               return (
-                <div key={server.name} data-hosted-server={hosted?.id} className="rounded-2xl border border-hairline/50 bg-card px-4 py-4 sm:px-5">
+                <BuiCard key={server.name} data-hosted-server={hosted?.id}>
                   <div data-mcp-row className="flex flex-wrap items-center gap-3">
                     <div className="flex min-w-0 max-w-full flex-[1_1_272px] items-center gap-3">
-                      <div className={cn("flex size-10 shrink-0 items-center justify-center rounded-xl", server.enabled ? "bg-success/10 text-success" : "bg-raised text-ink-secondary")}>
+                      <div className={cn("flex size-10 shrink-0 items-center justify-center rounded-bui-card", server.enabled ? "bg-bui-green-tint text-bui-success" : "bg-bui-canvas text-bui-muted")}>
                         {hosted ? <HostedMcpIcon app={hosted} /> : isRemoteMcpListing(server) ? <Globe size={19} /> : <ServerCog size={19} />}
                       </div>
                       <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="min-w-0 truncate text-[14px] font-medium text-ink">{hosted ? hosted.label : server.name}</span>
-                          <span className={cn("rounded-full px-2 py-0.5 text-[11px]", server.enabled ? "bg-success/10 text-success" : "bg-raised text-ink-secondary")}>{t(server.enabled ? "mcp.badge.on" : "mcp.badge.off")}</span>
-                          {auth && <span className={cn("rounded-full px-2 py-0.5 text-[11px]", auth === "signed-in" ? "bg-success/10 text-success" : "bg-warning/10 text-warning")}>{t(auth === "signed-in" ? "mcp.auth.signedIn" : "mcp.auth.needsSignIn")}</span>}
-                          {server.managedBy && <span className="rounded-full bg-raised px-2 py-0.5 text-[11px] text-ink-secondary">{t("policy.managedBy", { organization: server.managedBy })}</span>}
+                          <span className="min-w-0 truncate text-[14px] font-medium text-bui-ink">{hosted ? hosted.label : server.name}</span>
+                          <BuiBadge tone={server.enabled ? "green" : "neutral"}>{t(server.enabled ? "mcp.badge.on" : "mcp.badge.off")}</BuiBadge>
+                          {auth && <BuiBadge tone={auth === "signed-in" ? "green" : "orange"}>{t(auth === "signed-in" ? "mcp.auth.signedIn" : "mcp.auth.needsSignIn")}</BuiBadge>}
+                          {server.managedBy && <BuiBadge>{t("policy.managedBy", { organization: server.managedBy })}</BuiBadge>}
                         </div>
-                        {server.managedBy && <div className="mt-1 text-[12px] text-ink-secondary">{t("policy.mcpBlocked", { organization: server.managedBy })}</div>}
-                        {server.runsOn && <div data-mcp-runs-on className="mt-1 text-[12px] text-ink-secondary">{t("mcp.runsOn", { computer: server.runsOn.label })}</div>}
-                        {server.bot && <div data-mcp-own-bot className="mt-1 text-[12px] text-ink-secondary">{t("mcp.ownBot", { bot: botName(server.bot) })}</div>}
-                        {server.offFor?.length ? <div data-mcp-off-for className="mt-1 text-[12px] text-ink-secondary">{t("mcp.offFor", { bots: server.offFor.map(botName).join(", ") })}</div> : null}
-                        {server.keyOff && <div data-mcp-key-off className="mt-1 text-[12px] text-warning">{t("mcp.keyOff")}</div>}
-                        <div className="mt-1 truncate font-mono text-[12px] text-ink-secondary">{isRemoteMcpListing(server) ? server.url : [server.command, ...server.args].join(" ")}</div>
+                        {server.managedBy && <div className="mt-1 text-[12px] text-bui-muted">{t("policy.mcpBlocked", { organization: server.managedBy })}</div>}
+                        {server.runsOn && <div data-mcp-runs-on className="mt-1 text-[12px] text-bui-muted">{t("mcp.runsOn", { computer: server.runsOn.label })}</div>}
+                        {server.bot && <div data-mcp-own-bot className="mt-1 text-[12px] text-bui-muted">{t("mcp.ownBot", { bot: botName(server.bot) })}</div>}
+                        {server.offFor?.length ? <div data-mcp-off-for className="mt-1 text-[12px] text-bui-muted">{t("mcp.offFor", { bots: server.offFor.map(botName).join(", ") })}</div> : null}
+                        {server.keyOff && <div data-mcp-key-off className="mt-1 text-[12px] text-bui-warning">{t("mcp.keyOff")}</div>}
+                        <div className="mt-1 truncate font-mono text-[12px] text-bui-muted">{isRemoteMcpListing(server) ? server.url : [server.command, ...server.args].join(" ")}</div>
                         {isRemoteMcpListing(server)
-                          ? server.headerKeys.length > 0 && <div className="mt-1 truncate text-[11px] text-ink-secondary">{t("mcp.headersSaved", { keys: server.headerKeys.join(", ") })}</div>
-                          : server.envKeys.length > 0 && <div className="mt-1 truncate text-[11px] text-ink-secondary">{t("mcp.secretsSaved", { keys: server.envKeys.join(", ") })}</div>}
-                        {isRemoteMcpListing(server) && server.oauth && <div className="mt-1 truncate text-[11px] text-ink-secondary">{t(server.oauth.clientSecretConfigured ? "mcp.oauth.savedWithSecret" : "mcp.oauth.saved", { clientId: server.oauth.clientId })}</div>}
+                          ? server.headerKeys.length > 0 && <div className="mt-1 truncate text-[11px] text-bui-muted">{t("mcp.headersSaved", { keys: server.headerKeys.join(", ") })}</div>
+                          : server.envKeys.length > 0 && <div className="mt-1 truncate text-[11px] text-bui-muted">{t("mcp.secretsSaved", { keys: server.envKeys.join(", ") })}</div>}
+                        {isRemoteMcpListing(server) && server.oauth && <div className="mt-1 truncate text-[11px] text-bui-muted">{t(server.oauth.clientSecretConfigured ? "mcp.oauth.savedWithSecret" : "mcp.oauth.saved", { clientId: server.oauth.clientId })}</div>}
                       </div>
                     </div>
-                    <div data-mcp-row-actions className="ml-auto flex flex-wrap items-center justify-end gap-1">
+                    <div data-mcp-row-actions className="ms-auto flex flex-wrap items-center justify-end gap-1">
                       {signingIn === server.name ? (
-                        <button type="button" onClick={() => signInAbort.current?.abort()} className="flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-[12px] text-ink-secondary interaction:bg-raised/50 hover:text-ink">
-                          <Loader2 size={14} className="animate-spin" /> {t("mcp.auth.cancel")}
-                        </button>
+                        <BuiButton variant="ghost" size="sm" onClick={() => signInAbort.current?.abort()}>
+                          <IconLoader size={14} /> {t("mcp.auth.cancel")}
+                        </BuiButton>
                       ) : canSignIn ? (
-                        <button type="button" disabled={busy !== null || signingIn !== null || Boolean(server.managedBy)} onClick={() => void signIn(server)} className="flex items-center gap-1.5 rounded-lg bg-accent px-2.5 py-2 text-[12px] font-medium text-white hover:brightness-110 disabled:opacity-40">
+                        <BuiButton variant="primary" size="sm" disabled={busy !== null || signingIn !== null || Boolean(server.managedBy)} onClick={() => void signIn(server)}>
                           <LogIn size={14} /> {hosted ? t("hostedMcp.connect", { service: hosted.label }) : t("mcp.auth.signIn")}
-                        </button>
+                        </BuiButton>
                       ) : auth === "signed-in" ? (
-                        <button type="button" disabled={busy !== null || signingIn !== null} onClick={() => void signOut(server)} className="flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-[12px] text-ink-secondary interaction:bg-raised/50 hover:text-ink disabled:opacity-40">
-                          {busy === `signout:${server.name}` ? <Loader2 size={14} className="animate-spin" /> : <LogOut size={14} />} {hosted ? t("hostedMcp.disconnect", { service: hosted.label }) : t("mcp.auth.signOut")}
-                        </button>
+                        <BuiButton icon={<LogOut size={14} />} loading={busy === `signout:${server.name}`} variant="ghost" size="sm" disabled={busy !== null || signingIn !== null} onClick={() => void signOut(server)}>
+                           {hosted ? t("hostedMcp.disconnect", { service: hosted.label }) : t("mcp.auth.signOut")}
+                        </BuiButton>
                       ) : null}
-                      <button type="button" disabled={busy !== null || signingIn !== null} onClick={() => void test(server)} className="flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-[12px] text-ink-secondary interaction:bg-raised/50 hover:text-ink disabled:opacity-40">
-                        {busy === `test:${server.name}` ? <Loader2 size={14} className="animate-spin" /> : <FlaskConical size={14} />} {t("mcp.test")}
-                      </button>
-                      <button type="button" disabled={busy !== null || signingIn !== null} onClick={() => openEditor(server.name)} className="rounded-lg p-2 text-ink-secondary interaction:bg-raised/50 hover:text-ink disabled:opacity-40" aria-label={t("mcp.editAria", { name: server.name })}><Pencil size={14} /></button>
-                      <button type="button" disabled={busy !== null || signingIn !== null} onClick={() => void remove(server)} className="rounded-lg p-2 text-ink-secondary interaction:bg-danger/10 hover:text-danger disabled:opacity-40" aria-label={t("mcp.removeAria", { name: server.name })}><Trash2 size={14} /></button>
+                      <BuiButton icon={<FlaskConical size={14} />} loading={busy === `test:${server.name}`} variant="ghost" size="sm" disabled={busy !== null || signingIn !== null} onClick={() => void test(server)}>
+                         {t("mcp.test")}
+                      </BuiButton>
+                      <BuiButton variant="ghost" size="sm" disabled={busy !== null || signingIn !== null} onClick={() => openEditor(server.name)} aria-label={t("mcp.editAria", { name: server.name })} icon={<Pencil size={14} />} />
+                      <BuiButton variant="ghost" size="sm" disabled={busy !== null || signingIn !== null} onClick={() => setRemoving(server)} className="hover:text-bui-danger" aria-label={t("mcp.removeAria", { name: server.name })} icon={<Trash2 size={14} />} />
                       <span className="ml-1 flex items-center">
-                        {busy === `toggle:${server.name}` && <Loader2 size={13} className="mr-1.5 animate-spin text-ink-secondary" />}
-                        <Switch
+                        {busy === `toggle:${server.name}` && <IconLoader size={13} className="mr-1.5 text-bui-muted" />}
+                        <BuiSwitch
                           checked={server.enabled}
                           disabled={busy !== null || signingIn !== null}
                           onClick={() => void toggle(server)}
@@ -758,44 +768,48 @@ export function McpServersPanel({ embedded = false, hostedCards, hideHosted = fa
                       </span>
                     </div>
                   </div>
-                  {hosted && <div className="mt-3 text-[12px] leading-relaxed text-ink-secondary">
+                  {hosted && <div className="mt-3 text-[12px] leading-relaxed text-bui-muted">
                     <p>{t(hosted.notice)}</p>
-                    <details className="mt-2">
-                      <summary className="cursor-pointer font-medium text-ink">{t("hostedMcp.access")}</summary>
+                    <BuiDisclosure className="mt-2" summary={t("hostedMcp.access")}>
                       <p className="mt-2">{t("hostedMcp.accessHint")}</p>
-                      <div className="mt-2 flex flex-wrap gap-2">{(store.bots ?? []).filter((bot) => !bot.hidden).map((bot) => <button key={bot.id} type="button" onClick={() => { dispatch({ type: "togglePlugins", open: false }); openBotSettings(dispatch, "access", { botId: bot.id }); }} className="rounded-lg bg-control px-2.5 py-1.5 text-ink interaction:bg-raised/50">{t("hostedMcp.botSettings", { name: bot.name })}</button>)}</div>
-                    </details>
+                      <div className="mt-2 flex flex-wrap gap-2">{(store.bots ?? []).filter((bot) => !bot.hidden).map((bot) => <BuiButton size="sm" key={bot.id} onClick={() => { dispatch({ type: "togglePlugins", open: false }); openBotSettings(dispatch, "access", { botId: bot.id }); }} className="shrink-0">{t("hostedMcp.botSettings", { name: bot.name })}</BuiButton>)}</div>
+                    </BuiDisclosure>
                   </div>}
                   <McpAppsSwitch<McpServerListing> server={server} disabled={busy !== null || signingIn !== null} onSaved={(next) => { loadGeneration.current += 1; listed(next); }} />{renderSignIn(server)}
                   {connecting === server.name && !server.enabled && !result && (
-                    <div role="status" data-mcp-testing className="mt-3 flex items-center gap-2 rounded-lg bg-raised px-3 py-2 text-[12px] text-ink-secondary">
-                      <Loader2 size={13} className="animate-spin" aria-hidden="true" /> {t("mcp.check.testingOff")}
+                    <div role="status" data-mcp-testing className="mt-3 flex items-center gap-2 rounded-bui-control bg-bui-canvas px-3 py-2 text-[12px] text-bui-muted">
+                      <IconLoader size={13} aria-hidden="true" /> {t("mcp.check.testingOff")}
                     </div>
                   )}
                   {result && signingIn !== server.name && (
-                    <div role="status" className={cn("mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg px-3 py-2 text-[12px]", result.ok ? "bg-success/10 text-success" : result.auth === "required" ? "bg-warning/10 text-warning" : "bg-danger/10 text-danger")}>
+                    <div role="status" className={cn("mt-3 flex flex-wrap items-center justify-between gap-2 rounded-bui-control px-3 py-2 text-[12px]", result.ok ? "bg-bui-green-tint text-bui-success" : result.auth === "required" ? "bg-bui-orange-tint text-bui-warning" : "bg-bui-red-tint text-bui-danger")}>
                       {result.auth === "required" ? t("mcp.auth.required") : result.ok ? (
                         <span className="flex items-start gap-2"><CheckCircle2 size={14} className="mt-px shrink-0" /> {connectedLabel(result)}</span>
                       ) : (
                         <>
                           <span className="min-w-0 flex-1">{t(server.enabled ? "mcp.check.failed" : result.saved ? "mcp.check.savedOff" : "mcp.check.failedOff", { reason: failureReason(server, result) })}</span>
                           {(result.reason === "keys" && isRemoteMcpListing(server)) || result.reason === "unreachable" || result.reason === "timeout" ? (
-                            <button type="button" disabled={busy !== null || signingIn !== null}
+                            <BuiButton size="sm" disabled={busy !== null || signingIn !== null}
                               onClick={() => result.reason === "keys" ? openEditor(server.name, true) : void connect(server.name)}
-                              className="shrink-0 rounded-lg bg-card px-2.5 py-1.5 font-medium text-ink interaction:bg-raised/50 disabled:opacity-40">
+                              className="shrink-0">
                               {t(result.reason === "keys" ? "mcp.check.fixKeys" : "mcp.check.tryAgain")}
-                            </button>
+                            </BuiButton>
                           ) : null}
                         </>
                       )}
                     </div>
                   )}
-                </div>
+                </BuiCard>
               );
             })}
           </div>
         )}
+        <ClaudeCodeSwitches />
       </div>
+      <ConfirmDialog open={removing !== null} title={t("mcp.title")} confirmLabel={t("common.delete")}
+        body={removing && t("mcp.removeConfirm", { name: removing.name })}
+        confirmDisabled={busy !== null || signingIn !== null || !servers?.some((server) => server.name === removing?.name)}
+        onCancel={() => setRemoving(null)} onConfirm={() => { if (removing) void remove(removing); }} />
     </section>
   );
 }

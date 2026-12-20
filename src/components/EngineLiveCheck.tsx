@@ -1,3 +1,4 @@
+import { BuiAlert, BuiButton } from "@/beautiful";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, CircleAlert, LoaderCircle, RefreshCw } from "lucide-react";
 import { engineReady } from "@/components/EngineLibrary";
@@ -37,19 +38,18 @@ export function useEngineLiveCheck(engines: readonly InstanceInfo[]) {
 }
 
 export function EngineCheckLine({ name, check, onRetry }: { name: string; check: EngineLiveCheck; onRetry: () => void }) {
-  if (check.state === "checking") return <p role="status" data-engine-check="checking" className="mt-3 flex items-center gap-2 text-[13px] text-ink-secondary">
+  if (check.state === "checking") return <p role="status" data-engine-check="checking" className="mt-3 flex items-center gap-2 text-[13px] text-bui-muted">
     <LoaderCircle size={14} aria-hidden="true" className="shrink-0 animate-spin" />{t("engineCheck.checking", { name })}
   </p>;
-  if (check.state === "working") return <p role="status" data-engine-check="working" className="mt-3 flex items-center gap-2 text-[13px] font-medium text-success">
+  if (check.state === "working") return <p role="status" data-engine-check="working" className="mt-3 flex items-center gap-2 text-[13px] font-medium text-bui-success">
     <Check size={15} strokeWidth={2.5} aria-hidden="true" className="shrink-0" />{t("engineCheck.working", { name })}
   </p>;
-  return <div role="alert" data-engine-check="failed" className="mt-3 rounded-xl bg-warning/10 px-3.5 py-3 text-[13px] leading-relaxed text-ink">
-    <p className="flex items-start gap-2">
-      <CircleAlert size={15} aria-hidden="true" className="mt-0.5 shrink-0 text-warning" />
+  return <BuiAlert type="warning" data-engine-check="failed" className="mt-3"
+    content={<p className="flex items-start gap-2">
+      <CircleAlert size={15} aria-hidden="true" className="mt-0.5 shrink-0 text-bui-warning" />
       <span><span className="font-medium">{t("engineCheck.failed", { name })}</span> {serverErrorText(check, check.error)}</span>
-    </p>
-    <button type="button" onClick={onRetry} className="mt-2 flex items-center gap-1.5 rounded-md px-2 py-1 text-[13px] font-medium text-ink transition-colors interaction:bg-raised/50">
+    </p>}
+    action={<BuiButton variant="ghost" size="sm" onClick={onRetry}>
       <RefreshCw size={12} aria-hidden="true" />{t("engineCheck.retry")}
-    </button>
-  </div>;
+    </BuiButton>} />;
 }

@@ -1,11 +1,14 @@
-import { createContext, useContext, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ComponentProps, type RefObject, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { BuiButton, BuiChip, BuiDropdown, GlideMenu } from "@/beautiful";
+import { createContext, useContext, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type RefObject, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { overlayPortal as createPortal } from "@/components/ModalPresence";
 import { ChevronRight } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { useMenuMotion } from "./MenuMotion";
 import { popoverClosesOnKey, usePopoverDismiss } from "@/hooks/use-popover-dismiss";
 import { submenuIntent, type Point, type SubmenuIntent } from "@/lib/submenu-intent";
-import { MENU_HEADING, MENU_ITEM_SEPARATOR, MENU_SHEET } from "./menu-recipe";
+import { useBuiScope } from "@/beautiful/provider";
+import { useMenuNavigation } from "@/beautiful/popup";
+export { nextMenuIndex } from "@/lib/menu-keys";
 
 export interface SidebarMenuItem {
   key: string;
@@ -36,8 +39,6 @@ export interface SidebarMenuItem {
   tourId?: string;
 }
 
-const OPEN_DELAY_MS = 80;
-const CLOSE_DELAY_MS = 250;
 export const MENU_MIN_WIDTH = 237;
 const MENU_MAX_WIDTH = 320;
 const EDGE_MARGIN = 8;
@@ -83,17 +84,6 @@ const isRtl = (element: Element | null) =>
 const menuItems = (menu: HTMLElement | null) =>
   menu ? [...menu.querySelectorAll<HTMLElement>(':scope > div > [role^="menuitem"]:not(:disabled)')] : [];
 
-export function nextMenuIndex(key: string, current: number, count: number): number | null {
-  if (count === 0) return null;
-  switch (key) {
-    case "ArrowDown": return current < 0 ? 0 : (current + 1) % count;
-    case "ArrowUp": return current < 0 ? count - 1 : (current - 1 + count) % count;
-    case "Home": return 0;
-    case "End": return count - 1;
-    default: return null;
-  }
-}
-
 function MenuRows({
   items,
   openSubmenu,
@@ -116,15 +106,13 @@ function MenuRows({
     <>
       {items.map((item) => (
         <div key={item.key} className={cn("flex flex-col", !dense || item.separatorBefore || item.heading ? "gap-1" : undefined, dense && item.separatorBefore && "pt-1")}>
-          {item.separatorBefore && <div role="separator" className={MENU_ITEM_SEPARATOR} />}
-          {item.heading && <div className={MENU_HEADING}>{item.heading}</div>}
-          <button
-            type="button"
+          {item.separatorBefore && <div role="separator" className="bui-menu-divider" />}
+          {item.heading && <div className="bui-menu-heading">{item.heading}</div>}
+          <BuiButton data-bui-hint={item.title} data-glide-row="" variant="ghost"
             role={item.checked === undefined ? "menuitem" : "menuitemradio"}
             aria-checked={item.checked}
             data-tour={item.tourId}
             data-menu-key={item.key}
-            title={item.title}
             disabled={item.disabled}
             aria-haspopup={item.submenu ? "menu" : undefined}
             aria-expanded={item.submenu ? openSubmenu === item.key : undefined}
@@ -132,39 +120,39 @@ function MenuRows({
             onPointerEnter={(event) => onRowEnter?.(item, event.currentTarget, { x: event.clientX, y: event.clientY })}
             onPointerLeave={() => onRowLeave?.(item)}
             className={cn(
-              "flex min-h-8 w-full items-center gap-2 rounded-lg px-2 py-1.5 text-start text-[14px] leading-5 disabled:opacity-60 focus-visible:bg-raised/50 focus-visible:outline-none",
-              item.large && "min-h-12 py-1.5",
-              item.active || (item.submenu && openSubmenu === item.key && (engaged || dense)) ? "bg-menu-active text-ink" : "text-ink interaction:bg-raised/50",
+              "bui-menu-item bui-action",
+              item.large && "is-large",
+              (item.active || (item.submenu && openSubmenu === item.key && (engaged || dense))) && "is-active",
             )}
           >
             {item.icon && (
               <span
-                className={cn("flex shrink-0 items-center justify-center", item.large ? "size-8" : "size-4 [&>svg]:size-4", item.wrap && (dense ? "h-5 self-start" : "h-[18px] self-start"), item.active ? "text-accent" : "text-ink-secondary")}
+                className={cn("flex shrink-0 items-center justify-center", item.large ? "size-8" : "size-4 [&>svg]:size-4", item.wrap && (dense ? "h-5 self-start" : "h-[18px] self-start"), item.active ? "bui-active-icon" : "bui-muted")}
               >
                 {item.icon}
               </span>
             )}
             {item.subtitle || item.note ? (
               <span className="flex min-w-0 flex-1 flex-col">
-                <span className={cn(item.wrap ? "break-words" : "truncate", item.large && "font-medium leading-[18px]")}>{item.label}</span>
-                {item.subtitle && <span className="truncate text-[12px] font-normal leading-4 text-ink-secondary">{item.subtitle}</span>}
-                {item.note && <span className="text-[12px] font-normal leading-snug text-ink-tertiary">{item.note}</span>}
+                <span className={cn(item.wrap ? "break-words" : "truncate", item.large && "bui-action-title")}>{item.label}</span>
+                {item.subtitle && <span className="truncate bui-action-detail">{item.subtitle}</span>}
+                {item.note && <span className="bui-action-detail">{item.note}</span>}
               </span>
             ) : (
               <span className={cn("flex-1", item.wrap ? "min-w-0 break-words" : "truncate")}>{item.label}</span>
             )}
-            {item.value && <span className="shrink-0 text-[13px] font-normal leading-[18px] tabular-nums text-ink-secondary">{item.value}</span>}
+            {item.value && <span className="bui-action-value">{item.value}</span>}
             {item.trailing}
             {item.attention && (
               <span
                 className={cn(
                   "size-2 shrink-0 rounded-full",
-                  item.attentionTone === "accent" ? "bg-accent" : "bg-danger",
+                  item.attentionTone === "accent" ? "bui-menu-dot" : "bui-menu-dot is-danger",
                 )}
               />
             )}
-            {(item.submenu || item.chevron) && <ChevronRight size={14} aria-hidden className="-me-0.5 shrink-0 text-ink-secondary rtl:-scale-x-100" />}
-          </button>
+            {(item.submenu || item.chevron) && <ChevronRight size={14} aria-hidden className="-me-0.5 shrink-0 bui-muted rtl:-scale-x-100" />}
+          </BuiButton>
         </div>
       ))}
     </>
@@ -176,40 +164,74 @@ const closesOnEscape = (event: ReactKeyboardEvent) =>
 
 export const NestedMenuHost = createContext<RefObject<HTMLElement | null> | null>(null);
 
+export function ActionMenu({ items, ariaLabel, align = "end", menuWidth = MENU_MIN_WIDTH, triggerClassName, triggerTitle, pressed, icon, children }: {
+  items: SidebarMenuItem[];
+  ariaLabel: string;
+  align?: "start" | "end";
+  menuWidth?: number;
+  triggerClassName?: string;
+  triggerTitle?: string;
+  pressed?: boolean;
+  icon?: React.ReactNode;
+  children?: React.ReactNode;
+}) {
+  const id = useId();
+  const button = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const trigger = {
+    ref: button,
+    "aria-haspopup": "menu" as const,
+    "aria-expanded": open,
+    "aria-controls": open ? id : undefined,
+    "aria-label": ariaLabel,
+    "data-bui-hint": triggerTitle,
+    className: triggerClassName,
+    onClick: () => setOpen(!open),
+  };
+  return (
+    <BuiDropdown open={open} onOpenChange={setOpen} menuId={id} menuLabel={ariaLabel} menuWidth={menuWidth}
+      align={(align === "end") !== isRtl(button.current) ? "right" : "left"} menuClassName="bui-actions bui-scroll"
+      menu={<MenuRows items={items} onItem={item => {
+        if (!item.keepOpen) {
+          setOpen(false);
+          button.current?.focus({ preventScroll: true });
+        }
+        item.onSelect();
+      }} />}>
+      {pressed === undefined
+        ? <BuiButton {...trigger} variant="ghost" size="sm" icon={icon}>{children}</BuiButton>
+        : <BuiChip {...trigger} pressed={pressed}>{children}</BuiChip>}
+    </BuiDropdown>
+  );
+}
+
 export function SidebarPopoverMenu({
   items,
   ariaLabel,
-  openOnHover = false,
-  placement = "above",
   align = "start",
   triggerClassName = "w-full",
   triggerTitle,
   triggerLabel,
   triggerTour,
-  triggerProps,
   onOpenChange,
   renderTrigger,
   width,
 }: {
   /** a fixed width (the account menu's 272) in place of the content's */
   width?: number;
-  placement?: "above" | "below";
   align?: "start" | "end";
   items: SidebarMenuItem[];
   ariaLabel: string;
-  openOnHover?: boolean;
   triggerClassName?: string;
   triggerTitle?: string;
   /** the trigger's own name, when it says more than the menu's */
   triggerLabel?: string | null;
   triggerTour?: string;
-  triggerProps?: Pick<ComponentProps<"button">, "id" | "disabled" | "aria-describedby" | "aria-invalid" | "onFocus" | "onBlur"> & { "data-widget-field"?: string };
   onOpenChange?: (open: boolean) => void;
   renderTrigger: (state: { open: boolean }) => React.ReactNode;
 }) {
   const host = useContext(NestedMenuHost);
   const [open, setOpen] = useState(false);
-  const [pinned, setPinned] = useState(false);
   const [submenu, setSubmenu] = useState<string | null>(null);
   const [position, setPosition] = useState<{ left: number; top: number; fit?: number } | null>(null);
   const [subPosition, setSubPosition] = useState<{ left: number; top: number } | null>(null);
@@ -232,38 +254,17 @@ export function SidebarPopoverMenu({
   });
   const intent = intentRef.current;
   const focusFirst = useRef(false);
-  const typeAheadRef = useRef({ query: "", until: 0 });
-  const openTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const navigate = useMenuNavigation();
   const menuId = useId();
   const motion = useMenuMotion(open);
-  const anchored = placement === "above";
   const reportOpen = useRef(onOpenChange);
   reportOpen.current = onOpenChange;
   useEffect(() => { reportOpen.current?.(open); }, [open]);
 
-  const clearTimers = () => {
-    if (openTimer.current) clearTimeout(openTimer.current);
-    if (closeTimer.current) clearTimeout(closeTimer.current);
-    openTimer.current = null;
-    closeTimer.current = null;
-  };
-  useEffect(() => () => { clearTimers(); intentRef.current?.reset(); }, []);
+  useEffect(() => () => { intentRef.current?.reset(); }, []);
 
-  const hoverOpen = () => {
-    if (!openOnHover || pinned) return;
-    clearTimers();
-    openTimer.current = setTimeout(() => setOpen(true), OPEN_DELAY_MS);
-  };
-  const hoverClose = () => {
-    if (!openOnHover || pinned) return;
-    clearTimers();
-    closeTimer.current = setTimeout(() => setOpen(false), CLOSE_DELAY_MS);
-  };
   const close = useCallback((refocus = false) => {
-    clearTimers();
     intentRef.current?.reset();
-    setPinned(false);
     setOpen(false);
     setSubmenu(null);
     setEngaged(false);
@@ -274,7 +275,7 @@ export function SidebarPopoverMenu({
     contains: (target: unknown) =>
       [rootRef.current, menuRef.current, subRef.current].some((node) => node?.contains(target as Node)),
   });
-  usePopoverDismiss(open, insideRef, () => close(anchored));
+  usePopoverDismiss(open, insideRef, () => close(true));
 
   useLayoutEffect(() => {
     if (!motion.shown) return;
@@ -284,22 +285,20 @@ export function SidebarPopoverMenu({
       const viewport = { width: window.innerWidth, height: window.innerHeight };
       // The window's rail of places is drawn over the page's left edge: a menu never opens under it.
       const rail = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--rail-beside")) || 0;
-      if (anchored) {
-        const at = anchoredMenuPosition(trigger.getBoundingClientRect(), { width: menu.offsetWidth, height: menu.offsetHeight }, viewport, isRtl(trigger), align);
-        let left = Math.max(at.left, rail + EDGE_MARGIN);
-        let fit: number | undefined;
-        // The account menu stays inside the sidebar it opens from: its right edge 8 in from the sidebar's edge, and a
-        // narrow sidebar takes a little off the menu's width rather than let it hang over the chat.
-        const side = width && !isRtl(trigger) ? trigger.closest("[data-sidebar-root]")?.getBoundingClientRect() : undefined;
-        if (width && side && side.width >= 240 + EDGE_MARGIN * 2) {
-          const edge = side.right - EDGE_MARGIN;
-          if (left + width > edge) {
-            left = Math.max(rail + EDGE_MARGIN, edge - width);
-            if (left + width > edge) fit = Math.max(240, edge - left);
-          }
+      const at = anchoredMenuPosition(trigger.getBoundingClientRect(), { width: menu.offsetWidth, height: menu.offsetHeight }, viewport, isRtl(trigger), align);
+      let left = Math.max(at.left, rail + EDGE_MARGIN);
+      let fit: number | undefined;
+      // The account menu stays inside the sidebar it opens from: its right edge 8 in from the sidebar's edge, and a
+      // narrow sidebar takes a little off the menu's width rather than let it hang over the chat.
+      const side = width && !isRtl(trigger) ? trigger.closest("[data-sidebar-root]")?.getBoundingClientRect() : undefined;
+      if (width && side && side.width >= 240 + EDGE_MARGIN * 2) {
+        const edge = side.right - EDGE_MARGIN;
+        if (left + width > edge) {
+          left = Math.max(rail + EDGE_MARGIN, edge - width);
+          if (left + width > edge) fit = Math.max(240, edge - left);
         }
-        setPosition({ ...at, left, fit });
       }
+      setPosition({ ...at, left, fit });
       const sub = subRef.current, row = subRowRef.current;
       if (sub && row) {
         setSubPosition(submenuPosition(menu.getBoundingClientRect(), row.getBoundingClientRect(), { width: sub.offsetWidth, height: sub.offsetHeight }, viewport, isRtl(trigger)));
@@ -312,14 +311,14 @@ export function SidebarPopoverMenu({
       window.removeEventListener("resize", place);
       window.removeEventListener("scroll", place, true);
     };
-  }, [anchored, align, motion.shown, submenu, items.length, width]);
+  }, [align, motion.shown, submenu, items.length, width]);
 
   // Focus waits until the anchored sheet is placed: a hidden sheet cannot take focus.
   useEffect(() => {
-    if (!open || !focusFirst.current || (anchored && !position)) return;
+    if (!open || !focusFirst.current || !position) return;
     focusFirst.current = false;
     menuItems(menuRef.current)[0]?.focus();
-  }, [open, anchored, position]);
+  }, [open, position]);
 
   const openSub = (item: SidebarMenuItem, row: HTMLElement, focus = false) => {
     rowsByKey.current.set(item.key, row);
@@ -338,19 +337,15 @@ export function SidebarPopoverMenu({
       return;
     }
     item.onSelect();
-    if (!item.keepOpen) close(anchored);
+    if (!item.keepOpen) close(true);
   };
 
   const onMenuKey = (event: ReactKeyboardEvent<HTMLDivElement>, inSubmenu: boolean) => {
+    if (event.nativeEvent.isComposing) return;
     const menu = event.currentTarget;
     const list = menuItems(menu);
+    if (navigate(event, list)) return;
     const current = list.indexOf(document.activeElement as HTMLElement);
-    const next = nextMenuIndex(event.key, current, list.length);
-    if (next != null) {
-      event.preventDefault();
-      list[next]?.focus();
-      return;
-    }
     const rtl = isRtl(menu);
     const forward = rtl ? "ArrowLeft" : "ArrowRight";
     const back = rtl ? "ArrowRight" : "ArrowLeft";
@@ -370,53 +365,31 @@ export function SidebarPopoverMenu({
       event.preventDefault();
       event.stopPropagation();
       close(true);
-    } else if (event.key === "Tab" && anchored) {
+    } else if (event.key === "Tab") {
       event.preventDefault();
       close(true);
-    } else if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey && /\S/.test(event.key) && list.length > 0) {
-      const nowMs = Date.now();
-      const ch = event.key.toLowerCase();
-      const buffer = nowMs < typeAheadRef.current.until ? `${typeAheadRef.current.query}${ch}` : ch;
-      typeAheadRef.current = { query: buffer, until: nowMs + 600 };
-      const start = current >= 0 ? (buffer.length === 1 ? (current + 1) % list.length : current) : 0;
-      const match = (needle: string) => {
-        for (let offset = 0; offset < list.length; offset++) {
-          const candidate = list[(start + offset) % list.length];
-          if (candidate?.textContent?.trim().toLowerCase().startsWith(needle)) return candidate;
-        }
-        return null;
-      };
-      const target = match(buffer) ?? (buffer.length > 1 ? match(ch) : null);
-      if (target) {
-        event.preventDefault();
-        target.focus();
-      }
     }
   };
 
   const openItem = submenu ? items.find((item) => item.key === submenu) : undefined;
   // The account menu (a fixed width) is dense: rows on a 32 px pitch with 4 px padding (§6.13).
   const dense = width !== undefined;
-  const sheetClass = cn(MENU_SHEET, "overflow-hidden", dense && "gap-0 p-1");
+  const scope = useBuiScope(cn("bui-actions bui-scroll", dense && "is-dense"));
 
   const sheet = motion.shown && (
-    <div
+    <GlideMenu rowSelector="[role^=menuitem]"
       ref={menuRef}
       id={menuId}
+      data-theme={scope["data-theme"]}
       role="menu"
       aria-label={ariaLabel}
-      data-sidebar-popover-menu={anchored ? "anchored" : undefined}
+      data-sidebar-popover-menu="anchored"
       {...motion.exitProps}
       onKeyDown={(event) => onMenuKey(event, false)}
       onPointerMove={(event) => intent.move({ x: event.clientX, y: event.clientY }, Boolean(submenu && subRowRef.current?.contains(event.target as Node)))}
       onPointerLeave={() => intent.leaveMenu()}
-      style={anchored ? { position: "fixed", left: position?.left ?? 0, top: position?.top ?? 0, minWidth: width ? undefined : MENU_MIN_WIDTH, width: width ? `min(${position?.fit ?? width}px, calc(100vw - var(--rail-beside, 0px) - ${EDGE_MARGIN * 2}px))` : "max-content", maxWidth: width ? undefined : `min(${MENU_MAX_WIDTH}px, calc(100vw - ${EDGE_MARGIN * 2}px))`, maxHeight: `calc(100vh - ${EDGE_MARGIN * 2}px)`, visibility: position ? undefined : "hidden" } : undefined}
-      className={cn(
-        sheetClass,
-        anchored ? cn("overflow-y-auto", host ? "z-[81]" : "z-[60]") : "absolute z-40",
-        placement === "below" && "top-full right-0 mt-1 w-72 max-w-[calc(100vw-2rem)]",
-        motion.className,
-      )}
+      style={{ position: "fixed", left: position?.left ?? 0, top: position?.top ?? 0, minWidth: width ? undefined : MENU_MIN_WIDTH, width: width ? `min(${position?.fit ?? width}px, calc(100vw - var(--rail-beside, 0px) - ${EDGE_MARGIN * 2}px))` : "max-content", maxWidth: width ? undefined : `min(${MENU_MAX_WIDTH}px, calc(100vw - ${EDGE_MARGIN * 2}px))`, maxHeight: `calc(100vh - ${EDGE_MARGIN * 2}px)`, visibility: position ? undefined : "hidden" }}
+      className={cn(scope.className, motion.className)}
     >
       <MenuRows
         items={items}
@@ -430,11 +403,11 @@ export function SidebarPopoverMenu({
         }}
         onRowLeave={(item) => intent.leaveRow(item.key)}
       />
-    </div>
+    </GlideMenu>
   );
 
   const subSheet = motion.shown && openItem?.submenu && (
-    <div
+    <GlideMenu rowSelector="[role^=menuitem]"
       ref={subRef}
       role="menu"
       aria-label={openItem.label}
@@ -445,7 +418,9 @@ export function SidebarPopoverMenu({
       onFocus={() => setEngaged(true)}
       onBlur={(event) => { if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) setEngaged(false); }}
       style={{ position: "fixed", left: subPosition?.left ?? 0, top: subPosition?.top ?? 0, minWidth: 200, width: dense ? 240 : "max-content", maxWidth: `min(${MENU_MAX_WIDTH}px, calc(100vw - ${EDGE_MARGIN * 2}px))`, maxHeight: `calc(100vh - ${EDGE_MARGIN * 2}px)`, visibility: subPosition ? undefined : "hidden" }}
-      className={cn(sheetClass, "animate-pop-in overflow-y-auto", host ? "z-[82]" : "z-[61]")}
+      data-theme={scope["data-theme"]}
+      {...motion.exitProps}
+      className={cn(scope.className, "is-submenu", motion.className)}
     >
       <MenuRows
         dense={dense}
@@ -455,38 +430,25 @@ export function SidebarPopoverMenu({
           if (!item.keepOpen) close(true);
         }}
       />
-    </div>
+    </GlideMenu>
   );
 
   return (
-    <div
-      ref={rootRef}
-      className="relative"
-      onPointerEnter={hoverOpen}
-      onPointerLeave={hoverClose}
-      onFocus={() => openOnHover && setOpen(true)}
-      onBlur={(event) => {
-        if (pinned) return;
-        if (!event.relatedTarget || !insideRef.current.contains(event.relatedTarget)) setOpen(false);
-      }}
-    >
-      <button
-        {...triggerProps}
+    <div ref={rootRef} className="relative">
+      <BuiButton
         ref={triggerRef}
-        type="button"
+        variant="ghost"
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
         aria-label={triggerLabel === null ? undefined : triggerLabel ?? ariaLabel}
-        title={triggerTitle}
+        data-bui-hint={triggerTitle}
         data-tour={triggerTour}
         onClick={(event) => {
-          clearTimers();
-          if (open && (pinned || !openOnHover)) close();
+          if (open) close();
           else {
             // event.detail is 0 for a click from Enter or Space: land on the first item.
-            focusFirst.current = anchored && event.detail === 0;
-            setPinned(true);
+            focusFirst.current = event.detail === 0;
             setOpen(true);
           }
         }}
@@ -498,20 +460,17 @@ export function SidebarPopoverMenu({
             close(true);
             return;
           }
-          if (!anchored || open || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
+          if (open || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
           event.preventDefault();
           focusFirst.current = true;
-          setPinned(true);
           setOpen(true);
         }}
-        className={triggerClassName}
+        className={cn("h-auto p-0 text-inherit", triggerClassName)}
       >
         {renderTrigger({ open })}
-      </button>
+      </BuiButton>
 
-      {anchored
-        ? typeof document !== "undefined" && sheet ? createPortal(<>{sheet}{subSheet}</>, host?.current ?? triggerRef.current?.closest("dialog[open]") ?? document.body) : null
-        : <>{sheet}{typeof document !== "undefined" && subSheet ? createPortal(subSheet, document.body) : null}</>}
+      {typeof document !== "undefined" && sheet && createPortal(<>{sheet}{subSheet}</>, host?.current ?? triggerRef.current?.closest("dialog[open]") ?? document.body)}
     </div>
   );
 }

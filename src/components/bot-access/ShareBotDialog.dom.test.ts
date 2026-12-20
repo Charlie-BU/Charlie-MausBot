@@ -23,7 +23,7 @@ vi.mock("@/state/store", async (importOriginal) => ({
 }));
 
 const { setTeamPeople } = await import("@/state/team-people");
-const { ShareBotButton } = await import("./ShareBotButton");
+const { ShareBotButton, TeamBotAccess } = await import("./ShareBotButton");
 
 const ADA = { email: "ada@acme.test", name: "Ada", role: "admin" };
 const BOB = { email: "bob@acme.test", name: "Bob", role: "member" };
@@ -77,6 +77,29 @@ afterEach(() => {
   host.remove();
   document.body.innerHTML = "";
   setTeamPeople(null);
+});
+
+it("opens access from the roster and removes names immediately when edit rights change", async () => {
+  const show = (bot: Bot) => flushSync(() => root.render(createElement(TeamBotAccess, { bot, teamName: "Acme" })));
+  show(editable);
+  expect(host.querySelector("[data-header-share]")?.getAttribute("data-header-share")).toBe("people");
+  const bob = host.querySelector<HTMLButtonElement>(`[data-access-face="${BOB.email}"]`)!;
+  expect(bob.dataset.buiHint).toBe("Bob");
+  expect(host.querySelector("[data-access-more]")?.textContent).toBe("+2");
+  bob.click();
+  await settle();
+  expect(dialog()?.dataset.shareBot).toBe("payroll");
+  await press("Escape");
+  show({ ...editable, yourAccess: "chat", onlyPeopleAdded: true });
+  expect(host.querySelector("[data-shared-with-marker]")?.getAttribute("data-bui-hint")).toBe("Only people added");
+  expect(host.querySelector("[data-access-stack]")).toBeNull();
+  expect(host.innerHTML).not.toContain(BOB.email);
+  show({ ...editable, yourAccess: "view" });
+  expect(host.querySelector("[data-shared-with-marker]")?.getAttribute("data-bui-hint")).toBe("Everyone in Acme");
+  show({ ...editable, yourAccess: "none" });
+  expect(host.querySelector("[data-header-share]")).toBeNull();
+  show({ ...editable, defaultBot: { person: ADA.email } });
+  expect(host.querySelector("[data-header-share]")).toBeNull();
 });
 
 it("lists who looks after it first as quiet text, then each person added with no level shown, and what everyone in the team gets", async () => {
@@ -249,15 +272,19 @@ it("shows someone who can't edit the same layout read only: themselves with no l
 it("keeps its keys to itself over Settings, which listens on the window, and Escape closes only it", async () => {
   const reached: string[] = [];
   const listen = (event: KeyboardEvent) => { reached.push(event.key); };
+  const rects = vi.spyOn(HTMLElement.prototype, "getClientRects").mockReturnValue(Object.assign([new DOMRect()], { item: () => new DOMRect() }));
   window.addEventListener("keydown", listen);
   try {
     await open(editable);
     field().focus();
+    await press("ArrowDown");
+    await press("a");
     await press("Tab");
     await press("Escape");
     await press("Escape");
   } finally {
     window.removeEventListener("keydown", listen);
+    rects.mockRestore();
   }
   expect(reached).toEqual([]);
   expect(dialog()).toBeNull();

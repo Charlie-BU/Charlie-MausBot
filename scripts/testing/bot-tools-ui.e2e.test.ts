@@ -8,7 +8,7 @@ import { resolveAgentBrowserBinary } from "../../server/browser-engine.ts";
 import { waitForExit } from "../../server/testing/cleanup.ts";
 import { BOT_ROLES } from "../../src/lib/bot-roles.ts";
 import { runControlOmb } from "../control-omb.ts";
-import { UI_TOOLS_DIR } from "./control-omb-ui.ts";
+import { buttonReady, openBotSection, UI_TOOLS_DIR } from "./control-omb-ui.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const binary = resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.env });
@@ -53,25 +53,26 @@ describe("bot setup and tools in the real renderer", () => {
     const press = (keys: string) => ui("press", "--keys", keys);
     const bots = async (): Promise<SavedBot[]> => (await fetch(`${info.url}/api/bots`).then((response) => response.json())).bots;
     const snapshot = async () => (await ui("snapshot")).snapshot as string;
-    const openAccess = () => expect.poll(() => evaluate(`(() => {
-      const access = document.querySelector('[data-bot-settings-section="access"] > button');
-      if (access?.getAttribute("aria-expanded") === "true") return true;
-      if (access) access.click();
-      else document.querySelector('[data-chathead-pill] button')?.click();
-      return false;
-    })()`), { timeout: 10_000 }).toBe(true);
+    const openAccess = () => expect.poll(() => evaluate(openBotSection("access")), { timeout: 10_000 }).toBe(true);
     const reviewReadyBot = async (name: string, title: string) => {
       await click("New or share");
       await click("Templates");
       await expect.poll(snapshot, { timeout: 20_000 }).toContain(`Add ${name}, ${title}`);
       await click(`Add ${name}, ${title}`);
       await expect.poll(snapshot, { timeout: 10_000 }).toContain("Starting role");
+      await expect.poll(() => evaluate(`[...document.querySelectorAll('[data-bot-editor] button')]
+        .find(button => button.textContent.trim() === 'Create bot')?.disabled`)).toBe(false);
     };
-    const dialogCount = () => evaluate("document.querySelectorAll('[role=dialog]').length");
+    const dialogCount = () => evaluate("[...document.querySelectorAll('[role=dialog]')].filter(el => el.getClientRects().length).length");
+    const createNamedBot = async (name: string) => {
+      await press("Control+n");
+      await expect.poll(() => evaluate("document.querySelector('[data-new-bot-name] input')?.value")).toBe("");
+      await ui("type", "--name", "Name", "--text", name);
+      await click("Create bot");
+    };
     const original = await bots();
 
-    // Hold creation in this disposable browser: New bot again while the first
-    // is in flight must not make a second bot, and no dialog opens either time.
+    // A second shortcut during the POST must not start another creation.
     await evaluate(`(() => {
       const fetch = window.fetch.bind(window);
       window.botCreateRequests = 0;
@@ -86,10 +87,10 @@ describe("bot setup and tools in the real renderer", () => {
       };
       return true;
     })()`);
-    await press("Control+n");
+    await createNamedBot("MCP fixture");
     await expect.poll(() => evaluate("window.botCreateRequests"), { timeout: 10_000 }).toBe(1);
     await press("Control+n");
-    expect(await dialogCount()).toBe(0);
+    await expect.poll(dialogCount).toBe(0);
     await evaluate("window.releaseBotCreation(); true");
     await expect.poll(async () => (await bots()).length, { timeout: 10_000 }).toBe(original.length + 1);
     expect(await evaluate("window.botCreateRequests")).toBe(1);
@@ -103,6 +104,7 @@ describe("bot setup and tools in the real renderer", () => {
     expect(await dialogCount()).toBe(0);
 
     await openAccess();
+    await expect.poll(() => evaluate(buttonReady("Add an MCP server…", "settings")), { timeout: 10_000 }).toBe(true);
     await click("Add an MCP server…");
     // The registry loads on mount; Add MCP server is disabled until it finishes.
     await expect.poll(() => evaluate("[...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Add MCP server')?.disabled"), { timeout: 10_000 }).toBe(false);
@@ -131,11 +133,13 @@ describe("bot setup and tools in the real renderer", () => {
     await click("Turn fixture on");
     await expect.poll(registry, { timeout: 10_000 }).toMatchObject([{ name: "fixture", enabled: true }]);
     await press("Escape");
+    await expect.poll(() => evaluate("document.querySelector('[data-tour=apps-panel]') === null")).toBe(true);
     const useFixture = "Let this bot use fixture";
-    const fixtureSwitch = () => evaluate(`document.querySelector(${JSON.stringify(`[aria-label="${useFixture}"]`)})?.getAttribute('aria-checked') ?? null`);
+    const fixtureSwitch = () => evaluate(`document.querySelector(${JSON.stringify(`[aria-label="${useFixture}"]:enabled`)})?.getAttribute('aria-checked') ?? null`);
     await openAccess();
     await expect.poll(fixtureSwitch, { timeout: 10_000 }).toBe("true");
     await click(useFixture);
+    await expect.poll(fixtureSwitch).toBe("false");
     await expect.poll(async () => (await bots()).find((bot) => bot.id === created[0].id)?.mcpServers, { timeout: 10_000 }).toEqual([]);
     await press("Escape");
     await openAccess();
@@ -144,7 +148,7 @@ describe("bot setup and tools in the real renderer", () => {
     // New bot from above settings puts the new bot's chat in front: no
     // modal is left behind to hold the focus.
     const beforeShortcut = await bots();
-    await press("Control+n");
+    await createNamedBot("Second fixture");
     await expect.poll(async () => (await bots()).length, { timeout: 10_000 }).toBe(beforeShortcut.length + 1);
     await expect.poll(dialogCount, { timeout: 10_000 }).toBe(0);
 

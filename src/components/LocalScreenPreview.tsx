@@ -1,5 +1,6 @@
+import { BuiButton, IconLoader } from "@/beautiful";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Loader2, Monitor, RotateCcw, Square } from "lucide-react";
+import { Monitor, RotateCcw, Square } from "lucide-react";
 
 import { requestScreenPreview, stopScreenPreview } from "@/lib/screen-preview";
 import { t } from "@/lib/i18n";
@@ -120,22 +121,22 @@ export function LocalScreenPreview() {
     phase === "cancelled" || phase === "ended" || phase === "unavailable" || phase === "error";
 
   return (
-    <section className="mt-4 rounded-xl bg-card p-4" aria-labelledby="local-preview-title">
+    <section className="mt-4 rounded-bui-card bg-bui-surface p-4" aria-labelledby="local-preview-title">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <div id="local-preview-title" className="text-[15px] font-medium text-ink">
+          <div id="local-preview-title" className="text-[15px] font-medium text-bui-ink">
             {t("computer.screen.title")}
           </div>
-          <div className="mt-0.5 text-[12px] leading-relaxed text-ink-secondary">
+          <div className="mt-0.5 text-[12px] leading-relaxed text-bui-muted">
             {t("computer.screen.subtitle")}
           </div>
         </div>
-        <span className="shrink-0 rounded-full bg-raised px-2 py-1 text-[10px] font-medium text-ink-secondary">
+        <span className="shrink-0 rounded-full bg-bui-canvas px-2 py-1 text-[10px] font-medium text-bui-muted">
           {t("computer.screen.badge")}
         </span>
       </div>
 
-      <div className="relative mt-3 flex aspect-[16/10] items-center justify-center overflow-hidden rounded-lg bg-panel">
+      <div className="relative mt-3 flex aspect-[16/10] items-center justify-center overflow-hidden rounded-bui-control bg-bui-surface">
         <video
           ref={videoRef}
           autoPlay
@@ -145,9 +146,9 @@ export function LocalScreenPreview() {
           className={phase === "streaming" ? "h-full w-full object-contain" : "hidden"}
         />
         {phase !== "streaming" && (
-          <div className="flex flex-col items-center gap-2 px-6 text-center text-ink-secondary">
+          <div className="flex flex-col items-center gap-2 px-6 text-center text-bui-muted">
             {phase === "requesting" ? (
-              <Loader2 size={18} className="animate-spin" />
+              <IconLoader size={18} />
             ) : (
               <Monitor size={22} />
             )}
@@ -161,28 +162,27 @@ export function LocalScreenPreview() {
       </div>
 
       {phase === "streaming" && (
-        <div className="mt-2 flex items-center justify-between gap-3 text-[11px] text-ink-secondary">
-          <span className="truncate" title={screenLabel}>
+        <div className="mt-2 flex items-center justify-between gap-3 text-[11px] text-bui-muted">
+          <span className="truncate" data-hint-truncated="" data-bui-hint={screenLabel}>
             {preview.interaction === "portal-picker" ? screenLabel : t("vm.dest.local")}
           </span>
-          <span className="flex items-center gap-1.5 text-success">
-            <span className="h-1.5 w-1.5 rounded-full bg-success" /> {t("computer.screen.sharing")}
+          <span className="flex items-center gap-1.5 text-bui-success">
+            <span className="h-1.5 w-1.5 rounded-full bg-bui-green" /> {t("computer.screen.sharing")}
           </span>
         </div>
       )}
 
-      <button
-        type="button"
+      <BuiButton block
         disabled={phase === "requesting" || (!preview.available && phase !== "streaming")}
         onClick={
           phase === "streaming"
             ? () => releaseStream("idle", phaseCopy.idle)
             : () => void start()
         }
-        className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg bg-raised py-2 text-[13px] text-ink interaction:bg-raised/50 disabled:cursor-not-allowed disabled:opacity-50"
+        className="mt-3"
       >
         {phase === "requesting" ? (
-          <Loader2 size={14} className="animate-spin" />
+          <IconLoader size={14} />
         ) : phase === "streaming" ? (
           <Square size={13} />
         ) : retry ? (
@@ -199,7 +199,7 @@ export function LocalScreenPreview() {
               : preview.interaction === "portal-picker"
                 ? t("computer.screen.choose")
                 : t("computer.screen.start")}
-      </button>
+      </BuiButton>
     </section>
   );
 }

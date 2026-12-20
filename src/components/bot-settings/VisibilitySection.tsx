@@ -1,8 +1,8 @@
+import { BuiButton, BuiRadio, BuiTextArea } from "@/beautiful";
 import { useEffect, useState } from "react";
-import { Check, Loader2 } from "lucide-react";
+import { Check } from "lucide-react";
 
 import { api, useStore, type Bot } from "@/state/store";
-import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
 import type { BotVisibility } from "../../../shared/wire";
@@ -111,13 +111,12 @@ export function VisibilitySection({ bot }: { bot: Bot }) {
   };
 
   return (
-    <div className="flex flex-col gap-3 rounded-xl border border-hairline/40 bg-card p-4" data-bot-visibility>
-      <p className="text-[13px] leading-relaxed text-ink-secondary">{t("botSettings.visibility.subtitle")}</p>
+    <div className="flex flex-col gap-3 rounded-bui-card border border-bui-line bg-bui-surface p-4" data-bot-visibility>
+      <p className="text-[13px] leading-relaxed text-bui-muted">{t("botSettings.visibility.subtitle")}</p>
       <div role="radiogroup" aria-label={t("botSettings.visibility.title")} className="flex flex-col gap-1.5">
         {OPTIONS.map((option) => (
-          <label key={option.mode} className="flex cursor-pointer items-center gap-2 text-[13px] text-ink">
-            <input
-              type="radio"
+          <label key={option.mode} className="flex cursor-pointer items-center gap-2 text-[13px] text-bui-ink">
+            <BuiRadio
               name={`visibility-${bot.id}`}
               value={option.mode}
               checked={mode === option.mode}
@@ -129,52 +128,47 @@ export function VisibilitySection({ bot }: { bot: Bot }) {
         ))}
       </div>
       {mode === "people" && (
-        <label className="flex flex-col gap-1 text-[12px] text-ink-secondary">
+        <label className="flex flex-col gap-1 text-[12px] text-bui-muted">
           {t("botSettings.visibility.peopleLabel")}
-          <textarea
+          <BuiTextArea
             value={people}
-            onChange={(e) => { setPeople(e.target.value); setStatus(null); }}
+            onChange={(value) => { setPeople(value); setStatus(null); }}
             placeholder={t("botSettings.visibility.peoplePlaceholder")}
             rows={4}
             disabled={busy}
-            className="rounded-lg border border-hairline/40 bg-inset px-3 py-2 font-mono text-[13px] text-ink placeholder:text-ink-secondary focus:outline-none"
+            className="font-mono"
           />
         </label>
       )}
-      <p className="text-[12px] leading-relaxed text-ink-secondary">{t("botSettings.visibility.rooms")}</p>
+      <p className="text-[12px] leading-relaxed text-bui-muted">{t("botSettings.visibility.rooms")}</p>
       {mixed.length > 0 && (
-        <div className="flex flex-col gap-2 rounded-lg border border-warning/25 bg-warning/5 px-3 py-2 text-[12px] leading-relaxed text-ink-secondary" data-visibility-mixed-rooms>
+        <div className="flex flex-col gap-2 rounded-bui-control border border-bui-orange/25 bg-bui-orange-tint px-3 py-2 text-[12px] leading-relaxed text-bui-muted" data-visibility-mixed-rooms>
           <p>{t("botSettings.visibility.mixedRooms", { rooms: mixed.map((room) => JSON.stringify(room.name)).join(", ") })}</p>
           <div className="flex flex-wrap gap-2">
             {mixed.map((room) => (
-              <button
+              <BuiButton size="sm"
                 key={room.id}
-                type="button"
                 disabled={busy}
                 onClick={() => void resetRoom(room.id)}
-                className="rounded-md bg-control px-2 py-1 text-[12px] text-ink interaction:bg-raised/50 disabled:opacity-50"
               >
                 {t("botSettings.visibility.resetRoom", { room: JSON.stringify(room.name) })}
-              </button>
+              </BuiButton>
             ))}
           </div>
         </div>
       )}
       <div className="flex items-center gap-3">
-        <button
-          type="button"
+        <BuiButton loading={Boolean(busy)} variant="primary" size="sm"
           onClick={() => void save()}
           disabled={busy || !dirty}
-          className={cn("flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-[13px] font-semibold text-white hover:brightness-110 disabled:opacity-50")}
         >
-          {busy && <Loader2 size={13} className="animate-spin" />}
           {busy ? t("botSettings.visibility.saving") : t("botSettings.visibility.save")}
-        </button>
+        </BuiButton>
         {status === "saved" && !dirty && (
-          <span role="status" className="flex items-center gap-1 text-[12px] text-success"><Check size={13} />{t("botSettings.visibility.saved")}</span>
+          <span role="status" className="flex items-center gap-1 text-[12px] text-bui-success"><Check size={13} />{t("botSettings.visibility.saved")}</span>
         )}
       </div>
-      {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
+      {error && <p role="alert" className="text-[12px] text-bui-danger">{error}</p>}
     </div>
   );
 }

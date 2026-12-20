@@ -9,6 +9,7 @@ import { setLocale, t } from "@/lib/i18n";
 import { BUILT_IN_INSTANCE_DRIVERS } from "@/lib/built-in-instances";
 
 const server = vi.hoisted(() => ({
+  candidates: null as Promise<{ candidates: string[] }> | null,
   all: [] as InstanceInfo[], hidden: new Set<string>(), calls: [] as Array<{ method: string; path: string; body?: unknown }>, refuseUnhide: false,
 }));
 const fixture = vi.hoisted(() => ({ state: { instances: [] as InstanceInfo[], bots: [] as Bot[], config: {} as Record<string, unknown> } }));
@@ -25,6 +26,8 @@ vi.mock("@/state/store", async (original) => {
     api: async (path: string, init?: { method?: string; body?: string }) => {
       const method = init?.method ?? "GET";
       server.calls.push({ method, path, ...(init?.body ? { body: JSON.parse(init.body) } : {}) });
+      if (path.startsWith("/api/cli-candidates?")) return server.candidates ?? { candidates: [] };
+      if (path === "/api/cli-test") return { ok: true };
       if (path === "/api/instances/hidden") {
         return { instances: server.all.filter((instance) => server.hidden.has(instance.instanceId)).map(({ instanceId, driverKind, displayName }) => ({ instanceId, driverKind, displayName })) };
       }
@@ -65,6 +68,7 @@ beforeEach(() => {
   server.all = [codex, kimi(true)];
   server.hidden = new Set();
   server.calls = [];
+  server.candidates = null;
   server.refuseUnhide = false;
   fixture.state = { instances: [...server.all], bots: [], config: {} };
   container = document.createElement("div"); document.body.append(container); root = createRoot(container);
@@ -84,6 +88,34 @@ const click = async (target: Element | null | undefined) => {
 };
 const rowButton = (instanceId: string) => container.querySelector(`[data-simple-engine="${instanceId}"] button`);
 const moreCount = () => container.querySelector('[data-settings-disclosure="ai-more"]')?.textContent;
+
+it("keeps the edited CLI path when detection finishes late and ignores Enter during composition", async () => {
+  const pending = Promise.withResolvers<{ candidates: string[] }>();
+  server.candidates = pending.promise;
+  server.all = [{ ...kimi(true), cli: "/previous/kimi" }];
+  fixture.state.instances = [...server.all];
+  await render();
+  await click(rowButton("kimi"));
+  const button = (text: string) => [...container.querySelectorAll("button")].find(node => node.textContent === text);
+  await click(button(t("engines.library.advanced")));
+  await click(button(t("engines.setCli")));
+  const input = container.querySelector<HTMLInputElement>('[aria-label="Kimi custom CLI path"]')!;
+  expect(input.value).toBe("/previous/kimi");
+  const path = "/测试/kimi";
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, path);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    pending.resolve({ candidates: ["/default/kimi"] });
+  });
+  expect(input.value).toBe(path);
+  await act(async () => { input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, isComposing: true })); });
+  expect(server.calls.some(call => call.path === "/api/cli-test" || call.method === "PATCH")).toBe(false);
+  await click(button(t("common.save")));
+  expect(server.calls.filter(call => call.method !== "GET")).toEqual([
+    { method: "POST", path: "/api/cli-test", body: { cli: path, driver: "kimiAgent" } },
+    { method: "PATCH", path: "/api/instances/kimi", body: { cli: path } },
+  ]);
+});
 
 describe("Settings → AI: a provider hidden from its own card", () => {
   it("stays listed under More providers → Hidden, and Unhide brings it back with its row", async () => {
@@ -240,7 +272,7 @@ describe("Settings → AI → ChatGPT: the built-in account rows can be hidden",
   const accounts = () => [...container.querySelectorAll("[data-account]")].map((row) => row.getAttribute("data-account"));
   const menuItems = async (instanceId: string) => {
     await click(container.querySelector(`[data-account="${instanceId}"] button[aria-haspopup="menu"]`));
-    return [...container.querySelectorAll('[role="menuitem"]')] as HTMLButtonElement[];
+    return [...document.querySelectorAll('[role="menu"] [role="menuitem"]')] as HTMLButtonElement[];
   };
   const openCard = async () => { await render(); await click(rowButton("codex")); };
 
@@ -279,7 +311,7 @@ describe("Settings → AI → ChatGPT: the built-in account rows can be hidden",
     await openCard();
     const hide = (await menuItems("chatgpt")).find((item) => item.textContent === "Hide");
     expect(hide?.disabled).toBe(true);
-    expect(container.textContent).toContain(t("accounts.inUse", { count: "1" }));
+    expect(hide?.closest('[role="menu"]')?.textContent).toContain(t("accounts.inUse", { count: "1" }));
   });
 
   it("won't hide an account a bot only keeps as a backup AI", async () => {
@@ -287,6 +319,6 @@ describe("Settings → AI → ChatGPT: the built-in account rows can be hidden",
     await openCard();
     const hide = (await menuItems("chatgpt")).find((item) => item.textContent === "Hide");
     expect(hide?.disabled).toBe(true);
-    expect(container.textContent).toContain(t("accounts.inUse", { count: "1" }));
+    expect(hide?.closest('[role="menu"]')?.textContent).toContain(t("accounts.inUse", { count: "1" }));
   });
 });

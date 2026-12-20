@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
-import { overlayPortal as createPortal } from "@/components/ModalPresence";
-import { Plus, X } from "lucide-react";
+import { BuiButton, BuiInput, BuiModal } from "@/beautiful";
+import { useRef, useState } from "react";
+import { useOverlayPhase } from "@/components/ModalPresence";
+import { Plus } from "lucide-react";
 import { api, useStore, type Bot } from "@/state/store";
 import { BotPickerList } from "./BotPickerList";
 import { t } from "@/lib/i18n";
@@ -19,14 +20,9 @@ export function TeamDialog({ section, rename = false, onClose, onRenamed }: {
   const [picked, setPicked] = useState<Set<string>>(() => new Set(initialMembers.current));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const dialog = useRef<HTMLDivElement>(null);
+  const open = useOverlayPhase() !== "out";
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
-  useEffect(() => {
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    (dialog.current?.querySelector<HTMLElement>("input") ?? dialog.current?.querySelector<HTMLElement>("button"))?.focus();
-    return () => { if (opener?.isConnected) opener.focus(); };
-  }, []);
   const moving = section !== undefined && !rename;
   const title = rename ? t("team.rename") : managing ? t(initialMembers.current.size ? "team.manageBots" : "team.addBots") : moving ? t("team.moveTo", { name: section || t("teamSettings.general") }) : t("team.create");
   const candidates = state.bots.filter((bot) => !bot.hidden && (managing || !moving || (bot.section?.trim() ?? "") !== section));
@@ -62,58 +58,37 @@ export function TeamDialog({ section, rename = false, onClose, onRenamed }: {
       setPicked(previous => new Set([...previous, bot.id]));
     } });
   };
-  return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onMouseDown={(event) => {
-      if (event.target === event.currentTarget && !saving) onClose();
-    }}>
-      <div ref={dialog} role="dialog" aria-modal="true" aria-labelledby="team-dialog-title"
-        className="max-h-[90vh] w-full max-w-[430px] overflow-y-auto rounded-2xl border border-hairline/50 bg-panel p-5 text-ink shadow-2xl"
-        onKeyDown={(event) => {
-          if (imeComposing(event.nativeEvent)) { event.stopPropagation(); return; }
-          if (event.key === "Escape" && !saving) { event.stopPropagation(); onClose(); }
-          if (event.key === "Tab") {
-            const controls = dialog.current?.querySelectorAll<HTMLElement>("input:enabled, button:enabled");
-            if (!controls?.length) return;
-            const first = controls[0], last = controls[controls.length - 1];
-            if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
-            else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
-          }
-        }}>
-        <div className="mb-3 flex items-center justify-between gap-3">
-          <h2 id="team-dialog-title" className="text-[17px] font-semibold">{title}</h2>
-          <button aria-label={t("team.closeDialog")} disabled={saving} onClick={onClose} className="rounded-lg p-1.5 text-ink-secondary interaction:bg-raised/50"><X size={18} /></button>
-        </div>
-        {(!moving || rename) && <label className="mb-3 block text-[13px] text-ink-secondary">{t("team.name")}
-          <input value={name} maxLength={60} disabled={saving} onChange={(event) => setName(event.target.value)}
-            onKeyDown={(event) => { if (event.key === "Enter" && !imeComposing(event.nativeEvent)) void save(); }}
-            className="mt-1 w-full rounded-lg border border-hairline/50 bg-inset px-3 py-2 text-[14px] text-ink" />
-        </label>}
-        {!rename && <>
-          <p className="mb-3 text-[13px] leading-relaxed text-ink-secondary">
-            {managing ? t("team.manageIntro") : moving ? t("team.moveIntro") : t("team.createIntro")} {t("team.moveWarning")}
-          </p>
-          {managing && <button disabled={saving || state.botCreationPending} onClick={createBot}
-            className="mb-3 flex items-center gap-1.5 rounded-lg px-3 py-2 text-[13px] text-accent interaction:bg-raised/50 disabled:opacity-40">
-            <Plus size={14} />{t("sidebar.newBot")}
-          </button>}
-          <fieldset disabled={saving}>
-            <legend className="mb-1 text-[12px] font-medium text-ink-secondary">{t("team.existingBots")}</legend>
-            <BotPickerList bots={candidates} picked={picked} emptyHint={t("team.noBots")} onToggle={(id) => setPicked((previous) => {
-              const next = new Set(previous);
-              if (next.has(id)) next.delete(id); else next.add(id);
-              return next;
-            })} />
-          </fieldset>
-        </>}
-        {error && <p role="alert" className="mt-3 text-[13px] text-danger">{error}</p>}
-        <div className="mt-4 flex justify-end gap-2">
-          <button disabled={saving} onClick={onClose} className="rounded-lg px-3 py-2 text-[13px] text-ink-secondary interaction:bg-raised/50">{t("common.cancel")}</button>
-          <button disabled={saving || (!moving && !name.trim()) || unchanged} onClick={() => void save()}
-            className="rounded-lg bg-accent px-4 py-2 text-[13px] font-medium text-white disabled:opacity-40">
-            {saving ? t("team.saving") : rename ? t("folder.saveName") : managing ? t("common.save") : moving ? picked.size ? t(picked.size === 1 ? "team.moveOne" : "team.moveMany", { count: picked.size }) : t("team.moveSelected") : t("team.create")}
-          </button>
-        </div>
-      </div>
-    </div>, document.body,
+  return (
+    <BuiModal open={open} title={title} width="min(470px, 100%)" blur={false} busy={saving}
+      onClose={onClose} closeLabel={t("team.closeDialog")} footer={<>
+        <BuiButton variant="ghost" disabled={saving} onClick={onClose}>{t("common.cancel")}</BuiButton>
+        <BuiButton variant="primary" loading={saving} disabled={saving || (!moving && !name.trim()) || unchanged} onClick={() => void save()}>
+          {saving ? t("team.saving") : rename ? t("folder.saveName") : managing ? t("common.save") : moving ? picked.size ? t(picked.size === 1 ? "team.moveOne" : "team.moveMany", { count: picked.size }) : t("team.moveSelected") : t("team.create")}
+        </BuiButton>
+      </>}>
+      {(!moving || rename) && <label className="mb-3 block text-[13px] text-bui-muted">{t("team.name")}
+        <BuiInput value={name} maxLength={60} disabled={saving} onChange={setName}
+          onKeyDown={(event) => { if (event.key === "Enter" && !imeComposing(event.nativeEvent)) void save(); }}
+          className="mt-1 w-full" />
+      </label>}
+      {!rename && <>
+        <p className="mb-3 text-[13px] leading-relaxed text-bui-muted">
+          {managing ? t("team.manageIntro") : moving ? t("team.moveIntro") : t("team.createIntro")} {t("team.moveWarning")}
+        </p>
+        {managing && <BuiButton variant="link" disabled={saving || state.botCreationPending} onClick={createBot}
+          className="mb-3">
+          <Plus size={14} />{t("sidebar.newBot")}
+        </BuiButton>}
+        <fieldset disabled={saving}>
+          <legend className="mb-1 text-[12px] font-medium text-bui-muted">{t("team.existingBots")}</legend>
+          <BotPickerList bots={candidates} picked={picked} emptyHint={t("team.noBots")} onToggle={(id) => setPicked((previous) => {
+            const next = new Set(previous);
+            if (next.has(id)) next.delete(id); else next.add(id);
+            return next;
+          })} />
+        </fieldset>
+      </>}
+      {error && <p role="alert" className="mt-3 text-[13px] text-bui-danger">{error}</p>}
+    </BuiModal>
   );
 }

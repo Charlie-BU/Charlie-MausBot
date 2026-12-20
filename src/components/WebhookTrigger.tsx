@@ -1,11 +1,11 @@
+import { BuiAlert, BuiButton, BuiDisclosure, BuiInput, BuiModal, BuiTextArea, SegmentedControl } from "@/beautiful";
 // The editor for an automation that runs when another app sends something: who does it and what it does, with the
 // rest under More. The words a person sees never say webhook, endpoint or payload.
-import { useRef, useState } from "react";
-import { Cloud, Laptop, Loader2, X } from "lucide-react";
+import { useState } from "react";
+import { Cloud, Laptop } from "lucide-react";
 
-import { BotAvatar } from "@/components/Avatar";
-import { useModalDialog } from "@/hooks/use-modal-dialog";
-import { cn } from "@/lib/cn";
+import { BotPicker } from "@/components/automations/BotPicker";
+import { useOverlayPhase } from "@/components/ModalPresence";
 import { t } from "@/lib/i18n";
 import { boatCapableEngine } from "@/lib/remote-desktop";
 import type { RoutineRunOn } from "@/lib/routines";
@@ -18,7 +18,6 @@ export function suggestedName(prompt: string, bot?: Bot) {
   return first || `${bot?.name ?? "Bot"} automation`;
 }
 
-const FIELD = "w-full rounded-xl border border-hairline/60 bg-panel px-3.5 py-2.5 text-[13px] text-ink outline-none placeholder:text-ink-tertiary focus:border-accent/70";
 
 export function WebhookEditor({ webhook, bots, initialBotId, onClose, onCredential }: { webhook?: WebhookTrigger; bots: Bot[]; initialBotId?: string; onClose: () => void; onCredential: (credential: WebhookCredential, webhookId: string) => void }) {
   const { state, dispatch } = useStore();
@@ -30,8 +29,7 @@ export function WebhookEditor({ webhook, bots, initialBotId, onClose, onCredenti
   const [maxPendingRuns, setMaxPendingRuns] = useState(webhook?.maxPendingRuns?.toString() ?? "");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const dialogRef = useRef<HTMLDivElement>(null);
-  useModalDialog(dialogRef, onClose);
+  const open = useOverlayPhase() !== "out";
   const cloudReady = Boolean(state.config?.box.configured && boatCapableEngine(state.instances, bots.find((bot) => bot.id === botId)?.modelSelection.instanceId)?.snapshot.state === "available");
 
   const save = async () => {
@@ -57,50 +55,40 @@ export function WebhookEditor({ webhook, bots, initialBotId, onClose, onCredenti
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-5" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={webhook ? t("automations.editor.app.editTitle") : t("automations.editor.app.title")} tabIndex={-1} className="flex max-h-[90vh] w-full max-w-[560px] flex-col overflow-hidden rounded-2xl border border-hairline/60 bg-panel shadow-2xl">
-        <div className="flex items-start justify-between border-b border-hairline/40 px-5 py-4">
+    <BuiModal open={open} blur={false} inline width="min(560px, 100%)" backdropLayer="z-50" busy={saving} allowCloseWhileBusy
+      title={webhook ? t("automations.editor.app.editTitle") : t("automations.editor.app.title")} onClose={onClose} closeLabel={t("automations.newBox.cancel")}
+      footer={<>
+          <BuiButton variant="ghost" onClick={onClose}>{t("automations.newBox.cancel")}</BuiButton>
+          <BuiButton variant="primary" loading={saving} disabled={!botId} onClick={() => void save()}>{webhook ? t("automations.editor.app.save") : t("automations.editor.app.create")}</BuiButton>
+      </>}>
+        <div className="space-y-5">
+          <p className="text-[13px] text-bui-muted">{t("automations.editor.app.subtitle")}</p>
           <div>
-            <div className="text-[17px] font-semibold text-ink">{webhook ? t("automations.editor.app.editTitle") : t("automations.editor.app.title")}</div>
-            <div className="mt-1 text-[12px] text-ink-secondary">{t("automations.editor.app.subtitle")}</div>
-          </div>
-          <button type="button" onClick={onClose} aria-label={t("automations.newBox.cancel")} className="rounded-lg p-2 text-ink-secondary interaction:bg-raised/50 hover:text-ink"><X size={18} /></button>
-        </div>
-        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-5">
-          <div>
-            <div className="mb-2 text-[13px] font-medium text-ink">{t("automations.editor.app.who")}</div>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">{bots.map((bot) => (
-              <button key={bot.id} type="button" onClick={() => setBotId(bot.id)} className={cn("flex min-w-0 items-center gap-2 rounded-xl border px-3 py-2 text-left", botId === bot.id ? "border-accent/70 bg-accent/10" : "border-hairline/50 bg-inset interaction:bg-raised/50")}>
-                <BotAvatar bot={bot} state={botId === bot.id ? "happy" : "idle"} size={32} animated={false} /><span className="min-w-0 flex-1 truncate text-[13px] font-medium text-ink">{bot.name}</span>
-              </button>
-            ))}</div>
+            <div className="mb-2 text-[13px] font-medium text-bui-ink">{t("automations.editor.app.who")}</div>
+            <BotPicker bots={bots} selected={[botId]} multiple={false} onChange={([id]) => setBotId(id)} />
           </div>
           <label className="block">
-            <span className="mb-2 block text-[13px] font-medium text-ink">{t("automations.editor.app.what")}</span>
-            <textarea autoFocus value={prompt} onChange={(event) => setPrompt(event.target.value)} rows={3} placeholder={t("automations.editor.app.whatPlaceholder")} className={cn(FIELD, "resize-y py-3 leading-relaxed")} />
+            <span className="mb-2 block text-[13px] font-medium text-bui-ink">{t("automations.editor.app.what")}</span>
+            <BuiTextArea autoFocus value={prompt} onChange={setPrompt} rows={3} placeholder={t("automations.editor.app.whatPlaceholder")} className="min-h-24" />
           </label>
-          <details className="rounded-xl border border-hairline/45 bg-inset/45 px-4 py-3">
-            <summary className="cursor-pointer text-[13px] font-medium text-ink">{t("automations.more")}</summary>
+          <BuiDisclosure className="rounded-bui-card border border-bui-soft bg-bui-inset px-4 py-3" summary={t("automations.more")}>
             <div className="mt-4 space-y-4">
-              <label className="block"><span className="mb-1.5 block text-[12px] font-medium text-ink-secondary">{t("automations.editor.app.name")}</span><input value={name} onChange={(event) => setName(event.target.value)} placeholder={suggestedName(prompt, bots.find((bot) => bot.id === botId))} className={FIELD} /></label>
+              <label className="block"><span className="mb-1.5 block text-[12px] font-medium text-bui-muted">{t("automations.editor.app.name")}</span><BuiInput value={name} onChange={setName} placeholder={suggestedName(prompt, bots.find((bot) => bot.id === botId))} /></label>
               <div>
-                <div className="mb-2 text-[12px] font-medium text-ink-secondary">{t("automations.editor.app.runOn")}</div>
-                <div className="grid grid-cols-2 gap-2">
-                  <button type="button" onClick={() => setRunOn("maus")} className={cn("flex items-center gap-2 rounded-xl border p-3 text-left text-[13px] font-medium text-ink", runOn === "maus" ? "border-accent/70 bg-accent/10" : "border-hairline/50 bg-panel interaction:bg-raised/50")}><Laptop size={14} />{t("automations.editor.app.thisComputer")}</button>
-                  <button type="button" disabled={!cloudReady && runOn !== "cloud"} onClick={() => setRunOn("cloud")} className={cn("flex items-center gap-2 rounded-xl border p-3 text-left text-[13px] font-medium text-ink disabled:cursor-not-allowed disabled:opacity-45", runOn === "cloud" ? "border-accent/70 bg-accent/10" : "border-hairline/50 bg-panel interaction:bg-raised/50")}><Cloud size={14} />{t("automations.editor.app.cloud")}</button>
-                </div>
+                <div className="mb-2 text-[12px] font-medium text-bui-muted">{t("automations.editor.app.runOn")}</div>
+                <SegmentedControl<"maus" | "cloud"> label={t("automations.editor.app.runOn")} roleMode="buttons"
+                  className="bui-segments-fill" value={runOn} onChange={setRunOn}
+                  options={[
+                    { value: "maus", label: <><Laptop size={14} />{t("automations.editor.app.thisComputer")}</> },
+                    { value: "cloud", disabled: !cloudReady && runOn !== "cloud", label: <><Cloud size={14} />{t("automations.editor.app.cloud")}</> },
+                  ]} />
               </div>
-              <label className="block"><span className="mb-1.5 block text-[12px] font-medium text-ink-secondary">{t("automations.editor.app.events")}</span><input value={eventTypes} onChange={(event) => setEventTypes(event.target.value)} placeholder="push, workflow_run" className={FIELD} /><span className="mt-1.5 block text-[11px] text-ink-secondary">{t("automations.editor.app.eventsHelp")}</span></label>
-              <label className="block"><span className="mb-1.5 block text-[12px] font-medium text-ink-secondary">{t("automations.editor.app.limit")}</span><input type="number" inputMode="numeric" min={1} max={WEBHOOK_MAX_PENDING_RUNS_LIMIT} step={1} value={maxPendingRuns} onChange={(event) => setMaxPendingRuns(event.target.value)} placeholder={String(WEBHOOK_DEFAULT_MAX_PENDING_RUNS)} className={FIELD} /><span className="mt-1.5 block text-[11px] text-ink-secondary">{t("automations.editor.app.limitHelp", { count: WEBHOOK_DEFAULT_MAX_PENDING_RUNS })}</span></label>
+              <label className="block"><span className="mb-1.5 block text-[12px] font-medium text-bui-muted">{t("automations.editor.app.events")}</span><BuiInput value={eventTypes} onChange={setEventTypes} placeholder="push, workflow_run" /><span className="mt-1.5 block text-[11px] text-bui-muted">{t("automations.editor.app.eventsHelp")}</span></label>
+              <label className="block"><span className="mb-1.5 block text-[12px] font-medium text-bui-muted">{t("automations.editor.app.limit")}</span><BuiInput type="number" inputMode="numeric" min={1} max={WEBHOOK_MAX_PENDING_RUNS_LIMIT} step={1} value={maxPendingRuns} onChange={setMaxPendingRuns} placeholder={String(WEBHOOK_DEFAULT_MAX_PENDING_RUNS)} /><span className="mt-1.5 block text-[11px] text-bui-muted">{t("automations.editor.app.limitHelp", { count: WEBHOOK_DEFAULT_MAX_PENDING_RUNS })}</span></label>
             </div>
-          </details>
-          {error && <div className="rounded-xl border border-danger/30 bg-danger/10 px-3.5 py-3 text-[12px] text-danger">{error}</div>}
+          </BuiDisclosure>
+          {error && <BuiAlert type="error" content={error} />}
         </div>
-        <div className="flex justify-end gap-2 border-t border-hairline/40 px-5 py-4">
-          <button type="button" onClick={onClose} className="rounded-xl px-4 py-2 text-[13px] text-ink-secondary interaction:bg-raised/50 hover:text-ink">{t("automations.newBox.cancel")}</button>
-          <button type="button" disabled={saving || !botId} onClick={() => void save()} className="flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-[13px] font-medium text-accent-ink hover:brightness-110 disabled:opacity-40">{saving && <Loader2 size={14} className="animate-spin" />}{webhook ? t("automations.editor.app.save") : t("automations.editor.app.create")}</button>
-        </div>
-      </div>
-    </div>
+    </BuiModal>
   );
 }

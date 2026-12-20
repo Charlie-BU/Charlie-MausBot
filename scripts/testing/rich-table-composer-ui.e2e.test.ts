@@ -18,7 +18,7 @@ const binary = resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.e
 const enabled = process.env.OMB_UI_E2E === "1" || Boolean(binary);
 if (!enabled) console.info("skipping rich table composer UI e2e: set OMB_UI_E2E=1 to install the pinned browser");
 
-const ENTRY = 'textarea[aria-label="Message Pepper"]';
+const ENTRY = '[data-tour="composer"] [role="textbox"][aria-label="Message Pepper"]';
 // The list lines above the table leave the transcript headroom to scroll
 // upward: the chat settles at the bottom with the header in view above the
 // entry field, and the probe lowers the band onto the field from there.
@@ -31,7 +31,7 @@ const REPLY = `Reference extract follows.\n\n${filler}\n\n| Label | Value | Note
 // then reports who owns that point.
 const PROBE = `(() => {
   const log = document.querySelector('[role="log"]');
-  const scroller = log && log.closest('.glass-scroller');
+  const scroller = log && log.closest('[data-bot-list-scroll]');
   const header = log ? log.querySelector('thead') : null;
   const entry = document.querySelector('${ENTRY}');
   const composer = document.querySelector('[data-tour="composer"]');

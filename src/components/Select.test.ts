@@ -7,7 +7,11 @@ describe("Select", () => {
   it("opens its list in the skin's light or dark scheme, so options stay readable in dark mode", () => {
     const html = renderToStaticMarkup(createElement(Select, { "aria-label": "Effort", defaultValue: "low" },
       createElement("option", { value: "low" }, "Low"), createElement("option", { value: "high" }, "High")));
-    const select = (/<select[^>]*class="([^"]*)"/.exec(html)?.[1] ?? "").replaceAll("&amp;", "&");
-    expect(select.split(/\s+/)).toEqual(expect.arrayContaining(["[color-scheme:var(--code-color-scheme)]", "[&_option]:bg-menu", "[&_option]:text-ink"]));
+    expect(html).toContain('data-theme="system"');
+    expect(html).toContain("bui-select-trigger");
+    expect(html).toContain('aria-haspopup="listbox"');
+    expect(html).toContain('aria-label="Effort"');
+    expect(html).toMatch(/<select[^>]*hidden=""[^>]*tabindex="-1"/i);
+    expect(html).toContain('class="bui-select-value">Low');
   });
 });

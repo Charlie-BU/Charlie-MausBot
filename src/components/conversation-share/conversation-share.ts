@@ -46,7 +46,7 @@ export function shareChoices(bot: Pick<Bot, "defaultBot">, task: Pick<Task, "pri
 
 /** Saving a message to the bot's team memory: on a team, for a bot the person can chat with that isn't their own MausBot. */
 export function savesToTeamMemory(bot: Pick<Bot, "defaultBot" | "yourAccess"> | undefined, onTeam: boolean): boolean {
-  return onTeam && Boolean(bot) && !bot!.defaultBot?.person && bot!.yourAccess !== "view";
+  return onTeam && !!bot && !bot.defaultBot?.person && bot.yourAccess !== "none" && bot.yourAccess !== "view";
 }
 
 const sharePath = ({ botId, threadId }: ConversationTarget) => `/api/bots/${encodeURIComponent(botId)}/tasks/${encodeURIComponent(threadId)}/share`;

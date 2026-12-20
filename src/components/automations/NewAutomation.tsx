@@ -1,8 +1,8 @@
-import { useRef, useState } from "react";
-import { AppWindow, CalendarClock, Send, Share2, X } from "lucide-react";
+import { BuiButton, BuiModal, BuiTextArea, SegmentedControl } from "@/beautiful";
+import { useState } from "react";
+import { AppWindow, CalendarClock, Send, Share2 } from "lucide-react";
 
-import { useModalDialog } from "@/hooks/use-modal-dialog";
-import { cn } from "@/lib/cn";
+import { useOverlayPhase } from "../ModalPresence";
 import { t } from "@/lib/i18n";
 import { imeComposing } from "@/lib/send-key";
 import { useStore, type Bot } from "@/state/store";
@@ -31,8 +31,7 @@ export function NewAutomation({ initialText = "", onClose, onSetUpYourself }: {
   const [botId, setBotId] = useState(() => defaultBot(bots, state.selectedId)?.id ?? "");
   const [yourself, setYourself] = useState(false);
   const [kind, setKind] = useState<SetUpKind>("schedule");
-  const dialogRef = useRef<HTMLDivElement>(null);
-  useModalDialog(dialogRef, onClose);
+  const open = useOverlayPhase() !== "out";
   const bot = bots.find((candidate) => candidate.id === botId);
 
   const send = () => {
@@ -43,53 +42,48 @@ export function NewAutomation({ initialText = "", onClose, onSetUpYourself }: {
     dispatch({ type: "send", botId: bot.id, text: request, threadId: bot.threadId });
     onClose();
   };
-  const choice = (value: SetUpKind, label: string, Icon: typeof CalendarClock) => (
-    <button type="button" role="radio" aria-checked={kind === value} onClick={() => setKind(value)}
-      className={cn("flex w-full items-center gap-3 rounded-xl border px-3.5 py-3 text-left text-[14px]", kind === value ? "border-accent/70 bg-accent/10 text-ink" : "border-hairline/50 text-ink-secondary interaction:bg-raised/50")}>
-      <Icon size={16} className="shrink-0 text-accent" />{label}
-    </button>
-  );
-
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 p-5 pt-[14vh] backdrop-blur-sm" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={t("automations.newBox.title")} tabIndex={-1} className="w-full max-w-[560px] rounded-2xl border border-hairline/60 bg-panel p-5 shadow-2xl">
-        <div className="flex items-start justify-between gap-3">
-          <h2 className="text-[17px] font-semibold text-ink">{yourself ? t("automations.newBox.when") : t("automations.newBox.title")}</h2>
-          <button type="button" onClick={onClose} aria-label={t("automations.newBox.cancel")} className="rounded-full p-1.5 text-ink-secondary interaction:bg-raised/50 hover:text-ink"><X size={16} /></button>
-        </div>
-        {yourself ? (
-          <>
-            <div role="radiogroup" aria-label={t("automations.newBox.when")} className="mt-4 space-y-2">
-              {choice("schedule", t("automations.newBox.onSchedule"), CalendarClock)}
-              {choice("app", t("automations.newBox.whenAppEvent"), AppWindow)}
-              {choice("webhook", t("automations.newBox.whenApp"), Share2)}
-            </div>
-            <div className="mt-5 flex items-center justify-between gap-2">
-              <button type="button" onClick={() => setYourself(false)} className="rounded-lg px-2 py-1.5 text-[13px] text-ink-secondary interaction:bg-raised/50 hover:text-ink">{t("automations.newBox.back")}</button>
-              <button type="button" onClick={() => onSetUpYourself(kind, bot?.id ?? "")} className="rounded-xl bg-accent px-4 py-2 text-[13px] font-medium text-accent-ink hover:brightness-110">{t("automations.newBox.continue")}</button>
-            </div>
-          </>
-        ) : (
-          <>
-            <textarea autoFocus value={text} onChange={(event) => setText(event.target.value)} rows={3} aria-label={t("automations.newBox.title")} placeholder={t("automations.newBox.placeholder")}
-              onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey && !imeComposing(event.nativeEvent)) { event.preventDefault(); send(); } }}
-              className="mt-4 w-full resize-none rounded-xl border border-hairline/60 bg-inset px-3.5 py-3 text-[14px] leading-relaxed text-ink outline-none placeholder:text-ink-tertiary focus:border-accent/70" />
-            {bots.length === 0 && <p className="mt-2 text-[13px] text-warning">{t("automations.newBox.noBots")}</p>}
-            {bots.length > 1 && (
-              <label className="mt-3 flex items-center gap-2 text-[13px] text-ink-secondary">
-                {t("automations.newBox.bot")}
-                <Select size="sm" value={botId} onChange={(event) => setBotId(event.target.value)} aria-label={t("automations.newBox.bot")} className="max-w-[220px]">
-                  {bots.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.name}</option>)}
-                </Select>
-              </label>
-            )}
-            <div className="mt-4 flex items-center justify-between gap-2">
-              <button type="button" onClick={() => setYourself(true)} className="rounded-lg px-2 py-1.5 text-[13px] text-ink-secondary underline-offset-2 hover:text-ink hover:underline">{t("automations.newBox.yourself")}</button>
-              <button type="button" disabled={!text.trim() || !bot} onClick={send} className="flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-[13px] font-medium text-accent-ink hover:brightness-110 disabled:opacity-40"><Send size={14} />{t("automations.newBox.send")}</button>
-            </div>
-          </>
-        )}
-      </div>
-    </div>
+    <BuiModal inline open={open} width="min(510px, 100%)" onClose={onClose}
+      title={t(yourself ? "automations.newBox.when" : "automations.newBox.title")} closeLabel={t("automations.newBox.cancel")}
+      footer={yourself ? <>
+        <BuiButton variant="ghost" className="me-auto" onClick={() => setYourself(false)}>{t("automations.newBox.back")}</BuiButton>
+        <BuiButton variant="primary" onClick={() => onSetUpYourself(kind, bot?.id ?? "")}>{t("automations.newBox.continue")}</BuiButton>
+      </> : <>
+        <BuiButton variant="text" className="me-auto text-start" onClick={() => setYourself(true)}>{t("automations.newBox.yourself")}</BuiButton>
+        <BuiButton variant="primary" disabled={!text.trim() || !bot} icon={<Send size={14} />} onClick={send}>
+          {t("automations.newBox.send")}
+        </BuiButton>
+      </>}>
+      {yourself ? (
+        <SegmentedControl<SetUpKind> vertical className="bui-segments-fill bui-automation-kinds"
+          label={t("automations.newBox.when")} value={kind} onChange={setKind}
+          options={[
+            { value: "schedule", label: <><CalendarClock size={16} aria-hidden />{t("automations.newBox.onSchedule")}</> },
+            { value: "app", label: <><AppWindow size={16} aria-hidden />{t("automations.newBox.whenAppEvent")}</> },
+            { value: "webhook", label: <><Share2 size={16} aria-hidden />{t("automations.newBox.whenApp")}</> },
+          ]} />
+      ) : (
+        <>
+          <BuiTextArea autoFocus value={text} onChange={setText} rows={4}
+            aria-label={t("automations.newBox.title")} placeholder={t("automations.newBox.placeholder")}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.shiftKey && !imeComposing(event.nativeEvent)) {
+                event.preventDefault();
+                send();
+              }
+            }} />
+          {bots.length === 0 && <p className="mt-2 text-[13px] text-bui-warning">{t("automations.newBox.noBots")}</p>}
+          {bots.length > 1 && (
+            <label className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[13px] text-bui-muted">
+              {t("automations.newBox.bot")}
+              <Select size="sm" value={botId} onChange={(event) => setBotId(event.target.value)}
+                aria-label={t("automations.newBox.bot")} className="min-w-0 max-w-[min(220px,100%)]">
+                {bots.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.name}</option>)}
+              </Select>
+            </label>
+          )}
+        </>
+      )}
+    </BuiModal>
   );
 }

@@ -16,7 +16,7 @@ GPU motion.
 
 Older screens that have not been migrated yet still sit on legacy skin tokens
 in [`src/styles.css`](src/styles.css). Every new screen and every redesigned
-surface uses Beautiful UI inside `<BuiProvider>`; migrate surfaces cleanly by
+surface uses Beautiful UI inside a Beautiful UI scope; migrate surfaces cleanly by
 route or panel boundary (`.bui`) as you touch them rather than sweeping
 unrelated files in one PR. Let Tailwind handle layout utilities (`flex`,
 `grid`, `gap-*`, `p-*`, `min-w-0`, `truncate`) and let Beautiful UI own every
@@ -115,8 +115,8 @@ logo that requires its own brand plate.
 | Token | Light | Dark | Dark contrast on `--b-surface` | Usage |
 |---|---|---|---|---|
 | `--b-ink` | `oklch(0.22 0.006 258.361)` | `oklch(0.935 0.005 264)` | 14.77:1 | Primary text, headings, primary button / checked switch / selected day fill |
-| `--b-ink-2` | `oklch(0.49 0.01 264.477)` | `oklch(0.735 0.009 264)` | 7.61:1 | Secondary copy, nav items, ghost buttons, descriptions |
-| `--b-ink-3` | `oklch(0.67 0.009 264.505)` | `oklch(0.56 0.009 264)` | 3.84:1 | Placeholders, muted timestamps, carets, subtle metadata |
+| `--b-ink-2` | `oklch(0.49 0.01 264.477)` | `oklch(0.735 0.009 264)` | 7.61:1 | Secondary copy, nav items, ghost buttons, descriptions, placeholders and timestamps |
+| `--b-ink-3` | `oklch(0.67 0.009 264.505)` | `oklch(0.56 0.009 264)` | 3.84:1 | Carets and decorative marks |
 | `--b-ink-hover` | `oklch(0.16 0.006 258)` | `oklch(0.985 0.003 264)` | — | Primary button hover fill |
 | `--b-on-ink` | `oklch(1 0 0)` | `oklch(0.155 0.006 260)` | 16.12:1 on `--b-ink` | Text and icons on `--b-ink` fills (never hardcode `#fff`) |
 
@@ -153,13 +153,13 @@ logo that requires its own brand plate.
 
 Mandatory invariants:
 
-- **Wrap every Beautiful UI tree in `<BuiProvider theme={...}>`.** It provides
-  `.bui`, `data-theme`, `BuiPortalContext` and `<BuiToastHost />` together so
-  portaled modals, selects, dropdowns, date pickers and toasts inherit dark
-  mode automatically and never flash light in `document.body`.
+- **Use one `<BuiApp>` per document.** It owns the active skin and toast host.
+  Apply `useBuiScope()` to each migrated surface, including portaled menus, or
+  use `<BuiProvider>` for a local portal container such as Settings. Local
+  providers inherit the current theme without duplicating the toast host.
 - **Sync with active skins and Electron `nativeTheme`.** While legacy skins
   coexist (`data-skin`), resolve Beautiful UI's Light/Dark theme via
-  `useSettingsBuiTheme()` / `skinToBuiTheme()` in
+  `useAppBuiTheme()` / `skinToBuiTheme()` in
   [`src/beautiful/theme.ts`](src/beautiful/theme.ts). On Electron desktop
   windows, keep `BrowserWindow.backgroundColor` (`#fafafb` light / `#090a0c`
   dark) and `nativeTheme.themeSource` synchronized so cold launches never
@@ -319,25 +319,62 @@ to `src/beautiful/` and reuse it everywhere.
 
 | You need | Use |
 |---|---|
-| Theme scope, portals & toast host | `<BuiProvider theme={...} withToast>` (`src/beautiful/provider.tsx`); `useSettingsBuiTheme` / `skinToBuiTheme` (`src/beautiful/theme.ts`) |
+| Theme scope, portals & toast host | `BuiApp` at the root, `useBuiScope` on surfaces and portal roots, `BuiProvider` for a local portal container |
 | Class merging | `cn()` from `src/lib/cn.ts` |
-| Buttons | `BuiButton` (`variant="default" \| "primary" \| "ghost"`, `danger`, `size="md" \| "sm" \| "xs"`, `icon`, `loading`) |
+| Buttons | `BuiButton` (`variant="default" \| "primary" \| "ghost" \| "text" \| "link"`, `danger`, `size="md" \| "sm" \| "xs"`, `icon`, `loading`) |
+| Icon actions | `BuiIconButton` with a localized `label` for the accessible name and keyboard or hover tooltip |
 | Toggle switch | `BuiSwitch` (`role="switch"`, `aria-checked`), or `Switch` from `src/components/SettingsPrimitives.tsx` |
-| Segmented tabs / pill switcher | `SegmentedControl` (`roleMode="group" \| "tabs"`, GPU `translate3d` sliding thumb, RTL-aware arrow keys) |
-| Hover-gliding nav list | `GlideMenu` wrapping items marked with `data-glide-row` |
+| Segmented tabs / pill switcher | `SegmentedControl` (`roleMode="group" \| "tabs" \| "buttons"`, GPU `translate3d` sliding thumb, RTL-aware arrow keys) |
+| Hover-gliding nav list | `GlideMenu` wrapping items marked with `data-glide-row`. Use `rowSelector` and `activeId` for listboxes with virtual focus. The track handles scrolling and RTL offsets. |
 | Text inputs | `BuiInput` (`prefix`, `allowClear`) and `BuiTextArea` (`.bui-scroll`, `showWordLimit`) |
-| Dropdown select | `BuiSelect` (portal popup, viewport flip, `showSearch`, keyboard nav) — **never** a native `<select>` |
+| Choice controls | `BuiCheckbox`, `BuiRadio`, `BuiChip` for independent filters, `SegmentedControl` for a single selection |
+| Labeled fields | `BuiField` with `hint` and `error`, `BuiSearch` with clear, `BuiSecretInput` with reveal |
+| List and choice rows | `BuiListRow`, `BuiChoiceRow` in a labeled radio or checkbox group |
+| Loading and quota | `BuiSkeleton`, `BuiProgress` with a localized label and an optional value for indeterminate progress |
+| Dropdown select | `BuiSelect` and `BuiMultiSelect` (portal popup, viewport flip, `showSearch`, keyboard nav). The `Select` adapter uses a hidden native field for form submission, reset and change events. |
 | Date picker | `BuiDatePicker` (`YYYY-MM-DD`, zero external date deps, localized calendar popup) |
 | File upload | `BuiFileUpload` (keyboard-accessible drag-and-drop dropzone + file list) |
-| Cards, alerts, badges, empty states | `BuiCard`, `BuiAlert`, `BuiBadge`, `BuiEmpty` (`src/beautiful/display.tsx`) |
+| Cards, alerts, badges, empty states | `BuiCard`, `BuiAlert`, `BuiBadge`, `BuiEmpty`, `BuiResult` (`src/beautiful/display.tsx`) |
 | Smooth expand / collapse | `BuiCollapse` and `BuiDisclosure` (CSS Grid `0fr` ↔ `1fr` + `inert` when closed) |
 | Modal dialogs & confirmations | `BuiModal` (portal, focus trap, `Escape`, `returnFocusRef`, enter/exit presence); `ConfirmDialog` for destructive/modal confirmations |
 | Action menus | `BuiDropdown` with `.bui-menu-item` / `.bui-menu-item-danger` |
+| Hints and previews | `BuiTooltip` at the root reads `data-bui-hint` on hover and focus. Use `data-hint-truncated` for clipped text, `BuiHoverPopover` for rich content. |
 | Toast feedback | `buiToast.success(...)` / `buiToast.error(...)` |
 | Floating & presence hooks | `usePresence(open, durationMs)` and `useFloatingPosition(anchorRef, open, opts)` |
 | Grouped setting rows | `SettingsGroup`, `SettingRow`, `SettingsDisclosureRow` (`src/components/SettingsPrimitives.tsx`) |
 | Keyboard shortcut hint | `.bui-kbd` / `ShortcutHint` |
 | Copy to clipboard | `copyText` from `src/lib/copy-text.ts` |
+
+Use the existing Beautiful UI primitives first. A product component can
+compose them to preserve a form contract, access rules or geometry. Keep
+specialized pointer targets for free-form dragging, screen input and image
+hotspots. Avoid duplicating menu motion, focus handling, control skins or
+popover placement inside a feature.
+
+### Surface boundaries
+
+- For an adjacent or overlay panel use `RightSidePanel` and
+  `RightSidePanelHeader`. Keep chat interactive while the panel is beside it.
+  A modal sheet uses `BuiDrawer` and restores the opener when dismissed.
+- For a full page use `ToolPage`, `ToolPageHeader` and `ToolPageActions` from
+  `ToolPageShell`. Keep native window drag regions clear of the actions. The
+  body owns its scroll position.
+- For dialogs use `BuiModal` with `layout="confirm"`, `"form"`, `"directory"`
+  or `"preview"`. Keep actions outside the scrolling body. For keyboard shortcuts,
+  attachment previews and other dialogs that require the browser top layer,
+  pass `topLayer` to `BuiModal`. Nested popups render inside that dialog.
+- `Layer` and `ModalPresence` provide portal placement and exit behavior for
+  existing call sites. Keep the theme on the visible surface. Existing
+  Settings class exports retain fallbacks for callers outside a scope.
+  New controls use the components above.
+- [Legacy screen inventory](src/beautiful/legacy-screens.json) records the
+  named screens still using legacy palette classes, browser prompts or visible
+  native selects. Remove an entry when its screen is migrated. Use Beautiful UI
+  for new screens. Review nested components as well as the screen file.
+- Run `pnpm exec vitest run src/beautiful src/components/inbox` when changing
+  these boundaries. Check a menu and a select inside a dialog with a panel
+  open. Escape closes one level at a time, composition keeps focus, and
+  closed surfaces leave the tab order.
 
 ### Standard composition recipes
 
@@ -477,7 +514,7 @@ Before a UI change is done, it handles each of these:
 ## 14. Before you open a UI pull request
 
 - [ ] Follows sections 1–12, or updates `DESIGN.md` in the same PR and explains why.
-- [ ] Built with Beautiful UI tokens (`var(--b-*)`), radius scale, type scale and `src/beautiful/` primitives inside `<BuiProvider>` — zero hardcoded `#fff` / `#000` / light-only `rgba()` or Tailwind gray surface classes.
+- [ ] Built with Beautiful UI tokens (`var(--b-*)`), radius scale, type scale and `src/beautiful/` primitives inside a Beautiful UI scope — zero hardcoded `#fff` / `#000` / light-only `rgba()` or Tailwind gray surface classes.
 - [ ] Verified in **both Light and Dark** modes (and Daylight + Midnight where legacy surfaces interact), at `1440×900`, narrow window width, and `125%` zoom.
 - [ ] Every state in [section 11](#11-states) handled, with smooth `BuiCollapse` / `usePresence` motion and reduced-motion fallbacks.
 - [ ] Operable with the keyboard alone (`Escape`, `Tab` trap, arrow navigation, visible focus, RTL logical properties).

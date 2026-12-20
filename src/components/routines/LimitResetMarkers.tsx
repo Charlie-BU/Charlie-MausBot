@@ -51,9 +51,9 @@ export function LimitResetMarker({ marker, hourHeight, onDrop }: { marker: Reset
         const drop = dropped(event);
         if (drop) onDrop?.(drop);
       }}>
-      <div className={cn("h-0 border-t-2 border-dashed", over ? "border-accent" : "border-warning/80")} />
-      <span className={cn("absolute left-1 top-0 flex max-w-[calc(100%-8px)] items-center gap-1 truncate rounded-full border px-1.5 py-0.5 text-[10px] font-medium shadow-sm",
-        over ? "border-accent bg-accent text-accent-ink" : "border-warning/50 bg-panel text-ink")}>
+      <div className={cn("h-0 border-t-2 border-dashed", over ? "border-bui-brand" : "border-bui-orange/80")} />
+      <span className={cn("absolute left-1 top-0 flex max-w-[calc(100%-8px)] items-center gap-1 truncate rounded-full border px-1.5 py-0.5 text-[10px] font-medium shadow-bui-card",
+        over ? "border-bui-brand bg-bui-ink text-bui-contrast" : "border-bui-orange/50 bg-bui-surface text-bui-ink")}>
         <Hourglass size={10} className="shrink-0" aria-hidden="true" />
         <span className="truncate">{label}</span>
       </span>

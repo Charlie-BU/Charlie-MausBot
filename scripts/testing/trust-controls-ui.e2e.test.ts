@@ -5,7 +5,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { resolveAgentBrowserBinary } from "../../server/browser-engine.ts";
 import { waitForExit } from "../../server/testing/cleanup.ts";
 import { runControlOmb } from "../control-omb.ts";
-import { UI_TOOLS_DIR } from "./control-omb-ui.ts";
+import { buttonReady, openBotSection, OPEN_SIDEBAR_TOOLS, UI_TOOLS_DIR } from "./control-omb-ui.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const enabled = process.env.OMB_UI_E2E === "1" || Boolean(resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.env }));
@@ -39,7 +39,10 @@ describe("trust controls in the real renderer", () => {
 
     const ui = (verb: string, ...args: string[]) => runControlOmb(["ui", verb, "--ui", info.ui, ...args]) as Promise<Record<string, any>>;
     const evaluate = async (js: string) => (await ui("eval", "--js", js)).result;
-    const click = (name: string) => ui("click", "--name", name);
+    const click = async (name: string, scope?: Parameters<typeof buttonReady>[1]) => {
+      if (scope) await expect.poll(() => evaluate(buttonReady(name, scope)), { timeout: 10_000, message: name }).toBe(true);
+      await ui("click", "--name", name);
+    };
     const type = async (name: string, text: string) => {
       // The mapped browser "type" appends and refocuses the field. Clear
       // through the native input setter first, including React's input event.
@@ -68,17 +71,14 @@ describe("trust controls in the real renderer", () => {
     await ui("screenshot", "--out", `${info.logPath}.activity.png`);
     await click("Close activity");
 
-    const interactive = await ui("snapshot", "--interactive");
-    const profile = Object.entries(interactive.refs as Record<string, { role: string; name: string }>)
-      .find(([, entry]) => entry.role === "button" && entry.name === "Open Pepper's profile");
-    expect(profile).toBeDefined();
-    await ui("click", "--ref", `@${profile![0]}`);
-    await click("Permissions");
-    await click("Send without asking");
+    const openSection = (section: "permissions" | "access" | "model") =>
+      expect.poll(() => evaluate(openBotSection(section)), { timeout: 10_000 }).toBe(true);
+    await openSection("permissions");
+    await click("Send without asking", "settings");
     await expect.poll(async () => (await saved()).outbound, { timeout: 10_000 }).toEqual({ policy: "allow" });
     expect(await evaluate("[...document.querySelectorAll('div')].find(el => el.firstElementChild?.textContent === 'Sending on your behalf')?.querySelectorAll('input').length")).toBe(0);
     expect(await snapshot()).not.toContain("used today");
-    await click("Ask every time");
+    await click("Ask every time", "settings");
     await expect.poll(async () => (await saved()).outbound, { timeout: 10_000 }).toEqual({ policy: "ask" });
 
     // Only this page's inventory reads are synthetic; policy writes still
@@ -93,16 +93,16 @@ describe("trust controls in the real renderer", () => {
       await (await import('/src/components/PluginsPanel.tsx')).preloadConnectedApps(true);
       return true;
     })()`);
-    await click("Access");
+    await openSection("access");
     await expect.poll(snapshot, { timeout: 10_000 }).toContain("Limit this bot to specific apps");
-    await click("Limit this bot to specific apps");
+    await click("Limit this bot to specific apps", "settings");
     await expect.poll(async () => (await saved()).connectorScopes, { timeout: 10_000 }).toEqual({ apps: {} });
-    await click("Read");
+    await click("Read", "settings");
     await expect.poll(async () => (await saved()).connectorScopes, { timeout: 10_000 }).toEqual({ apps: { gmail: "read" } });
     expect(await snapshot()).toContain("Per-app tools");
-    await click("Read & write");
+    await click("Read & write", "settings");
     await expect.poll(async () => (await saved()).connectorScopes, { timeout: 10_000 }).toEqual({ apps: { gmail: "write" } });
-    await click("Limit this bot to specific apps");
+    await click("Limit this bot to specific apps", "settings");
     await expect.poll(async () => (await saved()).connectorScopes, { timeout: 10_000 }).toBeUndefined();
     // Seed a saved chain without any real account/auth or execution. The
     // actual Model control must remove it via the existing bot patch queue.
@@ -111,7 +111,7 @@ describe("trust controls in the real renderer", () => {
       body: JSON.stringify({ fallback: [{ instanceId: bot.modelSelection.instanceId, model: bot.modelSelection.model }] }),
     });
     expect(seeded.ok).toBe(true);
-    await click("Model");
+    await openSection("model");
     expect(await snapshot()).toContain("Backup models for this bot");
     expect(await snapshot()).toContain("Work that may have run is not replayed");
     await expect.poll(() => evaluate("Boolean(document.querySelector('button[aria-label$=\"from the fallback list\"]'))"), { timeout: 10_000 }).toBe(true);
@@ -120,11 +120,12 @@ describe("trust controls in the real renderer", () => {
     expect((await saved()).modelSelection).toEqual(bot.modelSelection);
     await ui("press", "--keys", "Escape");
 
+    await evaluate(OPEN_SIDEBAR_TOOLS);
     await click("Team map");
     const openMemory = async () => {
-      await expect.poll(() => evaluate('Boolean(document.querySelector(\'[data-team-key=""] details\'))'), { timeout: 10_000 }).toBe(true);
-      await evaluate(`(() => { const menu = document.querySelector('[data-team-key=""] details'); if (!menu) throw new Error('No General team menu'); if (!menu.open) menu.querySelector('summary').click(); return true; })()`);
-      await click("General department memory");
+      await expect.poll(snapshot, { timeout: 10_000 }).toContain("Manage General department");
+      await click("Manage General department", "canvas");
+      await click("General department memory", "menu");
     };
     await openMemory();
     await expect.poll(snapshot, { timeout: 10_000 }).toContain("Nothing shared yet.");

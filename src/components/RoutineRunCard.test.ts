@@ -63,8 +63,8 @@ describe("RoutineRunCard", () => {
 
     expect(markup).toContain("Show report");
     expect(markup).toContain(summary);
-    expect(markup).toContain("<details ");
-    expect(markup).not.toContain("<details open");
+    expect(markup).toContain('data-disclosure="closed"');
+    expect(markup).not.toContain('data-disclosure="open"');
     expect(markup).toContain('aria-label="Open run for Morning brief"');
   });
 

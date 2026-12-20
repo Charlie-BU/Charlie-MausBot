@@ -1,9 +1,8 @@
-import { useEffect, useRef, useState } from "react";
-import { overlayPortal as createPortal } from "@/components/ModalPresence";
+import { BuiButton, BuiInput, BuiModal } from "@/beautiful";
+import { useEffect, useId, useRef, useState } from "react";
 import { FolderOpen } from "lucide-react";
 import { useStore, type Bot } from "@/state/store";
 import { t } from "@/lib/i18n";
-import { useModalDialog } from "@/hooks/use-modal-dialog";
 
 /** A pin is chosen while creating a thread, never by moving the working directory of an existing provider session. */
 export function NewTaskFolderDialog({ bot, onClose, onReturnFocus }: { bot: Bot; onClose: () => void; onReturnFocus?: () => void }) {
@@ -12,26 +11,26 @@ export function NewTaskFolderDialog({ bot, onClose, onReturnFocus }: { bot: Bot;
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const pending = useRef(false);
-  const dialog = useRef<HTMLDivElement>(null);
+  const formId = useId();
   const input = useRef<HTMLInputElement>(null);
   const close = () => { if (!pending.current) onClose(); };
-  useModalDialog(dialog, close);
   const returnFocus = useRef(onReturnFocus);
   returnFocus.current = onReturnFocus;
   useEffect(() => () => { returnFocus.current?.(); }, []);
-  useEffect(() => { input.current?.focus(); }, []);
-  useEffect(() => {
-    if (saving) dialog.current?.focus();
-    else if (error) input.current?.focus();
-  }, [saving, error]);
+  useEffect(() => { if (!saving && error) input.current?.focus(); }, [saving, error]);
 
-  return createPortal(<div data-thread-overlay className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
-    onMouseDown={(event) => { if (event.target === event.currentTarget) close(); }}>
-    <div ref={dialog} role="dialog" tabIndex={-1} aria-modal="true" aria-label={t("task.folder.new")} aria-busy={saving || undefined}
-      className="w-full max-w-[440px] rounded-2xl border border-hairline/50 bg-panel p-5 text-ink shadow-2xl">
-      <h2 className="flex items-center gap-2 text-[15px] font-semibold"><FolderOpen size={16} />{t("task.folder.new")}</h2>
-      <p id="new-task-folder-description" className="mt-2 text-[13px] leading-relaxed text-ink-secondary">{t("task.folder.detail")}</p>
-      <form onSubmit={(event) => {
+  return (
+    <BuiModal open layout="confirm" onClose={close} busy={saving} closeLabel={t("common.close")}
+      title={<><FolderOpen size={16} aria-hidden />{t("task.folder.new")}</>}
+      ariaLabel={t("task.folder.new")} dataAttributes={{ "data-thread-overlay": "" }}
+      footer={<>
+        <BuiButton variant="ghost" disabled={saving} onClick={close}>{t("common.cancel")}</BuiButton>
+        <BuiButton form={formId} htmlType="submit" loading={saving} variant="primary" disabled={!cwd.trim()}>
+          {t(saving ? "task.folder.creating" : "task.newShort")}
+        </BuiButton>
+      </>}>
+      <p id="new-task-folder-description" className="text-[13px] leading-relaxed text-bui-muted">{t("task.folder.detail")}</p>
+      <form id={formId} onSubmit={(event) => {
         event.preventDefault();
         if (!cwd.trim() || pending.current) return;
         pending.current = true;
@@ -42,17 +41,13 @@ export function NewTaskFolderDialog({ bot, onClose, onReturnFocus }: { bot: Bot;
         dispatch({ type: "newTask", botId: bot.id, projectId, cwd: cwd.trim(), onCreated: onClose,
           onError: (message) => { pending.current = false; setSaving(false); setError(message); } });
       }}>
-        <label className="mt-4 block text-[12px] text-ink-secondary">{t("task.folder.path")}
-          <input ref={input} value={cwd} disabled={saving} aria-describedby="new-task-folder-description" autoComplete="off" spellCheck={false}
-            onChange={(event) => { setCwd(event.target.value); setError(null); }} placeholder={t("task.folder.placeholder")}
-            className="mt-1 w-full rounded-lg border border-hairline/50 bg-inset px-3 py-2 font-mono text-[13px] text-ink focus:border-focus focus:outline-none" />
+        <label className="mt-4 block text-[12px] text-bui-muted">{t("task.folder.path")}
+          <BuiInput ref={input} aria-invalid={!!error} value={cwd} disabled={saving} aria-describedby="new-task-folder-description" autoComplete="off" spellCheck={false}
+            onChange={(value) => { setCwd(value); setError(null); }} placeholder={t("task.folder.placeholder")}
+            className="mt-1 w-full font-mono" />
         </label>
-        {error && <p role="alert" className="mt-2 text-[12px] text-danger">{error}</p>}
-        <div className="mt-5 flex justify-end gap-2">
-          <button type="button" disabled={saving} onClick={close} className="rounded-lg px-3 py-2 text-[13px] text-ink-secondary interaction:bg-raised/50 disabled:opacity-40">{t("common.cancel")}</button>
-          <button type="submit" disabled={saving || !cwd.trim()} className="rounded-lg bg-accent px-3 py-2 text-[13px] font-medium text-white disabled:opacity-40">{t(saving ? "task.folder.creating" : "task.newShort")}</button>
-        </div>
+        {error && <p role="alert" className="mt-2 text-[12px] text-bui-danger">{error}</p>}
       </form>
-    </div>
-  </div>, document.body);
+    </BuiModal>
+  );
 }

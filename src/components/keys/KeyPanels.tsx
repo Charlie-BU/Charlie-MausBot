@@ -1,5 +1,6 @@
+import { BuiButton, BuiInput, IconLoader } from "@/beautiful";
 import { useEffect, useRef, useState } from "react";
-import { Loader2, TriangleAlert } from "lucide-react";
+import { TriangleAlert } from "lucide-react";
 import { APP_REPOSITORY } from "@/lib/app-links";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -50,56 +51,55 @@ export function OpenCodeProviderKeys() {
 
   return (
     <div data-opencode-provider-keys className="flex flex-col gap-2">
-      <p className="text-[12px] leading-4 text-ink-secondary">{t("keys.opencode.otherProviders.hint")}</p>
+      <p className="text-[12px] leading-4 text-bui-muted">{t("keys.opencode.otherProviders.hint")}</p>
       {state.config?.cloudHome !== true && (
-        <p className="text-[12px] leading-4 text-ink-secondary">
+        <p className="text-[12px] leading-4 text-bui-muted">
           {t("keys.opencode.providersHint").split("{command}").flatMap((part, index) =>
             index === 0 ? [part] : [<code key={index} className="font-mono">opencode auth login</code>, part])}
         </p>
       )}
       {names.map((saved) => (
         <div key={saved} data-opencode-provider-key={saved} className="flex flex-wrap items-center gap-2">
-          <span className={cn(KEY_FIELD, "block flex-1 truncate text-ink")}>{saved}</span>
-          <button
-            type="button"
+          <span className={cn(KEY_FIELD, "block flex-1 truncate text-bui-ink")}>{saved}</span>
+          <BuiButton loading={removing === saved}
             onClick={() => remove(saved)}
             disabled={busy}
             aria-label={t("keys.opencode.otherProviders.removeAria", { name: saved })}
-            className="ui-button shrink-0"
+            className="shrink-0"
           >
-            {removing === saved ? <Loader2 size={13} className="animate-spin" aria-hidden="true" /> : t("keys.row.remove")}
-          </button>
+            {t("keys.row.remove")}
+          </BuiButton>
         </div>
       ))}
       <div className="flex flex-wrap items-center gap-2">
-        <input
+        <BuiInput
           type="text"
           value={name}
-          onChange={(e) => { setError(null); setName(e.target.value); }}
+          onChange={(value) => { setError(null); setName(value); }}
           onKeyDown={(e) => e.key === "Enter" && add()}
           disabled={busy}
           placeholder="VENICE_API_KEY"
           aria-label={t("keys.opencode.otherProviders.name")}
           autoComplete="off"
           spellCheck={false}
-          className={cn(KEY_FIELD, "w-auto min-w-[min(100%,10rem)] flex-1 uppercase placeholder:normal-case")}
+          className={cn("h-8 w-auto min-w-[min(100%,10rem)] flex-1 uppercase placeholder:normal-case")}
         />
-        <input
+        <BuiInput
           type="password"
           value={key}
-          onChange={(e) => { setError(null); setKey(e.target.value); }}
+          onChange={(value) => { setError(null); setKey(value); }}
           onKeyDown={(e) => e.key === "Enter" && add()}
           disabled={busy}
           placeholder={t("keys.opencode.otherProviders.keyPlaceholder")}
           aria-label={t("keys.opencode.otherProviders.key")}
           autoComplete="off"
-          className={cn(KEY_FIELD, "w-auto min-w-[min(100%,10rem)] flex-1")}
+          className={cn("h-8 w-auto min-w-[min(100%,10rem)] flex-1")}
         />
-        <button type="button" onClick={add} disabled={busy || !name.trim() || !key.trim()} className="ui-button shrink-0">
-          {adding ? <Loader2 size={13} className="animate-spin" aria-hidden="true" /> : t("common.save")}
-        </button>
+        <BuiButton loading={Boolean(adding)} variant="primary" onClick={add} disabled={busy || !name.trim() || !key.trim()} className="shrink-0">
+          {t("common.save")}
+        </BuiButton>
       </div>
-      {error && <div role="alert" className="text-[12px] leading-4 text-danger">{error}</div>}
+      {error && <div role="alert" className="text-[12px] leading-4 text-bui-danger">{error}</div>}
     </div>
   );
 }
@@ -123,18 +123,18 @@ export function AnthropicEveryClaudeBot() {
     <div data-anthropic-every-claude-bot className="flex flex-col gap-1.5">
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
-          <div className="text-[13px] leading-[18px] text-ink">{t("keys.anthropic.everyBot")}</div>
-          <div className="text-[12px] leading-4 text-ink-secondary">{on ? t("keys.anthropic.everyBotOn") : t("keys.anthropic.everyBotOff")}</div>
+          <div className="text-[13px] leading-[18px] text-bui-ink">{t("keys.anthropic.everyBot")}</div>
+          <div className="text-[12px] leading-4 text-bui-muted">{on ? t("keys.anthropic.everyBotOn") : t("keys.anthropic.everyBotOff")}</div>
         </div>
         <Switch checked={on} disabled={saving} onClick={toggle} aria-label={t("keys.anthropic.everyBot")} />
       </div>
       {on && (
-        <p className="flex gap-1.5 text-[12px] leading-4 text-warning">
+        <p className="flex gap-1.5 text-[12px] leading-4 text-bui-warning">
           <TriangleAlert size={13} className="mt-px shrink-0" aria-hidden="true" />
           <span>{t("keys.anthropic.warning")}</span>
         </p>
       )}
-      {error && <div role="alert" className="text-[12px] leading-4 text-danger">{error}</div>}
+      {error && <div role="alert" className="text-[12px] leading-4 text-bui-danger">{error}</div>}
     </div>
   );
 }
@@ -167,38 +167,37 @@ export function VpsConnection() {
 
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-[12px] leading-4 text-ink-secondary">
+      <p className="text-[12px] leading-4 text-bui-muted">
         {t("keys.vps.descBefore")}
-        <a href={`${APP_REPOSITORY}/blob/main/docs/byo-vps.md`} target="_blank" rel="noopener noreferrer" className="text-accent-text hover:underline">
+        <a href={`${APP_REPOSITORY}/blob/main/docs/byo-vps.md`} target="_blank" rel="noopener noreferrer" className="text-bui-link hover:underline">
           {t("keys.vps.descLink")}
         </a>
         {t("keys.vps.descAfter")}
       </p>
-      <p className="text-[12px] leading-4 text-ink-secondary">{t("keys.vps.anyMachine")}</p>
+      <p className="text-[12px] leading-4 text-bui-muted">{t("keys.vps.anyMachine")}</p>
       <div className="flex flex-wrap items-center gap-2">
-        <input
+        <BuiInput
           type="text"
           data-key-input
           value={alias}
-          onChange={(e) => setAlias(e.target.value)}
+          onChange={setAlias}
           onKeyDown={(e) => e.key === "Enter" && save()}
           placeholder="my-vps"
           aria-label={t("keys.vps.aria")}
           autoComplete="off"
           spellCheck={false}
-          className={cn(KEY_FIELD, "w-auto min-w-[min(100%,12rem)] flex-1")}
+          className={cn("h-8 w-auto min-w-[min(100%,12rem)] flex-1")}
         />
-        <button
-          type="button"
+        <BuiButton loading={Boolean(saving)} variant={clearing ? "default" : "primary"}
           onClick={save}
           disabled={saving || (!alias.trim() && !configured) || alias.trim() === (state.config?.vps?.sshAlias ?? "")}
-          className={cn("ui-button shrink-0", !clearing && "ui-button-primary")}
-          title={clearing ? t("keys.vps.removeAlias") : undefined}
+          className="shrink-0"
+          data-bui-hint={clearing ? t("keys.vps.removeAlias") : undefined}
         >
-          {saving ? <Loader2 size={13} className="animate-spin" aria-hidden="true" /> : clearing ? t("keys.row.remove") : t("common.save")}
-        </button>
+          {clearing ? t("keys.row.remove") : t("common.save")}
+        </BuiButton>
       </div>
-      {error && <div role="alert" className="text-[12px] leading-4 text-danger">{error}</div>}
+      {error && <div role="alert" className="text-[12px] leading-4 text-bui-danger">{error}</div>}
     </div>
   );
 }
@@ -226,23 +225,23 @@ export function OpenAiCompatUrl() {
 
   return (
     <div className="flex flex-col gap-1.5">
-      <div className="text-[13px] leading-[18px] text-ink">{t("keys.openaiCompat.url")}</div>
+      <div className="text-[13px] leading-[18px] text-bui-ink">{t("keys.openaiCompat.url")}</div>
       <div className="relative">
-        <input
+        <BuiInput
           type="url"
           value={value}
-          onChange={(e) => setValue(e.target.value)}
+          onChange={setValue}
           onBlur={save}
           onKeyDown={(e) => e.key === "Enter" && save()}
           placeholder="https://api.groq.com/openai/v1"
           aria-label={t("keys.openaiCompat.url")}
           spellCheck={false}
-          className={cn(KEY_FIELD, "pr-8")}
+          className={"h-8 pe-8"}
         />
-        {saving && <Loader2 size={13} aria-hidden="true" className="absolute right-2.5 top-1/2 -translate-y-1/2 animate-spin text-ink-secondary" />}
+        {saving && <IconLoader size={13} aria-hidden="true" className="absolute right-2.5 top-1/2 -translate-y-1/2 text-bui-muted" />}
       </div>
-      <p className="text-[12px] leading-4 text-ink-secondary">{t("keys.openaiCompat.urlHint")}</p>
-      {error && <div role="alert" className="text-[12px] leading-4 text-danger">{error}</div>}
+      <p className="text-[12px] leading-4 text-bui-muted">{t("keys.openaiCompat.urlHint")}</p>
+      {error && <div role="alert" className="text-[12px] leading-4 text-bui-danger">{error}</div>}
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { BuiButton } from "@/beautiful";
 import { AppWindow, Globe } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
@@ -6,15 +7,15 @@ import { t } from "@/lib/i18n";
 import { useWebPanels } from "@/lib/web-panel-preferences";
 import { useStore } from "@/state/store";
 import type { WebPanel } from "@/lib/web-panels";
-import { SidebarPopoverMenu, type SidebarMenuItem } from "./SidebarPopoverMenu";
+import { ActionMenu, type SidebarMenuItem } from "./SidebarPopoverMenu";
 import { useWindowPlace } from "./WindowPlaceTitle";
 
 /** The frame bar's own button recipe, as WindowFrameBar draws its buttons (kept here so this file does not import
  * the bar it is rendered by). */
-const BAR_BUTTON = "flex size-[22px] shrink-0 items-center justify-center rounded-md text-ink-secondary transition-colors interaction:bg-raised/50 hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus";
+const BAR_BUTTON = "flex size-[22px] shrink-0 items-center justify-center rounded-bui-chip text-bui-muted transition-colors interaction:bg-bui-hover hover:text-bui-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-bui-brand";
 
 /** A page named in the bar: the same height as a bar button, room to read the name, and the accent while it is open. */
-const PAGE_CHIP = "flex h-[22px] max-w-[12rem] shrink-0 items-center gap-1 rounded-md px-1.5 text-[12px] text-ink-secondary transition-colors interaction:bg-raised/50 hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus";
+const PAGE_CHIP = "flex h-[22px] max-w-[12rem] shrink-0 items-center gap-1 rounded-bui-chip px-1.5 text-[12px] text-bui-muted transition-colors interaction:bg-bui-hover hover:text-bui-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-bui-brand";
 
 /** Whether every pinned page's name fits in the bar's left half, which is what stays free beside the place name.
  * `pagesLeft` is where the names start inside the bar, `pagesWidth` what they need; both are measured, not guessed. */
@@ -80,25 +81,24 @@ export function FrameBarPinnedPages() {
   return (
     <div ref={wrapRef} data-frame-bar-pages className="relative flex min-w-0 items-center gap-0.5">
       {roomy ? panels.map((panel) => (
-        <button
+        <BuiButton variant="ghost"
           key={panel.id}
-          type="button"
           data-frame-bar-page={panel.id}
           aria-label={panel.name}
-          title={panel.name}
+          data-bui-hint={panel.name}
           onClick={() => open(panel.id)}
-          className={cn(PAGE_CHIP, panel.id === activeId && "text-accent")}
+          className={cn("h-auto p-0 whitespace-normal", PAGE_CHIP, panel.id === activeId && "text-bui-link")}
         >
           <PageIcon panel={panel} size={14} />
           <span className="min-w-0 truncate">{panel.name}</span>
-        </button>
+        </BuiButton>
       )) : (
-        <SidebarPopoverMenu
+        <ActionMenu
           items={items}
           ariaLabel={t("webPanels.bar.label")}
           triggerTitle={t("webPanels.bar.label")}
           triggerClassName={BAR_BUTTON}
-          renderTrigger={() => <Globe size={15} strokeWidth={1.75} aria-hidden="true" />}
+          icon={<Globe size={15} strokeWidth={1.75} aria-hidden="true" />}
         />
       )}
       <MeasureRow refEl={measureRef} panels={panels} />

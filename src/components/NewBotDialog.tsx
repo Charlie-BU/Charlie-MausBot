@@ -1,15 +1,15 @@
+import { BuiButton, BuiCheckbox, BuiDialogBody, BuiInput, BuiModal, BuiTextArea, GlideMenu, IconLoader } from "@/beautiful";
 import { chooseGlyph, glyph } from "../../shared/glyph";
 import { runsOnce } from "../../shared/limit-reset";
 import { OverlayPresence } from "@/components/ModalPresence";
 import { useEffect, useRef, useState } from "react";
-import { Loader2, Plus, Trash2, X } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import { api, BotEditorStore, useStore, type Bot } from "@/state/store";
 import { BotCreationDraft, EMPTY_BOT_DEFAULTS } from "@/lib/bot-creation-draft";
 import { createConfiguredBot, preparedBotTemplate } from "@/lib/create-configured-bot";
 import { BOT_ROLES, roleProfilePatch } from "@/lib/bot-roles";
 import { readyBot, readyBotTemplate } from "@/lib/ready-bots";
 import { chosenPreset, presetDraftPatch, presetGroups, presetSummaryLines, type BotPreset } from "@/lib/bot-presets";
-import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
@@ -27,9 +27,9 @@ import { PermissionsSection } from "./bot-settings/PermissionsSection";
 import { VoiceSection } from "./bot-settings/VoiceSection";
 import { useBotSettingsDerived } from "./bot-settings/useBotSettingsDerived";
 import { BotEditorContext } from "./bot-settings/BotEditorContext";
-import { inputCls } from "./bot-settings/field";
 import { RoutineEditor } from "./RoutinesPage";
-import { Layer, useIsTopLayer } from "./Layer";
+import { BOT_SECTIONS } from "./bot-settings/sections";
+import { Layer } from "./Layer";
 import { LocalComputerAutoWarning } from "./LocalComputerAutoWarning";
 import { SettingRow, SettingsLinkRow } from "./SettingsPrimitives";
 import { Select } from "./Select";
@@ -55,7 +55,6 @@ interface NewBotDialogProps {
 }
 
 function NewBotEditor({ defaultsMode = false, onClose, onCreated, readyBotId }: NewBotDialogProps) {
-  const isTop = useIsTopLayer();
   const parent = useStore();
   const [, render] = useState(0);
   const [draft, setDraft] = useState(() => new BotCreationDraft(EMPTY_BOT_DEFAULTS, () => render(value => value + 1)));
@@ -77,7 +76,6 @@ function NewBotEditor({ defaultsMode = false, onClose, onCreated, readyBotId }: 
   const sections = SECTIONS;
   const [everyone, setEveryone] = useState(false);
   const choosesVisibility = !team && !defaultsMode && typeof window !== "undefined" && !window.ogb && ownerOrAdmin === true;
-  const dialog = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   useEffect(() => {
@@ -97,29 +95,6 @@ function NewBotEditor({ defaultsMode = false, onClose, onCreated, readyBotId }: 
     return () => { cancelled = true; };
   }, [defaultsMode, readyBotId]);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
-  // Disabling the focused Create button drops focus to the page in Chromium.
-  useEffect(() => { if (saving) dialog.current?.focus(); }, [saving]);
-  useEffect(() => {
-    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    dialog.current?.focus();
-    const onKey = (event: KeyboardEvent) => {
-      if (!isTop()) return;
-      const root = dialog.current;
-      if (!root || (event.target instanceof Node && !root.contains(event.target))) return;
-      const nested = root.querySelector<HTMLElement>('[role="dialog"], [role="alertdialog"]');
-      if (nested && nested.getClientRects().length) return;
-      if (event.key === "Escape") { event.preventDefault(); closeRef.current(); }
-      if (event.key !== "Tab") return;
-      const controls = [...root.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex="0"]')]
-        .filter(control => control.getClientRects().length && !control.closest("[hidden],fieldset:disabled"));
-      const first = controls[0]; const last = controls.at(-1);
-      if (!first || !last) { event.preventDefault(); root.focus(); return; }
-      if (event.shiftKey && (document.activeElement === first || document.activeElement === root)) { event.preventDefault(); last.focus(); }
-      else if (!event.shiftKey && (document.activeElement === last || document.activeElement === root)) { event.preventDefault(); first.focus(); }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => { window.removeEventListener("keydown", onKey); if (previous?.isConnected) previous.focus(); };
-  }, [isTop]);
   const save = async () => {
     if (!ready || savingRef.current || parent.state.botCreationPending) return;
     if (!defaultsMode && draft.bot.approvalMode === "auto" && draft.bot.computer === "local" && !draft.consent.acknowledgeLocalAuto) { setWarning("local"); return; }
@@ -160,20 +135,19 @@ function NewBotEditor({ defaultsMode = false, onClose, onCreated, readyBotId }: 
     },
   };
   const title = defaultsMode ? t("newBot.defaults") : t("sidebar.newBot");
-  return <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-3 sm:p-5" hidden={!defaultsMode && parent.state.appSettingsOpen}>
-    <div ref={dialog} role="dialog" aria-modal="true" aria-label={title} aria-busy={saving} tabIndex={-1}
-      className="flex h-[min(760px,94dvh)] w-full max-w-[900px] flex-col overflow-hidden rounded-2xl border border-hairline/50 bg-panel shadow-2xl outline-none">
-      <div className="flex shrink-0 items-center justify-between border-b border-hairline/40 px-5 py-4">
-        <h2 className="text-[17px] font-semibold text-ink">{title}</h2>
-        <button type="button" onClick={() => closeRef.current()} aria-label={t("common.close")}
-          className="flex size-8 shrink-0 items-center justify-center rounded-lg text-ink-secondary interaction:bg-raised/50 hover:text-ink disabled:opacity-40"><X size={18} className="pointer-events-none" /></button>
-      </div>
+  const suspended = !defaultsMode && parent.state.appSettingsOpen;
+  // OverlayPresence fades this wrapper. Keep its stacking context above Templates
+  // from the first frame so an early click cannot reach a card underneath.
+  return <div className="relative z-[70]" hidden={suspended} inert={suspended}>
+    <BuiModal open inline composed layout="directory" width="min(840px, 100%)" title={title}
+      closeLabel={t("common.close")} maskClosable={false} onClose={onClose} busy={saving} allowCloseWhileBusy
+      dataAttributes={{ "data-bot-editor": defaultsMode ? "defaults" : "create" }} backdropLayer="z-[70]">
         {team && !defaultsMode && teamName && <WhoCanUse team={teamName} everyone={everyone} disabled={saving} onChange={setEveryone} />}
         {choosesVisibility && (
-          <div className="flex flex-wrap items-center gap-2 px-5 pt-3 text-[13px] text-ink-secondary" data-new-bot-visibility>
+          <div className="flex flex-wrap items-center gap-2 border-b border-bui-soft px-5 py-2 text-[13px] text-bui-muted" data-new-bot-visibility>
             <label className="flex items-center gap-2">
               {t("botSettings.visibility.title")}
-              <Select size="sm"
+              <Select size="sm" aria-label={t("botSettings.visibility.title")}
                 value={audience}
                 disabled={saving}
                 onChange={(event) => setAudience(event.target.value as VisibilityMode)}
@@ -184,48 +158,57 @@ function NewBotEditor({ defaultsMode = false, onClose, onCreated, readyBotId }: 
               </Select>
             </label>
             {audience === "people" && (
-              <input
+              <BuiInput
                 value={people}
                 disabled={saving}
-                onChange={(event) => setPeople(event.target.value)}
+                onChange={setPeople}
                 placeholder={t("botSettings.visibility.peoplePlaceholder")}
                 aria-label={t("botSettings.visibility.peopleLabel")}
-                className="min-w-[16rem] flex-1 rounded-lg border border-hairline/40 bg-inset px-3 py-1.5 text-[13px] text-ink placeholder:text-ink-secondary focus:outline-none"
+                className="min-w-0 flex-1 basis-52"
               />
             )}
           </div>
         )}
       <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
-        <nav aria-label={t("newBot.sections")} className="flex shrink-0 gap-1 overflow-x-auto border-b border-hairline/40 p-2 sm:w-40 sm:flex-col sm:border-b-0 sm:border-r">
-          {sections.map(label => <button key={label} type="button" onClick={() => setActive(label)} aria-current={active === label ? "page" : undefined}
-            className={cn("shrink-0 rounded-lg px-3 py-2 text-left text-[13px]", active === label ? "bg-control text-ink" : "text-ink-secondary interaction:bg-raised/50")}>{t(SECTION_KEYS[label])}</button>)}
-        </nav>
-        <div className="min-h-0 min-w-0 flex-1 overflow-y-auto p-4 sm:p-5">
-          {!ready && !error && <div role="status" className="flex items-center gap-2 text-[13px] text-ink-secondary"><Loader2 size={16} className="animate-spin" />{t("newBot.loading")}</div>}
+        <GlideMenu role="navigation" aria-label={t("newBot.sections")} className="bui-scroll flex shrink-0 gap-0.5 overflow-auto border-b border-dashed border-bui-line bg-bui-inset p-2 sm:w-44 sm:flex-col sm:border-b-0 sm:border-e sm:p-3">
+          {sections.map(label => {
+            const Icon = BOT_SECTIONS.find(section => section.labelKey === SECTION_KEYS[label])?.icon;
+            return <BuiButton data-glide-row="" variant="ghost" key={label} aria-current={active === label ? "page" : undefined}
+              onClick={event => {
+                setActive(label);
+                event.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" });
+              }}
+              className="bui-menu-item w-auto text-bui-muted aria-[current=page]:font-semibold aria-[current=page]:text-bui-ink aria-[current=page]:bg-bui-pressed">
+              {Icon && <Icon size={15} aria-hidden className="shrink-0" />}
+              <span>{t(SECTION_KEYS[label])}</span>
+            </BuiButton>;
+          })}
+        </GlideMenu>
+        <BuiDialogBody resetKey={active}>
+          {!ready && !error && <div role="status" className="flex items-center gap-2 text-[13px] text-bui-muted"><IconLoader size={16} />{t("newBot.loading")}</div>}
           {ready && <fieldset disabled={saving} className="min-w-0">
             <BotEditorStore value={scopedStore}><BotEditorContext.Provider value={{ request: draft.request, draft: true }}>
               <DraftSection active={active} draft={draft} defaultsMode={defaultsMode}
                 owner={team && !defaultsMode ? { value: reportsToFor(chosenOwner, bot.section, parent.state.bots, team), choose: setChosenOwner } : undefined} />
             </BotEditorContext.Provider></BotEditorStore>
           </fieldset>}
-        </div>
+        </BuiDialogBody>
       </div>
-      {error && <p role="alert" className="max-h-24 overflow-y-auto border-t border-hairline/40 px-5 py-3 text-[13px] text-danger">{error}</p>}
-      <div className="flex shrink-0 justify-end gap-2 border-t border-hairline/40 px-5 py-3">
-        <button type="button" onClick={() => closeRef.current()} className="rounded-lg px-4 py-2 text-[13px] text-ink-secondary interaction:bg-raised/50">{t("common.cancel")}</button>
-        <button type="button" disabled={!ready || saving || (!defaultsMode && !bot.name.trim())} onClick={() => void save()}
-          className="ui-button-primary flex items-center gap-2 rounded-lg bg-accent px-5 py-2 text-[13px] font-medium text-white hover:brightness-110 disabled:opacity-40">
-          {saving && <Loader2 size={15} className="animate-spin" />}{t(defaultsMode ? "newBot.saveDefaults" : "newBot.create")}
-        </button>
+      {error && <p role="alert" className="max-h-24 overflow-y-auto border-t border-bui-line px-5 py-3 text-[13px] text-bui-danger">{error}</p>}
+      <div className="bui-dialog-footer">
+        <BuiButton variant="ghost" onClick={() => closeRef.current()}>{t("common.cancel")}</BuiButton>
+        <BuiButton variant="primary" loading={saving} disabled={!ready || saving || (!defaultsMode && !bot.name.trim())} onClick={() => void save()}>
+          {t(defaultsMode ? "newBot.saveDefaults" : "newBot.create")}
+        </BuiButton>
       </div>
       <LocalComputerAutoWarning open={warning === "local"} onCancel={() => setWarning(null)} onConfirm={() => { draft.consent.acknowledgeLocalAuto = true; setWarning(null); void save(); }} />
-    </div>
+    </BuiModal>
   </div>;
 }
 
 /** A team bot is its maker's until they share it; this is the one place to share it with everyone from the start. */
 function WhoCanUse({ team, everyone, disabled, onChange }: { team: string; everyone: boolean; disabled: boolean; onChange(everyone: boolean): void }) {
-  return <label data-new-bot-shared={everyone ? "everyone" : "me"} className="flex flex-wrap items-center gap-2 border-b border-hairline/40 bg-raised/30 px-5 py-2.5 text-[13px] text-ink-secondary">
+  return <label data-new-bot-shared={everyone ? "everyone" : "me"} className="flex flex-wrap items-center gap-2 border-b border-bui-line bg-bui-hover px-5 py-2 text-[13px] text-bui-muted">
     {t("botAccess.general")}
     <Select size="sm" value={everyone ? "everyone" : "me"} disabled={disabled} onChange={(event) => onChange(event.target.value === "everyone")}>
       <option value="me">{t("teamSide.me")}</option>
@@ -244,12 +227,12 @@ function DraftSection({ active, draft, defaultsMode, owner }: { active: Section;
     <IdentitySection bot={bot} patch={derived.patch} activeState={derived.activeState} mascotMotion={null}
       namePlaceholder={defaultsMode ? t("newBot.randomName") : undefined} />
     <StartingRole draft={draft} defaultsMode={defaultsMode} />
-    <label className="block text-[13px] text-ink-secondary">{t("newBot.team")}
+    <label className="block text-[13px] text-bui-muted">{t("newBot.team")}
       <Select size="lg" className="mt-1.5 w-full" value={bot.section ?? ""} onChange={event => draft.patch({ section: event.target.value })}>
         <option value="">{t("teamSettings.general")}</option>{[...new Set([...(state.sections ?? []), ...state.bots.map(bot => bot.section ?? "")])].filter(Boolean).map(name => <option key={name}>{name}</option>)}
       </Select>
     </label>
-    {owner && team && <label className="block text-[13px] text-ink-secondary" data-new-bot-reports-to>{t("lookedAfter.owner")}
+    {owner && team && <label className="block text-[13px] text-bui-muted" data-new-bot-reports-to>{t("lookedAfter.owner")}
       <Select size="lg" className="mt-1.5 w-full" value={owner.value ?? ""} onChange={event => owner.choose(event.target.value)}>
         {team.people.map(person => <option key={person.email} value={person.email}>{person.you ? t("owner.you", { name: person.name }) : person.name}</option>)}
       </Select>
@@ -306,7 +289,7 @@ function StartingRole({ draft, defaultsMode }: { draft: BotCreationDraft; defaul
   };
   const roles = BOT_ROLES.map(role => <option key={role.id} value={role.id}>{role.title}</option>);
   return <div>
-    <label className="block text-[13px] text-ink-secondary">{t("newBot.startingRole")}
+    <label className="block text-[13px] text-bui-muted">{t("newBot.startingRole")}
       <Select size="lg" className="mt-1.5 w-full" value={draft.preset ? `preset:${draft.preset.id}` : ""} onChange={event => void choose(event.target.value)}>
         <option value="">{t("newBot.customSettings")}</option>
         {presetGroups(presets).map(group => <optgroup key={group.label} label={group.label}>
@@ -315,12 +298,12 @@ function StartingRole({ draft, defaultsMode }: { draft: BotCreationDraft; defaul
         {presets.length ? <optgroup label={t("newBot.builtInRoles")}>{roles}</optgroup> : roles}
       </Select>
     </label>
-    {chosen && <div className="mt-2 space-y-1 rounded-lg bg-card px-3 py-2.5 text-[13px] text-ink-secondary" data-new-bot-preset>
+    {chosen && <div className="mt-2 space-y-1 rounded-bui-control bg-bui-inset px-3 py-2 text-[13px] text-bui-muted" data-new-bot-preset>
       {presetSummaryLines(chosen).map((line, index) => <p key={index} className="break-words">{line}</p>)}
-      {chosen.source === "file" && <button type="button" onClick={() => void remove(chosen)}
-        className="mt-1 rounded-md px-2 py-1 text-[12px] text-ink-secondary interaction:bg-raised/50 hover:text-ink">{t("newBot.presetRemove")}</button>}
+      {chosen.source === "file" && <BuiButton variant="ghost" danger size="sm" onClick={() => void remove(chosen)}
+        className="mt-1">{t("newBot.presetRemove")}</BuiButton>}
     </div>}
-    {error && <p role="alert" className="mt-2 text-[13px] text-danger">{error}</p>}
+    {error && <p role="alert" className="mt-2 text-[13px] text-bui-danger">{error}</p>}
   </div>;
 }
 
@@ -331,10 +314,10 @@ function DraftMemory({ draft }: { draft: BotCreationDraft }) {
     <Select size="lg" className="w-full" aria-label={t("memory.fileLabel", { path })} value={path} onChange={event => setPath(event.target.value)}>
       {[...new Set(["MEMORY.md", ...Object.keys(draft.template.memory)])].map(file => <option key={file}>{file}</option>)}
     </Select>
-    <textarea className={cn(inputCls, "min-h-72 font-mono")} aria-label={t("memory.contents")} value={draft.template.memory[path] ?? ""} onChange={event => draft.setMemory(path, event.target.value)} />
-    <div className="flex gap-2"><input className={inputCls} aria-label={t("memory.newTopicLabel")} placeholder={t("memory.newTopicLabel")} value={name} onChange={event => setName(event.target.value)} />
-      <button type="button" aria-label={t("memory.addTopic")} disabled={!/^[a-zA-Z0-9_-]+$/.test(name)} className="rounded-lg bg-control px-3 disabled:opacity-40" onClick={() => { const next = `memory/${name}.md`; if (!(next in draft.template.memory)) draft.setMemory(next, ""); setPath(next); setName(""); }}><Plus size={16} /></button>
-      {path !== "MEMORY.md" && <button type="button" aria-label={t("memory.removeTopic")} className="rounded-lg bg-control px-3" onClick={() => { draft.setMemory(path, null); setPath("MEMORY.md"); }}><Trash2 size={16} /></button>}
+    <BuiTextArea className="min-h-72 font-mono" aria-label={t("memory.contents")} value={draft.template.memory[path] ?? ""} onChange={(value) => draft.setMemory(path, value)} />
+    <div className="flex items-center gap-2"><BuiInput aria-label={t("memory.newTopicLabel")} placeholder={t("memory.newTopicLabel")} value={name} onChange={setName} />
+      <BuiButton variant="ghost" size="sm" aria-label={t("memory.addTopic")} disabled={!/^[a-zA-Z0-9_-]+$/.test(name)} onClick={() => { const next = `memory/${name}.md`; if (!(next in draft.template.memory)) draft.setMemory(next, ""); setPath(next); setName(""); }} icon={<Plus size={16} />} />
+      {path !== "MEMORY.md" && <BuiButton variant="ghost" size="sm" aria-label={t("memory.removeTopic")} className="hover:text-bui-danger" onClick={() => { draft.setMemory(path, null); setPath("MEMORY.md"); }} icon={<Trash2 size={16} />} />}
     </div>
   </div>;
 }
@@ -342,11 +325,11 @@ function DraftMemory({ draft }: { draft: BotCreationDraft }) {
 function DraftRoutines({ draft }: { draft: BotCreationDraft }) {
   const [editing, setEditing] = useState<Routine | "new" | null>(null);
   return <div className="space-y-3">
-    <button type="button" className="rounded-lg bg-accent px-3 py-2 text-[13px] text-white" onClick={() => setEditing("new")}>{t("computer.routines.create")}</button>
-    {draft.routines.filter(routine => !runsOnce(routine.schedule)).map(routine => <div key={routine.id} className="flex items-center gap-2 rounded-lg bg-card p-3">
-      <button type="button" className="min-w-0 flex-1 text-left text-[13px]" onClick={() => setEditing(routine)}>{routine.name}</button>
-      <label className="flex items-center gap-1.5 text-[12px] text-ink-secondary"><input type="checkbox" checked={routine.enabled} onChange={event => draft.setRoutineEnabled(routine.id, event.target.checked)} />{t("newBot.enabled")}</label>
-      <button type="button" aria-label={t("newBot.removeRoutine", { name: routine.name })} onClick={() => draft.removeRoutine(routine.id)} className="rounded p-1.5 interaction:bg-raised/50"><Trash2 size={15} /></button>
+    <BuiButton variant="primary" onClick={() => setEditing("new")}>{t("computer.routines.create")}</BuiButton>
+    {draft.routines.filter(routine => !runsOnce(routine.schedule)).map(routine => <div key={routine.id} className="flex items-center gap-2 rounded-bui-control bg-bui-surface p-3 shadow-bui-hairline">
+      <BuiButton variant="text" className="min-w-0 flex-1 text-start text-[13px] text-bui-ink" onClick={() => setEditing(routine)}>{routine.name}</BuiButton>
+      <label className="flex items-center gap-1.5 text-[12px] text-bui-muted"><BuiCheckbox checked={routine.enabled} onChange={event => draft.setRoutineEnabled(routine.id, event.target.checked)} />{t("newBot.enabled")}</label>
+      <BuiButton variant="ghost" size="sm" aria-label={t("newBot.removeRoutine", { name: routine.name })} onClick={() => draft.removeRoutine(routine.id)} className="hover:text-bui-danger" icon={<Trash2 size={15} />} />
     </div>)}
     <OverlayPresence>{editing && <RoutineEditor routine={editing === "new" ? undefined : editing} bots={[draft.bot]} lockedBotId={draft.id} onClose={() => setEditing(null)} />}</OverlayPresence>
   </div>;
@@ -362,7 +345,7 @@ export function DefaultBotSettings({ simple = false }: { simple?: boolean }) {
 
   const content = <>
     <div className="flex shrink-0 gap-2">
-      <button type="button" onClick={() => setOpen(true)} className="cursor-pointer rounded-lg bg-control px-3 py-1.5 text-[13px] text-ink interaction:bg-raised/50">{t("newBot.edit")}</button>
+      <BuiButton size="sm" onClick={() => setOpen(true)}>{t("newBot.edit")}</BuiButton>
     </div>
     {dialogs}
   </>;

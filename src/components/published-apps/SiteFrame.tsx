@@ -1,3 +1,6 @@
+import { BuiButton } from "@/beautiful";
+import { GlobeLock } from "lucide-react";
+import { FrameLoading } from "./FrameLoading";
 import { useEffect, useState } from "react";
 
 import { openExternalLink } from "@/lib/app-links";
@@ -24,24 +27,28 @@ export function SiteFrame({ url, title, loginOnly = false, attempt }: { url: str
 
   if (!canFrame || block || (timedOut && !loaded)) {
     return (
-      <div data-app-preview-fallback="" className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
-        <p className="text-[14px] font-medium text-ink">{t("publishedApps.preview.cantShow")}</p>
-        <p className="max-w-sm text-[13px] text-ink-secondary">{t(loginOnly || block === "login" ? "publishedApps.preview.loginBody" : "publishedApps.preview.cantShowBody")}</p>
-        <button type="button" className="ui-button ui-button-primary" onClick={() => void openExternalLink(url).catch(() => undefined)}>{t("webPanels.page.openInBrowser")}</button>
+      <div role="status" data-app-preview-fallback="" className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 overflow-auto p-6 text-center">
+        <GlobeLock size={26} className="text-bui-muted" aria-hidden="true" />
+        <p className="text-[14px] font-medium text-bui-ink">{t("publishedApps.preview.cantShow")}</p>
+        <p className="max-w-sm text-[13px] text-bui-muted">{t(loginOnly || block === "login" ? "publishedApps.preview.loginBody" : "publishedApps.preview.cantShowBody")}</p>
+        <BuiButton variant="primary" size="sm" onClick={() => void openExternalLink(url).catch(() => undefined)}>{t("webPanels.page.openInBrowser")}</BuiButton>
       </div>
     );
   }
   return (
-    <iframe
-      key={`${url}:${attempt}`}
-      data-app-preview-frame=""
-      src={url}
-      title={title}
-      sandbox={SITE_FRAME_SANDBOX}
-      allow={SITE_FRAME_ALLOW}
-      referrerPolicy="no-referrer"
-      onLoad={() => setLoaded(true)}
-      className="min-h-0 w-full flex-1 border-0 bg-white"
-    />
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      {!loaded && <FrameLoading />}
+      <iframe
+        key={`${url}:${attempt}`}
+        data-app-preview-frame=""
+        src={url}
+        title={title}
+        sandbox={SITE_FRAME_SANDBOX}
+        allow={SITE_FRAME_ALLOW}
+        referrerPolicy="no-referrer"
+        onLoad={() => setLoaded(true)}
+        className="min-h-0 w-full flex-1 border-0 bg-bui-surface"
+      />
+    </div>
   );
 }

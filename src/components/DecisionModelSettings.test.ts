@@ -36,12 +36,20 @@ function nodes(value: ReactNode): Node[] {
 }
 function render() {
   let tree: ReactNode = null;
-  function Capture() { fixture.index = 0; fixture.effects = []; tree = DecisionModelSettings(); return tree; }
+  let settingsEffects: Array<() => unknown> = [];
+  function Capture() {
+    fixture.index = 0;
+    fixture.effects = [];
+    tree = DecisionModelSettings();
+    settingsEffects = fixture.effects.slice();
+    return tree;
+  }
   const html = renderToStaticMarkup(createElement(Capture));
   const all = nodes(tree);
   const byTestId = (id: string) => all.filter((node) => node.props["data-testid"] === id);
   return {
     html,
+    settingsEffects,
     switches: all.filter((node) => node.type === Switch),
     master: byTestId("decider-master")[0]!,
     job: byTestId("decider-job-roomRouting")[0]!,
@@ -109,7 +117,7 @@ describe("DecisionModelSettings", () => {
     expect(optionsOf(view.provider!)).toEqual(["jev", "openrouter", "custom"]);
     expect(view.html).toContain("TypeSafe Jev");
     expect(view.model).toBeUndefined();
-    expect(fixture.effects).toHaveLength(1);
+    expect(view.settingsEffects).toHaveLength(1);
     runEffects();
     expect(fixture.api).not.toHaveBeenCalled();
   });

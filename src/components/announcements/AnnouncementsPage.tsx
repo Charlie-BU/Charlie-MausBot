@@ -1,9 +1,9 @@
+import { BuiBadge, BuiButton, BuiEmpty } from "@/beautiful";
 import { useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
-import { Cloud, Gift, Megaphone, Rocket, UsersRound } from "lucide-react";
+import { ChevronRight, Cloud, Gift, Rocket, UsersRound } from "lucide-react";
 import type { CloudOffer } from "../../../electron/cloud-home.mjs";
 import { itemSeen, rememberNoticeSeen, type HistoryAction, type HistoryItem, type HistoryMark, type HistoryModal } from "@/lib/announcement-history";
 import { openEmailDraft, openExternalLink } from "@/lib/app-links";
-import { cn } from "@/lib/cn";
 import { activeLocale, t } from "@/lib/i18n";
 import { reportTeams, teamsAction } from "@/lib/teams-whats-new";
 import { reportWhatsNew, WHATS_NEW_SOURCES, whatsNewView, type WhatsNewView } from "@/lib/whats-new";
@@ -13,7 +13,6 @@ import { announcementPlaceAction, KIND_ICON, MARK } from "../AnnouncementCard";
 import { GrokBotMark } from "../GrokBotMark";
 import { GrokMovePopup } from "../GrokMovePopup";
 import { GrokMoveDialog } from "../lazy-screens";
-import { PRIMARY_BUTTON } from "../NoticeCard";
 import { ModelgoMark, type IconProps } from "../ProviderIcons";
 import { TOOL_PAGE_TITLE, ToolPage, ToolPageHeader } from "../ToolPageShell";
 import { TeamsPopup } from "../whats-new/TeamsPopup";
@@ -23,7 +22,6 @@ import { useAnnouncements, type Announcements } from "./use-announcements";
 const BUILT_IN_MARK: Record<HistoryMark, ComponentType<IconProps>> = {
   teams: UsersRound, cloud: Cloud, boat: Gift, modelgo: ModelgoMark, grok: GrokBotMark, "product-hunt": Rocket,
 };
-const QUIET_BUTTON = "ui-button min-h-9 gap-1.5 px-3 py-1.5";
 
 /** A button that opens what an announcement's own notice opens, never anything else. */
 export interface AnnouncementRun {
@@ -48,7 +46,7 @@ const dateText = (at: number, locale: string) => {
 
 function Mark({ item }: { item: HistoryItem }) {
   const Icon = item.source === "built-in" ? BUILT_IN_MARK[item.entry.mark] : item.card.image && "mark" in item.card.image ? MARK[item.card.image.mark] : KIND_ICON[item.card.kind];
-  return <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-ink/[0.05] text-ink-secondary"><Icon size={18} /></span>;
+  return <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-bui-card bg-bui-canvas text-bui-ink sm:size-10"><Icon size={18} /></span>;
 }
 
 /** One announcement: its date, mark, title and line or two, and its own buttons; a popup's row opens the popup again. */
@@ -58,30 +56,34 @@ function Row({ item, locale, onModal, canReopen, to }: {
   const title = item.source === "built-in" ? t(item.entry.title) : localized(item.card.title, locale);
   const body = item.source === "built-in" ? t(item.entry.body) : localized(item.card.body, locale);
   const words = <>
-    <time dateTime={new Date(item.at).toISOString()} className="block text-[12px] leading-4 text-ink-tertiary">{dateText(item.at, locale)}</time>
-    <span className="mt-0.5 block text-[14px] font-medium leading-5 text-ink">{title}</span>
-    <span className="mt-0.5 line-clamp-2 block text-[13px] leading-[18px] text-ink-secondary">{body}</span>
+    <time dateTime={new Date(item.at).toISOString()} className="block text-[12px] leading-4 text-bui-muted">{dateText(item.at, locale)}</time>
+    <span className="mt-1 block text-[15px] font-semibold leading-5 text-bui-ink [overflow-wrap:anywhere]">{title}</span>
+    <span className="mt-1 block text-[13px] leading-5 text-bui-muted [overflow-wrap:anywhere]">{body}</span>
   </>;
   const modal = item.source === "built-in" && "modal" in item.entry.open ? item.entry.open.modal : null;
   if (modal && canReopen(modal)) {
     return <li data-announcement-item={item.id}>
-      <button type="button" onClick={() => onModal(modal)} className="flex w-full items-start gap-3 rounded-xl px-3 py-3 text-start transition-colors interaction:bg-raised/50 focus-visible:outline-2 focus-visible:outline-focus">
+      <BuiButton data-glide-row="" variant="ghost" className="bui-menu-item items-start gap-3 px-4 py-4 sm:gap-4 sm:px-5 sm:py-5" onClick={() => onModal(modal)}>
         <Mark item={item} />
-        <span className="min-w-0 flex-1">{words}</span>
-        <span className="ui-button ui-button-sm pointer-events-none mt-4 shrink-0 rounded-full px-3 text-[12px]">{t("announcements.showAgain")}</span>
-      </button>
+        <span className="min-w-0 flex-1">
+          {words}
+          <span className="mt-2.5 inline-flex items-center gap-1 text-[13px] font-medium text-bui-ink">
+            {t("announcements.showAgain")} <ChevronRight size={14} aria-hidden />
+          </span>
+        </span>
+      </BuiButton>
     </li>;
   }
   let buttons: ReactNode = null;
-  if (item.source === "built-in" && item.ended) buttons = <span data-announcement-ended className="rounded-full bg-ink/[0.06] px-2.5 py-1 text-[12px] text-ink-secondary">{t("announcements.ended")}</span>;
+  if (item.source === "built-in" && item.ended) buttons = <BuiBadge data-announcement-ended>{t("announcements.ended")}</BuiBadge>;
   else if (item.source === "built-in" && "buttons" in item.entry.open) {
-    buttons = item.entry.open.buttons.map((button, index) => <button key={button.label} type="button" className={index === 0 ? PRIMARY_BUTTON : QUIET_BUTTON}
-      onClick={() => run(button.action, to)}>{t(button.label)}</button>);
+    buttons = item.entry.open.buttons.map((button, index) => <BuiButton variant={index === 0 ? "primary" : "default"} size="sm" className="h-auto max-w-full whitespace-normal py-1.5 [overflow-wrap:anywhere]" key={button.label}
+      onClick={() => run(button.action, to)}>{t(button.label)}</BuiButton>);
   } else if (item.source === "feed") {
-    buttons = [item.card.primary, item.card.secondary].flatMap((button, index) => button ? [<button key={index} type="button" className={index === 0 ? PRIMARY_BUTTON : QUIET_BUTTON}
-      onClick={() => run(button.action, to)}>{localized(button.label, locale)}</button>] : []);
+    buttons = [item.card.primary, item.card.secondary].flatMap((button, index) => button ? [<BuiButton variant={index === 0 ? "primary" : "default"} size="sm" className="h-auto max-w-full whitespace-normal py-1.5 [overflow-wrap:anywhere]" key={index}
+      onClick={() => run(button.action, to)}>{localized(button.label, locale)}</BuiButton>] : []);
   }
-  return <li data-announcement-item={item.id} className="flex items-start gap-3 px-3 py-3">
+  return <li data-announcement-item={item.id} className="flex items-start gap-3 px-4 py-4 sm:gap-4 sm:px-5 sm:py-5">
     <Mark item={item} />
     <div className="min-w-0 flex-1">
       {words}
@@ -95,12 +97,13 @@ export function AnnouncementList({ items, locale = activeLocale(), onModal, canR
   items: readonly HistoryItem[]; locale?: string; onModal: (modal: HistoryModal) => void; canReopen?: (modal: HistoryModal) => boolean; to: AnnouncementRun;
 }) {
   if (!items.length) {
-    return <section aria-label={t("announcements.empty")} className="px-6 py-16 text-center">
-      <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-2xl bg-accent/10 text-accent"><Megaphone size={22} /></div>
-      <p className="text-[14px] text-ink-secondary">{t("announcements.empty")}</p>
-    </section>;
+    return (
+      <section aria-label={t("announcements.empty")}>
+        <BuiEmpty description={t("announcements.empty")} />
+      </section>
+    );
   }
-  return <ul aria-label={t("announcements.title")} className="flex flex-col divide-y divide-hairline/40 rounded-2xl border border-hairline/50 bg-card/40">
+  return <ul aria-label={t("announcements.title")} className="flex flex-col divide-y divide-bui-soft overflow-hidden rounded-bui-window bg-bui-surface shadow-bui-card">
     {items.map(item => <Row key={`${item.source}:${item.id}`} item={item} locale={locale} onModal={onModal} canReopen={canReopen} to={to} />)}
   </ul>;
 }
@@ -165,7 +168,7 @@ export function AnnouncementsPage() {
         <h1 className={TOOL_PAGE_TITLE}>{t("announcements.title")}</h1>
       </ToolPageHeader>
       <div className="min-h-0 flex-1 overflow-y-auto" data-announcements={found.items.length}>
-        <div className={cn("mx-auto w-full max-w-2xl p-4 sm:p-6")}>
+        <div className="mx-auto w-full max-w-[768px] px-3 py-4 sm:px-6 sm:py-7">
           <AnnouncementList items={found.items} onModal={setOpen} canReopen={modal => modal !== "whats-new" || whatsNew !== null} to={to} />
         </div>
       </div>

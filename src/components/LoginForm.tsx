@@ -1,5 +1,6 @@
-import { useId, useState, type FormEvent, type ReactNode } from "react";
-import { Loader2, LockKeyhole } from "lucide-react";
+import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { BuiAlert, BuiButton, BuiField, BuiInput, IconLoader } from "@/beautiful";
+import { LockKeyhole } from "lucide-react";
 
 import type { LoginBots } from "../../shared/logins";
 import { cn } from "@/lib/cn";
@@ -21,6 +22,7 @@ export function LoginForm({
   onCancel,
   children,
   autoFocus = false,
+  inbox = false,
 }: {
   site?: { value: string; onChange: (value: string) => void };
   username?: boolean;
@@ -30,18 +32,21 @@ export function LoginForm({
   onCancel?: () => void;
   children?: ReactNode;
   autoFocus?: boolean;
+  inbox?: boolean;
 }) {
   const id = useId();
   const [user, setUser] = useState("");
   const [password, setPassword] = useState("");
   const [totp, setTotp] = useState("");
   const [pending, setPending] = useState(false);
+  const saving = useRef(false);
   const [error, setError] = useState<string | null>(null);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (pending) return;
+    if (saving.current) return;
     if (!replacing && !password) { setError(t("logins.passwordNeeded")); return; }
+    saving.current = true;
     setPending(true);
     setError(null);
     try {
@@ -51,9 +56,42 @@ export function LoginForm({
     } catch (cause) {
       setError(cause instanceof Error && cause.message ? cause.message : t("logins.saveError"));
     } finally {
+      saving.current = false;
       setPending(false);
     }
   };
+
+  if (inbox) return (
+    <form onSubmit={submit} className="bui-login" aria-busy={pending} data-login-form>
+      {site && (
+        <BuiField label={t("logins.site")} hint={t("logins.siteHint")}>
+          {(attrs) => <BuiInput {...attrs} name="site" inputMode="url" autoComplete="off" spellCheck={false} required maxLength={2048}
+            placeholder={t("logins.sitePlaceholder")} value={site.value} onChange={site.onChange} disabled={pending} autoFocus={autoFocus} />}
+        </BuiField>
+      )}
+      {username && (
+        <BuiField label={t("logins.username")}>
+          {(attrs) => <BuiInput {...attrs} name="username" autoComplete="off" spellCheck={false} maxLength={512} value={user}
+            onChange={setUser} disabled={pending} autoFocus={autoFocus && !site} />}
+        </BuiField>
+      )}
+      <BuiField label={t(replacing ? "logins.passwordKeep" : "logins.password")}>
+        {(attrs) => <BuiInput {...attrs} name="password" type="password" autoComplete="new-password" spellCheck={false} maxLength={512}
+          value={password} required={!replacing} placeholder="••••••••" onChange={setPassword} disabled={pending} autoFocus={autoFocus && !site && !username} />}
+      </BuiField>
+      <BuiField label={t(replacing ? "logins.totpKeep" : "logins.totp")} hint={t("logins.totpHint")}>
+        {(attrs) => <BuiInput {...attrs} name="totp" type="password" autoComplete="off" spellCheck={false} maxLength={2048}
+          value={totp} onChange={setTotp} disabled={pending} />}
+      </BuiField>
+      {children}
+      <p className="bui-meta"><LockKeyhole size={11} aria-hidden /> {t("logins.private")}</p>
+      {error && <BuiAlert type="error" content={error} />}
+      <div className="bui-request-actions">
+        {onCancel && <BuiButton onClick={onCancel} disabled={pending}>{t("logins.cancel")}</BuiButton>}
+        <BuiButton htmlType="submit" variant="primary" loading={pending}>{submitLabel}</BuiButton>
+      </div>
+    </form>
+  );
 
   return (
     <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-2.5" aria-busy={pending} data-login-form>
@@ -95,7 +133,7 @@ export function LoginForm({
           <button type="button" onClick={onCancel} disabled={pending} className="ui-button ui-button-md">{t("logins.cancel")}</button>
         )}
         <button type="submit" disabled={pending} className="ui-button ui-button-md ui-button-primary inline-flex items-center gap-1.5">
-          {pending && <Loader2 size={13} className="animate-spin" />}{submitLabel}
+          {pending && <IconLoader size={13} />}{submitLabel}
         </button>
       </div>
     </form>

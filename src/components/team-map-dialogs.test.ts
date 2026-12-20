@@ -31,8 +31,34 @@ it.each([
   const dialog = document.querySelector('[role="dialog"]');
   expect(dialog).not.toBeNull();
   const overlay = dialog!.parentElement!;
-  expect(overlay.className).toContain("fixed inset-0");
-  expect(overlay.classList.contains("bg-black/55")).toBe(true);
+  expect(overlay.classList.contains("bui-backdrop")).toBe(true);
+  expect(overlay.classList.contains("bui-backdrop-flat")).toBe(true);
   expect(overlay.className).not.toMatch(/backdrop-blur|backdrop-filter/);
   await vi.waitFor(() => expect(request).toHaveBeenCalled());
+});
+
+it("cancels a discard without losing the draft or closing the instructions behind the alert", async () => {
+  const onClose = vi.fn();
+  flushSync(() => root.render(createElement(SectionContextDialog, { section: "General", label: "General", onClose })));
+  await vi.waitFor(() => expect(document.querySelector("textarea")?.value).toBe("Be brief."));
+  const editor = document.querySelector("textarea")!;
+  const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
+  flushSync(() => {
+    set.call(editor, "Remember the review.");
+    editor.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  const escape = () => flushSync(() => {
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+  });
+  escape();
+  const alert = () => document.querySelector<HTMLElement>('[role="alertdialog"]')!;
+  expect(alert().textContent).toContain("Discard unsaved changes");
+  escape();
+  await Promise.resolve();
+  expect(onClose).not.toHaveBeenCalled();
+  expect(editor.value).toBe("Remember the review.");
+  escape();
+  flushSync(() => alert().querySelectorAll("button")[1]!.click());
+  await vi.waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+  expect(request).toHaveBeenCalledTimes(1);
 });

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AlertTriangle, AtSign, Bell, CheckCircle2, CircleHelp, HandHelping, Info, KeyRound, LogIn, Newspaper, Pin, RotateCcw, Wallet, X, type LucideIcon } from "lucide-react";
+import { AlertTriangle, AtSign, Bell, CheckCircle2, CircleHelp, HandHelping, Info, KeyRound, LogIn, Newspaper, Pin, RotateCcw, Wallet, type LucideIcon } from "lucide-react";
 import { api, useStore, openThread, type Action } from "@/state/store";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -10,26 +10,27 @@ import { BotAvatar, type BotAvatarProps } from "./Avatar";
 import { threadUpdatedLabel } from "./SidebarThreadRow";
 import type { NotificationLogEntry, NotifyKind } from "../../shared/notification";
 import { plainPreviewText } from "../../shared/plain-preview";
-import { Select } from "./Select";
+import { BuiBadge, BuiButton, BuiEmpty, BuiIconButton, BuiListRow, BuiSelect, GlideMenu, type BadgeTone, useBuiScope } from "@/beautiful";
+import { RightSidePanel, RightSidePanelHeader, useRightSidePanelEscape, useSidePanelFocus } from "./RightSidePanel";
 import { useSharedClock } from "@/lib/shared-clock";
 
-const KIND_LOOK: Record<NotifyKind, { Icon: LucideIcon; className: string; status: LocaleKey }> = {
-  done: { Icon: CheckCircle2, className: "text-success", status: "notifications.status.done" },
-  "delegation-settled": { Icon: CheckCircle2, className: "text-success", status: "notifications.status.done" },
-  approval: { Icon: HandHelping, className: "text-warning", status: "notifications.status.approval" },
-  question: { Icon: CircleHelp, className: "text-warning", status: "notifications.status.question" },
-  "sign-in": { Icon: LogIn, className: "text-warning", status: "notifications.status.signIn" },
-  secret: { Icon: KeyRound, className: "text-warning", status: "notifications.status.secret" },
-  mention: { Icon: AtSign, className: "text-accent", status: "notifications.status.mention" },
-  incident: { Icon: AlertTriangle, className: "text-danger", status: "notifications.status.problem" },
-  "turn-failed": { Icon: AlertTriangle, className: "text-danger", status: "notifications.status.failed" },
-  "routine-failed": { Icon: AlertTriangle, className: "text-danger", status: "notifications.status.failed" },
-  "routine-deferred": { Icon: RotateCcw, className: "text-accent", status: "notifications.status.deferred" },
-  spend: { Icon: Wallet, className: "text-accent", status: "notifications.status.spend" },
-  brief: { Icon: Newspaper, className: "text-accent", status: "notifications.status.brief" },
-  followup: { Icon: Bell, className: "text-accent", status: "notifications.status.followup" },
-  wait: { Icon: CheckCircle2, className: "text-success", status: "notifications.status.done" },
-  notice: { Icon: Info, className: "text-accent", status: "notifications.status.notice" },
+const KIND_LOOK: Record<NotifyKind, { Icon: LucideIcon; tone: BadgeTone; status: LocaleKey }> = {
+  done: { Icon: CheckCircle2, tone: "green", status: "notifications.status.done" },
+  "delegation-settled": { Icon: CheckCircle2, tone: "green", status: "notifications.status.done" },
+  approval: { Icon: HandHelping, tone: "orange", status: "notifications.status.approval" },
+  question: { Icon: CircleHelp, tone: "orange", status: "notifications.status.question" },
+  "sign-in": { Icon: LogIn, tone: "orange", status: "notifications.status.signIn" },
+  secret: { Icon: KeyRound, tone: "orange", status: "notifications.status.secret" },
+  mention: { Icon: AtSign, tone: "brand", status: "notifications.status.mention" },
+  incident: { Icon: AlertTriangle, tone: "red", status: "notifications.status.problem" },
+  "turn-failed": { Icon: AlertTriangle, tone: "red", status: "notifications.status.failed" },
+  "routine-failed": { Icon: AlertTriangle, tone: "red", status: "notifications.status.failed" },
+  "routine-deferred": { Icon: RotateCcw, tone: "brand", status: "notifications.status.deferred" },
+  spend: { Icon: Wallet, tone: "brand", status: "notifications.status.spend" },
+  brief: { Icon: Newspaper, tone: "brand", status: "notifications.status.brief" },
+  followup: { Icon: Bell, tone: "brand", status: "notifications.status.followup" },
+  wait: { Icon: CheckCircle2, tone: "green", status: "notifications.status.done" },
+  notice: { Icon: Info, tone: "brand", status: "notifications.status.notice" },
 };
 
 interface TitledThread { threadId: string; title: string }
@@ -72,39 +73,47 @@ export function filterNotifications<T extends { botId: string }>(entries: T[], b
 export function NotificationBell({ bar }: { bar?: string }) {
   const { state, dispatch } = useStore();
   const unread = state.notifications.reduce((count, n) => count + (n.read ? 0 : 1), 0);
+  const scope = useBuiScope(cn("bui-bell relative", bar ? "is-bar" : "size-8", bar));
   return (
-    <button
-      type="button"
-      data-notification-bell
+    <BuiIconButton {...scope} data-notification-bell
+      label={unread > 0 ? t("notifications.railUnread", { count: unread }) : t("notifications.title")}
+      title={t("notifications.title")} aria-pressed={state.notificationsOpen}
       onClick={() => dispatch({ type: "toggleNotifications" })}
-      aria-label={unread > 0 ? t("notifications.railUnread", { count: unread }) : t("notifications.title")}
-      title={t("notifications.title")}
-      aria-pressed={state.notificationsOpen}
-      className={cn("relative", bar ?? "flex size-8 items-center justify-center rounded-md text-ink-secondary interaction:bg-raised/50 hover:text-ink", bar && state.notificationsOpen && "text-accent hover:text-accent")}
-    >
-      <Bell size={bar ? 15 : 17} strokeWidth={bar ? 1.75 : undefined} aria-hidden="true" />
-      {unread > 0 && (
-        <span className={cn("absolute flex items-center justify-center rounded-full bg-accent font-semibold text-accent-ink", bar ? "-right-1 -top-0.5 h-[13px] min-w-[13px] px-0.5 text-[9px]" : "-right-0.5 -top-0.5 h-[15px] min-w-[15px] px-1 text-[10px]")}>
-          {unread > 99 ? "99+" : unread}
-        </span>
-      )}
-    </button>
+      icon={<>
+        <Bell size={bar ? 15 : 16} strokeWidth={1.75} aria-hidden />
+        {unread > 0 && <span aria-hidden className="bui-bell-count">{unread > 99 ? "99+" : unread}</span>}
+      </>} />
   );
 }
 
 /** The bell on the window's right edge, for windows without the top bar (a browser, or the frame turned off). */
 export function NotificationRail() {
   const { state } = useStore();
+  const scope = useBuiScope("bui-notification-rail max-md:hidden");
   if (state.notificationsOpen) return null;
   return (
-    <aside aria-label={t("notifications.title")} className="absolute right-0 top-1/2 z-20 -translate-y-1/2 rounded-l-lg border border-r-0 border-hairline/40 bg-panel p-1 shadow-sm max-md:hidden">
+    <aside {...scope} aria-label={t("notifications.title")}>
       <NotificationBell />
     </aside>
   );
 }
 
-/** Marks entries read on the server; if that fails, reloads the feed so the UI shows what the server has. */
-export async function postNotificationRead(path: string, dispatch: (action: Action) => void): Promise<void> {
+type Dispatch = (action: Action) => void;
+const pendingReads = new WeakMap<Dispatch, Map<string, Promise<void>>>();
+
+/** Coalesce repeated clicks through the optimistic update and any server resync, even if the tray reopens. */
+export function postNotificationRead(path: string, dispatch: Dispatch, optimistic?: Action): Promise<void> {
+  const pending = pendingReads.get(dispatch) ?? new Map<string, Promise<void>>();
+  const existing = pending.get(path);
+  if (existing) return existing;
+  pendingReads.set(dispatch, pending);
+  if (optimistic) dispatch(optimistic);
+  const request = persistRead(path, dispatch).finally(() => pending.delete(path));
+  pending.set(path, request);
+  return request;
+}
+
+async function persistRead(path: string, dispatch: Dispatch): Promise<void> {
   try {
     await api(path, { method: "POST" });
     return;
@@ -129,13 +138,16 @@ export function NotificationsPanel({ closing = false }: { closing?: boolean } = 
   const visible = filterNotifications(state.notifications, activeFilter);
   const unreadCount = state.notifications.reduce((count, n) => count + (n.read ? 0 : 1), 0);
 
+  const close = () => dispatch({ type: "toggleNotifications", open: false });
+  const panel = useSidePanelFocus(!closing && state.notificationsOpen, "[data-notification-bell]");
+  useRightSidePanelEscape("notifications", !closing && state.notificationsOpen, close);
+
   const openRow = (entry: NotificationLogEntry) => {
     if (!entry.read) {
-      dispatch({ type: "notificationRead", id: entry.id });
-      void postNotificationRead(`/api/notifications/${entry.id}/read`, dispatch);
+      void postNotificationRead(`/api/notifications/${entry.id}/read`, dispatch, { type: "notificationRead", id: entry.id });
     }
     openThread(dispatch, { botId: entry.botId, threadId: entry.threadId }, state, showThreads);
-    if (!state.notificationsPinned) dispatch({ type: "toggleNotifications", open: false });
+    if (!state.notificationsPinned) close();
   };
 
   const togglePinned = () => {
@@ -145,107 +157,56 @@ export function NotificationsPanel({ closing = false }: { closing?: boolean } = 
   };
 
   const markAllRead = () => {
-    dispatch({ type: "notificationsMarkAllRead" });
-    void postNotificationRead("/api/notifications/read-all", dispatch);
+    void postNotificationRead("/api/notifications/read-all", dispatch, { type: "notificationsMarkAllRead" });
   };
 
   return (
-    <aside data-drawer-motion={closing ? "out" : "in"} inert={closing} aria-hidden={closing || undefined}
-      aria-label={t("notifications.title")}
-      className="[--drawer-width:300px] flex h-full w-[300px] max-w-full shrink-0 flex-col border-l border-hairline/40 bg-panel max-md:absolute max-md:inset-y-0 max-md:right-0 max-md:z-30"
-    >
-      <div className="flex items-center gap-1.5 border-b border-hairline/40 px-3.5 py-2.5">
-        <span className="flex-1 text-[13px] font-medium text-ink">
-          {t("notifications.title")}
-          {unreadCount > 0 && <span className="ml-1.5 text-[12px] font-normal text-accent">· {t("notifications.unread", { count: unreadCount })}</span>}
-        </span>
-        <button type="button" onClick={markAllRead} className="shrink-0 whitespace-nowrap text-[12px] text-accent hover:underline">
-          {t("notifications.markAllRead")}
-        </button>
-        <button
-          type="button"
-          onClick={togglePinned}
-          aria-label={state.notificationsPinned ? t("notifications.unpin") : t("notifications.pin")}
-          aria-pressed={state.notificationsPinned}
-          title={state.notificationsPinned ? t("notifications.unpin") : t("notifications.pin")}
-          className={cn(
-            "flex size-[26px] shrink-0 items-center justify-center rounded-md text-ink-secondary interaction:bg-raised/50 hover:text-ink",
-            state.notificationsPinned && "text-accent",
-          )}
-        >
-          <Pin size={14} />
-        </button>
-        <button
-          type="button"
-          onClick={() => dispatch({ type: "toggleNotifications", open: false })}
-          aria-label={t("notifications.close")}
-          title={t("notifications.close")}
-          className="flex size-[26px] shrink-0 items-center justify-center rounded-md text-ink-secondary interaction:bg-raised/50 hover:text-ink"
-        >
-          <X size={14} />
-        </button>
+    <RightSidePanel ref={panel} data-drawer-motion={closing ? "out" : "in"} inert={closing} aria-hidden={closing || undefined}
+      data-right-side-panel="notifications" aria-label={t("notifications.title")}
+      className="bui-feed bui-notifications [--drawer-width:300px] w-[300px] max-md:absolute max-md:inset-y-0 max-md:right-0 max-md:z-30">
+      <RightSidePanelHeader className="bui-feed-head" label={t("notifications.close")} onClose={close}>
+        <h2 className="bui-feed-title" tabIndex={-1} data-autofocus="">
+          <Bell size={16} aria-hidden /><span>{t("notifications.title")}</span>
+          {unreadCount > 0 && <BuiBadge aria-label={t("notifications.unread", { count: unreadCount })}>{unreadCount}</BuiBadge>}
+        </h2>
+        <BuiIconButton label={t(state.notificationsPinned ? "notifications.unpin" : "notifications.pin")}
+          aria-pressed={state.notificationsPinned} onClick={togglePinned} icon={<Pin size={15} aria-hidden />} />
+      </RightSidePanelHeader>
+      <div className="bui-feed-search">
+        <BuiSelect aria-label={t("notifications.filter")} value={activeFilter} onChange={setBotFilter}
+          style={{ width: "100%" }} options={[{ value: ALL_BOTS, label: t("notifications.allBots") },
+            ...bots.map((bot) => ({ value: bot.id, label: bot.name }))]} />
+        <BuiButton size="xs" variant="ghost" disabled={!unreadCount} onClick={markAllRead}>{t("notifications.markAllRead")}</BuiButton>
       </div>
-      <div className="border-b border-hairline/40 px-3.5 py-2">
-        <Select size="sm" className="w-full"
-          aria-label={t("notifications.filter")}
-          value={activeFilter}
-          onChange={(event) => setBotFilter(event.target.value)}
-        >
-          <option value={ALL_BOTS}>{t("notifications.allBots")}</option>
-          {bots.map((bot) => (
-            <option key={bot.id} value={bot.id}>{bot.name}</option>
-          ))}
-        </Select>
-      </div>
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <GlideMenu className="bui-feed-scroll bui-scroll">
         {visible.length === 0 && (
-          <div className="px-3.5 py-6 text-[13px] text-ink-secondary">{state.notifications.length === 0 ? t("notifications.empty") : t("notifications.emptyForBot")}</div>
+          <BuiEmpty role="status" className="text-[13px]" description={t(state.notifications.length === 0 ? "notifications.empty" : "notifications.emptyForBot")} />
         )}
         {visible.map((entry) => (
-          <NotificationRow key={entry.id} entry={entry} title={entry.title} now={now} bot={notificationBotForAvatar(entry, state.bots)} threadName={notificationThreadName(entry, state)} onOpen={() => openRow(entry)} />
+          <NotificationRow key={entry.id} entry={entry} title={entry.title} now={now} bot={notificationBotForAvatar(entry, state.bots)}
+            threadName={notificationThreadName(entry, state)} onOpen={() => openRow(entry)} />
         ))}
-      </div>
-      <div className="border-t border-hairline/40 px-3.5 py-2 text-center text-[12px] text-ink-tertiary">
-        {t("notifications.retention")}
-      </div>
-    </aside>
+      </GlideMenu>
+      <footer className="bui-meta">{t("notifications.retention")}</footer>
+    </RightSidePanel>
   );
 }
 
 function NotificationRow({ entry, title, now, bot, threadName, onOpen }: { entry: NotificationLogEntry; title: string; now: number; bot: BotAvatarProps["bot"] | null; threadName: string | null; onOpen: () => void }) {
-  const { Icon, className, status } = KIND_LOOK[entry.kind] ?? KIND_LOOK.done;
+  const { Icon, tone, status } = KIND_LOOK[entry.kind] ?? KIND_LOOK.done;
   return (
-    <button
-      type="button"
-      onClick={onOpen}
-      title={title}
-      className={cn(
-        "flex w-full gap-2.5 border-b border-hairline/20 px-3.5 py-2.5 text-left interaction:bg-raised/50",
-        !entry.read && "bg-accent/5",
-      )}
-    >
-      {bot ? (
-        <span className="mt-px shrink-0" aria-hidden="true"><BotAvatar bot={bot} state="happy" size={24} animated={false} /></span>
-      ) : (
-        <Icon size={16} aria-hidden="true" className={cn("mt-0.5 shrink-0", className)} />
-      )}
-      <span className="min-w-0 flex-1">
-        <span className="flex items-baseline gap-1.5 text-[13px] font-medium text-ink">
-          {!entry.read && <span className="size-1.5 shrink-0 rounded-full bg-accent" aria-hidden="true" />}
-          {threadName ? (
-            <>
-              <span className="shrink-0 max-w-[45%] truncate">{entry.botName}</span>
-              <span className="shrink-0 text-ink-tertiary" aria-hidden="true">·</span>
-              <span className="min-w-0 flex-1 truncate font-normal">{threadName}</span>
-            </>
-          ) : (
-            <span className="min-w-0 flex-1 truncate">{title}</span>
-          )}
-          <span className={cn("shrink-0 text-[11px] font-medium", className)}>{t(status)}</span>
+    <BuiListRow className="bui-notification" tooltip={title} onClick={onOpen} data-unread={!entry.read || undefined}
+      leading={<span className="bui-notification-face" aria-hidden>
+        {bot ? <BotAvatar bot={bot} state="happy" size={22} animated={false} /> : <Icon size={16} />}
+        {!entry.read && <span className="bui-unread" />}
+      </span>}
+      title={threadName ? <>{entry.botName} · {threadName}</> : title}
+      description={<>
+        {entry.body && <span className="bui-notification-body" dir="auto">{plainPreviewText(entry.body)}</span>}
+        <span className="bui-notification-status">
+          <BuiBadge tone={tone}>{t(status)}</BuiBadge>
+          <span className="bui-mail-time">{threadUpdatedLabel(entry.at, now)}</span>
         </span>
-        {entry.body && <span className="mt-0.5 block truncate text-[12px] text-ink-secondary">{plainPreviewText(entry.body)}</span>}
-        <span className="mt-0.5 block text-[11px] text-ink-tertiary">{threadUpdatedLabel(entry.at, now)}</span>
-      </span>
-    </button>
+      </>} />
   );
 }

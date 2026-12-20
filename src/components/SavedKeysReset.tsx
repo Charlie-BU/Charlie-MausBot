@@ -1,3 +1,4 @@
+import { BuiAlert, BuiButton } from "@/beautiful";
 import { TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -32,23 +33,21 @@ export function SavedKeysReset({ notice = false }: { notice?: boolean }) {
     });
   };
   const button = (
-    <button
-      type="button"
+    <BuiButton variant="text"
       onClick={reset}
       disabled={pending}
-      className="ms-2 font-medium underline underline-offset-2 hover:opacity-80 disabled:opacity-60"
+      className="ms-2"
     >
       {t("connectors.resetSavedKeys")}
-    </button>
+    </BuiButton>
   );
   if (!notice) return button;
   return (
-    <div className="mb-3 flex items-start gap-2 rounded-xl bg-warning/10 px-3 py-2 text-[13px] text-warning">
-      <TriangleAlert size={14} className="mt-px shrink-0" />
-      <span>
-        {t("connectors.savedKeysUnreadable")}
-        {button}
-      </span>
-    </div>
+    <BuiAlert type="warning" className="mb-3" content={
+      <div className="flex items-start gap-2">
+        <TriangleAlert size={14} aria-hidden className="mt-0.5 shrink-0" />
+        <span>{t("connectors.savedKeysUnreadable")}{button}</span>
+      </div>
+    } />
   );
 }

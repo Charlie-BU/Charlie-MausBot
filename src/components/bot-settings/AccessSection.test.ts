@@ -1,3 +1,4 @@
+import { BuiButton } from "@/beautiful";
 import { Children, createElement, isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -157,7 +158,7 @@ describe("AccessSection always-allowed list", () => {
       const node = value as Node;
       return [node, ...Children.toArray(node.props.children).flatMap(nodes)];
     };
-    const connect = nodes(tree).find((node) => node.type === "button" && renderToStaticMarkup(node).includes("Connect an app"))!;
+    const connect = nodes(tree).find((node) => node.type === BuiButton && renderToStaticMarkup(node).includes("Connect an app"))!;
     connect.props.onClick!();
     expect(fixture.dispatch.mock.calls).toEqual([
       [{ type: "toggleSettings", open: false }],
@@ -208,7 +209,7 @@ describe("AccessSection Works on", () => {
     let tree!: ReturnType<typeof AccessSection>;
     function Capture() { tree = AccessSection({ bot: makeBot(), derived: makeDerived() }); return tree; }
     renderToStaticMarkup(createElement(StoreProvider, null, createElement(Capture)));
-    const open = nodes(tree).find((node) => node.type === "button" && renderToStaticMarkup(node).includes("Open the Screen panel"))!;
+    const open = nodes(tree).find((node) => node.type === BuiButton && renderToStaticMarkup(node).includes("Open the Screen panel"))!;
     open.props.onClick!();
     expect(fixture.dispatch.mock.calls).toEqual([
       [{ type: "toggleSettings", open: false }],
@@ -319,7 +320,7 @@ describe("Research (treg) card", () => {
     expect(html).toContain("Add your treg key in Settings → AI → Other services to let bots research X, companies, people and more.");
     expect(html).toMatch(new RegExp(`${SWITCH}[^>]* disabled=""`));
     expect(html).toMatch(new RegExp(`${SWITCH}[^>]*aria-checked="false"`));
-    const open = capture(makeBot()).card.find((node) => node.type === "button" && typeof node.props.onClick === "function")!;
+    const open = capture(makeBot()).card.find((node) => node.type === BuiButton && typeof node.props.onClick === "function")!;
     (open.props.onClick as () => void)();
     expect(fixture.dispatch).toHaveBeenCalledWith({ type: "toggleAppSettings", open: true, section: "connections" });
   });
@@ -415,7 +416,7 @@ describe("AccessSection per-app scopes", () => {
     fixture.apps = { phase: "ready", connectedSlugs: ["email", "gmail"], apps: [app("email", "Email"), app("gmail", "Gmail")] };
     const html = render(makeBot({ connectorScopes: { apps: { gmail: "write" } } }));
     expect(html).toContain('aria-label="email access"');
-    expect(html).toMatch(/<span class="min-w-0 text-\[13px\] text-ink">Email</);
+    expect(html).toMatch(/<span class="min-w-0 text-\[13px\] text-bui-ink">Email</);
     expect(html).not.toContain("not connected");
   });
 

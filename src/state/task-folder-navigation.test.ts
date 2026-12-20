@@ -53,13 +53,13 @@ const submit = () => {
   flushSync(() => document.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
 };
 const newBot = () => ({ ...profile("B"), threadId: "B-new", tasks: [{ threadId: "B-new", title: "New thread", cwd: "/projects/chosen", createdAt: 2 }] });
-const createWasSent = () => vi.waitFor(() => expect(requests).toHaveBeenCalledWith("/api/bots/B/tasks", expect.objectContaining({ body: JSON.stringify({ cwd: "/projects/chosen" }) })));
+const createWasSent = () => vi.waitFor(() => expect(requests).toHaveBeenCalledWith("/api/bots/B/tasks?main=1", expect.objectContaining({ body: JSON.stringify({ cwd: "/projects/chosen" }) })));
 
 beforeEach(() => {
   Object.assign(initialState, { bots: [profile("A"), profile("B"), profile("C")], selectedId: "A", activeView: "chat" });
   created = deferred();
   switched = deferred();
-  requests = vi.fn<typeof fetch>((path) => path === "/api/bots/B/tasks" ? created.promise
+  requests = vi.fn<typeof fetch>((path) => path === "/api/bots/B/tasks?main=1" ? created.promise
     : String(path).startsWith("/api/bots/B/tasks/B-other?") ? switched.promise : new Promise(() => {}));
   vi.stubGlobal("fetch", requests);
   vi.stubGlobal("EventSource", OfflineEvents);
@@ -85,7 +85,7 @@ describe("new thread folder navigation", () => {
     await vi.waitFor(() => expect(document.querySelector('[role="alert"]')?.textContent).toContain("doesn't exist"));
     type("/projects/corrected");
     expect(document.querySelector('[role="alert"]')).toBeNull();
-    expect(requests.mock.calls.filter(([path]) => path === "/api/bots/B/tasks")).toHaveLength(1);
+    expect(requests.mock.calls.filter(([path]) => path === "/api/bots/B/tasks?main=1")).toHaveLength(1);
     flushSync(() => [...document.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Cancel")!.click());
     expect(document.querySelector('[role="dialog"]')).toBeNull();
     expect(seen.selectedId).toBe("A");

@@ -1,6 +1,7 @@
+import { BuiButton, BuiSearch, useBuiScope } from "@/beautiful";
 import { SettingsFoldRow, SettingsRows } from "../SettingsPrimitives";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { ChevronRight, Search } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { useStore, type ConfigStatus } from "@/state/store";
 import { cn } from "@/lib/cn";
 import { scrollParent, scrollWithin } from "@/lib/scroll-within";
@@ -15,7 +16,7 @@ import { finishKeyFocus, useKeyFocus, type KeyFocusRequest } from "./key-focus";
 import { AnthropicEveryClaudeBot, OpenAiCompatUrl, OpenCodeProviderKeys, VpsConnection } from "./KeyPanels";
 import { KEY_CONTENT, KEY_ROW, KeyRow, MaskedKey, RowHeading, type KeyStatus } from "./KeyRow";
 
-const CARD = "rounded-xl bg-card in-data-[settings-look=simple]:rounded-[12px] in-data-[settings-look=simple]:border-[0.5px] in-data-[settings-look=simple]:border-(--settings-edge) in-data-[settings-look=simple]:bg-menu";
+const CARD = "rounded-bui-card bg-bui-surface shadow-bui-card";
 const HIGHLIGHT_MS = 1600;
 
 const PANELS: Partial<Record<KeyId, (visible: boolean) => ReactNode>> = {
@@ -63,11 +64,11 @@ function ElsewhereRow({ entry }: { entry: KeyEntry }) {
       <div className={cn("flex flex-col gap-2", KEY_CONTENT)}>
         {saved.configured && <div className="flex"><MaskedKey saved={saved} label={t(entry.labelKey)} /></div>}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          {entry.whereKey && <span className="min-w-0 flex-1 text-[12px] leading-4 text-ink-secondary">{t(entry.whereKey)}</span>}
+          {entry.whereKey && <span className="min-w-0 flex-1 text-[12px] leading-4 text-bui-muted">{t(entry.whereKey)}</span>}
           {opens && (
-            <button type="button" data-key-open className="ui-button shrink-0" onClick={() => dispatch({ type: "toggleAppSettings", open: true, section: opens })}>
+            <BuiButton data-key-open className="shrink-0" onClick={() => dispatch({ type: "toggleAppSettings", open: true, section: opens })}>
               {t("keys.row.open")}
-            </button>
+            </BuiButton>
           )}
         </div>
       </div>
@@ -90,21 +91,20 @@ function KeySection({ id, rows, open, onToggle }: { id: KeySectionId; rows: KeyE
   const count = rows.filter((entry) => connected(entry, state.config)).length;
   return (
     <section data-keys-section={id} aria-labelledby={headId} className={CARD}>
-      <button
-        type="button"
+      <BuiButton data-glide-row="" variant="ghost"
         aria-expanded={open}
         aria-controls={bodyId}
         onClick={onToggle}
-        className="flex w-full cursor-pointer items-center gap-3 rounded-[inherit] px-4 py-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus/60"
+        className="bui-menu-item flex w-full cursor-pointer items-center gap-3 rounded-[inherit] px-4 py-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bui-brand/60"
       >
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span id={headId} className="text-[14px] font-medium leading-5 text-ink">{t(section.titleKey)}</span>
-          <span className="text-[13px] leading-[18px] text-ink-secondary">{t(section.purposeKey)}</span>
+          <span id={headId} className="text-[14px] font-medium leading-5 text-bui-ink">{t(section.titleKey)}</span>
+          <span className="text-[13px] leading-[18px] text-bui-muted">{t(section.purposeKey)}</span>
         </span>
-        {count > 0 && <span className="shrink-0 text-[12px] leading-4 text-ink-secondary">{t("keys.section.connected", { count })}</span>}
-        <ChevronRight size={14} aria-hidden="true" className={cn("shrink-0 text-ink-secondary transition-transform motion-reduce:transition-none", open && "rotate-90")} />
-      </button>
-      <div id={bodyId} hidden={!open} className="flex flex-col gap-0.5 border-t border-hairline/40 px-1 py-1.5 in-data-[settings-look=simple]:border-t-[0.5px] in-data-[settings-look=simple]:border-(--settings-edge)">
+        {count > 0 && <span className="shrink-0 text-[12px] leading-4 text-bui-muted">{t("keys.section.connected", { count })}</span>}
+        <ChevronRight size={14} aria-hidden="true" className={cn("shrink-0 text-bui-muted transition-transform motion-reduce:transition-none", open && "rotate-90")} />
+      </BuiButton>
+      <div id={bodyId} hidden={!open} className="flex flex-col gap-0.5 border-t border-dashed border-bui-line px-1 py-1.5">
         {rows.map((entry) => <KeyCatalogRow key={entry.id} entry={entry} visible={open} />)}
         {id === "voice" && <VoiceEveryReplySetting />}
       </div>
@@ -143,6 +143,7 @@ export function KeysPage({
     KEY_SECTIONS.filter((section) => section.id === "ai" || KEY_CATALOG.some((entry) => entry.section === section.id && connected(entry, state.config)))
       .map((section) => section.id),
   ));
+  const scope = useBuiScope("flex flex-col gap-4");
   const pageRef = useRef<HTMLDivElement>(null);
   const focus = useKeyFocus();
   const q = query.trim().toLowerCase();
@@ -203,30 +204,25 @@ export function KeysPage({
     );
   }
   return (
-    <div ref={pageRef} data-keys-page className="flex flex-col gap-4">
-      <p className="text-[13px] leading-[18px] text-ink-secondary">{t("settings.connections.subtitle")}</p>
-      <div className="flex h-8 items-center gap-2 rounded-lg bg-ink/[0.05] px-[9px]">
-        <Search size={15} aria-hidden="true" className="shrink-0 text-ink-secondary" />
-        <input
-          data-keys-search
-          type="text"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key !== "Escape" || !query) return;
-            event.preventDefault();
-            event.stopPropagation();
-            setQuery("");
-          }}
-          placeholder={t("keys.search.placeholder")}
-          aria-label={t("keys.search.aria")}
-          autoComplete="off"
-          spellCheck={false}
-          className="w-full min-w-0 bg-transparent text-[13px] text-ink placeholder:text-ink-secondary focus:outline-none"
-        />
-      </div>
+    <div ref={pageRef} data-keys-page {...scope}>
+      <p className="text-[13px] leading-[18px] text-bui-muted">{t("settings.connections.subtitle")}</p>
+      <BuiSearch
+        dataAttributes={{ "data-keys-search": "" }}
+        value={query}
+        onChange={setQuery}
+        onKeyDown={(event) => {
+          if (event.key !== "Escape" || !query) return;
+          event.preventDefault();
+          event.stopPropagation();
+          setQuery("");
+        }}
+        placeholder={t("keys.search.placeholder")}
+        label={t("keys.search.aria")}
+        autoComplete="off"
+        spellCheck={false}
+      />
       {sections.length === 0 ? (
-        <p data-keys-empty className="px-1 text-[13px] leading-[18px] text-ink-secondary">{t("keys.search.none", { query: query.trim() })}</p>
+        <p data-keys-empty className="px-1 text-[13px] leading-[18px] text-bui-muted">{t("keys.search.none", { query: query.trim() })}</p>
       ) : sections.map(({ id, rows: sectionRows }) => (
         <KeySection
           key={id}

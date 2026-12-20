@@ -1,5 +1,5 @@
 import type { CloudBackend } from "../../shared/wire";
-import { cn } from "@/lib/cn";
+import { SegmentedControl } from "@/beautiful";
 import { useStore } from "@/state/store";
 import { t } from "@/lib/i18n";
 
@@ -15,30 +15,21 @@ export function CloudBackendPicker({
   const { state } = useStore();
   if (state.config?.cloudHome) return null;
   return (
-    <div className="mt-3 rounded-lg bg-inset p-3">
-      <div className="text-[12px] font-medium text-ink">{compact ? t("botAccess.cloud.provider") : t("botAccess.cloud.backend")}</div>
-      <div className="mt-0.5 text-[12px] text-ink-secondary">
+    <div className="mt-3 rounded-bui-control bg-bui-inset p-3">
+      <div className="text-[12px] font-medium text-bui-ink">{compact ? t("botAccess.cloud.provider") : t("botAccess.cloud.backend")}</div>
+      <div className="mt-0.5 text-[12px] text-bui-muted">
         {compact
           ? value === "vps" ? t("botAccess.cloud.vpsDescription") : t("botAccess.cloud.hostedDescription")
           : value === "vps"
           ? t("botAccess.cloud.vpsAutoDescription")
           : t("botAccess.cloud.hostedBackendDescription")}
       </div>
-      <div className="mt-2 flex overflow-hidden rounded-lg border border-hairline/40">
-        {(["box", "vps"] as const).map((backend, i) => (
-          <button
-            key={backend}
-            onClick={() => onChange(backend)}
-            className={cn(
-              "flex-1 py-1.5 text-[12px]",
-              i > 0 && "border-l border-hairline/40",
-              value === backend ? "bg-raised text-ink" : "text-ink-secondary interaction:bg-raised/50 hover:text-ink",
-            )}
-          >
-            {backend === "vps" ? t("botAccess.cloud.selfHostedVps") : t("botAccess.cloud.boat")}
-          </button>
-        ))}
-      </div>
+      <SegmentedControl<CloudBackend> roleMode="buttons" label={compact ? t("botAccess.cloud.provider") : t("botAccess.cloud.backend")}
+        className="bui-segments-fill mt-2" value={value} onChange={onChange}
+        options={[
+          { value: "box", label: t("botAccess.cloud.boat") },
+          { value: "vps", label: t("botAccess.cloud.selfHostedVps") },
+        ]} />
     </div>
   );
 }

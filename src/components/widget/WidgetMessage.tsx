@@ -1,3 +1,4 @@
+import { BuiButton, useBuiScope } from "@/beautiful";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { CircleAlert, X } from "lucide-react";
 import { useStore, type Message } from "@/state/store";
@@ -13,7 +14,7 @@ import {
   PHONE_PAIRING_ACTION, widgetActions, widgetFields, widgetInitialValues, widgetScope, widgetString, type WidgetField, type WidgetNode, type WidgetOther, type WidgetPayload,
   type WidgetSettled, type WidgetValues,
 } from "../../../shared/widget";
-import { STATUS_TEXT_ACTION, AskSettledLine, returnFocusToComposer } from "../AskCard";
+import { AskSettledLine, returnFocusToComposer } from "../AskCard";
 import { plainBotBubble } from "../chat-bubble";
 import { WidgetBody } from "./WidgetBody";
 import { WIDGET_COMPACT_BELOW, widgetActionUrl, widgetThreadTarget, WidgetButton, WidgetFormProvider, WidgetGlyph, type WidgetForm } from "./WidgetControls";
@@ -21,7 +22,7 @@ import { kids } from "./widget-style";
 import { newWidgetSendId, sendWidgetAction, type WidgetSendResult } from "./widget-send";
 
 const WIDTH: Record<string, string> = { sm: "max-w-[360px]", md: "max-w-[440px]", lg: "max-w-[600px]", full: "max-w-[600px]" };
-const SURFACE = "w-full overflow-hidden rounded-2xl bg-composer ring-1 ring-composer-ring transition-opacity";
+const SURFACE = "w-full overflow-hidden rounded-bui-card bg-bui-surface shadow-bui-card transition-opacity";
 const SENT_MS = 1600;
 
 function labelledFields(node: WidgetNode, into = new Set<string>()): Set<string> {
@@ -231,27 +232,27 @@ function WidgetCard({ botId, threadId, messageId, payload, viewOnly }: { botId: 
         data-widget={messageId}
         data-widget-state={settled ? "settled" : viewOnly ? "view-only" : pending !== undefined ? "sending" : "live"}
         data-widget-compact={compact || undefined}
-        className={cn("w-full text-start", WIDTH[widgetString(root, "size") ?? "lg"] ?? WIDTH.lg)}
+        {...useBuiScope(cn("bui-widget w-full text-start", WIDTH[widgetString(root, "size") ?? "lg"] ?? WIDTH.lg))}
       >
         <div className={cn(SURFACE, pending !== undefined && "opacity-[0.55]")}>
           {headed && (
             <div className={cn("flex items-start gap-3 px-4 pt-3.5", kids(root).length ? "pb-3" : "pb-3.5")}>
               <div className="min-w-0 flex-1">
                 {statusText && (
-                  <p className={cn("flex items-center gap-1.5 text-[13px] font-semibold leading-[18px] text-accent-text", (title || caption) && "mb-1")}>
+                  <p className={cn("flex items-center gap-1.5 text-[13px] font-semibold leading-[18px] text-bui-link", (title || caption) && "mb-1")}>
                     {typeof status.icon === "string" && <WidgetGlyph name={status.icon} size={14} />}
                     <bdi dir="auto" className="min-w-0 truncate">{statusText}</bdi>
                   </p>
                 )}
-                {title && <div title={title} className="truncate text-[15px] font-semibold leading-6 text-ink"><bdi dir="auto">{title}</bdi></div>}
-                {caption && <div dir="auto" className="mt-0.5 text-[13px] leading-snug text-ink-secondary">{caption}</div>}
+                {title && <div data-hint-truncated="" data-bui-hint={title} className="truncate text-[15px] font-semibold leading-6 text-bui-ink"><bdi dir="auto">{title}</bdi></div>}
+                {caption && <div dir="auto" className="mt-0.5 text-[13px] leading-snug text-bui-muted">{caption}</div>}
               </div>
-              {meta && <span dir="auto" className="mt-1 shrink-0 whitespace-nowrap text-[12px] leading-4 tabular-nums text-ink-tertiary">{meta}</span>}
+              {meta && <span dir="auto" className="mt-1 shrink-0 whitespace-nowrap text-[12px] leading-4 tabular-nums text-bui-muted">{meta}</span>}
             </div>
           )}
           <WidgetBody root={root} headed={headed} />
           {problem && (
-            <div id={errorId} role="alert" className="mx-4 flex items-start gap-2 border-t border-ink/[0.12] pb-3.5 pt-3 text-[13px] leading-[18px] text-danger">
+            <div id={errorId} role="alert" className="mx-4 flex items-start gap-2 border-t border-bui-line pb-3.5 pt-3 text-[13px] leading-[18px] text-bui-danger">
               <CircleAlert aria-hidden="true" size={14} className="mt-0.5 shrink-0" />
               <span dir="auto" className="min-w-0 break-words">{problem.text}</span>
             </div>
@@ -275,9 +276,9 @@ function WidgetCard({ botId, threadId, messageId, payload, viewOnly }: { botId: 
       ariaLabel={name}
       icon={settled.tone === "cancel" ? <X size={13} /> : undefined}
       action={(
-        <button type="button" aria-expanded={details} aria-controls={detailsId} onClick={() => setDetails((open) => !open)} className={STATUS_TEXT_ACTION}>
+        <BuiButton variant="text" aria-expanded={details} aria-controls={detailsId} onClick={() => setDetails((open) => !open)} className="inline-flex items-center gap-1 hover:underline">
           {details ? t("question.hideDetails") : t("question.details")}
-        </button>
+        </BuiButton>
       )}
       detail={details && <div id={detailsId} className="mt-2">{card}</div>}
     >

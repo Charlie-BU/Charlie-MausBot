@@ -20,7 +20,7 @@ let root: Root;
 const onOpen = vi.fn();
 const onUnpin = vi.fn();
 const mount = (bots: Bot[], groups: Group[] = [], current?: { kind: "bot"; botId: string; threadId: string }) => act(async () => {
-  root.render(createElement(PinnedThreads, { bots, groups, queued: {}, now: NOW, current, onOpen, onUnpin }));
+  root.render(createElement(PinnedThreads, { rows: pinnedThreadRows(bots, groups, {}), now: NOW, current, onOpen, onUnpin }));
 });
 const rowTitles = () => [...document.querySelectorAll<HTMLElement>("[data-pinned-row]")].map((row) => row.querySelector("[data-pinned-title]")?.textContent);
 
@@ -60,7 +60,7 @@ describe("the pinned section", () => {
       [], { kind: "bot", botId: "eli", threadId: "open" });
     const rows = [...document.querySelectorAll<HTMLElement>("[data-pinned-row]")];
     expect(rows.map((row) => row.getAttribute("aria-current"))).toEqual(["page", null]);
-    expect(rows[0]!.className.split(" ")).toContain("bg-raised");
+    expect(rows[0]!.className.split(" ")).toContain("bui-thread");
   });
 
   it("gathers a room's pinned conversation too", async () => {

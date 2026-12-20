@@ -30,7 +30,15 @@ const buttons = () => [...dialog()!.querySelectorAll("button")].map((node) => no
 const press = (label: string, within: ParentNode = document) => act(async () => {
   [...within.querySelectorAll("button")].find((node) => node.textContent?.trim() === label || node.getAttribute("aria-label") === label)!.click();
 });
-const key = (name: string, init: KeyboardEventInit = {}) => act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true, ...init })); });
+const key = (name: string, init: KeyboardEventInit = {}) => act(async () => {
+  const event = new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true, ...init });
+  const active = document.activeElement;
+  (active ?? document.body).dispatchEvent(event);
+  if (name === "Tab" && !event.defaultPrevented) {
+    const buttons = Array.from(dialog()!.querySelectorAll<HTMLButtonElement>("button:not(:disabled)"));
+    buttons[buttons.findIndex(node => node === active) + (init.shiftKey ? -1 : 1)]?.focus();
+  }
+});
 
 function bridge(snapshot: Record<string, unknown>) {
   return {
@@ -83,7 +91,7 @@ describe("the bot limit popup", () => {
     expect(plan.upgrade).not.toHaveBeenCalled();
     expect(dialog(), "the card steps aside for the confirmation").toBeNull();
     const confirm = document.querySelector('[role="alertdialog"]')!;
-    expect(confirm.parentElement!.className).toContain("z-[80]");
+    expect(confirm.parentElement!.className).toContain("z-[1550]");
     await press("Upgrade to Pro", confirm);
     expect(plan.upgrade).toHaveBeenCalledExactlyOnceWith("pro", "app_usage");
     expect(dialog()!.querySelector("h2")?.textContent).toBe("You're on Pro now. Your new allowances are ready.");
@@ -140,10 +148,12 @@ describe("the bot limit popup", () => {
 
   it("Escape closes it, and Tab stays inside", async () => {
     await open(bridge({ status: "paid", tier: "starter", usage: STARTER }));
+    const rects = vi.spyOn(HTMLElement.prototype, "getClientRects").mockReturnValue(Object.assign([new DOMRect()], { item: () => new DOMRect() }));
     await key("Tab");
     expect(document.activeElement?.textContent).toBe("Not now");
     await key("Tab", { shiftKey: true });
     await key("Tab", { shiftKey: true });
+    rects.mockRestore();
     expect(document.activeElement?.getAttribute("aria-label")).toBe("Close");
     await key("Escape");
     expect(botLimitShown()).toBe(false);

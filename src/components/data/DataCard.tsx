@@ -1,5 +1,6 @@
-import { useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type RefObject } from "react";
-import { ChevronDown, Download, Loader2 } from "lucide-react";
+import { BuiButton, BuiDropdown, IconLoader, SegmentedControl } from "@/beautiful";
+import { useMemo, useRef, useState, type RefObject } from "react";
+import { ChevronDown, Download } from "lucide-react";
 import { DATA_ROUTES, type DataCard as DataCardModel, type DataColumn, type DataExportFormat, type DataExportRequest, type DataReduction } from "../../../shared/data-surface";
 import { api, type Bot } from "@/state/store";
 import { t } from "@/lib/i18n";
@@ -21,9 +22,9 @@ export interface DataCardProps {
 }
 
 export function RunningStatus({ onCancel }: { onCancel: () => void }) {
-  return <span className="flex items-center gap-2 text-[12px] text-ink-secondary" role="status">
-    <Loader2 size={13} className="animate-spin" aria-hidden="true" />{t("data.card.running")}
-    <button type="button" onClick={onCancel} className="rounded-md border border-hairline/60 px-2 py-0.5 text-ink interaction:bg-raised/50">{t("data.card.cancel")}</button>
+  return <span className="flex items-center gap-2 text-[12px] text-bui-muted" role="status">
+    <IconLoader size={13} aria-hidden="true" />{t("data.card.running")}
+    <BuiButton size="xs" onClick={onCancel}>{t("data.card.cancel")}</BuiButton>
   </span>;
 }
 
@@ -31,9 +32,6 @@ const REDUCTION_KEYS: Record<DataReduction["method"], LocaleKey> = {
   group: "data.card.reduction.group", bins: "data.card.reduction.bins", topN: "data.card.reduction.topN",
   timeBucket: "data.card.reduction.timeBucket", m4: "data.card.reduction.m4", sample: "data.card.reduction.sample", none: "data.card.reduction.none",
 };
-const action = "flex items-center gap-1 rounded-md px-2 py-1 text-[12px] text-ink-secondary interaction:bg-raised/50 hover:text-ink disabled:cursor-not-allowed disabled:opacity-40";
-const menuItem = "rounded-md px-3 py-1.5 text-left text-[12px] interaction:bg-raised/50 disabled:opacity-40";
-
 export function useExportMenu(botId: string, target: Omit<DataExportRequest, "format">, grid: RefObject<DataGridHandle | null>) {
   const [notice, setNotice] = useState<{ kind: "status" | "alert"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -65,19 +63,32 @@ export function ExportMenu({ formats, busy, onExport, onCopyMarkdown }: { format
   const labels: Record<DataExportFormat, string> = {
     csv: t("data.card.exportCsv"), parquet: t("data.card.exportParquet"), xlsx: t("data.card.exportXlsx"), png: t("data.card.exportPng"), svg: "SVG",
   };
-  const close = (event: ReactMouseEvent<HTMLElement>) => event.currentTarget.closest("details")?.removeAttribute("open");
+  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const close = () => {
+    setOpen(false);
+    trigger.current?.focus({ preventScroll: true });
+  };
   return (
-    <details className="relative">
-      <summary role="button" className={cn(action, "list-none cursor-pointer [&::-webkit-details-marker]:hidden")} aria-label={t("data.card.export")} title={t("data.card.export")}>
-        {busy ? <Loader2 size={13} className="animate-spin" aria-hidden="true" /> : <Download size={13} aria-hidden="true" />}<span className="hidden @min-[460px]/data:inline">{t("data.card.export")}</span><ChevronDown size={11} aria-hidden="true" />
-      </summary>
-      <div className="absolute right-0 bottom-full z-20 mb-1 flex max-h-[min(20rem,calc(100cqh-3rem))] w-52 flex-col overflow-y-auto rounded-xl border border-hairline/50 bg-menu p-1.5 shadow-xl">
-        {formats.map((format) => (
-          <button key={format} type="button" className={menuItem} disabled={busy} onClick={(event) => { close(event); onExport(format); }}>{labels[format]}</button>
+    <BuiDropdown open={open} onOpenChange={setOpen} placement="top" align="right" menuWidth={206}
+      menuLabel={t("data.card.export")} menu={<>
+        {formats.map(format => (
+          <BuiButton data-glide-row="" className="bui-menu-item" variant="ghost" key={format} role="menuitem" disabled={busy}
+            onClick={() => { close(); onExport(format); }}>{labels[format]}</BuiButton>
         ))}
-        {onCopyMarkdown && <button type="button" className={menuItem} onClick={(event) => { close(event); onCopyMarkdown(); }}>{t("data.card.copyMarkdown")}</button>}
-      </div>
-    </details>
+        {onCopyMarkdown && (
+          <BuiButton data-glide-row="" className="bui-menu-item" variant="ghost" role="menuitem" onClick={() => { close(); onCopyMarkdown(); }}>
+            {t("data.card.copyMarkdown")}
+          </BuiButton>
+        )}
+      </>}>
+      <BuiButton ref={trigger} size="xs" variant="ghost" aria-label={t("data.card.export")} data-bui-hint={t("data.card.export")}
+        aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {busy ? <IconLoader size={14} aria-hidden /> : <Download size={14} aria-hidden />}
+        <span className="hidden @min-[460px]/data:inline">{t("data.card.export")}</span>
+        <ChevronDown size={11} aria-hidden />
+      </BuiButton>
+    </BuiDropdown>
   );
 }
 
@@ -98,39 +109,40 @@ export function DataCard({ bot, card, theme, running, onCancel }: DataCardProps)
   const actions = <>
     {(card.status === "running" || running) && <RunningStatus onCancel={onCancel} />}
     {card.status === "ready" && card.kind === "chart" && card.vegaLite && (
-      <div className="flex items-center rounded-lg border border-hairline/50 p-0.5">
-        {(["chart", "table"] as const).map((mode) => (
-          <button key={mode} type="button" className={cn(action, view === mode && "bg-inset text-ink")} aria-pressed={view === mode} onClick={() => setView(mode)}>{t(`data.view.${mode}`)}</button>
-        ))}
-      </div>
+      <SegmentedControl size="sm" label={card.title || t("computer.tab.data")} value={view} onChange={setView}
+        options={[
+          { value: "chart", label: t("data.view.chart") },
+          { value: "table", label: t("data.view.table") },
+        ]} />
     )}
     {card.status === "ready" && card.kind !== "text" && (
       <ExportMenu busy={exporter.busy} onExport={(format) => void exporter.exportAs(format)}
         formats={card.kind === "chart" ? ["png", "svg", "csv"] : ["csv", "parquet", "xlsx"]}
         onCopyMarkdown={card.kind === "table" || view === "table" ? () => void exporter.copyMarkdown() : undefined} />
     )}
-    {exporter.notice && <span role={exporter.notice.kind} className={cn("absolute inset-x-0 bottom-full z-10 truncate border-t border-hairline/40 bg-card px-3 py-1 text-[11px]", exporter.notice.kind === "alert" ? "text-danger" : "text-ink-secondary")} title={exporter.notice.text}>{exporter.notice.text}</span>}
+    {exporter.notice && <span role={exporter.notice.kind} className={cn("absolute inset-x-0 bottom-full z-10 max-h-24 overflow-auto break-words border-t border-bui-line bg-bui-elevated px-3 py-2 text-[12px]", exporter.notice.kind === "alert" ? "text-bui-danger" : "text-bui-muted")} title={exporter.notice.text}>{exporter.notice.text}</span>}
   </>;
 
   const table = card.status === "ready" && card.kind !== "text" && !(card.kind === "chart" && card.vegaLite && view === "chart");
   const body = card.status === "running"
-    ? <div className="flex min-h-0 flex-1 items-center justify-center text-[12px] text-ink-secondary"><Loader2 size={18} className="animate-spin" aria-hidden="true" /></div>
+    ? <div className="flex min-h-0 flex-1 items-center justify-center text-[12px] text-bui-muted"><IconLoader size={18} aria-hidden="true" /></div>
     : card.status === "failed"
-      ? <div role="alert" className="min-h-0 flex-1 overflow-auto px-3 py-2 text-[12px] text-danger" data-testid="card-error">
+      ? <div role="alert" className="min-h-0 flex-1 overflow-auto px-3 py-2 text-[12px] text-bui-danger" data-testid="card-error">
           <div className="font-medium">{t("data.card.failed")}{card.error?.line ? ` · ${t("data.card.line", { line: card.error.line })}` : ""}</div>
           <pre className="mt-1 whitespace-pre-wrap break-words font-mono text-[12px]">{card.error?.message}</pre>
-          {card.error?.hint && <p className="mt-1 text-ink-secondary">{card.error.hint}</p>}
+          {card.error?.hint && <p className="mt-1 text-bui-muted">{card.error.hint}</p>}
         </div>
       : card.kind === "chart" && card.vegaLite && view === "chart"
         ? <div className="min-h-0 flex-1 overflow-auto" data-testid="data-chart-viewport"><div className="mx-auto flex h-full min-h-0 w-full max-w-5xl flex-col p-3">
+            {card.title && <h3 className="mb-2 line-clamp-2 shrink-0 break-words text-[14px] font-semibold leading-5" data-hint-truncated="" data-bui-hint={card.title}>{card.title}</h3>}
             <DataChart botId={bot.id} cardId={card.id} spec={card.vegaLite} rowCount={card.rowCount} theme={theme} revision={card.result ?? card.updatedAt} />
-            {reduction && <p className="mt-1 shrink-0 text-[11px] text-ink-tertiary">{reduction}</p>}
+            {reduction && <p className="mt-1 shrink-0 text-[11px] text-bui-muted">{reduction}</p>}
           </div></div>
         : card.kind === "text"
           ? <div className="chat-md min-h-0 flex-1 overflow-auto px-3 py-2 text-[13px]"><ChatMarkdown text={card.text ?? ""} /></div>
           : <DataGrid botId={bot.id} target={target} columns={columns} rowCount={card.rowCount ?? 0} name={card.title} revision={card.result ?? card.updatedAt} handle={grid} footerControls={actions} />;
 
-  return <article className="flex min-h-0 min-w-0 flex-1 flex-col text-ink" data-testid={`data-card-${card.kind}`} data-card-id={card.id} aria-label={card.title}>
+  return <article className="flex min-h-0 min-w-0 flex-1 flex-col text-bui-ink" data-testid={`data-card-${card.kind}`} data-card-id={card.id} aria-label={card.title}>
     {body}
     {!table && <DataResultFooter controls={actions}>{status}</DataResultFooter>}
   </article>;

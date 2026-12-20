@@ -1,3 +1,4 @@
+import { SegmentedControl } from "@/beautiful";
 import { useEffect, useRef, useState } from "react";
 import { Lock, Users } from "lucide-react";
 
@@ -10,7 +11,6 @@ import { markTeamPrivateChatsLineSaid, sharedChatAudience } from "./TeamPrivateC
 
 const SIDES = [{ side: "me", label: "teamSide.me", Icon: Lock }, { side: "team", label: "teamSide.team", Icon: Users }] as const;
 const HINT_KEY = (teamId: string) => `omb.team-side-hint.${teamId}`;
-const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
 
 let openedAtStart: number | null = null;
 /** A conversation the app opened as it started, before it knew this is a team's Cloud, is not one the person asked for. */
@@ -52,7 +52,7 @@ function hintDue(teamId: string): boolean {
 function FirstLine({ teamId }: { teamId: string }) {
   const [due] = useState(() => hintDue(teamId));
   if (!due) return null;
-  return <p role="status" data-team-side-hint className="px-1 pt-1.5 text-[12px] leading-4 text-ink-secondary">{t("teamSide.hint")}</p>;
+  return <p role="status" data-team-side-hint className="px-1 pt-1.5 text-[12px] leading-4 text-bui-muted">{t("teamSide.hint")}</p>;
 }
 
 /**
@@ -79,24 +79,17 @@ export function TeamSideSwitch({ compact, listOnly = false }: { compact: boolean
   };
   return (
     <div data-team-side={side} className={compact ? "mx-auto mb-1" : "px-3 pb-1.5"}>
-      <div role="radiogroup" aria-label={t("teamSide.label")}
-        className={cn("flex rounded-full bg-ink/[0.06] p-0.5 ring-[0.5px] ring-inset ring-ink/[0.07]", compact && "flex-col rounded-[14px]")}>
-        {SIDES.map(({ side: option, label, Icon }) => {
-          const on = option === side;
-          const unread = !on && view.unread[option];
-          return (
-            <button key={option} type="button" role="radio" aria-checked={on} data-team-side-option={option} onClick={() => choose(option)}
-              aria-label={compact ? t(label) : undefined} title={compact ? t(label) : undefined}
-              className={cn("relative flex items-center justify-center gap-1.5 whitespace-nowrap rounded-full font-medium transition-colors", FOCUS,
-                compact ? "size-9 rounded-xl" : "h-8 min-w-0 flex-1 px-3 text-[13px]",
-                on ? "bg-composer text-ink shadow-[0_1px_2px_rgb(0_0_0/0.12)] ring-[0.5px] ring-ink/10" : "text-ink-secondary hover:text-ink")}>
-              {compact ? <Icon size={16} strokeWidth={1.75} aria-hidden="true" /> : t(label)}
-              {unread && <span role="img" data-team-side-unread={option} aria-label={t("task.unread")}
-                className={cn("size-1.5 rounded-full bg-accent", compact && "absolute right-1.5 top-1.5")} />}
-            </button>
-          );
-        })}
-      </div>
+      <SegmentedControl<TeamSide> label={t("teamSide.label")} vertical={compact} value={side} onChange={choose}
+        className="bui-team-side"
+        options={SIDES.map(({ side: option, label, Icon }) => ({
+          value: option,
+          dataAttributes: { "data-team-side-option": option, "aria-label": t(label), "data-bui-hint": compact ? t(label) : undefined },
+          label: <>
+            {compact ? <Icon size={16} strokeWidth={1.75} aria-hidden /> : t(label)}
+            {option !== side && view.unread[option] && <span role="img" data-team-side-unread={option} aria-label={t("task.unread")}
+              className={cn("size-1.5 rounded-full bg-bui-ink", compact && "absolute right-1.5 top-1.5")} />}
+          </>,
+        }))} />
       {!compact && <FirstLine key={team.teamId} teamId={team.teamId} />}
     </div>
   );
@@ -154,7 +147,7 @@ export function TeamAudienceLabel({ bot, group }: { bot?: Bot; group?: Group }) 
   const sharedWith = bot?.tasks?.find((task) => task.threadId === bot.threadId)?.sharedWith?.name;
   const label = readers === "me" ? t("team.privateHeader") : group ? t("teamSide.groupAudience") : sharedChatAudience(teamName, bot?.onlyPeopleAdded, sharedWith);
   return (
-    <div role="note" data-team-audience={readers} className="relative z-[1] flex items-center gap-1 px-2 pb-1 text-[12px] leading-4 text-ink-secondary">
+    <div role="note" data-team-audience={readers} className="relative z-[1] flex items-center gap-1 px-2 pb-1 text-[12px] leading-4 text-bui-muted">
       <Icon size={12} aria-hidden="true" className="shrink-0" /><span className="truncate">{label}</span>
     </div>
   );

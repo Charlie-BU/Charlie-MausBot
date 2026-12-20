@@ -4,11 +4,11 @@ import type { Action, AppState, Bot, Group, Task } from "@/state/store";
 import { cn } from "@/lib/cn";
 import { roomThreadSpeakerId, roomThreadWorking } from "@/lib/room-threads";
 import { t } from "@/lib/i18n";
-import { isArchived, orderedSidebarThreads, orderedThreadList, threadRecency, threadUpdatedLabel } from "./SidebarThreadRow";
+import { formatUpdatedAt, isArchived, orderedSidebarThreads, orderedThreadList, threadRecency, threadUpdatedLabel } from "./SidebarThreadRow";
 import type { SidebarDensity } from "@/lib/sidebar-preferences";
 import { localizedTaskTitle } from "@/lib/task-title";
 import { endedOnFailure } from "@/lib/mascot";
-import { sidebarRowTone } from "./SidebarRowMarkers";
+import { BuiButton, BuiIconButton, BuiListRow, GlideMenu, useBuiScope } from "@/beautiful";
 
 export function sidebarBotActivityTasks(bot: Bot, queued: Record<string, unknown[]>, archivedApprovals = false): Array<Task & { queued: boolean }> {
   const tasks = bot.tasks ?? [{
@@ -127,7 +127,7 @@ export function attentionRowStatus(task: AttentionThread["task"]): { active: boo
   const active = waiting || teammateWait || working || task.queued || task.unread === true;
   const label = waiting ? t("task.waiting") : working ? t("chat.activity.working") : teammateWait ? t("task.waitingOnTeammate") : task.queued ? t("task.queued") : t("task.unread");
   const Icon = waiting ? CircleAlert : working ? Loader2 : teammateWait || task.queued ? Clock3 : BellDot;
-  const colorClass = cn(working && "animate-spin text-success", (waiting || teammateWait) && "text-warning");
+  const colorClass = cn(working && "bui-working", (waiting || teammateWait) && "bui-waiting");
   return { active, Icon, colorClass, label };
 }
 
@@ -188,47 +188,47 @@ export function AttentionThreadRows({ entries, onJump, inset = false, unreadDot 
       const label = t("attention.item", { title: entry.task.title, name, status });
       const unread = unreadDot && entry.task.unread === true;
       const open = isOpenThread(entry, current);
-      return <button key={`${entry.kind}-${entry.kind === "bot" ? entry.botId : entry.groupId}-${entry.task.threadId}`} type="button" aria-label={label} title={label}
-        aria-current={open ? "page" : undefined} data-open-thread={open || undefined}
-        onClick={() => onJump(entry)}
-        className={cn("flex w-full items-center gap-2.5 text-left text-[13px] text-ink transition-colors duration-150", inset ? "rounded-[8px] px-2 py-2" : "px-3.5 py-2", sidebarRowTone(open))}>
-        <Icon size={inset ? 16 : 15} aria-hidden="true" className={cn("shrink-0", colorClass)} />
-        <span className="min-w-0 flex-1">
-          <span className={cn("block truncate", unread && "font-medium text-ink")}>{entry.task.title}</span>
-          <span className="block truncate text-[11px] text-ink-secondary">{name} · {status}</span>
-        </span>
-        {unread && <span data-attention-unread-dot aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-accent" />}
-      </button>;
+      return <BuiListRow key={`${entry.kind}-${entry.kind === "bot" ? entry.botId : entry.groupId}-${entry.task.threadId}`}
+        aria-label={label} tooltip={label} data-hint-truncated="" aria-current={open ? "page" : undefined} data-open-thread={open || undefined}
+        className="bui-thread" data-unread={unread || undefined} onClick={() => onJump(entry)}
+        leading={<Icon size={inset ? 16 : 15} aria-hidden className={colorClass} />}
+        title={entry.task.title} description={<>{name} · {status}</>}
+        trailing={unread && <span data-attention-unread-dot aria-hidden className="bui-unread" />} />;
     })}
   </>;
 }
 
-export function PinnedThreadRows({ entries, now, onJump, onUnpin }: { entries: AttentionThread[]; now: number; onJump: (entry: AttentionThread) => void; onUnpin: (entry: AttentionThread) => void }) {
+export function PinnedThreadRows({ entries, now, onJump, onUnpin, current, inbox }: {
+  entries: AttentionThread[];
+  now: number;
+  onJump: (entry: AttentionThread) => void;
+  onUnpin: (entry: AttentionThread) => void;
+  current?: OpenThread;
+  inbox?: boolean;
+}) {
   return <>
     {entries.map((entry) => {
       const name = attentionOwnerName(entry);
       const status = attentionRowStatus(entry.task);
-      const updated = threadUpdatedLabel(threadRecency(entry.task), now);
-      const byline = status.active ? `${name} · ${status.label}` : updated ? `${name} · ${updated}` : name;
-      const label = t("sidebar.pinnedThreads.item", { title: entry.task.title, name: byline });
-      const unpinLabel = t("sidebar.bot.unpin");
+      const at = threadRecency(entry.task);
+      const updated = inbox || !status.active ? threadUpdatedLabel(at, now) : "";
+      const meta = status.active ? `${name} · ${status.label}` : name;
+      const label = t("sidebar.pinnedThreads.item", { title: entry.task.title, name: updated ? `${meta} · ${updated}` : meta });
       const key = `${entry.kind}-${entry.kind === "bot" ? entry.botId : entry.groupId}-${entry.task.threadId}`;
       const Icon = status.active ? status.Icon : Pin;
-      return <div key={key} className="group/pinned flex w-full items-center">
-        <button type="button" aria-label={label} title={label}
-          onClick={() => onJump(entry)}
-          className="flex min-w-0 flex-1 items-center gap-2.5 px-3.5 py-2 text-left text-[13px] text-ink interaction:bg-raised/50">
-          <Icon size={15} aria-hidden="true" className={cn("shrink-0", status.active ? status.colorClass : "text-ink-secondary")} />
-          <span className="min-w-0 flex-1">
-            <span className="block truncate">{entry.task.title}</span>
-            <span className="block truncate text-[11px] text-ink-secondary">{byline}</span>
-          </span>
-        </button>
-        <button type="button" aria-label={unpinLabel} title={unpinLabel} onClick={() => onUnpin(entry)}
-          className="mr-2 flex size-6 shrink-0 items-center justify-center rounded text-ink-secondary opacity-0 interaction:bg-raised/50 hover:text-ink focus-visible:opacity-100 group-hover/pinned:opacity-100 max-md:opacity-70 touch:opacity-70">
-          <PinOff size={13} aria-hidden="true" />
-        </button>
-      </div>;
+      const open = isOpenThread(entry, current);
+      return (
+        <div key={key} className="bui-pinned">
+          <BuiListRow className="bui-thread" aria-label={label} tooltip={label}
+            data-pinned-row={inbox || undefined} aria-current={open ? "page" : undefined} data-open-thread={open || undefined}
+            onClick={() => onJump(entry)} leading={<Icon size={inbox ? 16 : 15} aria-hidden className={status.active ? status.colorClass : "bui-muted"} />}
+            title={<span data-pinned-title={inbox || undefined}>{entry.task.title}</span>}
+            description={!inbox ? (updated ? `${meta} · ${updated}` : meta) : <>{meta}{updated && <> · <time data-pinned-when
+              dateTime={new Date(at).toISOString()} title={formatUpdatedAt(at)}>{updated}</time></>}</>} />
+          <BuiIconButton size="xs" data-inbox-unpin={inbox || undefined} label={t("sidebar.bot.unpin")} onClick={() => onUnpin(entry)}
+            icon={<PinOff size={13} aria-hidden />} />
+        </div>
+      );
     })}
   </>;
 }
@@ -237,9 +237,10 @@ export function PinnedThreadRows({ entries, now, onJump, onUnpin }: { entries: A
 export function SidebarBotActivity({ bot, rowThreadId, density, pendingQueued, dispatch, waitingOnly = false, runsOnly = false }: { bot: Bot; rowThreadId: string; density: SidebarDensity; pendingQueued: AppState["pendingQueued"]; dispatch: Dispatch<Action>; waitingOnly?: boolean; runsOnly?: boolean }) {
   const others = runsOnly ? [] : (waitingOnly ? threadsWaitingOnPerson : threadsWhenTreeHidden)(bot, pendingQueued);
   const tasks = [...others, ...runningRoutineRuns(bot)].filter((task) => task.threadId !== rowThreadId);
-  if (!tasks.length) return null;
   const iconOnly = density === "icons";
-  return <div data-sidebar-bot-activity={bot.id} className={cn("mb-1 space-y-0.5", !iconOnly && "ml-6")}>
+  const scope = useBuiScope(cn("bui-bot-activity", iconOnly && "is-icons"));
+  if (!tasks.length) return null;
+  return <GlideMenu data-sidebar-bot-activity={bot.id} {...scope}>
     {tasks.map((task) => {
       const waiting = task.activity === "waiting-on-you";
       const teammateWait = !waiting && task.waitingForTeammates === true;
@@ -250,13 +251,17 @@ export function SidebarBotActivity({ bot, rowThreadId, density, pendingQueued, d
       const title = localizedTaskTitle(task.title);
       const label = `${bot.name}: ${title} · ${status}${task.unread && (waiting || working || teammateWait || task.queued) ? ` · ${t("task.unread")}` : ""}`;
       const Icon = waiting ? CircleAlert : working ? Loader2 : teammateWait || task.queued ? Clock3 : pinnedOnly ? Pin : BellDot;
-      return <button key={task.threadId} type="button" data-sidebar-activity-row={task.threadId} aria-label={label} title={label}
+      return <BuiButton data-bui-hint={label} data-glide-row="" variant="ghost" key={task.threadId} data-sidebar-activity-row={task.threadId} aria-label={label}
         onClick={() => dispatch({ type: "switchTask", botId: bot.id, threadId: task.threadId })}
-        className={cn("flex min-h-7 w-full min-w-0 items-center gap-1.5 rounded-md px-2 py-1 text-left text-[11px] outline-none interaction:bg-raised/50 focus-visible:ring-1 focus-visible:ring-accent/60", iconOnly && "justify-center", waiting ? "text-warning" : "text-ink-secondary")}>
-        <Icon size={12} aria-hidden="true" className={cn("shrink-0", working && "animate-spin text-success", teammateWait && "text-warning", task.unread && !waiting && !working && !teammateWait && "text-accent")} />
-        {!iconOnly && <><span className="min-w-0 flex-1 truncate">{title}</span>{!pinnedOnly && <span className="shrink-0 text-[11px] tabular-nums">{waiting ? t("task.waiting") : status}</span>}
-          {task.unread && (waiting || working || teammateWait || task.queued) && <span className="size-1.5 shrink-0 rounded-full bg-accent" aria-hidden="true" />}</>}
-      </button>;
+        className={cn("bui-row", waiting && "bui-waiting")}>
+        <Icon size={13} aria-hidden className={cn(working && "bui-working", teammateWait && "bui-waiting",
+          task.unread && !waiting && !working && !teammateWait && "bui-new")} />
+        {!iconOnly && <>
+          <span className="bui-row-body truncate">{title}</span>
+          {!pinnedOnly && <span className="bui-count">{waiting ? t("task.waiting") : status}</span>}
+          {task.unread && (waiting || working || teammateWait || task.queued) && <span className="bui-unread" aria-hidden />}
+        </>}
+      </BuiButton>;
     })}
-  </div>;
+  </GlideMenu>;
 }

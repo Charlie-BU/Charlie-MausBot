@@ -1,13 +1,9 @@
-import { useContext, useEffect, useRef, type ReactNode, type RefObject } from "react";
+import { useId, type ReactNode, type RefObject } from "react";
 import { AlertTriangle } from "lucide-react";
 import { BuiButton, BuiModal } from "@/beautiful";
-import { overlayPortal as createPortal, useOverlayPhase } from "@/components/ModalPresence";
-import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import { keyboardFocusTarget } from "@/lib/keyboard-focus-target";
 import { Layer } from "./Layer";
-import { useHeldMenuMotion } from "./MenuMotion";
-import { SettingsLook } from "./SettingsPrimitives";
+import { useOverlayPhase } from "./ModalPresence";
 
 export type ConfirmTone = "danger" | "neutral";
 
@@ -25,6 +21,7 @@ export interface ConfirmDialogProps {
   /** A gentler way to the same end, offered beside the confirm button ("Archive instead"). */
   alternative?: { label: string; onClick: () => void };
   pending?: boolean;
+  error?: string | null;
   /** The confirm button waits for a choice the body asks for. */
   confirmDisabled?: boolean;
   returnFocusRef?: RefObject<HTMLElement | null>;
@@ -32,200 +29,40 @@ export interface ConfirmDialogProps {
   layer?: string;
 }
 
-/**
- * Cancel is focused by default so a stray Enter never confirms. Portalled to <body>: the sidebar's translate below md
- * would become the containing block.
- */
-function SettingsConfirmDialog(props: ConfirmDialogProps) {
-  const phase = useOverlayPhase();
-  const { open, onCancel, returnFocusRef } = props;
-  const effectiveOpen = open && phase !== "out";
-
-  return (
-    <Layer modal={effectiveOpen}>
-      <BuiModal
-        open={effectiveOpen}
-        role="alertdialog"
-        title={props.title}
-        closable={!props.pending}
-        maskClosable={!props.pending}
-        escToExit={!props.pending}
-        returnFocusRef={returnFocusRef}
-        closeLabel={props.cancelLabel ?? t("common.cancel")}
-        onClose={onCancel}
-        width="min(420px, 92vw)"
-        footer={
-          <>
-            <BuiButton data-autofocus="" disabled={props.pending} onClick={onCancel}>
-              {props.cancelLabel ?? t("common.cancel")}
-            </BuiButton>
-            {props.alternative && (
-              <BuiButton
-                data-confirm-alternative=""
-                disabled={props.pending}
-                onClick={props.alternative.onClick}
-              >
-                {props.alternative.label}
-              </BuiButton>
-            )}
-            <BuiButton
-              variant="primary"
-              danger={(props.tone ?? "danger") === "danger"}
-              loading={props.pending}
-              disabled={props.pending || props.confirmDisabled}
-              onClick={props.onConfirm}
-            >
-              {props.confirmLabel}
-            </BuiButton>
-          </>
-        }
-      >
-        <div className="text-[13px] leading-relaxed" style={{ color: "var(--b-ink-2)" }}>
-          {props.body}
-        </div>
-      </BuiModal>
-    </Layer>
-  );
-}
-
 export function ConfirmDialog(props: ConfirmDialogProps) {
-  if (useContext(SettingsLook)) return <SettingsConfirmDialog {...props} />;
-  return <AppConfirmDialog {...props} />;
-}
-
-function AppConfirmDialog(props: ConfirmDialogProps) {
-  const { open, onCancel, returnFocusRef } = props;
-  const motion = useHeldMenuMotion(open ? props : null);
-  const dialogRef = useRef<HTMLDivElement>(null);
-  const cancelRef = useRef<HTMLButtonElement>(null);
-  const cancelAction = useRef(onCancel);
-  cancelAction.current = onCancel;
-  useEffect(() => {
-    if (!open) return;
-    const opener = document.activeElement;
-    const keyboardOpener = keyboardFocusTarget();
-    cancelRef.current?.focus();
-    const onKey = (event: KeyboardEvent) => {
-      if (event.defaultPrevented) return;
-      if (event.key === "Escape") {
-        event.preventDefault();
-        cancelAction.current();
-        return;
-      }
-      if (event.key === "Tab") {
-        const controls = dialogRef.current?.querySelectorAll<HTMLElement>("button:not([disabled]), select:not([disabled]), textarea:not([disabled])");
-        if (!controls?.length) { event.preventDefault(); dialogRef.current?.focus(); return; }
-        const first = controls[0]!;
-        const last = controls[controls.length - 1]!;
-        if (event.shiftKey && document.activeElement === first) {
-          event.preventDefault();
-          last.focus();
-        } else if (!event.shiftKey && document.activeElement === last) {
-          event.preventDefault();
-          first.focus();
-        }
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      const target = opener?.isConnected && opener !== document.body ? keyboardOpener : returnFocusRef?.current;
-      target?.focus();
-    };
-  }, [open, returnFocusRef]);
-
-  // Capture the opener above before moving focus on open or pending changes.
-  useEffect(() => {
-    if (!open) return;
-    if (props.pending) dialogRef.current?.focus();
-    else cancelRef.current?.focus();
-  }, [open, props.pending]);
-
-  if (!motion.shown || !motion.value) return null;
-
-  return createPortal(
-    <div
-      className={`fixed inset-0 ${props.layer ?? "z-50"} flex items-center justify-center bg-black/55 p-6`}
-      {...motion.exitProps}
-      data-overlay-fade={motion.closing ? "out" : "in"}
-      onMouseDown={(event) => open && event.target === event.currentTarget && onCancel()}
-    >
-      <ConfirmDialogCard ref={dialogRef} cancelRef={cancelRef} {...motion.value} />
-    </div>,
-    document.body,
-  );
+  const phase = useOverlayPhase();
+  const open = props.open && phase !== "out";
+  return <Layer modal={open}><ConfirmDialogCard {...props} open={open} /></Layer>;
 }
 
 export function ConfirmDialogCard({
-  ref,
-  cancelRef,
-  title,
-  body,
-  confirmLabel,
-  cancelLabel = t("common.cancel"),
-  tone = "danger",
-  icon,
-  onCancel,
-  onConfirm,
-  alternative,
-  pending = false,
-  confirmDisabled = false,
-}: ConfirmDialogProps & {
-  ref?: React.Ref<HTMLDivElement>;
-  cancelRef?: React.Ref<HTMLButtonElement>;
-}) {
+  open, title, body, cancelLabel = t("common.cancel"), confirmLabel, tone = "danger",
+  icon, pending = false, error, confirmDisabled, alternative, onCancel, onConfirm, returnFocusRef, layer,
+}: ConfirmDialogProps) {
+  const bodyId = useId();
   const danger = tone === "danger";
   return (
-    <div
-      ref={ref}
-      role="alertdialog" data-look="dialog"
-      tabIndex={-1}
-      aria-modal="true"
-      aria-busy={pending}
-      aria-labelledby="confirm-dialog-title"
-      aria-describedby="confirm-dialog-body"
-      className={cn(
-        "w-full max-w-[420px] rounded-2xl border bg-panel p-5 shadow-2xl",
-        danger ? "border-danger/30" : "border-hairline/50",
-      )}
+    <BuiModal
+      open={open}
+      backdropLayer={layer}
+      role="alertdialog"
+      layout="confirm"
+      title={<>{icon ?? (danger && <AlertTriangle aria-hidden className="bui-confirm-alert" size={17} />)}{title}</>}
+      describedBy={bodyId}
+      busy={pending}
+      closable={false}
+      maskClosable={!pending}
+      escToExit={!pending}
+      returnFocusRef={returnFocusRef}
+      onClose={onCancel}
+      footer={<>
+        <BuiButton data-autofocus="" disabled={pending} onClick={onCancel}>{cancelLabel}</BuiButton>
+        {alternative && <BuiButton data-confirm-alternative="" disabled={pending} onClick={alternative.onClick}>{alternative.label}</BuiButton>}
+        <BuiButton variant="primary" danger={danger} loading={pending} disabled={confirmDisabled} onClick={onConfirm}>{confirmLabel}</BuiButton>
+      </>}
     >
-      <div className="flex items-start gap-3">
-        <span className={cn("mt-0.5 shrink-0", danger ? "text-danger" : "text-warning")}>
-          {icon ?? <AlertTriangle size={18} />}
-        </span>
-        <div className="min-w-0">
-          <h2 id="confirm-dialog-title" className="text-[15px] font-semibold text-ink">
-            {title}
-          </h2>
-          <p id="confirm-dialog-body" className="mt-1.5 text-[13px] leading-relaxed text-ink-secondary">
-            {body}
-          </p>
-        </div>
-      </div>
-      <div className="mt-5 flex justify-end gap-2">
-        <button
-          ref={cancelRef}
-          type="button"
-          onClick={onCancel}
-          disabled={pending}
-          className="rounded-xl px-4 py-2 text-[13px] text-ink-secondary interaction:bg-raised/50 hover:text-ink"
-        >
-          {cancelLabel}
-        </button>
-        {alternative && <button type="button" data-confirm-alternative onClick={alternative.onClick} disabled={pending}
-          className="rounded-xl bg-accent px-4 py-2 text-[13px] font-medium text-white hover:brightness-110">{alternative.label}</button>}
-        <button
-          type="button"
-          onClick={onConfirm}
-          disabled={pending || confirmDisabled}
-          className={cn(
-            "rounded-xl px-4 py-2 text-[13px] font-medium",
-            danger ? "bg-danger text-white hover:brightness-110" : "bg-accent text-white hover:brightness-110",
-          )}
-        >
-          {confirmLabel}
-        </button>
-      </div>
-    </div>
+      <div id={bodyId} className="bui-confirm-copy">{body}</div>
+      {error && <p role="alert" className="mt-2 text-[13px] text-bui-danger wrap-anywhere">{error}</p>}
+    </BuiModal>
   );
 }

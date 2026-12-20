@@ -1,7 +1,8 @@
+import { BuiButton } from "@/beautiful";
 // On Windows, Antigravity's runtime unpacks a large set of files on every start and leaves them behind when stopped by
 // force.
 import { useState } from "react";
-import { HardDrive, Loader2 } from "lucide-react";
+import { HardDrive } from "lucide-react";
 import { api, type InstanceInfo } from "@/state/store";
 import { t } from "@/lib/i18n";
 
@@ -58,58 +59,52 @@ export function AntigravityFreeSpace({ instance, initial = { kind: "idle" } }: {
 
   const busy = phase.kind === "scanning" || phase.kind === "deleting";
   return (
-    <section className="mt-3 rounded-xl border border-hairline/40 px-3 py-2.5" aria-label={t("engines.freeSpace.title")}>
+    <section className="mt-3 rounded-bui-card border border-bui-line px-3 py-2.5" aria-label={t("engines.freeSpace.title")}>
       <div className="flex flex-wrap items-center gap-2">
         <span className="mr-auto flex min-w-0 max-w-full items-start gap-2">
-          <HardDrive size={13} aria-hidden="true" className="mt-0.5 shrink-0 text-ink-secondary" />
-          <span className="min-w-0 [overflow-wrap:anywhere] text-[12px] font-medium text-ink">{t("engines.freeSpace.title")}</span>
+          <HardDrive size={13} aria-hidden="true" className="mt-0.5 shrink-0 text-bui-muted" />
+          <span className="min-w-0 [overflow-wrap:anywhere] text-[12px] font-medium text-bui-ink">{t("engines.freeSpace.title")}</span>
         </span>
         {(phase.kind === "idle" || phase.kind === "none" || phase.kind === "done" || busy) && (
-          <button
-            type="button"
+          <BuiButton loading={Boolean(busy)} size="sm"
             onClick={() => void scan()}
             disabled={busy}
-            className="flex shrink-0 items-center gap-1 rounded-lg border border-hairline/40 px-3 py-1 text-[12px] text-ink-secondary interaction:bg-raised/50 hover:text-ink disabled:opacity-50"
+            className="shrink-0"
           >
-            {busy && <Loader2 size={12} className="animate-spin" />}
             {t("engines.freeSpace.action")}
-          </button>
+          </BuiButton>
         )}
       </div>
-      <p className="mt-1.5 text-[12px] leading-relaxed text-ink-secondary">{t("engines.freeSpace.intro")}</p>
-      {phase.kind === "scanning" && <p role="status" className="mt-2 text-[12px] text-ink-secondary">{t("engines.freeSpace.scanning")}</p>}
-      {phase.kind === "deleting" && <p role="status" className="mt-2 text-[12px] text-ink-secondary">{t("engines.freeSpace.deleting")}</p>}
-      {phase.kind === "none" && <p role="status" className="mt-2 text-[12px] text-ink-secondary">{t("engines.freeSpace.none")}</p>}
+      <p className="mt-1.5 text-[12px] leading-relaxed text-bui-muted">{t("engines.freeSpace.intro")}</p>
+      {phase.kind === "scanning" && <p role="status" className="mt-2 text-[12px] text-bui-muted">{t("engines.freeSpace.scanning")}</p>}
+      {phase.kind === "deleting" && <p role="status" className="mt-2 text-[12px] text-bui-muted">{t("engines.freeSpace.deleting")}</p>}
+      {phase.kind === "none" && <p role="status" className="mt-2 text-[12px] text-bui-muted">{t("engines.freeSpace.none")}</p>}
       {phase.kind === "found" && (
         <div className="mt-2 flex flex-wrap items-center gap-2">
-          <p role="status" className="flex-1 text-[12px] text-ink">
+          <p role="status" className="flex-1 text-[12px] text-bui-ink">
             {t(phase.complete ? "engines.freeSpace.found" : "engines.freeSpace.foundAtLeast", { size: formatDiskSize(phase.bytes) })}
           </p>
-          <button
-            type="button"
+          <BuiButton variant="ghost" size="sm"
             onClick={() => setPhase({ kind: "idle" })}
-            className="rounded-lg px-3 py-1 text-[12px] text-ink-secondary interaction:bg-raised/50 hover:text-ink"
           >
             {t("common.cancel")}
-          </button>
-          <button
-            type="button"
+          </BuiButton>
+          <BuiButton size="sm"
             onClick={() => void remove()}
-            className="rounded-lg bg-raised px-3 py-1 text-[12px] text-ink interaction:bg-raised/50"
           >
             {t("engines.freeSpace.delete")}
-          </button>
+          </BuiButton>
         </div>
       )}
       {phase.kind === "done" && (
-        <p role="status" className="mt-2 text-[12px] text-ink-secondary">
+        <p role="status" className="mt-2 text-[12px] text-bui-muted">
           {(phase.freedBytes > 0 || phase.remaining === 0) && (
-            <span className="text-success">{t("engines.freeSpace.freed", { size: formatDiskSize(phase.freedBytes) })} </span>
+            <span className="text-bui-success">{t("engines.freeSpace.freed", { size: formatDiskSize(phase.freedBytes) })} </span>
           )}
           {phase.remaining > 0 && t("engines.freeSpace.someLeft")}
         </p>
       )}
-      {error && <p role="alert" className="mt-2 text-[12px] text-danger">{error}</p>}
+      {error && <p role="alert" className="mt-2 text-[12px] text-bui-danger">{error}</p>}
     </section>
   );
 }

@@ -1,6 +1,15 @@
-import { t } from "@/lib/i18n";
+import { t, tFromServer } from "@/lib/i18n";
+import { en, type LocaleKey } from "@/locales";
+import { RESERVED_MCP_NAMES } from "../../shared/mcp-name";
 import type { OptionCardData } from "@/state/store";
 import { noticeText } from "./activity-text";
+
+// A confined run can send its explanation as plain English without a heldCode.
+const routineReasons = ["server.outside.routineFromOutside", "server.outside.routineFromBefore"] as const;
+export function approvalHeldText({ heldCode, held }: Pick<OptionCardData, "heldCode" | "held">): string | undefined {
+  const key = heldCode ?? (held && routineReasons.find(key => en[key] === held));
+  return tFromServer(key, held);
+}
 
 export function approvalDetailText(card: Pick<OptionCardData, "subtitle" | "summaryCode" | "summaryParams">): string {
   return noticeText(card.summaryCode, card.subtitle, card.summaryParams);
@@ -95,4 +104,43 @@ export function composioActionPhrase(tool: string): string | undefined {
   const match = COMPOSIO_TOOL.exec(tool);
   if (!match) return undefined;
   return match[1]!.replace(/_+/g, " ").trim().toLowerCase() || undefined;
+}
+
+const TOOL_LABELS: Record<string, LocaleKey> = {
+  Bash: "approval.tool.runCommand",
+  Read: "approval.tool.readFile",
+  Write: "approval.tool.writeFile",
+  Edit: "approval.tool.editFile",
+  WebFetch: "approval.tool.fetchWebPage",
+  WebSearch: "approval.tool.searchWeb",
+  mcp__composio__COMPOSIO_SEARCH_TOOLS: "approval.tool.searchTools",
+  schedule_routine: "approval.tool.scheduleRoutine",
+  manage_routine: "approval.tool.changeRoutine",
+  stage_skill: "approval.tool.enableSkill",
+  update_skill: "approval.tool.updateSkill",
+  update_profile: "approval.tool.updateProfile",
+  // ACP drivers may send the protocol's toolCall kind as the tool, so every kind maps to a phrase ("shell" is
+  // execute; "tool" is no kind at all).
+  shell: "approval.tool.runCommand",
+  edit: "approval.tool.editFile",
+  read: "approval.tool.readFile",
+  fetch: "approval.tool.fetchWebPage",
+  delete: "approval.tool.deleteFile",
+  think: "approval.tool.think",
+  other: "approval.tool.takeAction",
+  tool: "approval.tool.useTool",
+};
+
+export function toolLabel(tool?: string): string {
+  if (!tool) return t("approval.tool.takeAction");
+  // MCP tool names are `mcp__<server>__<name>`; a server name may itself carry underscores, so the server is the
+  // second `__`-split segment and everything after it is the tool.
+  const mcp = tool.startsWith("mcp__") ? tool.split("__") : undefined;
+  const server = mcp?.[1];
+  const action = (mcp ? mcp.slice(2).join("__") : tool).replace(/_/g, " ");
+  const key = Object.hasOwn(TOOL_LABELS, tool) ? TOOL_LABELS[tool] : undefined;
+  if (key) return t(key);
+  // A custom MCP server's tools read like the app's own unless the card names the server asking.
+  const phrase = mcp ? composioActionPhrase(mcp.slice(2).join("__")) ?? action : action;
+  return server && !RESERVED_MCP_NAMES.has(server) ? `${server} · ${phrase}` : phrase;
 }

@@ -557,7 +557,7 @@ export interface AppState {
   dataResultFocus: { botId: string; id: string; requestId: number; consumed: boolean } | null;
   signInFocus: { botId: string; messageId: string; url: string; site: string; place: import("../../shared/wire").Surface; requestId: number; consumed: boolean } | null;
   dataView: import("@/lib/composer-attachments").DataViewContext | null;
-  focusMessage: { threadId: string; messageId: string; matchText?: string; nonce: number; consumed: boolean } | null;
+  focusMessage: { threadId: string; messageId: string; matchText?: string; loadOlder?: true; nonce: number; consumed: boolean } | null;
   unreadDivider: UnreadDivider | null;
   connected: boolean;
   hydrated?: true;
@@ -616,7 +616,7 @@ export type Action =
   | { type: "webhookDeleted"; webhookId: string }
   | { type: "createRoutine"; input: RoutineInput }
   | { type: "updateRoutine"; routineId: string; patch: Partial<RoutineInput> }
-  | { type: "deleteRoutine"; routineId: string }
+  | { type: "deleteRoutine"; routineId: string; onDeleted?: () => void; onError?: (error: unknown) => void }
   | { type: "runRoutine"; routineId: string; onStarted?: (run: RoutineRun) => void; onError?: (error: unknown) => void; onSettled?: () => void }
   | { type: "cancelRoutineRun"; runId: string }
   | { type: "markRoutineRunSeen"; runId: string }
@@ -693,6 +693,7 @@ export type Action =
       alwaysAllow?: { botId: string; key: string };
       always?: boolean;
       rememberCommand?: boolean;
+      onSettled?: () => void;
       onError?: (message: string) => void;
     }
   | { type: "newTask"; botId: string; projectId?: string; cwd?: string; onCreated?: () => void; onError?: (message: string) => void }
@@ -740,7 +741,7 @@ export type Action =
   | { type: "signInFocusConsumed"; requestId: number }
   | { type: "toggleInspector"; open?: boolean }
   | { type: "toggleActivity"; open?: boolean }
-  | { type: "focusMessage"; threadId: string; messageId: string; matchText?: string }
+  | { type: "focusMessage"; threadId: string; messageId: string; matchText?: string; loadOlder?: true }
   | { type: "focusMessageConsumed"; nonce: number }
   | { type: "unreadDividerDone"; threadId: string }
   | { type: "toggleAppSettings"; open?: boolean; section?: AppSettingsSection; anchor?: string; cloudLink?: boolean; phonePairing?: boolean }
@@ -1383,6 +1384,7 @@ export function reducer(state: AppState, action: Action): AppState {
           threadId: action.threadId,
           messageId: action.messageId,
           matchText: action.matchText,
+          loadOlder: action.loadOlder,
           nonce: (state.focusMessage?.nonce ?? 0) + 1,
           consumed: false,
         },
@@ -2241,7 +2243,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             .then(({ routine }) => rawDispatch({ type: "routinePatched", routine }), showError);
           break;
         case "deleteRoutine":
-          api(`/api/routines/${action.routineId}`, { method: "DELETE" }).catch(showError);
+          api(`/api/routines/${action.routineId}`, { method: "DELETE" }).then(() => {
+            rawDispatch({ type: "routineDeleted", routineId: action.routineId });
+            action.onDeleted?.();
+          }, action.onError ?? showError);
           break;
         case "runRoutine":
           void waitForExecutionSettings(executionBotsBeforeAction)
@@ -2379,7 +2384,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
               // A failed settings flush or grant save stops the response so work never resumes under a stale approval level.
               showError(error);
               action.onError?.(error instanceof Error ? error.message : String(error));
-            });
+            })
+            .finally(action.onSettled);
           break;
         }
         case "answerCard": {

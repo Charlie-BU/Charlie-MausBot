@@ -1,16 +1,20 @@
 import {
   createContext,
   useContext,
+  useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useState,
+  useSyncExternalStore,
   type CSSProperties,
   type HTMLAttributes,
   type ReactNode,
   type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
-import type { BuiTheme } from "./theme";
+import { useAppBuiTheme, type BuiTheme } from "./theme";
+import { BuiTooltip } from "./Tooltip";
 
 // shortcut: skip exit timers under SSR/jsdom/happy-dom so synchronous unmount tests stay deterministic; real browsers run full exit transitions.
 export const isTestDom =
@@ -27,16 +31,13 @@ export function isReducedMotion(): boolean {
 
 export function usePresence(open: boolean, durationMs = 180) {
   const [mounted, setMounted] = useState(open);
-  const [state, setState] = useState<"open" | "closed">(open ? "open" : "closed");
 
   useEffect(() => {
     if (open) {
       setMounted(true);
-      setState("open");
       return;
     }
     if (!mounted) return;
-    setState("closed");
     if (isTestDom || isReducedMotion() || durationMs <= 0) {
       setMounted(false);
       return;
@@ -45,10 +46,43 @@ export function usePresence(open: boolean, durationMs = 180) {
     return () => clearTimeout(timer);
   }, [open, mounted, durationMs]);
 
-  return { mounted, state };
+  return { mounted: open || mounted, state: open ? "open" : "closed", exitProps: open ? {} : { inert: true, "aria-hidden": true } };
 }
 
+const ThemeContext = createContext<BuiTheme | null>(null);
 export const BuiPortalContext = createContext<HTMLElement | null>(null);
+
+export function useBuiScope(className = "") {
+  const theme = useContext(ThemeContext) ?? "system";
+  return { className: `bui ${className}`.trim(), "data-theme": theme };
+}
+
+export function BuiApp({ children }: { children: ReactNode }) {
+  return useContext(ThemeContext) ? children : <BuiRoot>{children}</BuiRoot>;
+}
+
+function BuiRoot({ children }: { children: ReactNode }) {
+  const theme = useAppBuiTheme();
+  useLayoutEffect(() => {
+    const root = document.documentElement.dataset;
+    const previous = root.buiTheme;
+    root.buiTheme = theme;
+    return () => {
+      if (previous === undefined) delete root.buiTheme;
+      else root.buiTheme = previous;
+    };
+  }, [theme]);
+  return (
+    <ThemeContext.Provider value={theme}>
+      <BuiToastHost>{children}</BuiToastHost>
+      <BuiTooltip />
+    </ThemeContext.Provider>
+  );
+}
+
+const noSubscription = () => () => {};
+const bodyHost = () => typeof document === "undefined" ? null : document.body;
+const noHost = () => null;
 
 function isDomElement(node: unknown): node is HTMLElement {
   return Boolean(node && typeof node === "object" && "nodeType" in node && (node as { nodeType: number }).nodeType === 1);
@@ -56,8 +90,8 @@ function isDomElement(node: unknown): node is HTMLElement {
 
 export function usePortalHost(): HTMLElement | null {
   const ctxHost = useContext(BuiPortalContext);
+  const body = useSyncExternalStore(noSubscription, bodyHost, noHost);
   if (isDomElement(ctxHost)) return ctxHost;
-  const body = typeof document !== "undefined" ? document.body : null;
   return isDomElement(body) ? body : null;
 }
 
@@ -73,7 +107,7 @@ export interface BuiProviderProps extends HTMLAttributes<HTMLDivElement> {
 }
 
 export function BuiProvider({
-  theme = "light",
+  theme,
   withToast = true,
   containerRef,
   className = "",
@@ -81,20 +115,25 @@ export function BuiProvider({
   ...rest
 }: BuiProviderProps) {
   const [host, setHost] = useState<HTMLDivElement | null>(null);
+  const parent = useContext(ThemeContext);
+  const activeTheme = theme ?? parent ?? "system";
+  const attach = useCallback((node: HTMLDivElement | null) => {
+    setHost(node);
+    if (containerRef) containerRef.current = node;
+  }, [containerRef]);
   return (
     <div
-      ref={(node) => {
-        setHost(node);
-        if (containerRef) containerRef.current = node;
-      }}
-      data-theme={theme}
+      ref={attach}
+      data-theme={activeTheme}
       className={`bui ${className}`.trim()}
       {...rest}
     >
-      <BuiPortalContext.Provider value={host}>
-        {children}
-        {withToast && <BuiToastHost />}
-      </BuiPortalContext.Provider>
+      <ThemeContext.Provider value={activeTheme}>
+        <BuiPortalContext.Provider value={host}>
+          {withToast && !parent ? <BuiToastHost>{children}</BuiToastHost> : children}
+          {!parent && <BuiTooltip />}
+        </BuiPortalContext.Provider>
+      </ThemeContext.Provider>
     </div>
   );
 }
@@ -103,14 +142,15 @@ export function useFloatingPosition(
   anchorRef: { current: HTMLElement | null },
   open: boolean,
   options: {
-    align?: "left" | "right";
+    align?: "left" | "right" | "center";
     placement?: "top" | "bottom";
     matchWidth?: boolean;
     minWidth?: number;
     estimatedHeight?: number;
+    popupRef?: RefObject<HTMLElement | null>;
   } = {},
 ) {
-  const { align = "left", placement = "bottom", matchWidth = false, minWidth = 132, estimatedHeight = 220 } = options;
+  const { align = "left", placement = "bottom", matchWidth = false, minWidth = 132, estimatedHeight = 220, popupRef } = options;
   const [layout, setLayout] = useState<{ style: CSSProperties; side: "top" | "bottom" }>({
     style: { position: "fixed", top: 0, left: 0, zIndex: 2000, marginTop: 0, marginBottom: 0 },
     side: placement,
@@ -124,11 +164,13 @@ export function useFloatingPosition(
       const rect = el.getBoundingClientRect();
       const vw = window.innerWidth || 1280;
       const vh = window.innerHeight || 800;
-      const width = matchWidth ? Math.max(rect.width, minWidth) : minWidth;
+      const width = Math.min(Math.max(matchWidth ? rect.width : popupRef?.current?.offsetWidth ?? 0, minWidth), vw - 16);
       const spaceBelow = vh - rect.bottom;
       const spaceAbove = rect.top;
       const side: "top" | "bottom" =
-        placement === "top" || (spaceBelow < estimatedHeight && spaceAbove > spaceBelow) ? "top" : "bottom";
+        placement === "top"
+          ? spaceAbove >= estimatedHeight || spaceAbove >= spaceBelow ? "top" : "bottom"
+          : spaceBelow < estimatedHeight && spaceAbove > spaceBelow ? "top" : "bottom";
 
       const style: CSSProperties = {
         position: "fixed",
@@ -137,26 +179,28 @@ export function useFloatingPosition(
         marginBottom: 0,
         ...(matchWidth
           ? {
-              width: Math.min(rect.width || minWidth, vw - 16),
-              minWidth: Math.min(rect.width || minWidth, vw - 16),
+              width,
+              minWidth: width,
               maxWidth: vw - 16,
             }
-          : { minWidth }),
+          : { minWidth: Math.min(minWidth, vw - 16), maxWidth: vw - 16 }),
+        maxHeight: Math.max(48, (side === "top" ? spaceAbove : spaceBelow) - 14),
       };
 
       if (side === "top") {
-        style.bottom = Math.max(8, vh - rect.top + 6);
+        style.bottom = Math.max(8, Math.min(vh - 56, vh - rect.top + 6));
         style.top = "auto";
       } else {
-        style.top = Math.min(vh - 48, rect.bottom + 6);
+        style.top = Math.max(8, Math.min(vh - 56, rect.bottom + 6));
         style.bottom = "auto";
       }
 
       if (align === "right") {
-        style.right = Math.max(8, vw - rect.right);
+        style.right = Math.max(8, Math.min(vw - rect.right, vw - width - 8));
         style.left = "auto";
       } else {
-        style.left = Math.max(8, Math.min(rect.left, vw - width - 8));
+        const left = align === "center" ? rect.left + (rect.width - width) / 2 : rect.left;
+        style.left = Math.max(8, Math.min(left, vw - width - 8));
         style.right = "auto";
       }
 
@@ -164,13 +208,17 @@ export function useFloatingPosition(
     };
 
     update();
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(update) : null;
+    if (anchorRef.current) observer?.observe(anchorRef.current);
+    if (popupRef?.current) observer?.observe(popupRef.current);
     window.addEventListener("scroll", update, true);
     window.addEventListener("resize", update);
     return () => {
+      observer?.disconnect();
       window.removeEventListener("scroll", update, true);
       window.removeEventListener("resize", update);
     };
-  }, [open, anchorRef, align, placement, matchWidth, minWidth, estimatedHeight]);
+  }, [open, anchorRef, align, placement, matchWidth, minWidth, estimatedHeight, popupRef]);
 
   return layout;
 }
@@ -227,7 +275,42 @@ export const buiToast = {
   },
 };
 
-export function BuiToastHost() {
+const ToastContainer = createContext<HTMLElement | null>(null);
+
+// Local actions (e.g. Undo) must be removed with their owner, even if another toast stays on screen.
+export function BuiToast({ message, durationMs, onDone, busy = false, children, ...props }: {
+  message: string;
+  durationMs: number;
+  onDone: () => void;
+  busy?: boolean;
+  children?: ReactNode;
+}) {
+  const container = useContext(ToastContainer);
+  const scope = useBuiScope("bui-toast-host");
+  const [hover, setHover] = useState(false);
+  const [focus, setFocus] = useState(false);
+  const dismiss = useEffectEvent(onDone);
+  const paused = busy || (!!children && (hover || focus));
+  useEffect(() => {
+    if (paused) return;
+    const timer = setTimeout(() => dismiss(), durationMs);
+    return () => clearTimeout(timer);
+  }, [message, durationMs, paused]);
+  const content = (
+    <div {...props} className="bui-toast" role="status" data-state="open"
+      onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}
+      onFocus={() => setFocus(true)} onBlur={() => setFocus(false)}>
+      <span>{message}</span>
+      {children}
+    </div>
+  );
+  if (container) return renderPortal(content, container);
+  return renderPortal(<div {...scope}>{content}</div>, bodyHost());
+}
+
+export function BuiToastHost({ children }: { children?: ReactNode }) {
+  const [container, setContainer] = useState<HTMLDivElement | null>(null);
+  const scope = useBuiScope("bui-toast-host");
   const [items, setItems] = useState<ToastItem[]>(toastItems);
   useLayoutEffect(() => {
     toastListeners.add(setItems);
@@ -236,9 +319,9 @@ export function BuiToastHost() {
       toastListeners.delete(setItems);
     };
   }, []);
-  if (!items.length) return null;
-  return (
-    <div className="bui bui-toast-host" aria-live="polite">
+  return <ToastContainer.Provider value={container}>
+    {children}
+    <div {...scope} ref={setContainer} aria-live="polite">
       {items.map((item) => (
         <div
           key={item.id}
@@ -250,5 +333,5 @@ export function BuiToastHost() {
         </div>
       ))}
     </div>
-  );
+  </ToastContainer.Provider>;
 }

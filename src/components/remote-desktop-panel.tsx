@@ -1,3 +1,4 @@
+import { BuiAlert, BuiButton, GlideMenu, IconLoader, SegmentedControl } from "@/beautiful";
 import { OverlayPresence } from "@/components/ModalPresence";
 import { RightSidePanel, RightSidePanelHeader, useRightSidePanelEscape } from "./RightSidePanel";
 import { boatCapableEngine } from "@/lib/remote-desktop";
@@ -15,7 +16,7 @@ import { api, ApiError, useStore, type Bot } from "@/state/store";
 import { releaseComputerPanelFocus, takeComputerPanelBrowserView, useComputerPanelEntry } from "@/lib/computer-panel-focus";
 import { RoutineEditor } from "./RoutinesPage";
 import { BrowserPanel, type BrowserSignIn } from "./BrowserPanel";
-import { SignInBanner } from "./SignInRequestCard";
+import { SignInBanner } from "./SignInBanner";
 import { openProviderDesktop } from "./computer-takeover";
 import { LocalizedPanelError, panelErrorText } from "@/lib/computer-messages";
 
@@ -228,153 +229,133 @@ export function RemoteDesktopPanel({ bot, closing = false }: { bot: Bot; closing
       ref={panelRef} data-computer-panel data-right-side-panel="computer" data-side-panel-motion={closing ? "out" : "in"} inert={closing} aria-hidden={closing || undefined}>
       <RightSidePanelHeader {...dragProps} label={t("remoteDesktop.close")} onClose={closePanel}>
         <div className="min-w-0 flex-1 truncate">
-          <div className="truncate text-[14px] font-medium text-ink">{t("remoteDesktop.title", { name: bot.name })}</div>
-          <div className="mt-0.5 text-[11px] text-ink-secondary">
+          <div className="truncate text-[14px] font-medium text-bui-ink">{t("remoteDesktop.title", { name: bot.name })}</div>
+          <div className="mt-0.5 text-[11px] text-bui-muted">
             {t(localVm ? "vm.dest.vm" : bot.cloudBackend === "vps" ? "botAccess.cloud.selfHostedVps" : "remoteDesktop.cloudDesktop")}
           </div>
         </div>
-        <div className="flex items-center gap-1">
-          <div className="flex rounded-full bg-inset p-0.5" aria-label={t("computer.tabsAria")}>
-            {(["desktop", "browser"] as const).map((option) => (
-              <button
-                key={option}
-                type="button"
-                onClick={() => setView(option)}
-                aria-pressed={view === option}
-                className={cn("flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px]", view === option ? "bg-card text-ink shadow-sm" : "text-ink-secondary hover:text-ink")}
-              >
-                {option === "desktop" ? <Monitor size={12} /> : <Globe size={12} />}
-                {t(option === "desktop" ? "remoteDesktop.desktop" : "place.browser")}
-              </button>
-            ))}
-          </div>
-        </div>
       </RightSidePanelHeader>
+      <SegmentedControl
+        className="mx-4 my-3" label={t("computer.tabsAria")} value={view}
+        onChange={setView} options={[
+          { value: "desktop", label: <><Monitor size={14} aria-hidden />{t("remoteDesktop.desktop")}</> },
+          { value: "browser", label: <><Globe size={14} aria-hidden />{t("place.browser")}</> },
+        ]}
+      />
 
       {view === "browser" ? (
         <div className="flex min-h-0 flex-1 flex-col px-4 pb-4 pt-1">
           {help?.place === "browser" && <div className="-mt-2 mb-3"><SignInBanner help={help} askerName={asker} onError={setError} /></div>}
           <BrowserPanel bot={bot} signIn={signIn} />
-          {error && <div role="alert" className="mt-2 rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-[12px] text-danger">{error}</div>}
-          <p className="mt-2 text-[11px] leading-relaxed text-ink-secondary">
+          {error && <BuiAlert type="error" className="mt-2" content={error} />}
+          <p className="mt-2 text-[11px] leading-relaxed text-bui-muted">
             {t("remoteDesktop.browserHint")}
           </p>
         </div>
       ) : (
-      <div className="flex flex-1 flex-col items-center gap-4 overflow-y-auto px-6 py-5 text-center">
+      <div className="flex flex-1 flex-col items-center gap-3 overflow-y-auto px-4 pb-5 pt-1 text-center">
         {help && help.place !== "browser" && <div className="-mt-3 w-full"><SignInBanner help={help} askerName={asker} onError={setError} /></div>}
-        <button
-          type="button"
+        <BuiButton variant="ghost"
           onClick={() => void open()}
           disabled={pending || !frame}
-          className="group relative flex aspect-video w-full items-center justify-center overflow-hidden rounded-xl border border-hairline bg-black disabled:cursor-default"
+          className={cn(frame ? "aspect-video" : "min-h-28", "group relative flex h-auto w-full p-0 whitespace-normal shrink-0 items-center justify-center overflow-hidden rounded-bui-card border border-bui-line bg-bui-inset disabled:cursor-default disabled:opacity-100")}
           aria-label={frame ? t("computer.openLiveDesktopAria", { name: bot.name }) : t("remoteDesktop.previewUnavailableLabel")}
         >
           {frame ? (
             <img src={frame} alt={t("remoteDesktop.previewAlt", { name: bot.name })} className="h-full w-full object-contain" />
           ) : previewPending ? (
-            <Loader2 size={22} className="animate-spin text-ink-secondary" />
+            <IconLoader size={22} className="text-bui-muted" />
           ) : (
-            <div className="flex flex-col items-center gap-2 text-ink-secondary">
+            <div className="flex flex-col items-center gap-2 text-bui-muted">
               <ImageOff size={24} />
               <span className="text-[11px]">{t(previewUnavailable ? "remoteDesktop.previewUnavailable" : "remoteDesktop.previewWaiting")}</span>
             </div>
           )}
           {frame && (
-            <span className="absolute inset-x-0 bottom-0 bg-black/65 py-2 text-[11px] font-medium text-white opacity-0 transition-opacity group-hover:opacity-100">
+            <span className="absolute inset-x-0 bottom-0 bg-bui-media/75 py-2 text-[11px] font-medium text-bui-paper opacity-0 transition-opacity touch:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100">
               {t("computer.openLiveDesktop")}
             </span>
           )}
-        </button>
+        </BuiButton>
         <div>
-          <div className="text-[14px] font-medium text-ink">{t("remoteDesktop.openLive")}</div>
-          <p className="mt-2 text-[12px] leading-relaxed text-ink-secondary">
+          <div className="text-[14px] font-medium text-bui-ink">{t("remoteDesktop.openLive")}</div>
+          <p className="mt-2 text-[12px] leading-relaxed text-bui-muted">
             {t("remoteDesktop.relayHint")}
           </p>
         </div>
-        <button
-          type="button"
+        <BuiButton icon={<Monitor size={15} />} loading={Boolean(pending)} variant="primary" block
           onClick={() => void open()}
           disabled={pending}
-          className="flex w-full items-center justify-center gap-2 rounded-lg bg-accent px-4 py-2.5 text-[13px] font-medium text-white hover:brightness-110 disabled:opacity-50"
         >
-          {pending ? <Loader2 size={15} className="animate-spin" /> : <Monitor size={15} />}
           {t(pending ? "settings.updates.opening" : "computer.takeControl")}
-        </button>
+        </BuiButton>
         {error && (
-          <div role="alert" className="w-full rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-left text-[12px] text-danger">
-            {error}
-          </div>
+          <BuiAlert type="error" className="w-full text-left" content={error} />
         )}
-        <p className="text-[11px] leading-relaxed text-ink-secondary">
+        <p className="text-[11px] leading-relaxed text-bui-muted">
           {t("remoteDesktop.accessHint")}
         </p>
 
-        <div className="w-full rounded-xl bg-card p-4 text-left">
+        <GlideMenu className="w-full rounded-bui-card bg-bui-surface p-3 text-start shadow-bui-card">
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-[15px] font-medium text-ink">
-              <CalendarClock size={16} className="text-accent" />
+            <div className="flex items-center gap-2 text-[15px] font-medium text-bui-ink">
+              <CalendarClock size={16} className="text-bui-link" />
               {t("computer.routines.title")}
             </div>
             {botRoutines.length > 0 && (
-              <span className="rounded-full bg-control px-2 py-0.5 text-[10px] font-medium text-ink-secondary">
+              <span className="rounded-full bg-bui-canvas px-2 py-0.5 text-[10px] font-medium text-bui-muted">
                 {botRoutines.length}
               </span>
             )}
           </div>
           {activeRoutineRun && (
-            <button
-              type="button"
+            <BuiButton data-glide-row="" variant="ghost"
               onClick={() => dispatch({ type: "showRoutines" })}
-              className="mt-3 flex w-full items-center gap-2 rounded-lg border border-accent/25 bg-accent/10 px-3 py-2 text-left text-[12px] text-accent interaction:bg-raised/50"
+              className="bui-menu-item mt-3 bg-bui-tint text-bui-link"
             >
               <Loader2 size={13} className={activeRoutineRun.status === "queued" ? "" : "animate-spin"} />
               <span className="min-w-0 flex-1 truncate">
                 {activeRoutineRun.routineName} · {t(activeRoutineRun.status === "waiting" ? "computer.routines.needsYou" : activeRoutineRun.status === "queued" ? "computer.runStatus.queued" : "computer.runStatus.running")}
               </span>
-            </button>
+            </BuiButton>
           )}
           {botRoutines.length > 0 && (
             <div className="mt-3 space-y-1.5">
               {botRoutines.slice(0, 3).map((routine) => (
-                <button
-                  type="button"
+                <BuiButton data-glide-row="" variant="ghost"
                   key={routine.id}
                   onClick={() => dispatch({ type: "showRoutines" })}
-                  className="flex w-full items-center gap-2 rounded-lg bg-inset px-3 py-2 text-left interaction:bg-raised/50"
+                  className="bui-menu-item py-2"
                 >
-                  <span className={cn("size-1.5 shrink-0 rounded-full", routine.enabled ? "bg-success" : "bg-ink-secondary/40")} />
+                  <span className={cn("size-1.5 shrink-0 rounded-full", routine.enabled ? "bg-bui-green" : "bg-bui-muted/40")} />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[13px] font-medium text-ink">{routine.name}</span>
-                    <span className="block truncate text-[11px] text-ink-secondary">
+                    <span className="block truncate text-[13px] font-medium text-bui-ink">{routine.name}</span>
+                    <span className="block truncate text-[11px] text-bui-muted">
                       {routineScheduleLabel(routine)}{routine.runOn === "cloud" ? ` · ${t("remoteDesktop.runsOnVm")}` : ""}
                     </span>
                   </span>
-                  <span className="shrink-0 text-[10px] text-ink-secondary">{nextRunLabel(routine.nextRunAt)}</span>
-                </button>
+                  <span className="shrink-0 text-[10px] text-bui-muted">{nextRunLabel(routine.nextRunAt)}</span>
+                </BuiButton>
               ))}
             </div>
           )}
           <div className="mt-3 flex gap-2">
-            <button
-              type="button"
+            <BuiButton variant="primary" size="sm"
               onClick={() => setCreatingRoutine(true)}
-              className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-accent py-2 text-[13px] font-medium text-white hover:brightness-110"
+              className="flex-1"
             >
               <Plus size={14} />
               {t("computer.routines.create")}
-            </button>
-            <button
-              type="button"
+            </BuiButton>
+            <BuiButton size="sm"
               onClick={() => dispatch({ type: "showRoutines" })}
-              className="flex items-center justify-center gap-1.5 rounded-lg bg-control px-3 py-2 text-[13px] text-ink interaction:bg-raised/50"
-              title={t("computer.routines.openTitle")}
+              data-bui-hint={t("computer.routines.openTitle")}
             >
               <CalendarDays size={14} />
               {t("computer.routines.schedules")}
-            </button>
+            </BuiButton>
           </div>
-        </div>
+        </GlideMenu>
       </div>
       )}
       <OverlayPresence>{creatingRoutine && (

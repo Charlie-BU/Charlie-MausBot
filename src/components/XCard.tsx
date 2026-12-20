@@ -1,5 +1,6 @@
+import { BuiButton, BuiInput } from "@/beautiful";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Check, ExternalLink, Loader2 } from "lucide-react";
+import { Check, ExternalLink } from "lucide-react";
 
 import { api, useStore, type ConfigStatus } from "@/state/store";
 import { activeLocale, t } from "@/lib/i18n";
@@ -10,15 +11,13 @@ import { looksLikeKey, saveCredential, tregVerdict } from "./keys/key-save";
 import { useCloudPlan } from "./ProIntroduction";
 
 const TREG_URL = "https://treg.to";
-const pill = "inline-flex h-7 min-w-[64px] shrink-0 items-center justify-center gap-2 rounded-full bg-control/80 px-3 text-[13px] font-medium leading-5 text-ink transition-colors interaction:bg-raised/50 disabled:opacity-40";
-const field = "h-8 w-full min-w-0 rounded-lg bg-inset px-2.5 text-[13px] text-ink placeholder:text-ink-secondary focus:outline-none focus:ring-1 focus:ring-accent/50";
 
 /** What the card's search box matches. */
 export const X_CARD_SEARCH = "x twitter treg tweets posts";
 
 export function XIcon() {
   return (
-    <svg viewBox="0 0 40 40" className="size-10 shrink-0 rounded-[8px]" aria-hidden="true">
+    <svg viewBox="0 0 40 40" className="size-9 shrink-0 rounded-bui-control" aria-hidden="true">
       <rect width="40" height="40" rx="10" fill="#000" />
       <path transform="translate(9 9) scale(0.9167)" fill="#fff" d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
     </svg>
@@ -146,58 +145,63 @@ export function XCard({ refreshKey = 0, onConnection }: {
 
   const using = status?.using ?? null;
   const usage = status?.usage ? xUsageLines(status.usage) : null;
-  const showForm = status !== null && using !== "own" && (using === null || addingOwn || usage?.usedUp === true);
+  const showForm = status !== null && using !== "own" && (addingOwn || usage?.usedUp === true);
   const description = status === null ? t("apps.x.description")
     : using === "own" ? t("apps.x.own")
       : using === "included" ? t("apps.x.included")
         : connecting && !status.unavailable ? t("apps.x.connecting") : t("apps.x.addKey");
 
   return (
-    <div data-app-tile="x" data-x-state={status === null ? "loading" : using ?? "none"} className="flex min-w-0 flex-col rounded-xl px-2 py-2 transition-colors interaction:bg-raised/50">
+    <div data-app-tile="x" data-x-state={status === null ? "loading" : using ?? "none"} className="bui-catalog-tile">
       <div className="flex items-center gap-3">
         <XIcon />
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-1.5">
-            <span className="truncate text-[14px] font-semibold leading-5 text-ink">{t("apps.x.title")}</span>
-            {using !== null && <Check size={13} strokeWidth={2.5} className="shrink-0 text-success" aria-label={t("apps.connected")} />}
+            <span className="truncate text-[13px] font-semibold leading-5 text-bui-ink">{t("apps.x.title")}</span>
+            {using !== null && <Check size={13} strokeWidth={2.5} className="shrink-0 text-bui-success" aria-label={t("apps.connected")} />}
           </div>
-          <p className="truncate text-[13px] leading-[18px] text-ink-secondary" title={description}>{description}</p>
+          <p className="bui-catalog-desc" title={description}>{description}</p>
         </div>
         {status === null ? (
           loadFailed
-            ? <button type="button" onClick={() => void load(true)} className={pill}>{t("connectors.action.retry")}</button>
-            : <button type="button" disabled className={pill} aria-label={t("common.checking")}><Loader2 size={14} className="animate-spin" /></button>
+            ? <BuiButton size="sm" onClick={() => void load(true)} className="shrink-0">{t("connectors.action.retry")}</BuiButton>
+            : <BuiButton loading size="sm" disabled className="shrink-0" aria-label={t("common.checking")} />
         ) : using === "own" ? (
-          <button type="button" disabled={busy !== null} onClick={() => void test()} className={pill}>
-            {busy === "test" ? <Loader2 size={14} className="animate-spin" /> : t("keys.test")}
-          </button>
+          <BuiButton loading={busy === "test"} size="sm" disabled={busy !== null} onClick={() => void test()} className="shrink-0">
+            {t("keys.test")}
+          </BuiButton>
+        ) : using === null ? (
+          <BuiButton size="sm" disabled={busy !== null} aria-expanded={addingOwn}
+            onClick={() => { setAddingOwn(!addingOwn); setError(null); if (addingOwn) setKey(""); }}>
+            {addingOwn ? t("common.cancel") : t("connectors.action.connect")}
+          </BuiButton>
         ) : null}
       </div>
-      <div className="ps-[52px]">
+      <div className="bui-catalog-details">
         {using === "own" && (
-          <p className="mt-1 text-[12px] leading-relaxed text-ink-secondary">
+          <p className="mt-1 text-[12px] leading-relaxed text-bui-muted">
             {status?.included ? t("apps.x.ownFirst") : t("apps.x.ownBilled")}
           </p>
         )}
         {using === "included" && usage && (
-          <p data-x-usage className={usage.usedUp ? "mt-1 text-[12px] leading-relaxed text-warning" : "mt-1 text-[12px] leading-relaxed text-ink-secondary"}>{usage.line}</p>
+          <p data-x-usage className={usage.usedUp ? "mt-1 text-[12px] leading-relaxed text-bui-warning" : "mt-1 text-[12px] leading-relaxed text-bui-muted"}>{usage.line}</p>
         )}
         {using === "own" && (
-          <button type="button" disabled={busy !== null} onClick={() => void remove()} className="mt-1.5 inline-flex items-center gap-1.5 text-[12px] text-danger underline underline-offset-2 disabled:opacity-50">
-            {busy === "remove" && <Loader2 size={12} className="animate-spin" aria-hidden="true" />}
+          <BuiButton loading={busy === "remove"} variant="text" disabled={busy !== null} onClick={() => void remove()} className="mt-1.5 inline-flex items-center gap-1.5 text-bui-danger">
             {t("apps.x.remove")}
-          </button>
+          </BuiButton>
         )}
         {using === "included" && !showForm && (
-          <button type="button" onClick={() => { setAddingOwn(true); setError(null); }} className="mt-1.5 inline-block text-[12px] text-accent-text underline underline-offset-2">
+          <BuiButton variant="link" onClick={() => { setAddingOwn(true); setError(null); }} className="mt-1.5">
             {t("apps.x.useOwnKey")}
-          </button>
+          </BuiButton>
         )}
         {showForm && (
           <form data-x-key-form className="mt-2 flex flex-col gap-2" onSubmit={(event) => { event.preventDefault(); void save(); }}>
-            {using === null && <p className="text-[12px] leading-relaxed text-ink-secondary">{t("apps.x.addKeyHelp")}</p>}
+            {using === null && <p className="text-[12px] leading-relaxed text-bui-muted">{t("apps.x.addKeyHelp")}</p>}
             <div className="flex items-center gap-2">
-              <input
+              <BuiInput
+                autoFocus={addingOwn}
                 type="password"
                 autoComplete="off"
                 spellCheck={false}
@@ -205,22 +209,21 @@ export function XCard({ refreshKey = 0, onConnection }: {
                 placeholder={t("keys.treg.placeholder")}
                 value={key}
                 disabled={busy === "save"}
-                onChange={(event) => { setError(null); setKey(event.target.value); }}
+                onChange={(value) => { setError(null); setKey(value); }}
                 onPaste={() => { saveAfterPaste.current = true; }}
-                className={field}
               />
-              <button type="submit" disabled={busy !== null || !key.trim()} className={pill}>
-                {busy === "save" ? <Loader2 size={14} className="animate-spin" /> : t("common.save")}
-              </button>
+              <BuiButton loading={busy === "save"} variant="primary" size="sm" htmlType="submit" disabled={busy !== null || !key.trim()} className="shrink-0">
+                {t("common.save")}
+              </BuiButton>
             </div>
-            <a href={TREG_URL} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[12px] font-medium text-accent-text hover:underline">
+            <a href={TREG_URL} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[12px] font-medium text-bui-link hover:underline">
               {t("keys.treg.link")}
               <ExternalLink size={11} aria-hidden="true" />
             </a>
           </form>
         )}
-        {verdict && <p role="status" className="mt-1.5 text-[12px] text-ink-secondary">{verdict}</p>}
-        {error && <p role="alert" className="mt-1.5 text-[12px] text-danger">{error}</p>}
+        {verdict && <p role="status" className="mt-1.5 text-[12px] text-bui-muted">{verdict}</p>}
+        {error && <p role="alert" className="mt-1.5 text-[12px] text-bui-danger">{error}</p>}
       </div>
     </div>
   );

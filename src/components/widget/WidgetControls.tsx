@@ -1,8 +1,10 @@
+import { BuiButton, BuiCheckbox, BuiDatePicker, BuiInput, BuiRadio, BuiTextArea } from "@/beautiful";
 import { Select } from "../Select";
 import { createContext, useContext, type Ref } from "react";
-import { Calendar, Check, LoaderCircle, X } from "lucide-react";
+import { Check, LoaderCircle, X } from "lucide-react";
 import { cn } from "@/lib/cn";
-import { t } from "@/lib/i18n";
+import { intlLocale, t } from "@/lib/i18n";
+import { calendarLabels } from "@/lib/calendar-labels";
 import {
   WIDGET_LIMITS, threadActionTarget, widgetNumber, widgetString, widgetTakesOther, type WidgetActionEntry, type WidgetField, type WidgetNode, type WidgetOther, type WidgetValues,
 } from "../../../shared/widget";
@@ -61,18 +63,6 @@ export function WidgetGlyph({ name, size = 16, className }: { name: unknown; siz
 }
 
 
-const BUTTON =
-  "inline-flex h-9 max-w-full shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-4 text-[14px] font-medium leading-5 transition-[background-color,color,filter,opacity] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-45 aria-busy:opacity-100";
-
-/** inset-ring, never ring-inset: this theme has a colour named `inset`, so ring-inset also paints the ring in it. */
-const BUTTON_LOOK: Record<string, string> = {
-  primary: "bg-accent text-accent-ink enabled:hover:brightness-110",
-  secondary: "bg-ink/[0.07] text-ink enabled:interaction:bg-raised/50",
-  outline: "bg-composer text-ink inset-ring inset-ring-composer-ring enabled:interaction:bg-raised/50",
-  quiet: "px-2.5 text-ink-secondary enabled:interaction:bg-raised/50 enabled:hover:text-ink",
-  danger: "bg-danger text-danger-ink enabled:hover:brightness-110",
-};
-
 export function widgetActionUrl(entry: WidgetActionEntry | undefined): string | undefined {
   const payload = entry?.client ? entry.action.payload : undefined;
   const url = payload && typeof payload === "object" && !Array.isArray(payload) ? payload.url : undefined;
@@ -99,35 +89,34 @@ export function WidgetButton({ actionRef, label, look, iconStart, iconEnd, block
   const pending = form.pendingRef === actionRef;
   const sent = form.sentRef === actionRef;
   return (
-    <button
-      type="button"
+    <BuiButton
+      variant={look === "primary" || look === "danger" ? "primary" : look === "quiet" ? "ghost" : "default"}
+      danger={look === "danger"}
+      block={block}
       data-widget-ref={actionRef}
       disabled={disabled || !widgetCanPress(form, entry)}
       aria-busy={pending || undefined}
       aria-label={label ? undefined : entry?.label}
-      title={[label, widgetActionUrl(entry)].filter(Boolean).join("\n") || undefined}
+      data-bui-hint={[label, widgetActionUrl(entry)].filter(Boolean).join("\n") || undefined}
       onClick={(event) => {
         event.stopPropagation();
         form.press(actionRef);
       }}
-      className={cn(BUTTON, BUTTON_LOOK[look] ?? BUTTON_LOOK.secondary, block && "flex w-full", !label && "w-9 px-0")}
+      className={cn("bui-widget-button", look === "outline" && "bui-widget-outline", !label && "bui-widget-icon")}
     >
       {pending ? <LoaderCircle aria-hidden="true" size={14} className="shrink-0 animate-spin" />
         : sent ? <Check aria-hidden="true" size={14} className="shrink-0" />
           : iconStart ? <WidgetGlyph name={iconStart} size={14} /> : null}
       {label && <span dir="auto" className="min-w-0 truncate">{label}</span>}
       {iconEnd ? <WidgetGlyph name={iconEnd} size={14} /> : null}
-    </button>
+    </BuiButton>
   );
 }
 
 
-export const WIDGET_FIELD =
-  "block h-9 w-full min-w-0 rounded-lg border border-hairline/40 bg-inset px-3 text-[14px] leading-5 text-ink placeholder:text-ink-tertiary disabled:cursor-not-allowed disabled:opacity-60 user-invalid:border-danger aria-[invalid=true]:border-danger";
-export const WIDGET_BARE =
-  "h-9 min-w-0 max-w-full cursor-pointer rounded-lg border border-transparent bg-transparent text-[14px] font-medium leading-5 text-ink enabled:interaction:bg-raised/50 disabled:cursor-not-allowed disabled:opacity-60 aria-[invalid=true]:border-danger";
-export const WIDGET_FIELD_ACTION =
-  "flex size-7 shrink-0 items-center justify-center rounded-full text-ink-tertiary interaction:bg-raised/50 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus";
+export const WIDGET_FIELD = "bui-widget-field w-full min-w-0";
+export const WIDGET_BARE = "bui-widget-bare min-w-0 max-w-full";
+export const WIDGET_FIELD_ACTION = "size-7 rounded-full";
 
 export type WidgetFieldControl = ReturnType<typeof useWidgetField>;
 
@@ -205,7 +194,7 @@ export function WidgetOtherInput({ name, disabled, focus, ref }: { name: string;
   const form = useWidgetForm();
   const invalid = form.invalid === name;
   return (
-    <input
+    <BuiInput
       ref={ref}
       type="text"
       dir="auto"
@@ -218,60 +207,38 @@ export function WidgetOtherInput({ name, disabled, focus, ref }: { name: string;
       aria-label={t("question.otherPlaceholder")}
       aria-invalid={invalid || undefined}
       aria-describedby={invalid ? form.errorId : undefined}
-      onChange={(event) => form.setOther(name, event.target.value)}
+      onChange={(value) => form.setOther(name, value)}
       className={WIDGET_FIELD}
     />
   );
 }
 
-/** Chromium's own calendar indicator is stretched over the whole field and left invisible; the icon is ours. */
-const DATE_INDICATOR =
-  "[&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-0 [&::-webkit-calendar-picker-indicator]:size-full [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-0";
-
 export function WidgetDatePicker({ node, bare }: { node: WidgetNode; bare: boolean }) {
   const field = useWidgetField(node);
-  // An empty date input shows its own dd/mm/yyyy, so a placeholder stands in until the field is focused.
-  const placeholder = !field.text ? widgetString(node, "placeholder") : undefined;
+  const { disabled, "aria-label": label, "aria-invalid": invalid, "aria-describedby": describedBy, ...control } = field.control;
   return (
-    <span className={cn("min-w-0 items-center gap-1", bare ? "inline-flex" : "flex w-full")}>
-      <span className={cn("relative flex min-w-0 items-center", !bare && "flex-1")}>
-        <Calendar aria-hidden="true" size={14} className={cn("pointer-events-none absolute z-[1] text-ink-secondary", bare ? "start-2" : "start-3")} />
-        <input
-          {...field.control}
-          type="date"
-          value={field.text}
-          min={widgetString(node, "min")}
-          max={widgetString(node, "max")}
-          onChange={(event) => field.set(event.target.value)}
-          className={cn(
-            bare ? WIDGET_BARE : WIDGET_FIELD, "peer relative tabular-nums [color-scheme:var(--code-color-scheme)]", bare ? "ps-7 pe-2" : "ps-8", DATE_INDICATOR,
-            placeholder && "text-transparent focus:text-ink",
-          )}
-        />
-        {placeholder && (
-          <span aria-hidden="true" className={cn("pointer-events-none absolute truncate text-[14px] leading-5 text-ink-tertiary peer-focus:hidden", bare ? "start-7 end-2" : "start-8 end-3")}>
-            {placeholder}
-          </span>
-        )}
-      </span>
-      {node.clearable === true && field.text && !field.disabled && (
-        <button type="button" aria-label={t("widget.clear", { label: field.control["aria-label"] })} onClick={() => field.set("")} className={WIDGET_FIELD_ACTION}>
-          <X aria-hidden="true" size={14} />
-        </button>
+    <div className={cn("min-w-0 items-center gap-1", bare ? "inline-flex" : "flex w-full")}>
+      <BuiDatePicker
+        inputProps={control}
+        value={field.text}
+        onChange={field.set}
+        disabled={disabled}
+        placeholder={widgetString(node, "placeholder")}
+        minDate={widgetString(node, "min")}
+        maxDate={widgetString(node, "max")}
+        labels={calendarLabels}
+        calendarLabel={t("routines.miniCalendar.label")}
+        todayLabel={t("routines.today")}
+        locale={intlLocale().startsWith("zh") ? "zh" : "en"}
+        aria-label={label}
+        aria-invalid={invalid}
+        aria-describedby={describedBy}
+        className={cn("bui-widget-date", bare ? "is-bare max-w-full" : "flex-1")}
+      />
+      {node.clearable === true && field.text && !disabled && (
+        <BuiButton variant="ghost" size="sm" aria-label={t("widget.clear", { label })} onClick={() => field.set("")} className={WIDGET_FIELD_ACTION} icon={<X aria-hidden="true" size={14} />} />
       )}
-    </span>
-  );
-}
-
-const MARK = "shrink-0 peer-focus-visible:ring-2 peer-focus-visible:ring-focus";
-const MARK_IDLE = "shadow-[inset_0_0_0_1.5px_var(--color-ink-tertiary)]";
-
-export function WidgetRadioMark({ on, invalid = false }: { on: boolean; invalid?: boolean }) {
-  return (
-    <span
-      aria-hidden="true"
-      className={cn("size-[18px] rounded-full", MARK, on ? "shadow-[inset_0_0_0_5.5px_var(--color-accent)]" : invalid ? "shadow-[inset_0_0_0_1.5px_var(--color-danger)]" : MARK_IDLE)}
-    />
+    </div>
   );
 }
 
@@ -280,14 +247,9 @@ export function WidgetCheckbox({ node }: { node: WidgetNode }) {
   const checked = field.form.values[field.name] === true;
   const label = widgetString(node, "label");
   return (
-    <label className={cn("relative flex min-h-[44px] min-w-0 items-center gap-3 text-[14px] leading-5 text-ink", field.disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer")}>
-      <input {...field.control} type="checkbox" checked={checked} onChange={(event) => field.set(event.target.checked)} className="peer sr-only" />
-      <span
-        aria-hidden="true"
-        className={cn("flex size-[18px] items-center justify-center rounded-[6px]", MARK, checked ? "bg-accent text-accent-ink" : field.invalid ? "shadow-[inset_0_0_0_1.5px_var(--color-danger)]" : MARK_IDLE)}
-      >
-        {checked && <Check size={12} strokeWidth={2.6} />}
-      </span>
+    <label className={cn("relative flex min-h-[44px] min-w-0 items-center gap-3 text-[14px] leading-5 text-bui-ink", field.disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer")}>
+      <BuiCheckbox {...field.control} checked={checked} onChange={(event) => field.set(event.target.checked)}
+        className="aria-invalid:outline aria-invalid:outline-bui-danger" />
       {label && <span dir="auto" className="min-w-0 flex-1">{label}</span>}
     </label>
   );
@@ -298,18 +260,17 @@ export function WidgetRadioGroup({ node, labelledBy }: { node: WidgetNode; label
   const { id, "aria-invalid": invalid, "aria-describedby": describedBy, "aria-label": ariaLabel } = field.control;
   const choosingOther = field.other !== undefined;
   const choice = (key: string, checked: boolean, onChange: () => void, label: string, first: boolean) => (
-    <label key={key} className={cn("relative inline-flex min-w-0 items-center gap-2 text-[14px] leading-5 text-ink", field.disabled ? "cursor-not-allowed" : "cursor-pointer")}>
-      <input
-        type="radio"
+    <label key={key} className={cn("relative inline-flex min-w-0 items-center gap-2 text-[14px] leading-5 text-bui-ink", field.disabled ? "cursor-not-allowed" : "cursor-pointer")}>
+      <BuiRadio
         name={id}
         value={key}
         checked={checked}
         disabled={field.disabled}
         onChange={onChange}
         data-widget-field={first ? field.name : undefined}
-        className="peer sr-only"
+        aria-invalid={field.invalid || undefined}
+        className="aria-invalid:outline aria-invalid:outline-bui-danger"
       />
-      <WidgetRadioMark on={checked} invalid={field.invalid} />
       <span dir="auto" className="min-w-0">{label}</span>
     </label>
   );
@@ -340,7 +301,7 @@ export function WidgetRadioGroup({ node, labelledBy }: { node: WidgetNode; label
 export function WidgetInput({ node, bare }: { node: WidgetNode; bare: boolean }) {
   const field = useWidgetField(node);
   return (
-    <input
+    <BuiInput
       {...field.control}
       type={widgetString(node, "inputType") ?? "text"}
       dir="auto"
@@ -348,7 +309,7 @@ export function WidgetInput({ node, bare }: { node: WidgetNode; bare: boolean })
       maxLength={WIDGET_LIMITS.fieldValue}
       placeholder={widgetString(node, "placeholder")}
       pattern={widgetString(node, "pattern")}
-      onChange={(event) => field.set(event.target.value)}
+      onChange={(value) => field.set(value)}
       className={cn(WIDGET_FIELD, bare && "w-44 max-w-[60%] text-end")}
     />
   );
@@ -359,14 +320,14 @@ export function WidgetTextarea({ node }: { node: WidgetNode }) {
   const grows = node.autoResize === true;
   const maxRows = widgetNumber(node, "maxRows");
   return (
-    <textarea
+    <BuiTextArea
       {...field.control}
       dir="auto"
       rows={widgetNumber(node, "rows") ?? 3}
       value={field.text}
       maxLength={WIDGET_LIMITS.fieldValue}
       placeholder={widgetString(node, "placeholder")}
-      onChange={(event) => field.set(event.target.value)}
+      onChange={(value) => field.set(value)}
       className={cn(WIDGET_FIELD, "h-auto resize-none py-2", grows && "[field-sizing:content]")}
       style={grows && maxRows ? { maxHeight: maxRows * 20 + 18 } : undefined}
     />

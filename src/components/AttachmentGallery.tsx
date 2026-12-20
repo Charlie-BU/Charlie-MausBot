@@ -1,3 +1,4 @@
+import { BuiButton } from "@/beautiful";
 // Security: local files and videos load only after an explicit action, through the server's exact-message file
 // authorization.
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -279,21 +280,21 @@ function VideoAttachment({ file, message, layout }: {
   const size = layout === "beneath" ? "h-24 w-32" : layout === "oriented" ? "aspect-[4/3] w-48" : CHAT_IMAGE_THUMBNAIL;
   return (
     <div className={cn("group/video relative min-w-0 max-w-full", size)}>
-      <button type="button" aria-haspopup="dialog" title={file.name}
+      <BuiButton variant="ghost" aria-haspopup="dialog" data-bui-hint={file.name}
         aria-label={t("attach.previewVideo", { name: file.name })} onClick={() => setOpen(true)}
-        className={cn("absolute inset-0 flex size-full items-center justify-center overflow-hidden bg-gradient-to-br from-raised to-inset text-ink shadow-sm ring-1 ring-inset ring-hairline/40 focus-visible:outline-2 focus-visible:outline-focus",
-          layout === "beneath" ? "rounded-2xl" : "rounded-lg")}>
-        <span className="flex size-10 items-center justify-center rounded-full bg-black/60 text-white motion-safe:transition-transform motion-safe:group-hover/video:scale-105">
+        className={cn("absolute inset-0 flex p-0 size-full items-center justify-center overflow-hidden bg-gradient-to-br from-bui-canvas to-bui-inset text-bui-ink shadow-bui-card inset-ring inset-ring-bui-line focus-visible:outline-2 focus-visible:outline-bui-brand",
+          layout === "beneath" ? "rounded-bui-window" : "rounded-bui-control")}>
+        <span className="flex size-10 items-center justify-center rounded-full bg-bui-media/60 text-bui-paper motion-safe:transition-transform motion-safe:group-hover/video:scale-105">
           <Play size={18} className="ms-0.5" fill="currentColor" aria-hidden="true" />
         </span>
-        <span className="absolute bottom-2 start-2 flex items-center gap-1 text-[11px] font-medium text-ink-secondary" aria-hidden="true">
+        <span className="absolute bottom-2 start-2 flex items-center gap-1 text-[11px] font-medium text-bui-muted" aria-hidden="true">
           <Film size={12} />{fileIdentity(file.path).split(".").pop()?.toUpperCase()}
         </span>
-      </button>
-      <div className="absolute end-1 top-1 rounded-full bg-panel/90 [@media(hover:hover)]:opacity-0 group-hover/video:opacity-100 group-focus-within/video:opacity-100">
+      </BuiButton>
+      <div className="absolute end-1 top-1 rounded-full bg-bui-surface/90 opacity-0 touch:opacity-100 group-hover/video:opacity-100 group-focus-within/video:opacity-100">
         <SaveIconButton name={file.name} save={save} retryable={save.retryable} />
       </div>
-      {save.state === "failed" && <p role="alert" title={saveFailureText(save)} className="pointer-events-none absolute inset-x-0 bottom-0 truncate rounded-b-lg bg-panel p-1 text-xs text-danger">{saveFailureText(save)}</p>}
+      {save.state === "failed" && <p role="alert" data-bui-hint={saveFailureText(save)} className="pointer-events-none absolute inset-x-0 bottom-0 truncate rounded-b-lg bg-bui-surface p-1 text-xs text-bui-danger">{saveFailureText(save)}</p>}
       {open && <VideoPreviewDialog file={file} message={message} onClose={() => setOpen(false)} />}
     </div>
   );
@@ -343,7 +344,7 @@ function VideoPreviewDialog({ file, message, onClose }: {
   const label = t("attach.previewVideo", { name });
   return overlayPortal(
     <div ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-label={label} data-overlay-fade="in"
-      className="fixed inset-0 z-[70] flex items-center justify-center overflow-hidden overscroll-none bg-black text-white outline-none"
+      className="fixed inset-0 z-[70] flex items-center justify-center overflow-hidden overscroll-none bg-bui-media text-bui-paper outline-none"
       onClick={event => {
         event.stopPropagation();
         if (event.target === event.currentTarget) onClose();
@@ -351,7 +352,7 @@ function VideoPreviewDialog({ file, message, onClose }: {
       {error ? (
         <div className="flex max-w-sm flex-col items-center gap-3 p-4 text-center text-sm">
           <p role="alert">{error}</p>
-          {!preview && !tooLarge && <button type="button" onClick={() => { setError(""); setAttempt(value => value + 1); }}>{t("chat.retry")}</button>}
+          {!preview && !tooLarge && <BuiButton size="sm" onClick={() => { setError(""); setAttempt(value => value + 1); }}>{t("chat.retry")}</BuiButton>}
           {!preview && <AttachedFileChip file={file} linked={file.linked} message={message} />}
         </div>
       ) : preview ? (
@@ -363,11 +364,11 @@ function VideoPreviewDialog({ file, message, onClose }: {
       )}
       <div className="absolute end-3 top-3 flex items-center gap-2">
         {preview && <a href={preview} download={name} aria-label={t("attach.downloadAria", { name })}
-          className="flex h-10 items-center gap-2 rounded-full bg-white/10 px-3 text-sm hover:bg-white/20">
+          className="flex h-10 items-center gap-2 rounded-full bg-bui-paper/10 px-3 text-sm text-bui-paper hover:bg-bui-paper/20">
           <Download size={16} />{t("attach.download")}
         </a>}
-        <button type="button" aria-label={t("attach.closeVideo")} onClick={onClose}
-          className="flex size-10 items-center justify-center rounded-full bg-white/10 hover:bg-white/20"><X size={20} /></button>
+        <BuiButton variant="ghost" size="sm" aria-label={t("attach.closeVideo")} onClick={onClose}
+          className="size-10 rounded-full bg-bui-paper/10 text-bui-paper hover:bg-bui-paper/20 hover:text-bui-paper" icon={<X size={20} />} />
       </div>
     </div>, document.body,
   );
@@ -453,21 +454,19 @@ function AudioAttachment({ file, message }: { file: GalleryFile; message: Messag
   };
 
   return (
-    <div className="inline-flex w-72 max-w-full flex-col gap-1.5 rounded-2xl border border-hairline/30 bg-inset/60 px-3 py-2.5 text-left">
+    <div className="inline-flex w-72 max-w-full flex-col gap-1.5 rounded-bui-window border border-bui-line bg-bui-inset/60 px-3 py-2.5 text-left">
       <div className="flex items-center gap-2">
-        {src ? <Music size={14} className="shrink-0 text-accent" aria-hidden="true" />
+        {src ? <Music size={14} className="shrink-0 text-bui-link" aria-hidden="true" />
           : (
-            <button type="button" disabled={loading} onClick={() => void load()} aria-label={t("attach.previewAudio", { name: file.name })}
-              className="flex size-7 shrink-0 items-center justify-center rounded-full bg-accent/15 text-accent transition-colors interaction:bg-raised/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:cursor-wait">
-              {loading ? <LoaderCircle size={14} className="animate-spin" /> : <Play size={13} fill="currentColor" />}
-            </button>
+            <BuiButton variant="ghost" size="sm" disabled={loading} onClick={() => void load()} aria-label={t("attach.previewAudio", { name: file.name })}
+              className="size-7" icon={loading ? <LoaderCircle size={14} className="animate-spin" /> : <Play size={13} fill="currentColor" />} />
           )}
-        <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-ink" title={file.name}>{file.name}</span>
-        {src && <a href={src} download={file.name} aria-label={t("attach.saveAria", { name: file.name })} title={t("attach.saveAria", { name: file.name })}
-          className="shrink-0 rounded-lg p-1 text-ink-secondary interaction:bg-raised/50 hover:text-ink"><Download size={14} /></a>}
+        <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-bui-ink" data-hint-truncated="" data-bui-hint={file.name}>{file.name}</span>
+        {src && <a href={src} download={file.name} aria-label={t("attach.saveAria", { name: file.name })} data-bui-hint={t("attach.saveAria", { name: file.name })}
+          className="shrink-0 rounded-bui-control p-1 text-bui-muted interaction:bg-bui-hover hover:text-bui-ink"><Download size={14} /></a>}
       </div>
       {src && !error && <audio src={src} controls autoPlay preload="metadata" aria-label={t("attach.previewAudio", { name: file.name })} onError={() => { setSrc(null); setError(t("attach.audioUnavailable")); }} className="h-9 w-full" />}
-      {error && <p role="alert" className="text-[11px] text-danger">{error}</p>}
+      {error && <p role="alert" className="text-[11px] text-bui-danger">{error}</p>}
     </div>
   );
 }
@@ -544,8 +543,8 @@ export function AttachmentGallery({ images = [], files = [], originals, message,
         {thumbs.length > 0 && (
           <div className="flex max-w-full flex-wrap gap-2">
             {thumbs.map((item) => item.kind === "image" && (
-              <div key={item.key} className="min-w-0 max-w-full" title={item.image.name} {...reveal.targetProps(item.source)}>
-                <AttachmentThumbnail key={item.image.src} image={item.image} fallback={item.fallback && <AttachedFileChip file={item.fallback} linked={item.fallback.linked} message={message} compact />} eager={eager} gallery={previews} onPreview={(items) => setSelected({ image: item.image, items })} className="h-24 w-auto max-w-48 rounded-2xl border-0" />
+              <div key={item.key} className="min-w-0 max-w-full" {...reveal.targetProps(item.source)}>
+                <AttachmentThumbnail key={item.image.src} image={item.image} fallback={item.fallback && <AttachedFileChip file={item.fallback} linked={item.fallback.linked} message={message} compact />} eager={eager} gallery={previews} onPreview={(items) => setSelected({ image: item.image, items })} className="h-24 w-auto max-w-48 rounded-bui-window border-0" />
               </div>
             ))}
           </div>
@@ -563,9 +562,9 @@ export function AttachmentGallery({ images = [], files = [], originals, message,
               ? <span key={`${message.threadId}:${message.messageId}:${item.key}`} className="contents" {...reveal.targetProps(item.source)}><AudioAttachment file={item.file} message={message} /></span>
               : item.kind === "file" && <span key={item.key} className="contents" {...reveal.targetProps(item.source)}><AttachedFileChip file={item.file} linked={item.file.linked} message={message} compact /></span>)}
             {items.length > limit && (
-              <button type="button" onClick={() => setExpanded(!expanded)} aria-expanded={expanded} className="inline-flex h-7 items-center rounded-full px-2.5 text-[13px] leading-none text-ink-secondary transition-colors interaction:bg-raised/50 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">
+              <BuiButton variant="text" onClick={() => setExpanded(!expanded)} aria-expanded={expanded} className="px-2.5 py-1 text-[13px]">
                 {expanded ? t("attach.showLess") : t("attach.moreCount", { count: items.length - limit })}
-              </button>
+              </BuiButton>
             )}
           </div>
         )}
@@ -579,8 +578,8 @@ export function AttachmentGallery({ images = [], files = [], originals, message,
       {media.length > 0 && (
         <div className={cn("max-w-full gap-2", compactMedia ? cn("flex flex-wrap", alignEnd && "justify-end") : cn("grid", media.length === 1 ? "grid-cols-1" : "grid-cols-2"))}>
           {media.map((item) => item.kind === "image" ? (
-            <div key={item.key} className="min-w-0 max-w-full" title={item.image.name} {...reveal.targetProps(item.source)}>
-              <AttachmentThumbnail key={item.image.src} image={item.image} fallback={item.fallback && <AttachedFileChip file={item.fallback} linked={item.fallback.linked} message={message} compact />} eager={eager} gallery={previews} onPreview={(items) => setSelected({ image: item.image, items })} layout={photoStrip} className={cn("max-h-72 max-w-full border-0 bg-transparent", !photoStrip && "rounded-2xl")} />
+            <div key={item.key} className="min-w-0 max-w-full" {...reveal.targetProps(item.source)}>
+              <AttachmentThumbnail key={item.image.src} image={item.image} fallback={item.fallback && <AttachedFileChip file={item.fallback} linked={item.fallback.linked} message={message} compact />} eager={eager} gallery={previews} onPreview={(items) => setSelected({ image: item.image, items })} layout={photoStrip} className={cn("max-h-72 max-w-full border-0 bg-transparent", !photoStrip && "rounded-bui-window")} />
             </div>
           ) : item.kind === "video" && message ? (
             <span key={`${message.threadId}:${message.messageId}:${item.key}`} className="contents" {...reveal.targetProps(item.source)}><VideoAttachment layout={photoStrip} file={item.file} message={message} /></span>
@@ -591,14 +590,14 @@ export function AttachmentGallery({ images = [], files = [], originals, message,
         <div className={cn("flex flex-col gap-1.5", alignEnd ? "items-end" : "items-start")}>
           {documents.map((item) => item.kind === "audio" && message
             ? <span key={`${message.threadId}:${message.messageId}:${item.key}`} className="contents" {...reveal.targetProps(item.source)}><AudioAttachment file={item.file} message={message} /></span>
-            : item.kind === "file" && <span key={item.key} className="contents" {...reveal.targetProps(item.source)}><AttachedFileChip file={item.file} linked={item.file.linked} message={message} className="max-w-full rounded-xl border-hairline/25 bg-transparent" /></span>)}
+            : item.kind === "file" && <span key={item.key} className="contents" {...reveal.targetProps(item.source)}><AttachedFileChip file={item.file} linked={item.file.linked} message={message} className="max-w-full rounded-bui-card border-bui-line/25 bg-transparent" /></span>)}
         </div>
       )}
       {items.length > limit && (
-        <button type="button" onClick={() => setExpanded(!expanded)} aria-expanded={expanded} className={cn("flex min-h-8 items-center gap-1 rounded-lg px-1 py-1 text-[11px] text-ink-secondary transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60", alignEnd && "ms-auto")}>
+        <BuiButton variant="text" onClick={() => setExpanded(!expanded)} aria-expanded={expanded} className={cn("inline-flex min-h-8 items-center gap-1 px-2 text-[12px]", alignEnd && "ms-auto")}>
           {expanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
           {expanded ? t("attach.showLess") : t("attach.showMore", { count: items.length - limit })}
-        </button>
+        </BuiButton>
       )}
       {dialog}{reveal.menu}
     </section>

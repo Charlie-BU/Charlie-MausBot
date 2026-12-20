@@ -1,7 +1,7 @@
 // Security: the invite link is convenience, not a second door; the one-time code still goes to the address itself.
 import { useCallback, useEffect, useState } from "react";
 import { ExternalLink, Link2, Plus, RefreshCw, Users } from "lucide-react";
-import { BuiBadge, BuiButton, BuiInput } from "@/beautiful";
+import { BuiAlert, BuiBadge, BuiButton, BuiInput } from "@/beautiful";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { formatUsd, hasFiniteCost } from "@/lib/usage";
@@ -98,7 +98,7 @@ export function PeopleTable({ people, busy, onRole, onRemove, onLink, readOnly =
   onLink: (person: Person) => void;
   readOnly?: boolean;
 }) {
-  if (people.length === 0) return <p className="text-[13px] text-ink-secondary">{t(readOnly ? "people.portal.empty" : "people.empty")}</p>;
+  if (people.length === 0) return <p className="text-[13px] text-bui-muted">{t(readOnly ? "people.portal.empty" : "people.empty")}</p>;
   return (
     <div className="bui-table-wrap">
       <table className="bui-table">
@@ -115,11 +115,11 @@ export function PeopleTable({ people, busy, onRole, onRemove, onLink, readOnly =
           {people.map((person) => (
             <tr key={person.entry}>
               <td>
-                <span className="block truncate font-medium text-ink">
+                <span className="block truncate font-medium text-bui-ink">
                   {person.isDomain ? t("people.everyoneAt", { domain: person.entry.slice(1) }) : person.entry}
                 </span>
                 {person.devices > 0 && (
-                  <span className="block text-[12px] text-ink-secondary">
+                  <span className="block text-[12px] text-bui-muted">
                     {t("people.devices", { count: String(person.devices) })}
                   </span>
                 )}
@@ -129,7 +129,7 @@ export function PeopleTable({ people, busy, onRole, onRemove, onLink, readOnly =
                   {person.role === "admin" ? t("people.roleAdmin") : t("people.roleMember")}
                 </BuiBadge>
               </td>
-              <td style={{ textAlign: "end", fontVariantNumeric: "tabular-nums" }} className="text-ink-secondary">
+              <td style={{ textAlign: "end", fontVariantNumeric: "tabular-nums" }} className="text-bui-muted">
                 {person.isDomain ? "—" : lastSeenLabel(person.lastSeenAt)}
               </td>
               <td
@@ -147,7 +147,7 @@ export function PeopleTable({ people, busy, onRole, onRemove, onLink, readOnly =
                       disabled={busy}
                       onClick={() => onLink(person)}
                       aria-label={t("people.link")}
-                      title={t("people.link")}
+                      data-bui-hint={t("people.link")}
                       icon={<Link2 size={13} />}
                     />
                     <BuiButton
@@ -181,9 +181,9 @@ export function PeopleTable({ people, busy, onRole, onRemove, onLink, readOnly =
 export function CopyLink({ link }: { link: string }) {
   return (
     <div className="mt-3 flex flex-col gap-1.5 text-[13px]">
-      <div className="text-ink-secondary">{t("people.link")}</div>
+      <div className="text-bui-muted">{t("people.link")}</div>
       <CommandLine command={link} copyLabel={t("people.copy")} />
-      <p className="text-[12px] leading-4 text-ink-secondary">{t("people.linkHint")}</p>
+      <p className="text-[12px] leading-4 text-bui-muted">{t("people.linkHint")}</p>
     </div>
   );
 }
@@ -192,14 +192,14 @@ export function PortalPeople({ peopleUrl, people }: { peopleUrl: string | null; 
   const noop = () => {};
   return (
     <Card title={t("people.title")} subtitle={t("people.portal.subtitle")}>
-      <div data-people-portal className="flex flex-col gap-3 text-[13px] leading-relaxed text-ink-secondary">
+      <div data-people-portal className="flex flex-col gap-3 text-[13px] leading-relaxed text-bui-muted">
         <p>{t("people.portal.managed")}</p>
         {peopleUrl && (
           <a
             href={peopleUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex w-fit items-center gap-2 rounded-lg bg-control px-3 py-2 font-medium text-ink interaction:bg-raised/50"
+            className="flex w-fit items-center gap-2 rounded-bui-control bg-bui-canvas px-3 py-2 font-medium text-bui-ink interaction:bg-bui-hover"
           >
             {t("people.portal.open")} <ExternalLink size={14} aria-hidden="true" />
           </a>
@@ -208,7 +208,7 @@ export function PortalPeople({ peopleUrl, people }: { peopleUrl: string | null; 
       <div className="mt-4">
         <PeopleTable people={people} busy={false} readOnly onRole={noop} onRemove={noop} onLink={noop} />
       </div>
-      <p className="mt-3 text-[12px] leading-relaxed text-ink-secondary">{t("people.portal.note")}</p>
+      <p className="mt-3 text-[12px] leading-relaxed text-bui-muted">{t("people.portal.note")}</p>
     </Card>
   );
 }
@@ -296,7 +296,7 @@ export function PeopleSection({ simple = false, startOpen = false }: { simple?: 
   const portal = membership?.authority === "portal" ? <PortalPeople peopleUrl={membership.peopleUrl} people={people} /> : null;
   const content = (
     <>
-      {emailOffered === false && (!simple || tried) && <p className="mb-3 rounded-lg border border-warning/25 bg-warning/5 px-3 py-2 text-[13px] text-ink-secondary">{t(membership?.pairingCodes === false ? "people.portalSignIn" : "people.notHosted")}</p>}
+      {emailOffered === false && (!simple || tried) && <BuiAlert type="warning" className="mb-3" role="note" content={t(membership?.pairingCodes === false ? "people.portalSignIn" : "people.notHosted")} />}
       <form className="flex flex-wrap items-center gap-2" onSubmit={(event) => { event.preventDefault(); void invite(); }}>
         <BuiInput
           value={draft}
@@ -319,13 +319,13 @@ export function PeopleSection({ simple = false, startOpen = false }: { simple?: 
           onClick={() => void load()}
           disabled={loading || busy}
           aria-label={t("people.refresh")}
-          title={t("people.refresh")}
+          data-bui-hint={t("people.refresh")}
           icon={<RefreshCw size={13} className={cn(loading && "animate-spin")} />}
         />
       </form>
-      <p className="mt-2 text-[12px] leading-relaxed text-ink-secondary">{t("people.inviteHint")}</p>
+      <p className="mt-2 text-[12px] leading-relaxed text-bui-muted">{t("people.inviteHint")}</p>
       {link && <CopyLink link={link} />}
-      {error && <p role="alert" className="mt-2 text-[12px] text-danger">{error}</p>}
+      {error && <p role="alert" className="mt-2 text-[12px] text-bui-danger">{error}</p>}
       <div className="mt-4">
         <PeopleTable
           people={people}
@@ -335,7 +335,7 @@ export function PeopleSection({ simple = false, startOpen = false }: { simple?: 
           onLink={(person) => setLink(inviteLink(base, person.entry))}
         />
       </div>
-      {!simple && <p className="mt-3 text-[12px] leading-relaxed text-ink-secondary">{t("people.note")}</p>}
+      {!simple && <p className="mt-3 text-[12px] leading-relaxed text-bui-muted">{t("people.note")}</p>}
     </>
   );
   if (simple) {
@@ -343,14 +343,14 @@ export function PeopleSection({ simple = false, startOpen = false }: { simple?: 
       <div data-people-summary="">
         {/* Drawn like the name row above it, a round mark then two lines, so the Account card has one text edge. */}
         <div role="group" aria-label={t("people.title")} className="flex min-w-0 items-center gap-3 px-4 py-[13px]">
-          <span aria-hidden="true" className="flex size-11 shrink-0 items-center justify-center rounded-full bg-ink/[0.06] text-ink-secondary"><Users size={20} /></span>
+          <span aria-hidden="true" className="flex size-11 shrink-0 items-center justify-center rounded-full bg-bui-canvas text-bui-muted"><Users size={20} /></span>
           <div className="min-w-0 flex-1">
-            <div className="truncate text-[14px] leading-5 text-ink">{t("people.title")}</div>
-            <div className="text-[13px] leading-[18px] text-ink-secondary">{t("settings.simple.people")}</div>
+            <div className="truncate text-[14px] leading-5 text-bui-ink">{t("people.title")}</div>
+            <div className="text-[13px] leading-[18px] text-bui-muted">{t("settings.simple.people")}</div>
           </div>
-          <button type="button" aria-expanded={open} className="ui-button shrink-0" onClick={() => setOpen(!open)}>
+          <BuiButton aria-expanded={open} className="shrink-0" onClick={() => setOpen(!open)}>
             {open ? t("common.done") : t("settings.simple.people.invite")}
-          </button>
+          </BuiButton>
         </div>
         {open && <div className="px-3.5 pb-3.5 pt-1">{portal ?? content}</div>}
       </div>

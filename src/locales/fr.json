@@ -3900,5 +3900,10 @@
   "chat.notice.phone.denied.alarms": "Les alarmes ne sont pas autorisées sur le téléphone",
   "chat.notice.phone.write.PHONE_CREATE_ALARM": "Créer une alarme sur {phone}",
   "chat.notice.phone.write.PHONE_UPDATE_ALARM": "Mettre à jour une alarme sur {phone}",
-  "chat.notice.phone.write.PHONE_DELETE_ALARM": "Supprimer une alarme sur {phone}"
+  "chat.notice.phone.write.PHONE_DELETE_ALARM": "Supprimer une alarme sur {phone}",
+  "routines.repeat.interval": "Intervalle fixe",
+  "routines.interval.on": "Jours d’exécution",
+  "routines.interval.during": "Plage horaire",
+  "routines.interval.ends": "Fin",
+  "routines.editor.currentSetupHint": "Utilise le modèle et l’ordinateur configurés pour le bot. Il peut s’agir de votre propre serveur."
 }

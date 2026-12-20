@@ -7157,5 +7157,10 @@
   "chat.notice.phone.denied.alarms": "Alarmy nie są dozwolone w telefonie",
   "chat.notice.phone.write.PHONE_CREATE_ALARM": "Utwórz alarm w {phone}",
   "chat.notice.phone.write.PHONE_UPDATE_ALARM": "Zaktualizuj alarm w {phone}",
-  "chat.notice.phone.write.PHONE_DELETE_ALARM": "Usuń alarm w {phone}"
+  "chat.notice.phone.write.PHONE_DELETE_ALARM": "Usuń alarm w {phone}",
+  "routines.repeat.interval": "Stały odstęp",
+  "routines.interval.on": "Dni uruchamiania",
+  "routines.interval.during": "Przedział czasu",
+  "routines.interval.ends": "Koniec",
+  "routines.editor.currentSetupHint": "Używa modelu i komputera skonfigurowanych dla bota. Możesz też użyć własnego serwera."
 }

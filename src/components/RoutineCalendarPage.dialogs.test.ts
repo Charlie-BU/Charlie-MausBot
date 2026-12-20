@@ -1,17 +1,12 @@
-import { Children, createElement, isValidElement, type ReactElement, type ReactNode, type RefObject } from "react";
+// @vitest-environment happy-dom
+import { createElement, type ReactNode } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { flushSync } from "react-dom";
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Bot } from "@/state/store";
 import type { Routine, RoutineRun } from "../../shared/routines";
 
-const fixture = vi.hoisted(() => {
-  vi.stubGlobal("window", {});
-  vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {} });
-  return { calls: [] as { ref: RefObject<unknown>; onClose: () => void }[] };
-});
-vi.mock("@/hooks/use-modal-dialog", () => ({
-  useModalDialog: (ref: RefObject<unknown>, onClose: () => void) => { fixture.calls.push({ ref, onClose }); },
-}));
 vi.mock("@/state/store", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/state/store")>();
   return { ...original, useStore: () => ({ state: original.initialState, dispatch: vi.fn() }) };
@@ -36,20 +31,18 @@ const routine: Routine = {
   nextRunAt: null, createdAt: 1, updatedAt: 1,
 };
 
-type Props = { children?: ReactNode; ref?: unknown; role?: string; tabIndex?: number; onClick?: () => void; [key: string]: unknown };
-function nodes(value: ReactNode): ReactElement<Props>[] {
-  return Children.toArray(value).flatMap((child) => isValidElement<Props>(child) ? [child, ...nodes(child.props.children)] : []);
+let root: Root;
+function mount(element: () => ReactNode) {
+  const host = document.body.appendChild(document.createElement("div"));
+  root = createRoot(host);
+  flushSync(() => root.render(createElement(element)));
+  return document.body;
 }
-function render(element: () => ReactNode) {
-  let tree: ReactNode;
-  function Capture() { tree = element(); return tree; }
-  renderToStaticMarkup(createElement(Capture));
-  return nodes(tree);
-}
-
-beforeEach(() => { fixture.calls = []; });
-afterAll(() => vi.unstubAllGlobals());
-afterEach(() => setLocale("en"));
+afterEach(() => {
+  root?.unmount();
+  document.body.replaceChildren();
+  setLocale("en");
+});
 
 describe.each([
   {
@@ -58,22 +51,21 @@ describe.each([
     render: (onClose: () => void) => PausedList({ routines: [routine], bots: [bot], groups: [], onClose, onEdit: vi.fn(), onOpenRoom: vi.fn() }),
   },
 ])("calendar $name dialog", ({ closeLabel, render: dialog }) => {
-  it("hands its dialog element to the modal keyboard handling", () => {
+  it("traps the modal dialog and dismisses on Escape", () => {
     const onClose = vi.fn();
-    const tree = render(() => dialog(onClose));
-    const element = tree.find((node) => node.props.role === "dialog")!;
-    expect(fixture.calls).toHaveLength(1);
-    expect(element.props.ref).toBe(fixture.calls[0]!.ref);
-    expect(element.props.tabIndex).toBe(-1);
-    fixture.calls[0]!.onClose();
+    const element = mount(() => dialog(onClose)).querySelector<HTMLElement>('[role="dialog"][aria-modal="true"]')!;
+    expect(element.tabIndex).toBe(-1);
+    const escape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    element.dispatchEvent(escape);
+    expect(escape.defaultPrevented).toBe(true);
     expect(onClose).toHaveBeenCalledOnce();
   });
 
   it("names its close button", () => {
     const onClose = vi.fn();
-    const close = render(() => dialog(onClose)).find((node) => node.type === "button" && node.props["aria-label"] === closeLabel);
-    expect(close).toBeDefined();
-    close!.props.onClick!();
+    const close = mount(() => dialog(onClose)).querySelector<HTMLButtonElement>(`button[aria-label="${closeLabel}"]`);
+    expect(close).not.toBeNull();
+    close!.click();
     expect(onClose).toHaveBeenCalledOnce();
   });
 });
@@ -85,10 +77,9 @@ describe("calendar event details drawer", () => {
   });
 
   it("is a labelled drawer beside the calendar, not a focus-trapping modal", () => {
-    const tree = render(() => drawer(vi.fn()));
-    expect(tree.find((node) => node.type === "aside" && node.props["aria-label"] === t("routines.drawer.label"))).toBeDefined();
-    expect(tree.some((node) => node.props.role === "dialog")).toBe(false);
-    expect(fixture.calls).toHaveLength(0);
+    const page = mount(() => drawer(vi.fn()));
+    expect(page.querySelector(`aside[aria-label="${t("routines.drawer.label")}"]`)).not.toBeNull();
+    expect(page.querySelector('[role="dialog"], [aria-modal="true"]')).toBeNull();
   });
 
   it("shows a goal with no group as the bot's own, with no group to open", () => {
@@ -117,22 +108,24 @@ describe("calendar event details drawer", () => {
 
   it("names its close button", () => {
     const onClose = vi.fn();
-    const close = render(() => drawer(onClose)).find((node) => node.type === "button" && node.props["aria-label"] === t("routines.drawer.close"));
-    expect(close).toBeDefined();
-    close!.props.onClick!();
+    const close = mount(() => drawer(onClose)).querySelector<HTMLButtonElement>(`button[aria-label="${t("routines.drawer.close")}"]`);
+    expect(close).not.toBeNull();
+    close!.click();
     expect(onClose).toHaveBeenCalledOnce();
   });
 });
 
 describe("calendar event editor", () => {
   it("dims the page behind the editor without blurring it", () => {
-    const tree = render(() => EventEditor({
+    const page = mount(() => EventEditor({
       seed: { kind: "routine", at: 1, durationMinutes: 30, botIds: [bot.id], routine },
       bots: [bot], plain: true, onClose: vi.fn(), onSavedCall: vi.fn(),
     }));
-    const overlay = tree.find((node) => String(node.props.className ?? "").includes("fixed inset-0"))!;
-    expect(overlay.props.className).toContain("ui-scrim");
-    expect(overlay.props.className).not.toMatch(/backdrop-blur|backdrop-filter/);
+    const editor = page.querySelector(".bui-backdrop.bui-backdrop-flat [data-routine-editor]")!;
+    const heading = editor.querySelector(".bui-dialog-title")!;
+    expect(heading.textContent).toBe(t("automations.editor.edit"));
+    expect(editor.getAttribute("aria-labelledby")).toBe(heading.id);
+    expect(editor.hasAttribute("aria-label")).toBe(false);
   });
 
   it.each([

@@ -16,10 +16,10 @@ vi.mock("../../state/api", () => ({
 }));
 
 import { initialState, StoreContext, type AppState } from "@/state/store";
-import { closeInbox, currentInboxPanel, currentInbox, openInbox, readInboxLine, setInboxView } from "@/state/inbox";
+import { beginInboxResponse, closeInbox, currentInboxPanel, currentInbox, doneInboxRow, openInbox, readInboxLine, setInboxView } from "@/state/inbox";
 import type { InboxRow, InboxView } from "../../../shared/inbox";
 import { InboxPanel } from "./InboxPanel";
-import { answerKindOf, choicesLine, headlineOf, nextAfter, recommendedOf } from "./inbox-answer";
+import { answerKindOf, choicesLine, headlineOf, matchesSearch, nextAfter, recommendedOf } from "./inbox-answer";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -76,6 +76,17 @@ afterEach(() => {
 });
 
 describe("the inbox's words", () => {
+  it("names a structured tool request while keeping its arguments searchable and commands intact", () => {
+    const row: InboxRow = { ...why, text: "Approval", card: {
+      title: "Approval", tool: "mcp__composio__COMPOSIO_SEARCH_TOOLS", subtitle: '{"queries":["mail"]}', options: [], requestId: "req-tools",
+    } };
+    expect(headlineOf(row)).toBe("search tools");
+    expect(matchesSearch(row, "search tools")).toBe(true);
+    expect(matchesSearch(row, "mail")).toBe(true);
+    expect(headlineOf({ ...row, card: { ...row.card!, tool: "Bash", subtitle: "[ -f report.md ]" } })).toBe("[ -f report.md ]");
+    expect(headlineOf({ ...row, card: { ...row.card!, subtitle: "[Open report](report.md)" } })).toBe("[Open report](report.md)");
+  });
+
   it("marks the recommended choice, joins the choices and says what a line is about", () => {
     expect(recommendedOf("Small team (Recommended)")).toEqual({ label: "Small team", recommended: true });
     expect(recommendedOf("Enterprise")).toEqual({ label: "Enterprise", recommended: false });
@@ -128,6 +139,123 @@ describe("the inbox tab", () => {
 });
 
 describe("a line read in full", () => {
+  it("advances by identity if a place drops a settled card while a new item arrives, leaving chat focus alone", async () => {
+    await mount();
+    await click('[data-inbox-row="q1"] > button');
+    const chat = document.body.appendChild(document.createElement("textarea"));
+    chat.focus();
+    const arrival = { ...hoster, id: "later", at: AT + 1 };
+    await act(async () => setInboxView(placeView([arrival, why, news])));
+    expect(currentInboxPanel().reading).toBe("q2");
+    expect(document.querySelector("[data-inbox-reading]")?.getAttribute("data-inbox-reading")).toBe("q2");
+    expect(document.activeElement).toBe(chat);
+    await act(async () => setInboxView(placeView([])));
+    expect(currentInboxPanel().reading).toBeNull();
+    expect(document.activeElement).toBe(chat);
+  });
+
+  it("brings back the failed draft only on its own question, even when the next list read is offline", async () => {
+    await mount();
+    await click('[data-inbox-row="q1"] > button');
+    await click('[data-inbox-option="Enterprise"]');
+    await type(document.querySelector("textarea")!, "周五\n12");
+    const send = document.querySelector<HTMLButtonElement>("[data-inbox-send]")!;
+    await act(async () => { send.click(); send.click(); });
+    const decisions = () => dispatch.mock.calls.filter(([action]) => action.type === "decideRequest");
+    expect(decisions()).toHaveLength(1);
+    expect(currentInboxPanel().reading).toBe("q2");
+    const first = decisions()[0]![0];
+    await act(async () => { first.onError("Offline"); first.onSettled(); });
+    expect(currentInboxPanel().reading).toBe("q2");
+    expect(document.querySelector("textarea")!.value).toBe("");
+    expect(currentInbox()?.rows.find((row) => row.id === "q1")?.tab).toBe("needs-you");
+    await act(async () => readInboxLine("q1"));
+    expect(document.querySelector('[data-inbox-option="Enterprise"]')?.getAttribute("aria-checked")).toBe("true");
+    expect(document.querySelector("textarea")!.value).toBe("周五\n12");
+    expect(document.querySelector("[data-inbox-reading] [role=alert]")).not.toBeNull();
+    await click("[data-inbox-send]");
+    expect(decisions()).toHaveLength(2);
+    expect(decisions()[1]![0]).toMatchObject({ requestId: first.requestId, message: first.message, threadId: first.threadId });
+  });
+
+  it("does not undo a newer settlement when the person's answer was too late", async () => {
+    await mount();
+    await click('[data-inbox-row="q1"] > button');
+    await click('[data-inbox-option="Enterprise"]');
+    await click("[data-inbox-send]");
+    const sent = dispatch.mock.calls.find(([action]) => action.type === "decideRequest")![0];
+    await act(async () => {
+      setInboxView(placeView([why, { ...hoster, tab: "done", card: { ...hoster.card!, answered: "answer" } }]));
+      sent.onError("Already answered");
+      sent.onSettled();
+    });
+    expect(currentInbox()?.rows.find((row) => row.id === "q1")?.tab).toBe("done");
+    expect(currentInboxPanel().reading).toBe("q2");
+  });
+
+  it("ignores composition, text input, repeats and shortcuts behind a menu", async () => {
+    await mount();
+    await click('[data-inbox-row="q1"] > button');
+    const choice = document.querySelector('[data-inbox-option="Enterprise"]')!;
+    const press = (target: EventTarget, init?: KeyboardEventInit) => act(async () => {
+      target.dispatchEvent(new KeyboardEvent("keydown", { key: "2", bubbles: true, cancelable: true, ...init }));
+    });
+    await press(document.body, { isComposing: true });
+    await press(document.body, { repeat: true });
+    await press(document.querySelector("textarea")!);
+    const menu = document.body.appendChild(document.createElement("div"));
+    menu.setAttribute("role", "menu");
+    await press(document.body);
+    expect(choice.getAttribute("aria-checked")).toBe("false");
+    menu.remove();
+    await press(document.body);
+    expect(choice.getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("prevents Done from racing an in-flight reply", async () => {
+    setInboxView(placeView([{ ...news, kind: "message", replies: true }]));
+    await mount();
+    await click('[data-inbox-row="n1"] > button');
+    const done = document.querySelector<HTMLButtonElement>('[data-inbox-action="done"]')!;
+    let finish!: () => void;
+    await act(async () => {
+      finish = beginInboxResponse(news.id)!;
+      doneInboxRow(news);
+    });
+    expect(done.disabled).toBe(true);
+    expect(server.calls.some(call => call.path.endsWith("/done"))).toBe(false);
+    await act(async () => finish());
+    expect(done.disabled).toBe(false);
+  });
+
+  it("submits a reply once when its button is triggered twice in the same turn", async () => {
+    setInboxView(placeView([{ ...news, kind: "message", replies: true }]));
+    await mount();
+    await click('[data-inbox-row="n1"] > button');
+    const field = document.querySelector("textarea")!;
+    await type(field, "Looks good.");
+    const send = document.querySelector<HTMLButtonElement>('[data-inbox-reading] [type="submit"]')!;
+    await act(async () => { send.click(); send.click(); });
+    const sent = server.calls.filter((call) => call.path === "/api/bots/reporter/messages");
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.body).toMatchObject({ threadId: "rep-daily", replyToId: "n1", text: "Looks good." });
+    expect(field.value).toBe("");
+  });
+
+  it("finds completed work while it is collapsed and restores the collapsed list after clearing", async () => {
+    setInboxView(placeView([{ ...news, tab: "done" }]));
+    await mount();
+    const search = document.querySelector<HTMLInputElement>('input[type="search"]')!;
+    expect(listed()).toEqual([]);
+    await type(search, "digest");
+    expect(listed()).toEqual(["n1"]);
+    expect(document.querySelector("[data-inbox-done-toggle]")?.getAttribute("aria-expanded")).toBe("true");
+    expect(document.body.textContent).not.toContain("Nothing in the inbox matches.");
+    await type(search, "");
+    expect(listed()).toEqual([]);
+    expect(document.querySelector("[data-inbox-done-toggle]")?.getAttribute("aria-expanded")).toBe("false");
+  });
+
   it("shows where it is with steps up and down, the way it came, and the bot's words before it in context", async () => {
     server.context = [
       { id: "m0", role: "user", kind: "text", text: "Set up self-hosting", at: AT - 10 },
@@ -183,8 +311,10 @@ describe("a line read in full", () => {
     expect(document.querySelector("[data-inbox-list]")).not.toBeNull();
 
     dispatch.mockClear();
-    setInboxView(placeView([hoster]));
-    await act(async () => { readInboxLine("q1"); });
+    await act(async () => {
+      setInboxView(placeView([hoster]));
+      readInboxLine("q1");
+    });
     await click('[data-inbox-answer="question"] [data-inbox-action="close"]');
     expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: "decideRequest", threadId: "plan-thread", requestId: "req-q1", behavior: "answer" }));
     expect(currentInboxPanel().reading).toBeNull();
@@ -215,5 +345,18 @@ describe("a line read in full", () => {
     await click('[data-inbox-reading] [data-inbox-action="done"]');
     expect(server.calls).toContainEqual({ path: "/api/inbox/n1/done", method: "POST" });
     expect(currentInboxPanel().reading, "news was last in the list: the line above it opens").toBe("q2");
+  });
+
+  it("dismisses a request once even when the close button is clicked again before the next paint", async () => {
+    const row: InboxRow = { ...news, kind: "ask", tab: "needs-you",
+      connector: { label: "Gmail", description: "Read mail", resumeKey: "r1", status: "required", source: "mcp" } as InboxRow["connector"] };
+    setInboxView(placeView([row]));
+    await mount();
+    await act(async () => { readInboxLine(row.id); });
+    const dismiss = document.querySelector<HTMLButtonElement>(".bui-request-head button")!;
+    await act(async () => { dismiss.click(); dismiss.click(); });
+    expect(server.calls.filter((call) => call.path.endsWith("/dismiss"))).toEqual([
+      { path: "/api/bots/reporter/connector-cards/n1/dismiss", method: "POST", body: { threadId: "rep-daily" } },
+    ]);
   });
 });

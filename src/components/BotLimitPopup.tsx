@@ -1,6 +1,6 @@
-import { OverlayPresence } from "@/components/ModalPresence";
+import { BuiButton, BuiModal } from "@/beautiful";
+import { OverlayPresence, useOverlayPhase } from "@/components/ModalPresence";
 import { useEffect, useRef, useState } from "react";
-import { overlayPortal as createPortal } from "@/components/ModalPresence";
 import { ArrowUpRight, X } from "lucide-react";
 import { CLOUD_PLAN_URL } from "@/lib/app-links";
 import { botRoom, closeBotLimit, planRefusal, showBotLimit, useBotLimitReason, useCreatedPausedBot, type BotLimitReason } from "@/lib/bot-limit";
@@ -18,7 +18,7 @@ const POPUP = "[data-bot-limit-popup]";
 const TITLE = "bot-limit-title";
 const BODY = "bot-limit-body";
 /** Above every dialog a person can press a create button in, and the upgrade's confirmation with it. */
-const LAYER = "z-[80]";
+const LAYER = "z-[1550]";
 
 export function BotLimitPopup() {
   const { state } = useStore();
@@ -46,33 +46,14 @@ function BotLimitDialog({ reason, created, onClose }: { reason: BotLimitReason; 
   const goingThrough = plan?.tier !== undefined && plan.tier !== "starter";
   const settled = upgraded !== null || goingThrough;
   const limit = state.config?.botLimit, awake = state.config?.awakeLimit;
+  const open = useOverlayPhase() !== "out";
   const noRoom = limit !== undefined && botRoom(state) === 0;
   const picking = (reason === "paused" || reason === "created") && awake !== undefined && !settled;
   const createdName = state.bots.find((bot) => bot.id === created)?.name ?? "";
 
   useEffect(() => {
-    document.querySelector<HTMLElement>(`${POPUP} button`)?.focus();
-  }, [plan === null, Boolean(usage), settled]);
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      const root = document.querySelector<HTMLElement>(POPUP);
-      if (!root) return;
-      if (event.key === "Escape") {
-        event.preventDefault();
-        event.stopPropagation();
-        onClose();
-        return;
-      }
-      if (event.key !== "Tab") return;
-      event.preventDefault();
-      event.stopPropagation();
-      const controls = [...root.querySelectorAll<HTMLButtonElement>("button")].filter((button) => !button.disabled);
-      const at = controls.indexOf(document.activeElement as HTMLButtonElement), step = event.shiftKey ? -1 : 1;
-      controls[at === -1 ? (step > 0 ? 0 : controls.length - 1) : (at + step + controls.length) % controls.length]?.focus();
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [onClose]);
+    if (open && !confirming) document.querySelector<HTMLElement>(`${POPUP} button:not(:disabled)`)?.focus();
+  }, [open, confirming, plan === null, Boolean(usage), settled]);
 
   const title = upgraded ? t("usageMeter.done", { plan: cloudPlanLabel(upgraded) })
     : goingThrough ? t("usageMeter.pending")
@@ -85,35 +66,34 @@ function BotLimitDialog({ reason, created, onClose }: { reason: BotLimitReason; 
   // A person's other Cloud reads its plan but upgrades on its Plan page; a browser tab or a paired device has no bridge at all.
   const inApp = Boolean(bridge && (usage || plan === null));
 
-  return createPortal(<>
+  return <>
     {!confirming && (
-      <div className={cn("ui-scrim fixed inset-0 flex items-center justify-center p-4 motion-reduce:animate-none", LAYER)}>
-        <div role="dialog" aria-modal="true" aria-labelledby={TITLE} aria-describedby={settled ? undefined : BODY} data-bot-limit-popup=""
-          className="ui-modal animate-pop-in relative flex w-[min(380px,calc(100vw-32px))] flex-col items-center border-0 px-6 pb-3 pt-8 text-center text-ink motion-reduce:animate-none">
-          <div aria-hidden="true"><MausAvatar color="chrome" size={52} state="idle" animated={false} /></div>
-          <h2 id={TITLE} className="mt-5 text-[19px] font-semibold leading-6 tracking-[-0.012em] [text-wrap:balance]">{title}</h2>
-          {!settled && <p id={BODY} className="mt-1.5 text-[14px] leading-5 text-ink-secondary [text-wrap:pretty]">{body ?? t(inApp ? "botLimit.body" : "botLimit.bodyElsewhere")}</p>}
-          {picking && <AwakeBotsPicker limit={awake} onSaved={onClose} {...(reason === "created" && created ? { swapIn: created } : {})} />}
-          {settled ? (
-            <button type="button" onClick={onClose} className={cn(PRIMARY_BUTTON, "mt-5 w-full justify-center")}>{t("roomCard.gotIt")}</button>
-          ) : usage ? (
-            <div className="mt-5 w-full">
-              <UpgradeButton usage={usage} upgrade={{ busy: upgrade.busy, note: upgrade.note, onUpgrade: upgrade.start }} className="w-full justify-center" />
-            </div>
-          ) : !bridge ? (
-            <div className="mt-5 w-full [&>div]:w-full"><LinkButton url={CLOUD_PLAN_URL} label={t("botLimit.openPlan")} className={cn(PRIMARY_BUTTON, "w-full justify-center")} /></div>
-          ) : plan !== null ? (
-            <button type="button" className={cn(PRIMARY_BUTTON, "mt-5 w-full justify-center")} onClick={() => { setPlanFailed(false); void bridge.manage().then(onClose, () => setPlanFailed(true)); }}>
-              {t("botLimit.openPlan")}<ArrowUpRight size={14} aria-hidden="true" />
-            </button>
-          ) : null}
-          {planFailed && <p role="alert" className="mt-2 text-[12px] text-danger">{t("notice.openFailed")}</p>}
-          {upgrade.note && !upgraded && <div className="mt-2"><NoteLine note={upgrade.note} /></div>}
-          {!settled && <div className="mt-1"><NotNowButton onClick={onClose} /></div>}
-          <button type="button" onClick={onClose} aria-label={t("common.close")} className="ui-icon-button absolute end-3 top-3"><X size={16} /></button>
-        </div>
-      </div>
+      <BuiModal open={open} composed closable={false} maskClosable={false} onClose={onClose}
+        backdropLayer={LAYER} labelledBy={TITLE} describedBy={settled ? undefined : BODY} dataAttributes={{ "data-bot-limit-popup": "" }}
+        className="bui-scroll max-w-[380px] items-center px-6 pb-3 pt-8 text-center !overflow-y-auto [&>*]:shrink-0">
+        <div aria-hidden="true"><MausAvatar color="chrome" size={52} state="idle" animated={false} /></div>
+        <h2 id={TITLE} className="mt-5 text-[19px] font-semibold leading-6 tracking-[-0.012em] [text-wrap:balance]">{title}</h2>
+        {!settled && <p id={BODY} className="mt-1.5 text-[14px] leading-5 text-bui-muted [text-wrap:pretty]">{body ?? t(inApp ? "botLimit.body" : "botLimit.bodyElsewhere")}</p>}
+        {picking && <AwakeBotsPicker limit={awake} onSaved={onClose} {...(reason === "created" && created ? { swapIn: created } : {})} />}
+        {settled ? (
+          <BuiButton variant="primary" block onClick={onClose} className="mt-4">{t("roomCard.gotIt")}</BuiButton>
+        ) : usage ? (
+          <div className="mt-5 w-full">
+            <UpgradeButton usage={usage} upgrade={{ busy: upgrade.busy, note: upgrade.note, onUpgrade: upgrade.start }} className="w-full justify-center" />
+          </div>
+        ) : !bridge ? (
+          <div className="mt-5 w-full [&>div]:w-full"><LinkButton url={CLOUD_PLAN_URL} label={t("botLimit.openPlan")} className={cn(PRIMARY_BUTTON, "w-full justify-center")} /></div>
+        ) : plan !== null ? (
+          <BuiButton variant="primary" block className="mt-4" onClick={() => { setPlanFailed(false); void bridge.manage().then(onClose, () => setPlanFailed(true)); }}>
+            {t("botLimit.openPlan")}<ArrowUpRight size={14} aria-hidden="true" />
+          </BuiButton>
+        ) : null}
+        {planFailed && <p role="alert" className="mt-2 text-[12px] text-bui-danger">{t("notice.openFailed")}</p>}
+        {upgrade.note && !upgraded && <div className="mt-2"><NoteLine note={upgrade.note} /></div>}
+        {!settled && <div className="mt-1"><NotNowButton onClick={onClose} /></div>}
+        <BuiButton variant="ghost" size="sm" onClick={onClose} aria-label={t("common.close")} className="absolute end-3 top-3" icon={<X size={16} />} />
+      </BuiModal>
     )}
     {upgrade.dialog}
-  </>, document.body);
+  </>;
 }

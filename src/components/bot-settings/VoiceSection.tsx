@@ -1,3 +1,4 @@
+import { BuiCard } from "@/beautiful";
 import { requestNotificationPermission } from "@/lib/notify";
 import { t } from "@/lib/i18n";
 import { useStore, type Bot } from "@/state/store";
@@ -27,20 +28,20 @@ export function VoiceSection({
       <VoiceSettings bot={bot} onPatch={patch} />
 
       {liveVoicePicker && (
-        <div data-live-call-voice className="flex flex-col gap-2 rounded-xl bg-card p-4 text-[13px]">
+        <BuiCard bodyClassName="flex flex-col gap-2 text-[13px]" data-live-call-voice>
           <div>
-            <div className="text-[15px] font-medium text-ink">{t("voice.liveCall.title")}</div>
-            <div className="mt-0.5 text-ink-secondary">{t("voice.liveCall.help")}</div>
+            <div className="text-[14px] font-semibold text-bui-ink">{t("voice.liveCall.title")}</div>
+            <div className="mt-0.5 text-bui-muted">{t("voice.liveCall.help")}</div>
           </div>
           <BotLiveVoiceSelect bot={bot} gemini={live.provider === "gemini"} onChange={(liveVoice) => patch({ liveVoice })} />
-          <div className="text-[12px] text-ink-tertiary">{t("call.live.voiceNext")}</div>
-        </div>
+          <div className="text-[12px] text-bui-muted">{t("call.live.voiceNext")}</div>
+        </BuiCard>
       )}
 
-      <div className="flex items-center justify-between gap-4 rounded-xl bg-card p-4">
+      <BuiCard bodyClassName="flex items-center justify-between gap-4">
         <div>
-          <div className="text-[15px] font-medium text-ink">{t("voice.notifications.title")}</div>
-          <div className="mt-0.5 text-[13px] text-ink-secondary">
+          <div className="text-[14px] font-semibold text-bui-ink">{t("voice.notifications.title")}</div>
+          <div className="mt-0.5 text-[13px] text-bui-muted">
             {t("voice.notifications.help")}
           </div>
         </div>
@@ -53,7 +54,7 @@ export function VoiceSection({
             patch({ notifications: enabled });
           }}
         />
-      </div>
+      </BuiCard>
     </div>
   );
 }

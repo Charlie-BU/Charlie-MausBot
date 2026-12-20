@@ -3754,5 +3754,10 @@
   "chat.notice.phone.denied.alarms": "फ़ोन पर अलार्म की अनुमति नहीं है",
   "chat.notice.phone.write.PHONE_CREATE_ALARM": "{phone} पर अलार्म बनाएँ",
   "chat.notice.phone.write.PHONE_UPDATE_ALARM": "{phone} पर अलार्म अपडेट करें",
-  "chat.notice.phone.write.PHONE_DELETE_ALARM": "{phone} पर अलार्म हटाएँ"
+  "chat.notice.phone.write.PHONE_DELETE_ALARM": "{phone} पर अलार्म हटाएँ",
+  "routines.repeat.interval": "निश्चित अंतराल",
+  "routines.interval.on": "चलने के दिन",
+  "routines.interval.during": "समय सीमा",
+  "routines.interval.ends": "समाप्ति",
+  "routines.editor.currentSetupHint": "बॉट के लिए चुने गए मॉडल और कंप्यूटर का उपयोग होता है। आप अपना सर्वर भी इस्तेमाल कर सकते हैं।"
 }

@@ -8,7 +8,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { resolveAgentBrowserBinary } from "../../server/browser-engine.ts";
 import { waitForExit } from "../../server/testing/cleanup.ts";
 import { runControlOmb } from "../control-omb.ts";
-import { UI_TOOLS_DIR } from "./control-omb-ui.ts";
+import { openBotSection, UI_TOOLS_DIR } from "./control-omb-ui.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const binary = resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.env });
@@ -40,19 +40,16 @@ describe("Slack management in agent settings", () => {
     const evaluate = async (js: string) => (await ui("eval", "--js", js)).result;
     const snapshot = async () => (await ui("snapshot")).snapshot as string;
     const click = (name: string) => ui("click", "--name", name);
-    const link = () => evaluate("document.querySelector('[data-bot-settings-section=slack] a')?.getAttribute('href') ?? null");
+    const link = () => evaluate("document.querySelector('[data-bot-settings-detail=slack] a')?.getAttribute('href') ?? null");
     const row = () => evaluate("Boolean(document.querySelector('[data-bot-settings-section=slack]'))");
     const openProfile = async () => {
-      const state = await ui("snapshot", "--interactive");
-      const profile = Object.entries(state.refs as Record<string, { role: string; name: string }>)
-        .find(([, entry]) => entry.role === "button" && /Open .+ profile/.test(entry.name));
-      expect(profile).toBeDefined();
-      await ui("click", "--ref", `@${profile![0]}`);
+      await expect.poll(() => evaluate(openBotSection()), { timeout: 10_000 }).toBe(true);
       await expect.poll(snapshot, { timeout: 10_000 }).toContain("Identity");
     };
     // Availability is read when settings open, so each mode reopens them.
     const reopen = async (mode: string) => {
       await click("Close settings");
+      await expect.poll(() => evaluate("document.querySelector('[data-right-side-panel=bot-settings]') === null")).toBe(true);
       await evaluate(`window.slackFixture.mode = ${JSON.stringify(mode)}; true`);
       const before = await evaluate("window.slackFixture.requests.length") as number;
       await openProfile();
@@ -91,11 +88,11 @@ describe("Slack management in agent settings", () => {
     await expect.poll(link, { timeout: 10_000 }).toMatch(/^https:\/\/admin\.example\.test\/slack\?workspace=acme&bot=/);
     expect(await snapshot()).toContain("Give this agent its own Slack app, with its own name and picture, so your team can message it directly.");
     expect(await snapshot()).toContain("Manage in Admin");
-    expect(await evaluate("document.querySelector('[data-bot-settings-section=slack] a')?.getAttribute('rel')")).toBe("noopener noreferrer");
-    expect(await evaluate("document.querySelector('[data-bot-settings-section=slack] a')?.getAttribute('target')")).toBe("_blank");
-    // One link and the row's own toggle: no switches, no confirmations.
-    expect(await evaluate("document.querySelectorAll('[data-bot-settings-section=slack] a').length")).toBe(1);
-    expect(await evaluate("document.querySelectorAll('[data-bot-settings-section=slack] button, [data-bot-settings-section=slack] input').length")).toBe(1);
+    expect(await evaluate("document.querySelector('[data-bot-settings-detail=slack] a')?.getAttribute('rel')")).toBe("noopener noreferrer");
+    expect(await evaluate("document.querySelector('[data-bot-settings-detail=slack] a')?.getAttribute('target')")).toBe("_blank");
+    // No switches or local setup actions are available on this read-only page.
+    expect(await evaluate("document.querySelectorAll('[data-bot-settings-detail=slack] a').length")).toBe(1);
+    expect(await evaluate("document.querySelectorAll('[data-bot-settings-detail=slack] :is(button:not([data-bot-settings-back]), input, [role=switch]):not([inert] *)').length")).toBe(0);
 
     // Anything but an available answer removes the row, even though Slack was the open section.
     for (const mode of ["unavailable", "denied", "error"]) {

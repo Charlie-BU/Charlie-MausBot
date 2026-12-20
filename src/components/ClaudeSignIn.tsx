@@ -1,5 +1,6 @@
+import { BuiButton, BuiInput } from "@/beautiful";
 import { useEffect, useRef, useState } from "react";
-import { ExternalLink, Loader2, LogIn } from "lucide-react";
+import { ExternalLink, LogIn } from "lucide-react";
 import { api, ApiError, useStore } from "@/state/store";
 import { t } from "@/lib/i18n";
 import { openExternalLink } from "@/lib/app-links";
@@ -125,49 +126,48 @@ export function ClaudeSignIn({ instanceId, autoStart = false, onDone, onStart }:
   };
 
   if (auth?.phase === "succeeded") {
-    return <p role="status" data-claude-sign-in className="mt-3 text-[12px] text-success">{t("engineSetup.claude.connected")}</p>;
+    return <p role="status" data-claude-sign-in className="mt-3 text-[12px] text-bui-success">{t("engineSetup.claude.connected")}</p>;
   }
 
   if (auth?.phase === "waiting" && !link) {
-    return <p role="alert" data-claude-sign-in className="mt-3 text-[12px] text-danger">{t("engineSetup.claude.invalidChallenge")}</p>;
+    return <p role="alert" data-claude-sign-in className="mt-3 text-[12px] text-bui-danger">{t("engineSetup.claude.invalidChallenge")}</p>;
   }
 
   if (auth?.phase === "waiting" && link) {
     return (
-      <form data-claude-sign-in className="mt-3 space-y-3 rounded-xl border border-hairline/50 bg-app p-3" onSubmit={(event) => { event.preventDefault(); void finish(); }}>
+      <form data-claude-sign-in className="mt-3 space-y-3 rounded-bui-card border border-bui-line bg-bui-page p-3" onSubmit={(event) => { event.preventDefault(); void finish(); }}>
         <div className="space-y-1.5">
-          <p className="text-[12px] font-medium text-ink">{t("accounts.claude.step1")}</p>
+          <p className="text-[12px] font-medium text-bui-ink">{t("accounts.claude.step1")}</p>
           <a href={link} target="_blank" rel="noopener noreferrer" onClick={(event) => {
             if (window.ogb?.openExternal) { event.preventDefault(); void openExternalLink(link); }
-          }} className="flex w-fit items-center gap-1.5 rounded-lg bg-control px-3 py-1.5 text-[12px] font-medium text-ink interaction:bg-raised/50">
+          }} className="flex w-fit items-center gap-1.5 rounded-bui-control bg-bui-canvas px-3 py-1.5 text-[12px] font-medium text-bui-ink interaction:bg-bui-hover">
             {t("accounts.claude.openAgain")} <ExternalLink size={12} />
           </a>
         </div>
         <div className="space-y-1.5">
-          <label className="block text-[12px] font-medium text-ink" htmlFor={`claude-code-${instanceId}`}>{t("accounts.claude.step2")}</label>
+          <label className="block text-[12px] font-medium text-bui-ink" htmlFor={`claude-code-${instanceId}`}>{t("accounts.claude.step2")}</label>
           <div className="flex gap-2">
-            <input
+            <BuiInput
               id={`claude-code-${instanceId}`}
               value={code}
-              onChange={(event) => setCode(event.target.value)}
+              onChange={setCode}
               autoComplete="off"
               spellCheck={false}
               autoFocus
               placeholder={t("accounts.claude.codePlaceholder")}
-              className="min-w-0 flex-1 rounded-lg border border-hairline/40 bg-inset px-3 py-2 font-mono text-[13px] text-ink outline-none focus:border-accent-border"
+              className="min-w-0 flex-1 font-mono"
             />
-            <button type="submit" disabled={busy !== null || code.trim().length < 8} className="flex shrink-0 items-center gap-1.5 rounded-lg bg-accent px-3 py-2 text-[13px] font-semibold text-white hover:brightness-110 disabled:opacity-50">
-              {busy === "finish" && <Loader2 size={13} className="animate-spin" />}
+            <BuiButton loading={busy === "finish"} variant="primary" htmlType="submit" disabled={busy !== null || code.trim().length < 8} className="shrink-0">
               {busy === "finish" ? t("engineSetup.claude.finishing") : t("accounts.claude.finish")}
-            </button>
+            </BuiButton>
           </div>
         </div>
-        {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
+        {error && <p role="alert" className="text-[12px] text-bui-danger">{error}</p>}
         <div className="flex items-center justify-between gap-3">
-          <p className="text-[11px] leading-relaxed text-ink-secondary">{t("accounts.claude.security")}</p>
-          <button type="button" disabled={busy !== null} onClick={() => void cancel()} className="shrink-0 rounded-lg px-2.5 py-1.5 text-[12px] text-ink-secondary interaction:bg-raised/50 hover:text-ink disabled:opacity-50">
+          <p className="text-[11px] leading-relaxed text-bui-muted">{t("accounts.claude.security")}</p>
+          <BuiButton variant="ghost" size="sm" disabled={busy !== null} onClick={() => void cancel()} className="shrink-0">
             {t("common.cancel")}
-          </button>
+          </BuiButton>
         </div>
       </form>
     );
@@ -177,22 +177,19 @@ export function ClaudeSignIn({ instanceId, autoStart = false, onDone, onStart }:
     : auth?.phase === "failed" ? auth.message || t("engineSetup.device.failed") : null;
   return (
     <div className="mt-3 space-y-2" data-claude-sign-in>
-      {outcome && <p role="status" className="text-[12px] text-ink-secondary">{outcome}</p>}
+      {outcome && <p role="status" className="text-[12px] text-bui-muted">{outcome}</p>}
       <div className="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
+        <BuiButton icon={<LogIn size={14} />} loading={busy === "start"} variant="primary"
           disabled={busy !== null}
           onClick={() => void start()}
-          className="flex items-center justify-center gap-2 rounded-lg bg-accent px-3 py-2 text-[13px] font-semibold text-white hover:brightness-110 disabled:opacity-50"
         >
-          {busy === "start" ? <Loader2 size={14} className="animate-spin" /> : <LogIn size={14} />}
           {busy === "start" ? t("engineSetup.claude.starting") : auth || error ? t("engineSetup.device.tryAgain") : t("engineSetup.claude.start")}
-        </button>
+        </BuiButton>
         {onDone && (auth || error) && busy === null && (
-          <button type="button" onClick={() => onDone(false)} className="rounded-lg px-2.5 py-2 text-[12px] text-ink-secondary interaction:bg-raised/50 hover:text-ink">{t("common.cancel")}</button>
+          <BuiButton variant="ghost" size="sm" onClick={() => onDone(false)}>{t("common.cancel")}</BuiButton>
         )}
       </div>
-      {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
+      {error && <p role="alert" className="text-[12px] text-bui-danger">{error}</p>}
     </div>
   );
 }

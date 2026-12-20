@@ -1,4 +1,5 @@
-import { FileText, Loader2, Repeat2 } from "lucide-react";
+import { BuiAlert, BuiBadge, BuiButton, BuiCard, BuiEmpty, BuiListRow, BuiSpin, BuiSwitch, GlideMenu } from "@/beautiful";
+import { CalendarClock, ChevronRight, FileText } from "lucide-react";
 import { showBotLimit } from "@/lib/bot-limit";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -6,7 +7,6 @@ import type { Routine, RoutineRun } from "@/lib/routines";
 import { scheduleLabel } from "@/lib/schedule-label";
 import { latestRoutineRun, routineDateTime, routineFinished, routineHeldNote, routineNextLabel, routineRunLabel, routineRunText, routineRunTone, routineScheduleState } from "@/lib/routine-display";
 import type { Bot } from "@/state/store";
-import { Switch } from "../SettingsPrimitives";
 
 export function RoutineList({ routines, runs, bots, pausedBots, heldBots, loading, error, unreadable, onOpen, onLogs, onToggle }: {
   routines: Routine[];
@@ -26,48 +26,58 @@ export function RoutineList({ routines, runs, bots, pausedBots, heldBots, loadin
 }) {
   const sorted = [...routines].sort((a, b) => Number(b.enabled) - Number(a.enabled) || (a.nextRunAt ?? Infinity) - (b.nextRunAt ?? Infinity) || a.name.localeCompare(b.name));
   return <div className="space-y-3" aria-label={t("routines.list")}>
-    {error && <div role="alert" className="rounded-lg bg-danger/10 p-3 text-[12px] text-danger">{t("routines.loadError")}</div>}
-    {unreadable && <div role="alert" className="rounded-lg bg-danger/10 p-3 text-[12px] leading-relaxed text-danger" data-routines-unreadable="">{t("routines.unreadable")}</div>}
-    {loading && <p role="status" className="flex items-center gap-2 p-3 text-[12px] text-ink-secondary"><Loader2 size={14} className="animate-spin" />{t("routines.loading")}</p>}
-    {!loading && !error && !unreadable && sorted.length === 0 && <div className="rounded-xl border border-dashed border-hairline/50 p-5 text-center text-[13px] text-ink-secondary"><Repeat2 size={20} className="mx-auto mb-2 opacity-60" />{t("routines.empty")}</div>}
-    {sorted.map((routine) => {
-      const latest = latestRoutineRun(routine.id, runs);
-      const said = latest && (latest.attention ? "attention" : latest.error ? "error" : latest.output ? "output" : null);
-      const bot = bots?.find((candidate) => candidate.id === routine.botId);
-      const switched = onToggle !== undefined && !routineFinished(routine);
-      return <article key={routine.id} className="rounded-xl border border-hairline/40 bg-card p-3.5" aria-label={routine.name}>
-        <div className="flex items-start gap-2">
-          <button type="button" onClick={() => onOpen(routine)} className="min-w-0 flex-1 text-left hover:text-accent">
-            <span className="block truncate text-[13px] font-semibold text-ink">{routine.name}</span>
-            <span className="mt-1 block text-[12px] leading-relaxed text-ink-secondary">{bot && `${bot.name} · `}{scheduleLabel(routine.schedule)}</span>
-          </button>
-          {switched
-            ? <Switch checked={routine.enabled} aria-label={t("routines.toggle", { name: routine.name })} onClick={() => onToggle(routine)} />
-            : <span className={cn("shrink-0 rounded-full bg-inset px-2 py-0.5 text-[10px]", routine.enabled && routine.nextRunAt != null ? "text-accent" : "text-ink-secondary")}>{routineScheduleState(routine)}</span>}
-        </div>
-        {(switched || routineNextLabel(routine) !== routineScheduleState(routine)) && <div className="mt-2 text-[12px] text-ink-secondary">{routineNextLabel(routine)}</div>}
-        <div className="mt-1 flex items-start justify-between gap-2">
-          <div className="min-w-0 text-[12px]">
-            {latest ? <><span className={routineRunTone(latest)}>{t("routines.latestRun", { status: routineRunLabel(latest) })}</span><span className="block text-[11px] text-ink-secondary">{routineDateTime(latest.finishedAt ?? latest.startedAt ?? latest.scheduledFor)}</span></> : <span className="text-ink-secondary">{t("routines.neverRun")}</span>}
-          </div>
-          <button type="button" onClick={() => onLogs(routine)} aria-label={t("routines.logsFor", { name: routine.name })} className="flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-[11px] text-ink-secondary interaction:bg-raised/50 hover:text-ink"><FileText size={12} />{t("routines.logs")}</button>
-        </div>
-        {latest && said && <p className={cn("mt-2 line-clamp-2 whitespace-pre-wrap text-[12px] leading-relaxed", latest.error ? "text-danger" : "text-ink-secondary")}>{routineRunText(latest, said)}</p>}
-        {!!routine.failureStreak && <p className="mt-2 text-[12px] text-danger">{t("routines.failureStreak", { count: routine.failureStreak })}</p>}
-        {!!routine.noStartStreak && <p className="mt-2 text-[12px] leading-relaxed text-warning" data-routine-no-start="">{t("routines.noStartStreak", { count: routine.noStartStreak })}</p>}
-        {routine.weekRuns && <p className="mt-2 text-[12px] text-ink-secondary">{t(routine.weekRuns.total === 1 ? "routines.weekRunsOne" : "routines.weekRuns", routine.weekRuns)}</p>}
-        {routine.warning && <p className="mt-2 text-[12px] leading-relaxed text-warning">{routine.warning}</p>}
-        {routine.enabled && pausedBots?.includes(routine.botId) && <p className="mt-2 text-[12px] leading-relaxed text-warning" data-routine-bot-paused="">
-          {t("routines.botPaused")}{" "}
-          <button type="button" className="cursor-pointer text-accent hover:underline" onClick={() => showBotLimit("paused")}>{t("routines.botPausedSwap")}</button>
-        </p>}
-        {routine.enabled && heldBots?.includes(routine.botId) && <p className="mt-2 text-[12px] leading-relaxed text-warning" data-routine-bot-held="">{t("routines.botHeld")}</p>}
-        {routine.heldFor && <p className="mt-2 text-[12px] leading-relaxed text-ink-secondary">{routineHeldNote(routine)}</p>}
-        {!!routine.skippedRuns && <p className="mt-2 text-[12px] text-ink-secondary">
-          {t("routines.skippedRuns", { count: routine.skippedRuns })}
-          {routine.lastSkippedAt != null && <> · {t("routines.lastSkipped", { date: routineDateTime(routine.lastSkippedAt) })}</>}
-        </p>}
-      </article>;
-    })}
+    {error && <BuiAlert type="error" content={t("routines.loadError")} />}
+    {unreadable && <BuiAlert type="error" content={<span data-routines-unreadable="">{t("routines.unreadable")}</span>} />}
+    {loading && <BuiSpin label={t("routines.loading")} className="w-full" />}
+    {!loading && !error && !unreadable && sorted.length === 0 && <BuiEmpty description={t("routines.empty")} />}
+    {sorted.length > 0 && <BuiCard bodyStyle={{ padding: 0 }}>
+      <GlideMenu className="[&>article+article]:border-t [&>article]:border-bui-line">
+        {sorted.map((routine) => {
+          const latest = latestRoutineRun(routine.id, runs);
+          const said = latest && (latest.attention ? "attention" : latest.error ? "error" : latest.output ? "output" : null);
+          const bot = bots?.find((candidate) => candidate.id === routine.botId);
+          const switched = onToggle !== undefined && !routineFinished(routine);
+          const next = routineNextLabel(routine);
+          const state = routineScheduleState(routine);
+          return <article key={routine.id} className="px-1.5 py-2" aria-label={routine.name}>
+            <div className="flex items-center gap-2 pe-2.5">
+              <BuiListRow className="flex-1" onClick={() => onOpen(routine)}
+                title={<span className="line-clamp-2 font-semibold">{routine.name}</span>}
+                tooltip={routine.name}
+                description={<>
+                  <span className="block">{bot && `${bot.name} · `}{scheduleLabel(routine.schedule)}</span>
+                  {(switched || next !== state) && <span className={cn("mt-1 flex items-center gap-1.5", routine.enabled && "text-bui-ink")}><CalendarClock size={13} className="shrink-0" aria-hidden />{next}</span>}
+                </>}
+                trailing={<ChevronRight size={15} className="text-bui-muted rtl:-scale-x-100" aria-hidden />}
+              />
+              {switched
+                ? <BuiSwitch checked={routine.enabled} aria-label={t("routines.toggle", { name: routine.name })} onChange={() => onToggle(routine)} />
+                : <BuiBadge tone={routine.enabled && routine.nextRunAt != null ? "blue" : "neutral"}>{state}</BuiBadge>}
+            </div>
+            <div className="px-2.5 pb-1 text-[12px] text-bui-muted [overflow-wrap:anywhere]">
+              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                {latest ? <span><span className={routineRunTone(latest)}>{t("routines.latestRun", { status: routineRunLabel(latest) })}</span>{" · "}{routineDateTime(latest.finishedAt ?? latest.startedAt ?? latest.scheduledFor)}</span> : <span>{t("routines.neverRun")}</span>}
+                <BuiButton size="xs" variant="ghost" onClick={() => onLogs(routine)} aria-label={t("routines.logsFor", { name: routine.name })}><FileText size={13} />{t("routines.logs")}</BuiButton>
+              </div>
+              {latest && said && <p className={cn("mt-2 line-clamp-2 whitespace-pre-wrap text-[12px] leading-relaxed", latest.error ? "text-bui-danger" : "text-bui-muted")}>{routineRunText(latest, said)}</p>}
+              {!!routine.failureStreak && <p className="mt-2 text-[12px] text-bui-danger">{t("routines.failureStreak", { count: routine.failureStreak })}</p>}
+              {!!routine.noStartStreak && <p className="mt-2 text-[12px] leading-relaxed text-bui-warning" data-routine-no-start="">{t("routines.noStartStreak", { count: routine.noStartStreak })}</p>}
+              {routine.weekRuns && <p className="mt-2 text-[12px] text-bui-muted">{t(routine.weekRuns.total === 1 ? "routines.weekRunsOne" : "routines.weekRuns", routine.weekRuns)}</p>}
+              {routine.warning && <p className="mt-2 text-[12px] leading-relaxed text-bui-warning">{routine.warning}</p>}
+              {routine.enabled && pausedBots?.includes(routine.botId) && <p className="mt-2 text-[12px] leading-relaxed text-bui-warning" data-routine-bot-paused="">
+                {t("routines.botPaused")}{" "}
+                <BuiButton variant="link" onClick={() => showBotLimit("paused")}>{t("routines.botPausedSwap")}</BuiButton>
+              </p>}
+              {routine.enabled && heldBots?.includes(routine.botId) && <p className="mt-2 text-[12px] leading-relaxed text-bui-warning" data-routine-bot-held="">{t("routines.botHeld")}</p>}
+              {routine.heldFor && <p className="mt-2 text-[12px] leading-relaxed text-bui-muted">{routineHeldNote(routine)}</p>}
+              {!!routine.skippedRuns && <p className="mt-2 text-[12px] text-bui-muted">
+                {t("routines.skippedRuns", { count: routine.skippedRuns })}
+                {routine.lastSkippedAt != null && <> · {t("routines.lastSkipped", { date: routineDateTime(routine.lastSkippedAt) })}</>}
+              </p>}
+            </div>
+          </article>;
+        })}
+      </GlideMenu>
+    </BuiCard>}
   </div>;
 }

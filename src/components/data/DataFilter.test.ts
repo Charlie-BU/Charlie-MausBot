@@ -56,6 +56,8 @@ describe("Data filter popover", () => {
     click("Filter"); click("display.name");
     expect(document.activeElement).toBe(input("Filter value"));
     expect(host.textContent).toContain("Contains");
+    type("Filter value", "ro");
+    expect(changed).toHaveBeenLastCalledWith({ column: "display.name", text: "ro" });
     type("Filter value", "row");
     expect(changed).toHaveBeenLastCalledWith({ column: "display.name", text: "row" });
     expect(button("Filter").dataset.active).toBe("true");

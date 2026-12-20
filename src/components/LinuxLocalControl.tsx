@@ -3,12 +3,11 @@ import {
   AlertTriangle,
   CheckCircle2,
   ExternalLink,
-  Loader2,
   MonitorCog,
   Power,
   RotateCcw,
 } from "lucide-react";
-import { BuiAlert, BuiBadge, BuiButton, IconExternalLink } from "@/beautiful";
+import { BuiAlert, BuiBadge, BuiButton, IconExternalLink, IconLoader } from "@/beautiful";
 import { APP_REPOSITORY, openExternalLink } from "@/lib/app-links";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -161,14 +160,14 @@ export function LinuxLocalControl() {
   }
 
   return (
-    <section className="mt-4 rounded-xl bg-card p-4" aria-labelledby="linux-local-control-title">
+    <section className="mt-3 rounded-bui-card bg-bui-surface p-4 shadow-bui-card" aria-labelledby="linux-local-control-title">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <div id="linux-local-control-title" className="flex items-center gap-2 text-[15px] font-medium text-ink">
-            <MonitorCog size={16} className={ready ? "text-success" : "text-ink-secondary"} />
+          <div id="linux-local-control-title" className="flex items-center gap-2 text-[15px] font-medium text-bui-ink">
+            <MonitorCog size={16} className={ready ? "text-bui-success" : "text-bui-muted"} />
             {t("computer.linux.title")}
           </div>
-          <div className="mt-1 text-[12px] leading-relaxed text-ink-secondary">
+          <div className="mt-1 text-[12px] leading-relaxed text-bui-muted">
             {hyprland
               ? t("computer.linux.metaOmarchy")
               : t("computer.linux.meta", { session: wayland ? "Wayland" : "Xorg" })}
@@ -178,14 +177,14 @@ export function LinuxLocalControl() {
           className={cn(
             "shrink-0 rounded-full px-2 py-1 text-[10px] font-medium",
             ready
-              ? "bg-success/10 text-success"
+              ? "bg-bui-green-tint text-bui-success"
               : waylandSafetyBlocked
-                ? "bg-danger/10 text-danger"
+                ? "bg-bui-red-tint text-bui-danger"
                 : pluginRequired
-                  ? "bg-warning/10 text-warning"
+                  ? "bg-bui-orange-tint text-bui-warning"
                   : local.enabled
-                  ? "bg-warning/10 text-warning"
-                  : "bg-raised text-ink-secondary",
+                  ? "bg-bui-orange-tint text-bui-warning"
+                  : "bg-bui-canvas text-bui-muted",
           )}
         >
           {ready
@@ -201,51 +200,48 @@ export function LinuxLocalControl() {
       </div>
 
       {waylandSafetyBlocked ? (
-        <div className="mt-3 rounded-lg border border-danger/20 bg-danger/5 p-3">
-          <div className="flex gap-2 text-[12px] leading-relaxed text-ink-secondary">
-            <AlertTriangle size={15} className="mt-0.5 shrink-0 text-danger" />
+        <div className="mt-3 rounded-bui-control border border-bui-red/20 bg-bui-red-tint p-3">
+          <div className="flex gap-2 text-[12px] leading-relaxed text-bui-muted">
+            <AlertTriangle size={15} className="mt-0.5 shrink-0 text-bui-danger" />
             <span>
               {t("computer.linux.waylandBefore")}{" "}
-              <strong className="font-medium text-ink">{t("computer.linux.waylandXorg")}</strong>
+              <strong className="font-medium text-bui-ink">{t("computer.linux.waylandXorg")}</strong>
               {" "}{t("computer.linux.waylandAfter")}
             </span>
           </div>
         </div>
       ) : pluginRequired ? (
-        <div className="mt-3 rounded-lg border border-warning/20 bg-warning/5 p-3" data-linux-hyprland-plugin-required>
-          <div className="flex gap-2 text-[12px] leading-relaxed text-ink-secondary">
-            <AlertTriangle size={15} className="mt-0.5 shrink-0 text-warning" />
+        <div className="mt-3 rounded-bui-control border border-bui-orange/20 bg-bui-orange-tint p-3" data-linux-hyprland-plugin-required>
+          <div className="flex gap-2 text-[12px] leading-relaxed text-bui-muted">
+            <AlertTriangle size={15} className="mt-0.5 shrink-0 text-bui-warning" />
             <span>{t("computer.linux.hyprlandPlugin")}</span>
           </div>
-          <button
-            type="button"
-            onClick={() => window.open(CUA_OMARCHY_GUIDE_URL, "_blank", "noopener,noreferrer")}
-            className="mt-2 flex items-center gap-1.5 text-[12px] font-medium text-accent hover:underline"
-          >
+          <BuiButton size="sm" variant="ghost" className="mt-2"
+            onClick={() => window.open(CUA_OMARCHY_GUIDE_URL, "_blank", "noopener,noreferrer")}>
             {t("computer.linux.omarchyGuide")} <ExternalLink size={11} />
-          </button>
+          </BuiButton>
         </div>
       ) : !local.enabled ? (
-        <div className="mt-3 rounded-lg border border-warning/20 bg-warning/5 p-3">
-          <div className="flex gap-2 text-[12px] leading-relaxed text-ink-secondary">
-            <AlertTriangle size={15} className="mt-0.5 shrink-0 text-warning" />
+        <div className="mt-3 rounded-bui-control border border-bui-orange/20 bg-bui-orange-tint p-3">
+          <div className="flex gap-2 text-[12px] leading-relaxed text-bui-muted">
+            <AlertTriangle size={15} className="mt-0.5 shrink-0 text-bui-warning" />
             <span>
               {t("computer.linux.enableBefore")}{" "}
-              <strong className="font-medium text-ink">{t("vm.dest.local")}</strong>{" "}
+              <strong className="font-medium text-bui-ink">{t("vm.dest.local")}</strong>{" "}
               {t("computer.linux.enableAfter")}
               {wayland && !hyprland && ` ${t("computer.linux.waylandInput")}`}
             </span>
           </div>
         </div>
       ) : (
-        <div className="mt-3 rounded-lg bg-panel p-3 text-[12px] text-ink-secondary">
+        <div className="mt-3 rounded-bui-control bg-bui-surface p-3 text-[12px] text-bui-muted">
           <div className="flex items-start gap-2">
             {ready ? (
-              <CheckCircle2 size={15} className="mt-0.5 shrink-0 text-success" />
+              <CheckCircle2 size={15} className="mt-0.5 shrink-0 text-bui-success" />
             ) : busy ? (
-              <Loader2 size={15} className="mt-0.5 shrink-0 animate-spin" />
+              <IconLoader size={15} className="mt-0.5 shrink-0" />
             ) : (
-              <AlertTriangle size={15} className="mt-0.5 shrink-0 text-warning" />
+              <AlertTriangle size={15} className="mt-0.5 shrink-0 text-bui-warning" />
             )}
             <span aria-live="polite">
               {ready
@@ -254,7 +250,7 @@ export function LinuxLocalControl() {
             </span>
           </div>
           {local.driverPath && (
-            <div className="mt-2 break-all font-mono text-[10px] text-ink-tertiary" title={local.driverPath}>
+            <div className="mt-2 break-all font-mono text-[10px] text-bui-muted" title={local.driverPath}>
               {bundledDriver ? t("computer.linux.bundledDriver") : local.driverPath}
               {local.driverVersion ? ` · ${local.driverVersion}` : ""}
             </div>
@@ -262,63 +258,44 @@ export function LinuxLocalControl() {
         </div>
       )}
 
-      {error && <div className="mt-2 text-[12px] text-danger">{typeof error === "string" ? error : t(error.key)}</div>}
+      {error && <div className="mt-2 text-[12px] text-bui-danger">{typeof error === "string" ? error : t(error.key)}</div>}
 
       {!waylandSafetyBlocked && <div className="mt-3 flex gap-2">
         {pluginRequired ? (
-          <button
-            type="button"
+          <BuiButton icon={<RotateCcw size={14} />} loading={pending === "enable"} className="flex-1" size="sm"
             disabled={busy}
-            onClick={() => void run("enable")}
-            className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-raised py-2 text-[13px] text-ink interaction:bg-raised/50 disabled:opacity-50"
-          >
-            {pending === "enable" ? <Loader2 size={14} className="animate-spin" /> : <RotateCcw size={14} />}
+            onClick={() => void run("enable")}>
             {t("computer.linux.tryAgain")}
-          </button>
+          </BuiButton>
         ) : !local.enabled ? (
-          <button
-            type="button"
+          <BuiButton icon={<Power size={14} />} loading={pending === "enable"} variant="primary" className="flex-1" size="sm"
             disabled={busy}
-            onClick={() => void run("enable")}
-            className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-accent py-2 text-[13px] font-medium text-white hover:opacity-90 disabled:opacity-50"
-          >
-            {pending === "enable" ? <Loader2 size={14} className="animate-spin" /> : <Power size={14} />}
+            onClick={() => void run("enable")}>
             {t("computer.linux.enable")}
-          </button>
+          </BuiButton>
         ) : (
           <>
             {!ready && (
-              <button
-                type="button"
+              <BuiButton icon={<RotateCcw size={14} />} loading={pending === "retry"} className="flex-1" size="sm"
                 disabled={busy}
-                onClick={() => void run("retry")}
-                className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-raised py-2 text-[13px] text-ink interaction:bg-raised/50 disabled:opacity-50"
-              >
-                {pending === "retry" ? <Loader2 size={14} className="animate-spin" /> : <RotateCcw size={14} />}
+                onClick={() => void run("retry")}>
                 {t("computer.linux.tryAgain")}
-              </button>
+              </BuiButton>
             )}
-            <button
-              type="button"
+            <BuiButton icon={<Power size={14} />} loading={pending === "disable"} className="flex-1" size="sm"
               disabled={pending !== null}
-              onClick={() => void run("disable")}
-              className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-raised py-2 text-[13px] text-ink interaction:bg-raised/50 disabled:opacity-50"
-            >
-              {pending === "disable" ? <Loader2 size={14} className="animate-spin" /> : <Power size={14} />}
+              onClick={() => void run("disable")}>
               {t("computer.linux.disable")}
-            </button>
+            </BuiButton>
           </>
         )}
       </div>}
 
-      <button
-        type="button"
-        onClick={() => window.open(hyprland ? OMARCHY_DOCS_URL : LINUX_GUIDE_URL, "_blank", "noopener,noreferrer")}
-        className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg py-1.5 text-[11px] text-ink-secondary interaction:bg-raised/50 hover:text-ink"
-      >
+      <BuiButton variant="ghost" size="sm" block className="mt-2"
+        onClick={() => window.open(hyprland ? OMARCHY_DOCS_URL : LINUX_GUIDE_URL, "_blank", "noopener,noreferrer")}>
         {capabilities.host.packaged ? t("computer.linux.guide") : t("computer.linux.driverSetup")}{" "}
         <ExternalLink size={11} />
-      </button>
+      </BuiButton>
     </section>
   );
 }

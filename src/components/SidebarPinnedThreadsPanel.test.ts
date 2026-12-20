@@ -1,4 +1,6 @@
-import { Children, createElement, isValidElement, type MouseEvent, type ReactElement, type ReactNode } from "react";
+// @vitest-environment happy-dom
+import { act, createElement, type ReactElement } from "react";
+import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
@@ -13,13 +15,16 @@ const entry: AttentionThread = {
   task: { threadId: "pinned-1", title: "Quarterly plan", createdAt: 1, queued: false },
 };
 
-type ElementProps = { children?: ReactNode; onClick?: (event: MouseEvent) => void; [key: string]: unknown };
-function findElement(tree: ReactNode, attribute: string, value: string): ReactElement<ElementProps> | undefined {
-  for (const child of Children.toArray(tree)) {
-    if (!isValidElement<ElementProps>(child)) continue;
-    if (child.props[attribute] === value) return child;
-    const found = findElement(child.props.children, attribute, value);
-    if (found) return found;
+function click(element: ReactElement, label: string) {
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  try {
+    act(() => root.render(element));
+    const button = [...host.querySelectorAll("button")].find((node) => node.getAttribute("aria-label") === label);
+    expect(button?.disabled).toBe(false);
+    act(() => button!.click());
+  } finally {
+    act(() => root.unmount());
   }
 }
 
@@ -27,12 +32,10 @@ function renderPanel(
   entries: AttentionThread[] = [entry],
   options: { collapsed?: boolean; onToggle?: () => void; onUnpin?: (entry: AttentionThread) => void } = {},
 ) {
-  let tree: ReactNode;
   const onJump = vi.fn();
   const onToggle = options.onToggle ?? vi.fn();
   const onUnpin = options.onUnpin ?? vi.fn();
-  function Capture() {
-    tree = SidebarPinnedThreadsPanel({
+  const tree = createElement(SidebarPinnedThreadsPanel, {
       entries,
       now: 1,
       onJump,
@@ -40,22 +43,16 @@ function renderPanel(
       onToggle,
       onUnpin,
     });
-    return tree;
-  }
-  const markup = renderToStaticMarkup(createElement(Capture));
-  return { markup, tree: () => tree as ReactNode, onJump, onToggle, onUnpin };
+  const markup = renderToStaticMarkup(tree);
+  return { markup, tree, onJump, onToggle, onUnpin };
 }
 
 function renderRows(entries: AttentionThread[]) {
-  let tree: ReactNode;
   const onJump = vi.fn();
   const onUnpin = vi.fn();
-  function Capture() {
-    tree = PinnedThreadRows({ entries, now: 1, onJump, onUnpin });
-    return tree;
-  }
-  const markup = renderToStaticMarkup(createElement(Capture));
-  return { markup, tree: () => tree as ReactNode, onJump, onUnpin };
+  const tree = createElement(PinnedThreadRows, { entries, now: 1, onJump, onUnpin });
+  const markup = renderToStaticMarkup(tree);
+  return { markup, tree, onJump, onUnpin };
 }
 
 describe("pinned threads panel", () => {
@@ -84,7 +81,7 @@ describe("pinned threads panel", () => {
   it("toggles from the collapse/expand control", () => {
     const { tree, onToggle } = renderPanel([entry], { collapsed: false });
     const label = t("sidebar.section.collapse", { name: t("sidebar.pinnedThreads.title") });
-    findElement(tree(), "aria-label", label)!.props.onClick!({} as MouseEvent);
+    click(tree, label);
     expect(onToggle).toHaveBeenCalledOnce();
   });
 
@@ -131,7 +128,7 @@ describe("pinned thread rows", () => {
   it("calls onUnpin for the row's own entry, not onJump, from the per-row unpin button", () => {
     const { tree, onUnpin, onJump } = renderRows([entry]);
     const label = t("sidebar.bot.unpin");
-    findElement(tree(), "aria-label", label)!.props.onClick!({} as MouseEvent);
+    click(tree, label);
     expect(onUnpin).toHaveBeenCalledWith(entry);
     expect(onJump).not.toHaveBeenCalled();
   });

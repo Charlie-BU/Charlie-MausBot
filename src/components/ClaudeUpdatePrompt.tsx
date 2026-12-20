@@ -1,5 +1,6 @@
+import { BuiButton, IconLoader } from "@/beautiful";
 import { useState } from "react";
-import { Check, Copy, Download, Loader2, RefreshCw, X } from "lucide-react";
+import { Check, Copy, Download, RefreshCw, X } from "lucide-react";
 
 import { t } from "@/lib/i18n";
 import { useCopyFeedback } from "@/lib/copy-text";
@@ -43,46 +44,40 @@ export function ClaudeUpdatePrompt({
   };
 
   const retry = onRetry && (
-    <button
-      type="button"
+    <BuiButton size="sm"
       onClick={onRetry}
-      className="flex items-center gap-1.5 rounded-full border border-hairline/40 px-2.5 py-1 text-[13px] text-ink interaction:bg-raised/50"
     >
       <RefreshCw size={12} aria-hidden="true" /> {t("chat.retry")}
-    </button>
+    </BuiButton>
   );
 
   return (
-    <div className="mt-2 rounded-lg border border-hairline/30 bg-card/60 px-3 py-2.5 text-[13px] text-ink" role="group" aria-label={t("chat.claudeUpdate.aria")}>
+    <div className="mt-2 rounded-bui-control border border-bui-line bg-bui-surface/60 px-3 py-2.5 text-[13px] text-bui-ink" role="group" aria-label={t("chat.claudeUpdate.aria")}>
       {phase.kind === "ask" && (
         <>
           <p className="leading-relaxed">{t("chat.claudeUpdate.offer")}</p>
           <div className="mt-2 flex flex-wrap gap-2">
-            <button
-              type="button"
+            <BuiButton variant="primary" size="sm"
               onClick={update}
-              className="ui-button-primary flex items-center gap-1.5 rounded-full bg-accent px-3 py-1 text-[13px] font-medium text-white hover:brightness-110"
             >
               <Download size={12} aria-hidden="true" /> {t("chat.claudeUpdate.doIt")}
-            </button>
-            <button
-              type="button"
+            </BuiButton>
+            <BuiButton size="sm"
               onClick={() => setPhase({ kind: "manual" })}
-              className="rounded-full border border-hairline/40 px-3 py-1 text-[13px] text-ink-secondary interaction:bg-raised/50 hover:text-ink"
             >
               {t("chat.claudeUpdate.myself")}
-            </button>
+            </BuiButton>
           </div>
         </>
       )}
       {phase.kind === "updating" && (
-        <p className="flex items-center gap-2 text-ink-secondary" aria-live="polite">
-          <Loader2 size={13} className="animate-spin" aria-hidden="true" /> {t("chat.claudeUpdate.updating")}
+        <p className="flex items-center gap-2 text-bui-muted" aria-live="polite">
+          <IconLoader size={13} aria-hidden="true" /> {t("chat.claudeUpdate.updating")}
         </p>
       )}
       {phase.kind === "updated" && (
         <>
-          <p className="flex items-center gap-1.5 text-success" aria-live="polite">
+          <p className="flex items-center gap-1.5 text-bui-success" aria-live="polite">
             <Check size={13} aria-hidden="true" /> {t("engines.claudeUpdated", { version: phase.version })}
           </p>
           {retry && <div className="mt-2">{retry}</div>}
@@ -90,30 +85,23 @@ export function ClaudeUpdatePrompt({
       )}
       {(phase.kind === "manual" || phase.kind === "failed") && (
         <>
-          {phase.kind === "failed" && <p className="mb-1.5 break-words text-danger">{phase.error}</p>}
-          <p className="leading-relaxed text-ink-secondary">{t("chat.claudeUpdate.manual")}</p>
-          <div className="mt-1.5 flex items-center gap-1 rounded-md bg-inset/60 px-2 py-1 font-mono text-[12px]">
+          {phase.kind === "failed" && <p className="mb-1.5 break-words text-bui-danger">{phase.error}</p>}
+          <p className="leading-relaxed text-bui-muted">{t("chat.claudeUpdate.manual")}</p>
+          <div className="mt-1.5 flex items-center gap-1 rounded-bui-chip bg-bui-inset/60 px-2 py-1 font-mono text-[12px]">
             <span className="flex-1 select-all">{UPDATE_COMMAND}</span>
-            <button
-              type="button"
+            <BuiButton variant="ghost" size="sm"
               onClick={copyCommand}
               aria-label={copyLabel}
-              title={copyLabel}
-              className="rounded-md p-1 text-ink-secondary interaction:bg-raised/50 hover:text-ink"
-            >
-              {copyState === "copied" ? <Check size={13} className="text-success" /> : copyState === "failed" ? <X size={13} className="text-danger" /> : <Copy size={13} />}
-            </button>
+              data-bui-hint={copyLabel} icon={copyState === "copied" ? <Check size={13} className="text-bui-success" /> : copyState === "failed" ? <X size={13} className="text-bui-danger" /> : <Copy size={13} />} />
           </div>
           <div className="mt-2 flex flex-wrap gap-2">
             {retry}
             {phase.kind === "failed" && (
-              <button
-                type="button"
+              <BuiButton size="sm"
                 onClick={update}
-                className="rounded-full border border-hairline/40 px-2.5 py-1 text-[13px] text-ink-secondary interaction:bg-raised/50 hover:text-ink"
               >
                 {t("chat.claudeUpdate.tryAgain")}
-              </button>
+              </BuiButton>
             )}
           </div>
         </>

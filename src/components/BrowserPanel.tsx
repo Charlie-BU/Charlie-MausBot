@@ -1,9 +1,13 @@
+import { BuiButton, BuiInput, BuiModal, IconLoader } from "@/beautiful";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Globe, Hand, Loader2, LockKeyhole, Moon, X } from "lucide-react";
+import { Globe, Hand, LockKeyhole, Moon } from "lucide-react";
 import { browserUnavailableReason } from "@/lib/feature-flags";
 import { t } from "@/lib/i18n";
 import { usePageVisible } from "@/lib/page-visible";
 import { api, useStore, type Bot } from "@/state/store";
+import { BuiPortalContext } from "@/beautiful/provider";
+import { useConfirmation } from "./useConfirmation";
+import { SettingsLook } from "./SettingsPrimitives";
 import { BrowserProfilesManager } from "./BrowserProfilesManager";
 import { ChromeRow, type BrowserNav, type BrowserTab } from "./browser/ChromeRow";
 import { ExtensionsMenu, extensionsOf, type BrowserExtension } from "./browser/ExtensionsMenu";
@@ -19,7 +23,6 @@ import { BROWSER_HELD_ELSEWHERE } from "../../shared/browser-held";
 import { passkeyWallAt } from "../../shared/passkey-wall";
 import { browserScope, withBrowserScope } from "@/lib/team-browser";
 
-const button = "rounded-md p-1.5 text-ink-secondary interaction:bg-raised/50 hover:text-ink disabled:opacity-40 disabled:cursor-not-allowed";
 const NO_NAV: BrowserNav = { url: "", loading: false, canGoBack: false, canGoForward: false };
 
 export type BrowserSignIn = { url: string; site: string; nonce: number };
@@ -67,8 +70,8 @@ export function LiveBrowser({ bot, signIn, page }: { bot: Bot; signIn?: BrowserS
   const panel = useRef<HTMLDivElement>(null);
   const address = useRef<HTMLInputElement>(null);
   const surface = useRef<StreamSurfaceHandle>(null);
-  const profilesDialog = useRef<HTMLDialogElement>(null);
-  const typingDialog = useRef<HTMLDialogElement>(null);
+  const { ask, confirmation } = useConfirmation();
+  const typingField = useRef<HTMLInputElement>(null);
   const clientRef = useRef<PreviewStreamClient | null>(null);
   const controlRef = useRef<PreviewStreamControl | null>(null);
   const controlListeners = useRef(new Set<(control: PreviewStreamControl | null) => void>());
@@ -86,10 +89,12 @@ export function LiveBrowser({ bot, signIn, page }: { bot: Bot; signIn?: BrowserS
   keepNow.current = kept || signInOpen;
   const profileName = bot.browserProfile === "guest" ? t("browser.panel.temporary")
     : state.config?.browserProfiles?.find((profile) => profile.id === bot.browserProfile)?.name ?? t("browser.panel.ownBrowser", { name: bot.name });
-  useEffect(() => { if (showProfiles) profilesDialog.current?.showModal(); else profilesDialog.current?.close(); }, [showProfiles]);
+  const closeTyping = () => {
+    if (typingField.current) typingField.current.value = "";
+    setShowTyping(false);
+  };
   useEffect(() => {
     browserControl.current?.hold(showTyping);
-    if (showTyping) typingDialog.current?.showModal(); else typingDialog.current?.close();
   }, [showTyping]);
 
   const reconnect = useCallback(() => {
@@ -244,7 +249,9 @@ export function LiveBrowser({ bot, signIn, page }: { bot: Bot; signIn?: BrowserS
   useEffect(() => {
     if (!maximized) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (event.key !== "Escape" || event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+      if (document.querySelector('[aria-modal="true"]:not([inert], [inert] *), [role="menu"]:not([inert], [inert] *)')) return;
+      if (event.target === address.current) return;
       event.preventDefault();
       if (fullscreen && document.fullscreenElement === panel.current) {
         void document.exitFullscreen().catch(() => {});
@@ -255,8 +262,12 @@ export function LiveBrowser({ bot, signIn, page }: { bot: Bot; signIn?: BrowserS
     return () => window.removeEventListener("keydown", onKey, true);
   }, [maximized, fullscreen]);
 
-  const restart = () => {
-    if (!window.confirm(t("browser.panel.confirmRestart"))) return;
+  const restart = async () => {
+    if (!await ask({
+      title: t("browser.panel.restartBrowser"),
+      body: t("browser.panel.confirmRestart"),
+      confirmLabel: t("browser.panel.restartBrowser"),
+    })) return;
     setError("");
     if (!clientRef.current?.send({ type: "restart" })) setError(t("browser.panel.notConnected"));
   };
@@ -283,9 +294,10 @@ export function LiveBrowser({ bot, signIn, page }: { bot: Bot; signIn?: BrowserS
   const typingReady = connected && you;
   const pipSupported = stream && supportsBrowserPictureInPicture();
   const passkeyWall = passkeyWallAt(nav.url);
-  return <div ref={panel} className={maximized
-    ? "fixed inset-0 z-50 flex flex-col overflow-hidden bg-card text-ink"
-    : "flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-hairline/50 bg-card text-ink"} data-browser-transport={stream ? "stream" : "live"}>
+  return <BuiPortalContext.Provider value={fullscreen ? panel.current : null}>
+  <div ref={panel} className={maximized
+    ? "bui-browser fixed inset-0 z-[65] flex flex-col overflow-hidden bg-bui-surface text-bui-ink"
+    : "bui-browser flex min-h-0 flex-1 flex-col overflow-hidden rounded-bui-card border border-bui-line bg-bui-surface text-bui-ink shadow-bui-card"} data-browser-transport={stream ? "stream" : "live"}>
     <ChromeRow
       ref={address}
       botName={bot.name}
@@ -331,10 +343,10 @@ export function LiveBrowser({ bot, signIn, page }: { bot: Bot; signIn?: BrowserS
         onRestart={restart}
       /></>}
     />
-    {error && <div role="alert" className="flex shrink-0 items-center justify-between gap-2 border-b border-hairline/30 px-3 py-2 text-[12px] text-danger"><span>{error}</span>{!connected && <button className="shrink-0 underline" onClick={reconnect}>{t("browser.panel.reconnect")}</button>}</div>}
-    {takeStatus === "stale" && <div role="status" className="shrink-0 border-b border-hairline/30 px-3 py-1.5 text-[12px] text-accent-text">{t("browser.control.stale", { name: bot.name })}</div>}
+    {error && <div role="alert" className="flex shrink-0 items-center justify-between gap-2 border-b border-bui-line px-3 py-2 text-[12px] text-bui-danger"><span>{error}</span>{!connected && <BuiButton variant="link" className="shrink-0" onClick={reconnect}>{t("browser.panel.reconnect")}</BuiButton>}</div>}
+    {takeStatus === "stale" && <div role="status" className="shrink-0 border-b border-bui-line px-3 py-1.5 text-[12px] text-bui-link">{t("browser.control.stale", { name: bot.name })}</div>}
     {passkeyWall && passkeyDismissed !== nav.url && <PasskeyNotice wall={passkeyWall} botName={bot.name} onDismiss={() => setPasskeyDismissed(nav.url)} />}
-    <div className="relative flex min-h-0 flex-1 flex-col bg-app">
+    <div className="relative flex min-h-0 flex-1 flex-col bg-bui-page">
       {shown ? (
         <StreamSurface
           key={`${attempt}:${stream ? "stream" : "live"}:${bot.browserProfile ?? ""}`}
@@ -354,30 +366,36 @@ export function LiveBrowser({ bot, signIn, page }: { bot: Bot; signIn?: BrowserS
         />
       ) : null}
       {asleep || heldElsewhere || gone || !connected || starting ? (
-        <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-card/95 p-6 text-center text-[13px] text-ink-secondary">
-          {asleep ? <Moon size={24} /> : heldElsewhere ? <Hand size={24} /> : gone ? <Globe size={24} /> : <Loader2 size={24} className="animate-spin" />}
+        <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-bui-surface/95 p-6 text-center text-[13px] text-bui-muted">
+          {asleep ? <Moon size={24} /> : heldElsewhere ? <Hand size={24} /> : gone ? <Globe size={24} /> : <IconLoader size={24} />}
           <span>{asleep ? t("browser.panel.asleep") : heldElsewhere ? BROWSER_HELD_ELSEWHERE : gone ? t("browser.panel.disconnected") : !starting ? t("browser.panel.opening") : stream ? t("browser.panel.starting") : t("browser.live.botBusy", { name: bot.name })}</span>
-          {asleep ? <button type="button" disabled={asleep === "waking"} className="rounded-lg border border-hairline px-3 py-1.5 text-[12px] text-ink interaction:bg-raised/50 disabled:opacity-60" onClick={wake}>{t(asleep === "waking" ? "browser.panel.waking" : "browser.panel.wake")}</button>
-            : gone ? <button type="button" className="rounded-lg border border-hairline px-3 py-1.5 text-[12px] text-ink interaction:bg-raised/50" onClick={reconnect}>{t("browser.panel.reconnect")}</button> : null}
+          {asleep ? <BuiButton size="sm" disabled={asleep === "waking"} onClick={wake}>{t(asleep === "waking" ? "browser.panel.waking" : "browser.panel.wake")}</BuiButton>
+            : gone ? <BuiButton size="sm" onClick={reconnect}>{t("browser.panel.reconnect")}</BuiButton> : null}
         </div>
       ) : null}
     </div>
-    <dialog ref={profilesDialog} onClose={() => setShowProfiles(false)} onClick={(e) => { if (e.target === e.currentTarget) setShowProfiles(false); }} className="fading-dialog m-auto w-[min(420px,calc(100%-32px))] max-h-[80vh] overflow-auto rounded-2xl border border-hairline/50 bg-card p-5 text-ink shadow-2xl backdrop:bg-black/40">
-      <div className="mb-4 flex items-center justify-between"><h2 className="text-[15px] font-medium">{t("browser.panel.profiles")}</h2><button className={button} aria-label={t("browser.panel.closeProfiles")} onClick={() => setShowProfiles(false)}><X size={16} /></button></div>
-      {(heldElsewhere || (you && takeStatus !== "")) && <p className="mb-3 text-[12px] text-ink-secondary">{t(heldElsewhere ? "browser.profiles.heldElsewhere" : "browser.profiles.busy")}</p>}
-      <BrowserProfilesManager bot={bot} disabled={heldElsewhere || takeStatus === "pending" || takeStatus === "slow"} onProfileChanged={() => { setShowProfiles(false); reconnect(); }} />
-    </dialog>
+    {confirmation}
+    <BuiModal open={showProfiles} blur={false} layout="form" width="min(480px, 100%)"
+      title={t("browser.panel.profiles")} closeLabel={t("browser.panel.closeProfiles")}
+      onClose={() => setShowProfiles(false)}>
+      {(heldElsewhere || (you && takeStatus !== "")) && <p className="mb-3 text-[12px] text-bui-muted">{t(heldElsewhere ? "browser.profiles.heldElsewhere" : "browser.profiles.busy")}</p>}
+      <SettingsLook.Provider value>
+        <BrowserProfilesManager bot={bot} disabled={heldElsewhere || takeStatus === "pending" || takeStatus === "slow"} onProfileChanged={() => { setShowProfiles(false); reconnect(); }} />
+      </SettingsLook.Provider>
+    </BuiModal>
     {/* Security: a password or code typed here goes only to the page's focused field; it is never held in state, logged or shown. */}
-    <dialog ref={typingDialog} onClose={() => { const field = typingDialog.current?.querySelector("input"); if (field) field.value = ""; setShowTyping(false); }} className="fading-dialog m-auto w-[min(420px,calc(100%-32px))] rounded-2xl border border-hairline/50 bg-card p-5 text-ink shadow-2xl backdrop:bg-black/40">
-      <div className="mb-3 flex items-center justify-between"><h2 className="text-[14px] font-medium">{masked ? t("browser.typeSecret.title") : t("browser.panel.typeTextTitle")}</h2><button className={button} aria-label={t("browser.panel.closeTyping")} onClick={() => setShowTyping(false)}><X size={16} /></button></div>
+    <BuiModal open={showTyping} blur={false} layout="form" width="min(420px, 100%)"
+      title={masked ? t("browser.typeSecret.title") : t("browser.panel.typeTextTitle")}
+      closeLabel={t("browser.panel.closeTyping")} onClose={closeTyping}>
       <form className="flex flex-col gap-3" onSubmit={(e) => {
         e.preventDefault(); const field = e.currentTarget.elements.namedItem("pageText") as HTMLInputElement;
-        if (typingReady && field.value) { interact({ type: "text", text: field.value }); field.value = ""; setShowTyping(false); }
-      }}><input key={masked ? "secret" : "text"} name="pageText" type={masked ? "password" : "text"} aria-label={masked ? t("browser.typeSecret.field") : t("browser.panel.typeTextField")} autoComplete={masked ? "new-password" : "off"} spellCheck={false} maxLength={4096} placeholder={masked ? "••••••••" : t("browser.panel.typeTextPlaceholder")} className="rounded-lg bg-inset px-3 py-2 text-[13px] outline-none focus:ring-1 focus:ring-accent" />
-        {masked && <p className="flex items-center gap-1 text-[12px] text-ink-tertiary"><LockKeyhole size={11} aria-hidden="true" />{t("browser.typeSecret.note")}</p>}
-        <button disabled={!typingReady} className="self-end rounded-lg bg-accent px-4 py-2 text-[12px] text-accent-ink disabled:opacity-40">{t("browser.panel.typeButton")}</button></form>
-    </dialog>
-  </div>;
+        if (typingReady && field.value) { interact({ type: "text", text: field.value }); closeTyping(); }
+      }}><BuiInput ref={typingField} data-autofocus="" key={masked ? "secret" : "text"} name="pageText" type={masked ? "password" : "text"} aria-label={masked ? t("browser.typeSecret.field") : t("browser.panel.typeTextField")} autoComplete={masked ? "new-password" : "off"} spellCheck={false} maxLength={4096} placeholder={masked ? "••••••••" : t("browser.panel.typeTextPlaceholder")} />
+        {masked && <p className="flex items-center gap-1 text-[12px] text-bui-muted"><LockKeyhole size={11} aria-hidden="true" />{t("browser.typeSecret.note")}</p>}
+        <BuiButton htmlType="submit" variant="primary" size="sm" disabled={!typingReady} className="self-end">{t("browser.panel.typeButton")}</BuiButton></form>
+    </BuiModal>
+  </div>
+  </BuiPortalContext.Provider>;
 }
 
 export function BrowserPanel({ bot, signIn, page }: { bot: Bot; signIn?: BrowserSignIn; page?: BrowserPage }) {
@@ -394,12 +412,12 @@ export function BrowserPanel({ bot, signIn, page }: { bot: Bot; signIn?: Browser
     catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
     finally { setRequested(false); }
   };
-  if (bot.browser === false) return <div className="p-5 text-[13px] text-ink-secondary">{t("browser.panel.enableBot")}</div>;
+  if (bot.browser === false) return <div className="p-5 text-[13px] text-bui-muted">{t("browser.panel.enableBot")}</div>;
   if (engine?.kind === "engine" && !installing && !engine.installError) return <LiveBrowser key={bot.id} bot={bot} signIn={signIn} page={page} />;
-  return <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-hairline/50 bg-card px-5 py-8 text-center">
-    <div className="text-[15px] font-medium text-ink">{engine?.kind === "engine" ? t("browser.panel.installIncomplete") : t("browser.panel.engineNotInstalled")}</div>
-    <p className="text-[13px] leading-relaxed text-ink-secondary">{engine?.kind === "engine" ? t("browser.panel.installIncompleteHelp") : engine?.installable && admin !== false ? t("browser.panel.engineNotInstalledHelp", { name: bot.name }) : browserUnavailableReason(state.config)}</p>
-    {engine?.installable || engine?.kind === "engine" ? <button type="button" onClick={() => void install()} disabled={installing || admin !== true} className="ui-button ui-button-pill">{installing ? t("browser.panel.installing") : engine?.kind === "engine" ? t("browser.panel.retryInstall") : t("browser.panel.installEngine")}</button> : null}
-    {(engine?.installError || error) && <p role="alert" className="text-[12px] text-danger">{error ?? engine?.installError}</p>}
+  return <div className="flex flex-col items-center justify-center gap-3 rounded-bui-window border border-bui-line bg-bui-surface px-5 py-8 text-center">
+    <div className="text-[15px] font-medium text-bui-ink">{engine?.kind === "engine" ? t("browser.panel.installIncomplete") : t("browser.panel.engineNotInstalled")}</div>
+    <p className="text-[13px] leading-relaxed text-bui-muted">{engine?.kind === "engine" ? t("browser.panel.installIncompleteHelp") : engine?.installable && admin !== false ? t("browser.panel.engineNotInstalledHelp", { name: bot.name }) : browserUnavailableReason(state.config)}</p>
+    {engine?.installable || engine?.kind === "engine" ? <BuiButton variant="primary" size="sm" onClick={() => void install()} disabled={installing || admin !== true}>{installing ? t("browser.panel.installing") : engine?.kind === "engine" ? t("browser.panel.retryInstall") : t("browser.panel.installEngine")}</BuiButton> : null}
+    {(engine?.installError || error) && <p role="alert" className="text-[12px] text-bui-danger">{error ?? engine?.installError}</p>}
   </div>;
 }

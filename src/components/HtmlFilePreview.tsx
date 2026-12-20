@@ -1,3 +1,4 @@
+import { BuiButton } from "@/beautiful";
 import { keyboardFocusTarget } from "@/lib/keyboard-focus-target";
 import { Component, lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { Check, Code2, Download, ExternalLink, Eye, LoaderCircle, RotateCcw } from "lucide-react";
@@ -32,7 +33,7 @@ class MarkdownPreviewBoundary extends Component<{ children: ReactNode }, { faile
 
   render() {
     if (!this.state.failed) return this.props.children;
-    return <div className="p-8 text-center text-sm"><p role="alert" className="mb-3 text-ink-secondary">{t("markdown.loadFailed")}</p><button type="button" className="rounded-lg border border-hairline px-3 py-2 interaction:bg-raised/50" onClick={() => location.reload()}>{t("page.broken.reload")}</button></div>;
+    return <div className="p-8 text-center text-sm"><p role="alert" className="mb-3 text-bui-muted">{t("markdown.loadFailed")}</p><BuiButton size="sm" onClick={() => location.reload()}>{t("page.broken.reload")}</BuiButton></div>;
   }
 }
 
@@ -67,7 +68,7 @@ export function useHtmlPreview(path: string, name: string, message?: MessageAtta
       ? <FilePreviewDialog title={name} returnFocus={opener.current} onClose={() => setOpen(false)}>
         {kind === "html"
           ? <HtmlFileContent key={key} path={path} name={name} message={message} />
-          : <MarkdownPreviewBoundary><Suspense fallback={<div role="status" className="flex items-center justify-center gap-2 p-12 text-sm text-ink-secondary"><LoaderCircle size={16} className="animate-spin" />{t("markdown.loading")}</div>}><MarkdownFileContent key={key} path={path} name={name} message={message} /></Suspense></MarkdownPreviewBoundary>}
+          : <MarkdownPreviewBoundary><Suspense fallback={<div role="status" className="flex items-center justify-center gap-2 p-12 text-sm text-bui-muted"><LoaderCircle size={16} className="animate-spin" />{t("markdown.loading")}</div>}><MarkdownFileContent key={key} path={path} name={name} message={message} /></Suspense></MarkdownPreviewBoundary>}
       </FilePreviewDialog>
       : null,
   };
@@ -76,7 +77,7 @@ export function useHtmlPreview(path: string, name: string, message?: MessageAtta
 export function HtmlFileButton({ path, name, message }: { path: string; name: string; message: MessageAttachmentContext }) {
   const preview = useHtmlPreview(path, name, message);
   return <>
-    <button type="button" className="table-action" title={preview.label} aria-label={preview.label} onClick={preview.show}><Eye size={14} /></button>
+    <BuiButton variant="ghost" size="sm" data-bui-hint={preview.label} aria-label={preview.label} onClick={preview.show} icon={<Eye size={14} />} />
     {preview.dialog}
   </>;
 }
@@ -91,17 +92,15 @@ export function chipNameAction(preview: ReturnType<typeof useHtmlPreview>, save:
 export function SaveIconButton({ name, save, retryable }: { name: string; save: ReturnType<typeof useLocalFileSave>; retryable: boolean }) {
   const label = retryable ? t("attach.retrySaveAria", { name }) : t("attach.saveAria", { name });
   return (
-    <button type="button" className="table-action" aria-label={label} title={label} disabled={save.state === "saving"} onClick={() => void save.save()}>
-      {save.state === "saving" ? (
+    <BuiButton variant="ghost" size="sm" aria-label={label} data-bui-hint={label} disabled={save.state === "saving"} onClick={() => void save.save()} icon={save.state === "saving" ? (
         <LoaderCircle size={14} className="animate-spin" aria-hidden="true" />
       ) : save.state === "saved" ? (
-        <Check size={14} className="text-success" aria-hidden="true" />
+        <Check size={14} className="text-bui-success" aria-hidden="true" />
       ) : retryable ? (
-        <RotateCcw size={14} className="text-danger" aria-hidden="true" />
+        <RotateCcw size={14} className="text-bui-danger" aria-hidden="true" />
       ) : (
         <Download size={14} aria-hidden="true" />
-      )}
-    </button>
+      )} />
   );
 }
 
@@ -109,10 +108,10 @@ export function OpenInBrowserButton({ source, name, onError }: { source: string;
   const open = htmlBrowserBridge();
   if (!open) return null;
   const label = t("html.openInBrowser", { name });
-  return <button type="button" className="table-action" aria-label={label} title={label} onClick={() => {
+  return <BuiButton variant="ghost" size="sm" aria-label={label} data-bui-hint={label} onClick={() => {
     onError("");
     open(source, name).catch((reason: unknown) => onError(reason instanceof Error && reason.message ? reason.message : t("html.openFailed")));
-  }}><ExternalLink size={14} /></button>;
+  }} icon={<ExternalLink size={14} />} />;
 }
 
 function HtmlFileContent({ path, name, message }: { path: string; name: string; message: MessageAttachmentContext }) {
@@ -142,23 +141,23 @@ function HtmlFileContent({ path, name, message }: { path: string; name: string; 
     })();
     return () => controller.abort();
   }, [path, message.threadId, message.messageId, attempt]);
-  if (error) return <div className="p-8 text-center text-sm"><p role="alert" className="mb-3 text-ink-secondary">{typeof error === "object" ? t("html.refused", { reason: error.reason }) : t(error === "size" ? "html.tooLarge" : "html.loadFailed")}</p><button type="button" className="rounded-lg border border-hairline px-3 py-2 interaction:bg-raised/50" onClick={() => setAttempt(attempt + 1)}>{t("chat.retry")}</button></div>;
-  if (source === null) return <div role="status" className="flex items-center justify-center gap-2 p-12 text-sm text-ink-secondary"><LoaderCircle size={16} className="animate-spin" />{t("html.loading")}</div>;
+  if (error) return <div className="p-8 text-center text-sm"><p role="alert" className="mb-3 text-bui-muted">{typeof error === "object" ? t("html.refused", { reason: error.reason }) : t(error === "size" ? "html.tooLarge" : "html.loadFailed")}</p><BuiButton size="sm" onClick={() => setAttempt(attempt + 1)}>{t("chat.retry")}</BuiButton></div>;
+  if (source === null) return <div role="status" className="flex items-center justify-center gap-2 p-12 text-sm text-bui-muted"><LoaderCircle size={16} className="animate-spin" />{t("html.loading")}</div>;
   return <div className="flex flex-col gap-2">
     <div className="flex items-center justify-end gap-1">
-      <button type="button" className="table-action" aria-pressed={showSource} aria-label={t(showSource ? "html.rendered" : "html.source")} title={t(showSource ? "html.rendered" : "html.source")} onClick={() => setShowSource(!showSource)}>{showSource ? <Eye size={14} /> : <Code2 size={14} />}</button>
-      <button type="button" className="table-action" aria-label={t("html.reload")} title={t("html.reload")} onClick={() => setAttempt(attempt + 1)}><RotateCcw size={14} /></button>
+      <BuiButton variant="ghost" size="sm" aria-pressed={showSource} aria-label={t(showSource ? "html.rendered" : "html.source")} data-bui-hint={t(showSource ? "html.rendered" : "html.source")} onClick={() => setShowSource(!showSource)} icon={showSource ? <Eye size={14} /> : <Code2 size={14} />} />
+      <BuiButton variant="ghost" size="sm" aria-label={t("html.reload")} data-bui-hint={t("html.reload")} onClick={() => setAttempt(attempt + 1)} icon={<RotateCcw size={14} />} />
       <OpenInBrowserButton source={source} name={name} onError={setOpenFailed} />
-      <button type="button" className="table-action" aria-label={t("attach.saveAria", { name })} title={t("attach.saveAria", { name })} disabled={save.state === "saving"} onClick={() => void save.save()}><Download size={14} /></button>
+      <BuiButton variant="ghost" size="sm" aria-label={t("attach.saveAria", { name })} data-bui-hint={t("attach.saveAria", { name })} disabled={save.state === "saving"} onClick={() => void save.save()} icon={<Download size={14} />} />
     </div>
-    {save.state === "failed" && <p role="alert" className="text-end text-[12px] text-danger">{save.reason}</p>}
-    {openFailed && <p role="alert" className="text-end text-[12px] text-danger">{openFailed}</p>}
+    {save.state === "failed" && <p role="alert" className="text-end text-[12px] text-bui-danger">{save.reason}</p>}
+    {openFailed && <p role="alert" className="text-end text-[12px] text-bui-danger">{openFailed}</p>}
     {showSource
-      ? <pre className="h-[72dvh] overflow-auto rounded-lg border border-hairline/40 bg-inset p-3 text-[12px] leading-5 whitespace-pre-wrap break-words text-ink">{source}</pre>
+      ? <pre className="h-[72dvh] overflow-auto rounded-bui-control border border-bui-line bg-bui-inset p-3 text-[12px] leading-5 whitespace-pre-wrap break-words text-bui-ink">{source}</pre>
       : <HtmlPreviewFrame source={source} name={name} />}
   </div>;
 }
 
 export function HtmlPreviewFrame({ source, name }: { source: string; name: string }) {
-  return <iframe sandbox="" referrerPolicy="no-referrer" srcDoc={htmlPreviewDocument(source)} title={t("html.frameTitle", { name })} className="h-[72dvh] w-full rounded-lg border border-hairline/40 bg-white" />;
+  return <iframe sandbox="" referrerPolicy="no-referrer" srcDoc={htmlPreviewDocument(source)} title={t("html.frameTitle", { name })} className="h-[72dvh] w-full rounded-bui-control border border-bui-line bg-bui-surface" />;
 }

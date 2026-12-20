@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, Loader2 } from "lucide-react";
+import { Check } from "lucide-react";
 
+import { BuiAlert, IconLoader } from "@/beautiful";
+import { InboxAction } from "./inbox/InboxRequest";
 import { cardSuggestions } from "@/lib/app-suggestions";
 import { preloadConnectedApps } from "@/lib/connected-apps";
 import { reserveConnectionPage } from "@/lib/connector-oauth";
@@ -15,11 +17,12 @@ import { ServiceIcon, type ToolkitCard } from "./ServiceIcon";
 const MIN_SHOWN = 2;
 
 /** A connect card's "Also useful" row: each app connects in one tap, on the same sign-in page the Apps page opens. */
-export function ConnectorAlsoUseful({ botId, slug }: { botId: string; slug: string }) {
+export function ConnectorAlsoUseful({ botId, slug, inbox }: { botId: string; slug: string; inbox?: boolean }) {
   const [cards, setCards] = useState<ToolkitCard[]>([]);
   const [state, setState] = useState<Record<string, "busy" | "connected">>({});
   const [error, setError] = useState<string | { key: LocaleKey } | null>(null);
   const stops = useRef(new Set<() => void>());
+  const pending = useRef(new Set<string>());
 
   useEffect(() => {
     let alive = true;
@@ -34,14 +37,18 @@ export function ConnectorAlsoUseful({ botId, slug }: { botId: string; slug: stri
   if (cards.length < MIN_SHOWN) return null;
 
   const connect = async (card: ToolkitCard) => {
-    if (state[card.slug]) return;
+    if (state[card.slug] || pending.current.has(card.slug)) return;
     const launch = reserveConnectionPage();
+    pending.current.add(card.slug);
     setState((current) => ({ ...current, [card.slug]: "busy" }));
     setError(null);
-    const settle = (connected: boolean) => setState((current) => {
-      const { [card.slug]: _, ...rest } = current;
-      return connected ? { ...current, [card.slug]: "connected" } : rest;
-    });
+    const settle = (connected: boolean) => {
+      pending.current.delete(card.slug);
+      setState((current) => {
+        const { [card.slug]: _, ...rest } = current;
+        return connected ? { ...current, [card.slug]: "connected" } : rest;
+      });
+    };
     try {
       const result = await api(`/api/connectors/${encodeURIComponent(card.slug)}/authorize`, { method: "POST" });
       const url = mcpSignInLink(typeof result.url === "string" ? result.url : null);
@@ -62,29 +69,29 @@ export function ConnectorAlsoUseful({ botId, slug }: { botId: string; slug: stri
     }
   };
 
+  const problem = error && (typeof error === "string" ? error : t(error.key));
   return (
     <div data-also-useful="" className="mt-2">
       <div className="flex flex-wrap items-center gap-1.5">
-        <span className="me-0.5 text-[12px] text-ink-tertiary">{t("connectors.card.alsoUseful")}</span>
+        <span className={inbox ? "bui-meta" : "me-0.5 text-[12px] text-bui-muted"}>{t("connectors.card.alsoUseful")}</span>
         {cards.map((card) => {
           const now = state[card.slug];
           return (
-            <button
+            <InboxAction
               key={card.slug}
               type="button"
               data-also-useful-app={card.slug}
               disabled={Boolean(now)}
               onClick={() => void connect(card)}
               aria-label={now === "connected" ? `${card.label} · ${t("connectors.card.connected")}` : t("hostedMcp.connect", { service: card.label })}
-              className="inline-flex h-7 items-center gap-1.5 rounded-full bg-control/70 ps-1.5 pe-2.5 text-[12px] font-medium text-ink transition-colors interaction:bg-raised/50 disabled:opacity-70"
             >
-              {now === "busy" ? <Loader2 size={14} className="animate-spin" /> : now === "connected" ? <Check size={14} className="text-success" /> : <ServiceIcon card={card} className="size-4 rounded" />}
+              {now === "busy" ? <IconLoader size={14} /> : now === "connected" ? <Check size={14} className={inbox ? undefined : "text-bui-success"} /> : <ServiceIcon card={card} className="size-4 rounded" />}
               {card.label}
-            </button>
+            </InboxAction>
           );
         })}
       </div>
-      {error && <p role="alert" className="mt-1.5 text-[12px] text-danger">{typeof error === "string" ? error : t(error.key)}</p>}
+      {problem && <BuiAlert type="error" content={problem} />}
     </div>
   );
 }

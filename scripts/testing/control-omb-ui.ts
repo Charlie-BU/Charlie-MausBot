@@ -29,8 +29,50 @@ const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 export const UI_TOOLS_DIR = join(ROOT, ".omb-scratch", "verify-tools");
 /** Verbs that change the fixture or the page; they take the explicit handle, never discovery. */
 export const UI_MUTATING = new Set(["click", "type", "press", "flag", "eval"]);
-/** The sidebar's Tools section starts open, and a click on its header closes it. */
-export const OPEN_SIDEBAR_TOOLS = "(() => { document.querySelector('[data-tour=tools] button[aria-expanded=false]')?.click(); return true; })()";
+/** Tools share the account menu on desktop and have their own button on narrow screens. */
+export const OPEN_SIDEBAR_TOOLS = `(() => {
+  const trigger = document.querySelector('[data-sidebar-phone-bar] button[aria-label="Tools"]')
+    ?? document.querySelector('[data-sidebar-account]')?.closest('button');
+  if (trigger?.getAttribute('aria-expanded') === 'false') trigger.click();
+  return Boolean(trigger);
+})()`;
+
+/** agent-browser resolves a click by coordinates. An accessible node can still be moving or behind a closing layer. */
+export function buttonReady(label: string, scope: "canvas" | "menu" | "settings"): string {
+  const selector = { canvas: "[data-team-canvas]", menu: '[role=menu][data-state=open]', settings: '[data-bot-settings-detail]:not([hidden])' }[scope];
+  return `(async () => {
+    const root = document.querySelector(${JSON.stringify(selector)});
+    if (!root || (root.hasAttribute("data-team-canvas") && !root.querySelector('[data-arrange-team]:enabled'))) return false;
+    const button = [...root.querySelectorAll('button:enabled')].find(node =>
+      (node.getAttribute('aria-label') || node.textContent.trim()) === ${JSON.stringify(label)} && node.getClientRects().length && !node.closest('[inert]'));
+    if (!button) return false;
+    if (root.hasAttribute('data-bot-settings-detail')) button.scrollIntoView({ block: "nearest", behavior: "instant" });
+    const before = button.getBoundingClientRect();
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const after = button.getBoundingClientRect();
+    return before.x === after.x && before.y === after.y && before.width === after.width && before.height === after.height
+      && button.contains(document.elementFromPoint(after.x + after.width / 2, after.y + after.height / 2));
+  })()`;
+}
+
+/** One step per poll, from the current chat through the workbench to the requested settings pane. */
+export function openBotSection(section?: "access" | "permissions" | "identity" | "library" | "model"): string {
+  return `(() => {
+    const panel = document.querySelector('[data-right-side-panel="bot-settings"]:not([inert])');
+    if (panel) {
+      const next = ${JSON.stringify(section ?? null)};
+      const detail = panel.querySelector('[data-bot-settings-detail]:not([hidden])');
+      if (!next || detail?.dataset.botSettingsDetail === next) return true;
+      if (detail) detail.querySelector('[data-bot-settings-back]')?.click();
+      else panel.querySelector('[data-bot-settings-section="' + next + '"] button')?.click();
+      return false;
+    }
+    const settings = document.querySelector('[data-computer-panel]:not([inert]) button[aria-label="Bot settings"]');
+    if (settings) settings.click();
+    else document.querySelector('[data-tour="computer"][aria-expanded="false"]')?.click();
+    return false;
+  })()`;
+}
 
 const ENTRIES = {
   threads: { entry: "/scripts/testing/threads-preview.tsx", route: "/__threads.html", title: "Isolated OpenMaus Chat" },

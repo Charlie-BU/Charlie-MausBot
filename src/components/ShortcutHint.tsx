@@ -1,3 +1,4 @@
+import { useBuiScope } from "@/beautiful/provider";
 import { SHORTCUT_GROUPS, shortcutKeysForPlatform } from "@/lib/keyboard-shortcuts";
 
 export function shortcutLabel(id: string): string | undefined {
@@ -7,6 +8,7 @@ export function shortcutLabel(id: string): string | undefined {
 
 export function ShortcutHint({ id }: { id: string }) {
   const label = shortcutLabel(id);
+  const scope = useBuiScope("bui-kbd shrink-0");
   if (!label) return null;
-  return <kbd aria-hidden="true" className="shrink-0 rounded border border-hairline/50 px-1.5 py-0.5 font-sans text-[11px] leading-none text-ink-secondary">{label}</kbd>;
+  return <kbd aria-hidden="true" {...scope}>{label}</kbd>;
 }

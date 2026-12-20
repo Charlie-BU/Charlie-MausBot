@@ -11,10 +11,10 @@ import { WELCOME_VERSION } from "../../electron/onboarding-record.mjs";
 import { hostTimeout } from "../../server/testing/host-timeout.ts";
 import { SPOTLIGHTS } from "../../src/lib/first-conversation.ts";
 import { TOUR_STEPS } from "../../src/lib/guided-tour.ts";
-import { NOTICES } from "../../src/lib/notices.ts";
 import { launchCloudSendFixture, type CloudSendFixture, type CloudTeamFixture } from "./cloud-send-fixture.ts";
-import { agentBrowser, ensureUiBrowser, sessionEnv } from "./control-omb-ui.ts";
-import { mountPreview, REPO_ROOT } from "./preview-fixture.ts";
+import { ensureUiBrowser } from "./control-omb-ui.ts";
+import { REPO_ROOT } from "./preview-fixture.ts";
+import { openTeamBrowser } from "./team-browser.ts";
 
 const enabled = process.env.OMB_UI_E2E === "1";
 if (!enabled) console.info("skipping the Just me / Team UI e2e: set OMB_UI_E2E=1");
@@ -29,13 +29,11 @@ const DISMISS = `(() => { [...document.querySelectorAll('[role="dialog"] button,
 
 type Task = { threadId: string; private?: true; sharedChat?: true; unread?: boolean };
 type Bot = { id: string; threadId: string; mainThreadId: string; tasks: Task[] };
-type App = Awaited<ReturnType<typeof openAs>>;
 
 let fx: CloudSendFixture, team: CloudTeamFixture;
 let tools: { binary: string; chrome: string | null };
 const tokens: Record<"olive" | "ada" | "ben", string> = { olive: "", ada: "", ben: "" };
 let scout = "", main = "";
-const apps: App[] = [];
 
 const scoutAs = async (who: keyof typeof tokens) => ((await team.as(tokens[who], "GET", "/api/bots?messages=0")).body.bots as Bot[]).find((bot) => bot.id === scout)!;
 const wordsIn = async (who: keyof typeof tokens, threadId: string) => {
@@ -45,22 +43,12 @@ const wordsIn = async (who: keyof typeof tokens, threadId: string) => {
 
 /** The real renderer on the team's Cloud, signed in as one person, and what they do with it. */
 async function openAs(who: keyof typeof tokens, size: readonly [string, string]) {
-  const preview = await mountPreview({ info: { url: team.base } }, { entry: "/scripts/testing/threads-preview.tsx", route: "/__threads.html", title: "Just me / Team",
-    logLevel: "warn", proxyHeaders: { ...fx.edge, authorization: `Bearer ${tokens[who]}` } });
-  // agent-browser 0.37 refuses a socket path over 103 bytes, and it lives under this home.
-  const home = join(fx.root, `b${apps.length}`);
-  mkdirSync(join(home, "tmp"), { recursive: true });
-  const env = sessionEnv({ home, session: `t${apps.length}`, chrome: tools.chrome });
-  const browser = (...args: string[]) => agentBrowser(tools.binary, env, args, 120_000);
-  await browser("set", "viewport", ...size);
-  const evaluate = async <T>(js: string) => (await browser("eval", js)).result as T;
-  // Once-per-person cards (a sponsor's offer, say) sit over the message box: this browser has seen them before the app starts.
-  await browser("open", new URL("/package.json", preview.previewUrl).href);
-  await evaluate(`(() => { for (const notice of ${JSON.stringify(NOTICES)}) localStorage.setItem(notice, "1"); return true; })()`);
-  await browser("open", preview.previewUrl);
+  const { browser, evaluate, close } = await openTeamBrowser({
+    fx, tools, token: tokens[who], size, title: "Just me / Team",
+  });
   const side = () => evaluate<string | null>("document.querySelector('[data-team-side]')?.dataset.teamSide ?? null");
   const audience = () => evaluate<string | null>("(() => { const label = document.querySelector('[data-team-audience]'); return label ? label.dataset.teamAudience + ':' + label.textContent : null; })()");
-  const app = {
+  return {
     who, evaluate, side, audience,
     listed: () => evaluate<string[]>("[...document.querySelectorAll('[data-sidebar-bot-row]')].map((row) => row.dataset.sidebarBotRow)"),
     words: () => evaluate<string>("document.body.innerText"),
@@ -71,7 +59,7 @@ async function openAs(who: keyof typeof tokens, size: readonly [string, string])
     async openScout(on: "me" | "team") {
       await evaluate(DISMISS);
       await expect.poll(() => evaluate<boolean>(`(() => { const row = document.querySelector('[data-sidebar-bot-row="${scout}"]'); row?.click(); return Boolean(row); })()`), { timeout: 60_000, interval: 500 }).toBe(true);
-      await expect.poll(async () => `${await evaluate<string>("document.querySelector('textarea')?.getAttribute('placeholder') ?? ''")} ${(await audience())?.split(":")[0]}`, { timeout: 30_000 }).toBe(`Message Scout ${on}`);
+      await expect.poll(async () => `${await evaluate<string>("document.querySelector('[data-composer-editor] [role=textbox]')?.getAttribute('aria-label') ?? ''")} ${(await audience())?.split(":")[0]}`, { timeout: 30_000 }).toBe(`Message Scout ${on}`);
     },
     async openList() {
       await evaluate(DISMISS);
@@ -85,32 +73,23 @@ async function openAs(who: keyof typeof tokens, size: readonly [string, string])
       await expect.poll(async () => (await audience())?.split(":")[0] ?? null, { timeout: 30_000 }).toBe(next);
     },
     async say(text: string) {
-      await evaluate(`(() => { const field = document.querySelector('textarea[placeholder^="Message"]'); field.focus();
-        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(field, ${JSON.stringify(text)});
-        field.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
+      await browser("fill", "[data-composer-editor] [role=textbox]", text);
       await browser("press", "Enter");
       await expect.poll(() => evaluate<string>("document.querySelector('main')?.innerText ?? ''"), { timeout: 30_000 }).toContain(text);
     },
     /** Types without sending. */
     async draft(text: string) {
-      await evaluate(`(() => { const field = document.querySelector('textarea[placeholder^="Message"]'); field.focus();
-        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(field, ${JSON.stringify(text)});
-        field.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
+      await browser("fill", "[data-composer-editor] [role=textbox]", text);
       await new Promise((resolve) => setTimeout(resolve, 600));
     },
-    typed: () => evaluate<string>(`document.querySelector('textarea[placeholder^="Message"]')?.value ?? ""`),
+    typed: () => evaluate<string>(`document.querySelector('[data-composer-editor] [role=textbox]')?.textContent ?? ""`),
     saved: () => evaluate<string | null>(`localStorage.getItem("omb.team-side.team-acme-switch." + ${JSON.stringify(`${who}@acme.test`)})`),
     async reload() {
       await evaluate("location.reload(); true");
       await expect.poll(() => evaluate<boolean>(`Boolean(document.querySelector('[data-sidebar-bot-row="${scout}"]'))`), { timeout: 60_000, interval: 500 }).toBe(true);
     },
-    async close() {
-      await browser("close").catch(() => {});
-      await preview.close();
-    },
+    close,
   };
-  apps.push(app);
-  return app;
 }
 
 (enabled ? describe : describe.skip)("Just me / Team on a Team Cloud, in the real app", () => {
@@ -136,7 +115,6 @@ async function openAs(who: keyof typeof tokens, size: readonly [string, string])
     scout = created.body.bot.id; main = created.body.bot.mainThreadId;
   }, hostTimeout(300_000));
   afterAll(async () => {
-    for (const app of apps) await app.close().catch(() => {});
     await fx?.close();
   }, hostTimeout(120_000));
 
@@ -240,14 +218,14 @@ async function openAs(who: keyof typeof tokens, size: readonly [string, string])
     await ada.shot("04-ada-list-team-phone");
     await ada.openScout("team");
     await expect.poll(ada.audience, { timeout: 30_000 }).toBe("team:Shared · everyone in Acme can see");
-    expect(await fits("[data-team-audience]"), "the label is on screen by the message box").toBe(true);
+    await expect.poll(() => fits("[data-team-audience]"), { message: "the label is on screen by the message box" }).toBe(true);
     await ada.shot("05-ada-team-chat-phone");
     await ada.openList();
     await ada.evaluate(`document.querySelector('[data-team-side-option="me"]').click(); true`);
     await expect.poll(ada.side, { timeout: 30_000 }).toBe("me");
     await ada.openScout("me");
     await expect.poll(ada.audience, { timeout: 30_000 }).toBe("me:Private · only you");
-    expect(await fits("[data-team-audience]")).toBe(true);
+    await expect.poll(() => fits("[data-team-audience]")).toBe(true);
     await ada.shot("06-ada-just-me-chat-phone");
     expect(await ada.evaluate<number>("document.scrollingElement.scrollWidth - window.innerWidth"), "no sideways scroll").toBeLessThanOrEqual(1);
     expect((await scoutAs("ada")).tasks.filter((task) => task.private === true).map((task) => task.threadId), "another device opens her chat, it makes no second one").toEqual([adaOwn]);

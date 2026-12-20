@@ -71,7 +71,7 @@ const open = async () => {
 const toast = () => document.body.querySelector<HTMLElement>("[data-access-toast]");
 const tile = () => host.querySelector<HTMLElement>('[data-app-tile="apollo"]')!;
 const button = (scope: ParentNode, label: string) => Array.from(scope.querySelectorAll("button")).find((candidate) => candidate.textContent === label || candidate.getAttribute("aria-label") === label)!;
-const prompt = () => host.querySelector<HTMLElement>("[data-app-grant-prompt]");
+const prompt = () => document.body.querySelector<HTMLElement>("[data-app-grant-prompt]");
 const switchOf = (name: string) => prompt()!.querySelector<HTMLElement>(`[aria-label="${name} can use Apollo"]`)!;
 const click = (element: HTMLElement) => act(async () => { element.click(); });
 const type = async (input: HTMLInputElement, value: string) => {
@@ -257,7 +257,7 @@ describe("changing which bots use an app", () => {
     await click(switchOf("Scout"));
     if (how === "Close") await click(button(prompt()!, "Close"));
     else if (how === "Escape") await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
-    else await act(async () => { prompt()!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true })); });
+    else await act(async () => { prompt()!.closest(".bui-backdrop")!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true })); });
     expect(prompt()).toBeNull();
     expect(writes()).toEqual([]);
     expect(fixture.dispatch).not.toHaveBeenCalledWith({ type: "togglePlugins", open: false });
@@ -350,4 +350,42 @@ describe("on a Team Cloud", () => {
     expect(switchOf("Maus")).toBeNull();
     expect(switchOf("Scout")).not.toBeNull();
   });
+});
+
+it("focuses search, skips hidden controls, wraps Tab in both directions and restores focus to the opener", async () => {
+  const opener = document.createElement("button");
+  document.body.prepend(opener);
+  const visible = Object.assign([new DOMRect()], { item: () => new DOMRect() });
+  const rects = vi.spyOn(HTMLElement.prototype, "getClientRects").mockReturnValue(visible);
+  try {
+    opener.focus();
+    await open();
+    const dialog = host.querySelector<HTMLElement>('[data-tour="apps-panel"]')!;
+    expect(document.activeElement).toBe(dialog.querySelector('input[type="search"]'));
+    const controls = [...dialog.querySelectorAll<HTMLElement>("button:not(:disabled),input:not(:disabled)")];
+    const first = controls[0]!;
+    const last = controls.at(-1)!;
+    const hidden = document.createElement("button");
+    dialog.appendChild(hidden);
+    hidden.getClientRects = () => Object.assign([], { item: () => null });
+    const tab = async (shiftKey = false) => {
+      const event = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true, shiftKey });
+      await act(async () => { document.activeElement!.dispatchEvent(event); });
+      expect(event.defaultPrevented).toBe(true);
+    };
+    last.focus();
+    await tab();
+    expect(document.activeElement).toBe(first);
+    await tab(true);
+    expect(document.activeElement).toBe(last);
+    hidden.focus();
+    await tab();
+    expect(document.activeElement).toBe(first);
+    hidden.remove();
+    await act(async () => root.render(null));
+    expect(document.activeElement).toBe(opener);
+  } finally {
+    rects.mockRestore();
+    opener.remove();
+  }
 });

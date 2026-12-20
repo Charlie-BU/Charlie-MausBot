@@ -1,6 +1,5 @@
-import { useMenuMotion } from "./MenuMotion";
-import { useEffect, useRef } from "react";
-
+import { BuiButton, BuiModal } from "@/beautiful";
+import { Layer } from "./Layer";
 import {
   APP_NAME,
   APP_REPOSITORY,
@@ -29,75 +28,30 @@ export function aboutVersionLines({ app, bundle, platform, server }: {
 }
 
 export function AboutDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const closeRef = useRef<HTMLButtonElement>(null);
   const server = useOtherServerName(open);
-
-  useEffect(() => {
-    if (!open) return;
-    closeRef.current?.focus();
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
-
-  const motion = useMenuMotion(open);
-  if (!motion.shown) return null;
-
-  const [version, connected] = aboutVersionLines({ app: window.ogb?.app, bundle: appVersion(), platform: platformLabel(window.ogb?.platform), server });
-
+  const desktop = typeof window === "undefined" ? undefined : window.ogb;
+  const [version, connected] = aboutVersionLines({ app: desktop?.app, bundle: appVersion(), platform: platformLabel(desktop?.platform), server });
   return (
-    <div
-      {...motion.exitProps} data-overlay-fade={motion.closing ? "out" : "in"}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-6"
-      onMouseDown={(event) => event.target === event.currentTarget && onClose()}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="about-dialog-title"
-        className="w-full max-w-[360px] rounded-2xl border border-hairline/50 bg-panel p-6 text-center shadow-2xl"
-      >
-        <img src="/app-icon.svg" alt="" width={56} height={56} className="mx-auto size-14" />
-        <h2 id="about-dialog-title" className="mt-3 text-[17px] font-semibold text-ink">
-          {productName()}
-        </h2>
-        <p className="mt-1 text-[13px] text-ink-secondary">{version}</p>
-        {connected && <p className="mt-0.5 text-[13px] text-ink-secondary">{connected}</p>}
-        <p className="mt-3 text-[13px] leading-relaxed text-ink-secondary">
-          {t("about.tagline", { app: APP_NAME })}
-        </p>
-        <div className="mt-4 flex flex-wrap justify-center gap-x-4 gap-y-1.5 text-[13px]">
+    <Layer modal={open}>
+      <BuiModal open={open} onClose={onClose} ariaLabel={productName()} closable={false}
+        className="bui-about" width={380}
+        footer={<BuiButton block data-autofocus="" onClick={onClose}>{t("common.close")}</BuiButton>}>
+        <img src="/app-icon.svg" alt="" width={56} height={56} />
+        <h2>{productName()}</h2>
+        <p className="bui-meta">{version}</p>
+        {connected && <p className="bui-meta">{connected}</p>}
+        <p className="bui-about-caption">{t("about.tagline", { app: APP_NAME })}</p>
+        <div className="bui-about-links">
           <AboutLink href={APP_REPOSITORY} label="GitHub" />
           <AboutLink href={DOCS_URL} label={t("about.docs")} />
           <AboutLink href={RELEASES_URL} label={t("about.releases")} />
           <AboutLink href={LICENSE_URL} label={t("about.license")} />
         </div>
-        <button
-          ref={closeRef}
-          type="button"
-          onClick={onClose}
-          className="mt-5 w-full rounded-xl bg-raised px-4 py-2 text-[13px] font-medium text-ink hover:brightness-110"
-        >
-          {t("common.close")}
-        </button>
-      </div>
-    </div>
+      </BuiModal>
+    </Layer>
   );
 }
 
 function AboutLink({ href, label }: { href: string; label: string }) {
-  return (
-    <button
-      type="button"
-      onClick={() => void openExternalLink(href)}
-      className="text-accent hover:underline"
-    >
-      {label}
-    </button>
-  );
+  return <BuiButton variant="link" onClick={() => void openExternalLink(href)} className="bui-link">{label}</BuiButton>;
 }

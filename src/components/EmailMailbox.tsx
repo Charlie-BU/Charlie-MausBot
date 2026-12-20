@@ -1,5 +1,6 @@
+import { BuiAlert, BuiBadge, BuiButton, BuiField, BuiInput, BuiSecretInput, IconLoader } from "@/beautiful";
 import { useRef, useState } from "react";
-import { Check, Loader2, X } from "lucide-react";
+import { Check, X } from "lucide-react";
 
 import { api } from "@/state/store";
 import { cn } from "@/lib/cn";
@@ -9,48 +10,78 @@ import { mcpSignInLink } from "@/lib/mcp-sign-in";
 import { Select } from "./Select";
 import { outgoingFieldsOf, type EmailAccountView, type EmailOutgoingAnswer, type EmailOutgoingFields, type EmailSignInHint, type EmailTestAnswer } from "../../shared/email";
 
-export const EMAIL_PILL = "inline-flex h-7 min-w-[64px] shrink-0 items-center justify-center gap-2 rounded-full bg-control/80 px-3 text-[13px] font-medium leading-5 text-ink transition-colors interaction:bg-raised/50 disabled:opacity-40";
-export const EMAIL_FIELD = "h-8 w-full min-w-0 rounded-lg bg-inset px-2.5 text-[13px] text-ink placeholder:text-ink-secondary focus:outline-none focus:ring-1 focus:ring-accent/50";
-export const EMAIL_LINK = "self-start text-[12px] text-ink-secondary underline underline-offset-2 hover:text-ink";
+export const EMAIL_PILL = "shrink-0";
+export const EMAIL_FIELD = "min-w-0";
+export const EMAIL_LINK = "self-start text-[12px] text-bui-muted underline underline-offset-2 hover:text-bui-ink";
+
+export function EmailField({ label, value, onChange, type = "text", inbox, disabled, className }: {
+  label: string;
+  value?: string | number;
+  onChange: (next: string) => void;
+  type?: "text" | "email" | "password" | "number";
+  inbox?: boolean;
+  disabled?: boolean;
+  className: string;
+}) {
+  const props = {
+    "aria-label": label, dir: "ltr" as const, disabled, spellCheck: false, value: String(value ?? ""),
+    autoComplete: type === "password" ? "new-password" : "off",
+    ...(type === "number" ? { min: 1, max: 65535 } : {}),
+  };
+  if (!inbox) return <BuiInput type={type} {...props} placeholder={label} className={className} onChange={onChange} />;
+  return <BuiField label={label}>{(attrs) => type === "password"
+    ? <BuiSecretInput {...attrs} {...props} onChange={onChange} />
+    : <BuiInput {...attrs} {...props} type={type} onChange={onChange} />}</BuiField>;
+}
 
 /** A step of connecting: still going, passed (with the server it reached), or failed (with why, in one sentence). */
 export type EmailCheck = { state: "waiting" } | { state: "done"; host?: string } | { state: "failed"; problem: string };
 
-function CheckLine({ label, check }: { label: string; check: EmailCheck }) {
+function CheckLine({ label, check, inbox }: { label: string; check: EmailCheck; inbox?: boolean }) {
+  if (inbox) return (
+    <li data-email-check={check.state} className="bui-meta flex min-w-0 items-center gap-2">
+      <BuiBadge tone={check.state === "done" ? "green" : check.state === "waiting" ? "neutral" : "orange"}>
+        {check.state === "waiting" ? <IconLoader size={12} /> : check.state === "done" ? <Check size={13} /> : <X size={13} />}
+        {label}
+      </BuiBadge>
+      {check.state === "done" && <span dir="ltr" className="truncate">{check.host}</span>}
+      {check.state === "failed" && <BuiAlert type="error" content={check.problem} />}
+    </li>
+  );
   return (
     <li data-email-check={check.state} className="flex min-w-0 items-start gap-1.5 text-[12px] leading-[18px]">
       <span aria-hidden="true" className="flex h-[18px] w-3.5 shrink-0 items-center justify-center">
-        {check.state === "waiting" ? <Loader2 size={12} className="animate-spin text-ink-tertiary" />
-          : check.state === "done" ? <Check size={13} strokeWidth={2.5} className="text-success" />
-            : <X size={13} strokeWidth={2.5} className="text-warning" />}
+        {check.state === "waiting" ? <IconLoader size={12} className="text-bui-muted" />
+          : check.state === "done" ? <Check size={13} strokeWidth={2.5} className="text-bui-success" />
+            : <X size={13} strokeWidth={2.5} className="text-bui-warning" />}
       </span>
-      <span className="shrink-0 text-ink">{label}</span>
-      {check.state === "done" && check.host && <span dir="ltr" className="min-w-0 truncate text-ink-secondary">{check.host}</span>}
-      {check.state === "failed" && <span role="alert" className="min-w-0 text-warning">{check.problem}</span>}
+      <span className="shrink-0 text-bui-ink">{label}</span>
+      {check.state === "done" && check.host && <span dir="ltr" className="min-w-0 truncate text-bui-muted">{check.host}</span>}
+      {check.state === "failed" && <span role="alert" className="min-w-0 text-bui-warning">{check.problem}</span>}
     </li>
   );
 }
 
 /** "✓ Reading imap.x" and "✓ Sending smtp.x", or what is still being checked, or why sending doesn't work. */
-export function EmailCheckLines({ reading, sending }: { reading: EmailCheck; sending: EmailCheck }) {
+export function EmailCheckLines({ reading, sending, inbox }: { reading: EmailCheck; sending: EmailCheck; inbox?: boolean }) {
   return (
-    <ul data-email-checks className="flex flex-col gap-0.5">
-      <CheckLine label={t("email.reading")} check={reading} />
-      <CheckLine label={t("email.sending")} check={sending} />
+    <ul data-email-checks aria-live={inbox ? "polite" : undefined} className={inbox ? "grid min-w-0 gap-1.5" : "flex flex-col gap-0.5"}>
+      <CheckLine label={t("email.reading")} check={reading} inbox={inbox} />
+      <CheckLine label={t("email.sending")} check={sending} inbox={inbox} />
     </ul>
   );
 }
 
 /** The outgoing server and its own sign-in, for when it can't be found or takes another one. */
-export function OutgoingServerInputs<T extends EmailOutgoingFields>({ value, onChange, className = EMAIL_FIELD, disabled = false }: { value: T; onChange: (next: T) => void; className?: string; disabled?: boolean }) {
+export function OutgoingServerInputs<T extends EmailOutgoingFields>({ value, onChange, className = EMAIL_FIELD, disabled = false, inbox }: { value: T; onChange: (next: T) => void; className?: string; disabled?: boolean; inbox?: boolean }) {
   const set = (name: keyof EmailOutgoingFields, next: string | number | undefined) => {
     const { [name]: _gone, ...rest } = value;
     onChange((next === undefined || next === "" ? rest : { ...rest, [name]: next }) as T);
   };
   return (
-    <div data-email-outgoing-fields className="grid grid-cols-[minmax(0,1fr)_6rem] gap-2">
-      <input type="text" autoComplete="off" spellCheck={false} dir="ltr" disabled={disabled} aria-label={t("email.outgoingServer")} placeholder={t("email.outgoingServer")} value={value.smtpHost ?? ""} onChange={(event) => set("smtpHost", event.target.value)} className={className} />
-      <input type="number" min={1} max={65535} autoComplete="off" dir="ltr" disabled={disabled} aria-label={t("email.port")} placeholder={t("email.port")} value={value.smtpPort ?? ""} onChange={(event) => set("smtpPort", event.target.value ? Number(event.target.value) : undefined)} className={className} />
+    <div data-email-outgoing-fields className={inbox ? "bui-email-server" : "grid grid-cols-[minmax(0,1fr)_6rem] gap-2"}>
+      <EmailField inbox={inbox} disabled={disabled} label={t("email.outgoingServer")} value={value.smtpHost} onChange={(next) => set("smtpHost", next)} className={className} />
+      <EmailField inbox={inbox} disabled={disabled} type="number" label={t("email.port")} value={value.smtpPort} onChange={(next) => set("smtpPort", next ? Number(next) : undefined)} className={className} />
       <div className="col-span-2 flex">
         <Select size="sm" className="w-full" aria-label={t("email.security")} disabled={disabled} value={value.smtpSecurity ?? ""} onChange={(event) => set("smtpSecurity", event.target.value)}>
           <option value="">{t("email.securityAuto")}</option>
@@ -58,8 +89,8 @@ export function OutgoingServerInputs<T extends EmailOutgoingFields>({ value, onC
           <option value="starttls">{t("email.securityStarttls")}</option>
         </Select>
       </div>
-      <input type="text" autoComplete="off" spellCheck={false} dir="ltr" disabled={disabled} aria-label={t("email.smtpUsername")} placeholder={t("email.smtpUsername")} value={value.smtpUsername ?? ""} onChange={(event) => set("smtpUsername", event.target.value)} className={cn(className, "col-span-2")} />
-      <input type="password" autoComplete="new-password" spellCheck={false} dir="ltr" disabled={disabled} aria-label={t("email.smtpPassword")} placeholder={t("email.smtpPassword")} value={value.smtpPassword ?? ""} onChange={(event) => set("smtpPassword", event.target.value)} className={cn(className, "col-span-2")} />
+      <EmailField inbox={inbox} disabled={disabled} label={t("email.smtpUsername")} value={value.smtpUsername} onChange={(next) => set("smtpUsername", next)} className={cn(className, "col-span-2")} />
+      <EmailField inbox={inbox} disabled={disabled} type="password" label={t("email.smtpPassword")} value={value.smtpPassword} onChange={(next) => set("smtpPassword", next)} className={cn(className, "col-span-2")} />
     </div>
   );
 }
@@ -67,7 +98,7 @@ export function OutgoingServerInputs<T extends EmailOutgoingFields>({ value, onC
 const message = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause));
 
 /** Gmail, Outlook and the providers that want an app password: one line, and their own way in. */
-export function EmailSignInNote({ hint }: { hint: EmailSignInHint }) {
+export function EmailSignInNote({ hint, inbox }: { hint: EmailSignInHint; inbox?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const opening = useRef<ReturnType<typeof reserveConnectionPage> | null>(null);
@@ -90,18 +121,28 @@ export function EmailSignInNote({ hint }: { hint: EmailSignInHint }) {
     }
   };
   const note = hint.app === "gmail" ? t("email.needsGoogle") : hint.app === "outlook" ? t("email.needsMicrosoft") : t("email.needsAppPassword", { provider: hint.provider });
+  if (inbox) return (
+    <div data-email-sign-in={hint.app ?? "app-password"} className="grid gap-2">
+      <BuiAlert type="warning" content={note} />
+      <div className="bui-request-actions">
+        {hint.appPasswordUrl && <a href={hint.appPasswordUrl} target="_blank" rel="noopener noreferrer" className="bui-link">{t("email.makeAppPassword")}</a>}
+        {hint.app && <BuiButton size="sm" loading={busy} onClick={() => void signIn(hint.app!)}>{t(hint.app === "gmail" ? "email.signInGoogle" : "email.signInMicrosoft")}</BuiButton>}
+      </div>
+      {error && <BuiAlert type="error" content={error} />}
+    </div>
+  );
   return (
     <div data-email-sign-in={hint.app ?? "app-password"} className="flex flex-col gap-1.5">
-      <p role="alert" className="text-[12px] leading-[18px] text-ink">{note}</p>
+      <p role="alert" className="text-[12px] leading-[18px] text-bui-ink">{note}</p>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
         {hint.app && (
-          <button type="button" disabled={busy} onClick={() => void signIn(hint.app!)} className={EMAIL_PILL}>
-            {busy ? <Loader2 size={14} className="animate-spin" /> : t(hint.app === "gmail" ? "email.signInGoogle" : "email.signInMicrosoft")}
-          </button>
+          <BuiButton loading={Boolean(busy)} size="sm" disabled={busy} onClick={() => void signIn(hint.app!)} className="shrink-0">
+            {t(hint.app === "gmail" ? "email.signInGoogle" : "email.signInMicrosoft")}
+          </BuiButton>
         )}
         {hint.appPasswordUrl && <a href={hint.appPasswordUrl} target="_blank" rel="noopener noreferrer" className={EMAIL_LINK}>{t("email.makeAppPassword")}</a>}
       </div>
-      {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
+      {error && <p role="alert" className="text-[12px] text-bui-danger">{error}</p>}
     </div>
   );
 }
@@ -154,33 +195,33 @@ export function EmailMailbox({ account, onChanged, compact = false, fieldClassNa
   const sending: EmailCheck = account.sendingProblem ? { state: "failed", problem: account.sendingProblem } : { state: "done", host: account.smtpHost };
   return (
     <div data-email-mailbox={account.address} className="flex min-w-0 flex-col gap-1.5">
-      {compact && <p dir="ltr" className="truncate text-start text-[13px] font-medium leading-5 text-ink">{account.address}</p>}
-      {!compact && !failing && <p role="status" className="text-[13px] font-medium leading-5 text-ink">{t("email.connectedDone")}</p>}
+      {compact && <p dir="ltr" className="truncate text-start text-[13px] font-medium leading-5 text-bui-ink">{account.address}</p>}
+      {!compact && !failing && <p role="status" className="text-[13px] font-medium leading-5 text-bui-ink">{t("email.connectedDone")}</p>}
       <EmailCheckLines reading={account.problem ? { state: "failed", problem: account.problem } : { state: "done", host: account.imapHost }} sending={sending} />
       {!editing && (
         <div className="flex flex-wrap items-center gap-2">
           {!failing && (
-            <button type="button" disabled={busy !== null} onClick={() => void test()} className={EMAIL_PILL}>
-              {busy === "test" ? <Loader2 size={14} className="animate-spin" /> : t(compact ? "email.test" : "email.sendTestToMyself")}
-            </button>
+            <BuiButton loading={busy === "test"} size="sm" disabled={busy !== null} onClick={() => void test()} className="shrink-0">
+              {t(compact ? "email.test" : "email.sendTestToMyself")}
+            </BuiButton>
           )}
-          <button type="button" disabled={busy !== null} onClick={() => { setEditing(true); setError(null); setDone(null); }} className={failing ? EMAIL_PILL : EMAIL_LINK}>
+          <BuiButton variant={failing ? "default" : "ghost"} size="sm" disabled={busy !== null} onClick={() => { setEditing(true); setError(null); setDone(null); }} className={failing ? EMAIL_PILL : EMAIL_LINK}>
             {t(failing ? "email.outgoing" : "email.edit")}
-          </button>
+          </BuiButton>
         </div>
       )}
       {editing && (
         <form data-email-outgoing className="flex flex-col gap-2" onSubmit={(event) => { event.preventDefault(); void check(); }}>
-          <p className="text-[12px] font-medium text-ink">{t("email.outgoing")}</p>
+          <p className="text-[12px] font-medium text-bui-ink">{t("email.outgoing")}</p>
           <OutgoingServerInputs value={fields} onChange={setFields} className={fieldClassName} disabled={busy !== null} />
           <div className="flex items-center gap-2">
-            <button type="submit" disabled={busy !== null} className={EMAIL_PILL}>{busy === "check" ? <Loader2 size={14} className="animate-spin" /> : t("common.tryAgain")}</button>
-            {!failing && <button type="button" disabled={busy !== null} onClick={() => { setEditing(false); setFields(outgoingFieldsOf(account)); setError(null); }} className={EMAIL_LINK}>{t("common.cancel")}</button>}
+            <BuiButton loading={busy === "check"} variant="primary" size="sm" htmlType="submit" disabled={busy !== null} className="shrink-0">{t("common.tryAgain")}</BuiButton>
+            {!failing && <BuiButton variant="link" disabled={busy !== null} onClick={() => { setEditing(false); setFields(outgoingFieldsOf(account)); setError(null); }} className="inline-flex items-center gap-1">{t("common.cancel")}</BuiButton>}
           </div>
         </form>
       )}
-      {done && <p role="status" className="text-[12px] text-ink-secondary">{done}</p>}
-      {error && error !== account.sendingProblem && <p role="alert" className="text-[12px] text-danger">{error}</p>}
+      {done && <p role="status" className="text-[12px] text-bui-muted">{done}</p>}
+      {error && error !== account.sendingProblem && <p role="alert" className="text-[12px] text-bui-danger">{error}</p>}
     </div>
   );
 }

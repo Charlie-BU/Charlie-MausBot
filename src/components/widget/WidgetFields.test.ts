@@ -51,6 +51,24 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe("chart values", () => {
+  it("offers exact readings without relying on a series colour or sending an action", () => {
+    mount(sample("tokenChart"));
+    const toggle = button(t("data.view.table"))!;
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    act(() => toggle.click());
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(all("th[scope=col]").map(cell => cell.textContent)).toEqual(["day", "Opus", "Sonnet"]);
+    const rows = all<HTMLTableRowElement>("tbody tr");
+    expect(rows).toHaveLength(7);
+    expect(Array.from(rows[2]!.cells).map(cell => cell.textContent)).toEqual(["Fri", "9.4", "2.4"]);
+    expect(rows[4]!.cells[1]!.textContent).toBe("0");
+    act(() => toggle.click());
+    expect(find("table")).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
 describe("a field's own label", () => {
   it("is drawn once above the field and tied to it, for every kind of field", () => {
     mount(sample("bookCall"));
@@ -84,6 +102,28 @@ describe("a field's own label", () => {
     expect(shares).toEqual(["1 1 160px", "1 1 160px"]);
     expect(field("date").closest(".flex-wrap")).not.toBeNull();
   });
+});
+
+it("keeps dates inside the card's range and accepts a day without submitting the whole form", async () => {
+  mount(parse({
+    type: "Card",
+    children: [{ type: "DatePicker", name: "due", label: "Due", min: "2027-01-13", max: "2027-01-15", defaultValue: "2027-01-14" }],
+    confirm: { label: "Save", action: { type: "x.save" } },
+  }));
+  const input = field<HTMLInputElement>("due");
+  key(input, "ArrowDown");
+  const day = (iso: string) => document.querySelector<HTMLButtonElement>(`[data-bui-day="${iso}"]`)!;
+  expect(day("2027-01-12").disabled).toBe(true);
+  expect(day("2027-01-16").disabled).toBe(true);
+  expect(document.activeElement).toBe(day("2027-01-14"));
+  key(day("2027-01-14"), "ArrowRight");
+  expect(document.activeElement).toBe(day("2027-01-15"));
+  act(() => day("2027-01-15").click());
+  expect(input.value).toBe("2027-01-15");
+  key(input, "Enter");
+  expect(fetchMock).not.toHaveBeenCalled();
+  await act(async () => { button("Save")!.click(); });
+  expect(sent()).toEqual({ due: "2027-01-15" });
 });
 
 describe("TimePicker", () => {
@@ -137,6 +177,19 @@ describe("TimePicker", () => {
     expect(sent()).toEqual({ at: "09:00" });
   });
 
+  it("prefers an exact hour to an earlier time with the same unpadded prefix", () => {
+    mount(picker({ defaultValue: "09:00", step: 15 }));
+    const trigger = field<HTMLButtonElement>("at");
+    key(trigger, "1");
+    key(trigger, "1");
+    expect(active(trigger)).toBe("11:00");
+    key(trigger, "3");
+    key(trigger, "0");
+    expect(active(trigger)).toBe("11:30");
+    key(trigger, "Enter");
+    expect(trigger.value).toBe("11:30");
+  });
+
   it("takes a time by a click, closes on a click outside, and clears to nothing", async () => {
     mount(picker({ clearable: true, step: 60 }));
     const trigger = field<HTMLButtonElement>("at");
@@ -145,7 +198,7 @@ describe("TimePicker", () => {
     act(() => options().find((option) => option.dataset.value === "14:00")!.click());
     expect(trigger.value).toBe("14:00");
     act(() => trigger.click());
-    act(() => { document.body.dispatchEvent(new MouseEvent("mousedown", { bubbles: true })); });
+    act(() => { document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); });
     expect(options()).toHaveLength(0);
     act(() => find<HTMLButtonElement>(`button[aria-label="${t("widget.clear", { label: "At" })}"]`)!.click());
     expect(trigger.value).toBe("");
@@ -251,9 +304,9 @@ describe("a narrow card", () => {
     expect(find("[data-widget]")!.hasAttribute("data-widget-compact")).toBe(true);
     const label = all<HTMLLabelElement>("label").find((each) => each.textContent === "Report to")!;
     expect(label.parentElement!.className).toContain("flex-col");
-    expect(field("report").className).toContain("bg-inset");
-    expect(field("report").className).toContain("w-full");
-    expect(field("at").className).toContain("bg-inset");
+    expect(field("report").closest(".bui-choice")?.getAttribute("data-variant")).toBe("field");
+    expect(field("report").closest(".bui-choice")?.className).toContain("w-full");
+    expect(field("at").className).toContain("bui-widget-field");
 
     act(() => root.unmount());
     root = createRoot(host);
@@ -262,7 +315,7 @@ describe("a narrow card", () => {
     expect(find("[data-widget]")!.hasAttribute("data-widget-compact")).toBe(false);
     const wide = all<HTMLLabelElement>("label").find((each) => each.textContent === "Report to")!;
     expect(wide.parentElement!.className).toContain("flex-row");
-    expect(field("report").className).not.toContain("bg-inset");
+    expect(field("report").closest(".bui-choice")?.getAttribute("data-variant")).toBe("bare");
   });
 
   it("wraps a row of buttons rather than squeeze them past the card", () => {
@@ -283,7 +336,7 @@ describe("a radio group or a dropdown the person may answer in their own words",
   });
   const openChoices = () => {
     act(() => field<HTMLButtonElement>("length").click());
-    return Array.from(document.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]'));
+    return Array.from(document.querySelectorAll<HTMLButtonElement>('[role="option"]'));
   };
   const choose = (label: string) => {
     const option = openChoices().find(item => item.textContent?.trim() === label);
@@ -347,13 +400,13 @@ it("shows grouped choices, including the selected label, and respects disabled g
   )));
   const trigger = button("Members")!;
   act(() => trigger.click());
-  const menu = document.querySelector('[role="menu"]')!;
-  const choices = Array.from(menu.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]'));
+  const menu = document.querySelector('[role="listbox"]')!;
+  const choices = Array.from(menu.querySelectorAll<HTMLButtonElement>('[role="option"]'));
   expect(menu.textContent).toContain("People");
   expect(choices.map(choice => [choice.textContent?.trim(), choice.disabled])).toEqual([
     ["Members", false], ["Guests", true], ["Mentions", false],
   ]);
-  expect(choices[0]!.getAttribute("aria-checked")).toBe("true");
+  expect(choices[0]!.getAttribute("aria-selected")).toBe("true");
   act(() => choices[2]!.click());
   expect(changed).toHaveBeenCalledOnce();
   expect(trigger.textContent).toBe("Mentions");

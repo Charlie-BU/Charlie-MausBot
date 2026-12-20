@@ -1,6 +1,6 @@
+import { BuiButton, BuiCheckbox, BuiDropdown, BuiModal, BuiProgress, BuiSkeleton, BuiSwitch } from "@/beautiful";
 import { OverlayPresence } from "@/components/ModalPresence";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { overlayPortal as createPortal } from "@/components/ModalPresence";
 import { Folder, FolderOpen, MoreHorizontal } from "lucide-react";
 import type { CloudFilesBridge, CloudFilesDisk, CloudFilesState, FolderCheck, SharedFolder } from "../../electron/cloud-sync.mjs";
 import { cn } from "@/lib/cn";
@@ -9,9 +9,7 @@ import { activeLocale, t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { useStore } from "@/state/store";
 import { ConfirmDialog } from "./ConfirmDialog";
-import { useCaptionChrome } from "./DesktopCapabilities";
-import { Switch } from "./SettingsPrimitives";
-import { MENU_SHEET } from "./menu-recipe";
+import { TOOL_PAGE_TITLE, ToolPage, ToolPageHeader } from "./ToolPageShell";
 
 const REFUSAL: Record<string, LocaleKey> = {
   "too-broad": "files.refusal.tooBroad", "app-data": "files.refusal.appData", "already-shared": "files.refusal.alreadyShared",
@@ -58,26 +56,25 @@ export function failureText(error: unknown): string {
 
 /** Security: main decides every path; this page shows main's state and passes the person's choices (tokens, folder ids). */
 export function FilesView() {
-  const { dragProps } = useCaptionChrome();
+  const { dispatch } = useStore();
   const bridge = cloudFilesBridge();
-  return <main className="flex min-w-0 flex-1 flex-col overflow-hidden bg-app text-ink">
-    <header {...dragProps} className="flex shrink-0 items-center gap-2.5 border-b border-hairline/40 px-6 py-4 max-md:pl-12">
-      <FolderOpen size={18} className="text-ink-secondary" />
-      <h1 className="text-[17px] font-semibold">{t("files.title")}</h1>
-    </header>
+  return <ToolPage label={t("files.title")}>
+    <ToolPageHeader backLabel={t("automations.back")} onBack={() => dispatch({ type: "showChat" })}>
+      <h1 className={TOOL_PAGE_TITLE}>{t("files.title")}</h1>
+    </ToolPageHeader>
     <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto flex w-full max-w-2xl flex-col gap-8 px-6 py-6">
+      <div className="mx-auto flex w-full max-w-2xl flex-col gap-7 px-4 py-6 sm:px-6">
         {bridge ? <FilesPage bridge={bridge} /> : <Unavailable />}
       </div>
     </div>
-  </main>;
+  </ToolPage>;
 }
 
 function Unavailable() {
   const { dispatch } = useStore();
   return <div className="flex flex-col items-start gap-3">
-    <p className="text-[14px] text-ink">{t("files.unavailable")}</p>
-    <button type="button" className="ui-button" onClick={() => dispatch(SETTINGS)}>{t("files.openSettings")}</button>
+    <p className="text-[14px] text-bui-ink">{t("files.unavailable")}</p>
+    <BuiButton onClick={() => dispatch(SETTINGS)}>{t("files.openSettings")}</BuiButton>
   </div>;
 }
 
@@ -107,76 +104,76 @@ function FilesPage({ bridge }: { bridge: CloudFilesBridge }) {
   const close = () => setAsk(null);
   const share = (tokens: string[]) => { close(); void run(async () => { let next: CloudFilesState | undefined; for (const token of tokens) next = await bridge.share(token); return next; }); };
   const moreSpace = () => void run(() => bridge.moreSpace());
-  if (!state) return null;
+  if (!state) return <BuiSkeleton label={t("files.loading")} />;
   if (state.phase === "unavailable") return <Unavailable />;
   return <>
-    {(state.phase === "offline" || state.phase === "asleep") && <p role="status" data-files-phase={state.phase} className="rounded-xl bg-card px-4 py-3 text-[13px] text-ink-secondary">{t(state.phase === "asleep" ? "files.asleep" : "files.offline")}</p>}
-    {state.phase === "signed-out" && <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-card px-4 py-3">
-      <p className="text-[13px] text-ink">{t("files.signedOut")}</p>
-      <button type="button" className="ui-button" onClick={() => dispatch(SETTINGS)}>{t("files.openSettings")}</button>
+    {(state.phase === "offline" || state.phase === "asleep") && <p role="status" data-files-phase={state.phase} className="rounded-bui-card border border-bui-line bg-bui-surface px-4 py-3 text-[13px] text-bui-muted">{t(state.phase === "asleep" ? "files.asleep" : "files.offline")}</p>}
+    {state.phase === "signed-out" && <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-bui-card border border-bui-line bg-bui-surface px-4 py-3">
+      <p className="text-[13px] text-bui-ink">{t("files.signedOut")}</p>
+      <BuiButton onClick={() => dispatch(SETTINGS)}>{t("files.openSettings")}</BuiButton>
     </div>}
-    {failed && <p role="alert" className="text-[13px] text-danger">{failed}</p>}
+    {failed && <p role="alert" className="text-[13px] text-bui-danger">{failed}</p>}
     <section aria-labelledby="files-shared" className="flex flex-col gap-3">
       <div>
-        <h2 id="files-shared" className="text-[15px] font-medium text-ink">{t("files.shared.title")}</h2>
-        <p className="mt-1 text-[13px] leading-relaxed text-ink-secondary">{t("files.shared.help")}</p>
+        <h2 id="files-shared" className="text-[15px] font-medium text-bui-ink">{t("files.shared.title")}</h2>
+        <p className="mt-1 text-[13px] leading-relaxed text-bui-muted">{t("files.shared.help")}</p>
       </div>
       {state.shared.length > 0
-        ? <ul className="flex flex-col divide-y divide-hairline/40 rounded-xl bg-card">
+        ? <ul className="flex flex-col divide-y divide-bui-soft rounded-bui-card border border-bui-line bg-bui-surface">
           {state.shared.map((folder) => <FolderRow key={folder.id} folder={folder} bridge={bridge} busy={busy} run={run} onStop={() => setAsk({ kind: "stop", folder })} />)}
         </ul>
-        : <p className="text-[13px] text-ink-secondary">{t("files.empty")}</p>}
-      <button type="button" disabled={busy} className="ui-button self-start"
-        onClick={() => void run(async () => { const check = await bridge.pickFolder(); if (check) setAsk({ kind: "share", check }); })}>{t("files.add")}</button>
+        : <p className="rounded-bui-card border border-dashed border-bui-line px-4 py-6 text-center text-[13px] text-bui-muted">{t("files.empty")}</p>}
+      <BuiButton variant="primary" disabled={busy} className="self-start"
+        onClick={() => void run(async () => { const check = await bridge.pickFolder(); if (check) setAsk({ kind: "share", check }); })}>{t("files.add")}</BuiButton>
       {state.disk && <Storage disk={state.disk} busy={busy} onMore={moreSpace} />}
     </section>
     <section aria-labelledby="files-outputs" className="flex flex-col gap-3">
-      <h2 id="files-outputs" className="text-[15px] font-medium text-ink">{t("files.outputs.title")}</h2>
-      <div className="flex flex-col items-start gap-3 rounded-xl bg-card p-4">
+      <h2 id="files-outputs" className="text-[15px] font-medium text-bui-ink">{t("files.outputs.title")}</h2>
+      <div className="flex flex-col items-start gap-3 rounded-bui-card border border-bui-line bg-bui-surface p-4">
         <div className="flex w-full items-start justify-between gap-4">
           <div className="min-w-0">
-            <p id="files-outputs-switch" className="text-[14px] text-ink">{t("files.outputs.switch")}</p>
-            <p className="mt-1 text-[12px] text-ink-secondary">{t("files.outputs.help")}</p>
+            <p id="files-outputs-switch" className="text-[14px] text-bui-ink">{t("files.outputs.switch")}</p>
+            <p className="mt-1 text-[12px] text-bui-muted">{t("files.outputs.help")}</p>
           </div>
-          <Switch checked={state.outputs.enabled} disabled={busy} aria-labelledby="files-outputs-switch"
+          <BuiSwitch checked={state.outputs.enabled} disabled={busy} aria-labelledby="files-outputs-switch"
             onClick={() => void run(() => bridge.setOutputs(!state.outputs.enabled))} />
         </div>
-        {state.outputs.problem && <p className="text-[12px] text-danger">{state.outputs.problem}</p>}
-        {state.outputs.enabled && <button type="button" className="ui-button" onClick={() => void run(() => bridge.open({ outputs: true }))}>{t("files.outputs.open")}</button>}
+        {state.outputs.problem && <p className="text-[12px] text-bui-danger">{state.outputs.problem}</p>}
+        {state.outputs.enabled && <BuiButton onClick={() => void run(() => bridge.open({ outputs: true }))}>{t("files.outputs.open")}</BuiButton>}
       </div>
     </section>
     {ask?.kind === "share" && (ask.check.refusal
       ? <FilesDialog label={refusalText(ask.check.refusal)} onClose={close}
-        actions={<button type="button" autoFocus className="ui-button ui-button-primary" onClick={close}>{t("files.ok")}</button>} />
+        actions={<BuiButton variant="primary" data-autofocus="" onClick={close}>{t("files.ok")}</BuiButton>} />
       : <ConfirmDialog open tone="neutral" icon={<FolderOpen size={18} />} title={t("files.share.title", { name: ask.check.name })}
         body={t("files.share.body", { size: folderSize(ask.check) })} confirmLabel={t("files.share.confirm")}
         onCancel={close} onConfirm={() => share([ask.check.token])} />)}
     <OverlayPresence>{ask?.kind === "stop" && <ConfirmDialog open title={t("files.stop.title", { name: ask.folder.name })} body={t("files.stop.body")}
       confirmLabel={t("files.stop")} onCancel={close} onConfirm={() => { close(); void run(() => bridge.stopSharing(ask.folder.id)); }} />}</OverlayPresence>
-    <OverlayPresence>{ask?.kind === "suggest" && <FilesDialog label={t("files.suggest.title")} onClose={close} actions={<>
-      <button type="button" autoFocus className="ui-button" onClick={close}>{t("files.cancel")}</button>
-      <button type="button" disabled={!ask.chosen.length} className="ui-button ui-button-primary" onClick={() => share(ask.chosen)}>{t("files.share.confirm")}</button>
+    {ask?.kind === "suggest" && <FilesDialog label={t("files.suggest.title")} onClose={close} actions={<>
+      <BuiButton data-autofocus="" onClick={close}>{t("files.cancel")}</BuiButton>
+      <BuiButton variant="primary" disabled={!ask.chosen.length} onClick={() => share(ask.chosen)}>{t("files.share.confirm")}</BuiButton>
     </>}>
-      <p className="mt-1.5 text-[13px] leading-relaxed text-ink-secondary">{t("files.suggest.body")}</p>
+      <p className="mt-1.5 text-[13px] leading-relaxed text-bui-muted">{t("files.suggest.body")}</p>
       <ul className="mt-3 flex max-h-72 flex-col gap-1 overflow-y-auto">
         {ask.checks.map((check, index) => <li key={`${index}:${check.pcPath}`}>
-          <label className={cn("flex items-start gap-3 rounded-lg px-2 py-2", check.refusal && "opacity-50")}>
-            <input type="checkbox" className="mt-1" disabled={Boolean(check.refusal)} checked={!check.refusal && ask.chosen.includes(check.token)}
+          <label className={cn("flex items-start gap-3 rounded-bui-control px-2 py-2", check.refusal && "opacity-50")}>
+            <BuiCheckbox className="mt-1" disabled={Boolean(check.refusal)} checked={!check.refusal && ask.chosen.includes(check.token)}
               onChange={(event) => setAsk({ ...ask, chosen: event.target.checked ? [...ask.chosen, check.token] : ask.chosen.filter((token) => token !== check.token) })} />
             <span className="flex min-w-0 flex-col">
-              <span className="truncate text-[14px] text-ink" title={check.pcPath}>{check.name}</span>
-              <span className="text-[12px] text-ink-secondary">{check.refusal ? refusalText(check.refusal, true) : folderSize(check)}</span>
+              <span className="truncate text-[14px] text-bui-ink" data-hint-truncated="" data-bui-hint={check.pcPath}>{check.name}</span>
+              <span className="text-[12px] text-bui-muted">{check.refusal ? refusalText(check.refusal, true) : folderSize(check)}</span>
             </span>
           </label>
         </li>)}
       </ul>
-    </FilesDialog>}</OverlayPresence>
+    </FilesDialog>}
   </>;
 }
 
 function FolderRow({ folder, bridge, busy, run, onStop }: { folder: SharedFolder; bridge: CloudFilesBridge; busy: boolean; run: Run; onStop: () => void }) {
   const button = (label: string, action: () => void, primary = false) =>
-    <button type="button" disabled={busy} className={cn("ui-button ui-button-sm", primary && "ui-button-primary")} onClick={action}>{label}</button>;
+    <BuiButton variant={primary ? "primary" : "default"} size="sm" disabled={busy} onClick={action}>{label}</BuiButton>;
   const actions = folder.status === "waiting" ? button(t("files.moreSpace"), () => void run(() => bridge.moreSpace()))
     : folder.status === "confirm-deletes" ? <>
       {button(t("files.deletes.remove"), () => void run(() => bridge.answerDeletes(folder.id, true)))}
@@ -187,10 +184,10 @@ function FolderRow({ folder, bridge, busy, run, onStop }: { folder: SharedFolder
       {button(t("files.stop"), onStop)}
     </> : null;
   return <li data-files-folder={folder.status} className="flex items-start gap-3 px-4 py-3">
-    <Folder size={18} className="mt-0.5 shrink-0 text-ink-secondary" />
+    <Folder size={18} className="mt-0.5 shrink-0 text-bui-muted" />
     <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-      <span className="truncate text-[14px] text-ink" title={folder.pcPath}>{folder.name}</span>
-      <span className={cn("text-[12px]", folder.status === "problem" || folder.status === "missing" ? "text-danger" : "text-ink-secondary")}>{folderStatus(folder)}</span>
+      <span className="truncate text-[14px] text-bui-ink" data-hint-truncated="" data-bui-hint={folder.pcPath}>{folder.name}</span>
+      <span className={cn("text-[12px]", folder.status === "problem" || folder.status === "missing" ? "text-bui-danger" : "text-bui-muted")}>{folderStatus(folder)}</span>
       {actions && <div className="mt-1.5 flex flex-wrap gap-2">{actions}</div>}
     </div>
     <FolderMenu name={folder.name} busy={busy} onOpen={() => void run(() => bridge.open({ folderId: folder.id }))} onStop={onStop} />
@@ -199,54 +196,37 @@ function FolderRow({ folder, bridge, busy, run, onStop }: { folder: SharedFolder
 
 function FolderMenu({ name, busy, onOpen, onStop }: { name: string; busy: boolean; onOpen: () => void; onStop: () => void }) {
   const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") { event.stopPropagation(); setOpen(false); } };
-    const onDown = (event: PointerEvent) => { if (event.target instanceof Node && !ref.current?.contains(event.target)) setOpen(false); };
-    window.addEventListener("keydown", onKey, true);
-    window.addEventListener("pointerdown", onDown);
-    return () => { window.removeEventListener("keydown", onKey, true); window.removeEventListener("pointerdown", onDown); };
-  }, [open]);
-  const item = (label: string, action: () => void, danger = false) => <button type="button" role="menuitem" disabled={busy}
-    className={cn("ui-menu-row w-full text-left", danger ? "text-danger" : "text-ink")} onClick={() => { setOpen(false); action(); }}>{label}</button>;
-  return <div ref={ref} className="relative shrink-0">
-    <button type="button" aria-haspopup="menu" aria-expanded={open} aria-label={t("files.more", { name })}
-      className="ui-icon-button interaction:bg-raised/50 hover:text-ink" onClick={() => setOpen((value) => !value)}><MoreHorizontal size={16} /></button>
-    {open && <div role="menu" className={cn("absolute right-0 top-full z-40 mt-1 w-[220px] overflow-hidden text-[13px]", MENU_SHEET)}>
+  const trigger = useRef<HTMLButtonElement>(null);
+  const label = t("files.more", { name });
+  const item = (label: string, action: () => void, danger = false) => <BuiButton data-glide-row="" variant="ghost" role="menuitem" disabled={busy}
+    className={danger ? "bui-menu-item text-bui-danger" : "bui-menu-item"} onClick={() => { setOpen(false); trigger.current?.focus({ preventScroll: true }); action(); }}>{label}</BuiButton>;
+  return (
+    <BuiDropdown open={open} onOpenChange={setOpen} menuWidth={220} menuLabel={label} menu={<>
       {item(t("files.openHere"), onOpen)}
       {item(t("files.stop"), onStop, true)}
-    </div>}
-  </div>;
+    </>}>
+      <BuiButton variant="ghost" size="sm" ref={trigger} aria-label={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)} icon={<MoreHorizontal size={16} />} />
+    </BuiDropdown>
+  );
 }
 
 function Storage({ disk, busy, onMore }: { disk: CloudFilesDisk; busy: boolean; onMore: () => void }) {
   const percent = disk.totalBytes > 0 ? Math.min(100, Math.round((disk.usedBytes / disk.totalBytes) * 100)) : 0;
-  return <div className="flex flex-col gap-1.5">
-    <span className="text-[12px] text-ink-secondary">{t("files.storage", { used: formatBytes(disk.usedBytes), total: formatBytes(disk.totalBytes) })}</span>
-    <div className="h-1 w-full overflow-hidden rounded-full bg-control" aria-hidden="true">
-      <div className={cn("h-full rounded-full", disk.warn ? "bg-warning" : "bg-accent")} style={{ width: `${percent}%` }} />
-    </div>
+  const label = t("files.storage", { used: formatBytes(disk.usedBytes), total: formatBytes(disk.totalBytes) });
+  return <div className="bui-storage" data-warn={disk.warn || undefined}>
+    <span className="text-[12px] text-bui-muted">{label}</span>
+    <BuiProgress value={percent} label={label} />
     {disk.warn && <div className="flex flex-wrap items-center gap-2">
-      <span className="text-[12px] text-warning">{t("files.almostFull")}</span>
-      <button type="button" disabled={busy} className="ui-button ui-button-sm" onClick={onMore}>{t("files.moreSpace")}</button>
+      <span className="text-[12px] text-bui-warning">{t("files.almostFull")}</span>
+      <BuiButton size="sm" disabled={busy} onClick={onMore}>{t("files.moreSpace")}</BuiButton>
     </div>}
   </div>;
 }
 
 function FilesDialog({ label, children, actions, onClose }: { label: string; children?: ReactNode; actions: ReactNode; onClose: () => void }) {
-  const close = useRef(onClose);
-  close.current = onClose;
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") { event.preventDefault(); close.current(); } };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
-  return createPortal(<div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-6" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
-    <div role="dialog" aria-modal="true" aria-labelledby="files-dialog-label" className="w-full max-w-[440px] rounded-2xl border border-hairline/50 bg-panel p-5 shadow-2xl">
-      <h2 id="files-dialog-label" className="text-[15px] font-semibold text-ink">{label}</h2>
+  return (
+    <BuiModal open title={label} closable={false} onClose={onClose} layout="confirm" footer={actions}>
       {children}
-      <div className="mt-5 flex justify-end gap-2">{actions}</div>
-    </div>
-  </div>, document.body);
+    </BuiModal>
+  );
 }

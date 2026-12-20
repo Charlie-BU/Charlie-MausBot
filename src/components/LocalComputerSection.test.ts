@@ -563,7 +563,7 @@ describe("VPS computer inventory UI", () => {
 
 describe("Settings → Computers on an OMB Cloud home", () => {
   afterEach(() => { storeFixture.config = null; });
-  const cards = () => [...renderToStaticMarkup(createElement(LocalComputerSection)).matchAll(/<div class="text-\[16px\] font-semibold text-ink[^"]*">([^<]+)<\/div>/g)].map((match) => match[1]);
+  const cards = () => [...renderToStaticMarkup(createElement(LocalComputerSection)).matchAll(/<h[34] class="bui-setting-section-title">([^<]+)<\/h[34]>/g)].map((match) => match[1]);
 
   it("sets up a Local VM on a desktop or self-hosted server", () => {
     expect(cards()).toEqual(expect.arrayContaining(["Cloud desktops", "Private desktops", "Setup"]));
@@ -579,13 +579,13 @@ describe("Settings → Computers on an OMB Cloud home", () => {
 
   it("disables the isolation choice until the computer's status has loaded", () => {
     const markup = renderToStaticMarkup(createElement(LocalComputerSection));
-    const isolation = markup.match(/<div role="radiogroup" aria-label="Isolation"[^>]*>(.*?)<\/div>/)?.[1] ?? "";
+    const isolation = markup.match(/<div[^>]*role="radiogroup" aria-label="Isolation"[^>]*>(.*?)<\/div>/)?.[1] ?? "";
     expect([...isolation.matchAll(/<button[^>]*>/g)].map(([button]) => button.includes('disabled=""'))).toEqual([true, true]);
   });
 
   it("shows only the private desktop cards inside the private desktop setup's Details", () => {
     const markup = renderToStaticMarkup(createElement(LocalComputerSection, { privateOnly: true }));
-    const titles = [...markup.matchAll(/<div class="text-\[16px\] font-semibold text-ink[^"]*">([^<]+)<\/div>/g)].map((match) => match[1]);
+    const titles = [...markup.matchAll(/<h[34] class="bui-setting-section-title">([^<]+)<\/h[34]>/g)].map((match) => match[1]);
     expect(titles).toEqual(expect.arrayContaining(["Private desktops", "Setup"]));
     expect(titles).not.toContain("Cloud desktops");
     expect(markup).not.toContain("Self-hosted VPS computers");

@@ -7674,5 +7674,10 @@
   "chat.notice.phone.denied.alarms": "휴대폰에서 알람 사용이 허용되지 않았습니다",
   "chat.notice.phone.write.PHONE_CREATE_ALARM": "{phone}에서 알람 생성",
   "chat.notice.phone.write.PHONE_UPDATE_ALARM": "{phone}의 알람 업데이트",
-  "chat.notice.phone.write.PHONE_DELETE_ALARM": "{phone}의 알람 삭제"
+  "chat.notice.phone.write.PHONE_DELETE_ALARM": "{phone}의 알람 삭제",
+  "routines.repeat.interval": "고정 간격",
+  "routines.interval.on": "실행 요일",
+  "routines.interval.during": "실행 시간대",
+  "routines.interval.ends": "종료 조건",
+  "routines.editor.currentSetupHint": "봇에 설정된 모델과 컴퓨터를 사용합니다. 개인 서버도 사용할 수 있습니다."
 }

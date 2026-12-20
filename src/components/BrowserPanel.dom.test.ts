@@ -86,8 +86,8 @@ describe("the browser panel's Maximize", () => {
     const icon = (button: HTMLButtonElement | null) => button?.querySelector("svg")?.getAttribute("class");
     expect(icon(maximizeButton())).toBe("lucide lucide-app-window");
     expect(icon(fullscreen)).toBe("lucide lucide-maximize");
-    expect(maximizeButton()?.title).toBe("Maximize (fill the app window)");
-    expect(fullscreen.title).toBe("Full screen (whole display)");
+    expect(maximizeButton()?.dataset.buiHint).toBe("Maximize (fill the app window)");
+    expect(fullscreen.dataset.buiHint).toBe("Full screen (whole display)");
   });
 
   it("leaves Escape to the app while the panel is its usual size", () => {
