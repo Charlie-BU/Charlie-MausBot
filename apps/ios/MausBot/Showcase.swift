@@ -517,7 +517,7 @@ import UserNotifications
         if id == "plan", CommandLine.arguments.contains("--ui-long") {
             return Page(messages: [
                 Message(id: "ask", role: "user", kind: "text", text: "给我一份完整报告", at: stamp(1)),
-                Message(id: "long", role: "bot", kind: "text", text: longMarkdown, at: stamp(2))
+                Message(id: "long", role: "bot", kind: "text", text: longMarkdown, at: stamp(2), turnId: "t-long", itemId: "i-long")
             ])
         }
         guard id == "plan" else { return Page(messages: []) }

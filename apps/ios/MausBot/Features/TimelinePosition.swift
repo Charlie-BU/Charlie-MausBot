@@ -28,6 +28,7 @@ final class TimelinePosition {
     var reloading = false
     var loadingTask: Task<Void, Never>?
     private var anchors: [String: CGRect] = [:]
+    private var appearanceCounts: [String: Int] = [:]
     private(set) var appearedIDs: Set<String> = []
     private var held: (raw: String, y: CGFloat, alignment: UnitPoint)?
     private var tailTick: Task<Void, Never>?
@@ -67,9 +68,17 @@ final class TimelinePosition {
 
     func record(_ id: String, frame: CGRect?) { anchors[id] = frame }
 
-    func appear(_ id: String) { appearedIDs.insert(id) }
+    func appear(_ id: String) {
+        appearanceCounts[id, default: 0] += 1
+        appearedIDs.insert(id)
+    }
 
     func forget(_ id: String) {
+        if let count = appearanceCounts[id], count > 1 {
+            appearanceCounts[id] = count - 1
+            return
+        }
+        appearanceCounts[id] = nil
         anchors[id] = nil
         appearedIDs.remove(id)
     }

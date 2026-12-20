@@ -15,10 +15,22 @@ struct ChatView: View {
     @State private var position = TimelinePosition()
     @State private var follow = true
     @State private var pendingCount = 0
-    private enum SliceReturn: Equatable { case tail, item(String) }
+    private enum SliceReturn: Equatable { case tail, item(String, UnitPoint) }
+    private struct SliceTap {
+        let messageID: String
+        let itemID: String
+        let index: Int
+        let count: Int
+        var isFirst: Bool { index == 0 }
+        var isLast: Bool { index + 1 == count }
+    }
     @State var actions: String? = nil
     @State private var sourceMessages: Set<String> = []
-    @State private var sliceReturn: SliceReturn?
+    @State private var sliceReturns: [String: SliceReturn] = [:]
+    @State private var lastTappedSlice: SliceTap?
+    @State private var sliceScrollTask: Task<Void, Never>?
+    @State private var restoringSlice = false
+    @State private var tailAppearances = 0
     @State private var flash: String?
     @Environment(\.layoutDirection) private var direction
     @State private var swipe = MessageSwipe()
@@ -150,14 +162,17 @@ struct ChatView: View {
         .onChange(of: navigation.focusedComposer) {
             if navigation.focusedComposer != nil { navigation.selectedPassage = nil }
         }
-        .onChange(of: actions) {
-            if actions != nil { navigation.selectedPassage = nil }
-            else if navigation.selectedPassage == nil && sourceMessages.isEmpty { sliceReturn = nil }
-        }
+        .onChange(of: actions) { if actions != nil { navigation.selectedPassage = nil } }
         .onChange(of: model.history.lastID) {
             if let actions, !model.rows.contains(where: { $0.id == actions || actions.hasPrefix($0.id + "#") }) { self.actions = nil }
         }
-        .onChange(of: model.thread) { sourceMessages.removeAll(); sliceReturn = nil }
+        .onChange(of: model.thread) {
+            sliceScrollTask?.cancel()
+            restoringSlice = false
+            sourceMessages.removeAll()
+            sliceReturns.removeAll()
+            lastTappedSlice = nil
+        }
         .onChange(of: model.focus?.id) { actions = nil }
         .onChange(of: navigation.panel?.id) { if navigation.panel != nil { actions = nil } }
         .onChange(of: model.working || model.history.completion?.state == .ended) { before, after in
@@ -264,7 +279,7 @@ struct ChatView: View {
 
     private var shouldRecheckTail: Bool {
         !follow && endVisible && phase == .idle && !model.browsing && model.focus == nil &&
-            !model.loadingOlder && !position.reloading && !model.listVisible
+            !model.loadingOlder && !position.reloading && !model.listVisible && !restoringSlice
     }
 
     private var latestVisible: Bool {
@@ -294,26 +309,7 @@ struct ChatView: View {
                 }
                 .overlay { empty }
                 .onChange(of: fullSlices) { before, after in
-                    if before.isEmpty && !after.isEmpty && sliceReturn == nil {
-                        sliceReturn = (follow || atTail) ? .tail : after.first.map(SliceReturn.item)
-                    } else if !before.isEmpty && after.isEmpty {
-                        let destination = sliceReturn ?? ((follow || atTail) ? .tail : nil)
-                        sliceReturn = nil
-                        switch destination {
-                        case .tail, nil:
-                            resumeFollowing()
-                            keepLatest(proxy)
-                        case .item(let id):
-                            follow = false
-                            model.atBottom = false
-                            Task { @MainActor in
-                                await Task.yield()
-                                var update = Transaction(animation: nil)
-                                update.disablesAnimations = true
-                                withTransaction(update) { proxy.scrollTo(id, anchor: .center) }
-                            }
-                        }
-                    }
+                    handleSliceTransition(from: before, to: after, proxy: proxy)
                 }
                 // A disclosure changes content height, not the user's scroll intent.
                 .onChange(of: navigation.workDisclosureID) {
@@ -364,7 +360,105 @@ struct ChatView: View {
                     model.focus = nil
                     if !model.browsing && atTail && phase == .idle { resumeFollowing() }
                 }
-                .onDisappear { position.loadingTask?.cancel(); position.cancelFollowing(); position.release() }
+                .onDisappear {
+                    sliceScrollTask?.cancel()
+                    restoringSlice = false
+                    position.loadingTask?.cancel()
+                    position.cancelFollowing()
+                    position.release()
+                }
+        }
+    }
+
+    private func scrollSlice(to id: String, anchor: UnitPoint, proxy: ScrollViewProxy) {
+        sliceScrollTask?.cancel()
+        position.cancelFollowing()
+        follow = false
+        model.atBottom = false
+        endVisible = false
+        scrollBand = nil
+        restoringSlice = true
+        sliceScrollTask = Task { @MainActor in
+            defer { if !Task.isCancelled { restoringSlice = false } }
+            #if os(iOS)
+            await position.nextFrame()
+            #else
+            await Task.yield()
+            #endif
+            guard !Task.isCancelled else { return }
+            var update = Transaction(animation: nil)
+            update.disablesAnimations = true
+            withTransaction(update) { proxy.scrollTo(id, anchor: anchor) }
+            #if os(iOS)
+            await position.nextFrame()
+            #else
+            await Task.yield()
+            #endif
+        }
+    }
+
+    private func handleSliceTransition(from before: Set<String>, to after: Set<String>, proxy: ScrollViewProxy) {
+        let rows = model.rows
+        let added = after.subtracting(before)
+        let removed = before.subtracting(after)
+        if !added.isEmpty {
+            let ordered = rows.compactMap { added.contains($0.anchor) ? $0.anchor : nil }
+            let primary = navigation.selectedPassage.flatMap { added.contains($0.id) ? $0.id : nil } ?? ordered.last ?? added.first
+            for msgID in added {
+                let tap = lastTappedSlice?.messageID == msgID ? lastTappedSlice : nil
+                if tap != nil { lastTappedSlice = nil }
+                let rowID = rows.first { $0.anchor == msgID }?.id
+                let atLiveTail = !model.browsing && model.focus == nil &&
+                    (follow || atTail || (tap?.isLast == true && rows.last?.anchor == msgID))
+                if atLiveTail {
+                    sliceReturns[msgID] = .tail
+                    if msgID == primary {
+                        sliceScrollTask?.cancel()
+                        restoringSlice = false
+                        resumeFollowing()
+                        keepLatest(proxy)
+                    }
+                } else if let rowID {
+                    let returnItem: SliceReturn
+                    let entryY: CGFloat
+                    if let tap {
+                        let returnAnchor: UnitPoint = tap.isFirst ? .top : (tap.isLast ? .bottom : .center)
+                        returnItem = .item(tap.itemID, returnAnchor)
+                        entryY = tap.count > 1 ? CGFloat(tap.index) / CGFloat(tap.count - 1) : 0
+                    } else if let selected = navigation.selectedPassage, selected.id == msgID {
+                        returnItem = .item(rowID, .top)
+                        let total = selected.text.utf16.count
+                        entryY = (total > 0 && selected.initial.length < total)
+                            ? min(1, max(0, CGFloat(selected.initial.location) / CGFloat(total))) : 1
+                    } else {
+                        returnItem = .item(rowID, .top)
+                        entryY = 0
+                    }
+                    sliceReturns[msgID] = returnItem
+                    if msgID == primary {
+                        scrollSlice(to: rowID, anchor: UnitPoint(x: 0.5, y: entryY), proxy: proxy)
+                    }
+                }
+            }
+            return
+        }
+        guard !removed.isEmpty else { return }
+        let destinations = removed.compactMap { sliceReturns.removeValue(forKey: $0) }
+        guard let destination = destinations.last else { return }
+        switch destination {
+        case .tail:
+            sliceScrollTask?.cancel()
+            restoringSlice = false
+            guard !model.browsing, model.focus == nil else { return }
+            resumeFollowing()
+            keepLatest(proxy)
+        case let .item(id, anchor):
+            guard rows.contains(where: { $0.id == id || id.hasPrefix($0.id + "#") }) else {
+                sliceScrollTask?.cancel()
+                restoringSlice = false
+                return
+            }
+            scrollSlice(to: id, anchor: anchor, proxy: proxy)
         }
     }
 
@@ -466,7 +560,7 @@ struct ChatView: View {
                             guard model.online, !model.listVisible, navigation.images.thread == model.thread else { return }
                             model.thumbnails.prefetch(navigation.images.near(item.row.anchor), using: model.server)
                         }
-                        .onDisappear { if fullSliceIDs(in: model.rows) == fullSlices { position.forget(item.row.anchor) } }
+                        .onDisappear { position.forget(item.row.anchor) }
                         .id(item.id)
                     } else if case .message(let message) = item.row {
                         bubble(message, itemID: item.id, slice: item.slice)
@@ -480,7 +574,11 @@ struct ChatView: View {
                         let end = geometry.frame(in: .named(space)).maxY
                         return bottomEdge > 0 && end > 0 && end <= bottomEdge + 8
                     } action: { endVisible = $0 }
-                    .onDisappear { if fullSliceIDs(in: model.rows) == fullSlices { endVisible = false } }
+                    .onAppear { tailAppearances += 1 }
+                    .onDisappear {
+                        tailAppearances = max(0, tailAppearances - 1)
+                        if tailAppearances == 0 { endVisible = false }
+                    }
                     .id(tail)
             }
             .padding(.horizontal, 12).padding(.top, showsToolbar ? 0 : 12)
@@ -657,8 +755,12 @@ struct ChatView: View {
         return MessageView(message: message, peer: peer, expanded: expanded, compactRequest: compactRequest,
                            highlighted: flash == message.rowID, slice: slice, showSource: showSource) {
             guard canRespond else { return }
-            if !expanded, let slice {
-                sliceReturn = (follow || atTail || slice.last) ? .tail : .item(itemID)
+            if !expanded {
+                if let slice {
+                    lastTappedSlice = SliceTap(messageID: message.id, itemID: itemID, index: slice.index, count: slice.count)
+                } else {
+                    lastTappedSlice = nil
+                }
             }
             if !expanded && timelineHeight < 340 { navigation.focusedComposer = nil }
             withAnimation(reduced ? nil : MausMotion.menu) {
