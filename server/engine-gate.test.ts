@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { ProviderInstance } from "./contracts.ts";
+import { TurnNotStartedError, type ProviderInstance } from "./contracts.ts";
 import { createEngineGate, withEngineGate } from "./engine-gate.ts";
 import { createEngineUpdater, type EnginePlan } from "./engine-updates.ts";
 import type { StagedNpmUpdate } from "./engine-npm-update.ts";
@@ -88,7 +88,7 @@ describe("engine gate", () => {
     expect(calls.sort()).toEqual(["prestart", "turn"]);
   });
 
-  it("stops a turn the person stopped while it waited at the gate, as soon as it starts", async () => {
+  it("settles a stopped turn without sending it or waiting for the update to finish", async () => {
     const gate = createEngineGate();
     const calls: string[] = [];
     const instance = withEngineGate({
@@ -99,16 +99,70 @@ describe("engine gate", () => {
       },
     } as unknown as Pick<ProviderInstance, "adapter" | "driverKind">, gate);
     const open = (await gate.shut("codex"))!;
-    const stoppedTurn = instance.adapter.sendTurn({ threadId: "a" } as never);
+    let stopped: unknown;
+    const stoppedTurn = instance.adapter.sendTurn({ threadId: "a" } as never).catch((error) => { stopped = error; });
     const keptTurn = instance.adapter.sendTurn({ threadId: "b" } as never);
     await settle();
     await instance.adapter.interruptTurn("a" as never);
+    await settle();
+    const resultWhileShut = stopped;
     open();
     await Promise.all([stoppedTurn, keptTurn]);
-    expect(calls.filter((call) => call.endsWith(" a") || call.includes(" a "))).toEqual(["stop a -", "start a", "stop a turn-a"]);
+    expect(calls).not.toContain("start a");
+    expect(resultWhileShut).toBeInstanceOf(TurnNotStartedError);
     expect(calls.filter((call) => call.includes(" b"))).toEqual(["start b"]);
     await instance.adapter.sendTurn({ threadId: "a" } as never);
     expect(calls.at(-1)).toBe("start a");
+  });
+
+  it("does not apply an old turn's targeted interrupt to the next request waiting on that thread", async () => {
+    const gate = createEngineGate();
+    const interruptTurn = vi.fn(async () => {});
+    const instance = withEngineGate({ driverKind: "codex", adapter: {
+      sendTurn: async () => ({ turnId: "new" }), interruptTurn,
+    } } as unknown as Pick<ProviderInstance, "adapter" | "driverKind">, gate);
+    const open = (await gate.shut("codex"))!;
+    const next = instance.adapter.sendTurn({ threadId: "a" } as never);
+    await instance.adapter.interruptTurn("a" as never, "old" as never);
+    open();
+    expect(await next).toEqual({ turnId: "new" });
+    expect(interruptTurn.mock.calls).toEqual([["a", "old"]]);
+  });
+
+  it("drops an unused prestart without cancelling a prompt waiting on the same thread", async () => {
+    const gate = createEngineGate();
+    const start = vi.fn(async () => true);
+    const drop = vi.fn();
+    const instance = withEngineGate({ driverKind: "codex", adapter: {
+      sendTurn: async () => ({ turnId: "turn" }), prestart: { start, drop },
+    } } as unknown as Pick<ProviderInstance, "adapter" | "driverKind">, gate);
+    const open = (await gate.shut("codex"))!;
+    const early = instance.adapter.prestart!.start({ threadId: "a" } as never);
+    const turn = instance.adapter.sendTurn({ threadId: "a" } as never);
+    instance.adapter.prestart!.drop("a" as never);
+    open();
+    expect(await early).toBe(false);
+    expect(start).not.toHaveBeenCalled();
+    expect(drop).toHaveBeenCalledWith("a");
+    expect(await turn).toEqual({ turnId: "turn" });
+  });
+
+  it("discards queued prompts and idle starts on shutdown, including when the update opens in the same tick", async () => {
+    const gate = createEngineGate();
+    const sendTurn = vi.fn(async () => ({ turnId: "turn" }));
+    const start = vi.fn(async () => true);
+    const instance = withEngineGate({ driverKind: "codex", adapter: {
+      sendTurn, prestart: { start }, stopAll: async () => {},
+    } } as unknown as Pick<ProviderInstance, "adapter" | "driverKind">, gate);
+    const open = (await gate.shut("codex"))!;
+    const turn = instance.adapter.sendTurn({ threadId: "a" } as never).catch((error) => error);
+    const early = instance.adapter.prestart!.start({ threadId: "b" } as never);
+    open();
+    await instance.adapter.stopAll();
+    expect(await turn).toBeInstanceOf(TurnNotStartedError);
+    expect(await early).toBe(false);
+    expect(sendTurn).not.toHaveBeenCalled();
+    expect(start).not.toHaveBeenCalled();
   });
 });
 
