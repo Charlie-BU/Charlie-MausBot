@@ -8,6 +8,7 @@ import { BUILT_IN_BROWSER_SYSTEM_PROMPT, browserEngineStatus, clearBrowserSessio
 import { CHROME_BROWSER_SYSTEM_PROMPT } from "../browser/prompt.ts";
 import { LocalBackend } from "../browser/backends.ts";
 import { FakeBackend } from "../browser/testing/fake-chrome.ts";
+import { SCRIPT_TOOL } from "../browser/script-tool.ts";
 import { TOOL_LIST } from "../browser/tools.ts";
 import { browserEgress } from "../browser/egress/registry.ts";
 import { REDDIT_REFUSAL } from "../browser/egress/reddit.ts";
@@ -141,7 +142,10 @@ describe("the bots' browser host with browserEngine.engine set to chrome", () =>
     const { host } = setup("chrome");
     const browser = await host.browserIntegration("scout", undefined, turn);
     const listed = await host.browserRuntime.agentRpc(browser!.session, browser!.spec as never, "tools/list", {}) as { tools: Array<{ name: string }> };
-    expect(listed.tools.map((tool) => tool.name)).toEqual(TOOL_LIST.map((tool) => tool.name));
+    const names: string[] = TOOL_LIST.map((tool) => tool.name);
+    // The router adds the script tool, which runs several of the others in one call, after the tools that read a page.
+    names.splice(names.indexOf("agent_browser_snapshot") + 1, 0, SCRIPT_TOOL);
+    expect(listed.tools.map((tool) => tool.name)).toEqual(names);
   });
 
   it("keeps a profile on the person's own Chrome on agent-browser: its prompt, and no sites list from either", () => {
@@ -520,21 +524,25 @@ describe("My Chrome on My Cloud, through the person's lent Chrome", () => {
 });
 
 describe("how long an unused browser stays open", () => {
-  it("is three minutes on a Cloud home and ten on a desktop, unless config.json sets it", () => {
+  it("is three minutes on a Cloud home and ten on a desktop, unless config.json sets it (including 0 for never)", () => {
     const cloud = setup(undefined, { cloudHome: true });
     expect(cloud.host.browserIdleMs()).toBe(3 * 60_000);
     cloud.cfg.browserEngine = { idleTimeoutMinutes: 20 };
     expect(cloud.host.browserIdleMs()).toBe(20 * 60_000);
+    cloud.cfg.browserEngine = { idleTimeoutMinutes: 0 };
+    expect(cloud.host.browserIdleMs()).toBe(0);
     expect(setup(undefined).host.browserIdleMs()).toBe(10 * 60_000);
   });
 });
 
 describe("the bots' browser host by default", () => {
-  it("keeps agent-browser's prompt and status", () => {
-    const { host } = setup(undefined);
+  it("keeps agent-browser's prompt and status, and exposes idleTimeoutMinutes only when set", () => {
+    const { cfg, host } = setup(undefined);
     expect(host.browserSystemPrompt(undefined)).toBe(BUILT_IN_BROWSER_SYSTEM_PROMPT);
     expect(host.signedInSitesRefusal("work")).toBeNull();
     expect(host.engineSummary({ kind: "engine", version: "0.37.0", myChrome: true })).toEqual({ kind: "engine", version: "0.37.0", myChrome: true, engine: "agent-browser" });
+    cfg.browserEngine = { idleTimeoutMinutes: 0 };
+    expect(host.engineSummary({ kind: "engine", version: "0.37.0", myChrome: true })).toEqual({ kind: "engine", version: "0.37.0", myChrome: true, engine: "agent-browser", idleTimeoutMinutes: 0 });
   });
 });
 

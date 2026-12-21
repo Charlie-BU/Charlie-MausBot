@@ -10438,5 +10438,11 @@
   "templateImport.remove": "移除「{name}」",
   "sidebar.addDepartment": "添加部门",
   "sidebar.import": "导入…",
-  "team.shareDepartment": "分享"
+  "team.shareDepartment": "分享",
+  "chat.notice.memoryReclaimedOnly": "空间不够了，所以我停止了这项任务，以免这里的一切卡死。",
+  "chat.notice.memoryReclaimedOnlyDetail": "空间不够了，所以我停止了这项任务，以免这里的一切卡死。（{detail}）",
+  "settings.browser.idleTimeout": "闲置多久后关闭未使用的浏览器",
+  "settings.browser.idleTimeoutHint": "选择「从不关闭」可保持网站登录状态，即使该网站仅依赖会话期 Cookie。",
+  "settings.browser.idleMinutes": "{minutes} 分钟",
+  "settings.browser.idleNever": "从不关闭（保持登录）"
 }

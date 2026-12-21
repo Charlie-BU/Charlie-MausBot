@@ -10,7 +10,7 @@ import { AdminOnly } from "../../AdminOnly";
 import { BrowserProfilesRow, ExperimentalFeaturesRow, NewBotEffortRow } from "../../AppSettingsRows";
 import { AutomaticRecoverySettings } from "../../AutomaticRecoverySettings";
 import { PausedBotsButton } from "../../AwakeBotsPicker";
-import { BrowserProxyRow, BuiltInBrowserRow, NewBrowserSettings, ServerSitesRow } from "../../BrowserSettingsRows";
+import { BrowserIdleTimeoutRow, BrowserProxyRow, BuiltInBrowserRow, NewBrowserSettings, ServerSitesRow } from "../../BrowserSettingsRows";
 import { CacheKeepWarmSettings } from "../../CacheKeepWarmSettings";
 import { CustomDomainSettings } from "../../CustomDomainSettings";
 import { DecisionModelSettings } from "../../DecisionModelSettings";
@@ -343,6 +343,7 @@ export function DesktopsPage() {
       <SettingsGroup label={t("settings.desktops.browserSection")} block="browser">
         <SettingsRows>
           <BuiltInBrowserRow />
+          <BrowserIdleTimeoutRow />
           <ServerSitesRow />
           <BrowserProxyRow />
           <div data-settings-block="new-browser" className="contents">
