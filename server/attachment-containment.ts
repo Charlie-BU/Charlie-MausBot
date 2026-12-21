@@ -14,6 +14,7 @@ import {
 } from "node:fs";
 import { lstat, open, realpath } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { PREVIEW_MAX_BYTES } from "../shared/upload-limits.ts";
 
 export const ATTACHMENT_READ_FLAGS = constants.O_RDONLY
   | (typeof constants.O_NOFOLLOW === "number" ? constants.O_NOFOLLOW : 0)
@@ -57,7 +58,7 @@ export async function resolveContainedAttachment(dir: string, path: string): Pro
 
 export function readContainedBytesSync(dir: string, path: string): Buffer | null {
   const entry = resolveContainedAttachmentSync(dir, path);
-  if (!entry) return null;
+  if (!entry || entry.size > PREVIEW_MAX_BYTES) return null;
   let fd: number | undefined;
   try {
     fd = openSync(path, ATTACHMENT_READ_FLAGS);
@@ -75,7 +76,7 @@ export function readContainedBytesSync(dir: string, path: string): Buffer | null
 
 export async function readContainedBytes(dir: string, path: string): Promise<Buffer | null> {
   const entry = await resolveContainedAttachment(dir, path);
-  if (!entry) return null;
+  if (!entry || entry.size > PREVIEW_MAX_BYTES) return null;
   let handle: Awaited<ReturnType<typeof open>> | undefined;
   try {
     handle = await open(path, ATTACHMENT_READ_FLAGS);

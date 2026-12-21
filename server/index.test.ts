@@ -5161,6 +5161,19 @@ describe("harness HTTP API", () => {
     expect(served.headers.get("content-type")).toBe("image/png");
     expect(Buffer.from(await served.arrayBuffer()).equals(png)).toBe(true);
 
+    const tag = served.headers.get("etag");
+    expect(tag).toBeTruthy();
+    expect(served.headers.get("cache-control")).toBe("private, no-cache");
+    expect(served.headers.get("vary")).toContain("Cookie");
+    const conditional = { headers: { "if-none-match": tag! } };
+    expect((await fetch(served.url, conditional)).status).toBe(304);
+    writeFileSync(savedPath, Buffer.concat([png, Buffer.from("edited")]));
+    const changed = await fetch(served.url, conditional);
+    expect(changed.status).toBe(200);
+    expect(changed.headers.get("etag")).not.toBe(tag);
+    expect(Buffer.from(await changed.arrayBuffer()).subarray(png.length).toString()).toBe("edited");
+    writeFileSync(savedPath, png);
+
     const traversal = await fetch(`${BASE}/api/attachments/..%2F..%2Fconfig.json`);
     expect(traversal.status).toBe(404);
     const unknown = await fetch(`${BASE}/api/attachments/00000000-0000-0000-0000-000000000000.png`);

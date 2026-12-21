@@ -8,7 +8,7 @@ import type { BotsResponse, SearchResponse, WireBot, WireGroup } from "../../sha
 import { NO_SUCH_BOT } from "../../shared/bot-read.ts";
 import {
   ATTACHMENTS_DIR, attachmentStorageUsage, clearAttachments, deleteAttachment, extensionForMime, FILE_MAX_BYTES, IMAGE_MAX_BYTES,
-  parseAudioRange, readAttachment, saveFile, saveImageUpload, validateAttachmentUploadId, type SavedAttachment,
+  openAttachment, parseAudioRange, saveFile, saveImageUpload, validateAttachmentUploadId, type SavedAttachment,
 } from "../attachments.ts";
 import { saveXmindUpload, XMIND_MIME } from "../xmind.ts";
 import { deliveredCopy } from "../bot-attachment.ts";
@@ -519,7 +519,7 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
       }
     }
 
-    // Name-locked to the attachments dir: readAttachment refuses anything but a bare generated filename.
+    // Name-locked to the attachments dir: openAttachment refuses anything but a bare generated filename.
     m = path.match(/^\/api\/attachments\/([\w.-]+)$/);
     if (m && method === "DELETE") {
       const name = m[1]!;
@@ -529,38 +529,38 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
       return json(res, 200, { ok: true });
     }
     if (m && method === "GET") {
-      const attachment = readAttachment(m[1]!);
+      const attachment = openAttachment(m[1]!);
       if (!attachment) return json(res, 404, { error: "no such attachment" });
       const image = attachment.mime.startsWith("image/");
-      if (image && cachedImageIsCurrent(req, res, attachment.bytes)) {
+      if (image && cachedImageIsCurrent(req, res, attachment.version)) {
         res.writeHead(304);
         return res.end();
       }
-      const size = attachment.bytes.byteLength;
+      const { size } = attachment;
       // Visibility is decided per request, so the browser must never reuse one member's copy for another identity.
       const headers = {
         "content-type": attachment.mime,
         ...(!image && { "cache-control": "private, no-store" }),
         "x-content-type-options": "nosniff",
       };
-      if (attachment.mime.startsWith("audio/")) {
-        const rawRange = Array.isArray(req.headers.range) ? req.headers.range[0] : req.headers.range;
-        const range = parseAudioRange(rawRange, size);
-        if (range.kind === "unsatisfiable") {
-          res.writeHead(416, { ...headers, "content-range": `bytes */${size}` });
-          return res.end();
-        }
-        if (range.kind === "range") {
-          res.writeHead(206, {
-            ...headers,
-            "content-length": String(range.end - range.start + 1),
-            "content-range": `bytes ${range.start}-${range.end}/${size}`,
-          });
-          return res.end(attachment.bytes.subarray(range.start, range.end + 1));
-        }
+      const rawRange = Array.isArray(req.headers.range) ? req.headers.range[0] : req.headers.range;
+      const range = parseAudioRange(image ? undefined : rawRange, size);
+      if (range.kind === "unsatisfiable") {
+        res.writeHead(416, { ...headers, "content-range": `bytes */${size}` });
+        return res.end();
       }
-      res.writeHead(200, { ...headers, "content-length": String(size) });
-      return res.end(attachment.bytes);
+      const { start, end } = range.kind === "range" ? range : { start: 0, end: size - 1 };
+      res.writeHead(range.kind === "range" ? 206 : 200, {
+        ...headers,
+        "content-length": String(end - start + 1),
+        ...(range.kind === "range" && { "content-range": `bytes ${start}-${end}/${size}` }),
+      });
+      if (size === 0) return res.end();
+      const stream = attachment.stream(start, end);
+      stream.on("error", () => res.destroy());
+      res.on("close", () => stream.destroy());
+      stream.pipe(res);
+      return;
     }
 
     if (method === "GET" && path === "/api/search") {

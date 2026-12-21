@@ -833,7 +833,7 @@ export async function readAttachmentAsync(name: string): Promise<{ bytes: Buffer
 }
 
 /** A stored file as a stream, for downloads: the whole file's bytes never sit in memory at once. */
-export function openAttachment(name: string): { size: number; mime: string; stream(start?: number, end?: number): ReadStream } | null {
+export function openAttachment(name: string): { size: number; mime: string; version: string; stream(start?: number, end?: number): ReadStream } | null {
   const path = attachmentPath(name);
   if (!path) return null;
   const entry = resolveContainedAttachmentSync(ATTACHMENTS_DIR, path);
@@ -841,6 +841,7 @@ export function openAttachment(name: string): { size: number; mime: string; stre
   return {
     size: entry.size,
     mime: mimeForExt(extname(path)),
+    version: JSON.stringify([name, entry.dev, entry.ino, entry.size, entry.mtimeMs, entry.ctimeMs]),
     stream: (start?: number, end?: number) => createReadStream(path, attachmentStreamOptions(ATTACHMENTS_DIR, entry, start, end)),
   };
 }

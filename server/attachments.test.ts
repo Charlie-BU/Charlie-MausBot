@@ -601,6 +601,19 @@ describe("readAttachment name lock", () => {
     })()).rejects.toThrow(/changed|regular/);
   });
 
+  it("keeps a large imported file out of whole-buffer reads while retaining range downloads", async () => {
+    const saved = saveAudio(Buffer.from("original"), "audio/mpeg");
+    const name = saved.path.split(/[\\/]/).pop()!;
+    truncateSync(saved.path, PREVIEW_MAX_BYTES + 1);
+    const download = openAttachment(name)!;
+    expect(download.size).toBe(PREVIEW_MAX_BYTES + 1);
+    const parts = [];
+    for await (const chunk of download.stream(2, 5)) parts.push(chunk);
+    expect(Buffer.concat(parts).toString()).toBe("igin");
+    expect(readAttachment(name) === null).toBe(true);
+    expect(await readAttachmentAsync(name) === null).toBe(true);
+  });
+
   it("refuses a stream after in-place truncation", async () => {
     const saved = saveImage(Buffer.from("original"), "image/png");
     const download = openAttachment(saved.path.split(/[\\/]/).pop()!)!;
