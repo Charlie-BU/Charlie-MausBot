@@ -55,21 +55,27 @@ export function buttonReady(label: string, scope: "canvas" | "menu" | "settings"
   })()`;
 }
 
-/** One step per poll, from the current chat through the workbench to the requested settings pane. */
+/** Wait for the lazy settings panel after clicking its button. The workbench can disappear before the panel mounts. */
 export function openBotSection(section?: "access" | "permissions" | "identity" | "library" | "model"): string {
-  return `(() => {
-    const panel = document.querySelector('[data-right-side-panel="bot-settings"]:not([inert])');
-    if (panel) {
-      const next = ${JSON.stringify(section ?? null)};
-      const detail = panel.querySelector('[data-bot-settings-detail]:not([hidden])');
-      if (!next || detail?.dataset.botSettingsDetail === next) return true;
-      if (detail) detail.querySelector('[data-bot-settings-back]')?.click();
-      else panel.querySelector('[data-bot-settings-section="' + next + '"] button')?.click();
-      return false;
+  return `(async () => {
+    const activePanel = () => document.querySelector('[data-right-side-panel="bot-settings"]:not([inert])');
+    let panel = activePanel();
+    if (!panel) {
+      const settings = document.querySelector('[data-computer-panel]:not([inert]) button[aria-label="Bot settings"]');
+      if (!settings) {
+        document.querySelector('[data-tour="computer"][aria-expanded="false"]')?.click();
+        return false;
+      }
+      settings.click();
+      const deadline = performance.now() + 8000;
+      while (!(panel = activePanel()) && performance.now() < deadline) await new Promise(resolve => setTimeout(resolve, 50));
+      if (!panel) return false;
     }
-    const settings = document.querySelector('[data-computer-panel]:not([inert]) button[aria-label="Bot settings"]');
-    if (settings) settings.click();
-    else document.querySelector('[data-tour="computer"][aria-expanded="false"]')?.click();
+    const next = ${JSON.stringify(section ?? null)};
+    const detail = panel.querySelector('[data-bot-settings-detail]:not([hidden])');
+    if (!next || detail?.dataset.botSettingsDetail === next) return true;
+    if (detail) detail.querySelector('[data-bot-settings-back]')?.click();
+    else panel.querySelector('[data-bot-settings-section="' + next + '"] button')?.click();
     return false;
   })()`;
 }
@@ -164,7 +170,7 @@ export function agentBrowser(
         fail(new ControlOmbError(`agent-browser ${args[0]} did not finish within ${timeoutMs}ms`, "check the page with `ui screenshot` or `ui console`"));
         return;
       }
-      let result: { success?: unknown; data?: unknown; error?: unknown } | null = null;
+      let result: { success?: unknown; data?: unknown; error?: unknown; code?: unknown } | null = null;
       try { result = JSON.parse(output); } catch { /* not JSON: reported below */ }
       const data = result?.data;
       if (code === 0 && result?.success === true && data && typeof data === "object" && !Array.isArray(data)) {
@@ -175,9 +181,25 @@ export function agentBrowser(
         : result?.error && typeof result.error === "object" && typeof (result.error as { message?: unknown }).message === "string"
           ? (result.error as { message: string }).message
           : `exit ${code ?? "by signal"}`;
-      fail(new ControlOmbError(`agent-browser ${args[0]} failed: ${reason.slice(0, 300)}`, "take a fresh `ui snapshot`; refs change after the page updates"));
+      const error = new ControlOmbError(`agent-browser ${args[0]} failed: ${reason.slice(0, 300)}`, "take a fresh `ui snapshot`; refs change after the page updates");
+      if (result?.code === "outcome_unknown") error.cause = result.code;
+      fail(error);
     });
   });
+}
+
+/** agent-browser 0.45 can time out reading the daemon after 30s while Vite is still loading. Observe the same navigation once. */
+export async function openUiPreview(url: string, run: (args: string[], timeoutMs: number) => Promise<Record<string, unknown>>) {
+  const deadline = Date.now() + 120_000;
+  try {
+    await run(["open", url], 120_000);
+  } catch (error) {
+    const remaining = deadline - Date.now();
+    if (!(error instanceof ControlOmbError) || error.cause !== "outcome_unknown" || remaining <= 0) throw error;
+    const ready = `location.href === ${JSON.stringify(url)} && document.readyState === "complete" && !!document.querySelector("#root > *")`;
+    const result = await run(["wait", "--fn", ready, "--timeout", String(Math.max(1, remaining - 1_000))], remaining);
+    if (result.result !== true) throw error;
+  }
 }
 
 /** Chrome for Testing that `agent-browser install` unpacked under the tools
@@ -522,7 +544,7 @@ export async function launchUi(
     const session: SessionEnv = { home: fixture.info.dataDir, session: `omb-ui-${new URL(fixture.info.url).port}`, chrome };
     const env = sessionEnv(session, parentEnv);
     opened = { binary, env };
-    await agentBrowser(binary, env, ["open", preview.previewUrl], 120_000);
+    await openUiPreview(preview.previewUrl, (command, timeoutMs) => agentBrowser(binary, env, command, timeoutMs));
     checkpoint();
     const handle: UiHandle = {
       url: fixture.info.url,
