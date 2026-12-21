@@ -7,10 +7,19 @@ import { initialState } from "@/state/store";
 vi.mock("@/state/store", async (original) => ({ ...await original<typeof import("@/state/store")>(), useStore: () => ({ state: initialState, dispatch: vi.fn() }) }));
 
 import { APP_FACES, POPULAR_APPS, SidebarConnectApps, appFaces } from "./SidebarConnectApps";
+import { ServiceIcon } from "./ServiceIcon";
 
 const card = (slug: string) => ({ slug, label: slug, logo: `https://logos.example/${slug}.png`, domain: null });
 
 describe("the Apps faces", () => {
+  it("uses bundled icons and initials without reporting app domains to a favicon service", () => {
+    const html = renderToStaticMarkup(createElement(SidebarConnectApps));
+    expect(html.match(/<svg /g)).toHaveLength(3);
+    expect(html).not.toContain("<img");
+    const unknown = renderToStaticMarkup(createElement(ServiceIcon, { card: { label: "Internal Tool", logo: null, domain: "internal.example" } }));
+    expect(unknown).toContain(">IT<");
+    expect(unknown).not.toContain("internal.example");
+  });
   it("shows popular apps until something is connected", () => {
     expect(appFaces([], new Map()).map((face) => face.slug)).toEqual(POPULAR_APPS.map((app) => app.slug));
   });

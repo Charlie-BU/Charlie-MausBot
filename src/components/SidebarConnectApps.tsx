@@ -1,5 +1,5 @@
 import { BuiButton, useBuiScope } from "@/beautiful";
-import { Puzzle } from "lucide-react";
+import { Github, Mail, Notebook, Puzzle, Slack } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { cn } from "@/lib/cn";
@@ -44,15 +44,16 @@ function useSidebarAppFaces(): AppFace[] {
   return faces;
 }
 
+// This rail mounts at startup. Keep connected app identities local even when the catalog provides a remote logo.
+const icons = new Map([["gmail", Mail], ["slack", Slack], ["notion", Notebook], ["github", Github]]);
+
 function AppFaceIcon({ face, className }: { face: AppFace; className?: string }) {
-  const sources = [face.logo, face.domain ? `https://www.google.com/s2/favicons?domain=${face.domain}&sz=64` : null].filter((src): src is string => Boolean(src));
-  const [failed, setFailed] = useState(0);
-  const src = sources[failed];
+  const Icon = icons.get(face.slug);
   return (
     <span data-app-face={face.slug} className={cn("flex size-[18px] shrink-0 items-center justify-center overflow-hidden rounded-bui-chip p-px motion-safe:transition-colors", className)}>
-      {src
-        ? <img src={src} alt="" draggable={false} className="size-4 object-contain" onError={() => setFailed((count) => count + 1)} />
-        : <span className="text-[11px] font-semibold leading-none text-bui-muted">{face.label.slice(0, 1).toUpperCase()}</span>}
+      {Icon
+        ? <Icon size={16} strokeWidth={1.75} />
+        : <span className="text-[11px] font-semibold leading-none text-bui-muted">{Array.from(face.label)[0]?.toUpperCase()}</span>}
     </span>
   );
 }
@@ -80,7 +81,6 @@ export function SidebarConnectApps({ circle = false }: { circle?: boolean }) {
     >
       {circle ? <Puzzle size={18} strokeWidth={1.5} aria-hidden="true" /> : <>
         <span className="whitespace-nowrap">{label}</span>
-        {/* The logos rest grey and apart, with no tile, so the sidebar's loudest colour is never an ad; hover brings the tiles and colour back. */}
         <span aria-hidden="true" data-app-faces="" className="flex shrink-0 items-center gap-1 opacity-60 grayscale motion-safe:transition-[filter,opacity] group-hover/apps:opacity-100 group-hover/apps:grayscale-0 group-hover/apps:invert-0 group-hover/apps:mix-blend-normal">
           {faces.map((face, index) => <AppFaceIcon key={face.slug} face={face}
             className={cn(faces.length > 1 && FAN[index === 0 ? 0 : index === faces.length - 1 ? 2 : 1], "motion-safe:transition-transform motion-safe:duration-150")} />)}
