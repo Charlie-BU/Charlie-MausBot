@@ -1,3 +1,4 @@
+import { BuiButton } from "@/beautiful";
 import { useEffect, useState } from "react";
 import { Check, Lock, Minus } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
@@ -13,10 +14,10 @@ export const PAIRING_RENEW_MS = 100_000;
 
 function RouteRow({ on, label, value }: { on: boolean; label: string; value: string }) {
   return (
-    <div className="flex h-7 items-center gap-2 text-left">
-      {on ? <Check size={14} className="shrink-0 text-success" /> : <Minus size={14} className="shrink-0 text-ink-tertiary" />}
-      <span className="w-[120px] shrink-0 text-[13px] text-ink">{label}</span>
-      <span className="min-w-0 truncate text-[12px] text-ink-secondary">{value}</span>
+    <div className="flex h-7 items-center gap-2 text-start">
+      {on ? <Check size={14} className="shrink-0 text-bui-green" /> : <Minus size={14} className="shrink-0 text-bui-faint" />}
+      <span className="w-[120px] shrink-0 text-[13px] text-bui-ink">{label}</span>
+      <span className="min-w-0 truncate text-[12px] text-bui-muted">{value}</span>
     </div>
   );
 }
@@ -45,11 +46,11 @@ export function PhonePairingQr({ c, signedIn }: { c: PhoneSetupController; signe
   };
   return (
     <div className="flex w-full max-w-[440px] flex-col items-center text-center">
-      <div className="rounded-2xl bg-white p-3.5 transition-opacity duration-150" aria-label={t("phone.code.qrAria")}>
+      <div className="rounded-2xl bg-[rgb(255_255_255)] p-4 shadow-bui-hairline transition-opacity duration-150" aria-label={t("phone.code.qrAria")}>
         <QRCodeSVG key={state.pairing?.token} value={c.pairingLink} size={320} level="L" marginSize={1} bgColor="#ffffff" fgColor="#111111" />
       </div>
-      <p className="mt-4 text-[13px] text-ink-secondary">{t("phone.code.installAndScan", { app: productName() })}</p>
-      <p className="mt-1 text-[12px] text-ink-tertiary">{t("phone.code.notCamera", { app: productName() })}</p>
+      <p className="mt-4 text-[13px] text-bui-muted">{t("phone.code.installAndScan", { app: productName() })}</p>
+      <p className="mt-1 text-[12px] text-bui-faint">{t("phone.code.notCamera", { app: productName() })}</p>
       <div className="mt-5 w-full px-2">
         <RouteRow on={Boolean(lan)} label={t("phone.code.e2e.wifi")} value={lan ?? ""} />
         <RouteRow on={Boolean(state.tailnetName)} label={t("phone.code.e2e.tailscale")} value={state.tailnetName ?? t("phone.code.e2e.tailscaleOff")} />
@@ -60,19 +61,19 @@ export function PhonePairingQr({ c, signedIn }: { c: PhoneSetupController; signe
         />
       </div>
       {c.localFallback && state.publicNetwork && (
-        <p role="note" className="mt-3 w-full rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-left text-[12px] leading-relaxed text-warning">
+        <p role="note" className="mt-3 w-full rounded-bui-control border border-bui-warning/30 bg-bui-warning/10 px-3 py-2 text-start text-[12px] leading-5 text-bui-warning">
           {t("phone.code.publicNetwork", { network: state.publicNetwork })}
         </p>
       )}
-      <p className="mt-4 flex items-start gap-1.5 px-2 text-left text-[12px] text-ink-tertiary">
+      <p className="mt-4 flex items-start gap-1.5 px-2 text-start text-[12px] text-bui-faint">
         <Lock size={12} className="mt-0.5 shrink-0" />
         {t("phone.code.e2e.encrypted")}
       </p>
       <div className="mt-5 flex w-full px-2">
-        <button onClick={copy} className="text-[12px] text-ink-secondary hover:text-ink">{t("phone.code.e2e.copyLink")}</button>
+        <BuiButton variant="link" size="sm" onClick={copy}>{t("phone.code.e2e.copyLink")}</BuiButton>
       </div>
       {copied && (
-        <div role="status" className="mt-3 rounded-lg bg-inset px-3 py-1.5 text-[12px] text-ink">{t("phone.code.e2e.copied")}</div>
+        <div role="status" className="mt-3 rounded-bui-control bg-bui-inset px-3 py-1.5 text-[12px] text-bui-ink shadow-bui-hairline">{t("phone.code.e2e.copied")}</div>
       )}
     </div>
   );

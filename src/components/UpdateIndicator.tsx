@@ -1,3 +1,4 @@
+import { BuiButton, BuiIconButton, useBuiScope } from "@/beautiful";
 import { OverlayPresence } from "@/components/ModalPresence";
 import { useEffect, useRef, useState } from "react";
 import { overlayPortal as createPortal } from "@/components/ModalPresence";
@@ -49,18 +50,19 @@ export function UpdateIndicator({ className, bar }: { className?: string; bar?: 
   const activeTransfer = state.status === "downloading" || state.status === "preparing";
   if (bar !== undefined) return (
     <>
-      <button
+      <BuiButton
         ref={buttonRef}
-        type="button"
+        variant="ghost"
+        size="xs"
         data-update-indicator={state.status}
         aria-label={label}
         aria-haspopup="dialog"
         title={label}
         onClick={() => setOpen(true)}
-        className={cn(bar, "text-accent hover:text-accent", className)}
+        className={cn(bar, "text-bui-brand hover:text-bui-brand", className)}
       >
         <ArrowDownToLine size={15} strokeWidth={2} aria-hidden className={cn(activeTransfer && "animate-pulse motion-reduce:animate-none")} />
-      </button>
+      </BuiButton>
       <OverlayPresence>{open && <UpdateCard state={state} onClose={() => setOpen(false)} returnFocusRef={buttonRef} />}</OverlayPresence>
     </>
   );
@@ -68,28 +70,23 @@ export function UpdateIndicator({ className, bar }: { className?: string; bar?: 
     <div
       className={cn("flex size-[46px] shrink-0 items-center justify-center", className)}
     >
-      <button
+      <BuiButton
         ref={buttonRef}
-        type="button"
+        variant="primary"
+        size="xs"
         data-update-indicator={state.status}
         aria-label={label}
         aria-haspopup="dialog"
         title={label}
         onClick={() => setOpen(true)}
-        className={cn(
-          "relative flex size-7 shrink-0 items-center justify-center rounded-full bg-white text-neutral-900 shadow-sm ring-1 ring-black/10 transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
-        )}
+        className="relative flex size-7 min-h-0 min-w-0 shrink-0 items-center justify-center rounded-full bg-bui-ink p-0 text-bui-contrast"
       >
-        <ArrowDown size={16} strokeWidth={2.25} aria-hidden className={cn(activeTransfer && "animate-pulse")} />
-      </button>
+        <ArrowDown size={15} strokeWidth={2.25} aria-hidden className={cn(activeTransfer && "animate-pulse")} />
+      </BuiButton>
       <OverlayPresence>{open && <UpdateCard state={state} onClose={() => setOpen(false)} returnFocusRef={buttonRef} />}</OverlayPresence>
     </div>
   );
 }
-
-const button = "inline-flex h-7 min-w-0 items-center justify-center gap-2 rounded-full px-3.5 text-[13px] font-medium leading-4 transition-colors";
-const primary = `${button} bg-accent text-white hover:brightness-110 disabled:cursor-default disabled:bg-control disabled:text-ink-secondary disabled:hover:brightness-100`;
-const secondary = `${button} text-ink-secondary interaction:bg-raised/50 hover:text-ink disabled:opacity-50`;
 
 export function UpdateCard({
   state,
@@ -107,6 +104,7 @@ export function UpdateCard({
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   const status = state.status;
+  const scope = useBuiScope("fixed inset-0 z-50 flex items-center justify-center bg-bui-scrim p-4");
   useEffect(() => setPending(false), [status]);
 
   useEffect(() => {
@@ -198,7 +196,7 @@ export function UpdateCard({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+      {...scope}
       onMouseDown={(event) => event.target === event.currentTarget && onClose()}
     >
       <div
@@ -208,25 +206,24 @@ export function UpdateCard({
         aria-labelledby="update-card-title"
         aria-describedby="update-card-note"
         data-update-card
-        className="animate-pop-in relative w-full max-w-[420px] rounded-2xl border border-hairline/50 bg-panel p-6 shadow-2xl shadow-black/50"
+        className="animate-pop-in relative w-full max-w-[420px] rounded-bui-window bg-bui-surface p-6 shadow-bui-overlay"
       >
-        <button
-          type="button"
+        <BuiIconButton
+          size="sm"
           onClick={onClose}
-          aria-label={t("update.card.close")}
-          className="absolute end-3 top-3 flex size-7 items-center justify-center rounded-full text-ink-secondary interaction:bg-raised/50 hover:text-ink"
-        >
-          <X size={16} aria-hidden />
-        </button>
+          label={t("update.card.close")}
+          icon={<X size={16} aria-hidden />}
+          className="absolute end-3 top-3"
+        />
         <div className="flex items-center gap-3 pe-8">
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-white text-neutral-900 ring-1 ring-black/10">
-            <ArrowDown size={20} strokeWidth={2.25} aria-hidden />
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-bui-control bg-bui-inset text-bui-ink shadow-bui-hairline">
+            <ArrowDown size={18} strokeWidth={2} aria-hidden />
           </span>
           <div className="min-w-0">
-            <h2 id="update-card-title" className="text-[17px] font-semibold leading-6 text-ink">
+            <h2 id="update-card-title" className="text-[16px] font-semibold leading-6 text-bui-ink">
               {t("update.card.title")}
             </h2>
-            <p className="text-[13px] leading-5 text-ink-secondary">
+            <p className="text-[13px] leading-5 text-bui-muted tabular-nums">
               {[state.version ? `${productName()} ${state.version}` : productName(), t("update.card.current", { version: desktopAppVersion() })].join(" · ")}
             </p>
           </div>
@@ -234,71 +231,71 @@ export function UpdateCard({
 
         {highlights.length > 0 && (
           <div className="mt-5">
-            <h3 className="text-[12px] font-semibold uppercase tracking-[0.06em] text-ink-secondary">{t("update.card.whatsNew")}</h3>
+            <h3 className="text-[12px] font-medium text-bui-faint">{t("update.card.whatsNew")}</h3>
             <ul className="mt-2 space-y-2">
               {highlights.map((line) => (
-                <li key={line} className="flex gap-2.5 text-[14px] leading-5 text-ink">
-                  <span aria-hidden className="mt-2 size-1.5 shrink-0 rounded-full bg-accent" />
+                <li key={line} className="flex gap-2.5 text-[13.5px] leading-5 text-bui-ink">
+                  <span aria-hidden className="mt-2 size-1.5 shrink-0 rounded-full bg-bui-ink" />
                   <span className="min-w-0">{line}</span>
                 </li>
               ))}
             </ul>
           </div>
         )}
-        <button
-          type="button"
+        <BuiButton
+          variant="link"
           onClick={() => void openExternalLink(notesUrl)}
-          className={cn(highlights.length > 0 ? "mt-3" : "mt-5", "block text-[13px] font-medium leading-5 text-accent hover:underline")}
+          className={cn(highlights.length > 0 ? "mt-3" : "mt-5", "block text-[13px] font-medium leading-5")}
         >
           {t("update.card.allNotes")}
-        </button>
+        </BuiButton>
 
         {percent != null && (
           <div
-            className="mt-5 h-1.5 overflow-hidden rounded-full bg-control"
+            className="mt-5 h-1.5 overflow-hidden rounded-full bg-bui-inset shadow-bui-hairline"
             role="progressbar"
             aria-label={t("update.card.progress")}
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={percent}
           >
-            <div className="h-full rounded-full bg-accent transition-[width] duration-300" style={{ width: `${percent}%` }} />
+            <div className="h-full rounded-full bg-bui-ink transition-[width] duration-300" style={{ width: `${percent}%` }} />
           </div>
         )}
 
-        <p id="update-card-note" className="mt-4 text-[13px] leading-5 text-ink-secondary">{note}</p>
+        <p id="update-card-note" className="mt-4 text-[13px] leading-5 text-bui-muted">{note}</p>
 
         <div className="mt-5 flex items-center justify-end gap-2">
           {canCancel ? (
-            <button
+            <BuiButton
               ref={laterRef}
-              type="button"
+              variant="ghost"
+              size="sm"
               onClick={() => void updater?.cancel?.()}
-              className={secondary}
             >
               {t("settings.updates.cancel")}
-            </button>
+            </BuiButton>
           ) : (
-            <button
+            <BuiButton
               ref={laterRef}
-              type="button"
+              variant="ghost"
+              size="sm"
               onClick={onClose}
               disabled={status === "installing"}
-              className={secondary}
             >
               {t("update.card.later")}
-            </button>
+            </BuiButton>
           )}
-          <button
+          <BuiButton
             ref={primaryRef}
-            type="button"
+            variant="primary"
+            size="sm"
             onClick={action}
             disabled={!updater || installing || downloading || (failed && state.retryable === false)}
-            className={primary}
+            icon={primaryIcon}
           >
-            {primaryIcon}
             <span className="truncate">{primaryLabel}</span>
-          </button>
+          </BuiButton>
         </div>
       </div>
     </div>,

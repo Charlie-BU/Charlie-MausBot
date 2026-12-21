@@ -12,13 +12,13 @@ const ACTIONS = Object.freeze({
 const ESCAPES = Object.freeze({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" });
 const escape = value => String(value ?? "").replace(/[&<>"']/g, character => ESCAPES[character]);
 
-const STYLE = `:root { color-scheme: light dark; --ink: #1d1d1f; --quiet: #6e6e73; --line: #e5e5ea; --refused: #c4302b; --page: #ffffff; }
-@media (prefers-color-scheme: dark) { :root { --ink: #f5f5f7; --quiet: #a1a1a6; --line: #38383a; --refused: #ff6b61; --page: #1c1c1e; } }
-body { margin: 0; padding: 20px 24px 28px; background: var(--page); color: var(--ink); font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; }
-h1 { margin: 0 0 14px; font-size: 15px; font-weight: 600; }
+const STYLE = `:root { color-scheme: light dark; --ink: #111318; --quiet: #5c616c; --line: rgba(17, 19, 24, 0.09); --refused: #c93b3b; --page: #fafafb; }
+@media (prefers-color-scheme: dark) { :root { --ink: #eff0f3; --quiet: #979ca6; --line: rgba(255, 255, 255, 0.09); --refused: #ef6b6b; --page: #090a0c; } }
+body { margin: 0; padding: 20px 24px 28px; background: var(--page); color: var(--ink); font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+h1 { margin: 0 0 14px; font-size: 15px; font-weight: 600; letter-spacing: -0.012em; }
 p { margin: 0; color: var(--quiet); }
 ul { list-style: none; margin: 0; padding: 0; }
-li { display: flex; flex-wrap: wrap; gap: 2px 10px; padding: 8px 0; border-top: 1px solid var(--line); }
+li { display: flex; flex-wrap: wrap; gap: 2px 10px; padding: 8px 0; border-top: 1px dashed var(--line); }
 time, .cloud, .detail { color: var(--quiet); }
 time { font-variant-numeric: tabular-nums; }
 .detail { flex-basis: 100%; overflow-wrap: anywhere; }

@@ -1,3 +1,4 @@
+import { BuiButton, BuiInput, GlideMenu, useBuiScope } from "@/beautiful";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { overlayPortal as createPortal } from "@/components/ModalPresence";
 import { clampMenuPosition } from "@/lib/clamp-menu-position";
@@ -28,6 +29,7 @@ export function SectionPicker({
   const heldCurrent = useRef(current);
   if (anchor) heldCurrent.current = current;
   const trimmed = name.trim();
+  const scope = useBuiScope(cn("bui-scroll fixed z-[70] w-[240px] max-h-[calc(100vh-16px)] overflow-y-auto", MENU_SHEET, motion.className));
 
   useEffect(() => {
     if (!anchor) return;
@@ -60,7 +62,7 @@ export function SectionPicker({
     if (!shown || !el) return;
     const place = () => {
       const rect = el.getBoundingClientRect();
-      setCoords(clampMenuPosition(shown.x, shown.y, rect.width || 236, rect.height || 260));
+      setCoords(clampMenuPosition(shown.x, shown.y, rect.width || 240, rect.height || 260));
     };
     place();
     window.addEventListener("resize", place);
@@ -69,7 +71,7 @@ export function SectionPicker({
 
   if (!motion.shown || !shown) return null;
   const sectionCurrent = heldCurrent.current;
-  const fallback = clampMenuPosition(shown.x, shown.y, 236, 260);
+  const fallback = clampMenuPosition(shown.x, shown.y, 240, 260);
   const top = coords?.top ?? fallback.top;
   const left = coords?.left ?? fallback.left;
 
@@ -77,64 +79,72 @@ export function SectionPicker({
     <div
       ref={menuRef}
       data-section-picker
+      {...scope}
       style={{ top, left }}
-      className={cn("fixed z-[70] w-[236px] max-h-[calc(100vh-16px)] overflow-y-auto", MENU_SHEET, motion.className)} {...motion.exitProps}
+      {...motion.exitProps}
     >
       <div className={MENU_HEADING}>
         {t("sidebar.section.moveToContext")}
       </div>
       {sections.length > 0 && (
-        <div className="flex flex-col gap-1">
+        <GlideMenu className="flex flex-col gap-0.5">
           {sections.map((section) => (
-            <button
+            <BuiButton
               key={section}
+              variant="ghost"
+              data-glide-row=""
               onClick={() => assign(section)}
               className={cn(
-                MENU_ITEM, "justify-between",
-                section === sectionCurrent ? "bg-menu-active text-ink" : "text-ink interaction:bg-raised/50",
+                MENU_ITEM,
+                "relative z-10 justify-between font-normal",
+                section === sectionCurrent ? "bg-bui-selected text-bui-ink" : "text-bui-ink",
               )}
             >
               <span className="truncate">{section}</span>
-              {section === sectionCurrent && <Check size={14} className="shrink-0 text-accent" />}
-            </button>
+              {section === sectionCurrent && <Check size={14} className="shrink-0 text-bui-brand" />}
+            </BuiButton>
           ))}
-        </div>
+        </GlideMenu>
       )}
       <form
-        className="flex items-center gap-1.5 p-0.5"
+        className="mt-1 flex items-center gap-1.5 p-0.5"
         onSubmit={(e) => {
           e.preventDefault();
           if (!trimmed || trimmed.length > 60) return;
           assign(trimmed);
         }}
       >
-        <input
+        <BuiInput
           autoFocus
           maxLength={60}
           value={name}
-          onChange={(e) => setName(e.target.value)}
+          onChange={setName}
           placeholder={t("sidebar.section.newContext")}
           aria-label={t("sidebar.section.newContextAria")}
-          className="w-full rounded-md bg-ink/[0.05] px-2 py-1.5 text-[13px] text-ink placeholder:text-ink-tertiary focus:outline-none"
+          className="h-8 text-[13px]"
         />
-        <button
-          type="submit"
+        <BuiButton
+          htmlType="submit"
+          variant="primary"
+          size="sm"
           disabled={!trimmed || trimmed.length > 60}
-          className="ui-button ui-button-md ui-button-primary shrink-0"
+          className="shrink-0"
         >
           {t("common.add")}
-        </button>
+        </BuiButton>
       </form>
       {sectionCurrent && (
         <>
           <div role="separator" className={MENU_ITEM_SEPARATOR} />
-          <button
+          <BuiButton
+            variant="ghost"
+            danger
             onClick={() => assign("")}
-            className={cn(MENU_ITEM, "text-danger interaction:bg-raised/50")}
+            className={cn(MENU_ITEM, "font-normal text-bui-danger")}
           >
             <FolderMinus size={16} />
             {t("sidebar.section.removeFromContext")}
-          </button>
+          </BuiButton>
         </>
       )}
     </div>,

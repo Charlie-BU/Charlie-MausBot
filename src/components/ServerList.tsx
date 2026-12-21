@@ -1,7 +1,5 @@
+import { BuiButton, BuiIconButton } from "@/beautiful";
 import { OverlayPresence } from "@/components/ModalPresence";
-// Settings → Servers: what this app connects to. Each server saved by hand says how it is reached and how it is doing,
-// with the one thing to do when it needs the person; My Cloud and teams are the Admin's. This app never stops a server:
-// Remove only forgets it here and signs this app out.
 import { useEffect, useState } from "react";
 import { Check, Copy, Laptop, Plus, X } from "lucide-react";
 import { serverTransport } from "../../electron/server-address.mjs";
@@ -25,7 +23,6 @@ const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: "2-dig
 /** The update command that fits how the server was installed, pinned to this app's version. */
 export function updateCommand(install: ServerInstall | null, version: string): string {
   if (install === "docker") return "git pull && ./update.sh";
-  // The rootless Podman service's own update.sh, in the folder its installer uses unless told another.
   if (install === "podman-service") return "~/.local/share/openmausbot/update.sh";
   if (install === "global") return `npm install -g openmausbot@${version}`;
   if (install === "source") return "git pull && pnpm install";
@@ -34,29 +31,29 @@ export function updateCommand(install: ServerInstall | null, version: string): s
 
 function UpdateNote({ name, status, appVersion, onHide }: { name: string; status: ServerStatus; appVersion: string; onHide: () => void }) {
   const { state, copy } = useCopyFeedback(updateCommand(status.install, appVersion));
-  return <div data-server-behind className="mt-2 flex items-center gap-2 rounded-lg bg-inset px-3 py-2 text-[12px] text-ink">
+  return <div data-server-behind className="mt-2 flex items-center gap-2 rounded-bui-control bg-bui-inset px-3 py-2 text-[12px] text-bui-ink shadow-bui-hairline">
     <span className="min-w-0 flex-1">{t("servers.behind", { name, server: status.version ?? "", app: appVersion })}</span>
-    <button type="button" onClick={copy} className="shrink-0 font-medium text-accent-text hover:underline">{t(state === "copied" ? "servers.copied" : "servers.behind.copy")}</button>
-    <button type="button" onClick={onHide} aria-label={t("servers.behind.hide")} className="shrink-0 text-ink-secondary hover:text-ink"><X size={13} /></button>
+    <BuiButton variant="link" size="xs" onClick={copy} className="shrink-0">{t(state === "copied" ? "servers.copied" : "servers.behind.copy")}</BuiButton>
+    <BuiIconButton size="xs" onClick={onHide} label={t("servers.behind.hide")} icon={<X size={13} />} />
   </div>;
 }
 
 function CopyAddress({ origin, name }: { origin: string; name: string }) {
   const { state, copy } = useCopyFeedback(origin);
-  return <button type="button" onClick={copy} aria-label={t("servers.copyAddressFor", { name })} title={t(state === "copied" ? "servers.copied" : "servers.copyAddress")}
-    className="rounded-md p-1.5 text-ink-secondary interaction:bg-raised/50 hover:text-ink">{state === "copied" ? <Check size={14} /> : <Copy size={14} />}</button>;
+  return <BuiIconButton size="sm" onClick={copy} label={t("servers.copyAddressFor", { name })} title={t(state === "copied" ? "servers.copied" : "servers.copyAddress")}
+    icon={state === "copied" ? <Check size={14} /> : <Copy size={14} />} />;
 }
 
 /** One row's status line, with at most one button. */
 function StatusLine({ status, onTryNow, onPairAgain, onEdit }: { status: ServerStatus | undefined; onTryNow: () => void; onPairAgain: () => void; onEdit: () => void }) {
   if (!status || status.state === "connected") return null;
-  const action = (label: string, run: () => void) => <button type="button" onClick={run} className="ml-2 font-medium text-accent-text hover:underline">{label}</button>;
+  const action = (label: string, run: () => void) => <BuiButton variant="link" size="xs" onClick={run} className="ms-2">{label}</BuiButton>;
   const text = status.state === "checking" ? t("servers.state.checking")
     : status.state === "reconnecting" ? t("servers.state.reconnecting")
     : status.state === "cantReach" ? t("servers.state.cantReach", { time: clock(status.since) })
     : status.state === "signedOut" ? t("servers.state.signedOut") : t("servers.state.insecure");
   const blocked = status.state === "signedOut" || status.state === "insecure";
-  return <div data-server-state={status.state} className={blocked || status.state === "cantReach" ? "text-[12px] text-danger" : "text-[12px] text-ink-secondary"}>
+  return <div data-server-state={status.state} className={blocked || status.state === "cantReach" ? "text-[12px] text-bui-danger" : "text-[12px] text-bui-muted"}>
     {text}
     {status.state === "cantReach" && action(t("servers.tryNow"), onTryNow)}
     {status.state === "signedOut" && action(t("servers.pairAgain"), onPairAgain)}
@@ -67,12 +64,12 @@ function StatusLine({ status, onTryNow, onPairAgain, onEdit }: { status: ServerS
 /** "Share this computer" for a server of the person's own: the same switch and words wherever lending is shown. */
 function ShareRow({ name, share, busy, onShare, onOpen }: { name: string; share: OwnServerSharing; busy: boolean; onShare: (on: boolean) => void; onOpen: () => void }) {
   const line = !share.enabled ? "servers.share.off" : share.paused ? "servers.share.paused" : "servers.share.on";
-  return <div data-server-share={share.id} className="mt-2 flex items-center gap-3 rounded-lg bg-inset px-3 py-2">
+  return <div data-server-share={share.id} className="mt-2 flex items-center gap-3 rounded-bui-control bg-bui-inset px-3 py-2 shadow-bui-hairline">
     <div className="min-w-0 flex-1">
-      <div className="text-[12px] font-medium text-ink">{t("servers.share.title")}</div>
-      <div className="text-[12px] text-ink-secondary">{t(line, { name })}</div>
+      <div className="text-[12px] font-medium text-bui-ink">{t("servers.share.title")}</div>
+      <div className="text-[12px] text-bui-muted">{t(line, { name })}</div>
     </div>
-    {share.enabled && <button type="button" disabled={busy} onClick={onOpen} className="shrink-0 text-[12px] font-medium text-accent-text hover:underline disabled:opacity-50">{t("servers.share.choose")}</button>}
+    {share.enabled && <BuiButton variant="link" size="xs" disabled={busy} onClick={onOpen} className="shrink-0 text-[12px]">{t("servers.share.choose")}</BuiButton>}
     <Switch checked={share.enabled} disabled={busy} aria-label={t("servers.share.for", { name })} onClick={() => onShare(!share.enabled)} />
   </div>;
 }
@@ -109,28 +106,27 @@ export function ServerList({ saved, busy, sharingOffered, ownServers = [], appVe
         const showUpdate = status?.behind === true && appVersion !== null && !hidden.includes(`${entry.id}:${status.version}`);
         return <div key={entry.id} data-server-row={entry.id} className="flex flex-col px-4 py-3">
           <div className="flex min-h-10 items-center gap-3">
-            {/* A place shows the same mark as on the rail, in the nav and on Phone & devices: its 24 px badge. */}
             {entry.id === "local"
-              ? <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-ink/[0.05] text-ink-secondary"><Laptop size={18} strokeWidth={1.75} aria-hidden="true" /></span>
+              ? <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-bui-inset text-bui-muted shadow-bui-hairline"><Laptop size={18} strokeWidth={1.75} aria-hidden="true" /></span>
               : <span className="flex size-8 shrink-0 items-center justify-center"><PlaceBadge place={{ kind: entry.home || entry.cloud ? "cloud" : "server", name: entry.name, color: entry.color ?? null, named: true }} size={24} /></span>}
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5 truncate text-[14px] leading-5 text-ink">{entry.name}</div>
-              <div data-server-where className="truncate text-[13px] leading-[18px] text-ink-secondary">{where}</div>
+              <div className="flex items-center gap-1.5 truncate text-[14px] leading-5 text-bui-ink">{entry.name}</div>
+              <div data-server-where className="truncate text-[13px] leading-[18px] text-bui-muted">{where}</div>
               <StatusLine status={status} onTryNow={() => void bridge?.retry?.(entry.id)} onPairAgain={() => pairAgain(entry)} onEdit={() => editAddress(entry)} />
             </div>
-            {active ? <span className="shrink-0 text-[13px] leading-5 text-ink-secondary">{t("servers.current")}</span> :
-              <button type="button" disabled={busy} aria-label={t("servers.switchTo", { name: entry.name })} onClick={() => onSwitch(entry.id)} className="ui-button shrink-0">{t("servers.switch")}</button>}
-            {byHand(entry) && status?.state !== "signedOut" && <button type="button" disabled={busy} onClick={() => pairAgain(entry)} className="settings-quiet shrink-0 cursor-pointer">{t("servers.pairAgain")}</button>}
-            {entry.id !== "local" && !entry.home && !entry.cloud && !share && sharingOffered && <button type="button" disabled={busy} aria-label={t("servers.computerAccessFor", { name: entry.name })} onClick={() => onComputerAccess(entry.id)} className="settings-quiet shrink-0 cursor-pointer">{t("servers.computerAccess")}</button>}
+            {active ? <span className="shrink-0 text-[13px] leading-5 text-bui-muted">{t("servers.current")}</span> :
+              <BuiButton size="sm" disabled={busy} aria-label={t("servers.switchTo", { name: entry.name })} onClick={() => onSwitch(entry.id)} className="shrink-0">{t("servers.switch")}</BuiButton>}
+            {byHand(entry) && status?.state !== "signedOut" && <BuiButton variant="ghost" size="sm" disabled={busy} onClick={() => pairAgain(entry)} className="shrink-0">{t("servers.pairAgain")}</BuiButton>}
+            {entry.id !== "local" && !entry.home && !entry.cloud && !share && sharingOffered && <BuiButton variant="ghost" size="sm" disabled={busy} aria-label={t("servers.computerAccessFor", { name: entry.name })} onClick={() => onComputerAccess(entry.id)} className="shrink-0">{t("servers.computerAccess")}</BuiButton>}
             {byHand(entry) && <CopyAddress origin={entry.origin!} name={entry.name} />}
-            {entry.id !== "local" && !entry.home && <button type="button" disabled={busy} data-danger="" aria-label={t("servers.removeName", { name: entry.name })} title={t("servers.removeName", { name: entry.name })}
-              onClick={() => onForget(entry.id)} className="settings-quiet shrink-0 cursor-pointer">{t("remote.devices.removeShort")}</button>}
+            {entry.id !== "local" && !entry.home && <BuiButton variant="ghost" size="sm" danger disabled={busy} data-danger="" aria-label={t("servers.removeName", { name: entry.name })} title={t("servers.removeName", { name: entry.name })}
+              onClick={() => onForget(entry.id)} className="shrink-0">{t("remote.devices.removeShort")}</BuiButton>}
           </div>
-          {share && <div className="pl-11"><ShareRow name={entry.name} share={share} busy={busy} onShare={(on) => onShare(entry.id, on)} onOpen={() => onComputerAccess(entry.id)} /></div>}
-          {showUpdate && <div className="pl-11"><UpdateNote name={entry.name} status={status!} appVersion={appVersion!} onHide={() => setHidden((list) => [...list, `${entry.id}:${status!.version}`])} /></div>}
+          {share && <div className="ps-12"><ShareRow name={entry.name} share={share} busy={busy} onShare={(on) => onShare(entry.id, on)} onOpen={() => onComputerAccess(entry.id)} /></div>}
+          {showUpdate && <div className="ps-12"><UpdateNote name={entry.name} status={status!} appVersion={appVersion!} onHide={() => setHidden((list) => [...list, `${entry.id}:${status!.version}`])} /></div>}
         </div>;
       })}
-      <SettingsLinkRow title={t("connect.title")} leading={<span className="flex size-8 items-center justify-center rounded-full bg-ink/[0.05] text-ink-secondary"><Plus size={18} strokeWidth={1.75} aria-hidden="true" /></span>}
+      <SettingsLinkRow title={t("connect.title")} leading={<span className="flex size-8 items-center justify-center rounded-full bg-bui-inset text-bui-muted shadow-bui-hairline"><Plus size={18} strokeWidth={1.75} aria-hidden="true" /></span>}
         onClick={() => { if (!busy) setSheet({ address: "", locked: false, title: t("connect.title") }); }} data={{ "data-server-connect": "" }} />
     </SettingsRows>
     <OverlayPresence>{sheet && <RailSheet focusKey={sheet.locked ? "pair-again" : "connect"} onClose={() => setSheet(null)}>

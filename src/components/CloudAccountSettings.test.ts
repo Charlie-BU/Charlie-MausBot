@@ -11,10 +11,11 @@ vi.mock("react", async original => ({ ...await original<typeof import("react")>(
 }));
 vi.mock("./DesktopCapabilities", () => ({ useDesktopCapabilities: () => ({ capabilities: { host: { platform: f.platform } }, ready: true }) }));
 vi.mock("@/state/store", async original => ({ ...await original<typeof import("@/state/store")>(), useStore: () => ({ state: { bots: [{ name: "Ember" }] }, dispatch: vi.fn() }) }));
+import { BuiButton } from "@/beautiful";
 import { CloudAccountSettings, CloudPlanOnCloud, TeamPeopleCard, cloudLinkAction, cloudPlanLabel } from "./CloudAccountSettings";
 import { SignOutConfirm } from "./settings/SignOutConfirm";
 type Node = ReactElement<{ children?: ReactNode; onClick?: () => void }>;
-function nodes(value: ReactNode): Node[] { if (!isValidElement(value)) return []; const node = value as Node; return [node, ...Children.toArray(node.props.children).flatMap(nodes)]; }
+function nodes(value: ReactNode): Node[] { if (!isValidElement(value)) return []; const node = value as Node; if (node.type === BuiButton) return nodes(BuiButton(node.props as never)); return [node, ...Children.toArray(node.props.children).flatMap(nodes)]; }
 // Settings shows the account and the plan on two pages, from one component; both are rendered here, from the same state.
 function render(props?: { linkRequest?: number; cloudHome?: boolean; teamHome?: { name: string; cloudPage?: string }; onConnectPhone?: () => void; onAddCloud?: () => void; onSignIn?: () => void }) {
   f.effects = []; let html = ""; const trees: ReactNode[] = [];

@@ -1,3 +1,4 @@
+import { BuiButton, BuiIconButton } from "@/beautiful";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowRight, Check, ChevronDown, Cloud, Minus } from "lucide-react";
 import { MausAvatar } from "@/components/Avatar";
@@ -33,8 +34,7 @@ function storeCollapsed(collapsed: boolean) {
   try { globalThis.localStorage?.setItem(COLLAPSED_KEY, collapsed ? "1" : "0"); } catch {}
 }
 
-const CARD = "fixed bottom-4 left-[calc(var(--rail-beside,0px)_+_1rem)] z-40 max-h-[calc(100dvh-32px)] w-[300px] max-w-[calc(100vw_-_var(--rail-beside,0px)_-_32px)] origin-bottom-left overflow-y-auto rounded-2xl border border-hairline/50 bg-menu text-ink shadow-[0_18px_48px_-16px_rgba(0,0,0,0.55),0_4px_12px_-6px_rgba(0,0,0,0.3)]";
-const PRIMARY = "ui-button ui-button-primary shrink-0 gap-1.5 text-[13px] transition-transform duration-150 ease-out active:scale-[0.97] motion-reduce:transition-none";
+const CARD = "bui-flyout bui-scroll fixed bottom-4 left-[calc(var(--rail-beside,0px)_+_1rem)] z-40 max-h-[calc(100dvh-32px)] w-[300px] max-w-[calc(100vw_-_var(--rail-beside,0px)_-_32px)] origin-bottom-left overflow-y-auto";
 
 function nextRunLabel(at: number | null, now = Date.now()): string | null {
   if (!at) return null;
@@ -75,29 +75,26 @@ function CloudReady({ routine, onDone }: { routine?: Routine; onDone: () => void
   };
   const next = routine ? nextRunLabel(routine.nextRunAt) : null;
   return <aside aria-labelledby="cloud-ready-title" data-cloud-setup-ready className={cn(CARD, "flex flex-col items-center p-5 pt-6 text-center", leaving ? "animate-pop-out" : "animate-spot-in")}>
-    <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-32 bg-[radial-gradient(60%_100%_at_50%_0%,color-mix(in_oklab,var(--color-success)_16%,transparent),transparent)]" />
     <MausAvatar color="green" state="celebrate" motion={motion.kind} motionKey={motion.key} size={56} label={productName()} />
     <div role="status" className="relative">
-      <h2 id="cloud-ready-title" className="mt-3 text-[15px] font-semibold">{t("cloudSetup.ready.title")}</h2>
+      <h2 id="cloud-ready-title" className="mt-3 text-[15px] font-semibold text-bui-ink">{t("cloudSetup.ready.title")}</h2>
       {routine
-        ? <p className="mt-1 text-[13px] leading-relaxed text-ink-secondary">
-            <span className="font-medium text-ink">{routine.name}</span>
+        ? <p className="mt-1 text-[13px] leading-5 text-bui-muted">
+            <span className="font-medium text-bui-ink">{routine.name}</span>
             {next ? <> {t("cloudSetup.ready.runs", { when: next })}</> : null}
           </p>
-        : <p className="mt-1 text-[13px] leading-relaxed text-ink-secondary">{t("cloudSetup.ready.body")}</p>}
-      {run === "failed" && <p role="alert" className="mt-1.5 text-[12px] text-danger">{t("cloudSetup.ready.runFailed")}</p>}
+        : <p className="mt-1 text-[13px] leading-5 text-bui-muted">{t("cloudSetup.ready.body")}</p>}
+      {run === "failed" && <p role="alert" className="mt-1.5 text-[12px] text-bui-danger">{t("cloudSetup.ready.runFailed")}</p>}
     </div>
     {routine
       ? <div className="relative mt-4 flex w-full flex-col gap-2">
-          <button type="button" onClick={runNow} disabled={run === "starting" || run === "started"}
-            className={run === "started"
-              ? "inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg bg-success/15 text-[13px] font-medium text-success"
-              : cn(PRIMARY, "min-h-9 w-full justify-center")}>
+          <BuiButton variant={run === "started" ? "ghost" : "primary"} block onClick={runNow} disabled={run === "starting" || run === "started"}
+            className={run === "started" ? "bg-bui-green-tint text-bui-green" : undefined}>
             {run === "started" ? <><Check size={14} strokeWidth={2.5} aria-hidden="true" />{t("cloudSetup.ready.running")}</> : t("cloudSetup.ready.runNow")}
-          </button>
-          <button type="button" className="py-1 text-[12px] text-ink-secondary transition-colors hover:text-ink" onClick={() => setLeaving(true)}>{t("cloudSetup.ready.later")}</button>
+          </BuiButton>
+          <BuiButton variant="ghost" size="xs" className="text-bui-muted hover:text-bui-ink" onClick={() => setLeaving(true)}>{t("cloudSetup.ready.later")}</BuiButton>
         </div>
-      : <button type="button" className="ui-button relative mt-4 w-full" onClick={() => setLeaving(true)}>{t("cloudSetup.ready.done")}</button>}
+      : <BuiButton block className="relative mt-4" onClick={() => setLeaving(true)}>{t("cloudSetup.ready.done")}</BuiButton>}
   </aside>;
 }
 
@@ -151,8 +148,8 @@ export function CloudSetup({ viewer, welcomeShown = false }: { viewer: WelcomeVi
     const bot = state.bots.find((candidate) => candidate.id === jobBot);
     if (bot) openBot(dispatch, bot, showThreads);
   };
-  const hint = (key: LocaleKey) => <p className="mt-1 text-[13px] leading-relaxed text-ink-secondary">{t(key)}</p>;
-  const action = (label: LocaleKey, onClick: () => void) => <button type="button" className={PRIMARY} onClick={onClick}>{t(label)}<ArrowRight size={13} aria-hidden="true" /></button>;
+  const hint = (key: LocaleKey) => <p className="mt-1 text-[13px] leading-5 text-bui-muted">{t(key)}</p>;
+  const action = (label: LocaleKey, onClick: () => void) => <BuiButton variant="primary" size="sm" className="shrink-0 gap-1.5" onClick={onClick}>{t(label)}<ArrowRight size={13} aria-hidden="true" /></BuiButton>;
 
   const details = (id: CloudSetupStep): { body: ReactNode; act?: ReactNode } => {
     const welcomeHint = WELCOME_HINT[id];
@@ -167,13 +164,13 @@ export function CloudSetup({ viewer, welcomeShown = false }: { viewer: WelcomeVi
   };
 
   const mark = (item: CloudSetupItem) => {
-    if (item.status === "done") return <span className="check-in mt-px flex size-4 shrink-0 items-center justify-center rounded-full bg-success">
+    if (item.status === "done") return <span className="check-in mt-px flex size-4 shrink-0 items-center justify-center rounded-full bg-bui-green text-bui-contrast">
       <Check size={10} strokeWidth={3.5} aria-hidden="true" />
     </span>;
-    if (item.status === "skipped") return <span className="mt-px flex size-4 shrink-0 items-center justify-center rounded-full border-[1.5px] border-ink-secondary/45 text-ink-secondary">
+    if (item.status === "skipped") return <span className="mt-px flex size-4 shrink-0 items-center justify-center rounded-full border-[1.5px] border-bui-line-strong text-bui-muted">
       <Minus size={9} strokeWidth={3} aria-hidden="true" />
     </span>;
-    return <span className="mt-px size-4 shrink-0 rounded-full border-[1.5px] border-ink-secondary/45" />;
+    return <span className="mt-px size-4 shrink-0 rounded-full border-[1.5px] border-bui-line-strong" />;
   };
   const titleOf = (id: CloudSetupStep) => t(TITLE[id]);
   const row = (item: CloudSetupItem, index: number) => {
@@ -186,8 +183,8 @@ export function CloudSetup({ viewer, welcomeShown = false }: { viewer: WelcomeVi
     </span>;
     return <li key={item.id} data-cloud-setup-step={item.id} data-status={item.status} className="animate-rise" style={staggerIndex(index)}>
       {pending
-        ? <button type="button" onClick={() => setChosen(item.id)} className="-mx-2 flex w-[calc(100%+16px)] items-start gap-2.5 rounded-lg px-2 py-1.5 text-left text-ink transition-colors interaction:bg-raised/50">{mark(item)}{title}</button>
-        : <div className="-mx-2 flex items-start gap-2.5 px-2 py-1.5 text-ink-secondary">{mark(item)}{title}</div>}
+        ? <BuiButton variant="ghost" onClick={() => setChosen(item.id)} className="-mx-2 flex h-auto min-h-0 w-[calc(100%+16px)] items-start justify-start gap-2.5 px-2 py-1.5 text-start font-normal whitespace-normal text-bui-ink">{mark(item)}{title}</BuiButton>
+        : <div className="-mx-2 flex items-start gap-2.5 px-2 py-1.5 text-bui-muted">{mark(item)}{title}</div>}
     </li>;
   };
   const inChat = state.activeView === "chat" && !asking;
@@ -197,9 +194,9 @@ export function CloudSetup({ viewer, welcomeShown = false }: { viewer: WelcomeVi
     const here = onScreen(id);
     const { body, act } = here ? { body: null, act: null } : details(id);
     return <div key={id} data-cloud-setup-step={id} data-status="todo" className="animate-rise mt-4">
-      <h3 className="text-[14px] font-semibold leading-snug text-ink [text-wrap:balance]">{titleOf(id)}</h3>
+      <h3 className="text-[14px] font-semibold leading-5 text-bui-ink [text-wrap:balance]">{titleOf(id)}</h3>
       {here
-        ? <p className="mt-1.5 flex items-center gap-1.5 text-[12px] font-medium text-accent"><span aria-hidden="true" className="size-1.5 rounded-full bg-accent" />{t("cloudSetup.onScreen")}</p>
+        ? <p className="mt-1.5 flex items-center gap-1.5 text-[12px] font-medium text-bui-brand"><span aria-hidden="true" className="size-1.5 rounded-full bg-bui-brand" />{t("cloudSetup.onScreen")}</p>
         : body}
       {act && <div className="mt-3.5 flex">{act}</div>}
     </div>;
@@ -212,27 +209,26 @@ export function CloudSetup({ viewer, welcomeShown = false }: { viewer: WelcomeVi
 
   return <aside aria-labelledby="cloud-setup-title" data-cloud-setup className={cn(CARD, "animate-spot-in p-4")}>
     <div className="flex items-center gap-2">
-      <Cloud size={14} aria-hidden="true" className="shrink-0 text-ink-secondary" />
-      <h2 id="cloud-setup-title" className="min-w-0 flex-1 truncate text-[13px] font-semibold">{t("cloudSetup.title")}</h2>
-      <span aria-hidden="true" className="shrink-0 text-[12px] tabular-nums text-ink-secondary">{progress}</span>
-      <button type="button" aria-label={t(collapsed ? "cloudSetup.expand" : "cloudSetup.collapse")} aria-expanded={!collapsed} aria-controls="cloud-setup-body" onClick={toggle}
-        className={cn("ui-icon-button -mr-1.5 size-6 min-h-0 shrink-0 p-0", collapsed && "after:absolute after:inset-0 after:content-['']")}>
-        <ChevronDown size={14} aria-hidden="true" className={cn("transition-transform duration-200 ease-out", collapsed && "rotate-180")} />
-      </button>
+      <Cloud size={14} aria-hidden="true" className="shrink-0 text-bui-muted" />
+      <h2 id="cloud-setup-title" className="min-w-0 flex-1 truncate text-[13px] font-semibold text-bui-ink">{t("cloudSetup.title")}</h2>
+      <span aria-hidden="true" className="shrink-0 text-[12px] tabular-nums text-bui-muted">{progress}</span>
+      <BuiIconButton size="xs" label={t(collapsed ? "cloudSetup.expand" : "cloudSetup.collapse")} aria-expanded={!collapsed} aria-controls="cloud-setup-body" onClick={toggle}
+        className={cn("-me-1.5 shrink-0", collapsed && "after:absolute after:inset-0 after:content-['']")}
+        icon={<ChevronDown size={14} aria-hidden="true" className={cn("transition-transform duration-200 ease-out", collapsed && "rotate-180")} />} />
     </div>
     <div role="progressbar" aria-labelledby="cloud-setup-title" aria-valuemin={0} aria-valuemax={items.length} aria-valuenow={done} aria-valuetext={progress} className="mt-3 flex gap-1">
       {items.map((_, index) => {
         const filled = index < done, skipped = index >= finished;
-        return <span key={index} className="relative h-1 flex-1 rounded-full bg-ink-secondary/20">
+        return <span key={index} className="relative h-1 flex-1 rounded-full bg-bui-inset">
           <span data-filled={filled ? "" : undefined} style={staggerIndex(index)}
-            className={cn("progress-fill absolute inset-0 rounded-full", filled && skipped ? "bg-ink-secondary/50" : "bg-success")} />
+            className={cn("progress-fill absolute inset-0 rounded-full", filled && skipped ? "bg-bui-faint" : "bg-bui-green")} />
         </span>;
       })}
     </div>
     {!collapsed && <div id="cloud-setup-body">
-      {current ? focus(current) : <p role="status" className="animate-rise mt-4 text-[13px] leading-relaxed text-ink-secondary">{t("cloudSetup.working")}</p>}
-      {others.length > 0 && <ol className="stagger mt-4 flex flex-col border-t border-hairline/60 pt-2.5">{others.map(row)}</ol>}
-      <button type="button" className="mt-1.5 py-1 text-[12px] text-ink-secondary transition-colors hover:text-ink" onClick={hide}>{t("cloudSetup.hide")}</button>
+      {current ? focus(current) : <p role="status" className="animate-rise mt-4 text-[13px] leading-5 text-bui-muted">{t("cloudSetup.working")}</p>}
+      {others.length > 0 && <ol className="stagger mt-4 flex flex-col border-t border-dashed border-bui-line pt-2.5">{others.map(row)}</ol>}
+      <BuiButton variant="ghost" size="xs" className="mt-1.5 text-bui-muted hover:text-bui-ink" onClick={hide}>{t("cloudSetup.hide")}</BuiButton>
     </div>}
   </aside>;
 }

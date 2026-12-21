@@ -1,9 +1,10 @@
+import { BuiButton } from "@/beautiful";
 import { useState } from "react";
-import { Loader2, Merge } from "lucide-react";
+import { Merge } from "lucide-react";
 import { ipcErrorText } from "@/lib/cloud-send";
 import { t } from "@/lib/i18n";
 import type { TwoPlacesSuggestion } from "@/lib/two-places";
-import { NoticeCard, NotNowButton, PRIMARY_BUTTON } from "./NoticeCard";
+import { NoticeCard, NotNowButton } from "./NoticeCard";
 
 /** Bots on this computer and on another place of the person's can't work together: the card offers to bring them
  * together there, and the one-time move starts only once the person confirms what it does; Cancel changes nothing.
@@ -21,22 +22,21 @@ export function TwoPlacesCard({ suggest, onBring, onDismiss }: { suggest: TwoPla
     void onBring().catch((cause: unknown) => { setBusy(false); setFailed(ipcErrorText(cause) ?? t("twoPlaces.failed")); });
   };
   return <NoticeCard titleId="two-places-title" notice="two-places" icon={Merge} title={t("twoPlaces.title")} onDismiss={onDismiss}>
-    <p className="mb-3 mt-1 text-[13px] text-ink-secondary">{t("twoPlaces.body", { place: suggest.name })}</p>
-    {failed && <p role="alert" className="mb-3 text-[12px] text-danger">{failed}</p>}
-    {confirming ? <div role="group" aria-label={t("twoPlaces.confirmTitle", { place: suggest.name })} className="rounded-lg border border-hairline/40 p-3"
+    <p className="mb-3 mt-1 text-[13px] text-bui-muted">{t("twoPlaces.body", { place: suggest.name })}</p>
+    {failed && <p role="alert" className="mb-3 text-[12px] text-bui-danger">{failed}</p>}
+    {confirming ? <div role="group" aria-label={t("twoPlaces.confirmTitle", { place: suggest.name })} className="rounded-bui-control bg-bui-inset p-3 shadow-bui-hairline"
       onKeyDown={event => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); cancel(); } }}>
-      <p className="text-[13px] font-medium text-ink">{t("twoPlaces.confirmTitle", { place: suggest.name })}</p>
-      <p className="mt-1 text-[13px] leading-relaxed text-ink-secondary">{t("twoPlaces.confirm", { place: suggest.name })}</p>
-      {suggest.kind === "cloud" && <p className="mt-1 text-[13px] leading-relaxed text-ink-secondary">{t("twoPlaces.undo")}</p>}
-      <div className="mt-3 flex flex-wrap items-center gap-3">
-        <button type="button" data-two-places-move className={PRIMARY_BUTTON} disabled={busy} aria-busy={busy || undefined} onClick={bring}>
-          {busy && <Loader2 aria-hidden="true" className="size-3.5 shrink-0 animate-spin motion-reduce:animate-none" />}
+      <p className="text-[13px] font-medium text-bui-ink">{t("twoPlaces.confirmTitle", { place: suggest.name })}</p>
+      <p className="mt-1 text-[13px] leading-5 text-bui-muted">{t("twoPlaces.confirm", { place: suggest.name })}</p>
+      {suggest.kind === "cloud" && <p className="mt-1 text-[13px] leading-5 text-bui-muted">{t("twoPlaces.undo")}</p>}
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <BuiButton variant="primary" data-two-places-move loading={busy} disabled={busy} onClick={bring}>
           {t("twoPlaces.move")}
-        </button>
-        <button type="button" autoFocus className="ui-button min-h-9 px-3 py-1.5" disabled={busy} onClick={cancel}>{t("common.cancel")}</button>
+        </BuiButton>
+        <BuiButton autoFocus disabled={busy} onClick={cancel}>{t("common.cancel")}</BuiButton>
       </div>
     </div> : <div className="flex flex-wrap items-center gap-3">
-      <button type="button" data-two-places-bring className={PRIMARY_BUTTON} autoFocus={cancelled} onClick={() => setConfirming(true)}>{t("twoPlaces.bring")}</button>
+      <BuiButton variant="primary" data-two-places-bring autoFocus={cancelled} onClick={() => setConfirming(true)}>{t("twoPlaces.bring")}</BuiButton>
       <NotNowButton onClick={onDismiss} />
     </div>}
   </NoticeCard>;

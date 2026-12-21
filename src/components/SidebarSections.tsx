@@ -114,7 +114,7 @@ export function useSidebarSections({ density, label, sidebarRef }: {
           },
         }),
         dropLine: (id: string, place: SectionDropPlace) =>
-          dropTarget?.id === id && dropTarget.place === place && draggingId !== id ? <div className="mx-2 h-0.5 rounded-full bg-accent" /> : null,
+          dropTarget?.id === id && dropTarget.place === place && draggingId !== id ? <div className="mx-2 h-0.5 rounded-full bg-bui-brand" /> : null,
       };
     },
   };

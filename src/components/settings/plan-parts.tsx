@@ -1,3 +1,4 @@
+import { BuiButton } from "@/beautiful";
 import { OverlayPresence } from "@/components/ModalPresence";
 import { useState, type ReactNode } from "react";
 import type { CloudRenewal } from "../../../electron/cloud-list.mjs";
@@ -27,8 +28,8 @@ export function ThisWeek({ usage, upgrade }: { usage: CloudUsage; upgrade?: Upgr
         {usage.meters.map((meter) => (
           <div key={meter.kind} data-plan-meter={meter.kind} className="flex flex-col gap-2 px-4 py-3">
             <div className="flex items-baseline justify-between gap-6">
-              <span className="text-[14px] leading-5 text-ink">{meterLabel(meter.kind)}</span>
-              <span className="shrink-0 text-[13px] leading-5 tabular-nums text-ink-secondary">{meterAmounts(meter)} · {meterPercent(meter)}%</span>
+              <span className="text-[14px] leading-5 text-bui-ink">{meterLabel(meter.kind)}</span>
+              <span className="shrink-0 text-[13px] leading-5 tabular-nums text-bui-muted">{meterAmounts(meter)} · {meterPercent(meter)}%</span>
             </div>
             <MeterBar meter={meter} label={meterLabel(meter.kind)} compact />
           </div>
@@ -45,10 +46,10 @@ export function CancelPlanRow({ renewal, actions, onChanged }: { renewal: CloudR
   return <>
     <div data-settings-block="cancel" className="contents">
       <SettingRow title={t(renewal.trial ? "cloudCancel.cancelTrial" : "cloudCancel.cancelPlan")}>
-        <button type="button" data-cloud-cancel="renewing" data-danger="" className="settings-quiet cursor-pointer" onClick={() => setOpen(true)}
+        <BuiButton variant="ghost" size="sm" danger data-cloud-cancel="renewing" data-danger="" onClick={() => setOpen(true)}
           aria-label={t(renewal.trial ? "cloudCancel.cancelTrial" : "cloudCancel.cancelPlan")}>
           {t("settings.plan.cancelAction")}
-        </button>
+        </BuiButton>
       </SettingRow>
     </div>
     <OverlayPresence>{open && <CloudCancelSheet renewal={renewal} actions={actions} onClose={(changed) => { setOpen(false); if (changed) onChanged?.(); }} />}</OverlayPresence>
@@ -65,13 +66,13 @@ export function renewalLine(renewal?: CloudRenewal | null): string | undefined {
 export function KeepPlanButton({ actions, onChanged }: { actions: CloudRenewalActions; onChanged?: () => void }) {
   const [busy, setBusy] = useState(false), [note, setNote] = useState<string | null>(null);
   return <>
-    <button type="button" className="ui-button ui-button-primary" data-cloud-cancel="cancelled" disabled={busy} onClick={() => {
+    <BuiButton variant="primary" size="sm" data-cloud-cancel="cancelled" disabled={busy} onClick={() => {
       setBusy(true); setNote(null);
       void actions.keep().then((result) => {
         if (result.outcome === "kept") onChanged?.();
         else setNote(t(result.outcome === "browser" ? "cloudCancel.browser" : "cloudCancel.failed"));
       }, () => setNote(t("cloudCancel.failed"))).finally(() => setBusy(false));
-    }}>{t(busy ? "cloudCancel.keeping" : "cloudCancel.keep")}</button>
+    }}>{t(busy ? "cloudCancel.keeping" : "cloudCancel.keep")}</BuiButton>
     {note && <span className="sr-only" role="status">{note}</span>}
   </>;
 }

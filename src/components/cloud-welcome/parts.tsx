@@ -4,30 +4,30 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { useStore } from "@/state/store";
 
-export const PRIMARY = "ui-button ui-button-primary min-h-9 px-4 text-[14px]";
-export const SECONDARY = "ui-button min-h-9 px-4 text-[14px]";
-export const QUIET = "rounded-md px-2 py-1.5 text-[13px] font-medium text-accent-text transition-colors interaction:bg-raised/50 disabled:opacity-50 motion-reduce:transition-none";
-export const CARD = "flex min-w-0 flex-col gap-2 rounded-2xl border p-4 text-left";
-export const CARD_IDLE = "border-hairline/50 bg-card/50";
-export const CARD_PICKED = "border-accent/70 bg-accent/[0.07] shadow-[0_0_0_3px_color-mix(in_oklab,var(--color-accent)_16%,transparent)]";
+export const PRIMARY = "bui-btn bui-btn-primary min-h-9 px-4 text-[14px]";
+export const SECONDARY = "bui-btn min-h-9 px-4 text-[14px]";
+export const QUIET = "bui-btn bui-btn-ghost px-2.5 text-[13px] font-medium text-bui-muted hover:text-bui-ink";
+export const CARD = "flex min-w-0 flex-col gap-2 rounded-2xl border p-4 text-start";
+export const CARD_IDLE = "border-bui-line bg-bui-elevated";
+export const CARD_PICKED = "border-bui-ink bg-bui-inset shadow-bui-ring";
 
 export function StepHeading({ title, sub, aside, headingRef }: { title: ReactNode; sub: ReactNode; aside?: ReactNode; headingRef?: Ref<HTMLHeadingElement> }) {
   return <header className="flex flex-col gap-1.5">
-    <h2 ref={headingRef} id="cloud-welcome-step" tabIndex={-1} className="text-[21px] font-semibold tracking-[-0.02em] text-ink outline-none [text-wrap:balance]">
-      {title}{aside && <span className="ml-2 align-[2px] text-[13px] font-medium tracking-normal text-ink-tertiary">{aside}</span>}
+    <h2 ref={headingRef} id="cloud-welcome-step" tabIndex={-1} className="text-[21px] font-semibold tracking-[-0.02em] text-bui-ink outline-none [text-wrap:balance]">
+      {title}{aside && <span className="ms-2 align-[2px] text-[13px] font-medium tracking-normal text-bui-faint">{aside}</span>}
     </h2>
-    <p className="text-[14px] leading-relaxed text-ink-secondary [text-wrap:pretty]">{sub}</p>
+    <p className="text-[14px] leading-5 text-bui-muted [text-wrap:pretty]">{sub}</p>
   </header>;
 }
 
 export function CardIcon({ icon: Icon }: { icon: LucideIcon }) {
-  return <span aria-hidden="true" className="flex size-[34px] shrink-0 items-center justify-center rounded-[8px] bg-accent/15 text-accent-text">
+  return <span aria-hidden="true" className="flex size-[34px] shrink-0 items-center justify-center rounded-[8px] bg-bui-tint text-bui-brand">
     <Icon size={18} />
   </span>;
 }
 
 export function Chip({ children }: { children: ReactNode }) {
-  return <span className="ui-chip border border-hairline/50 bg-panel text-ink-secondary tabular-nums">{children}</span>;
+  return <span className="bui-badge tabular-nums">{children}</span>;
 }
 
 export function Footer({ children, className }: { children: ReactNode; className?: string }) {

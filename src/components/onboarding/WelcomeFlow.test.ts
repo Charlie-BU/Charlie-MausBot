@@ -111,7 +111,7 @@ describe("a new install's first run", () => {
     expect(host.querySelector("[data-welcome]")?.getAttribute("data-welcome"), "the first screen fades out first").toBe("meet");
     await tick(100);
     expect(host.querySelector("[role=dialog]")?.textContent).toContain("Introducing your Chief of Staff");
-    expect(host.querySelector("[data-welcome]")!.className).toContain("ui-scrim");
+    expect(host.querySelector("[data-welcome]")!.className).toContain("bui-backdrop");
     expect(chiefStep, "the app behind it is the empty shell").toBe(true);
     expect(button("Choose an existing bot"), "no bots of the person's own yet").toBeUndefined();
 

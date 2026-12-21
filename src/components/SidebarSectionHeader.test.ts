@@ -88,7 +88,10 @@ type Props = { children?: ReactNode; [key: string]: unknown };
 function nodes(value: ReactNode): ReactElement<Props>[] {
   return Children.toArray(value).flatMap((child) => {
     if (!isValidElement<Props>(child)) return [];
-    return [child, ...nodes(child.props.children)];
+    const element = typeof child.type === "function" && child.type.name === "BuiButton"
+      ? ((child.type as (props: Props) => ReactElement<Props>)(child.props))
+      : child;
+    return [element, ...nodes(element.props.children)];
   });
 }
 
@@ -102,14 +105,14 @@ describe("SidebarSectionHeader as a Simple-mode line", () => {
     const element = line({ onMenu, onDelete: () => {} });
     const html = renderToStaticMarkup(element);
     expect(html).toContain('data-sidebar-section-line=""');
-    expect(html).toMatch(/text-\[13px\] leading-\[18px\] text-ink-secondary/);
+    expect(html).toMatch(/text-\[13px\] leading-\[18px\] text-bui-muted/);
     expect(html).not.toContain("bg-hairline");
     expect(html).toContain('aria-label="Actions for Work department" title="Actions for Work department" aria-haspopup="menu" aria-expanded="false"');
     expect(html).toMatch(/aria-label="Actions for Work department"[^>]*class="[^"]*\bopacity-0\b[^"]*\bgroup-hover\/section:opacity-100\b[^"]*\baria-expanded:opacity-100\b/);
     expect(html).not.toContain("Delete Work department");
     expect(html).not.toContain("lucide-grip-vertical");
     expect(html).not.toContain("lucide-trash");
-    expect(html).toMatch(/lucide-chevron-down shrink-0 text-ink-secondary opacity-0 transition-opacity group-hover\/section:opacity-100 group-focus-within\/section:opacity-100 touch:opacity-100/);
+    expect(html).toMatch(/lucide-chevron-down shrink-0 text-bui-muted opacity-0 transition-opacity group-hover\/section:opacity-100 group-focus-within\/section:opacity-100 touch:opacity-100/);
     expect(html.indexOf(">Work</span>")).toBeLessThan(html.indexOf("Actions for Work department"));
     const button = { id: "dots" };
     const dots = nodes(element.props.children).find((node) => node.props["aria-label"] === "Actions for Work department")!;
@@ -131,7 +134,8 @@ describe("SidebarSectionHeader as a Simple-mode line", () => {
     expect(renderToStaticMarkup(line({ reserveMenu: true, onMenu: () => {} }))).not.toMatch(slot);
     expect(renderToStaticMarkup(line())).not.toMatch(slot);
     expect(renderToStaticMarkup(line({ reserveMenu: true, naming: { value: "", label: "Name", onCommit: () => {}, onCancel: () => {} } }))).not.toMatch(slot);
-    const top = (props: Parameters<typeof line>[0]) => Children.toArray(line(props).props.children).filter(isValidElement) as ReactElement<Props>[];
+    const top = (props: Parameters<typeof line>[0]) => (Children.toArray(line(props).props.children).filter(isValidElement) as ReactElement<Props>[])
+      .map((child) => (typeof child.type === "function" && child.type.name === "BuiButton" ? ((child.type as (p: Props) => ReactElement<Props>)(child.props)) : child));
     const reserved = top({ reserveMenu: true });
     const withMenu = top({ onMenu: () => {} });
     expect(reserved.map((node) => node.type)).toEqual(["button", "span"]);

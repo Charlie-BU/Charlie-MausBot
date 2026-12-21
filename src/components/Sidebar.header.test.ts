@@ -115,9 +115,10 @@ describe("sidebar top row", () => {
     expect(classesOf(row, "data-sidebar-top-buttons")).toEqual(expect.arrayContaining(["shrink-0", "pointer-events-auto"]));
     expect(row.slice(buttons).match(/<button/g)).toHaveLength(3);
     expect(row.indexOf("data-sidebar-density-toggle")).toBeLessThan(row.indexOf("data-sidebar-search-toggle"));
-    expect(row).toMatch(/data-sidebar-search-toggle="true" aria-label="Search bots and messages" aria-haspopup="dialog" title="Search bots and messages" class="[^"]*\bsize-\[26px\][^"]*\brounded-lg\b[^"]*\btext-ink-secondary\b/);
+    expect(row).toMatch(/data-sidebar-search-toggle="true" aria-label="Search bots and messages" aria-haspopup="dialog" title="Search bots and messages"/);
+    expect(row).toMatch(/class="[^"]*\bsize-\[26px\][^"]*\brounded-lg\b[^"]*\btext-bui-muted\b/);
     expect(row, "no round box round either").not.toContain("bg-composer");
-    expect(html).toMatch(/aria-label="New or share" class="[^"]*\bsize-\[26px\][^"]*\brounded-lg\b/);
+    expect(html).toMatch(/aria-label="New or share"[^>]*class="[^"]*\bsize-\[26px\][^"]*\brounded-lg\b/);
     expect(html).not.toContain("data-sidebar-edge-toggle");
     expect(html).not.toContain('title="Active Threads"');
     expect(html).not.toContain("data-sidebar-search-pill");
@@ -197,7 +198,7 @@ describe("the button that hides and shows the window's rail of places", () => {
     fixture.advanced = false;
     const simple = row();
     expect(simple.indexOf("data-rail-toggle")).toBeLessThan(simple.indexOf("data-sidebar-top-slot"));
-    expect(toggle(simple)).toMatch(/class="[^"]*\bsize-9\b[^"]*\brounded-full\b[^"]*\bbg-composer\b/);
+    expect(toggle(simple)).toMatch(/class="[^"]*\bsize-9\b[^"]*\brounded-full\b[^"]*\bbg-bui-surface\b/);
     expect(toggle(simple), "the rail is shown most of the time: no open-menu tint for it").not.toContain("aria-expanded:bg-");
     fixture.rail = { available: true, hidden: true };
     expect(toggle(row())).toContain('aria-label="Show your computers" title="Show your computers" aria-expanded="false"');

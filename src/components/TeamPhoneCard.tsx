@@ -1,3 +1,4 @@
+import { BuiButton } from "@/beautiful";
 import { useEffect, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 
@@ -82,51 +83,51 @@ export function TeamPhoneCard({ team, blocked }: { team: string; blocked?: strin
   return (
     <Card title={t("teamPhone.title")} subtitle={t("teamPhone.subtitle", { team })}>
       <div className="mt-3 flex flex-wrap items-center gap-3">
-        <button type="button" data-phone-pairing-action onClick={() => void create()} disabled={busy || Boolean(blocked)} title={blocked ?? undefined} className="ui-button ui-button-primary">
+        <BuiButton variant="primary" size="sm" data-phone-pairing-action onClick={() => void create()} disabled={busy || Boolean(blocked)} title={blocked ?? undefined}>
           {busy ? t("remote.serverPairing.creating") : t("remote.serverPairing.create")}
-        </button>
+        </BuiButton>
       </div>
-      {blocked ? <p role="status" data-team-phone-blocked className="mt-3 text-[13px] text-ink-secondary">{blocked}</p> : null}
+      {blocked ? <p role="status" data-team-phone-blocked className="mt-3 text-[13px] text-bui-muted">{blocked}</p> : null}
       {offer ? (
-        <div data-team-phone-code className="mt-4 rounded-lg border border-hairline/40 bg-inset p-4">
-          {expired ? <p className="text-[13px] text-ink-secondary">{t("remote.serverPairing.expired")}</p> : (
+        <div data-team-phone-code className="mt-4 rounded-bui-card bg-bui-inset p-4 shadow-bui-hairline">
+          {expired ? <p className="text-[13px] text-bui-muted">{t("remote.serverPairing.expired")}</p> : (
             <div className="flex flex-wrap items-start gap-5">
               {offer.url ? (
-                <div className="rounded-md bg-white p-2">
-                  <QRCodeSVG value={offer.url} size={160} level="M" bgColor="#ffffff" fgColor="#111111" />
+                <div className="rounded-md bg-[rgb(255_255_255)] p-2 shadow-bui-hairline">
+                  <QRCodeSVG value={offer.url} size={160} level="M" bgColor="rgb(255, 255, 255)" fgColor="rgb(17, 17, 17)" />
                 </div>
               ) : null}
               <div className="min-w-[200px] flex-1">
-                <div className="font-mono text-[18px] tracking-[0.14em] text-ink">{offer.code}</div>
-                <div className="mt-1 text-[13px] text-ink-secondary">{codeUntil(offer.expiresAt)}</div>
-                {offer.url ? <p className="mt-2 text-[12px] text-ink-tertiary">{t("phone.code.notCamera", { app: productName() })}</p> : <p className="mt-3 text-[13px] text-ink-secondary">{offer.hint ?? t("remote.serverPairing.noLink")}</p>}
+                <div className="font-mono text-[18px] tracking-[0.14em] text-bui-ink tabular-nums">{offer.code}</div>
+                <div className="mt-1 text-[13px] text-bui-muted">{codeUntil(offer.expiresAt)}</div>
+                {offer.url ? <p className="mt-2 text-[12px] text-bui-faint">{t("phone.code.notCamera", { app: productName() })}</p> : <p className="mt-3 text-[13px] text-bui-muted">{offer.hint ?? t("remote.serverPairing.noLink")}</p>}
               </div>
             </div>
           )}
         </div>
       ) : null}
-      <p className="mt-3 text-[13px] text-ink-secondary">{t("teamPhone.stays", { team })}</p>
+      <p className="mt-3 text-[13px] text-bui-muted">{t("teamPhone.stays", { team })}</p>
       {phones ? (
         <div data-team-phones>
-          <div className="mt-5 text-[13px] font-medium text-ink">{t("remote.serverPairing.devices")}</div>
+          <div className="mt-5 text-[13px] font-medium text-bui-ink">{t("remote.serverPairing.devices")}</div>
           {phones.length === 0 ? (
-            <p className="mt-1 text-[13px] text-ink-secondary">{t("remote.serverPairing.noDevices")}</p>
+            <p className="mt-1 text-[13px] text-bui-muted">{t("remote.serverPairing.noDevices")}</p>
           ) : (
-            <ul className="mt-1 divide-y divide-hairline/40">
+            <ul className="mt-1 divide-y divide-bui-line">
               {phones.map((phone) => (
                 <li key={phone.id} data-team-phone={phone.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-[13px]">
-                  <span className="text-ink">
+                  <span className="text-bui-ink">
                     {phoneRow(phone)}
-                    <span className="text-ink-secondary">
+                    <span className="text-bui-muted">
                       {" · "}
                       {t("remote.serverPairing.seen", { when: lastSeen(phone.lastSeenAt, now) })}
                       {phone.id === current ? ` · ${t("remote.serverPairing.thisBrowser")}` : ""}
                     </span>
                   </span>
                   {phone.id === current ? null : (
-                    <button type="button" data-team-phone-remove onClick={() => void remove(phone.id)} className="ui-button">
+                    <BuiButton size="sm" data-team-phone-remove onClick={() => void remove(phone.id)}>
                       {t("teamPhone.remove")}
-                    </button>
+                    </BuiButton>
                   )}
                 </li>
               ))}
@@ -134,7 +135,7 @@ export function TeamPhoneCard({ team, blocked }: { team: string; blocked?: strin
           )}
         </div>
       ) : null}
-      {error ? <p className="mt-3 text-[13px] text-danger">{error}</p> : null}
+      {error ? <p className="mt-3 text-[13px] text-bui-danger">{error}</p> : null}
     </Card>
   );
 }

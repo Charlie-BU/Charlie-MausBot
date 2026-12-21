@@ -1,3 +1,4 @@
+import { BuiButton, BuiIconButton } from "@/beautiful";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, ChevronDown, LoaderCircle, RefreshCw, X } from "lucide-react";
 import { EngineSetup } from "@/components/EngineSetup";
@@ -27,19 +28,19 @@ function setupFor(instance: InstanceInfo) {
 function OtherWay({ instance, open, onToggle }: { instance: InstanceInfo; open: boolean; onToggle: () => void }) {
   return (
     <div>
-      <button
-        type="button"
+      <BuiButton
+        variant="ghost"
         onClick={onToggle}
         aria-expanded={open}
-        className="flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors interaction:bg-raised/50 focus-visible:outline-offset-[-2px]"
+        className="flex h-auto min-h-0 w-full items-center justify-start gap-3 rounded-none px-4 py-2.5 text-start font-normal"
       >
         <span className="flex size-[18px] shrink-0 items-center justify-center">
           <InstanceProviderMark instance={instance} size={18} />
         </span>
-        <span className="min-w-0 flex-1 truncate text-[14px] text-ink">{engineDisplayName(instance)}</span>
-        <ChevronDown size={14} className={cn("shrink-0 text-ink-secondary transition-transform duration-200", open && "rotate-180")} />
-      </button>
-      {open && <EngineSetup instance={instance} {...setupFor(instance)} className="mx-4 mb-3.5 border-0 bg-inset" />}
+        <span className="min-w-0 flex-1 truncate text-[14px] text-bui-ink">{engineDisplayName(instance)}</span>
+        <ChevronDown size={14} className={cn("shrink-0 text-bui-muted transition-transform duration-200", open && "rotate-180")} />
+      </BuiButton>
+      {open && <EngineSetup instance={instance} {...setupFor(instance)} className="mx-4 mb-3.5 border-0 bg-bui-inset" />}
     </div>
   );
 }
@@ -95,56 +96,57 @@ export function ConnectAi({ hosted = false, tested, onChoose }: { hosted?: boole
   return (
     <div className="flex w-full flex-col">
       {connected ? (
-        <p role="status" data-ai-connected className="animate-rise flex items-center gap-2 text-[14px] text-success">
+        <p role="status" data-ai-connected className="animate-rise flex items-center gap-2 text-[14px] text-bui-green">
           <Check size={15} strokeWidth={2.5} aria-hidden="true" />
           {/* An AI with no way to send a test message keeps the line it always had. */}
           {t(tested?.state === "passed" ? "onboarding.engines.answered" : "onboarding.engines.connected", { name: engineDisplayName(connected) })}
         </p>
       ) : tested?.state === "testing" ? (
-        <p role="status" data-ai-checking className="animate-rise flex items-center gap-2 text-[14px] text-ink-secondary">
+        <p role="status" data-ai-checking className="animate-rise flex items-center gap-2 text-[14px] text-bui-muted">
           <LoaderCircle size={15} aria-hidden="true" className="shrink-0 animate-spin" />
           {t("onboarding.engines.checkingAnswer", { name: engineDisplayName(tested.instance) })}
         </p>
       ) : (
         <>
           {tested?.state === "failed" && (
-            <div role="alert" data-ai-silent className="animate-rise mb-3 w-full rounded-2xl bg-warning/10 px-4 py-3 text-left text-[13px] leading-relaxed text-ink">
+            <div role="alert" data-ai-silent className="animate-rise mb-3 w-full rounded-2xl bg-bui-warning/10 px-4 py-3 text-start text-[13px] leading-5 text-bui-ink">
               {/* The check's own plain reason (signed out, a used-up limit…) when it gave one. */}
               <p data-ai-reason>{tested.error ?? t("onboarding.engines.noAnswer", { name: engineDisplayName(tested.instance) })}</p>
-              {tested.error && <p className="mt-1 text-ink-secondary">{t("onboarding.engines.orAnother")}</p>}
-              <button
-                type="button"
+              {tested.error && <p className="mt-1 text-bui-muted">{t("onboarding.engines.orAnother")}</p>}
+              <BuiButton
+                variant="ghost"
+                size="sm"
                 onClick={tested.retry}
-                className="-mx-2 mt-1.5 flex items-center gap-1.5 rounded-full px-2 py-1 text-[13px] font-medium text-ink transition-colors interaction:bg-raised/50"
+                className="-mx-2 mt-1.5 gap-1.5 rounded-full text-bui-ink"
               >
                 <RefreshCw size={12} aria-hidden="true" />
                 {t("common.checkAgain")}
-              </button>
+              </BuiButton>
             </div>
           )}
           {!tested && backup && (
-            <p data-ai-backup className="animate-rise mb-3 text-[13px] text-ink-secondary">
+            <p data-ai-backup className="animate-rise mb-3 text-[13px] text-bui-muted">
               {t("onboarding.engines.freeBackup", { name: engineDisplayName(backup) })}
             </p>
           )}
           {leading.length ? (
             <div className="flex w-full flex-col gap-3">
               {leading.map((instance) => (
-                <div key={instance.instanceId} data-ai-recommended={instance.instanceId} className="animate-rise w-full rounded-2xl bg-card p-4 text-left"
+                <div key={instance.instanceId} data-ai-recommended={instance.instanceId} className="animate-rise w-full rounded-2xl bg-bui-elevated p-4 text-start shadow-bui-hairline"
                   onClickCapture={() => { step("chosen", { driverKind: instance.driverKind }); onChoose?.(instance.instanceId); }}>
                   <EngineSetup instance={instance} {...setupFor(instance)} className="border-0 bg-transparent p-0" />
                 </div>
               ))}
             </div>
           ) : !tested && !backup && !failed ? (
-            <p className="text-[13px] text-ink-secondary" aria-live="polite">{t("common.checking")}</p>
+            <p className="text-[13px] text-bui-muted" aria-live="polite">{t("common.checking")}</p>
           ) : null}
         </>
       )}
-      {failed && <p role="alert" className="mt-2 text-[13px] text-danger">{t("onboarding.engines.error")}</p>}
+      {failed && <p role="alert" className="mt-2 text-[13px] text-bui-danger">{t("onboarding.engines.error")}</p>}
 
       {(organisation || otherRows.length > 0 || showModelgo) && (
-        <div className="mt-3 w-full divide-y divide-hairline/40 overflow-hidden rounded-2xl bg-card text-left">
+        <div className="mt-3 w-full divide-y divide-dashed divide-bui-line overflow-hidden rounded-2xl bg-bui-elevated text-start shadow-bui-hairline">
           {organisation && (
             <OrganisationRow
               bridge={organisation}
@@ -156,7 +158,7 @@ export function ConnectAi({ hosted = false, tested, onChoose }: { hosted?: boole
             if (open !== "modelgo") step("chosen", { driverKind: "modelgo" });
             setOpen(open === "modelgo" ? null : "modelgo");
           }}>
-            {modelgo && <EngineSetup instance={modelgo} {...setupFor(modelgo)} className="mx-4 mb-3.5 border-0 bg-inset" />}
+            {modelgo && <EngineSetup instance={modelgo} {...setupFor(modelgo)} className="mx-4 mb-3.5 border-0 bg-bui-inset" />}
           </ModelgoOption>}
           {otherRows.map((instance) => (
             <OtherWay key={instance.instanceId} instance={instance} open={open === instance.instanceId}
@@ -165,15 +167,15 @@ export function ConnectAi({ hosted = false, tested, onChoose }: { hosted?: boole
                 setOpen(open === instance.instanceId ? null : instance.instanceId);
               }} />
           ))}
-          <button
-            type="button"
+          <BuiButton
+            variant="ghost"
             onClick={() => void refresh()}
             disabled={checking}
-            className="flex w-full items-center gap-1.5 px-4 py-2.5 text-left text-[12px] text-ink-secondary transition-colors interaction:bg-raised/50 hover:text-ink focus-visible:outline-offset-[-2px] disabled:opacity-50"
+            className="flex h-auto min-h-0 w-full items-center justify-start gap-1.5 rounded-none px-4 py-2.5 text-start text-[12px] font-normal text-bui-muted hover:text-bui-ink"
           >
             <RefreshCw size={12} className={checking ? "animate-spin" : ""} />
             {checking ? t("common.checking") : t("common.checkAgain")}
-          </button>
+          </BuiButton>
         </div>
       )}
     </div>
@@ -187,7 +189,7 @@ export function ConnectAiDialog({ hosted = false, tested, onChoose, onClose }: {
   useDialogOpened(useConnectAiPlace());
   return (
     <div
-      className="ui-scrim fixed inset-0 z-[60] flex items-center justify-center p-4"
+      className="bui-backdrop fixed inset-0 z-[60] flex items-center justify-center p-4"
       onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}
     >
       <div
@@ -201,17 +203,13 @@ export function ConnectAiDialog({ hosted = false, tested, onChoose, onClose }: {
           event.stopPropagation();
           onClose();
         }}
-        className="ui-modal animate-pop-in flex max-h-[min(640px,calc(100vh-32px))] w-[440px] max-w-full flex-col overflow-hidden text-left"
+        className="bui-modal animate-pop-in flex max-h-[min(640px,calc(100vh-32px))] w-[440px] max-w-full flex-col overflow-hidden text-start"
       >
-        <div className="flex h-[52px] shrink-0 items-center justify-between pl-4 pr-3">
-          <h2 id="connect-ai-title" className="text-[14px] font-semibold leading-[22px] text-ink">{t("onboarding.meet.connectAi")}</h2>
-          <button type="button" autoFocus onClick={onClose} aria-label={t("common.close")} title={t("common.close")}
-            className="flex size-7 items-center justify-center rounded-full text-ink-secondary transition-colors interaction:bg-raised/50 hover:text-ink">
-            <X size={16} />
-          </button>
+        <div className="flex h-[52px] shrink-0 items-center justify-between border-b border-dashed border-bui-line ps-4 pe-3">
+          <h2 id="connect-ai-title" className="text-[14px] font-semibold leading-[22px] text-bui-ink">{t("onboarding.meet.connectAi")}</h2>
+          <BuiIconButton size="sm" autoFocus onClick={onClose} label={t("common.close")} icon={<X size={16} />} />
         </div>
-        <div className="ui-modal-divider shrink-0" />
-        <div className="min-h-0 overflow-y-auto p-4 [scrollbar-width:thin]">
+        <div className="bui-scroll min-h-0 overflow-y-auto p-4">
           <ConnectAi hosted={hosted} tested={tested} onChoose={onChoose} />
         </div>
       </div>

@@ -1,4 +1,4 @@
-// Screen 2: sign in inside the sheet with an emailed code; single sign-on and two-step accounts continue in the browser.
+import { BuiButton, BuiInput } from "@/beautiful";
 import type { ClipboardEvent, FormEvent, KeyboardEvent } from "react";
 import { Check, ExternalLink, Loader2 } from "lucide-react";
 import { cn } from "@/lib/cn";
@@ -65,46 +65,46 @@ export function SignInScreen({ phase, email, code, profileEmail, busy, now, onBa
       <Heading title={title} sub={t("cloudBuy.signIn.sub")} />
     </div>
     {phase.step === "email" && <form className="flex flex-col gap-1.5" onSubmit={submit} noValidate>
-      <label htmlFor="cloud-add-email" className="text-[13px] leading-[18px] text-ink-secondary">{t("cloudBuy.signIn.email")}</label>
-      <input id="cloud-add-email" data-autofocus type="email" autoComplete="email" inputMode="email" spellCheck={false} value={email} disabled={busy}
+      <label htmlFor="cloud-add-email" className="text-[13px] leading-[18px] text-bui-muted">{t("cloudBuy.signIn.email")}</label>
+      <BuiInput id="cloud-add-email" dataAttributes={{ "data-autofocus": "true" }} type="email" autoComplete="email" inputMode="email" spellCheck={false} value={email} disabled={busy}
         aria-invalid={problem === "invalid-email" || undefined} aria-describedby={problem ? "cloud-add-problem" : undefined}
-        onChange={event => onEmail(event.target.value)} className={FIELD} />
-      <button type="submit" className={`${PRIMARY_WIDE} mt-2`} disabled={busy || !email.trim()}>
+        onChange={value => onEmail(value)} className={FIELD} />
+      <BuiButton htmlType="submit" variant="primary" className={`${PRIMARY_WIDE} mt-2`} disabled={busy || !email.trim()}>
         {busy && <Loader2 size={16} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}{t("cloudBuy.signIn.send")}
-      </button>
-      {profileEmail && email.trim().toLowerCase() === profileEmail.trim().toLowerCase() && <p className="text-[13px] leading-[18px] text-ink-tertiary">{t("cloudBuy.signIn.fromProfile")}</p>}
+      </BuiButton>
+      {profileEmail && email.trim().toLowerCase() === profileEmail.trim().toLowerCase() && <p className="text-[13px] leading-[18px] text-bui-faint">{t("cloudBuy.signIn.fromProfile")}</p>}
     </form>}
     {phase.step === "code" && <div className="flex flex-col gap-2.5">
-      <p id="cloud-add-code-label" className="text-[13px] leading-[18px] text-ink-secondary">
-        {t("cloudBuy.signIn.codeLabel", { email: phase.email })} · <button type="button" className={LINK} disabled={busy} onClick={onChangeEmail}>{t("cloudBuy.signIn.change")}</button>
+      <p id="cloud-add-code-label" className="text-[13px] leading-[18px] text-bui-muted">
+        {t("cloudBuy.signIn.codeLabel", { email: phase.email })} · <BuiButton variant="link" className={LINK} disabled={busy} onClick={onChangeEmail}>{t("cloudBuy.signIn.change")}</BuiButton>
       </p>
       <div role="group" aria-labelledby="cloud-add-code-label" className="grid grid-cols-8 gap-1.5" dir="ltr">
-        {Array.from({ length: DIGITS }, (_, index) => <input key={index} data-autofocus={index === Math.min(code.length, DIGITS - 1) || undefined}
+        {Array.from({ length: DIGITS }, (_, index) => <BuiInput key={index} dataAttributes={index === Math.min(code.length, DIGITS - 1) ? { "data-autofocus": "true" } : undefined}
           value={code[index] ?? ""} inputMode="numeric" pattern="[0-9]*" maxLength={DIGITS}
           autoComplete={index === 0 ? "one-time-code" : "off"} aria-label={t("cloudBuy.signIn.digit", { n: index + 1 })} disabled={busy}
           aria-invalid={problem === "wrong-code" || undefined} aria-describedby={problem ? "cloud-add-problem" : undefined}
-          onChange={event => typeDigit(index, event.target.value, event.currentTarget)} onKeyDown={onKeyDown(index)} onPaste={onPaste}
+          onChange={(value, event) => typeDigit(index, value, event!.currentTarget)} onKeyDown={onKeyDown(index)} onPaste={onPaste}
           onFocus={event => event.currentTarget.select()}
           className={cn(FIELD, "h-11 min-w-0 px-0 text-center text-[20px] font-medium tabular-nums")} />)}
       </div>
-      {phase.signupOpen === false && <p data-cloud-signup-closed className="text-[13px] leading-[18px] text-ink-secondary">{t("cloudBuy.signIn.signupClosedNote")}</p>}
-      <div className="flex min-h-6 items-center justify-between gap-3 text-[13px] text-ink-tertiary">
+      {phase.signupOpen === false && <p data-cloud-signup-closed className="text-[13px] leading-[18px] text-bui-muted">{t("cloudBuy.signIn.signupClosedNote")}</p>}
+      <div className="flex min-h-6 items-center justify-between gap-3 text-[13px] text-bui-faint">
         {busy ? <span role="status" className="inline-flex items-center gap-1.5"><Loader2 size={13} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />{t("cloudBuy.signIn.checking")}</span>
           : phase.resendAt > now ? <span>{t("cloudBuy.signIn.resendIn", { time: clock(phase.resendAt - now) })}</span>
-            : <button type="button" className={LINK} onClick={onResend}>{t("cloudBuy.signIn.resend")}</button>}
+            : <BuiButton variant="link" className={LINK} onClick={onResend}>{t("cloudBuy.signIn.resend")}</BuiButton>}
       </div>
     </div>}
-    {phase.step === "done" && <p role="status" className="flex items-center gap-2 text-[14px] leading-5 text-ink">
-      <span aria-hidden="true" className="grid size-5 shrink-0 place-items-center rounded-full bg-ink text-app"><Check size={12} strokeWidth={2.4} /></span>
+    {phase.step === "done" && <p role="status" className="flex items-center gap-2 text-[14px] leading-5 text-bui-ink">
+      <span aria-hidden="true" className="grid size-5 shrink-0 place-items-center rounded-full bg-bui-ink text-bui-contrast"><Check size={12} strokeWidth={2.4} /></span>
       {phase.intent ? t("cloudBuy.signIn.done") : t("cloudBuy.signIn.donePlain")}
     </p>}
-    {problem && <div id="cloud-add-problem" role="alert" className="flex flex-col items-start gap-3 rounded-[12px] bg-ink/[0.04] px-4 py-3 text-[13px] leading-[18px] text-ink">
+    {problem && <div id="cloud-add-problem" role="alert" className="flex flex-col items-start gap-3 rounded-[12px] bg-bui-inset px-4 py-3 text-[13px] leading-[18px] text-bui-ink shadow-bui-hairline">
       <p>{problemLine(problem, phase.step === "code" ? phase.triesLeft : null)}</p>
-      {browser && <button type="button" className={PRIMARY} onClick={onBrowser}>{t("cloudBuy.signIn.continueBrowser")}<ExternalLink size={14} aria-hidden="true" /></button>}
-      {problem === "expired" && phase.step === "code" && <button type="button" className={QUIET} disabled={busy} onClick={onResend}>{t("cloudBuy.signIn.newCode")}</button>}
+      {browser && <BuiButton variant="primary" className={PRIMARY} onClick={onBrowser}>{t("cloudBuy.signIn.continueBrowser")}<ExternalLink size={14} aria-hidden="true" /></BuiButton>}
+      {problem === "expired" && phase.step === "code" && <BuiButton className={QUIET} disabled={busy} onClick={onResend}>{t("cloudBuy.signIn.newCode")}</BuiButton>}
     </div>}
-    {phase.step !== "done" && !browser && <p className="text-[13px] leading-[18px] text-ink-tertiary">{t("cloudBuy.signIn.ssoHint")}{" "}
-      <button type="button" className={LINK} onClick={onBrowser}>{t("cloudBuy.signIn.continueBrowser")}</button></p>}
+    {phase.step !== "done" && !browser && <p className="text-[13px] leading-[18px] text-bui-faint">{t("cloudBuy.signIn.ssoHint")}{" "}
+      <BuiButton variant="link" className={LINK} onClick={onBrowser}>{t("cloudBuy.signIn.continueBrowser")}</BuiButton></p>}
   </div>;
 }
 
@@ -114,14 +114,14 @@ export function BrowserSignInScreen({ code, checkout, trial, busy, onReopen, onC
 }) {
   return <div data-cloud-add="signing-in" className={SCREEN}>
     <Heading title={t("cloudAdd.browserTitle")} />
-    {code ? <ol className="flex list-decimal flex-col gap-1.5 ps-5 text-[14px] leading-5 text-ink marker:text-ink-tertiary">
+    {code ? <ol className="flex list-decimal flex-col gap-1.5 ps-5 text-[14px] leading-5 text-bui-ink marker:text-bui-faint">
       <li>{t("cloudAdd.signInStep1")}</li>
-      <li>{t("cloudAccount.codeCheck")}<code dir="ltr" className="mt-1.5 block w-fit select-all rounded-[8px] bg-ink/[0.05] px-3 py-1.5 font-mono text-[17px] font-medium tracking-[0.12em]">{code}</code></li>
+      <li>{t("cloudAccount.codeCheck")}<code dir="ltr" className="mt-1.5 block w-fit select-all rounded-[8px] bg-bui-inset px-3 py-1.5 font-mono text-[17px] font-medium tracking-[0.12em] shadow-bui-hairline">{code}</code></li>
       <li>{t(!checkout ? "cloudAdd.signInStep3Connect" : trial ? "cloudAdd.signInStep3Trial" : "cloudAdd.signInStep3")}</li>
-    </ol> : <p role="status" className="flex items-center gap-2 text-[13px] text-ink-secondary"><Loader2 size={14} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />{t("cloudAdd.opening")}</p>}
+    </ol> : <p role="status" className="flex items-center gap-2 text-[13px] text-bui-muted"><Loader2 size={14} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />{t("cloudAdd.opening")}</p>}
     <div className={ACTIONS}>
-      <button type="button" className={QUIET} disabled={busy} onClick={onCancel}>{t("cloudAdd.cancel")}</button>
-      <button type="button" className={PRIMARY} disabled={busy || !code} onClick={onReopen}>{t("cloudAdd.reopenBrowser")}<ExternalLink size={14} aria-hidden="true" /></button>
+      <BuiButton className={QUIET} disabled={busy} onClick={onCancel}>{t("cloudAdd.cancel")}</BuiButton>
+      <BuiButton variant="primary" className={PRIMARY} disabled={busy || !code} onClick={onReopen}>{t("cloudAdd.reopenBrowser")}<ExternalLink size={14} aria-hidden="true" /></BuiButton>
     </div>
   </div>;
 }

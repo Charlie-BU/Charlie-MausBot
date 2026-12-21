@@ -1,3 +1,4 @@
+import { BuiButton } from "@/beautiful";
 import { useEffect, useRef, useState } from "react";
 import { Check, Loader2, Minus } from "lucide-react";
 import { useCloudSendNotice } from "@/components/CloudSendStrip";
@@ -31,7 +32,7 @@ const STEP_TEXT: Record<WelcomeStep, { title: LocaleKey; hint: LocaleKey }> = {
 
 /** Sends that carry everything (bots, skills, logins, settings and chats); one login or one item is not one. "first"
  * and "auto": an older desktop's sends by itself. */
-const WHOLE_SENDS = new Set(["button", "my-cloud", "menu", "move", "first", "auto"]);
+const WHOLE_SENDS = new Set(["my-cloud", "button", "menu", "move", "first", "auto"]);
 
 /** What came over from this computer, for the Bring step: "sent" once a whole send went through (`last` says what
  * arrived); "sending" while one runs, or while an older desktop that sends by itself has not sent yet; null otherwise
@@ -176,12 +177,12 @@ export function CloudWelcome() {
   else if (view === "files") content = <WelcomeFiles name={name} headingRef={heading} onFinish={() => finish("files")} />;
   else content = <WelcomeDone name={name} bot={bot} team={team} headingRef={heading} onSayHi={sayHi} onJob={giveJob} invite={people?.me?.role === "owner" ? teamPeoplePage(state.config?.team) : null} />;
 
-  return <main data-cloud-welcome={view} className="@container/welcome relative flex h-full min-w-0 flex-1 flex-col bg-app">
+  return <main data-cloud-welcome={view} className="@container/welcome relative flex h-full min-w-0 flex-1 flex-col bg-bui-canvas">
     <WindowDragStrip />
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto @2xl/welcome:grid @2xl/welcome:grid-cols-[250px_minmax(0,1fr)] @2xl/welcome:grid-rows-[minmax(0,1fr)] @2xl/welcome:overflow-hidden">
-      <nav aria-label={t("cloudWelcome.steps")} className="flex shrink-0 flex-col border-b border-hairline/50 bg-panel px-5 pb-4 pt-7 max-md:pt-14 @2xl/welcome:min-h-0 @2xl/welcome:overflow-y-auto @2xl/welcome:border-b-0 @2xl/welcome:border-r @2xl/welcome:px-[18px] @2xl/welcome:pb-5 @2xl/welcome:pt-[30px]">
-        <h1 className="px-1.5 text-[18px] font-semibold tracking-[-0.015em] text-ink [text-wrap:balance]">{t("cloudWelcome.title", { name })}</h1>
-        <p className="mt-1 px-1.5 text-[13px] leading-relaxed text-ink-secondary">{t("cloudWelcome.intro")}</p>
+      <nav aria-label={t("cloudWelcome.steps")} className="flex shrink-0 flex-col border-b border-dashed border-bui-line bg-bui-surface px-5 pb-4 pt-7 max-md:pt-14 @2xl/welcome:min-h-0 @2xl/welcome:overflow-y-auto @2xl/welcome:border-b-0 @2xl/welcome:border-e @2xl/welcome:px-[18px] @2xl/welcome:pb-5 @2xl/welcome:pt-[30px]">
+        <h1 className="px-1.5 text-[18px] font-semibold tracking-[-0.015em] text-bui-ink [text-wrap:balance]">{t("cloudWelcome.title", { name })}</h1>
+        <p className="mt-1 px-1.5 text-[13px] leading-5 text-bui-muted">{t("cloudWelcome.intro")}</p>
         <div className="mt-3 flex items-center justify-between gap-2 @2xl/welcome:mt-4 @2xl/welcome:flex-1 @2xl/welcome:flex-col @2xl/welcome:items-stretch @2xl/welcome:justify-start">
           <ol className="flex min-w-0 gap-1 @2xl/welcome:flex-col @2xl/welcome:gap-1.5">
             {WELCOME_STEPS.map((step, index) => {
@@ -189,26 +190,26 @@ export function CloudWelcome() {
               const finished = status === "done", bringing = status === "bringing", skipped = status === "skipped";
               const current = view === step;
               return <li key={step} className="min-w-0">
-                <button type="button" data-welcome-rail={step} data-finished={finished || undefined} data-bringing={bringing || undefined} data-skipped={skipped || undefined} aria-current={current ? "step" : undefined} onClick={() => go(step)}
-                  className={cn("flex w-full min-w-0 items-center gap-2 rounded-full text-left transition-colors duration-150 motion-reduce:transition-none @2xl/welcome:items-start @2xl/welcome:gap-2.5 @2xl/welcome:rounded-[8px] @2xl/welcome:p-2.5",
-                    current ? "bg-raised py-1.5 pl-1.5 pr-3" : "p-1.5 interaction:bg-raised/50")}>
+                <BuiButton variant="ghost" data-welcome-rail={step} data-finished={finished || undefined} data-bringing={bringing || undefined} data-skipped={skipped || undefined} aria-current={current ? "step" : undefined} onClick={() => go(step)}
+                  className={cn("flex h-auto min-h-0 w-full min-w-0 items-center justify-start gap-2 rounded-full text-start font-normal whitespace-normal @2xl/welcome:items-start @2xl/welcome:gap-2.5 @2xl/welcome:rounded-[8px] @2xl/welcome:p-2.5",
+                    current ? "bg-bui-selected py-1.5 ps-1.5 pe-3" : "p-1.5 hover:bg-bui-hover")}>
                   <span aria-hidden="true" className={cn("flex size-[22px] shrink-0 items-center justify-center rounded-full border-[1.5px] text-[12px] font-semibold tabular-nums",
-                    finished ? "check-in border-success bg-success" : current ? "border-accent text-accent-text" : "border-ink-secondary/40 text-ink-secondary")}>
+                    finished ? "check-in border-bui-green bg-bui-green text-bui-contrast" : current ? "border-bui-ink text-bui-ink" : "border-bui-line-strong text-bui-muted")}>
                     {finished ? <Check size={12} strokeWidth={3} /> : bringing ? <Loader2 size={12} strokeWidth={2.5} className="animate-spin" /> : skipped ? <Minus size={11} strokeWidth={3} /> : index + 1}
                   </span>
                   <span className={cn("min-w-0", !current && "sr-only @2xl/welcome:not-sr-only")}>
-                    <span className={cn("block truncate text-[13px] font-medium @2xl/welcome:whitespace-normal @2xl/welcome:text-[14px]", current ? "text-ink" : "text-ink-secondary")}>{t(STEP_TEXT[step].title)}</span>
-                    <span className="hidden text-[12px] text-ink-tertiary @2xl/welcome:block">{t(STEP_TEXT[step].hint)}</span>
+                    <span className={cn("block truncate text-[13px] font-medium @2xl/welcome:whitespace-normal @2xl/welcome:text-[14px]", current ? "text-bui-ink" : "text-bui-muted")}>{t(STEP_TEXT[step].title)}</span>
+                    <span className="hidden text-[12px] text-bui-faint @2xl/welcome:block">{t(STEP_TEXT[step].hint)}</span>
                   </span>
                   <span className="sr-only"> ({t(finished ? "cloudSetup.stepDone" : skipped ? "cloudSetup.skipped" : "cloudSetup.stepTodo")})</span>
-                </button>
+                </BuiButton>
               </li>;
             })}
           </ol>
-          {view !== "done" && <button type="button" onClick={() => end("skipped")}
-            className="shrink-0 rounded-md px-1.5 py-1 text-[13px] text-ink-secondary transition-colors hover:text-ink motion-reduce:transition-none @2xl/welcome:mt-auto @2xl/welcome:self-start">
+          {view !== "done" && <BuiButton variant="ghost" size="sm" onClick={() => end("skipped")}
+            className="shrink-0 text-bui-muted hover:text-bui-ink @2xl/welcome:mt-auto @2xl/welcome:self-start">
             {t("cloudWelcome.skip")}
-          </button>}
+          </BuiButton>}
         </div>
       </nav>
       <div className="@container/step min-w-0 px-5 pb-12 pt-6 @2xl/welcome:min-h-0 @2xl/welcome:overflow-y-auto @2xl/welcome:px-10 @2xl/welcome:pt-[34px]">

@@ -1,3 +1,4 @@
+import { BuiButton, BuiIconButton } from "@/beautiful";
 import { useEffect, useState, type ReactNode } from "react";
 import { ArrowLeft, ArrowRight, Check, X } from "lucide-react";
 import cloudHomeDark from "@/assets/whats-new/cloud-home-dark.webp";
@@ -18,7 +19,7 @@ const WORDS: Record<WhatsNewSlide, { title: LocaleKey; body: LocaleKey }> = {
   team: { title: "whatsNew.team.title", body: "whatsNew.team.bodyInbox" },
 };
 const TEAM_POINTS: readonly LocaleKey[] = ["whatsNew.team.apps", "whatsNew.team.groupChats", "whatsNew.team.memory", "whatsNew.team.handoff", "whatsNew.team.accessUse"];
-const NAV = "ui-button ui-button-pill min-h-9 gap-1 px-3";
+const NAV = "min-h-9 gap-1 rounded-full px-3";
 
 const focusLost = (focus: Element | null) => !focus || focus === document.body || !focus.isConnected;
 const titleId = (slide: WhatsNewSlide) => `whats-new-${slide}-title`;
@@ -28,7 +29,7 @@ const controls = (popup: Element | null) => [...(popup?.querySelectorAll<HTMLEle
  * showing more of the page, centered once all of it fits. */
 function Picture({ slide, active }: { slide: WhatsNewSlide; active: boolean }) {
   const scheme = useColorScheme();
-  return <div data-whats-new-picture={slide} className="relative aspect-[2/1] shrink-0 grow overflow-hidden bg-ink/[0.035] [@media(max-height:600px)]:hidden">
+  return <div data-whats-new-picture={slide} className="relative aspect-[2/1] shrink-0 grow overflow-hidden bg-bui-inset [@media(max-height:600px)]:hidden">
     {slide === "pro"
       ? <div className="absolute inset-0 flex flex-col items-center px-[4%] pt-3.5">
         <img src={scheme === "dark" ? cloudHomeDark : cloudHomeLight} alt={t("whatsNew.cloud.pictureAlt")} width={1120} height={762} decoding="async" draggable={false}
@@ -92,14 +93,14 @@ export function WhatsNewPopup({ view, report, onBuy, onDone }: {
   const buy = (of: WhatsNewSlide) => { report(of === "pro" ? "get_pro" : "start_team", of); onBuy(of); onDone(); };
   const actions = (of: WhatsNewSlide): ReactNode => of === "pro"
     ? <>
-      <button type="button" className={cn(PRIMARY, "ui-button-lg")} onClick={() => buy("pro")}>{t("cloudBuy.card.get", { plan: view.plans.pro?.name ?? "Pro" })}</button>
-      <LinkButton url={newCloudUrl(view.staging)} label={t("whatsNew.cloud.see")} className={cn(QUIET, "ui-button-lg gap-1.5")} onOpened={() => end("see_cloud")} />
+      <BuiButton variant="primary" className={cn(PRIMARY, "min-h-9 px-4")} onClick={() => buy("pro")}>{t("cloudBuy.card.get", { plan: view.plans.pro?.name ?? "Pro" })}</BuiButton>
+      <LinkButton url={newCloudUrl(view.staging)} label={t("whatsNew.cloud.see")} className={cn(QUIET, "min-h-9 gap-1.5 px-4")} onOpened={() => end("see_cloud")} />
     </>
     : view.audience === "own"
-      ? <button type="button" className={cn(PRIMARY, "ui-button-lg")} onClick={() => buy("team")}>{t("whatsNew.team.start")}</button>
-      : <LinkButton url={startTeamUrl(view.staging)} label={t("whatsNew.team.start")} className={cn(PRIMARY, "ui-button-lg gap-1.5")} onOpened={() => end("start_team")} />;
+      ? <BuiButton variant="primary" className={cn(PRIMARY, "min-h-9 px-4")} onClick={() => buy("team")}>{t("whatsNew.team.start")}</BuiButton>
+      : <LinkButton url={startTeamUrl(view.staging)} label={t("whatsNew.team.start")} className={cn("bui-btn-primary", PRIMARY, "min-h-9 gap-1.5 px-4")} onOpened={() => end("start_team")} />;
 
-  return <div className="ui-scrim fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6" onMouseDown={event => { if (event.target === event.currentTarget) end("close"); }}>
+  return <div className="bui-backdrop fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6" onMouseDown={event => { if (event.target === event.currentTarget) end("close"); }}>
     <div role="dialog" aria-modal="true" aria-labelledby={titleId(slide)} data-whats-new={slide} tabIndex={-1}
       className={cn(SHEET, "group/sheet animate-pop-in relative flex max-h-full w-full max-w-[520px] flex-col overflow-hidden outline-none")}>
       <div className="grid min-h-0 overflow-y-auto overflow-x-hidden">
@@ -110,35 +111,35 @@ export function WhatsNewPopup({ view, report, onBuy, onDone }: {
               here ? "visible translate-x-0 opacity-100" : cn("invisible opacity-0", index < at ? "-translate-x-6 rtl:translate-x-6" : "translate-x-6 rtl:-translate-x-6"))}>
             <Picture slide={of} active={here} />
             <div className="flex flex-col px-6 pt-5">
-              <p className="text-[12px] font-medium uppercase leading-4 tracking-[0.06em] text-ink-tertiary">{t("whatsNew.eyebrow")}</p>
-              <h2 id={titleId(of)} tabIndex={-1} className="mt-1 text-[19px] font-semibold leading-6 tracking-[-0.012em] text-ink outline-none! [text-wrap:balance]">{t(WORDS[of].title)}</h2>
-              <p className="mt-2 text-[14px] leading-5 text-ink-secondary [text-wrap:pretty]">{t(WORDS[of].body)}</p>
-              {of === "team" && <ul className="mt-3 flex flex-col gap-1.5 text-[13px] leading-[18px] text-ink">
-                {TEAM_POINTS.map(point => <li key={point} className="flex items-start gap-2"><Check size={14} strokeWidth={2} className="mt-0.5 shrink-0 text-ink-tertiary" aria-hidden="true" />{t(point)}</li>)}
+              <p className="text-[12px] font-medium leading-4 text-bui-faint">{t("whatsNew.eyebrow")}</p>
+              <h2 id={titleId(of)} tabIndex={-1} className="mt-1 text-[19px] font-semibold leading-6 tracking-[-0.012em] text-bui-ink outline-none! [text-wrap:balance]">{t(WORDS[of].title)}</h2>
+              <p className="mt-2 text-[14px] leading-5 text-bui-muted [text-wrap:pretty]">{t(WORDS[of].body)}</p>
+              {of === "team" && <ul className="mt-3 flex flex-col gap-1.5 text-[13px] leading-[18px] text-bui-ink">
+                {TEAM_POINTS.map(point => <li key={point} className="flex items-start gap-2"><Check size={14} strokeWidth={2} className="mt-0.5 shrink-0 text-bui-faint" aria-hidden="true" />{t(point)}</li>)}
               </ul>}
               <div className="mt-5 flex flex-wrap items-start gap-2">{actions(of)}</div>
-              {view.plans[of] && <p className="mt-2.5 text-[12px] leading-4 text-ink-tertiary">{view.plans[of]!.terms}</p>}
+              {view.plans[of] && <p className="mt-2.5 text-[12px] leading-4 text-bui-faint">{view.plans[of]!.terms}</p>}
             </div>
           </section>;
         })}
       </div>
-      <div className="mt-4 flex items-center gap-3 border-t-[0.5px] border-ink/10 px-4 py-2.5">
+      <div className="mt-4 flex items-center gap-3 border-t border-dashed border-bui-line px-4 py-2.5">
         <NotNowButton onClick={() => end("not_now")} />
         {count > 1 && <>
           <div className="flex flex-1 items-center justify-center gap-1.5">
-            {view.slides.map((of, index) => <button key={of} type="button" aria-label={t("whatsNew.slideOf", { n: index + 1, count })} aria-current={index === at ? "true" : undefined}
-              onClick={() => go(index)} className="grid size-6 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-focus">
-              <span aria-hidden="true" className={cn("block h-1.5 rounded-full transition-all duration-300 motion-reduce:transition-none", index === at ? "w-4 bg-ink" : "w-1.5 bg-ink/25")} />
-            </button>)}
+            {view.slides.map((of, index) => <BuiButton key={of} variant="ghost" aria-label={t("whatsNew.slideOf", { n: index + 1, count })} aria-current={index === at ? "true" : undefined}
+              onClick={() => go(index)} className="grid size-6 min-h-0 place-items-center rounded-full p-0">
+              <span aria-hidden="true" className={cn("block h-1.5 rounded-full transition-all duration-300 motion-reduce:transition-none", index === at ? "w-4 bg-bui-ink" : "w-1.5 bg-bui-line-strong")} />
+            </BuiButton>)}
           </div>
           <div className="flex items-center gap-1.5">
-            {at > 0 && <button type="button" className={NAV} onClick={() => go(at - 1)}><ArrowLeft size={14} aria-hidden="true" className="rtl:-scale-x-100" />{t("whatsNew.back")}</button>}
-            {at < count - 1 && <button type="button" className={NAV} onClick={() => go(at + 1)}>{t("whatsNew.next")}<ArrowRight size={14} aria-hidden="true" className="rtl:-scale-x-100" /></button>}
+            {at > 0 && <BuiButton className={NAV} onClick={() => go(at - 1)}><ArrowLeft size={14} aria-hidden="true" className="rtl:-scale-x-100" />{t("whatsNew.back")}</BuiButton>}
+            {at < count - 1 && <BuiButton className={NAV} onClick={() => go(at + 1)}>{t("whatsNew.next")}<ArrowRight size={14} aria-hidden="true" className="rtl:-scale-x-100" /></BuiButton>}
           </div>
         </>}
       </div>
-      <button type="button" onClick={() => end("close")} aria-label={t("cloudAdd.close")}
-        className={cn(CLOSE, "absolute end-3 top-3 z-10 bg-app/80 backdrop-blur-sm")}><X size={16} /></button>
+      <BuiIconButton label={t("cloudAdd.close")} onClick={() => end("close")} icon={<X size={16} />}
+        className={cn(CLOSE, "absolute end-3 top-3 z-10 bg-bui-surface/80 backdrop-blur-sm")} />
     </div>
   </div>;
 }

@@ -1,5 +1,6 @@
+import { BuiButton, BuiIconButton, BuiInput, BuiModal, GlideMenu } from "@/beautiful";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Loader2, MessageSquare, Search, Settings, Users } from "lucide-react";
+import { Loader2, MessageSquare, Search, Settings, Users, X } from "lucide-react";
 import { intlLocale, t } from "@/lib/i18n";
 import { COMMAND_PALETTE_OPEN_EVENT } from "@/lib/command-palette";
 import { cn } from "@/lib/cn";
@@ -29,7 +30,6 @@ export function CommandPalette({ onOpenChange }: { onOpenChange?: (open: boolean
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<{ query: string; hits: SearchHit[] } | null>(null);
   const [cursor, setCursor] = useState(0);
-  const dialog = useRef<HTMLDialogElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const selectedRef = useRef<HTMLButtonElement>(null);
   const q = query.trim().toLowerCase();
@@ -51,17 +51,11 @@ export function CommandPalette({ onOpenChange }: { onOpenChange?: (open: boolean
   }, []);
 
   useLayoutEffect(() => {
-    const element = dialog.current;
-    if (!element) return;
-    if (open) {
-      setQuery("");
-      setResults(null);
-      setCursor(0);
-      element.showModal();
-      inputRef.current?.focus();
-    } else if (element.open) {
-      element.close();
-    }
+    if (!open) return;
+    setQuery("");
+    setResults(null);
+    setCursor(0);
+    inputRef.current?.focus({ preventScroll: true });
   }, [open]);
 
   useEffect(() => onOpenChange?.(open), [onOpenChange, open]);
@@ -84,7 +78,7 @@ export function CommandPalette({ onOpenChange }: { onOpenChange?: (open: boolean
     if (open) selectedRef.current?.scrollIntoView({ block: "nearest" });
   }, [open, cursor, results]);
 
-  const avatar = (bot: Parameters<typeof BotAvatar>[0]["bot"]) => <BotAvatar bot={bot} state="happy" size={28} animated={false} />;
+  const avatar = (bot: Parameters<typeof BotAvatar>[0]["bot"]) => <BotAvatar bot={bot} state="happy" size={26} animated={false} />;
   const bots = open ? state.bots.filter((bot) => !bot.hidden) : [];
   const matchingBots = open ? rankByName(bots, q) : [];
   const settings = open
@@ -94,7 +88,7 @@ export function CommandPalette({ onOpenChange }: { onOpenChange?: (open: boolean
     : [];
   const matchingRooms = open ? rankByName(state.groups, q) : [];
   const rooms: Entry[] = matchingRooms.map((group) => ({
-    id: `room:${group.id}`, icon: <Users size={20} />, title: group.name,
+    id: `room:${group.id}`, icon: <Users size={17} strokeWidth={1.75} />, title: group.name,
     run: () => dispatch({ type: "select", id: group.id }),
   }));
 
@@ -121,7 +115,7 @@ export function CommandPalette({ onOpenChange }: { onOpenChange?: (open: boolean
         ...state.groups.flatMap((group) => (group.tasks ?? [])
           .filter((task) => task.title.toLowerCase().includes(q))
           .map((task): Entry => ({
-            id: `room-thread:${group.id}:${task.threadId}`, icon: <Users size={20} />, title: task.title, detail: group.name,
+            id: `room-thread:${group.id}:${task.threadId}`, icon: <Users size={17} strokeWidth={1.75} />, title: task.title, detail: group.name,
             run: () => openRoomThread(dispatch, { groupId: group.id, threadId: task.threadId }, state.groups),
           }))),
       ].slice(0, 12) : [],
@@ -130,11 +124,11 @@ export function CommandPalette({ onOpenChange }: { onOpenChange?: (open: boolean
       heading: t("palette.actions"),
       entries: [
         ...(t("settings.title").toLowerCase().includes(q) ? [{
-          id: "settings", icon: <Settings size={20} />, title: t("settings.title"),
+          id: "settings", icon: <Settings size={17} strokeWidth={1.75} />, title: t("settings.title"),
           run: () => dispatch({ type: "toggleAppSettings", open: true }),
         }] : []),
         ...settings.map((hit): Entry => ({
-          id: `setting:${hit.entry.id}`, icon: <Settings size={20} />, title: t(hit.entry.labelKey),
+          id: `setting:${hit.entry.id}`, icon: <Settings size={17} strokeWidth={1.75} />, title: t(hit.entry.labelKey),
           run: () => openSettingsSearchHit(hit, dispatch),
         })),
       ],
@@ -145,8 +139,8 @@ export function CommandPalette({ onOpenChange }: { onOpenChange?: (open: boolean
         const bot = bots.find((candidate) => candidate.id === hit.botId);
         const end = hit.matchStart + hit.matchLength;
         return {
-          id: `msg:${hit.threadId}:${hit.messageId}`, icon: bot ? avatar(bot) : <MessageSquare size={20} />,
-          title: <>{hit.snippet.slice(0, hit.matchStart)}<strong>{hit.snippet.slice(hit.matchStart, end)}</strong>{hit.snippet.slice(end)}</>,
+          id: `msg:${hit.threadId}:${hit.messageId}`, icon: bot ? avatar(bot) : <MessageSquare size={17} strokeWidth={1.75} />,
+          title: <>{hit.snippet.slice(0, hit.matchStart)}<strong className="font-semibold text-bui-ink">{hit.snippet.slice(hit.matchStart, end)}</strong>{hit.snippet.slice(end)}</>,
           detail: [hit.name, hit.task, localizedRelativeTime(hit.at, intlLocale())].filter(Boolean).join(" · "),
           run: () => {
             void landOnSearchHit(hit, state, dispatch, showThreads).catch((error: unknown) => {
@@ -168,41 +162,48 @@ export function CommandPalette({ onOpenChange }: { onOpenChange?: (open: boolean
   const modifier = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl+";
 
   return (
-    <dialog
-      ref={dialog}
-      data-command-palette
-      data-look="dialog"
-      role="dialog"
-      aria-label={t("palette.label")}
-      className="fading-dialog ui-modal fixed m-auto max-h-[85dvh] backdrop:bg-black/50 w-[calc(100%-2rem)] max-w-[640px] overflow-hidden rounded-2xl border border-hairline/50 bg-menu text-ink"
-      onCancel={(event) => { event.preventDefault(); setOpen(false); }}
-      onClick={(event) => { if (event.target === event.currentTarget) setOpen(false); }}
-      onKeyDown={(event) => {
-        if (imeComposing(event.nativeEvent)) { event.stopPropagation(); return; }
-        if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") return;
-        event.stopPropagation();
-        if ((event.metaKey || event.ctrlKey) && /^[1-9]$/.test(event.key)) {
-          const entry = entries[Number(event.key) - 1];
-          if (entry) { event.preventDefault(); activate(entry); }
-        } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-          event.preventDefault();
-          if (entries.length) setCursor((selected + (event.key === "ArrowDown" ? 1 : entries.length - 1)) % entries.length);
-        } else if (event.key === "Enter") {
-          event.preventDefault();
-          activate(entries[selected]);
-        }
-      }}
+    <BuiModal
+      topLayer
+      keepMounted
+      composed
+      closable={false}
+      open={open}
+      ariaLabel={t("palette.label")}
+      onClose={() => setOpen(false)}
+      width="min(600px, calc(100vw - 2rem))"
+      dataAttributes={{ "data-command-palette": "", "data-look": "dialog" }}
+      className="max-h-[82dvh] overflow-hidden p-0"
     >
-      <div className="flex max-h-[min(36rem,85dvh)] flex-col">
-        <div className="flex items-center gap-4 px-5 py-4">
+      <div
+        role="dialog"
+        aria-label={t("palette.label")}
+        className="flex max-h-[min(35rem,82dvh)] flex-col bg-bui-surface text-bui-ink"
+        onKeyDown={(event) => {
+          if (imeComposing(event.nativeEvent)) { event.stopPropagation(); return; }
+          if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") return;
+          if (event.key === "Escape") return;
+          event.stopPropagation();
+          if ((event.metaKey || event.ctrlKey) && /^[1-9]$/.test(event.key)) {
+            const entry = entries[Number(event.key) - 1];
+            if (entry) { event.preventDefault(); activate(entry); }
+          } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+            event.preventDefault();
+            if (entries.length) setCursor((selected + (event.key === "ArrowDown" ? 1 : entries.length - 1)) % entries.length);
+          } else if (event.key === "Enter") {
+            event.preventDefault();
+            activate(entries[selected]);
+          }
+        }}
+      >
+        <div className="flex h-12 shrink-0 items-center gap-3 border-b border-bui-line px-4">
           {loading
-            ? <Loader2 size={19} className="shrink-0 text-ink-tertiary motion-safe:animate-spin" aria-hidden />
-            : <Search size={19} className="shrink-0 text-ink-tertiary" aria-hidden />}
-          <input
+            ? <Loader2 size={16} className="shrink-0 text-bui-faint motion-safe:animate-spin" aria-hidden />
+            : <Search size={16} strokeWidth={1.85} className="shrink-0 text-bui-faint" aria-hidden />}
+          <BuiInput
             ref={inputRef}
+            dataAttributes={{ "data-autofocus": "true" }}
             value={query}
-            onChange={(event) => {
-              const next = event.target.value;
+            onChange={(next) => {
               if (next.trim().toLowerCase() !== q) setResults(null);
               setQuery(next);
               setCursor(0);
@@ -210,41 +211,73 @@ export function CommandPalette({ onOpenChange }: { onOpenChange?: (open: boolean
             aria-busy={loading}
             aria-label={t("commandPalette.searchLabel")}
             placeholder={t("commandPalette.searchPlaceholder")}
-            className="min-w-0 flex-1 bg-transparent text-[22px] placeholder:text-ink-tertiary focus:outline-none"
+            className="h-9 flex-1 border-0 bg-transparent px-0 text-[15px] font-normal shadow-none focus-visible:shadow-none"
           />
-        </div>
-        <div className="min-h-0 overflow-y-auto px-2.5 pb-2.5">
-          {!loading && entries.length === 0 && (
-            <p className="px-3 py-6 text-center text-[13px] text-ink-secondary">{q ? t("sidebar.noMatch", { query }) : t("palette.empty")}</p>
+          {query && (
+            <BuiIconButton
+              size="xs"
+              label={t("settings.search.clear")}
+              icon={<X size={13} />}
+              onClick={() => {
+                setQuery("");
+                setResults(null);
+                setCursor(0);
+                inputRef.current?.focus({ preventScroll: true });
+              }}
+            />
           )}
-          {sections.map(({ heading, entries: rows }) => rows.length > 0 && (
-            <section key={heading} aria-label={heading} className="pt-2">
-              <div className="px-3 pb-2 text-[12px] text-ink-tertiary">{heading}</div>
-              {rows.map((entry) => {
-                const index = entries.indexOf(entry);
-                return (
-                  <button
-                    key={entry.id}
-                    type="button"
-                    ref={index === selected ? selectedRef : undefined}
-                    onClick={() => activate(entry)}
-                    onMouseMove={() => setCursor(index)}
-                    onFocus={() => setCursor(index)}
-                    className={cn("flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-2 text-start focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus", index === selected && "bg-menu-active")}
-                  >
-                    <span className="grid size-8 shrink-0 place-items-center text-ink-secondary">{entry.icon}</span>
-                    <span className="min-w-0 flex-1">
-                      <span dir="auto" className="block truncate text-[14px]">{entry.title}</span>
-                      {entry.detail && <span dir="auto" className="block truncate text-[13px] text-ink-secondary">{entry.detail}</span>}
-                    </span>
-                    {index < 9 && <kbd aria-hidden className="shrink-0 rounded border border-hairline/40 bg-raised px-1 text-[11px] text-ink-secondary">{modifier}{index + 1}</kbd>}
-                  </button>
-                );
-              })}
-            </section>
-          ))}
+          <kbd aria-hidden className="bui-kbd hidden sm:inline-flex">Esc</kbd>
+        </div>
+        <div className="bui-scroll min-h-0 overflow-y-auto p-1.5">
+          {!loading && entries.length === 0 ? (
+            <div className="flex flex-col items-center justify-center gap-1 px-4 py-10 text-center">
+              <span className="mb-1.5 flex size-8 items-center justify-center rounded-bui-control bg-bui-inset text-bui-faint shadow-bui-hairline">
+                <Search size={15} strokeWidth={1.8} aria-hidden />
+              </span>
+              <span className="text-[13px] font-medium text-bui-ink">
+                {q ? t("sidebar.noMatch", { query }) : t("palette.empty")}
+              </span>
+            </div>
+          ) : (
+            <GlideMenu className="flex flex-col gap-1" activeId={entries[selected] ? `palette-entry-${entries[selected].id}` : undefined}>
+              {sections.map(({ heading, entries: rows }) => rows.length > 0 && (
+                <section key={heading} aria-label={heading} className="pt-1.5 first:pt-0.5">
+                  <div className="px-2.5 pb-1 text-[11.5px] font-medium text-bui-faint">{heading}</div>
+                  <div className="flex flex-col gap-px">
+                    {rows.map((entry) => {
+                      const index = entries.indexOf(entry);
+                      const active = index === selected;
+                      return (
+                        <BuiButton
+                          key={entry.id}
+                          id={`palette-entry-${entry.id}`}
+                          variant="ghost"
+                          data-glide-row=""
+                          ref={active ? selectedRef : undefined}
+                          onClick={() => activate(entry)}
+                          onMouseMove={() => setCursor(index)}
+                          onFocus={() => setCursor(index)}
+                          className={cn(
+                            "relative z-10 flex h-auto min-h-10 w-full items-center justify-start gap-2.5 rounded-[8px] px-2.5 py-1.5 text-start font-normal whitespace-normal",
+                            active && "bg-bui-hover",
+                          )}
+                        >
+                          <span className="grid size-7 shrink-0 place-items-center text-bui-muted">{entry.icon}</span>
+                          <span className="min-w-0 flex-1">
+                            <span dir="auto" className="block truncate text-[13.5px] font-medium text-bui-ink">{entry.title}</span>
+                            {entry.detail && <span dir="auto" className="block truncate text-[12px] text-bui-muted">{entry.detail}</span>}
+                          </span>
+                          {index < 9 && <kbd aria-hidden className="bui-kbd shrink-0">{modifier}{index + 1}</kbd>}
+                        </BuiButton>
+                      );
+                    })}
+                  </div>
+                </section>
+              ))}
+            </GlideMenu>
+          )}
         </div>
       </div>
-    </dialog>
+    </BuiModal>
   );
 }

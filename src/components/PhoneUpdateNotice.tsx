@@ -1,3 +1,4 @@
+import { BuiButton } from "@/beautiful";
 import { useEffect, useState } from "react";
 import { Smartphone } from "lucide-react";
 import type { CompanionState, PhoneDevice } from "@/lib/companion-types";
@@ -6,7 +7,7 @@ import { noticeSeen, phoneUpdateHint } from "@/lib/notices";
 import type { OnboardingStatus } from "@/lib/onboarding";
 import { olderAppPhones, showTunnelRetiredNotice } from "@/lib/phone-link";
 import type { CompanionAccountState } from "../types/ogb";
-import { NoticeCard, NotNowButton, PRIMARY_BUTTON } from "./NoticeCard";
+import { NoticeCard, NotNowButton } from "./NoticeCard";
 
 type Bridges = { companion?: { state: () => Promise<CompanionState> }; companionAccount?: { state: () => Promise<CompanionAccountState> } };
 // SAFETY: main answers these narrow preload bridges only for this computer's own page.
@@ -38,9 +39,9 @@ export function phonesToTell(phones: PhoneDevice[] | undefined, record: Onboardi
 export function PhoneUpdateCard({ phones, onOpen, onDismiss }: { phones: PhoneDevice[]; onOpen: () => void; onDismiss: () => void }) {
   const body = phones.length === 1 ? t("phoneUpdate.body", { phone: phones[0]!.name }) : t("phoneUpdate.bodyMany", { count: phones.length });
   return <NoticeCard titleId="phone-update-title" notice="phone-update" icon={Smartphone} title={t("phoneUpdate.title")} onDismiss={onDismiss}>
-    <p className="mb-3 mt-1 text-[13px] leading-[18px] text-ink-secondary">{body}</p>
+    <p className="mb-3 mt-1 text-[13px] leading-[18px] text-bui-muted">{body}</p>
     <div className="flex flex-wrap items-center gap-3">
-      <button type="button" className={PRIMARY_BUTTON} onClick={onOpen}>{t("phoneUpdate.open")}</button>
+      <BuiButton variant="primary" onClick={onOpen}>{t("phoneUpdate.open")}</BuiButton>
       <NotNowButton onClick={onDismiss} />
     </div>
   </NoticeCard>;

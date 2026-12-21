@@ -205,7 +205,7 @@ describe("the plan cards", () => {
     expect(button("Keep my plan")).toBeTruthy();
     expect(button("Subscribe to keep it")).toBeUndefined();
     // Keep my plan is the page's one primary while the plan is cancelled.
-    expect(container.querySelectorAll(".ui-button-primary")).toHaveLength(1);
+    expect(container.querySelectorAll(".bui-btn-primary")).toHaveLength(1);
   });
 
   it("the Cloud page in home mode: Cancel trial beside Manage in your browser, and the plan read again after; none without a renewal", async () => {

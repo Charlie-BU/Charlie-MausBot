@@ -12,6 +12,7 @@ vi.mock("react", async original => ({ ...await original<typeof import("react")>(
 }));
 vi.mock("@/state/store", () => ({ useStore: () => ({ dispatch: f.dispatch }),
   CLOUD_LINK_SETTINGS: { type: "toggleAppSettings", open: true, section: "cloudAccount", cloudLink: true } }));
+import { BuiButton } from "@/beautiful";
 import { ProSettingsCard, proOfferAvailable } from "./ProIntroduction";
 
 const PLANS = [{ tier: "starter", label: "Starter", amount: 1500, trialDays: 7 }, { tier: "pro", label: "Pro", amount: 4900, trialDays: 7 }];
@@ -40,7 +41,9 @@ async function card(state: CloudAccountState, Component = ProSettingsCard) {
   return renderToStaticMarkup(createElement(Component));
 }
 type Node = ReactElement<{ children?: ReactNode; onClick?: () => void }>;
-const nodes = (value: ReactNode): Node[] => !isValidElement(value) ? [] : [value as Node, ...Children.toArray((value as Node).props.children).flatMap(nodes)];
+const nodes = (value: ReactNode): Node[] => !isValidElement(value) ? []
+  : (value as Node).type === BuiButton ? nodes(BuiButton((value as Node).props as never))
+  : [value as Node, ...Children.toArray((value as Node).props.children).flatMap(nodes)];
 const press = (label: string, Component = ProSettingsCard) => {
   f.index = 0; f.effects = [];
   const button = nodes(Component()).find(node => node.type === "button" && renderToStaticMarkup(node).includes(`>${label}<`));
@@ -60,7 +63,7 @@ it("for someone who may buy: what Cloud does, the Admin's lowest price and money
   expect(openExternal).not.toHaveBeenCalled();
   press("Sign in to your Cloud plan");
   expect(f.dispatch).toHaveBeenCalledWith({ type: "openCloudAdd", source: "app_settings", signIn: true });
-  expect(html).toMatch(/class="ui-button ui-button-primary"[^>]*>Start free trial</);
+  expect(html).toMatch(/class="[^"]*bui-btn-primary[^"]*"[^>]*>Start free trial</);
 });
 
 it("without a trial it says Add a Cloud; signed in, no sign-in link; without the Admin's numbers, no price and no money-back", async () => {

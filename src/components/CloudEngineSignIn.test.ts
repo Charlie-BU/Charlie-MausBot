@@ -21,12 +21,14 @@ vi.mock("@/state/store", () => ({
 vi.mock("@/components/EngineSetup", () => ({
   EngineSetup: ({ instance }: { instance: InstanceInfo }) => createElement("div", { "data-engine-setup": instance.instanceId }),
 }));
+import { BuiButton } from "@/beautiful";
 import { CloudEngineSignIn, cloudEngine } from "./CloudEngineSignIn";
 
 type Node = ReactElement<{ children?: ReactNode; onClick?: () => void; "data-cloud-choice"?: string }>;
 function nodes(value: ReactNode): Node[] {
   if (!isValidElement(value)) return [];
   const node = value as Node;
+  if (node.type === BuiButton) return nodes(BuiButton(node.props as never));
   return [node, ...Children.toArray(node.props.children).flatMap(nodes)];
 }
 function render() {

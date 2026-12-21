@@ -1,8 +1,8 @@
+import { BuiButton, GlideMenu } from "@/beautiful";
 import { Check } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 import { useMenuMotion } from "./MenuMotion";
-import { MENU_HEADING, MENU_SHEET } from "./menu-recipe";
 import { t } from "@/lib/i18n";
 import { instanceSupportsLocalComputer, localComputerDisabledReason, localComputerSelectable, pageOnRemoteServer } from "@/lib/local-computer";
 import { effectivePlace, personPin, PLACES, placeLabelKey, placeOffered, type Place } from "@/lib/place";
@@ -55,7 +55,7 @@ export function usePlaceMenuItem({ bot, task, disabled = false, onPin }: {
   const off = effective === "off";
   const botDefault = bot.computer ?? "auto";
   const followsAuto = botDefault === "auto";
-  const check = <Check size={14} className="text-accent" aria-hidden="true" />;
+  const check = <Check size={14} className="text-bui-ink" aria-hidden="true" />;
   const choose = (surface: Place | null) => { if (surface !== (pin ?? null)) onPin(surface); };
   return {
     key: "place",
@@ -129,8 +129,9 @@ export function PlaceChip({ bot, task, live, disabled = false, onPin }: {
 
   return (
     <div className="relative flex items-center" ref={wrapperRef}>
-      <button
-        type="button"
+      <BuiButton
+        variant="ghost"
+        size="sm"
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={t("place.chipAria", { place: label })}
@@ -139,59 +140,61 @@ export function PlaceChip({ bot, task, live, disabled = false, onPin }: {
         data-testid="place-chip"
         onClick={() => setOpen((value) => !value)}
         className={cn(
-          "relative flex size-8 shrink-0 items-center justify-center rounded-full text-ink-secondary interaction:bg-raised/50 hover:text-ink",
-          pinned && "text-accent hover:text-accent",
+          "relative flex size-8 min-h-0 min-w-0 shrink-0 items-center justify-center rounded-full p-0 text-bui-muted hover:bg-bui-hover hover:text-bui-ink",
+          pinned && "text-bui-brand hover:text-bui-brand",
           (disabled || off) && "cursor-not-allowed opacity-45 hover:bg-transparent",
         )}
       >
-        <PlaceIcon place={effective} size={16} className="shrink-0 opacity-80" aria-hidden="true" />
-        {showLive && <span className="absolute right-1.5 top-1.5 size-1.5 animate-pulse rounded-full bg-success" aria-label={t("place.live")} />}
-      </button>
+        <PlaceIcon place={effective} size={16} className="shrink-0 opacity-85" aria-hidden="true" />
+        {showLive && <span className="absolute right-1.5 top-1.5 size-1.5 animate-pulse rounded-full bg-bui-green" aria-label={t("place.live")} />}
+      </BuiButton>
       {motion.shown && (
-        <div role="menu" aria-label={t("place.chipTitle")} className={cn("absolute bottom-full left-0 z-40 mb-2 w-[300px] overflow-hidden", MENU_SHEET, motion.className)} {...motion.exitProps}>
-          <div className={MENU_HEADING}>{t("place.chipTitle")}</div>
-          <div className="flex flex-col gap-1">
-            <button
-              type="button"
+        <div role="menu" aria-label={t("place.chipTitle")} className={cn("bui-flyout absolute bottom-full start-0 z-40 mb-2 w-[300px] overflow-hidden p-1.5", motion.className)} {...motion.exitProps}>
+          <div className="px-2 pt-1 pb-1.5 text-[11.5px] font-medium text-bui-faint">{t("place.chipTitle")}</div>
+          <GlideMenu className="flex flex-col gap-0.5">
+            <BuiButton
+              variant="ghost"
+              data-glide-row=""
               role="menuitemradio"
               aria-checked={!pinned}
               onClick={() => choose(null)}
-              className={cn("flex items-start gap-2 rounded-md px-2 py-1.5 text-left", !pinned ? "bg-menu-active" : "interaction:bg-raised/50")}
+              className={cn("relative z-10 flex h-auto w-full items-start justify-start gap-2 rounded-[8px] px-2 py-1.5 text-start font-normal whitespace-normal", !pinned && "bg-bui-hover")}
             >
-              <PlaceIcon place={botDefault} size={16} className="mt-px shrink-0 text-ink-secondary" aria-hidden="true" />
+              <PlaceIcon place={botDefault} size={16} className="mt-0.5 shrink-0 text-bui-muted" aria-hidden="true" />
               <span className="min-w-0 flex-1">
-                <span className="block text-[14px] leading-[18px] text-ink">{followsAuto ? t("place.auto") : t("place.followBot")}</span>
-                <span className="block text-[12px] leading-4 text-ink-secondary">
+                <span className="block text-[13.5px] font-medium leading-[18px] text-bui-ink">{followsAuto ? t("place.auto") : t("place.followBot")}</span>
+                <span className="block text-[12px] leading-4 text-bui-muted">
                   {followsAuto ? t("place.autoDetail") : t("place.followBotDetail", { place: t(placeLabelKey(botDefault)) })}
                 </span>
               </span>
-              {!pinned && <Check size={14} className="mt-0.5 shrink-0 text-accent" aria-hidden="true" />}
-            </button>
+              {!pinned && <Check size={14} className="mt-0.5 shrink-0 text-bui-ink" aria-hidden="true" />}
+            </BuiButton>
             {PLACES.filter((place) => places[place].listed).map((place) => {
               const selected = pin === place;
               const { view, reachable, policy } = places[place];
               const detail = !policy ? t("place.unavailable") : placeHasIssue(view) ? view.short : t(DESCRIPTION[place]);
               return (
-                <button
+                <BuiButton
                   key={place}
-                  type="button"
+                  variant="ghost"
+                  data-glide-row={reachable ? "" : undefined}
                   role="menuitemradio"
                   aria-checked={selected}
                   disabled={!reachable}
                   title={!policy ? t("place.unavailable") : placeHasIssue(view) ? view.line : undefined}
                   onClick={() => choose(place)}
-                  className={cn("flex items-start gap-2 rounded-md px-2 py-1.5 text-left", selected ? "bg-menu-active" : reachable ? "interaction:bg-raised/50" : "cursor-not-allowed opacity-45")}
+                  className={cn("relative z-10 flex h-auto w-full items-start justify-start gap-2 rounded-[8px] px-2 py-1.5 text-start font-normal whitespace-normal", selected && "bg-bui-hover", !reachable && "cursor-not-allowed opacity-45")}
                 >
-                  <PlaceIcon place={place} size={16} className="mt-px shrink-0 text-ink-secondary" aria-hidden="true" />
+                  <PlaceIcon place={place} size={16} className="mt-0.5 shrink-0 text-bui-muted" aria-hidden="true" />
                   <span className="min-w-0 flex-1">
-                    <span className="block text-[14px] leading-[18px] text-ink">{t(placeLabelKey(place))}</span>
-                    <span className="block text-[12px] leading-4 text-ink-secondary">{detail}</span>
+                    <span className="block text-[13.5px] font-medium leading-[18px] text-bui-ink">{t(placeLabelKey(place))}</span>
+                    <span className="block text-[12px] leading-4 text-bui-muted">{detail}</span>
                   </span>
-                  {selected && <Check size={14} className="mt-0.5 shrink-0 text-accent" aria-hidden="true" />}
-                </button>
+                  {selected && <Check size={14} className="mt-0.5 shrink-0 text-bui-ink" aria-hidden="true" />}
+                </BuiButton>
               );
             })}
-          </div>
+          </GlideMenu>
         </div>
       )}
     </div>

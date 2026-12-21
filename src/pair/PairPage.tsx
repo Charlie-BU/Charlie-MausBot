@@ -1,3 +1,4 @@
+import { BuiAlert, BuiButton, BuiInput, useBuiScope } from "@/beautiful";
 import { useEffect, useState } from "react";
 import { DesktopWorkspaceSwitcher } from "../components/DesktopWorkspaceSwitcher";
 import { productName } from "../lib/brand";
@@ -20,9 +21,7 @@ import { t } from "../lib/i18n";
 import { formatPairingCode, PAIRING_INPUT_PROBLEM_KEY, readPairingInput } from "../../shared/pairing-code";
 import { isPrivateHost } from "../../shared/private-host";
 
-const input = "mt-1 w-full rounded-md border border-hairline/40 bg-inset px-3 py-2 text-[14px] text-ink outline-none focus:border-accent-border";
-const button = "mt-5 w-full rounded-md bg-accent px-4 py-2 text-[14px] font-medium text-accent-ink disabled:opacity-50";
-const fieldLabel = "mt-4 block text-[12px] font-medium text-ink-secondary";
+const fieldLabel = "mt-4 mb-1.5 block text-[12px] font-medium text-bui-muted";
 
 /** Only the desktop app pairs from a link at once; a browser asks, so a sent link cannot sign it in unseen. */
 export function pairsAutomatically(initialCode: string | null, desktop = typeof window !== "undefined" && Boolean(window.ogb?.workspaces)): boolean {
@@ -77,7 +76,8 @@ export function pairTitle(environment: EnvironmentDescriptor | null, mode: "emai
 
 /** A team's page whose session ended because its person is no longer in the team: one sentence, nothing that can't work. */
 export function TeamLeftPage({ team }: { team: string | null }) {
-  return <main data-team-left className="flex min-h-screen items-center justify-center bg-app px-6 text-ink">
+  const scope = useBuiScope("flex min-h-screen items-center justify-center bg-bui-canvas px-6 text-bui-ink");
+  return <main {...scope} data-team-left>
     <p role="status" className="max-w-[420px] text-[16px]">{t("homeLine.left", { name: team ?? t("pair.thisOpenMausBot", { app: productName() }) })}</p>
   </main>;
 }
@@ -95,6 +95,7 @@ export function PairPage({ initialCode, initialEmail = null, reason }: { initial
   const [otp, setOtp] = useState("");
   const [sent, setSent] = useState(false);
   const [opening, setOpening] = useState(() => pairsAutomatically(initialCode));
+  const scope = useBuiScope("flex min-h-screen items-center justify-center bg-bui-canvas px-6 text-bui-ink");
 
   useEffect(() => {
     if (!opening || !initialCode) return;
@@ -164,29 +165,29 @@ export function PairPage({ initialCode, initialEmail = null, reason }: { initial
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-app px-6 text-ink">
-      <div className="absolute left-3 top-12 max-w-[280px]"><DesktopWorkspaceSwitcher /></div>
+    <main {...scope}>
+      <div className="absolute start-3 top-12 max-w-[280px]"><DesktopWorkspaceSwitcher /></div>
       <div className="w-full max-w-[420px]">
-        {where && unencryptedPublic(where) ? <p role="alert" className="mb-4 rounded-md border border-warning/30 bg-warning/10 px-3 py-2 text-[13px] text-warning">{t("pair.notEncrypted")}</p> : null}
+        {where && unencryptedPublic(where) ? <BuiAlert type="warning" className="mb-4" content={t("pair.notEncrypted")} /> : null}
         {opening ? (
-          <p role="status" className="text-[20px] font-semibold">{cloudHome ? t("pair.openingCloud") : t("pair.connectingTo", { name: environment?.label ?? t("pair.thisOpenMausBot") })}</p>
+          <p role="status" className="text-[20px] font-semibold tracking-[-0.015em]">{cloudHome ? t("pair.openingCloud") : t("pair.connectingTo", { name: environment?.label ?? t("pair.thisOpenMausBot") })}</p>
         ) : <>
-        <h1 className="text-[20px] font-semibold">{pairTitle(environment, mode)}</h1>
-        <p className="mt-1.5 text-[14px] leading-relaxed text-ink-secondary">
+        <h1 className="text-[20px] font-semibold tracking-[-0.015em]">{pairTitle(environment, mode)}</h1>
+        <p className="mt-1.5 text-[14px] leading-5 text-bui-muted">
           {environment && !cloudHome ? `${t("pair.version", { version: environment.version, platform: environment.platform })} ` : ""}
           {pairIntro({ mode, sent, email, cloudHome })}
         </p>
-        {reasonWorthShowing(reason) && !connected ? <p className="mt-3 text-[13px] text-ink-secondary">{reasonWorthShowing(reason)}</p> : null}
-        {error && cloudHome && initialCode ? <p className="mt-3 text-[13px] text-ink-secondary">{t("pair.expired", { app: productName(), open: t("cloudHome.connect"), section: t("settings.section.cloudAccount") })}</p> : null}
+        {reasonWorthShowing(reason) && !connected ? <p className="mt-3 text-[13px] text-bui-muted">{reasonWorthShowing(reason)}</p> : null}
+        {error && cloudHome && initialCode ? <p className="mt-3 text-[13px] text-bui-muted">{t("pair.expired", { app: productName(), open: t("cloudHome.connect"), section: t("settings.section.cloudAccount") })}</p> : null}
         {!connected && teamPage(environment) ? <div data-team-sign-in className="mt-4 flex flex-col items-start gap-1.5">
-          <a href={teamPage(environment)!} className="rounded-md bg-accent px-4 py-2 text-[14px] font-medium text-accent-ink">{t("pair.team.open", { team: environment!.label })}</a>
-          <p className="text-[13px] text-ink-secondary">{t("pair.team.openHint")}</p>
+          <a href={teamPage(environment)!} className="bui-btn bui-btn-primary">{t("pair.team.open", { team: environment!.label })}</a>
+          <p className="text-[13px] text-bui-muted">{t("pair.team.openHint")}</p>
         </div> : null}
         </>}
         {opening ? null : connected ? (
           <p className="mt-4 text-[14px]">
             {t("pair.alreadyConnected")}{" "}
-            <a href="/" className="text-accent underline">
+            <a href="/" className="font-medium text-bui-brand underline underline-offset-2">
               {t("pair.openApp")}
             </a>
           </p>
@@ -195,64 +196,63 @@ export function PairPage({ initialCode, initialEmail = null, reason }: { initial
             <label className={fieldLabel} htmlFor="signin-email">
               {t("cloudBuy.signIn.email")}
             </label>
-            <input
+            <BuiInput
               id="signin-email"
               type="email"
               value={email}
-              onChange={(e) => {
-                setEmail(e.target.value);
+              onChange={(next) => {
+                setEmail(next);
                 setSent(false);
                 setOtp("");
               }}
               autoComplete="email"
               inputMode="email"
               spellCheck={false}
-              className={input}
             />
             {sent ? (
               <>
                 <label className={fieldLabel} htmlFor="signin-code">
                   {t("pair.emailCode")}
                 </label>
-                <input
+                <BuiInput
                   id="signin-code"
                   value={otp}
-                  onChange={(e) => setOtp(e.target.value)}
+                  onChange={setOtp}
                   placeholder="12345678"
                   autoComplete="one-time-code"
                   inputMode="numeric"
                   spellCheck={false}
-                  className={`${input} font-mono text-[15px] tracking-[0.12em]`}
+                  className="font-mono text-[15px] tracking-[0.12em]"
                 />
                 <label className={fieldLabel} htmlFor="signin-label">
                   {t("pair.deviceLabel")}
                 </label>
-                <input id="signin-label" value={label} onChange={(e) => setLabel(e.target.value)} maxLength={80} className={input} />
+                <BuiInput id="signin-label" value={label} onChange={setLabel} maxLength={80} />
               </>
             ) : null}
-            {error ? <p className="mt-3 text-[13px] text-danger">{error}</p> : null}
-            <button type="submit" disabled={busy || !email.includes("@") || (sent && otp.replace(/\D/g, "").length < 8)} className={button}>
+            {error ? <p className="mt-3 text-[13px] text-bui-danger">{error}</p> : null}
+            <BuiButton htmlType="submit" variant="primary" block disabled={busy || !email.includes("@") || (sent && otp.replace(/\D/g, "").length < 8)} className="mt-5">
               {t(busy ? (sent ? "pair.signingIn" : "pair.sending") : sent ? "pair.signIn" : "cloudBuy.signIn.send")}
-            </button>
+            </BuiButton>
             {sent ? (
-              <button type="button" onClick={() => setSent(false)} className="mt-3 w-full text-[13px] text-ink-secondary underline">
-                {t("pair.resend")}
-              </button>
+              <div className="mt-3 text-center">
+                <BuiButton variant="link" onClick={() => setSent(false)}>{t("pair.resend")}</BuiButton>
+              </div>
             ) : null}
-            <button type="button" onClick={() => switchMode("code")} className="mt-3 w-full text-[13px] text-ink-secondary underline">
-              {t("pair.useCode")}
-            </button>
+            <div className="mt-3 text-center">
+              <BuiButton variant="link" onClick={() => switchMode("code")}>{t("pair.useCode")}</BuiButton>
+            </div>
           </form>
         ) : (
           <form onSubmit={submitCode}>
             <label className={fieldLabel} htmlFor="pair-code">
               {t("pair.code")}
             </label>
-            <input
+            <BuiInput
               id="pair-code"
               value={code}
-              onChange={(e) => {
-                setCode(e.target.value);
+              onChange={(next) => {
+                setCode(next);
                 setAttemptId(newAttemptId());
               }}
               placeholder="XXXX-XXXX-XXXX"
@@ -260,34 +260,32 @@ export function PairPage({ initialCode, initialEmail = null, reason }: { initial
               autoComplete="one-time-code"
               autoCapitalize="characters"
               spellCheck={false}
-              className={`${input} font-mono text-[15px] tracking-[0.12em]`}
+              className="font-mono text-[15px] tracking-[0.12em]"
             />
-            {initialCode && code === initialCode ? <p id="pair-code-from-link" className="mt-1 text-[12px] text-ink-secondary">{t("pair.fromLink")}</p> : null}
+            {initialCode && code === initialCode ? <p id="pair-code-from-link" className="mt-1 text-[12px] text-bui-muted">{t("pair.fromLink")}</p> : null}
             <label className={fieldLabel} htmlFor="pair-label">
               {t("pair.deviceLabel")}
             </label>
-            <input id="pair-label" value={label} onChange={(e) => setLabel(e.target.value)} maxLength={80} className={input} />
-            {problem ? <p role="alert" className="mt-3 text-[13px] text-danger">{problem}</p> : error ? <p className="mt-3 text-[13px] text-danger">{error}</p> : null}
-            <button type="submit" disabled={busy || !codeReady(code)} className={button}>
+            <BuiInput id="pair-label" value={label} onChange={setLabel} maxLength={80} />
+            {problem ? <p role="alert" className="mt-3 text-[13px] text-bui-danger">{problem}</p> : error ? <p className="mt-3 text-[13px] text-bui-danger">{error}</p> : null}
+            <BuiButton htmlType="submit" variant="primary" block disabled={busy || !codeReady(code)} className="mt-5">
               {t(busy ? "pair.connecting" : "pair.connect")}
-            </button>
+            </BuiButton>
             {where?.origin ? (
-              <p className="mt-3 text-[13px] text-ink-secondary">
+              <p className="mt-3 text-[13px] text-bui-muted">
                 {t("pair.onPhone")}{" "}
-                <a href={openInAppLink(where.origin, code)} className="text-accent underline">{t("pair.openInApp", { app: productName() })}</a>
+                <a href={openInAppLink(where.origin, code)} className="font-medium text-bui-brand underline underline-offset-2">{t("pair.openInApp", { app: productName() })}</a>
               </p>
             ) : null}
             {ownServer ? (
-              <p className="mt-3 text-[13px] text-ink-secondary">
-                {t("pair.noCode")} <code className="select-all rounded bg-inset px-1.5 py-0.5 text-[12px] text-ink">npx openmausbot pair</code>
+              <p className="mt-3 text-[13px] text-bui-muted">
+                {t("pair.noCode")} <code className="select-all rounded-bui-chip bg-bui-inset px-1.5 py-0.5 font-mono text-[12px] text-bui-ink shadow-bui-hairline">npx openmausbot pair</code>
               </p>
             ) : null}
             {emailOffered ? (
-              <p className="mt-5 border-t border-hairline/40 pt-4 text-[13px] text-ink-secondary">
+              <p className="mt-5 border-t border-bui-line pt-4 text-[13px] text-bui-muted">
                 {t("pair.invitedByEmail")}{" "}
-                <button type="button" onClick={() => switchMode("email")} className="text-accent underline">
-                  {t("pair.useEmail")}
-                </button>
+                <BuiButton variant="link" onClick={() => switchMode("email")}>{t("pair.useEmail")}</BuiButton>
               </p>
             ) : null}
           </form>

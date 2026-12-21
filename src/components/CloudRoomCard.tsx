@@ -1,3 +1,4 @@
+import { BuiButton } from "@/beautiful";
 import { useEffect, useState, type ReactNode } from "react";
 import { ArrowUpRight, Loader2 } from "lucide-react";
 
@@ -23,14 +24,14 @@ export function CloudRoomCardView({ view, upgrade, browser, upgraded, restart, o
 }) {
   if (upgraded) {
     return (
-      <section data-cloud-room-card="upgraded" className="mb-2 rounded-xl border border-hairline/50 bg-card p-3 text-ink shadow-sm">
-        <p role="status" className="text-[12px] leading-relaxed text-ink">{restart && restart !== "asking" ? t(RESTART_NOTE[restart] as Parameters<typeof t>[0]) : t("roomCard.done", { plan: cloudPlanLabel(upgraded) })}</p>
+      <section data-cloud-room-card="upgraded" className="mb-2 rounded-xl bg-bui-elevated p-3 text-bui-ink shadow-bui-card">
+        <p role="status" className="text-[12px] leading-5 text-bui-ink">{restart && restart !== "asking" ? t(RESTART_NOTE[restart] as Parameters<typeof t>[0]) : t("roomCard.done", { plan: cloudPlanLabel(upgraded) })}</p>
         {(restart === null || restart === "asking") && <>
-          <button type="button" className="ui-button mt-2.5 w-full justify-center gap-1.5" disabled={restart === "asking"} onClick={onRestart}>
+          <BuiButton size="sm" block className="mt-2.5 gap-1.5" disabled={restart === "asking"} onClick={onRestart}>
             {restart === "asking" && <Loader2 size={13} className="animate-spin" aria-hidden="true" />}
             {t("roomCard.restartNow")}
-          </button>
-          <p className="mt-1.5 text-center text-[11px] leading-4 text-ink-secondary">{t("roomCard.restartHint")}</p>
+          </BuiButton>
+          <p className="mt-1.5 text-center text-[11px] leading-4 text-bui-muted">{t("roomCard.restartHint")}</p>
         </>}
         {children}
       </section>
@@ -39,22 +40,22 @@ export function CloudRoomCardView({ view, upgrade, browser, upgraded, restart, o
   if (!view) return <>{children}</>;
   return (
     <section aria-labelledby="cloud-room-card-title" data-cloud-room-card={view.offer ? "upgrade" : "tip"} data-room-cause={view.kind}
-      className="mb-2 rounded-xl border border-hairline/50 bg-card p-3 text-ink shadow-sm">
+      className="mb-2 rounded-xl bg-bui-elevated p-3 text-bui-ink shadow-bui-card">
       <h2 id="cloud-room-card-title" className="text-[13px] font-semibold leading-5">{view.title}</h2>
-      <p className="mt-1 text-[12px] leading-relaxed text-ink">{view.cause}</p>
+      <p className="mt-1 text-[12px] leading-5 text-bui-ink">{view.cause}</p>
       {view.offer ? <>
-        <p className="mt-1.5 text-[12px] leading-relaxed text-ink-secondary">{view.offer.text} {view.offer.price}</p>
+        <p className="mt-1.5 text-[12px] leading-5 text-bui-muted">{view.offer.text} {view.offer.price}</p>
         <div className="mt-2.5 flex items-center gap-2">
-          <button type="button" className="ui-button ui-button-primary min-w-0 flex-1 justify-center gap-1.5" disabled={upgrade.busy !== null} onClick={() => upgrade.onUpgrade(view.offer!.tier)}>
+          <BuiButton variant="primary" size="sm" className="min-w-0 flex-1 justify-center gap-1.5" disabled={upgrade.busy !== null} onClick={() => upgrade.onUpgrade(view.offer!.tier)}>
             {upgrade.busy === "preview" && <Loader2 size={13} className="animate-spin" aria-hidden="true" />}
             {t("roomCard.upgrade")}
             {browser && <ArrowUpRight size={13} aria-hidden="true" />}
-          </button>
-          <button type="button" className="ui-button min-w-0 flex-1 justify-center" disabled={upgrade.busy !== null} onClick={onNotNow}>{t("roomCard.notNow")}</button>
+          </BuiButton>
+          <BuiButton size="sm" className="min-w-0 flex-1 justify-center" disabled={upgrade.busy !== null} onClick={onNotNow}>{t("roomCard.notNow")}</BuiButton>
         </div>
       </> : <>
-        <p className="mt-1.5 text-[12px] leading-relaxed text-ink-secondary">{view.tip}</p>
-        <button type="button" className="ui-button mt-2.5 w-full justify-center" onClick={onNotNow}>{t("roomCard.gotIt")}</button>
+        <p className="mt-1.5 text-[12px] leading-5 text-bui-muted">{view.tip}</p>
+        <BuiButton size="sm" block className="mt-2.5" onClick={onNotNow}>{t("roomCard.gotIt")}</BuiButton>
       </>}
       {upgrade.note && <div className="mt-2"><NoteLine note={upgrade.note} /></div>}
       {children}

@@ -1,3 +1,4 @@
+import { BuiButton } from "@/beautiful";
 import { Settings } from "lucide-react";
 import { useEffect } from "react";
 
@@ -13,7 +14,7 @@ import { UpdateIndicator } from "./UpdateIndicator";
 import { WindowPlaceTitle } from "./WindowPlaceTitle";
 
 /** A button in the frame's top bar: small, quiet, the bar's height and no more. */
-export const FRAME_BAR_BUTTON = "flex size-[22px] shrink-0 items-center justify-center rounded-md text-ink-secondary transition-colors interaction:bg-raised/50 hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus";
+export const FRAME_BAR_BUTTON = "flex size-[22px] min-h-0 min-w-0 shrink-0 items-center justify-center rounded-md p-0 text-bui-muted transition-colors hover:bg-bui-hover hover:text-bui-ink";
 
 /** The window frame's top bar (windowFramed), as thin as the traffic lights allow: they sit in it on macOS (main puts
  * them there: electron/window-chrome.mjs), the caption buttons on Windows (WindowCaptionButtons, drawn over its right
@@ -33,7 +34,7 @@ export function WindowFrameBar({ notifications = false }: { notifications?: bool
     <div
       data-window-frame-bar
       {...dragProps}
-      className="ml-[calc(-1*var(--rail-beside,0px))] grid h-7 shrink-0 grid-cols-[minmax(max-content,1fr)_minmax(0,auto)_minmax(max-content,1fr)] items-center bg-frame"
+      className="ml-[calc(-1*var(--rail-beside,0px))] grid h-7 shrink-0 grid-cols-[minmax(max-content,1fr)_minmax(0,auto)_minmax(max-content,1fr)] items-center bg-bui-canvas"
     >
       {/* macOS: the traffic lights span 12-72px of the window, so the first button starts at 80px. */}
       <div data-frame-bar-start className={cn("flex items-center gap-0.5", mac ? "pl-20" : "pl-[calc(var(--rail-beside,0px)+8px)]")}>
@@ -44,8 +45,9 @@ export function WindowFrameBar({ notifications = false }: { notifications?: bool
       <div data-frame-bar-end className={cn("flex items-center justify-end gap-0.5", mac ? "pr-2" : "pr-[140px]")}>
         <UpdateIndicator bar={FRAME_BAR_BUTTON} />
         {notifications && <NotificationBell bar={FRAME_BAR_BUTTON} />}
-        <button
-          type="button"
+        <BuiButton
+          variant="ghost"
+          size="xs"
           data-frame-settings
           aria-label={t("sidebar.menu.settings")}
           title={t("sidebar.menu.settings")}
@@ -53,7 +55,7 @@ export function WindowFrameBar({ notifications = false }: { notifications?: bool
           className={FRAME_BAR_BUTTON}
         >
           <Settings size={15} strokeWidth={1.75} aria-hidden="true" />
-        </button>
+        </BuiButton>
       </div>
     </div>
   );

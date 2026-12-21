@@ -1,3 +1,4 @@
+import { BuiButton, BuiDisclosure, BuiInput } from "@/beautiful";
 import { companionBridge } from "@/lib/companion-bridge";
 import {
   useCallback,
@@ -842,10 +843,10 @@ function ValuePoints() {
   return (
     <div className="mt-5 grid w-full gap-2 sm:grid-cols-3">
       {points.map(({ Icon, title, detail }) => (
-        <div key={title} className="rounded-xl bg-inset px-3 py-3 text-left">
-          <Icon size={16} className="text-accent" />
-          <div className="mt-2 text-[13px] font-medium text-ink">{title}</div>
-          <div className="mt-0.5 text-[12px] leading-relaxed text-ink-secondary">{detail}</div>
+        <div key={title} className="rounded-xl bg-bui-inset px-3 py-3 text-start shadow-bui-hairline">
+          <Icon size={16} className="text-bui-brand" />
+          <div className="mt-2 text-[13px] font-medium text-bui-ink">{title}</div>
+          <div className="mt-0.5 text-[12px] leading-5 text-bui-muted">{detail}</div>
         </div>
       ))}
     </div>
@@ -862,23 +863,22 @@ export function PhoneSetupFlowView({ controller }: { controller: PhoneSetupContr
   if (c.phase === "intro") {
     return (
       <div className="flex flex-col items-center text-center">
-        <div className="flex size-14 items-center justify-center rounded-2xl bg-accent/12 text-accent">
+        <div className="flex size-14 items-center justify-center rounded-2xl bg-bui-tint text-bui-brand">
           <Smartphone size={26} />
         </div>
-        <h2 className="mt-4 text-[19px] font-semibold text-ink">{t("phone.intro.title", { app: productName() })}</h2>
-        <p className="mt-1.5 max-w-[460px] text-[14px] leading-relaxed text-ink-secondary">
-          {t("phone.intro.detail")}
-        </p>
+        <h2 className="mt-4 text-[19px] font-semibold tracking-[-0.012em] text-bui-ink">{t("phone.intro.title", { app: productName() })}</h2>
+        <p className="mt-1.5 max-w-[460px] text-[14px] leading-5 text-bui-muted">{t("phone.intro.detail")}</p>
         <ValuePoints />
-        <button
+        <BuiButton
+          variant="primary"
           data-phone-pairing-action
           onClick={c.start}
           disabled={!c.state || c.busy || c.accountBusy}
-          className="mt-5 w-full max-w-[320px] rounded-lg bg-accent py-2.5 text-[14px] font-medium text-white hover:opacity-90 disabled:cursor-wait disabled:opacity-40"
+          className="mt-5 w-full max-w-[320px] justify-center"
         >
           {c.state?.devices.length ? t("phone.intro.pairAnother") : t("phone.intro.pair")}
-        </button>
-        {c.error && <p role="alert" className="mt-3 max-w-[390px] text-[13px] text-danger">{c.error}</p>}
+        </BuiButton>
+        {c.error && <p role="alert" className="mt-3 max-w-[390px] text-[13px] text-bui-danger">{c.error}</p>}
       </div>
     );
   }
@@ -888,94 +888,75 @@ export function PhoneSetupFlowView({ controller }: { controller: PhoneSetupContr
     const failed = c.account?.status === "error" || c.setupTimedOut;
     return (
       <div className="mx-auto flex w-full max-w-[430px] flex-col">
-        <button onClick={c.cancel} className="mb-4 flex w-fit items-center gap-1.5 text-[12px] text-ink-secondary hover:text-ink">
+        <BuiButton variant="ghost" size="xs" onClick={c.cancel} className="mb-4 w-fit gap-1.5 text-bui-muted hover:text-bui-ink">
           <ArrowLeft size={13} /> {t("phone.back")}
-        </button>
-        <div className="flex size-11 items-center justify-center rounded-xl bg-accent/12 text-accent">
+        </BuiButton>
+        <div className="flex size-11 items-center justify-center rounded-xl bg-bui-tint text-bui-brand">
           <Mail size={20} />
         </div>
-        <h2 className="mt-3 text-[18px] font-semibold text-ink">
+        <h2 className="mt-3 text-[18px] font-semibold tracking-[-0.012em] text-bui-ink">
           {unavailable || failed ? t("phone.signIn.attention") : t("phone.signIn.title")}
         </h2>
-        <p role={c.setupTimedOut ? "alert" : undefined} className="mt-1 text-[13px] leading-relaxed text-ink-secondary">
-          {unavailable
-            ? t("phone.signIn.unavailable")
-            : c.setupTimedOut
-              ? t("phone.signIn.timedOut")
-            : failed
-              ? c.account?.message ?? t("phone.signIn.failed")
-              : t("phone.signIn.emailPrompt")}
+        <p role={c.setupTimedOut ? "alert" : undefined} className="mt-1 text-[13px] leading-5 text-bui-muted">
+          {unavailable ? t("phone.signIn.unavailable") : c.setupTimedOut ? t("phone.signIn.timedOut")
+            : failed ? c.account?.message ?? t("phone.signIn.failed") : t("phone.signIn.emailPrompt")}
         </p>
         {(unavailable || failed) && <PairingFailureCheck account={c.account} state={c.state} setupTimedOut={c.setupTimedOut} />}
 
         {!unavailable && !failed && (
           <div className="mt-5 flex flex-col gap-3">
             <label className="flex flex-col gap-1.5">
-              <span className="text-[12px] font-medium text-ink-secondary">{t("phone.signIn.email")}</span>
-              <input
+              <span className="text-[12px] font-medium text-bui-muted">{t("phone.signIn.email")}</span>
+              <BuiInput
                 autoFocus
                 autoComplete="email"
                 inputMode="email"
                 value={c.email}
                 disabled={c.accountBusy || c.codeSent}
-                onChange={(event) => c.setEmail(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" && !c.codeSent && canSubmitEmail) c.requestCode();
-                }}
+                onChange={(value) => c.setEmail(value)}
+                onKeyDown={(event) => { if (event.key === "Enter" && !c.codeSent && canSubmitEmail) c.requestCode(); }}
                 placeholder={t("common.emailPlaceholder")}
-                className="rounded-lg border border-hairline/50 bg-inset px-3 py-2.5 text-[14px] text-ink outline-none placeholder:text-ink-tertiary focus:border-accent disabled:opacity-50"
               />
             </label>
             {c.codeSent && (
               <label className="flex flex-col gap-1.5">
-                <span className="text-[12px] font-medium text-ink-secondary">{t("phone.signIn.emailCode")}</span>
-                <input
+                <span className="text-[12px] font-medium text-bui-muted">{t("phone.signIn.emailCode")}</span>
+                <BuiInput
                   autoFocus
                   autoComplete="one-time-code"
                   inputMode="numeric"
                   value={c.code}
                   disabled={c.accountBusy}
-                  onChange={(event) => c.setCode(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter" && c.code.length === 8) c.verifyCode();
-                  }}
+                  onChange={(value) => c.setCode(value)}
+                  onKeyDown={(event) => { if (event.key === "Enter" && c.code.length === 8) c.verifyCode(); }}
                   placeholder="12345678"
-                  className="rounded-lg border border-hairline/50 bg-inset px-3 py-2.5 font-mono text-[16px] tracking-[0.18em] text-ink outline-none placeholder:tracking-normal placeholder:text-ink-tertiary focus:border-accent disabled:opacity-50"
+                  className="font-mono text-[16px] tracking-[0.18em] placeholder:tracking-normal"
                 />
               </label>
             )}
-            <button
+            <BuiButton
+              variant="primary"
+              block
               disabled={c.accountBusy || (!c.codeSent && !canSubmitEmail) || (c.codeSent && c.code.length !== 8)}
               onClick={c.codeSent ? c.verifyCode : c.requestCode}
-              className="rounded-lg bg-accent py-2.5 text-[14px] font-medium text-white hover:opacity-90 disabled:opacity-40"
             >
               {c.accountBusy ? t("phone.signIn.working") : c.codeSent ? t("phone.signIn.verify") : t("phone.signIn.sendCode")}
-            </button>
+            </BuiButton>
             {c.codeSent && (
-              <button
-                disabled={c.accountBusy}
-                onClick={c.changeEmail}
-                className="text-[12px] text-ink-secondary hover:text-ink disabled:opacity-40"
-              >
+              <BuiButton variant="ghost" size="xs" disabled={c.accountBusy} onClick={c.changeEmail} className="text-bui-muted hover:text-bui-ink">
                 {t("phone.signIn.otherEmail")}
-              </button>
+              </BuiButton>
             )}
-            {c.codeSent && !actionError && (
-              <p className="text-[12px] text-ink-secondary">{t("phone.signIn.expires")}</p>
-            )}
+            {c.codeSent && !actionError && <p className="text-[12px] text-bui-muted">{t("phone.signIn.expires")}</p>}
           </div>
         )}
 
         {(unavailable || failed) && (
-          <button
-            disabled={c.accountBusy}
-            onClick={c.retryAccount}
-            className="mt-5 rounded-lg bg-accent py-2.5 text-[14px] font-medium text-white disabled:opacity-40"
-          >
+          <BuiButton variant="primary" block disabled={c.accountBusy} onClick={c.retryAccount} className="mt-5">
             {c.accountBusy ? t("remote.account.retrying") : t("phone.signIn.retry")}
-          </button>
+          </BuiButton>
         )}
-        {actionError && <p role="alert" className="mt-3 text-[13px] text-danger">{actionError}</p>}
+        {actionError && <p role="alert" className="mt-3 text-[13px] text-bui-danger">{actionError}</p>}
         <PhoneSetupSignInRoutes c={c} />
       </div>
     );
@@ -984,27 +965,17 @@ export function PhoneSetupFlowView({ controller }: { controller: PhoneSetupContr
   if (c.phase === "verifying") {
     return (
       <div className="flex flex-col items-center py-8 text-center">
-        <div className="flex size-14 items-center justify-center rounded-2xl bg-accent/12 text-accent">
+        <div className="flex size-14 items-center justify-center rounded-2xl bg-bui-tint text-bui-brand">
           <Loader2 size={25} className="animate-spin" />
         </div>
-        <h2 className="mt-4 text-[18px] font-semibold text-ink">
-          {c.localFallback
-            ? t("phone.verifying.local")
-            : c.tailscaleFallback
-              ? t("phone.verifying.tailscale")
-              : t("phone.verifying.secure")}
+        <h2 className="mt-4 text-[18px] font-semibold tracking-[-0.012em] text-bui-ink">
+          {c.localFallback ? t("phone.verifying.local") : c.tailscaleFallback ? t("phone.verifying.tailscale") : t("phone.verifying.secure")}
         </h2>
-        <p className="mt-1.5 max-w-[360px] text-[13px] leading-relaxed text-ink-secondary">
-          {c.localFallback
-            ? t("phone.verifying.localDetail")
-            : c.tailscaleFallback
-              ? t("phone.verifying.tailscaleDetail")
-            : t("phone.verifying.secureDetail")}
+        <p className="mt-1.5 max-w-[360px] text-[13px] leading-5 text-bui-muted">
+          {c.localFallback ? t("phone.verifying.localDetail") : c.tailscaleFallback ? t("phone.verifying.tailscaleDetail") : t("phone.verifying.secureDetail")}
         </p>
-        {(c.error || c.accountError) && (
-          <p role="alert" className="mt-3 max-w-[380px] text-[13px] text-danger">{c.error ?? c.accountError}</p>
-        )}
-        <button onClick={c.cancel} className="mt-5 text-[12px] text-ink-secondary hover:text-ink">{t("common.cancel")}</button>
+        {(c.error || c.accountError) && <p role="alert" className="mt-3 max-w-[380px] text-[13px] text-bui-danger">{c.error ?? c.accountError}</p>}
+        <BuiButton variant="ghost" size="xs" onClick={c.cancel} className="mt-5 text-bui-muted hover:text-bui-ink">{t("common.cancel")}</BuiButton>
       </div>
     );
   }
@@ -1012,75 +983,63 @@ export function PhoneSetupFlowView({ controller }: { controller: PhoneSetupContr
   if (c.phase === "success") {
     return (
       <div className="flex flex-col items-center py-6 text-center">
-        <div className="flex size-14 items-center justify-center rounded-full bg-success/15 text-success">
+        <div className="flex size-14 items-center justify-center rounded-full bg-bui-green-tint text-bui-green">
           <Check size={28} />
         </div>
-        <h2 className="mt-4 text-[19px] font-semibold text-ink">{t("phone.success.title")}</h2>
-        <p className="mt-1.5 text-[13px] text-ink-secondary">
-          {t("phone.success.detail")}
-        </p>
-        <button
-          onClick={c.finish}
-          className="mt-5 w-full max-w-[280px] rounded-lg bg-accent py-2.5 text-[14px] font-medium text-white"
-        >
+        <h2 className="mt-4 text-[19px] font-semibold tracking-[-0.012em] text-bui-ink">{t("phone.success.title")}</h2>
+        <p className="mt-1.5 text-[13px] text-bui-muted">{t("phone.success.detail")}</p>
+        <BuiButton variant="primary" onClick={c.finish} className="mt-5 w-full max-w-[280px] justify-center">
           {t("phone.success.done")}
-        </button>
+        </BuiButton>
       </div>
     );
   }
 
   return (
     <div className="flex flex-col items-center text-center">
-      <div className="flex size-12 items-center justify-center rounded-xl bg-white text-black">
+      <div className="flex size-12 items-center justify-center rounded-xl bg-bui-inset text-bui-ink shadow-bui-hairline">
         <QrCode size={23} />
       </div>
-      <h2 className="mt-3 text-[18px] font-semibold text-ink">
+      <h2 className="mt-3 text-[18px] font-semibold tracking-[-0.012em] text-bui-ink">
         {c.pairingExpired ? t("phone.code.expired") : t("phone.code.title")}
       </h2>
-      {c.pairingExpired && <p className="mt-1 text-[13px] text-ink-secondary">{t("phone.code.expiredDetail")}</p>}
+      {c.pairingExpired && <p className="mt-1 text-[13px] text-bui-muted">{t("phone.code.expiredDetail")}</p>}
       {!c.pairingExpired && c.pairingLink && (
         <>
-          <div className="mt-4 rounded-2xl bg-white p-3.5" aria-label={t("phone.code.qrAria")}><QRCodeSVG value={c.pairingLink} size={180} level="M" bgColor="#ffffff" fgColor="#111111" /></div>
-          <p className="mt-3 text-[13px] text-ink-secondary">{t("phone.code.installAndScan", { app: productName() })}</p>
-          <p className="mt-1 text-[12px] text-ink-tertiary">{t("phone.code.notCamera", { app: productName() })}</p>
+          <div className="mt-4 rounded-2xl bg-[rgb(255_255_255)] p-3.5 shadow-bui-hairline" aria-label={t("phone.code.qrAria")}>
+            <QRCodeSVG value={c.pairingLink} size={180} level="M" bgColor="#ffffff" fgColor="#111111" />
+          </div>
+          <p className="mt-3 text-[13px] text-bui-muted">{t("phone.code.installAndScan", { app: productName() })}</p>
+          <p className="mt-1 text-[12px] text-bui-faint">{t("phone.code.notCamera", { app: productName() })}</p>
         </>
       )}
       {!c.pairingExpired && manualCodeMode === "direct" && c.state?.pairing && (
-        <div className="mt-4 w-full max-w-[320px] rounded-xl bg-inset px-4 py-3 text-[13px] text-ink-secondary">
+        <div className="mt-4 w-full max-w-[320px] rounded-xl bg-bui-inset px-4 py-3 text-[13px] text-bui-muted shadow-bui-hairline">
           <div>{t("phone.code.typeIntro", { app: productName() })}</div>
-          <div className="mt-2 font-mono text-[22px] tracking-[0.25em] text-ink">
-            {c.state.pairing.code}
-          </div>
+          <div className="mt-2 font-mono text-[22px] tabular-nums tracking-[0.25em] text-bui-ink">{c.state.pairing.code}</div>
         </div>
       )}
       {!c.pairingExpired && manualCodeMode === "details" && c.state?.pairing && (
-        <p className="mt-3 text-[12px] text-ink-secondary">{codeUntil(c.state.pairing.expiresAt)}</p>
+        <p className="mt-3 text-[12px] text-bui-muted">{codeUntil(c.state.pairing.expiresAt)}</p>
       )}
       {!c.pairingExpired && c.localFallback && c.state?.publicNetwork && (
-        <p role="note" className="mt-3 w-full max-w-[390px] rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-left text-[12px] leading-relaxed text-warning">
+        <p role="note" className="mt-3 w-full max-w-[390px] rounded-lg border border-bui-warning/30 bg-bui-warning/10 px-3 py-2 text-start text-[12px] leading-5 text-bui-warning">
           {t("phone.code.publicNetwork", { network: c.state.publicNetwork })}
         </p>
       )}
       {c.pairingExpired && (
-        <button onClick={c.refreshCode} className="mt-5 rounded-lg bg-accent px-5 py-2.5 text-[14px] font-medium text-white">
-          {t("phone.code.createNew")}
-        </button>
+        <BuiButton variant="primary" onClick={c.refreshCode} className="mt-5 px-5">{t("phone.code.createNew")}</BuiButton>
       )}
       {!c.pairingExpired && c.state?.pairing && (
-        <details className="mt-4 w-full max-w-[390px] rounded-lg border border-hairline/40 px-3 py-2 text-left">
-          <summary className="cursor-pointer text-[12px] text-ink-secondary">{t("phone.code.trouble")}</summary>
-          <div className="mt-3 text-[12px] text-ink-secondary">
+        <BuiDisclosure summary={t("phone.code.trouble")} className="mt-4 w-full max-w-[390px] rounded-lg border border-bui-line px-3 py-2 text-start">
+          <div className="mt-3 text-[12px] text-bui-muted">
             {t("phone.code.pairingCode")}
-            <div className="mt-1 font-mono text-[22px] tracking-[0.25em] text-ink">{c.state.pairing.code}</div>
-            {c.address && (
-              <div className="mt-3">
-                <ConnectionDetail label={t("phone.code.address")} value={c.addressText ?? `${c.address}:${c.pairingPort}`} />
-              </div>
-            )}
+            <div className="mt-1 font-mono text-[22px] tabular-nums tracking-[0.25em] text-bui-ink">{c.state.pairing.code}</div>
+            {c.address && <div className="mt-3"><ConnectionDetail label={t("phone.code.address")} value={c.addressText ?? `${c.address}:${c.pairingPort}`} /></div>}
           </div>
-        </details>
+        </BuiDisclosure>
       )}
-      <button onClick={c.cancel} className="mt-4 text-[12px] text-ink-secondary hover:text-ink">{t("common.cancel")}</button>
+      <BuiButton variant="ghost" size="xs" onClick={c.cancel} className="mt-4 text-bui-muted hover:text-bui-ink">{t("common.cancel")}</BuiButton>
     </div>
   );
 }

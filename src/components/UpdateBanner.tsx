@@ -1,12 +1,10 @@
+import { BuiButton, BuiIconButton } from "@/beautiful";
 import { useEffect, useState } from "react";
-import { ArrowDown, Loader2, PackageOpen, RefreshCw, Sparkles, X } from "lucide-react";
+import { ArrowDown, PackageOpen, RefreshCw, Sparkles, X } from "lucide-react";
 import { updaterMessage, useUpdaterState } from "@/lib/updater";
 import { productName } from "../lib/brand";
 import { t } from "@/lib/i18n";
 import { NoticeToast } from "./NoticeCard";
-
-const primaryAction =
-  "flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-accent py-1.5 text-[13px] font-medium text-white transition-colors disabled:cursor-default disabled:bg-control disabled:text-ink-secondary";
 
 // electron-updater surfaces failures as a whole HTTP dump (status line, every header, stack trace).
 function friendlyError(message?: string): string {
@@ -100,120 +98,100 @@ export function UpdateBanner({ sidebarIndicator = false }: UpdateBannerProps) {
               : friendlyError(updaterMessage(s));
 
   return (
-    <div className="animate-panel-in fixed bottom-4 left-[calc(var(--rail-beside,0px)_+_1rem)] z-50 w-[300px] rounded-xl border border-hairline/40 bg-panel p-3.5 shadow-2xl shadow-black/50">
+    <div className="bui-flyout animate-panel-in fixed bottom-4 left-[calc(var(--rail-beside,0px)_+_1rem)] z-50 w-[308px] p-3.5">
       <div className="flex items-start gap-2.5">
-        <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full bg-accent/15 text-accent">
-          <Sparkles size={14} />
+        <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-bui-control bg-bui-inset text-bui-ink shadow-bui-hairline">
+          <Sparkles size={14} strokeWidth={1.75} />
         </span>
         <div className="min-w-0 flex-1">
-          <div className="text-[14px] font-semibold text-ink">{title}</div>
-          <div className="mt-0.5 text-[13px] text-ink-secondary" title={subtitle}>
+          <div className="text-[13.5px] font-semibold text-bui-ink">{title}</div>
+          <div className="mt-0.5 text-[12.5px] leading-[18px] text-bui-muted" title={subtitle}>
             {subtitle}
           </div>
         </div>
         {!installing && (
-          <button
-            onClick={() => setDismissed(key)}
-            className="shrink-0 rounded-md p-1 text-ink-secondary interaction:bg-raised/50 hover:text-ink"
+          <BuiIconButton
+            size="xs"
+            label={t("update.banner.dismiss")}
             title={t("update.banner.dismiss")}
-          >
-            <X size={14} />
-          </button>
+            onClick={() => setDismissed(key)}
+            icon={<X size={14} />}
+          />
         )}
       </div>
 
       {s.status === "handed-off" && s.command && (
-        <code className="mt-2.5 block overflow-x-auto rounded-lg bg-control px-2 py-1.5 font-mono text-[12px] whitespace-pre text-ink-secondary">
+        <code className="mt-2.5 block overflow-x-auto rounded-bui-control bg-bui-inset px-2.5 py-1.5 font-mono text-[12px] whitespace-pre text-bui-muted shadow-bui-hairline">
           {s.command}
         </code>
       )}
 
       {installing && (
-        <div className="mt-2.5 flex gap-2">
-          <button
-            disabled
-            className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-control py-1.5 text-[13px] font-medium text-ink-secondary"
-          >
-            <Loader2 size={13} className="animate-spin" /> {t(dmg ? "settings.updates.openingInstaller" : handoff ? "settings.updates.opening" : "settings.updates.restartingShort")}
-          </button>
+        <div className="mt-3 flex gap-2">
+          <BuiButton loading disabled block size="sm">
+            {t(dmg ? "settings.updates.openingInstaller" : handoff ? "settings.updates.opening" : "settings.updates.restartingShort")}
+          </BuiButton>
         </div>
       )}
 
       {!installing && (
-        <div className="mt-2.5 flex gap-2">
+        <div className="mt-3 flex gap-2">
           {s.status === "available" && (
-            <button
+            <BuiButton
+              variant="primary"
+              size="sm"
+              loading={pending === "install"}
+              disabled={pending !== null}
+              icon={<ArrowDown size={13} />}
+              className="flex-1"
               onClick={() => {
                 setPending("install");
                 void updater.download?.();
               }}
-              disabled={pending !== null}
-              className={primaryAction}
             >
-              {pending === "install" ? (
-                <>
-                  <Loader2 size={13} className="animate-spin" /> {t("settings.updates.startingDownload")}
-                </>
-              ) : (
-                <>
-                  <ArrowDown size={13} /> {t("settings.updates.download")}
-                </>
-              )}
-            </button>
+              {t(pending === "install" ? "settings.updates.startingDownload" : "settings.updates.download")}
+            </BuiButton>
           )}
           {s.status === "downloaded" && (
-            <button
+            <BuiButton
+              variant="primary"
+              size="sm"
+              loading={pending === "install"}
+              disabled={pending !== null}
+              icon={dmg || handoff ? <PackageOpen size={13} /> : <RefreshCw size={13} />}
+              className="flex-1"
               onClick={() => {
                 setPending("install");
                 void updater.install();
               }}
-              disabled={pending !== null}
-              className={primaryAction}
             >
-              {pending === "install" ? (
-                <>
-                  <Loader2 size={13} className="animate-spin" /> {t(dmg ? "settings.updates.openingInstaller" : handoff ? "settings.updates.opening" : "settings.updates.restartingShort")}
-                </>
-              ) : dmg ? (
-                <>
-                  <PackageOpen size={13} /> {t("settings.updates.openInstaller")}
-                </>
-              ) : handoff ? (
-                <>
-                  <PackageOpen size={13} /> {t("settings.updates.install")}
-                </>
-              ) : (
-                <>
-                  <RefreshCw size={13} /> {t("update.card.restart")}
-                </>
-              )}
-            </button>
+              {pending === "install"
+                ? t(dmg ? "settings.updates.openingInstaller" : handoff ? "settings.updates.opening" : "settings.updates.restartingShort")
+                : t(dmg ? "settings.updates.openInstaller" : handoff ? "settings.updates.install" : "update.card.restart")}
+            </BuiButton>
           )}
           {s.status === "error" && s.retryable !== false && (
-            <button
+            <BuiButton
+              size="sm"
+              loading={pending === "check"}
+              disabled={pending !== null}
+              className="flex-1"
               onClick={() => {
                 setPending("check");
                 void updater.check();
               }}
-              disabled={pending !== null}
-              className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-control py-1.5 text-[13px] text-ink interaction:bg-raised/50 disabled:text-ink-secondary "
             >
-              {pending === "check" ? (
-                <>
-                  <Loader2 size={13} className="animate-spin" /> {t("common.checking")}
-                </>
-              ) : (
-                t("update.card.tryAgain")
-              )}
-            </button>
+              {t(pending === "check" ? "common.checking" : "update.card.tryAgain")}
+            </BuiButton>
           )}
-          <button
-            onClick={() => setDismissed(key)}
+          <BuiButton
+            variant="ghost"
+            size="sm"
             disabled={pending !== null}
-            className="rounded-lg px-3 py-1.5 text-[13px] text-ink-secondary interaction:bg-raised/50 hover:text-ink disabled:opacity-50 disabled:hover:bg-transparent"
+            onClick={() => setDismissed(key)}
           >
             {t(s.status === "handed-off" || s.retryable === false ? "update.banner.dismiss" : "update.card.later")}
-          </button>
+          </BuiButton>
         </div>
       )}
     </div>

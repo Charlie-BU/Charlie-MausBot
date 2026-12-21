@@ -60,8 +60,8 @@ export const SidebarBotTile = memo(function SidebarBotTile({ primary = false, ..
       role={renaming ? undefined : "button"}
       tabIndex={renaming ? undefined : 0}
       data-sidebar-bot-row={bot.id}
-        onMouseEnter={() => setAvatarHovered(true)}
-        onMouseLeave={() => setAvatarHovered(false)}
+      onMouseEnter={() => setAvatarHovered(true)}
+      onMouseLeave={() => setAvatarHovered(false)}
       data-sidebar-tile={primary ? "primary" : "pinned"}
       data-look="sidebar-bot"
       aria-label={renaming ? undefined : label}
@@ -76,8 +76,8 @@ export const SidebarBotTile = memo(function SidebarBotTile({ primary = false, ..
         primary
           ? "bg-transparent [--tile:transparent]"
           : selected
-            ? "bg-raised [--tile:var(--color-raised)]"
-            : "bg-transparent [--tile:transparent] interaction:bg-raised/50",
+            ? "bg-bui-selected [--tile:var(--b-selected)]"
+            : "bg-transparent [--tile:transparent] hover:bg-bui-hover",
       )}
     >
       <span data-launch-chief={(primary && bot.chiefOfStaff) || undefined} className="relative flex">
@@ -88,24 +88,24 @@ export const SidebarBotTile = memo(function SidebarBotTile({ primary = false, ..
           hovered={avatarHovered}
         />
         {primary && bot.chiefOfStaff && (
-          <span data-testid="chief-badge" className={cn("absolute -bottom-px -right-px flex size-4 items-center justify-center rounded-full bg-(--identity-orange) text-white", RING)}>
+          <span data-testid="chief-badge" className={cn("absolute -bottom-px -right-px flex size-4 items-center justify-center rounded-full bg-(--identity-orange) text-(--b-on-brand)", RING)}>
             <Crown size={10} strokeWidth={1.5} fill="currentColor" aria-hidden="true" />
           </span>
         )}
         {onLiveCall ? (
-          <span data-testid="live-call-badge" className={cn("absolute -right-1 -top-1 flex size-4 items-center justify-center rounded-full bg-success", RING)}>
+          <span data-testid="live-call-badge" className={cn("absolute -right-1 -top-1 flex size-4 items-center justify-center rounded-full bg-bui-green text-bui-contrast", RING)}>
             <Phone size={9} strokeWidth={2.5} aria-hidden="true" />
           </span>
         ) : waiting ? (
-          <span data-testid="waiting-dot" aria-hidden="true" className={cn("absolute -right-1 -top-1 flex size-4 items-center justify-center rounded-full bg-warning text-[11px] font-black leading-none text-panel", RING)}>!</span>
-        ) : working ? dot("working-dot", "bg-success")
-          : failed ? dot("failed-dot", "bg-danger")
-          : teammateWait ? dot("teammate-wait-dot", "bg-accent")
-          : queued ? dot("queued-dot", "bg-ink-tertiary")
-          : unread ? dot("unread-dot", "bg-accent")
+          <span data-testid="waiting-dot" aria-hidden="true" className={cn("absolute -right-1 -top-1 flex size-4 items-center justify-center rounded-full bg-bui-warning text-[11px] font-semibold leading-none text-bui-surface", RING)}>!</span>
+        ) : working ? dot("working-dot", "bg-bui-green")
+          : failed ? dot("failed-dot", "bg-bui-danger")
+          : teammateWait ? dot("teammate-wait-dot", "bg-bui-brand")
+          : queued ? dot("queued-dot", "bg-bui-faint")
+          : unread ? dot("unread-dot", "bg-bui-brand")
           : null}
         {deleting && (
-          <span className="absolute inset-0 flex items-center justify-center rounded-full bg-panel/60 text-ink-secondary">
+          <span className="absolute inset-0 flex items-center justify-center rounded-full bg-bui-surface/60 text-bui-muted">
             <Loader2 size={16} className="animate-spin" aria-hidden="true" />
           </span>
         )}
@@ -117,8 +117,8 @@ export const SidebarBotTile = memo(function SidebarBotTile({ primary = false, ..
           title={tooltip}
           onCommit={rename}
           onEditingChange={setRenaming}
-          className="min-w-0 truncate text-center text-[13px] font-medium leading-4 text-ink"
-          inputClassName="w-full rounded bg-inset px-1 text-center text-[13px] font-medium leading-4"
+          className="min-w-0 truncate text-center text-[13px] font-medium leading-4 text-bui-ink"
+          inputClassName="w-full rounded bg-bui-inset px-1 text-center text-[13px] font-medium leading-4"
         />
       </span>
     </div>
@@ -130,7 +130,7 @@ export function SidebarNoBots() {
   const { state } = useStore();
   const chiefStep = useChiefStepOpen();
   if (!chiefStep || state.bots.some((bot) => !bot.hidden && !bot.defaultBot)) return null;
-  return <p data-sidebar-empty="" className="px-5 pt-4 text-[13px] leading-[18px] text-ink-tertiary">{t("onboarding.shell.noBots")}</p>;
+  return <p data-sidebar-empty="" className="px-5 pt-4 text-[13px] leading-[18px] text-bui-faint">{t("onboarding.shell.noBots")}</p>;
 }
 
 export function SidebarTileGrid({ primary, row }: { primary: Bot | null; row: (bot: Bot) => BotRowProps }) {

@@ -4,24 +4,24 @@ import { t } from "@/lib/i18n";
 /** The colour behind a Simple row, which the status dot on its avatar is ring-cut against. */
 export function rowSurface(selected: boolean): string {
   return selected
-    ? "[--row:var(--color-raised)]"
-    : "[--row-base:var(--color-panel)] max-md:[--row-base:var(--color-app)] [--row:var(--row-base)] interaction:[--row:color-mix(in_srgb,var(--color-raised)_50%,var(--row-base))]";
+    ? "[--row:var(--b-selected)]"
+    : "[--row-base:var(--b-surface)] max-md:[--row-base:var(--b-canvas)] [--row:var(--row-base)] hover:[--row:var(--b-hover)]";
 }
 
 /** The conversation the chat window has open: the same plain fill as a selected row. */
-export const rowSelectedSurface = "bg-raised";
+export const rowSelectedSurface = "bg-bui-selected";
 
 export function sidebarRowTone(selected: boolean): string {
-  return selected ? rowSelectedSurface : "interaction:bg-raised/50";
+  return selected ? rowSelectedSurface : "hover:bg-bui-hover";
 }
 
 export type RowActivity = "working" | "failed" | "teammate" | "queued";
 
 const ACTIVITY = {
-  working: { tone: "bg-success", label: () => t("chat.activity.working"), testId: "working-dot" },
-  failed: { tone: "bg-danger", label: () => t("sidebar.preview.failed"), testId: "failed-dot" },
-  teammate: { tone: "bg-accent", label: () => t("sidebar.preview.waitingOnTeammate"), testId: "teammate-wait-dot" },
-  queued: { tone: "bg-ink-secondary", label: () => t("task.queued"), testId: "queued-dot" },
+  working: { tone: "bg-bui-green", label: () => t("chat.activity.working"), testId: "working-dot" },
+  failed: { tone: "bg-bui-danger", label: () => t("sidebar.preview.failed"), testId: "failed-dot" },
+  teammate: { tone: "bg-bui-brand", label: () => t("sidebar.preview.waitingOnTeammate"), testId: "teammate-wait-dot" },
+  queued: { tone: "bg-bui-muted", label: () => t("task.queued"), testId: "queued-dot" },
 } as const satisfies Record<RowActivity, { tone: string; label: () => string; testId: string }>;
 
 /** Working, waiting on a teammate or queued: a small dot on the avatar's corner. */
@@ -36,14 +36,14 @@ export function AvatarCornerDot({ activity, large }: { activity: Exclude<RowActi
   if (!activity) return null;
   const { tone, label, testId } = ACTIVITY[activity];
   return <span data-testid={testId} role="status" aria-label={label()} title={label()}
-    className={cn("absolute -right-0.5 -bottom-0.5 rounded-full border-2 border-panel", tone, large ? "size-3" : "size-2.5")} />;
+    className={cn("absolute -right-0.5 -bottom-0.5 rounded-full border-2 border-bui-surface", tone, large ? "size-3" : "size-2.5")} />;
 }
 
 /** Unread, or waiting for the person (which wins): one dot at the row's top right, in the spot its ⋯ takes on hover
  * or focus. A touch screen always shows the ⋯, so there the dot sits just before it, at the end of the name line. */
 export function RowDot({ waiting = false }: { waiting?: boolean }) {
   const label = waiting ? t("sidebar.preview.waiting") : t("task.unread");
-  const tone = cn("size-2 shrink-0 rounded-full", waiting ? "bg-warning" : "bg-accent");
+  const tone = cn("size-2 shrink-0 rounded-full", waiting ? "bg-bui-warning" : "bg-bui-brand");
   return (
     <>
       <span aria-hidden="true" data-row-dot="" className="pointer-events-none absolute right-[3px] top-1.5 flex size-6 items-center justify-center transition-opacity group-hover:opacity-0 group-focus-within:opacity-0 touch:opacity-0 max-md:hidden">

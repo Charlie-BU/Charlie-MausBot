@@ -6,7 +6,7 @@ import { SidebarProfileMenu, useSimpleAccount, type ArchivedBots } from "./Sideb
 import { UpdateIndicator } from "./UpdateIndicator";
 
 export function SidebarRailSeparator() {
-  return <div aria-hidden="true" data-sidebar-rail-separator="" className="mx-auto my-1.5 h-px w-[54px] shrink-0 bg-ink/[0.08]" />;
+  return <div aria-hidden="true" data-sidebar-rail-separator="" className="mx-auto my-1.5 h-px w-[54px] shrink-0 bg-bui-line" />;
 }
 
 export function SimpleRailFooter({ owner = null, archived, children }: {
@@ -23,7 +23,7 @@ export function SimpleRailFooter({ owner = null, archived, children }: {
       <UpdateIndicator />
       <SidebarInboxButton rail />
       <SidebarProfileMenu rail simple={account} />
-      <SidebarPlaceStatus place={place} className="absolute bottom-3 left-full z-40 ml-2 w-56 rounded-md bg-menu px-2 py-1 text-[11px] shadow-lg" />
+      <SidebarPlaceStatus place={place} className="bui-flyout absolute bottom-3 left-full z-40 ml-2 w-56 rounded-bui-control bg-bui-surface px-2.5 py-1.5 text-[11px] shadow-bui-overlay" />
     </div>
   );
 }

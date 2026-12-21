@@ -1,3 +1,4 @@
+import { BuiButton } from "@/beautiful";
 import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 import { overlayPortal as createPortal } from "@/components/ModalPresence";
 import { MausAvatar } from "@/components/Avatar";
@@ -156,13 +157,13 @@ export function Spotlight({
       aria-live="polite"
     >
       <div
-        className="absolute inset-0 bg-black/55 transition-[clip-path] duration-[320ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+        className="absolute inset-0 bg-[rgb(0_0_0/0.52)] transition-[clip-path] duration-[320ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
         style={{ clipPath: cutout(settled ? rect : null) }}
         aria-hidden="true"
       />
       {rect && (
         <div
-          className="absolute ring-2 ring-accent transition-opacity duration-300"
+          className="absolute ring-2 ring-bui-brand transition-opacity duration-300"
           style={{
             left: rect.x,
             top: rect.y,
@@ -171,7 +172,7 @@ export function Spotlight({
             opacity: settled ? 1 : 0,
             borderRadius: RADIUS,
             boxShadow:
-              "0 0 0 5px color-mix(in srgb, var(--color-accent) 28%, transparent), 0 0 36px 6px color-mix(in srgb, var(--color-accent) 30%, transparent)",
+              "0 0 0 5px color-mix(in oklch, var(--b-brand) 26%, transparent), 0 0 36px 6px color-mix(in oklch, var(--b-brand) 24%, transparent)",
           }}
           aria-hidden="true"
         />
@@ -185,7 +186,7 @@ export function Spotlight({
         <div
           role="dialog"
           className={cn(
-            "flex items-start gap-3 rounded-2xl border border-hairline/50 bg-panel p-3.5 shadow-[0_24px_60px_-20px_rgba(0,0,0,0.6)]",
+            "bui-flyout flex items-start gap-3 p-3.5",
             rect
               ? beside
                 ? "origin-left"
@@ -196,7 +197,7 @@ export function Spotlight({
             settled ? "animate-spot-in motion-reduce:animate-none" : "opacity-0",
           )}
         >
-          <div className="shrink-0 drop-shadow-[0_6px_14px_rgba(0,0,0,0.35)]">
+          <div className="shrink-0 drop-shadow-[0_6px_14px_rgba(0,0,0,0.28)]">
             <MausAvatar
               color="green"
               state={mascot}
@@ -208,33 +209,24 @@ export function Spotlight({
             key={anchor ?? "centre"}
             className="min-w-0 flex-1 animate-rise motion-reduce:animate-none"
           >
-            <div className="text-[14px] leading-relaxed text-ink">
+            <div className="text-[14px] leading-5 text-bui-ink">
               {children}
             </div>
             <div className="mt-2.5 flex items-center gap-3">
               {primary && (
-                <button
-                  type="button"
-                  autoFocus
-                  onClick={primary.onClick}
-                  className="rounded-lg bg-accent px-3 py-1.5 text-[13px] font-medium text-white transition-transform duration-150 active:scale-[0.98]"
-                >
+                <BuiButton variant="primary" size="sm" autoFocus onClick={primary.onClick}>
                   {primary.label}
-                </button>
+                </BuiButton>
               )}
               {progress && (
-                <span className="text-[12px] tabular-nums text-ink-secondary">
+                <span className="text-[12px] tabular-nums text-bui-muted">
                   {progress}
                 </span>
               )}
               {secondary && (
-                <button
-                  type="button"
-                  onClick={secondary.onClick}
-                  className="ml-auto text-[12px] text-ink-secondary transition-colors hover:text-ink"
-                >
+                <BuiButton variant="ghost" size="xs" onClick={secondary.onClick} className="ms-auto text-bui-muted hover:text-bui-ink">
                   {secondary.label}
-                </button>
+                </BuiButton>
               )}
             </div>
           </div>

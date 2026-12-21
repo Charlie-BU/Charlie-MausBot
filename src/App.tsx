@@ -1,4 +1,4 @@
-import { BuiIconButton, IconLoader } from "@/beautiful";
+import { BuiIconButton, BuiProgress, IconLoader } from "@/beautiful";
 import { BuiApp } from "@/beautiful/provider";
 import { watchWebBuild } from "@/lib/web-build";
 import { useBotListSwipe } from "@/hooks/use-bot-list-swipe";
@@ -393,7 +393,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
     <CliLoginCard />
   </>;
   return (
-    <div data-launch-waiting={loadWaitingFor(state) ?? undefined} data-look="app" className={cn("flex h-full min-w-0 flex-col max-md:overflow-x-clip", framed && "bg-frame")} onClickCapture={drawerOpen ? noteDrawerAction : undefined} onKeyDownCapture={drawerOpen ? noteDrawerAction : undefined}>
+    <div data-launch-waiting={loadWaitingFor(state) ?? undefined} data-look="app" className={cn("flex h-full min-w-0 flex-col max-md:overflow-x-clip", framed && "bg-bui-canvas")} onClickCapture={drawerOpen ? noteDrawerAction : undefined} onKeyDownCapture={drawerOpen ? noteDrawerAction : undefined}>
       <WindowFrameBar notifications={notificationFeed} />
       <BotLimitPopup />
       <ConversationShareDialogs />
@@ -421,7 +421,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
           aria-hidden
           data-sidebar-drawer-scrim=""
           onMouseDown={hideDrawer}
-          className={cn("absolute inset-0 z-30 bg-black/50 transition-opacity duration-200 motion-reduce:transition-none md:hidden", !drawerOpen && "pointer-events-none opacity-0")}
+          className={cn("absolute inset-0 z-30 bg-bui-scrim transition-opacity duration-200 motion-reduce:transition-none md:hidden", !drawerOpen && "pointer-events-none opacity-0")}
         />
       <PlacesRail />
       <NewLocalFromMenu />
@@ -429,7 +429,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
           the window's rail: its top corners and its bottom-left corner are round, and it runs to the window's right and
           bottom edges. */}
       <div data-window-card={framed ? "" : undefined}
-        className={framed ? "relative flex min-w-0 flex-1 flex-col overflow-clip rounded-t-[12px] rounded-bl-[12px] bg-app" : "contents"}>
+        className={framed ? "relative flex min-w-0 flex-1 flex-col overflow-clip rounded-t-[12px] rounded-bl-[12px] bg-bui-page shadow-bui-hairline" : "contents"}>
       {framed && strips}
       <div className={framed ? "relative flex min-h-0 flex-1" : "contents"}>
       <Sidebar
@@ -481,14 +481,14 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
       ) : noEngines ? (
         <NoEngines />
       ) : (
-        <main data-app-loading={loading.text} className="relative flex h-full min-w-0 flex-1 flex-col items-center justify-center gap-3 bg-app text-ink-secondary">
+        <main data-app-loading={loading.text} className="relative flex h-full min-w-0 flex-1 flex-col items-center justify-center gap-3 bg-bui-page text-bui-muted">
           <WindowDragStrip />
           <div className="w-full max-w-md"><ChatNotice notice={state.notice} /></div>
           {loading.busy && <IconLoader size={20} />}
           <div className="text-[14px]">{t(loading.text)}</div>
           {loading.command && (
             <div className="text-[12px]">
-            {t("app.loading.startServer")} <code className="rounded bg-raised px-1.5 py-0.5">pnpm dev:server</code>
+            {t("app.loading.startServer")} <code className="rounded-bui-chip bg-bui-inset px-1.5 py-0.5 font-mono shadow-bui-hairline">pnpm dev:server</code>
             </div>
           )}
         </main>
@@ -523,7 +523,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
       </div>
       {settingsMotion.shown && <SettingsModal open={state.appSettingsOpen} pendingFallback={state.appSettingsOpen && (
         <SettingsDialog title={t("settings.title")} onClose={() => dispatch({ type: "toggleAppSettings", open: false })}>
-          <progress className="h-1 w-full accent-accent" aria-label={t("settings.title")} />
+          <BuiProgress label={t("settings.title")} />
         </SettingsDialog>
       )} />}
       {cloudAddOpened.current && <CloudAddDialog />}

@@ -1,5 +1,4 @@
-// A new organization on the Team plan the person pays for, from the rail's ＋: a name and a color, then it is added at once
-// (no checkout, nothing to pay) and its circle shows it being set up. Main asks the Admin; the page sees only what it says.
+import { BuiButton, BuiInput } from "@/beautiful";
 import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 import type { CloudSwatch, OrganizationBlock } from "../../../electron/cloud-list.mjs";
@@ -45,24 +44,24 @@ export function NewOrganization({ onBack, onClose }: { onBack: (() => void) | nu
   return <form data-place-add="organization" className="flex flex-col gap-4 px-[30px] pb-[26px] pt-7" onSubmit={(event) => { event.preventDefault(); void create(); }}>
     {onBack && <div><BackLink label={t("rail.back")} onClick={onBack} /></div>}
     <Heading title={t("rail.org")} sub={t("rail.orgLede")} />
-    <label className="flex flex-col gap-1.5 text-[13px] font-medium text-ink">{t("rail.orgName")}
-      <input data-autofocus value={name} maxLength={CLOUD_LIST_NAME_LIMIT} placeholder={t("rail.orgPlaceholder")} disabled={busy} onChange={(event) => setName(event.target.value)} className={FIELD} />
+    <label className="flex flex-col gap-1.5 text-[13px] font-medium text-bui-ink">{t("rail.orgName")}
+      <BuiInput dataAttributes={{ "data-autofocus": "true" }} value={name} maxLength={CLOUD_LIST_NAME_LIMIT} placeholder={t("rail.orgPlaceholder")} disabled={busy} onChange={(value) => setName(value)} className={FIELD} />
     </label>
     <div className="flex flex-col gap-1.5">
-      <span aria-hidden="true" className="text-[13px] font-medium text-ink">{t("rail.orgColor")}</span>
+      <span aria-hidden="true" className="text-[13px] font-medium text-bui-ink">{t("rail.orgColor")}</span>
       <SwatchRadios value={color} onChange={setColor} label={t("rail.orgColor")} disabled={busy} />
     </div>
-    <div className="flex items-center gap-3 rounded-xl border border-hairline/70 bg-card/70 px-4 py-3">
-      <span aria-hidden="true" className={cn("grid size-10 shrink-0 place-items-center rounded-full text-[14px] font-semibold", color === "slate" ? "bg-raised text-ink" : "text-white")}
+    <div className="flex items-center gap-3 rounded-xl bg-bui-inset px-4 py-3 shadow-bui-hairline">
+      <span aria-hidden="true" className={cn("grid size-10 shrink-0 place-items-center rounded-full text-[14px] font-semibold", color === "slate" ? "bg-bui-hover text-bui-ink" : "text-[rgb(255_255_255)]")}
         style={color === "slate" ? undefined : { background: swatchFill(color) }}>{placeInitials(shown || t("rail.org"))}</span>
       <span className="min-w-0">
-        <span data-org-preview className="block truncate text-[14px] font-semibold text-ink">{shown || t("rail.org")}</span>
-        {facts && <span data-org-count className="block text-[13px] text-ink-secondary">{t("rail.orgCount", { count: Math.min(facts.count + 1, facts.max), max: facts.max })}</span>}
+        <span data-org-preview className="block truncate text-[14px] font-semibold text-bui-ink">{shown || t("rail.org")}</span>
+        {facts && <span data-org-count className="block text-[13px] text-bui-muted">{t("rail.orgCount", { count: Math.min(facts.count + 1, facts.max), max: facts.max })}</span>}
       </span>
     </div>
-    {(blocked || problem) && <p role="alert" data-org-problem className="text-[13px] leading-relaxed text-danger">{t(blocked ?? problem!)}</p>}
-    <button type="submit" className={PRIMARY_WIDE} disabled={busy || !shown || Boolean(blocked)}>
+    {(blocked || problem) && <p role="alert" data-org-problem className="text-[13px] leading-5 text-bui-danger">{t(blocked ?? problem!)}</p>}
+    <BuiButton htmlType="submit" variant="primary" className={PRIMARY_WIDE} disabled={busy || !shown || Boolean(blocked)}>
       {busy && <Loader2 size={15} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}{t("rail.orgCreate")}
-    </button>
+    </BuiButton>
   </form>;
 }

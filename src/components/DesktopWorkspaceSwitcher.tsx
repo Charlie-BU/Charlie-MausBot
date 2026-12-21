@@ -1,3 +1,4 @@
+import { BuiButton } from "@/beautiful";
 import { useEffect, useState } from "react";
 import { ChevronDown, Cloud, Laptop } from "lucide-react";
 import { track } from "@/lib/analytics";
@@ -20,7 +21,7 @@ export function endCloudHowTo(dispatch: (action: Action) => void): void {
 }
 
 function PowerLine({ text }: { text: string }) {
-  return <span className="font-normal text-ink-secondary"> · {text}</span>;
+  return <span className="font-normal text-bui-muted"> · {text}</span>;
 }
 
 /** Whether a plan sleeps when idle, from main's verified plan: an active plan whose Cloud the Admin never sleeps does not;
@@ -100,20 +101,20 @@ function Switcher({ compact = false, inline = false, pill = false, rail = false,
     if (!cloudHome && !current?.home) return null;
     const whose = owner ? t("sidebar.cloudOwner", { email: owner }) : "";
     const label = `${withPower(cloudName)}${whose ? ` · ${whose}` : ""}`;
-    if (rail) return <div data-cloud-home-indicator data-workspace-switcher="rail" role="img" aria-label={label} title={label} className="flex size-9 items-center justify-center text-ink-secondary">
+    if (rail) return <div data-cloud-home-indicator data-workspace-switcher="rail" role="img" aria-label={label} title={label} className="flex size-9 items-center justify-center text-bui-muted">
       <Cloud size={18} aria-hidden="true" />
     </div>;
     if (inline) return <div data-cloud-home-indicator data-workspace-switcher="inline" title={label}
-      className={pill ? "flex h-8 min-w-0 items-center gap-1 rounded-full bg-raised/50 px-3 text-[13px] font-medium text-ink" : "flex min-w-0 items-center gap-1.5 px-1.5 text-[13px] font-medium text-ink"}>
-      <Cloud size={pill ? 15 : 14} aria-hidden="true" className={pill ? "hidden shrink-0 text-ink-secondary @max-[124px]/sidebar-top:block" : "shrink-0 text-ink-secondary"} />
+      className={pill ? "flex h-8 min-w-0 items-center gap-1 rounded-full bg-bui-inset px-3 text-[13px] font-medium text-bui-ink shadow-bui-hairline" : "flex min-w-0 items-center gap-1.5 px-1.5 text-[13px] font-medium text-bui-ink"}>
+      <Cloud size={pill ? 15 : 14} aria-hidden="true" className={pill ? "hidden shrink-0 text-bui-muted @max-[124px]/sidebar-top:block" : "shrink-0 text-bui-muted"} />
       <span className={pill ? "min-w-0 truncate @max-[124px]/sidebar-top:hidden" : "min-w-0 truncate"}>{cloudName}</span>
       {(onLine || whose) && <span className="sr-only">{onLine ? ` · ${onLine}` : ""}{whose ? ` · ${whose}` : ""}</span>}
     </div>;
     return <div data-cloud-home-indicator className={cn("py-1.5", compact ? "px-2" : "px-3")}>
-      <div title={label} className={cn("flex items-center gap-2 py-2 text-[13px] font-medium text-ink", compact ? "justify-center px-1" : "px-2")}>
-        <Cloud size={16} aria-hidden="true" className="shrink-0 text-ink-secondary" />
+      <div title={label} className={cn("flex items-center gap-2 py-2 text-[13px] font-medium text-bui-ink", compact ? "justify-center px-1" : "px-2")}>
+        <Cloud size={16} aria-hidden="true" className="shrink-0 text-bui-muted" />
         {compact ? <span className="sr-only">{label}</span> : <span className="min-w-0 flex-1 truncate">{cloudName}{onLine && <PowerLine text={onLine} />}
-          {whose && <span className="block truncate text-[12px] font-normal text-ink-secondary">{whose}</span>}</span>}
+          {whose && <span className="block truncate text-[12px] font-normal text-bui-muted">{whose}</span>}</span>}
       </div>
     </div>;
   }
@@ -123,38 +124,38 @@ function Switcher({ compact = false, inline = false, pill = false, rail = false,
   const title = current?.origin ? `${shown} · ${current.origin}` : shown;
   const label = t("sidebar.switchServer", { name: shown });
   if (rail) return <div data-workspace-switcher="rail" className="relative">
-    <button type="button" aria-label={label} aria-haspopup="menu" aria-expanded={open} data-cloud-home-indicator={cloudHome || undefined}
-      data-tour="server-switcher" title={title} onClick={openMenu} className={cn(SIMPLE_RAIL_BUTTON, "aria-expanded:bg-raised")}
+    <BuiButton variant="ghost" size="sm" aria-label={label} aria-haspopup="menu" aria-expanded={open} data-cloud-home-indicator={cloudHome || undefined}
+      data-tour="server-switcher" title={title} onClick={openMenu} className={cn(SIMPLE_RAIL_BUTTON, "p-0 aria-expanded:bg-bui-hover")}
       style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}>
       {cloudColor(current?.color) ? <CloudTile color={current?.color} size={18} /> : <Icon size={18} aria-hidden="true" />}
-    </button>
-    {error && <p role="alert" className="absolute bottom-0 left-full z-40 ml-2 w-56 rounded-md bg-menu px-2 py-1 text-[11px] text-danger shadow-lg">{error}</p>}
-    {waking && !error && <p role="status" data-cloud-waking className="absolute bottom-0 left-full z-40 ml-2 w-56 rounded-md bg-menu px-2 py-1 text-[11px] text-ink-secondary shadow-lg">{waking}</p>}
+    </BuiButton>
+    {error && <p role="alert" className="bui-flyout absolute bottom-0 left-full z-40 ml-2 w-56 px-2.5 py-1.5 text-[11.5px] text-bui-danger">{error}</p>}
+    {waking && !error && <p role="status" data-cloud-waking className="bui-flyout absolute bottom-0 left-full z-40 ml-2 w-56 px-2.5 py-1.5 text-[11.5px] text-bui-muted">{waking}</p>}
   </div>;
   if (inline) return <div data-workspace-switcher="inline" className="flex min-w-0">
-    <button type="button" aria-label={label} aria-haspopup="menu" aria-expanded={open} data-cloud-home-indicator={cloudHome || undefined}
+    <BuiButton variant="ghost" size="sm" aria-label={label} aria-haspopup="menu" aria-expanded={open} data-cloud-home-indicator={cloudHome || undefined}
       data-tour="server-switcher" title={title} onClick={openMenu}
       className={pill
-        ? "flex h-8 min-w-0 max-w-full items-center gap-1 overflow-hidden rounded-full bg-raised/50 pl-2.5 pr-1.5 text-left text-[13px] font-medium text-ink interaction:bg-raised aria-expanded:bg-raised focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
-        : "flex h-7 min-w-0 max-w-full items-center gap-1.5 overflow-hidden rounded-md px-1.5 text-left text-[13px] font-medium text-ink interaction:bg-raised/50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"}
+        ? "flex h-8 min-w-0 max-w-full items-center justify-start gap-1 overflow-hidden rounded-full bg-bui-inset ps-2.5 pe-1.5 text-start text-[13px] font-medium text-bui-ink shadow-bui-hairline hover:bg-bui-hover aria-expanded:bg-bui-hover"
+        : "flex h-7 min-w-0 max-w-full items-center justify-start gap-1.5 overflow-hidden rounded-bui-control px-1.5 text-start text-[13px] font-medium text-bui-ink hover:bg-bui-hover"}
       style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}>
-      {cloudColor(current?.color) ? <CloudTile color={current?.color} size={16} /> : <Icon size={pill ? 15 : 14} aria-hidden="true" data-switcher-icon className={pill ? "hidden shrink-0 text-ink-secondary @max-[124px]/sidebar-top:block" : "shrink-0 text-ink-secondary"} />}
-      <span className={pill ? "min-w-0 truncate @max-[124px]/sidebar-top:hidden" : "min-w-0 truncate @max-[96px]/sidebar-top:hidden"}>{name}</span>
-      <ChevronDown size={pill ? 12 : 11} aria-hidden="true" className={pill ? "shrink-0 text-ink-tertiary" : "shrink-0 text-ink-secondary"} />
-    </button>
-    {error && <p role="alert" className="absolute right-2 top-full z-40 mt-1 w-56 max-w-[calc(100%-1rem)] rounded-md bg-menu px-2 py-1 text-[11px] text-danger shadow-lg">{error}</p>}
-    {waking && !error && <p role="status" data-cloud-waking className="absolute right-2 top-full z-40 mt-1 w-56 max-w-[calc(100%-1rem)] rounded-md bg-menu px-2 py-1 text-[11px] text-ink-secondary shadow-lg">{waking}</p>}
+      {cloudColor(current?.color) ? <CloudTile color={current?.color} size={16} /> : <Icon size={pill ? 15 : 14} aria-hidden="true" data-switcher-icon className={pill ? "hidden shrink-0 text-bui-muted @max-[124px]/sidebar-top:block" : "shrink-0 text-bui-muted"} />}
+      <span className={pill ? "block min-w-0 truncate @max-[124px]/sidebar-top:hidden" : "block min-w-0 truncate @max-[96px]/sidebar-top:hidden"}>{name}</span>
+      <ChevronDown size={pill ? 12 : 11} aria-hidden="true" className={pill ? "shrink-0 text-bui-faint" : "shrink-0 text-bui-muted"} />
+    </BuiButton>
+    {error && <p role="alert" className="bui-flyout absolute right-2 top-full z-40 mt-1 w-56 max-w-[calc(100%-1rem)] px-2.5 py-1.5 text-[11.5px] text-bui-danger">{error}</p>}
+    {waking && !error && <p role="status" data-cloud-waking className="bui-flyout absolute right-2 top-full z-40 mt-1 w-56 max-w-[calc(100%-1rem)] px-2.5 py-1.5 text-[11.5px] text-bui-muted">{waking}</p>}
   </div>;
   return <div className={cn("py-1.5", compact ? "px-2" : "px-3")}>
-    <button type="button" aria-label={label} aria-haspopup="menu" aria-expanded={open} data-cloud-home-indicator={cloudHome || undefined}
+    <BuiButton variant="ghost" aria-label={label} aria-haspopup="menu" aria-expanded={open} data-cloud-home-indicator={cloudHome || undefined}
       data-tour="server-switcher" title={title}
       onClick={openMenu}
-      className={cn("flex w-full items-center gap-2 rounded-lg py-2 text-left text-[13px] font-medium text-ink interaction:bg-raised/50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus", compact ? "justify-center px-1" : "px-2")}
+      className={cn("flex h-auto w-full items-center gap-2 rounded-bui-control py-2 text-start text-[13px] font-medium text-bui-ink hover:bg-bui-hover", compact ? "justify-center px-1" : "justify-start px-2")}
       style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}>
-      {cloudColor(current?.color) ? <CloudTile color={current?.color} size={20} /> : <Icon size={16} className="shrink-0 text-ink-secondary" />}
-      {!compact && <><span className="min-w-0 flex-1 truncate">{name}{cloudHome && onLine && <PowerLine text={onLine} />}</span><ChevronDown size={13} className="shrink-0 text-ink-secondary" /></>}
-    </button>
-    {error && <p role="alert" className="mt-1 text-[11px] text-danger">{error}</p>}
-    {waking && !error && <p role="status" data-cloud-waking className="mt-1 text-[11px] text-ink-secondary">{waking}</p>}
+      {cloudColor(current?.color) ? <CloudTile color={current?.color} size={20} /> : <Icon size={16} className="shrink-0 text-bui-muted" />}
+      {!compact && <><span className="block min-w-0 flex-1 truncate">{name}{cloudHome && onLine && <PowerLine text={onLine} />}</span><ChevronDown size={13} className="shrink-0 text-bui-muted" /></>}
+    </BuiButton>
+    {error && <p role="alert" className="mt-1 text-[11px] text-bui-danger">{error}</p>}
+    {waking && !error && <p role="status" data-cloud-waking className="mt-1 text-[11px] text-bui-muted">{waking}</p>}
   </div>;
 }

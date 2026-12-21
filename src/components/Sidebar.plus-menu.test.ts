@@ -39,6 +39,7 @@ vi.mock("@/state/store", async (importOriginal) => {
   return { ...original, useStore: () => ({ state: { ...original.initialState, ...fixture.team ? { config: { team: { id: "acme", name: "Acme" } } } : {}, ...fixture.state }, dispatch: vi.fn() }) };
 });
 
+import { BuiButton } from "@/beautiful";
 import { Sidebar } from "./Sidebar";
 const drawSidebar = (Sidebar as unknown as { type: (props: import("react").ComponentProps<typeof Sidebar>) => import("react").ReactNode }).type;
 
@@ -46,7 +47,8 @@ type Props = { children?: ReactNode; onClick?: () => void; role?: string; classN
 function nodes(value: ReactNode): ReactElement<Props>[] {
   return Children.toArray(value).flatMap((child) => {
     if (!isValidElement<Props>(child)) return [];
-    return [child, ...nodes(child.props.children)];
+    const element = child.type === BuiButton ? (BuiButton(child.props as Parameters<typeof BuiButton>[0]) as ReactElement<Props>) : child;
+    return [element, ...nodes(element.props.children)];
   });
 }
 function words(value: ReactNode): string {

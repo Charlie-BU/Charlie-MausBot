@@ -34,7 +34,7 @@ export function PlaceLookRows() {
   return <>
     {look && <div data-place-look={look.change ?? "locked"}>
       <SettingRow title={t("placeLook.sidebarColor")} subtitle={t("placeLook.colorLine", { place: place.name })}
-        message={outcome === "failed" ? <p role="alert" className="text-danger">{t("placeLook.failed")}</p> : note && <p className="text-ink-secondary">{note}</p>}>
+        message={outcome === "failed" ? <p role="alert" className="text-bui-danger">{t("placeLook.failed")}</p> : note && <p className="text-bui-muted">{note}</p>}>
         <SwatchRadios value={pending ?? look.swatch} onChange={choose} label={computer ? t("placeLook.sidebarColor") : t("placeLook.aria", { name: place.name })}
           disabled={locked} offset="menu" none />
       </SettingRow>

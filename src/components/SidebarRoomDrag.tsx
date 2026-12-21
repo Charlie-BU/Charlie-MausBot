@@ -153,7 +153,7 @@ export function useSidebarRoomDrag({ dispatch, announce, enabled, groups }: {
       const place = on && drop?.groupId === groupId ? drop.place : null;
       return (
         <div key={groupId} className={cn("relative flex flex-col [gap:inherit]", on && dragging === groupId && "opacity-40")} {...(on ? row(groupId) : {})}>
-          {place && <span aria-hidden="true" className={cn("pointer-events-none absolute inset-x-2 z-10 h-0.5 rounded-full bg-accent", place === "before" ? "-top-[2px]" : "-bottom-[2px]")} />}
+          {place && <span aria-hidden="true" className={cn("pointer-events-none absolute inset-x-2 z-10 h-0.5 rounded-full bg-bui-brand", place === "before" ? "-top-[2px]" : "-bottom-[2px]")} />}
           {item}
         </div>
       );

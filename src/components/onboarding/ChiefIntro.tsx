@@ -1,3 +1,4 @@
+import { BuiButton } from "@/beautiful";
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type SyntheticEvent } from "react";
 import { Crown } from "lucide-react";
 import { BotAvatar, MausAvatar } from "@/components/Avatar";
@@ -13,12 +14,10 @@ export const CHIEF_GUARD_MS = 300;
 /** The dialog and its scrim fade out (opacity only), and a reduced-motion landing crossfades, over this long. */
 export const CHIEF_FADE_MS = 150;
 const AVATAR_SIZE = 64;
-const SECONDARY = "ui-button ui-button-pill";
-const PRIMARY = "ui-button ui-button-pill ui-button-primary";
 
 function ChiefBadge() {
   return (
-    <span aria-hidden="true" data-chief-badge="" className="absolute bottom-0 right-0 flex size-4 items-center justify-center rounded-full bg-(--identity-orange) text-white ring-2 ring-menu">
+    <span aria-hidden="true" data-chief-badge="" className="absolute bottom-0 end-0 flex size-4 items-center justify-center rounded-full bg-(--identity-orange) text-[rgb(255_255_255)] ring-2 ring-bui-surface">
       <Crown size={9} strokeWidth={2.5} fill="currentColor" />
     </span>
   );
@@ -126,12 +125,12 @@ export function ChiefIntro({ replay, onDone, onLeave }: { replay: boolean; onDon
       onClickCapture={early}
       onKeyDownCapture={(event) => (event.key === "Enter" || event.key === " ") && early(event)}
       data-chief-intro={choosing ? "choose" : "intro"}
-      className={cn("ui-modal animate-pop-in w-[min(440px,calc(100vw-32px))] border-0 outline-none", leaving && "pointer-events-none")}
+      className={cn("bui-modal animate-pop-in w-[min(440px,calc(100vw-32px))] outline-none", leaving && "pointer-events-none")}
     >
       {choosing ? (
         <div className="p-4">
-          <h2 id="chief-intro-title" className="text-[14px] font-medium leading-5 text-ink">{t("onboarding.chief.chooseTitle")}</h2>
-          <div role="radiogroup" aria-labelledby="chief-intro-title" className="-mx-2 mt-2 max-h-[282px] overflow-y-auto px-2 [scrollbar-width:thin]">
+          <h2 id="chief-intro-title" className="text-[14px] font-medium leading-5 text-bui-ink">{t("onboarding.chief.chooseTitle")}</h2>
+          <div role="radiogroup" aria-labelledby="chief-intro-title" className="bui-scroll -mx-2 mt-2 max-h-[282px] overflow-y-auto px-2">
             {choices.map((bot) => {
               const able = canLead(bot, state.instances);
               const checked = picked === bot.id;
@@ -152,21 +151,21 @@ export function ChiefIntro({ replay, onDone, onLeave }: { replay: boolean; onDon
                     }
                   }}
                   className={cn("flex min-h-10 items-center gap-2 rounded-lg p-2 transition-colors focus-visible:outline-offset-[-2px]",
-                    able ? "cursor-pointer interaction:bg-raised/50" : "opacity-40", checked && "bg-ink/[0.06]")}
+                    able ? "cursor-pointer hover:bg-bui-hover" : "opacity-40", checked && "bg-bui-selected")}
                 >
                   <BotAvatar bot={bot} size={24} />
-                  <span className="min-w-0 flex-1 truncate text-[13px] leading-[18px] text-ink">{bot.name}</span>
+                  <span className="min-w-0 flex-1 truncate text-[13px] leading-[18px] text-bui-ink">{bot.name}</span>
                   <span aria-hidden="true" className={cn("size-4 shrink-0 rounded-full border-[1.5px]",
-                    checked ? "border-ink bg-ink shadow-[inset_0_0_0_3px_var(--color-menu)]" : "border-ink/30")} />
+                    checked ? "border-bui-ink bg-bui-ink shadow-[inset_0_0_0_3px_var(--b-surface)]" : "border-bui-line-strong")} />
                 </div>
               );
             })}
           </div>
           <div className="mt-4 flex justify-end gap-2">
-            <button type="button" onClick={() => setChoosing(false)} className={SECONDARY}>{t("onboarding.back")}</button>
-            <button type="button" data-chief-confirm="" disabled={!choice || leaving} onClick={() => choice && keep(choice)} className={PRIMARY}>
+            <BuiButton onClick={() => setChoosing(false)} className="rounded-full">{t("onboarding.back")}</BuiButton>
+            <BuiButton variant="primary" data-chief-confirm="" disabled={!choice || leaving} onClick={() => choice && keep(choice)} className="rounded-full">
               {t("onboarding.chief.confirm")}
-            </button>
+            </BuiButton>
           </div>
         </div>
       ) : (
@@ -177,19 +176,19 @@ export function ChiefIntro({ replay, onDone, onLeave }: { replay: boolean; onDon
               <ChiefBadge />
             </span>
             <div className="flex flex-col gap-2">
-              <h2 id="chief-intro-title" className="text-[17px] font-medium leading-6 tracking-[-0.008em] text-ink">{t("onboarding.chief.title")}</h2>
-              <p className="text-[14px] leading-5 text-ink-secondary">{t("onboarding.chief.body")}</p>
+              <h2 id="chief-intro-title" className="text-[17px] font-semibold leading-6 tracking-[-0.012em] text-bui-ink">{t("onboarding.chief.title")}</h2>
+              <p className="text-[14px] leading-5 text-bui-muted">{t("onboarding.chief.body")}</p>
             </div>
           </div>
           <div className={cn("p-4", choices.length > 0 && "grid grid-cols-2 gap-2")}>
             {choices.length > 0 && (
-              <button type="button" data-chief-choose="" onClick={() => { setPicked(null); setChoosing(true); }} className={cn(SECONDARY, "min-w-0")}>
+              <BuiButton data-chief-choose="" onClick={() => { setPicked(null); setChoosing(true); }} className="min-w-0 justify-center rounded-full">
                 <span className="truncate">{t("onboarding.chief.choose")}</span>
-              </button>
+              </BuiButton>
             )}
-            <button type="button" data-primary="" data-chief-create="" onClick={create} disabled={!maus} className={cn(PRIMARY, "w-full min-w-0")}>
+            <BuiButton variant="primary" data-primary="" data-chief-create="" onClick={create} disabled={!maus} className="w-full min-w-0 justify-center rounded-full">
               <span className="truncate">{t("onboarding.chief.create")}</span>
-            </button>
+            </BuiButton>
           </div>
         </>
       )}

@@ -70,7 +70,10 @@ type Props = { children?: ReactNode; className?: string; style?: Record<string, 
 function nodes(value: ReactNode): ReactElement<Props>[] {
   return Children.toArray(value).flatMap((child) => {
     if (!isValidElement<Props>(child)) return [];
-    return [child, ...nodes(child.props.children)];
+    const element = typeof child.type === "function" && child.type.name === "BuiButton"
+      ? ((child.type as (props: Props) => ReactElement<Props>)(child.props))
+      : child;
+    return [element, ...nodes(element.props.children)];
   });
 }
 function render(collapseToIcons = false) {
@@ -140,24 +143,24 @@ describe("Simple-mode sidebar layout", () => {
     expect(nodes(head.props.children).some((node) => node.type === SidebarTileGrid)).toBe(true);
     const list = simple.tree.find((node) => node.type === GlassScroller)!;
     expect(nodes(list.props.children).some((node) => node.type === SidebarTileGrid)).toBe(false);
-    expect(simple.root.props.className).toContain("max-md:[--scroll-fade-surface:var(--color-app)]");
+    expect(simple.root.props.className).toContain("max-md:[--scroll-fade-surface:var(--b-canvas)]");
     fixture.advanced = true;
     const advanced = render();
     expect(advanced.tree.find((node) => node.type === GlassScrollFrame)!.props.fade).toBe(true);
-    expect(advanced.root.props.className).toContain("max-md:[--scroll-fade-surface:var(--color-app)]");
+    expect(advanced.root.props.className).toContain("max-md:[--scroll-fade-surface:var(--b-canvas)]");
   });
 
 
   it("draws the same faint edge in both modes, with the same footer in both modes", () => {
     const footer = (tree: ReactElement<Props>[]) => tree.some((node) => node.type === SidebarFooter);
     const simple = render();
-    expect(simple.root.props.className).toContain("border-r-[0.5px] border-edge");
+    expect(simple.root.props.className).toContain("border-r-[0.5px] border-bui-line");
     expect(simple.root.props.className).not.toContain("border-hairline");
     expect(footer(simple.tree)).toBe(true);
     fixture.values = [];
     fixture.advanced = true;
     const advanced = render();
-    expect(advanced.root.props.className).toContain("border-r-[0.5px] border-edge");
+    expect(advanced.root.props.className).toContain("border-r-[0.5px] border-bui-line");
     expect(footer(advanced.tree)).toBe(true);
   });
 

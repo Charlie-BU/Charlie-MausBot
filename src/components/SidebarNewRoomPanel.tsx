@@ -1,3 +1,4 @@
+import { BuiButton, BuiInput, useBuiScope } from "@/beautiful";
 import { useState } from "react";
 import { track } from "@/lib/analytics";
 import { useStore } from "@/state/store";
@@ -11,6 +12,7 @@ export function NewRoomPanel({ onClose }: { onClose: () => void }) {
   const [name, setName] = useState("");
   const [section, setSection] = useState("");
   const [picked, setPicked] = useState<Set<string>>(new Set());
+  const scope = useBuiScope("fixed inset-0 z-40 flex items-center justify-center bg-bui-scrim p-4");
   const bots = state.bots.filter((b) => !b.hidden);
   const toggle = (id: string) =>
     setPicked((prev) => {
@@ -32,55 +34,57 @@ export function NewRoomPanel({ onClose }: { onClose: () => void }) {
   };
   return (
     <div
-      className="fixed inset-0 z-40 flex items-center justify-center bg-black/40"
+      {...scope}
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
-      <div className="w-[340px] rounded-2xl border border-hairline/50 bg-card p-4 shadow-2xl">
-        <div className="mb-3 text-[15px] font-semibold text-ink">{t("sidebar.newChannel.title")}</div>
-        <input
-          autoFocus
-          maxLength={100}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          onKeyDown={(e) => {
-            if (imeComposing(e.nativeEvent)) { e.stopPropagation(); return; }
-            if (e.key === "Enter") create();
-            if (e.key === "Escape") onClose();
-          }}
-          aria-label={t("sidebar.newChannel.nameLabel")}
-          placeholder={t("sidebar.newChannel.name")}
-          className="mb-3 w-full rounded-lg bg-raised/70 px-3 py-2 text-[14px] text-ink placeholder:text-ink-secondary focus:outline-none"
-        />
-        <input
-          value={section}
-          maxLength={60}
-          onChange={(e) => setSection(e.target.value)}
-          onKeyDown={(e) => {
-            if (imeComposing(e.nativeEvent)) { e.stopPropagation(); return; }
-            if (e.key === "Enter") create();
-            if (e.key === "Escape") onClose();
-          }}
-          placeholder={t("sidebar.newChannel.context")}
-          aria-label={t("sidebar.newChannel.contextAria")}
-          className="mb-3 w-full rounded-lg bg-raised/70 px-3 py-2 text-[14px] text-ink placeholder:text-ink-secondary focus:outline-none"
-        />
+      <div className="animate-pop-in w-[360px] max-w-full rounded-bui-window bg-bui-surface p-5 shadow-bui-overlay">
+        <div className="mb-3.5 text-[15px] font-semibold text-bui-ink">{t("sidebar.newChannel.title")}</div>
+        <div className="mb-3 flex flex-col gap-2.5">
+          <BuiInput
+            autoFocus
+            maxLength={100}
+            value={name}
+            onChange={setName}
+            onKeyDown={(e) => {
+              if (imeComposing(e.nativeEvent)) { e.stopPropagation(); return; }
+              if (e.key === "Enter") create();
+              if (e.key === "Escape") onClose();
+            }}
+            aria-label={t("sidebar.newChannel.nameLabel")}
+            placeholder={t("sidebar.newChannel.name")}
+          />
+          <BuiInput
+            value={section}
+            maxLength={60}
+            onChange={setSection}
+            onKeyDown={(e) => {
+              if (imeComposing(e.nativeEvent)) { e.stopPropagation(); return; }
+              if (e.key === "Enter") create();
+              if (e.key === "Escape") onClose();
+            }}
+            placeholder={t("sidebar.newChannel.context")}
+            aria-label={t("sidebar.newChannel.contextAria")}
+          />
+        </div>
         <BotPickerList
           bots={bots}
           picked={picked}
           onToggle={toggle}
           emptyHint={t("sidebar.newChannel.emptyHint")}
         />
-        <button
+        <BuiButton
+          variant="primary"
+          block
           onClick={create}
           disabled={!picked.size}
-          className="mt-3 w-full rounded-lg bg-accent py-2 text-[14px] font-medium text-white hover:brightness-110 disabled:opacity-40"
+          className="mt-3.5"
         >
           {picked.size === 0
             ? t("sidebar.newChannel.create")
             : picked.size === 1
               ? t("sidebar.newChannel.createOne")
               : t("sidebar.newChannel.createMany", { count: picked.size })}
-        </button>
+        </BuiButton>
       </div>
     </div>
   );

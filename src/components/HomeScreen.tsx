@@ -1,3 +1,4 @@
+import { BuiButton, useBuiScope } from "@/beautiful";
 import { useEffect, useState } from "react";
 import { activeLocale, t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
@@ -23,7 +24,6 @@ export function homeDay(at: number, now = Date.now()): string {
 
 /** The words for what the window is waiting on, and whether the person has anything to press. */
 export function homeScreenText(view: HomeView | null, now = Date.now()): { title: string; body: string | null; reason: string | null; action: HomeAction | null; busy: boolean } {
-  // A team's Cloud is named; My Cloud keeps its own words.
   const name = view?.name ?? null;
   const named = (plain: LocaleKey, withName: LocaleKey) => (name ? t(withName, { name }) : t(plain));
   if (view?.screen === "setup") return { title: named("homeScreen.setup", "homeScreen.setupNamed"), body: t(view.slow ? "cloudHome.slow" : "homeScreen.setupBody"), reason: null, action: null, busy: true };
@@ -31,7 +31,6 @@ export function homeScreenText(view: HomeView | null, now = Date.now()): { title
   if (view?.screen === "signin") return { title: named("homeScreen.signIn", "homeScreen.signInNamed"), body: t(view.other ? "homeScreen.signInOther" : "homeScreen.signInEnded"), reason: null, action: "sign-in", busy: false };
   if (view?.screen === "plan" && view.member && view.machine !== "failed") return { title: named("homeScreen.plan", "homeScreen.planNamed"), body: t("cloudHome.stoppedMember"), reason: null, action: null, busy: false };
   if (view?.screen === "plan") return { title: named("homeScreen.plan", "homeScreen.planNamed"), body: t(MACHINE[view.machine] ?? "cloudHome.failed"), reason: null, action: view.machine === "failed" ? null : "manage", busy: false };
-  // A Cloud the Admin's list says isn't running: what it is in plain words, with its one fitting action.
   if (view?.screen === "ended") return { title: named("cloudHome.ended", "cloudHome.endedNamed"), body: view.deleteAt ? t("cloudHome.endedFiles", { date: homeDay(view.deleteAt, now) }) : null,
     reason: null, action: "buy", busy: false };
   if (view?.screen === "checkout") return { title: named("cloudHome.checkout", "cloudHome.checkoutNamed"), body: null, reason: null, action: "continue", busy: false };
@@ -57,15 +56,15 @@ function RemoveFromList({ name, remove }: { name: string; remove: () => Promise<
   };
   return <div data-home-remove className="flex flex-col items-start gap-2">
     {asking
-      ? <div role="alertdialog" aria-label={t("rail.remove")} className="flex flex-col gap-2 rounded-xl border border-hairline/70 bg-card/70 px-4 py-3">
-        <p className="text-[13px] leading-relaxed text-ink">{t("rail.removeAsk", { name })}</p>
+      ? <div role="alertdialog" aria-label={t("rail.remove")} className="flex flex-col gap-2.5 rounded-bui-card bg-bui-surface px-4 py-3.5 shadow-bui-card">
+        <p className="text-[13px] leading-5 text-bui-ink">{t("rail.removeAsk", { name })}</p>
         <div className="flex gap-2">
-          <button type="button" data-home-remove-confirm className="ui-button ui-button-primary" disabled={busy} onClick={confirm}>{t("rail.removeYes")}</button>
-          <button type="button" className="ui-button" disabled={busy} onClick={() => setAsking(false)}>{t("rail.removeNo")}</button>
+          <BuiButton variant="primary" size="sm" data-home-remove-confirm disabled={busy} onClick={confirm}>{t("rail.removeYes")}</BuiButton>
+          <BuiButton size="sm" disabled={busy} onClick={() => setAsking(false)}>{t("rail.removeNo")}</BuiButton>
         </div>
       </div>
-      : <button type="button" data-home-remove-ask className="text-[13px] text-ink-secondary underline-offset-2 hover:text-ink hover:underline" onClick={() => { setSaid(null); setAsking(true); }}>{t("rail.remove")}</button>}
-    {said && <p role="alert" className="text-[13px] text-danger">{t(said === "refused" ? "rail.removeRefused" : "rail.removeFailed")}</p>}
+      : <BuiButton variant="link" size="sm" data-home-remove-ask onClick={() => { setSaid(null); setAsking(true); }}>{t("rail.remove")}</BuiButton>}
+    {said && <p role="alert" className="text-[13px] text-bui-danger">{t(said === "refused" ? "rail.removeRefused" : "rail.removeFailed")}</p>}
   </div>;
 }
 
@@ -79,11 +78,11 @@ function RemoveFromList({ name, remove }: { name: string; remove: () => Promise<
 export function HomeScreen({ bridge, manage }: { bridge: HomeBridge; manage?: () => Promise<void> }) {
   const [view, setView] = useState<HomeView | null>(null);
   const [failed, setFailed] = useState(false);
+  const scope = useBuiScope("flex min-h-screen items-center justify-center bg-bui-canvas px-6 text-bui-ink");
   useEffect(() => {
     let alive = true;
     const stop = bridge.onState((next) => setView(next));
     const again = () => { void bridge.retry().then((next) => { if (alive) setView(next); }).catch(() => {}); };
-    // Landing here any way at all (this computer's frozen copy answers every page with this screen) asks main to open home.
     void bridge.state().then((next) => { if (alive) setView(next); }).catch(() => {}).then(again);
     window.addEventListener("online", again);
     window.addEventListener("focus", again);
@@ -91,7 +90,6 @@ export function HomeScreen({ bridge, manage }: { bridge: HomeBridge; manage?: ()
   }, [bridge]);
   const text = homeScreenText(view);
   const act = (action: () => Promise<unknown>) => { setFailed(false); void action().catch(() => setFailed(true)); };
-  // Its checkout's page again when this app keeps it (the Cloud it is buying), else the Cloud page, where it can be paid.
   const reopen = window.ogb?.cloudAdd?.reopen;
   const run: Partial<Record<HomeAction, () => Promise<unknown>>> = {
     retry: () => bridge.retry().then((next) => setView(next)),
@@ -100,21 +98,21 @@ export function HomeScreen({ bridge, manage }: { bridge: HomeBridge; manage?: ()
   const button = text.action && text.action !== "sign-in" && text.action !== "manage" ? text.action : null;
   const removable = (view?.screen === "ended" || view?.screen === "payment") && view.removable === true && typeof bridge.remove === "function";
   return (
-    <main data-home-screen={view?.screen ?? "opening"} className="flex min-h-screen items-center justify-center bg-app px-6 text-ink" style={{ WebkitAppRegion: "drag" } as React.CSSProperties}>
+    <main {...scope} data-home-screen={view?.screen ?? "opening"} style={{ WebkitAppRegion: "drag" } as React.CSSProperties}>
       <div className="flex w-full max-w-[420px] flex-col items-start gap-3" style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}>
-        <p role="status" className="flex items-center gap-2 text-[20px] font-semibold">
-          {text.busy && <span aria-hidden="true" className="size-3.5 shrink-0 animate-spin rounded-full border-2 border-hairline border-t-accent" />}
+        <p role="status" className="flex items-center gap-2.5 text-[20px] font-semibold tracking-[-0.015em]">
+          {text.busy && <span aria-hidden="true" className="size-3.5 shrink-0 animate-spin rounded-full border-2 border-bui-line border-t-bui-ink" />}
           {text.title}
         </p>
-        {text.body && <p className="text-[14px] leading-relaxed text-ink-secondary">{text.body}</p>}
+        {text.body && <p className="text-[14px] leading-5 text-bui-muted">{text.body}</p>}
         {view?.screen === "setup" && <CloudSetupSteps step={view.step ?? "reserving"} />}
-        {text.reason && <p data-home-reason className="text-[13px] leading-relaxed text-ink-secondary">{text.reason}</p>}
-        {text.action === "sign-in" && <button type="button" className="ui-button ui-button-primary mt-2" onClick={() => act(() => bridge.signIn())}>{t("homeScreen.signInButton")}</button>}
-        {text.action === "manage" && manage && <button type="button" className="ui-button mt-2" onClick={() => act(manage)}>{t("cloudAccount.manageInBrowser")}</button>}
-        {button && run[button] && <button type="button" data-home-action={button} className={button === "retry" ? "ui-button mt-2" : "ui-button ui-button-primary mt-2"}
-          onClick={() => act(run[button]!)}>{t(BUTTON[button])}</button>}
+        {text.reason && <p data-home-reason className="text-[13px] leading-5 text-bui-muted">{text.reason}</p>}
+        {text.action === "sign-in" && <BuiButton variant="primary" className="mt-2" onClick={() => act(() => bridge.signIn())}>{t("homeScreen.signInButton")}</BuiButton>}
+        {text.action === "manage" && manage && <BuiButton className="mt-2" onClick={() => act(manage)}>{t("cloudAccount.manageInBrowser")}</BuiButton>}
+        {button && run[button] && <BuiButton variant={button === "retry" ? "default" : "primary"} data-home-action={button} className="mt-2"
+          onClick={() => act(run[button]!)}>{t(BUTTON[button])}</BuiButton>}
         {removable && <RemoveFromList name={view.name ?? t("cloudSetup.myCloud")} remove={() => bridge.remove!()} />}
-        {failed && <p role="alert" className="text-[13px] text-danger">{t("cloudAccount.actionFailed")}</p>}
+        {failed && <p role="alert" className="text-[13px] text-bui-danger">{t("cloudAccount.actionFailed")}</p>}
       </div>
     </main>
   );
@@ -124,11 +122,12 @@ export function HomeScreen({ bridge, manage }: { bridge: HomeBridge; manage?: ()
  * the page never asks for a code. Anywhere else (a browser, another server) the sign-in page shows as before. */
 export function SignedOutAtHome({ bridge, fallback }: { bridge: Pick<HomeBridge, "repair">; fallback: React.ReactNode }) {
   const [refused, setRefused] = useState(false);
+  const scope = useBuiScope("flex min-h-screen items-center justify-center bg-bui-canvas px-6 text-bui-ink");
   useEffect(() => { void bridge.repair().catch(() => setRefused(true)); }, [bridge]);
   if (refused) return <>{fallback}</>;
   return (
-    <main data-home-screen="opening" className="flex min-h-screen items-center justify-center bg-app px-6 text-ink">
-      <p role="status" className="w-full max-w-[420px] text-[20px] font-semibold">{t("homeScreen.opening")}</p>
+    <main {...scope} data-home-screen="opening">
+      <p role="status" className="w-full max-w-[420px] text-[20px] font-semibold tracking-[-0.015em]">{t("homeScreen.opening")}</p>
     </main>
   );
 }

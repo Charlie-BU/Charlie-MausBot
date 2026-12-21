@@ -23,12 +23,14 @@ vi.mock("react", async (original) => ({
     fixture.effects.push(effect);
   },
 }));
+import { BuiButton } from "@/beautiful";
 import { OrganisationRow } from "./OrganisationRow";
 
 type Node = ReactElement<{ children?: ReactNode; disabled?: boolean; onClick?: () => void }>;
 function nodes(value: ReactNode): Node[] {
   if (!isValidElement(value)) return [];
   const node = value as Node;
+  if (node.type === BuiButton) return nodes(BuiButton(node.props as never));
   return [node, ...Children.toArray(node.props.children).flatMap(nodes)];
 }
 function text(value: ReactNode): string {

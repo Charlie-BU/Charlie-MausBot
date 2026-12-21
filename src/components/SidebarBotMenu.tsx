@@ -1,3 +1,4 @@
+import { BuiButton } from "@/beautiful";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { overlayPortal as createPortal } from "@/components/ModalPresence";
 import { Archive, BellDot, CheckCheck, ClipboardCopy, Copy, Crown, FolderPlus, Loader2, Pause, Pencil, Pin, PinOff, Play, Trash2, Users } from "lucide-react";
@@ -104,8 +105,6 @@ export function BotContextMenu({
     window.addEventListener("resize", place);
     return () => window.removeEventListener("resize", place);
   });
-  // Kept apart from the listeners: onClose is fresh every render, and re-running this would pull focus back to the
-  // first item.
   useEffect(() => {
     if (!menu) return;
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -158,7 +157,7 @@ export function BotContextMenu({
     : user.delete === "shared" ? [item(<Trash2 size={16} />, t("common.delete"), undefined, { danger: true, disabled: true, hint: t("sidebar.bot.deleteSharedAdminOnly") })]
       : [<BotDeleteMenuItem key="delete" deleting={deleting} className={MENU_ITEM} onClick={() => { onClose(); onDelete(bot); }} />];
   const chiefItem = () => item(
-    <Crown size={16} className={bot.chiefOfStaff ? "text-accent" : "text-ink-secondary"} />,
+    <Crown size={16} className={bot.chiefOfStaff ? "text-bui-brand" : "text-bui-muted"} />,
     bot.chiefOfStaff ? t("sidebar.bot.removeChief") : t("sidebar.bot.makeChief"),
     () => dispatch({ type: "updateBot", botId: bot.id, patch: { chiefOfStaff: !bot.chiefOfStaff } }),
     member ? { disabled: true, hint: t("sidebar.bot.chiefAdminOnly") }
@@ -174,9 +173,10 @@ export function BotContextMenu({
     onClick?: () => void,
     opts?: { danger?: boolean; disabled?: boolean; hint?: string; keepOpen?: boolean },
   ) => (
-    <button
+    <BuiButton
       key={label}
-      type="button"
+      variant="ghost"
+      danger={opts?.danger}
       role="menuitem"
       disabled={opts?.disabled}
       onClick={() => {
@@ -186,23 +186,23 @@ export function BotContextMenu({
       title={opts?.hint}
       className={cn(
         MENU_ITEM,
-        opts?.danger ? "text-danger" : "text-ink",
-        opts?.disabled ? "cursor-default opacity-40" : "interaction:bg-raised/50",
+        "font-normal",
+        opts?.danger ? "text-bui-danger" : "text-bui-ink",
+        opts?.disabled && "cursor-default opacity-40 hover:bg-transparent",
       )}
     >
       {icon}
       {label}
-    </button>
+    </BuiButton>
   );
   const divider = (key: string) => <div key={key} role="separator" className={MENU_ITEM_SEPARATOR} />;
 
-  // Only the owner or an admin pauses; a bot paused with its department is resumed from the department's menu.
   const pausedHere = isPausedHere(state.config, "bot", bot.id), everyBotPaused = isEveryBotPaused(state.config);
-  const pause = admin !== true ? null : item(pausedHere ? <Play size={16} className="text-ink-secondary" /> : <Pause size={16} className="text-ink-secondary" />,
+  const pause = admin !== true ? null : item(pausedHere ? <Play size={16} className="text-bui-muted" /> : <Pause size={16} className="text-bui-muted" />,
     t(pausedHere ? "pause.resumeBot" : "pause.pauseBot"),
     () => { void setPaused("bot", bot.id, !pausedHere).catch((error: unknown) => dispatch({ type: "error", message: error instanceof Error ? error.message : String(error) })); },
     !pausedHere && isBotHeld(state.config, bot.id) ? { disabled: true, hint: t(everyBotPaused ? "pause.byAll" : "pause.byDepartment") } : undefined);
-  const pauseAll = admin !== true ? null : item(everyBotPaused ? <Play size={16} className="text-ink-secondary" /> : <Pause size={16} className="text-ink-secondary" />,
+  const pauseAll = admin !== true ? null : item(everyBotPaused ? <Play size={16} className="text-bui-muted" /> : <Pause size={16} className="text-bui-muted" />,
     t(everyBotPaused ? "pause.resumeAll" : "pause.pauseAll"),
     () => { void setEveryBotPaused(!everyBotPaused).catch((error: unknown) => dispatch({ type: "error", message: error instanceof Error ? error.message : String(error) })); });
 
@@ -215,62 +215,62 @@ export function BotContextMenu({
       aria-label={t("sidebar.bot.actions", { name: bot.name })}
       onKeyDown={navigateThreadMenu}
       style={{ top: shown.y, left: shown.x }}
-      className={cn("fixed z-40 max-h-[calc(100dvh-16px)] w-max min-w-[198px] max-w-[calc(100vw-16px)] overflow-y-auto overscroll-contain", MENU_SHEET, motion.className)} {...motion.exitProps}
+      className={cn("bui-scroll fixed z-40 max-h-[calc(100dvh-16px)] w-max min-w-[198px] max-w-[calc(100vw-16px)] overflow-y-auto overscroll-contain", MENU_SHEET, motion.className)} {...motion.exitProps}
     >
-      {team && mayChangeOwner(bot, team) && item(<Users size={16} className="text-ink-secondary" />, ownerMenuLabel(bot, team), () => pickOwnerOf(bot, team, shown))}
+      {team && mayChangeOwner(bot, team) && item(<Users size={16} className="text-bui-muted" />, ownerMenuLabel(bot, team), () => pickOwnerOf(bot, team, shown))}
       {remoteClient ? [
-        mayMove && item(<FolderPlus size={16} className="text-ink-secondary" />, t("sidebar.bot.moveToSection"), () => {
+        mayMove && item(<FolderPlus size={16} className="text-bui-muted" />, t("sidebar.bot.moveToSection"), () => {
           onClose();
           onMoveToSection(bot.id);
         }),
-        item(<Pencil size={16} className="text-ink-secondary" />, t("sidebar.bot.editProfile"), () => {
+        item(<Pencil size={16} className="text-bui-muted" />, t("sidebar.bot.editProfile"), () => {
           openForSettings();
           if (!state.settingsOpen) dispatch({ type: "toggleSettings", open: true });
         }),
-        item(<ClipboardCopy size={16} className="text-ink-secondary" />, t("sidebar.copyConversationId"), () => {
+        item(<ClipboardCopy size={16} className="text-bui-muted" />, t("sidebar.copyConversationId"), () => {
           void copyText(bot.threadId);
         }),
       ] : [
         item(
-          bot.pinned ? <PinOff size={16} className="text-ink-secondary" /> : <Pin size={16} className="text-ink-secondary" />,
+          bot.pinned ? <PinOff size={16} className="text-bui-muted" /> : <Pin size={16} className="text-bui-muted" />,
           bot.pinned ? t("sidebar.bot.unpin") : t("sidebar.bot.pin"),
           () => dispatch({ type: "updateBot", botId: bot.id, patch: { pinned: !bot.pinned } }),
         ),
         team ? null : chiefItem(),
-        mayMove && item(<FolderPlus size={16} className="text-ink-secondary" />, t("sidebar.bot.moveToSection"), () => {
+        mayMove && item(<FolderPlus size={16} className="text-bui-muted" />, t("sidebar.bot.moveToSection"), () => {
           onClose();
           onMoveToSection(bot.id);
         }),
-        item(<BellDot size={16} className="text-ink-secondary" />, t("sidebar.bot.markUnread"), () =>
+        item(<BellDot size={16} className="text-bui-muted" />, t("sidebar.bot.markUnread"), () =>
           dispatch({ type: "markUnread", botId: bot.id }),
         ),
         item(
-          readingBotId === bot.id ? <Loader2 size={16} className="animate-spin text-ink-secondary" /> : <CheckCheck size={16} className="text-ink-secondary" />,
+          readingBotId === bot.id ? <Loader2 size={16} className="animate-spin text-bui-muted" /> : <CheckCheck size={16} className="text-bui-muted" />,
           readingBotId === bot.id ? t("sidebar.bot.markingAllRead") : t("sidebar.bot.markAllRead"),
           () => { void readAll(bot); },
           { disabled: readingBotId !== null || botUnreadThreadIds(bot).length === 0, keepOpen: true },
         ),
         divider("d1"),
-        item(<Pencil size={16} className="text-ink-secondary" />, t("sidebar.bot.editProfile"), () => {
+        item(<Pencil size={16} className="text-bui-muted" />, t("sidebar.bot.editProfile"), () => {
           openForSettings();
           if (!state.settingsOpen) dispatch({ type: "toggleSettings", open: true });
         }),
-        (!member || ownEdit) && item(<Copy size={16} className="text-ink-secondary" />, t("sidebar.bot.duplicate"), () =>
+        (!member || ownEdit) && item(<Copy size={16} className="text-bui-muted" />, t("sidebar.bot.duplicate"), () =>
           dispatch({ type: "duplicateBot", botId: bot.id }),
         ),
         pause,
         pauseAll,
         divider("d2"),
-        item(<ClipboardCopy size={16} className="text-ink-secondary" />, t("sidebar.copyConversationId"), () => {
+        item(<ClipboardCopy size={16} className="text-bui-muted" />, t("sidebar.copyConversationId"), () => {
           void copyText(bot.threadId);
         }),
         divider("d3"), ...moveToTeam.items(bot, item), ...moveToCloud.items(bot, item),
         ...(bot.defaultBot ? [<HideDefaultBotItem key="hide" bot={bot} onDone={onClose} className={MENU_ITEM} />, ...(member ? [] : [<DemoteDefaultBotItem key="demote" bot={bot} onDone={onClose} className={MENU_ITEM} />])] : member ? ownDelete() : [
-          item(<Archive size={16} className="text-ink-secondary" />, t("sidebar.bot.archive"), () => onArchive(bot), { disabled: archiveBlocked, hint: archiveHint }),
+          item(<Archive size={16} className="text-bui-muted" />, t("sidebar.bot.archive"), () => onArchive(bot), { disabled: archiveBlocked, hint: archiveHint }),
           <BotDeleteMenuItem key="delete" deleting={deleting} className={MENU_ITEM} onClick={() => { onClose(); onDelete(bot); }} />,
         ]),
       ]}
-      {readError?.botId === bot.id && <p role="alert" className="px-2 py-1.5 text-[12px] text-danger">{readError.message}</p>}
+      {readError?.botId === bot.id && <p role="alert" className="px-2 py-1.5 text-[12px] text-bui-danger">{readError.message}</p>}
     </div>,
     document.body,
   )}</>;

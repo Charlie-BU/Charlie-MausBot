@@ -1,3 +1,4 @@
+import { BuiButton, BuiIconButton } from "@/beautiful";
 import { useEffect, useState } from "react";
 import { Cloud, Laptop, Users, X } from "lucide-react";
 import { freeFallback } from "../../shared/ai-ranking";
@@ -25,7 +26,7 @@ export function homeLineText(line: Line): string {
 function ConnectAiLink() {
   const [open, setOpen] = useState(false);
   return <>
-    <button type="button" data-home-line-ai className="underline underline-offset-2 hover:text-ink" onClick={() => setOpen(true)}>{t("onboarding.meet.connectAi")}</button>
+    <BuiButton variant="link" data-home-line-ai className="text-[13px] font-medium" onClick={() => setOpen(true)}>{t("onboarding.meet.connectAi")}</BuiButton>
     {open && <ConnectAiPlaceContext.Provider value="home_line"><ConnectAiDialog tested={null} onClose={() => setOpen(false)} /></ConnectAiPlaceContext.Provider>}
   </>;
 }
@@ -61,15 +62,14 @@ export function HomeLine() {
   const words = !informational || (stage === "due" && !closed);
   const aiMissing = line.kind !== "left" && !state.instances.some((instance) => engineReady(instance) && !freeFallback(instance));
   if (!words && !aiMissing) return null;
-  return <div role="status" data-home-line={line.kind} className={`relative flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b border-hairline/40 bg-panel ${informational ? "px-8" : "px-3"} py-1.5 text-[13px] text-ink-secondary`}>
+  return <div role="status" data-home-line={line.kind} className={`relative flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b border-bui-line bg-bui-inset ${informational ? "px-8" : "px-3"} py-1.5 text-[13px] text-bui-muted`}>
     <span className="flex min-w-0 max-w-full items-start gap-3">
       {line.kind === "clean" ? <Cloud size={14} aria-hidden="true" className="mt-0.5 shrink-0" /> : line.kind === "profile" ? <Laptop size={14} aria-hidden="true" className="mt-0.5 shrink-0" /> : <Users size={14} aria-hidden="true" className="mt-0.5 shrink-0" />}
       {words && <span dir="auto" className="min-w-0 [overflow-wrap:anywhere]">{homeLineText(line)}</span>}
     </span>
     {aiMissing && <ConnectAiLink />}
-    {informational && words && <button type="button" data-home-line-close aria-label={t("common.close")} title={t("common.close")}
-      className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 interaction:bg-raised/50 hover:text-ink" onClick={() => { setClosed(true); save(hintSeenPatch(record, HOME_LINE_NOTICE)); }}>
-      <X size={14} aria-hidden="true" />
-    </button>}
+    {informational && words && <BuiIconButton data-home-line-close size="xs" label={t("common.close")} title={t("common.close")}
+      icon={<X size={14} aria-hidden="true" />}
+      className="absolute right-2 top-1/2 -translate-y-1/2" onClick={() => { setClosed(true); save(hintSeenPatch(record, HOME_LINE_NOTICE)); }} />}
   </div>;
 }

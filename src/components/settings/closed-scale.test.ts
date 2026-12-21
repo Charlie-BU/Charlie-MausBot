@@ -99,16 +99,11 @@ const FILES = [
 /** Known debt: how many off-scale classes each file still has. Lower a count when you fix one; never raise it. */
 const DEBT: Record<string, number> = {
   "src/components/ActivitySection.tsx": 4,
-  "src/components/CloudAccountSettings.tsx": 2,
-  "src/components/HomeLine.tsx": 1,
   "src/components/ImportSettings.tsx": 8,
   "src/components/LocalComputerSection.tsx": 11,
   "src/components/OrganizationSettings.tsx": 3,
   "src/components/PhoneDevicesSection.tsx": 5,
-  "src/components/ProIntroduction.tsx": 2,
   "src/components/ProfileSettings.tsx": 2,
-  "src/components/ServerList.tsx": 4,
-  "src/components/SidebarProfileMenu.tsx": 1,
   "src/components/SkinPicker.tsx": 5,
   "src/components/UsageSection.tsx": 11,
   "src/components/VpsComputersCard.tsx": 5,

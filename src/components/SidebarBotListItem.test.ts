@@ -48,12 +48,12 @@ describe("BotListItem", () => {
     };
     const waiting = renderRow(bot({ activity: "waiting-on-you" }));
     const badge = opening(waiting, "waiting-dot");
-    expect(badge).toContain("bg-warning");
+    expect(badge).toContain("bg-bui-warning");
     expect(waiting).toContain("Waiting for you…");
 
     const icons = opening(renderRow(bot({ activity: "waiting-on-you" }), "icons"), "waiting-dot");
     expect(icons).toContain("size-5");
-    expect(icons).toContain("bg-warning");
+    expect(icons).toContain("bg-bui-warning");
     expect(icons).not.toContain("size-4");
     expect(icons).not.toContain("size-2.5");
 
@@ -62,20 +62,20 @@ describe("BotListItem", () => {
     expect(teammateDot).toContain("size-2");
     expect(teammateDot).not.toContain("size-4");
     expect(teammate).toContain('class="min-w-0 overflow-hidden whitespace-nowrap">Waiting on a teammate…</span>');
-    expect(teammate).toContain("truncate text-[13px] leading-[18px] text-ink-secondary");
-    expect(teammate).not.toContain("font-semibold text-warning");
+    expect(teammate).toContain("truncate text-[13px] leading-[18px] text-bui-muted");
+    expect(teammate).not.toContain("font-semibold text-bui-warning");
 
     const working = renderRow(bot({ busy: true }));
     expect(opening(working, "working-dot")).toContain("size-2 ");
     expect(working).not.toContain("waiting-dot");
-    expect(working).not.toContain("font-semibold text-warning");
+    expect(working).not.toContain("font-semibold text-bui-warning");
 
     const preview = renderRow(bot({
       messages: [{ id: "b1", role: "bot", kind: "text", text: "Created notes.txt", at: 2 }] as Bot["messages"],
     }));
     expect(preview).toContain('class="min-w-0 overflow-hidden whitespace-nowrap">Created notes.txt</span>');
-    expect(preview).toContain("truncate text-[13px] leading-[18px] text-ink-secondary");
-    expect(preview).not.toContain("text-warning");
+    expect(preview).toContain("truncate text-[13px] leading-[18px] text-bui-muted");
+    expect(preview).not.toContain("text-bui-warning");
     expect(preview).not.toContain("waiting-dot");
   });
 
@@ -228,7 +228,7 @@ describe("BotListItem", () => {
   it("reads the name at 14px medium and the preview at 13px", () => {
     const markup = renderRow(bot({ messages: [{ id: "b1", role: "bot", kind: "text", text: "All set.", at: 1 }] as Bot["messages"] }));
     expect(markup).toMatch(/class="[^"]*text-\[14px\] font-medium[^"]*"/);
-    expect(markup).toMatch(/class="[^"]*truncate text-\[13px\][^"]*text-ink-secondary[^"]*"/);
+    expect(markup).toMatch(/class="[^"]*truncate text-\[13px\][^"]*text-bui-muted[^"]*"/);
   });
 
   it("previews the last reply as plain text, without its markdown", () => {
@@ -288,11 +288,11 @@ describe("BotListItem", () => {
     const opening = (markup: string, testId: string) => markup.match(new RegExp(`<span[^>]*data-testid="${testId}"[^>]*>`))?.[0] ?? "";
     const failed = renderRow(bot({ messages: failedTurn }));
     const dot = opening(failed, "failed-dot");
-    expect(dot).toContain("bg-danger");
+    expect(dot).toContain("bg-bui-danger");
     expect(failed).toContain("Ran into a problem");
     expect(dot).toContain("size-2");
     expect(failed).not.toContain('data-testid="waiting-dot"');
-    expect(failed).not.toContain("bg-warning");
+    expect(failed).not.toContain("bg-bui-warning");
     const icons = renderRow(bot({ messages: failedTurn }), "icons");
     expect(opening(icons, "failed-dot")).toContain("size-3");
     expect(icons).toContain('aria-label="Atlas · Ran into a problem"');

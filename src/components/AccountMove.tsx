@@ -1,6 +1,4 @@
-// The one-time move to My Cloud in the account area at the bottom of the sidebar, never as a strip over the page: a
-// short segment in the account's name, a line by the account (above it in Simple, under the name in Advanced), a dot
-// on the avatar, and the move's own row at the top of the account menu. In the desktop app only, never in a browser.
+import { BuiButton } from "@/beautiful";
 import { useSyncExternalStore } from "react";
 import { CloudAlert, CloudCheck, CloudUpload, Loader2, RefreshCw, Smartphone, X } from "lucide-react";
 import type { CloudSendPageBridge } from "../../electron/cloud-send.mjs";
@@ -46,14 +44,14 @@ export function moveMenuItems(line: AccountMoveLine | null, { retrying = false, 
   if (!line) return [];
   if (line.kind === "failed") {
     const title = failingWhy(line, unanswered);
-    if (!line.retry) return [{ key: "cloud-move", label: accountMoveWords("failed", line.place)!, title, note: title, wrap: true, icon: <CloudAlert size={16} className="text-warning" />, onSelect: onOpen }];
+    if (!line.retry) return [{ key: "cloud-move", label: accountMoveWords("failed", line.place)!, title, note: title, wrap: true, icon: <CloudAlert size={16} className="text-bui-warning" />, onSelect: onOpen }];
     return [{
       key: "cloud-move",
       label: line.place ? t("sidebar.account.moveRetryNamed", { place: line.place }) : t("sidebar.account.moveRetry"),
       title,
       note: title,
       wrap: true,
-      icon: retrying ? <Loader2 size={16} className="animate-spin" /> : <RefreshCw size={16} className="text-warning" />,
+      icon: retrying ? <Loader2 size={16} className="animate-spin" /> : <RefreshCw size={16} className="text-bui-warning" />,
       disabled: retrying,
       keepOpen: true,
       onSelect: onRetry,
@@ -143,7 +141,7 @@ export function AccountMoveStatus({ kind, place, retry = null, onOpen, className
   const words = accountMoveWords(kind, place);
   if (!words) return null;
   const Icon = kind === "failed" ? CloudAlert : CloudUpload;
-  const look = cn("flex min-w-0 items-center gap-1.5 text-start text-[12px] leading-4", kind === "failed" ? "font-medium text-warning" : "text-ink-secondary");
+  const look = cn("flex min-w-0 items-center gap-1.5 text-start text-[12px] leading-4", kind === "failed" ? "font-medium text-bui-warning" : "text-bui-muted");
   const body = <>
     <Icon size={13} aria-hidden="true" className="shrink-0" />
     <span className="truncate">{words}</span>
@@ -152,24 +150,24 @@ export function AccountMoveStatus({ kind, place, retry = null, onOpen, className
   return (
     <div role="status" data-account-move={kind} className={cn("flex min-w-0 flex-col gap-0.5", className)}>
       <div className="flex min-w-0 items-center gap-1.5">
-        <button type="button" onClick={onOpen} className={cn(look, kind === "failed" ? "hover:underline" : "hover:text-ink")}>{body}</button>
+        <BuiButton variant="text" size="xs" onClick={onOpen} className={cn(look, "h-auto min-h-0 p-0", kind === "failed" ? "hover:underline" : "hover:text-bui-ink")}>{body}</BuiButton>
         {kind === "failed" && retry && (
-          <button
-            type="button"
+          <BuiButton
+            size="sm"
             data-move-retry
             aria-label={place ? t("sidebar.account.moveRetryNameNamed", { place }) : t("sidebar.account.moveRetryName")}
             aria-busy={retry.retrying || undefined}
             aria-disabled={retry.retrying || undefined}
             title={retry.why}
             onClick={retry.retrying ? undefined : retry.onRetry}
-            className={cn("ui-button ui-button-sm shrink-0", retry.retrying && "cursor-progress")}
+            className={cn("shrink-0", retry.retrying && "cursor-progress")}
           >
             {retry.retrying && <Loader2 aria-hidden="true" className="size-3.5 shrink-0 animate-spin motion-reduce:animate-none" />}
             {t("cloudSend.strip.retry")}
-          </button>
+          </BuiButton>
         )}
       </div>
-      {kind === "failed" && retry?.why && <p data-move-why className="line-clamp-4 text-[12px] leading-4 text-ink-secondary">{retry.why}</p>}
+      {kind === "failed" && retry?.why && <p data-move-why className="line-clamp-4 text-[12px] leading-4 text-bui-muted">{retry.why}</p>}
     </div>
   );
 }

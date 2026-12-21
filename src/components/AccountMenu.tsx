@@ -1,3 +1,4 @@
+import { BuiButton, BuiIconButton, useBuiScope } from "@/beautiful";
 import { useEffect, useRef, useState } from "react";
 import { Check, LogOut, Plus, UserRound, X } from "lucide-react";
 import type { AccountsView, AccountSwitchResult, RailOpenResult } from "../../electron/cloud-account.mjs";
@@ -5,7 +6,7 @@ import { cn } from "@/lib/cn";
 import type { CloudSignInPhase } from "@/lib/cloud-plan";
 import { t } from "@/lib/i18n";
 import { usePlaces } from "@/lib/places";
-import { CLOSE, Heading, PRIMARY, QUIET, SCREEN, SHEET } from "./cloud-buy/parts";
+import { Heading, SCREEN } from "./cloud-buy/parts";
 import { codeDigits, SignInScreen } from "./cloud-buy/SignInScreen";
 import { Layer } from "./Layer";
 import { useModalDialog } from "../hooks/use-modal-dialog";
@@ -77,7 +78,6 @@ export function accountMenuItems({ view, openSheet, noRail, signOut, add }: Acco
   if (openSheet) return [{ key: "accounts-sheet", label: t("accounts.manage"), icon: <UserRound size={16} />, onSelect: openSheet }];
   const active = view?.active;
   if (!active) return [];
-  // The menu's header already names the account in use: its own row shows only when it needs signing in again.
   return [
     ...(active.signIn ? [{ key: "accounts-active", label: active.email, title: active.email, icon: <Check size={16} />, subtitle: t("accounts.needsSignIn"), onSelect: () => add(active.email) }] : []),
     ...(noRail ? [{ key: "accounts-add", label: t("accounts.add"), icon: <Plus size={16} />, onSelect: () => add() }] : []),
@@ -118,8 +118,6 @@ function AddAccount({ start, onDone, onBack }: { start: string; onDone: (note: s
       else { setCode(""); setPhase({ ...at, problem: result.outcome, triesLeft: result.outcome === "wrong-code" ? result.triesLeft : null }); }
     }, () => setPhase({ ...at, problem: "failed", triesLeft: null })).finally(() => setBusy(false));
   };
-  // The browser's way ends in main, which says how once the list changes: the account in use now, kept for after a move, or the
-  // one in use already. Nothing else tells the sheet, and it would wait on "Finish signing in" for ever.
   useEffect(() => {
     if (!browser || !bridge) return;
     const look = () => { void bridge.addResult().then((result) => {
@@ -134,7 +132,7 @@ function AddAccount({ start, onDone, onBack }: { start: string; onDone: (note: s
   }, [browser, bridge, onDone, email]);
   if (browser) return <div data-accounts-browser className={SCREEN}>
     <Heading title={t("accounts.browserTitle")} sub={t("accounts.browserBody")} />
-    <button type="button" className={QUIET} onClick={() => { void bridge?.addReopen().catch(() => {}); }}>{t("accounts.browserOpen")}</button>
+    <div><BuiButton onClick={() => { void bridge?.addReopen().catch(() => {}); }}>{t("accounts.browserOpen")}</BuiButton></div>
   </div>;
   return <SignInScreen phase={phase} email={email} code={code} profileEmail={null} busy={busy} now={now} onBack={onBack} onEmail={setEmail} onSend={send}
     onChangeEmail={() => { setPhase(EMAIL_STEP); void bridge?.addCancel().catch(() => {}); }}
@@ -149,6 +147,7 @@ export function AccountsSheet({ onClose, adding = null, note: given = null }: { 
   const [view, setView] = useState<AccountsView | null>(null);
   const [note, setNote] = useState<string | null>(given);
   const [add, setAdd] = useState<string | null>(adding);
+  const scope = useBuiScope("fixed inset-0 z-[60] flex items-center justify-center bg-bui-scrim p-4");
   useEffect(() => {
     if (!bridge) return;
     const read = () => { void bridge.list().then(setView).catch(() => setNote(t("accounts.failed"))); };
@@ -166,16 +165,17 @@ export function AccountsSheet({ onClose, adding = null, note: given = null }: { 
   const active = view?.active ?? null;
   const dialog = useRef<HTMLDivElement>(null);
   useModalDialog(dialog, onClose);
-  return <Layer modal><div className="ui-scrim fixed inset-0 z-[60] flex items-center justify-center p-4" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
-    <div ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="cloud-add-title" data-accounts-sheet className={cn(SHEET, "relative w-full max-w-[420px] outline-none")}>
-      <button type="button" onClick={onClose} aria-label={t("accounts.close")} className={cn(CLOSE, "absolute end-4 top-4 z-10")}><X size={16} /></button>
+  return <Layer modal><div {...scope} onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+    <div ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="cloud-add-title" data-accounts-sheet
+      className={cn("animate-pop-in relative max-h-full w-full max-w-[420px] overflow-y-auto overscroll-contain rounded-bui-window bg-bui-surface shadow-bui-overlay outline-none")}>
+      <BuiIconButton size="sm" onClick={onClose} label={t("accounts.close")} icon={<X size={16} />} className="absolute end-4 top-4 z-10" />
       {add !== null
         ? <AddAccount start={add} onBack={() => (adding !== null ? onClose() : setAdd(null))} onDone={(said) => { setAdd(null); if (said) setNote(said); else onClose(); }} />
         : <div className={SCREEN}>
           <Heading title={t("accounts.title")} />
-          {active && !given && <p data-accounts-active className="truncate text-[14px] text-ink" title={active.email}>{t("accounts.heading")} {active.email}</p>}
-          {note && <p role="status" data-accounts-note className="text-[13px] leading-5 text-ink-secondary">{note}</p>}
-          {active && !given && <button type="button" data-accounts-sign-out className={PRIMARY} onClick={() => signOut(active.id)}>{t("accounts.signOut")}</button>}
+          {active && !given && <p data-accounts-active className="truncate text-[14px] text-bui-ink" title={active.email}>{t("accounts.heading")} {active.email}</p>}
+          {note && <p role="status" data-accounts-note className="text-[13px] leading-5 text-bui-muted">{note}</p>}
+          {active && !given && <BuiButton variant="primary" block data-accounts-sign-out onClick={() => signOut(active.id)}>{t("accounts.signOut")}</BuiButton>}
         </div>}
     </div>
   </div></Layer>;

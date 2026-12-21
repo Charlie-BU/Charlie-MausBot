@@ -48,7 +48,7 @@ async function openDialog(forComputer: boolean) {
   return {
     label, rowText, dialog, title: dialog.getAttribute("aria-label"), text: dialog.querySelector("[data-pair-instructions]")?.textContent ?? "",
     qr: dialog.querySelector("[data-pair-qr]") !== null, all: dialog.textContent ?? "",
-    buttons: [...dialog.querySelectorAll("button")].filter((b) => b.textContent).map((b) => ({ text: b.textContent, primary: b.classList.contains("ui-button-primary") })),
+    buttons: [...dialog.querySelectorAll("button")].filter((b) => b.textContent).map((b) => ({ text: b.textContent, primary: b.classList.contains("bui-btn-primary") })),
   };
 }
 

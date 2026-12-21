@@ -3,7 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#070707" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#fafafb" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#090a0c" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="OpenMausBot" />
@@ -15,7 +16,8 @@
   <body>
     <style>
       #launch { position: fixed; inset: 0; z-index: 2147483647; display: grid; place-items: center; isolation: isolate }
-      #launch::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--color-app, #121212); opacity: var(--launch-backdrop, 1); transition: opacity 640ms ease }
+      #launch::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--b-canvas, #fafafb); opacity: var(--launch-backdrop, 1); transition: opacity 640ms ease }
+      @media (prefers-color-scheme: dark) { #launch::before { background: var(--b-canvas, #090a0c) } }
       #launch-face, #launch-face > img { width: 96px; height: 96px }
       #launch-face svg { overflow: visible }
       #launch-face > img { display: block; animation: launch-hop 560ms ease-in-out infinite alternate }

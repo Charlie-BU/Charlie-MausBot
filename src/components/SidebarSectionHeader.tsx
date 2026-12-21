@@ -1,3 +1,4 @@
+import { BuiButton, BuiInput } from "@/beautiful";
 import { ChevronDown, ChevronRight, GripVertical, MoreHorizontal, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from "react";
 
@@ -71,10 +72,9 @@ export function SidebarSectionHeader({
       ? t("sidebar.section.expand", { name })
       : t("sidebar.section.collapse", { name });
 
-
   if (line) {
     const tail = onToggle && (
-      <Chevron size={14} aria-hidden="true" className={cn("shrink-0 text-ink-secondary opacity-0 transition-opacity group-hover/section:opacity-100 group-focus-within/section:opacity-100 touch:opacity-100", alignEnd && "mx-[5px] opacity-100")} />
+      <Chevron size={14} aria-hidden="true" className={cn("shrink-0 text-bui-muted opacity-0 transition-opacity group-hover/section:opacity-100 group-focus-within/section:opacity-100 touch:opacity-100", alignEnd && "mx-[5px] opacity-100")} />
     );
     return (
       <div
@@ -85,41 +85,43 @@ export function SidebarSectionHeader({
         draggable={reorderable || undefined}
         onDragStart={reorderable ? onDragStart : undefined}
         onDragEnd={reorderable ? onDragEnd : undefined}
-        className={cn("group/section flex h-[30px] items-center gap-1.5 rounded-[6px] ps-2 pb-1.5 pt-2 interaction:bg-raised/50", alignEnd ? "pe-[3px]" : "pe-2", reorderable && "cursor-grab", dragging && "opacity-40", naming && "py-0.5")}
+        className={cn("group/section flex h-[30px] items-center gap-1.5 rounded-[6px] ps-2 pb-1.5 pt-2 hover:bg-bui-hover", alignEnd ? "pe-[3px]" : "pe-2", reorderable && "cursor-grab", dragging && "opacity-40", naming && "py-0.5")}
       >
         {naming ? <SectionNameField {...naming} /> : onToggle ? (
-          <button
-            type="button"
+          <BuiButton
+            variant="text"
+            size="xs"
             onClick={onToggle}
             onKeyDown={onHeaderKeyDown}
             aria-expanded={!collapsed}
             aria-keyshortcuts={reorderable ? "Alt+ArrowUp Alt+ArrowDown" : undefined}
             title={toggleTitle}
-            className="flex min-w-0 flex-1 items-center gap-1.5 rounded text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
+            className="flex h-auto min-h-0 min-w-0 flex-1 items-center justify-start gap-1.5 rounded p-0 text-start font-normal hover:bg-transparent"
           >
-            <span className="min-w-0 flex-1 truncate text-[13px] leading-[18px] text-ink-secondary">{name}</span>
+            <span className="min-w-0 flex-1 truncate text-[13px] leading-[18px] text-bui-muted">{name}</span>
             {collapsed && <SectionAttention attention={attention} label={attentionLabel} alert={alert} />}
             {tail}
-          </button>
+          </BuiButton>
         ) : (
           <div className="flex min-w-0 flex-1 items-center gap-1.5">
-            <span className="min-w-0 flex-1 truncate text-[13px] leading-[18px] text-ink-secondary">{name}</span>
+            <span className="min-w-0 flex-1 truncate text-[13px] leading-[18px] text-bui-muted">{name}</span>
             {attentionLabel && <span className="sr-only">{attentionLabel}</span>}
             {tail}
           </div>
         )}
         {onMenu && !naming && (
-          <button
-            type="button"
+          <BuiButton
+            variant="ghost"
+            size="xs"
             aria-label={t("team.actions", { name })}
             title={t("team.actions", { name })}
             aria-haspopup="menu"
             aria-expanded={menuOpen}
             onClick={(event) => onMenu(event.currentTarget)}
-            className="flex size-6 shrink-0 items-center justify-center rounded-[6px] text-ink-tertiary opacity-0 transition-opacity interaction:bg-raised/50 hover:text-ink focus-visible:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus group-hover/section:opacity-100 group-focus-within/section:opacity-100 aria-expanded:bg-raised aria-expanded:text-ink aria-expanded:opacity-100 touch:opacity-100"
+            className="flex size-6 min-h-0 min-w-0 shrink-0 items-center justify-center rounded-[6px] p-0 text-bui-faint opacity-0 transition-opacity hover:bg-bui-hover hover:text-bui-ink focus-visible:opacity-100 group-hover/section:opacity-100 group-focus-within/section:opacity-100 aria-expanded:bg-bui-selected aria-expanded:text-bui-ink aria-expanded:opacity-100 touch:opacity-100"
           >
             <MoreHorizontal size={15} aria-hidden="true" />
-          </button>
+          </BuiButton>
         )}
         {!onMenu && reserveMenu && !naming && <span aria-hidden="true" className="w-6 shrink-0" />}
       </div>
@@ -129,39 +131,42 @@ export function SidebarSectionHeader({
   return (
     <div className="flex items-center gap-1 rounded-md px-2 pb-1" data-section={name} tabIndex={onContextMenu ? -1 : undefined} onContextMenu={naming ? undefined : onContextMenu}>
       {naming ? <SectionNameField {...naming} /> : onToggle ? (
-        <button
-          type="button"
+        <BuiButton
+          variant="ghost"
+          size="xs"
           onClick={onToggle}
           onKeyDown={onHeaderKeyDown}
           aria-expanded={!collapsed}
           aria-keyshortcuts={reorderable ? "Alt+ArrowUp Alt+ArrowDown" : undefined}
           title={toggleTitle}
-          className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-1 py-0.5 text-left interaction:bg-raised/50"
+          className="flex h-auto min-h-0 min-w-0 flex-1 items-center justify-start gap-1.5 rounded-md px-1 py-0.5 text-start hover:bg-bui-hover"
         >
-          <span className="truncate text-[12px] font-semibold text-ink-secondary">
+          <span className="truncate text-[12px] font-semibold text-bui-muted">
             {name}
           </span>
-          <Chevron size={13} className="shrink-0 text-ink-secondary" aria-hidden="true" />
+          <Chevron size={13} className="shrink-0 text-bui-muted" aria-hidden="true" />
           <SectionAttention attention={attention} label={attentionLabel} alert={alert} />
-        </button>
+        </BuiButton>
       ) : (
         <div className="flex min-w-0 flex-1 items-center gap-1.5 px-1 py-0.5">
-          <span className="truncate text-[12px] font-semibold text-ink-secondary">
+          <span className="truncate text-[12px] font-semibold text-bui-muted">
             {name}
           </span>
           {attentionLabel && <span className="sr-only">{attentionLabel}</span>}
         </div>
       )}
       {onDelete && !naming && (
-        <button
-          type="button"
+        <BuiButton
+          variant="ghost"
+          size="xs"
+          danger
           onClick={onDelete}
           aria-label={t("sidebar.section.deleteAria", { name })}
           title={t("sidebar.section.deleteAria", { name })}
-          className="flex size-6 shrink-0 items-center justify-center rounded text-ink-secondary interaction:bg-danger/10 hover:text-danger"
+          className="flex size-6 min-h-0 min-w-0 shrink-0 items-center justify-center rounded p-0 text-bui-muted hover:text-bui-danger"
         >
           <Trash2 size={13} aria-hidden="true" />
-        </button>
+        </BuiButton>
       )}
       {reorderable && (
         <span
@@ -171,7 +176,7 @@ export function SidebarSectionHeader({
           onDragStart={onDragStart}
           onDragEnd={onDragEnd}
           className={cn(
-            "flex size-6 shrink-0 cursor-grab items-center justify-center rounded text-ink-secondary interaction:bg-raised/50 hover:text-ink",
+            "flex size-6 shrink-0 cursor-grab items-center justify-center rounded text-bui-muted hover:bg-bui-hover hover:text-bui-ink",
             dragging && "opacity-40",
           )}
         >
@@ -186,7 +191,6 @@ function SectionNameField({ value, label, onCommit, onCancel }: SectionNaming) {
   const [draft, setDraft] = useState(value);
   const field = useRef<HTMLInputElement>(null);
   const settled = useRef(false);
-  // A menu that just closed hands focus back to its opener after this field mounts.
   useEffect(() => {
     field.current?.focus();
     field.current?.select();
@@ -198,13 +202,13 @@ function SectionNameField({ value, label, onCommit, onCancel }: SectionNaming) {
     else onCancel();
   };
   return (
-    <input
+    <BuiInput
       ref={field}
-      data-section-name-field=""
+      dataAttributes={{ "data-section-name-field": "" }}
       value={draft}
       maxLength={60}
       aria-label={label}
-      onChange={(event) => setDraft(event.target.value)}
+      onChange={setDraft}
       onBlur={() => settle(true)}
       onKeyDown={(event) => {
         if (event.key === "Enter" && !event.nativeEvent.isComposing) {
@@ -216,7 +220,7 @@ function SectionNameField({ value, label, onCommit, onCancel }: SectionNaming) {
           settle(false);
         }
       }}
-      className="h-6 min-w-0 flex-1 rounded-md bg-ink/[0.05] px-1.5 text-[13px] leading-[18px] text-ink outline-none ring-1 ring-accent/60"
+      className="h-6 min-h-6 min-w-0 flex-1 rounded-md px-1.5 text-[13px] leading-[18px]"
     />
   );
 }
@@ -224,9 +228,9 @@ function SectionNameField({ value, label, onCommit, onCancel }: SectionNaming) {
 type SectionMark = "waiting" | "unread" | "working";
 
 const SECTION_MARK: Record<SectionMark, string> = {
-  waiting: "size-2 bg-warning",
-  unread: "size-2 bg-accent",
-  working: "size-1.5 animate-pulse bg-success motion-reduce:animate-none",
+  waiting: "size-2 bg-bui-warning",
+  unread: "size-2 bg-bui-brand",
+  working: "size-1.5 animate-pulse bg-bui-green motion-reduce:animate-none",
 };
 
 function sectionMark(attention: SidebarSectionAttention | undefined): SectionMark | null {
@@ -249,7 +253,7 @@ function SectionAttention({ attention, label, alert }: { attention?: SidebarSect
       {label && <span className="sr-only">{label}</span>}
       {alert && (
         <>
-          <span data-testid="section-alert" aria-hidden="true" className="size-2 shrink-0 rounded-full bg-danger" />
+          <span data-testid="section-alert" aria-hidden="true" className="size-2 shrink-0 rounded-full bg-bui-danger" />
           <span className="sr-only">{t("computer.routines.needsYou")}</span>
         </>
       )}

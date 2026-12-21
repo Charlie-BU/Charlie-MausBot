@@ -209,3 +209,63 @@ export function BuiResult({ status, title, subTitle, extra, heading: Heading = "
     </div>
   );
 }
+
+export function BuiShimmer({ children, className = "" }: { children: ReactNode; className?: string }) {
+  return <span className={`bui-shimmer ${className}`.trim()}>{children}</span>;
+}
+
+export function BuiEntityChip({
+  name,
+  color = "var(--b-ink)",
+  monogram,
+  className = "",
+}: {
+  name: string;
+  color?: string;
+  monogram?: ReactNode;
+  className?: string;
+}) {
+  return (
+    <span
+      className={`mx-0.5 inline-flex items-center gap-1 rounded-full bg-bui-inset py-px ps-[3px] pe-1.5 align-middle shadow-bui-hairline ${className}`.trim()}
+    >
+      <span
+        className="flex size-4 shrink-0 items-center justify-center rounded-full text-[9px] font-semibold leading-none text-bui-contrast"
+        style={{ background: color }}
+      >
+        {monogram ?? name.charAt(0)}
+      </span>
+      <span className="text-[12px] font-medium text-bui-ink">{name}</span>
+    </span>
+  );
+}
+
+export type ValuePillTone = "neutral" | "green" | "orange" | "red" | "brand";
+
+const VALUE_PILL_TONES: Record<ValuePillTone, { cls: string; ring: string }> = {
+  neutral: { cls: "bg-bui-inset text-bui-muted", ring: "var(--b-shadow-hairline)" },
+  green: { cls: "bg-bui-green-tint text-bui-green", ring: "0 0 0 1px color-mix(in oklch, var(--b-green) 28%, transparent)" },
+  orange: { cls: "bg-bui-orange-tint text-bui-orange", ring: "0 0 0 1px color-mix(in oklch, var(--b-orange) 28%, transparent)" },
+  red: { cls: "bg-bui-red-tint text-bui-red", ring: "0 0 0 1px color-mix(in oklch, var(--b-red) 28%, transparent)" },
+  brand: { cls: "bg-bui-tint text-bui-brand", ring: "0 0 0 1px color-mix(in oklch, var(--b-brand) 28%, transparent)" },
+};
+
+export function BuiValuePill({
+  children,
+  tone = "neutral",
+  className = "",
+}: {
+  children: ReactNode;
+  tone?: ValuePillTone;
+  className?: string;
+}) {
+  const palette = VALUE_PILL_TONES[tone];
+  return (
+    <span
+      className={`mx-0.5 inline-flex items-center rounded-full px-1.5 py-0 align-middle text-[12px] font-medium ${palette.cls} ${className}`.trim()}
+      style={{ boxShadow: palette.ring }}
+    >
+      {children}
+    </span>
+  );
+}

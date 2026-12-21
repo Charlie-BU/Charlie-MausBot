@@ -8,10 +8,11 @@ vi.mock("react", async original => ({ ...await original<typeof import("react")>(
   useState: (initial: unknown) => { const index = f.index++; if (!(index in f.values)) f.values[index] = initial; return [f.values[index], (next: unknown) => { f.values[index] = next; }]; },
   useEffect: (effect: EffectCallback) => { f.effects.push(effect); },
 }));
+import { BuiButton } from "@/beautiful";
 import { CloudKeepHere } from "./CloudKeepHere";
 
 type Node = ReactElement<{ children?: ReactNode; onClick?: () => void; disabled?: boolean; checked?: boolean; "aria-label"?: string }>;
-function nodes(value: ReactNode): Node[] { if (!isValidElement(value)) return []; const node = value as Node; return [node, ...Children.toArray(node.props.children).flatMap(nodes)]; }
+function nodes(value: ReactNode): Node[] { if (!isValidElement(value)) return []; const node = value as Node; if (node.type === BuiButton) return nodes(BuiButton(node.props as never)); return [node, ...Children.toArray(node.props.children).flatMap(nodes)]; }
 let bridge: CloudSendPageBridge, notify: () => void;
 /** The switch as React renders it: the gate, then the switch itself. */
 function render(with_ = bridge) {

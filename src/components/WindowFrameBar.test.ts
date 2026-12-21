@@ -66,7 +66,7 @@ describe("the window frame's top bar", () => {
   it("is drawn on macOS, as thin as the traffic lights allow, and drags the window; its first button starts after the lights", async () => {
     await mount(createElement(WindowFrameBar));
     const classes = bar()!.className.split(" ");
-    expect(classes).toEqual(expect.arrayContaining(["h-7", "bg-frame", "grid"]));
+    expect(classes).toEqual(expect.arrayContaining(["h-7", "bg-bui-canvas", "grid"]));
     expect(bar()!.hasAttribute("data-window-drag"), "the drag region every header marks (window-drag-regions.test.ts)").toBe(true);
     expect(host.querySelector("[data-frame-bar-start]")!.className).toContain("pl-20");
     const buttons = [...bar()!.querySelectorAll("button")].map((button) => button.getAttribute("aria-label"));
@@ -87,7 +87,7 @@ describe("the window frame's top bar", () => {
   it("names the place on screen in its middle, with its mark, quiet and in one line, and keeps it part of the drag region", async () => {
     await mount(createElement(WindowFrameBar));
     expect(middle()!.textContent).toBe("MCMy Cloud");
-    expect(middle()!.className.split(" ")).toEqual(expect.arrayContaining(["text-ink-secondary", "min-w-0"]));
+    expect(middle()!.className.split(" ")).toEqual(expect.arrayContaining(["text-bui-muted", "min-w-0"]));
     expect(middle()!.querySelector("span:last-child")!.className).toContain("truncate");
     expect(middle()!.querySelector("[aria-hidden='true']")!.getAttribute("style"), "the rail's tile, small, in the place's colour").toContain("width: 16px; height: 16px");
     expect(middle()!.closest("button, a, [role='button']"), "no control: it drags the window like the rest of the bar").toBeNull();
@@ -181,7 +181,7 @@ describe("the window frame's top bar", () => {
     const arrow = () => bar()!.querySelector<HTMLButtonElement>("[data-update-indicator]")!;
     expect(arrow().textContent, "an icon, no words on the bar").toBe("");
     expect(arrow().getAttribute("aria-label")).toBe("Downloading an update, 45%");
-    expect(arrow().className.split(" ")).toEqual(expect.arrayContaining(["size-[22px]", "text-accent"]));
+    expect(arrow().className.split(" ")).toEqual(expect.arrayContaining(["size-[22px]", "text-bui-brand"]));
     expect(arrow().querySelector("svg")!.getAttribute("class"), "it pulses while it downloads").toContain("animate-pulse");
     expect(host.querySelector("aside")!.innerHTML, "one update button in a framed window").toBe("");
     const order = [...bar()!.querySelectorAll("button")].map((button) => button.hasAttribute("data-update-indicator") ? "update" : button.getAttribute("aria-label"));

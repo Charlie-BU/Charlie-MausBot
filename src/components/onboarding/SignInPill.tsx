@@ -1,3 +1,4 @@
+import { BuiButton, BuiIconButton, BuiInput } from "@/beautiful";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowUp, Check, Copy, LoaderCircle } from "lucide-react";
 import { claudeSignInLink } from "@/components/ClaudeSignIn";
@@ -18,8 +19,8 @@ const POLL_MS = 2_000;
 const POLL_MAX_MS = 30_000;
 const POLL_STALLS = 3;
 const POLL_TIMEOUT_MS = 10_000;
-export const PILL = "ui-button ui-button-pill ui-button-lg ui-button-primary w-[288px] max-w-full";
-const QUIET_PILL = "ui-button ui-button-pill ui-button-lg w-[288px] max-w-full";
+export const PILL = "min-h-9 w-[288px] max-w-full justify-center rounded-full";
+const QUIET_PILL = "min-h-9 w-[288px] max-w-full justify-center rounded-full";
 
 type Slot =
   | { kind: "start" }
@@ -165,12 +166,10 @@ type PillState = ReturnType<typeof useSignInPill>;
 function CodeSlot({ code }: { code: string }) {
   const { state, copy } = useCopyFeedback(code);
   return (
-    <div data-sign-in="code" className="flex h-9 w-[288px] max-w-full items-center justify-between rounded-[18px] border-[0.5px] border-ink/10 bg-composer pl-4 pr-1">
-      <span className="font-mono text-[15px] tracking-[0.08em] text-ink">{code}</span>
-      <button type="button" onClick={copy} aria-label={t("engineSetup.copy")} title={t("engineSetup.copy")}
-        className="flex size-7 items-center justify-center rounded-full text-ink-secondary interaction:bg-raised/50 hover:text-ink">
-        {state === "copied" ? <Check size={14} /> : <Copy size={14} />}
-      </button>
+    <div data-sign-in="code" className="flex h-9 w-[288px] max-w-full items-center justify-between rounded-[18px] bg-bui-elevated ps-4 pe-1 shadow-bui-hairline">
+      <span className="font-mono text-[15px] tracking-[0.08em] text-bui-ink">{code}</span>
+      <BuiIconButton size="sm" onClick={copy} label={t("engineSetup.copy")} className="rounded-full"
+        icon={state === "copied" ? <Check size={14} /> : <Copy size={14} />} />
     </div>
   );
 }
@@ -179,13 +178,13 @@ function PasteSlot({ name, onSubmit }: { name: string; onSubmit: (code: string) 
   const [code, setCode] = useState("");
   return (
     <form data-sign-in="paste" className="relative w-[288px] max-w-full" onSubmit={(event) => { event.preventDefault(); onSubmit(code); }}>
-      <input autoFocus value={code} onChange={(event) => setCode(event.target.value)} aria-label={t("onboarding.meet.paste", { name })}
+      <BuiInput autoFocus value={code} onChange={(value) => setCode(value)} aria-label={t("onboarding.meet.paste", { name })}
         placeholder={t("onboarding.meet.paste", { name })}
-        className="h-9 w-full rounded-[18px] border-[0.5px] border-ink/10 bg-composer pl-4 pr-10 text-[14px] leading-5 text-ink placeholder:text-ink-tertiary" />
-      <button type="submit" disabled={!code.trim()} aria-label={t("onboarding.meet.pasteSubmit")} title={t("onboarding.meet.pasteSubmit")}
-        className="absolute right-1 top-1 flex size-7 items-center justify-center rounded-full bg-ink text-app disabled:opacity-40">
+        className="h-9 w-full rounded-[18px] ps-4 pe-10" />
+      <BuiButton htmlType="submit" variant="primary" disabled={!code.trim()} aria-label={t("onboarding.meet.pasteSubmit")} title={t("onboarding.meet.pasteSubmit")}
+        className="absolute end-1 top-1 size-7 min-h-0 rounded-full p-0">
         <ArrowUp size={14} strokeWidth={2} />
-      </button>
+      </BuiButton>
     </form>
   );
 }
@@ -209,13 +208,14 @@ export function SignInPill({ pill, instance, name = instance?.displayName ?? "",
   const { slot, install, start, submit } = pill;
   const step = useConnectAiSteps(useConnectAiPlace());
   const look = quiet ? QUIET_PILL : PILL;
+  const variant = quiet ? "default" : "primary";
   if (waiting || slot.kind === "busy" || slot.kind === "waiting") {
     const link = slot.kind === "waiting" ? slot.link : null;
     return (
-      <button type="button" data-sign-in="waiting" className={look} aria-disabled={!link}
+      <BuiButton variant={variant} data-sign-in="waiting" className={look} aria-disabled={!link}
         onClick={() => link && void openExternalLink(link).catch(() => {})}>
         <LoaderCircle size={14} aria-hidden="true" className="shrink-0 animate-spin" />{t("onboarding.meet.waiting", { name })}
-      </button>
+      </BuiButton>
     );
   }
   if (slot.kind === "paste") return <PasteSlot name={name} onSubmit={(code) => void submit(code)} />;
@@ -226,7 +226,7 @@ export function SignInPill({ pill, instance, name = instance?.displayName ?? "",
     : way === "sign-in" ? t("onboarding.meet.signIn", { name })
     : instance ? t("onboarding.meet.connectNamed", { name }) : t("onboarding.meet.connectAi");
   return (
-    <button type="button" data-primary={quiet ? undefined : ""} data-sign-in={way} className={look}
+    <BuiButton variant={variant} data-primary={quiet ? undefined : ""} data-sign-in={way} className={look}
       onClick={() => {
         step("chosen", { driverKind: instance?.driverKind ?? "" });
         onPick?.();
@@ -235,6 +235,6 @@ export function SignInPill({ pill, instance, name = instance?.displayName ?? "",
         else if (way === "dialog") onDialog();
       }}>
       {label}
-    </button>
+    </BuiButton>
   );
 }

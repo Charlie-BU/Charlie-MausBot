@@ -1,3 +1,4 @@
+import { BuiButton, BuiIconButton, BuiInput, BuiShimmer, useBuiScope } from "@/beautiful";
 import { OverlayPresence } from "@/components/ModalPresence";
 // ＋ at the end of the rail: one sheet of choices. A new workspace on this computer (named here, then main opens it), a new
 // organization on the Team plan the person pays for (when they run one), buy a Cloud (the buying sheet: another Cloud right
@@ -18,7 +19,7 @@ import type { LocaleKey } from "@/locales";
 import { computerName, createLocal, placeInitials, suggestedLocalName } from "@/lib/places";
 import { AddCloudFlow } from "./cloud-buy/AddCloudFlow";
 import { NewOrganization } from "./cloud-buy/NewOrganization";
-import { BackLink, FIELD, Heading, PRIMARY_WIDE } from "./cloud-buy/parts";
+import { BackLink, Heading } from "./cloud-buy/parts";
 import { Layer, useIsTopLayer } from "./Layer";
 import { SwatchRadios } from "./SwatchRadios";
 
@@ -28,8 +29,8 @@ const PAIR_COMMAND = "npx openmausbot pair";
 function CommandLine({ command }: { command: string }) {
   const { state, copy } = useCopyFeedback(command);
   return <span className="flex items-center gap-2">
-    <code className="min-w-0 truncate rounded-md bg-inset px-2 py-1 font-mono text-[12px] text-ink">{command}</code>
-    <button type="button" onClick={copy} className="text-[12px] font-medium text-accent-text hover:underline">{t(state === "copied" ? "connect.copied" : "connect.copy")}</button>
+    <code className="min-w-0 truncate rounded-bui-chip bg-bui-inset px-2 py-1 font-mono text-[12px] text-bui-ink shadow-bui-hairline">{command}</code>
+    <BuiButton variant="link" onClick={copy}>{t(state === "copied" ? "connect.copied" : "connect.copy")}</BuiButton>
   </span>;
 }
 
@@ -109,42 +110,68 @@ export function OwnServerLink({ onBack, onConnected, connect = null, start = nul
   };
   const shownProblem = failure ?? (probe?.outcome === "problem" && probe.problem !== "empty" ? problemText(probe.problem, probe.host) : null);
   const codeOnlyHint = movedCode && !address.trim();
-  return <form data-place-add={connect ? "connect-server" : "own-server"} onSubmit={(event) => void submit(event)} className="flex flex-col gap-4 px-[30px] pb-[26px] pt-7">
+  const pastedRef = useRef(false);
+  return <form data-place-add={connect ? "connect-server" : "own-server"} onSubmit={(event) => void submit(event)} className="flex flex-col gap-4 px-7 pb-6 pt-7">
     {onBack && <div><BackLink label={t("rail.back")} onClick={onBack} /></div>}
     <Heading title={connect ? t("rail.connectTitle", { name: connect.name }) : start?.title ?? t("connect.title")} sub={t(connect ? "connect.signedInLede" : "connect.lede")} />
-    <label className="flex flex-col gap-1.5 text-[13px] font-medium text-ink">{t("connect.address")}
-      <input data-autofocus={start?.locked ? undefined : true} data-own-server-link value={address} disabled={busy} readOnly={start?.locked === true} onChange={(event) => { if (!start?.locked) typeAddress(event.target.value, (event.nativeEvent as InputEvent).inputType === "insertFromPaste"); }}
-        placeholder={t("connect.addressPlaceholder")} autoCapitalize="none" autoCorrect="off" autoComplete="off" spellCheck={false} aria-invalid={Boolean(shownProblem) || undefined}
-        className="w-full rounded-lg border border-hairline/40 bg-inset px-3 py-2 text-[14px] font-normal text-ink outline-none focus:border-accent/50" />
+    <label className="flex flex-col gap-1.5 text-[13px] font-medium text-bui-ink">{t("connect.address")}
+      <BuiInput
+        dataAttributes={{ "data-own-server-link": "", ...(start?.locked ? {} : { "data-autofocus": "true" }) }}
+        value={address}
+        disabled={busy}
+        readOnly={start?.locked === true}
+        onPaste={() => { pastedRef.current = true; }}
+        onChange={(next, event) => {
+          const pasted = pastedRef.current || (event?.nativeEvent as InputEvent | undefined)?.inputType === "insertFromPaste";
+          pastedRef.current = false;
+          if (!start?.locked) typeAddress(next, pasted);
+        }}
+        placeholder={t("connect.addressPlaceholder")}
+        autoCapitalize="none"
+        autoCorrect="off"
+        autoComplete="off"
+        spellCheck={false}
+        aria-invalid={Boolean(shownProblem) || undefined}
+      />
     </label>
-    {!connect && !start && <p data-connect-other-computer className="text-[12px] leading-4 text-ink-secondary">{t("connect.otherComputer", { app: productName() })}</p>}
-    {codeOnlyHint && <p data-connect-hint className="text-[13px] text-ink-secondary">{t("connect.addAddress", { example: EXAMPLE_ADDRESS })}</p>}
-    {found && <p data-connect-found className="text-[13px] text-ink-secondary">
+    {!connect && !start && <p data-connect-other-computer className="text-[12px] leading-4 text-bui-muted">{t("connect.otherComputer", { app: productName() })}</p>}
+    {codeOnlyHint && <p data-connect-hint className="text-[13px] text-bui-muted">{t("connect.addAddress", { example: EXAMPLE_ADDRESS })}</p>}
+    {found && <p data-connect-found className="text-[13px] text-bui-green">
       ✓ {found.version ? t("connect.found", { name: found.label, version: found.version }) : found.label} · {t(TRANSPORT_KEY[found.transport])}
     </p>}
-    {showCode && <label className="flex flex-col gap-1.5 text-[13px] font-medium text-ink">{t("connect.code")}
-      <input ref={codeField} data-autofocus={start?.locked ? true : undefined} data-own-server-code value={code} disabled={busy} onChange={(event) => { setCode(event.target.value); setFailure(null); }}
-        placeholder="7KQ2-M9XD-H4TP" autoCapitalize="characters" autoCorrect="off" autoComplete="off" spellCheck={false}
-        className="w-full rounded-lg border border-hairline/40 bg-inset px-3 py-2 font-mono text-[14px] font-normal text-ink outline-none focus:border-accent/50" />
-      <span className="flex flex-col gap-1 text-[12px] font-normal text-ink-secondary">{t("connect.noCode")}<CommandLine command={PAIR_COMMAND} /></span>
+    {showCode && <label className="flex flex-col gap-1.5 text-[13px] font-medium text-bui-ink">{t("connect.code")}
+      <BuiInput
+        ref={codeField}
+        dataAttributes={{ "data-own-server-code": "", ...(start?.locked ? { "data-autofocus": "true" } : {}) }}
+        value={code}
+        disabled={busy}
+        onChange={(next) => { setCode(next); setFailure(null); }}
+        placeholder="7KQ2-M9XD-H4TP"
+        autoCapitalize="characters"
+        autoCorrect="off"
+        autoComplete="off"
+        spellCheck={false}
+        className="font-mono"
+      />
+      <span className="flex flex-col gap-1 text-[12px] font-normal text-bui-muted">{t("connect.noCode")}<CommandLine command={PAIR_COMMAND} /></span>
     </label>}
-    {shownProblem && <p role="alert" data-connect-problem className="text-[13px] text-danger">{shownProblem}</p>}
-    {canProbe && probing && !found && !shownProblem && <p data-connect-checking className="inline-flex items-center gap-1.5 text-[13px] text-ink-secondary">
-      <Loader2 size={13} className="animate-spin" aria-hidden="true" />{t("connect.checking")}
+    {shownProblem && <p role="alert" data-connect-problem className="text-[13px] text-bui-danger">{shownProblem}</p>}
+    {canProbe && probing && !found && !shownProblem && <p data-connect-checking className="inline-flex items-center gap-1.5 text-[13px] text-bui-muted">
+      <Loader2 size={13} className="animate-spin" aria-hidden="true" /><BuiShimmer>{t("connect.checking")}</BuiShimmer>
     </p>}
-    <div><button type="submit" data-own-server-connect disabled={busy || !address.trim() || (canProbe && !found)} className="ui-button ui-button-primary inline-flex items-center gap-2">
-      {busy && <Loader2 size={14} className="animate-spin" aria-hidden="true" />}{found ? t("connect.to", { name: found.label }) : t("rail.connect")}
-    </button></div>
+    <div><BuiButton htmlType="submit" variant="primary" data-own-server-connect loading={busy} disabled={busy || !address.trim() || (canProbe && !found)}>
+      {found ? t("connect.to", { name: found.label }) : t("rail.connect")}
+    </BuiButton></div>
   </form>;
 }
 
 function Choice({ icon, title, sub, onClick, kind }: { icon: ReactNode; title: string; sub: string; onClick: () => void; kind: string }) {
-  return <button type="button" data-place-add-choice={kind} onClick={onClick}
-    className="flex min-w-0 flex-1 flex-col items-start gap-2 rounded-2xl border border-hairline bg-card p-5 text-start transition-colors hover:border-accent/60 interaction:bg-raised/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
-    <span aria-hidden="true" className="grid size-9 place-items-center rounded-[8px] bg-accent/12 text-accent-text">{icon}</span>
-    <span className="text-[15px] font-semibold text-ink">{title}</span>
-    <span className="text-[13px] leading-snug text-ink-secondary">{sub}</span>
-  </button>;
+  return <BuiButton variant="ghost" data-place-add-choice={kind} onClick={onClick}
+    className="flex h-auto min-w-0 flex-1 flex-col items-start justify-start gap-2 rounded-bui-card bg-bui-surface p-5 text-start font-normal whitespace-normal shadow-bui-card transition-[background-color,box-shadow] hover:bg-bui-hover">
+    <span aria-hidden="true" className="grid size-9 place-items-center rounded-bui-control bg-bui-inset text-bui-ink shadow-bui-hairline">{icon}</span>
+    <span className="text-[14px] font-semibold text-bui-ink">{title}</span>
+    <span className="text-[13px] leading-[18px] text-bui-muted">{sub}</span>
+  </BuiButton>;
 }
 
 const FOCUSABLE = "button:not([disabled]):not([tabindex='-1']), input:not([disabled]):not([tabindex='-1']), [href], [tabindex='0']";
@@ -158,6 +185,7 @@ function RailSheetCard({ wide = false, focusKey, onClose, children }: { wide?: b
   const sheet = useRef<HTMLDivElement>(null);
   const isTop = useIsTopLayer();
   const close = useEffectEvent(onClose);
+  const scope = useBuiScope("fixed inset-0 z-[60] flex items-center justify-center bg-bui-scrim p-4 sm:p-6");
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null;
     const onKey = (event: KeyboardEvent) => {
@@ -177,10 +205,10 @@ function RailSheetCard({ wide = false, focusKey, onClose, children }: { wide?: b
     if (sheet.current?.contains(document.activeElement) && document.activeElement !== sheet.current) return;
     (sheet.current?.querySelector<HTMLElement>("[data-autofocus]") ?? sheet.current?.querySelector<HTMLElement>("#cloud-add-title"))?.focus();
   }, [focusKey]);
-  return <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4 sm:p-6" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+  return <div {...scope} onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
     <div ref={sheet} role="dialog" aria-modal="true" aria-labelledby="cloud-add-title" data-place-add-sheet tabIndex={-1}
-      className={cn("animate-pop-in relative max-h-full w-full overflow-y-auto overscroll-contain rounded-2xl border border-hairline/70 bg-panel shadow-2xl outline-none", wide ? "max-w-[900px]" : "max-w-[560px]")}>
-      <button type="button" onClick={onClose} aria-label={t("cloudAdd.close")} className="ui-icon-button absolute end-3.5 top-3.5 z-10"><X size={18} /></button>
+      className={cn("animate-pop-in relative max-h-full w-full overflow-y-auto overscroll-contain rounded-bui-window bg-bui-surface shadow-bui-overlay outline-none", wide ? "max-w-[900px]" : "max-w-[560px]")}>
+      <BuiIconButton onClick={onClose} label={t("cloudAdd.close")} size="sm" icon={<X size={16} />} className="absolute end-3.5 top-3.5 z-10" />
       {children}
     </div>
   </div>;
@@ -210,31 +238,38 @@ export function NewLocalWorkspace({ places, onBack, onDone }: { places: readonly
     if (outcome === "made") { track("rail_add", { step: "local" }); onDone(); return; }
     setProblem(outcome === "taken" ? "taken" : "failed");
   };
-  return <form data-place-add="local" className="flex flex-col gap-4 px-[30px] pb-[26px] pt-7" onSubmit={(event) => { event.preventDefault(); void create(); }}>
+  return <form data-place-add="local" className="flex flex-col gap-4 px-7 pb-6 pt-7" onSubmit={(event) => { event.preventDefault(); void create(); }}>
     {onBack && <div><BackLink label={t("rail.back")} onClick={onBack} /></div>}
     <Heading title={t("rail.local")} sub={t("rail.localSub")} />
-    <label className="flex flex-col gap-1.5 text-[13px] font-medium text-ink">{t("rail.orgName")}
-      <input data-autofocus data-local-name value={name} maxLength={CLOUD_LIST_NAME_LIMIT} disabled={busy} aria-invalid={problem === "taken" || undefined}
-        onChange={(event) => { setName(event.target.value); setProblem(null); }} onFocus={(event) => event.currentTarget.select()} className={FIELD} />
+    <label className="flex flex-col gap-1.5 text-[13px] font-medium text-bui-ink">{t("rail.orgName")}
+      <BuiInput
+        dataAttributes={{ "data-autofocus": "true", "data-local-name": "" }}
+        value={name}
+        maxLength={CLOUD_LIST_NAME_LIMIT}
+        disabled={busy}
+        aria-invalid={problem === "taken" || undefined}
+        onChange={(next) => { setName(next); setProblem(null); }}
+        onFocus={(event) => event.currentTarget.select()}
+      />
     </label>
     <div className="flex flex-col gap-1.5">
-      <span aria-hidden="true" className="text-[13px] font-medium text-ink">{t("rail.orgColor")}</span>
+      <span aria-hidden="true" className="text-[13px] font-medium text-bui-ink">{t("rail.orgColor")}</span>
       <SwatchRadios value={color} onChange={setColor} label={t("rail.orgColor")} disabled={busy} none />
     </div>
-    <div className="flex items-center gap-3 rounded-xl border border-hairline/70 bg-card/70 px-4 py-3">
-      <span aria-hidden="true" className={cn("relative grid size-10 shrink-0 place-items-center rounded-[12px] text-[14px] font-semibold", color === "slate" ? "bg-raised text-ink" : "text-white")}
+    <div className="flex items-center gap-3 rounded-bui-card bg-bui-inset px-4 py-3 shadow-bui-hairline">
+      <span aria-hidden="true" className={cn("relative grid size-10 shrink-0 place-items-center rounded-[12px] text-[14px] font-semibold", color === "slate" ? "bg-bui-surface text-bui-ink shadow-bui-hairline" : "text-(--b-on-brand)")}
         style={color === "slate" ? undefined : { background: swatchFill(color) }}>{placeInitials(shown || t("rail.localWork"))}
-        <span className="absolute -bottom-1 -right-1 grid size-4 place-items-center rounded-full border border-hairline bg-panel text-ink-secondary"><Laptop size={9} strokeWidth={2.25} /></span>
+        <span className="absolute -bottom-1 -right-1 grid size-4 place-items-center rounded-full border border-bui-line bg-bui-surface text-bui-muted"><Laptop size={9} strokeWidth={2.25} /></span>
       </span>
       <span className="min-w-0">
-        <span data-local-preview className="block truncate text-[14px] font-semibold text-ink">{shown || t("rail.localWork")}</span>
-        <span className="block text-[13px] text-ink-secondary">{t("rail.localPreview")}</span>
+        <span data-local-preview className="block truncate text-[14px] font-semibold text-bui-ink">{shown || t("rail.localWork")}</span>
+        <span className="block text-[13px] text-bui-muted">{t("rail.localPreview")}</span>
       </span>
     </div>
-    {problem && <p role="alert" data-local-problem className="text-[13px] leading-relaxed text-danger">{t(problem === "taken" ? "rail.localTaken" : "rail.localFailed")}</p>}
-    <button type="submit" data-local-create className={PRIMARY_WIDE} disabled={busy || !shown}>
-      {busy && <Loader2 size={15} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}{t("rail.localCreate")}
-    </button>
+    {problem && <p role="alert" data-local-problem className="text-[13px] leading-5 text-bui-danger">{t(problem === "taken" ? "rail.localTaken" : "rail.localFailed")}</p>}
+    <BuiButton htmlType="submit" variant="primary" block data-local-create loading={busy} disabled={busy || !shown}>
+      {t("rail.localCreate")}
+    </BuiButton>
   </form>;
 }
 
@@ -261,7 +296,7 @@ export function PlaceAddSheet({ choices, places = [], connect = null, onClose, o
     void workspaces?.add?.("cloud").catch(() => {});
   };
   return <RailSheet wide={view === "cloud" && wide} focusKey={view} onClose={onClose}>
-    {view === "choose" && <div data-place-add="choose" className="flex flex-col gap-5 px-[30px] pb-[26px] pt-7">
+    {view === "choose" && <div data-place-add="choose" className="flex flex-col gap-5 px-7 pb-6 pt-7">
       <Heading title={t(local ? "rail.addAny" : "rail.add")} />
       {local && <Choice kind="local" icon={<Laptop size={19} />} title={t("rail.local")} sub={t("rail.localSub")} onClick={() => setView("local")} />}
       <div className="flex flex-col gap-3 sm:flex-row">

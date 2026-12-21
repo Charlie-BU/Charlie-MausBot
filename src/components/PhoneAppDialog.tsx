@@ -1,3 +1,4 @@
+import { BuiButton, useBuiScope } from "@/beautiful";
 import { useMenuMotion } from "./MenuMotion";
 import { useEffect, useRef } from "react";
 import { overlayPortal as createPortal } from "@/components/ModalPresence";
@@ -12,6 +13,7 @@ export interface PhoneAppConnect {
 
 export function PhoneAppDialog({ open, onClose, connect = [] }: { open: boolean; onClose: () => void; connect?: PhoneAppConnect[] }) {
   const closeRef = useRef<HTMLButtonElement>(null);
+  const scope = useBuiScope("fixed inset-0 z-50 flex items-center justify-center bg-bui-scrim p-6");
 
   useEffect(() => {
     if (!open) return;
@@ -31,48 +33,48 @@ export function PhoneAppDialog({ open, onClose, connect = [] }: { open: boolean;
 
   const overlay = (
     <div
-      {...motion.exitProps} data-overlay-fade={motion.closing ? "out" : "in"}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-6"
+      {...scope}
+      {...motion.exitProps}
+      data-overlay-fade={motion.closing ? "out" : "in"}
       onMouseDown={(event) => event.target === event.currentTarget && onClose()}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="phone-app-dialog-title"
-        className="max-h-full w-full max-w-[460px] overflow-y-auto rounded-2xl border border-hairline/50 bg-panel p-6 shadow-2xl"
+        className="animate-pop-in max-h-full w-full max-w-[460px] overflow-y-auto rounded-bui-window bg-bui-surface p-6 shadow-bui-overlay"
       >
-        <h2 id="phone-app-dialog-title" className="text-[17px] font-semibold text-ink">
+        <h2 id="phone-app-dialog-title" className="text-[17px] font-semibold text-bui-ink">
           {t("sidebar.menu.connectPhone")}
         </h2>
         {connect.length ? (
           <div className="mt-4 flex flex-col gap-2">
             {connect.map((destination, index) => (
-              <button
+              <BuiButton
                 key={destination.key}
-                type="button"
+                variant={index === 0 ? "primary" : "default"}
+                block
                 data-phone-app-connect={destination.key}
                 onClick={() => {
                   onClose();
                   destination.onSelect();
                 }}
-                className={index === 0
-                  ? "flex w-full flex-col items-center rounded-xl bg-accent px-4 py-2 text-[13px] font-medium text-accent-ink hover:opacity-90"
-                  : "flex w-full flex-col items-center rounded-xl border border-hairline/50 px-4 py-2 text-[13px] font-medium text-ink interaction:bg-raised/50"}
+                className="flex h-auto flex-col items-center py-2.5 whitespace-normal"
               >
                 <span>{t("sidebar.menu.connectPhone")}</span>
                 <span className="text-[12px] font-normal opacity-80">{destination.subtitle}</span>
-              </button>
+              </BuiButton>
             ))}
           </div>
         ) : null}
-        <button
+        <BuiButton
           ref={closeRef}
-          type="button"
+          block
           onClick={onClose}
-          className="mt-3 w-full rounded-xl bg-raised px-4 py-2 text-[13px] font-medium text-ink hover:brightness-110"
+          className="mt-3"
         >
           {t("common.close")}
-        </button>
+        </BuiButton>
       </div>
     </div>
   );

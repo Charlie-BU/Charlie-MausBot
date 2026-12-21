@@ -1,3 +1,4 @@
+import { BuiButton } from "@/beautiful";
 import { useEffect, useState } from "react";
 import { ArrowRightLeft, Loader2 } from "lucide-react";
 import { ipcErrorText, teamMoveLine } from "@/lib/cloud-send";
@@ -5,7 +6,7 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import type { TeamMoveView } from "../../../electron/team-move.mjs";
-import { CARD, CARD_IDLE, CardIcon, SECONDARY } from "./parts";
+import { CARD, CARD_IDLE, CardIcon } from "./parts";
 
 const POLL_MS = 3_000;
 type Bringable = { id: string; name: string; stays?: "default" | "chief" | "last" };
@@ -45,19 +46,19 @@ export function BringMyCloud() {
   const line = move && teamMoveLine(move);
   return <div data-bring-my-cloud className={cn(CARD, CARD_IDLE)}>
     <CardIcon icon={ArrowRightLeft} />
-    <span className="text-[15px] font-semibold text-ink">{t("cloudWelcome.bring.myCloudTitle")}</span>
-    <span className="text-[13px] leading-relaxed text-ink-secondary">{t("cloudWelcome.bring.myCloudHint")}</span>
+    <span className="text-[15px] font-semibold text-bui-ink">{t("cloudWelcome.bring.myCloudTitle")}</span>
+    <span className="text-[13px] leading-5 text-bui-muted">{t("cloudWelcome.bring.myCloudHint")}</span>
     <ul className="mt-1 flex flex-col gap-1">
       {bots.map((bot) => <li key={bot.id} data-bring-bot={bot.id} className="flex min-w-0 items-center gap-3">
-        <span dir="auto" className={cn("min-w-0 truncate text-[14px] text-ink", bot.stays ? "max-w-[50%] shrink-0" : "flex-1")}>{bot.name}</span>
+        <span dir="auto" className={cn("min-w-0 truncate text-[14px] text-bui-ink", bot.stays ? "max-w-[50%] shrink-0" : "flex-1")}>{bot.name}</span>
         {bot.stays
-          ? <span className="min-w-0 flex-1 text-right text-[12px] text-ink-tertiary">{t(WHY_IT_STAYS[bot.stays])}</span>
-          : <button type="button" data-bring-move={bot.id} className={SECONDARY} disabled={asking !== null || moving} onClick={() => ask(bot)}>{t("cloudWelcome.bring.move")}</button>}
+          ? <span className="min-w-0 flex-1 text-end text-[12px] text-bui-faint">{t(WHY_IT_STAYS[bot.stays])}</span>
+          : <BuiButton size="sm" data-bring-move={bot.id} disabled={asking !== null || moving} onClick={() => ask(bot)}>{t("cloudWelcome.bring.move")}</BuiButton>}
       </li>)}
     </ul>
-    {line && <span role="status" data-bring-line={line.kind} className="inline-flex items-center gap-2 text-[13px] text-ink-secondary">
+    {line && <span role="status" data-bring-line={line.kind} className="inline-flex items-center gap-2 text-[13px] text-bui-muted">
       {line.kind === "sending" && <Loader2 size={14} aria-hidden="true" className="animate-spin" />}<span dir="auto">{line.text}</span>
     </span>}
-    {error && <span role="alert" className="text-[13px] text-danger">{error}</span>}
+    {error && <span role="alert" className="text-[13px] text-bui-danger">{error}</span>}
   </div>;
 }

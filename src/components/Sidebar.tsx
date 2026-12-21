@@ -1,4 +1,4 @@
-import { BuiIconButton, IconLoader } from "@/beautiful";
+import { BuiButton, BuiIconButton, BuiInput, IconLoader } from "@/beautiful";
 import { OverlayPresence } from "@/components/ModalPresence";
 import { BotEngineMark, BotModelBadge, botTooltip } from "./BotModelBadge";
 import { NeedsYouButton, OwnerPickerHost } from "./TeamOwner";
@@ -163,7 +163,8 @@ export const GroupListItem = memo(function GroupListItem({
   return (
     <>
     <div className={cn("group relative", railTile && "mx-auto w-[54px]")}>
-    <button
+    <BuiButton
+      variant="ghost"
       data-sidebar-group-row={group.id}
       aria-current={selected && !expanded ? "page" : undefined}
       onClick={() => dispatch({ type: "select", id: group.id })}
@@ -171,7 +172,6 @@ export const GroupListItem = memo(function GroupListItem({
         e.preventDefault();
         onMenu({ groupId: group.id, x: e.clientX, y: e.clientY });
       }}
-      // The ContextMenu key's native event carries no useful coordinates.
       onKeyDown={(e) => {
         if (e.key !== "ContextMenu" && !(e.shiftKey && e.key === "F10")) return;
         e.preventDefault();
@@ -179,9 +179,9 @@ export const GroupListItem = memo(function GroupListItem({
         onMenu({ groupId: group.id, x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
       }}
       className={cn(
-        "relative flex w-full items-center rounded-md text-left", SIMPLE_ROW_FOCUS,
-        railTile ? "h-[54px] justify-center"
-          : cn("gap-2 rounded-[8px] py-2 pr-2 group-hover:pr-9 group-focus-within:pr-9 max-md:pr-9 touch:pr-9 md:h-[54px] md:py-0", !group.dm && hasThreadList ? "pl-6" : "pl-2"),
+        "relative flex h-auto w-full items-center rounded-md text-start font-normal", SIMPLE_ROW_FOCUS,
+        railTile ? "h-[54px] justify-center p-0"
+          : cn("justify-start gap-2 rounded-[8px] py-2 pr-2 group-hover:pr-9 group-focus-within:pr-9 max-md:pr-9 touch:pr-9 md:h-[54px] md:py-0", !group.dm && hasThreadList ? "pl-6" : "pl-2"),
         sidebarRowTone(selected && !expanded),
       )}
       title={density === "icons" ? group.name : undefined}
@@ -190,27 +190,27 @@ export const GroupListItem = memo(function GroupListItem({
       {group.dm ? <StackedMauses members={members} density={railTile ? "comfortable" : density} large={simpleRow || railTile} /> : <RoomMark density={railTile ? "comfortable" : density} large={simpleRow || railTile} />}
       <div className={cn("min-w-0 flex-1", density === "icons" && "hidden")}>
         <div className={cn("flex items-baseline justify-between gap-2", simpleRow && "pr-7")}>
-          <span className={cn("truncate text-[14px] text-ink", simpleRow ? "font-medium leading-5" : "font-semibold")}>{group.name}</span>
-          {!simpleRow && expanded && group.unread && <span className="size-1.5 shrink-0 rounded-full bg-accent" aria-label={t("task.unreadMany")} />}
+          <span className={cn("truncate text-[14px] text-bui-ink", simpleRow ? "font-medium leading-5" : "font-semibold")}>{group.name}</span>
+          {!simpleRow && expanded && group.unread && <span className="size-1.5 shrink-0 rounded-full bg-bui-brand" aria-label={t("task.unreadMany")} />}
           {simpleRow && !expanded && group.unread && <RowDot />}
         </div>
         {!expanded && <div className="flex items-center justify-between gap-2">
-          <span className={cn("truncate text-ink-secondary", simpleRow ? "text-[13px] leading-[18px]" : "text-[11px]")}>{group.description || groupPreview(group, bots, instances, false)}</span>
-          {!simpleRow && group.unread && <span className="size-2 shrink-0 rounded-full bg-accent" />}
+          <span className={cn("truncate text-bui-muted", simpleRow ? "text-[13px] leading-[18px]" : "text-[11px]")}>{group.description || groupPreview(group, bots, instances, false)}</span>
+          {!simpleRow && group.unread && <span className="size-2 shrink-0 rounded-full bg-bui-brand" />}
         </div>}
         {simpleRow && <RowStatusText unread={group.unread} />}
       </div>
       {density === "icons" && group.unread && (
-        <span className={cn("absolute size-2 rounded-full border border-panel bg-accent", railTile ? "right-1 top-1" : "bottom-1.5 right-1.5")} />
+        <span className={cn("absolute size-2 rounded-full border border-bui-surface bg-bui-brand", railTile ? "right-1 top-1" : "bottom-1.5 right-1.5")} />
       )}
-    </button>
-    {!group.dm && density !== "icons" && hasThreadList && <button type="button" aria-label={t(expanded ? "task.collapseNamed" : "task.expandNamed", { name: group.name })} aria-expanded={expanded}
-      onClick={() => setThreadsOpen((open) => !open)} className="absolute left-0.5 top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded text-ink-secondary outline-none hover:text-ink focus-visible:ring-1 focus-visible:ring-accent/60">
+    </BuiButton>
+    {!group.dm && density !== "icons" && hasThreadList && <BuiButton variant="ghost" size="xs" aria-label={t(expanded ? "task.collapseNamed" : "task.expandNamed", { name: group.name })} aria-expanded={expanded}
+      onClick={() => setThreadsOpen((open) => !open)} className="absolute left-0.5 top-1/2 flex size-5 min-h-0 min-w-0 -translate-y-1/2 items-center justify-center rounded p-0 text-bui-muted hover:bg-transparent hover:text-bui-ink">
       <ChevronRight aria-hidden="true" size={12} className={cn("transition-transform", expanded && "rotate-90")} />
-    </button>}
-    {!group.dm && density !== "icons" && <button type="button" disabled={roomBusy} aria-label={t("task.newShort")} title={t(roomBusy ? "task.newBusy" : "task.newShort")}
+    </BuiButton>}
+    {!group.dm && density !== "icons" && <BuiButton variant="ghost" size="xs" disabled={roomBusy} aria-label={t("task.newShort")} title={t(roomBusy ? "task.newBusy" : "task.newShort")}
       onClick={() => { setThreadsOpen(true); dispatch({ type: "newGroupTask", groupId: group.id }); }}
-      className="pointer-events-none absolute right-1 top-1/2 flex size-7 -translate-y-1/2 items-center justify-center rounded text-ink-secondary opacity-0 interaction:bg-raised/50 hover:text-ink disabled:opacity-40 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 max-md:pointer-events-auto max-md:opacity-70 touch:pointer-events-auto touch:opacity-70 touch:disabled:opacity-40"><Plus size={14} /></button>}
+      className="pointer-events-none absolute right-1 top-1/2 flex size-7 min-h-0 min-w-0 -translate-y-1/2 items-center justify-center rounded p-0 text-bui-muted opacity-0 hover:bg-bui-hover hover:text-bui-ink disabled:opacity-40 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 max-md:pointer-events-auto max-md:opacity-70 touch:pointer-events-auto touch:opacity-70 touch:disabled:opacity-40"><Plus size={14} /></BuiButton>}
     </div>
     {expanded && <GroupThreadList group={group} selected={selected} />}
     </>
@@ -287,15 +287,15 @@ function RoomContextMenu({
       className={cn("fixed z-40 w-[228px] overflow-hidden", MENU_SHEET, motion.className)} {...motion.exitProps}
     >
       {!remoteClient && describing ? (
-        <div className="flex items-center gap-1 px-2 py-1">
-          <input
+        <div className="flex items-center gap-1 px-1.5 py-1">
+          <BuiInput
             autoFocus
             value={descriptionDraft}
             maxLength={120}
             placeholder={t("sidebar.room.descriptionPlaceholder")}
             aria-label={t("sidebar.room.descriptionAria", { name: group.name })}
             onFocus={(event) => event.currentTarget.select()}
-            onChange={(event) => setDescriptionDraft(event.target.value)}
+            onChange={setDescriptionDraft}
             onKeyDown={(event) => {
               if (event.key === "Enter" && !event.nativeEvent.isComposing) {
                 event.preventDefault();
@@ -306,36 +306,32 @@ function RoomContextMenu({
                 onClose();
               }
             }}
-            className="min-w-0 flex-1 rounded-lg bg-raised px-2 py-1.5 text-[14px] text-ink focus:outline-none focus:ring-1 focus:ring-accent"
+            className="h-8 min-w-0 flex-1 text-[13.5px]"
           />
-          <button
-            type="button"
+          <BuiIconButton
+            size="sm"
             onClick={saveDescription}
-            aria-label={t("sidebar.room.saveDescription")}
+            label={t("sidebar.room.saveDescription")}
             title={t("common.save")}
-            className="flex size-8 shrink-0 items-center justify-center rounded-lg text-ink-secondary interaction:bg-raised/50 hover:text-ink"
-          >
-            <Check size={15} />
-          </button>
-          <button
-            type="button"
+            icon={<Check size={15} />}
+          />
+          <BuiIconButton
+            size="sm"
             onClick={onClose}
-            aria-label={t("common.cancel")}
+            label={t("common.cancel")}
             title={t("common.cancel")}
-            className="flex size-8 shrink-0 items-center justify-center rounded-lg text-ink-secondary interaction:bg-raised/50 hover:text-ink"
-          >
-            <X size={15} />
-          </button>
+            icon={<X size={15} />}
+          />
         </div>
       ) : !remoteClient && (renaming ? (
-        <div className="flex items-center gap-1 px-2 py-1">
-          <input
+        <div className="flex items-center gap-1 px-1.5 py-1">
+          <BuiInput
             autoFocus
             value={draft}
             maxLength={100}
             aria-label={t("sidebar.room.renameAria", { name: group.name })}
             onFocus={(event) => event.currentTarget.select()}
-            onChange={(event) => setDraft(event.target.value)}
+            onChange={setDraft}
             onKeyDown={(event) => {
               if (event.key === "Enter" && !event.nativeEvent.isComposing) {
                 event.preventDefault();
@@ -346,88 +342,90 @@ function RoomContextMenu({
                 onClose();
               }
             }}
-            className="min-w-0 flex-1 rounded-lg bg-raised px-2 py-1.5 text-[14px] text-ink focus:outline-none focus:ring-1 focus:ring-accent"
+            className="h-8 min-w-0 flex-1 text-[13.5px]"
           />
-          <button
-            type="button"
+          <BuiIconButton
+            size="sm"
             onClick={saveRename}
-            aria-label={isBotChat ? t("sidebar.room.saveChatName") : t("sidebar.room.saveChannelName")}
+            label={isBotChat ? t("sidebar.room.saveChatName") : t("sidebar.room.saveChannelName")}
             title={t("common.save")}
-            className="flex size-8 shrink-0 items-center justify-center rounded-lg text-ink-secondary interaction:bg-raised/50 hover:text-ink"
-          >
-            <Check size={15} />
-          </button>
-          <button
-            type="button"
+            icon={<Check size={15} />}
+          />
+          <BuiIconButton
+            size="sm"
             onClick={onClose}
-            aria-label={isBotChat ? t("sidebar.room.cancelChatRename") : t("sidebar.room.cancelChannelRename")}
+            label={isBotChat ? t("sidebar.room.cancelChatRename") : t("sidebar.room.cancelChannelRename")}
             title={t("common.cancel")}
-            className="flex size-8 shrink-0 items-center justify-center rounded-lg text-ink-secondary interaction:bg-raised/50 hover:text-ink"
-          >
-            <X size={15} />
-          </button>
+            icon={<X size={15} />}
+          />
         </div>
       ) : (
-        <button
+        <BuiButton
+          variant="ghost"
           role="menuitem"
           onClick={() => {
             setDraft(group.name);
             setRenaming(true);
           }}
-          className={cn(MENU_ITEM, "text-ink interaction:bg-raised/50")}
+          className={cn(MENU_ITEM, "font-normal text-bui-ink")}
         >
-          <Pencil size={16} className="text-ink-secondary" />
+          <Pencil size={16} className="text-bui-muted" />
           {isBotChat ? t("sidebar.room.renameChat") : t("sidebar.room.renameChannel")}
-        </button>
+        </BuiButton>
       ))}
       {!remoteClient && !renaming && !isBotChat && (
-        <button
+        <BuiButton
+          variant="ghost"
           role="menuitem"
           onClick={() => {
             setDescriptionDraft(group.description ?? "");
             setDescribing(true);
           }}
-          className={cn(MENU_ITEM, "text-ink interaction:bg-raised/50")}
+          className={cn(MENU_ITEM, "font-normal text-bui-ink")}
         >
-          <TextQuote size={16} className="text-ink-secondary" />
+          <TextQuote size={16} className="text-bui-muted" />
           {t("sidebar.room.setDescription")}
-        </button>
+        </BuiButton>
       )}
       {!remoteClient && !isBotChat && (
-        <button
+        <BuiButton
+          variant="ghost"
           role="menuitem"
           onClick={() => {
             onClose();
             onMoveToSection(group.id);
           }}
-          className={cn(MENU_ITEM, "text-ink interaction:bg-raised/50")}
+          className={cn(MENU_ITEM, "font-normal text-bui-ink")}
         >
-          <FolderPlus size={16} className="text-ink-secondary" />
+          <FolderPlus size={16} className="text-bui-muted" />
           {t("sidebar.section.moveToContext")}
-        </button>
+        </BuiButton>
       )}
-      <button
+      <BuiButton
+        variant="ghost"
         role="menuitem"
         onClick={() => {
           void copyText(group.threadId);
           onClose();
         }}
-        className={cn(MENU_ITEM, "text-ink interaction:bg-raised/50")}
+        className={cn(MENU_ITEM, "font-normal text-bui-ink")}
       >
-        <ClipboardCopy size={16} className="text-ink-secondary" />
+        <ClipboardCopy size={16} className="text-bui-muted" />
         {t("sidebar.copyConversationId")}
-      </button>
-      {!remoteClient && <button
+      </BuiButton>
+      {!remoteClient && <BuiButton
+        variant="ghost"
+        danger
         role="menuitem"
         onClick={() => {
           onClose();
           onDelete(group.id);
         }}
-        className={cn(MENU_ITEM, "text-danger interaction:bg-raised/50")}
+        className={cn(MENU_ITEM, "font-normal text-bui-danger")}
       >
         <Trash2 size={16} />
         {isBotChat ? t("sidebar.room.deleteChat") : t("sidebar.room.deleteChannel")}
-      </button>}
+      </BuiButton>}
     </div>,
     document.body,
   );
@@ -576,27 +574,27 @@ export function BotThreadList({ bot, selected, pendingQueued, routineRuns, revea
               if (from) saveOrder(placeFolder(projectIds, from, project.id, event.clientY < rect.top + rect.height / 2 ? "before" : "after"));
               resetFolderDrag();
             }}
-            className={cn("group/folder flex items-center gap-0.5 rounded-md pl-0.5 text-ink-secondary interaction:bg-raised/50",
-              folderDrop?.id === project.id && draggingFolder.current !== project.id && (folderDrop.place === "before" ? "shadow-[0_-2px_var(--color-accent)]" : "shadow-[0_2px_var(--color-accent)]"))}>
-            <button type="button" aria-expanded={open} onClick={() => setCollapsed((previous) => {
+            className={cn("group/folder flex items-center gap-0.5 rounded-md pl-0.5 text-bui-muted hover:bg-bui-hover",
+              folderDrop?.id === project.id && draggingFolder.current !== project.id && (folderDrop.place === "before" ? "shadow-[0_-2px_var(--b-brand)]" : "shadow-[0_2px_var(--b-brand)]"))}>
+            <BuiButton variant="ghost" size="xs" aria-expanded={open} onClick={() => setCollapsed((previous) => {
               const next = new Set(previous);
               if (next.has(project.id)) next.delete(project.id); else next.add(project.id);
               return next;
-            })} className="flex size-6 shrink-0 items-center justify-center rounded outline-none hover:text-ink focus-visible:ring-1 focus-visible:ring-accent/60" aria-label={t(open ? "task.collapseNamed" : "task.expandNamed", { name: project.name })}>
+            })} className="flex size-6 min-h-0 min-w-0 shrink-0 items-center justify-center rounded p-0 hover:bg-transparent hover:text-bui-ink" aria-label={t(open ? "task.collapseNamed" : "task.expandNamed", { name: project.name })}>
               <ChevronRight aria-hidden="true" size={11} className={cn("shrink-0 transition-transform", open && "rotate-90")} />
-            </button>
-            <button type="button" aria-label={t("folder.iconNamed", { name: project.name })} title={t("folder.iconNamed", { name: project.name })} onClick={() => setEditingProject(project.id)} className="flex size-6 shrink-0 items-center justify-center rounded interaction:bg-raised/50"><FolderIcon emoji={project.emoji} size={14} /></button>
-            <button type="button" data-sidebar-folder-label={project.id} draggable={!reordering} aria-expanded={open} onClick={() => setCollapsed((previous) => {
+            </BuiButton>
+            <BuiButton variant="ghost" size="xs" aria-label={t("folder.iconNamed", { name: project.name })} title={t("folder.iconNamed", { name: project.name })} onClick={() => setEditingProject(project.id)} className="flex size-6 min-h-0 min-w-0 shrink-0 items-center justify-center rounded p-0 hover:bg-bui-hover"><FolderIcon emoji={project.emoji} size={14} /></BuiButton>
+            <BuiButton variant="ghost" size="xs" data-sidebar-folder-label={project.id} draggable={!reordering} aria-expanded={open} onClick={() => setCollapsed((previous) => {
               const next = new Set(previous);
               if (next.has(project.id)) next.delete(project.id); else next.add(project.id);
               return next;
-            })} className="flex min-h-8 min-w-0 flex-1 cursor-grab select-none items-center gap-1.5 py-1 text-left text-[13px] font-semibold active:cursor-grabbing" title={project.name}>
+            })} className="flex h-auto min-h-8 min-w-0 flex-1 cursor-grab select-none items-center justify-start gap-1.5 py-1 px-0 text-start text-[13px] font-semibold hover:bg-transparent active:cursor-grabbing" title={project.name}>
               <span className="truncate">{project.name}</span>
-              <span className="shrink-0 text-[10px] font-normal opacity-50">{projectTasks.length}</span>
-              {!open && (waiting ? <span className="text-[10px] text-warning">{t("task.waiting")}</span> : working ? <IconLoader size={10} className="shrink-0 text-success" /> : projectTasks.some((task) => task.unread) ? <span className="size-1.5 shrink-0 rounded-full bg-accent" aria-label={t("task.unreadMany")} /> : null)}
-            </button>
-            <button type="button" title={t("task.newIn", { name: project.name })} aria-label={t("task.newIn", { name: project.name })} onClick={() => dispatch({ type: "newTask", botId: bot.id, projectId: project.id })}
-              className="flex size-6 items-center justify-center rounded opacity-0 interaction:bg-raised/50 hover:text-ink focus-visible:opacity-100 group-hover/folder:opacity-100 max-md:opacity-70 touch:opacity-70"><Plus size={12} /></button>
+              <span className="shrink-0 text-[11px] font-normal tabular-nums text-bui-faint">{projectTasks.length}</span>
+              {!open && (waiting ? <span className="text-[11px] text-bui-warning">{t("task.waiting")}</span> : working ? <IconLoader size={10} className="shrink-0 text-bui-green" /> : projectTasks.some((task) => task.unread) ? <span className="size-1.5 shrink-0 rounded-full bg-bui-brand" aria-label={t("task.unreadMany")} /> : null)}
+            </BuiButton>
+            <BuiButton variant="ghost" size="xs" title={t("task.newIn", { name: project.name })} aria-label={t("task.newIn", { name: project.name })} onClick={() => dispatch({ type: "newTask", botId: bot.id, projectId: project.id })}
+              className="flex size-6 min-h-0 min-w-0 items-center justify-center rounded p-0 opacity-0 hover:bg-bui-hover hover:text-bui-ink focus-visible:opacity-100 group-hover/folder:opacity-100 max-md:opacity-70 touch:opacity-70"><Plus size={12} /></BuiButton>
             <FolderActions project={project} canMoveUp={index > 0} canMoveDown={index < projects.length - 1} canMarkRead={folderUnreadThreadIds(bot, project.id).length > 0} saving={reordering || markingRead}
               menu={folderMenu?.projectId === project.id ? folderMenu : null} onMenuChange={(menu) => setFolderMenu(menu ? { ...menu, projectId: project.id } : null)}
               onEdit={() => setEditingProject(project.id)} onMove={(direction, onSaved) => saveOrder(moveFolder(projectIds, project.id, direction), onSaved)}
@@ -604,18 +602,17 @@ export function BotThreadList({ bot, selected, pendingQueued, routineRuns, revea
           </div>
           {(open || visible.some((task) => task.pinned === true)) && <div role="group" aria-label={t("task.namedList", { name: project.name })}>
             {(open ? visible : visible.filter((task) => task.pinned === true)).map(renderThread)}
-            {projectTasks.length === 0 && <p className="px-2.5 py-1 text-[11px] text-ink-tertiary">{t("task.empty")}</p>}
-            {/* A closed folder shows only its pinned threads. The short list keeps only the newest threads, so an open folder can hold none of them: offer the rest. */}
-            {open && !bulk.active && visible.length < projectTasks.length && <button type="button" data-sidebar-folder-show-all={project.id} onClick={() => setShowAll(true)}
-              className="inline-flex h-7 items-center pl-6 text-[13px] font-medium leading-4 text-ink-secondary hover:text-ink">{t("folder.showAll")}</button>}
+            {projectTasks.length === 0 && <p className="px-2.5 py-1 text-[11px] text-bui-faint">{t("task.empty")}</p>}
+            {open && !bulk.active && visible.length < projectTasks.length && <BuiButton variant="link" size="xs" data-sidebar-folder-show-all={project.id} onClick={() => setShowAll(true)}
+              className="inline-flex h-7 items-center pl-6 text-[13px] font-medium leading-4 text-bui-muted hover:text-bui-ink">{t("folder.showAll")}</BuiButton>}
           </div>}
         </div>;
       })}
-      {reorderError && <p role="alert" className="px-2.5 py-1 text-[12px] text-danger">{reorderError}</p>}
+      {reorderError && <p role="alert" className="px-2.5 py-1 text-[12px] text-bui-danger">{reorderError}</p>}
       <span role="status" className="sr-only">{reorderStatus}</span>
-      {readError && <p role="alert" className="px-2.5 py-1 text-[12px] text-danger">{readError}</p>}
+      {readError && <p role="alert" className="px-2.5 py-1 text-[12px] text-bui-danger">{readError}</p>}
       <span role="status" className="sr-only">{readStatus}</span>
-      {projects.length > 0 && ungrouped.length > 0 && <div className="pl-6 pr-3 pb-1 pt-2 text-[11px] text-ink-tertiary">{t("task.list")}</div>}
+      {projects.length > 0 && ungrouped.length > 0 && <div className="pl-6 pr-3 pb-1 pt-2 text-[11px] text-bui-faint">{t("task.list")}</div>}
       {ungrouped.map(renderThread)}
       <HelperThreadGroup tasks={orderedThreadList(helpers)} renderThread={renderThread} />
       <ThreadListFooter bulk={bulk} rows={shownRows} selected={selection} total={ownTasks.length} canShowAll={!showAll && ownTasks.length > visibleTasks.length} canSelect={tasks.length > 1}
@@ -726,24 +723,24 @@ export const BotListItem = memo(function BotListItem(props: BotRowProps) {
           <span
             data-testid="working-dot"
             className={cn(
-              "absolute -right-0.5 -bottom-0.5 rounded-full border-2 border-panel bg-success",
+              "absolute -right-0.5 -bottom-0.5 rounded-full border-2 border-bui-surface bg-bui-green",
               "size-3",
             )}
           />
         )}
         {iconOnly && waiting && <span data-testid="waiting-dot" role="status" aria-label={t("sidebar.preview.waiting")} title={t("sidebar.preview.waiting")}
-          className={cn("absolute -right-0.5 -bottom-0.5 flex items-center justify-center overflow-hidden rounded-full border-2 border-panel bg-warning font-black text-panel", "size-5 text-[14px]")}><span aria-hidden="true">!</span></span>}
+          className={cn("absolute -right-0.5 -bottom-0.5 flex items-center justify-center overflow-hidden rounded-full border-2 border-bui-surface bg-bui-warning font-semibold text-bui-surface", "size-5 text-[14px]")}><span aria-hidden="true">!</span></span>}
         {iconOnly && <AvatarCornerDot activity={failed ? "failed" : teammateWait ? "teammate" : queued && !waiting && !working ? "queued" : null} large={iconOnly} />}
         {bot.chiefOfStaff && (
-          <span className="absolute -left-1 -top-1 flex rounded-full bg-raised p-[3px]">
-            <Crown size={11} strokeWidth={2.25} className="shrink-0 text-accent" role="img" aria-label={t("sidebar.bot.chiefOfStaff")} data-testid="chief-crown">
+          <span className="absolute -left-1 -top-1 flex rounded-full bg-bui-selected p-[3px]">
+            <Crown size={11} strokeWidth={2.25} className="shrink-0 text-bui-brand" role="img" aria-label={t("sidebar.bot.chiefOfStaff")} data-testid="chief-crown">
               <title>{t("sidebar.bot.chiefOfStaff")}</title>
             </Crown>
           </span>
         )}
         {onLiveCall && iconOnly && (
-          <span className="absolute -right-1 -top-1 flex rounded-full bg-panel p-0.5">
-            <Phone className="size-3 shrink-0 text-success" role="img" aria-label={t("call.live.badge")} data-testid="live-call-badge">
+          <span className="absolute -right-1 -top-1 flex rounded-full bg-bui-surface p-0.5">
+            <Phone className="size-3 shrink-0 text-bui-green" role="img" aria-label={t("call.live.badge")} data-testid="live-call-badge">
               <title>{t("call.live.badge")}</title>
             </Phone>
           </span>
@@ -751,7 +748,7 @@ export const BotListItem = memo(function BotListItem(props: BotRowProps) {
       </span>
       <div className={cn("min-w-0 flex-1", iconOnly && "hidden")}>
         <div className={cn("flex items-baseline justify-between gap-2", !iconOnly && "pe-7 group-hover:pe-[3.25rem] group-focus-within:pe-[3.25rem] touch:pe-[3.25rem] max-md:touch:pe-7")}>
-          <span className={cn("flex min-w-0 grow items-center gap-1.5 truncate text-ink", phoneRow ? "text-[16px] font-medium leading-[22px]" : "text-[14px] font-medium leading-5")}>
+          <span className={cn("flex min-w-0 grow items-center gap-1.5 truncate text-bui-ink", phoneRow ? "text-[16px] font-medium leading-[22px]" : "text-[14px] font-medium leading-5")}>
             <RenameTitle
               key={iconOnly ? "icons" : "expanded"}
               value={bot.name}
@@ -768,18 +765,18 @@ export const BotListItem = memo(function BotListItem(props: BotRowProps) {
               }}
               onEditingChange={setRenaming}
               className="truncate"
-              inputClassName="w-full rounded bg-inset px-1 py-0.5 text-inherit font-medium"
+              inputClassName="w-full rounded bg-bui-inset px-1 py-0.5 text-inherit font-medium"
             />
-            {bot.pinned && !props.phoneHome && !iconOnly && !renaming && <Pin size={12} className="shrink-0 text-ink-secondary" role="img" aria-label={t("sidebar.section.pinned")} />}
+            {bot.pinned && !props.phoneHome && !iconOnly && !renaming && <Pin size={12} className="shrink-0 text-bui-muted" role="img" aria-label={t("sidebar.section.pinned")} />}
             {onLiveCall && !iconOnly && !renaming && (
-              <Phone className="size-3 shrink-0 text-success" role="img" aria-label={t("call.live.badge")} data-testid="live-call-badge">
+              <Phone className="size-3 shrink-0 text-bui-green" role="img" aria-label={t("call.live.badge")} data-testid="live-call-badge">
                 <title>{t("call.live.badge")}</title>
               </Phone>
             )}
             {!renaming && <OwnBotHomeMark />}
           </span>
           {shownAt !== undefined && !renaming && (
-            <span className="hidden shrink-0 text-[12px] tabular-nums text-ink-secondary max-md:inline">
+            <span className="hidden shrink-0 text-[12px] tabular-nums text-bui-muted max-md:inline">
               {formatTime(shownAt)}
             </span>
           )}
@@ -787,12 +784,12 @@ export const BotListItem = memo(function BotListItem(props: BotRowProps) {
         </div>
         <div className={cn("flex items-center justify-between gap-2", phoneRow && "mt-0.5")}>
           {deleting ? (
-            <span role="status" className={cn("flex min-w-0 items-center gap-1.5 truncate text-ink-secondary", previewSize)}>
+            <span role="status" className={cn("flex min-w-0 items-center gap-1.5 truncate text-bui-muted", previewSize)}>
               <IconLoader size={12} className="shrink-0" />
               {t("sidebar.bot.deletingRow")}
             </span>
           ) : (
-            <span className={cn("flex min-w-0 items-center gap-1.5 truncate", previewSize, waiting ? "text-warning" : "text-ink-secondary")}>
+            <span className={cn("flex min-w-0 items-center gap-1.5 truncate", previewSize, waiting ? "text-bui-warning" : "text-bui-muted")}>
               {working ? (
                 <SidebarWorkingStep bot={bot} last={last} />
               ) : (
@@ -819,7 +816,7 @@ export const BotListItem = memo(function BotListItem(props: BotRowProps) {
 
   return (
     <>
-    <div className={cn("group relative", iconOnly && "mx-auto w-[54px]", props.departmentTarget && "rounded-lg bg-accent/10")}
+    <div className={cn("group relative", iconOnly && "mx-auto w-[54px]", props.departmentTarget && "rounded-lg bg-bui-brand/10")}
       data-bot-department-target={props.departmentTarget || undefined}
       draggable={!renaming && props.departmentDrag ? true : undefined} {...(!renaming ? props.departmentDrag : undefined)}
       onMouseEnter={() => setAvatarHovered(true)} onMouseLeave={() => setAvatarHovered(false)}
@@ -853,14 +850,14 @@ export const BotListItem = memo(function BotListItem(props: BotRowProps) {
         {body}
       </div>
       {!renaming && iconOnly && unread && (
-        <span className={cn("pointer-events-none absolute size-2 rounded-full border border-panel bg-accent", iconOnly ? "right-1 top-1" : "bottom-1.5 right-1.5")} />
+        <span className={cn("pointer-events-none absolute size-2 rounded-full border border-bui-surface bg-bui-brand", iconOnly ? "right-1 top-1" : "bottom-1.5 right-1.5")} />
       )}
       {!renaming && !deleting && !iconOnly && <>
-        <button type="button" data-bot-actions={bot.id} aria-label={t("sidebar.bot.actions", { name: bot.name })} title={t("sidebar.bot.actions", { name: bot.name })} aria-haspopup="menu" onClick={(event) => { const rect = event.currentTarget.getBoundingClientRect(); onMenu({ botId: bot.id, x: rect.left, y: rect.bottom }); }}
-          className="pointer-events-none absolute end-[3px] top-1.5 flex size-6 items-center justify-center rounded-lg text-ink-secondary opacity-0 interaction:bg-raised/50 hover:text-ink group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 max-md:pointer-events-auto max-md:opacity-70 touch:pointer-events-auto touch:opacity-70"><MoreHorizontal size={15} /></button>
+        <BuiButton variant="ghost" size="xs" data-bot-actions={bot.id} aria-label={t("sidebar.bot.actions", { name: bot.name })} title={t("sidebar.bot.actions", { name: bot.name })} aria-haspopup="menu" onClick={(event) => { const rect = event.currentTarget.getBoundingClientRect(); onMenu({ botId: bot.id, x: rect.left, y: rect.bottom }); }}
+          className="pointer-events-none absolute end-[3px] top-1.5 flex size-6 min-h-0 min-w-0 items-center justify-center rounded-lg p-0 text-bui-muted opacity-0 hover:bg-bui-hover hover:text-bui-ink group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 max-md:pointer-events-auto max-md:opacity-70 touch:pointer-events-auto touch:opacity-70"><MoreHorizontal size={15} /></BuiButton>
       </>}
       {deleting && iconOnly && (
-        <span className="pointer-events-none absolute bottom-1 right-1 rounded-full bg-card p-1 text-ink-secondary">
+        <span className="pointer-events-none absolute bottom-1 right-1 rounded-full bg-bui-surface p-1 text-bui-muted shadow-bui-hairline">
           <IconLoader size={12} />
         </span>
       )}
@@ -1075,11 +1072,11 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
   const pinnedThreads = crossBotPinnedThreads(state.bots, state.groups, state.pendingQueued);
   const pendingBotUndo = teamFeedback?.restoreBot;
   const botRow = (bot: Bot) => botRowProps(state, dispatch, bot, { density, phoneHome: phone, onMenu: setMenu, renameRequest: renameRequest?.botId === bot.id ? renameRequest.nonce : 0, departmentDrag: departmentNaming.row(bot), departmentTarget: departmentNaming.rowTarget(bot.id) });
-  const plusItem = cn(MENU_ITEM, "text-ink interaction:bg-raised/50"), newBotHere = useNewBotHereLabel();
+  const plusItem = cn(MENU_ITEM, "font-normal text-bui-ink"), newBotHere = useNewBotHereLabel();
   const restoreToggleFocus = useRef(false);
   const sidebarToggleLabel = t(rail ? "sidebar.expand" : "sidebar.collapse");
   const sidebarToggle = (
-    <button type="button" data-sidebar-density-toggle aria-label={sidebarToggleLabel} title={sidebarToggleLabel}
+    <BuiButton variant="ghost" size="xs" data-sidebar-density-toggle aria-label={sidebarToggleLabel} title={sidebarToggleLabel}
       aria-expanded={!rail} className={SIMPLE_RAIL_BUTTON}
       ref={(button) => {
         if (!button || !restoreToggleFocus.current) return;
@@ -1091,11 +1088,13 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
         toggleCollapsed();
       }}>
       <PanelLeft size={18} strokeWidth={1.5} aria-hidden="true" />
-    </button>
+    </BuiButton>
   );
   const plusControl = (
     <div ref={plusMenuRef} className="contents">
-    <button
+    <BuiButton
+      variant="ghost"
+      size="xs"
       ref={importReturnRef}
       onClick={() => setPlusOpen((o) => !o)}
       aria-label={remoteClient ? t("sidebar.new") : t("sidebar.newOrShare")}
@@ -1103,7 +1102,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
       title={remoteClient ? t("sidebar.new") : t("sidebar.newOrShare")}
     >
       <Plus size={corner ? 18 : 20} strokeWidth={phone ? 2 : 1.5} />
-    </button>
+    </BuiButton>
     {plusMotion.shown && (
       <>
         <div role="menu" aria-label={remoteClient ? t("sidebar.new") : t("sidebar.newOrShare")} onKeyDown={navigateThreadMenu} className={cn(
@@ -1111,7 +1110,8 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
           rail ? "bottom-0 left-full ml-4" : "top-full right-0 mt-1.5 max-w-[calc(100vw_-_48px)] md:max-w-[calc(min(var(--sidebar-width),var(--sidebar-max))_-_48px)]",
           plusMotion.className,
         )} {...plusMotion.exitProps}>
-          <button
+          <BuiButton
+            variant="ghost"
             onClick={() => {
               setPlusOpen(false);
               setNewChatOpen(true);
@@ -1119,18 +1119,20 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
             role="menuitem"
             className={plusItem}
           >
-            <MessageSquarePlus size={16} className="text-ink-secondary" />
+            <MessageSquarePlus size={16} className="text-bui-muted" />
             {t("sidebar.newChat.title")}
-          </button>
-          {(teamSettingsAllowed !== false || state.config?.team) && <button
+          </BuiButton>
+          {(teamSettingsAllowed !== false || state.config?.team) && <BuiButton
+            variant="ghost"
             onClick={() => { setPlusOpen(false); dispatch({ type: "newBot" }); }}
             role="menuitem"
             className={plusItem}
           >
-            <BotIcon size={16} className="text-ink-secondary" />
-            <span className="flex-1">{newBotHere ?? t("sidebar.newBotSimple")}</span>
-          </button>}{(teamSettingsAllowed !== false || state.config?.team) && newBotHere && <NewBotOtherPlaceItem itemClass={plusItem} onClose={() => setPlusOpen(false)} />}
-          <button
+            <BotIcon size={16} className="text-bui-muted" />
+            <span className="flex-1 text-start">{newBotHere ?? t("sidebar.newBotSimple")}</span>
+          </BuiButton>}{(teamSettingsAllowed !== false || state.config?.team) && newBotHere && <NewBotOtherPlaceItem itemClass={plusItem} onClose={() => setPlusOpen(false)} />}
+          <BuiButton
+            variant="ghost"
             onClick={() => {
               setPlusOpen(false);
               setNewRoom(true);
@@ -1138,21 +1140,22 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
             role="menuitem"
             className={plusItem}
           >
-            <Users size={16} className="text-ink-secondary" />{t("sidebar.newChannel.title")}
-          </button>
-          {!remoteClient && teamSettingsAllowed !== false && <button onClick={() => { setPlusOpen(false); setNewTeam(true); }} role="menuitem" className={plusItem}>
-            <FolderPlus size={16} className="text-ink-secondary" />{t("sidebar.addDepartment")}
-          </button>}
+            <Users size={16} className="text-bui-muted" />{t("sidebar.newChannel.title")}
+          </BuiButton>
+          {!remoteClient && teamSettingsAllowed !== false && <BuiButton variant="ghost" onClick={() => { setPlusOpen(false); setNewTeam(true); }} role="menuitem" className={plusItem}>
+            <FolderPlus size={16} className="text-bui-muted" />{t("sidebar.addDepartment")}
+          </BuiButton>}
           {!remoteClient && <>
-          {teamSettingsAllowed !== false && <button
+          {teamSettingsAllowed !== false && <BuiButton
+            variant="ghost"
             onClick={() => { setPlusOpen(false); setTeamLibraryOpen(true); }}
             role="menuitem"
             className={plusItem}
           >
-            <LayoutTemplate size={16} className="text-ink-secondary" />
+            <LayoutTemplate size={16} className="text-bui-muted" />
             {t("sidebar.teamLibrary")}
-          </button>}
-          {teamSettingsAllowed !== false && <button onClick={() => { setPlusOpen(false); setImportUrl(""); }} role="menuitem" className={plusItem}><FolderInput size={16} className="text-ink-secondary" />{t("sidebar.import")}</button>}
+          </BuiButton>}
+          {teamSettingsAllowed !== false && <BuiButton variant="ghost" onClick={() => { setPlusOpen(false); setImportUrl(""); }} role="menuitem" className={plusItem}><FolderInput size={16} className="text-bui-muted" />{t("sidebar.import")}</BuiButton>}
           </>}
         </div>
       </>
@@ -1174,12 +1177,10 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
       }}
       style={{ "--sidebar-min": `${SIDEBAR_MIN_WIDTH}px`, "--sidebar-width": `${sizing.width}px`, "--sidebar-max": sidePanelOpen ? "280px" : "calc(100vw - 320px)" } as CSSProperties}
       className={cn(
-        "relative flex h-full shrink-0 flex-col border-r-[0.5px] border-edge bg-panel max-md:[--scroll-fade-surface:var(--color-app)]",
+        "relative flex h-full shrink-0 flex-col border-r-[0.5px] border-bui-line bg-bui-surface max-md:[--scroll-fade-surface:var(--b-canvas)]",
         sizing.resizing && !sizing.snapping ? "transition-none" : "transition-[width,max-width] duration-200 motion-reduce:transition-none",
         rail ? "w-[92px]" : "w-[280px] md:w-[max(var(--sidebar-min),min(var(--sidebar-width),var(--sidebar-max)))]",
-        // max-md: rather than an md: cancel: Tailwind v4 emits the native `translate`, and any value but `none` makes
-        // this a containing block for its `fixed` descendants.
-        "max-md:absolute max-md:inset-y-0 max-md:start-0 max-md:z-40 max-md:w-full max-md:bg-app",
+        "max-md:absolute max-md:inset-y-0 max-md:start-0 max-md:z-40 max-md:w-full max-md:bg-bui-canvas",
         "max-md:transition-[translate] max-md:duration-200 motion-reduce:max-md:transition-none",
         open ? "max-md:translate-x-0" : "max-md:-translate-x-full max-md:rtl:translate-x-full",
       )}
@@ -1227,10 +1228,10 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
         <div
           data-sidebar-universal-pins="" data-bot-list-scroll=""
           // vh, not %: a percentage has no height to resolve against inside the glass head.
-          className="max-h-[min(40vh,280px)] shrink-0 overflow-y-auto border-b border-hairline/40 px-2 pb-2"
+          className="max-h-[min(40vh,280px)] shrink-0 overflow-y-auto border-b border-bui-line px-2 pb-2"
         >
           {density !== "icons" && !pinnedCircles && (
-            <div className="px-2 pb-1 pt-1 text-[11px] font-medium uppercase tracking-[0.08em] text-ink-secondary">
+            <div className="px-2 pb-1 pt-1 text-[11px] font-medium text-bui-muted">
               {t("sidebar.section.pinned")}
             </div>
           )}
@@ -1317,7 +1318,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
                 {...departmentNaming.zone(id === BOTS_SECTION_ID ? "" : sectionName, layout.zone(id))}
                 className={cn(
                   "flex flex-col",
-                  departmentNaming.sectionTarget(id === BOTS_SECTION_ID ? "" : sectionName) && "rounded-lg bg-accent/10",
+                  departmentNaming.sectionTarget(id === BOTS_SECTION_ID ? "" : sectionName) && "rounded-lg bg-bui-brand/10",
                   simpleDesk ? "gap-0.5" : "gap-1",
                 )}
               >
@@ -1342,13 +1343,13 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
                     {...layout.header(id)} naming={departmentNaming.field(sectionName)}
                   />
                 )}
-                {collapsed && queued.length > 0 && <button type="button" onClick={() => toggleSection(id)}
+                {collapsed && queued.length > 0 && <BuiButton variant="ghost" size="xs" onClick={() => toggleSection(id)}
                   title={`${t("task.queued")} · ${queued.join(", ")}`} aria-label={`${t("sidebar.section.expand", { name: sectionLabel(id) })} · ${t("task.queued")} · ${queued.join(", ")}`}
-                  className="mx-3 mb-1 inline-flex h-7 items-center self-start rounded-full bg-raised/50 px-3 text-[13px] font-medium leading-4 text-ink-secondary hover:text-ink">{t("task.queued")} · {queued.length}</button>}
+                  className="mx-3 mb-1 inline-flex h-7 items-center self-start rounded-full bg-bui-inset px-3 text-[13px] font-medium leading-4 text-bui-muted shadow-bui-hairline hover:bg-bui-hover hover:text-bui-ink">{t("task.queued")} · {queued.length}</BuiButton>}
                 {!collapsed && (
                   <>
                     {id === BOTS_SECTION_ID && departmentNaming.ungroupSlot && unsectionedBots.length === 0 &&
-                      <div data-bot-ungroup-slot className="mx-2 rounded-lg border border-dashed border-hairline p-2 text-center text-[13px] text-ink-secondary">{t("sidebar.section.removeFromDepartment")}</div>}
+                      <div data-bot-ungroup-slot className="mx-2 rounded-lg border border-dashed border-bui-line p-2 text-center text-[13px] text-bui-muted">{t("sidebar.section.removeFromDepartment")}</div>}
                     {sectionGroupItems.map((group) => roomDrag.wrap(group.id, (
                       <GroupListItem
                         key={group.id}
@@ -1367,10 +1368,10 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
                       />
                     ) : sectionBotItems.map((bot) => <BotListItem key={bot.id} {...botRow(bot)} />)}
                     {!remoteClient && sectionName && layoutInteractive && !departmentNaming.field(sectionName) && (sectionGroupItems.length + sectionBotItems.length === 0) && (
-                      <button onClick={() => setMoveToTeam(sectionName)} aria-label={t(state.bots.some(bot => !bot.hidden && bot.section?.trim() === sectionName) ? "team.manageBotsIn" : "team.addBotsTo", { name: sectionName })}
-                        className="mx-3 my-1 flex items-center gap-1.5 rounded-md px-2 py-1.5 text-[12px] text-ink-secondary interaction:bg-raised/50 hover:text-ink">
+                      <BuiButton variant="ghost" size="xs" onClick={() => setMoveToTeam(sectionName)} aria-label={t(state.bots.some(bot => !bot.hidden && bot.section?.trim() === sectionName) ? "team.manageBotsIn" : "team.addBotsTo", { name: sectionName })}
+                        className="mx-3 my-1 flex h-auto items-center justify-start gap-1.5 rounded-md px-2 py-1.5 text-[12px] font-normal text-bui-muted hover:bg-bui-hover hover:text-bui-ink">
                         <Plus size={13} /> {t(state.bots.some(bot => !bot.hidden && bot.section?.trim() === sectionName) ? "team.manageBots" : "team.addBots")}
-                      </button>
+                      </BuiButton>
                     )}
                   </>
                 )}
@@ -1542,21 +1543,20 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
           <div
             role="status"
             className={cn(
-              "fixed bottom-4 left-[calc(var(--rail-beside,0px)_+_1rem)] z-[60] max-w-[300px] rounded-xl border px-3.5 py-2.5 text-[13px] shadow-xl",
-              teamFeedback.error
-                ? "border-danger/30 bg-card text-danger"
-                : "border-hairline/50 bg-card text-ink",
+              "bui-flyout fixed bottom-4 left-[calc(var(--rail-beside,0px)_+_1rem)] z-[60] max-w-[300px] rounded-bui-card bg-bui-surface px-3.5 py-2.5 text-[13px] shadow-bui-overlay",
+              teamFeedback.error ? "text-bui-danger" : "text-bui-ink",
             )}
           >
             <div className="flex items-center gap-3">
               <span>{teamFeedback.text}</span>
               {pendingBotUndo && (
-                <button
+                <BuiButton
+                  variant="link"
+                  size="xs"
                   onClick={() => void undoBotArchive(pendingBotUndo)}
-                  className="rounded-md px-1.5 py-0.5 font-medium text-accent interaction:bg-raised/50"
                 >
                   {t("common.undo")}
-                </button>
+                </BuiButton>
               )}
             </div>
           </div>,

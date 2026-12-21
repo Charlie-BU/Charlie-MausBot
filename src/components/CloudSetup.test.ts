@@ -18,6 +18,7 @@ vi.mock("@/lib/cloud-intent", async original => {
   const actual = await original<typeof import("@/lib/cloud-intent")>();
   return { ...actual, reopenCloudIntent: vi.fn(actual.reopenCloudIntent) };
 });
+import { BuiButton, BuiIconButton } from "@/beautiful";
 import { CloudSetup } from "./CloudSetup";
 import { markIntentSent, reopenCloudIntent } from "@/lib/cloud-intent";
 import { CLOUD_INTENT_ASKED, CLOUD_INTENT_GIVEN, CLOUD_SETUP_HIDDEN, CLOUD_SETUP_MOVE_SKIPPED, CLOUD_WELCOME_DONE, welcomeStepHint } from "@/lib/cloud-setup";
@@ -28,7 +29,10 @@ type Node = ReactElement<{ children?: ReactNode; onClick?: () => void; "data-sta
 function nodes(value: ReactNode): Node[] {
   if (Array.isArray(value)) return value.flatMap(nodes);
   if (!isValidElement(value)) return [];
-  const node = value as Node; return [node, ...Children.toArray(node.props.children).flatMap(nodes)];
+  const node = value as Node;
+  if (node.type === BuiButton) return nodes(BuiButton(node.props as never));
+  if (node.type === BuiIconButton) return nodes(BuiIconButton(node.props as never));
+  return [node, ...Children.toArray(node.props.children).flatMap(nodes)];
 }
 const owner: WelcomeViewer = { hosted: false, canSave: true, cloudHome: true };
 let viewer: WelcomeViewer | null = owner;

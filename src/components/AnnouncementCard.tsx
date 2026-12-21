@@ -1,3 +1,4 @@
+import { BuiButton } from "@/beautiful";
 import { useState, type ComponentType } from "react";
 import { Lightbulb, Megaphone, Sparkles } from "lucide-react";
 import { cn } from "@/lib/cn";
@@ -29,7 +30,7 @@ export function announcementPlaceAction(place: AnnouncementPlace): Action {
   }
 }
 
-const SECONDARY_LINK = "inline-flex items-center gap-1 py-2 text-[12px] text-ink-secondary hover:text-ink";
+const SECONDARY_LINK = "inline-flex h-auto items-center justify-start gap-1 py-1.5 text-[12px] text-bui-muted hover:text-bui-ink";
 
 function Button({ label, action, primary, onDone, open }: {
   label: string; action: AnnouncementAction; primary: boolean; onDone: () => void; open: (place: AnnouncementPlace) => void;
@@ -38,7 +39,7 @@ function Button({ label, action, primary, onDone, open }: {
   // An external page opens the way every notice's link does: the system browser on the desktop, a new tab with no
   // opener or referrer in a browser. The address is the file's, with nothing added.
   if ("open_url" in action) return <LinkButton url={action.open_url} label={label} className={className} onOpened={onDone} />;
-  return <button type="button" className={className} onClick={() => { onDone(); open(action.open); }}>{label}</button>;
+  return <BuiButton variant={primary ? "primary" : "text"} block={primary} className={primary ? undefined : SECONDARY_LINK} onClick={() => { onDone(); open(action.open); }}>{label}</BuiButton>;
 }
 
 /** A card from the announcements file, drawn as every corner notice is. Its words are plain text: nothing in the file is
@@ -56,11 +57,11 @@ export function AnnouncementCard({ card, onDone, open, locale = activeLocale() }
   const Icon = image && "mark" in image ? MARK[image.mark] : KIND_ICON[card.kind];
   const titleId = `announcement-${card.id}-title`;
   return <NoticeCard titleId={titleId} notice="announcement" icon={Icon} title={say(card.title)} onDismiss={() => onDone("close")}>
-    {card.label && <p data-announcement-label className="mt-1 text-[11px] font-medium uppercase leading-4 tracking-wide text-ink-tertiary">{say(card.label)}</p>}
+    {card.label && <p data-announcement-label className="mt-1 text-[11px] font-medium leading-4 text-bui-faint">{say(card.label)}</p>}
     {image && "url" in image && !pictureFailed && <img src={image.url} alt={image.alt ? say(image.alt) : ""} loading="lazy" decoding="async"
       referrerPolicy="no-referrer" crossOrigin="anonymous" draggable={false} onError={() => setPictureFailed(true)}
-      className="mt-2 block h-auto max-h-[120px] w-full rounded-lg object-cover" />}
-    <p className="mt-1 whitespace-pre-line break-words text-[13px] leading-[18px] text-ink-secondary">{say(card.body)}</p>
+      className="mt-2 block h-auto max-h-[120px] w-full rounded-bui-control object-cover shadow-bui-hairline" />}
+    <p className="mt-1 whitespace-pre-line break-words text-[13px] leading-[18px] text-bui-muted">{say(card.body)}</p>
     <div className="mt-3 flex flex-col gap-2">
       <Button label={say(card.primary.label)} action={card.primary.action} primary onDone={() => onDone("primary")} open={open} />
       {card.secondary

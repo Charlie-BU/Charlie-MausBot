@@ -1,4 +1,4 @@
-// Screen 3: the browser has the payment page; this sheet shows where things stand and moves on by itself.
+import { BuiButton } from "@/beautiful";
 import { Copy, ExternalLink } from "lucide-react";
 import type { CloudOffer } from "../../../electron/cloud-home.mjs";
 import { cloudPlanLabel, dueToday, offerPlanLabel, usd } from "@/lib/cloud-plan";
@@ -23,14 +23,14 @@ export function PayScreen({ plan, offer, browser, late, link, email, busy, copie
       { key: "setup", state: "next", title: t("cloudBuy.pay.setup"), detail: t("cloudBuy.pay.setupHint") },
     ]} />
     <div className="flex flex-wrap items-center gap-2">
-      <button type="button" className={late ? PRIMARY : QUIET} disabled={busy} onClick={onReopen}>
-        <ExternalLink size={14} aria-hidden="true" />{t("cloudAdd.reopenCheckout")}</button>
-      {link && <button type="button" className={QUIET} disabled={busy} onClick={onCopy}><Copy size={14} aria-hidden="true" />{t("cloudBuy.pay.copy")}</button>}
-      <button type="button" className={`${LINK} ms-1 px-1 py-1`} onClick={onChangePlan}>{t("cloudAdd.changePlan")}</button>
+      <BuiButton variant={late ? "primary" : "default"} className={late ? PRIMARY : QUIET} disabled={busy} onClick={onReopen}>
+        <ExternalLink size={14} aria-hidden="true" />{t("cloudAdd.reopenCheckout")}</BuiButton>
+      {link && <BuiButton className={QUIET} disabled={busy} onClick={onCopy}><Copy size={14} aria-hidden="true" />{t("cloudBuy.pay.copy")}</BuiButton>}
+      <BuiButton variant="link" className={`${LINK} ms-1 px-1 py-1`} onClick={onChangePlan}>{t("cloudAdd.changePlan")}</BuiButton>
     </div>
     <div aria-live="polite" className="text-[13px] leading-[18px] empty:-mt-5">
-      {copied && <p className="text-ink-secondary">{t("cloudBuy.pay.copied")}</p>}
-      {failed && <p role="alert" className="text-danger">{t("cloudBuy.pay.failed")}</p>}
+      {copied && <p className="text-bui-muted">{t("cloudBuy.pay.copied")}</p>}
+      {failed && <p role="alert" className="text-bui-danger">{t("cloudBuy.pay.failed")}</p>}
     </div>
   </div>;
 }

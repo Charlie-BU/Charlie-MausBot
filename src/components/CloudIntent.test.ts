@@ -13,6 +13,7 @@ vi.mock("@/lib/cloud-intent", async original => {
   const actual = await original<typeof import("@/lib/cloud-intent")>();
   return { ...actual, dismissCloudIntent: vi.fn(actual.dismissCloudIntent) };
 });
+import { BuiButton, BuiChip } from "@/beautiful";
 import { CloudIntent } from "./CloudIntent";
 import { dismissCloudIntent } from "@/lib/cloud-intent";
 import { api } from "@/state/store";
@@ -21,7 +22,10 @@ type Node = ReactElement<{ children?: ReactNode; onClick?: () => void }>;
 function nodes(value: ReactNode): Node[] {
   if (Array.isArray(value)) return value.flatMap(nodes);
   if (!isValidElement(value)) return [];
-  const node = value as Node; return [node, ...Children.toArray(node.props.children).flatMap(nodes)];
+  const node = value as Node;
+  if (node.type === BuiButton) return nodes(BuiButton(node.props as never));
+  if (node.type === BuiChip) return nodes(BuiChip(node.props as never));
+  return [node, ...Children.toArray(node.props.children).flatMap(nodes)];
 }
 const text = (node: Node): string => Children.toArray(node.props.children).map(child => typeof child === "string" ? child : isValidElement(child) ? text(child as Node) : "").join("");
 function render() {

@@ -25,6 +25,7 @@ vi.mock("@/lib/analytics", () => ({ emailGateDone: () => false }));
 // The gate's job is choosing; the flow itself has its own recipe.
 vi.mock("./WelcomeFlow", () => ({ WelcomeFlow: () => null }));
 vi.mock("@/components/Avatar", () => ({ MausAvatar: () => null }));
+import { BuiButton } from "@/beautiful";
 import { SharedWorkspaceHint } from "./SharedWorkspaceHint";
 import { useWelcomeViewer, WelcomeGate } from "./WelcomeGate";
 import { WelcomeFlow } from "./WelcomeFlow";
@@ -148,6 +149,7 @@ describe("who gets the welcome flow", () => {
     const hint = render(() => SharedWorkspaceHint({ replay: false, onClose: vi.fn() }));
     const gotIt = (hint.tree!.props.children as Node[]).flatMap(function all(node): Node[] {
       if (!isValidElement(node)) return [];
+      if ((node as Node).type === BuiButton) return all(BuiButton((node as Node).props as never));
       const children = (node as Node).props.children;
       return [node as Node, ...(Array.isArray(children) ? children : [children]).flatMap(all)];
     }).find((node) => node.type === "button")!;

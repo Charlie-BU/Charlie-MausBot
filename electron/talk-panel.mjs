@@ -5,7 +5,7 @@ export const TALK_PANEL = Object.freeze({ width: 400, margin: 24, minHeight: 56,
 const MASCOT_PX = 28;
 /** Lines of 13 px text at 1.4 that fit the tallest box with its label and padding. */
 const TEXT_LINES = 10;
-const LIGHT = "color-scheme:light;--panel:#f7f7f7f5;--border:#0000001a;--ink:#0d0d0d;--ink2:#444444;--accent:#0b62c4;--warning:#8a5a00;--danger:#c02b3a;--hover:#0000000d";
+const LIGHT = "color-scheme:light;--panel:#fffffff5;--border:#11131817;--ink:#111318;--ink2:#5c616c;--accent:#111318;--warning:#9a6700;--danger:#c93b3b;--hover:#1113180d";
 
 export const TALK_LABELS = Object.freeze({
   listening: "Listening…",
@@ -55,7 +55,7 @@ export function talkPanelHtml(iconBase64) {
   const labels = JSON.stringify(TALK_LABELS);
   return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>MausBot</title><style>
 :root{color-scheme:dark light}
-body{color-scheme:dark;--panel:#111111f5;--border:#ffffff16;--ink:#fcfcfc;--ink2:#fcfcfcbf;--accent:#1084fe;--warning:#ff9800;--danger:#ff5667;--hover:#ffffff14}
+body{color-scheme:dark;--panel:#16171af5;--border:#ffffff17;--ink:#eff0f3;--ink2:#979ca6;--accent:#eff0f3;--warning:#e5a53d;--danger:#ef6b6b;--hover:#ffffff12}
 body.light{${LIGHT}}
 @media (prefers-color-scheme: light){body:not(.dark){${LIGHT}}}
 *{box-sizing:border-box}html,body{margin:0;background:transparent;overflow:hidden;font:13px/1.4 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;color:var(--ink);-webkit-user-select:none;user-select:none}

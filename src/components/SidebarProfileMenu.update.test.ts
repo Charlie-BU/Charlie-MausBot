@@ -26,6 +26,6 @@ it.each([false, true])("keeps update progress on the separate button, iconOnly=%
 it.each([false, true])("retains error attention when no separate update button is shown, iconOnly=%s", (iconOnly) => {
   fixture.update = { status: "error", message: "Fixture update failed" };
   const html = renderToStaticMarkup(createElement<{ iconOnly: boolean }>(SidebarProfileMenu, { iconOnly }));
-  expect(html).toContain("bg-danger");
+  expect(html).toContain("bg-bui-danger");
   if (!iconOnly) expect(html).toContain('aria-label="Fixture update failed"');
 });

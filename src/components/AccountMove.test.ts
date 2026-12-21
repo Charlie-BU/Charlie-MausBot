@@ -49,10 +49,10 @@ describe("the move's words on the account", () => {
     const opened = vi.fn();
     const failed = AccountMoveStatus({ kind: "failed", onOpen: opened }) as ReturnType<typeof createElement>;
     expect(markup(failed)).toContain('data-account-move="failed"');
-    expect(markup(failed)).toContain("text-warning");
+    expect(markup(failed)).toContain("text-bui-warning");
     expect(markup(failed)).toContain("<button");
     expect(markup(AccountMoveStatus({ kind: "sending", onOpen: opened }))).toContain("Moving to My Cloud…");
-    expect(markup(AccountMoveStatus({ kind: "sending", onOpen: opened }))).not.toContain("text-warning");
+    expect(markup(AccountMoveStatus({ kind: "sending", onOpen: opened }))).not.toContain("text-bui-warning");
     expect(markup(AccountMoveStatus({ kind: "failed" }))).not.toContain("<button");
     expect(markup(AccountMoveStatus({ kind: "failed" }))).toContain("My Cloud move needs you");
     expect(AccountMoveStatus({ kind: "done", onOpen: opened })).toBeNull();

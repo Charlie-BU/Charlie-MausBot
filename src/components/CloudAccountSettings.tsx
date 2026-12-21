@@ -1,3 +1,4 @@
+import { BuiButton } from "@/beautiful";
 import { OverlayPresence } from "@/components/ModalPresence";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { CloudAccountState, CloudPlanBridge, CloudPlanSnapshot } from "../../electron/cloud-account.mjs";
@@ -41,9 +42,9 @@ function trialLines(trial: CloudTrial | undefined, credit: CloudCredit | undefin
   if (!trial && !credit) return null;
   const view = trial ? cloudTrialView(trial) : null;
   return <div data-cloud-trial={trial?.state ?? "none"} className="flex flex-col gap-1">
-    {view && <p className="text-[13px] font-medium text-ink">{view.title}</p>}
-    {view && <p className="text-[13px] leading-relaxed text-ink-secondary">{view.body}</p>}
-    {credit && <p data-cloud-credit={credit.state} className="text-[13px] leading-relaxed text-ink-secondary">{cloudCreditLine(credit)}</p>}
+    {view && <p className="text-[13px] font-medium text-bui-ink">{view.title}</p>}
+    {view && <p className="text-[13px] leading-5 text-bui-muted">{view.body}</p>}
+    {credit && <p data-cloud-credit={credit.state} className="text-[13px] leading-5 text-bui-muted">{cloudCreditLine(credit)}</p>}
   </div>;
 }
 
@@ -70,16 +71,16 @@ function cloudHomeCard({ machine, busy, failed, onConnect, trial = false, waking
     return <div data-cloud-home={machine.status} data-cloud-team={team ? true : undefined} data-cloud-waking={waking ? true : undefined} className="contents">
       <SettingsLinkRow title={label} subtitle={team?.name ? t("cloudHome.team.ready", { name: team.name }) : t("settings.plan.cloudReadyLine")}
         value={t(waking ? "settings.plan.cloudWaking" : "settings.plan.cloudReady")} external onClick={() => { if (!busy) onConnect(); }} data={{ "data-plan-open-cloud": "" }} />
-      {!team && cloudFilesBridge() && <p className="px-4 pb-3"><OpenFilesButton label={t("cloudHome.filesLink")} className="text-[12px] leading-4 text-accent-text hover:underline" /></p>}
-      {failed && <p role="alert" className="px-4 pb-3 text-[12px] leading-4 text-danger">{t("cloudHome.connectFailed")}</p>}
+      {!team && cloudFilesBridge() && <p className="px-4 pb-3"><OpenFilesButton label={t("cloudHome.filesLink")} className="text-[12px] leading-4 text-bui-brand hover:underline" /></p>}
+      {failed && <p role="alert" className="px-4 pb-3 text-[12px] leading-4 text-bui-danger">{t("cloudHome.connectFailed")}</p>}
     </div>;
   }
   return <div data-cloud-home={machine.status} data-cloud-team={team ? true : undefined} data-cloud-unreachable={unreachable?.cause} data-cloud-waking={waking && connectable ? true : undefined} data-cloud-moving={moving && !unreachable ? true : undefined}>
     <SettingRow title={team ? team.name ?? t("cloudHome.team.title") : t("cloudSetup.myCloud")} subtitle={<p role="status">{text}</p>}
       message={<>
         {machine.status === "provisioning" && machine.setup && <CloudSetupSteps step={machine.setup.step} />}
-        {connectable && !team && cloudFilesBridge() && <OpenFilesButton label={t("cloudHome.filesLink")} className="text-[12px] leading-4 text-accent-text hover:underline" />}
-        {failed && !unreachable && <p role="alert" className="text-danger">{t("cloudHome.connectFailed")}</p>}
+        {connectable && !team && cloudFilesBridge() && <OpenFilesButton label={t("cloudHome.filesLink")} className="text-[12px] leading-4 text-bui-brand hover:underline" />}
+        {failed && !unreachable && <p role="alert" className="text-bui-danger">{t("cloudHome.connectFailed")}</p>}
       </>}>{null}</SettingRow>
   </div>;
 }
@@ -144,13 +145,13 @@ export function CloudPlanOnCloud({ bridge, usage = null, upgrade, extra }: { bri
     : plan ? t(plan.home === true ? "cloudAccount.onCloudNoneHome" : "cloudAccount.onCloudNone") : t("cloudAccount.loading");
   const act = (action: () => Promise<void>) => { setFailed(false); void action().catch(() => setFailed(true)); };
   const primary = plan?.status === "signin" && bridge.signIn
-    ? <button type="button" className="ui-button ui-button-primary" onClick={() => act(() => bridge.signIn!())}>{t("cloudAccount.signInAgain")}</button>
+    ? <BuiButton variant="primary" size="sm" onClick={() => act(() => bridge.signIn!())}>{t("cloudAccount.signInAgain")}</BuiButton>
     : cancelled && renewal ? <KeepPlanButton actions={renewal} onChanged={() => setReads((count) => count + 1)} />
-    : plan ? <button type="button" className="ui-button ui-button-primary" data-plan-manage="" onClick={() => act(() => bridge.manage())}>{(plan.trial && !plan.renewal?.cancelled && cloudTrialView(plan.trial).action?.label) || t("settings.plan.manage")}</button> : null;
+    : plan ? <BuiButton variant="primary" size="sm" data-plan-manage="" onClick={() => act(() => bridge.manage())}>{(plan.trial && !plan.renewal?.cancelled && cloudTrialView(plan.trial).action?.label) || t("settings.plan.manage")}</BuiButton> : null;
   return <div data-cloud-plan={plan?.status ?? "loading"} className="contents">
     {planLayout({ title, primary, usage, upgrade, extra,
       subtitle: plan?.status === "signin" ? t("cloudAccount.onCloudSignIn") : cancelled && plan?.renewal ? endedLine(plan.renewal) : renewalLine(plan?.renewal),
-      message: trialLines(plan?.trial, plan?.credit) || failed ? <>{trialLines(plan?.trial, plan?.credit)}{failed && <p role="alert" className="text-danger">{t("cloudAccount.actionFailed")}</p>}</> : undefined,
+      message: trialLines(plan?.trial, plan?.credit) || failed ? <>{trialLines(plan?.trial, plan?.credit)}{failed && <p role="alert" className="text-bui-danger">{t("cloudAccount.actionFailed")}</p>}</> : undefined,
       cancel: plan?.renewal && renewal ? <CancelPlanRow renewal={plan.renewal} actions={renewal} onChanged={() => setReads((count) => count + 1)} /> : undefined })}
   </div>;
 }
@@ -164,10 +165,10 @@ export function TeamPeopleCard({ team, admin, owner = false }: { team: { id: str
   const body = owner ? "cloudAccount.teamPeopleOwner" : admin ? "cloudAccount.teamPeopleAdmin" : "cloudAccount.teamPeopleAsk";
   return <Card title={t("cloudAccount.teamPeopleTitle")}>
     <div data-cloud-plan="team" className="flex flex-col items-start gap-3">
-      <p className="text-[13px] text-ink-secondary">{t(body, { team: team.name })}</p>
+      <p className="text-[13px] text-bui-muted">{t(body, { team: team.name })}</p>
       {invite && <div className="flex flex-wrap gap-2">
-        <a className="ui-button" href={invite} target="_blank" rel="noreferrer" data-team-invite="">{t("cloudAccount.teamPeopleInvite")}</a>
-        {seats && <a className="ui-button" href={seats} target="_blank" rel="noreferrer" data-team-seats="">{t("cloudAccount.teamPeopleSeats")}</a>}
+        <a className="bui-btn bui-btn-sm" href={invite} target="_blank" rel="noreferrer" data-team-invite="">{t("cloudAccount.teamPeopleInvite")}</a>
+        {seats && <a className="bui-btn bui-btn-sm" href={seats} target="_blank" rel="noreferrer" data-team-seats="">{t("cloudAccount.teamPeopleSeats")}</a>}
       </div>}
     </div>
   </Card>;
@@ -248,7 +249,7 @@ export function CloudAccountSettings({ linkRequest = 0, cloudHome = false, teamH
     const plan = window.ogb?.remoteClient?.active || !cloudHome ? undefined : window.ogb?.cloudPlan;
     if (part !== "plan") return null;
     return cloudHome && teamHome ? null
-      : plan ? <CloudPlanOnCloud bridge={plan} usage={usage} upgrade={upgrade} extra={extra} /> : <p className="px-4 text-[13px] text-ink-secondary">{t("cloudAccount.desktopOnly")}</p>;
+      : plan ? <CloudPlanOnCloud bridge={plan} usage={usage} upgrade={upgrade} extra={extra} /> : <p className="px-4 text-[13px] text-bui-muted">{t("cloudAccount.desktopOnly")}</p>;
   }
   const view = cloudPlanView(account);
   const signed = account && ["connected", "unavailable", "reauth-required"].includes(account.status);
@@ -261,7 +262,7 @@ export function CloudAccountSettings({ linkRequest = 0, cloudHome = false, teamH
   const moneyBack = moneyBackLine(offer);
   const signedOut = view.kind === "signed-out" || view.kind === "removed";
   const startLabel = t(offerTrialDays(offer) !== null ? "cloudIntro.start" : "cloudAccount.upgrade");
-  const errorLine = error && <p role="alert" className="px-4 text-[12px] leading-4 text-danger">{t("cloudAccount.actionFailed")}</p>;
+  const errorLine = error && <p role="alert" className="px-4 text-[12px] leading-4 text-bui-danger">{t("cloudAccount.actionFailed")}</p>;
 
   if (part === "account") {
     // One layout on every rail (§1.6): an icon card with the person's picture in the first row's slot, who is signed in,
@@ -270,26 +271,26 @@ export function CloudAccountSettings({ linkRequest = 0, cloudHome = false, teamH
     return <>
       <SettingsGroup label={t("settings.account.mausbot", { app: productName() })} block="mausbot-account">
         <SettingsRows icons>
-          {(!account || view.kind === "unknown") && <SettingRow title={t("cloudAccount.loading")} leading={avatar ?? blank}>{!account && <button type="button" disabled={busy} className="ui-button" onClick={() => void perform(() => bridge.state())}>{t("organization.refresh")}</button>}</SettingRow>}
+          {(!account || view.kind === "unknown") && <SettingRow title={t("cloudAccount.loading")} leading={avatar ?? blank}>{!account && <BuiButton size="sm" disabled={busy} onClick={() => void perform(() => bridge.state())}>{t("organization.refresh")}</BuiButton>}</SettingRow>}
           {signedOut && <SettingRow title={t("settings.account.signInTitle", { app: productName() })} subtitle={t("settings.account.signInBody")} message={message && <p role="status">{message}</p>} leading={avatar ?? blank}>
-            <button type="button" disabled={busy} className="ui-button ui-button-primary" data-account-sign-in="" onClick={() => onSignIn ? onSignIn() : void perform(() => bridge.begin())}>{t("settings.account.signIn")}</button>
+            <BuiButton variant="primary" size="sm" disabled={busy} data-account-sign-in="" onClick={() => onSignIn ? onSignIn() : void perform(() => bridge.begin())}>{t("settings.account.signIn")}</BuiButton>
           </SettingRow>}
           {account?.status === "connecting" && <SettingRow title={t("cloudAccount.browser")} leading={avatar ?? blank} subtitle={enrollment ? `${t("cloudAccount.codeCheck")} ${t("cloudAccount.codeUntil", { time: time(enrollment.expiresAt) })}` : undefined}
-            message={enrollment && <code data-cloud-code dir="ltr" className="select-all text-[20px] font-medium leading-7 tracking-[0.08em] text-ink">{enrollment.userCode}</code>}>
-            <button type="button" disabled={busy} className="ui-button" onClick={() => void perform(() => bridge.reopen())}>{t("organization.reopen")}</button>
-            <button type="button" disabled={busy} className="settings-quiet cursor-pointer" onClick={() => void perform(() => bridge.cancel())}>{t("organization.cancel")}</button>
+            message={enrollment && <code data-cloud-code dir="ltr" className="select-all text-[20px] font-medium leading-7 tracking-[0.08em] text-bui-ink">{enrollment.userCode}</code>}>
+            <BuiButton size="sm" disabled={busy} onClick={() => void perform(() => bridge.reopen())}>{t("organization.reopen")}</BuiButton>
+            <BuiButton variant="ghost" size="sm" disabled={busy} onClick={() => void perform(() => bridge.cancel())}>{t("organization.cancel")}</BuiButton>
           </SettingRow>}
           {signed && <SettingRow title={account.account?.email ?? t("settings.account.signedIn")} leading={avatar ?? blank} subtitle={message ? <p role="status">{message}</p> : t("settings.account.signedIn")}>
             {view.kind === "reauth"
-              ? <button type="button" disabled={busy} className="ui-button" onClick={() => void perform(() => bridge.signInAgain())}>{t("cloudAccount.signInAgain")}</button>
-              : <button type="button" disabled={busy} className="settings-quiet cursor-pointer" onClick={() => void perform(() => bridge.refresh())}>{t("organization.refresh")}</button>}
+              ? <BuiButton size="sm" disabled={busy} onClick={() => void perform(() => bridge.signInAgain())}>{t("cloudAccount.signInAgain")}</BuiButton>
+              : <BuiButton variant="ghost" size="sm" disabled={busy} onClick={() => void perform(() => bridge.refresh())}>{t("organization.refresh")}</BuiButton>}
           </SettingRow>}
           {signed && <div data-settings-block="sign-out" className="contents"><SettingRow title={t("settings.account.signOut", { app: productName() })} leading={blank}>
-            <button type="button" disabled={busy} data-danger="" className="settings-quiet cursor-pointer" onClick={() => setConfirm("sign-out")}>{t("settings.account.signOutShort")}</button>
+            <BuiButton variant="ghost" size="sm" danger disabled={busy} data-danger="" onClick={() => setConfirm("sign-out")}>{t("settings.account.signOutShort")}</BuiButton>
           </SettingRow></div>}
         </SettingsRows>
-        {signed && view.kind === "free" && !confirm && <p className="px-4 text-[12px] leading-4 text-ink-secondary">{t(window.ogb?.accounts ? "cloudAccount.otherEmailOrTeam" : "cloudAccount.otherEmail")}{" "}
-          <button type="button" data-cloud-other-email disabled={busy} className="cursor-pointer text-accent-text hover:underline" onClick={() => (window.ogb?.accounts ? setAddingEmail(true) : setConfirm("other-email"))}>{t(window.ogb?.accounts ? "cloudAccount.addOtherEmail" : "cloudAccount.useOtherEmail")}</button></p>}
+        {signed && view.kind === "free" && !confirm && <p className="px-4 text-[12px] leading-4 text-bui-muted">{t(window.ogb?.accounts ? "cloudAccount.otherEmailOrTeam" : "cloudAccount.otherEmail")}{" "}
+          <BuiButton variant="link" data-cloud-other-email disabled={busy} className="text-[12px] leading-4" onClick={() => (window.ogb?.accounts ? setAddingEmail(true) : setConfirm("other-email"))}>{t(window.ogb?.accounts ? "cloudAccount.addOtherEmail" : "cloudAccount.useOtherEmail")}</BuiButton></p>}
         {errorLine}
       </SettingsGroup>
       <OverlayPresence>{addingEmail && <AccountsSheet adding="" onClose={() => setAddingEmail(false)} />}</OverlayPresence>
@@ -302,11 +303,11 @@ export function CloudAccountSettings({ linkRequest = 0, cloudHome = false, teamH
 
   const cancelled = account?.status === "connected" && account.renewal?.cancelled === true;
   const primary = signedOut || (view.kind === "free" && buyOfferAllowed(view))
-    ? onAddCloud && buyOfferAllowed(view) && <button type="button" disabled={busy} className="ui-button ui-button-primary" data-plan-add="" onClick={onAddCloud}>{startLabel}</button>
+    ? onAddCloud && buyOfferAllowed(view) && <BuiButton variant="primary" size="sm" disabled={busy} data-plan-add="" onClick={onAddCloud}>{startLabel}</BuiButton>
     : view.kind === "reauth"
-      ? <button type="button" disabled={busy} className="ui-button ui-button-primary" onClick={() => void perform(() => bridge.signInAgain())}>{t("cloudAccount.signInAgain")}</button>
+      ? <BuiButton variant="primary" size="sm" disabled={busy} onClick={() => void perform(() => bridge.signInAgain())}>{t("cloudAccount.signInAgain")}</BuiButton>
       : cancelled && renewal ? <KeepPlanButton actions={renewal} onChanged={() => void perform(() => bridge.state())} />
-      : signed && <button type="button" disabled={busy} className="ui-button ui-button-primary" data-plan-manage="" onClick={() => void perform(() => bridge.openDashboard())}>{view.kind === "free" ? t("cloudAccount.dashboard") : dashboardLabel(account, view)}</button>;
+      : signed && <BuiButton variant="primary" size="sm" disabled={busy} data-plan-manage="" onClick={() => void perform(() => bridge.openDashboard())}>{view.kind === "free" ? t("cloudAccount.dashboard") : dashboardLabel(account, view)}</BuiButton>;
   const title = !account || view.kind === "unknown" ? t("cloudAccount.loading")
     : view.kind === "signed-out" ? t("cloudAccount.free")
     : view.kind === "paid" && account.status === "connected" ? planTitle(view.label, account.renewal, trialRunning(account.trial))
@@ -326,6 +327,6 @@ export function CloudAccountSettings({ linkRequest = 0, cloudHome = false, teamH
       </>,
       cancel: signed && account.status === "connected" && account.renewal && renewal ? <CancelPlanRow renewal={account.renewal} actions={renewal} onChanged={() => void perform(() => bridge.state())} /> : undefined })}
     {errorLine}
-    {phoneFailed && <p role="alert" className="px-4 text-[12px] text-danger">{t("cloudPhone.failed")}</p>}
+    {phoneFailed && <p role="alert" className="px-4 text-[12px] text-bui-danger">{t("cloudPhone.failed")}</p>}
   </>;
 }

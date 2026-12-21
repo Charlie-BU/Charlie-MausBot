@@ -53,8 +53,8 @@ it("with the frame turned off, stands beside the sidebar as it did before the fr
   await mount();
   expect(above()).toContain("h-[52px]");
   const nav = host.querySelector("[data-places-rail]")!.className.split(" ");
-  expect(nav).toEqual(expect.arrayContaining(["bg-panel", "border-r-[0.5px]", "border-edge"]));
-  expect(nav).not.toContain("bg-frame");
+  expect(nav).toEqual(expect.arrayContaining(["bg-bui-page", "border-r", "border-dashed", "border-bui-line"]));
+  expect(nav).not.toContain("bg-bui-canvas");
 });
 
 it("on Windows beside an older page, keeps that release's small gap: there are no traffic lights", async () => {

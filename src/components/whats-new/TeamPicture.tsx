@@ -1,5 +1,3 @@
-// The Team slide's picture: a team's shared bots on its one Cloud, in two departments, and around them each person with
-// their own Chief. Drawn with the skin's tokens; the work handed to the shared bots moves only while motion is allowed.
 import { memo, useId, useRef } from "react";
 import { MausAvatar } from "@/components/Avatar";
 import { t } from "@/lib/i18n";
@@ -23,8 +21,8 @@ const DEPARTMENTS: readonly { label: "whatsNew.team.support" | "whatsNew.team.sa
   { label: "whatsNew.team.sales", x: 298, bots: [{ color: "pink", state: "idle", x: 310, y: 142, size: 24 }, { color: "orange", state: "thinking", x: 274, y: 130, size: 46 }] },
 ];
 const CROWN = "M0 5.5 1.2 0 4 3 6 0 8 3 10.8 0 12 5.5Z";
-const ink = (percent: number) => `color-mix(in srgb, var(--color-ink) ${percent}%, transparent)`;
-const tint = (color: MausColor, percent: number) => `color-mix(in srgb, var(--identity-${color}) ${percent}%, var(--color-card))`;
+const ink = (percent: number) => `color-mix(in srgb, var(--b-ink) ${percent}%, transparent)`;
+const tint = (color: MausColor, percent: number) => `color-mix(in srgb, var(--identity-${color}) ${percent}%, var(--b-elevated))`;
 
 /** The Cloud: its pieces drawn once with a line around them and once filled over it, so only its outline shows. */
 function CloudShape({ fill, line }: { fill: string; line: string }) {
@@ -39,14 +37,14 @@ function PersonCard({ person, moving }: { person: Person; moving: boolean }) {
   const { name, color, chief, x, y, right } = person;
   const avatar = right ? x + CHIP.width - 23 : x + 23, label = right ? x + CHIP.width - 42 : x + 42, chiefX = right ? x + 8 : x + CHIP.width - 34;
   return <g>
-    <rect x={x} y={y} width={CHIP.width} height={CHIP.height} rx="14" fill="var(--color-card)" stroke={ink(10)} />
+    <rect x={x} y={y} width={CHIP.width} height={CHIP.height} rx="14" fill="var(--b-elevated)" stroke={ink(10)} />
     <circle cx={avatar} cy={y + 22} r="14" fill={tint(color, 24)} />
     <text x={avatar} y={y + 26.5} textAnchor="middle" fontSize="13" fontWeight="600" fill={`var(--identity-${color})`}>{name[0]}</text>
-    <text x={label} y={y + 26.5} textAnchor={right ? "end" : "start"} fontSize="13" fontWeight="600" fill="var(--color-ink)">{name}</text>
+    <text x={label} y={y + 26.5} textAnchor={right ? "end" : "start"} fontSize="13" fontWeight="600" fill="var(--b-ink)">{name}</text>
     <foreignObject x={chiefX} y={y + 12} width="26" height="26" overflow="visible">
       <MausAvatar color={chief} state="idle" size={26} animated={moving} trackPointer={false} />
     </foreignObject>
-    <path transform={`translate(${chiefX + 7} ${y + 3})`} d={CROWN} fill="var(--color-warning)" />
+    <path transform={`translate(${chiefX + 7} ${y + 3})`} d={CROWN} fill="var(--b-warning)" />
   </g>;
 }
 
@@ -58,8 +56,8 @@ export const TeamPicture = memo(function TeamPicture({ active }: { active: boole
     <svg role="img" aria-label={t("whatsNew.team.picture")} viewBox="0 0 520 260" preserveAspectRatio="xMidYMid meet" className="size-full">
       <defs>
         <radialGradient id={glow} cx="50%" cy="55%" r="50%">
-          <stop offset="0" stopColor="var(--color-accent)" stopOpacity="0.16" />
-          <stop offset="1" stopColor="var(--color-accent)" stopOpacity="0" />
+          <stop offset="0" stopColor="var(--b-brand)" stopOpacity="0.16" />
+          <stop offset="1" stopColor="var(--b-brand)" stopOpacity="0" />
         </radialGradient>
       </defs>
       <ellipse cx="260" cy="152" rx="190" ry="108" fill={`url(#${glow})`} />
@@ -70,12 +68,12 @@ export const TeamPicture = memo(function TeamPicture({ active }: { active: boole
           <animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.15;0.8;1" dur="3.6s" begin={`${round * 1.8 + PEOPLE.indexOf(person) * 0.45}s`} repeatCount="indefinite" />
         </circle>)}
       </g>)}
-      <CloudShape fill={`color-mix(in srgb, var(--color-accent) 7%, var(--color-card))`} line={ink(12)} />
+      <CloudShape fill="color-mix(in srgb, var(--b-brand) 7%, var(--b-elevated))" line={ink(12)} />
       {DEPARTMENTS.map(department => <g key={department.label}>
         {department.bots.map(bot => <foreignObject key={bot.color} x={bot.x} y={bot.y} width={bot.size} height={bot.size} overflow="visible">
           <MausAvatar color={bot.color} state={bot.state} size={bot.size} animated={moving} trackPointer={false} />
         </foreignObject>)}
-        <text x={department.x} y="198" textAnchor="middle" fontSize="12" fontWeight="600" fill="var(--color-ink-secondary)">{t(department.label)}</text>
+        <text x={department.x} y="198" textAnchor="middle" fontSize="12" fontWeight="600" fill="var(--b-muted)">{t(department.label)}</text>
       </g>)}
       {PEOPLE.map(person => <PersonCard key={person.name} person={person} moving={moving} />)}
     </svg>

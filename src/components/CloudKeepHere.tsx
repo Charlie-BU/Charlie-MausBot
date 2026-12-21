@@ -1,3 +1,4 @@
+import { BuiButton } from "@/beautiful";
 import { useEffect, useState } from "react";
 import type { CloudSendPageBridge, KeepHereState } from "../../electron/cloud-send.mjs";
 import { ipcErrorText } from "@/lib/cloud-send";
@@ -37,7 +38,7 @@ function KeepHereSwitch({ bridge, read, write }: { bridge: CloudSendPageBridge; 
         <SettingRow title={t("cloudAccount.keepHere.title")} subtitle={t("cloudAccount.keepHere.line")}
           message={<>
             {state.coming && <span role="status" className="block">{t("cloudAccount.keepHere.coming")}</span>}
-            {failed && <span role="alert" className="block text-danger">{failed}</span>}
+            {failed && <span role="alert" className="block text-bui-danger">{failed}</span>}
           </>}>
           <Switch checked={state.on || state.coming} disabled={busy || state.coming} aria-label={t("cloudAccount.keepHere.title")} onClick={turn} />
         </SettingRow>
@@ -45,10 +46,10 @@ function KeepHereSwitch({ bridge, read, write }: { bridge: CloudSendPageBridge; 
     </SettingsRows>
     {confirm && (
       <SettingsDialog title={t("cloudAccount.keepHere.confirmTitle")} onClose={() => setConfirm(false)}>
-        <p className="text-[13px] leading-[18px] text-ink-secondary">{t("cloudAccount.keepHere.confirm")}</p>
+        <p className="text-[13px] leading-[18px] text-bui-muted">{t("cloudAccount.keepHere.confirm")}</p>
         <div className="flex items-center justify-end gap-2">
-          <button type="button" data-autofocus="" className="ui-button" onClick={() => setConfirm(false)}>{t("common.cancel")}</button>
-          <button type="button" className="ui-button ui-button-primary" onClick={() => set(true)}>{t("cloudAccount.keepHere.bringBack")}</button>
+          <BuiButton data-autofocus="" onClick={() => setConfirm(false)}>{t("common.cancel")}</BuiButton>
+          <BuiButton variant="primary" onClick={() => set(true)}>{t("cloudAccount.keepHere.bringBack")}</BuiButton>
         </div>
       </SettingsDialog>
     )}

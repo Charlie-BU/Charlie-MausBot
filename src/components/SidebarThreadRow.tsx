@@ -1,3 +1,4 @@
+import { BuiButton, BuiInput } from "@/beautiful";
 import { memo, useEffect, useRef, useState, type Dispatch, type ReactNode } from "react";
 import { overlayPortal as createPortal } from "@/components/ModalPresence";
 import { Archive, ArchiveRestore, BellOff, Check, ChevronRight, Clock, Clock3, FolderInput, Link2, Link2Off, Loader2, MoreHorizontal, Pencil, Pin, PinOff, RefreshCw, Trash2 } from "lucide-react";
@@ -5,7 +6,7 @@ import type { Action, AppState, BotProject, Task } from "@/state/store";
 import { api } from "@/state/store";
 import type { RoutineRun } from "@/lib/routines";
 import { cn } from "@/lib/cn";
-import { MENU_SHEET } from "./menu-recipe";
+import { MENU_ITEM, MENU_SHEET } from "./menu-recipe";
 import { useHeldMenuMotion } from "./MenuMotion";
 import { intlLocale, t } from "@/lib/i18n";
 import { nextRename } from "@/lib/rename";
@@ -118,12 +119,12 @@ export function HelperThreadGroup<T>({ tasks, renderThread }: { tasks: T[]; rend
   if (tasks.length === 0) return null;
   const label = t("task.helperGroup");
   return <div data-sidebar-helper-threads="">
-    <button type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)} aria-label={t(open ? "task.collapseNamed" : "task.expandNamed", { name: label })}
-      className="flex min-h-8 w-full items-center gap-1.5 rounded-md py-1 pl-1.5 pr-3 text-left text-[12px] text-ink-secondary interaction:bg-raised/50 hover:text-ink">
+    <BuiButton variant="ghost" size="sm" aria-expanded={open} onClick={() => setOpen((value) => !value)} aria-label={t(open ? "task.collapseNamed" : "task.expandNamed", { name: label })}
+      className="flex min-h-8 w-full items-center justify-start gap-1.5 rounded-md py-1 ps-1.5 pe-3 text-start text-[12px] font-normal text-bui-muted hover:bg-bui-hover hover:text-bui-ink">
       <ChevronRight aria-hidden="true" size={11} className={cn("shrink-0 transition-transform", open && "rotate-90")} />
       <span className="truncate">{label}</span>
-      <span className="shrink-0 text-[10px] opacity-50">{tasks.length}</span>
-    </button>
+      <span className="shrink-0 text-[11px] tabular-nums text-bui-faint">{tasks.length}</span>
+    </BuiButton>
     {open && <div role="group" aria-label={label}>{tasks.map(renderThread)}</div>}
   </div>;
 }
@@ -133,7 +134,6 @@ export function visibleSidebarThreads<T extends ThreadRowTask>(tasks: T[], activ
   if (showAll) return tasks;
   let open = 0;
   const runOf = new Map(routineRuns.flatMap((run) => run.threadId ? [[run.threadId, run] as const] : []));
-  // Newest by the run's start, not sidebar order (an older run that finished later sorts first), among runs the list can show.
   const newestRun = new Map<string, Pick<RoutineRun, "routineId" | "createdAt">>();
   for (const task of tasks) {
     const run = runOf.get(task.threadId);
@@ -336,56 +336,58 @@ export const SidebarThreadRow = memo(function SidebarThreadRow({ task, ownerId, 
     return () => { observer?.disconnect(); window.removeEventListener("resize", keepOnScreen); };
   }, [menu]);
   const heading = <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
-    <span dir="auto" className={cn("min-w-0 flex-1 max-w-max", panel ? "truncate pe-6" : "truncate", task.unread && "font-semibold text-ink", (closed || archived || snoozed) && !current && "text-ink-tertiary")}>{displayTitle}</span>
+    <span dir="auto" className={cn("min-w-0 flex-1 max-w-max", panel ? "truncate pe-6" : "truncate", task.unread && "font-semibold text-bui-ink", (closed || archived || snoozed) && !current && "text-bui-faint")}>{displayTitle}</span>
     {byline && (
-      <span className="min-w-0 max-w-[45%] shrink truncate font-normal text-ink-tertiary">{byline}</span>
+      <span className="min-w-0 max-w-[45%] shrink truncate font-normal text-bui-faint">{byline}</span>
     )}
   </span>;
+  const menuBtn = cn(MENU_ITEM, "font-normal text-bui-ink");
   return <>
-    <div className={cn("group/thread relative flex min-w-0 items-center rounded-md", selectMode && checked ? "bg-accent/10" : current ? rowSelectedSurface : "interaction:bg-raised/50", panel && cn("items-start rounded-[8px]", current ? "bg-ink/[0.07]" : "interaction:bg-raised/50"))}>
-      {renaming ? <input autoFocus value={draft} maxLength={80} aria-label={t("task.renameAria")}
-        onFocus={(event) => event.currentTarget.select()} onChange={(event) => setDraft(event.target.value)} onBlur={() => finishRename(true)}
+    <div className={cn("group/thread relative flex min-w-0 items-center rounded-md", selectMode && checked ? "bg-bui-selected" : current ? rowSelectedSurface : "hover:bg-bui-hover", panel && cn("items-start rounded-[8px]", current ? "bg-bui-selected" : "hover:bg-bui-hover"))}>
+      {renaming ? <BuiInput autoFocus value={draft} maxLength={80} aria-label={t("task.renameAria")}
+        onFocus={(event) => event.currentTarget.select()} onChange={setDraft} onBlur={() => finishRename(true)}
         onKeyDown={(event) => { if (imeComposing(event.nativeEvent)) { event.stopPropagation(); return; } if (event.key === "Enter") { event.preventDefault(); finishRename(true); } else if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); finishRename(false); } }}
-        dir="auto" className="m-1 min-w-0 flex-1 rounded border border-accent/50 bg-inset px-2 py-1 text-[13px] text-ink outline-none" /> : <button
-        type="button" data-sidebar-thread-row={task.threadId} aria-current={current ? "page" : undefined} data-look="sidebar-thread"
+        dir="auto" className="m-1 h-7 min-h-7 min-w-0 flex-1 px-2 py-1 text-[13px]" /> : <BuiButton
+        variant="ghost"
+        data-sidebar-thread-row={task.threadId} aria-current={current ? "page" : undefined} data-look="sidebar-thread"
         title={[displayTitle, updatedStamp, status, closed ? t("task.closed") : null, archived ? t("task.archived") : null, snoozed ? t("task.snoozed") : null, task.unread ? t("task.unread") : null].filter(Boolean).join(" · ")}
         {...(selectMode ? { role: "checkbox", "aria-checked": checked, "aria-disabled": !tickable, "aria-label": t("task.bulk.rowCheck", { title: displayTitle }) } : {})}
         onClick={choose} onDoubleClick={selectMode ? undefined : startRename} onContextMenu={contextMenu}
         onKeyDown={(event) => { if (opensRowMenuFromKey(event.key, event.shiftKey, selectMode)) { event.preventDefault(); const rect = event.currentTarget.getBoundingClientRect(); openMenu(rect.left, rect.bottom); } }}
-        className={cn("flex min-w-0 flex-1 items-center gap-2 rounded-md ps-6 pe-1 text-start text-[13px] font-medium outline-none focus-visible:ring-1 focus-visible:ring-accent/60", "min-h-8 py-1.5", current ? "font-semibold text-ink" : "text-ink-secondary hover:text-ink", panel && "rounded-[8px] py-2 px-3.5 text-[14px] text-ink", selectMode && "ps-1.5", selectMode && !tickable && "cursor-not-allowed opacity-60")}>
+        className={cn("flex h-auto min-h-8 min-w-0 flex-1 items-center justify-start gap-2 rounded-md ps-6 pe-1 py-1.5 text-start text-[13px] font-medium hover:bg-transparent", current ? "font-semibold text-bui-ink" : "text-bui-muted hover:text-bui-ink", panel && "rounded-[8px] py-2 px-3.5 text-[14px] text-bui-ink", selectMode && "ps-1.5", selectMode && !tickable && "cursor-not-allowed opacity-60")}>
         {selectMode && <span aria-hidden="true" title={tickable ? undefined : t("task.bulk.running")}
-          className={cn("flex size-3.5 shrink-0 items-center justify-center rounded-[3px] border", checked ? "border-accent bg-accent text-white" : "border-ink-tertiary", !tickable && "opacity-50")}>
+          className={cn("flex size-3.5 shrink-0 items-center justify-center rounded-[3px] border", checked ? "border-bui-ink bg-bui-ink text-bui-contrast" : "border-bui-faint", !tickable && "opacity-50")}>
           {checked && <Check size={10} strokeWidth={3} />}
         </span>}
         {panel ? <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           {heading}
-          {(preview || updatedLabel) && <span className="flex min-w-0 items-baseline gap-2 text-[13px] font-normal text-ink-secondary">
+          {(preview || updatedLabel) && <span className="flex min-w-0 items-baseline gap-2 text-[13px] font-normal text-bui-muted">
             <span dir="auto" className="min-w-0 flex-1 truncate">{preview}</span>
-            {updatedLabel && <time dateTime={new Date(updatedAt).toISOString()} className="shrink-0 text-[12px] tabular-nums text-ink-tertiary">{updatedLabel}</time>}
+            {updatedLabel && <time dateTime={new Date(updatedAt).toISOString()} className="shrink-0 text-[12px] tabular-nums text-bui-faint">{updatedLabel}</time>}
           </span>}
-          {isWorking(task) && <span data-thread-working="" className="flex items-center gap-1 text-[12px] font-normal text-success">
+          {isWorking(task) && <span data-thread-working="" className="flex items-center gap-1 text-[12px] font-normal text-bui-green">
             {t("chat.activity.working")}{task.turnStartedAt ? <><span aria-hidden="true">·</span><WorkingTimer since={task.turnStartedAt} /></> : null}
           </span>}
         </span> : heading}
-      </button>}
+      </BuiButton>}
       {task.link && <a href={task.link} target="_blank" rel="noreferrer" dir="ltr" title={task.link} aria-label={t("task.openLink", { link: threadLinkLabel(task.link) ?? task.link })}
-        className={cn("shrink-0 rounded px-1 font-mono text-[11px] text-ink-secondary interaction:bg-raised/50 hover:text-ink outline-none focus-visible:ring-1 focus-visible:ring-accent/60 [unicode-bidi:isolate]", panel && "mt-2.5")}>{threadLinkLabel(task.link) ?? t("task.link")}</a>}
+        className={cn("shrink-0 rounded px-1 font-mono text-[11px] text-bui-muted hover:bg-bui-hover hover:text-bui-ink outline-none focus-visible:ring-1 focus-visible:ring-bui-brand [unicode-bidi:isolate]", panel && "mt-2.5")}>{threadLinkLabel(task.link) ?? t("task.link")}</a>}
       {!renaming && <span className={cn("flex shrink-0 items-center gap-2 px-1", panel && "pt-2.5 empty:hidden")} onClick={choose} onContextMenu={contextMenu}>
-        {updatedLabel && !panel && <time dateTime={new Date(updatedAt).toISOString()} className="shrink-0 tabular-nums text-[11px] text-ink-secondary">{updatedLabel}</time>}
-        {task.pinned === true && <Pin size={11} className="shrink-0 text-ink-secondary" aria-label={t("sidebar.bot.pin")} />}
-        {task.activity === "waiting-on-you" ? <span className="shrink-0 text-[11px] font-medium text-warning">{t("task.waiting")}</span> : isWaitingOnTeammate(task) ? <Clock3 size={11} className="shrink-0 text-ink-secondary" aria-label={t("task.waitingOnTeammate")} /> : isWorking(task) && !panel ? <Loader2 size={11} className="shrink-0 animate-spin text-success" aria-label={activityLabel ?? t("chat.activity.working")} /> : task.queued ? <span className="shrink-0 text-[11px] text-ink-secondary">{t("task.queued")}</span> : null}
-        {task.unread && <span className="size-1.5 shrink-0 rounded-full bg-accent" aria-label={t("task.unread")} />}
+        {updatedLabel && !panel && <time dateTime={new Date(updatedAt).toISOString()} className="shrink-0 tabular-nums text-[11px] text-bui-muted">{updatedLabel}</time>}
+        {task.pinned === true && <Pin size={11} className="shrink-0 text-bui-muted" aria-label={t("sidebar.bot.pin")} />}
+        {task.activity === "waiting-on-you" ? <span className="shrink-0 text-[11px] font-medium text-bui-warning">{t("task.waiting")}</span> : isWaitingOnTeammate(task) ? <Clock3 size={11} className="shrink-0 text-bui-muted" aria-label={t("task.waitingOnTeammate")} /> : isWorking(task) && !panel ? <Loader2 size={11} className="shrink-0 animate-spin text-bui-green" aria-label={activityLabel ?? t("chat.activity.working")} /> : task.queued ? <span className="shrink-0 text-[11px] text-bui-muted">{t("task.queued")}</span> : null}
+        {task.unread && <span className="size-1.5 shrink-0 rounded-full bg-bui-brand" aria-label={t("task.unread")} />}
       </span>}
-      {!selectMode && <button ref={actionRef} type="button" aria-label={t("task.actions", { title: displayTitle })} aria-expanded={Boolean(menu)}
+      {!selectMode && <BuiButton ref={actionRef} variant="ghost" size="xs" aria-label={t("task.actions", { title: displayTitle })} aria-expanded={Boolean(menu)}
         onClick={(event) => { if (menu) { setMenu(null); return; } const rect = event.currentTarget.getBoundingClientRect(); openMenu(rect.left, rect.bottom); }}
-        className={cn("me-0.5 flex size-6 shrink-0 items-center justify-center rounded text-ink-secondary opacity-0 interaction:bg-raised/50 hover:text-ink focus-visible:opacity-100 group-hover/thread:opacity-100 max-md:opacity-70 touch:opacity-70", panel && "absolute end-1.5 top-1.5 me-0")}>
+        className={cn("me-0.5 flex size-6 min-h-0 min-w-0 shrink-0 items-center justify-center rounded p-0 text-bui-muted opacity-0 hover:bg-bui-hover hover:text-bui-ink focus-visible:opacity-100 group-hover/thread:opacity-100 max-md:opacity-70 touch:opacity-70", panel && "absolute end-1.5 top-1.5 me-0")}>
         <MoreHorizontal size={13} />
-      </button>}
+      </BuiButton>}
     </div>
     {menuMotion.shown && menuMotion.value && createPortal(
       <NestedMenuHost.Provider value={menuRef}>
         <div ref={menuRef} data-thread-overlay role="menu" aria-label={t("task.actions", { title: displayTitle })} style={menuMotion.value}
-          className={cn("fixed z-50 max-h-[calc(100vh-16px)] w-[220px] overflow-y-auto", MENU_SHEET, menuMotion.className)} {...menuMotion.exitProps}
+          className={cn("bui-scroll fixed z-50 max-h-[calc(100vh-16px)] w-[220px] overflow-y-auto", MENU_SHEET, menuMotion.className)} {...menuMotion.exitProps}
           onKeyDown={(event) => {
             if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); setMenu(null); actionRef.current?.focus(); return; }
             if (event.target instanceof HTMLElement && (event.target.tagName === "SELECT" || event.target.closest("[data-sidebar-popover-menu]"))) return;
@@ -395,31 +397,31 @@ export const SidebarThreadRow = memo(function SidebarThreadRow({ task, ownerId, 
             const nextIndex = nextMenuIndex(event.key, currentIndex, buttons.length);
             if (nextIndex !== null) { event.preventDefault(); buttons[nextIndex]?.focus(); }
           }}>
-      <button type="button" onClick={copyLink} className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[14px] leading-[18px] text-ink interaction:bg-raised/50"><Link2 size={16} />{t("task.copyLink")}</button>
-      {webLink && <button type="button" onClick={() => { setMenu(null); void copyText(webLink); }} className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[14px] leading-[18px] text-ink interaction:bg-raised/50"><Link2 size={16} />{t("task.copyLink")} (HTTP{webLink.startsWith("https:") ? "S" : ""})</button>}
-      {!task.sharedChat && <button type="button" onClick={startRename} className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[14px] leading-[18px] text-ink interaction:bg-raised/50"><Pencil size={16} />{t("task.renameAria")}</button>}
+      <BuiButton variant="ghost" onClick={copyLink} className={menuBtn}><Link2 size={16} />{t("task.copyLink")}</BuiButton>
+      {webLink && <BuiButton variant="ghost" onClick={() => { setMenu(null); void copyText(webLink); }} className={menuBtn}><Link2 size={16} />{t("task.copyLink")} (HTTP{webLink.startsWith("https:") ? "S" : ""})</BuiButton>}
+      {!task.sharedChat && <BuiButton variant="ghost" onClick={startRename} className={menuBtn}><Pencil size={16} />{t("task.renameAria")}</BuiButton>}
       <ShareRowItems botId={ownerId} task={task} onPicked={() => setMenu(null)} />
-      {onRegenerateTitle && !task.sharedChat && <button type="button" disabled={regenerating} aria-busy={regenerating} onClick={regenerateTitle} className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[14px] leading-[18px] text-ink interaction:bg-raised/50 disabled:opacity-40">{regenerating ? <Loader2 size={16} className="animate-spin" /> : <RefreshCw size={16} />}{regenerating ? t("task.regeneratingTitle") : t("task.regenerateTitle")}</button>}
-      {onMove && Boolean(folders?.length) && <label className="block rounded-md px-2 py-1.5 text-[13px] text-ink"><span className="mb-1 flex items-center gap-2 text-ink-secondary"><FolderInput size={16} />{t("folder.move")}</span>
+      {onRegenerateTitle && !task.sharedChat && <BuiButton variant="ghost" disabled={regenerating} aria-busy={regenerating} onClick={regenerateTitle} className={menuBtn}>{regenerating ? <Loader2 size={16} className="animate-spin" /> : <RefreshCw size={16} />}{regenerating ? t("task.regeneratingTitle") : t("task.regenerateTitle")}</BuiButton>}
+      {onMove && Boolean(folders?.length) && <label className="block rounded-md px-2 py-1.5 text-[13px] text-bui-ink"><span className="mb-1 flex items-center gap-2 text-bui-muted"><FolderInput size={16} />{t("folder.move")}</span>
         <Select size="sm" className="w-full" aria-label={t("folder.moveNamed", { title: task.title })} value={folders?.some((folder) => folder.id === task.projectId) ? task.projectId : ""}
           onChange={(event) => { onMove(task, event.target.value || null); setMenu(null); }}>
           <option value="">{t("folder.none")}</option>{folders?.map((folder) => <option key={folder.id} value={folder.id}>{folder.emoji ? `${folder.emoji} ` : ""}{folder.name}</option>)}
         </Select>
       </label>}
-      {onPin && <button type="button" onClick={() => { setMenu(null); onPin(task, task.pinned !== true); }} className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[14px] leading-[18px] text-ink interaction:bg-raised/50">{task.pinned === true ? <PinOff size={16} /> : <Pin size={16} />}{task.pinned === true ? t("sidebar.bot.unpin") : t("sidebar.bot.pin")}</button>}
-      {onLink && task.link && <button type="button" onClick={() => { setMenu(null); onLink(task, null); }} className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[14px] leading-[18px] text-ink interaction:bg-raised/50"><Link2Off size={16} />{t("task.removeLink")}</button>}
-      {onArchive && <button type="button" disabled={isWorking(task)} onClick={() => { setMenu(null); onArchive(task, isArchived(task) ? null : Date.now()); }} className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[14px] leading-[18px] text-ink interaction:bg-raised/50 disabled:opacity-40">{archived ? <ArchiveRestore size={16} /> : <Archive size={16} />}{archived ? t("task.unarchive") : t("task.archive")}</button>}
+      {onPin && <BuiButton variant="ghost" onClick={() => { setMenu(null); onPin(task, task.pinned !== true); }} className={menuBtn}>{task.pinned === true ? <PinOff size={16} /> : <Pin size={16} />}{task.pinned === true ? t("sidebar.bot.unpin") : t("sidebar.bot.pin")}</BuiButton>}
+      {onLink && task.link && <BuiButton variant="ghost" onClick={() => { setMenu(null); onLink(task, null); }} className={menuBtn}><Link2Off size={16} />{t("task.removeLink")}</BuiButton>}
+      {onArchive && <BuiButton variant="ghost" disabled={isWorking(task)} onClick={() => { setMenu(null); onArchive(task, isArchived(task) ? null : Date.now()); }} className={menuBtn}>{archived ? <ArchiveRestore size={16} /> : <Archive size={16} />}{archived ? t("task.unarchive") : t("task.archive")}</BuiButton>}
       {onSnooze && <div className="px-2 pt-1">
-        <span className="flex items-center gap-2 text-[12px] font-medium text-ink-secondary"><Clock size={16} />{t("task.snooze")}</span>
+        <span className="flex items-center gap-2 text-[12px] font-medium text-bui-muted"><Clock size={16} />{t("task.snooze")}</span>
         <div className="mt-0.5 flex flex-col">
           {[{ label: t("task.snoozeUntilActivity"), at: 0 }, { label: t("task.snoozeTonight"), at: nextSixPm() }, { label: t("task.snoozeTomorrow"), at: tomorrowNineAm() }].map((preset) => (
-            <button key={preset.label} type="button" disabled={isWorking(task)} onClick={() => { setMenu(null); onSnooze(task, preset.at); }} className="flex w-full items-center rounded-md px-2 py-1.5 text-left text-[14px] leading-[18px] text-ink interaction:bg-raised/50 disabled:opacity-40">{preset.label}</button>
+            <BuiButton key={preset.label} variant="ghost" disabled={isWorking(task)} onClick={() => { setMenu(null); onSnooze(task, preset.at); }} className={menuBtn}>{preset.label}</BuiButton>
           ))}
         </div>
       </div>}
-      {onSnooze && snoozed && <button type="button" onClick={() => { setMenu(null); onSnooze(task, null); }} className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[14px] leading-[18px] text-ink interaction:bg-raised/50"><BellOff size={16} />{t("task.stopSnoozing")}</button>}
-      {onRefreshPermissions && <button type="button" disabled={isWorking(task)} title={t("task.refreshPermissionsHint")} onClick={() => { setMenu(null); onRefreshPermissions(task); }} className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[14px] leading-[18px] text-ink interaction:bg-raised/50 disabled:opacity-40"><RefreshCw size={16} />{t("task.refreshPermissions")}</button>}
-      <button type="button" disabled={isWorking(task)} onClick={() => { setMenu(null); setDeleting(true); }} className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[14px] leading-[18px] text-danger interaction:bg-raised/50 disabled:opacity-40"><Trash2 size={16} />{t("task.deleteAria")}</button>
+      {onSnooze && snoozed && <BuiButton variant="ghost" onClick={() => { setMenu(null); onSnooze(task, null); }} className={menuBtn}><BellOff size={16} />{t("task.stopSnoozing")}</BuiButton>}
+      {onRefreshPermissions && <BuiButton variant="ghost" disabled={isWorking(task)} title={t("task.refreshPermissionsHint")} onClick={() => { setMenu(null); onRefreshPermissions(task); }} className={menuBtn}><RefreshCw size={16} />{t("task.refreshPermissions")}</BuiButton>}
+      <BuiButton variant="ghost" danger disabled={isWorking(task)} onClick={() => { setMenu(null); setDeleting(true); }} className={cn(MENU_ITEM, "font-normal text-bui-danger")}><Trash2 size={16} />{t("task.deleteAria")}</BuiButton>
         </div>
       </NestedMenuHost.Provider>, document.body)}
     <ConfirmDialog open={deleting} title={t("task.deleteConfirm")} body={t("task.deleteBody", { title: task.title })} confirmLabel={t("task.deleteAria")}

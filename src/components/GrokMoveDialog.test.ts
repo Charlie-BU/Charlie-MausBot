@@ -293,7 +293,7 @@ describe("Move from Grok Bot", () => {
     await tick();
     expect(host.querySelector("[data-grok-move]")).not.toBeNull();
     expect(host.querySelector("textarea")).not.toBeNull();
-    expect(host.querySelector(".ui-scrim")).toBeNull();
+    expect(host.querySelector("[data-bui-scrim]")).toBeNull();
     expect(host.querySelector('[role="dialog"]')).toBeNull();
   });
 

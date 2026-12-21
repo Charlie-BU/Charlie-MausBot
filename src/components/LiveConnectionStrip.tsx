@@ -1,3 +1,4 @@
+import { BuiButton } from "@/beautiful";
 import { useEffect, useState } from "react";
 import { CloudOff, Loader2 } from "lucide-react";
 import { cloudAsleep, onCloudPower } from "@/lib/cloud-power";
@@ -40,13 +41,13 @@ export function LiveConnectionStrip({ connected, hydrated }: { connected: boolea
   if (asleep) return null;
   const notice = !online ? "offline" : !connected && late && (hydrated || help) ? "reconnecting" : null;
   if (!notice) return null;
-  return <div role="status" data-live-connection={notice} className="flex flex-wrap items-center justify-center gap-2 border-b border-hairline/40 bg-panel px-3 py-1.5 text-[13px] text-ink-secondary">
+  return <div role="status" data-live-connection={notice} className="flex flex-wrap items-center justify-center gap-2 border-b border-bui-line bg-bui-inset px-3 py-1.5 text-[13px] text-bui-muted">
     <span className="flex min-w-0 max-w-full items-start gap-2">
       {notice === "offline" ? <CloudOff size={14} className="mt-0.5 shrink-0" aria-hidden="true" /> : <Loader2 size={14} className="mt-0.5 shrink-0 animate-spin" aria-hidden="true" />}
       <span className="min-w-0 [overflow-wrap:anywhere]">{t(notice === "offline" ? "liveConnection.offline" : help ? "liveConnection.help" : "liveConnection.reconnecting")}</span>
     </span>
-    {notice === "reconnecting" && help && <button type="button" data-live-connection-retry="" onClick={retryLiveEvents} className="shrink-0 rounded px-2 py-1 text-ink underline underline-offset-2 interaction:bg-raised/50 focus-visible:outline-2 focus-visible:outline-offset-2">
+    {notice === "reconnecting" && help && <BuiButton variant="link" data-live-connection-retry="" onClick={retryLiveEvents} className="shrink-0 font-medium text-bui-ink">
       {t("liveConnection.retry")}
-    </button>}
+    </BuiButton>}
   </div>;
 }

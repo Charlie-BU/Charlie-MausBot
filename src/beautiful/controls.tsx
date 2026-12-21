@@ -49,6 +49,7 @@ export function BuiButton({
   ...rest
 }: BuiButtonProps) {
   const iconOnly = !children && (icon || loading);
+  const lead = loading ? <IconLoader size={14} /> : icon;
   const classes = [
     "bui-btn",
     variant === "default" ? "" : `bui-btn-${variant}`,
@@ -63,13 +64,12 @@ export function BuiButton({
   return (
     <button
       type={htmlType}
-      className={classes}
       disabled={disabled || loading}
       aria-busy={loading || undefined}
       {...rest}
+      className={classes}
     >
-      {loading ? <IconLoader size={14} /> : icon}
-      {children}
+      {lead ? <>{lead}{children}</> : children}
     </button>
   );
 }
@@ -126,7 +126,7 @@ export function BuiChip({ pressed = false, className = "", children, ...rest }: 
 }
 
 type BuiInputProps = Omit<ComponentProps<"input">, "prefix" | "onChange" | "size"> & {
-  onChange?: (value: string) => void;
+  onChange?: (value: string, event?: React.ChangeEvent<HTMLInputElement>) => void;
   prefix?: ReactNode;
   suffix?: ReactNode;
   allowClear?: boolean;
@@ -151,7 +151,7 @@ export function BuiInput({
       style={decorated ? undefined : style}
       className={decorated ? "bui-input-inner" : `bui-input ${className}`.trim()}
       value={value}
-      onChange={onChange && (event => onChange(event.target.value))}
+      onChange={onChange && (event => onChange(event.target.value, event))}
     />
   );
   if (!decorated) return input;
@@ -543,9 +543,11 @@ export function BuiFileUpload({
   accept,
   ariaLabel,
   compact,
+  variant,
   directory,
   icon,
   inputTestId,
+  inputProps,
 }: {
   files: BuiUploadFile[];
   onChange: (next: BuiUploadFile[]) => void;
@@ -557,9 +559,11 @@ export function BuiFileUpload({
   accept?: string;
   ariaLabel?: string;
   compact?: boolean;
+  variant?: BuiButtonProps["variant"];
   directory?: boolean;
   icon?: ReactNode;
   inputTestId?: string;
+  inputProps?: Record<`data-${string}`, string>;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
@@ -577,6 +581,7 @@ export function BuiFileUpload({
       ref={inputRef}
       type="file"
       data-testid={inputTestId}
+      {...inputProps}
       {...(directory && { webkitdirectory: "" })}
       className="bui-upload-input"
       hidden
@@ -593,7 +598,7 @@ export function BuiFileUpload({
   const open = () => inputRef.current?.click();
   if (compact) return <>
     {picker}
-    <BuiButton variant={directory ? "default" : "primary"} size="sm" icon={icon} disabled={disabled} onClick={open}>{label}</BuiButton>
+    <BuiButton variant={variant ?? (directory ? "default" : "primary")} size="sm" icon={icon} disabled={disabled} onClick={open}>{label}</BuiButton>
   </>;
   return (
     <div className="bui-upload">

@@ -9,7 +9,7 @@ import nativeText from "./native-text.cjs";
 const page = (url) => decodeURIComponent(url.slice("data:text/html;charset=utf-8,".length));
 const logDir = path.resolve("/logs");
 const logPath = path.join(logDir, "server.log");
-const logLink = `<a target="_blank" rel="noopener" href="${pathToFileURL(logPath).href}" style="color:#fcfcfc">${logPath}</a>`;
+const logLink = `<a target="_blank" rel="noopener" href="${pathToFileURL(logPath).href}" style="color:var(--ink)">${logPath}</a>`;
 
 test("the page for a server that never came up keeps its English, link and all", () => {
   const html = page(buildErrorPage({ allPortsOccupied: false, logDir }));
@@ -24,7 +24,7 @@ test("the page speaks the app's language, with the log's link where the sentence
   const html = page(buildErrorPage({ allPortsOccupied: true, logDir }, text));
   assert.ok(html.includes(">Não foi possível iniciar o servidor dos bots</h2>"));
   assert.equal(html.slice(html.indexOf("<p "), html.indexOf("</p>") + 4),
-    '<p style="color:#fcfcfc99;line-height:1.5">Outro processo respondeu às verificações de integridade em todas as portas do OpenMausBot — provavelmente uma segunda cópia do app ou outro programa nas portas 8799–28799. Feche esse programa. Depois, saia do OpenMausBot e abra novamente. '
+    '<p style="color:var(--muted);line-height:1.5">Outro processo respondeu às verificações de integridade em todas as portas do OpenMausBot — provavelmente uma segunda cópia do app ou outro programa nas portas 8799–28799. Feche esse programa. Depois, saia do OpenMausBot e abra novamente. '
     + `Se isso continuar acontecendo, confira ${logLink}.</p>`);
 });
 
@@ -32,7 +32,7 @@ test("on an always-on home the page says, in one more line, that it keeps trying
   const plainPage = page(buildErrorPage({ allPortsOccupied: true, logDir }));
   const home = page(buildErrorPage({ allPortsOccupied: true, logDir, keepTrying: true }));
   assert.equal(page(buildErrorPage({ allPortsOccupied: true, logDir, keepTrying: false })), plainPage);
-  assert.equal(home, plainPage.replace("</p></div>", "</p><p style=\"color:#fcfcfc99;line-height:1.5\">This computer is an always-on home, so it keeps trying to start the server every 5 minutes.</p></div>"));
+  assert.equal(home, plainPage.replace("</p></div>", "</p><p style=\"color:var(--muted);line-height:1.5\">This computer is an always-on home, so it keeps trying to start the server every 5 minutes.</p></div>"));
   const text = nativeText.createNativeText({ saved: "pt-br" });
   assert.ok(page(buildErrorPage({ allPortsOccupied: false, logDir, keepTrying: true }, text)).includes("continua tentando iniciar o servidor a cada 5 minutos"));
 });

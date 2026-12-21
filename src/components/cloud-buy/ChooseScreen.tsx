@@ -1,5 +1,4 @@
-// Screen 1: MausBot Cloud in a line, then the plans the Admin sells now as cards that show only what sets each apart,
-// each with its own button; what every plan includes and the money are said once, under them.
+import { BuiButton } from "@/beautiful";
 import { useState } from "react";
 import { AudioLines, ChevronDown, CloudUpload, HardDrive, Lock, Monitor, Moon, Power, Smartphone, Timer, type LucideIcon } from "lucide-react";
 import type { CloudOffer, CloudOfferPlan } from "../../../electron/cloud-home.mjs";
@@ -30,39 +29,39 @@ function PlanCard({ card, shown, details, compare, busy, onStart }: {
 }) {
   const nameId = `cloud-plan-${card.tier}`;
   return <li data-plan={card.tier} aria-labelledby={nameId} data-plan-current={card.current ? "" : undefined}
-    className={cn("grid min-w-0 grid-rows-subgrid gap-y-3 rounded-[12px] border-[0.5px] bg-menu p-4", compare ? "row-span-5" : "row-span-4",
-      card.popular ? "border-ink/25" : "border-ink/10")}>
+    className={cn("grid min-w-0 grid-rows-subgrid gap-y-3 rounded-[12px] border bg-bui-elevated p-4", compare ? "row-span-5" : "row-span-4",
+      card.popular ? "border-bui-line-strong shadow-bui-ring" : "border-bui-line")}>
     <div className="flex min-h-6 flex-wrap items-center justify-between gap-x-2 gap-y-1">
-      <h4 id={nameId} className="text-[15px] font-medium leading-[22px] text-ink">{card.name}</h4>
+      <h4 id={nameId} className="text-[15px] font-semibold leading-[22px] text-bui-ink">{card.name}</h4>
       {card.popular && <Tag data-plan-popular="">{t("cloudAdd.popular")}</Tag>}
     </div>
     <div className="flex flex-col gap-1.5">
       <p className="flex items-baseline gap-1">
-        <span className="text-[28px] font-semibold leading-8 tracking-[-0.02em] tabular-nums text-ink">{card.price}</span>
-        <span className="text-[13px] text-ink-tertiary">{t("cloudBuy.perMonth")}</span>
+        <span className="text-[28px] font-semibold leading-8 tracking-[-0.02em] tabular-nums text-bui-ink">{card.price}</span>
+        <span className="text-[13px] text-bui-faint">{t("cloudBuy.perMonth")}</span>
       </p>
-      {card.promise && <p data-plan-promise="" className="text-[13px] leading-[18px] text-ink-secondary">{card.promise}</p>}
+      {card.promise && <p data-plan-promise="" className="text-[13px] leading-[18px] text-bui-muted">{card.promise}</p>}
     </div>
     <ul className="flex flex-col gap-2.5 pt-1">
       {shown.map(row => {
         const Icon = ROW_ICON[row.key];
-        return <li key={row.key} data-plan-row={row.key} className="grid grid-cols-[16px_minmax(0,1fr)] items-start gap-2.5 text-[13px] leading-[18px] text-ink">
-          {Icon ? <Icon size={16} strokeWidth={1.5} aria-hidden="true" className="mt-px text-ink-tertiary" /> : <span />}
-          <span>{row.text}{row.note && <small className="block text-[12px] leading-4 text-ink-tertiary">{row.note}</small>}</span>
+        return <li key={row.key} data-plan-row={row.key} className="grid grid-cols-[16px_minmax(0,1fr)] items-start gap-2.5 text-[13px] leading-[18px] text-bui-ink">
+          {Icon ? <Icon size={16} strokeWidth={1.5} aria-hidden="true" className="mt-px text-bui-faint" /> : <span />}
+          <span>{row.text}{row.note && <small className="block text-[12px] leading-4 text-bui-faint">{row.note}</small>}</span>
         </li>;
       })}
     </ul>
-    <ul id={detailsId(card.tier)} hidden={!compare} className="flex flex-col gap-2 border-t-[0.5px] border-ink/10 pt-4 text-[12px] leading-4 text-ink-secondary">
+    <ul id={detailsId(card.tier)} hidden={!compare} className="flex flex-col gap-2 border-t border-dashed border-bui-line pt-4 text-[12px] leading-4 text-bui-muted">
       {details.map(row => <li key={row.key} data-plan-row={row.key}>
-        {row.text}{row.note && <small className="block text-[12px] leading-4 text-ink-tertiary">{row.note}</small>}
+        {row.text}{row.note && <small className="block text-[12px] leading-4 text-bui-faint">{row.note}</small>}
       </li>)}
     </ul>
     <div className="flex flex-col gap-2 self-start pt-1">
       {card.action
-        ? <button type="button" data-plan-buy={card.tier} aria-describedby={nameId} className={card.popular ? PRIMARY_WIDE : QUIET_WIDE} disabled={busy}
-          onClick={() => onStart(card.tier)}>{card.action}</button>
-        : <p data-plan-mine="" className="grid min-h-9 place-items-center rounded-full bg-ink/[0.04] px-4 text-[14px] text-ink-secondary">{t("cloudBuy.card.current")}</p>}
-      {card.terms && <p className="text-center text-[12px] leading-4 text-ink-tertiary">{card.terms}</p>}
+        ? <BuiButton variant={card.popular ? "primary" : "default"} data-plan-buy={card.tier} aria-describedby={nameId}
+          className={card.popular ? PRIMARY_WIDE : QUIET_WIDE} disabled={busy} onClick={() => onStart(card.tier)}>{card.action}</BuiButton>
+        : <p data-plan-mine="" className="grid min-h-9 place-items-center rounded-full bg-bui-inset px-4 text-[14px] text-bui-muted">{t("cloudBuy.card.current")}</p>}
+      {card.terms && <p className="text-center text-[12px] leading-4 text-bui-faint">{card.terms}</p>}
     </div>
   </li>;
 }
@@ -87,24 +86,24 @@ export function ChooseScreen({ offer, current = null, own = null, now, busy, sig
         <p className="mt-0.5 max-w-[440px] text-[14px] leading-5 text-(--cloud-night-ink-quiet) [text-wrap:pretty]">
           <span className="font-medium text-(--cloud-night-ink)">{t("cloudBuy.title")}</span> {t("cloudBuy.lede")}
         </p>
-        <button type="button" aria-expanded={compare} aria-controls={cards.map(card => detailsId(card.tier)).join(" ")} onClick={() => setCompare(!compare)}
-          className="-ms-2 mt-2 inline-flex items-center gap-1 self-start rounded-full py-0.5 pe-1.5 ps-2 text-[13px] leading-[18px] text-(--cloud-night-ink-quiet) transition-colors hover:bg-white/10 hover:text-(--cloud-night-ink) motion-reduce:transition-none">
+        <BuiButton variant="ghost" size="sm" aria-expanded={compare} aria-controls={cards.map(card => detailsId(card.tier)).join(" ")} onClick={() => setCompare(!compare)}
+          className="-ms-2 mt-2 gap-1 self-start rounded-full py-0.5 pe-1.5 ps-2 text-[13px] leading-[18px] text-(--cloud-night-ink-quiet) hover:bg-[rgb(255_255_255/0.1)] hover:text-(--cloud-night-ink)">
           {t("pro.seePlans")}<ChevronDown size={14} strokeWidth={1.5} aria-hidden="true" className={cn("transition-transform motion-reduce:transition-none", compare && "rotate-180")} />
-        </button>
+        </BuiButton>
       </NightCard>
     </div>
-    {notice && <p role="status" className="rounded-[12px] bg-ink/[0.04] px-4 py-3 text-[13px] leading-[18px] text-ink">{notice}</p>}
+    {notice && <p role="status" className="rounded-[12px] bg-bui-inset px-4 py-3 text-[13px] leading-[18px] text-bui-ink shadow-bui-hairline">{notice}</p>}
     <section aria-labelledby="cloud-add-plans">
       <h3 id="cloud-add-plans" className="sr-only">{t("cloudBuy.choose")}</h3>
       <ul aria-labelledby="cloud-add-plans" className={cn("grid gap-3", COLUMNS[cards.length] ?? "md:grid-cols-3")}>
         {cards.map((card, index) => <PlanCard key={card.tier} card={card} shown={rows[index]!.shown} details={rows[index]!.details} compare={compare} busy={busy} onStart={onStart} />)}
       </ul>
     </section>
-    <div aria-live="polite" className="flex flex-col gap-1.5 text-[13px] leading-[18px] text-ink-secondary">
+    <div aria-live="polite" className="flex flex-col gap-1.5 text-[13px] leading-[18px] text-bui-muted">
       {timeline.length > 1 && <ol aria-label={t("cloudBuy.timeline")} className="flex flex-wrap items-center gap-x-4 gap-y-1">
         {timeline.map((step, index) => <li key={step.when} className="inline-flex items-center gap-1.5">
-          <span aria-hidden="true" className={cn("size-1.5 shrink-0 rounded-full", index === 0 ? "bg-ink" : "border border-ink/40")} />
-          <b className="font-medium text-ink">{step.when}</b>{step.text}
+          <span aria-hidden="true" className={cn("size-1.5 shrink-0 rounded-full", index === 0 ? "bg-bui-ink" : "border border-bui-line-strong")} />
+          <b className="font-medium text-bui-ink">{step.when}</b>{step.text}
         </li>)}
       </ol>}
       {(trial || moneyBack) && <p className="flex flex-wrap gap-x-1.5">
@@ -112,26 +111,26 @@ export function ChooseScreen({ offer, current = null, own = null, now, busy, sig
       </p>}
     </div>
     <section aria-labelledby="cloud-add-includes" className="flex flex-col gap-2.5">
-      <h3 id="cloud-add-includes" className="text-[13px] font-medium leading-[18px] text-ink-secondary">{t("cloudBuy.includes")}</h3>
+      <h3 id="cloud-add-includes" className="text-[13px] font-medium leading-[18px] text-bui-muted">{t("cloudBuy.includes")}</h3>
       <ul className="flex flex-wrap gap-x-5 gap-y-2">
-        {FEATURES.map(([Icon, title, body]) => <li key={title} className="flex text-[13px] leading-[18px] text-ink">
+        {FEATURES.map(([Icon, title, body]) => <li key={title} className="flex text-[13px] leading-[18px] text-bui-ink">
           <span aria-hidden="true" title={t(body)} className="inline-flex items-center gap-1.5">
-            <Icon size={16} strokeWidth={1.5} className="shrink-0 text-ink-tertiary" />{t(title)}
+            <Icon size={16} strokeWidth={1.5} className="shrink-0 text-bui-faint" />{t(title)}
           </span>
           <span className="sr-only">{t(title)}: {t(body)}</span>
         </li>)}
       </ul>
     </section>
-    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t-[0.5px] border-ink/10 pt-4 text-[12px] leading-4 text-ink-tertiary">
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-dashed border-bui-line pt-4 text-[12px] leading-4 text-bui-faint">
       <p className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
         <span className="inline-flex items-center gap-1.5"><Lock size={13} strokeWidth={1.5} aria-hidden="true" />{t("cloudBuy.secure")}</span>
         <span role="img" aria-label={t("cloudBuy.wallets")} className="inline-flex gap-1">
           {[t("cloudBuy.applePay"), t("cloudBuy.googlePay"), t("cloudBuy.card")].map(mark => <span key={mark} aria-hidden="true"
-            className="rounded-[6px] border-[0.5px] border-ink/20 px-1.5 py-px text-[11px] font-medium text-ink-secondary">{mark}</span>)}
+            className="rounded-[6px] border border-bui-line px-1.5 py-px text-[11px] font-medium text-bui-muted">{mark}</span>)}
         </span>
         <span aria-hidden="true">·</span><span>{t("cloudBuy.cancelEasy")}</span>
       </p>
-      {signedOut && <button type="button" className={LINK} onClick={onSignIn}>{t("cloudBuy.haveAccount")}</button>}
+      {signedOut && <BuiButton variant="link" className={LINK} onClick={onSignIn}>{t("cloudBuy.haveAccount")}</BuiButton>}
     </div>
   </div>;
 }

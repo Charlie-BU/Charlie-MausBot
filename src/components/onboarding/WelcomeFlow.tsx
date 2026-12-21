@@ -163,7 +163,7 @@ export function WelcomeFlow({
       className={cn(
         "welcome-screen flex outline-none",
         embedded ? "relative h-full w-full" : "fixed inset-0 z-50",
-        chief ? "ui-scrim items-center justify-center p-4" : "overflow-y-auto bg-app",
+        chief ? "bui-backdrop items-center justify-center p-4" : "overflow-y-auto bg-bui-canvas",
       )}
     >
       {chief ? (

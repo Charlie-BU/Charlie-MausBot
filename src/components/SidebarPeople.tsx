@@ -1,7 +1,4 @@
-// On a Team Cloud: the team's people as a row of faces above the bots, you first, with a dot on whoever is here now when
-// the server says so. People are who you share with and who you mention, never a chat of their own: your own face opens
-// your inbox, a teammate's puts @their name in the composer on screen. For the team's admins, one more opens the team's
-// People page, where invitations are sent, so someone alone on a new team still has a way to bring people in.
+import { BuiButton } from "@/beautiful";
 import { UserPlus } from "lucide-react";
 import { botOwner } from "../../shared/bot-owner";
 import { teamPeoplePage } from "@/lib/app-links";
@@ -49,11 +46,11 @@ function PeopleStatusLine({ compact }: { compact: boolean }) {
   if (compact || status === "ready") return null;
   return (
     <section aria-label={t("sidebar.people.title")} data-sidebar-people={status} className="px-2 pb-1">
-      <div className="px-2 pb-0.5 pt-1 text-[11px] font-medium text-ink-tertiary">{t("sidebar.people.title")}</div>
-      {status === "loading" ? <div role="status" className="px-2 py-1 text-[13px] text-ink-tertiary">{t("sidebar.people.loading")}</div> : (
-        <div role="alert" className="flex items-center gap-2 px-2 py-1 text-[13px] text-ink-secondary">
+      <div className="px-2 pb-0.5 pt-1 text-[11px] font-medium text-bui-faint">{t("sidebar.people.title")}</div>
+      {status === "loading" ? <div role="status" className="px-2 py-1 text-[13px] text-bui-faint">{t("sidebar.people.loading")}</div> : (
+        <div role="alert" className="flex items-center gap-2 px-2 py-1 text-[13px] text-bui-muted">
           <span className="min-w-0 flex-1 truncate">{t("sidebar.people.failed")}</span>
-          <button type="button" onClick={retryTeamPeople} data-people-retry className="shrink-0 rounded-md px-1.5 text-[12px] font-medium text-accent interaction:bg-raised/50">{t("sidebar.people.retry")}</button>
+          <BuiButton variant="link" size="xs" onClick={retryTeamPeople} data-people-retry className="shrink-0 text-[12px]">{t("sidebar.people.retry")}</BuiButton>
         </div>
       )}
     </section>
@@ -103,25 +100,25 @@ export function SidebarPeople({ compact, onOpened }: { compact: boolean; onOpene
           const here = presence && !person.you && person.here === true;
           return (
             <li key={person.email}>
-              <button type="button" onClick={() => open(person)} aria-label={label} title={label} data-person={person.email}
-                className="relative flex rounded-full p-1 interaction:bg-raised/50">
+              <BuiButton variant="ghost" size="xs" onClick={() => open(person)} aria-label={label} title={label} data-person={person.email}
+                className="relative flex h-auto min-h-0 min-w-0 rounded-full p-1 hover:bg-bui-hover">
                 <span className="relative inline-flex shrink-0" data-person-here={here || undefined}>
                   <PersonFace person={person} size={face} />
                   {here && <HereDot size={face} />}
                 </span>
                 {person.you && waiting > 0 && (
                   <span aria-hidden="true" data-inbox-waiting={waiting}
-                    className="absolute -right-0.5 -top-0.5 rounded-full bg-warning px-1 text-[10px] font-semibold tabular-nums text-panel">{waiting}</span>
+                    className="absolute -right-0.5 -top-0.5 rounded-full bg-bui-warning px-1 text-[11px] font-semibold tabular-nums text-bui-surface">{waiting}</span>
                 )}
-              </button>
+              </BuiButton>
             </li>
           );
         })}
         {invite && (
           <li>
             <a href={invite} target="_blank" rel="noreferrer" aria-label={t("sidebar.people.invite")} title={t("sidebar.people.invite")} data-people-invite
-              className="flex items-center justify-center rounded-full p-1 text-ink-secondary interaction:bg-raised/50 hover:text-ink">
-              <span className="flex items-center justify-center rounded-full border border-dashed border-hairline" style={{ width: face, height: face }}>
+              className="flex items-center justify-center rounded-full p-1 text-bui-muted hover:bg-bui-hover hover:text-bui-ink">
+              <span className="flex items-center justify-center rounded-full border border-dashed border-bui-line" style={{ width: face, height: face }}>
                 <UserPlus aria-hidden="true" size={compact ? 13 : 14} strokeWidth={1.75} className="shrink-0" />
               </span>
             </a>

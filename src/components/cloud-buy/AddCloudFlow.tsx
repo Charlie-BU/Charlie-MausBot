@@ -1,6 +1,4 @@
-// Buying another Cloud, for someone who has one: a plan, then its name and colour, then the Admin's checkout in the
-// browser; the sheet follows the payment and the setup by itself and opens the new Cloud. Without an Admin that sells more
-// than one Cloud per account it says so calmly. Main keeps the checkout page and the account; the page sees only this.
+import { BuiButton, BuiInput } from "@/beautiful";
 import { useEffect, useRef, useState } from "react";
 import { Copy, ExternalLink, Loader2 } from "lucide-react";
 import type { CloudOfferPlan } from "../../../electron/cloud-home.mjs";
@@ -29,25 +27,25 @@ function NameScreen({ plan, name, color, busy, suggested, onName, onColor, onBac
   return <form data-cloud-add="extra-name" className="flex flex-col gap-4 px-[30px] pb-[26px] pt-7" onSubmit={(event) => { event.preventDefault(); onContinue(); }}>
     <div><BackLink label={t("cloudBuy.back")} onClick={onBack} /></div>
     <Heading title={t("cloudBuy.extra.nameTitle")} sub={t("cloudBuy.extra.nameSub")} />
-    <label className="flex flex-col gap-1.5 text-[13px] font-medium text-ink">{t("cloudBuy.setup.name")}
-      <input data-autofocus value={name} maxLength={CLOUD_LIST_NAME_LIMIT} placeholder={suggested} disabled={busy} onChange={(event) => onName(event.target.value)} className={FIELD} />
+    <label className="flex flex-col gap-1.5 text-[13px] font-medium text-bui-ink">{t("cloudBuy.setup.name")}
+      <BuiInput dataAttributes={{ "data-autofocus": "true" }} value={name} maxLength={CLOUD_LIST_NAME_LIMIT} placeholder={suggested} disabled={busy} onChange={(value) => onName(value)} className={FIELD} />
     </label>
     <div className="flex flex-col gap-1.5">
-      <span aria-hidden="true" className="text-[13px] font-medium text-ink">{t("cloudBuy.setup.color")}</span>
+      <span aria-hidden="true" className="text-[13px] font-medium text-bui-ink">{t("cloudBuy.setup.color")}</span>
       <SwatchRadios value={color} onChange={onColor} label={t("cloudBuy.setup.color")} disabled={busy} />
     </div>
-    <div className="flex items-center gap-3 rounded-xl border border-hairline/70 bg-card/70 px-4 py-3">
-      <span aria-hidden="true" className={cn("grid size-10 shrink-0 place-items-center rounded-full text-[14px] font-semibold", color === "slate" ? "bg-raised text-ink" : "text-white")}
+    <div className="flex items-center gap-3 rounded-xl bg-bui-inset px-4 py-3 shadow-bui-hairline">
+      <span aria-hidden="true" className={cn("grid size-10 shrink-0 place-items-center rounded-full text-[14px] font-semibold", color === "slate" ? "bg-bui-hover text-bui-ink" : "text-[rgb(255_255_255)]")}
         style={color === "slate" ? undefined : { background: swatchFill(color) }}>{placeInitials(shown)}</span>
       <span className="min-w-0">
-        <span className="block truncate text-[14px] font-semibold text-ink">{shown}</span>
-        <span className="block text-[13px] text-ink-secondary">{t("cloudBuy.pay.planPaid", { plan: offerPlanLabel(plan), price: usd(plan.amount / 100) })}</span>
+        <span className="block truncate text-[14px] font-semibold text-bui-ink">{shown}</span>
+        <span className="block text-[13px] text-bui-muted">{t("cloudBuy.pay.planPaid", { plan: offerPlanLabel(plan), price: usd(plan.amount / 100) })}</span>
       </span>
     </div>
-    <p className="text-[13px] leading-relaxed text-ink-secondary">{t("cloudBuy.card.paid", { price: usd(plan.amount / 100) })}</p>
-    <button type="submit" className={PRIMARY_WIDE} disabled={busy}>
+    <p className="text-[13px] leading-5 text-bui-muted">{t("cloudBuy.card.paid", { price: usd(plan.amount / 100) })}</p>
+    <BuiButton htmlType="submit" variant="primary" className={PRIMARY_WIDE} disabled={busy}>
       {busy && <Loader2 size={15} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}{t("cloudBuy.extra.continue")}
-    </button>
+    </BuiButton>
   </form>;
 }
 
@@ -57,14 +55,14 @@ function Stop({ reason, home, busy, interest, onInterest, onClose }: {
   return <div data-cloud-add={`extra-${reason}`} className="flex flex-col gap-4 px-[30px] pb-[26px] pt-7">
     {reason === "one"
       ? <Heading title={t("cloudBuy.one.title")} sub={t("cloudBuy.one.sub", { name: home ?? t("cloudSetup.myCloud") })} />
-      : <><Heading title={t("cloudAdd.title")} /><p role="status" className="text-[14px] leading-relaxed text-ink">{t(STOP_LINE[reason])}</p></>}
+      : <><Heading title={t("cloudAdd.title")} /><p role="status" className="text-[14px] leading-5 text-bui-ink">{t(STOP_LINE[reason])}</p></>}
     <div className="flex flex-wrap items-center justify-end gap-2">
-      {reason === "one" && interest !== "sent" && <button type="button" className="ui-button" disabled={busy} onClick={onInterest}>{t("cloudBuy.one.email")}</button>}
-      <button type="button" data-autofocus className="ui-button ui-button-primary" onClick={onClose}>{t("cloudAdd.close")}</button>
+      {reason === "one" && interest !== "sent" && <BuiButton disabled={busy} onClick={onInterest}>{t("cloudBuy.one.email")}</BuiButton>}
+      <BuiButton variant="primary" data-autofocus onClick={onClose}>{t("cloudAdd.close")}</BuiButton>
     </div>
     <div aria-live="polite" className="text-[13px] empty:-mt-4">
-      {interest === "sent" && <p className="text-ink-secondary">{t("cloudBuy.one.thanks")}</p>}
-      {interest === "failed" && <p role="alert" className="text-danger">{t("cloudBuy.one.failed")}</p>}
+      {interest === "sent" && <p className="text-bui-muted">{t("cloudBuy.one.thanks")}</p>}
+      {interest === "failed" && <p role="alert" className="text-bui-danger">{t("cloudBuy.one.failed")}</p>}
     </div>
   </div>;
 }
@@ -130,14 +128,14 @@ export function AddCloudFlow({ onClose, onFirstCloud, onWide = () => {}, onBack 
     switch (screen.kind) {
       case "checking": case "first": return <div data-cloud-add="extra-checking" className="flex flex-col gap-4 px-[30px] pb-[26px] pt-7">
         <Heading title={t("cloudAdd.title")} />
-        <p role="status" className="flex items-center gap-2 text-[13px] text-ink-secondary"><Loader2 size={14} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />{t("cloudAdd.checking")}</p>
+        <p role="status" className="flex items-center gap-2 text-[13px] text-bui-muted"><Loader2 size={14} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />{t("cloudAdd.checking")}</p>
       </div>;
       case "unreachable": case "error": return <div data-cloud-add={`extra-${screen.kind}`} className="flex flex-col gap-4 px-[30px] pb-[26px] pt-7">
         <Heading title={t("cloudAdd.title")} />
-        <p role="alert" className="text-[14px] leading-relaxed text-ink">{t(screen.kind === "error" ? "cloudAdd.failed" : "cloudAdd.unreachable")}</p>
+        <p role="alert" className="text-[14px] leading-5 text-bui-ink">{t(screen.kind === "error" ? "cloudAdd.failed" : "cloudAdd.unreachable")}</p>
         <div className="flex flex-wrap items-center justify-end gap-2">
-          <button type="button" className="ui-button" onClick={onClose}>{t("cloudAdd.close")}</button>
-          <button type="button" data-autofocus className="ui-button ui-button-primary" onClick={() => { setFailed(false); setView(undefined); void read(); }}>{t("cloudAdd.tryAgain")}</button>
+          <BuiButton onClick={onClose}>{t("cloudAdd.close")}</BuiButton>
+          <BuiButton variant="primary" data-autofocus onClick={() => { setFailed(false); setView(undefined); void read(); }}>{t("cloudAdd.tryAgain")}</BuiButton>
         </div>
       </div>;
       case "stop": return <Stop reason={screen.reason} home={screen.home} busy={busy} interest={interest} onClose={onClose}
@@ -156,33 +154,33 @@ export function AddCloudFlow({ onClose, onFirstCloud, onWide = () => {}, onBack 
           { key: "setup", state: "next", title: t("cloudBuy.pay.setup"), detail: t("cloudBuy.pay.setupHint") },
         ]} />
         {screen.adding.link && <div className="flex flex-wrap items-center gap-2">
-          <button type="button" data-autofocus className={screen.late ? "ui-button ui-button-primary" : "ui-button"} disabled={busy}
+          <BuiButton variant={screen.late ? "primary" : "default"} data-autofocus disabled={busy}
             onClick={() => act(async () => { if (!(await bridge?.reopen())) setNote("pay-failed"); }, () => setNote("pay-failed"))}>
-            <ExternalLink size={14} aria-hidden="true" />{t("cloudAdd.reopenCheckout")}</button>
-          <button type="button" className="ui-button" disabled={busy}
+            <ExternalLink size={14} aria-hidden="true" />{t("cloudAdd.reopenCheckout")}</BuiButton>
+          <BuiButton disabled={busy}
             onClick={() => act(async () => setNote((await bridge?.copyLink()) ? "copied" : "pay-failed"), () => setNote("pay-failed"))}>
-            <Copy size={14} aria-hidden="true" />{t("cloudBuy.pay.copy")}</button>
+            <Copy size={14} aria-hidden="true" />{t("cloudBuy.pay.copy")}</BuiButton>
         </div>}
         <div aria-live="polite" className="text-[13px] empty:-mt-4">
-          {note === "copied" && <p className="text-ink-secondary">{t("cloudBuy.pay.copied")}</p>}
-          {note === "pay-failed" && <p role="alert" className="text-danger">{t("cloudBuy.pay.failed")}</p>}
+          {note === "copied" && <p className="text-bui-muted">{t("cloudBuy.pay.copied")}</p>}
+          {note === "pay-failed" && <p role="alert" className="text-bui-danger">{t("cloudBuy.pay.failed")}</p>}
         </div>
       </div>;
       case "starting": return <div data-cloud-add="extra-starting" className="flex flex-col gap-4 px-[30px] pb-[26px] pt-7">
         <Heading title={t("cloudBuy.extra.setupTitle", { name: screen.adding.name })} sub={t("cloudBuy.extra.setupSub")} />
         <ProgressBar value={screen.adding.progress ?? 0} label={t("cloudBuy.setup.progress")} />
-        <div className="flex justify-end"><button type="button" data-autofocus className="ui-button" onClick={onClose}>{t("cloudAdd.close")}</button></div>
+        <div className="flex justify-end"><BuiButton data-autofocus onClick={onClose}>{t("cloudAdd.close")}</BuiButton></div>
       </div>;
       case "ready": return <div data-cloud-add="extra-ready" className="flex flex-col gap-4 px-[30px] pb-[26px] pt-7">
         <Heading title={t("cloudBuy.ready.title", { name: screen.adding.name })} sub={t("cloudBuy.extra.readySub")} />
-        <button type="button" data-autofocus className={PRIMARY_WIDE} disabled={busy}
-          onClick={() => act(async () => { await bridge?.open(); onClose(); }, () => setNote("open-failed"))}>{t("cloudBuy.setup.open", { name: screen.adding.name })}</button>
-        {note === "open-failed" && <p role="alert" className="text-[13px] text-danger">{t("cloudBuy.openFailed", { name: screen.adding.name })}</p>}
+        <BuiButton variant="primary" data-autofocus className={PRIMARY_WIDE} disabled={busy}
+          onClick={() => act(async () => { await bridge?.open(); onClose(); }, () => setNote("open-failed"))}>{t("cloudBuy.setup.open", { name: screen.adding.name })}</BuiButton>
+        {note === "open-failed" && <p role="alert" className="text-[13px] text-bui-danger">{t("cloudBuy.openFailed", { name: screen.adding.name })}</p>}
       </div>;
       case "problem": return <div data-cloud-add="extra-problem" className="flex flex-col gap-4 px-[30px] pb-[26px] pt-7">
         <Heading title={t("cloudAdd.title")} />
-        <p role="alert" className="text-[14px] leading-relaxed text-ink">{t("cloudBuy.extra.problem", { name: screen.adding.name })}</p>
-        <div className="flex justify-end"><button type="button" data-autofocus className="ui-button ui-button-primary" onClick={onClose}>{t("cloudAdd.close")}</button></div>
+        <p role="alert" className="text-[14px] leading-5 text-bui-ink">{t("cloudBuy.extra.problem", { name: screen.adding.name })}</p>
+        <div className="flex justify-end"><BuiButton variant="primary" data-autofocus onClick={onClose}>{t("cloudAdd.close")}</BuiButton></div>
       </div>;
     }
   })();

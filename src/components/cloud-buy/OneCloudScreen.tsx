@@ -1,4 +1,4 @@
-// Screen 6 until more Clouds per account are sold: a calm word and the way to the one there is, never an error box.
+import { BuiButton } from "@/beautiful";
 import { Loader2 } from "lucide-react";
 import type { CloudColor } from "../../../electron/cloud-buy.mjs";
 import { t } from "@/lib/i18n";
@@ -13,13 +13,13 @@ export function OneCloudScreen({ name, color, busy, interest, openFailed, onInte
       <Heading title={t("cloudBuy.one.title")} sub={t("cloudBuy.one.sub", { name })} />
     </div>
     <div className={ACTIONS}>
-      {interest !== "sent" && <button type="button" className={QUIET} disabled={busy} onClick={onInterest}>{t("cloudBuy.one.email")}</button>}
-      <button type="button" className={PRIMARY} disabled={busy} onClick={onOpen}>{t("cloudBuy.setup.open", { name })}</button>
+      {interest !== "sent" && <BuiButton className={QUIET} disabled={busy} onClick={onInterest}>{t("cloudBuy.one.email")}</BuiButton>}
+      <BuiButton variant="primary" className={PRIMARY} disabled={busy} onClick={onOpen}>{t("cloudBuy.setup.open", { name })}</BuiButton>
     </div>
     <div aria-live="polite" className="text-[13px] leading-[18px] empty:-mt-5">
-      {interest === "sent" && <p className="text-ink-secondary">{t("cloudBuy.one.thanks")}</p>}
-      {interest === "failed" && <p role="alert" className="text-danger">{t("cloudBuy.one.failed")}</p>}
-      {openFailed && <p role="alert" className="text-danger">{t("cloudBuy.openFailed", { name })}</p>}
+      {interest === "sent" && <p className="text-bui-muted">{t("cloudBuy.one.thanks")}</p>}
+      {interest === "failed" && <p role="alert" className="text-bui-danger">{t("cloudBuy.one.failed")}</p>}
+      {openFailed && <p role="alert" className="text-bui-danger">{t("cloudBuy.openFailed", { name })}</p>}
     </div>
   </div>;
 }
@@ -28,11 +28,11 @@ export function OneCloudScreen({ name, color, busy, interest, openFailed, onInte
 export function StatusScreen({ kind, line, onRetry, onClose }: { kind: string; line: string | null; onRetry?: () => void; onClose: () => void }) {
   return <div data-cloud-add={kind} className={SCREEN}>
     <Heading title={t("cloudAdd.title")} />
-    {line ? <p role="alert" className="text-[14px] leading-5 text-ink">{line}</p>
-      : <p role="status" className="flex items-center gap-2 text-[13px] leading-[18px] text-ink-secondary"><Loader2 size={14} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />{t("cloudAdd.checking")}</p>}
+    {line ? <p role="alert" className="text-[14px] leading-5 text-bui-ink">{line}</p>
+      : <p role="status" className="flex items-center gap-2 text-[13px] leading-[18px] text-bui-muted"><Loader2 size={14} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />{t("cloudAdd.checking")}</p>}
     <div className={ACTIONS}>
-      <button type="button" className={QUIET} onClick={onClose}>{t("cloudAdd.close")}</button>
-      {onRetry && <button type="button" className={PRIMARY} onClick={onRetry}>{t("cloudAdd.tryAgain")}</button>}
+      <BuiButton className={QUIET} onClick={onClose}>{t("cloudAdd.close")}</BuiButton>
+      {onRetry && <BuiButton variant="primary" className={PRIMARY} onClick={onRetry}>{t("cloudAdd.tryAgain")}</BuiButton>}
     </div>
   </div>;
 }

@@ -1,5 +1,5 @@
 import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { BuiAlert, BuiButton, BuiField, BuiInput, IconLoader } from "@/beautiful";
+import { BuiAlert, BuiButton, BuiCheckbox, BuiField, BuiInput, BuiRadio, useBuiScope } from "@/beautiful";
 import { LockKeyhole } from "lucide-react";
 
 import type { LoginBots } from "../../shared/logins";
@@ -9,9 +9,6 @@ import type { LoginFieldsInput } from "@/lib/logins";
 
 // Security: the browser is asked not to fill or remember these fields, what was typed is dropped once saved, and a
 // saved password is never shown.
-
-const FIELD = "w-full min-w-0 rounded-lg border border-hairline/60 bg-inset px-3 py-1.5 text-[13px] text-ink outline-none placeholder:text-ink-tertiary focus:border-accent disabled:opacity-60";
-const LABEL = "flex flex-col gap-1 text-[12px] font-medium text-ink-secondary";
 
 export function LoginForm({
   site,
@@ -34,13 +31,13 @@ export function LoginForm({
   autoFocus?: boolean;
   inbox?: boolean;
 }) {
-  const id = useId();
   const [user, setUser] = useState("");
   const [password, setPassword] = useState("");
   const [totp, setTotp] = useState("");
   const [pending, setPending] = useState(false);
   const saving = useRef(false);
   const [error, setError] = useState<string | null>(null);
+  const scope = useBuiScope(inbox ? "bui-login" : "flex flex-col gap-3");
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -61,8 +58,8 @@ export function LoginForm({
     }
   };
 
-  if (inbox) return (
-    <form onSubmit={submit} className="bui-login" aria-busy={pending} data-login-form>
+  return (
+    <form {...scope} onSubmit={(event) => void submit(event)} aria-busy={pending} data-login-form>
       {site && (
         <BuiField label={t("logins.site")} hint={t("logins.siteHint")}>
           {(attrs) => <BuiInput {...attrs} name="site" inputMode="url" autoComplete="off" spellCheck={false} required maxLength={2048}
@@ -84,57 +81,13 @@ export function LoginForm({
           value={totp} onChange={setTotp} disabled={pending} />}
       </BuiField>
       {children}
-      <p className="bui-meta"><LockKeyhole size={11} aria-hidden /> {t("logins.private")}</p>
+      <p className={inbox ? "bui-meta" : "flex items-start gap-1.5 text-[12px] leading-4 text-bui-faint"}>
+        <LockKeyhole size={11} aria-hidden className={inbox ? undefined : "mt-0.5 shrink-0"} /> {t("logins.private")}
+      </p>
       {error && <BuiAlert type="error" content={error} />}
-      <div className="bui-request-actions">
+      <div className={inbox ? "bui-request-actions" : "flex flex-wrap justify-end gap-2"}>
         {onCancel && <BuiButton onClick={onCancel} disabled={pending}>{t("logins.cancel")}</BuiButton>}
         <BuiButton htmlType="submit" variant="primary" loading={pending}>{submitLabel}</BuiButton>
-      </div>
-    </form>
-  );
-
-  return (
-    <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-2.5" aria-busy={pending} data-login-form>
-      {site && (
-        <label className={LABEL}>
-          {t("logins.site")}
-          <input name="site" type="text" inputMode="url" autoComplete="off" spellCheck={false} required maxLength={2048}
-            placeholder={t("logins.sitePlaceholder")} value={site.value} onChange={(event) => site.onChange(event.target.value)}
-            disabled={pending} className={FIELD} autoFocus={autoFocus} aria-describedby={`${id}-site`} />
-          <span id={`${id}-site`} className="text-[12px] font-normal leading-snug text-ink-tertiary">{t("logins.siteHint")}</span>
-        </label>
-      )}
-      {username && (
-        <label className={LABEL}>
-          {t("logins.username")}
-          <input name="username" type="text" autoComplete="off" spellCheck={false} maxLength={512} value={user}
-            onChange={(event) => setUser(event.target.value)} disabled={pending} className={FIELD} autoFocus={autoFocus && !site} />
-        </label>
-      )}
-      <label className={LABEL}>
-        {t(replacing ? "logins.passwordKeep" : "logins.password")}
-        <input name="password" type="password" autoComplete="new-password" spellCheck={false} maxLength={512} value={password}
-          required={!replacing} placeholder="••••••••" onChange={(event) => setPassword(event.target.value)} disabled={pending} className={FIELD}
-          autoFocus={autoFocus && !site && !username} />
-      </label>
-      <label className={LABEL}>
-        {t(replacing ? "logins.totpKeep" : "logins.totp")}
-        <input name="totp" type="password" autoComplete="off" spellCheck={false} maxLength={2048} value={totp}
-          onChange={(event) => setTotp(event.target.value)} disabled={pending} className={FIELD} aria-describedby={`${id}-totp`} />
-        <span id={`${id}-totp`} className="text-[12px] font-normal leading-snug text-ink-tertiary">{t("logins.totpHint")}</span>
-      </label>
-      {children}
-      <p className="flex items-start gap-1 text-[12px] leading-snug text-ink-tertiary">
-        <LockKeyhole size={11} aria-hidden="true" className="mt-[3px] shrink-0" /> {t("logins.private")}
-      </p>
-      {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
-      <div className="flex flex-wrap justify-end gap-2">
-        {onCancel && (
-          <button type="button" onClick={onCancel} disabled={pending} className="ui-button ui-button-md">{t("logins.cancel")}</button>
-        )}
-        <button type="submit" disabled={pending} className="ui-button ui-button-md ui-button-primary inline-flex items-center gap-1.5">
-          {pending && <IconLoader size={13} />}{submitLabel}
-        </button>
       </div>
     </form>
   );
@@ -150,20 +103,20 @@ export function LoginBotPicker({ value, onChange, bots, disabled = false }: {
   const chosen = value === "all" ? [] : value;
   return (
     <fieldset className="flex flex-col gap-1.5" disabled={disabled}>
-      <legend className="mb-1 text-[12px] font-medium text-ink-secondary">{t("settings.logins.whoCanUse")}</legend>
-      <label className="flex items-center gap-2 text-[13px] text-ink">
-        <input type="radio" name={name} checked={value === "all"} onChange={() => onChange("all")} />
+      <legend className="mb-1 text-[12px] font-medium text-bui-muted">{t("settings.logins.whoCanUse")}</legend>
+      <label className="flex items-center gap-2 text-[13px] text-bui-ink">
+        <BuiRadio name={name} checked={value === "all"} onChange={() => onChange("all")} />
         {t("settings.logins.allBots")}
       </label>
-      <label className="flex items-center gap-2 text-[13px] text-ink">
-        <input type="radio" name={name} checked={value !== "all"} onChange={() => onChange(chosen)} />
+      <label className="flex items-center gap-2 text-[13px] text-bui-ink">
+        <BuiRadio name={name} checked={value !== "all"} onChange={() => onChange(chosen)} />
         {t("settings.logins.onlyThese")}
       </label>
       {value !== "all" && (
-        <div className={cn("ms-6 flex flex-col gap-1", bots.length > 6 && "max-h-40 overflow-y-auto")}>
+        <div className={cn("bui-scroll ms-6 flex flex-col gap-1", bots.length > 6 && "max-h-40 overflow-y-auto")}>
           {bots.map((bot) => (
-            <label key={bot.id} className="flex items-center gap-2 text-[13px] text-ink">
-              <input type="checkbox" checked={chosen.includes(bot.id)}
+            <label key={bot.id} className="flex items-center gap-2 text-[13px] text-bui-ink">
+              <BuiCheckbox checked={chosen.includes(bot.id)}
                 onChange={(event) => onChange(event.target.checked ? [...chosen, bot.id] : chosen.filter((id) => id !== bot.id))} />
               <span className="truncate">{bot.name}</span>
             </label>

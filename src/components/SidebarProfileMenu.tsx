@@ -315,7 +315,7 @@ export function phoneDevicesSubtitle(state: PhonePlaceState, place: string): str
 }
 
 export function phoneDevicesItem(state: PhonePlaceState, place: string, onSelect: () => void): SidebarMenuItem {
-  const dot = state.kind === "paired" && state.connected ? "bg-success" : state.kind === "attention" ? "bg-warning" : null;
+  const dot = state.kind === "paired" && state.connected ? "bg-bui-green" : state.kind === "attention" ? "bg-bui-warning" : null;
   return {
     key: "phone-devices",
     label: t("settings.section.phoneDevices"),
@@ -360,7 +360,7 @@ export function accountLabel(name: string, { automationsNeedYou, update, move = 
 }
 
 export type AccountDot = "danger" | "accent";
-const DOT_COLOR: Record<AccountDot, string> = { danger: "bg-danger", accent: "bg-accent" };
+const DOT_COLOR: Record<AccountDot, string> = { danger: "bg-bui-danger", accent: "bg-bui-brand" };
 
 /** The avatar's dot: red while automations, a failed update or the failing move to My Cloud need the person, or while
  * an announcement is new to them; the accent for an update; none for the move on its way or done (what it brought waits
@@ -380,7 +380,7 @@ export function placeMenuItems(place: Pick<WorkspacePlace, "bridge" | "current" 
   onCloudSettings: () => void;
   besideRail?: boolean;
 }): SidebarMenuItem[] {
-  const here = <Check size={15} aria-hidden="true" className="shrink-0 text-ink-secondary" />;
+  const here = <Check size={15} aria-hidden="true" className="shrink-0 text-bui-muted" />;
   if (!place.switchable) {
     if (!place.cloudHome && !place.current?.home) return [];
     const subtitle = [place.onLine, owner ? t("sidebar.cloudOwner", { email: owner }) : ""].filter(Boolean).join(" · ");
@@ -433,7 +433,7 @@ export function cloudUsageSummary(plan: CloudPlanSnapshot | null): UsageSummary 
 
 /** A key hint at a menu row's end: plain 12/16 tertiary text, the same for every row. */
 function keyHint(label: string | null | undefined): React.ReactNode {
-  return label ? <span aria-hidden="true" className="shrink-0 text-[12px] leading-4 text-ink-tertiary">{label}</span> : undefined;
+  return label ? <span aria-hidden="true" className="shrink-0 text-[12px] leading-4 text-bui-faint">{label}</span> : undefined;
 }
 
 /** ⌘, opens Settings from the app's own menu; a browser has no such key. */
@@ -502,7 +502,7 @@ export function profileMenuItems({
     label: updateTop.label,
     subtitle: undefined,
     attention: false,
-    trailing: <span className="ui-button ui-button-sm ui-button-primary pointer-events-none flex h-6 shrink-0 items-center rounded-full px-2.5 text-[12px] font-medium">{updateTop.action}</span>,
+    trailing: <span className="bui-btn bui-btn-primary bui-btn-xs pointer-events-none flex h-6 shrink-0 items-center rounded-full px-2 text-[12px] font-medium">{updateTop.action}</span>,
   } : null;
   const help: SidebarMenuItem[] = [
     { key: "help", label: t("sidebar.menu.help"), icon: <HelpCircle size={16} />, onSelect: onHelp },
@@ -522,7 +522,7 @@ export function profileMenuItems({
     ...(signOut ? [{ key: "sign-out", label: t("accounts.signOut"), icon: <LogOut size={16} />, onSelect: signOut }]
       // The full words, as on Your account; a sentence this long wraps rather than being cut short.
       : signOutElsewhere ? [{ key: "sign-out", label: t("settings.account.fromHere", { place: signOutElsewhere.place }), wrap: true, icon: <LogOut size={16} />,
-        trailing: <ArrowUpRight size={12} aria-hidden="true" className="text-ink-tertiary" />, onSelect: signOutElsewhere.open }]
+        trailing: <ArrowUpRight size={12} aria-hidden="true" className="text-bui-faint" />, onSelect: signOutElsewhere.open }]
       : accounts.filter((item) => item.key === "accounts-sign-out"))];
   // Plan & billing follows Settings (Simple's own places sit between them); both modes end with Help, then Sign out.
   const groups = simple
@@ -569,7 +569,7 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
   // Any remote page in the desktop window without its own updater points back to This computer for updates.
   const elsewhereUpdate: UpdateEntry | null = !desktopUpdate && !here && Boolean(window.ogb) && openComputer ? {
     phase: "idle", pending: false, label: t("settings.updates.checkFrom", { place: t("rail.thisComputer") }),
-    item: { key: "update", label: t("settings.updates.checkFrom", { place: t("rail.thisComputer") }), wrap: true, icon: <RefreshCw size={16} />, trailing: <ArrowUpRight size={12} aria-hidden="true" className="text-ink-tertiary" />, onSelect: () => void openComputer("app").catch(() => {}) },
+    item: { key: "update", label: t("settings.updates.checkFrom", { place: t("rail.thisComputer") }), wrap: true, icon: <RefreshCw size={16} />, trailing: <ArrowUpRight size={12} aria-hidden="true" className="text-bui-faint" />, onSelect: () => void openComputer("app").catch(() => {}) },
   } : null;
   const update = desktopUpdate ?? elsewhereUpdate ?? serverUpdate;
   const [aboutOpen, setAboutOpen] = useState(false);
@@ -609,7 +609,7 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
     header: {
       name,
       line: accountLine({ ...summary, email: summary.email ?? (summary.plan ? profile?.email ?? null : null) }, { browser: !desktop, place: place.name, openSource }),
-      avatar: <InitialsAvatar initials={profileInitials(profile)} avatarUrl={profile?.avatarUrl} size={32} fontSize={13} className="bg-ink/[0.08]" />,
+      avatar: <InitialsAvatar initials={profileInitials(profile)} avatarUrl={profile?.avatarUrl} size={32} fontSize={13} className="bg-bui-selected" />,
       onOpen: () => openSettings("account"),
     },
     plan: planHere ? { key: "plan", label: t("settings.page.plan"), ...(planLine ? { subtitle: planLine } : {}), icon: <CreditCard size={16} />, onSelect: () => openSettings("plan") } : null,
@@ -674,7 +674,7 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
             className={cn("relative flex items-center justify-center rounded-full", rail ? "size-11" : "size-9")}
           >
             <InitialsAvatar initials={initials} avatarUrl={profile?.avatarUrl} size={rail ? 44 : "100%"} fallback={nameless} fontSize={rail ? 16 : 14} className={cn(ELEVATED_CONTROL, ELEVATED_TINT, open && ELEVATED_OPEN)} />
-            {dot && <span aria-hidden data-account-dot={dot} className={cn("absolute -right-0.5 -top-0.5 size-2.5 rounded-full ring-2 ring-panel", DOT_COLOR[dot])} />}
+            {dot && <span aria-hidden data-account-dot={dot} className={cn("absolute -right-0.5 -top-0.5 size-2.5 rounded-full ring-2 ring-bui-surface", DOT_COLOR[dot])} />}
           </span>
         ) : iconOnly ? (
           <span
@@ -683,26 +683,26 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
               "relative flex items-center justify-center rounded-xl transition-colors",
               "size-[46px]",
               circle && "size-11 rounded-full bg-transparent",
-              open ? "bg-raised" : "interaction:bg-raised/50",
+              open ? "bg-bui-selected" : "hover:bg-bui-hover",
             )}
           >
             <InitialsAvatar initials={initials} avatarUrl={profile?.avatarUrl} size={circle ? 44 : 28} />
-            {dot && <span aria-hidden data-account-dot={dot} className={cn("absolute end-1 top-1 size-2.5 rounded-full ring-2 ring-app", DOT_COLOR[dot])} />}
+            {dot && <span aria-hidden data-account-dot={dot} className={cn("absolute end-1 top-1 size-2.5 rounded-full ring-2 ring-bui-canvas", DOT_COLOR[dot])} />}
           </span>
         ) : (
           <span
             ref={triggerRef}
             className={cn(
-              "flex min-h-[46px] w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors",
-              open ? "bg-raised" : "interaction:bg-raised/50",
+              "flex min-h-[46px] w-full items-center gap-3 rounded-xl px-3 py-2 text-start transition-colors",
+              open ? "bg-bui-selected" : "hover:bg-bui-hover",
             )}
           >
             <span className="relative flex shrink-0">
               <InitialsAvatar initials={profileInitials(profile)} avatarUrl={profile?.avatarUrl} size={28} />
-              {moveDot && <span aria-hidden data-account-dot={moveDot} className={cn("absolute -right-0.5 -top-0.5 size-2 rounded-full ring-2 ring-app", DOT_COLOR[moveDot])} />}
+              {moveDot && <span aria-hidden data-account-dot={moveDot} className={cn("absolute -right-0.5 -top-0.5 size-2 rounded-full ring-2 ring-bui-canvas", DOT_COLOR[moveDot])} />}
             </span>
             <span className="flex min-w-0 flex-1 flex-col">
-              <span className="truncate text-[14px] font-medium leading-5 text-ink">{name}</span>
+              <span className="truncate text-[14px] font-medium leading-5 text-bui-ink">{name}</span>
               <AccountMoveStatus kind={move.kind} place={move.place} />
             </span>
             {noteworthy && (
@@ -711,7 +711,7 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
                 aria-label={update.label}
                 className={cn(
                   "flex size-6 shrink-0 items-center justify-center rounded-full",
-                  update.phase === "error" ? "bg-danger/15 text-danger" : "bg-accent/15 text-accent",
+                  update.phase === "error" ? "bg-bui-danger/15 text-bui-danger" : "bg-bui-brand/15 text-bui-brand",
                 )}
               >
                 <UpdateIcon phase={update.phase} pending={update.pending} size={14} />

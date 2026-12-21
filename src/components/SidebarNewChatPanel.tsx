@@ -1,3 +1,4 @@
+import { BuiButton, BuiIconButton, BuiInput, GlideMenu, useBuiScope } from "@/beautiful";
 import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { Plus, Users, X } from "lucide-react";
 import { openBot, useStore, type Bot } from "@/state/store";
@@ -7,7 +8,6 @@ import { usePopoverDismiss } from "@/hooks/use-popover-dismiss";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import { BotAvatar } from "./Avatar";
-import { sidebarRowTone } from "./SidebarRowMarkers";
 
 const MIN_BESIDE_WIDTH = 320;
 const PANEL_WIDTH = 360;
@@ -60,6 +60,10 @@ export function SidebarNewChatPanel({
   const [maxHeight, setMaxHeight] = useState(() => newChatPanelMaxHeight(typeof window === "undefined" ? 0 : window.innerHeight));
   const rootRef = useRef<HTMLDivElement>(null);
   const selectedRef = useRef<HTMLButtonElement>(null);
+  const scope = useBuiScope(cn(
+    "fixed top-0 z-40 flex flex-col",
+    !place.floating && "bottom-0 border-e border-bui-line bg-bui-canvas shadow-bui-overlay",
+  ));
 
   usePopoverDismiss(open, rootRef, onClose);
 
@@ -106,7 +110,6 @@ export function SidebarNewChatPanel({
   };
 
   const onKeyDown = (event: React.KeyboardEvent) => {
-    // Enter and Escape that pick or cancel an input-method candidate belong to the IME, not to this list or the panel.
     if (imeComposing(event.nativeEvent)) { event.stopPropagation(); return; }
     if (event.key === "ArrowDown") {
       event.preventDefault();
@@ -121,14 +124,15 @@ export function SidebarNewChatPanel({
   };
 
   const rowClass = (index: number) => cn(
-    "flex h-12 w-full items-center gap-3 rounded-lg px-3 text-start text-[14px] text-ink outline-none focus-visible:bg-raised/50",
-    sidebarRowTone(false),
-    index === selected && "bg-raised/50",
+    "relative z-10 flex h-12 w-full items-center justify-start gap-3 rounded-[10px] px-3 text-start text-[14px] font-normal text-bui-ink hover:bg-bui-hover",
+    index === selected && "bg-bui-hover",
   );
+  const activeId = selected >= 0 ? `new-chat-row-${selected}` : undefined;
 
   return (
     <div
       ref={rootRef}
+      {...scope}
       role="dialog"
       aria-modal="false"
       aria-label={t("sidebar.newChat.title")}
@@ -140,74 +144,71 @@ export function SidebarNewChatPanel({
       data-floating={place.floating ? "" : undefined}
       onKeyDown={onKeyDown}
       style={{ ...style, left: place.left, width: place.width }}
-      className={cn(
-        "fixed top-0 z-40 flex flex-col",
-        !place.floating && "bottom-0 border-e border-hairline/40 bg-app shadow-2xl shadow-black/40",
-      )}
     >
       <div className={cn(
         "flex h-12 shrink-0 items-center gap-2 px-4",
-        place.floating && "rounded-b-2xl bg-app",
+        place.floating && "rounded-b-2xl bg-bui-surface shadow-bui-card",
       )}>
-        <label htmlFor="new-chat-to" className="shrink-0 text-[14px] text-ink-secondary">{t("sidebar.newChat.to")}</label>
-        <input
+        <label htmlFor="new-chat-to" className="shrink-0 text-[14px] text-bui-muted">{t("sidebar.newChat.to")}</label>
+        <BuiInput
           id="new-chat-to"
           autoFocus
           dir="auto"
           value={query}
-          onChange={(event) => { setQuery(event.target.value); setCursor(actions.length); }}
+          onChange={(next) => { setQuery(next); setCursor(actions.length); }}
           placeholder={t("sidebar.newChat.placeholder")}
           aria-label={t("sidebar.newChat.placeholder")}
           aria-controls="new-chat-bots"
           autoComplete="off"
           spellCheck={false}
-          className="h-7 min-w-0 flex-1 bg-transparent text-[14px] text-ink placeholder:text-ink-secondary focus:outline-none"
+          className="h-7 min-w-0 flex-1 border-0 bg-transparent px-0 text-[14px] shadow-none focus-visible:shadow-none"
         />
-        <button
-          type="button"
+        <BuiIconButton
+          size="xs"
           onClick={onClose}
-          aria-label={t("common.close")}
-          title={t("common.close")}
-          className="-me-2 flex size-7 shrink-0 items-center justify-center rounded-full text-ink-secondary outline-none interaction:bg-raised/50 hover:text-ink focus-visible:bg-raised/50"
-        >
-          <X size={16} />
-        </button>
+          label={t("common.close")}
+          icon={<X size={16} />}
+          className="-me-1.5 rounded-full"
+        />
       </div>
-      <div
+      <GlideMenu
         id="new-chat-bots"
         role="list"
+        activeId={activeId}
         style={{ maxHeight }}
-        className="mx-3 mt-2 min-h-0 overflow-y-auto rounded-2xl border border-hairline/60 bg-composer p-1.5 shadow-xl shadow-black/25 [scrollbar-width:thin]"
+        className="bui-flyout bui-scroll mx-3 mt-2 min-h-0 overflow-y-auto rounded-[16px] bg-bui-surface p-1.5 shadow-bui-overlay"
       >
         {actions.map((action, index) => (
           <div role="listitem" key={action.key}>
-            <button
-              type="button"
+            <BuiButton
+              id={`new-chat-row-${index}`}
+              variant="ghost"
+              data-glide-row=""
               ref={index === selected ? selectedRef : undefined}
               onClick={action.run}
               onMouseMove={() => setCursor(index)}
               className={rowClass(index)}
             >
-              <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-full bg-raised-hover text-ink-secondary">{action.icon}</span>
+              <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-full bg-bui-inset text-bui-muted shadow-bui-hairline">{action.icon}</span>
               <span className="truncate">{action.label}</span>
-            </button>
+            </BuiButton>
           </div>
         ))}
         {state.bots.every((bot) => bot.hidden) ? (
-          <div className="px-3 py-4 text-center text-[13px] text-ink-secondary">{t("sidebar.newChannel.emptyHint")}</div>
+          <div className="px-3 py-4 text-center text-[13px] text-bui-muted">{t("sidebar.newChannel.emptyHint")}</div>
         ) : bots.length === 0 ? (
-          <div className="px-3 py-4 text-center text-[13px] text-ink-secondary">{t("sidebar.newChat.noMatch", { query: query.trim() })}</div>
+          <div className="px-3 py-4 text-center text-[13px] text-bui-muted">{t("sidebar.newChat.noMatch", { query: query.trim() })}</div>
         ) : bots.map((bot, i) => {
           const index = actions.length + i;
           const subtext = newChatSubtext(bot);
           return (
             <div role="listitem" key={bot.id}>
-              <button
-                type="button"
+              <BuiButton
+                id={`new-chat-row-${index}`}
+                variant="ghost"
+                data-glide-row=""
                 ref={index === selected ? selectedRef : undefined}
                 onClick={() => start(bot)}
-                // mousemove, not mouseenter: a list scrolling under a resting pointer must not steal the keyboard
-                // selection.
                 onMouseMove={() => setCursor(index)}
                 aria-label={`${bot.name}${subtext ? `, ${subtext}` : ""}. ${rowLabel}`}
                 title={subtext || undefined}
@@ -215,11 +216,11 @@ export function SidebarNewChatPanel({
               >
                 <BotAvatar bot={bot} state="happy" size={32} animated={false} />
                 <span dir="auto" className="min-w-0 flex-1 truncate">{bot.name}</span>
-              </button>
+              </BuiButton>
             </div>
           );
         })}
-      </div>
+      </GlideMenu>
     </div>
   );
 }

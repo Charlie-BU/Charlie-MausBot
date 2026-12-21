@@ -76,7 +76,7 @@ describe("the update button", () => {
     await emit({ status: "downloading", version: "0.2.0", percent: 10 });
     expect(button()).not.toBeNull();
     expect(button()!.className).toContain("rounded-full");
-    expect(button()!.className).toContain("bg-white");
+    expect(button()!.className).toContain("bg-bui-ink");
     expect(button()!.className).toContain("size-7");
     await emit({ status: "idle" });
     expect(button()).toBeNull();
@@ -184,7 +184,7 @@ describe("the update card", () => {
     await act(async () => button()!.click());
     const footer = [...card()!.querySelectorAll("button")].slice(-2);
     for (const node of footer) {
-      for (const token of ["h-7", "text-[13px]", "font-medium", "leading-4", "rounded-full", "gap-2"]) expect(node.className).toContain(token);
+      for (const token of ["bui-btn", "bui-btn-sm"]) expect(node.className).toContain(token);
     }
   });
 

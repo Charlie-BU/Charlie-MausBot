@@ -56,7 +56,7 @@ describe("the Move from Grok Bot popup", () => {
   });
 
   it("a click outside doesn't end it for good", async () => {
-    await act(async () => host.querySelector<HTMLElement>(".ui-scrim")!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true })));
+    await act(async () => host.querySelector<HTMLElement>("[data-bui-scrim]")!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true })));
     expect(onDone).not.toHaveBeenCalled();
   });
 });

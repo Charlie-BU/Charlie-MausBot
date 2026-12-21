@@ -1,3 +1,4 @@
+import { BuiButton } from "@/beautiful";
 import { OverlayPresence } from "@/components/ModalPresence";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowUp, Check, Plus } from "lucide-react";
@@ -43,14 +44,14 @@ function DemoComposer({ reduced, onTyping }: { reduced: boolean; onTyping: (typi
   useEffect(() => onTyping(typing), [typing, onTyping]);
   return (
     <div aria-hidden="true" data-demo-composer=""
-      className="absolute left-1/2 top-[calc(50%-14px)] flex min-h-[76px] w-[348px] max-w-[calc(100%-32px)] -translate-x-1/2 select-none flex-col gap-2.5 rounded-[22px] border-[0.5px] border-ink/10 bg-composer px-2 pb-2 pt-3 text-left [:root[data-skin=daylight]_&]:shadow-[0_2px_8px_-1px_rgb(0_0_0/0.05),0_1px_2px_rgb(0_0_0/0.03)]">
+      className="absolute left-1/2 top-[calc(50%-14px)] flex min-h-[76px] w-[348px] max-w-[calc(100%-32px)] -translate-x-1/2 select-none flex-col gap-2.5 rounded-[22px] bg-bui-elevated px-2 pb-2 pt-3 text-start shadow-bui-card">
       <div className="mx-2 whitespace-nowrap text-[14px] leading-5">
-        {waiting ? <span className="text-ink-tertiary">{t("onboarding.meet.placeholder", { app: productName() })}</span> : <span className="text-ink">{text}</span>}
-        {!reduced && (waiting || typing) && <span className="animate-meet-caret ml-px inline-block h-[15px] w-[1.5px] translate-y-[2px] bg-ink align-[-2px]" />}
+        {waiting ? <span className="text-bui-faint">{t("onboarding.meet.placeholder", { app: productName() })}</span> : <span className="text-bui-ink">{text}</span>}
+        {!reduced && (waiting || typing) && <span className="animate-meet-caret ms-px inline-block h-[15px] w-[1.5px] translate-y-[2px] bg-bui-ink align-[-2px]" />}
       </div>
       <div className="flex items-center justify-between">
-        <span className="flex size-7 items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--color-ink)_4%,var(--color-composer))] text-ink-tertiary"><Plus size={14} /></span>
-        <span className="flex size-7 items-center justify-center rounded-full bg-ink text-app"><ArrowUp size={14} strokeWidth={2} /></span>
+        <span className="flex size-7 items-center justify-center rounded-full bg-bui-inset text-bui-faint"><Plus size={14} /></span>
+        <span className="flex size-7 items-center justify-center rounded-full bg-bui-ink text-bui-contrast"><ArrowUp size={14} strokeWidth={2} /></span>
       </div>
     </div>
   );
@@ -101,7 +102,7 @@ export function MeetScreen({ hosted, onNext }: { hosted: boolean; onNext: () => 
   return (
     <ConnectAiPlaceContext.Provider value="meet">
     <div className="relative h-full min-h-[600px] w-full overflow-y-auto text-center">
-      <h1 id="welcome-title" className="absolute left-1/2 top-[calc(50%-264px)] w-max max-w-[min(560px,calc(100%-32px))] -translate-x-1/2 text-[28px] font-normal leading-[34px] tracking-[-0.02em] text-ink">
+      <h1 id="welcome-title" className="absolute left-1/2 top-[calc(50%-264px)] w-max max-w-[min(560px,calc(100%-32px))] -translate-x-1/2 text-[28px] font-semibold leading-[34px] tracking-[-0.02em] text-bui-ink">
         {t("onboarding.meet.title", { app: productName() })}
       </h1>
       <span className="absolute left-1/2 top-[calc(50%-75px)] flex -translate-x-1/2 -translate-y-1/2" style={{ width: MASCOT_SIZE, height: MASCOT_SIZE }}>
@@ -115,14 +116,14 @@ export function MeetScreen({ hosted, onNext }: { hosted: boolean; onNext: () => 
       </span>
       <DemoComposer reduced={reduced} onTyping={setTyping} />
       {hosted && (
-        <p className="absolute left-1/2 top-[calc(50%+86px)] w-[420px] max-w-[calc(100%-32px)] -translate-x-1/2 text-[13px] leading-[18px] text-ink-secondary">
+        <p className="absolute left-1/2 top-[calc(50%+86px)] w-[420px] max-w-[calc(100%-32px)] -translate-x-1/2 text-[13px] leading-[18px] text-bui-muted">
           {t("onboarding.hosted.intro")}
         </p>
       )}
       <div className={cn("absolute left-1/2 flex w-[320px] max-w-[calc(100%-32px)] -translate-x-1/2 flex-col items-center",
         signingIn ? "top-[min(calc(50%+200px),calc(100%-180px))]" : "top-[calc(50%+200px)]")}>
         {asking && ready && tested && (
-          <p role="status" data-ai-connected="" className="absolute -top-8 flex items-center gap-1.5 whitespace-nowrap text-[13px] leading-[18px] text-success">
+          <p role="status" data-ai-connected="" className="absolute -top-8 flex items-center gap-1.5 whitespace-nowrap text-[13px] leading-[18px] text-bui-green">
             <Check size={14} strokeWidth={2.5} aria-hidden="true" />{t("onboarding.meet.connected", { name: tested.instance.displayName })}
           </p>
         )}
@@ -137,18 +138,18 @@ export function MeetScreen({ hosted, onNext }: { hosted: boolean; onNext: () => 
             ))}
           </div>
         ) : (
-          <button type="button" data-primary="" onClick={onNext} className={cn(PILL, asking && "animate-fade-in [animation-duration:150ms]")}>
+          <BuiButton variant="primary" data-primary="" onClick={onNext} className={cn(PILL, asking && "animate-fade-in [animation-duration:150ms]")}>
             {t("onboarding.meet.next")}
-          </button>
+          </BuiButton>
         )}
         {signingIn && (
-          <p className="mt-3 text-[13px] leading-[18px] text-ink-secondary">
-            <button type="button" onClick={() => setDialog(true)} className="rounded transition-colors hover:text-ink">{t("onboarding.meet.otherWays")}</button>
+          <p className="mt-3 text-[13px] leading-[18px] text-bui-muted">
+            <BuiButton variant="link" onClick={() => setDialog(true)} className="text-[13px] text-bui-muted hover:text-bui-ink">{t("onboarding.meet.otherWays")}</BuiButton>
             <span aria-hidden="true"> · </span>
-            <button type="button" data-welcome-later="" onClick={() => { step("later"); onNext(); }} className="rounded transition-colors hover:text-ink">{t("onboarding.meet.setupLater")}</button>
+            <BuiButton variant="link" data-welcome-later="" onClick={() => { step("later"); onNext(); }} className="text-[13px] text-bui-muted hover:text-bui-ink">{t("onboarding.meet.setupLater")}</BuiButton>
           </p>
         )}
-        {signingIn && failure && <p role="alert" className="mt-2 text-[13px] leading-[18px] text-danger">{failure}</p>}
+        {signingIn && failure && <p role="alert" className="mt-2 text-[13px] leading-[18px] text-bui-danger">{failure}</p>}
       </div>
       <OverlayPresence>{dialog && <ConnectAiDialog hosted={hosted} tested={tested} onChoose={setChosen} onClose={() => setDialog(false)} />}</OverlayPresence>
     </div>
