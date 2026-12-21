@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 
 import { createCheckpointSeeds, STARTUP_FOLDERS, type SeedBot, type SeedChange } from "./checkpoint-seeds.ts";
 import { refusalReason } from "../checkpoints.ts";
@@ -199,16 +199,21 @@ describe("checkpoint seeds", () => {
     expect(read(host.reads)).toEqual(projects.slice(0, STARTUP_FOLDERS - 1).map((project, index) => `bot-${index}:${project}`));
   });
 
-  it("reads nothing more once the server is shutting down, and stops the read under way", () => {
+  it("reads nothing more once the server is shutting down, and stops the read under way", async () => {
     const first = folder("project");
     const second = folder("project");
     const host = setup();
     host.set({ id: "a", cwd: first });
+    const settled = vi.fn();
+    const waiting = host.seeds.settled().then(settled);
     host.seeds.stop();
     expect(host.reads[0]!.signal.aborted).toBe(true);
     host.set({ id: "b", cwd: second });
     host.seeds.start();
     host.runStartUp();
     expect(host.reads).toHaveLength(1);
+    await new Promise(done => setImmediate(done));
+    expect(settled).toHaveBeenCalledOnce();
+    await waiting;
   });
 });

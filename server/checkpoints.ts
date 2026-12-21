@@ -492,7 +492,7 @@ async function prepare(cwd: string, env: NodeJS.ProcessEnv, shadow: string, sign
   });
   const known = excludedCacheDirs.get(shadow);
   if (known !== undefined) {
-    const [tags, read, staged, ignored] = await Promise.all([runGit(TAG_LISTING, cwd, env, signal), readHead(cwd, env, signal).catch(() => null), list(STAGED_LISTING), list(IGNORED_LISTING)]);
+    const [tags, read, staged, ignored] = await readTogether([runGit(TAG_LISTING, cwd, env, signal), readHead(cwd, env, signal).catch(() => null), list(STAGED_LISTING), list(IGNORED_LISTING)]);
     const head = read ?? (await baseHead(cwd, env, signal));
     // The scan skips what the file already excludes, so those are checked where they stand.
     const dirs = [...new Set([...cacheDirsIn(cwd, tags), ...known.filter((directory) => cacheTagged(cwd, directory))])].sort();
@@ -502,12 +502,20 @@ async function prepare(cwd: string, env: NodeJS.ProcessEnv, shadow: string, sign
     return { head, staged, ignored: await list(IGNORED_LISTING) };
   }
   mkdirSync(join(shadow, ".git", "info"), { recursive: true });
-  const headRead = readHead(cwd, env, signal).catch(() => null);
-  const dirs = await scanCacheDirs(cwd, env, shadow, signal);
-  const head = (await headRead) ?? (await baseHead(cwd, env, signal));
-  const [staged, ignored] = await Promise.all([list(STAGED_LISTING), list(IGNORED_LISTING)]);
+  const [read, dirs] = await readTogether([readHead(cwd, env, signal).catch(() => null), scanCacheDirs(cwd, env, shadow, signal)]);
+  const head = read ?? (await baseHead(cwd, env, signal));
+  const [staged, ignored] = await readTogether([list(STAGED_LISTING), list(IGNORED_LISTING)]);
   excludedCacheDirs.set(shadow, dirs);
   return { head, staged, ignored };
+}
+
+async function readTogether<const T extends readonly Promise<unknown>[]>(reads: T) {
+  try {
+    return await Promise.all(reads);
+  } catch (error) {
+    await Promise.allSettled(reads);
+    throw error;
+  }
 }
 
 type FolderNames = { exact: Set<string>; folded: Set<string> };

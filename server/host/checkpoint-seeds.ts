@@ -81,8 +81,8 @@ export function createCheckpointSeeds<Bot extends SeedBot>(deps: CheckpointSeeds
   };
 
   const pump = (): void => {
-    if (running || stopped) return;
-    const next = queue.shift();
+    if (running) return;
+    const next = stopped ? undefined : queue.shift();
     if (!next) {
       for (const done of idle.splice(0)) done();
       return;

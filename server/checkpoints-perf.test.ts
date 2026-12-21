@@ -786,6 +786,34 @@ describe("collections", () => {
 });
 
 describe("quiet", () => {
+  it.each([true, false])("waits for the sibling git read when another read fails (primed=%s)", async primed => {
+    const { bot, cwd } = workspace();
+    writeFileSync(join(cwd, "a.txt"), "one");
+    if (primed) {
+      await snapshot(bot, cwd, "first");
+      await drain(bot, cwd);
+    }
+    let open = () => {};
+    const held = new Promise<void>(done => { open = done; });
+    let logStarted = false;
+    hooks.inject = args => {
+      if (args[0] === "log") { logStarted = true; return { until: held }; }
+      if (args[0] === "ls-files" && args.includes("--others")) return { error: timeoutError("ls-files") };
+    };
+    const reading = prime(bot, cwd);
+    let isQuiet = false;
+    const waiting = quiet(bot).then(() => { isQuiet = true; });
+    try {
+      await vi.waitFor(() => expect(logStarted).toBe(true));
+      await new Promise(turn => setImmediate(turn));
+      expect(isQuiet).toBe(false);
+    } finally {
+      open();
+      await waiting;
+    }
+    expect(await reading).toBe(false);
+  });
+
   it("resolves once no git is running or waiting on the bot's shadows", async () => {
     const { bot, cwd } = workspace();
     writeFileSync(join(cwd, "a.txt"), "one");
