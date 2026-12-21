@@ -6,6 +6,7 @@ import { join } from "node:path";
 
 import type { ModelCatalog, ProviderInstance } from "../contracts.ts";
 import { isContextName, pickedName, servedModel, serveWithWindow } from "./ollama-context.ts";
+import { JSON_BODY_LIMIT_BYTES, readBoundedJson } from "./openai-chat-fetch.ts";
 
 export interface LocalHost {
   id: string;
@@ -238,7 +239,7 @@ async function timedJson(
       headers: { Authorization: `Bearer ${hostApiKey(host, env)}` },
     });
     if (!response.ok) return null;
-    return await response.json();
+    return await readBoundedJson(response, JSON_BODY_LIMIT_BYTES);
   } catch {
     return null;
   } finally {

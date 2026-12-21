@@ -11,6 +11,7 @@ import { codexHome } from "./codex-identity.ts";
 import { MODEL_ID, SEP, TIERED_ID, codexTierOf } from "./codex-tier.ts";
 import { unconfirmedModelCatalog } from "../startup-model-catalog.ts";
 import { codexLocalProviderArgs, mergeLocalInject } from "./local-inject.ts";
+import { JSON_BODY_LIMIT_BYTES, readBoundedJson } from "./openai-chat-fetch.ts";
 
 export const STATIC_CODEX_MODELS: ModelCatalog = {
   default: "gpt-5.6-sol",
@@ -367,7 +368,7 @@ async function probeProviderModels(
     // Never replay the provider key to wherever a redirect points.
     const response = await fetchImpl(url, { signal: controller.signal, headers, redirect: "error" });
     if (!response.ok) return [];
-    return idsFromModelsPayload(await response.json());
+    return idsFromModelsPayload(await readBoundedJson(response, JSON_BODY_LIMIT_BYTES));
   } catch {
     return [];
   } finally {

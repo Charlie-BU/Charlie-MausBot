@@ -1,12 +1,13 @@
 // First-party Android phone MCP server: physical USB devices only (no emulators, wireless or network ADB).
 import { spawn } from "node:child_process";
 import { accessSync, constants, existsSync } from "node:fs";
-import { createInterface } from "node:readline";
 import { delimiter, join } from "node:path";
 import { homedir } from "node:os";
 
 import { PHONE_STEP_TOOLS, type PhoneStepTool } from "../../shared/phone-steps.ts";
 import { CONTROL_ACT_WITHIN_MS, CONTROL_WAIT_MS } from "../control-client.ts";
+import { readStdioLines } from "../stdio-lines.ts";
+import { JSON_BODY_LIMIT_BYTES, readBoundedJson } from "./openai-chat-fetch.ts";
 
 type Json = Record<string, unknown>;
 type Device = { serial: string; state: string; model: string; connection: "usb" | "network" | "emulator" };
@@ -540,7 +541,7 @@ export function createPhoneClaim(
       if (response.ok) return Date.now() - asked > CONTROL_ACT_WITHIN_MS ? { ok: false, message: PHONE_WAITED_TEXT } : { ok: true };
       if (response.status === 409) return { ok: false, message: PHONE_BUSY_TEXT };
       if (response.status === 423) {
-        const reason = ((await response.json().catch(() => null)) as { reason?: unknown } | null)?.reason;
+        const reason = ((await readBoundedJson(response, JSON_BODY_LIMIT_BYTES).catch(() => null)) as { reason?: unknown } | null)?.reason;
         if (reason === "person") return { ok: false, message: PHONE_PERSON_TEXT };
         if (reason === "handed-back") return { ok: false, message: PHONE_HANDED_BACK_TEXT };
       }
@@ -735,8 +736,7 @@ async function handle(message: Json, ensureClaim: EnsureClaim) {
 
 if (process.argv[1] && existsSync(process.argv[1]) && /phone-proxy\.(?:ts|js)$/.test(process.argv[1])) {
   const ensureClaim = createPhoneClaim();
-  const lines = createInterface({ input: process.stdin, terminal: false });
-  lines.on("line", (line) => {
+  readStdioLines(process.stdin, (line) => {
     try {
       const message = JSON.parse(line) as Json;
       void handle(message, ensureClaim).catch((error) => rpcError(message.id, -32603, error instanceof Error ? error.message : String(error)));
