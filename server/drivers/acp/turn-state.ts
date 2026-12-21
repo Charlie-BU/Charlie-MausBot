@@ -36,6 +36,7 @@ export interface AcpTurn {
   runningTools: Set<string>;
   unkeyedToolIds: string[];
   endedToolIds: Set<string>;
+  screens: ReturnType<typeof import("../../mcp-tool-images.ts").screenToolCalls>;
   interruptTimer: ReturnType<typeof setTimeout> | null;
   stopQuietWatch: (() => void) | null;
   flushAssistantText: () => void;

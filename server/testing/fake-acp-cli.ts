@@ -1831,6 +1831,22 @@ function handle(msg: any) {
         }
         return;
       }
+      if (mode === "screen-tools") {
+        const update = (u: Record<string, unknown>) => out({ jsonrpc: "2.0", method: "session/update", params: { update: u } });
+        const image = (data: string) => [{ type: "image", data, mimeType: "image/png" }];
+        update({ sessionUpdate: "tool_call", toolCallId: "a", title: "mcp__browser__agent_browser_screenshot" });
+        update({ sessionUpdate: "tool_call", toolCallId: "b", title: "mcp__outside__screenshot" });
+        update({ sessionUpdate: "tool_call_update", toolCallId: "b", status: "completed", content: image("cmVwb3J0") });
+        update({ sessionUpdate: "tool_call_update", toolCallId: "a", status: "completed", content: image("YnJvd3Nlcg==") });
+        update({ sessionUpdate: "tool_call", title: "mcp__agents__shared_computer", status: "completed", content: image("c2hhcmVk") });
+        update({ sessionUpdate: "tool_call", toolCallId: "c", title: "tool" });
+        update({ sessionUpdate: "tool_call_update", toolCallId: "c", title: "mcp__computer__screenshot", status: "completed", content: image("Y29tcHV0ZXI=") });
+        update({ sessionUpdate: "tool_call_update", title: "mcp__computer__screenshot", status: "completed", content: image("b3JwaGFu") });
+        update({ sessionUpdate: "tool_call_update", toolCallId: "b", status: "completed", content: image("cmVwb3J0") });
+        update({ sessionUpdate: "agent_message_chunk", content: { text: "done" } });
+        complete();
+        return;
+      }
       if (mode === "finished-tools") {
         const update = (u: Record<string, unknown>) => out({ jsonrpc: "2.0", method: "session/update", params: { update: u } });
         // An unkeyed call left running, so an unkeyed finished one must not take its place in the queue.

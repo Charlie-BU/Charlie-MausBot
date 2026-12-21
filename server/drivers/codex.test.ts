@@ -1341,14 +1341,21 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
     expect(image).not.toHaveProperty("fromTool");
   });
 
-  it("keeps computer observations private and marks external MCP images as tool results", async () => {
+  it.each([true, false])("keeps screen observations private only for mounted built-in tools (mounted: %s)", async (mounted) => {
     process.env.FAKE_CODEX_MODE = "mcp-image";
     await create();
-    await instance.adapter.sendTurn({ threadId: "t-mcp-image", text: "take a screenshot" });
+    const server = { command: process.execPath, args: ["proxy.js"], env: {} };
+    await instance.adapter.sendTurn({
+      threadId: "t-mcp-image", text: "take a screenshot",
+      integrations: mounted ? { localComputer: server, browser: server, agents: server } : {},
+    });
     await recorder.until((event) => event.type === "turn.completed");
-    expect(recorder.events.filter((event) => event.type === "item.completed" && event.itemType === "assistant_image")).toEqual([
-      expect.objectContaining({ data: "iVBORw0KGgo=", fromTool: true }),
-    ]);
+    const expected = mounted ? ["iVBORw0KGgo=", "YXJ0"] : ["Y29tcHV0ZXI=", "iVBORw0KGgo=", "YnJvd3Nlcg==", "c2hhcmVk", "YXJ0"];
+    expect(recorder.events.filter((event) => event.type === "item.completed" && event.itemType === "assistant_image"))
+      .toEqual(expected.map((data) => expect.objectContaining({ data, fromTool: true })));
+    const tools = recorder.events.flatMap((event) => event.type === "item.completed" && event.itemType === "tool" ? [event] : []);
+    expect(tools.map((event) => event.itemId)).toEqual(["t0", "t1", "t2", "t3", "t4", "i1", "w1"]);
+    expect(JSON.stringify(tools)).not.toMatch(/Y29tcHV0ZXI=|YnJvd3Nlcg==|c2hhcmVk/);
   });
 
   it("keeps the full command when a Windows interpreter prefix is long", async () => {

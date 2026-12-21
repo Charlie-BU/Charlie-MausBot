@@ -411,6 +411,18 @@ describe("ACP turns (fake CLI)", () => {
     expect(limits).toEqual([10]);
   });
 
+  it.each([true, false])("matches out-of-order screen results to mounted tools (mounted: %s)", async (mounted) => {
+    await create(GrokAgentDriver, "screen-tools");
+    const server = { command: process.execPath, args: ["proxy.js"], env: {} };
+    const { turnId } = await instance.adapter.sendTurn({
+      threadId: "t-screen-tools", text: "go", integrations: mounted ? { localComputer: server, browser: server, agents: server } : {},
+    });
+    await recorder.until((e) => e.type === "turn.completed" && e.turnId === turnId);
+    const images = recorder.events.flatMap((event) => event.type === "item.completed" && event.itemType === "assistant_image" ? [event.data] : []);
+    expect(images).toEqual(mounted ? ["cmVwb3J0"] : ["cmVwb3J0", "YnJvd3Nlcg==", "c2hhcmVk", "Y29tcHV0ZXI=", "b3JwaGFu"]);
+    expect(recorder.events.filter((e) => e.type === "item.completed" && e.itemType === "tool")).toHaveLength(5);
+  });
+
   it("completes a finished tool call once, though a later terminal update names it again", async () => {
     await create(GrokAgentDriver, "finished-tools");
     const { turnId } = await instance.adapter.sendTurn({ threadId: "t-finished-twice", text: "go" });

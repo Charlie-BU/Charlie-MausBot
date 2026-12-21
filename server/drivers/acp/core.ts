@@ -70,6 +70,7 @@ import { acpSessionOperationKey, acpShellRequest, answersAlone, permissionLaunch
 import { openQuestionRequest, questionRequestFor } from "./question-requests.ts";
 import { commandSummary, commandTitle, toolDetailPreview } from "../../tool-summary.ts";
 import { acpToolEndEvents } from "./tool-items.ts";
+import { screenToolCalls } from "../../mcp-tool-images.ts";
 import { AcpHost } from "./host.ts"; import { ACP_CLIENT_INFO, SignInRequests } from "./driver-hooks.ts";
 import { exitBeforeResult } from "./exit-report.ts"; import { readNodeVersion } from "./node-version.ts";
 import { endTurn, trackRunningTool, type AcpAskFinish, type AcpSession, type AcpTurn } from "./turn-state.ts";
@@ -591,7 +592,8 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
           const finished = u.status === "completed" || u.status === "failed";
           const toolEnded = (itemId: string | undefined) => {
             current.state.producedItem = true;
-            for (const event of acpToolEndEvents(u, itemId, current.endedToolIds)) emit({ ...base(threadId, current.turnId), ...event });
+            const screen = current.screens.observe(itemId, u.title);
+            for (const event of acpToolEndEvents(u, itemId, current.endedToolIds, screen)) emit({ ...base(threadId, current.turnId), ...event });
           };
           switch (u.sessionUpdate) {
             case "agent_message_chunk": {
@@ -653,11 +655,14 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
                 input: toolDetailPreview(u.rawInput),
               });
               if (finished) toolEnded(itemId);
+              else current.screens.observe(itemId, u.title);
               break;
             }
             case "tool_call_update": {
               trackRunningTool(current, u);
-              if (finished) toolEnded((typeof u.toolCallId === "string" && u.toolCallId) ? u.toolCallId : current.unkeyedToolIds.shift());
+              const id = typeof u.toolCallId === "string" && u.toolCallId ? u.toolCallId : undefined;
+              if (finished) toolEnded(id ?? current.unkeyedToolIds.shift());
+              else current.screens.observe(id ?? current.unkeyedToolIds[0], u.title);
               break;
             }
             case "usage_update":
@@ -923,6 +928,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
           runningTools: new Set(),
           unkeyedToolIds: [],
           endedToolIds: new Set(),
+          screens: screenToolCalls(turn, mcpServers.map((server) => server.name)),
           interruptTimer: null,
           stopQuietWatch: null,
           flushAssistantText,

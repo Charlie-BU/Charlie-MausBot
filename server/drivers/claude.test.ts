@@ -662,6 +662,23 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     expect(beat).toBeLessThan(types.lastIndexOf("item.completed"));
   });
 
+  it.each([true, false])("omits only mounted screen observations from tool attachments (mounted: %s)", async (mounted) => {
+    const names = ["mcp__computer__screenshot", "mcp__agents__generate_image", "mcp__browser__agent_browser_screenshot", "mcp__agents__shared_computer", "mcp__outside__screenshot"];
+    const calls = names.map((name) => ({
+      name, output: [{ type: "image", source: { type: "base64", media_type: "image/png", data: Buffer.from(name).toString("base64") } }],
+    }));
+    await create(undefined, { FAKE_CLAUDE_TOOL_CALLS: JSON.stringify(calls) });
+    const server = { command: process.execPath, args: ["proxy.js"], env: {} };
+    await instance.adapter.sendTurn({
+      threadId: "t-screen-images", text: "check the result",
+      integrations: mounted ? { localComputer: server, browser: server, agents: server } : {},
+    });
+    await recorder.until((event) => event.type === "turn.completed");
+    const images = recorder.events.flatMap((event) => event.type === "item.completed" && event.itemType === "assistant_image" ? [event.data] : []);
+    expect(images).toEqual((mounted ? [names[1]!, names[4]!] : names).map((name) => Buffer.from(name).toString("base64")));
+    expect(recorder.events.filter((event) => event.type === "item.completed" && event.itemType === "tool")).toHaveLength(5);
+  });
+
   it("marks an image a tool's result returned as the tool's", async () => {
     const data = Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]).toString("base64");
     await create(undefined, {

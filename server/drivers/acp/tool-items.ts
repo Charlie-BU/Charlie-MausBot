@@ -14,13 +14,15 @@ export function acpToolEndEvents(
   update: { status?: unknown; rawOutput?: unknown; content?: unknown },
   itemId: string | undefined,
   ended: Set<string>,
+  screen = false,
 ): AcpToolEndEvent[] {
   if (itemId !== undefined) {
     if (ended.has(itemId)) return [];
     ended.add(itemId);
   }
+  const images = screen ? [] : extractMcpImages(update.content ?? update.rawOutput);
   return [
     { type: "item.completed", itemType: "tool", itemId, ok: update.status !== "failed", output: toolDetailPreview(update.rawOutput ?? update.content) },
-    ...extractMcpImages(update.content ?? update.rawOutput).map((img): AcpToolEndEvent => ({ type: "item.completed", itemType: "assistant_image", data: img.data, fromTool: true })),
+    ...images.map((img): AcpToolEndEvent => ({ type: "item.completed", itemType: "assistant_image", data: img.data, fromTool: true })),
   ];
 }
