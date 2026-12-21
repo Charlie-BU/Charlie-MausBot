@@ -3,6 +3,7 @@
 // /api/experimental/usage/limits`, Antigravity through `agy usage`. Security: nothing here reads a provider's stored login
 // (a credentials file, the keychain, an auth.json) or sends its token anywhere; OpenCode Go is also read with the key
 // saved in OpenMausBot's own settings.
+import { createHash } from "node:crypto";
 import type { InstanceConfigMap, ProviderInstance } from "./contracts.ts";
 import { chatgptAccountHome, chatgptAccountSignsInByDevice } from "./drivers/codex-account-home.ts";
 import { codexHasCredits } from "./codex-credits.ts";
@@ -287,7 +288,10 @@ export async function fetchPlanUsage(accounts: PlanAccount[], deps: PlanUsageDep
 
 let cachedReport: { at: number; key: string; accounts: Set<string>; background: boolean; report: PlanUsageReport } | null = null;
 
+let usageRevision = 0;
+
 export function clearPlanUsageCache(): void {
+  usageRevision++;
   cachedReport = null;
   cliReadings.clear();
   cliReadsRunning.clear();
@@ -313,6 +317,7 @@ export async function loadPlanUsage(input: {
     if (cachedReport.key === key) return cachedReport.report;
     if (input.accounts.every((account) => cachedReport!.accounts.has(planUsageCacheKey([account])))) return { ...cachedReport.report, providers: cachedReport.report.providers.filter((row) => input.accounts.some((account) => account.id === row.id)) };
   }
+  const revision = usageRevision;
   const report = await fetchPlanUsage(input.accounts, {
     fetch: input.fetch ?? ((url, init) => globalThis.fetch(url, init)),
     cli: input.cli,
@@ -324,6 +329,7 @@ export async function loadPlanUsage(input: {
     signIn: input.signIn,
     antigravity: input.antigravity ?? ((account) => readAntigravityUsage(account.id, account.cli, { ...(input.env ?? process.env), ...account.environment })),
   });
+  if (revision !== usageRevision) return { ...report, providers: [] };
   cachedReport = { at: now, key, accounts: new Set(input.accounts.map((account) => planUsageCacheKey([account]))), background: input.background === true, report };
   return report;
 }
@@ -344,12 +350,12 @@ async function cliReading(account: PlanAccount, cli: PlanUsageCli, deps: PlanUsa
   if (last && now - last.at < (deps.refresh ? CLI_REREAD_MS : CLI_READING_MS)) return last;
   const running = cliReadsRunning.get(account.id);
   if (running?.key === key) return running.read;
-  const read = (async () => {
-    const body = await cli(account);
+  const read: Promise<CliReading> = cli(account).then((body) => {
+    if (cliReadsRunning.get(account.id)?.read !== read) throw new Error("Usage read superseded");
     const reading = { key, at: deps.now?.() ?? Date.now(), body };
     cliReadings.set(account.id, reading);
     return reading;
-  })();
+  });
   cliReadsRunning.set(account.id, { key, read });
   try {
     return await read;
@@ -565,20 +571,14 @@ function assignDurationWindows(windows: DurationWindow[]): PlanWindows {
   return { plan: null, fiveHour, weekly, extra, models: [] };
 }
 
-
-
-
-
-
 function planUsageCacheKey(accounts: PlanAccount[]): string {
-  return accounts.map((account) => {
+  const fields = accounts.map((account) => {
     const environment = Object.entries(account.environment)
       .filter((entry): entry is [string, string] => typeof entry[1] === "string")
-      .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
-      .map(([name, value]) => `${name}=${value}`)
-      .join("\n");
-    return [account.id, account.driver, account.name, account.configDir ?? "", account.cli ?? "", environment, account.noUsage ? "no-usage" : "usage"].join("\u0000");
-  }).join("\n");
+      .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0));
+    return [account.id, account.driver, account.name, account.configDir ?? "", account.cli ?? "", environment, !!account.noUsage];
+  });
+  return createHash("sha256").update(JSON.stringify(fields)).digest("hex");
 }
 
 function errorRow(account: PlanAccount, error: string): PlanProviderRow {
@@ -618,6 +618,7 @@ async function fetchProvider(account: PlanAccount, deps: PlanUsageDeps, now: num
     if (key) return fetchOpenCode(account, key, deps).catch(() => errorRow(account, couldNotReach("opencode")));
   }
   if (!deps.cli) return null;
+  const revision = usageRevision;
   const signedOut = account.driver === "claude" && deps.signIn?.signedOut(account.id) === true;
   let reading: CliReading | null;
   try {
@@ -625,6 +626,7 @@ async function fetchProvider(account: PlanAccount, deps: PlanUsageDeps, now: num
   } catch {
     return errorRow(account, couldNotReach(account.driver));
   }
+  if (revision !== usageRevision) return null;
   if (!reading) return errorRow(account, NOT_READ_YET);
   const row = account.driver === "claude" ? claudeRow(account, reading.body) : account.driver === "codex" ? codexRow(account, reading.body) : openCodeCliRow(account, reading.body);
   if (signedOut) {

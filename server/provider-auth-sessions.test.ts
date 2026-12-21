@@ -18,6 +18,17 @@ function fixture() {
 }
 
 describe("a finished sign-in", () => {
+  it("invalidates usage only when credentials were actually removed", async () => {
+    const { instance } = fixture();
+    const signedOut = vi.fn();
+    const sessions = new ProviderAuthSessions({ signedOut });
+    instance.signOut.mockRejectedValueOnce(new Error("failed"));
+    await expect(sessions.signOut(instance, "owner")).rejects.toThrow("failed");
+    expect(signedOut).not.toHaveBeenCalled();
+    await sessions.signOut(instance, "owner");
+    expect(signedOut).toHaveBeenCalledExactlyOnceWith(instance.instanceId);
+  });
+
   it("notifies a successful sign-in only once when two windows poll together", async () => {
     const { instance, auth } = fixture();
     const signedIn = vi.fn();

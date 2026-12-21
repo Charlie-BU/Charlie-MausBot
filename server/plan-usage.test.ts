@@ -365,6 +365,28 @@ describe("plan usage fetcher", () => {
     expect(readPlanUsage).toHaveBeenCalledOnce();
   });
 
+  it("discards a late reading for a superseded login without overwriting the new plan", async () => {
+    const accounts = [account("claude")];
+    let release!: () => void;
+    const held = new Promise<void>(resolve => { release = resolve; });
+    const renewed = vi.fn();
+    const old = loadPlanUsage({
+      accounts, now: NOW, cli: async () => { await held; return claudeReply(80); },
+      signIn: { signedOut: () => true, renewed }, refresh: true,
+    });
+    clearPlanUsageCache();
+    const cli = vi.fn(async () => claudeReply(5));
+    await loadPlanUsage({ accounts, cli, now: NOW + 1000 });
+    release();
+    expect((await old).providers).toEqual([]);
+    expect(renewed).not.toHaveBeenCalled();
+    for (const refresh of [false, true]) {
+      const current = await loadPlanUsage({ accounts, cli, now: NOW + 2000, refresh });
+      expect(current.providers[0]!.fiveHour.usedPercent).toBe(5);
+    }
+    expect(cli).toHaveBeenCalledOnce();
+  });
+
   it("keeps a CLI reading five minutes, retakes it on Refresh after 30 seconds, and shares a read already running", async () => {
     let release!: () => void;
     const gate = new Promise<void>((resolve) => { release = resolve; });
@@ -446,6 +468,14 @@ describe("plan usage fetcher", () => {
     expect(cli).toHaveBeenCalledTimes(3);
     await loadPlanUsage({ accounts: [{ ...both[1]!, configDir: "/elsewhere" }], now: NOW + 4_000, cli });
     expect(cli).toHaveBeenCalledTimes(4);
+  });
+
+  it("distinguishes multiline environment values from a different account configuration", async () => {
+    const cli = vi.fn(async () => claudeReply(5));
+    for (const environment of [{ A: "same\nB=other" }, { A: "same", B: "other" }, { B: "other", A: "same" }]) {
+      await loadPlanUsage({ accounts: [account("claude", { environment })], now: NOW, cli });
+    }
+    expect(cli).toHaveBeenCalledTimes(2);
   });
 
   it("reads again when an account's environment changes", async () => {

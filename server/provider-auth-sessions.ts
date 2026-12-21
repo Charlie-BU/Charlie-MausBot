@@ -18,9 +18,11 @@ const failure = (message: string, status: number) => Object.assign(new Error(mes
 export class ProviderAuthSessions {
   private readonly flows = new Map<string, Flow>();
   /** A sign-in to this AI finished: whatever waited on it being signed out may use it again. */
+  private readonly signedOut?: (instanceId: string) => void;
   private readonly signedIn: (instanceId: string) => void;
 
-  constructor(options: { signedIn?: (instanceId: string) => void } = {}) {
+  constructor(options: { signedOut?: (instanceId: string) => void; signedIn?: (instanceId: string) => void } = {}) {
+    this.signedOut = options.signedOut;
     this.signedIn = options.signedIn ?? (() => {});
   }
 
@@ -120,6 +122,7 @@ export class ProviderAuthSessions {
     try {
       if (existing) await existing.instance.cancelAuthentication?.();
       await instance.signOut();
+      this.signedOut?.(instance.instanceId);
     } finally {
       if (this.flows.get(instance.instanceId) === flow) this.flows.delete(instance.instanceId);
     }

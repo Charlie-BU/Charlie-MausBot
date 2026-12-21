@@ -12,6 +12,7 @@ import { writeFileAtomicIfChanged } from "../atomic.ts";
 import { augmentedPath, findCliCandidates } from "../env-path.ts"; import { BASH_MAX_TIMEOUT_MS } from "../system-prompt.ts";
 import { boxAudienceKey, brokerSocketPath, describeSpawnFailure, execCli, killCliTree, spawnCli } from "../procs.ts"; import { stopEngineTree, stopEngineTrees } from "../engine-stop.ts";
 import { cliToLaunch, cliVersionProbe } from "../cli-version-probe.ts";
+import { readClaudePlanUsage } from "./claude-plan-usage.ts";
 import { claudeAuthStatus } from "./claude-auth-status.ts";
 import { projectMcpServers } from "./claude-project-mcp.ts";
 import { botSettingsFor, folderSettingsEnv, withBotSettings } from "./claude-bot-settings.ts"; import { claudeHookSettings } from "./claude-hooks.ts";
@@ -259,7 +260,6 @@ export function claudeCliUpdate(version: string | null, cli: string): ProviderSn
 }
 
 const DRIVER_KIND = "claudeAgent";
-
 const NO_ANTHROPIC_KEY = "No Anthropic API key — open Settings → AI → Providers.";
 
 export interface ClaudeConfig {
@@ -741,7 +741,6 @@ function diagnosticClaudeUserMessage(message: ClaudeUserMessage): ClaudeUserMess
     },
   };
 }
-
 export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
   driverKind: DRIVER_KIND,
   metadata: { displayName: "Claude", supportsMultipleInstances: true },
@@ -1869,7 +1868,6 @@ export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
 
     const login = new ClaudeLoginController({ cli: config.cli, environment, onAuthenticated: async () => { await refreshModels(); } });
     let lastAuth: Awaited<ReturnType<typeof claudeAuthStatus>> = {};
-
     const snapshot = async (): Promise<ProviderSnapshot> => {
       const env = environment();
       const probe = await readCliVersion(env);
@@ -1981,6 +1979,8 @@ export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
       refreshModels,
       ...(startupModelRefresh ? { startupModelRefresh } : {}),
       snapshot,
+      readPlanUsage: () => config.requireApiKey || config.endpointModels || config.bedrock || lastAuth.account?.method === "api-key"
+        ? Promise.resolve(null) : readClaudePlanUsage(config.cli, environment()),
       startAuthentication: () => login.start(),
       getAuthentication: (flowId) => login.get(flowId),
       completeAuthentication: (flowId, code) => login.complete(flowId, code),
