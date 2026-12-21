@@ -317,7 +317,12 @@ describe("control-omb ui drives the real renderer", () => {
     expect(transcript).toContain('button "Worked"');
     await ui("click", info.ui, "--name", "Worked");
     await expect.poll(async () => (await ui("eval", info.ui, "--js", "document.querySelectorAll('.v2-work-steps .v2-step').length")).result).toBe(3);
-    const steps = (await ui("snapshot", info.ui)).snapshot as string;
+    // The rows mount before the opening grid animation exposes them to accessibility clients.
+    let steps = "";
+    await expect.poll(async () => {
+      steps = (await ui("snapshot", info.ui)).snapshot as string;
+      return steps.match(/button "Bash · (?:Completed|Failed) · Tool details"/g)?.length ?? 0;
+    }, { timeout: 10_000 }).toBe(3);
     expect(steps.match(/button "Bash · Completed · Tool details"/g)).toHaveLength(2);
     expect(steps.match(/button "Bash · Failed · Tool details"/g)).toHaveLength(1);
     for (const call of JSON.parse(TOOL_CALLS)) expect(steps).toContain(call.input.command);
