@@ -388,6 +388,7 @@ function DialogSurface({
           imeEscapeAt.current = performance.now();
           return;
         }
+        imeEscapeAt.current = -Infinity;
         // Search inputs otherwise consume Escape before the native cancel event.
         event.preventDefault();
         if (open && escToExit && !locked) (onEscape ?? onClose)();

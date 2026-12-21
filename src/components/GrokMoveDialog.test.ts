@@ -320,17 +320,17 @@ describe("Move from Grok Bot", () => {
     expect(host.querySelector("[data-grok-move]")!.getAttribute("data-grok-move")).toBe("preview");
   });
 
-  it("the row in the Settings window is titled Move from Grok Bot, wears the Grok Bot mark and opens the same move in place", async () => {
+  it("the Settings row names GrokBot, shows its mark and opens the import dialog", async () => {
     await act(async () => root.render(createElement(SettingsLook.Provider, { value: true }, createElement(GrokImportSection))));
     const row = host.querySelector<HTMLElement>('[data-settings-block="grok-move"] [data-setting-row]')!;
-    expect(row.textContent).toContain("Move from Grok Bot");
+    expect(row.textContent).toContain("Import from GrokBot");
     expect(row.querySelector("[data-settings-slot] svg path")!.getAttribute("d")).toBe(GROK_BOT_MARK_PATH);
     const start = row.querySelector<HTMLButtonElement>("[data-grok-move-open]")!;
     expect(start.textContent).toBe("Start");
     expect(host.querySelector("[data-grok-move]")).toBeNull();
     await act(async () => { start.click(); });
-    await vi.waitFor(() => expect(host.querySelector("[data-grok-move]")).not.toBeNull());
-    expect(host.querySelector('[role="dialog"]')).toBeNull();
+    await vi.waitFor(() => expect(document.querySelector('[role="dialog"] [data-grok-move]')).not.toBeNull());
+    expect(document.querySelector('[role="dialog"] [data-grok-move-copy]')).not.toBeNull();
     expect(start.getAttribute("aria-expanded")).toBe("true");
   });
 

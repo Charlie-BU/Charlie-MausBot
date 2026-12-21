@@ -320,6 +320,9 @@ it("keeps a top-layer select inside its native dialog and only shows a singleton
   find<HTMLElement>('dialog[open] [role="combobox"]').focus();
   await key("Escape", { isComposing: true });
   expect(close).not.toHaveBeenCalled();
+  await act(async () => { dialog.dispatchEvent(new Event("cancel", { cancelable: true })); });
+  expect(close).not.toHaveBeenCalled();
+  await key("Escape", { isComposing: true });
   await key("Escape");
   expect(close).toHaveBeenCalledOnce();
   close.mockClear();
