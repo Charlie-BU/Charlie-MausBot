@@ -38,6 +38,10 @@ export function createSignInGuard(deps: SignInGuardDeps) {
       home.admin, botId, threadId, messageId, message.at, message.text, message.replyToId, message.sender, message.dataContext,
       wait.failedAt, trigger, selection, engine.driverKind, deps.configured(selection.instanceId), approvalModeFor(current),
       current.alwaysAllow, current.approvalGrant, task.projectId, task.cwd === undefined ? bot.cwd : task.cwd,
+      current.home, current.movedTo, current.section, current.managedSections, current.chiefOfStaff, current.visibility,
+      current.computer, current.cloudBackend, current.autoStartVps, current.vpsAlias, current.browser, current.browserProfile,
+      current.composio, current.connectorScopes, current.connectorTools, current.phoneApps, current.teamFilesEdit, current.outbound,
+      current.mcpServers, current.toolScope, current.toolsOff, current.assignedSkills, current.fallback,
     ])).digest("hex");
   };
   return {
