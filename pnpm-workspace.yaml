@@ -18,10 +18,17 @@ allowBuilds:
 onlyBuiltDependencies:
   - electron
   - esbuild
-# Transitive packages whose parents still allow a release with a published advisory: mermaid allows an older dompurify,
-# ajv an older fast-uri, and PostCSS and Tailwind an older source-map-js. Force the patched releases.
+# Keep the desktop, packaging tools and Workers on patched transitive dependencies.
 overrides:
   "@xmldom/xmldom": 0.8.15
-  dompurify: 3.4.17
+  dompurify: 3.5.2
   fast-uri: 3.1.9
+  katex@^0.16.0: 0.18.10
+  "minimatch@>=9 <11": 11.0.18
+  semver@7: 7.8.6
+  sharp@0.35.2: 0.35.5
   source-map-js: 1.2.2
+  tar@7: 8.1.10
+  undici@7: 7.30.5
+  ws@8.21.0: 8.23.0
+  zod@4.4.3: 4.6.7

@@ -200,12 +200,14 @@ async function download(asset: AntigravityCliReleaseAsset, archivePath: string, 
 /** The archive must hold one regular file, the executable, and nothing else. */
 async function extractOnlyExecutable(archivePath: string, directory: string, name: string): Promise<void> {
   const tar = await import("tar");
-  const members: Array<{ path: string; type: string; size: number }> = [];
-  await tar.t({ file: archivePath, strict: true, onReadEntry: (entry) => { members.push({ path: entry.path, type: entry.type, size: entry.size }); } });
-  if (members.length !== 1 || members[0]!.path !== name || members[0]!.type !== "File") {
-    throw new Error("The Antigravity archive must contain one regular executable.");
-  }
-  if (members[0]!.size <= 0 || members[0]!.size > MAX_EXECUTABLE_BYTES) throw new Error("The Antigravity executable exceeded its size limit.");
+  let found = false;
+  const invalidArchive = "The Antigravity archive must contain one regular executable.";
+  await tar.t({ file: archivePath, strict: true, onEntry(entry) {
+    if (found || entry.path !== name || entry.type !== "File") throw new Error(invalidArchive);
+    if (entry.size <= 0 || entry.size > MAX_EXECUTABLE_BYTES) throw new Error("The Antigravity executable exceeded its size limit.");
+    found = true;
+  } });
+  if (!found) throw new Error(invalidArchive);
   await tar.x({
     file: archivePath, cwd: directory, strict: true, preservePaths: false, preserveOwner: false,
     filter: (path, entry) => path === name && "type" in entry && entry.type === "File",
