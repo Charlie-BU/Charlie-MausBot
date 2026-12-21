@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 import { isExternalImageSource } from "./CachedChatImage";
 import { FilePreviewDialog } from "./FilePreviewDialog";
+import { HtmlFileButton } from "./HtmlFilePreview";
+import { TableFileButton } from "./TableFilePreview";
 import { MENU_MOTION_MS } from "./MenuMotion";
 import { act, createElement, Profiler } from "react";
 import { createRoot } from "react-dom/client";
@@ -586,6 +588,35 @@ describe("full-screen image actions", () => {
       vi.unstubAllGlobals();
     }
   });
+});
+
+it.each(["sales.csv", "report.html"])("can reopen %s before the old preview finishes fading out", async (name) => {
+  vi.useFakeTimers();
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  const requests: AbortSignal[] = [];
+  vi.stubGlobal("fetch", (_url: string, options: RequestInit) => {
+    requests.push(options.signal!);
+    return new Promise<Response>(() => {});
+  });
+  try {
+    const Button = name.endsWith(".csv") ? TableFileButton : HtmlFileButton;
+    await act(() => root.render(createElement(Button, { path: name, name, message: { threadId: "t", messageId: "m" } })));
+    const trigger = host.querySelector("button")!;
+    await act(() => trigger.click());
+    const first = document.querySelector("dialog[open]")!;
+    await act(() => first.dispatchEvent(new Event("cancel", { cancelable: true })));
+    expect(first.hasAttribute("open")).toBe(false);
+    await act(() => trigger.click());
+    expect(requests.map(signal => signal.aborted)).toEqual([true, false]);
+    await act(() => { vi.advanceTimersByTime(MENU_MOTION_MS); });
+    expect(document.querySelectorAll("dialog[open]")).toHaveLength(1);
+  } finally {
+    await act(() => root.unmount());
+    host.remove();
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  }
 });
 
 it.each([false, true])("closes a native file preview and respects reduced motion (%s)", async (reducedMotion) => {

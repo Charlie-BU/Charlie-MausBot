@@ -1,9 +1,8 @@
 import { BuiButton } from "@/beautiful";
-import { keyboardFocusTarget } from "@/lib/keyboard-focus-target";
-import { Component, lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
+import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { Check, Code2, Download, ExternalLink, Eye, LoaderCircle, RotateCcw } from "lucide-react";
 import { requestMessageFile, useLocalFileSave, type MessageAttachmentContext } from "./AttachmentPreview";
-import { FilePreviewDialog } from "./FilePreviewDialog";
+import { FilePreviewDialog, useFilePreviewDialog } from "./FilePreviewDialog";
 import { readTableResponse } from "./TableFilePreview";
 import { t } from "@/lib/i18n";
 
@@ -51,8 +50,7 @@ export function htmlBrowserBridge(): ((source: string, name: string) => Promise<
 
 /** The preview dialog for an HTML or Markdown file in a message, opened by the eye button or by the file's name. */
 export function useHtmlPreview(path: string, name: string, message?: MessageAttachmentContext) {
-  const [open, setOpen] = useState(false);
-  const opener = useRef<HTMLElement | null>(null);
+  const { request, show, close } = useFilePreviewDialog();
   const kind = message === undefined ? null
     : isHtmlFile(name) || isHtmlFile(path) ? "html"
       : isMarkdownFile(name) || isMarkdownFile(path) ? "markdown" : null;
@@ -60,12 +58,9 @@ export function useHtmlPreview(path: string, name: string, message?: MessageAtta
   return {
     opens: kind !== null,
     label: t(kind === "markdown" ? "markdown.preview" : "html.preview", { name }),
-    show: () => {
-      opener.current = keyboardFocusTarget();
-      setOpen(true);
-    },
-    dialog: kind && open && message
-      ? <FilePreviewDialog title={name} returnFocus={opener.current} onClose={() => setOpen(false)}>
+    show,
+    dialog: kind && request && message
+      ? <FilePreviewDialog key={request.id} title={name} returnFocus={request.returnFocus} onClose={close}>
         {kind === "html"
           ? <HtmlFileContent key={key} path={path} name={name} message={message} />
           : <MarkdownPreviewBoundary><Suspense fallback={<div role="status" className="flex items-center justify-center gap-2 p-12 text-sm text-bui-muted"><LoaderCircle size={16} className="animate-spin" />{t("markdown.loading")}</div>}><MarkdownFileContent key={key} path={path} name={name} message={message} /></Suspense></MarkdownPreviewBoundary>}
