@@ -191,6 +191,12 @@ describe("CI concurrency", () => {
     expect(verify.run).toContain('unzip -p "$zip" OpenMausBot.app/Contents/Info.plist');
     expect(verify.run).toContain("latest.version !== version");
     expect(verify.run).toContain("latest.sha512 !== sha512");
+    const steps = release.jobs.package.steps as { run?: string; uses?: string; if?: string }[];
+    const upload = steps.findIndex((step) => step.uses?.startsWith("actions/upload-artifact@"));
+    expect(upload).toBeGreaterThan(0);
+    const checks = steps.slice(0, upload);
+    expect(checks.some((step) => step.run?.includes("pnpm smoke:browser --resources") && !step.if)).toBe(true);
+    expect(checks.find((step) => step.run?.includes("pnpm smoke:cua-win && pnpm smoke:cua-win-lend"))?.if).toBe("matrix.platform == 'windows'");
     const pub = release.jobs.publish.steps.find((step: { run?: string }) => step.run?.includes("gh release create"));
     expect(pub.run).toContain("--latest");
     expect(pub.run).not.toContain("--prerelease");

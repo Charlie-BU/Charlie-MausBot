@@ -204,6 +204,16 @@ jobs:
         run: |
           security delete-keychain "$KEYCHAIN" >/dev/null 2>&1 || true
           rm -rf "$RUNNER_TEMP/mac-self-sign"
+      - name: Smoke the packaged browser
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          resources=$(node -p 'require("node:path").resolve(process.platform === "win32" ? "release/win-unpacked/resources" : "release/mac-arm64/OpenMausBot.app/Contents/Resources")')
+          pnpm smoke:browser --resources "$resources"
+      - name: Smoke the Windows computer driver and read-only screen sharing
+        if: matrix.platform == 'windows'
+        timeout-minutes: 10
+        run: pnpm smoke:cua-win && pnpm smoke:cua-win-lend
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: installer-${{ matrix.platform }}
