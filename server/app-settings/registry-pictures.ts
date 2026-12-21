@@ -5,6 +5,7 @@ import { basename } from "node:path";
 import { z } from "zod";
 
 import { AVATAR_FOCUS_CENTER, AVATAR_ZOOM_MIN, botAvatarProfile, type BotAvatarCrop } from "../../shared/bot-avatar.ts";
+import { parseGlyph } from "../../shared/glyph.ts";
 import type { BotRecord } from "../store.ts";
 import { PICTURE_FILE_KINDS, PICTURE_FILE_MAX_BYTES } from "./picture-file.ts";
 import { withoutKeys, type RegistryDeps, type SettingEntry, type WritableSpec } from "./registry.ts";
@@ -30,10 +31,11 @@ export function pictureEntries(deps: Pick<RegistryDeps, "bots" | "patchBot" | "c
       synonyms: ["picture", "avatar", "photo", "image", "profile picture", "icon", "face", "pfp", "bot picture"],
       value: withoutKeys(z.object({ botId: z.string().regex(/^[\w-]{1,120}$/), path }).strict()),
       allowed: `{"botId","path"}: path is ${SOURCE}; an empty path takes the picture off and brings back the mascot face`,
-      read: () => deps.bots().map((one) => `${one.name}: ${pictureShown(one) ? one.avatarUrl : "mascot face"}`).join("; "),
+      read: () => deps.bots().map((one) => `${one.name}: ${parseGlyph(one.mascotBody) ? "built-in icon" : pictureShown(one) ? one.avatarUrl : "mascot face"}`).join("; "),
       describe: ({ botId, path: file }: BotPicture) => {
         const one = bot(botId);
         if (!one) return { refusal: missing(botId) };
+        if (parseGlyph(one.mascotBody)) return { refusal: `${one.name} uses a built-in icon and cannot use a photo.` };
         if (file) return { change: `Give ${one.name} the picture ${basename(file)}` };
         return pictureShown(one) ? { change: `Take ${one.name}'s picture off; it shows its mascot face again` } : { refusal: `${one.name} has no picture; it already shows its mascot face.` };
       },

@@ -317,7 +317,12 @@ describe("adding from the shelf", () => {
     }
     expect(scout.packageBase!.name).toEqual({ r: app.parts.partHash("Scout"), w: app.parts.partHash("Scout 2") });
     const lead = byKey.get("lead")!;
-    for (const part of ["name", "title", "description", "soul", "look", "playbooks", "skills"] as const) {
+    const appearance = team.document.package.agents.find((agent: { key: string }) => agent.key === "lead").appearance;
+    expect(lead.avatarUrl).toBeUndefined();
+    expect(lead.packageBase!.look).toEqual(app.parts.pair(app.parts.releaseLook(appearance), {
+      color: "purple", mascotExpression: null, mascotBody: "glyph-cloud-purple", avatar: null, crop: null,
+    }));
+    for (const part of ["name", "title", "description", "soul", "playbooks", "skills"] as const) {
       expect(lead.packageBase![part]!.w, part).toBe(lead.packageBase![part]!.r);
     }
     expect(byKey.get("lead")!.packageBase!.approval!.r).toBe(app.parts.partHash("auto"));
