@@ -56,7 +56,7 @@ async function speaksSse(server: UrlServer, fetchImpl: typeof fetch, signal: Abo
 export async function initializeAnswer(server: RemoteMcpSpec, options: { fetch?: typeof fetch; timeoutMs?: number } = {}): Promise<UrlAnswer> {
   const fetchImpl = options.fetch ?? withoutRedirects();
   const signal = AbortSignal.timeout(options.timeoutMs ?? REMOTE_MCP_STARTUP_MS);
-  const client = new RemoteMcpClient(server, { maxBytes: MAX_REMOTE_MCP_BYTES, fetch: fetchImpl });
+  const client = new RemoteMcpClient(server, { maxBytes: MAX_REMOTE_MCP_BYTES, fetch: fetchImpl, followSameOrigin: false });
   try {
     await client.initialize("OpenMausBot", signal);
     return { ok: true };

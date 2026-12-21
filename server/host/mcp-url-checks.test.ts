@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 
+import { RemoteMcpClient } from "../mcp-http.ts";
 import { createMcpUrlChecks, initializeAnswer, RECHECK_AFTER_ENGINE_MS, RECHECK_NOT_MCP_MS, type UrlAnswer } from "./mcp-url-checks.ts";
 
 const servers: Server[] = [];
@@ -150,4 +151,20 @@ it("never follows a redirect, so a server's keys never reach another address", a
   const answer = await initializeAnswer({ type: "http", url: `${moved}/mcp`, headers: { "x-api-key": "key-value-1", authorization: "Bearer token-1" } }, { timeoutMs: 10_000 });
   expect(seen).toEqual([]);
   expect(answer).toEqual({ ok: false, status: 307 });
+});
+
+it.each(["http", "sse"] as const)("keeps a live %s session at its configured origin even after a same-origin redirect", async type => {
+  const requests: string[] = [];
+  const elsewhere = await serve((_request, response) => { requests.push("foreign"); response.writeHead(403).end(); });
+  const home = await serve((request, response) => {
+    requests.push(request.url!);
+    response.writeHead(307, { location: request.url === "/mcp" ? "/mcp/" : `${elsewhere}/mcp` }).end();
+  });
+  const client = new RemoteMcpClient({ type, url: `${home}/mcp`, headers: { "x-api-key": "fixture" } });
+  try {
+    await expect(client.initialize("fixture", AbortSignal.timeout(5_000))).rejects.toMatchObject({ status: 307 });
+    expect(requests).toEqual(["/mcp", "/mcp/"]);
+  } finally {
+    await client.close();
+  }
 });

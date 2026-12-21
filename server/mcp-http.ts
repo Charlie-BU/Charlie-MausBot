@@ -83,7 +83,7 @@ export function sameRemoteServerKey(server: unknown): string | undefined {
   const remote = remoteMcpSpec(server);
   if (!remote) return undefined;
   const headers = Object.entries(remote.headers).map(([name, value]) => [name.toLowerCase(), value]).sort(([a], [b]) => a! < b! ? -1 : a! > b! ? 1 : 0);
-  return JSON.stringify([new URL(remote.url).href, headers]);
+  return JSON.stringify([remote.type, new URL(remote.url).href, headers]);
 }
 
 function unwrap(message: JsonRpcMessage): unknown {
@@ -216,6 +216,24 @@ function drain(response: Response): void {
   void response.body?.cancel().catch(() => {});
 }
 
+/** The API key, MCP session id and request body belong to the configured origin. A redirect must also keep the method. */
+function remoteFetch(send: typeof fetch, followSameOrigin: boolean) {
+  return async (url: string, init: RequestInit): Promise<Response> => {
+    for (let hops = 0; ; hops++) {
+      const response = await send(url, { ...init, redirect: "manual" });
+      const location = response.headers.get("location");
+      if (!followSameOrigin || !location || hops >= 5) return response;
+      if (response.status !== 307 && response.status !== 308 &&
+          !(init.method === "GET" && [301, 302, 303].includes(response.status))) return response;
+      let next: URL;
+      try { next = new URL(location, url); } catch { return response; }
+      if (next.origin !== new URL(url).origin || next.username || next.password) return response;
+      drain(response);
+      url = next.href;
+    }
+  };
+}
+
 function extractJsonErrorDetail(parsed: unknown): string | undefined {
   if (!isRecord(parsed)) return undefined;
   let detail: string | undefined;
@@ -299,7 +317,7 @@ async function readHttpErrorDetail(response: Response, signal?: AbortSignal): Pr
 
 export class RemoteMcpClient {
   private readonly target: RemoteMcpSpec;
-  private readonly fetchImpl: typeof fetch;
+  private readonly fetchImpl: ReturnType<typeof remoteFetch>;
   private readonly maxBytes: number;
   private readonly onNotification: ((message: JsonRpcMessage) => void) | undefined;
   private sessionId: string | null = null;
@@ -311,9 +329,9 @@ export class RemoteMcpClient {
   private sseFailure: Error | undefined;
   private readonly sseAbort = new AbortController();
 
-  constructor(target: RemoteMcpSpec, options: { fetch?: typeof fetch; maxBytes?: number; onNotification?: (message: JsonRpcMessage) => void } = {}) {
+  constructor(target: RemoteMcpSpec, options: { fetch?: typeof fetch; followSameOrigin?: boolean; maxBytes?: number; onNotification?: (message: JsonRpcMessage) => void } = {}) {
     this.target = target;
-    this.fetchImpl = options.fetch ?? fetch;
+    this.fetchImpl = remoteFetch(options.fetch ?? fetch, options.followSameOrigin !== false);
     this.maxBytes = options.maxBytes ?? MAX_REMOTE_MCP_BYTES;
     this.onNotification = options.onNotification;
   }

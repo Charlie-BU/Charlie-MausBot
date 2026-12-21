@@ -2,7 +2,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { McpHttpError, McpRpcError, RemoteMcpClient, bypassesProxy, plainHttpProxyFetch } from "./mcp-http.ts";
+import { McpHttpError, McpRpcError, RemoteMcpClient, bypassesProxy, plainHttpProxyFetch, sameRemoteServerKey } from "./mcp-http.ts";
 import { startFakeHttpMcp, type FakeHttpMcp } from "./testing/fake-http-mcp-server.ts";
 
 let fake: FakeHttpMcp | undefined;
@@ -10,6 +10,15 @@ let client: RemoteMcpClient | undefined;
 afterEach(async () => {
   await client?.close(); client = undefined;
   await fake?.close(); fake = undefined;
+});
+
+it("only merges identical remote transports with matching headers", () => {
+  const server = { type: "http", url: "https://fixture.example", headers: { "X-Key": "one" } };
+  const key = sameRemoteServerKey(server);
+  expect(key).toBeDefined();
+  expect(sameRemoteServerKey({ ...server, url: server.url + "/", headers: { "x-key": "one" } })).toBe(key);
+  expect(sameRemoteServerKey({ ...server, type: "sse" })).not.toBe(key);
+  expect(sameRemoteServerKey({ ...server, headers: { "x-key": "two" } })).not.toBe(key);
 });
 
 describe("request cancellation", () => {
