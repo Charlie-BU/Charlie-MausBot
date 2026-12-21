@@ -269,6 +269,7 @@ const modes = (process.env.FAKE_ACP_MODES ?? "").split(",").filter(Boolean);
 let currentMode: string | null = modes[0] ?? null;
 const grokEffort = process.env.FAKE_ACP_GROK_EFFORT;
 let currentEffort = process.argv.includes("--reasoning-effort") ? process.argv[process.argv.indexOf("--reasoning-effort") + 1]! : "high";
+let currentFast: string | null = null;
 const taskIdFile = process.env.FAKE_ACP_TASKID_FILE ?? "";
 const peerIdOf = (list: string): string => /id: ([\w-]+)/.exec(list)?.[1] ?? "";
 function handoffCall(message: string, options: { consult?: boolean; reason?: string; doneWhen?: string } = {}): { name: string; args: (list: string) => object } {
@@ -343,6 +344,13 @@ const configOptions = () => {
       type: "select",
       currentValue: currentEffort,
       options: ["high", "medium", "low"].map((value) => ({ value, name: value })),
+    }] : []),
+    ...(currentFast ? [{
+      id: "fast",
+      name: "Fast",
+      type: "select",
+      currentValue: currentFast,
+      options: [{ value: "true", name: "On" }, { value: "false", name: "Off" }],
     }] : []),
   ];
   return options.length ? options : null;
@@ -484,6 +492,11 @@ if (gatewayPidFile && argv[0] === "acp" && !existsSync(gatewayPidFile)) {
   writeFileSync(gatewayPidFile, String(gateway.pid));
 }
 const grokLogin = process.env.FAKE_ACP_GROK_LOGIN;
+if (argv[0] === "status" || argv[0] === "whoami") {
+  const authenticated = process.env.FAKE_ACP_AUTH !== "0";
+  console.log(JSON.stringify({ isAuthenticated: authenticated }));
+  process.exit(0);
+}
 if (argv[0] === "models" && grokLogin) {
   const countFile = process.env.FAKE_ACP_GROK_LOGIN_COUNT;
   const calls = countFile && existsSync(countFile) ? Number(readFileSync(countFile, "utf8")) || 0 : 0;
@@ -518,6 +531,10 @@ if (argv[0] === "models" && argv.includes("--refresh")) {
 }
 if (argv[0] === "models" || argv.includes("--list-models")) {
   const failOnce = process.env.FAKE_ACP_VERBOSE_FAIL_ONCE;
+  if (process.env.FAKE_ACP_MODELS_LIST === "auto-only") {
+    console.log(["Available models", "", "auto - Auto (default)"].join("\n"));
+    process.exit(0);
+  }
   if (failOnce && argv.includes("--verbose") && !existsSync(failOnce)) {
     writeFileSync(failOnce, "failed once\n");
     console.error("Failed to run the query 'CREATE TABLE `workspace` (…)'");
@@ -1214,6 +1231,9 @@ function handle(msg: any) {
       const mcpTransports = (process.env.FAKE_ACP_MCP_TRANSPORTS ?? "").split(",").map((entry) => entry.trim()).filter(Boolean);
       const closesSessions = ["1", "error"].includes(process.env.FAKE_ACP_SESSION_CLOSE ?? "");
       const deletesSessions = process.env.FAKE_ACP_SESSION_DELETE === "1" || mode === "background-wake";
+      if (["1", "stuck"].includes(process.env.FAKE_ACP_CURSOR_FAST ?? "") && msg.params?.clientCapabilities?._meta?.parameterizedModelPicker === true) {
+        currentFast = "true";
+      }
       result(msg.id, {
         protocolVersion: 1,
         authMethods,
@@ -1483,6 +1503,15 @@ function handle(msg: any) {
           writeFileSync(`${process.env.FAKE_ACP_DUMP}.config.json`, JSON.stringify(configCalls, null, 2));
         }
         resultAndConfigUpdates(msg.id, process.env.FAKE_ACP_EMPTY_VARIANT_ACK ? {} : { configOptions: configOptions() }, "effort", msg.params.sessionId);
+        break;
+      }
+      if (configId === "fast" && currentFast && (value === "true" || value === "false")) {
+        if (process.env.FAKE_ACP_CURSOR_FAST !== "stuck") currentFast = value;
+        configCalls.push({ method: msg.method, params: msg.params });
+        if (process.env.FAKE_ACP_DUMP) {
+          writeFileSync(`${process.env.FAKE_ACP_DUMP}.config.json`, JSON.stringify(configCalls, null, 2));
+        }
+        result(msg.id, { configOptions: configOptions() });
         break;
       }
       if (configId === "reasoning_effort" && grokEffort && ["high", "medium", "low"].includes(value)) {
@@ -2169,11 +2198,16 @@ function handle(msg: any) {
       if (mode === "ask-question") {
         const ask = () => {
           pendingAskQuestionId = 9300;
+          const method = process.env.FAKE_ACP_ASK_METHOD ?? "cursor/ask_question";
           out({
             jsonrpc: "2.0",
             id: pendingAskQuestionId,
-            method: process.env.FAKE_ACP_ASK_METHOD ?? "_x.ai/ask_user_question",
-            params: process.env.FAKE_ACP_ASK_PARAMS ? JSON.parse(process.env.FAKE_ACP_ASK_PARAMS) : {
+            method,
+            params: process.env.FAKE_ACP_ASK_PARAMS ? JSON.parse(process.env.FAKE_ACP_ASK_PARAMS) : method === "cursor/ask_question" ? {
+              toolCallId: "ask-1",
+              title: "Pick a color",
+              questions: [{ id: "color", prompt: "Which color?", options: [{ id: "blue-id", label: "Blue" }, { id: "green-id", label: "Green" }], allowMultiple: false }],
+            } : {
               sessionId: liveSession ?? "fake-acp-session",
               toolCallId: "ask-1",
               questions: [{ question: "Which color?", options: [{ label: "Blue" }, { label: "Green" }] }],
@@ -2181,11 +2215,11 @@ function handle(msg: any) {
           });
         };
         const timing = process.env.FAKE_ACP_ASK_TIMING;
-        if (timing === "after-result") {
+        if (timing === "with-result" || timing === "after-result") {
           onAskQuestionAnswered = null;
+          if (timing === "with-result") ask();
           complete();
-          // late enough that the driver has settled the turn first
-          setTimeout(ask, 300);
+          if (timing === "after-result") setTimeout(ask, 300);
           return;
         }
         onAskQuestionAnswered = () => {

@@ -2404,7 +2404,7 @@ describe("ACP turns (fake CLI)", () => {
       expect(error.text).toMatchObject({ key: "chat.notice.usageLimitResets", params: {
         provider: "Grok", resetsAt: error.limitResetsAt, timeZone: expect.any(String),
       } });
-      expect(error.message).toMatch(/^This Grok account has reached its usage limit \(Grok says: "\[1310\]\[Weekly\/Monthly Limit Exhausted"\), which resets .+\. Until then, switch this bot to another AI\.$/);
+      expect(error.message).toMatch(/^Your Grok usage limit is used up \(Grok says: "\[1310\]\[Weekly\/Monthly Limit Exhausted"\)\. It resets .+\. This is Grok's limit, not your MausBot plan\. Until then, switch this bot to another AI\.$/);
       expect(error.message).not.toMatch(/rate_limit_error|retry-after-ms|request_id/);
       expect(classifyError({ text: error.message }).reason).toBe("quota");
     });

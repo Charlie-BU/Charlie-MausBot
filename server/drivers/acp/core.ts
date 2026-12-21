@@ -36,7 +36,7 @@ import { stderrFailureOf, watchStderrFailure } from "./harness-failure.ts";
 import { timed, turnStartClock, type TurnStartClock } from "../../perf/turn-starts.ts";
 import { AcpRetryPreparation, type AcpTurnOwner } from "./retry-preparation.ts";
 import { sessionBearers } from "./session-bearers.ts";
-import { acpMissingSession } from "./rpc-error.ts";
+import { acpMissingSession, transientEntityNotFoundBackoff } from "./rpc-error.ts";
 import { readSessionReport } from "./session-reports.ts";
 import { promptTokenUsage } from "./prompt-usage.ts";
 import { advertisedCommands, deliverAcpImageSteer, turnAnswers, turnSteering } from "./steer.ts";
@@ -955,18 +955,18 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
         if (retry) retry.take(owner); else active.set(threadId, owner);
         if (retry === undefined && retryOf === undefined) emit({ ...base(threadId, turnId), type: "turn.started" });
         session.current = current;
-        const retryTurn = (next: SendTurnInput, ready?: Promise<void>, close?: string) => {
+        const retryTurn = (next: SendTurnInput, ready?: Promise<void>, close?: string, cancelReady?: () => void) => {
           acknowledge(); state.settled = true; session.current = null; current.stopQuietWatch?.();
           if (current.interruptTimer) clearTimeout(current.interruptTimer);
           const preparing = new AcpRetryPreparation(active, threadId, turnId,
-            () => { if (sessions.get(threadId) === session) closeSession(threadId, "retry-preparation"); },
+            () => { cancelReady?.(); if (sessions.get(threadId) === session) closeSession(threadId, "retry-preparation"); },
             ({ message, setup, unsent, ...end }) => {
               const flags = { ...(setup ? { setup } : {}), ...(unsent ? { unsent } : {}) };
               if (message !== undefined) emit({ ...base(threadId, turnId), type: "runtime.error", message, ...flags });
               emit({ ...base(threadId, turnId), type: "turn.completed", ...end, ...flags, cost: null });
             });
           if (close) closeSession(threadId, close);
-          return preparing.run(async () => { await ready; preparing.check(); return sendTurn(next, turnId, undefined, preparing); });
+          return preparing.run(async () => { await ready; preparing.check(); return sendTurn(next, turnId, mcpRetry, preparing); });
         };
 
         (async () => {
@@ -1396,20 +1396,20 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
                 }
               }
               if ((e as any)?.acpSessionBroken === true && session.sessionId) brokenSessions.add(session.sessionId);
-              const untouched = retryOf === undefined && !state.producedItem && !state.text && !current.runningTools.size && !asks.size && !state.stopped && !session.closing;
+              const untouched = retry === undefined && (retryOf === undefined || mcpRetry !== undefined) && !state.producedItem && !state.text && !current.runningTools.size && !asks.size && !state.stopped && !session.closing;
               if (untouched && (standIn || modelsMissing) && !state.promptSent && modelRefused(e)) {
                 return void retryTurn({ ...turn, startupRecovery: undefined }, standIn ? startup.done() : undefined, standIn ? "stale-models" : "models-missing");
               }
-              if (untouched && retryUnderToolLimit(e, { key: toolLimitKey, model: resolvedModel, engine: DRIVER_KIND, retry: () => {
-                acknowledge(); state.settled = true; session.current = null; active.delete(threadId); current.stopQuietWatch?.();
-                return sendTurn({ ...turn, startupRecovery: undefined, sessionReset: undefined, resumeCursor: session.sessionId ?? turn.resumeCursor }, turnId);
-              }, failed: (error) => { acknowledge(); emit({ ...base(threadId, turnId), type: "runtime.error", message: error instanceof Error ? error.message : String(error) });
-                emit({ ...base(threadId, turnId), type: "turn.completed", ok: false, stopReason: "rpc_error", cost: null }); } })) return;
+              if (untouched && retryUnderToolLimit(e, { key: toolLimitKey, model: resolvedModel, engine: DRIVER_KIND,
+                retry: () => retryTurn({ ...turn, startupRecovery: undefined, sessionReset: undefined, resumeCursor: session.sessionId ?? turn.resumeCursor }),
+                failed: () => {} })) return;
               const message = e instanceof Error ? e.message : String(e);
               const code = support.classifyError?.(e) ?? (engineFailureKind(message) === "credits" ? "insufficient_funds" : undefined);
               const needsAuth = code === "invalid_credentials" || code === "inactive_subscription"
                 || code === "insufficient_funds" || message === support.loginNote;
               const accountError = isAccountError(code);
+              const transientBackoff = state.promptSent && untouched && !state.startupActivity && !current.steering?.steered && !needsAuth && !accountError ? transientEntityNotFoundBackoff(e, message) : null;
+              if (transientBackoff) return void retryTurn({ ...turn, startupRecovery: undefined, sessionReset: undefined, resumeCursor: turn.sessionReset ? undefined : turn.resumeCursor }, transientBackoff.promise.then(() => undefined), "rpc-failure", transientBackoff.cancel);
               if (turn.startupRecovery && startupFailureRecoverable(e, message, code, { approvalUnconfirmed, promptSent: state.promptSent, promptUnreachedModel: support.promptUnreachedModel?.(e) === true })
                   && !needsAuth && !accountError && !state.startupActivity && !state.producedItem && !state.text
                   && !state.stopped && !session.closing && !asks.size && !current.runningTools.size) {

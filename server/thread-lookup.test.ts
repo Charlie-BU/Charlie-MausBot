@@ -160,7 +160,7 @@ describe("a bot with thousands of threads", () => {
     expect(busyThreads(tasks, claimed, counts)).toBe(tasks.filter((task) => (store.taskByThread(made.id, task.threadId)?.busy === true || claimed.has(task.threadId)) && counts(task)).length);
     expect(busyThreads(tasks, claimed, counts)).toBe(12); // eleven busy, and run-5 claimed
     expect(check()).toMatchObject({ action: "refuse" });
-    // A lookup by id no longer scans the list: ten thousand of them stay well under 50 ms.
+    // A lookup by id is indexed: ten thousand lookups stay well under 50 ms.
     const looked = performance.now();
     for (let i = 0; i < 10_000; i++) store.taskByThread(made.id, `run-${i}`);
     expect(performance.now() - looked).toBeLessThan(50);

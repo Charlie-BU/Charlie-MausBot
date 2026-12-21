@@ -15,6 +15,7 @@ import { createSetupClock, type SetupClock, type SetupMs } from "./setup-steps.t
 import type { FailoverWhy } from "./turn-record.ts";
 import { createTurnTimings, type Refusal, type SlowNote, type TurnTimings } from "./turn-timings.ts";
 import { startStallWatch, stallReportLines, type StallWatch } from "./stall-watch.ts";
+import { turnStartsSection } from "./turn-starts.ts";
 
 export const PERF_FILE = "perf-timings.json";
 /** One line per kind of slow event at most this often; the ones held back are counted on the next. */
@@ -141,7 +142,7 @@ export function createPerfHost(deps: PerfHostDeps) {
     },
     /** For the desktop's diagnostics export: every bot's latest turns. */
     text(): string {
-      return stallsFirst(guarded("text", () => perfLines(sources(), timings.recent({ limit: RECENT_IN_REPORT }), "Latest turns, newest last:"), PERF_UNAVAILABLE)).join("\n");
+      return [...stallsFirst(guarded("text", () => perfLines(sources(), timings.recent({ limit: RECENT_IN_REPORT }), "Latest turns, newest last:"), PERF_UNAVAILABLE)), ...turnStartsSection()].join("\n");
     },
     /** The graceful shutdown: no more samples, and the turns since the last save written now. */
     stop() { sampler.stop(); stalls.stop(); watch?.stop(); guarded("save", () => timings.flush(), undefined); },

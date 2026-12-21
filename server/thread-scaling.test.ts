@@ -1,5 +1,5 @@
 // A bot that webhooks drive holds thousands of threads. These check the paths that asked about each of its threads with
-// a scan of all of them answer exactly as before, and in time that no longer grows with the square of the threads.
+// a scan of all of them answer in time linear in the bot's own threads, not the square of all threads.
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
