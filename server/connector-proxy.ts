@@ -134,13 +134,17 @@ async function relay(message: Json, timeoutMs = RELAY_TIMEOUT_MS): Promise<Json 
     body: JSON.stringify(message),
     signal: AbortSignal.timeout(timeoutMs),
   });
-  const readOnly = message.method === "initialize" || message.method === "tools/list";
-  const outcome = readOnly ? await retryTransientResponse(send, { attempts: 2, delayMs: 100 }) : { response: await send(), attempts: 1 };
+  const outcome = message.method === "initialize"
+    ? await retryTransientResponse(send, { attempts: 2, delayMs: 100 })
+    : { response: await send() };
   if ("error" in outcome) throw outcome.error;
   const { response } = outcome;
   const nextSession = response.headers.get("mcp-session-id");
   if (nextSession) upstreamSessionId = nextSession;
-  if (!response.ok) throw new Error(`connector service returned HTTP ${response.status}`);
+  if (!response.ok) {
+    await response.body?.cancel().catch(() => {});
+    throw new Error(`connector service returned HTTP ${response.status}`);
+  }
   return parseUpstream(await readBounded(response), message.id);
 }
 

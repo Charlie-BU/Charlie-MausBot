@@ -12,7 +12,7 @@
 //
 // With no file named (every engine but Claude, and Claude's own servers) the front passes every line through unchanged.
 // Answers are recorded from the CLI's own requests the first time, so a first start behaves as before.
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
@@ -57,24 +57,28 @@ export function secretValues(env: Readonly<Record<string, string | undefined>>):
   const walk = (name: string, value: unknown, depth: number) => {
     if (depth > 6) return;
     if (typeof value === "string") {
-      if (/key|token|secret|pass|auth|cookie|credential|session|bearer|header/i.test(name) && value.length >= 8) out.add(value);
-      const bearer = /Bearer\s+(\S{8,})/i.exec(value);
-      if (bearer) out.add(bearer[1]!);
+      if (/key|token|secret|pass|auth|cookie|credential|session|bearer|header/i.test(name) && value.length >= 4) out.add(value);
+      for (const match of value.matchAll(/Bearer\s+(\S{4,})/gi)) out.add(match[1]!);
       if (/^\s*[[{]/.test(value)) { try { walk(name, JSON.parse(value), depth + 1); } catch {} }
       return;
     }
     if (Array.isArray(value)) for (const item of value) walk(name, item, depth + 1);
-    else if (isRecord(value)) for (const [inner, item] of Object.entries(value)) walk(inner, item, depth + 1);
+    else if (isRecord(value)) for (const [inner, item] of Object.entries(value)) walk(/headers?$/i.test(name) ? "header" : inner, item, depth + 1);
   };
   for (const [name, value] of Object.entries(env)) walk(name, value, 0);
   return [...out];
 }
 
+function containsSecret(text: string, secrets: readonly string[]): boolean {
+  return secrets.some((value) => text.includes(value) || text.includes(JSON.stringify(value).slice(1, -1)));
+}
+
 /** The record at `file` while it is younger than `maxAgeMs`; an expired or unreadable one is removed. */
-export function readListRecord(file: string, now = Date.now(), maxAgeMs = LIST_MAX_AGE_MS): ListRecord | null {
+export function readListRecord(file: string, now = Date.now(), maxAgeMs = LIST_MAX_AGE_MS, secrets: readonly string[] = []): ListRecord | null {
   try {
     if (statSync(file).size > MAX_FILE_BYTES) throw new Error("too big");
     const raw = JSON.parse(readFileSync(file, "utf8")) as Partial<ListRecord>;
+    if (containsSecret(JSON.stringify(raw), secrets)) throw new Error("private record");
     const tools = raw.answers?.["tools/list"];
     if (raw.v !== 1 || typeof raw.savedAt !== "number" || !isRecord(raw.answers) || !raw.answers.initialize || !tools || !("result" in tools)
       || !isRecord(tools.result) || !Array.isArray(tools.result.tools)) throw new Error("not a record");
@@ -94,15 +98,15 @@ export function dropListRecord(file: string): void {
  * nothing kept, when a secret would be written or the record is too big. */
 export function writeListRecord(file: string, record: ListRecord, secrets: readonly string[]): boolean {
   const text = JSON.stringify(record);
-  if (Buffer.byteLength(text) > MAX_FILE_BYTES || secrets.some((secret) => text.includes(secret))) {
+  if (Buffer.byteLength(text) > MAX_FILE_BYTES || containsSecret(text, secrets)) {
     dropListRecord(file);
     return false;
   }
+  const temp = `${file}.${randomUUID()}.tmp`;
   try {
     const dir = dirname(file);
     mkdirSync(dir, { recursive: true, mode: 0o700 });
-    const temp = `${file}.${process.pid}.tmp`;
-    writeFileSync(temp, text, { mode: 0o600 });
+    writeFileSync(temp, text, { flag: "wx", mode: 0o600 });
     renameSync(temp, file);
     const server = basename(file).split(".")[0];
     for (const other of readdirSync(dir)) {
@@ -110,6 +114,7 @@ export function writeListRecord(file: string, record: ListRecord, secrets: reado
     }
     return true;
   } catch {
+    dropListRecord(temp);
     return false;
   }
 }
@@ -165,7 +170,7 @@ export function createListFront(options: ListFrontOptions): ListFront {
   const now = options.now ?? Date.now;
   const waitMs = options.waitMs ?? DEFAULT_WAIT_MS;
   const secrets = options.secrets ?? [];
-  const saved = file ? readListRecord(file, now()) : null;
+  const saved = file ? readListRecord(file, now(), LIST_MAX_AGE_MS, secrets) : null;
   /** Answers seen this session, written once tools/list is among them. */
   const fresh: ListRecord = { v: 1, savedAt: 0, protocol: null, answers: {} };
   /** The client's own connect requests passing through, by id. */

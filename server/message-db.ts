@@ -195,6 +195,7 @@ function transaction<T>(fn: (database: DatabaseSync) => T): T {
       database.exec(`RELEASE ${savepoint}`);
       return result;
     } catch (error) {
+      attachmentNameIndex.reset();
       database.exec(`ROLLBACK TO ${savepoint}`);
       database.exec(`RELEASE ${savepoint}`);
       throw error;
@@ -207,6 +208,7 @@ function transaction<T>(fn: (database: DatabaseSync) => T): T {
     database.exec("COMMIT");
     return result;
   } catch (error) {
+    attachmentNameIndex.reset();
     database.exec("ROLLBACK");
     throw error;
   } finally {
@@ -436,16 +438,10 @@ function importLegacy(threadId: string, legacyFile: string): ThreadRows {
     messages = ((raw as { messages?: Message[] }).messages ?? []) as Message[];
     activeLeafId = (raw as { activeLeafId?: string | null }).activeLeafId ?? null;
   }
-  const insert = db().prepare(UPSERT_MESSAGE);
-  db().exec("BEGIN");
-  try {
-    for (const message of messages) { const row = messageRow(threadId, message); insert.run(...row); attachmentNameIndex.written(threadId, message.id, row[6]); }
+  transaction(() => {
+    for (const message of messages) insertMessage(threadId, message);
     setActiveLeaf(threadId, activeLeafId);
-    db().exec("COMMIT");
-  } catch (error) {
-    db().exec("ROLLBACK");
-    throw error;
-  }
+  });
   try {
     renameSync(legacyFile, `${legacyFile}.imported`);
     try {
@@ -485,7 +481,9 @@ export function appendMessage(threadId: string, message: Message): void {
 }
 
 export function updateMessage(threadId: string, message: Message): void {
-  const json = JSON.stringify(message); prepared("UPDATE messages SET at = ?, role = ?, kind = ?, text = ?, json = ?, search_text = ? WHERE thread_id = ? AND id = ?").run(message.at, message.role, message.kind, message.text ?? null, json, cjkSearchText(message.text), threadId, message.id); attachmentNameIndex.written(threadId, message.id, json);
+  const json = JSON.stringify(message);
+  const result = prepared("UPDATE messages SET at = ?, role = ?, kind = ?, text = ?, json = ?, search_text = ? WHERE thread_id = ? AND id = ?").run(message.at, message.role, message.kind, message.text ?? null, json, cjkSearchText(message.text), threadId, message.id);
+  if (result.changes) attachmentNameIndex.written(threadId, message.id, json);
 }
 
 export const WORKING_GOAL_RUN_MESSAGES_SQL = `SELECT thread_id, json FROM messages WHERE ${WORKING_GOAL_RUN}`;
@@ -696,9 +694,15 @@ export function liveAppRows(limit = 100): Array<{ threadId: string; messageId: s
 }
 
 export const attachmentNameIndex = createAttachmentNameIndex({ prepare: (sql) => prepared(sql) }); // threadsReferencing's stored upload names; exported so tests can count builds
-/** Builds threadsReferencing's index of stored upload names, letting the server answer meanwhile; null once it is built. */ export const attachmentNamesReady = (): Promise<void> | null => attachmentNameIndex.ready();
+/** Builds threadsReferencing's index of stored upload names, letting the server answer meanwhile; null once it is built. */
+export function attachmentNamesReady(): Promise<void> | null {
+  db();
+  return attachmentNameIndex.ready();
+}
 export function threadsReferencing(fragment: string): string[] {
-  if (!fragment) return []; if (STORED_UPLOAD_NAME.test(fragment)) return attachmentNameIndex.threadsFor(fragment);
+  if (!fragment) return [];
+  db();
+  if (STORED_UPLOAD_NAME.test(fragment)) return attachmentNameIndex.threadsFor(fragment);
   return (db().prepare("SELECT DISTINCT thread_id FROM messages WHERE instr(json, ?) > 0").all(fragment) as Array<{ thread_id: string }>).map((row) => row.thread_id);
 }
 
@@ -984,6 +988,7 @@ export async function closeMessageSearch(): Promise<void> {
 
 export function closeMessageDb(): void {
   void closeMessageSearch();
+  attachmentNameIndex.reset();
   try {
     handle?.close();
   } catch {}

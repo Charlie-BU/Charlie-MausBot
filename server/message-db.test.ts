@@ -9,6 +9,7 @@ import { chatFollowups, closeMessageDb,
   deleteThreads,
   indexMemoryFile,
   indexedMemoryFiles,
+  importThread,
   insertMessage,
   insertNotificationLog,
   lastRowAt,
@@ -265,6 +266,28 @@ describe("message-db", () => {
     const counts = breaker.prepare("SELECT thread_id, count(*) AS n FROM messages GROUP BY thread_id ORDER BY thread_id").all();
     breaker.close();
     expect(counts.map((row) => ({ ...row }))).toEqual([{ thread_id: "r1", n: 1 }, { thread_id: "r2", n: 1 }]);
+  });
+
+  it("does not authorize an attachment from a rolled back import or a missing row", () => {
+    insertMessage("t1", msg("existing", "original"));
+    expect(threadsReferencing(UPLOAD_A)).toEqual([]);
+    const added = msg("added", "", { attachments: [storedUpload(UPLOAD_A)] });
+    expect(() => importThread("t1", [added, msg("existing", "duplicate")], null, [])).toThrow();
+    expect(threadsReferencing(UPLOAD_A)).toEqual([]);
+    updateMessage("t1", added);
+    expect(threadsReferencing(UPLOAD_A)).toEqual([]);
+  });
+
+  it("rebuilds all slices when the first query after reopening is an attachment lookup", () => {
+    for (let i = 0; i < 130; i++) insertMessage("t1", msg(String(i), "padding"));
+    insertMessage("t2", msg("last", "", { attachments: [storedUpload(UPLOAD_A)] }));
+    closeMessageDb();
+    expect(threadsReferencing(UPLOAD_A)).toEqual(["t2"]);
+    closeMessageDb();
+    const direct = new DatabaseSync(join(DATA_DIR, "messages.db"));
+    try { direct.exec("DELETE FROM messages WHERE thread_id = 't2'"); }
+    finally { direct.close(); }
+    expect(threadsReferencing(UPLOAD_A)).toEqual([]);
   });
 
   it("threadsReferencing answers a stored upload's name from the index: a patch-added name is found and a patch-removed one is not", () => {
