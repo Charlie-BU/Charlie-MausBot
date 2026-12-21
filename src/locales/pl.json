@@ -7203,5 +7203,19 @@
   "settings.browser.idleTimeout": "Zamykaj nieużywane przeglądarki po",
   "settings.browser.idleTimeoutHint": "Wybierz „Nigdy”, aby zachować logowanie nawet w witrynach, które używają tylko sesyjnych plików cookie.",
   "settings.browser.idleMinutes": "{minutes} min",
-  "settings.browser.idleNever": "Nigdy (zachowaj logowanie)"
+  "settings.browser.idleNever": "Nigdy (zachowaj logowanie)",
+  "chat.notice.signedInAgain": "Ponownie zalogowano do {engine}.",
+  "chat.notice.part.fiveHourLimit": "limit 5-godzinny",
+  "chat.notice.part.weeklyLimit": "limit tygodniowy",
+  "chat.notice.part.weeklyOpusLimit": "tygodniowy limit modelu Opus",
+  "chat.notice.part.weeklySonnetLimit": "tygodniowy limit modelu Sonnet",
+  "chat.notice.part.usageLimit": "limit użycia",
+  "chat.notice.part.chooseModel": "wybierz inny model dla tego bota",
+  "chat.notice.part.switchAccount": "przełącz tego bota na inną SI lub inne konto Claude",
+  "chat.notice.claudeLimit": "Osiągnięto {limit} w Claude. Ten limit dotyczy Claude i jest niezależny od Twojego planu {app}. Na razie {meanwhile}.",
+  "chat.notice.claudeLimitResets": "Osiągnięto {limit} w Claude. Limit odnowi się {resets}. Ten limit dotyczy Claude i jest niezależny od Twojego planu {app}. Na razie {meanwhile}.",
+  "chat.notice.claudeLimitSaid": "Osiągnięto {limit} w Claude (komunikat Claude „{said}”). Ten limit dotyczy Claude i jest niezależny od Twojego planu {app}. Na razie {meanwhile}.",
+  "chat.notice.claudeLimitNoPlan": "Osiągnięto {limit} w Claude. Na razie {meanwhile}.",
+  "chat.notice.claudeLimitNoPlanResets": "Osiągnięto {limit} w Claude. Limit odnowi się {resets}. Na razie {meanwhile}.",
+  "chat.notice.claudeLimitNoPlanSaid": "Osiągnięto {limit} w Claude (komunikat Claude „{said}”). Na razie {meanwhile}."
 }

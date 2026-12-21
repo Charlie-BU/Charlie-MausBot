@@ -4219,5 +4219,19 @@
   "settings.browser.idleTimeout": "Закривати невикористовувані браузери через",
   "settings.browser.idleTimeoutHint": "Виберіть «Ніколи», щоб залишатися в системі навіть на сайтах, які використовують лише сеансові файли cookie.",
   "settings.browser.idleMinutes": "{minutes} хв",
-  "settings.browser.idleNever": "Ніколи (залишатися в системі)"
+  "settings.browser.idleNever": "Ніколи (залишатися в системі)",
+  "chat.notice.signedInAgain": "Ви знову ввійшли в обліковий запис {engine}.",
+  "chat.notice.part.fiveHourLimit": "ліміт на 5 годин",
+  "chat.notice.part.weeklyLimit": "тижневий ліміт",
+  "chat.notice.part.weeklyOpusLimit": "тижневий ліміт Opus",
+  "chat.notice.part.weeklySonnetLimit": "тижневий ліміт Sonnet",
+  "chat.notice.part.usageLimit": "ліміт використання",
+  "chat.notice.part.chooseModel": "виберіть іншу модель для цього бота",
+  "chat.notice.part.switchAccount": "перемкніть бота на інший ШІ або інший обліковий запис Claude",
+  "chat.notice.claudeLimit": "Ви вичерпали {limit} у Claude. Це обмеження Claude. Воно не залежить від вашого тарифу {app}. Поки що {meanwhile}.",
+  "chat.notice.claudeLimitResets": "Ви вичерпали {limit} у Claude. Ліміт оновиться {resets}. Це обмеження Claude. Воно не залежить від вашого тарифу {app}. Поки що {meanwhile}.",
+  "chat.notice.claudeLimitSaid": "Ви вичерпали {limit} у Claude (повідомлення Claude «{said}»). Це обмеження Claude. Воно не залежить від вашого тарифу {app}. Поки що {meanwhile}.",
+  "chat.notice.claudeLimitNoPlan": "Ви вичерпали {limit} у Claude. Поки що {meanwhile}.",
+  "chat.notice.claudeLimitNoPlanResets": "Ви вичерпали {limit} у Claude. Ліміт оновиться {resets}. Поки що {meanwhile}.",
+  "chat.notice.claudeLimitNoPlanSaid": "Ви вичерпали {limit} у Claude (повідомлення Claude «{said}»). Поки що {meanwhile}."
 }

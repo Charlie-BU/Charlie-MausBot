@@ -8143,5 +8143,6 @@
   "chat.notice.codexUnsupportedMany": "Codex はツール {tools} を実行できませんでした（「unsupported call」）。AI プロバイダーがツールのアプリ名なしで呼び出しを返したため、ツールに届きませんでした。このボットには、ツール呼び出しを完全に処理できるプロバイダーのモデルを選んでください。",
   "chat.notice.engineSignedOut": "{name} はサインアウトしています。",
   "chat.notice.elicitationContinueGeneric": "MCP サーバーが続行の許可を求めています",
-  "chat.notice.part.goalTimedOut": "タイムアウト"
+  "chat.notice.part.goalTimedOut": "タイムアウト",
+  "chat.notice.signedInAgain": "{engine} に再度ログインしました。"
 }

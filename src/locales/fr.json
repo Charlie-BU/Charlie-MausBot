@@ -3946,5 +3946,19 @@
   "settings.browser.idleTimeout": "Fermer les navigateurs inactifs après",
   "settings.browser.idleTimeoutHint": "Choisissez « Jamais » pour rester connecté même aux sites qui utilisent uniquement des cookies de session.",
   "settings.browser.idleMinutes": "{minutes} min",
-  "settings.browser.idleNever": "Jamais (rester connecté)"
+  "settings.browser.idleNever": "Jamais (rester connecté)",
+  "chat.notice.signedInAgain": "Vous êtes de nouveau connecté à {engine}.",
+  "chat.notice.part.fiveHourLimit": "limite sur 5 heures",
+  "chat.notice.part.weeklyLimit": "limite hebdomadaire",
+  "chat.notice.part.weeklyOpusLimit": "limite hebdomadaire pour Opus",
+  "chat.notice.part.weeklySonnetLimit": "limite hebdomadaire pour Sonnet",
+  "chat.notice.part.usageLimit": "limite d’utilisation",
+  "chat.notice.part.chooseModel": "choisissez un autre modèle pour ce bot",
+  "chat.notice.part.switchAccount": "utilisez une autre IA ou un autre compte Claude pour ce bot",
+  "chat.notice.claudeLimit": "Vous avez atteint votre {limit} sur Claude. Cette limite vient de Claude et ne concerne pas votre abonnement {app}. En attendant, {meanwhile}.",
+  "chat.notice.claudeLimitResets": "Vous avez atteint votre {limit} sur Claude. Elle sera réinitialisée le {resets}. Cette limite vient de Claude et ne concerne pas votre abonnement {app}. En attendant, {meanwhile}.",
+  "chat.notice.claudeLimitSaid": "Vous avez atteint votre {limit} sur Claude (Claude indique « {said} »). Cette limite vient de Claude et ne concerne pas votre abonnement {app}. En attendant, {meanwhile}.",
+  "chat.notice.claudeLimitNoPlan": "Vous avez atteint votre {limit} sur Claude. En attendant, {meanwhile}.",
+  "chat.notice.claudeLimitNoPlanResets": "Vous avez atteint votre {limit} sur Claude. Elle sera réinitialisée le {resets}. En attendant, {meanwhile}.",
+  "chat.notice.claudeLimitNoPlanSaid": "Vous avez atteint votre {limit} sur Claude (Claude indique « {said} »). En attendant, {meanwhile}."
 }

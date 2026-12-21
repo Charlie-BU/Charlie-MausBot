@@ -6035,5 +6035,6 @@
   "chat.notice.claudeLimitNoPlanSaid": "Bạn đã dùng hết {limit} của Claude (Claude nói: \"{said}\"). Hiện tại, {meanwhile}.",
   "chat.notice.claudeLimitNoPlan": "Bạn đã dùng hết {limit} của Claude. Hiện tại, {meanwhile}.",
   "chat.notice.part.computerToolsHelperStopped": "trợ lý của chúng đã dừng",
-  "chat.notice.engineExited": "tiến trình chạy AI của lượt này đã kết thúc — lượt đã bị dừng"
+  "chat.notice.engineExited": "tiến trình chạy AI của lượt này đã kết thúc — lượt đã bị dừng",
+  "chat.notice.signedInAgain": "Bạn đã đăng nhập lại vào {engine}."
 }

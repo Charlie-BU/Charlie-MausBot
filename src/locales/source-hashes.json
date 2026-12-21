@@ -4177,7 +4177,21 @@
       "settings.browser.idleTimeout": "02ceee08e4931208f97bf4e6201f08ab9ab4f063aee3e9f9860112e8f3c68891",
       "settings.browser.idleTimeoutHint": "1d4ebcff9231d8c047abede9751cc6e6c1d42c39346dd34e3ab53ae89023167a",
       "settings.browser.idleMinutes": "e1bded87ee24b702d6c1baf5edf99fccfc0d2e1d5bca603aef4937fb6c282fe2",
-      "settings.browser.idleNever": "177b925a446e07f5e37f770cbb42bab25fbd00ed0d15ce4fdc9d544d7d14042d"
+      "settings.browser.idleNever": "177b925a446e07f5e37f770cbb42bab25fbd00ed0d15ce4fdc9d544d7d14042d",
+      "chat.notice.signedInAgain": "196873429f933f51d2d97300ff8bf0299558606d6452aba60c02f533d2bc5a51",
+      "chat.notice.part.fiveHourLimit": "26d04fad786b1e3a08fd957ec893b0457b72a2926da0ee63847aea9037951d24",
+      "chat.notice.part.weeklyLimit": "154b726626ad927de96470f912433d4ff0e60d4d8390554b39bd505448ba4f24",
+      "chat.notice.part.weeklyOpusLimit": "2037ae63978996fc5ae321a5f4a5d4253ef92553de5ae6950e043f9adf3f3b40",
+      "chat.notice.part.weeklySonnetLimit": "bafd389c2f8378aafce5919e7766ab611734dea47db19b1e074437f3de76bce9",
+      "chat.notice.part.usageLimit": "cbe07dfb65116751c9b4692694c522c47c642559624768dc64958245629052f4",
+      "chat.notice.part.chooseModel": "af7e45007da32ac5d54201f1f0d9af1d5b749f6c914221fbea9356f95a3e7c1d",
+      "chat.notice.part.switchAccount": "75428c6648b764f2cc4131ecdba76a82824090d32db32215fb6719b849cc1218",
+      "chat.notice.claudeLimit": "46dd9c6a1fbccb63d9dfc4b769c5ba633080dffa7123a436731c601fb3aefb55",
+      "chat.notice.claudeLimitResets": "a7dab62b9d8b68aa7bcda6c17a2a8dd0ca050cb495a00b493843cc12db071131",
+      "chat.notice.claudeLimitSaid": "a4c3b2fec2dcbaebb820438b52473160d5618f8ac428a9fc6d789e4775e8a83f",
+      "chat.notice.claudeLimitNoPlan": "7d3caf0877bd2e5419aa52b2a94874622757904b12f1fb63efa016bb8ceda194",
+      "chat.notice.claudeLimitNoPlanResets": "eef339667163190bea813abce9a4903fd56127bc633efdbbd389616eb806b907",
+      "chat.notice.claudeLimitNoPlanSaid": "bf8a322ae734ee087963497eb847e89f452b96515fe2fc83dfdee2ba63a21142"
     },
     "es": {
       "chat.error.restartCheck": "ec6b6231c4ea581dec5e30371aaa5fb8f1005303fc310a2dd5e3da6252f241da",
@@ -10686,7 +10700,21 @@
       "settings.browser.idleTimeout": "02ceee08e4931208f97bf4e6201f08ab9ab4f063aee3e9f9860112e8f3c68891",
       "settings.browser.idleTimeoutHint": "1d4ebcff9231d8c047abede9751cc6e6c1d42c39346dd34e3ab53ae89023167a",
       "settings.browser.idleMinutes": "e1bded87ee24b702d6c1baf5edf99fccfc0d2e1d5bca603aef4937fb6c282fe2",
-      "settings.browser.idleNever": "177b925a446e07f5e37f770cbb42bab25fbd00ed0d15ce4fdc9d544d7d14042d"
+      "settings.browser.idleNever": "177b925a446e07f5e37f770cbb42bab25fbd00ed0d15ce4fdc9d544d7d14042d",
+      "chat.notice.signedInAgain": "196873429f933f51d2d97300ff8bf0299558606d6452aba60c02f533d2bc5a51",
+      "chat.notice.part.fiveHourLimit": "26d04fad786b1e3a08fd957ec893b0457b72a2926da0ee63847aea9037951d24",
+      "chat.notice.part.weeklyLimit": "154b726626ad927de96470f912433d4ff0e60d4d8390554b39bd505448ba4f24",
+      "chat.notice.part.weeklyOpusLimit": "2037ae63978996fc5ae321a5f4a5d4253ef92553de5ae6950e043f9adf3f3b40",
+      "chat.notice.part.weeklySonnetLimit": "bafd389c2f8378aafce5919e7766ab611734dea47db19b1e074437f3de76bce9",
+      "chat.notice.part.usageLimit": "cbe07dfb65116751c9b4692694c522c47c642559624768dc64958245629052f4",
+      "chat.notice.part.chooseModel": "af7e45007da32ac5d54201f1f0d9af1d5b749f6c914221fbea9356f95a3e7c1d",
+      "chat.notice.part.switchAccount": "75428c6648b764f2cc4131ecdba76a82824090d32db32215fb6719b849cc1218",
+      "chat.notice.claudeLimit": "46dd9c6a1fbccb63d9dfc4b769c5ba633080dffa7123a436731c601fb3aefb55",
+      "chat.notice.claudeLimitResets": "a7dab62b9d8b68aa7bcda6c17a2a8dd0ca050cb495a00b493843cc12db071131",
+      "chat.notice.claudeLimitSaid": "a4c3b2fec2dcbaebb820438b52473160d5618f8ac428a9fc6d789e4775e8a83f",
+      "chat.notice.claudeLimitNoPlan": "7d3caf0877bd2e5419aa52b2a94874622757904b12f1fb63efa016bb8ceda194",
+      "chat.notice.claudeLimitNoPlanResets": "eef339667163190bea813abce9a4903fd56127bc633efdbbd389616eb806b907",
+      "chat.notice.claudeLimitNoPlanSaid": "bf8a322ae734ee087963497eb847e89f452b96515fe2fc83dfdee2ba63a21142"
     },
     "fr": {
       "chat.error.restartCheck": "ec6b6231c4ea581dec5e30371aaa5fb8f1005303fc310a2dd5e3da6252f241da",
@@ -14636,7 +14664,21 @@
       "settings.browser.idleTimeout": "02ceee08e4931208f97bf4e6201f08ab9ab4f063aee3e9f9860112e8f3c68891",
       "settings.browser.idleTimeoutHint": "1d4ebcff9231d8c047abede9751cc6e6c1d42c39346dd34e3ab53ae89023167a",
       "settings.browser.idleMinutes": "e1bded87ee24b702d6c1baf5edf99fccfc0d2e1d5bca603aef4937fb6c282fe2",
-      "settings.browser.idleNever": "177b925a446e07f5e37f770cbb42bab25fbd00ed0d15ce4fdc9d544d7d14042d"
+      "settings.browser.idleNever": "177b925a446e07f5e37f770cbb42bab25fbd00ed0d15ce4fdc9d544d7d14042d",
+      "chat.notice.signedInAgain": "196873429f933f51d2d97300ff8bf0299558606d6452aba60c02f533d2bc5a51",
+      "chat.notice.part.fiveHourLimit": "26d04fad786b1e3a08fd957ec893b0457b72a2926da0ee63847aea9037951d24",
+      "chat.notice.part.weeklyLimit": "154b726626ad927de96470f912433d4ff0e60d4d8390554b39bd505448ba4f24",
+      "chat.notice.part.weeklyOpusLimit": "2037ae63978996fc5ae321a5f4a5d4253ef92553de5ae6950e043f9adf3f3b40",
+      "chat.notice.part.weeklySonnetLimit": "bafd389c2f8378aafce5919e7766ab611734dea47db19b1e074437f3de76bce9",
+      "chat.notice.part.usageLimit": "cbe07dfb65116751c9b4692694c522c47c642559624768dc64958245629052f4",
+      "chat.notice.part.chooseModel": "af7e45007da32ac5d54201f1f0d9af1d5b749f6c914221fbea9356f95a3e7c1d",
+      "chat.notice.part.switchAccount": "75428c6648b764f2cc4131ecdba76a82824090d32db32215fb6719b849cc1218",
+      "chat.notice.claudeLimit": "46dd9c6a1fbccb63d9dfc4b769c5ba633080dffa7123a436731c601fb3aefb55",
+      "chat.notice.claudeLimitResets": "a7dab62b9d8b68aa7bcda6c17a2a8dd0ca050cb495a00b493843cc12db071131",
+      "chat.notice.claudeLimitSaid": "a4c3b2fec2dcbaebb820438b52473160d5618f8ac428a9fc6d789e4775e8a83f",
+      "chat.notice.claudeLimitNoPlan": "7d3caf0877bd2e5419aa52b2a94874622757904b12f1fb63efa016bb8ceda194",
+      "chat.notice.claudeLimitNoPlanResets": "eef339667163190bea813abce9a4903fd56127bc633efdbbd389616eb806b907",
+      "chat.notice.claudeLimitNoPlanSaid": "bf8a322ae734ee087963497eb847e89f452b96515fe2fc83dfdee2ba63a21142"
     },
     "hi": {
       "chat.error.restartCheck": "ec6b6231c4ea581dec5e30371aaa5fb8f1005303fc310a2dd5e3da6252f241da",
@@ -18440,7 +18482,21 @@
       "settings.browser.idleTimeout": "02ceee08e4931208f97bf4e6201f08ab9ab4f063aee3e9f9860112e8f3c68891",
       "settings.browser.idleTimeoutHint": "1d4ebcff9231d8c047abede9751cc6e6c1d42c39346dd34e3ab53ae89023167a",
       "settings.browser.idleMinutes": "e1bded87ee24b702d6c1baf5edf99fccfc0d2e1d5bca603aef4937fb6c282fe2",
-      "settings.browser.idleNever": "177b925a446e07f5e37f770cbb42bab25fbd00ed0d15ce4fdc9d544d7d14042d"
+      "settings.browser.idleNever": "177b925a446e07f5e37f770cbb42bab25fbd00ed0d15ce4fdc9d544d7d14042d",
+      "chat.notice.signedInAgain": "196873429f933f51d2d97300ff8bf0299558606d6452aba60c02f533d2bc5a51",
+      "chat.notice.part.fiveHourLimit": "26d04fad786b1e3a08fd957ec893b0457b72a2926da0ee63847aea9037951d24",
+      "chat.notice.part.weeklyLimit": "154b726626ad927de96470f912433d4ff0e60d4d8390554b39bd505448ba4f24",
+      "chat.notice.part.weeklyOpusLimit": "2037ae63978996fc5ae321a5f4a5d4253ef92553de5ae6950e043f9adf3f3b40",
+      "chat.notice.part.weeklySonnetLimit": "bafd389c2f8378aafce5919e7766ab611734dea47db19b1e074437f3de76bce9",
+      "chat.notice.part.usageLimit": "cbe07dfb65116751c9b4692694c522c47c642559624768dc64958245629052f4",
+      "chat.notice.part.chooseModel": "af7e45007da32ac5d54201f1f0d9af1d5b749f6c914221fbea9356f95a3e7c1d",
+      "chat.notice.part.switchAccount": "75428c6648b764f2cc4131ecdba76a82824090d32db32215fb6719b849cc1218",
+      "chat.notice.claudeLimit": "46dd9c6a1fbccb63d9dfc4b769c5ba633080dffa7123a436731c601fb3aefb55",
+      "chat.notice.claudeLimitResets": "a7dab62b9d8b68aa7bcda6c17a2a8dd0ca050cb495a00b493843cc12db071131",
+      "chat.notice.claudeLimitSaid": "a4c3b2fec2dcbaebb820438b52473160d5618f8ac428a9fc6d789e4775e8a83f",
+      "chat.notice.claudeLimitNoPlan": "7d3caf0877bd2e5419aa52b2a94874622757904b12f1fb63efa016bb8ceda194",
+      "chat.notice.claudeLimitNoPlanResets": "eef339667163190bea813abce9a4903fd56127bc633efdbbd389616eb806b907",
+      "chat.notice.claudeLimitNoPlanSaid": "bf8a322ae734ee087963497eb847e89f452b96515fe2fc83dfdee2ba63a21142"
     },
     "ja": {
       "chat.error.restartCheck": "ec6b6231c4ea581dec5e30371aaa5fb8f1005303fc310a2dd5e3da6252f241da",
@@ -26587,7 +26643,8 @@
       "chat.notice.codexUnsupportedMany": "f83e13dac6a2df7d1386b5f26c6fc720d87a1d6db7dfa7c49759e42d93523fca",
       "chat.notice.engineSignedOut": "289d1731e8149d5d12d30df14deeb90f2cfd057a66fba105c0fcc6f6ef4e5a13",
       "chat.notice.elicitationContinueGeneric": "e0da2c8d0965685a07b86072e6cf1a3e31f18305644f0f0d3977257a3800a570",
-      "chat.notice.part.goalTimedOut": "3dcd80f1b15f796ea71ac645184ae5302b91734495fc21892c694d46add5adc0"
+      "chat.notice.part.goalTimedOut": "3dcd80f1b15f796ea71ac645184ae5302b91734495fc21892c694d46add5adc0",
+      "chat.notice.signedInAgain": "196873429f933f51d2d97300ff8bf0299558606d6452aba60c02f533d2bc5a51"
     },
     "pt-br": {
       "chat.error.restartCheck": "ec6b6231c4ea581dec5e30371aaa5fb8f1005303fc310a2dd5e3da6252f241da",
@@ -63115,7 +63172,21 @@
       "settings.browser.idleTimeout": "02ceee08e4931208f97bf4e6201f08ab9ab4f063aee3e9f9860112e8f3c68891",
       "settings.browser.idleTimeoutHint": "1d4ebcff9231d8c047abede9751cc6e6c1d42c39346dd34e3ab53ae89023167a",
       "settings.browser.idleMinutes": "e1bded87ee24b702d6c1baf5edf99fccfc0d2e1d5bca603aef4937fb6c282fe2",
-      "settings.browser.idleNever": "177b925a446e07f5e37f770cbb42bab25fbd00ed0d15ce4fdc9d544d7d14042d"
+      "settings.browser.idleNever": "177b925a446e07f5e37f770cbb42bab25fbd00ed0d15ce4fdc9d544d7d14042d",
+      "chat.notice.signedInAgain": "196873429f933f51d2d97300ff8bf0299558606d6452aba60c02f533d2bc5a51",
+      "chat.notice.part.fiveHourLimit": "26d04fad786b1e3a08fd957ec893b0457b72a2926da0ee63847aea9037951d24",
+      "chat.notice.part.weeklyLimit": "154b726626ad927de96470f912433d4ff0e60d4d8390554b39bd505448ba4f24",
+      "chat.notice.part.weeklyOpusLimit": "2037ae63978996fc5ae321a5f4a5d4253ef92553de5ae6950e043f9adf3f3b40",
+      "chat.notice.part.weeklySonnetLimit": "bafd389c2f8378aafce5919e7766ab611734dea47db19b1e074437f3de76bce9",
+      "chat.notice.part.usageLimit": "cbe07dfb65116751c9b4692694c522c47c642559624768dc64958245629052f4",
+      "chat.notice.part.chooseModel": "af7e45007da32ac5d54201f1f0d9af1d5b749f6c914221fbea9356f95a3e7c1d",
+      "chat.notice.part.switchAccount": "75428c6648b764f2cc4131ecdba76a82824090d32db32215fb6719b849cc1218",
+      "chat.notice.claudeLimit": "46dd9c6a1fbccb63d9dfc4b769c5ba633080dffa7123a436731c601fb3aefb55",
+      "chat.notice.claudeLimitResets": "a7dab62b9d8b68aa7bcda6c17a2a8dd0ca050cb495a00b493843cc12db071131",
+      "chat.notice.claudeLimitSaid": "a4c3b2fec2dcbaebb820438b52473160d5618f8ac428a9fc6d789e4775e8a83f",
+      "chat.notice.claudeLimitNoPlan": "7d3caf0877bd2e5419aa52b2a94874622757904b12f1fb63efa016bb8ceda194",
+      "chat.notice.claudeLimitNoPlanResets": "eef339667163190bea813abce9a4903fd56127bc633efdbbd389616eb806b907",
+      "chat.notice.claudeLimitNoPlanSaid": "bf8a322ae734ee087963497eb847e89f452b96515fe2fc83dfdee2ba63a21142"
     },
     "vi": {
       "chat.error.restartCheck": "ec6b6231c4ea581dec5e30371aaa5fb8f1005303fc310a2dd5e3da6252f241da",
@@ -69154,7 +69225,8 @@
       "chat.notice.claudeLimitNoPlanSaid": "bf8a322ae734ee087963497eb847e89f452b96515fe2fc83dfdee2ba63a21142",
       "chat.notice.claudeLimitNoPlan": "7d3caf0877bd2e5419aa52b2a94874622757904b12f1fb63efa016bb8ceda194",
       "chat.notice.part.computerToolsHelperStopped": "957cf44d9e88e6c1fb5a8ac1b2f4817de502a87ecec5a33cd48ba5d84ce7bea8",
-      "chat.notice.engineExited": "655897876364cea09c9b39119d927c31e80e21ea8931d88d2966d37dfb5dbb02"
+      "chat.notice.engineExited": "655897876364cea09c9b39119d927c31e80e21ea8931d88d2966d37dfb5dbb02",
+      "chat.notice.signedInAgain": "196873429f933f51d2d97300ff8bf0299558606d6452aba60c02f533d2bc5a51"
     },
     "tr": {
       "chat.error.restartCheck": "ec6b6231c4ea581dec5e30371aaa5fb8f1005303fc310a2dd5e3da6252f241da",
@@ -75311,7 +75383,14 @@
       "chat.notice.codexUnsupportedMany": "f83e13dac6a2df7d1386b5f26c6fc720d87a1d6db7dfa7c49759e42d93523fca",
       "chat.notice.engineSignedOut": "289d1731e8149d5d12d30df14deeb90f2cfd057a66fba105c0fcc6f6ef4e5a13",
       "chat.notice.elicitationContinueGeneric": "e0da2c8d0965685a07b86072e6cf1a3e31f18305644f0f0d3977257a3800a570",
-      "chat.notice.part.goalTimedOut": "3dcd80f1b15f796ea71ac645184ae5302b91734495fc21892c694d46add5adc0"
+      "chat.notice.part.goalTimedOut": "3dcd80f1b15f796ea71ac645184ae5302b91734495fc21892c694d46add5adc0",
+      "chat.notice.signedInAgain": "196873429f933f51d2d97300ff8bf0299558606d6452aba60c02f533d2bc5a51",
+      "chat.notice.claudeLimit": "46dd9c6a1fbccb63d9dfc4b769c5ba633080dffa7123a436731c601fb3aefb55",
+      "chat.notice.claudeLimitResets": "a7dab62b9d8b68aa7bcda6c17a2a8dd0ca050cb495a00b493843cc12db071131",
+      "chat.notice.claudeLimitSaid": "a4c3b2fec2dcbaebb820438b52473160d5618f8ac428a9fc6d789e4775e8a83f",
+      "chat.notice.claudeLimitNoPlan": "7d3caf0877bd2e5419aa52b2a94874622757904b12f1fb63efa016bb8ceda194",
+      "chat.notice.claudeLimitNoPlanResets": "eef339667163190bea813abce9a4903fd56127bc633efdbbd389616eb806b907",
+      "chat.notice.claudeLimitNoPlanSaid": "bf8a322ae734ee087963497eb847e89f452b96515fe2fc83dfdee2ba63a21142"
     },
     "pl": {
       "chat.error.restartCheck": "ec6b6231c4ea581dec5e30371aaa5fb8f1005303fc310a2dd5e3da6252f241da",
@@ -82518,7 +82597,21 @@
       "settings.browser.idleTimeout": "02ceee08e4931208f97bf4e6201f08ab9ab4f063aee3e9f9860112e8f3c68891",
       "settings.browser.idleTimeoutHint": "1d4ebcff9231d8c047abede9751cc6e6c1d42c39346dd34e3ab53ae89023167a",
       "settings.browser.idleMinutes": "e1bded87ee24b702d6c1baf5edf99fccfc0d2e1d5bca603aef4937fb6c282fe2",
-      "settings.browser.idleNever": "177b925a446e07f5e37f770cbb42bab25fbd00ed0d15ce4fdc9d544d7d14042d"
+      "settings.browser.idleNever": "177b925a446e07f5e37f770cbb42bab25fbd00ed0d15ce4fdc9d544d7d14042d",
+      "chat.notice.signedInAgain": "196873429f933f51d2d97300ff8bf0299558606d6452aba60c02f533d2bc5a51",
+      "chat.notice.part.fiveHourLimit": "26d04fad786b1e3a08fd957ec893b0457b72a2926da0ee63847aea9037951d24",
+      "chat.notice.part.weeklyLimit": "154b726626ad927de96470f912433d4ff0e60d4d8390554b39bd505448ba4f24",
+      "chat.notice.part.weeklyOpusLimit": "2037ae63978996fc5ae321a5f4a5d4253ef92553de5ae6950e043f9adf3f3b40",
+      "chat.notice.part.weeklySonnetLimit": "bafd389c2f8378aafce5919e7766ab611734dea47db19b1e074437f3de76bce9",
+      "chat.notice.part.usageLimit": "cbe07dfb65116751c9b4692694c522c47c642559624768dc64958245629052f4",
+      "chat.notice.part.chooseModel": "af7e45007da32ac5d54201f1f0d9af1d5b749f6c914221fbea9356f95a3e7c1d",
+      "chat.notice.part.switchAccount": "75428c6648b764f2cc4131ecdba76a82824090d32db32215fb6719b849cc1218",
+      "chat.notice.claudeLimit": "46dd9c6a1fbccb63d9dfc4b769c5ba633080dffa7123a436731c601fb3aefb55",
+      "chat.notice.claudeLimitResets": "a7dab62b9d8b68aa7bcda6c17a2a8dd0ca050cb495a00b493843cc12db071131",
+      "chat.notice.claudeLimitSaid": "a4c3b2fec2dcbaebb820438b52473160d5618f8ac428a9fc6d789e4775e8a83f",
+      "chat.notice.claudeLimitNoPlan": "7d3caf0877bd2e5419aa52b2a94874622757904b12f1fb63efa016bb8ceda194",
+      "chat.notice.claudeLimitNoPlanResets": "eef339667163190bea813abce9a4903fd56127bc633efdbbd389616eb806b907",
+      "chat.notice.claudeLimitNoPlanSaid": "bf8a322ae734ee087963497eb847e89f452b96515fe2fc83dfdee2ba63a21142"
     },
     "ru": {
       "chat.error.restartCheck": "ec6b6231c4ea581dec5e30371aaa5fb8f1005303fc310a2dd5e3da6252f241da",
@@ -89779,7 +89872,21 @@
       "settings.browser.idleTimeout": "02ceee08e4931208f97bf4e6201f08ab9ab4f063aee3e9f9860112e8f3c68891",
       "settings.browser.idleTimeoutHint": "1d4ebcff9231d8c047abede9751cc6e6c1d42c39346dd34e3ab53ae89023167a",
       "settings.browser.idleMinutes": "e1bded87ee24b702d6c1baf5edf99fccfc0d2e1d5bca603aef4937fb6c282fe2",
-      "settings.browser.idleNever": "177b925a446e07f5e37f770cbb42bab25fbd00ed0d15ce4fdc9d544d7d14042d"
+      "settings.browser.idleNever": "177b925a446e07f5e37f770cbb42bab25fbd00ed0d15ce4fdc9d544d7d14042d",
+      "chat.notice.signedInAgain": "196873429f933f51d2d97300ff8bf0299558606d6452aba60c02f533d2bc5a51",
+      "chat.notice.part.fiveHourLimit": "26d04fad786b1e3a08fd957ec893b0457b72a2926da0ee63847aea9037951d24",
+      "chat.notice.part.weeklyLimit": "154b726626ad927de96470f912433d4ff0e60d4d8390554b39bd505448ba4f24",
+      "chat.notice.part.weeklyOpusLimit": "2037ae63978996fc5ae321a5f4a5d4253ef92553de5ae6950e043f9adf3f3b40",
+      "chat.notice.part.weeklySonnetLimit": "bafd389c2f8378aafce5919e7766ab611734dea47db19b1e074437f3de76bce9",
+      "chat.notice.part.usageLimit": "cbe07dfb65116751c9b4692694c522c47c642559624768dc64958245629052f4",
+      "chat.notice.part.chooseModel": "af7e45007da32ac5d54201f1f0d9af1d5b749f6c914221fbea9356f95a3e7c1d",
+      "chat.notice.part.switchAccount": "75428c6648b764f2cc4131ecdba76a82824090d32db32215fb6719b849cc1218",
+      "chat.notice.claudeLimit": "46dd9c6a1fbccb63d9dfc4b769c5ba633080dffa7123a436731c601fb3aefb55",
+      "chat.notice.claudeLimitResets": "a7dab62b9d8b68aa7bcda6c17a2a8dd0ca050cb495a00b493843cc12db071131",
+      "chat.notice.claudeLimitSaid": "a4c3b2fec2dcbaebb820438b52473160d5618f8ac428a9fc6d789e4775e8a83f",
+      "chat.notice.claudeLimitNoPlan": "7d3caf0877bd2e5419aa52b2a94874622757904b12f1fb63efa016bb8ceda194",
+      "chat.notice.claudeLimitNoPlanResets": "eef339667163190bea813abce9a4903fd56127bc633efdbbd389616eb806b907",
+      "chat.notice.claudeLimitNoPlanSaid": "bf8a322ae734ee087963497eb847e89f452b96515fe2fc83dfdee2ba63a21142"
     },
     "it": {
       "chat.error.restartCheck": "ec6b6231c4ea581dec5e30371aaa5fb8f1005303fc310a2dd5e3da6252f241da",
@@ -97004,7 +97111,8 @@
       "chat.notice.codexUnsupportedMany": "f83e13dac6a2df7d1386b5f26c6fc720d87a1d6db7dfa7c49759e42d93523fca",
       "chat.notice.engineSignedOut": "289d1731e8149d5d12d30df14deeb90f2cfd057a66fba105c0fcc6f6ef4e5a13",
       "chat.notice.elicitationContinueGeneric": "e0da2c8d0965685a07b86072e6cf1a3e31f18305644f0f0d3977257a3800a570",
-      "chat.notice.part.goalTimedOut": "3dcd80f1b15f796ea71ac645184ae5302b91734495fc21892c694d46add5adc0"
+      "chat.notice.part.goalTimedOut": "3dcd80f1b15f796ea71ac645184ae5302b91734495fc21892c694d46add5adc0",
+      "chat.notice.signedInAgain": "196873429f933f51d2d97300ff8bf0299558606d6452aba60c02f533d2bc5a51"
     },
     "ko": {
       "chat.error.restartCheck": "ec6b6231c4ea581dec5e30371aaa5fb8f1005303fc310a2dd5e3da6252f241da",
@@ -104728,7 +104836,21 @@
       "settings.browser.idleTimeout": "02ceee08e4931208f97bf4e6201f08ab9ab4f063aee3e9f9860112e8f3c68891",
       "settings.browser.idleTimeoutHint": "1d4ebcff9231d8c047abede9751cc6e6c1d42c39346dd34e3ab53ae89023167a",
       "settings.browser.idleMinutes": "e1bded87ee24b702d6c1baf5edf99fccfc0d2e1d5bca603aef4937fb6c282fe2",
-      "settings.browser.idleNever": "177b925a446e07f5e37f770cbb42bab25fbd00ed0d15ce4fdc9d544d7d14042d"
+      "settings.browser.idleNever": "177b925a446e07f5e37f770cbb42bab25fbd00ed0d15ce4fdc9d544d7d14042d",
+      "chat.notice.signedInAgain": "196873429f933f51d2d97300ff8bf0299558606d6452aba60c02f533d2bc5a51",
+      "chat.notice.part.fiveHourLimit": "26d04fad786b1e3a08fd957ec893b0457b72a2926da0ee63847aea9037951d24",
+      "chat.notice.part.weeklyLimit": "154b726626ad927de96470f912433d4ff0e60d4d8390554b39bd505448ba4f24",
+      "chat.notice.part.weeklyOpusLimit": "2037ae63978996fc5ae321a5f4a5d4253ef92553de5ae6950e043f9adf3f3b40",
+      "chat.notice.part.weeklySonnetLimit": "bafd389c2f8378aafce5919e7766ab611734dea47db19b1e074437f3de76bce9",
+      "chat.notice.part.usageLimit": "cbe07dfb65116751c9b4692694c522c47c642559624768dc64958245629052f4",
+      "chat.notice.part.chooseModel": "af7e45007da32ac5d54201f1f0d9af1d5b749f6c914221fbea9356f95a3e7c1d",
+      "chat.notice.part.switchAccount": "75428c6648b764f2cc4131ecdba76a82824090d32db32215fb6719b849cc1218",
+      "chat.notice.claudeLimit": "46dd9c6a1fbccb63d9dfc4b769c5ba633080dffa7123a436731c601fb3aefb55",
+      "chat.notice.claudeLimitResets": "a7dab62b9d8b68aa7bcda6c17a2a8dd0ca050cb495a00b493843cc12db071131",
+      "chat.notice.claudeLimitSaid": "a4c3b2fec2dcbaebb820438b52473160d5618f8ac428a9fc6d789e4775e8a83f",
+      "chat.notice.claudeLimitNoPlan": "7d3caf0877bd2e5419aa52b2a94874622757904b12f1fb63efa016bb8ceda194",
+      "chat.notice.claudeLimitNoPlanResets": "eef339667163190bea813abce9a4903fd56127bc633efdbbd389616eb806b907",
+      "chat.notice.claudeLimitNoPlanSaid": "bf8a322ae734ee087963497eb847e89f452b96515fe2fc83dfdee2ba63a21142"
     }
   }
 }

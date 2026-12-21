@@ -6153,5 +6153,12 @@
   "chat.notice.codexUnsupportedMany": "Codex, {tools} (\"desteklenmeyen çağrı\") araçlarını çalıştıramadı: AI sağlayıcı, çağrıyı aracın uygulama adı olmadan geri gönderdi, dolayısıyla araca asla ulaşmadı. Sağlayıcısının araç çağrılarını tam olarak yerine getirdiği bu bot için bir model seçin.",
   "chat.notice.engineSignedOut": "{name} oturumu kapatıldı.",
   "chat.notice.elicitationContinueGeneric": "Bir MCP sunucusu devam etmeyi istiyor",
-  "chat.notice.part.goalTimedOut": "zaman aşımına uğradı"
+  "chat.notice.part.goalTimedOut": "zaman aşımına uğradı",
+  "chat.notice.signedInAgain": "{engine} üzerinde yeniden oturum açtınız.",
+  "chat.notice.claudeLimit": "Claude için belirlenen sınıra ulaştınız ({limit}). Bu sınır Claude tarafından belirlenir ve {app} planınızdan bağımsızdır. Şimdilik {meanwhile}.",
+  "chat.notice.claudeLimitResets": "Claude için belirlenen sınıra ulaştınız ({limit}). Sınır {resets} tarihinde sıfırlanacak. Bu sınır Claude tarafından belirlenir ve {app} planınızdan bağımsızdır. Şimdilik {meanwhile}.",
+  "chat.notice.claudeLimitSaid": "Claude için belirlenen sınıra ulaştınız ({limit}) (Claude mesajı “{said}”). Bu sınır Claude tarafından belirlenir ve {app} planınızdan bağımsızdır. Şimdilik {meanwhile}.",
+  "chat.notice.claudeLimitNoPlan": "Claude için belirlenen sınıra ulaştınız ({limit}). Şimdilik {meanwhile}.",
+  "chat.notice.claudeLimitNoPlanResets": "Claude için belirlenen sınıra ulaştınız ({limit}). Sınır {resets} tarihinde sıfırlanacak. Şimdilik {meanwhile}.",
+  "chat.notice.claudeLimitNoPlanSaid": "Claude için belirlenen sınıra ulaştınız ({limit}) (Claude mesajı “{said}”). Şimdilik {meanwhile}."
 }

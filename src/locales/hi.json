@@ -3800,5 +3800,19 @@
   "settings.browser.idleTimeout": "निष्क्रिय ब्राउज़र बंद करने का समय",
   "settings.browser.idleTimeoutHint": "“कभी नहीं” चुनने पर आप उन साइटों पर भी साइन इन रहेंगे जो सिर्फ़ सेशन कुकी का इस्तेमाल करती हैं।",
   "settings.browser.idleMinutes": "{minutes} मिनट",
-  "settings.browser.idleNever": "कभी नहीं (साइन इन रहें)"
+  "settings.browser.idleNever": "कभी नहीं (साइन इन रहें)",
+  "chat.notice.signedInAgain": "आपने {engine} में फिर से साइन इन कर लिया है।",
+  "chat.notice.part.fiveHourLimit": "5 घंटे की सीमा",
+  "chat.notice.part.weeklyLimit": "साप्ताहिक सीमा",
+  "chat.notice.part.weeklyOpusLimit": "Opus की साप्ताहिक सीमा",
+  "chat.notice.part.weeklySonnetLimit": "Sonnet की साप्ताहिक सीमा",
+  "chat.notice.part.usageLimit": "उपयोग की सीमा",
+  "chat.notice.part.chooseModel": "इस बॉट के लिए कोई दूसरा मॉडल चुनें",
+  "chat.notice.part.switchAccount": "इस बॉट के लिए किसी दूसरे AI या Claude खाते का उपयोग करें",
+  "chat.notice.claudeLimit": "आपके Claude खाते की {limit} पूरी हो गई है। यह सीमा Claude की है। आपके {app} प्लान पर इसका असर नहीं पड़ेगा। फ़िलहाल {meanwhile}।",
+  "chat.notice.claudeLimitResets": "आपके Claude खाते की {limit} पूरी हो गई है। यह {resets} को रीसेट होगी। यह सीमा Claude की है। आपके {app} प्लान पर इसका असर नहीं पड़ेगा। फ़िलहाल {meanwhile}।",
+  "chat.notice.claudeLimitSaid": "आपके Claude खाते की {limit} पूरी हो गई है (Claude का संदेश “{said}”)। यह सीमा Claude की है। आपके {app} प्लान पर इसका असर नहीं पड़ेगा। फ़िलहाल {meanwhile}।",
+  "chat.notice.claudeLimitNoPlan": "आपके Claude खाते की {limit} पूरी हो गई है। फ़िलहाल {meanwhile}।",
+  "chat.notice.claudeLimitNoPlanResets": "आपके Claude खाते की {limit} पूरी हो गई है। यह {resets} को रीसेट होगी। फ़िलहाल {meanwhile}।",
+  "chat.notice.claudeLimitNoPlanSaid": "आपके Claude खाते की {limit} पूरी हो गई है (Claude का संदेश “{said}”)। फ़िलहाल {meanwhile}।"
 }

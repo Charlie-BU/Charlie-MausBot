@@ -7221,5 +7221,6 @@
   "chat.notice.codexUnsupportedMany": "Codex non è riuscito a eseguire gli strumenti {tools} (\"unsupported call\"): il provider AI ha rimandato la chiamata senza il nome dell'app dello strumento, quindi non è mai arrivata allo strumento. Scegli per questo bot un modello il cui provider gestisca completamente le chiamate agli strumenti.",
   "chat.notice.engineSignedOut": "{name} è disconnesso.",
   "chat.notice.elicitationContinueGeneric": "Un server MCP chiede di continuare",
-  "chat.notice.part.goalTimedOut": "tempo scaduto"
+  "chat.notice.part.goalTimedOut": "tempo scaduto",
+  "chat.notice.signedInAgain": "Hai effettuato di nuovo l’accesso a {engine}."
 }

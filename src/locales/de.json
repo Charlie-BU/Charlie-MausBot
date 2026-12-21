@@ -4174,5 +4174,19 @@
   "settings.browser.idleTimeout": "Ungenutzte Browser schließen nach",
   "settings.browser.idleTimeoutHint": "Mit „Nie“ bleibst du auch auf Websites angemeldet, die nur Sitzungscookies verwenden.",
   "settings.browser.idleMinutes": "{minutes} Min.",
-  "settings.browser.idleNever": "Nie (angemeldet bleiben)"
+  "settings.browser.idleNever": "Nie (angemeldet bleiben)",
+  "chat.notice.signedInAgain": "Du bist wieder bei {engine} angemeldet.",
+  "chat.notice.part.fiveHourLimit": "5-Stunden-Limit",
+  "chat.notice.part.weeklyLimit": "Wochenlimit",
+  "chat.notice.part.weeklyOpusLimit": "Wochenlimit für Opus",
+  "chat.notice.part.weeklySonnetLimit": "Wochenlimit für Sonnet",
+  "chat.notice.part.usageLimit": "Nutzungslimit",
+  "chat.notice.part.chooseModel": "ein anderes Modell für diesen Bot wählen",
+  "chat.notice.part.switchAccount": "für diesen Bot zu einer anderen KI oder einem anderen Claude-Konto wechseln",
+  "chat.notice.claudeLimit": "Dein {limit} bei Claude ist erreicht. Dieses Limit gilt für Claude und ist unabhängig von deinem {app}-Abo. In der Zwischenzeit kannst du {meanwhile}.",
+  "chat.notice.claudeLimitResets": "Dein {limit} bei Claude ist erreicht. Es wird am {resets} zurückgesetzt. Dieses Limit gilt für Claude und ist unabhängig von deinem {app}-Abo. In der Zwischenzeit kannst du {meanwhile}.",
+  "chat.notice.claudeLimitSaid": "Dein {limit} bei Claude ist erreicht (Claude meldet „{said}“). Dieses Limit gilt für Claude und ist unabhängig von deinem {app}-Abo. In der Zwischenzeit kannst du {meanwhile}.",
+  "chat.notice.claudeLimitNoPlan": "Dein {limit} bei Claude ist erreicht. In der Zwischenzeit kannst du {meanwhile}.",
+  "chat.notice.claudeLimitNoPlanResets": "Dein {limit} bei Claude ist erreicht. Es wird am {resets} zurückgesetzt. In der Zwischenzeit kannst du {meanwhile}.",
+  "chat.notice.claudeLimitNoPlanSaid": "Dein {limit} bei Claude ist erreicht (Claude meldet „{said}“). In der Zwischenzeit kannst du {meanwhile}."
 }

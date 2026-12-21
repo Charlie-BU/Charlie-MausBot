@@ -7257,5 +7257,19 @@
   "settings.browser.idleTimeout": "Закрывать неиспользуемые браузеры через",
   "settings.browser.idleTimeoutHint": "Выберите «Никогда», чтобы оставаться в системе даже на сайтах, использующих только сеансовые файлы cookie.",
   "settings.browser.idleMinutes": "{minutes} мин",
-  "settings.browser.idleNever": "Никогда (оставаться в системе)"
+  "settings.browser.idleNever": "Никогда (оставаться в системе)",
+  "chat.notice.signedInAgain": "Вход в {engine} выполнен повторно.",
+  "chat.notice.part.fiveHourLimit": "лимит на 5 часов",
+  "chat.notice.part.weeklyLimit": "недельный лимит",
+  "chat.notice.part.weeklyOpusLimit": "недельный лимит Opus",
+  "chat.notice.part.weeklySonnetLimit": "недельный лимит Sonnet",
+  "chat.notice.part.usageLimit": "лимит использования",
+  "chat.notice.part.chooseModel": "выберите для этого бота другую модель",
+  "chat.notice.part.switchAccount": "переключите бота на другой ИИ или другую учётную запись Claude",
+  "chat.notice.claudeLimit": "Ваш {limit} в Claude исчерпан. Это ограничение Claude. Оно не связано с вашим тарифом {app}. Пока что {meanwhile}.",
+  "chat.notice.claudeLimitResets": "Ваш {limit} в Claude исчерпан. Он обновится {resets}. Это ограничение Claude. Оно не связано с вашим тарифом {app}. Пока что {meanwhile}.",
+  "chat.notice.claudeLimitSaid": "Ваш {limit} в Claude исчерпан (сообщение Claude «{said}»). Это ограничение Claude. Оно не связано с вашим тарифом {app}. Пока что {meanwhile}.",
+  "chat.notice.claudeLimitNoPlan": "Ваш {limit} в Claude исчерпан. Пока что {meanwhile}.",
+  "chat.notice.claudeLimitNoPlanResets": "Ваш {limit} в Claude исчерпан. Он обновится {resets}. Пока что {meanwhile}.",
+  "chat.notice.claudeLimitNoPlanSaid": "Ваш {limit} в Claude исчерпан (сообщение Claude «{said}»). Пока что {meanwhile}."
 }
