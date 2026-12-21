@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
 
 // Shadow repos live under DATA_DIR, which server/testing/setup.ts points at a disposable home before config.ts loads.
-import { CHECKPOINTS_DIR, GC_EVERY_COMMITS, diffWorkingTree, prime, refusalReason, release, snapshot } from "./checkpoints.ts";
+import { CHECKPOINTS_DIR, GC_EVERY_COMMITS, diffWorkingTree, prime, quiet, refusalReason, release, snapshot } from "./checkpoints.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 
 const scratchDirs: string[] = [];
@@ -325,6 +325,29 @@ describe("snapshot", () => {
     writeFileSync(join(cwd, "a.txt"), "one");
     await snapshot(bot, cwd, "turn 1");
     expect(existsSync(join(cwd, ".git"))).toBe(false);
+  });
+
+  it("waits for a capture entering the queue before a deleted bot loses its checkpoints", async () => {
+    const { bot, cwd } = workspace();
+    writeFileSync(join(cwd, "a.txt"), "one");
+    const completed: string[] = [];
+    const capture = snapshot(bot, cwd, "last capture").then(hash => { completed.push("capture"); return hash; });
+    await quiet(bot);
+    completed.push("quiet");
+    expect(await capture).toMatch(/^[0-9a-f]{40}$/);
+    expect(completed).toEqual(["capture", "quiet"]);
+  });
+
+  it("starts a new shadow when a previously deleted bot is restored to the same working folder", async () => {
+    const { bot, cwd } = workspace();
+    writeFileSync(join(cwd, "a.txt"), "one");
+    expect(await snapshot(bot, cwd, "first")).toMatch(/^[0-9a-f]{40}$/);
+    await quiet(bot);
+    rmSync(join(CHECKPOINTS_DIR, bot), { recursive: true });
+    writeFileSync(join(cwd, "a.txt"), "two");
+    const restored = await snapshot(bot, cwd, "restored");
+    expect(restored).toMatch(/^[0-9a-f]{40}$/);
+    expect(userGit(shadowOf(bot, cwd), "show", `${restored}:a.txt`)).toBe("two");
   });
 
   it("serializes concurrent snapshots instead of corrupting the shadow index", async () => {

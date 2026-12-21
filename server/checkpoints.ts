@@ -265,13 +265,9 @@ const chains = new Map<string, Promise<void>>();
 function serialize<T>(key: string, fn: () => Promise<T>): Promise<T> {
   const tail = chains.get(key) ?? Promise.resolve();
   const run = tail.then(fn);
-  chains.set(
-    key,
-    run.then(
-      () => undefined,
-      () => undefined,
-    ),
-  );
+  const finished = () => { if (chains.get(key) === next) chains.delete(key); };
+  const next: Promise<void> = run.then(finished, finished);
+  chains.set(key, next);
   return run;
 }
 
@@ -755,7 +751,6 @@ function usableFolder(botId: string, cwd: string): { worktree: string; shadow: s
 /** Never throws. With `pin`, the commit stays reachable through later snapshots until release(pin). */
 export async function snapshot(botId: string, cwd: string, label: string, signal?: AbortSignal, opts?: { pin?: string }): Promise<string | null> {
   if (signal?.aborted) return null;
-  if (!(await gitAvailable())) return null;
   const folder = usableFolder(botId, cwd);
   if (folder === null) return null;
   const { worktree, shadow } = folder;
@@ -764,7 +759,7 @@ export async function snapshot(botId: string, cwd: string, label: string, signal
     const env = gitEnv(shadow, worktree);
     const hash = await serialize(shadow, async () => {
       // A read-ahead this snapshot waited behind may have found the folder too big: the turn takes that answer.
-      if (disabledFolders.has(shadow)) return null;
+      if (!(await gitAvailable()) || disabledFolders.has(shadow)) return null;
       const capture = async () => commitAll(worktree, env, shadow, await prepare(worktree, env, shadow, signal), label, opts?.pin, signal);
       const result = await capture().catch(async (e: unknown) => {
         if (e instanceof GitTimeoutError || signal?.aborted) throw e;
@@ -777,10 +772,10 @@ export async function snapshot(botId: string, cwd: string, label: string, signal
       void serialize(shadow, async () => {
         if (await collectionDue(shadow, result, worktree, env)) pendingCollections.set(shadow, (stop) => collectObsolete(shadow, worktree, env, stop));
       }).catch(() => {});
+      if (opts?.pin !== undefined) heldPins.set(shadow, (heldPins.get(shadow) ?? new Set()).add(opts.pin));
       return result.hash;
     });
     if (hash !== null) failedInARow.delete(shadow);
-    if (hash !== null && opts?.pin !== undefined) heldPins.set(shadow, (heldPins.get(shadow) ?? new Set()).add(opts.pin));
     return hash;
   } catch (e) {
     if (signal?.aborted) return null;
@@ -794,12 +789,13 @@ export async function snapshot(botId: string, cwd: string, label: string, signal
 /** Ahead of a turn: reads the folder into the shadow's index, so the turn's own snapshot finds its files already read.
  * Moves no ref, so the last snapshot stays the newest. Never throws; only a timeout changes anything for later snapshots. */
 export async function prime(botId: string, cwd: string, signal?: AbortSignal): Promise<boolean> {
-  if (signal?.aborted || !(await gitAvailable())) return false;
+  if (signal?.aborted) return false;
   const folder = usableFolder(botId, cwd);
   if (folder === null) return false;
   const { worktree, shadow } = folder;
   const env = gitEnv(shadow, worktree);
   return serialize(shadow, async () => {
+    if (!(await gitAvailable())) return false;
     try {
       await stageWorkTree(worktree, env, await prepare(worktree, env, shadow, signal), signal);
       await runGit(["write-tree"], worktree, env, signal);
@@ -817,8 +813,18 @@ export async function prime(botId: string, cwd: string, signal?: AbortSignal): P
  * A collection queued or running there is stopped first. */
 export async function quiet(botId: string): Promise<void> {
   const mine = (shadow: string) => shadow.startsWith(join(CHECKPOINTS_DIR, botId) + sep);
-  for (const [shadow, stop] of collecting) if (mine(shadow)) stop.abort();
-  await Promise.all([...chains].filter(([shadow]) => mine(shadow)).map(([, tail]) => tail));
+  // A snapshot can enqueue collection bookkeeping while this call waits for it.
+  for (;;) {
+    for (const [shadow, stop] of collecting) if (mine(shadow)) stop.abort();
+    const active = [...chains].filter(([shadow]) => mine(shadow));
+    if (!active.length) break;
+    await Promise.all(active.map(([, tail]) => tail));
+  }
+  // A restored bot may reuse the same id and working folder with a brand new shadow.
+  for (const cache of [takenOver, disabledFolders, failedInARow, indexNames, locksCleared, heldPins, droppedPins,
+    excludedCacheDirs, snapshotIndex, commitsSinceGc, packBaselineKib, pendingCollections]) {
+    for (const shadow of cache.keys()) if (mine(shadow)) cache.delete(shadow);
+  }
 }
 
 /** At shutdown: no collection is left running behind the server. */
@@ -828,22 +834,21 @@ export function stopCollections(): void {
 
 /** Queued behind the shadow's pending operations, so a diff already queued still finds its commit. */
 export async function release(botId: string, cwd: string, pin: string): Promise<void> {
-  if (!(await gitAvailable())) return;
   try {
     const worktree = realpathSync(resolve(cwd));
     const shadow = shadowDir(botId, worktree);
-    if (!existsSync(join(shadow, ".git", "HEAD"))) return;
-    const env = gitEnv(shadow, worktree);
-    const held = heldPins.get(shadow)?.delete(pin) ?? false;
     await serialize(shadow, async () => {
+      if (!(await gitAvailable()) || !existsSync(join(shadow, ".git", "HEAD"))) return;
+      const env = gitEnv(shadow, worktree);
+      const held = heldPins.get(shadow)?.delete(pin) ?? false;
       const unpin = () => runGit(["update-ref", "-d", liveRef(pin)], worktree, env);
       await unpin().catch(async () => {
         await clearStaleLocks(shadow, 0);
         await unpin();
       });
+      // A turn that ended without a settled diff: the collection its snapshot held runs now.
+      if (held) releaseCollection(shadow);
     });
-    // A turn that ended without a settled diff: the collection its snapshot held runs now.
-    if (held) releaseCollection(shadow);
   } catch (e) {
     console.warn(`checkpoint pin not released for bot ${botId}: ${e instanceof Error ? e.message : String(e)}`);
   }
@@ -857,7 +862,6 @@ export interface CheckpointDiff {
 
 export async function diffWorkingTree(botId: string, cwd: string, fromHash: string, signal?: AbortSignal): Promise<CheckpointDiff | null> {
   if (signal?.aborted || !COMMIT_HASH.test(fromHash)) return null;
-  if (!(await gitAvailable())) return null;
   const folder = usableFolder(botId, cwd);
   if (folder === null) return null;
   const { worktree, shadow } = folder;
@@ -865,6 +869,7 @@ export async function diffWorkingTree(botId: string, cwd: string, fromHash: stri
     yieldCollection(shadow);
     const env = gitEnv(shadow, worktree);
     const run = serialize(shadow, async () => {
+      if (!(await gitAvailable())) return null;
       try {
         await stageWorkTree(worktree, env, await prepare(worktree, env, shadow, signal), signal);
       } catch (e) {
