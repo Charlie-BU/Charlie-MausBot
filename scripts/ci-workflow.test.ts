@@ -1,5 +1,7 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import { EVALS_LANE, PACKAGED_SERVER_LANE, vitestLane } from "./ci-linux-lanes.mjs";
@@ -140,6 +142,40 @@ describe("CI concurrency", () => {
     expect(delegated).toContain("/api/threads/${customThreadId}/respond");
     expect(delegated).not.toContain("pendingCard((await api(\"/api/bots\"))");
     expect(delegated).not.toContain("/tasks/${peerThread.threadId}`");
+  });
+
+  it.skipIf(process.platform === "win32")("does not package an older version after an incomplete GitHub listing", () => {
+    const release = parse(readFileSync(new URL("../.github/workflows/release-installers.yml", import.meta.url), "utf8"));
+    const calc = release.jobs.version.steps.find((step: { id?: string }) => step.id === "calc");
+    const root = mkdtempSync(join(tmpdir(), "omb-release-version-"));
+    try {
+      for (const fail of ["releases", "tags", "neither"]) {
+        const output = join(root, fail);
+        const script = `gh() {
+          case "$3" in
+            */releases) echo v9.0.1 ;;
+            */tags) echo v9.0.3 ;;
+            *) return 2 ;;
+          esac
+          [[ "$3" != */"$FAIL" ]]
+        }
+        ${calc.run}`;
+        const run = spawnSync("bash", ["-e", "-c", script], {
+          env: { ...process.env, GITHUB_REPOSITORY: "fixture/repo", GITHUB_OUTPUT: output, FAIL: fail },
+          encoding: "utf8", timeout: 10_000,
+        });
+        expect(run.error).toBeUndefined();
+        if (fail === "neither") {
+          expect(run.status, run.stderr).toBe(0);
+          expect(readFileSync(output, "utf8")).toBe("version=9.0.4\ntag=v9.0.4\n");
+        } else {
+          expect(run.status, fail).not.toBe(0);
+          expect(existsSync(output)).toBe(false);
+        }
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("serializes release-installers and publishes formal releases from next-release-version.mjs", () => {

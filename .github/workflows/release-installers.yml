@@ -31,13 +31,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tags=$(
-            {
-              gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name' 2>/dev/null || true
-              gh api --paginate "repos/$GITHUB_REPOSITORY/tags" --jq '.[].name' 2>/dev/null || true
-            } | sort -u
-          )
-          version=$(printf '%s\n' "$tags" | node scripts/next-release-version.mjs)
+          releases=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name')
+          tags=$(gh api --paginate "repos/$GITHUB_REPOSITORY/tags" --jq '.[].name')
+          version=$(printf '%s\n' "$releases" "$tags" | node scripts/next-release-version.mjs)
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "tag=v$version" >> "$GITHUB_OUTPUT"
           echo "Next release version: v$version"
