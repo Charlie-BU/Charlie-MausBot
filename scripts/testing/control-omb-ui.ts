@@ -23,6 +23,7 @@ import {
 } from "../../server/browser-engine.ts";
 import { fixtureApi, mountPreview, type MountedPreview } from "./preview-fixture.ts";
 import { credentialStoreFlags } from "../../server/browser/egress/gate.ts";
+import { takeConnectRequest } from "../../src/lib/connect-link.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 /** Gitignored, persistent: the binary and its Chrome download once per checkout. */
@@ -183,20 +184,26 @@ export function agentBrowser(
           : `exit ${code ?? "by signal"}`;
       const error = new ControlOmbError(`agent-browser ${args[0]} failed: ${reason.slice(0, 300)}`, "take a fresh `ui snapshot`; refs change after the page updates");
       if (result?.code === "outcome_unknown") error.cause = result.code;
+      else if (/^Timed out after \d+ms waiting for load state 'load'$/u.test(reason)) error.cause = "load_timeout";
       fail(error);
     });
   });
 }
 
-/** agent-browser 0.45 can time out reading the daemon after 30s while Vite is still loading. Observe the same navigation once. */
+/** agent-browser 0.45 can hit its 25s load timeout or its 30s daemon read timeout during one Vite navigation. */
 export async function openUiPreview(url: string, run: (args: string[], timeoutMs: number) => Promise<Record<string, unknown>>) {
   const deadline = Date.now() + 120_000;
   try {
     await run(["open", url], 120_000);
   } catch (error) {
     const remaining = deadline - Date.now();
-    if (!(error instanceof ControlOmbError) || error.cause !== "outcome_unknown" || remaining <= 0) throw error;
-    const ready = `location.href === ${JSON.stringify(url)} && document.readyState === "complete" && !!document.querySelector("#root > *")`;
+    if (!(error instanceof ControlOmbError) || (error.cause !== "outcome_unknown" && error.cause !== "load_timeout") || remaining <= 0) throw error;
+    const target = JSON.stringify(url);
+    const consumed = takeConnectRequest(url);
+    const match = consumed
+      ? `(location.href === ${target} || (performance.getEntriesByType("navigation")[0]?.name === ${target} && location.href === ${JSON.stringify(new URL(consumed.rest, url).href)}))`
+      : `location.href === ${target}`;
+    const ready = `${match} && document.readyState === "complete" && !!document.querySelector("#root > *")`;
     const result = await run(["wait", "--fn", ready, "--timeout", String(Math.max(1, remaining - 1_000))], remaining);
     if (result.result !== true) throw error;
   }
