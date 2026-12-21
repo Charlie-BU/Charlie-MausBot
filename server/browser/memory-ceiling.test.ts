@@ -58,6 +58,22 @@ describe("a bot browser's memory ceiling", () => {
     expect(run.ceiling.takeNote("bot-a")).toBeNull();
   });
 
+  it("limits discarded-tab notices and keeps private addresses and page data out of tool output", async () => {
+    const run = harness({ tabs: [
+      { tabId: "active", title: "Current", url: "about:blank", active: true },
+      { tabId: "signin", title: "example.test/sign-in?code=private", url: "https://fixture:private@example.test/sign-in?code=private#private", active: false },
+      { tabId: "inline", title: "Preview", url: "data:text/plain,private", active: false },
+      ...Array.from({ length: 60 }, (_, i) => ({ tabId: String(i), title: "page", url: "https://example.test/" + "a".repeat(600), active: false })),
+    ] });
+    await run.ceiling.tick();
+    expect(run.closedTabs).toHaveLength(62);
+    const note = run.ceiling.takeNote("bot-a")!;
+    expect(note).toContain("https://example.test/sign-in");
+    expect(note).not.toContain("private");
+    expect(note.length).toBeLessThan(4096);
+    expect(note).toContain("take a new snapshot");
+  });
+
   it("waits while a call runs or a person holds the browser", async () => {
     const run = harness({ quiet: false });
     await run.ceiling.tick();

@@ -8,6 +8,8 @@
 // kept open to frozen in under two minutes (Nov 2026): the machine thrashed on its page cache and the server, which holds
 // every guard, could no longer run.
 import { readFileSync } from "node:fs";
+import { redactSecretsInText } from "../../shared/redact.ts";
+import { sanitizeUrl } from "../browser-tool-shape.ts";
 
 const MB = 1_048_576;
 export const CEILING_TICK_MS = 15_000;
@@ -111,12 +113,19 @@ export interface BrowserCeilingDeps {
 const mb = (bytes: number) => Math.round(bytes / MB);
 
 function page(tab: CeilingTab): string {
-  const title = tab.title.trim().slice(0, 80);
-  return title ? `${title} (${tab.url})` : tab.url;
+  // Chromium may use the whole URL, including the sign-in query, as an untitled page's title.
+  const showTitle = tab.title.length <= 1024 && /^https?:\/\/[^?#@]+$/iu.test(tab.url) && !/[?#@]|:\/\//u.test(tab.title);
+  const title = showTitle ? redactSecretsInText(tab.title).trim().replace(/\s+/gu, " ").slice(0, 80) : "";
+  const address = tab.url.length <= 8192 && sanitizeUrl(tab.url).split(/[?#]/u, 1)[0];
+  const location = address ? redactSecretsInText(address) : "address unavailable";
+  return title ? `${title} (${location})` : location;
 }
 
 export function tabsClosedNote(usedBytes: number, closed: readonly CeilingTab[]): string {
-  return `This browser was using ${mb(usedBytes)} MB of this computer's memory, so its other tabs were closed to keep everything else running: ${closed.map(page).join("; ")}. Open one again if you still need it. Earlier @eN refs are gone: take a new snapshot before acting.`;
+  const shown = closed.slice(0, 6);
+  const extra = closed.length - shown.length;
+  const pages = shown.map(page).join("; ") + (extra > 0 ? `; and ${extra} more` : "");
+  return `This browser was using ${mb(usedBytes)} MB of this computer's memory, so its other tabs were closed to keep everything else running: ${pages}. Open one again if you still need it. Earlier @eN refs are gone: take a new snapshot before acting.`;
 }
 
 export function createBrowserCeiling(deps: BrowserCeilingDeps) {
@@ -190,7 +199,7 @@ export function createBrowserCeiling(deps: BrowserCeilingDeps) {
       try {
         const browsers = await deps.browsers();
         const live = new Set(browsers.map((browser) => browser.session));
-        for (const session of acted.keys()) if (!live.has(session)) acted.delete(session);
+        for (const session of acted.keys()) if (!live.has(session)) { acted.delete(session); notes.delete(session); }
         const short = deps.memoryShort?.() ?? false;
         for (const browser of browsers) if (await check(browser, short).catch(() => false)) large = true;
       } finally { running = false; }
