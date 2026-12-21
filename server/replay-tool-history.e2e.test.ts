@@ -82,12 +82,14 @@ it("names earlier tool calls in a rebuilt session only when switched on", async 
       .toBe(off.replace("SECOND_REQUEST, edited", "SECOND_REQUEST, edited again"));
 
     // Still on, a turn that resumes its session is sent no replay.
-    expect(await send("THIRD_REQUEST thanks")).toBe("THIRD_REQUEST thanks");
+    const next = await send("THIRD_REQUEST thanks");
+    expect(next.split("</system-reminder>").at(-1)?.trim()).toBe("THIRD_REQUEST thanks");
+    expect(next).not.toMatch(/FIRST_REQUEST|SECOND_REQUEST|\[ran: /);
 
     // An engine switched in mid-thread joins through the same replay: Codex
     // is told what each of Claude's three turns on this branch ran.
     const codex = (await control("models")).instances.find((item: any) => item.instanceId === "codex");
-    await request(`/api/bots/${bot.id}/tasks/${thread}`, { method: "PATCH", body: JSON.stringify({
+    await request(`/api/bots/${bot.id}`, { method: "PATCH", body: JSON.stringify({
       modelSelection: { instanceId: "codex", model: codex.models.options[0].id }, requireAvailableModel: true,
     }) }, fixture.info.url);
     await control("send", "--bot", bot.id, "--task", thread, "--text", "FOURTH_REQUEST carry on");

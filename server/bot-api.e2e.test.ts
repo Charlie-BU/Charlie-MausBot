@@ -7,7 +7,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, realpathSync } from "node:fs";
 import { connect, type Socket } from "node:net";
 import { join } from "node:path";
-import { afterEach, expect, it } from "vitest";
+import { assert, afterEach, expect, it } from "vitest";
 
 import { launchVerificationServer, runControlOmb, type VerificationServer } from "../scripts/control-omb.ts";
 import { botApiCurl } from "../shared/bot-api.ts";
@@ -129,6 +129,7 @@ it.each(["ask", "full", "auto"])("a bot at %s stops at the approval: nothing ans
   await api("GET", `/api/threads/${threadId}/messages`, undefined, 404);
   const lines = fixtureMessages(dataDir, threadId);
   const card = lines.find((line) => line.card?.requestId)?.card;
+  assert.isDefined(card);
   expect(card).toMatchObject({ requestType: "permission" });
   expect(card.answered).toBeUndefined();
   expect(card.allowSession).toBeUndefined();

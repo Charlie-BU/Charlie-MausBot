@@ -20,7 +20,7 @@ it("ends a stopped turn with one quiet stop, keeps what it said, and a second St
   let stream: Awaited<ReturnType<typeof openSse>> | undefined;
   const api = async (method: string, path: string, body?: unknown, status = 200) => {
     const response = await fetch(url + path, {
-      method, headers: { "content-type": "application/json", origin: url },
+      method, headers: { "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(30_000),
     });
     const value = await response.json() as any;

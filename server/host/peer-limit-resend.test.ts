@@ -77,7 +77,7 @@ describe("peer limit resend", () => {
     expect(resend.hold("gen-1", { ok: false, text: "limit" })).toBe(true);
     expect(resend.resend("t1")).toBe(true);
     await flush();
-    expect(switchTaskModel).toHaveBeenCalledWith("helper", "t1", { instanceId: "codex", model: "gpt" }, false, false, { rewound: true });
+    expect(switchTaskModel).toHaveBeenCalledWith("helper", "t1", { instanceId: "codex", model: "gpt" }, false, { rewound: true });
     expect(startTurn).toHaveBeenCalledTimes(1);
     const [, text, opts] = startTurn.mock.calls[0];
     expect(text).toBe("Check the build");

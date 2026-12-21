@@ -10,8 +10,9 @@ export interface FakeConnectedApps {
   connected: Record<string, boolean>;
   /** The connected accounts the list names per app. */
   accounts: Record<string, Array<{ id: string; status: string }>>;
-  /** While set, the connected list answers this many more times, then HTTP 503 until cleared. */
-  inventoryFailsAfter?: number;
+  /** Fail inventory requests after the check opens its read session, independent of background lookups. */
+  failReadInventory?: boolean;
+  failedLookups?: number;
   address: string;
   /** Google Calendar event resources of the primary calendar. */
   events: unknown[];
@@ -26,7 +27,7 @@ export interface FakeConnectedApps {
   gmailError?: string;
   shortenGmailBody?: boolean;
   /** Every tool call that reached the service, with its arguments and the whole multi-execute item. */
-  calls: Array<{ tool: string; arguments: unknown; item: Record<string, unknown> }>;
+  calls: Array<{ check?: true; tool: string; arguments: unknown; item: Record<string, unknown> }>;
   /** Each file a tool call was to read: the upload request, then the bytes put to its link. */
   uploads: Array<{ request: unknown; key: string; bytes?: Buffer; contentType?: string }>;
   close(): Promise<void>;
@@ -92,7 +93,8 @@ export async function startFakeConnectedApps(): Promise<FakeConnectedApps> {
       return res.end("{}");
     }
     if (req.method === "GET" && req.url === "/v1/connectors/connected") {
-      if (fake.inventoryFailsAfter !== undefined && fake.inventoryFailsAfter-- <= 0) {
+      if (fake.failReadInventory && fake.failedLookups !== undefined) {
+        fake.failedLookups++;
         res.statusCode = 503;
         return res.end(JSON.stringify({ error: "fake connected apps: account inventory down" }));
       }
@@ -107,6 +109,7 @@ export async function startFakeConnectedApps(): Promise<FakeConnectedApps> {
     if (req.method === "POST" && req.url === "/v1/mcp") {
       const body = (raw ? JSON.parse(raw) : {}) as Frame;
       if (body.method === "initialize") {
+        if (fake.failReadInventory && body.id === "omb-check-init") fake.failedLookups = 0;
         res.setHeader("mcp-session-id", "fake-session");
         return res.end(JSON.stringify({ jsonrpc: "2.0", id: body.id, result: { protocolVersion: "2025-03-26", capabilities: {}, serverInfo: { name: "fake-connected-apps", version: "1" } } }));
       }
@@ -120,7 +123,7 @@ export async function startFakeConnectedApps(): Promise<FakeConnectedApps> {
       if (body.method === "tools/call") {
         const item = body.params?.name === "COMPOSIO_MULTI_EXECUTE_TOOL" ? body.params.arguments?.tools?.[0] ?? {} : { tool_slug: body.params?.name, arguments: body.params?.arguments };
         const slug = String(item.tool_slug ?? "");
-        fake.calls.push({ tool: slug, arguments: item.arguments, item });
+        fake.calls.push({ tool: slug, arguments: item.arguments, item, ...(body.id === "omb-check-call" ? { check: true } : {}) });
         let response: { successful: boolean; data?: unknown; data_preview?: string; error: string | null };
         try {
           response = slug === GMAIL_MESSAGE_TOOL && field(item.arguments, "format") === "full" && fake.shortenGmailBody

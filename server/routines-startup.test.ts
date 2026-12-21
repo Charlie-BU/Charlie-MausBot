@@ -185,8 +185,10 @@ it("recovers queued/due work and a waiting routine's imported hand-off after res
     await expect.poll(() => readHandoffs(dataDir).find((node) => node.id === `legacy-${interruptedBot.threadId}`)?.status, { timeout: 15_000 }).toBe("completed");
     await expect.poll(() => readHandoffs(dataDir).find((node) => node.id === `legacy-${reusedBot.threadId}`)?.status, { timeout: 15_000 }).toBe("completed");
     const scheduledRun = runs.find((run) => run.routineId === scheduled.id)!;
-    const wait = await runControlOmb(["wait", "--bot", scheduledBot.id, "--task", scheduledRun.threadId!, "--url", url]);
-    const messages = await runControlOmb(["messages", "--bot", scheduledBot.id, "--task", scheduledRun.threadId!, "--url", url]);
+    const results = (await api("GET", "/api/routines")).runs.find((run: any) => run.id === scheduledRun.id).resultsThreadId;
+    expect(results).not.toBe(scheduledRun.threadId);
+    const wait = await runControlOmb(["wait", "--bot", scheduledBot.id, "--task", results, "--url", url]);
+    const messages = await runControlOmb(["messages", "--bot", scheduledBot.id, "--task", results, "--url", url]);
     expect(wait).toMatchObject({ status: "settled" });
     const evidence = { fixture: fixture.info, restartPid: restarted.pid, runs, wait, messages };
     writeFileSync(`${logPath}.routines-restart.json`, JSON.stringify(evidence, null, 2));

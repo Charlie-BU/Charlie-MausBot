@@ -66,7 +66,7 @@ describe("organizational folders through an isolated HTTP fixture", () => {
     const moved = await api("PATCH", `/api/bots/${bot.id}/tasks/${first.threadId}`, { projectId: other.id });
     expect(moved.status).toBe(200);
     expect(moved.body.task).toMatchObject({ projectId: other.id, modelSelection: selection(models[1]), busy: true });
-    expect(moved.body.bot.modelSelection).toEqual(selection(models[0]));
+    expect(moved.body.bot.modelSelection).toEqual(selection(models[1]));
     const ungrouped = await api("DELETE", `/api/bots/${bot.id}/projects/${other.id}`);
     expect(ungrouped.status).toBe(200);
     const retained = ungrouped.body.bot.tasks.find((task: any) => task.threadId === first.threadId);
@@ -76,7 +76,7 @@ describe("organizational folders through an isolated HTTP fixture", () => {
     expect(ungrouped.body.bot.projects).toEqual([{ id: projectId, name: "Site", emoji: "🖥️" }]);
     expect(ungrouped.body.bot.messages.some((message: any) => message.text === "Keep this project's conversation")).toBe(true);
     const next = (await api("POST", `/api/bots/${bot.id}/tasks`, { title: "Next task", projectId })).body.task;
-    expect(next.modelSelection).toEqual(selection(models[0]));
+    expect(next.modelSelection).toEqual(selection(models[1]));
     expect(next.cwd).toBeUndefined();
     expect((await api("PATCH", `/api/bots/${bot.id}/projects/${projectId}`, { modelSelection: null })).status).toBe(400);
     expect((await api("POST", `/api/bots/${bot.id}/interrupt`, { threadId: first.threadId })).status).toBe(200);

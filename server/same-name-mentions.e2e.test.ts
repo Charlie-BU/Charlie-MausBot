@@ -105,7 +105,7 @@ it("refuses the shared name typed with no pick, in plain words, before anything 
   expect(refused.body.error).toBe(REFUSED);
   const waiting = await say("@Marlowe are the numbers in?", { mentions: [analyst.id] });
   expect(waiting.status, JSON.stringify(waiting.body)).toBe(202);
-  expect(waiting.body.queued).toBe(true);
+  expect(waiting.body.message).toMatchObject({ text: "@Marlowe are the numbers in?" });
 
   writeFileSync(leadGo(), "go");
   await expect.poll(() => repliesFrom(analyst), { timeout: 60_000 }).toBe(1);

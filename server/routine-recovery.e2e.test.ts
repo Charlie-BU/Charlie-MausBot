@@ -8,6 +8,7 @@ import { afterEach, expect, it } from "vitest";
 
 import { launchVerificationServer, runControlOmb, verificationServerArgs, verificationServerEnvironment, type VerificationServer } from "../scripts/control-omb.ts";
 import { waitForExit } from "./testing/cleanup.ts";
+import { fixtureMessages } from "./testing/registry.ts";
 import { readHandoffs } from "./testing/handoff-rows.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
 import { openSse, type SseRecorder } from "./testing/sse.ts";
@@ -75,8 +76,11 @@ async function server(env: NodeJS.ProcessEnv = {}) {
         .filter((line) => line.includes('"dir":"in"') && line.includes('"subtype":"init"')).length;
     } catch { return 0; }
   }, { timeout: hostTimeout(30_000) }).toBeGreaterThanOrEqual(turns);
-  const prompts = async (threadId: string) => ((await api("GET", `/api/threads/${threadId}/messages?limit=200`)).messages as any[])
-    .filter((message) => message.role === "user").map((message) => String(message.text ?? ""));
+  const prompts = async (threadId: string) => {
+    const response = await fetch(`${url}/api/threads/${threadId}/messages?limit=200`, { headers: { origin: url } });
+    expect(response.status).toBe(404);
+    return fixtureMessages(dataDir, threadId).filter((message) => message.role === "user").map((message) => String(message.text ?? ""));
+  };
   return { url, dataDir, logPath, api, bot, engine, dump, engineHas, engineAnnounced, routine, runs, run, runNow, notified, prompts };
 }
 

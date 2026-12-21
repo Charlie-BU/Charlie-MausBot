@@ -176,7 +176,7 @@ describe("twenty bots under one Chief whose routines all fail at once", () => {
 });
 
 describe("eight teammates' runs that stall within the hour, past a Chief's share of 6", () => {
-  it("tell the person of the 2 the Chief is not started for, and list and link them on its one line", () => {
+  it("notifies the person of all eight stalls and links the two over the Chief’s limit", () => {
     vi.stubEnv("OMB_CHIEF_INCIDENT_TURNS_PER_HOUR", "6");
     try {
       const w = world(8, () => "");
@@ -185,7 +185,8 @@ describe("eight teammates' runs that stall within the hour, past a Chief's share
         w.report({ kind: "stalled", bot: w.bot(`bot-${i}`) as never, threadId, detail: "no activity for 20 minutes" });
       }
       expect(w.chiefTurns).toHaveLength(6);
-      expect(w.notified).toHaveLength(2);
+      expect(w.notified).toHaveLength(8);
+      expect(new Set(w.notified).size).toBe(8);
       const [line] = [...w.lines.values()].flat().filter((row) => (row.tool as { name?: string } | undefined)?.name?.startsWith("Clive is asked about only so many"));
       expect((line!.tool as { name: string }).name).toBe("Clive is asked about only so many problems an hour, so 2 more this hour were not sent to it. From: Bot 6 · Job 6; Bot 7 · Job 7");
       expect(line!.threadRef).toMatchObject({ botId: "bot-7", title: "Job 7" });
