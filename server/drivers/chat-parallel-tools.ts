@@ -1,11 +1,8 @@
-// Consecutive read-only tool-call batching for the Chat Completions runtime (borrowing Pi's concurrent read execution):
-// when a model emits multiple validated, auto-allowed, read-only tool calls in one round (e.g. parallel searches,
-// queries, or file/page reads), executes them concurrently via Promise.all while preserving exact original ordering for
-// item.started, item.completed, and role:"tool" messages. Any mutating call, ask_user, approval-gated call, or invalid
-// call executes strictly sequentially in order.
+import { shellCommandOfToolCall } from "../safety-floor-gate.ts";
 import { ASK_USER_TOOL } from "../../shared/ask-question.ts";
 import type { ChatToolResult, ChatToolSession } from "./chat-mcp-tools.ts";
 import { ChatToolSessionError } from "./chat-mcp-tools.ts";
+import type { ChatRepeatGuard } from "./chat-repeat-guard.ts";
 import type { ChatToolCall } from "./openai-chat-protocol.ts";
 import { toolArguments } from "./openai-chat-protocol.ts";
 
@@ -20,36 +17,37 @@ export type ToolBatchGroup =
   | { kind: "parallel"; calls: PreparedReadOnlyCall[] }
   | { kind: "sequential"; call: ChatToolCall };
 
-/** Partitions a round's tool calls into maximal consecutive runs of `>= 2` auto-allowed read-only calls (`parallel`)
- * and single `sequential` calls. */
-export function partitionToolBatch(
+const MAX_PARALLEL_READS = 4;
+
+export function* partitionToolBatch(
   toolCalls: readonly ChatToolCall[],
   prepareReadOnly: (call: ChatToolCall) => PreparedReadOnlyCall | null,
-): ToolBatchGroup[] {
-  if (toolCalls.length <= 1) {
-    return toolCalls.map((call) => ({ kind: "sequential", call }));
-  }
-  const groups: ToolBatchGroup[] = [];
-  let run: PreparedReadOnlyCall[] = [];
-  const flushRun = () => {
+  repeats?: Pick<ChatRepeatGuard, "parallelKey">,
+): Generator<ToolBatchGroup> {
+  // An earlier question or approval may have changed access. Only authorize the group about to run.
+  for (let start = 0; start < toolCalls.length;) {
+    const run: PreparedReadOnlyCall[] = [];
+    const seen = new Set<string>();
+    if (start + 1 < toolCalls.length) {
+      for (let i = start; i < toolCalls.length && run.length < MAX_PARALLEL_READS; i++) {
+        const call = toolCalls[i]!;
+        const prepared = prepareReadOnly(call);
+        if (!prepared) break;
+        if (repeats) {
+          const key = repeats.parallelKey(call.function.name, call.function.arguments);
+          if (key === null || seen.has(key)) break;
+          seen.add(key);
+        }
+        run.push(prepared);
+      }
+    }
     if (run.length >= 2) {
-      groups.push({ kind: "parallel", calls: run });
-    } else if (run.length === 1) {
-      groups.push({ kind: "sequential", call: run[0]!.call });
-    }
-    run = [];
-  };
-  for (const call of toolCalls) {
-    const prepared = prepareReadOnly(call);
-    if (prepared) {
-      run.push(prepared);
+      yield { kind: "parallel", calls: run };
+      start += run.length;
     } else {
-      flushRun();
-      groups.push({ kind: "sequential", call });
+      yield { kind: "sequential", call: toolCalls[start++]! };
     }
   }
-  flushRun();
-  return groups;
 }
 
 export interface ParallelReadOnlyContext {
@@ -58,15 +56,12 @@ export interface ParallelReadOnlyContext {
   safeText: (text: string) => string;
   preview: (value: unknown) => string | undefined;
   isFullAccess: () => boolean;
-  isFloored: (shown: ReturnType<ChatToolSession["view"]>, summary?: string) => boolean;
-  isRepeatRefused: (name: string, rawArgs: string) => boolean;
+  repeats?: Pick<ChatRepeatGuard, "parallelKey">;
   onStart: (item: PreparedReadOnlyCall) => void;
   onImages: (result: ChatToolResult) => ChatToolResult;
   onComplete: (item: PreparedReadOnlyCall, result: ChatToolResult, fatal?: Error) => void;
 }
 
-/** Runs `toolCalls`, executing maximal consecutive runs of validated auto-allowed read-only calls concurrently via
- * Promise.all while delegating every other call to `runSequential` in exact original order. */
 export async function dispatchToolBatch(
   toolCalls: readonly ChatToolCall[],
   ctx: ParallelReadOnlyContext,
@@ -74,7 +69,6 @@ export async function dispatchToolBatch(
 ): Promise<void> {
   const groups = partitionToolBatch(toolCalls, (call) => {
     if (call.function.name === ASK_USER_TOOL) return null;
-    if (ctx.isRepeatRefused(call.function.name, call.function.arguments)) return null;
     let args: Record<string, unknown>;
     try {
       args = toolArguments(call.function.arguments, ctx.safeText);
@@ -84,13 +78,12 @@ export async function dispatchToolBatch(
     }
     if (!ctx.tools.isReadOnly(call.function.name, args)) return null;
     const shown = ctx.tools.view(call.function.name, args);
-    const inputPreview = ctx.preview(args);
-    const shownPreview = shown.input === args ? inputPreview : ctx.preview(shown.input);
-    const full = ctx.isFullAccess();
-    if (ctx.isFloored(shown, shownPreview)) return null;
-    if (!full && shown.ask) return null;
+    if (shown.ask && !ctx.isFullAccess()) return null;
+    // Shell commands must pass through the normal safety floor regardless of MCP readOnlyHint.
+    if (shellCommandOfToolCall(shown.input) !== undefined) return null;
+    const shownPreview = ctx.preview(shown.input);
     return { call, args, title: shown.title, ...(shownPreview ? { inputPreview: shownPreview } : {}) };
-  });
+  }, ctx.repeats);
 
   for (const group of groups) {
     ctx.signal.throwIfAborted();
@@ -119,8 +112,11 @@ export async function dispatchToolBatch(
         }
       }),
     );
+    let failure: { error: unknown } | undefined;
     for (const { item, result, fatal } of outcomes) {
-      ctx.onComplete(item, result, fatal);
+      try { ctx.onComplete(item, result, fatal); }
+      catch (error) { failure ??= { error }; }
     }
+    if (failure) throw failure.error;
   }
 }

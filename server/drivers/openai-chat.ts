@@ -816,8 +816,7 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
           await dispatchToolBatch(completion.toolCalls, {
             tools: activeTools, signal: abort.signal, safeText, preview,
             isFullAccess: () => (turn.approvalModeNow?.() ?? turn.approvalMode) === "full",
-            isFloored: (shown, summary) => Boolean(approval.floored({ full: (turn.approvalModeNow?.() ?? turn.approvalMode) === "full", threadId: turn.threadId, botId: turn.botId, shown, summary })),
-            isRepeatRefused: (name, rawArgs) => Boolean(repeats?.refuses(name, rawArgs)),
+            repeats,
             onStart: (item) => emit({ ...base(turn.threadId, turnId), type: "item.started", itemType: "tool", itemId: item.call.id, title: item.title, ...(item.inputPreview ? { input: item.inputPreview } : {}) }),
             onImages: normalizeImages,
             onComplete: (item, result, fatal) => recordOutcome(item.call, item.title, result, false, fatal),
