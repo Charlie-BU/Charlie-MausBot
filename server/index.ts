@@ -2808,7 +2808,7 @@ for (const pending of startupCatalogs) {
 }
 const firstHourFresh = Boolean(CLOUD_PERSONAL) && store.needsSeed(); if (CLOUD_TEAM) store.newBotSharing = privateUntilShared; testedAi.seed({ defaultBot: !CLOUD_TEAM, ...(firstHourFresh ? { intro: (bot) => greetingMessage(bot, { name: cfg.profile?.name }, cfg.language) } : {}) }); moveFreeze.hold(() => { if (!CLOUD_TEAM) ensureDefaultBot(store, { dataDir: DATA_DIR }); }, () => {}); if (CLOUD_TEAM) readTeamRolesWith((email) => sessions.list().filter((session) => session.email?.toLowerCase() === email && session.teamRole).sort((a, b) => b.createdAt - a.createdAt)[0]?.teamRole ?? null); if (CLOUD_TEAM) void mausbotOwnChat.claimAll();
 hostedModels?.reconcile(store);
-try {
+if (!store.botsUnreadable) try {
   applyPendingSkillAssignments({
     bots: store.bots,
     patch: (botId, assignedSkills) => store.patchBot(botId, { assignedSkills }),
@@ -2817,7 +2817,7 @@ try {
   console.error(`[skills-library] could not restore pending assignments: ${error instanceof Error ? error.message : String(error)}`);
 }
 // Reconcile stale bot references before Electron can ACK the journal, so id reuse never attaches a bot to someone else's new account.
-let browserCleanupReferencesReconciled = true;
+let browserCleanupReferencesReconciled = !store.botsUnreadable;
 try {
   const committedProfileIds = new Set(browserCleanup.committedProfileIds());
   for (const bot of store.bots) {
@@ -15169,7 +15169,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
     const candidateCode = (e as { code?: unknown })?.code;
     const code = typeof candidateCode === "string" && ["guarded_busy", "guarded_branch", "guarded_permissions", "guarded_request_changed", "guarded_request_untracked", "outside_workspace", "file_too_large", "no_ai", BOT_PAUSED_CODE, BOT_HELD_CODE].includes(candidateCode)
       ? candidateCode : undefined;
-    return json(res, status, { error: e instanceof Error ? e.message : String(e), ...(code ? { code } : {}), ...userErrorFields(e), ...cloudLimitFields(e) });
+    return json(res, status, { error: redactSecretsInText(e instanceof Error ? e.message : String(e)), ...(code ? { code } : {}), ...userErrorFields(e), ...cloudLimitFields(e) });
   } finally {
     releaseWorkspaceRequest?.();
   }
@@ -15207,6 +15207,7 @@ console.log(describeBrand(loadBrand()));
 // Before any row below settles: an interrupted dispatch's words come back with a review notice, never to a model a second time.
 followupAtBoot("");
 for (const row of chatFollowups()) {
+  if (store.botsUnreadable || (row.kind === "channel" && store.groupsUnreadable)) continue;
   if (row.kind === "aside") { settleChatFollowups([row.id], null); continue; }
   if (row.status !== "dispatching" && row.status !== "interrupted") continue;
   const owned = row.kind === "channel"
@@ -15234,8 +15235,8 @@ for (const row of chatFollowups()) {
   }
   settleChatFollowups([row.id], null);
 }
-restoreSteeredMessages();
-restoreChannelMessages();
+if (!store.botsUnreadable) restoreSteeredMessages();
+if (!store.botsUnreadable && !store.groupsUnreadable) restoreChannelMessages();
 
 {
   let movedAutoPins = 0;

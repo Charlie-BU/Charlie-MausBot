@@ -270,6 +270,8 @@ export class Store {
   private registeringInitialSections = true;
   /** Where bots, rooms and their threads are saved (server/registry-store.ts). */
   private readonly registry: RegistryStore = new JsonRegistry();
+  readonly botsUnreadable: boolean;
+  readonly groupsUnreadable: boolean;
   /** Clearing this slot must not clear a concurrently running task's activity. */
   private legacyActivities = new Map<string, BotActivity>();
 
@@ -295,16 +297,22 @@ export class Store {
     mkdirSync(DATA_DIR, { recursive: true });
     // An unreadable bots.json must never read as "every member was deleted".
     let botsLoaded = false;
+    let botsUnreadable = false;
     try {
       this.bots = this.registry.loadBots(); botsLoaded = Array.isArray(this.bots);
-    } catch {
+    } catch (error) {
+      botsUnreadable = (error as NodeJS.ErrnoException | null)?.code !== "ENOENT";
       this.bots = [];
     }
+    this.botsUnreadable = botsUnreadable;
+    let groupsUnreadable = false;
     try {
       this.groups = this.registry.loadGroups();
-    } catch {
+    } catch (error) {
+      groupsUnreadable = (error as NodeJS.ErrnoException | null)?.code !== "ENOENT";
       this.groups = [];
     }
+    this.groupsUnreadable = groupsUnreadable;
     this.rememberSections([...this.bots, ...this.groups].map((record) => record.section));
     let botsMigrated = botsLoaded && migrateGlyphs(this.bots, BOTS_FILE);
     const browserProfileAliases = loadBrowserProfileIdAliases();
@@ -393,7 +401,7 @@ export class Store {
       delete b.approvePeerComms;
       botsMigrated = true;
     }
-    if (recoverThreadGrantsOnce(DATA_DIR, this.bots)) botsMigrated = true;
+    if (!this.botsUnreadable && recoverThreadGrantsOnce(DATA_DIR, this.bots)) botsMigrated = true;
     const botIds = new Set(this.bots.map((b) => b.id));
     for (const g of this.groups) {
       g.busyBotId = null;
@@ -440,7 +448,7 @@ export class Store {
       if (migrateGroupTaskRead(g, active)) groupsMigrated = true;
     }
     if (groupsMigrated) this.saveGroups();
-    const fillAskedAts = !existsSync(ASKED_AT_FILLED) && (botsLoaded || !existsSync(BOTS_FILE));
+    const fillAskedAts = !existsSync(ASKED_AT_FILLED) && !this.botsUnreadable;
     for (const b of this.bots) {
       if (b.projects?.some((project) => "modelSelection" in project)) {
         b.projects = b.projects.map(({ id, name, emoji }) => ({ id, name, ...(isProjectEmoji(emoji) ? { emoji } : {}) }));
@@ -2186,7 +2194,7 @@ export class Store {
     return { bot, deleted, missing };
   }
 
-  needsSeed() { return this.bots.length === 0; }
+  needsSeed() { return this.bots.length === 0 && !this.botsUnreadable; }
 
   /** A new place's first bot is its MausBot and its Chief; a Team Cloud's (`defaultBot: false`) is the team's Chief only. */
   seedIfEmpty({ defaultBot = true, intro }: { defaultBot?: boolean; intro?: DefaultBotIntro } = {}) {

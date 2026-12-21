@@ -22,6 +22,7 @@ import {
   changeDraftAttachmentPending,
   forgetFailedComposerSend,
   markDraftEdited,
+  saveDrafts,
   recoverFailedComposerSend,
   rememberFailedComposerSend,
   restoredSendId,
@@ -510,6 +511,7 @@ export function Composer({
       directMessageSent(state.instances, bot.modelSelection?.instanceId, false);
     }
     setText("");
+    saveDrafts();
     setAttachments([]); picks.clear();
     onConsumeReply?.();
     setChannelMode("chat");

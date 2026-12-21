@@ -1,6 +1,7 @@
 import { cn } from "@/lib/cn";
 import { useCallback, useLayoutEffect, useRef, type RefObject, type TextareaHTMLAttributes } from "react";
 import { mentionRanges, type MentionPeer } from "@/lib/mentions";
+import { imeComposing } from "@/lib/send-key";
 import { MentionText } from "./MentionText";
 
 const TEXT_LAYOUT = ["font-family", "font-size", "font-weight", "font-style", "font-stretch", "font-feature-settings", "font-variation-settings",
@@ -101,8 +102,12 @@ export function MentionTextarea({ inputRef, peers, everyone = false, wrapperClas
         props.onClick?.(event);
       }}
       onKeyDown={event => {
+        if (imeComposing(event.nativeEvent)) {
+          event.stopPropagation();
+          return;
+        }
         props.onKeyDown?.(event);
-        if (event.defaultPrevented || event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
+        if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
         const input = event.currentTarget;
         if (input.selectionStart !== input.selectionEnd || !["ArrowLeft", "ArrowRight"].includes(event.key)) return;
         const forward = (event.key === "ArrowRight") !== (getComputedStyle(input).direction === "rtl");

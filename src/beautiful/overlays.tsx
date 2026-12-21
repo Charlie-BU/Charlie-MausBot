@@ -17,7 +17,7 @@ import {
   type HTMLAttributes,
 } from "react";
 import { IconClose } from "./icons";
-import { useMenuNavigation, usePopupDismiss } from "./popup";
+import { isImeComposing, useMenuNavigation, usePopupDismiss } from "./popup";
 import { BuiPortalContext, renderPortal, useBuiScope, useFloatingPosition, usePortalHost, usePresence } from "./provider";
 
 const keepInside = (event: SyntheticEvent) => event.stopPropagation();
@@ -58,7 +58,7 @@ export function BuiHoverPopover({
   useEffect(() => {
     if (!open) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.isComposing) return;
+      if (event.key !== "Escape" || isImeComposing(event)) return;
       event.stopPropagation();
       event.preventDefault();
       close();
@@ -287,6 +287,7 @@ function DialogSurface({
   const presence = usePresence(open, 180);
   const ref = useModalFocus<HTMLDivElement>(open && !topLayer, returnFocusRef, host, initialFocus);
   const nativeRef = useRef<HTMLDialogElement>(null);
+  const imeEscapeAt = useRef(-Infinity);
   const [nativeHost, setNativeHost] = useState<HTMLDialogElement | null>(null);
   const attachNative = useCallback((node: HTMLDialogElement | null) => {
     nativeRef.current = node;
@@ -333,7 +334,7 @@ function DialogSurface({
   useEffect(() => {
     if (!open || topLayer) return;
     const onKey = (event: globalThis.KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+      if (event.key !== "Escape" || event.defaultPrevented || isImeComposing(event)) return;
       const dialog = ref.current;
       if (!dialog || !isFrontModal(dialog)) return;
       if (Array.from(doc.querySelectorAll('[role="menu"]')).some((node) => !node.closest("[inert]"))) return;
@@ -383,13 +384,20 @@ function DialogSurface({
       onKeyDown={event => {
         if (isolateKeys || event.key === "Escape") event.stopPropagation();
         if (event.key !== "Escape" || event.defaultPrevented) return;
+        if (isImeComposing(event.nativeEvent)) {
+          imeEscapeAt.current = performance.now();
+          return;
+        }
         // Search inputs otherwise consume Escape before the native cancel event.
         event.preventDefault();
-        if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
         if (open && escToExit && !locked) (onEscape ?? onClose)();
       }}
       onCancel={event => {
         event.preventDefault();
+        if (performance.now() - imeEscapeAt.current < 100) {
+          imeEscapeAt.current = -Infinity;
+          return;
+        }
         if (open && escToExit && !locked) (onEscape ?? onClose)();
       }}
       onClick={event => {
@@ -425,7 +433,7 @@ function DialogSurface({
         onKeyDown={event => {
           // IME cancellation belongs to the focused editor, not a parent drawer or app shortcut.
           const local = isolateKeys && event.key !== "Tab" && event.key !== "Escape";
-          if (local || event.defaultPrevented || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) event.stopPropagation();
+          if (local || event.defaultPrevented || isImeComposing(event.nativeEvent)) event.stopPropagation();
         }}
         aria-modal="true"
         aria-busy={busy}

@@ -364,7 +364,8 @@ async function probeProviderModels(
   const timer = setTimeout(() => controller.abort(), 1000);
   timer.unref?.();
   try {
-    const response = await fetchImpl(url, { signal: controller.signal, headers });
+    // Never replay the provider key to wherever a redirect points.
+    const response = await fetchImpl(url, { signal: controller.signal, headers, redirect: "error" });
     if (!response.ok) return [];
     return idsFromModelsPayload(await response.json());
   } catch {
