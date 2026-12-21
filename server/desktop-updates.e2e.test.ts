@@ -11,6 +11,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { writeFileAtomic } from "./atomic.ts";
 import { HOST_WHILE_UPDATING, LOCAL_VM_UPDATING, LOCAL_VM_UPDATING_PROBLEM, VPS_OUTDATED_HINT } from "./desktop-updates.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
+import { fixtureMessages } from "./testing/registry.ts";
 import { freePortBlock } from "./testing/ports.ts";
 import { VPS_CONTAINER_LABEL, VPS_MANAGED_LABEL, vpsContainerName } from "./vps-computer.ts";
 
@@ -242,7 +243,8 @@ describe.skipIf(process.platform === "win32")("a bot's old desktop after an app 
     const started = await apiOk("POST", `/api/routines/${created.routine.id}/run`, {});
     const threadId = await until<string>(() => api("GET", "/api/routines").then(({ body }) =>
       body.runs.find((run: any) => run.id === started.run.id)?.threadId), Boolean, "the routine thread");
-    await until(() => messages(threadId), list => list.some(m => m.tool?.name === LOCAL_VM_UPDATING), "the routine waiting for the desktop");
+    expect((await api("GET", `/api/threads/${threadId}/messages`)).status).toBe(404);
+    await until(() => fixtureMessages(data, threadId), list => list.some(m => m.tool?.name === LOCAL_VM_UPDATING), "the routine waiting for the desktop");
     expect(existsSync(dumpFile)).toBe(false);
     vm({ ...readVm(), holdPull: false });
     const sent = await dumpFor("Open the morning report on the desktop.");

@@ -7,7 +7,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import type { DecisionRow } from "./decision-log.ts";
+import { fixtureMessages } from "./testing/registry.ts";
+import { readDecisions, type DecisionRow } from "./decision-log.ts";
 import { SessionRegistry } from "./sessions.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { workerPort } from "./testing/worker-port.ts";
@@ -232,8 +233,11 @@ posixOnly("who may answer a card on a shared workspace", () => {
     }
     const answered = await api("POST", `/api/threads/${threadId}/respond`, { requestId, behavior: "allow" }, BOB);
     expect(answered.status, JSON.stringify(answered.body)).toBe(200);
-    expect((await decision(requestId, "user-approved"))?.actor).toMatchObject({ kind: "session", email: BOB });
-    expect((await settledCard(copy.automation.executionThreadId, requestId))?.card.answeredBy).toEqual({ kind: "session", name: "Bob", person: expect.stringMatching(/^p_/u) });
+    const data = join(home, ".openmausbot");
+    const stored = () => readDecisions(data, 200).find(row => row.requestId === requestId && row.decision === "user-approved");
+    await expect.poll(() => stored()?.actor, { timeout: 10_000 }).toMatchObject({ kind: "session", email: BOB });
+    expect((await api("GET", "/api/decisions", undefined, BOSS)).body.decisions).not.toContainEqual(expect.objectContaining({ requestId }));
+    expect(fixtureMessages(data, copy.automation.executionThreadId).find(m => m.card?.requestId === requestId)?.card?.answeredBy).toEqual({ kind: "session", name: "Bob", person: expect.stringMatching(/^p_/u) });
   }, 90_000);
 
   it("lets any member answer a card that names nobody, as before", async () => {

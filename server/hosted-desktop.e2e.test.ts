@@ -1,3 +1,4 @@
+import { fixtureMessages } from "./testing/registry.ts";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { createServer } from "node:http";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -229,8 +230,10 @@ it("keeps the bot's own engine on the cloud computer, and a failed place never b
       routineThread = (await apiOk("GET", "/api/routines")).runs.find((entry: any) => entry.id === run.id)?.threadId ?? "";
       return routineThread;
     }, { timeout: 15_000 }).not.toBe("");
-    expect((await control(["wait", "--bot", plain.id, "--task", routineThread, "--timeout", "30"])).status).toBe("failed");
-    expect((await lastRows(routineThread)).at(-1)).toBe("error: tools-off-model can't use a desktop. Choose a model that can, such as Claude or ChatGPT. Choose another model in Tools-off fixture's settings.");
+    await expect.poll(async () => (await apiOk("GET", "/api/routines")).runs.find((entry: any) => entry.id === run.id)?.status,
+      { timeout: 30_000 }).toBe("failed");
+    expect((await api("GET", `/api/threads/${routineThread}/messages`)).status).toBe(404);
+    expect(fixtureMessages(fixture.info.dataDir, routineThread).findLast(message => message.kind === "activity")?.tool?.name).toBe("error: tools-off-model can't use a desktop. Choose a model that can, such as Claude or ChatGPT. Choose another model in Tools-off fixture's settings.");
     expect(boxesCreated).toBe(2);
     await apiOk("PATCH", `/api/bots/${plain.id}`, { computer: null });
     await control(["send", "--bot", plain.id, "--task", plain.activeTaskId, "--text", "hello again"]);

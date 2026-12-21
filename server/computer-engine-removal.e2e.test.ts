@@ -213,9 +213,11 @@ describe("removing the Computer engine", () => {
       delete saved.computer;
       for (const task of saved.tasks) task.modelSelection = onEngine("claude-fable-5");
     });
-    // Iris: on Claude and Auto, with its open conversation switched to the engine.
+    // Iris kept Claude and pinned a desktop before task-specific model selection was retired.
     server.editSavedBot(mixed.id, saved => {
-      saved.tasks.find((task: any) => task.threadId === mixedConversation.threadId).modelSelection = onEngine("claude-fable-5");
+      Object.assign(saved.tasks.find((task: any) => task.threadId === mixedConversation.threadId), {
+        modelSelection: onEngine("claude-fable-5"), surface: "cloud", surfaceSource: "user",
+      });
     });
 
     await server.start();
@@ -244,11 +246,11 @@ describe("removing the Computer engine", () => {
     expect(movedMixed.modelSelection).toEqual(mixed.modelSelection);
     expect(movedMixed.computer).toBeUndefined();
     expect(await server.moveLines(mixed.threadId)).toEqual([]);
-    expect(await server.moveLines(mixedConversation.threadId))
-      .toEqual([`This conversation now uses ${ENGINE_NAME}. ${REMOVED} It still works on Iris's cloud desktop.`]);
+    expect(await server.moveLines(mixedConversation.threadId)).toEqual([]);
     const mixedTask = movedMixed.tasks.find((task: any) => task.threadId === mixedConversation.threadId);
-    expect(mixedTask.modelSelection).toEqual(replacement);
-    expect(mixedTask).toMatchObject({ surface: "cloud", surfaceAuto: true });
+    expect(mixedTask.modelSelection).toEqual(mixed.modelSelection);
+    expect(mixedTask.surface).toBe("cloud");
+    expect(mixedTask.surfaceAuto).toBeUndefined();
 
     const defaults = await server.api("GET", "/api/bot-defaults");
     expect(defaults.defaults.profile.modelSelection).toEqual(replacement);
@@ -263,7 +265,9 @@ describe("removing the Computer engine", () => {
     expect(await server.moveLines(main)).toEqual([starterLine]);
     expect(await server.moveLines(other)).toEqual([otherLine]);
     expect(await server.moveLines(auto.threadId)).toHaveLength(1);
-    expect(await server.moveLines(mixedConversation.threadId)).toHaveLength(1);
+    expect(await server.moveLines(mixedConversation.threadId)).toEqual([]);
+    expect((await server.bot(mixed.id)).tasks.find((task: any) => task.threadId === mixedConversation.threadId))
+      .toMatchObject({ modelSelection: mixed.modelSelection, surface: "cloud" });
 
     const cloudTurn = await server.turn(starter.id, main, "Take a screenshot of the cloud computer.");
     expect(cloudTurn.argv[cloudTurn.argv.indexOf("--model") + 1]).toBe(replacement.model);

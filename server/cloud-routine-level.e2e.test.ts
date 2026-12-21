@@ -12,6 +12,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { spawnWithSecrets } from "./cloud-home-start.ts";
 import { cloudPairingSignature } from "./cloud-home.ts";
+import { fixtureMessages } from "./testing/registry.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { CLOUD_OUTSIDE_KEY } from "./cloud-sharing.ts";
 import { CLOUD_NOBODY_KEY, markLeftBehind } from "./testing/cloud-left-behind.ts";
@@ -126,8 +127,14 @@ const idle = async (botId: string) => expect.poll(async () => (await api("GET", 
   { timeout: hostTimeout(15_000) }).toBe(false);
 const release = async (...botIds: string[]) => {
   writeFileSync(join(home, "release"), "");
-  for (const botId of botIds) await idle(botId);
-  rmSync(join(home, "release"), { force: true });
+  try {
+    for (const botId of botIds) await idle(botId);
+    await expect.poll(async () => (await api("GET", "/api/routines", { token: owner })).body.runs
+      .filter((run: any) => botIds.includes(run.botId) && ["running", "waiting"].includes(run.status)),
+      { timeout: hostTimeout(15_000) }).toEqual([]);
+  } finally {
+    rmSync(join(home, "release"), { force: true });
+  }
 };
 
 /** The bot's own agents tools, as its engine calls them during the turn the owner started. */
@@ -184,7 +191,7 @@ async function cardOf(threadId: string, dump: { mcpConfig: { mcpServers: Record<
   socket.write(`${JSON.stringify({ t: "ask", id: requestId, tool, input: {} })}\n`);
   let card: any;
   await expect.poll(async () => {
-    card = ((await api("GET", `/api/threads/${threadId}/messages`, { token: owner })).body.messages as any[]).find((message) => message.card?.requestId === requestId)?.card;
+    card = fixtureMessages(dataDir, threadId).find((message) => message.card?.requestId === requestId)?.card;
     return Boolean(card);
   }, { timeout: hostTimeout(15_000) }).toBe(true);
   socket.destroy();
@@ -316,7 +323,7 @@ it("gives the owner back a routine their bot made in their chat that an earlier 
   const runThread = (await api("GET", "/api/routines", { token: owner })).body.runs.find((run: any) => run.routineId === guests.body.routine.id && run.status === "waiting")?.threadId;
   await expect.poll(async () => {
     const threadId = runThread ?? (await api("GET", "/api/routines", { token: owner })).body.runs.find((run: any) => run.routineId === guests.body.routine.id)?.threadId;
-    return ((await api("GET", `/api/threads/${threadId}/messages`, { token: owner })).body.messages as any[]).find((message) => message.card?.requestId === requestId)?.card?.held;
+    return fixtureMessages(dataDir, threadId).find((message) => message.card?.requestId === requestId)?.card?.held;
   }, { timeout: hostTimeout(15_000) }).toBe("This routine was made before this update. Open it and save it once to run it with full access.");
   socket.destroy();
   await release(bot.id);
