@@ -193,6 +193,7 @@ function preloadStandIn(ipcBase: string, localOrigin: string, tab = "window"): s
   try { localStorage.setItem("omb-analytics-opt-out", "1"); localStorage.setItem("omb-email-gate", "skipped");
     for (const notice of ${JSON.stringify(NOTICES)}) localStorage.setItem(notice, "1"); } catch {}
   const listeners = new Map();
+  window.__ogbListening = channel => Boolean(listeners.get(channel)?.size);
   window.__ogbEmit = (channel, ...args) => { for (const listener of [...(listeners.get(channel) ?? [])]) listener({}, ...args); };
   let sent = 0;
   const call = async (channel, args) => {
