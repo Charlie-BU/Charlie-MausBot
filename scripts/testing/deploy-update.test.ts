@@ -57,8 +57,6 @@ function install(target: Record<string, unknown> = {}, extra: Record<string, unk
   writeFileSync(join(root, "bin", "docker"), `#!/bin/sh\nexec "${process.execPath}" "${FAKE}" "$@"\n`);
   chmodSync(join(root, "bin", "docker"), 0o755);
   const next = { ...NEW, ...target };
-  // A version that never answers is waited for; two seconds of that is enough here.
-  const wait = next.behaviour === "silent" ? { OMB_UPDATE_WAIT_S: "2" } : {};
   writeFileSync(join(fake, "state.json"), JSON.stringify({
     serial: 1, composeReadsPin: true, defaultImage: `${REPO}:latest`, dataVolume: "deploy_data", images: [OLD, next],
     containers: { omb: { id: "omb-1", image: OLD.id, status: "running", restarts: 0 }, caddy: { id: "caddy-1", status: "running" } },
@@ -67,6 +65,8 @@ function install(target: Record<string, unknown> = {}, extra: Record<string, unk
   writeFileSync(join(root, "stable.json"), stableRecord(next.version, next.refs[0]!));
   const state = () => JSON.parse(readFileSync(join(fake, "state.json"), "utf8"));
   const run = (args: string[] = [], options: { input?: string; env?: Record<string, string>; umask?: string } = {}) => {
+    // Only a silent upgrade needs the short clock. An explicit rollback starts the healthy old image.
+    const wait = next.behaviour === "silent" && !args.includes("--rollback") ? "2" : "120";
     const script = [join(deploy, "update.sh"), ...args];
     const command = options.umask ? ["-c", `umask ${options.umask}; exec bash "$0" "$@"`, ...script] : script;
     const result = spawnSync("bash", command, {
@@ -75,7 +75,7 @@ function install(target: Record<string, unknown> = {}, extra: Record<string, unk
         // sbin: sha256sum is /sbin/sha256sum on macOS.
         PATH: `${join(root, "bin")}:/usr/bin:/bin:/usr/sbin:/sbin`, HOME: root, FAKE_DOCKER_DIR: fake,
         OMB_STABLE_URL: `file://${join(root, "stable.json")}`, OMB_NEWEST_URL: `file://${join(root, "newest.json")}`,
-        OMB_UPDATE_POLL_S: "0", OMB_UPDATE_WAIT_S: "120", OMB_UPDATE_ENGINE_WAIT_S: "1", ...wait, ...options.env,
+        OMB_UPDATE_POLL_S: "0", OMB_UPDATE_WAIT_S: wait, OMB_UPDATE_ENGINE_WAIT_S: "1", ...options.env,
       },
     });
     return { ...result, said: result.stdout.trim().split("\n") };
