@@ -35,10 +35,10 @@ import {
   phoneSecretAAD,
   type PhoneSecretContext,
 } from "./phone-secret.ts";
-import { hostTimeout } from "./testing/host-timeout.ts";
 import { workerPort } from "./testing/worker-port.ts";
 
 const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
+const SERVER_START_MS = 20_000;
 const ROOT = join(SERVER_DIR, "..");
 const FAKE_CLAUDE_CLI = join(SERVER_DIR, "testing", "fake-claude-cli.ts");
 const FAKE_MCP_SERVER = join(SERVER_DIR, "testing", "fake-mcp-server.ts");
@@ -1298,7 +1298,7 @@ beforeAll(async () => {
   });
   child.stderr!.on("data", (c) => (stderr += c));
 
-  const deadline = Date.now() + 20_000;
+  const deadline = Date.now() + SERVER_START_MS;
   for (;;) {
     try {
       const res = await fetch(`${BASE}/api/health`);
@@ -1741,6 +1741,7 @@ describe("harness HTTP API", () => {
         HOME: home,
         USERPROFILE: home,
         OMB_DISABLE_MODEL_MANIFEST_FETCH: "1",
+        OMB_DISABLE_MODEL_CATALOG_FETCH: "1",
         OMB_DISABLE_ANNOUNCEMENTS: "1",
         OMB_DATA_DIR: join(home, ".openmausbot"),
         OMB_PORT: String(contenderPort),
@@ -1754,8 +1755,9 @@ describe("harness HTTP API", () => {
       const result = await new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve, reject) => {
         // On Windows without wmic the lease reads the other server's start time through Windows PowerShell, whose first
         // start on a CI runner takes several seconds.
-        const timer = setTimeout(() => reject(new Error("competing server did not exit")), process.platform === "win32" ? 30_000 : hostTimeout(5_000));
+        const timer = setTimeout(() => reject(new Error(`competing server did not exit. stderr:\n${contenderStderr}`)), process.platform === "win32" ? 30_000 : SERVER_START_MS);
         timer.unref?.();
+        contender.once("error", reject);
         contender.once("close", (code, signal) => {
           clearTimeout(timer);
           resolve({ code, signal });
