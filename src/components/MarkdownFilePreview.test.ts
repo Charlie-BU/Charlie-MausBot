@@ -20,7 +20,7 @@ describe("Markdown file chip (#4765)", () => {
   it("opens a preview from the file name and keeps saving on its own button", () => {
     const html = chip("report.md");
     expect(html).toMatch(/aria-label="Preview: report.md"[^>]*>[^]*report\.md/);
-    expect(html).toMatch(/class="bui-btn bui-btn-ghost bui-btn-sm bui-btn-icon" aria-label="Save a copy of report.md"/);
+    expect(html).toMatch(/aria-label="Save a copy of report\.md"[^>]*class="bui-btn bui-btn-ghost bui-btn-sm bui-btn-icon"/);
     expect(html).not.toContain("Preview page:");
   });
 

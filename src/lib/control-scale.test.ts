@@ -49,7 +49,7 @@ describe("control scale", () => {
       digest: { turnId: "t", botId: "b", threadId: "th", at: 1, durationMs: 1, tools: [{ name: "Read", count: 2, failed: 0 }],
         files: { changed: [], added: [], deleted: [] }, memory: [], reply: "", hookCoverage: "preview" },
     };
-    expect(renderToStaticMarkup(createElement(DigestChip, { message }))).toMatch(/class="ui-chip /);
+    expect(renderToStaticMarkup(createElement(DigestChip, { message }))).toMatch(/rounded-full bg-bui-surface[^"]*text-\[12px\] font-medium/);
     const html = renderToStaticMarkup(createElement(ChatMarkdown, { text: "run `pnpm test` now" }));
     expect(html).toContain('class="ui-code-chip break-words [unicode-bidi:isolate]"');
     expect(html).not.toContain("text-[13px]");

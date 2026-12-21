@@ -1,14 +1,24 @@
-.bui-inbox-button.bui-btn {
-  position: relative;
-  flex: none;
-  width: 36px;
-  height: 36px;
-  background: var(--b-surface);
-  box-shadow: var(--b-shadow-btn);
+@layer components {
+  .bui-inbox-button.bui-btn {
+    position: relative;
+    flex: none;
+    width: 36px;
+    height: 36px;
+    background: var(--b-surface);
+    box-shadow: var(--b-shadow-hairline);
+    transition: background-color 120ms var(--b-ease), color 120ms var(--b-ease), box-shadow 140ms var(--b-ease), transform 140ms var(--b-ease), opacity 140ms;
+  }
+
+  .bui-inbox-button.is-rail { background: transparent; box-shadow: none; border-radius: var(--b-r-control); }
+  .bui-inbox-button.bui-btn:hover:not(:disabled, [aria-pressed="true"]) { background: var(--b-hover); }
+  .bui-inbox-button.bui-btn[aria-pressed="true"] { background: var(--b-selected); }
 }
 
-.bui-inbox-button.is-rail { background: transparent; box-shadow: none; border-radius: var(--b-r-control); }
-.bui-inbox-button.bui-btn[aria-pressed="true"] { background: var(--b-ink); color: var(--b-on-ink); }
+/* Unlayered to outrank .bui's color reset when the scope sits on the button. */
+.bui-inbox-button.bui-btn { color: var(--b-ink-2); }
+.bui-inbox-button.bui-btn:hover:not(:disabled),
+.bui-inbox-button.bui-btn[aria-pressed="true"] { color: var(--b-ink); }
+
 .bui-inbox-dot, .bui-unread, .bui-mail-dot {
   flex: none;
   height: 6px;
@@ -18,7 +28,8 @@
 }
 
 .bui-inbox-dot { position: absolute; top: 6px; inset-inline-end: 6px; box-shadow: 0 0 0 1.5px var(--b-surface); }
-.bui-inbox-button[aria-pressed="true"] .bui-inbox-dot { background: currentColor; box-shadow: 0 0 0 1.5px var(--b-ink); }
+.bui-inbox-button:hover:not(:disabled, [aria-pressed="true"]) .bui-inbox-dot { box-shadow: 0 0 0 1.5px var(--b-hover); }
+.bui-inbox-button[aria-pressed="true"] .bui-inbox-dot { box-shadow: 0 0 0 1.5px var(--b-selected); }
 
 .bui-feed { background: var(--b-surface); }
 .bui-feed .bui-feed-head { align-items: center; gap: 4px; min-height: 54px; padding: 10px 16px; }

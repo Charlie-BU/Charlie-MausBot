@@ -18,17 +18,17 @@ import type { LocaleKey } from "@/locales";
 const DETAIL_LIMIT = 280;
 
 const COPY = {
-  working: { label: "routines.goal.working", tone: "text-bui-brand" },
-  completed: { label: "routines.goal.completed", tone: "text-bui-success" },
-  "needs-input": { label: "routines.goal.needs-input", tone: "text-bui-warning" },
-  blocked: { label: "routines.goal.blocked", tone: "text-bui-warning" },
-  "limit-reached": { label: "routines.goal.limit-reached", tone: "text-bui-warning" },
-  paused: { label: "routines.goal.paused", tone: "text-bui-warning" },
-  stopped: { label: "routines.goal.stopped", tone: "text-bui-muted" },
-  failed: { label: "routines.goal.failed", tone: "text-bui-danger" },
+  working: { label: "routines.goal.working", pill: "bg-bui-brand-tint text-bui-brand-ink" },
+  completed: { label: "routines.goal.completed", pill: "bg-bui-green-tint text-bui-success" },
+  "needs-input": { label: "routines.goal.needs-input", pill: "bg-bui-orange-tint text-bui-warning" },
+  blocked: { label: "routines.goal.blocked", pill: "bg-bui-orange-tint text-bui-warning" },
+  "limit-reached": { label: "routines.goal.limit-reached", pill: "bg-bui-orange-tint text-bui-warning" },
+  paused: { label: "routines.goal.paused", pill: "bg-bui-orange-tint text-bui-warning" },
+  stopped: { label: "routines.goal.stopped", pill: "bg-bui-inset text-bui-muted" },
+  failed: { label: "routines.goal.failed", pill: "bg-bui-danger-tint text-bui-danger" },
 } satisfies Record<
   GroupGoalRunCardData["status"],
-  { label: LocaleKey; tone: string }
+  { label: LocaleKey; pill: string }
 >;
 
 function compact(value: string | undefined, limit: number): string {
@@ -78,16 +78,16 @@ export function GoalRunCard({ message, solo = false, onStop }: { message: Messag
   return (
     <section
       aria-label={t("routines.goal.runLabel", { status: t(copy.label) })}
-      className="w-full max-w-[680px] py-1"
+      className="w-full max-w-[680px] rounded-bui-card bg-bui-surface px-3.5 py-3 shadow-bui-card"
     >
       <div className="flex items-start gap-3">
         <div className="mt-0.5 shrink-0">
           <StatusIcon status={run.status} />
         </div>
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <h3 className="truncate text-[14px] font-semibold text-bui-ink">{goal || t("routines.goal.groupGoal")}</h3>
-            <span aria-live="polite" className={cn("text-[12px] font-medium", copy.tone)}>
+            <span aria-live="polite" className={cn("inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium leading-4", copy.pill)}>
               {t(copy.label)}
             </span>
           </div>

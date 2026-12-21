@@ -83,9 +83,9 @@ export function BurstCard({ card }: { card: BurstCardData }) {
   const failedNames = card.failed?.map((one) => one.title).join(", ");
   return (
     <section aria-label={t("burst.statusLabel", { status: headline(card) })}
-      className="w-full max-w-[680px] rounded-2xl border border-bui-line bg-bui-surface px-3.5 py-3 shadow-bui-card">
+      className="w-full max-w-[680px] rounded-bui-window bg-bui-surface px-3.5 py-3 shadow-bui-card">
       <div className="flex items-start gap-3">
-        <div className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-xl bg-bui-inset">
+        <div className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-bui-control bg-bui-inset shadow-bui-hairline">
           {card.phase === "running" || card.phase === "merging"
             ? <Loader2 aria-hidden="true" className="size-4 animate-spin text-bui-brand" />
             : <Layers aria-hidden="true" className="size-4 text-bui-muted" />}
@@ -171,7 +171,7 @@ export function BurstRows({ botId, rows }: { botId: string; rows: BurstChildRow[
   const { state, dispatch } = useStore();
   const showThreads = useShowThreads();
   return (
-    <ul className="bui-scroll max-h-[280px] space-y-0.5 overflow-y-auto pt-1.5">
+    <ul className="bui-scroll mt-2 max-h-[280px] space-y-0.5 overflow-y-auto border-t border-dashed border-bui-line pt-2">
       {rows.map((row) => {
         const label = (
           <>

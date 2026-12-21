@@ -16,8 +16,8 @@ export function DataResultChip({ message }: { message: Message }) {
   const companion = window.ogb?.remoteClient?.active === true;
   const available = !companion && state.bots.some((bot) => bot.id === result.botId);
   return (
-    <div data-data-result={result.cardId} className="w-full max-w-[min(var(--chat-prose-max),var(--chat-card-pct))] overflow-hidden rounded-bui-card border border-bui-line bg-bui-surface text-sm">
-      <div className="flex items-center gap-3 px-3 py-2">
+    <div data-data-result={result.cardId} className="w-full max-w-[min(var(--chat-prose-max),var(--chat-card-pct))] overflow-hidden rounded-bui-card bg-bui-surface text-sm shadow-bui-card">
+      <div className="flex items-center gap-3 px-3.5 py-2.5">
         <Icon size={16} className="shrink-0 text-bui-muted" aria-hidden="true" />
         {result.sql ? <BuiButton variant="text" aria-expanded={expanded} aria-controls={queryId}
           onClick={() => setExpanded(!expanded)} className="flex min-w-0 items-center gap-1.5 font-medium text-bui-ink">
@@ -33,9 +33,9 @@ export function DataResultChip({ message }: { message: Message }) {
           {t("data.openResult")}<ArrowUpRight size={13} aria-hidden="true" />
         </BuiButton>
       </div>
-      {result.sql && expanded && <div id={queryId} className="border-t border-bui-line px-3 py-2">
+      {result.sql && expanded && <div id={queryId} className="border-t border-dashed border-bui-line bg-bui-inset/45 px-3.5 py-2.5">
         <div className="mb-1 text-[11px] font-medium text-bui-muted">{t("data.card.sql")}</div>
-        <pre dir="ltr" className="max-h-64 overflow-auto rounded-bui-control bg-bui-inset p-2.5 font-mono text-xs whitespace-pre-wrap break-words text-bui-ink"><code>{result.sql}</code></pre>
+        <pre dir="ltr" className="max-h-64 overflow-auto rounded-bui-control bg-bui-inset p-2.5 font-mono text-xs whitespace-pre-wrap break-words text-bui-ink shadow-bui-hairline"><code>{result.sql}</code></pre>
       </div>}
       {chart && <InlineDataChart botId={result.botId} cardId={result.cardId} title={result.title} />}
     </div>

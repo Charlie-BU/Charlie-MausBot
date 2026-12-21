@@ -52,23 +52,23 @@ export function RichTable({ columns, rows, name = t("table.title"), filePreview 
   };
   const search = (className: string) => (
     <label className={className}>
-      <Search size={13} aria-hidden="true" />
-      <BuiInput value={query} onChange={setQuery} aria-label={t("table.search")}
-        placeholder={t("table.search")} className="bui-table-search" />
+      <Search size={13} aria-hidden="true" className="shrink-0 text-bui-faint" />
+      <BuiInput unstyled value={query} onChange={setQuery} aria-label={t("table.search")}
+        placeholder={t("table.search")} className="bui-table-search min-w-0 flex-1 bg-transparent text-[13px] text-bui-ink outline-none placeholder:text-bui-faint" />
     </label>
   );
   const sortBy = (column: number) => setSort(sort?.column !== column ? { column, descending: false } : !sort.descending ? { column, descending: true } : null);
   return <div className="chat-table">
-    <div className={cn("rich-table max-w-full overflow-hidden rounded-bui-card border border-bui-line bg-bui-surface text-bui-ink",
+    <div className={cn("rich-table max-w-full overflow-hidden rounded-bui-card bg-bui-surface text-bui-ink shadow-bui-card",
       filePreview ? "w-full" : "w-fit min-w-[min(100%,var(--chat-prose-max))]")} dir="ltr">
-      <div className="flex flex-wrap items-center gap-1 border-b border-bui-line px-2 py-1.5">
-        {search("flex min-w-24 flex-1 items-center gap-2 px-1 text-bui-muted")}
-        <BuiButton variant="ghost" size="sm" aria-label={t("table.wrap")} data-bui-hint={t("table.wrap")} aria-pressed={wrap} onClick={() => setWrap(!wrap)} icon={<WrapText size={14} />} />
-        <BuiButton variant="ghost" size="sm" aria-label={t("table.copy")} data-bui-hint={t("table.copy")} onClick={() => void copy()} icon={copyState === "copied" ? <Check size={14} /> : <Copy size={14} />} />
+      <div className="flex min-h-11 flex-wrap items-center gap-1.5 border-b border-bui-line bg-bui-surface px-2.5 py-1.5">
+        {search("flex h-8 min-w-28 flex-1 items-center gap-2 rounded-bui-control bg-bui-inset px-2.5 text-bui-muted shadow-bui-hairline transition-shadow focus-within:ring-2 focus-within:ring-bui-brand/35")}
+        <BuiButton variant="ghost" size="sm" aria-label={t("table.wrap")} data-bui-hint={t("table.wrap")} aria-pressed={wrap} onClick={() => setWrap(!wrap)} className={cn(wrap && "bg-bui-selected text-bui-ink")} icon={<WrapText size={14} />} />
+        <BuiButton variant="ghost" size="sm" aria-label={t("table.copy")} data-bui-hint={t("table.copy")} onClick={() => void copy()} icon={copyState === "copied" ? <Check size={14} className="text-bui-success" /> : <Copy size={14} />} />
         <BuiButton variant="ghost" size="sm" aria-label={t("table.download")} data-bui-hint={t("table.download")} onClick={download} icon={<Download size={14} />} />
       </div>
       <TableViewport columns={columns} rows={rows} order={order} name={name} wrap={wrap} large={filePreview} sort={sort} direction={direction} headless={headless} onSort={sortBy} />
-      <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-bui-line px-3 py-2 text-[11px] text-bui-muted">
+      <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-bui-line bg-bui-inset/60 px-3.5 py-1.5 text-[11px] font-medium tabular-nums text-bui-muted">
         <span role="status">{t("table.count", { shown: order.length.toLocaleString(intlLocale()), total: rows.length.toLocaleString(intlLocale()), columns: columns.length })}</span>
         {copyState !== "idle" && <span role={copyState === "failed" ? "alert" : "status"}>{t(copyState === "failed" ? "table.copyFailed" : "table.copied")}</span>}
       </footer>
@@ -219,26 +219,26 @@ function TableViewport({ columns, rows, order, name, wrap, large, sort, onSort, 
   const header = (column: TableColumn, index: number) => column.content ?? (column.text || t("table.column", { number: index + 1 }));
   const arrow = (index: number, className?: string) => sort?.column === index && sort.descending ? <ArrowDown size={12} className={className} /> : <ArrowUp size={12} className={cn(className, sort?.column !== index && "opacity-35")} />;
   return <div ref={scroll} tabIndex={fit ? undefined : 0} role="region" aria-label={name}
-    className="overflow-auto overscroll-x-contain touch-pan-x touch-pan-y focus-visible:outline-none focus-visible:inset-ring-2 focus-visible:inset-ring-bui-brand/60"
+    className="bui-scroll overflow-auto overscroll-x-contain touch-pan-x touch-pan-y focus-visible:outline-none focus-visible:inset-ring-2 focus-visible:inset-ring-bui-brand/60"
     style={{ maxHeight: large ? "65dvh" : virtual || !wrap ? 400 : undefined }} data-fit={fit || undefined}>
-    <table dir={direction} aria-label={name} aria-rowcount={order.length + 1} className={cn("border-separate border-spacing-0 text-[14px]", fit ? "w-full table-auto" : "min-w-full table-fixed")} style={fit ? undefined : { width: widths.reduce((a, b) => a + b, 0) }}>
+    <table dir={direction} aria-label={name} aria-rowcount={order.length + 1} className={cn("border-separate border-spacing-0 text-[13px]", fit ? "w-full table-auto" : "min-w-full table-fixed")} style={fit ? undefined : { width: widths.reduce((a, b) => a + b, 0) }}>
       {!fit && <colgroup>{widths.map((width, index) => <col key={index} style={{ width }} />)}</colgroup>}
-      <thead ref={heading} hidden={headless} className="sticky top-0 z-10 bg-bui-canvas"><tr aria-rowindex={1}>
+      <thead ref={heading} hidden={headless} className="sticky top-0 z-10 bg-bui-inset"><tr aria-rowindex={1}>
         {columns.map((column, index) => <th key={index} scope="col" aria-sort={sort?.column === index ? sort.descending ? "descending" : "ascending" : "none"}
-          className={"h-10 border-b border-bui-line px-3 py-2 font-medium"} style={{ textAlign: alignment(column, index) }}>
+          className="h-9 border-b border-e border-bui-line border-e-bui-line-soft px-3.5 py-1.5 text-[12px] font-semibold text-bui-muted last:border-e-0" style={{ textAlign: alignment(column, index) }}>
           <div className="inline-flex max-w-full items-center gap-1 whitespace-nowrap" style={fit ? { minWidth: minimums[index] } : undefined}>
             <span dir="auto" className="min-w-0 truncate" {...(column.text ? bind(`heading:${index}`, column.text) : {})}>{header(column, index)}</span>
-            <BuiButton variant="ghost" size="sm" className="size-5" aria-label={sortLabel(column, index)} data-bui-hint={sortLabel(column, index)} onClick={() => onSort(index)} icon={arrow(index)} />
+            <BuiButton variant="ghost" size="xs" className="size-5 rounded-bui-chip" aria-label={sortLabel(column, index)} data-bui-hint={sortLabel(column, index)} onClick={() => onSort(index)} icon={arrow(index)} />
           </div>
         </th>)}
       </tr></thead>
       <tbody>
         {before > 0 && <tr aria-hidden="true"><td colSpan={columns.length} style={{ height: before, padding: 0 }} /></tr>}
         {items.map((item) => <tr key={item.key} data-index={item.index} ref={virtual ? virtualizer.measureElement : undefined} aria-rowindex={item.index + 2}
-          className={item.index % 2 ? "bg-bui-inset/35 interaction:bg-bui-hover" : "interaction:bg-bui-hover"}>
+          className="transition-colors duration-100 interaction:bg-bui-hover">
           {columns.map((column, index) => {
             const cell = rows[order[item.index]!]![index];
-            return <td key={index} className={"border-b border-bui-line/20 px-3 py-2.5 align-top tabular-nums"} style={{ textAlign: cell?.align ?? alignment(column, index), verticalAlign: cell?.vAlign }}>
+            return <td key={index} className="border-b border-e border-bui-line-soft px-3.5 py-2.5 align-top leading-5 text-bui-ink tabular-nums last:border-e-0" style={{ textAlign: cell?.align ?? alignment(column, index), verticalAlign: cell?.vAlign }}>
               <div dir="auto" {...(!wrap && cell?.text ? bind(`${item.key}:${index}`, cell.text) : {})} className={wrap ? "whitespace-pre-wrap break-words [overflow-wrap:anywhere]" : "truncate"}>{cell?.content ?? cell?.text}</div>
             </td>;
           })}

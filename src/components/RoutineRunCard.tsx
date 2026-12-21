@@ -13,13 +13,13 @@ import { formatTime, openThread, useStore, type Message } from "@/state/store";
 const DETAIL_LIMIT = 280;
 
 const COPY = {
-  queued: { label: "routines.status.queued", tone: "text-bui-muted" },
-  running: { label: "routines.status.running", tone: "text-bui-link" },
-  waiting: { label: "routines.status.waiting", tone: "text-bui-warning" },
-  completed: { label: "routines.status.completed", tone: "text-bui-muted" },
-  failed: { label: "routines.status.failed", tone: "text-bui-danger" },
-  cancelled: { label: "routines.status.cancelled", tone: "text-bui-muted" },
-  missed: { label: "routines.status.missed", tone: "text-bui-danger" },
+  queued: { label: "routines.status.queued", tone: "bg-bui-inset text-bui-muted shadow-bui-hairline" },
+  running: { label: "routines.status.running", tone: "bg-bui-brand-tint text-bui-brand-ink" },
+  waiting: { label: "routines.status.waiting", tone: "bg-bui-orange-tint text-bui-warning" },
+  completed: { label: "routines.status.completed", tone: "bg-bui-green-tint text-bui-success" },
+  failed: { label: "routines.status.failed", tone: "bg-bui-red-tint text-bui-danger" },
+  cancelled: { label: "routines.status.cancelled", tone: "bg-bui-inset text-bui-muted shadow-bui-hairline" },
+  missed: { label: "routines.status.missed", tone: "bg-bui-red-tint text-bui-danger" },
 } satisfies Record<
   RoutineRunCardData["status"],
   { label: LocaleKey; tone: string }
@@ -27,11 +27,11 @@ const COPY = {
 
 const GOAL_COPY = {
   completed: COPY.completed,
-  "needs-input": { label: "routines.goal.needs-input", tone: "text-bui-warning" },
-  blocked: { label: "routines.goal.blocked", tone: "text-bui-danger" },
-  "limit-reached": { label: "routines.goal.limit-reached", tone: "text-bui-warning" },
-  paused: { label: "routines.goal.paused", tone: "text-bui-warning" },
-  stopped: { label: "routines.goal.stopped", tone: "text-bui-muted" },
+  "needs-input": { label: "routines.goal.needs-input", tone: "bg-bui-orange-tint text-bui-warning" },
+  blocked: { label: "routines.goal.blocked", tone: "bg-bui-red-tint text-bui-danger" },
+  "limit-reached": { label: "routines.goal.limit-reached", tone: "bg-bui-orange-tint text-bui-warning" },
+  paused: { label: "routines.goal.paused", tone: "bg-bui-orange-tint text-bui-warning" },
+  stopped: { label: "routines.goal.stopped", tone: "bg-bui-inset text-bui-muted shadow-bui-hairline" },
   failed: COPY.failed,
 } satisfies Record<
   NonNullable<RoutineRunCardData["goalStatus"]>,
@@ -72,7 +72,7 @@ export function RoutineRunCard({
   const copy = run.goalStatus
     ? GOAL_COPY[run.goalStatus]
     : run.status === "queued" && run.deferredAt != null
-      ? { label: "routines.status.deferred" as const, tone: "text-bui-warning" }
+      ? { label: "routines.status.deferred" as const, tone: "bg-bui-orange-tint text-bui-warning" }
       : COPY[run.status];
   const detail = compactDetail(
     run.status === "failed" || run.status === "missed"
@@ -84,18 +84,18 @@ export function RoutineRunCard({
   return (
     <section
       aria-label={t("routines.run.cardLabel", { name: run.routineName, status: t(copy.label) })}
-      className="w-full max-w-[680px] rounded-bui-card border border-bui-line/45 bg-bui-surface px-4 py-3"
+      className="w-full max-w-[640px] rounded-bui-card bg-bui-surface px-4 py-3 shadow-bui-card"
     >
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+          <div className="flex flex-wrap items-center gap-2">
             <h3 className="truncate text-[14px] font-semibold text-bui-ink">{run.routineName}</h3>
-            <span aria-live="polite" className={cn("inline-flex items-center gap-1 text-[12px] font-semibold", copy.tone)}>
+            <span aria-live="polite" className={cn("inline-flex h-5 items-center gap-1 rounded-full px-2 text-[11px] font-medium", copy.tone)}>
               {run.status === "running" && !run.goalStatus && <IconLoader aria-hidden="true" className="size-3" />}
               {t(copy.label)}
             </span>
           </div>
-          <time dateTime={new Date(run.scheduledFor ?? message.at).toISOString()} className="mt-0.5 block text-[12px] text-bui-muted">
+          <time dateTime={new Date(run.scheduledFor ?? message.at).toISOString()} className="mt-1 block text-[12px] tabular-nums text-bui-faint">
             {routineDateTime(run.scheduledFor ?? message.at)}
           </time>
           {detail && <p className="mt-1.5 text-[13px] leading-relaxed text-bui-muted">{detail}</p>}
@@ -104,18 +104,13 @@ export function RoutineRunCard({
           </BuiDisclosure>}
         </div>
         {onOpen && run.executionThreadId && (
-          <BuiButton variant="ghost"
+          <BuiButton variant="default" size="sm"
             onClick={onOpen}
             aria-label={t("routines.run.actionFor", { action: actionLabel, name: run.routineName })}
-            className={cn("h-auto p-0 whitespace-normal",
-              "flex shrink-0 items-center gap-1 rounded-bui-chip px-2 py-1 text-[12px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-bui-brand",
-              run.goalStatus === "needs-input"
-                ? "bg-bui-orange-tint text-bui-warning interaction:bg-bui-orange-tint"
-                : "text-bui-muted interaction:bg-bui-hover hover:text-bui-ink",
-            )}
+            className={cn("shrink-0", run.goalStatus === "needs-input" && "bg-bui-orange-tint text-bui-warning shadow-none hover:bg-bui-orange-tint")}
           >
             {actionLabel}
-            <ArrowRight aria-hidden="true" size={13} />
+            <ArrowRight aria-hidden="true" size={13} className="rtl:-scale-x-100" />
           </BuiButton>
         )}
       </div>
@@ -140,13 +135,13 @@ export function RoutineRunRow({ message, botId }: { message: Message; botId: str
   );
 }
 
-const captionClass = "-mb-2 flex min-w-0 items-center gap-1.5 pl-0.5 text-[11px] text-bui-muted";
+const captionClass = "flex min-w-0 items-center gap-1.5 ps-1 text-[12px] leading-4 text-bui-muted";
 
 function CaptionHeading({ name, at, tone }: { name: string; at: number; tone: string }) {
   return <>
     <Zap aria-hidden="true" size={12} className={cn("shrink-0", tone)} />
     <span className="truncate font-medium text-bui-muted">{name}</span>
-    <time className="shrink-0" dateTime={new Date(at).toISOString()}>· {formatTime(at)}</time>
+    <time className="shrink-0 tabular-nums text-bui-faint" dateTime={new Date(at).toISOString()}>· {formatTime(at)}</time>
   </>;
 }
 
@@ -172,7 +167,7 @@ export function AutomationCaption({ message, line, botId }: { message: Message; 
         <BuiButton variant="text"
           onClick={() => openThread(dispatch, { botId, threadId: line.executionThreadId }, state, showThreads)}
           aria-label={t("chat.automation.openRunFor", { name: line.name })}
-          className="shrink-0 rounded px-1 interaction:bg-bui-hover hover:text-bui-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-bui-brand"
+          className="h-5 shrink-0 rounded-bui-chip px-1.5 text-[12px] font-medium text-bui-muted hover:bg-bui-hover hover:text-bui-ink hover:no-underline"
         >
           {t("chat.automation.openRun")}
         </BuiButton>

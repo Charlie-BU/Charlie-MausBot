@@ -249,7 +249,7 @@ export function MermaidDiagram({ code }: MermaidDiagramProps) {
   useEffect(() => {
     if (typeof MutationObserver === "undefined" || typeof document === "undefined") return;
     const observer = new MutationObserver(() => setSkinEpoch((epoch) => epoch + 1));
-    observer.observe(document.documentElement, { subtree: false, attributeFilter: ["data-skin", "class"] });
+    observer.observe(document.documentElement, { subtree: false, attributeFilter: ["data-skin", "data-bui-theme", "class"] });
     return () => observer.disconnect();
   }, []);
 
@@ -308,7 +308,7 @@ export function MermaidDiagram({ code }: MermaidDiagramProps) {
   </>;
 
   return (
-    <div ref={frame} dir="ltr" className="my-2 overflow-hidden rounded-[var(--b-r-card)] bg-bui-surface shadow-bui-card">
+    <div ref={frame} dir="ltr" className="my-2 overflow-hidden rounded-bui-card bg-bui-surface shadow-bui-card">
       <div className="flex min-h-10 items-center justify-between gap-2 border-b border-bui-line px-3.5 py-1.5 text-[12px]">
         <span title={t("chat.mermaid.title")} className="min-w-0 truncate font-mono text-[12px] font-medium leading-none text-bui-ink select-none">
           {t("chat.mermaid.title")}
@@ -319,7 +319,7 @@ export function MermaidDiagram({ code }: MermaidDiagramProps) {
             size="xs"
             onClick={() => setShowSource((visible) => !visible)}
             className={cn(
-              "h-6 rounded-[6px] px-1.5 text-[11.5px] font-medium",
+              "h-6 rounded-bui-chip px-2 text-[12px] font-medium",
               showSource ? "bg-bui-brand-tint text-bui-brand-ink" : "text-bui-muted hover:text-bui-ink",
             )}
             title={t(showSource ? "chat.mermaid.hideSourceTitle" : "chat.mermaid.showSourceTitle")}
@@ -334,7 +334,7 @@ export function MermaidDiagram({ code }: MermaidDiagramProps) {
             size="xs"
             onClick={copy}
             className={cn(
-              "h-6 rounded-[6px] px-1.5 text-[11.5px] font-medium",
+              "h-6 rounded-bui-chip px-2 text-[12px] font-medium",
               copied === "failed" ? "text-bui-danger" : copied === "copied" ? "text-bui-success" : "text-bui-muted hover:text-bui-ink",
             )}
             title={copied === "copied" ? t("chat.code.copied") : copied === "failed" ? t("common.copyFailed") : t("chat.mermaid.copy")}

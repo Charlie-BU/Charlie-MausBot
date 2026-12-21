@@ -36,7 +36,7 @@ describe("the Apps faces", () => {
 
   it("is a rounded 36px puzzle button on the collapsed rail, named for screen readers", () => {
     const html = renderToStaticMarkup(createElement(SidebarConnectApps, { circle: true }));
-    expect(html).toMatch(/class="bui-btn bui size-9 rounded-full [^"]*"[^>]*data-tour="nav-apps"[^>]*aria-label="Apps" data-bui-hint="Apps"/);
+    expect(html).toMatch(/data-tour="nav-apps"[^>]*aria-label="Apps" data-bui-hint="Apps"[^>]*class="bui-btn bui size-9 rounded-full [^"]*"/);
     expect(html).toContain("lucide-puzzle");
     expect(html).not.toContain("data-app-face");
   });

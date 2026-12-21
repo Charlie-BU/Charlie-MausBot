@@ -64,7 +64,7 @@ describe("NewMessagesDivider", () => {
     expect(html).toContain('aria-hidden="true"');
     expect(html).toContain(">New<");
     expect(html).toContain("text-[11px]");
-    expect(html).toContain("text-accent-text");
+    expect(html).toContain("text-bui-brand-ink");
     expect(html.match(/h-px flex-1/g)).toHaveLength(2);
     expect(html).toContain("rtl:bg-linear-to-l");
     expect(html).toContain("motion-reduce:transition-none");

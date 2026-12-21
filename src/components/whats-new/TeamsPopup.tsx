@@ -40,7 +40,7 @@ function TeamsPicture() {
       <span className="absolute -left-7 -top-7"><MausAvatar color="chrome" size={56} state="idle" animated={animated} trackPointer={false} /></span>
       {FACES.map((face, index) => <span key={face.name} data-teams-face={face.name}
         className="teams-face-in absolute flex size-9 items-center justify-center rounded-full text-[14px] font-semibold ring-2 ring-bui-surface"
-        style={{ left: face.x - 18, top: face.y - 18, color: `var(--identity-${face.color})`, background: `color-mix(in srgb, var(--identity-${face.color}) 22%, var(--b-elevated))`,
+        style={{ left: face.x - 18, top: face.y - 18, color: `var(--identity-${face.color})`, background: `color-mix(in srgb, var(--identity-${face.color}) 22%, var(--b-surface-raised))`,
           "--face": index, "--from-x": `${Math.sign(face.x) * 14}px` } as CSSProperties}>{face.name[0]}</span>)}
     </div>
   </div>;

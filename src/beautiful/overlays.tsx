@@ -372,6 +372,7 @@ function DialogSurface({
       aria-busy={busy}
       role={role === "alertdialog" ? role : undefined}
       ref={attachNative}
+      data-look="dialog"
       id={id}
       {...dataAttributes}
       {...nativeScope}
@@ -416,6 +417,7 @@ function DialogSurface({
     >
       <div
         {...dataAttributes}
+        data-look="dialog"
         id={id}
         ref={ref}
         tabIndex={-1}

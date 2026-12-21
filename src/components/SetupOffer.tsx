@@ -108,11 +108,11 @@ export function SetupOffer({ botId, threadId, message, transcript }: { botId: st
 
   return (
     <section data-setup-card={message.id} aria-label={title} aria-busy={busy || pending || updating || undefined} onKeyDown={quiet || pending ? undefined : byLetter}
-      className="w-full max-w-[min(var(--chat-bubble-max),var(--chat-bubble-pct))] rounded-[18px] bg-bui-surface px-2 pb-2 pt-3 ring-[0.5px] ring-bui-line">
+      className="w-full max-w-[min(var(--chat-bubble-max),var(--chat-bubble-pct))] rounded-bui-window bg-bui-surface px-2 pb-2 pt-3 shadow-bui-card">
       <div className="flex items-start justify-between gap-2 ps-3 pe-1">
         <div className="min-w-0">
           <h3 dir="auto" className="py-px text-[16px] font-semibold leading-[22px] text-bui-ink">{title}</h3>
-          {!settled && <p dir="auto" className="text-[13px] leading-[18px] text-bui-faint">{t("chat.setupCard.hint", { name: bot.name })}</p>}
+          {!settled && <p dir="auto" className="text-[13px] leading-[18px] text-bui-muted">{t("chat.setupCard.hint", { name: bot.name })}</p>}
         </div>
         {!settled && <BuiButton variant="ghost" size="xs" onClick={close} aria-label={t("common.close")} title={t("common.close")}
           className="-mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full p-0 text-bui-faint interaction:bg-bui-hover hover:text-bui-muted">
@@ -126,18 +126,18 @@ export function SetupOffer({ botId, threadId, message, transcript }: { botId: st
           </div>
         ))}
       </div> : <div key={choices.join("\n")} data-setup-updating={updating ? "" : undefined}
-        className={cn("mt-2 flex flex-col", updating ? "motion-safe:animate-pulse" : waitedOnce.current && "motion-safe:animate-msg-in")}>
+        className={cn("mt-2 flex flex-col gap-0.5", updating ? "motion-safe:animate-pulse" : waitedOnce.current && "motion-safe:animate-msg-in")}>
         {options.map((option, index) => (
           <BuiButton key={option.label} variant="text" data-ask-choice="" disabled={quiet || busy} onClick={option.pick}
-            className={cn("group flex h-auto min-h-10 w-full items-center justify-between gap-3 whitespace-normal rounded-lg px-3 py-2 text-start font-normal shadow-none hover:no-underline",
+            className={cn("group flex h-auto min-h-10 w-full items-center justify-between gap-3 whitespace-normal rounded-bui-control px-3 py-2 text-start font-normal shadow-none hover:no-underline",
               quiet ? "cursor-default" : "interaction:bg-bui-hover disabled:cursor-default")}>
             <span dir="auto" className={cn("min-w-0 flex-1 break-words text-[14px] leading-5", quiet ? "text-bui-faint" : "text-bui-ink")}>{option.label}</span>
-            <kbd className="shrink-0 font-mono text-[12px] text-bui-faint">{LETTERS[index]}</kbd>
+            <kbd className="shrink-0 rounded-bui-chip bg-bui-inset px-1.5 py-0.5 font-mono text-[11px] text-bui-muted shadow-bui-hairline">{LETTERS[index]}</kbd>
           </BuiButton>
         ))}
       </div>}
       {settled && answer && (
-        <div data-setup-answer="" className="mx-3 mb-1 mt-1.5 border-t border-bui-soft pt-2.5">
+        <div data-setup-answer="" className="mx-3 mb-1 mt-1.5 border-t border-dashed border-bui-line pt-2.5">
           <div className="text-[12px] leading-4 text-bui-faint">{t("chat.setupCard.answer")}</div>
           <div dir="auto" className="mt-0.5 break-words text-[14px] leading-5 text-bui-ink">{answer.text}</div>
         </div>

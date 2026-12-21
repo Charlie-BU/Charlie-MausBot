@@ -11,7 +11,6 @@ import { saveWebhookCredential, webhookCredentialStore } from "@/lib/webhook-cre
 import { api, ApiError, useStore, type OptionCardData } from "@/state/store";
 import { appWaitingLine } from "@/lib/app-automations";
 import { useAppTriggers } from "@/lib/app-triggers";
-import { STATUS_TEXT_ACTION } from "./AskCard";
 import { useAllAutomationActions } from "./automations/app-actions";
 
 // The editors live with the Automations page; a chat only loads one when Edit is pressed.
@@ -71,24 +70,29 @@ export function TriggerCard({ card, threadId }: { card: OptionCardData; threadId
   };
   const visibleBots = state.bots.filter((bot) => !bot.hidden);
 
+  const actionChip = "inline-flex h-6 shrink-0 items-center rounded-bui-chip px-2 text-[12px] font-medium text-bui-muted shadow-none transition-colors hover:bg-bui-hover hover:text-bui-ink hover:no-underline focus-visible:outline-2 focus-visible:outline-bui-brand";
+
   return (
-    <section data-trigger-card={automation.id} data-automation-status={status.state} aria-label={sentence} className="w-full max-w-[640px] rounded-bui-card border border-bui-line/45 bg-bui-surface px-3.5 py-2.5 text-[13px]">
-      <div className="flex items-start gap-2">
-        <Zap size={14} className={cn("mt-0.5 shrink-0", status.state === "needs-you" ? "text-bui-warning" : automation.enabled ? "text-bui-link" : "text-bui-muted")} />
-        <BuiButton variant="link" onClick={() => dispatch({ type: "showRoutines", view: "list", routineId: automation.id })} className="min-w-0">
+    <section data-trigger-card={automation.id} data-automation-status={status.state} aria-label={sentence} className="w-full max-w-[600px] overflow-hidden rounded-bui-card bg-bui-surface text-[13px] shadow-bui-card">
+      <div className="flex items-start gap-2.5 px-3.5 pt-3 pb-2.5">
+        <Zap size={15} className={cn("mt-0.5 shrink-0", status.state === "needs-you" ? "text-bui-warning" : automation.enabled ? "text-bui-green" : "text-bui-faint")} aria-hidden="true" />
+        <BuiButton variant="text" onClick={() => dispatch({ type: "showRoutines", view: "list", routineId: automation.id })} className="min-w-0 flex-1 justify-start text-start text-[13px] font-medium leading-5 text-bui-ink hover:text-bui-brand-ink hover:no-underline">
           {t("automations.card.setUp", { sentence })}
         </BuiButton>
       </div>
-      <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 pl-[22px] text-[12px]">
-        <span className={cn("min-w-0 flex-1 basis-48 truncate", status.state === "needs-you" ? "text-bui-warning" : "text-bui-muted")} title={line}>{line}</span>
-        <span className="flex max-w-full flex-wrap items-baseline gap-1 text-bui-muted">
-          {status.state !== "done" && <><BuiButton variant="text" disabled={Boolean(actions.busy)} onClick={() => void actions.toggle(automation)} className={STATUS_TEXT_ACTION}>{automation.enabled ? t("automations.pause") : t("automations.resume")}</BuiButton><span aria-hidden="true">·</span></>}
-          <BuiButton variant="text" onClick={() => setEditing(true)} className={STATUS_TEXT_ACTION}>{t("automations.edit")}</BuiButton>
-          {automation.kind === "webhook" && <><span aria-hidden="true">·</span><BuiButton variant="text" disabled={Boolean(actions.busy)} onClick={() => void actions.copyAddress(automation.id)} className={STATUS_TEXT_ACTION}>{actions.copied === automation.id ? t("automations.address.copied") : t("automations.address.copy")}</BuiButton></>}
-          {threadId && card.requestId && <><span aria-hidden="true">·</span><BuiButton variant="text" onClick={undo} disabled={undoing} className={cn(STATUS_TEXT_ACTION, "text-bui-link")}>{undoing ? t("automations.card.undoing") : t("automations.card.undo")}</BuiButton></>}
-        </span>
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-dashed border-bui-line bg-bui-inset/55 px-3.5 py-2 text-[12px]">
+        <div className="flex min-w-0 flex-1 basis-44 items-center gap-2">
+          <span aria-hidden="true" className={cn("size-1.5 shrink-0 rounded-full", status.state === "needs-you" ? "bg-bui-orange" : automation.enabled && status.state !== "done" ? "bg-bui-green" : "bg-bui-strong")} />
+          <span className={cn("min-w-0 truncate tabular-nums", status.state === "needs-you" ? "font-medium text-bui-warning" : "text-bui-muted")} title={line}>{line}</span>
+        </div>
+        <div className="-me-1.5 flex max-w-full flex-wrap items-center gap-0.5">
+          {status.state !== "done" && <BuiButton variant="text" disabled={Boolean(actions.busy)} onClick={() => void actions.toggle(automation)} className={actionChip}>{automation.enabled ? t("automations.pause") : t("automations.resume")}</BuiButton>}
+          <BuiButton variant="text" onClick={() => setEditing(true)} className={actionChip}>{t("automations.edit")}</BuiButton>
+          {automation.kind === "webhook" && <BuiButton variant="text" disabled={Boolean(actions.busy)} onClick={() => void actions.copyAddress(automation.id)} className={actionChip}>{actions.copied === automation.id ? t("automations.address.copied") : t("automations.address.copy")}</BuiButton>}
+          {threadId && card.requestId && <BuiButton variant="text" onClick={undo} disabled={undoing} className={cn(actionChip, "text-bui-brand-ink hover:text-bui-brand-ink")}>{undoing ? t("automations.card.undoing") : t("automations.card.undo")}</BuiButton>}
+        </div>
       </div>
-      {(error || actions.error) && <div role="alert" className="mt-1 pl-[22px] text-[12px] text-bui-warning">{error ?? actions.error}</div>}
+      {(error || actions.error) && <div role="alert" className="border-t border-bui-line-soft bg-bui-orange-tint/60 px-3.5 py-2 text-[12px] text-bui-warning">{error ?? actions.error}</div>}
       {/* On the page, not in the transcript: the transcript's scroller would clip it and the composer would cover Save. */}
       <OverlayPresence>{editing && createPortal(
         <Suspense fallback={null}>

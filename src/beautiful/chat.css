@@ -1,0 +1,45 @@
+.bui .bot-button:enabled {
+  background-color: var(--bot-button);
+  color: var(--bot-button-ink);
+  box-shadow: 0 1px 2px oklch(0 0 0 / 0.14);
+}
+
+.bui .bot-button:enabled:hover {
+  background-color: var(--bot-button-hover);
+  text-decoration: none;
+}
+
+.bui .bot-button:enabled:active {
+  background-color: var(--bot-button-pressed);
+}
+
+.bui .bot-button:disabled {
+  background-color: var(--b-canvas);
+  color: var(--b-ink-3);
+  box-shadow: var(--b-shadow-hairline);
+  opacity: 1;
+}
+
+.v2-body :is(.chat-table > div, .chat-code-block) {
+  box-shadow: var(--b-shadow-hairline);
+}
+
+.v2-body > [data-citation-source] > .chat-md > :is(.chat-table:first-child, .chat-code-block:first-child) {
+  margin-block-start: 2px;
+}
+
+.v2-body > [data-citation-source] > .chat-md > :is(.chat-table:last-child, .chat-code-block:last-child) {
+  margin-block-end: 2px;
+}
+
+.bui [data-look="user-bubble"].bg-bubble-user {
+  --bubble-light: #6e767f;
+  --bubble-deep: #575b67;
+  --bubble-shade: 0.13;
+  padding: 13px 16px;
+  border-start-start-radius: 20px;
+  border-start-end-radius: 20px;
+  border-end-start-radius: 20px;
+  border-end-end-radius: 8px;
+  color: var(--b-on-brand);
+}

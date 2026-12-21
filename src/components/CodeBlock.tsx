@@ -246,15 +246,15 @@ export function CodeBlock({ code, lang, initialWrap = false, open = false }: Cod
 
 
   return (
-    <div ref={frame} dir="ltr" data-look="code-block" className="chat-code-block my-2 overflow-hidden rounded-[var(--b-r-card)] bg-bui-surface shadow-bui-card">
-      <div className="flex min-h-10 flex-wrap items-center justify-between gap-2 border-b border-bui-line px-3.5 py-1.5 max-sm:py-1 text-[12px]">
+    <div ref={frame} dir="ltr" data-look="code-block" className="chat-code-block my-2 overflow-hidden rounded-bui-card bg-bui-surface shadow-bui-card">
+      <div className="flex min-h-10 flex-wrap items-center justify-between gap-2 border-b border-bui-line bg-bui-surface px-3.5 py-1.5 max-sm:py-1 text-[12px]">
         <div className="flex min-w-0 flex-1 items-center gap-2">
           <Code2 size={14} aria-hidden="true" className="shrink-0 text-bui-faint" />
           <span title={displayLanguage} className="min-w-0 truncate font-mono text-[12px] font-medium leading-none text-bui-ink select-none">
             {displayLanguage}
           </span>
           {lineCount > 0 && (
-            <span className="shrink-0 whitespace-nowrap text-[11px] tabular-nums text-bui-faint select-none">
+            <span className="shrink-0 whitespace-nowrap rounded-bui-chip bg-bui-inset px-1.5 py-0.5 text-[11px] tabular-nums text-bui-faint shadow-bui-hairline select-none">
               {formatLineCount(lineCount)}
             </span>
           )}
@@ -265,7 +265,7 @@ export function CodeBlock({ code, lang, initialWrap = false, open = false }: Cod
             size="xs"
             onClick={() => setWrapLines((w) => !w)}
             className={cn(
-              "h-6 rounded-[6px] px-1.5 text-[11.5px] font-medium",
+              "h-6 rounded-bui-chip px-2 text-[12px] font-medium",
               wrapLines ? "bg-bui-brand-tint text-bui-brand-ink" : "text-bui-muted hover:text-bui-ink",
             )}
             title={wrapLines ? t("code.unwrapLong") : t("code.wrapLong")}
@@ -279,7 +279,7 @@ export function CodeBlock({ code, lang, initialWrap = false, open = false }: Cod
             variant="ghost"
             size="xs"
             onClick={download}
-            className="h-6 rounded-[6px] px-1.5 text-[11.5px] font-medium text-bui-muted hover:text-bui-ink"
+            className="h-6 rounded-bui-chip px-2 text-[12px] font-medium text-bui-muted hover:text-bui-ink"
             title={t("code.saveTitle")}
             aria-label={t("code.saveTitle")}
           >
@@ -291,7 +291,7 @@ export function CodeBlock({ code, lang, initialWrap = false, open = false }: Cod
             size="xs"
             onClick={copy}
             className={cn(
-              "h-6 rounded-[6px] px-1.5 text-[11.5px] font-medium",
+              "h-6 rounded-bui-chip px-2 text-[12px] font-medium",
               copied === "failed" ? "text-bui-danger" : copied === "copied" ? "text-bui-success" : "text-bui-muted hover:text-bui-ink",
             )}
             title={copied === "copied" ? t("code.copiedTitle") : copied === "failed" ? t("common.copyFailed") : t("code.copyTitle")}
@@ -306,7 +306,7 @@ export function CodeBlock({ code, lang, initialWrap = false, open = false }: Cod
           </BuiButton>
         </div>
       </div>
-      <div className="bg-bui-inset">
+      <div className="bg-bui-inset/65">
         {body("leading-[1.65] [&_pre]:p-3.5", "text-bui-ink")}
       </div>
     </div>

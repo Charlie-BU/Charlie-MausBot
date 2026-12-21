@@ -1,4 +1,4 @@
-import { BuiButton, IconLoader } from "@/beautiful";
+import { BuiButton, IconLoader, useBuiScope } from "@/beautiful";
 import { reducedMotion } from "@/lib/onboarding";
 import { ChatImagePreloads } from "../CachedChatImage";
 import type { MentionPeer } from "@/lib/mentions";
@@ -412,8 +412,8 @@ export function ChatV2({ profile, phoneLayout = false }: { profile: Bot; phoneLa
     const replacement = prior && shownStreams.current.has(prior) ? prior : undefined;
     return <div key={replacement ?? messageRowKey(message)} data-mid={message.id}
       data-send-id={message.role === "user" ? message.sendId : undefined} data-streaming={isLiveReply(message) || undefined} data-streamed={Boolean(replacement) || undefined} className="v2-message-enter">
-      {message.proactive && <div className="pb-3"><ProactiveCaption at={message.at} /></div>}
-      {message.automation && !message.automation.oneShot && hiddenRoutines?.[message.automation.routineId] === undefined && <div className="pb-3"><AutomationCaption message={message} line={message.automation} botId={bot.id} /></div>}
+      {message.proactive && <div className="pb-1.5"><ProactiveCaption at={message.at} /></div>}
+      {message.automation && !message.automation.oneShot && hiddenRoutines?.[message.automation.routineId] === undefined && <div className="pb-1.5"><AutomationCaption message={message} line={message.automation} botId={bot.id} /></div>}
       {message.id === unread.messageId && <NewMessagesDivider fading={unread.fading} />}
       {editing?.id === message.id ? (
         <div className="flex justify-end py-1">
@@ -440,7 +440,7 @@ export function ChatV2({ profile, phoneLayout = false }: { profile: Bot; phoneLa
       )}
     </div>;
   };
-  return <main data-chat-v2 data-stop-presentation={stopPresentation} className="v2-page">
+  return <main {...useBuiScope("v2-page")} data-chat-v2 data-stop-presentation={stopPresentation}>
     {deleteDialog}
     <CallOverlay bot={bot} transcript={history} />
     <div className="v2-floating" {...unframedDrag}>

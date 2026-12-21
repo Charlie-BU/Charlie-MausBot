@@ -88,7 +88,7 @@ export const SidebarBotTile = memo(function SidebarBotTile({ primary = false, ..
           hovered={avatarHovered}
         />
         {primary && bot.chiefOfStaff && (
-          <span data-testid="chief-badge" className={cn("absolute -bottom-px -right-px flex size-4 items-center justify-center rounded-full bg-(--identity-orange) text-(--b-on-brand)", RING)}>
+          <span data-testid="chief-badge" className={cn("absolute -bottom-px -right-px flex size-4 items-center justify-center rounded-full bg-(--b-chief-badge) text-(--b-on-brand)", RING)}>
             <Crown size={10} strokeWidth={1.5} fill="currentColor" aria-hidden="true" />
           </span>
         )}

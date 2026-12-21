@@ -580,7 +580,7 @@ export function BotThreadList({ bot, selected, pendingQueued, routineRuns, revea
               const next = new Set(previous);
               if (next.has(project.id)) next.delete(project.id); else next.add(project.id);
               return next;
-            })} className="flex size-6 min-h-0 min-w-0 shrink-0 items-center justify-center rounded p-0 hover:bg-transparent hover:text-bui-ink" aria-label={t(open ? "task.collapseNamed" : "task.expandNamed", { name: project.name })}>
+            })} className="flex size-6 min-h-0 min-w-0 shrink-0 items-center justify-center rounded p-0 [&:hover]:bg-transparent hover:text-bui-ink focus-visible:ring-1 focus-visible:ring-bui-brand" aria-label={t(open ? "task.collapseNamed" : "task.expandNamed", { name: project.name })}>
               <ChevronRight aria-hidden="true" size={11} className={cn("shrink-0 transition-transform", open && "rotate-90")} />
             </BuiButton>
             <BuiButton variant="ghost" size="xs" aria-label={t("folder.iconNamed", { name: project.name })} title={t("folder.iconNamed", { name: project.name })} onClick={() => setEditingProject(project.id)} className="flex size-6 min-h-0 min-w-0 shrink-0 items-center justify-center rounded p-0 hover:bg-bui-hover"><FolderIcon emoji={project.emoji} size={14} /></BuiButton>

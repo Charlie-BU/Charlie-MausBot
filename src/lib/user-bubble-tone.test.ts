@@ -8,6 +8,7 @@ import { MAUS_COLORS, MAUS_COLOR_NAMES } from "./mascot";
 import { SKIN_IDS } from "./skins";
 import {
   BUBBLE_TEXT_MIN,
+  bubbleShade,
   mentionChipBackground,
   quoteSurface,
   selectionBackground,
@@ -76,6 +77,17 @@ describe("user bubble tone", () => {
     const tone = userBubbleTone("yellow");
     expect(toOklch(tone.background).l).toBeGreaterThan(toOklch(MAUS_COLORS.yellow).l);
     expect(contrastRatio(tone.ink, tone.deep)).toBeGreaterThanOrEqual(BUBBLE_TEXT_MIN);
+  });
+
+  it("exposes iOS OutgoingSurface glass variables and channel-spread shade", () => {
+    const teal = userBubbleStyle({ ink: "teal" }) as Record<string, string>;
+    expect(teal["--bubble-light"]).toMatch(/^#[0-9a-f]{6}$/i);
+    expect(teal["--bubble-deep"]).toMatch(/^#[0-9a-f]{6}$/i);
+    expect(teal["--bubble-shade"]).toBe("0.03");
+    const gray = userBubbleStyle({ ink: "gray" }) as Record<string, string>;
+    expect(gray["--bubble-shade"]).toBe("0.13");
+    expect(bubbleShade("#000000")).toBe(0.13);
+    expect(bubbleShade("#00846f")).toBe(0.03);
   });
 
   it.each(SKIN_IDS.flatMap((id) => MAUS_COLOR_NAMES.map((color) => [id, color] as const)))(

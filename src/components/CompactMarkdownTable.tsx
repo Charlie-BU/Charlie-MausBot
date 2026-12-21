@@ -7,7 +7,6 @@ import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import type { RichTableProps } from "./RichTable";
 
-/** Compact Grok-style card table for short markdown tables without toolbar chrome. */
 export function CompactMarkdownTable({
   columns,
   rows,
@@ -38,27 +37,27 @@ export function CompactMarkdownTable({
   };
 
   return (
-    <div className="chat-table group/table relative my-1">
-      <div className="w-fit min-w-[min(100%,var(--chat-prose-max))] max-w-full overflow-hidden rounded-bui-card border border-bui-line bg-bui-surface text-bui-ink" dir="ltr">
-        <div className="flex items-center justify-end gap-1 border-b border-bui-line bg-bui-hover px-2 py-1">
-          <BuiButton variant="ghost" size="sm"
+    <div className="chat-table group/table relative my-2">
+      <div className="relative w-fit min-w-[min(100%,var(--chat-prose-max))] max-w-full overflow-hidden rounded-bui-card bg-bui-surface text-bui-ink shadow-bui-card" dir="ltr">
+        <div className="absolute end-1.5 top-1 z-10 flex items-center gap-0.5 rounded-bui-control bg-bui-surface/95 p-0.5 opacity-0 shadow-bui-hairline backdrop-blur-xs transition-opacity duration-150 group-hover/table:opacity-100 group-focus-within/table:opacity-100 touch:opacity-100">
+          <BuiButton variant="ghost" size="xs"
             aria-label={t("table.copy")}
             data-bui-hint={t("table.copy")}
             onClick={() => void copyCsv()} icon={copyState === "copied" ? <Check size={13} className="text-bui-success" aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />} />
-          <BuiButton variant="ghost" size="sm"
+          <BuiButton variant="ghost" size="xs"
             aria-label={t("table.search")}
             data-bui-hint={t("table.search")}
             onClick={onExpand} icon={<Maximize2 size={13} aria-hidden="true" />} />
         </div>
-        <div className="overflow-x-auto overscroll-x-contain touch-pan-x touch-pan-y">
-          <table dir={direction} aria-label={t("table.title")} className="w-full border-separate border-spacing-0 text-[14px]">
-            <thead className="bg-bui-hover">
+        <div className="bui-scroll overflow-x-auto overscroll-x-contain touch-pan-x touch-pan-y">
+          <table dir={direction} aria-label={t("table.title")} className="w-full border-separate border-spacing-0 text-[13px]">
+            <thead className="bg-bui-inset">
               <tr>
                 {columns.map((column, index) => (
                   <th
                     key={index}
                     scope="col"
-                    className="border-b border-bui-line px-3 py-2 text-start font-medium text-bui-ink"
+                    className="h-9 border-b border-e border-bui-line border-e-bui-line-soft px-3.5 py-2 text-start text-[12px] font-semibold text-bui-muted last:border-e-0"
                     style={{ textAlign: alignment(index) }}
                   >
                     <span dir="auto" className="block whitespace-nowrap">{column.content ?? column.text}</span>
@@ -68,13 +67,16 @@ export function CompactMarkdownTable({
             </thead>
             <tbody>
               {rows.map((row, rowIndex) => (
-                <tr key={rowIndex} className={cn("interaction:bg-bui-hover", rowIndex % 2 === 1 && "bg-bui-inset/25")}>
+                <tr key={rowIndex} className="transition-colors duration-100 interaction:bg-bui-hover">
                   {columns.map((_column, colIndex) => {
                     const cell = row[colIndex];
                     return (
                       <td
                         key={colIndex}
-                        className={cn("px-3 py-2 align-top tabular-nums", rowIndex < rows.length - 1 && "border-b border-bui-line/15")}
+                        className={cn(
+                          "border-e border-e-(--b-border-soft) px-3.5 py-2.5 align-top leading-5 text-bui-ink tabular-nums last:border-e-0",
+                          rowIndex < rows.length - 1 && "border-b border-b-(--b-border-soft)",
+                        )}
                         style={{ textAlign: cell?.align ?? alignment(colIndex), verticalAlign: cell?.vAlign }}
                       >
                         <div dir="auto" className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">

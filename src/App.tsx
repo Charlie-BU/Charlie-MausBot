@@ -1,4 +1,4 @@
-import { BuiIconButton, BuiProgress, IconLoader } from "@/beautiful";
+import { BuiIconButton, BuiProgress, IconLoader, useBuiScope } from "@/beautiful";
 import { BuiApp } from "@/beautiful/provider";
 import { watchWebBuild } from "@/lib/web-build";
 import { useBotListSwipe } from "@/hooks/use-bot-list-swipe";
@@ -392,8 +392,9 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
     <AppNotices quiet={paletteOpen || drawerOpen || Boolean(localVmWorkspaceBotId)} viewer={viewer} />
     <CliLoginCard />
   </>;
+  const appScope = useBuiScope(cn("flex h-full min-w-0 flex-col max-md:overflow-x-clip", framed && "bg-bui-canvas"));
   return (
-    <div data-launch-waiting={loadWaitingFor(state) ?? undefined} data-look="app" className={cn("flex h-full min-w-0 flex-col max-md:overflow-x-clip", framed && "bg-bui-canvas")} onClickCapture={drawerOpen ? noteDrawerAction : undefined} onKeyDownCapture={drawerOpen ? noteDrawerAction : undefined}>
+    <div {...appScope} data-launch-waiting={loadWaitingFor(state) ?? undefined} data-look="app" onClickCapture={drawerOpen ? noteDrawerAction : undefined} onKeyDownCapture={drawerOpen ? noteDrawerAction : undefined}>
       <WindowFrameBar notifications={notificationFeed} />
       <BotLimitPopup />
       <ConversationShareDialogs />

@@ -1,5 +1,5 @@
 import { OverlayPresence } from "@/components/ModalPresence";
-import { ELEVATED_CONTROL, ELEVATED_OPEN, ELEVATED_TINT } from "./elevated";
+import { ELEVATED_CONTROL, ELEVATED_OPEN } from "./elevated";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowUpRight,
@@ -673,7 +673,7 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
             data-sidebar-account=""
             className={cn("relative flex items-center justify-center rounded-full", rail ? "size-11" : "size-9")}
           >
-            <InitialsAvatar initials={initials} avatarUrl={profile?.avatarUrl} size={rail ? 44 : "100%"} fallback={nameless} fontSize={rail ? 16 : 14} className={cn(ELEVATED_CONTROL, ELEVATED_TINT, open && ELEVATED_OPEN)} />
+            <InitialsAvatar initials={initials} avatarUrl={profile?.avatarUrl} size={rail ? 44 : "100%"} fallback={nameless} fontSize={rail ? 16 : 14} className={cn(ELEVATED_CONTROL, "transition-colors duration-[120ms]", open ? cn(ELEVATED_OPEN, "text-bui-ink") : "hover:bg-bui-hover hover:text-bui-ink")} />
             {dot && <span aria-hidden data-account-dot={dot} className={cn("absolute -right-0.5 -top-0.5 size-2.5 rounded-full ring-2 ring-bui-surface", DOT_COLOR[dot])} />}
           </span>
         ) : iconOnly ? (
@@ -681,12 +681,15 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
             ref={triggerRef}
             className={cn(
               "relative flex items-center justify-center rounded-xl transition-colors",
-              "size-[46px]",
-              circle && "size-11 rounded-full bg-transparent",
-              open ? "bg-bui-selected" : "hover:bg-bui-hover",
+              circle ? "size-11 rounded-full bg-transparent" : cn("size-[46px]", open ? "bg-bui-selected" : "hover:bg-bui-hover"),
             )}
           >
-            <InitialsAvatar initials={initials} avatarUrl={profile?.avatarUrl} size={circle ? 44 : 28} />
+            <InitialsAvatar
+              initials={initials}
+              avatarUrl={profile?.avatarUrl}
+              size={circle ? 44 : 28}
+              className={circle ? cn("border border-bui-line transition-colors", open ? "bg-bui-selected text-bui-ink" : "bg-transparent hover:bg-bui-hover hover:text-bui-ink") : undefined}
+            />
             {dot && <span aria-hidden data-account-dot={dot} className={cn("absolute end-1 top-1 size-2.5 rounded-full ring-2 ring-bui-canvas", DOT_COLOR[dot])} />}
           </span>
         ) : (

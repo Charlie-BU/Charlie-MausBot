@@ -35,7 +35,7 @@ export function CallRecordRow({ message, transcript, botName, threadId, busy, ha
         aria-label={t("chat.callRecord.label", { title, duration })}
         title={new Date(call.endedAt).toLocaleString(intlLocale())}
         onClick={() => setOpen(true)}
-        className="mx-auto flex w-fit max-w-[min(32rem,90%)] cursor-pointer flex-col items-center gap-1 rounded-2xl border border-bui-line bg-bui-surface px-4 py-2 text-[13px] text-bui-muted transition-colors hover:border-bui-strong interaction:bg-bui-hover"
+        className="mx-auto flex w-fit max-w-[min(32rem,90%)] cursor-pointer flex-col items-center gap-1 rounded-bui-window bg-bui-surface px-4 py-2 text-[13px] text-bui-muted shadow-bui-card transition-colors interaction:bg-bui-hover"
       >
         <BuiButton
           variant="text"

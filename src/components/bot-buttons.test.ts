@@ -69,12 +69,12 @@ describe("a bot's cards answer in its own colour", () => {
     expectOwn(button(html, t("approval.action.allowOnce")), "pink");
     const deny = button(html, t("approval.action.deny"));
     expectPlain(deny);
-    expect(classes(deny)).toEqual(expect.arrayContaining(["bg-ink/[0.07]", "text-ink"]));
+    expect(classes(deny)).toEqual(expect.arrayContaining(["bg-bui-inset", "text-bui-ink"]));
     expect(classes(deny).some((name) => name.includes("danger"))).toBe(false);
     const always = button(html, t("approval.action.allowSession"));
     expectPlain(always);
-    expect(classes(always)).toContain("text-ink-secondary");
-    expect(classes(button(approval(), t("approval.action.allowOnce")))).toContain("bg-accent");
+    expect(classes(always)).toContain("text-bui-muted");
+    expect(classes(button(approval(), t("approval.action.allowOnce")))).toContain("bui-btn-primary");
     expectPlain(button(approval(), t("approval.action.allowOnce")));
   });
 

@@ -2,6 +2,7 @@ import { BuiButton } from "@/beautiful";
 import { SidebarInboxButton } from "./SidebarInboxButton";
 import { FolderOpen, LayoutGrid, Puzzle, Rocket, Search, UsersRound, Zap } from "lucide-react";
 
+import { cn } from "@/lib/cn";
 import { useCloudFilesReady } from "@/lib/cloud-files";
 import { t } from "@/lib/i18n";
 import { useStore } from "@/state/store";
@@ -63,14 +64,14 @@ export function SidebarPhoneBar({ onInboxOpened }: { onInboxOpened: () => void }
       <CloudUsageCard />
       <div className="flex items-center gap-2 not-first:mt-2">
         <SidebarProfileMenu iconOnly circle />
-        <SidebarInboxButton className="size-11 border border-bui-line bg-transparent ring-0" onOpened={onInboxOpened} />
+        <SidebarInboxButton className="size-11 border border-bui-line bg-transparent shadow-none hover:bg-bui-hover aria-pressed:bg-bui-selected" onOpened={onInboxOpened} />
         <SidebarPopoverMenu
           items={items}
           ariaLabel={t("sidebar.tools")}
           triggerClassName="flex shrink-0 rounded-full"
           triggerTitle={t("sidebar.tools")}
           renderTrigger={({ open }) => (
-            <span className={`relative flex size-11 items-center justify-center rounded-full border border-bui-line text-bui-muted ${open ? "bg-bui-selected" : "bg-transparent"}`}>
+            <span className={cn("relative flex size-11 items-center justify-center rounded-full border border-bui-line transition-colors", open ? "bg-bui-selected text-bui-ink" : "bg-transparent text-bui-muted hover:bg-bui-hover hover:text-bui-ink")}>
               <LayoutGrid size={19} aria-hidden="true" />
               {automationsNeedYou && <span aria-hidden className="absolute right-1 top-1 size-2.5 rounded-full bg-bui-danger ring-2 ring-bui-canvas" />}
             </span>
@@ -80,7 +81,7 @@ export function SidebarPhoneBar({ onInboxOpened }: { onInboxOpened: () => void }
           variant="ghost"
           onClick={openCommandPalette}
           aria-haspopup="dialog"
-          className="flex h-11 min-w-0 flex-1 items-center justify-start gap-2 rounded-full border border-bui-line bg-transparent px-3.5 font-normal text-bui-muted hover:bg-bui-hover"
+          className="flex h-11 min-w-0 flex-1 items-center justify-start gap-2 rounded-full border border-bui-line bg-transparent px-3.5 font-normal text-bui-muted hover:bg-bui-hover hover:text-bui-ink"
         >
           <Search size={17} aria-hidden="true" />
           {t("sidebar.search")}

@@ -36,7 +36,7 @@ export function UnloadedReplyQuote({ threadId, messageId, botName, inverse, canJ
         if (!pending) onJump();
       } else setOpen(true);
     }} />
-    <BuiModal open={open} onClose={() => setOpen(false)} title={name} ariaLabel={t("chat.citation.quoted")} closeLabel={t("common.close")} width={576}>
+    <BuiModal topLayer inline open={open} onClose={() => setOpen(false)} title={name} ariaLabel={t("chat.citation.quoted")} closeLabel={t("common.close")} width={576}>
       <ChatMarkdown text={source.message.text ?? ""} message={{ threadId, messageId }} />
     </BuiModal>
   </div>;

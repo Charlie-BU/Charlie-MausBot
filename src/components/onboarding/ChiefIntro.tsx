@@ -17,7 +17,7 @@ const AVATAR_SIZE = 64;
 
 function ChiefBadge() {
   return (
-    <span aria-hidden="true" data-chief-badge="" className="absolute bottom-0 end-0 flex size-4 items-center justify-center rounded-full bg-(--identity-orange) text-[rgb(255_255_255)] ring-2 ring-bui-surface">
+    <span aria-hidden="true" data-chief-badge="" className="absolute bottom-0 end-0 flex size-4 items-center justify-center rounded-full bg-(--b-chief-badge) text-(--b-on-brand) ring-2 ring-bui-surface">
       <Crown size={9} strokeWidth={2.5} fill="currentColor" />
     </span>
   );

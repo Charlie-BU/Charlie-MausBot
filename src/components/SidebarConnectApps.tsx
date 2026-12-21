@@ -8,6 +8,7 @@ import { useStore } from "@/state/store";
 
 import { loadAppCards } from "./bot-settings/useBotApps";
 import { preloadConnectedApps } from "@/lib/connected-apps";
+import { ELEVATED_CONTROL, ELEVATED_OPEN, ELEVATED_TINT } from "./elevated";
 import type { ToolkitCard } from "./ServiceIcon";
 
 export type AppFace = Pick<ToolkitCard, "slug" | "label" | "logo" | "domain">;
@@ -65,8 +66,8 @@ export function SidebarConnectApps({ circle = false }: { circle?: boolean }) {
   const faces = useSidebarAppFaces();
   const label = t("sidebar.nav.apps");
   const scope = useBuiScope(circle
-    ? "size-9 rounded-full p-0 bg-bui-elevated shadow-bui-card"
-    : "group/apps h-9 min-w-0 flex-1 gap-2 rounded-full bg-bui-elevated px-2.5 text-[13px] font-medium text-bui-ink shadow-bui-card");
+    ? cn("size-9 rounded-full p-0", ELEVATED_CONTROL, state.pluginsOpen ? ELEVATED_OPEN : ELEVATED_TINT)
+    : cn("group/apps h-9 min-w-0 flex-1 gap-2 rounded-full px-2.5 text-[13px] font-medium text-bui-ink", ELEVATED_CONTROL, state.pluginsOpen ? ELEVATED_OPEN : ELEVATED_TINT));
   return (
     <BuiButton variant="default"
       data-tour="nav-apps"

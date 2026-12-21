@@ -311,7 +311,7 @@ function ApprovalDetails({ id, open, label, className, children }: {
       open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0")}>
     <div className="min-h-0 min-w-0 overflow-clip">
       {motion.shown && <pre tabIndex={0} aria-label={label}
-        className={cn("mt-1.5 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-2xl bg-bui-inset px-4 py-3 font-mono leading-relaxed text-bui-ink", className)}>
+        className={cn("mt-1.5 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-bui-control bg-bui-inset px-3.5 py-2.5 font-mono leading-relaxed text-bui-ink shadow-bui-hairline", className)}>
         {children}
       </pre>}
     </div>
@@ -319,7 +319,7 @@ function ApprovalDetails({ id, open, label, className, children }: {
 }
 
 export const APPROVAL_CODE_CHIP =
-  "inline-flex min-w-0 max-w-full items-baseline rounded-full bg-bui-inset px-2 pb-px pt-[3px] font-mono text-[13px] leading-5 text-bui-ink";
+  "inline-flex min-w-0 max-w-full items-baseline rounded-bui-chip bg-bui-inset px-2 py-0.5 font-mono text-[12px] leading-5 text-bui-ink shadow-bui-hairline";
 
 function firstLineOf(text: string): string {
   const line = text.split("\n", 1)[0] ?? "";
@@ -507,64 +507,76 @@ export function ApprovalCard({
     <div
       data-tour={settled || expired ? undefined : "approval"}
       className={cn(
-        "w-full max-w-[840px] rounded-2xl border bg-bui-surface p-4",
-        settled || expired ? "border-bui-line opacity-70" : "border-bui-strong",
+        "w-full max-w-[840px] overflow-hidden rounded-bui-window bg-bui-surface shadow-bui-card",
+        (settled || expired) && "opacity-75",
       )}
     >
-      <div className="flex items-baseline justify-between gap-3">
-        <div className="text-[15px] font-semibold text-bui-ink">
-          {titled ? card.title : outbound ? outbound.headline : profileHeader ?? (
+      <div className="px-4 pt-3.5 pb-3">
+        <div className="flex items-baseline justify-between gap-3">
+          <div className="text-[15px] font-semibold text-bui-ink">
+            {titled ? card.title : outbound ? outbound.headline : profileHeader ?? (
+              <>
+                {bot
+                  ? t("approval.card.namedWantsTo", { name: bot.name, action: toolLabel(displayTool) })
+                  : t("approval.card.wantsTo", { action: toolLabel(displayTool) })}
+              </>
+            )}
+          </div>
+          {displayTool && !titled && !outbound && (
+            <span className="shrink-0 rounded-bui-chip bg-bui-inset px-1.5 py-0.5 font-mono text-[11px] text-bui-muted shadow-bui-hairline">
+              {displayTool}
+            </span>
+          )}
+        </div>
+        {outbound?.summary && <div className="mt-0.5 text-[13px] text-bui-muted">{outbound.summary}</div>}
+
+        <pre
+          tabIndex={0}
+          aria-label={
+            isRoutineRequest
+              ? t("approval.aria.routineDetails")
+              : isSkillRequest
+                ? t("approval.aria.skillDetails")
+                : isProfileRequest
+                  ? t("approval.aria.profileChange")
+                  : t("approval.aria.details")
+          }
+          className="mt-2.5 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-bui-control bg-bui-inset px-3 py-2 font-mono text-[13px] leading-relaxed text-bui-ink shadow-bui-hairline"
+        >
+          {approvalDetailText(card)}
+        </pre>
+
+        {card.skillRequest && <SkillRequestPreview request={card.skillRequest} />}
+
+        {heldNote && (
+          <div className="mt-2.5 rounded-bui-control border border-bui-orange/30 bg-bui-orange-tint px-3 py-2 text-[13px] text-bui-warning">
+            {heldNote}
+          </div>
+        )}
+      </div>
+
+      <div className="flex flex-col gap-1.5 border-t border-dashed border-bui-line bg-bui-inset/55 px-4 py-2.5">
+        <div className="flex items-center gap-1.5 text-[13px] text-bui-muted">
+          {outcome ? (
             <>
-              {bot
-                ? t("approval.card.namedWantsTo", { name: bot.name, action: toolLabel(displayTool) })
-                : t("approval.card.wantsTo", { action: toolLabel(displayTool) })}
+              {settled === "allow" && !expired
+                ? <Check size={14} className="text-bui-success" />
+                : expired
+                  ? <Clock3 size={14} className="text-bui-faint" />
+                  : <X size={14} />} {outcome}
+              {byVoice}
+            </>
+          ) : (
+            <>
+              <ShieldCheck size={14} className="text-bui-brand" />
+              {isRoutineRequest || isSkillRequest || isProfileRequest || titled
+                ? t("approval.status.waitingConfirmation")
+                : t("approval.status.waitingAnswer")}
             </>
           )}
         </div>
-        {displayTool && !titled && !outbound && <span className="shrink-0 font-mono text-[11px] text-bui-muted">{displayTool}</span>}
+        {!outcome && <CloudGuestApprovalNote />}
       </div>
-      {outbound?.summary && <div className="mt-0.5 text-[13px] text-bui-muted">{outbound.summary}</div>}
-
-      <pre
-        tabIndex={0}
-        aria-label={
-          isRoutineRequest
-            ? t("approval.aria.routineDetails")
-            : isSkillRequest
-              ? t("approval.aria.skillDetails")
-              : isProfileRequest
-                ? t("approval.aria.profileChange")
-                : t("approval.aria.details")
-        }
-        className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-bui-inset px-3 py-2 font-mono text-[13px] leading-relaxed text-bui-ink"
-      >
-        {approvalDetailText(card)}
-      </pre>
-
-      {card.skillRequest && <SkillRequestPreview request={card.skillRequest} />}
-
-      {heldNote && (
-        <div className="mt-2 rounded-lg border border-bui-orange/30 bg-bui-orange-tint px-3 py-2 text-[13px] text-bui-warning">
-          {heldNote}
-        </div>
-      )}
-
-      <div className="mt-3 flex items-center gap-1.5 text-[13px] text-bui-muted">
-        {outcome ? (
-          <>
-            {settled === "allow" && !expired ? <Check size={14} className="text-bui-success" /> : <X size={14} />} {outcome}
-            {byVoice}
-          </>
-        ) : (
-          <>
-            <ShieldCheck size={14} className="text-bui-brand" />
-            {isRoutineRequest || isSkillRequest || isProfileRequest || titled
-              ? t("approval.status.waitingConfirmation")
-              : t("approval.status.waitingAnswer")}
-          </>
-        )}
-      </div>
-      {!outcome && <CloudGuestApprovalNote className="mt-2" />}
     </div>
   );
 }

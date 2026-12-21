@@ -82,7 +82,7 @@ describe("pinned circle frame", () => {
     }), true);
     const clipped = frame(markup);
     expect(clipped).toContain("ring-2");
-    expect(clipped).toContain("ring-accent");
+    expect(clipped).toContain("ring-bui-brand");
     expect(clipped).toContain("border-radius:22%");
     expect(clipped).not.toContain("rounded-full");
   });

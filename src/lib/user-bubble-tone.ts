@@ -205,11 +205,22 @@ export function quoteSurface(inset: string, background: string): string {
   return mixSrgb(inset, background, 0.7);
 }
 
+export function bubbleShade(hex: string): number {
+  const value = Number.parseInt(hex.slice(1), 16);
+  const r = (value >> 16) & 255;
+  const g = (value >> 8) & 255;
+  const b = value & 255;
+  return Math.max(r, g, b) - Math.min(r, g, b) < 32 ? 0.13 : 0.03;
+}
+
 export function userBubbleStyle(color: MausColor | { ink: Ink }): CSSProperties {
   const tone = typeof color === "string" ? userBubbleTone(color) : whiteInkTone(INKS[color.ink]);
   return {
     backgroundColor: tone.background,
     backgroundImage: tone.gradient,
+    "--bubble-light": tone.background,
+    "--bubble-deep": tone.deep,
+    "--bubble-shade": String(bubbleShade(tone.background)),
     "--color-bubble-user": tone.background,
     "--color-bubble-user-ink": tone.ink,
     "--color-ink": tone.ink,

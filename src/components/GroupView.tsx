@@ -1,5 +1,5 @@
 import { OverlayPresence } from "@/components/ModalPresence";
-import { BuiButton, BuiInput, BuiTextArea } from "@/beautiful";
+import { BuiButton, BuiInput, BuiTextArea, useBuiScope } from "@/beautiful";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { formattedReplyWidth, isFormattedReply } from "@/lib/formatted-reply";
 import { activeLocale, intlLocale, t } from "@/lib/i18n";
@@ -228,7 +228,7 @@ function RoomTextMessage({
               : !user && isFormattedReply(m.text ?? "")
                 ? cn(formattedReplyWidth(m.text ?? ""), "px-1 text-bui-ink")
                 : user
-                  ? cn("chat-text whitespace-pre-wrap [overflow-wrap:anywhere] text-bui-ink", "bg-bubble-user px-4 py-2.5")
+                  ? cn("chat-text whitespace-pre-wrap [overflow-wrap:anywhere] text-(--b-on-brand)", "bg-bubble-user px-4 py-2.5")
                   : "bg-bui-surface px-4 py-2.5 text-bui-ink ring-[0.5px] ring-bui-line",
           )}
           title={new Date(m.at).toLocaleString(intlLocale())}
@@ -919,7 +919,7 @@ export function GroupView({ group, inForkPanel = false }: { group: Group; inFork
   useEffect(() => setMembersOpen(false), [group.id]);
 
   return (
-    <main data-look="chat" className="relative flex h-full min-w-0 flex-1 flex-col bg-bui-page">
+    <main {...useBuiScope("relative flex h-full min-w-0 flex-1 flex-col bg-bui-page")} data-look="chat">
       <GroupCallOverlay group={group} members={members} />
       <OverlayPresence>{membersOpen && !remoteClient && !group.dm && (
         <ManageMembersPanel group={group} onClose={closeMembers} triggerRef={membersTriggerRef} />

@@ -22,7 +22,7 @@ const DEPARTMENTS: readonly { label: "whatsNew.team.support" | "whatsNew.team.sa
 ];
 const CROWN = "M0 5.5 1.2 0 4 3 6 0 8 3 10.8 0 12 5.5Z";
 const ink = (percent: number) => `color-mix(in srgb, var(--b-ink) ${percent}%, transparent)`;
-const tint = (color: MausColor, percent: number) => `color-mix(in srgb, var(--identity-${color}) ${percent}%, var(--b-elevated))`;
+const tint = (color: MausColor, percent: number) => `color-mix(in srgb, var(--identity-${color}) ${percent}%, var(--b-surface-raised))`;
 
 /** The Cloud: its pieces drawn once with a line around them and once filled over it, so only its outline shows. */
 function CloudShape({ fill, line }: { fill: string; line: string }) {
@@ -37,14 +37,14 @@ function PersonCard({ person, moving }: { person: Person; moving: boolean }) {
   const { name, color, chief, x, y, right } = person;
   const avatar = right ? x + CHIP.width - 23 : x + 23, label = right ? x + CHIP.width - 42 : x + 42, chiefX = right ? x + 8 : x + CHIP.width - 34;
   return <g>
-    <rect x={x} y={y} width={CHIP.width} height={CHIP.height} rx="14" fill="var(--b-elevated)" stroke={ink(10)} />
+    <rect x={x} y={y} width={CHIP.width} height={CHIP.height} rx="14" fill="var(--b-surface-raised)" stroke={ink(10)} />
     <circle cx={avatar} cy={y + 22} r="14" fill={tint(color, 24)} />
     <text x={avatar} y={y + 26.5} textAnchor="middle" fontSize="13" fontWeight="600" fill={`var(--identity-${color})`}>{name[0]}</text>
     <text x={label} y={y + 26.5} textAnchor={right ? "end" : "start"} fontSize="13" fontWeight="600" fill="var(--b-ink)">{name}</text>
     <foreignObject x={chiefX} y={y + 12} width="26" height="26" overflow="visible">
       <MausAvatar color={chief} state="idle" size={26} animated={moving} trackPointer={false} />
     </foreignObject>
-    <path transform={`translate(${chiefX + 7} ${y + 3})`} d={CROWN} fill="var(--b-warning)" />
+    <path transform={`translate(${chiefX + 7} ${y + 3})`} d={CROWN} fill="var(--b-orange)" />
   </g>;
 }
 
@@ -68,12 +68,12 @@ export const TeamPicture = memo(function TeamPicture({ active }: { active: boole
           <animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.15;0.8;1" dur="3.6s" begin={`${round * 1.8 + PEOPLE.indexOf(person) * 0.45}s`} repeatCount="indefinite" />
         </circle>)}
       </g>)}
-      <CloudShape fill="color-mix(in srgb, var(--b-brand) 7%, var(--b-elevated))" line={ink(12)} />
+      <CloudShape fill="color-mix(in srgb, var(--b-brand) 7%, var(--b-surface-raised))" line={ink(12)} />
       {DEPARTMENTS.map(department => <g key={department.label}>
         {department.bots.map(bot => <foreignObject key={bot.color} x={bot.x} y={bot.y} width={bot.size} height={bot.size} overflow="visible">
           <MausAvatar color={bot.color} state={bot.state} size={bot.size} animated={moving} trackPointer={false} />
         </foreignObject>)}
-        <text x={department.x} y="198" textAnchor="middle" fontSize="12" fontWeight="600" fill="var(--b-muted)">{t(department.label)}</text>
+        <text x={department.x} y="198" textAnchor="middle" fontSize="12" fontWeight="600" fill="var(--b-ink-2)">{t(department.label)}</text>
       </g>)}
       {PEOPLE.map(person => <PersonCard key={person.name} person={person} moving={moving} />)}
     </svg>

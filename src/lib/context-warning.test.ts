@@ -44,11 +44,11 @@ describe("context warning", () => {
   it("shows the reading in a quiet pill, turns it into a warning at 80%, and locks Compact now while the bot works", () => {
     const calm = renderToStaticMarkup(createElement(ThreadContextWarningView, { name: "Scout", tokens: 678_000, window: 1_000_000, percent: 68, busy: false, pending: false, onCompact: vi.fn() }));
     expect(text(calm)).toBe("Context 678k (68% of 1M) Compact now");
-    expect(calm).not.toContain("bg-warning/10");
+    expect(calm).not.toContain("bg-bui-orange-tint");
     expect(calm).not.toContain("disabled=\"\"");
 
     const full = renderToStaticMarkup(createElement(ThreadContextWarningView, { name: "Scout", tokens: 180_000, window: 200_000, percent: 90, busy: false, pending: false, onCompact: vi.fn() }));
-    expect(full).toContain("bg-warning/10");
+    expect(full).toContain("bg-bui-orange-tint");
 
     const busy = renderToStaticMarkup(createElement(ThreadContextWarningView, { name: "Scout", tokens: 180_000, window: 200_000, percent: 90, busy: true, pending: false, onCompact: vi.fn() }));
     expect(busy).toContain("disabled=\"\"");
