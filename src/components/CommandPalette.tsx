@@ -140,7 +140,7 @@ export function CommandPalette({ onOpenChange }: { onOpenChange?: (open: boolean
         const end = hit.matchStart + hit.matchLength;
         return {
           id: `msg:${hit.threadId}:${hit.messageId}`, icon: bot ? avatar(bot) : <MessageSquare size={17} strokeWidth={1.75} />,
-          title: <>{hit.snippet.slice(0, hit.matchStart)}<strong className="font-semibold text-bui-ink">{hit.snippet.slice(hit.matchStart, end)}</strong>{hit.snippet.slice(end)}</>,
+          title: <>{hit.snippet.slice(0, hit.matchStart)}<mark className="bg-transparent font-semibold text-bui-ink">{hit.snippet.slice(hit.matchStart, end)}</mark>{hit.snippet.slice(end)}</>,
           detail: [hit.name, hit.task, localizedRelativeTime(hit.at, intlLocale())].filter(Boolean).join(" · "),
           run: () => {
             void landOnSearchHit(hit, state, dispatch, showThreads).catch((error: unknown) => {

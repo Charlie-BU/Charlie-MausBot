@@ -117,8 +117,7 @@ describe("control-omb ui drives the real renderer", () => {
     await ui("type", info.ui, "--name", "Message Pepper", "--text", "Find the striped zebra");
     await ui("press", info.ui, "--keys", "Enter");
     await ui("wait-settle", info.ui, "--timeout", "60");
-    // The chat's ⋯ items live in the bot panel, which the chat header's pill opens.
-    await ui("click", info.ui, "--name", "Open Pepper's profile");
+    await ui("click", info.ui, "--name", "More");
     await ui("click", info.ui, "--name", "Find in conversation");
     await ui("type", info.ui, "--name", "Find in this conversation", "--text", "zebra");
     const highlighted = async () => (await ui("eval", info.ui, "--js", "[...CSS.highlights.get('search-result-text') ?? []][0]?.toString() ?? null")).result;
@@ -136,17 +135,16 @@ describe("control-omb ui drives the real renderer", () => {
     await ui("press", info.ui, "--keys", "Backspace");
     await ui("type", info.ui, "--name", "Find in this conversation", "--text", "saffron");
     await expect.poll(highlighted, { timeout: 10_000 }).toBe("saffron");
-    expect((await ui("eval", info.ui, "--js", "[...document.querySelectorAll('.chat-text')].find(el => el.textContent.includes('saffron'))?.classList.contains('max-h-40')")).result).toBe(false);
-    await expect.poll(async () => (await ui("eval", info.ui, "--js", "(() => { const range = [...CSS.highlights.get('search-result-text')][0]; const bounds = range.startContainer.parentElement.closest('.overflow-y-auto').getBoundingClientRect(); const match = range.getBoundingClientRect(); return match.top >= bounds.top && match.bottom <= bounds.bottom; })()")).result).toBe(true);
+    expect((await ui("eval", info.ui, "--js", "[...document.querySelectorAll('[data-chat-bubble]')].find(el => el.textContent.includes('saffron'))?.classList.contains('max-h-40')")).result).toBe(false);
+    await expect.poll(async () => (await ui("eval", info.ui, "--js", "(() => { const range = [...CSS.highlights.get('search-result-text')][0]; const bounds = range.startContainer.parentElement.closest('[data-bot-list-scroll]').getBoundingClientRect(); const match = range.getBoundingClientRect(); return match.top >= bounds.top && match.bottom <= bounds.bottom; })()")).result).toBe(true);
     await ui("click", info.ui, "--name", "Find in this conversation");
     await ui("eval", info.ui, "--js", "document.querySelector('input[aria-label=\"Find in this conversation\"]').select(); true");
     await ui("press", info.ui, "--keys", "Backspace");
     await ui("type", info.ui, "--name", "Find in this conversation", "--text", "fake claude");
     await expect.poll(highlighted, { timeout: 10_000 }).toBe("fake claude");
     await ui("press", info.ui, "--keys", "Escape");
-    // The sidebar's search opens from its button into a field of the same name.
     await ui("click", info.ui, "--name", "Search bots and messages");
-    const [searchField] = refsNamed(await ui("snapshot", info.ui, "--interactive"), "Search bots and messages", "textbox");
+    const [searchField] = refsNamed(await ui("snapshot", info.ui, "--interactive"), "Search bots, group chats and messages", "textbox");
     expect(searchField).toBeDefined();
     await ui("type", info.ui, "--ref", searchField, "--text", "zebra");
     await expect.poll(async () => (await ui("eval", info.ui, "--js", "[...document.querySelectorAll('mark')].some(mark => mark.textContent === 'zebra')")).result, { timeout: 10_000 }).toBe(true);
@@ -279,7 +277,7 @@ describe("control-omb ui drives the real renderer", () => {
     expect(await ui("eval", info.ui, "--js", "String(Boolean(document.querySelector('[data-model-picker-content]')))"))
       .toMatchObject({ result: "true" });
     const modelSnapshot = await ui("snapshot", info.ui, "--interactive");
-    const [originalRow] = refsNamed(modelSnapshot, originalLabel, "button");
+    const [originalRow] = refsNamed(modelSnapshot, originalLabel + " Default", "button").concat(refsNamed(modelSnapshot, originalLabel, "button"));
     expect(originalRow).toBeDefined();
     await ui("click", info.ui, "--ref", originalRow);
     await expect.poll(async () => (await savedBot()).modelSelection.model, { timeout: 10_000 }).toBe(originalModel);
@@ -316,8 +314,13 @@ describe("control-omb ui drives the real renderer", () => {
     expect(transcript).toContain('StaticText "hello"'); // the sent turn
     expect(transcript).toContain(`StaticText "${REPLY}"`);
     // The scripted Bash calls, in plain words, and the turn's count of them.
-    expect(transcript).toContain('StaticText "Run a command"');
-    expect(transcript).toContain("Did 3 tool calls");
+    expect(transcript).toContain('button "Worked"');
+    await ui("click", info.ui, "--name", "Worked");
+    await expect.poll(async () => (await ui("eval", info.ui, "--js", "document.querySelectorAll('.v2-work-steps .v2-step').length")).result).toBe(3);
+    const steps = (await ui("snapshot", info.ui)).snapshot as string;
+    expect(steps.match(/button "Bash · Completed · Tool details"/g)).toHaveLength(2);
+    expect(steps.match(/button "Bash · Failed · Tool details"/g)).toHaveLength(1);
+    for (const call of JSON.parse(TOOL_CALLS)) expect(steps).toContain(call.input.command);
     expect(tree).not.toContain("Not logged in");
     expect(tree).not.toContain("Execution timeline");
     expect(await runControlOmb(["doctor", "--url", info.url])).toMatchObject({ ok: true });
@@ -347,7 +350,7 @@ describe("control-omb ui drives the real renderer", () => {
     expect(png.length).toBeGreaterThan(1_000);
     expect(png.subarray(0, 8)).toEqual(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
 
-    await ui("click", info.ui, "--name", "Open Pepper's profile");
+    await ui("click", info.ui, "--name", "More");
     await ui("click", info.ui, "--name", "Inspector");
     // A local page fetches a screen when it opens, so the panel arrives just after the click.
     const inspected = await vi.waitFor(async () => {

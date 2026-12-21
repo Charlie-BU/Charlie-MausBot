@@ -206,7 +206,12 @@ describe("each screen of the sheet says one thing and offers one next step", () 
     boxes[0]!.props.onPaste({ clipboardData: { getData: () => " 4820-1937 " }, preventDefault() {}, currentTarget: { parentElement: parent } });
     expect(handlers.code).toHaveBeenLastCalledWith("48201937");
     const prevent = vi.fn();
-    boxes[4]!.props.onKeyDown({ key: "Backspace", preventDefault: prevent, currentTarget: { parentElement: parent } });
+    const backspace = { key: "Backspace", preventDefault: prevent, currentTarget: { parentElement: parent }, stopPropagation: vi.fn() };
+    boxes[4]!.props.onKeyDown({ ...backspace, nativeEvent: { isComposing: true } });
+    expect(backspace.stopPropagation).toHaveBeenCalledOnce();
+    expect(prevent).not.toHaveBeenCalled();
+    expect(handlers.code).toHaveBeenLastCalledWith("48201937");
+    boxes[4]!.props.onKeyDown({ ...backspace, nativeEvent: { isComposing: false } });
     expect(handlers.code).toHaveBeenLastCalledWith("482"); expect(prevent).toHaveBeenCalledOnce();
     button(tree, "Change")!.props.onClick(); expect(handlers.changeEmail).toHaveBeenCalledOnce();
     const later = panel(view, { now: NOW + 21_000 });

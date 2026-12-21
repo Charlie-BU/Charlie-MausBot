@@ -587,6 +587,7 @@ export function ModelPicker({
                     </BuiBadge>
                   </div>
                 </div>
+                {threadId && !contained && <p className="mt-1 text-[12px] text-bui-muted">{t("model.simple.botsModelScope", { name: profile.name })}</p>}
                 {isClaudeAccount(railInstance) && claudeAccounts.length > 1 && (
                   <ClaudeAccountSelect accounts={claudeAccounts} selectedId={railInstance.instanceId} onSelect={selectRail} />
                 )}
