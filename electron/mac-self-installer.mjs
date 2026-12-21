@@ -1,4 +1,5 @@
 import { execFile as execFileCallback, spawn as spawnProcess } from "node:child_process";
+import { once } from "node:events";
 import { accessSync, constants as fsConstants, lstatSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
@@ -32,37 +33,47 @@ export const MAC_REPLACE_SCRIPT = [
   "done",
   'PARENT_DIR="$(dirname "$TARGET_APP")"',
   'APP_NAME="$(basename "$TARGET_APP")"',
-  'NEW_APP="$PARENT_DIR/.${APP_NAME}.new.$$"',
-  'BACKUP_APP="$PARENT_DIR/.${APP_NAME}.old.$$"',
-  'rm -rf "$NEW_APP" "$BACKUP_APP" 2>/dev/null || true',
+  'launch() {',
+  '  if [ -n "$LAUNCH_BIN" ]; then',
+  '    "$LAUNCH_BIN" "$TARGET_APP"',
+  "  else",
+  '    /usr/bin/open -n "$TARGET_APP" || /usr/bin/open "$TARGET_APP"',
+  "  fi",
+  "}",
+  'reopen() { launch >> "$LOG_FILE" 2>&1 || true; exit 1; }',
+  'SWAP_DIR="$(mktemp -d "$PARENT_DIR/.${APP_NAME}.swap.XXXXXXXX")" || reopen',
+  'NEW_APP="$SWAP_DIR/new.app"',
+  'BACKUP_APP="$SWAP_DIR/old.app"',
   'if ! mv "$STAGED_APP" "$NEW_APP" 2>/dev/null; then',
   '  log "staging across volumes via ditto"',
   '  if ! /usr/bin/ditto "$STAGED_APP" "$NEW_APP" >> "$LOG_FILE" 2>&1; then',
   '    log "failed to stage new app into $PARENT_DIR"',
-  '    rm -rf "$NEW_APP" "$STAGE_DIR" 2>/dev/null || true',
-  "    exit 1",
+  '    rm -rf "$SWAP_DIR" "$STAGE_DIR" 2>/dev/null || true',
+  "    reopen",
   "  fi",
   "fi",
   'if [ -e "$TARGET_APP" ]; then',
   '  if ! mv "$TARGET_APP" "$BACKUP_APP" >> "$LOG_FILE" 2>&1; then',
   '    log "failed to move existing app aside; aborting"',
-  '    rm -rf "$NEW_APP" "$STAGE_DIR" 2>/dev/null || true',
-  "    exit 1",
+  '    rm -rf "$SWAP_DIR" "$STAGE_DIR" 2>/dev/null || true',
+  "    reopen",
   "  fi",
   "fi",
   'if ! mv "$NEW_APP" "$TARGET_APP" >> "$LOG_FILE" 2>&1; then',
   '  log "failed to move new app into place; rolling back"',
-  '  if [ -e "$BACKUP_APP" ]; then mv "$BACKUP_APP" "$TARGET_APP" >> "$LOG_FILE" 2>&1 || true; fi',
-  '  rm -rf "$NEW_APP" "$STAGE_DIR" 2>/dev/null || true',
+  '  if [ -e "$BACKUP_APP" ]; then mv "$BACKUP_APP" "$TARGET_APP" >> "$LOG_FILE" 2>&1 || exit 1; fi',
+  '  rm -rf "$SWAP_DIR" "$STAGE_DIR" 2>/dev/null || true',
+  "  reopen",
+  "fi",
+  'if ! launch >> "$LOG_FILE" 2>&1; then',
+  '  log "relaunch failed; restoring previous application"',
+  '  if [ -d "$BACKUP_APP" ] && mv "$TARGET_APP" "$NEW_APP" && mv "$BACKUP_APP" "$TARGET_APP"; then',
+  '    rm -rf "$SWAP_DIR" "$STAGE_DIR"',
+  '    launch >> "$LOG_FILE" 2>&1 || true',
+  "  fi",
   "  exit 1",
   "fi",
-  'log "replaced $TARGET_APP; cleaning up and relaunching"',
-  'rm -rf "$BACKUP_APP" "$STAGE_DIR" "$ZIP_PATH" 2>/dev/null || true',
-  'if [ -n "$LAUNCH_BIN" ]; then',
-  '  "$LAUNCH_BIN" "$TARGET_APP" >> "$LOG_FILE" 2>&1 || true',
-  "else",
-  '  /usr/bin/open -n "$TARGET_APP" >> "$LOG_FILE" 2>&1 || /usr/bin/open "$TARGET_APP" >> "$LOG_FILE" 2>&1 || true',
-  "fi",
+  'rm -rf "$SWAP_DIR" "$STAGE_DIR" "$ZIP_PATH" 2>/dev/null || true',
 ].join("\n");
 
 /** Resolves the running macOS `.app` bundle path if it is a normal on-disk install eligible for in-place replacement. */
@@ -96,15 +107,11 @@ export function extractCertLeafHash(requirementText) {
 }
 
 async function readDesignatedRequirement(appPath, execFile) {
-  try {
-    const { stdout, stderr } = await execFile("/usr/bin/codesign", ["-d", "-r-", appPath], {
-      encoding: "utf8",
-      timeout: 30_000,
-    });
-    return `${stdout ?? ""}\n${stderr ?? ""}`;
-  } catch {
-    return "";
-  }
+  const { stdout, stderr } = await execFile("/usr/bin/codesign", ["-d", "-vv", "-r-", appPath], {
+    encoding: "utf8",
+    timeout: 30_000,
+  });
+  return `${stdout ?? ""}\n${stderr ?? ""}`;
 }
 
 async function readPlistKey(plistPath, key, execFile) {
@@ -125,7 +132,6 @@ export async function stageMacZipUpdate({
   targetApp,
   expectedBundleId = MAC_APP_BUNDLE_ID,
   execFile = execFileAsync,
-  skipCodesignVerify = false,
 } = {}) {
   if (typeof zipPath !== "string" || !zipPath.toLowerCase().endsWith(".zip")) {
     throw new Error("Expected a macOS .zip update archive.");
@@ -160,19 +166,16 @@ export async function stageMacZipUpdate({
       throw new Error("Update bundle main executable is missing or not executable.");
     }
 
-    if (!skipCodesignVerify) {
-      await execFile("/usr/bin/codesign", ["--verify", "--deep", "--strict", stagedApp], {
-        timeout: 60_000,
-      });
-      // Once the running app is certificate-signed, refuse any update signed with a different or ad-hoc identity.
-      const currentLeaf = targetApp ? extractCertLeafHash(await readDesignatedRequirement(targetApp, execFile)) : null;
-      if (currentLeaf) {
-        const nextLeaf = extractCertLeafHash(await readDesignatedRequirement(stagedApp, execFile));
-        if (nextLeaf !== currentLeaf) {
-          throw new Error("Update code signature does not match the installed certificate (codesign mismatch).");
-        }
-      }
+    const requirement = await readDesignatedRequirement(targetApp, execFile);
+    const currentLeaf = extractCertLeafHash(requirement);
+    if (!currentLeaf && !/^Signature=adhoc$/m.test(requirement)) {
+      throw new Error("Cannot determine the installed application's signing identity.");
     }
+    const verify = ["--verify", "--deep", "--strict"];
+    if (currentLeaf) {
+      verify.push("-R", `=certificate leaf = H"${currentLeaf}"`);
+    }
+    await execFile("/usr/bin/codesign", [...verify, stagedApp], { timeout: 60_000 });
 
     return { stagedApp, stageDir };
   } catch (error) {
@@ -181,7 +184,7 @@ export async function stageMacZipUpdate({
   }
 }
 
-export function spawnMacReplaceAndRelaunch({
+export async function spawnMacReplaceAndRelaunch({
   pid = process.pid,
   targetApp,
   stagedApp,
@@ -199,6 +202,7 @@ export function spawnMacReplaceAndRelaunch({
       stdio: "ignore",
     },
   );
+  await once(child, "spawn");
   child.unref?.();
   return child;
 }

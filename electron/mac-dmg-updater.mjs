@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { EventEmitter } from "node:events";
-import { createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync } from "node:fs";
+import { createReadStream, createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -53,6 +53,7 @@ export function selectMacUpdateAsset(assets, arch = process.arch, { preferZip = 
       (asset) =>
         typeof asset?.name === "string" &&
         asset.name.toLowerCase().endsWith(".zip") &&
+        parseSha256Digest(asset.digest) &&
         typeof asset?.browser_download_url === "string" &&
         asset.browser_download_url.startsWith("https://"),
     );
@@ -83,8 +84,10 @@ function parseSha256Digest(digest) {
   return match ? match[1].toLowerCase() : null;
 }
 
-function hashFileSha256(file) {
-  return createHash("sha256").update(readFileSync(file)).digest("hex");
+async function hashFileSha256(file) {
+  const hash = createHash("sha256");
+  for await (const chunk of createReadStream(file)) hash.update(chunk);
+  return hash.digest("hex");
 }
 
 /**
@@ -165,11 +168,11 @@ export function createMacDmgUpdater({
     mkdirSync(cacheDir, { recursive: true, mode: 0o700 });
     const finalPath = join(cacheDir, target.assetName);
 
-    if (existsSync(finalPath)) {
+    if (target.sha256 && existsSync(finalPath)) {
       try {
         const sizeOk = !target.assetSize || statSync(finalPath).size === target.assetSize;
-        const hashOk = !target.sha256 || hashFileSha256(finalPath) === target.sha256;
-        if (sizeOk && hashOk) {
+        const hashOk = sizeOk && (await hashFileSha256(finalPath)) === target.sha256;
+        if (hashOk) {
           emitter.emit("download-progress", { percent: 100, transferred: target.assetSize, total: target.assetSize });
           emitter.emit("update-downloaded", target.info);
           return [finalPath];

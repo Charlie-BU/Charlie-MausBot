@@ -2,7 +2,7 @@
 // with .dmg fallback); Windows/Linux use vendored electron-updater because the packaged app ships no node_modules.
 import { app, clipboard, ipcMain, shell } from "electron";
 import { EventEmitter } from "node:events";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import {
@@ -80,14 +80,12 @@ async function installMacUpdate(files, { cacheDir, logFile, logger }) {
   }
   logger?.info?.(`Staging macOS zip update ${target} for ${targetApp}`);
   const { stagedApp, stageDir } = await stageMacZipUpdate({ zipPath: target, cacheDir, targetApp });
-  spawnMacReplaceAndRelaunch({
-    pid: process.pid,
-    targetApp,
-    stagedApp,
-    stageDir,
-    zipPath: target,
-    logFile,
-  });
+  try {
+    await spawnMacReplaceAndRelaunch({ pid: process.pid, targetApp, stagedApp, stageDir, zipPath: target, logFile });
+  } catch (error) {
+    rmSync(stageDir, { recursive: true, force: true });
+    throw error;
+  }
   releaseSingleInstanceLock(app);
   app.quit();
   return { restarting: true };
