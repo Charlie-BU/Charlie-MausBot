@@ -114,7 +114,7 @@
     "@tiptap/markdown": "^3.35.0",
     "@tiptap/pm": "^3.35.0",
     "@tiptap/starter-kit": "^3.35.0",
-    "@trycua/cua-driver": "0.45.4",
+    "@trycua/cua-driver": "0.63.3",
     "ag-grid-community": "36.2.0",
     "ag-grid-react": "36.2.0",
     "ajv": "8.20.0",
