@@ -411,43 +411,8 @@ export interface QuietHints {
 
 /** One sentence for the notice row: what a quiet turn is doing, and what ends it. */
 export function describeQuiet(name: string, state: QuietState, quietMs: number, stopAfterMs: number, connection: QuietConnection = "model"): string {
-  const quiet = minutes(quietMs);
-  switch (state.kind) {
-    case "retrying": {
-      const why = state.status === 429 ? "hit a rate limit (HTTP 429)"
-        : state.status !== null && state.status >= 500 ? `got a server error from its model provider (HTTP ${state.status})`
-        : state.status !== null ? `got an error from its model provider (HTTP ${state.status})`
-        : "had a failed model request";
-      const next = state.delayMs !== null ? ` Next try in ${Math.max(1, Math.round(state.delayMs / 1000))} s.` : "";
-      const attempt = state.attempt !== null ? ` (attempt ${state.attempt + 1})` : "";
-      return `${name} ${why} and is retrying${attempt}.${next} It is still working.`;
-    }
-    case "provider-error":
-      return `${name}'s model request failed: "${state.message}" ${name} may retry or stop; no reply for ${quiet} so far.`;
-    case "compressing":
-      return `${name} is compressing its conversation history to make room. This can take a few minutes; it is still working.`;
-    case "waiting-model": {
-      if (state.nearFullContext) {
-        return `${name} is waiting on its model: no reply for ${quiet}, but its request is still open. Its history is nearly full, so it may be compressing it.`;
-      }
-      if (connection === "unknown") {
-        const words = openConnectionNotice(name, quietMs, stopAfterMs);
-        return chatNotice(words.key, words.params);
-      }
-      const ownStop = stopAfterMs > 0 ? `; with no tool or question active, the turn may stop after ${formatQuietLimit(stopAfterMs)} of silence` : "";
-      return `${name} is waiting on its model: no reply for ${quiet}, but its request is still open. Its model provider may be slow or busy${ownStop}.`;
-    }
-    case "busy":
-      return `${name} is busy on this computer but has sent nothing for ${quiet}.`;
-    case "between-requests":
-      return `${name} has sent nothing for ${quiet} and has no request open to its model right now. ` +
-        "It may be waiting before a retry. Still waiting; press Stop to end the turn.";
-    case "no-signs":
-      return `${name} has sent nothing for ${quiet}, has no open request to its model, and is not using the CPU. It may be stuck. ` +
-        `Press Stop to end the turn; otherwise it is stopped after ${minutes(stopAfterMs)} of silence.`;
-    case "unknown":
-      return `${name} has sent nothing for ${quiet}. Still waiting; press Stop to end the turn.`;
-  }
+  const words = quietNoticeText(name, state, quietMs, stopAfterMs, connection);
+  return chatNotice(words.key, words.params);
 }
 
 export function lastSeenPhrase(state: QuietState, connection: QuietConnection = "model"): string {
@@ -470,7 +435,39 @@ function openConnectionNotice(name: string, quietMs: number, stopAfterMs: number
     : { key: "chat.notice.acpQuietConnectionOpen" as const, params: { name, quiet: minutes(quietMs) } };
 }
 
-export function quietNoticeText(name: string, state: QuietState, quietMs: number, stopAfterMs = 0, connection: QuietConnection = "model") {
-  if (state.kind === "waiting-model" && !state.nearFullContext && connection === "unknown") return openConnectionNotice(name, quietMs, stopAfterMs);
-  return state.kind === "provider-error" ? { key: "chat.notice.acpModelRequestFailed" as const, params: { name, message: state.message, quiet: minutes(quietMs) } } : undefined;
+export function quietNoticeText(name: string, state: QuietState, quietMs: number, stopAfterMs = 0, connection: QuietConnection = "model"): { key: ChatNoticeKey; params: ServerTextParams } {
+  const quiet = minutes(quietMs);
+  switch (state.kind) {
+    case "retrying": {
+      const why: ChatNoticeKey = state.status === 429 ? "chat.notice.part.acpRateLimit"
+        : state.status !== null && state.status >= 500 ? "chat.notice.part.acpServerError"
+        : state.status !== null ? "chat.notice.part.acpRequestError" : "chat.notice.part.acpRequestFailed";
+      const params: ServerTextParams = { name, why, http: state.status === null ? "" : ` (HTTP ${state.status})` };
+      if (state.attempt !== null) params.attempt = state.attempt + 1;
+      if (state.delayMs !== null) params.delay = Math.max(1, Math.round(state.delayMs / 1000));
+      const key = state.attempt === null
+        ? state.delayMs === null ? "chat.notice.acpRetry" : "chat.notice.acpRetryDelay"
+        : state.delayMs === null ? "chat.notice.acpRetryAttempt" : "chat.notice.acpRetryAttemptDelay";
+      return { key, params };
+    }
+    case "provider-error":
+      return { key: "chat.notice.acpModelRequestFailed", params: { name, message: state.message, quiet } };
+    case "compressing":
+      return { key: "chat.notice.acpCompressing", params: { name } };
+    case "waiting-model":
+      if (state.nearFullContext) return { key: "chat.notice.acpContextFull", params: { name, quiet } };
+      if (connection === "unknown") return openConnectionNotice(name, quietMs, stopAfterMs);
+      return stopAfterMs > 0
+        ? { key: "chat.notice.acpModelWaitingStop", params: { name, quiet, stop: formatQuietLimit(stopAfterMs) } }
+        : { key: "chat.notice.acpModelWaiting", params: { name, quiet } };
+    case "busy":
+      return { key: "chat.notice.acpBusy", params: { name, quiet } };
+    case "between-requests":
+      return { key: "chat.notice.acpBetweenRequests", params: { name, quiet } };
+    case "no-signs":
+      if (stopAfterMs > 0) return { key: "chat.notice.acpNoSigns", params: { name, quiet, stop: formatQuietLimit(stopAfterMs) } };
+      return { key: "chat.notice.acpQuiet", params: { name, quiet } };
+    case "unknown":
+      return { key: "chat.notice.acpQuiet", params: { name, quiet } };
+  }
 }

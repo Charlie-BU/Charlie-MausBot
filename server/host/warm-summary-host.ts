@@ -31,7 +31,7 @@ export const NATIVE_SOON_MARGIN = 7_000;
  * the default. */
 export const NATIVE_AHEAD_MARGIN = 27_000;
 /** The line Claude Code's own PreCompact hook puts in the chat; a turn waiting for a summary shows the same one. */
-export const COMPACTION_STARTED_LINE = "context compaction started (auto)";
+export const COMPACTION_STARTED_LINE = serverLine(undefined, "server.warmSummary.started");
 /** Kept word for word after a summary: the person's last two messages and everything since. */
 export const KEPT_EXCHANGES = 2;
 /** OpenMausBot's fold runs while idle once a conversation is this close to where the next turn would fold it. */
@@ -210,7 +210,7 @@ export function createWarmSummaryHost(deps: WarmSummaryHostDeps) {
         return await deps.fold(target, control.signal) ? { ok: true } : { ok: false, reason: "the conversation does not need a summary yet" };
       }, { signal: control.signal, urgent: control.awaited, onWait: () => { waited = true; } });
     },
-    waiting: ({ threadId }) => { store.appendMessage(threadId, { role: "bot", kind: "activity", tool: { name: COMPACTION_STARTED_LINE, ok: true } }); },
+    waiting: ({ threadId }) => { store.appendMessage(threadId, { role: "bot", kind: "activity", tool: { name: serverLine(deps.language?.(threadId), "server.warmSummary.started"), ok: true } }); },
     log: deps.log,
   });
 

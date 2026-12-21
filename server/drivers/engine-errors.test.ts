@@ -448,9 +448,9 @@ describe("a limit on a server its operator runs, with no plan of ours", () => {
       const claude = claudeLimitError({ window: "seven_day", resetsAt: null } as never);
       const said = claudeLimitError({ window: null, resetsAt: null } as never, "You've hit your limit");
       const resets = claudeLimitError({ window: "five_hour", resetsAt: 1791795600 }, undefined, 0, "UTC");
-      expect([claude.text?.key, said.text?.key, resets.text?.key]).toEqual(["chat.notice.claudeLimitNoPlan", "chat.notice.claudeLimitNoPlanSaid", "chat.notice.claudeLimitNoPlanResets"]);
-      expect(claude.message).toBe("Your Claude weekly limit is used up. For now, switch this bot to another AI or Claude account.");
-      expect(resets.message).toMatch(/^Your Claude 5-hour limit is used up\. It resets .+\. For now, switch this bot to another AI or Claude account\.$/);
+      expect([claude.text?.key, said.text?.key, resets.text?.key]).toEqual(["chat.notice.claudeLimit", "chat.notice.claudeLimitSaid", "chat.notice.claudeLimitResets"]);
+      expect(claude.message).toBe("This Claude account has reached its weekly limit. For now, switch this bot to another AI or Claude account.");
+      expect(resets.message).toMatch(/^This Claude account has reached its 5-hour limit, which resets .+\. Until then, switch this bot to another AI or Claude account\.$/);
       const codex = codexLimitMessage("You've hit your usage limit. Try again at 5:23 PM.", "UTC");
       for (const words of [plain.message, timed.message, claude.message, said.message, resets.message, codex]) expect(words).not.toContain("plan");
       for (const failure of [plain, timed, claude, said, resets]) expect(settingFix(failedTurnTool(failure.message, { text: failure.text }))).toBe("model");

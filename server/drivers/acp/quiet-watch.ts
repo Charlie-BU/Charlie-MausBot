@@ -1,9 +1,10 @@
 // The watch on a prompt that has gone quiet: reads the agent's own log and samples its process tree, tells the person what
 // it is doing, and stops a turn that waits out a usage limit or shows no sign of life for minutes. Moved out of core.ts.
 import {
-  classifyQuiet, describeQuiet, quietNoticeText, LogTail, promptIdleTimeoutMs, quietKey, quietNoticeMs, quietTickMs, quietVerdict, sampleProcessTree,
+  classifyQuiet, quietNoticeText, LogTail, promptIdleTimeoutMs, quietKey, quietNoticeMs, quietTickMs, quietVerdict, sampleProcessTree,
   type LogSignal, type ProcessSample, type QuietState,
 } from "./quiet-status.ts";
+import { chatNotice } from "../../chat-notices.ts";
 import type { ServerText } from "../../../shared/server-text.ts";
 import { HOST_SLEEP_TOLERANCE_MS } from "./host.ts";
 import type { AcpSupport } from "./core.ts";
@@ -82,10 +83,8 @@ export function startAcpQuietWatch(input: {
     shownKey = key;
     notices += 1;
     const stopAfterMs = promptIdleTimeoutMs();
-    input.notice(
-      describeQuiet(support.displayName, next, quietMs, stopAfterMs, support.quietConnection),
-      quietNoticeText(support.displayName, next, quietMs, stopAfterMs, support.quietConnection),
-    );
+    const text = quietNoticeText(support.displayName, next, quietMs, stopAfterMs, support.quietConnection);
+    input.notice(chatNotice(text.key, text.params), text);
   };
   const timer = setInterval(() => { void tick(); }, tickMs);
   timer.unref?.();

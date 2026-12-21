@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import { removeTempDir } from "../../testing/cleanup.ts";
 import {
   classifyQuiet, describeQuiet, lastSeenPhrase, LogTail, parseOpenCodeLogLine, parseQwenLogLine, quietKey, sampleLinuxProc, sampleProcessTree, startedSince, treePids,
-  quietVerdict, waitingOutLimit, type ProcReader,
+  quietNoticeText, quietVerdict, waitingOutLimit, type ProcReader,
 } from "./quiet-status.ts";
 import { qwenDebugLogPath } from "./qwen.ts";
 
@@ -107,6 +107,8 @@ describe("describeQuiet", () => {
     expect(describeQuiet("Qwen", { kind: "retrying", status: 429, delayMs: 20_000, attempt: 1 }, 90_000, 900_000))
       .toBe("Qwen hit a rate limit (HTTP 429) and is retrying (attempt 2). Next try in 20 s. It is still working.");
     expect(describeQuiet("Qwen", { kind: "waiting-model", nearFullContext: false }, 125_000, 900_000)).toContain("no reply for 2 min");
+    expect(quietNoticeText("Qwen", { kind: "no-signs" }, 180_000, 0)).toMatchObject({ key: "chat.notice.acpQuiet" });
+    expect(describeQuiet("Qwen", { kind: "no-signs" }, 180_000, 0)).not.toContain("stopped after");
     expect(describeQuiet("Qwen", { kind: "no-signs" }, 180_000, 900_000)).toContain("stopped after 15 min");
     expect(describeQuiet("Qwen", { kind: "between-requests" }, 25_000, 900_000))
       .toBe("Qwen has sent nothing for 25 s and has no request open to its model right now. It may be waiting before a retry. Still waiting; press Stop to end the turn.");

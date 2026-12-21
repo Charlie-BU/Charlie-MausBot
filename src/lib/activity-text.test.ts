@@ -40,6 +40,17 @@ describe("server notices", () => {
       .toBe("Esta conta de Grok atingiu o limite de uso (Grok says: \"quota\"). Espere o limite ser renovado ou troque a IA deste bot.");
   });
 
+  it("localizes retries and keeps old quota rows without an app name distinct from plan notices", () => {
+    setLocale("zh");
+    const retry = activityText({ nameCode: "chat.notice.acpRetryAttemptDelay", nameParams: {
+      name: "Qwen", why: "chat.notice.part.acpRateLimit", http: " (HTTP 429)", delay: 20, attempt: 2,
+    } }, "retrying");
+    expect(retry).toBe("Qwen 触发了频率限制 (HTTP 429)，将在 20 秒后进行第 2 次尝试。任务仍在进行中。");
+    const params = { provider: "Grok", detail: "" };
+    expect(activityText({ nameCode: "chat.notice.usageLimit", nameParams: params }, "old")).toContain("Grok 账号已达到使用上限");
+    expect(activityText({ nameCode: "chat.notice.usageLimit", nameParams: { ...params, app: "MausBot" } }, "new")).toContain("MausBot 套餐");
+  });
+
   it("show the server's own English in English, and when a part or the zone cannot be worded", () => {
     expect(activityText(resets, english)).toBe(english);
     setLocale("pt-br");
