@@ -12,6 +12,7 @@ import { publishedMessages, replyProblems } from "../harness/text-items.testkit.
 import { caseTokens, LIVE_REPLY_CASES, liveReplyScripts } from "../testing/live-reply-cases.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { encodeInjectId, localHost } from "./local-inject.ts";
+import { agentsStartupMs } from "./chat-mcp-tools.ts";
 import { buildMcpServers } from "./pi-mcp-servers.ts";
 import {
   applyPiLocalCatalog,
@@ -192,7 +193,7 @@ describe("buildMcpServers", () => {
     });
     expect(servers).toEqual({
       composio: { command: "node", args: ["c"], env: { A: "1" } },
-      agents: { command: "node", args: ["a"], env: { B: "2" } },
+      agents: { command: "node", args: ["a"], env: { B: "2" }, startupMs: agentsStartupMs() },
       phone: { command: "node", args: ["p"], env: {} },
     });
   });

@@ -198,18 +198,11 @@ describe("hosted model policy in the full runtime", () => {
     expect(stale.modelSelection).toEqual({ instanceId: "claude", model: INITIAL.anthropic[0] });
     expect(stale.tasks.map((task) => ({ threadId: task.threadId, title: task.title })))
       .toEqual(beforeTasks.map((task) => ({ threadId: task.threadId, title: task.title })));
-    expect(stale.tasks.find((task) => task.threadId === primary.threadId)!.modelSelection)
-      .toEqual({ instanceId: "claude", model: INITIAL.anthropic[1] });
-    expect(stale.tasks.find((task) => task.title === "Revoked OpenAI task")!.modelSelection)
-      .toEqual({ instanceId: "codex", model: INITIAL.openai[0] });
-    expect(stale.tasks.find((task) => task.title === "Keep valid selection")!.modelSelection)
-      .toEqual({ instanceId: "codex", model: INITIAL.openai[1], effort: "high" });
-    expect(stale.tasks.find((task) => task.title === "Legacy OpenRouter task")!.modelSelection)
-      .toEqual({ instanceId: "opencode", model: INITIAL.openrouter[1] });
-    for (const title of ["Raw OpenRouter variant task", "Raw OpenRouter effort task"]) {
-      expect(stale.tasks.find((task) => task.title === title)!.modelSelection)
-        .toEqual({ instanceId: "opencode", model: INITIAL.openrouter[1] });
-    }
+    for (const task of stale.tasks) expect(task.modelSelection, task.title).toEqual(stale.modelSelection);
+    const registry = readRegistry(fixture!.info.dataDir).bots as SavedBot[];
+    const saved = registry.find((bot) => bot.id === primary.id)!;
+    expect(saved.modelSelection).toEqual(stale.modelSelection);
+    for (const task of saved.tasks) expect(task.modelSelection, task.title).toBeUndefined();
     for (const [name, expected] of [
       ["Valid choice", { instanceId: "codex", model: INITIAL.openai[1], effort: "high" }],
       ["Legacy OpenAI", { instanceId: "codex", model: INITIAL.openai[1] }],
@@ -251,7 +244,7 @@ describe("hosted model policy in the full runtime", () => {
     evidence.push({ command: "hosted wait", result: settled });
     expect(settled).toMatchObject({ status: "settled" });
     const dump = JSON.parse(readFileSync(fixture!.fixtureDumpPath, "utf8"));
-    expect(dump.argv[dump.argv.indexOf("--model") + 1]).toBe(INITIAL.anthropic[1]);
+    expect(dump.argv[dump.argv.indexOf("--model") + 1]).toBe(INITIAL.anthropic[0]);
     expect(dump.argv).not.toContain("--resume");
     expect(JSON.stringify(dump.prompt).split(ORIGINAL_TEXT)).toHaveLength(2);
     expect(dump.env.ANTHROPIC_BASE_URL).toBe("https://admin.example.test/api/gateway/fixture/anthropic");
@@ -262,11 +255,13 @@ describe("hosted model policy in the full runtime", () => {
     expect(after.messages.length).toBeGreaterThan(history.messages.length);
     history = after;
     const persisted = readRegistry(fixture!.info.dataDir).bots as SavedBot[];
-    const task = persisted.find((bot) => bot.id === primary.id)!.tasks.find((item) => item.threadId === primary.threadId)!;
-    expect(task.modelSelection).toEqual({ instanceId: "claude", model: INITIAL.anthropic[1] });
+    const bot = persisted.find((bot) => bot.id === primary.id)!;
+    const task = bot.tasks.find((item) => item.threadId === primary.threadId)!;
+    expect(task.modelSelection).toBeUndefined();
+    expect(bot.modelSelection).toEqual({ instanceId: "claude", model: INITIAL.anthropic[0] });
     expect(task.resumeCursors.claude).toBeTruthy();
     expect(task.resumeCursors.claude).not.toBe("synthetic-old-provider-session");
-    evidence.push({ hostedTurn: { model: task.modelSelection, replayCount: 1, resumed: false, cursorSaved: true } });
+    evidence.push({ hostedTurn: { model: bot.modelSelection, replayCount: 1, resumed: false, cursorSaved: true } });
   });
 
   it("rejects explicit unassigned models and provider changes while allowing an assigned default", async () => {

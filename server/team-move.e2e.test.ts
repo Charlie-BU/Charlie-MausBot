@@ -157,8 +157,12 @@ it("moves Scout with its two chats, its routine and its files; its notes about A
     .some((run) => run.routineId === scout.routine && run.status === "completed"), { timeout: 60_000, interval: 200 }).toBe(true);
   const report = ((await onTeam("ada")("GET", "/api/routines")).body.runs as Array<{ routineId: string; threadId?: string; resultsThreadId?: string }>).find((run) => run.routineId === scout.routine)!;
   expect(((await onTeam("olive")("GET", "/api/routines")).body.runs as Array<{ routineId: string }>).some((run) => run.routineId === scout.routine)).toBe(false);
-  for (const threadId of new Set([report.threadId!, report.resultsThreadId ?? carried.resultsThreadId!])) {
-    expect((await onTeam("ada")("GET", `/api/threads/${threadId}/messages`)).status, threadId).toBe(200);
+  const results = report.resultsThreadId ?? carried.resultsThreadId!;
+  expect(results).toBe(carried.resultsThreadId);
+  expect(report.threadId).toBeTruthy();
+  expect(report.threadId).not.toBe(results);
+  for (const threadId of [report.threadId!, results]) {
+    expect((await onTeam("ada")("GET", `/api/threads/${threadId}/messages`)).status, threadId).toBe(threadId === results ? 200 : 404);
     expect((await onTeam("cleo")("GET", `/api/threads/${threadId}/messages`)).status, threadId).toBe(404);
     expect((await onTeam("olive")("GET", `/api/threads/${threadId}/messages`)).status, threadId).toBe(404);
   }

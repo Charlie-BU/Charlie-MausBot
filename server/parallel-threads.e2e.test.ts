@@ -4,6 +4,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -386,6 +387,17 @@ describe("a Starter Cloud", () => {
       "x-omb-cloud-timestamp": timestamp, "x-omb-cloud-nonce": nonce, "x-omb-cloud-signature": `v1=${cloudRequestSignature(f.secret, timestamp, nonce, "POST", "/api/cloud/plan", body)}` } });
     expect(response.status).toBe(200);
   };
+  const expectQueued = async (botId: string, threadId: string, text: string) => {
+    const sendId = randomUUID();
+    const queued = await f.api("POST", `/api/bots/${botId}/messages`, { threadId, text, sendId });
+    expect(queued.body).toMatchObject({ threadId, message: { text, sendId } });
+    const db = new DatabaseSync(join(f.dataDir, "messages.db"), { readOnly: true });
+    try {
+      const receipt = db.prepare("SELECT status, payload FROM chat_followups WHERE send_id = ?").get(sendId)!;
+      expect(receipt.status).toBe("pending");
+      expect(JSON.parse(String(receipt.payload))).toMatchObject({ rowId: queued.body.message.id, reason: "capacity" });
+    } finally { db.close(); }
+  };
   const starter = async () => {
     f = new Fixture("home");
     await f.start();
@@ -402,8 +414,7 @@ describe("a Starter Cloud", () => {
     const { botId, threads } = await botWithThreads(f, CLAUDE, 3);
     await send(f, botId, threads[1]!, "First separate job");
     await whenStarted(threads[1]!);
-    const queued = await f.api("POST", `/api/bots/${botId}/messages`, { threadId: threads[2], text: "Second separate job" });
-    expect(queued.body).toMatchObject({ queued: true, reason: "capacity" });
+    await expectQueued(botId, threads[2]!, "Second separate job");
     expect(started(threads[2]!)).toBe(false);
     // Per bot, not per machine: another bot's own thread runs beside it.
     const other = await botWithThreads(f, CLAUDE, 1, "Other");
@@ -426,7 +437,7 @@ describe("a Starter Cloud", () => {
     await expect.poll(async () => (await f.api("GET", "/api/routines")).body.runs.find((candidate: any) => candidate.id === run.id)?.status, { timeout: 20_000, interval: 100 }).toBe("running");
     const routineThread = (await f.api("GET", "/api/routines")).body.runs.find((candidate: any) => candidate.id === run.id).threadId as string;
     await whenStarted(routineThread);
-    expect((await f.api("POST", `/api/bots/${botId}/messages`, { threadId: other, text: "Waits for the slot" })).body).toMatchObject({ queued: true, reason: "capacity" });
+    await expectQueued(botId, other!, "Waits for the slot");
     await send(f, botId, main!, "Never queued");
     f.release();
     await whenStarted(other!);
@@ -482,7 +493,7 @@ describe("a Starter Cloud", () => {
     const own = await f.api("POST", `/api/bots/${b.botId}/messages`, { threadId: b.threads[1], text: "The person's own job" });
     expect(own.body.queued, JSON.stringify(own.body)).toBeUndefined();
     await whenStarted(b.threads[1]!);
-    expect((await f.api("POST", `/api/bots/${b.botId}/messages`, { threadId: b.threads[2], text: "Their next job" })).body).toMatchObject({ queued: true, reason: "capacity" });
+    await expectQueued(b.botId, b.threads[2]!, "Their next job");
   }, 90_000);
 
   it("brings a teammate's result back into the thread that asked, while another thread of that bot holds the slot", async () => {
@@ -538,7 +549,7 @@ describe("a Starter Cloud", () => {
     const { botId, threads } = await botWithThreads(f, CLAUDE, 3);
     await send(f, botId, threads[0]!, "One");
     await whenStarted(threads[0]!);
-    expect((await f.api("POST", `/api/bots/${botId}/messages`, { threadId: threads[1], text: "Two" })).body).toMatchObject({ queued: true, reason: "capacity" });
+    await expectQueued(botId, threads[1]!, "Two");
     await tellPlan("pro");
     await send(f, botId, threads[2]!, "Three");
     await whenStarted(threads[2]!);

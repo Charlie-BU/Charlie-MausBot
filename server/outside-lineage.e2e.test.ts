@@ -11,7 +11,7 @@ import { OUTSIDE_REFUSAL } from "./host/outside-fence.ts";
 import { OUTSIDE_STAYS_HERE } from "./host/outside-lineage.ts";
 import { markLeftBehind } from "./testing/cloud-left-behind.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
-import { readRegistry, writeRegistry } from "./testing/registry.ts";
+import { fixtureMessages, readRegistry, storedThread, writeRegistry } from "./testing/registry.ts";
 
 const tag = randomBytes(6).toString("hex");
 const dump = join(tmpdir(), `outside-${tag}.json`), release = join(tmpdir(), `outside-${tag}.release`), failing = join(tmpdir(), `outside-${tag}.fail`), notes = join(tmpdir(), `outside-${tag}.notes`),
@@ -128,7 +128,7 @@ describe("a Team Cloud", () => {
     const mate = await newBot("Lineage mate");
     const soon = (ms: number) => new Date(Date.now() + ms).toISOString();
     const runs = async () => (await team.as(ada, "GET", "/api/routines")).body.runs as any[];
-    const { thread } = await webhookTurn(scout.id, "Lineage hook", "marker-lineage");
+    const { thread, run: origin } = await webhookTurn(scout.id, "Lineage hook", "marker-lineage");
     const made = await internal(scout.id, thread, "/api/internal/trigger-requests", { action: "create", kind: "schedule", routine: { name: "Outside first", instructions: "lineage-first-run", schedule: { type: "interval", everyMinutes: 60 } } });
     const first = made.body.result.resultId as string;
     expect((await internal(scout.id, thread, "/api/internal/trigger-requests", { action: "run_now", triggerId: first })).status).toBe(201);
@@ -147,9 +147,9 @@ describe("a Team Cloud", () => {
     await finish(scout.id);
     expect(confined(await turnWith("lineage-after-change"))).toBe(true);
     await finish(scout.id);
-    const deleted = await internal(scout.id, thread, "/api/internal/trigger-requests", { action: "delete", triggerId: first });
+    const deleted = await internal(scout.id, origin.resultsThreadId, "/api/internal/trigger-requests", { action: "delete", triggerId: first });
     expect(deleted.body?.state).toBe("applied");
-    expect((await team.as(ada, "POST", `/api/threads/${thread}/undo`, { requestId: deleted.body.requestId })).status).toBe(200);
+    expect((await team.as(ada, "POST", `/api/threads/${origin.resultsThreadId}/undo`, { requestId: deleted.body.requestId })).status).toBe(200);
     const restored = ((await team.as(ada, "GET", "/api/routines")).body.routines as any[]).find((one) => one.name === "Outside first" && one.id !== first);
     expect((await team.as(ada, "POST", `/api/routines/${restored.id}/run`)).status).toBe(201);
     expect(confined(await turnWith("lineage-after-change"))).toBe(true);
@@ -207,7 +207,7 @@ describe("a Team Cloud", () => {
     await finish(scout.id, mate.id);
   }, hostTimeout(120_000));
 
-  it("tells a person, not a Chief, when a confined run fails, and a person's retry of that run stays confined", async () => {
+  it("hides failed execution threads from Chiefs and keeps a subsequent delivery confined", async () => {
     const chief = await newChief("Failure chief");
     const mate = await newBot("Failure mate");
     const hook = await hookOn(mate.id, "Failure hook");
@@ -219,20 +219,23 @@ describe("a Team Cloud", () => {
     await sleep(1_000);
     const bots = (await team.as(ada, "GET", "/api/bots")).body.bots as any[];
     expect(bots.find((bot) => bot.id === chief.id).tasks.map((task: any) => task.title), "no notices chat on the Chief").not.toEqual(expect.arrayContaining([expect.stringMatching(/Problems to look at|Team incidents/)]));
-    expect((await internal(chief.id, chief.threadId, "/api/internal/retry-thread", { toBotId: mate.id, toThreadId: run.threadId, note: "person-chief-retry" })).status).toBe(200);
-    expect(confined(await turnWith("person-chief-retry"))).toBe(true);
+    expect((await internal(chief.id, chief.threadId, "/api/internal/retry-thread", { toBotId: mate.id, toThreadId: run.threadId, note: "person-chief-retry" })).status).toBe(404);
+    expect(said("person-chief-retry")).toBeNull();
+    await deliver(hook, "marker-second-delivery");
+    expect(confined(await turnWith("marker-second-delivery"))).toBe(true);
     await finish(chief.id, mate.id);
   }, hostTimeout(180_000));
 
   it("keeps a person's line in a conversation outside work reached confined, and says why once", async () => {
     const scout = await newBot("Follow-up bot");
-    const { thread } = await webhookTurn(scout.id, "Follow-up hook", "marker-followup");
+    const { thread, run } = await webhookTurn(scout.id, "Follow-up hook", "marker-followup");
     await finish(scout.id);
-    expect((await team.as(ada, "POST", `/api/bots/${scout.id}/messages`, { text: "person-line-here", threadId: thread })).status).toBe(202);
+    expect((await team.as(ada, "POST", `/api/bots/${scout.id}/messages`, { text: "blocked-followup", threadId: thread })).status).toBe(404);
+    expect((await team.as(ada, "POST", `/api/bots/${scout.id}/messages`, { text: "person-line-here", threadId: run.resultsThreadId })).status).toBe(202);
     const turn = await turnWith("person-line-here");
     expect(confined(turn)).toBe(true);
     expect(atFull(turn)).toBe(false);
-    const told = (await linesOf(thread)).filter((line) => line.kind === "activity" && /Work from outside came into this conversation/.test(line.tool?.name ?? ""));
+    const told = (await linesOf(run.resultsThreadId)).filter((line) => line.kind === "activity" && /Work from outside came into this conversation/.test(line.tool?.name ?? ""));
     expect(told).toHaveLength(1);
     await finish(scout.id);
     const bots = (await team.as(ada, "GET", "/api/bots")).body.bots as any[];
@@ -268,7 +271,11 @@ describe("a Team Cloud", () => {
     const chief = await newChief("Writer chief");
     const mate = await newBot("Writer mate");
     const room = (await team.as(ada, "POST", "/api/groups", { name: "Writer room", memberIds: [chief.id, mate.id], setup: { bulletin: "as it was", defaultResponder: { kind: "member", botId: mate.id } } })).body.group;
-    const { thread } = await webhookTurn(chief.id, "Writer hook", "marker-writer");
+    const { run } = await webhookTurn(chief.id, "Writer hook", "marker-writer");
+    const thread = run.resultsThreadId as string;
+    await finish(chief.id);
+    expect((await team.as(ada, "POST", `/api/bots/${chief.id}/messages`, { text: "write-in-results", threadId: thread })).status).toBe(202);
+    expect(confined(await turnWith("write-in-results"))).toBe(true);
     const capability = await team.capability(chief.id, thread);
     const bulletin = await internal(chief.id, thread, "/api/internal/manage-room", { roomId: room.id, action: "set_bulletin", bulletin: "bulletin-from-outside" }, capability);
     expect(bulletin.body).toMatchObject({ state: "pending" });
@@ -399,7 +406,8 @@ describe("a Team Cloud", () => {
     const { thread } = await webhookTurn(scout.id, "Page hook", "marker-page");
     const shown = await internal(scout.id, thread, "/api/internal/options-card", page);
     expect(shown.status).toBe(201);
-    expect((await linesOf(thread)).find((line) => line.id === shown.body.messageId).app.border).toBe(true);
+    expect((await team.as(ada, "GET", `/api/threads/${thread}/messages`)).status).toBe(404);
+    expect(fixtureMessages(join(team.home, ".openmausbot"), thread).find((line) => line.id === shown.body.messageId)?.app?.border).toBe(true);
     await finish(scout.id);
     const person = (await team.as(ada, "POST", `/api/bots/${scout.id}/tasks`, { title: "Mine" })).body.task.threadId as string;
     expect((await team.as(ada, "POST", `/api/bots/${scout.id}/messages`, { text: "person-page", threadId: person })).status).toBe(202);
@@ -416,7 +424,8 @@ describe("a Team Cloud", () => {
     expect((await team.as(ada, "POST", `/api/bots/${mate.id}/messages`, { text: "person-line-goal", threadId: mate.threadId })).status).toBe(202);
     await turnWith("person-line-goal");
     await finish(mate.id);
-    const { thread } = await webhookTurn(scout.id, "Goal hook", "marker-goal");
+    const { run } = await webhookTurn(scout.id, "Goal hook", "marker-goal");
+    const thread = run.resultsThreadId as string;
     await finish(scout.id);
     expect((await team.as(ada, "POST", `/api/bots/${scout.id}/messages`, { text: "goal-in-this-thread: finish it", mode: "goal", threadId: thread })).status).toBe(202);
     expect(confined(await turnWith("goal-in-this-thread"))).toBe(true);
@@ -435,7 +444,7 @@ describe("a Team Cloud", () => {
   it("judges work again after a restart as it stood before", async () => {
     const scout = await newBot("Restart bot");
     const mate = await newBot("Restart mate");
-    const { thread } = await webhookTurn(scout.id, "Restart hook", "marker-restart");
+    const { thread, run } = await webhookTurn(scout.id, "Restart hook", "marker-restart");
     const capability = await team.capability(scout.id, thread);
     writeFileSync(holding, "");
     const sent = await internal(scout.id, thread, "/api/internal/coordinate-bots", { botIds: [mate.id], message: "work-across-restart", reply: "none" }, capability);
@@ -451,14 +460,15 @@ describe("a Team Cloud", () => {
     expect((await team.as(ada, "POST", `/api/bots/${mate.id}/messages`, { text: "person-after-restart", threadId: child })).status).toBe(202);
     expect(confined(await turnWith("person-after-restart"))).toBe(true);
     await finish(mate.id);
-    expect((await team.as(ada, "POST", `/api/bots/${scout.id}/messages`, { text: "person-in-run-thread", threadId: thread })).status).toBe(202);
-    expect(confined(await turnWith("person-in-run-thread"))).toBe(true);
+    expect((await team.as(ada, "POST", `/api/bots/${scout.id}/messages`, { text: "person-in-run-thread", threadId: thread })).status).toBe(404);
+    expect((await team.as(ada, "POST", `/api/bots/${scout.id}/messages`, { text: "person-in-results", threadId: run.resultsThreadId })).status).toBe(202);
+    expect(confined(await turnWith("person-in-results"))).toBe(true);
     await finish(scout.id);
   }, hostTimeout(180_000));
 
   it("counts a run from before the conversation kept its own record", async () => {
     const scout = await newBot("Earlier bot");
-    const { thread } = await webhookTurn(scout.id, "Earlier hook", "marker-earlier");
+    const { thread, run } = await webhookTurn(scout.id, "Earlier hook", "marker-earlier");
     await finish(scout.id);
     const dataDir = join(team.home, ".openmausbot");
     const { bots } = readRegistry(dataDir);
@@ -468,7 +478,9 @@ describe("a Team Cloud", () => {
     writeRegistry(dataDir, { bots });
     await team.relaunch();
     ada = (await team.pair({ email: "ada@acme.test", role: "admin" })).token!;
-    expect((await team.as(ada, "POST", `/api/bots/${scout.id}/messages`, { text: "person-line-earlier", threadId: thread })).status).toBe(202);
+    expect(storedThread(dataDir, scout.id, thread)?.outside).toBe(true);
+    expect(storedThread(dataDir, scout.id, run.resultsThreadId)?.outside).toBe(true);
+    expect((await team.as(ada, "POST", `/api/bots/${scout.id}/messages`, { text: "person-line-earlier", threadId: run.resultsThreadId })).status).toBe(202);
     expect(confined(await turnWith("person-line-earlier"))).toBe(true);
     await finish(scout.id);
   }, hostTimeout(180_000));
