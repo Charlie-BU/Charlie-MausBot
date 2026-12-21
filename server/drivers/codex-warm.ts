@@ -4,6 +4,7 @@ import { readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
+import { ProtocolLines } from "../stdio-lines.ts";
 import { findCliCandidates } from "../env-path.ts";
 import { captureCliTree, killCliTree } from "../procs.ts";
 import { keepStopping } from "./codex-process.ts";
@@ -54,11 +55,13 @@ export class CodexConnection {
   /** Called once when the process exits with no turn attached. */
   exitedIdle: (() => void) | null = null;
   private link: CodexTurnLink | null = null;
-  private buffer = "";
+  private readonly lines: ProtocolLines;
+  private overflow = false;
   private readonly asked = new Map<number, (result: unknown) => void>();
   readonly child: ChildProcessWithoutNullStreams;
 
-  constructor(child: ChildProcessWithoutNullStreams) {
+  constructor(child: ChildProcessWithoutNullStreams, lineLimit = 128 * 1024 * 1024) {
+    this.lines = new ProtocolLines(lineLimit);
     this.child = child;
     child.stdout.setEncoding("utf8");
     child.stdout.on("data", (chunk: string) => this.read(chunk));
@@ -72,7 +75,7 @@ export class CodexConnection {
   }
 
   get alive(): boolean {
-    return this.child.exitCode === null && this.child.signalCode === null;
+    return !this.overflow && this.child.exitCode === null && this.child.signalCode === null;
   }
 
   attach(link: CodexTurnLink): void {
@@ -103,18 +106,12 @@ export class CodexConnection {
   }
 
   private read(chunk: string): void {
-    this.buffer += chunk;
-    let newline: number;
-    while ((newline = this.buffer.indexOf("\n")) !== -1) {
-      const line = this.buffer.slice(0, newline);
-      this.buffer = this.buffer.slice(newline + 1);
-      if (!line.trim()) continue;
+    if (this.overflow) return;
+    if (!this.lines.push(chunk, line => {
+      if (!line.trim()) return;
       let message: any;
-      try {
-        message = JSON.parse(line);
-      } catch {
-        continue;
-      }
+      try { message = JSON.parse(line); } catch { return; }
+      if (!message || typeof message !== "object" || Array.isArray(message)) return;
       this.stderrSinceOutput = "";
       const answer = message?.id !== undefined && !message.method ? this.asked.get(message.id) : undefined;
       if (answer) {
@@ -122,6 +119,10 @@ export class CodexConnection {
         answer(message.result);
       } else if (this.link) this.link.message(message);
       else this.absorb(message);
+    })) {
+      this.overflow = true;
+      if (this.link) this.link.error(new Error("Codex sent a protocol line that is too large."));
+      else this.exitedIdle?.();
     }
   }
 

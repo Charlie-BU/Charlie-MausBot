@@ -1,6 +1,6 @@
 import { PassThrough } from "node:stream";
 import { describe, expect, it } from "vitest";
-import { readStdioLines } from "./stdio-lines.ts";
+import { ProtocolLines, readStdioLines } from "./stdio-lines.ts";
 
 function collect() {
   const input = new PassThrough();
@@ -54,5 +54,24 @@ describe("readStdioLines", () => {
     expect(() => input.emit("data", Buffer.from("one\nbad\nthree"))).toThrow("handler failed");
     input.emit("data", Buffer.from("\n"));
     expect(lines).toEqual(["one", "bad", "three"]);
+  });
+});
+
+describe("bounded protocol lines", () => {
+  it("charges each line separately, including a split multibyte line", () => {
+    const stream = new ProtocolLines(6), lines: string[] = [];
+    const take = (value: string) => stream.push(value, line => lines.push(line));
+    expect(take("汉")).toBe(true);
+    expect(take("字\n123456\nabc\r\n\nend")).toBe(true);
+    expect(take("汉\n")).toBe(true);
+    expect(lines).toEqual(["汉字", "123456", "abc", "", "end汉"]);
+  });
+  it.each([["汉", "字"], ["汉字\nrest\n"]])("stops on an oversized line beginning with %s", (...chunks) => {
+    const stream = new ProtocolLines(5), lines: string[] = [];
+    const take = (value: string) => stream.push(value, line => lines.push(line));
+    expect(take("safe\n")).toBe(true);
+    expect(chunks.map(take).at(-1)).toBe(false);
+    expect(take("next\n")).toBe(false);
+    expect(lines).toEqual(["safe"]);
   });
 });

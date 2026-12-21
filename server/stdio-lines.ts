@@ -37,3 +37,32 @@ export function readStdioLines(input: Readable, onLine: (line: string) => void, 
   input.on("end", onEnd);
   return { close };
 }
+
+/** Decoded UTF-8 chunks. Charge each byte once and enforce the limit per protocol line, even across reads. */
+export class ProtocolLines {
+  private tail = "";
+  private bytes = 0;
+  private readonly limit: number;
+  constructor(limit: number) { this.limit = limit; }
+
+  push(chunk: string, onLine: (line: string) => void): boolean {
+    let start = 0;
+    while (start < chunk.length) {
+      const end = chunk.indexOf("\n", start);
+      const part = chunk.slice(start, end < 0 ? chunk.length : end);
+      this.bytes += Buffer.byteLength(part);
+      if (this.bytes > this.limit) {
+        this.tail = "";
+        return false;
+      }
+      this.tail += part;
+      if (end < 0) break;
+      const line = this.tail;
+      this.tail = "";
+      this.bytes = 0;
+      onLine(line.endsWith("\r") ? line.slice(0, -1) : line);
+      start = end + 1;
+    }
+    return true;
+  }
+}

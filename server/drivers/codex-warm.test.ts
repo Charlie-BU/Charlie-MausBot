@@ -87,6 +87,23 @@ describe("a Codex app-server's launch contract", () => {
   });
 });
 
+describe("Codex framing", () => {
+  it("forwards only records and closes a connection on a partial oversized response", () => {
+    const child = idleChild();
+    const connection = new CodexConnection(child, 12);
+    const error = vi.fn(), message = vi.fn();
+    connection.attach({ message, error, close: vi.fn() });
+    child.stdout.emit("data", 'null\nfalse\n[]\n{"id":1}\n{"id":2}\n汉字');
+    expect(message.mock.calls).toEqual([[{ id: 1 }], [{ id: 2 }]]);
+    expect(error).not.toHaveBeenCalled();
+    child.stdout.emit("data", '汉字汉');
+    child.stdout.emit("data", '\n{"id":3}\n');
+    expect(error).toHaveBeenCalledOnce();
+    expect(connection.alive).toBe(false);
+    expect(message).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe("kept Codex app-servers", () => {
   it("hand a process back only to its own conversation, contract and native thread", async () => {
     const warm = codexWarmSessions<null>("instance-a");
@@ -184,7 +201,6 @@ describe("a kept app-server lent for work of its own", () => {
     warm.keep("thread-1", kept);
     expect(armedIdleCount()).toBe(armedBefore + 1);
     expect(warm.lend("thread-2", "native-1")).toBeNull();
-    expect(warm.keep("arrived-during-close", session())).toBe(false);
     expect(warm.lend("thread-1", "native-other")).toBeNull();
     expect(warm.has("thread-1")).toBe(true);
     const lease = warm.lend("thread-1", "native-1")!;

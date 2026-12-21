@@ -36,6 +36,7 @@ import { delimiter, isAbsolute, join, resolve } from "node:path";
 import { DATA_DIR, stripWorkspaceCredentialEnv } from "../config.ts";
 import { writeFileAtomic } from "../atomic.ts";
 import { ANTIGRAVITY_CLI_TOOL_BUDGET } from "../tool-list-budget.ts";
+import { ProtocolLines } from "../stdio-lines.ts";
 import { killCliTree, spawnCli } from "../procs.ts";
 import { BOX_SSH_CONNECTION } from "../bot-box/env.ts";
 import type { BoxRelay } from "../bot-box/relay.ts";
@@ -358,7 +359,7 @@ export class AntigravityAcpClient {
   readonly child: ChildProcess;
   private nextId = 1;
   private pending = new Map<number, PendingRpc>();
-  private buffer = "";
+  private readonly lines = new ProtocolLines(MAX_PROTOCOL_LINE_BYTES);
   private diagnosticBuffer = "";
   private initializationComplete = false;
   private startupOutputBytes = 0;
@@ -410,25 +411,17 @@ export class AntigravityAcpClient {
   private consume(chunk: string) {
     if (this.closed) return;
     if (!this.initializationComplete) this.startupOutputBytes += Buffer.byteLength(chunk);
-    this.buffer += chunk;
-    if (Buffer.byteLength(this.buffer) > MAX_PROTOCOL_LINE_BYTES) {
-      this.failAll(new Error("Antigravity sent a protocol line that is too large."));
-      this.close();
-      return;
-    }
-    const { lines, rest } = takeLines(this.buffer);
-    this.buffer = rest;
-    for (const line of lines) {
-      if (this.announceAuthorizationUrl(line)) continue;
+    if (!this.lines.push(chunk, line => {
+      if (this.announceAuthorizationUrl(line)) return;
       let message: any;
       try {
         message = JSON.parse(line);
       } catch {
-        continue;
+        return;
       }
-      if (typeof message?.id !== "number") continue;
+      if (typeof message?.id !== "number") return;
       const pending = this.pending.get(message.id);
-      if (!pending) continue;
+      if (!pending) return;
       this.pending.delete(message.id);
       if (pending.timer) clearTimeout(pending.timer);
       if (message.error) {
@@ -436,6 +429,9 @@ export class AntigravityAcpClient {
         Object.assign(error, { code: message.error.code, data: message.error.data });
         pending.reject(error);
       } else pending.resolve(message.result);
+    })) {
+      this.failAll(new Error("Antigravity sent a protocol line that is too large."));
+      this.close();
     }
   }
 
