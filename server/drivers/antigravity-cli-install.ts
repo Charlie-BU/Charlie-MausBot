@@ -13,7 +13,7 @@
 // Release withdrawal is left out, and the archive is read in process instead of by the system's tar.
 import { createHash, randomUUID } from "node:crypto";
 import { constants } from "node:fs";
-import { access, chmod, copyFile, lstat, mkdir, mkdtemp, open, readFile, readdir, rename, rm, stat, statfs, writeFile } from "node:fs/promises";
+import { access, chmod, copyFile, lstat, mkdir, mkdtemp, open, readFile, readdir, rename, rm, statfs, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
 import { writeFileAtomic } from "../atomic.ts";
@@ -74,10 +74,14 @@ export function isAntigravityCliName(...candidates: readonly string[]): boolean 
 
 const cliExecutableName = (platform: NodeJS.Platform) => platform === "win32" ? "agy.exe" : "antigravity";
 
+async function realDirectory(path: string): Promise<boolean> {
+  return (await lstat(path).catch(() => null))?.isDirectory() === true;
+}
+
 async function readRecord<T>(path: string): Promise<T | null> {
   try {
-    const info = await stat(path);
-    if (!info.isFile() || info.size > RECORD_MAX_BYTES) return null;
+    const info = await lstat(path);
+    if (!info.isFile() || info.nlink > 1 || info.size > RECORD_MAX_BYTES) return null;
     return JSON.parse(await readFile(path, "utf8")) as T;
   } catch {
     return null;
@@ -87,7 +91,9 @@ async function readRecord<T>(path: string): Promise<T | null> {
 /** A CLI release this app finished installing under `root`, or null when its record or its executable is not whole. */
 export async function installedAntigravityCli(root: string, releaseId: string, platform: NodeJS.Platform = process.platform): Promise<AntigravityRuntime | null> {
   if (!RELEASE_ID.test(releaseId)) return null;
-  const directory = join(root, "versions", releaseId);
+  const versions = join(root, "versions");
+  const directory = join(versions, releaseId);
+  if (!await realDirectory(root) || !await realDirectory(versions) || !await realDirectory(directory)) return null;
   const record = await readRecord<Partial<CliRecord>>(join(directory, RELEASE_RECORD));
   if (
     !record || record.releaseId !== releaseId || record.harness !== null
@@ -98,7 +104,7 @@ export async function installedAntigravityCli(root: string, releaseId: string, p
   const executablePath = join(directory, record.executable.name);
   try {
     const info = await lstat(executablePath);
-    if (!info.isFile() || info.size !== record.executable.bytes) return null;
+    if (!info.isFile() || info.nlink > 1 || info.size !== record.executable.bytes) return null;
     if (platform !== "win32") await access(executablePath, constants.X_OK);
   } catch {
     return null;
@@ -112,30 +118,42 @@ export async function activeAntigravityCli(root: string, platform: NodeJS.Platfo
   return typeof active?.releaseId === "string" ? installedAntigravityCli(root, active.releaseId, platform) : null;
 }
 
-/** A published release is read-only, so neither the CLI nor anything it starts can change it: only this app's updater
- * replaces it. */
+async function setReleaseMode(path: string, mode: number, directory = false): Promise<void> {
+  const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | (directory ? constants.O_DIRECTORY : constants.O_NONBLOCK));
+  try {
+    const info = await handle.stat();
+    if (directory ? !info.isDirectory() : !info.isFile() || info.nlink > 1) throw new Error("Unexpected Antigravity release entry.");
+    if ((info.mode & 0o7777) !== mode) await handle.chmod(mode);
+  } finally {
+    await handle.close();
+  }
+}
+
+/** Keep the published release read-only without changing the permissions of any linked files. */
 async function sealRelease(directory: string, executable: string, platform: NodeJS.Platform): Promise<void> {
   if (platform === "win32") return;
-  await chmod(join(directory, executable), 0o555);
-  await chmod(join(directory, RELEASE_RECORD), 0o444);
-  await chmod(directory, 0o555);
+  await setReleaseMode(join(directory, executable), 0o555);
+  await setReleaseMode(join(directory, RELEASE_RECORD), 0o444);
+  await setReleaseMode(directory, 0o555, true);
 }
 
 /** Removes a release folder, sealed or not. */
 export async function removeAntigravityRelease(directory: string): Promise<void> {
-  if (process.platform !== "win32") await chmod(directory, 0o700).catch(() => {});
+  if (process.platform !== "win32") await setReleaseMode(directory, 0o700, true).catch(() => {});
   await rm(directory, { recursive: true, force: true, maxRetries: 4, retryDelay: 250 });
 }
 
 /** Removes every CLI release under `root` except the active one and those a live process runs from. Best effort: a
  * release that cannot be removed now is tried again after the next install. */
 export async function pruneAntigravityCliReleases(root: string, inUse: (directory: string) => boolean): Promise<string[]> {
-  const active = await readRecord<{ releaseId?: unknown }>(join(root, ACTIVE_RELEASE));
   const versions = join(root, "versions");
+  if (!await realDirectory(root) || !await realDirectory(versions)) return [];
+  const active = await readRecord<{ releaseId?: unknown }>(join(root, ACTIVE_RELEASE));
   const removed: string[] = [];
   for (const name of await readdir(versions).catch(() => [] as string[])) {
     if (name === active?.releaseId || !RELEASE_ID.test(name)) continue;
     const directory = resolve(versions, name);
+    if (!await realDirectory(directory)) continue;
     const record = await readRecord<Partial<CliRecord>>(join(directory, RELEASE_RECORD));
     // Only CLI releases: a pinned runtime's record names its harness.
     if (!record || record.harness !== null || inUse(directory)) continue;
@@ -220,7 +238,7 @@ async function sweepStaleStaging(versions: string, now = Date.now()): Promise<vo
   for (const name of await readdir(versions).catch(() => [] as string[])) {
     if (!name.startsWith(".install-")) continue;
     const path = join(versions, name);
-    const info = await stat(path).catch(() => null);
+    const info = await lstat(path).catch(() => null);
     if (info?.isDirectory() && now - info.mtimeMs > DOWNLOAD_TIMEOUT_MS + 15 * 60_000) await rm(path, { recursive: true, force: true }).catch(() => {});
   }
 }
@@ -229,11 +247,17 @@ async function sweepStaleStaging(versions: string, now = Date.now()): Promise<vo
  * the other releases and make it the active one. A release already installed is checked again and made active. */
 export async function installAntigravityCli(asset: AntigravityCliReleaseAsset, options: AntigravityCliInstallOptions): Promise<AntigravityRuntime> {
   const platform = options.platform ?? process.platform;
+  if (!/^[a-f0-9]{128}$/u.test(asset.sha512) || asset.executable.name !== cliExecutableName(platform)) {
+    throw new Error("Invalid Antigravity asset name or checksum.");
+  }
   // Existing installation records use 64-character IDs, including native SHA-512 prefixes.
   const releaseId = asset.sha512.slice(0, 64);
   const versions = join(options.root, "versions");
   const destination = join(versions, releaseId);
+  await mkdir(options.root, { recursive: true, mode: 0o700 });
+  if (!await realDirectory(options.root)) throw new Error("Invalid Antigravity runtime directory.");
   await mkdir(versions, { recursive: true, mode: 0o700 });
+  if (!await realDirectory(versions)) throw new Error("Invalid Antigravity versions directory.");
   const finish = async (): Promise<AntigravityRuntime> => {
     const installed = await installedAntigravityCli(options.root, releaseId, platform);
     if (!installed) throw new Error("The installed Antigravity runtime is incomplete.");
@@ -244,7 +268,7 @@ export async function installAntigravityCli(asset: AntigravityCliReleaseAsset, o
   if (await installedAntigravityCli(options.root, releaseId, platform)) {
     const existing = await finish();
     // A release installed before releases were sealed, or opened up since, is sealed again.
-    await sealRelease(destination, cliExecutableName(platform), platform).catch(() => {});
+    await sealRelease(destination, cliExecutableName(platform), platform);
     await options.validate?.(existing, asset.version);
     activate(options.root, releaseId);
     return existing;
@@ -280,13 +304,13 @@ export async function installAntigravityCli(asset: AntigravityCliReleaseAsset, o
     await writeFile(join(runtimeDirectory, RELEASE_RECORD), `${JSON.stringify(record)}\n`, { flag: "wx", mode: 0o600 });
     try {
       await (options.retry ?? ((step) => step()))(() => rename(runtimeDirectory, destination));
-      // After the move: moving a folder to another parent needs write access to the folder itself.
-      await sealRelease(destination, asset.executable.name, platform);
     } catch (error) {
       // Another installation may have published the same release first.
       if (!(await installedAntigravityCli(options.root, releaseId, platform))) throw error;
     }
     const installed = await finish();
+    // Moving a folder to another parent needs write access to the folder itself.
+    await sealRelease(destination, asset.executable.name, platform);
     activate(options.root, releaseId);
     return installed;
   } finally {

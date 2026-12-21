@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,7 +10,7 @@ import { distrustHomePrograms } from "../bot-box/program-trust.ts";
 import { ensureDirs } from "../config.ts";
 import type { ProviderInstance } from "../contracts.ts";
 import { antigravityRuntimesRoot } from "../engine-roots.ts";
-import { removeTempDir } from "../testing/cleanup.ts";
+import { removeAntigravityFixture } from "../testing/antigravity-cleanup.ts";
 import { recordEvents } from "../testing/events.ts";
 import {
   antigravityCliSessionMode,
@@ -20,7 +20,7 @@ import {
   prepareAntigravityProfile,
   validateAntigravityRuntime,
 } from "./antigravity-acp.ts";
-import { activeAntigravityCli, isAntigravityCliName } from "./antigravity-cli-install.ts";
+import { activeAntigravityCli, installAntigravityCli, isAntigravityCliName, pruneAntigravityCliReleases, removeAntigravityRelease } from "./antigravity-cli-install.ts";
 import type { AntigravityCliReleaseAsset } from "./antigravity-cli-release.ts";
 import { resolveAntigravityReleaseAsset } from "./antigravity-release.ts";
 import { antigravityCliUpdate, installAntigravityRuntime, resolveAntigravityRuntime } from "./antigravity-runtime.ts";
@@ -82,10 +82,76 @@ function serving(files: Array<{ asset: AntigravityCliReleaseAsset; bytes: Buffer
 afterEach(async () => {
   vi.unstubAllEnvs();
   for (const instance of instances.splice(0)) await instance.dispose();
-  while (scratch.length) await removeTempDir(scratch.pop()!);
+  while (scratch.length) await removeAntigravityFixture(scratch.pop()!);
 });
 
 describe("installing the native CLI from Google's channel", () => {
+  it.skipIf(WINDOWS)("does not install or prune through a linked versions directory", async () => {
+    const one = await release("1.5.7");
+    const root = folder(), outside = folder();
+    const old = join(outside, "b".repeat(64));
+    mkdirSync(old);
+    writeFileSync(join(old, ".install-complete.json"), JSON.stringify({ harness: null }));
+    symlinkSync(outside, join(root, "versions"));
+    const { fetchImpl, asked } = serving([]);
+    await expect(installAntigravityCli(one.asset, { root, fetchImpl })).rejects.toThrow(/versions directory/u);
+    expect(asked).toEqual([]);
+    expect(await pruneAntigravityCliReleases(root, () => false)).toEqual([]);
+    expect(existsSync(old)).toBe(true);
+  });
+
+  it.skipIf(WINDOWS)("does not reuse a linked release or change its target's permissions on removal", async () => {
+    const root = folder(), outside = folder();
+    const releaseId = "a".repeat(64);
+    const directory = join(root, "versions", releaseId);
+    mkdirSync(dirname(directory));
+    chmodSync(outside, 0o755);
+    writeFileSync(join(outside, NAME), "test", { mode: 0o755 });
+    writeFileSync(join(outside, ".install-complete.json"), JSON.stringify({
+      releaseId, version: "1.5.7", harness: null, executable: { name: NAME, bytes: 4 },
+    }));
+    writeFileSync(join(root, "active.json"), JSON.stringify({ releaseId }));
+    symlinkSync(outside, directory);
+    expect.soft(await activeAntigravityCli(root)).toBeNull();
+    await removeAntigravityRelease(directory);
+    expect(statSync(outside).mode & 0o777).toBe(0o755);
+    expect(readFileSync(join(outside, NAME), "utf8")).toBe("test");
+  });
+
+  it.skipIf(WINDOWS).each(["record", "executable"])("replaces a linked %s without sealing its target", async (entry) => {
+    const baseDir = folder(), outside = folder();
+    const root = join(antigravityRuntimesRoot(baseDir), `${process.platform}-${process.arch}`);
+    const one = await release("1.5.7");
+    const { fetchImpl, asked } = serving([one]);
+    const installed = await installAntigravityCli(one.asset, { root, fetchImpl });
+    const directory = dirname(installed.executablePath);
+    const path = entry === "record" ? join(directory, ".install-complete.json") : installed.executablePath;
+    const target = join(outside, "other");
+    const contents = readFileSync(path);
+    writeFileSync(target, contents);
+    chmodSync(target, 0o755);
+    chmodSync(directory, 0o700);
+    rmSync(path);
+    if (entry === "record") symlinkSync(target, path);
+    else linkSync(target, path);
+    expect(await activeAntigravityCli(root)).toBeNull();
+    expect(await installAntigravityCli(one.asset, { root, fetchImpl })).toEqual(installed);
+    expect(asked).toHaveLength(2);
+    expect(statSync(target).mode & 0o777).toBe(0o755);
+    expect(readFileSync(target)).toEqual(contents);
+  });
+
+  it("checks the native asset name and checksum before requesting or writing files", async () => {
+    const { asset } = await release("1.5.7");
+    const root = folder();
+    const { fetchImpl, asked } = serving([]);
+    for (const invalid of [{ ...asset, sha512: "abc" }, { ...asset, executable: { name: "other" } }]) {
+      await expect(installAntigravityCli(invalid, { root, fetchImpl })).rejects.toThrow(/asset/u);
+    }
+    expect(asked).toEqual([]);
+    expect(readdirSync(root)).toEqual([]);
+  });
+
   it("verifies, unpacks, checks and activates a release, then reuses it without another download", async () => {
     const baseDir = folder();
     const one = await release("1.5.7");

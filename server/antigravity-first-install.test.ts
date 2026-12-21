@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { AntigravityCliReleaseAsset } from "./drivers/antigravity-cli-release.ts";
 import { resolveAntigravityReleaseAsset } from "./drivers/antigravity-release.ts";
-import { removeTempDir } from "./testing/cleanup.ts";
+import { removeAntigravityFixture } from "./testing/antigravity-cleanup.ts";
 
 const WINDOWS = process.platform === "win32";
 const pinned = resolveAntigravityReleaseAsset();
@@ -20,7 +20,7 @@ const scratch: string[] = [];
 afterEach(async () => {
   vi.unstubAllEnvs();
   vi.resetModules();
-  while (scratch.length) await removeTempDir(scratch.pop()!);
+  while (scratch.length) await removeAntigravityFixture(scratch.pop()!);
 });
 
 function folder(): string {

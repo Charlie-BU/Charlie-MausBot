@@ -5,7 +5,7 @@ import { join } from "node:path";
 import * as tar from "tar";
 import { afterEach, expect, it } from "vitest";
 
-import { removeTempDir } from "../testing/cleanup.ts";
+import { removeAntigravityFixture } from "../testing/antigravity-cleanup.ts";
 import { installAntigravityCli, type AntigravityInstallStep } from "./antigravity-cli-install.ts";
 import type { AntigravityCliReleaseAsset } from "./antigravity-cli-release.ts";
 
@@ -13,7 +13,7 @@ const WINDOWS = process.platform === "win32";
 const NAME = WINDOWS ? "agy.exe" : "antigravity";
 const scratch: string[] = [];
 const folder = () => { const directory = mkdtempSync(join(tmpdir(), "omb-antigravity-progress-")); scratch.push(directory); return directory; };
-afterEach(async () => { for (const directory of scratch.splice(0)) await removeTempDir(directory); });
+afterEach(async () => { for (const directory of scratch.splice(0)) await removeAntigravityFixture(directory, directory); });
 
 async function release(version: string) {
   let bytes: Buffer;
