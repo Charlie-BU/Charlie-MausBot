@@ -20,11 +20,12 @@ onlyBuiltDependencies:
   - esbuild
 # Keep the desktop, packaging tools and Workers on patched transitive dependencies.
 overrides:
-  "@xmldom/xmldom": 0.8.15
   dompurify: 3.5.2
   fast-uri: 3.1.9
   katex@^0.16.0: 0.18.10
   "minimatch@>=9 <11": 11.0.18
+  parse5@7: 8.1.1
+  plist@3: 5.2.2
   semver@7: 7.8.6
   sharp@0.35.2: 0.35.5
   source-map-js: 1.2.2
