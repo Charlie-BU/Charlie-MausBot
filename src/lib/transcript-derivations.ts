@@ -1,11 +1,12 @@
 import type { WireMessage } from "../../shared/wire";
 import type { Message } from "@/state/store";
 import { activeLocale, t } from "@/lib/i18n";
-import { lastNonReceipt } from "@/lib/receipts";
+import { isReceipt } from "@/lib/receipts";
 import { splitTranscriptCitations } from "@/lib/citations";
 import { splitTranscriptAttachments } from "@/lib/composer-attachments";
 import { noticeText } from "@/lib/activity-text";
 import type { ServerTextParams } from "../../shared/server-text";
+import { signInNotice } from "../../shared/sign-in-notice";
 
 export function canEditTypedMessage(message: Message): boolean {
   if (message.attachments?.length || message.id.startsWith("optimistic-")) return false;
@@ -33,7 +34,7 @@ export function transcriptLookups(all: readonly Message[], branch: readonly Mess
     else forks.set(parent, [message]);
   }
   for (const siblings of forks.values()) siblings.sort((a, b) => a.at - b.at);
-  const retryableId = lastNonReceipt(branch)?.id;
+  const retryableId = branch.findLast((message) => !isReceipt(message) && !signInNotice(message))?.id;
   const lastCompaction = branch.findLast((message) => message.kind === "compaction");
   return {
     editVersions(message) {

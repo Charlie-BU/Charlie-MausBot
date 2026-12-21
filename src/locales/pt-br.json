@@ -8302,9 +8302,9 @@
   "chat.notice.followupInterrupted": "Uma reinicialização ou restauração interrompeu a mensagem na fila, mas talvez ela já tenha sido processada. Confira o resultado antes de enviar novamente.",
   "chat.notice.usageLimit": "Sua cota de uso em {provider} acabou{detail}. O limite é de {provider}. Seu plano do {app} continua inalterado. Espere a renovação ou troque a IA deste bot.",
   "chat.notice.claudeExtraUsage": "O Claude recusou esta sessão porque este modelo consome os créditos de uso extra da sua conta, e esses créditos acabaram. O uso do seu plano não foi afetado: troque este bot para um modelo incluído no plano ou adicione uso extra na sua conta do Claude.",
-  "chat.notice.claudeLimitResets": "Esta conta do Claude atingiu o {limit}, que será renovado em {resets}. Até lá, {meanwhile}.",
-  "chat.notice.claudeLimitSaid": "Esta conta do Claude atingiu o {limit} (o Claude diz: “{said}”). Por enquanto, {meanwhile}.",
-  "chat.notice.claudeLimit": "Esta conta do Claude atingiu o {limit}. Por enquanto, {meanwhile}.",
+  "chat.notice.claudeLimitResets": "Seu {limit} do Claude acabou. Ele será renovado em {resets}. Esse limite é do Claude, não do seu plano {app}. Por enquanto, {meanwhile}.",
+  "chat.notice.claudeLimitSaid": "Seu {limit} do Claude acabou (o Claude diz: “{said}”). Esse limite é do Claude, não do seu plano {app}. Por enquanto, {meanwhile}.",
+  "chat.notice.claudeLimit": "Seu {limit} do Claude acabou. Esse limite é do Claude, não do seu plano {app}. Por enquanto, {meanwhile}.",
   "chat.notice.part.fiveHourLimit": "limite de 5 horas",
   "chat.notice.part.weeklyLimit": "limite semanal",
   "chat.notice.part.weeklyOpusLimit": "limite semanal do Opus",
@@ -9891,7 +9891,7 @@
   "serverError.computer.aiUnsupported": "A IA deste bot não pode usar este computador. Escolha outra IA ou outro lugar para o bot trabalhar",
   "chat.notice.engineSignedOut": "{name} está sem login.",
   "serverError.wait.alreadyEnded": "Esta espera já terminou.",
-  "chat.notice.failoverSignedInAgain": "{engine} voltou a estar conectado, e o bot voltou a usar {engine}.",
+  "chat.notice.failoverSignedInAgain": "{engine} está com o login ativo novamente, então esta conversa voltou para {engine}.",
   "chat.notice.failoverSignedOut": "{from} está sem login, então {to} assumiu.",
   "serverError.botDefaults.nameLength": "O nome precisa ter no máximo 100 caracteres",
   "serverError.botDefaults.sectionLength": "O nome da equipe precisa ter no máximo 60 caracteres",
@@ -11372,5 +11372,9 @@
   "chat.notice.phone.write.PHONE_SAVE_PHOTO": "Salvar foto em {phone}",
   "chat.notice.phone.write.PHONE_UPDATE_PHOTO": "Atualizar foto em {phone}",
   "chat.notice.phone.write.PHONE_DELETE_PHOTOS": "Excluir fotos em {phone}",
-  "chat.notice.phone.write.PHONE_RUN_SHORTCUT": "Executar atalho em {phone}"
+  "chat.notice.phone.write.PHONE_RUN_SHORTCUT": "Executar atalho em {phone}",
+  "chat.notice.claudeLimitNoPlanResets": "Seu {limit} do Claude acabou. Ele será renovado em {resets}. Por enquanto, {meanwhile}.",
+  "chat.notice.claudeLimitNoPlanSaid": "Seu {limit} do Claude acabou (o Claude diz: “{said}”). Por enquanto, {meanwhile}.",
+  "chat.notice.claudeLimitNoPlan": "Seu {limit} do Claude acabou. Por enquanto, {meanwhile}.",
+  "chat.notice.signedInAgain": "{engine} entrou novamente."
 }

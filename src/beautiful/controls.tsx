@@ -158,7 +158,7 @@ export function BuiInput({
       value={value}
       onChange={onChange && (event => onChange(event.target.value, event))}
       onKeyDown={event => {
-        if (isImeComposing(event.nativeEvent)) {
+        if (isImeComposing(event.nativeEvent ?? event)) {
           event.stopPropagation();
           return;
         }
@@ -202,7 +202,7 @@ export function BuiTextArea({
       value={value}
       onChange={onChange && (event => onChange(event.target.value, event))}
       onKeyDown={event => {
-        if (isImeComposing(event.nativeEvent)) {
+        if (isImeComposing(event.nativeEvent ?? event)) {
           event.stopPropagation();
           return;
         }

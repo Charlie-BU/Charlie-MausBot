@@ -41,6 +41,9 @@ export function noticeWords(code: string, params?: ServerTextParams): string {
   if (params?.app === undefined) {
     if (code === "chat.notice.usageLimit") code = "chat.notice.usageLimitNoPlan";
     if (code === "chat.notice.usageLimitResets") code = "chat.notice.usageLimitNoPlanResets";
+    if (code === "chat.notice.claudeLimit") code = "chat.notice.claudeLimitNoPlan";
+    if (code === "chat.notice.claudeLimitResets") code = "chat.notice.claudeLimitNoPlanResets";
+    if (code === "chat.notice.claudeLimitSaid") code = "chat.notice.claudeLimitNoPlanSaid";
   }
   const worded = wordedParams(params) ?? {};
   if ([...t(code as LocaleKey).matchAll(/\{(\w+)\}/g)].some(([, name]) => !Object.hasOwn(worded, name!))) throw new Error(`notice ${code} lacks a param`);

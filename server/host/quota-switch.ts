@@ -7,7 +7,7 @@ import type { BotRecord, Message } from "../store.ts";
 import type { UsageTrigger } from "../usage-ledger.ts";
 import { resolveYourComputerAsk } from "../your-computer-consent.ts";
 
-export interface QuotaSwitchHostDeps extends Pick<QuotaSwitchDeps, "store" | "coordinator" | "turnStops" | "takeover" | "signIn"> {
+export interface QuotaSwitchHostDeps extends Pick<QuotaSwitchDeps, "store" | "coordinator" | "turnStops" | "takeover" | "signedOutNotice" | "prepareUnsent"> {
   registry: Pick<ProviderRegistry, "instances" | "access">;
   providerConfigs(): InstanceConfigMap;
   policyModelRefusal(instance: { instanceId: string; driverKind: string }): string | undefined;
@@ -31,13 +31,14 @@ export function createQuotaSwitchHost(deps: QuotaSwitchHostDeps) {
   } = deps;
 
   const quotaSwitch = createQuotaSwitch({
-    store, coordinator, registry, turnStops, takeover, signIn: deps.signIn,
+    store, coordinator, registry, turnStops, takeover, prepareUnsent: deps.prepareUnsent,
     access: instanceId => providerConfigs()[instanceId]?.access ?? registry.access(instanceId),
     refusal: policyModelRefusal,
     gate: (thread, selection) => checkedTaskModelSwitch(thread, selection, false, true),
     busy: threadBusy,
     request: threadId => directRequestOwners.get(threadId),
     resend: (botId, threadId, message, replyTo, spoken) => startOrQueueDirectMessage(botId, threadId, message.text ?? "", replyTo, undefined, message.sender, undefined, spoken.via, spoken.callId, message.dataContext),
+    signedOutNotice: deps.signedOutNotice,
   });
 
   /** Settles a card the harness raised itself (a use-your-computer ask or a quota-switch offer); undefined for any other card. */

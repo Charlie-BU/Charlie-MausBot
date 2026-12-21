@@ -384,7 +384,7 @@ function DialogSurface({
       onKeyDown={event => {
         if (isolateKeys || event.key === "Escape") event.stopPropagation();
         if (event.key !== "Escape" || event.defaultPrevented) return;
-        if (isImeComposing(event.nativeEvent)) {
+        if (isImeComposing(event.nativeEvent ?? event)) {
           imeEscapeAt.current = performance.now();
           return;
         }
