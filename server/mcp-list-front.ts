@@ -13,7 +13,7 @@
 // With no file named (every engine but Claude, and Claude's own servers) the front passes every line through unchanged.
 // Answers are recorded from the CLI's own requests the first time, so a first start behaves as before.
 import { createHash, randomUUID } from "node:crypto";
-import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
 /** The file this mount's answers are kept in; set by the server only for the mounts it serves this way. */
@@ -76,12 +76,15 @@ function containsSecret(text: string, secrets: readonly string[]): boolean {
 /** The record at `file` while it is younger than `maxAgeMs`; an expired or unreadable one is removed. */
 export function readListRecord(file: string, now = Date.now(), maxAgeMs = LIST_MAX_AGE_MS, secrets: readonly string[] = []): ListRecord | null {
   try {
-    if (statSync(file).size > MAX_FILE_BYTES) throw new Error("too big");
+    const stat = lstatSync(file);
+    if (!stat.isFile() || stat.size > MAX_FILE_BYTES) throw new Error("invalid cache file");
     const raw = JSON.parse(readFileSync(file, "utf8")) as Partial<ListRecord>;
     if (containsSecret(JSON.stringify(raw), secrets)) throw new Error("private record");
-    const tools = raw.answers?.["tools/list"];
-    if (raw.v !== 1 || typeof raw.savedAt !== "number" || !isRecord(raw.answers) || !raw.answers.initialize || !tools || !("result" in tools)
-      || !isRecord(tools.result) || !Array.isArray(tools.result.tools)) throw new Error("not a record");
+    if (raw.v !== 1 || typeof raw.savedAt !== "number" || !isRecord(raw.answers)
+      || !isRecord(raw.answers.initialize) || !("result" in raw.answers.initialize) || !isRecord(raw.answers.initialize.result)
+      || !toolNames(raw.answers["tools/list"]) || Object.values(raw.answers).some(answer => !isRecord(answer) || paged(answer))) {
+      throw new Error("not a record");
+    }
     if (now - raw.savedAt > maxAgeMs || raw.savedAt > now + 60_000) throw new Error("expired");
     return { v: 1, savedAt: raw.savedAt, protocol: typeof raw.protocol === "string" ? raw.protocol : null, answers: raw.answers };
   } catch (error) {
@@ -125,9 +128,14 @@ function sameJson(a: unknown, b: unknown): boolean {
   return createHash("sha256").update(JSON.stringify(canonical(a))).digest("hex") === createHash("sha256").update(JSON.stringify(canonical(b))).digest("hex");
 }
 
-function toolNames(answer: Answer | undefined): Set<string> {
-  const tools = answer && "result" in answer && isRecord(answer.result) && Array.isArray(answer.result.tools) ? answer.result.tools : [];
-  return new Set(tools.flatMap((tool) => (isRecord(tool) && typeof tool.name === "string" ? [tool.name] : [])));
+function toolNames(answer: unknown): Set<string> | null {
+  if (!isRecord(answer) || "error" in answer || !isRecord(answer.result) || !Array.isArray(answer.result.tools)) return null;
+  const names = new Set<string>();
+  for (const tool of answer.result.tools) {
+    if (!isRecord(tool) || typeof tool.name !== "string" || !tool.name.trim()) return null;
+    names.add(tool.name);
+  }
+  return names;
 }
 
 /** Why a listing the proxy answered is not the server's own list: refused (the harness answers only during a turn) or a
@@ -174,16 +182,29 @@ export function createListFront(options: ListFrontOptions): ListFront {
   /** Answers seen this session, written once tools/list is among them. */
   const fresh: ListRecord = { v: 1, savedAt: 0, protocol: null, answers: {} };
   /** The client's own connect requests passing through, by id. */
-  const asked = new Map<string, ConnectMethod>();
+  const asked = new Map<string, { method: ConnectMethod; continuation: boolean }>();
   /** This front's own requests to the server, by id. */
   const own = new Map<string, ConnectMethod>();
   let sequence = 0;
   let mode: "pass" | "early" | "live" = saved ? "early" : "pass";
   let discarded = false;
   let serverUp = false;
-  const held: Array<{ line: string; id?: unknown; method?: string; name?: string; timer?: ReturnType<typeof setTimeout> }> = [];
-  /** Tools only the saved list had, once the real list is known. */
-  let stale = new Set<string>();
+  let stopped: string | undefined;
+  const held: Array<{ line: string; id?: unknown; method?: string; timer?: ReturnType<typeof setTimeout> }> = [];
+  const cachedNames = toolNames(saved?.answers["tools/list"]);
+  // Until a valid first page arrives, the cache cannot authorize any call. A later page only confirms its own names.
+  let stale: Set<string> | null = null;
+  const observeList = (answer: Answer | undefined, continuation = false) => {
+    const names = toolNames(answer);
+    if (!names) {
+      stale = null;
+      discard();
+      return false;
+    }
+    if (!continuation && cachedNames) stale = new Set(cachedNames);
+    for (const name of names) stale?.delete(name);
+    return true;
+  };
 
   const send = (message: Json) => toClient(JSON.stringify(message));
   const fail = (id: unknown, method: string | undefined, text: string) => {
@@ -213,12 +234,11 @@ export function createListFront(options: ListFrontOptions): ListFront {
     mode = "live";
     for (const one of held.splice(0)) {
       if (one.timer) clearTimeout(one.timer);
-      if (one.method === "tools/call" && one.name !== undefined && stale.has(one.name)) {
-        fail(one.id, one.method, `${one.name} is not offered by this tool server now. Use the tools it lists.`);
-      } else toServer(one.line);
+      fromClient(one.line);
     }
   };
   const gone = (text: string) => {
+    stopped = text;
     discard();
     for (const one of held.splice(0)) {
       if (one.timer) clearTimeout(one.timer);
@@ -243,8 +263,7 @@ export function createListFront(options: ListFrontOptions): ListFront {
   const hold = (line: string, message: Json | undefined) => {
     const id = message?.id;
     const method = typeof message?.method === "string" ? message.method : undefined;
-    const params = isRecord(message?.params) ? message.params : undefined;
-    const entry: (typeof held)[number] = { line, id, method, ...(typeof params?.name === "string" ? { name: params.name } : {}) };
+    const entry: (typeof held)[number] = { line, id, method };
     if (key(id) !== undefined && method) {
       entry.timer = setTimeout(() => {
         const at = held.indexOf(entry);
@@ -288,23 +307,27 @@ export function createListFront(options: ListFrontOptions): ListFront {
   const fromClient = (line: string): void => {
     let message: Json | undefined;
     try { const parsed: unknown = JSON.parse(line); if (isRecord(parsed)) message = parsed; } catch {}
+    if (stopped) return fail(message?.id, typeof message?.method === "string" ? message.method : undefined, stopped);
     if (mode === "early") return fromEarlyClient(line, message);
     const id = key(message?.id);
-    if (mode === "pass" && id !== undefined && isConnect(message?.method)) {
-      asked.set(id, message!.method as ConnectMethod);
-      if (message!.method === "initialize" && isRecord(message!.params)) fresh.protocol = typeof message!.params.protocolVersion === "string" ? message!.params.protocolVersion : null;
+    if (mode === "live" && message?.method === "tools/call") {
+      if (!stale) return fail(message.id, "tools/call", `${label} did not return a valid tool list. Refresh its tools before trying again.`);
+      if (isRecord(message.params) && typeof message.params.name === "string" && stale.has(message.params.name)) {
+        return fail(message.id, "tools/call", `${message.params.name} is not offered by this tool server now. Use the tools it lists.`);
+      }
     }
-    if (message?.method === "tools/call" && isRecord(message.params) && typeof message.params.name === "string" && stale.has(message.params.name)) {
-      return fail(message.id, "tools/call", `${message.params.name} is not offered by this tool server now. Use the tools it lists.`);
+    if (id !== undefined && message && isConnect(message.method)) {
+      const params = isRecord(message.params) ? message.params : undefined;
+      asked.set(id, { method: message.method, continuation: params?.cursor !== undefined });
+      if (message.method === "initialize") fresh.protocol = typeof params?.protocolVersion === "string" ? params.protocolVersion : null;
     }
-    if (id !== undefined && isConnect(message?.method)) asked.set(id, message!.method as ConnectMethod);
     toServer(line);
   };
 
   /** The server's answer to one of this front's own requests. */
   const ownAnswer = (method: ConnectMethod, answer: Answer, note: ListingNote | undefined) => {
     if (method === "initialize") {
-      if ("error" in answer) { discard(); return goLive(); }
+      if (note || "error" in answer || !isRecord(answer.result)) return gone(`${label} failed to initialize. Try again in a new conversation.`);
       fresh.answers.initialize = answer;
       serverUp = true;
       const waiting = held.findIndex((one) => one.method === "notifications/initialized");
@@ -313,7 +336,7 @@ export function createListFront(options: ListFrontOptions): ListFront {
       return;
     }
     if (note === "refused") return method === "tools/list" ? goLive() : undefined;
-    if (note === "failed" || "error" in answer || paged(answer)) {
+    if (note === "failed" || (method === "tools/list" && !observeList(answer)) || "error" in answer || paged(answer)) {
       discard();
       if (method === "tools/list") { send({ jsonrpc: "2.0", method: CHANGED["tools/list"]!.notification }); goLive(); }
       return;
@@ -321,10 +344,6 @@ export function createListFront(options: ListFrontOptions): ListFront {
     fresh.answers[method] = answer;
     const before = saved!.answers[method];
     const changed = !before || !sameJson(before, answer);
-    if (method === "tools/list") {
-      const real = toolNames(answer);
-      stale = new Set([...toolNames(before)].filter((name) => !real.has(name)));
-    }
     const discover = saved!.answers["server/discover"];
     if (discover && !fresh.answers["server/discover"]) fresh.answers["server/discover"] = discover;
     save();
@@ -347,18 +366,17 @@ export function createListFront(options: ListFrontOptions): ListFront {
       if (id !== undefined && own.has(id)) {
         const method = own.get(id)!;
         own.delete(id);
-        if (answer) ownAnswer(method, answer, note);
+        ownAnswer(method, answer ?? { error: "Invalid reply" }, note);
         return;
       }
       if (id !== undefined && asked.has(id)) {
-        const method = asked.get(id)!;
+        const { method, continuation } = asked.get(id)!;
         asked.delete(id);
-        if (answer && !note && !("error" in answer && method !== "server/discover")) {
+        const valid = method !== "tools/list" || observeList(note ? undefined : answer, continuation);
+        if (valid && answer && !note && !("error" in answer && method !== "server/discover")) {
           fresh.answers[method] = answer;
-          if (method === "tools/list") {
-            stale = new Set();
-            save();
-          } else if (fresh.answers["tools/list"]) save();
+          if (continuation) discard();
+          else if (fresh.answers["tools/list"]) save();
         } else if (note === "failed" || (answer && "error" in answer && method === "tools/list")) discard();
       }
       toClient(line);

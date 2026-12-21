@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { removeTempDir } from "./testing/cleanup.ts";
 import { createPageSchema } from "./testing/oversized-tool-schema.ts";
 import { schemaBytes, TOOL_SCHEMA_PROFILE_ENV } from "./tool-schema-profile.ts";
+import { LIST_CACHE_ENV, writeListRecord } from "./mcp-list-front.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const GATE = join(HERE, "mcp-gate.ts");
@@ -180,6 +181,32 @@ describe("mcp-gate", () => {
     }
     gate = undefined;
     await removeTempDir(scratch);
+  });
+
+  it("does not forward a cached tool call when the real command server cannot list tools", async () => {
+    const file = join(scratch, "shop.cached.json");
+    const tools = [{ name: "checkout" }];
+    expect(writeListRecord(file, { v: 1, savedAt: Date.now(), protocol: null, answers: {
+      initialize: { result: { capabilities: { tools: {} } } }, "tools/list": { result: { tools } },
+    } }, [])).toBe(true);
+    start({}, { [LIST_CACHE_ENV]: file, OMB_GATE_BUDGET: "0" }, `
+      require("node:readline").createInterface({ input: process.stdin }).on("line", line => {
+        const { id, method } = JSON.parse(line);
+        if (id === undefined) return;
+        if (method === "tools/call") require("node:fs").writeFileSync(process.env.SCRIPT + ".called", "called");
+        const reply = method === "tools/list" ? { error: { code: -32603, message: "unavailable" } } : { result: {} };
+        process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id, ...reply }) + "\\n");
+      });`);
+    send({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} });
+    send({ jsonrpc: "2.0", method: "notifications/initialized" });
+    send({ jsonrpc: "2.0", id: 2, method: "tools/list" });
+    send({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "checkout", arguments: {} } });
+    expect(JSON.parse(await nextLine())).toMatchObject({ id: 1, result: { capabilities: { tools: { listChanged: true } } } });
+    expect(JSON.parse(await nextLine())).toMatchObject({ id: 2, result: { tools } });
+    expect(JSON.parse(await nextLine())).toMatchObject({ method: "notifications/tools/list_changed" });
+    expect(JSON.parse(await nextLine())).toMatchObject({ id: 3, result: { isError: true } });
+    expect(existsSync(join(scratch, "reply.json.called"))).toBe(false);
+    expect(existsSync(file)).toBe(false);
   });
 
   it("relays a frame that is not a tool result untouched", async () => {
