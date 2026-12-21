@@ -1,4 +1,9 @@
 {
+  "model.effort.ultra": "Ultra",
+  "model.effort.persistent": "Persistente",
+  "activity.tool.team.getUserLocation": "Obtener ubicación del usuario",
+  "activity.tool.team.setMessagePin": "Fijar o desfijar mensaje",
+  "activity.tool.team.followUp": "Hacer seguimiento",
   "chat.error.restartCheck": "El servidor se reinició. La tarea se detuvo para no repetir una acción que quizá ya se completó. Comprueba el resultado antes de reintentar.",
   "composer.takePhoto": "Tomar foto",
   "voice.gemini.keyPlaceholder": "Pega tu clave de API de Google AI Studio",
@@ -6494,5 +6499,11 @@
   "chat.notice.acpQuietConnectionOpen": "{name} lleva {quiet} sin enviar nada, pero aún tiene una conexión abierta. Puede estar esperando al modelo, un temporizador o un comando en segundo plano.",
   "chat.notice.acpQuietConnectionOpenStop": "{name} lleva {quiet} sin enviar nada, pero aún tiene una conexión abierta. Puede estar esperando al modelo, un temporizador o un comando en segundo plano. Si no hay herramientas activas ni preguntas pendientes, el turno podría terminar tras {stop} sin respuesta.",
   "server.warmSummary.started": "Se inició la compresión automática del contexto",
-  "settings.bui.page.skills": "Biblioteca de habilidades"
+  "settings.bui.page.skills": "Biblioteca de habilidades",
+  "chat.notice.memoryReclaimedOnly": "Se agotó la memoria. Detuve esta tarea para evitar que se bloqueara la aplicación.",
+  "chat.notice.memoryReclaimedOnlyDetail": "Se agotó la memoria. Detuve esta tarea para evitar que se bloqueara la aplicación. ({detail})",
+  "settings.browser.idleTimeout": "Cerrar los navegadores inactivos después de",
+  "settings.browser.idleTimeoutHint": "Si eliges «Nunca», tu sesión seguirá abierta incluso en sitios que solo usan cookies de sesión.",
+  "settings.browser.idleMinutes": "{minutes} min",
+  "settings.browser.idleNever": "Nunca (mantener la sesión iniciada)"
 }

@@ -1,4 +1,7 @@
 {
+  "activity.tool.team.getUserLocation": "ユーザーの位置情報を取得",
+  "activity.tool.team.setMessagePin": "メッセージの固定を変更",
+  "activity.tool.team.followUp": "フォローアップ",
   "chat.error.restartCheck": "サーバーが再起動しました。完了済みの操作を繰り返さないよう、タスクを停止しました。再試行する前に結果を確認してください。",
   "composer.takePhoto": "写真を撮る",
   "connectedWorkspaces.localTitle": "このコンピューターの環境",
@@ -2846,6 +2849,8 @@
   "model.effort.low": "低",
   "model.effort.medium": "中",
   "model.effort.high": "高",
+  "model.effort.ultra": "超高",
+  "model.effort.persistent": "持続",
   "model.effort.xhigh": "最高",
   "model.effort.noLevel": "強度を送信せず、プロバイダーに任せる",
   "model.effort.ask": "推論の強度を「{level}」にする",
@@ -7980,5 +7985,11 @@
   "chat.notice.acpQuietConnectionOpen": "{name} から {quiet} 応答がありませんが、接続は続いています。モデル、タイマー、またはバックグラウンドコマンドを待っている可能性があります。",
   "chat.notice.acpQuietConnectionOpenStop": "{name} から {quiet} 応答がありませんが、接続は続いています。モデル、タイマー、またはバックグラウンドコマンドを待っている可能性があります。 実行中のツールや未回答の質問がない場合、応答がないまま {stop} 経つと処理が停止することがあります。",
   "server.warmSummary.started": "コンテキストの自動圧縮を開始しました",
-  "settings.bui.page.skills": "スキルライブラリ"
+  "settings.bui.page.skills": "スキルライブラリ",
+  "chat.notice.memoryReclaimedOnly": "メモリが不足したため、アプリがフリーズしないようにこのタスクを停止しました。",
+  "chat.notice.memoryReclaimedOnlyDetail": "メモリが不足したため、アプリがフリーズしないようにこのタスクを停止しました。 ({detail})",
+  "settings.browser.idleTimeout": "未使用のブラウザを閉じるまでの時間",
+  "settings.browser.idleTimeoutHint": "「閉じない」を選ぶと、セッション Cookie のみを使うサイトでもログイン状態を維持できます。",
+  "settings.browser.idleMinutes": "{minutes} 分",
+  "settings.browser.idleNever": "閉じない（ログイン状態を維持）"
 }

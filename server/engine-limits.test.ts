@@ -5,7 +5,7 @@ import { memberAudience, roomAudience, TEAM_AUDIENCE } from "./audience.ts";
 import type { InstanceConfigMap, ProviderSnapshot } from "./contracts.ts";
 import { audienceHome } from "./engine-homes/layout.ts";
 import { accountReadableFrom, engineLimitsFor, type EngineLimitInstance } from "./engine-limits.ts";
-import type { PlanProviderRow, PlanUsageReport } from "./plan-usage.ts";
+import { parseAntigravityUsage, type PlanProviderRow, type PlanUsageReport } from "./plan-usage.ts";
 import { createEngineLimitsRoutes, ENGINE_LIMITS_GUEST } from "./routes/engine-limits.ts";
 import { PASS } from "./routes/table.ts";
 
@@ -41,6 +41,21 @@ describe("usage limits a bot reads", () => {
         { name: "Opus Weekly", usedPercent: 80, resetsAt: AT },
       ],
     });
+  });
+
+  it("attributes each Antigravity window to its most constrained model group without duplicating it", () => {
+    const parsed = parseAntigravityUsage({ command: { data: { groups: [
+      { name: "Gemini", buckets: [{ window: "5h", remaining_fraction: 0.8 }, { window: "weekly", remaining_fraction: 0.2 }] },
+      { name: "Claude", buckets: [{ window: "5h", remaining_fraction: 0.1 }, { window: "weekly", remaining_fraction: 0.5 }] },
+    ] } } });
+    const [account] = read({
+      instances: [instance("agy", "antigravityAgent", "Antigravity")],
+      report: report(row("agy", { ...parsed, driver: "antigravity" })),
+    });
+    expect(account?.windows).toMatchObject([
+      { name: "Claude 5-hour", usedPercent: 90 }, { name: "Gemini weekly", usedPercent: 80 },
+      { name: "Gemini 5-hour", usedPercent: 20 }, { name: "Claude Weekly", usedPercent: 50 },
+    ]);
   });
 
   it("names Antigravity's leading windows as Gemini's, and says its limits could not be checked when it has no row", () => {

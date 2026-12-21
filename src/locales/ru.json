@@ -1,4 +1,7 @@
 {
+  "activity.tool.team.getUserLocation": "Получить местоположение пользователя",
+  "activity.tool.team.setMessagePin": "Закрепить или открепить сообщение",
+  "activity.tool.team.followUp": "Продолжить работу",
   "chat.error.restartCheck": "Сервер перезапустился. Задача остановлена, чтобы не повторить действие, которое могло уже завершиться. Проверьте результат перед повторной попыткой.",
   "composer.takePhoto": "Сделать фото",
   "voice.gemini.keyPlaceholder": "Вставьте свой API-ключ Google AI Studio",
@@ -2566,6 +2569,8 @@
   "model.effort.low": "Низкий",
   "model.effort.medium": "Средний",
   "model.effort.high": "Высокий",
+  "model.effort.ultra": "Сверхвысокий",
+  "model.effort.persistent": "Непрерывный",
   "model.effort.xhigh": "X-High",
   "model.effort.noLevel": "Не отправлять уровень и позволить провайдеру решить",
   "model.effort.ask": "Запросить уровень рассуждений {level}",
@@ -7246,5 +7251,11 @@
   "chat.notice.acpQuietConnectionOpen": "{name} ничего не отправляет уже {quiet}, но соединение открыто. Возможно, идёт ожидание модели, таймера или фоновой команды.",
   "chat.notice.acpQuietConnectionOpenStop": "{name} ничего не отправляет уже {quiet}, но соединение открыто. Возможно, идёт ожидание модели, таймера или фоновой команды. Если нет активных инструментов или открытых вопросов, ход может завершиться после {stop} без ответа.",
   "server.warmSummary.started": "Началось автоматическое сжатие контекста",
-  "settings.bui.page.skills": "Библиотека навыков"
+  "settings.bui.page.skills": "Библиотека навыков",
+  "chat.notice.memoryReclaimedOnly": "Не хватило памяти. Я остановил эту задачу, чтобы приложение не зависло.",
+  "chat.notice.memoryReclaimedOnlyDetail": "Не хватило памяти. Я остановил эту задачу, чтобы приложение не зависло. ({detail})",
+  "settings.browser.idleTimeout": "Закрывать неиспользуемые браузеры через",
+  "settings.browser.idleTimeoutHint": "Выберите «Никогда», чтобы оставаться в системе даже на сайтах, использующих только сеансовые файлы cookie.",
+  "settings.browser.idleMinutes": "{minutes} мин",
+  "settings.browser.idleNever": "Никогда (оставаться в системе)"
 }

@@ -1,4 +1,9 @@
 {
+  "model.effort.ultra": "Cực cao",
+  "model.effort.persistent": "Liên tục",
+  "activity.tool.team.getUserLocation": "Lấy vị trí người dùng",
+  "activity.tool.team.setMessagePin": "Ghim hoặc bỏ ghim tin nhắn",
+  "activity.tool.team.followUp": "Theo dõi",
   "chat.error.restartCheck": "Máy chủ đã khởi động lại. Tác vụ dừng để tránh lặp lại thao tác có thể đã hoàn tất. Hãy kiểm tra kết quả trước khi thử lại.",
   "composer.takePhoto": "Chụp ảnh",
   "voice.gemini.keyPlaceholder": "Dán khóa API Google AI Studio của bạn",
@@ -5996,5 +6001,11 @@
   "chat.notice.acpQuietConnectionOpen": "{name} chưa gửi gì trong {quiet} nhưng vẫn giữ kết nối. Có thể đang chờ mô hình, bộ hẹn giờ hoặc lệnh chạy nền.",
   "chat.notice.acpQuietConnectionOpenStop": "{name} chưa gửi gì trong {quiet} nhưng vẫn giữ kết nối. Có thể đang chờ mô hình, bộ hẹn giờ hoặc lệnh chạy nền. Nếu không có công cụ đang chạy hay câu hỏi đang chờ, lượt này có thể dừng sau {stop} không có phản hồi.",
   "server.warmSummary.started": "Đã bắt đầu tự động nén ngữ cảnh",
-  "settings.bui.page.skills": "Thư viện kỹ năng"
+  "settings.bui.page.skills": "Thư viện kỹ năng",
+  "chat.notice.memoryReclaimedOnly": "Không đủ bộ nhớ nên tôi đã dừng tác vụ này để ứng dụng không bị treo.",
+  "chat.notice.memoryReclaimedOnlyDetail": "Không đủ bộ nhớ nên tôi đã dừng tác vụ này để ứng dụng không bị treo. ({detail})",
+  "settings.browser.idleTimeout": "Đóng trình duyệt không dùng sau",
+  "settings.browser.idleTimeoutHint": "Chọn “Không bao giờ” để duy trì đăng nhập ngay cả trên những trang web chỉ dùng cookie phiên.",
+  "settings.browser.idleMinutes": "{minutes} phút",
+  "settings.browser.idleNever": "Không bao giờ (duy trì đăng nhập)"
 }

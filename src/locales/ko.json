@@ -1,4 +1,7 @@
 {
+  "activity.tool.team.getUserLocation": "사용자 위치 가져오기",
+  "activity.tool.team.setMessagePin": "메시지 고정 설정",
+  "activity.tool.team.followUp": "후속 작업",
   "chat.error.restartCheck": "서버가 다시 시작되었습니다. 이미 완료된 작업을 반복하지 않도록 중지했습니다. 다시 시도하기 전에 결과를 확인하세요.",
   "composer.takePhoto": "사진 촬영",
   "voice.gemini.keyPlaceholder": "Google AI Studio API 키를 붙여넣으세요",
@@ -2725,6 +2728,8 @@
   "model.effort.low": "낮음",
   "model.effort.medium": "중간",
   "model.effort.high": "높음",
+  "model.effort.ultra": "초고강도",
+  "model.effort.persistent": "지속",
   "model.effort.xhigh": "매우 높음",
   "model.effort.noLevel": "사고 수준을 보내지 않고 제공자가 정하게 하기",
   "model.effort.ask": "추론 수준 {level} 요청",
@@ -7709,5 +7714,11 @@
   "chat.notice.acpQuietConnectionOpen": "{name}에서 {quiet} 동안 응답이 없지만 연결이 유지되고 있습니다. 모델, 타이머 또는 백그라운드 명령을 기다리는 중일 수 있습니다.",
   "chat.notice.acpQuietConnectionOpenStop": "{name}에서 {quiet} 동안 응답이 없지만 연결이 유지되고 있습니다. 모델, 타이머 또는 백그라운드 명령을 기다리는 중일 수 있습니다. 실행 중인 도구나 대기 중인 질문이 없으면 {stop} 동안 응답이 없을 때 작업이 중지될 수 있습니다.",
   "server.warmSummary.started": "컨텍스트 자동 압축을 시작했습니다",
-  "settings.bui.page.skills": "스킬 라이브러리"
+  "settings.bui.page.skills": "스킬 라이브러리",
+  "chat.notice.memoryReclaimedOnly": "메모리가 부족해 앱이 멈추지 않도록 이 작업을 중지했어요.",
+  "chat.notice.memoryReclaimedOnlyDetail": "메모리가 부족해 앱이 멈추지 않도록 이 작업을 중지했어요. ({detail})",
+  "settings.browser.idleTimeout": "사용하지 않는 브라우저를 닫기까지 걸리는 시간",
+  "settings.browser.idleTimeoutHint": "‘닫지 않음’을 선택하면 세션 쿠키만 사용하는 사이트에서도 로그인 상태가 유지됩니다.",
+  "settings.browser.idleMinutes": "{minutes}분",
+  "settings.browser.idleNever": "닫지 않음(로그인 유지)"
 }

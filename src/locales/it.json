@@ -1,4 +1,7 @@
 {
+  "activity.tool.team.getUserLocation": "Ottieni posizione utente",
+  "activity.tool.team.setMessagePin": "Fissa o rimuovi il messaggio dai preferiti",
+  "activity.tool.team.followUp": "Dai seguito",
   "chat.error.restartCheck": "Il server si è riavviato. Per evitare di ripetere un’azione forse già completata, l’attività si è fermata. Verifica il risultato prima di riprovare.",
   "composer.takePhoto": "Scatta foto",
   "voice.gemini.keyPlaceholder": "Incolla la tua chiave API di Google AI Studio",
@@ -2478,6 +2481,8 @@
   "model.effort.low": "Basso",
   "model.effort.medium": "Medio",
   "model.effort.high": "Alto",
+  "model.effort.ultra": "Ultra",
+  "model.effort.persistent": "Persistente",
   "model.effort.xhigh": "Extra alto",
   "model.effort.noLevel": "Non inviare un livello di impegno e lascia decidere al fornitore",
   "model.effort.ask": "Chiedi l'impegno di ragionamento {level}",
@@ -7058,5 +7063,11 @@
   "chat.notice.acpQuietConnectionOpen": "{name} non invia nulla da {quiet}, ma ha ancora una connessione aperta. Potrebbe attendere il modello, un timer o un comando in background.",
   "chat.notice.acpQuietConnectionOpenStop": "{name} non invia nulla da {quiet}, ma ha ancora una connessione aperta. Potrebbe attendere il modello, un timer o un comando in background. Se non ci sono strumenti attivi o domande in sospeso, il turno potrebbe terminare dopo {stop} senza risposta.",
   "server.warmSummary.started": "Compressione automatica del contesto avviata",
-  "settings.bui.page.skills": "Raccolta di abilità"
+  "settings.bui.page.skills": "Raccolta di abilità",
+  "chat.notice.memoryReclaimedOnly": "La memoria era esaurita. Ho interrotto questa attività per evitare che l’app si bloccasse.",
+  "chat.notice.memoryReclaimedOnlyDetail": "La memoria era esaurita. Ho interrotto questa attività per evitare che l’app si bloccasse. ({detail})",
+  "settings.browser.idleTimeout": "Chiudi i browser inattivi dopo",
+  "settings.browser.idleTimeoutHint": "Se scegli «Mai», l’accesso resta attivo anche sui siti che usano solo cookie di sessione.",
+  "settings.browser.idleMinutes": "{minutes} min",
+  "settings.browser.idleNever": "Mai (mantieni l’accesso)"
 }

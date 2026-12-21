@@ -42,7 +42,7 @@ const COMPACT_MODEL_COUNT = 5;
 
 
 export function effortLabel(level: EffortLevel): string {
-  return t(`model.effort.${level}` as Parameters<typeof t>[0]);
+  return t(`model.effort.${level}` as const);
 }
 
 /**

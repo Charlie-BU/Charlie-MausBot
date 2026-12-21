@@ -1,4 +1,9 @@
 {
+  "model.effort.ultra": "Ultrahoch",
+  "model.effort.persistent": "Ausdauernd",
+  "activity.tool.team.getUserLocation": "Standort des Nutzers abrufen",
+  "activity.tool.team.setMessagePin": "Nachricht anheften oder lösen",
+  "activity.tool.team.followUp": "Nachfassen",
   "chat.error.restartCheck": "Der Server wurde neu gestartet. Eine Aktion könnte bereits abgeschlossen sein. Prüfe das Ergebnis vor einem erneuten Versuch, um sie nicht zu wiederholen.",
   "composer.takePhoto": "Foto aufnehmen",
   "voice.gemini.keyPlaceholder": "Google AI Studio API-Schlüssel einfügen",
@@ -4163,5 +4168,11 @@
   "chat.notice.acpQuietConnectionOpen": "{name} hat seit {quiet} nichts gesendet, hat aber noch eine offene Verbindung. Eventuell wartet der Agent auf ein Modell, einen Timer oder einen Hintergrundbefehl.",
   "chat.notice.acpQuietConnectionOpenStop": "{name} hat seit {quiet} nichts gesendet, hat aber noch eine offene Verbindung. Eventuell wartet der Agent auf ein Modell, einen Timer oder einen Hintergrundbefehl. Wenn kein Werkzeug läuft und keine Frage offen ist, kann der Vorgang nach {stop} ohne Antwort enden.",
   "server.warmSummary.started": "Automatische Komprimierung des Kontexts gestartet",
-  "settings.bui.page.skills": "Skills-Bibliothek"
+  "settings.bui.page.skills": "Skills-Bibliothek",
+  "chat.notice.memoryReclaimedOnly": "Der Arbeitsspeicher wurde knapp. Ich habe diese Aufgabe gestoppt, damit die App nicht einfriert.",
+  "chat.notice.memoryReclaimedOnlyDetail": "Der Arbeitsspeicher wurde knapp. Ich habe diese Aufgabe gestoppt, damit die App nicht einfriert. ({detail})",
+  "settings.browser.idleTimeout": "Ungenutzte Browser schließen nach",
+  "settings.browser.idleTimeoutHint": "Mit „Nie“ bleibst du auch auf Websites angemeldet, die nur Sitzungscookies verwenden.",
+  "settings.browser.idleMinutes": "{minutes} Min.",
+  "settings.browser.idleNever": "Nie (angemeldet bleiben)"
 }

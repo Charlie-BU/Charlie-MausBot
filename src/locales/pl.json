@@ -1,4 +1,7 @@
 {
+  "activity.tool.team.getUserLocation": "Pobierz lokalizację użytkownika",
+  "activity.tool.team.setMessagePin": "Przypnij lub odepnij wiadomość",
+  "activity.tool.team.followUp": "Kontynuuj",
   "chat.error.restartCheck": "Serwer uruchomił się ponownie. Zadanie zatrzymano, aby nie powtórzyć wykonanej już czynności. Przed ponowną próbą sprawdź wynik.",
   "composer.takePhoto": "Zrób zdjęcie",
   "voice.gemini.keyPlaceholder": "Wklej swój klucz API Google AI Studio",
@@ -2534,6 +2537,8 @@
   "model.effort.low": "Niski",
   "model.effort.medium": "Średni",
   "model.effort.high": "Wysoki",
+  "model.effort.ultra": "Bardzo wysoki",
+  "model.effort.persistent": "Ciągły",
   "model.effort.xhigh": "Bardzo wysoki",
   "model.effort.noLevel": "Nie wysyłaj poziomu wysiłku i pozwól zdecydować dostawcy",
   "model.effort.ask": "Poproś o wysiłek rozumowania: {level}",
@@ -7192,5 +7197,11 @@
   "chat.notice.acpQuietConnectionOpen": "{name} nie wysyła nic od {quiet}, ale połączenie pozostaje otwarte. Możliwe, że trwa oczekiwanie na model, licznik czasu lub polecenie w tle.",
   "chat.notice.acpQuietConnectionOpenStop": "{name} nie wysyła nic od {quiet}, ale połączenie pozostaje otwarte. Możliwe, że trwa oczekiwanie na model, licznik czasu lub polecenie w tle. Jeśli nie ma aktywnych narzędzi ani pytań, tura może zakończyć się po {stop} bez odpowiedzi.",
   "server.warmSummary.started": "Rozpoczęto automatyczną kompresję kontekstu",
-  "settings.bui.page.skills": "Biblioteka umiejętności"
+  "settings.bui.page.skills": "Biblioteka umiejętności",
+  "chat.notice.memoryReclaimedOnly": "Zabrakło pamięci. Zadanie zostało zatrzymane, aby aplikacja się nie zawiesiła.",
+  "chat.notice.memoryReclaimedOnlyDetail": "Zabrakło pamięci. Zadanie zostało zatrzymane, aby aplikacja się nie zawiesiła. ({detail})",
+  "settings.browser.idleTimeout": "Zamykaj nieużywane przeglądarki po",
+  "settings.browser.idleTimeoutHint": "Wybierz „Nigdy”, aby zachować logowanie nawet w witrynach, które używają tylko sesyjnych plików cookie.",
+  "settings.browser.idleMinutes": "{minutes} min",
+  "settings.browser.idleNever": "Nigdy (zachowaj logowanie)"
 }

@@ -38,7 +38,6 @@ export interface EngineLimitInstance {
 const REPORTING_DRIVERS: ReadonlySet<string> = new Set(["claudeAgent", "codex", "opencodeGo", "antigravityAgent"]);
 const UNSUPPORTED_WHY = "This AI does not report usage limits to this app.";
 const CHATGPT_PLAN_UNSUPPORTED_WHY = "OpenAI does not expose remaining ChatGPT plan usage to apps signed in with Continue with ChatGPT. ChatGPT shows it on its own Usage page: https://chatgpt.com/#settings/Usage";
-const GROK_BUILD_UNSUPPORTED_WHY = "Grok Build does not report usage limits to this app. Cursor shows the account's usage on its own dashboard: https://cursor.com/dashboard";
 const NO_WINDOWS_WHY = "The account answered but reported no usage windows.";
 const NOT_CHECKED_WHY = "Usage could not be checked just now. Try again later.";
 
@@ -67,15 +66,23 @@ export function accountReadableFrom(entry: InstanceConfig | undefined, turn: Aud
 
 const percent = (value: number) => Math.round(value * 10) / 10;
 
-/** `lead` names whose allowance an account's two leading windows are, when its models do not all share them. */
+/** Older Antigravity reports put Gemini first. Current reports name the tightest group separately for each window. */
 function rowWindows(row: PlanProviderRow): EngineLimitWindow[] {
-  const line = (name: string, window: PlanWindow): EngineLimitWindow[] => window.available && window.usedPercent !== null
-    ? [{ name, usedPercent: percent(window.usedPercent), resetsAt: window.resetsAt }] : [];
+  const headlines = new Set<string>();
+  const line = (label: string, window: PlanWindow): EngineLimitWindow[] => {
+    if (!window.available || window.usedPercent === null) return [];
+    const group = window.meter ?? (row.driver === "antigravity" ? "Gemini" : undefined);
+    const name = group ? `${group} ${label}` : label;
+    if (group) headlines.add(name);
+    return [{ name, usedPercent: percent(window.usedPercent), resetsAt: window.resetsAt }];
+  };
   return [
     ...line("5-hour", row.fiveHour),
     ...line("weekly", row.weekly),
     ...row.extra.map((extra) => ({ name: extra.label, usedPercent: percent(extra.usedPercent), resetsAt: extra.resetsAt })),
-    ...row.models.flatMap((model) => model.windows.map((entry) => ({ name: `${model.name} ${entry.label}`, usedPercent: percent(entry.usedPercent), resetsAt: entry.resetsAt }))),
+    ...row.models.flatMap((model) => model.windows
+      .filter((entry) => !headlines.has(`${model.name} ${entry.label.toLowerCase()}`))
+      .map((entry) => ({ name: `${model.name} ${entry.label}`, usedPercent: percent(entry.usedPercent), resetsAt: entry.resetsAt }))),
   ];
 }
 
@@ -106,10 +113,13 @@ export function engineLimitsFor(input: {
       return { account: count > 1 ? `${name} ${count}` : name, engine: instance.driverKind };
     })();
     if (!REPORTING_DRIVERS.has(instance.driverKind) || snapshot.billing === "metered" || snapshot.billing === "local") {
-      return snapshot.authenticated === false ? [] : [{ ...base, status: "unsupported", checkedAt: null, windows: [], why: instance.driverKind === "grokBuild" ? GROK_BUILD_UNSUPPORTED_WHY : UNSUPPORTED_WHY }];
+      return snapshot.authenticated === false ? [] : [{ ...base, status: "unsupported", checkedAt: null, windows: [], why: UNSUPPORTED_WHY }];
     }
     if (!report) return [{ ...base, status: "unknown", checkedAt: null, windows: [], why: NOT_CHECKED_WHY }];
     const row = report.providers.find((candidate) => candidate.id === instance.instanceId);
+    if (!row && instance.driverKind === "antigravityAgent") {
+      return snapshot.authenticated === false ? [] : [{ ...base, status: "unknown", checkedAt: report.fetchedAt, windows: [], why: NOT_CHECKED_WHY }];
+    }
     if (!row) return [{ ...base, status: "unsupported", checkedAt: null, windows: [], why: snapshot.chatgptPlan ? CHATGPT_PLAN_UNSUPPORTED_WHY : UNSUPPORTED_WHY }];
     const checkedAt = row.fetchedAt ?? report.fetchedAt;
     if (!row.ok) return [{ ...base, status: "unknown", checkedAt, windows: [], why: row.error ?? NOT_CHECKED_WHY }];

@@ -1,4 +1,9 @@
 {
+  "model.effort.ultra": "Ultra",
+  "model.effort.persistent": "Persistant",
+  "activity.tool.team.getUserLocation": "Obtenir la position de l’utilisateur",
+  "activity.tool.team.setMessagePin": "Épingler ou détacher le message",
+  "activity.tool.team.followUp": "Faire un suivi",
   "chat.error.restartCheck": "Le serveur a redémarré. La tâche s’est arrêtée pour éviter de répéter une action peut-être déjà effectuée. Vérifiez le résultat avant de réessayer.",
   "composer.takePhoto": "Prendre une photo",
   "voice.gemini.keyPlaceholder": "Collez votre clé API Google AI Studio",
@@ -3935,5 +3940,11 @@
   "chat.notice.acpQuietConnectionOpen": "{name} n’a rien envoyé depuis {quiet}, mais une connexion reste ouverte. Le modèle, une minuterie ou une commande en arrière-plan peut être en attente.",
   "chat.notice.acpQuietConnectionOpenStop": "{name} n’a rien envoyé depuis {quiet}, mais une connexion reste ouverte. Le modèle, une minuterie ou une commande en arrière-plan peut être en attente. Sans outil actif ni question en attente, le tour peut s’arrêter après {stop} sans réponse.",
   "server.warmSummary.started": "Compression automatique du contexte lancée",
-  "settings.bui.page.skills": "Bibliothèque de compétences"
+  "settings.bui.page.skills": "Bibliothèque de compétences",
+  "chat.notice.memoryReclaimedOnly": "La mémoire était saturée. J’ai arrêté cette tâche pour éviter que l’application se bloque.",
+  "chat.notice.memoryReclaimedOnlyDetail": "La mémoire était saturée. J’ai arrêté cette tâche pour éviter que l’application se bloque. ({detail})",
+  "settings.browser.idleTimeout": "Fermer les navigateurs inactifs après",
+  "settings.browser.idleTimeoutHint": "Choisissez « Jamais » pour rester connecté même aux sites qui utilisent uniquement des cookies de session.",
+  "settings.browser.idleMinutes": "{minutes} min",
+  "settings.browser.idleNever": "Jamais (rester connecté)"
 }

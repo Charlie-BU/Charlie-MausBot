@@ -1,4 +1,9 @@
 {
+  "model.effort.ultra": "Ultra",
+  "model.effort.persistent": "Sürekli",
+  "activity.tool.team.getUserLocation": "Kullanıcının konumunu al",
+  "activity.tool.team.setMessagePin": "Mesajı sabitle veya sabitlemeyi kaldır",
+  "activity.tool.team.followUp": "Takip et",
   "chat.error.restartCheck": "Sunucu yeniden başladı. Tamamlanmış olabilecek bir işlemi tekrarlamamak için görev durdu. Yeniden denemeden önce sonucu kontrol edin.",
   "composer.takePhoto": "Fotoğraf çek",
   "voice.gemini.keyPlaceholder": "Google AI Studio API anahtarınızı yapıştırın",
@@ -5996,5 +6001,11 @@
   "chat.notice.acpQuietConnectionOpen": "{name} {quiet} süredir bir şey göndermedi ancak bağlantı açık. Modeli, zamanlayıcıyı veya arka plandaki bir komutu bekliyor olabilir.",
   "chat.notice.acpQuietConnectionOpenStop": "{name} {quiet} süredir bir şey göndermedi ancak bağlantı açık. Modeli, zamanlayıcıyı veya arka plandaki bir komutu bekliyor olabilir. Etkin araç veya bekleyen soru yoksa {stop} boyunca yanıt alınmadığında işlem durabilir.",
   "server.warmSummary.started": "Otomatik bağlam sıkıştırma başladı",
-  "settings.bui.page.skills": "Beceri kitaplığı"
+  "settings.bui.page.skills": "Beceri kitaplığı",
+  "chat.notice.memoryReclaimedOnly": "Bellek yetersiz kaldı. Uygulamanın donmasını önlemek için bu görevi durdurdum.",
+  "chat.notice.memoryReclaimedOnlyDetail": "Bellek yetersiz kaldı. Uygulamanın donmasını önlemek için bu görevi durdurdum. ({detail})",
+  "settings.browser.idleTimeout": "Kullanılmayan tarayıcıları kapatma süresi",
+  "settings.browser.idleTimeoutHint": "“Hiçbir zaman” seçeneği, yalnızca oturum çerezleri kullanan sitelerde bile oturumunuzu açık tutar.",
+  "settings.browser.idleMinutes": "{minutes} dk.",
+  "settings.browser.idleNever": "Hiçbir zaman (oturumu açık tut)"
 }

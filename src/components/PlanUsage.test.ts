@@ -11,6 +11,22 @@ vi.mock("@/state/store", () => ({ api: vi.fn() }));
 import { PlanUsage } from "./PlanUsage";
 
 describe("Plan usage presentation", () => {
+  it("shows the model group behind each Antigravity limit", () => {
+    fixture.report = {
+      fetchedAt: "2026-10-02T09:00:00Z",
+      providers: [{
+        id: "agy", name: "Antigravity", driver: "antigravity", plan: null, ok: true, error: null,
+        fiveHour: { available: true, meter: "Claude", remainingPercent: 10, usedPercent: 90, resetsAt: null },
+        weekly: { available: true, meter: "Gemini", remainingPercent: 20, usedPercent: 80, resetsAt: null }, extra: [],
+      }],
+    };
+    const html = renderToStaticMarkup(createElement(PlanUsage));
+    expect(html).toContain('aria-label="Claude 5-hour"');
+    expect(html).toContain('aria-label="Gemini Weekly"');
+    expect(html).toContain(">Claude<");
+    expect(html).toContain(">Gemini<");
+  });
+
   it("distinguishes remaining account allowance, per-model usage, and unavailable windows", () => {
     fixture.report = {
       fetchedAt: "2026-10-02T09:00:00Z",

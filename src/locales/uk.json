@@ -1,4 +1,9 @@
 {
+  "model.effort.ultra": "Надвисокий",
+  "model.effort.persistent": "Безперервний",
+  "activity.tool.team.getUserLocation": "Отримати місцезнаходження користувача",
+  "activity.tool.team.setMessagePin": "Закріпити або відкріпити повідомлення",
+  "activity.tool.team.followUp": "Продовжити роботу",
   "chat.error.restartCheck": "Сервер перезапустився. Завдання зупинено, щоб не повторити дію, яка вже могла завершитися. Перевірте результат перед повторною спробою.",
   "composer.takePhoto": "Зробити фото",
   "voice.gemini.keyPlaceholder": "Вставте свій API-ключ Google AI Studio",
@@ -4208,5 +4213,11 @@
   "chat.notice.acpQuietConnectionOpen": "{name} нічого не надсилає вже {quiet}, але з’єднання відкрите. Можливо, триває очікування моделі, таймера або фонової команди.",
   "chat.notice.acpQuietConnectionOpenStop": "{name} нічого не надсилає вже {quiet}, але з’єднання відкрите. Можливо, триває очікування моделі, таймера або фонової команди. Якщо немає активних інструментів чи відкритих запитань, хід може завершитися після {stop} без відповіді.",
   "server.warmSummary.started": "Розпочато автоматичне стиснення контексту",
-  "settings.bui.page.skills": "Бібліотека навичок"
+  "settings.bui.page.skills": "Бібліотека навичок",
+  "chat.notice.memoryReclaimedOnly": "Бракувало пам’яті. Я зупинив це завдання, щоб програма не зависла.",
+  "chat.notice.memoryReclaimedOnlyDetail": "Бракувало пам’яті. Я зупинив це завдання, щоб програма не зависла. ({detail})",
+  "settings.browser.idleTimeout": "Закривати невикористовувані браузери через",
+  "settings.browser.idleTimeoutHint": "Виберіть «Ніколи», щоб залишатися в системі навіть на сайтах, які використовують лише сеансові файли cookie.",
+  "settings.browser.idleMinutes": "{minutes} хв",
+  "settings.browser.idleNever": "Ніколи (залишатися в системі)"
 }

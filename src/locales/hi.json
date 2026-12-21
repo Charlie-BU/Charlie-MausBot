@@ -1,4 +1,9 @@
 {
+  "model.effort.ultra": "अत्यधिक",
+  "model.effort.persistent": "निरंतर",
+  "activity.tool.team.getUserLocation": "उपयोगकर्ता का स्थान पाएं",
+  "activity.tool.team.setMessagePin": "संदेश पिन करें या हटाएं",
+  "activity.tool.team.followUp": "फ़ॉलो अप करें",
   "chat.error.restartCheck": "सर्वर फिर शुरू हुआ। कोई कार्रवाई पहले ही पूरी हो सकती है, इसलिए उसे दोहराने से बचने के लिए काम रोक दिया गया है। फिर कोशिश करने से पहले नतीजा जाँचें।",
   "composer.takePhoto": "फ़ोटो लें",
   "voice.gemini.keyPlaceholder": "अपनी Google AI Studio API कुंजी पेस्ट करें",
@@ -3789,5 +3794,11 @@
   "chat.notice.acpQuietConnectionOpen": "{name} ने {quiet} से कुछ नहीं भेजा है, लेकिन कनेक्शन खुला है। शायद वह मॉडल, टाइमर या बैकग्राउंड कमांड का इंतज़ार कर रहा है।",
   "chat.notice.acpQuietConnectionOpenStop": "{name} ने {quiet} से कुछ नहीं भेजा है, लेकिन कनेक्शन खुला है। शायद वह मॉडल, टाइमर या बैकग्राउंड कमांड का इंतज़ार कर रहा है। अगर कोई टूल नहीं चल रहा है और कोई सवाल बाकी नहीं है, तो {stop} तक जवाब न आने पर यह चरण रुक सकता है।",
   "server.warmSummary.started": "संदर्भ को अपने आप संक्षिप्त करना शुरू हुआ",
-  "settings.bui.page.skills": "कौशल लाइब्रेरी"
+  "settings.bui.page.skills": "कौशल लाइब्रेरी",
+  "chat.notice.memoryReclaimedOnly": "मेमोरी कम पड़ गई थी। ऐप को अटकने से बचाने के लिए मैंने यह काम रोक दिया।",
+  "chat.notice.memoryReclaimedOnlyDetail": "मेमोरी कम पड़ गई थी। ऐप को अटकने से बचाने के लिए मैंने यह काम रोक दिया। ({detail})",
+  "settings.browser.idleTimeout": "निष्क्रिय ब्राउज़र बंद करने का समय",
+  "settings.browser.idleTimeoutHint": "“कभी नहीं” चुनने पर आप उन साइटों पर भी साइन इन रहेंगे जो सिर्फ़ सेशन कुकी का इस्तेमाल करती हैं।",
+  "settings.browser.idleMinutes": "{minutes} मिनट",
+  "settings.browser.idleNever": "कभी नहीं (साइन इन रहें)"
 }
