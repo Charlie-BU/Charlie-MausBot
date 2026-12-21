@@ -4133,5 +4133,6 @@
   "routines.interval.on": "Ausführungstage",
   "routines.interval.during": "Zeitfenster",
   "routines.interval.ends": "Ende",
-  "routines.editor.currentSetupHint": "Verwendet das Modell und den Computer des Bots. Das kann auch dein eigener Server sein."
+  "routines.editor.currentSetupHint": "Verwendet das Modell und den Computer des Bots. Das kann auch dein eigener Server sein.",
+  "settings.bui.page.skills": "Fähigkeiten"
 }

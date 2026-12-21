@@ -3759,5 +3759,6 @@
   "routines.interval.on": "चलने के दिन",
   "routines.interval.during": "समय सीमा",
   "routines.interval.ends": "समाप्ति",
-  "routines.editor.currentSetupHint": "बॉट के लिए चुने गए मॉडल और कंप्यूटर का उपयोग होता है। आप अपना सर्वर भी इस्तेमाल कर सकते हैं।"
+  "routines.editor.currentSetupHint": "बॉट के लिए चुने गए मॉडल और कंप्यूटर का उपयोग होता है। आप अपना सर्वर भी इस्तेमाल कर सकते हैं।",
+  "settings.bui.page.skills": "कौशल"
 }

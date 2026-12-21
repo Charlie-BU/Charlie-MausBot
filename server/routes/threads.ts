@@ -101,6 +101,7 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
     return { ...shown, ...(typeof shown.threadId === "string" ? messagePage(shown.threadId, limit, chat, preview) : { messages: [], hasMore: false, activeLeafId: null }) };
   };
   const jobs = createJobRoutes({ store, coordinator: deps.coordinator, groupThreadIsWorking: deps.groupThreadIsWorking, viewerFor, visibleTo, sessions });
+  const findMessage = (threadId: string, id: string) => readMessage(threadId, id) ?? store.messagesFor(threadId).find((item) => item.id === id);
   const handle = async ({ req, res, url, path, method, auth, json, readBody }: RouteContext): Promise<unknown> => {
     let m: RegExpMatchArray | null = null;
     const member = auth.kind === "session" && auth.session.membershipAuthority === "team" ? auth.session.email : undefined;
@@ -175,7 +176,7 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
       if (around && url.searchParams.get("view") === "quote") {
         const index = store.activePathIndex(threadId);
         const position = index.positions.get(around);
-        const target = position === undefined ? readMessage(threadId, around) : index.messages[position];
+        const target = position === undefined ? findMessage(threadId, around) : index.messages[position];
         try {
           const message = replyTargetIn(target ? [target] : [], around);
           return json(res, 200, { message, onActivePath: position !== undefined });
@@ -239,7 +240,7 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
       const group = directBot ? undefined : store.groupByThread(threadId);
       if (!directBot && !group) return json(res, 404, { error: "no such conversation" });
 
-      const message = readMessage(threadId, m[2]!);
+      const message = findMessage(threadId, m[2]!);
       if (!message) return json(res, 404, { error: "no such message" });
       if (message.kind !== "text" || (!message.text && !message.attachments?.length)) {
         return json(res, 403, { error: "that message does not share this file" });

@@ -4,7 +4,7 @@ import { LENT_SCREEN_TOOLS, lentScreenArguments, lentScreenCall, lentScreenToolL
 import { LENT_SCREEN_BACKGROUND, LENT_SCREEN_BROWSING, lentScreenResult } from "./lent-screen-guidance.ts";
 
 const HIDDEN = [
-  "start_session", "end_session", "get_session_state", "escalate_session",
+  "start_session", "end_session",
   "get_agent_cursor_state", "set_agent_cursor_enabled", "set_agent_cursor_motion",
   "browser_click", "browser_type", "browser_navigate", "browser_pointer", "browser_dialog", "get_browser_state",
 ];

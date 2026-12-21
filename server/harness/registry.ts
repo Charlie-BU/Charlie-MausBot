@@ -121,6 +121,10 @@ export class ProviderRegistry {
   private snapshotGeneration = 0;
   private manifestWatched = false;
   private readonly signedInListeners = new Set<(instanceId: InstanceId) => void>();
+  /** The newest read that said plainly whether each engine is signed in, by the order reads began: a read that does not
+   * say, or began before the one kept, keeps it. */
+  private readonly lastAuth = new Map<InstanceId, { authenticated: boolean; read: number }>();
+  private readsBegun = 0;
   /** Per instance object: settings that reload an engine make a new one, so its status is read afresh. */
   private readsOf = new WeakMap<ProviderInstance, { snapshot: ProviderSnapshot; at: number; generation: number }>();
   private driversByKind: Map<string, AnyProviderDriver>;
@@ -466,7 +470,7 @@ export class ProviderRegistry {
 
   private async read(instance: ProviderInstance): Promise<ProviderSnapshot> {
     let snapshot: ProviderSnapshot;
-    const generation = this.snapshotGeneration;
+    const generation = this.snapshotGeneration, begun = ++this.readsBegun;
     try {
       snapshot = await instance.snapshot();
       this.readsOf.set(instance, { snapshot, at: Date.now(), generation });
@@ -480,7 +484,10 @@ export class ProviderRegistry {
       this.unread?.delete(instance.instanceId);
       this.saveStatus();
       this.healWrongCli(instance.instanceId, snapshot);
-      if (before?.authenticated === false && snapshot.state === "available" && snapshot.authenticated === true) {
+      const kept = this.lastAuth.get(instance.instanceId), knew = kept ? kept.authenticated : before?.authenticated;
+      const newest = !kept || kept.read < begun;
+      if (newest && snapshot.state === "available" && typeof snapshot.authenticated === "boolean") this.lastAuth.set(instance.instanceId, { authenticated: snapshot.authenticated, read: begun });
+      if (newest && knew === false && snapshot.state === "available" && snapshot.authenticated === true) {
         for (const listener of this.signedInListeners) listener(instance.instanceId);
       }
     }
@@ -491,6 +498,11 @@ export class ProviderRegistry {
    * in the app, in the engine's own browser callback, or in a terminal. */
   onSignedIn(listener: (instanceId: InstanceId) => void): void {
     this.signedInListeners.add(listener);
+  }
+
+  /** A sign-in the app made and has already told: the next read that finds it signed in tells nothing new. */
+  sawSignedIn(instanceId: InstanceId): void {
+    this.lastAuth.set(instanceId, { authenticated: true, read: ++this.readsBegun });
   }
 
   private saveStatus(): void {
@@ -582,6 +594,7 @@ export class ProviderRegistry {
     this.byId.clear();
     this.cliByInstance.clear();
     this.lastSnapshots.clear();
+    this.lastAuth.clear();
     this.seeds.clear();
   }
 
@@ -590,6 +603,7 @@ export class ProviderRegistry {
     this.byId.delete(instanceId);
     this.cliByInstance.delete(instanceId);
     this.lastSnapshots.delete(instanceId);
+    this.lastAuth.delete(instanceId);
     this.seeds.delete(instanceId);
     await entry?.live?.dispose();
   }

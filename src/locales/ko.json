@@ -7679,5 +7679,6 @@
   "routines.interval.on": "실행 요일",
   "routines.interval.during": "실행 시간대",
   "routines.interval.ends": "종료 조건",
-  "routines.editor.currentSetupHint": "봇에 설정된 모델과 컴퓨터를 사용합니다. 개인 서버도 사용할 수 있습니다."
+  "routines.editor.currentSetupHint": "봇에 설정된 모델과 컴퓨터를 사용합니다. 개인 서버도 사용할 수 있습니다.",
+  "settings.bui.page.skills": "스킬"
 }

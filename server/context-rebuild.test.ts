@@ -338,12 +338,12 @@ describe("tool history in a rebuilt session", () => {
       });
 
       it("still names the file when the preview was shortened", () => {
-        const input = preview({ file_path: "/repo/big.ts", content: "x".repeat(20_000) });
+        const input = preview({ file_path: "/repo/big.ts", content: "line of code\n".repeat(2_000) });
         expect(input).toContain("preview shortened");
         expect(() => JSON.parse(input) as unknown).toThrow();
         expect(toolReplayLine({ name: "Write", ok: true, input })).toBe("[ran: Write: /repo/big.ts — ok]");
         // a target the cut ran through is no target
-        const cut = preview({ content: "x".repeat(5_950), file_path: `/repo/${"deep/".repeat(40)}cut.ts` });
+        const cut = preview({ content: "x ".repeat(2_975), file_path: `/repo/${"deep/".repeat(40)}cut.ts` });
         expect(cut).toContain('"file_path": "/repo/deep/');
         expect(toolReplayLine({ name: "Write", ok: true, input: cut })).toBe("[ran: Write — ok]");
       });

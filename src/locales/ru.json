@@ -7216,5 +7216,6 @@
   "routines.interval.on": "Дни запуска",
   "routines.interval.during": "Время работы",
   "routines.interval.ends": "Завершение",
-  "routines.editor.currentSetupHint": "Используются модель и компьютер, настроенные для бота. Можно использовать свой сервер."
+  "routines.editor.currentSetupHint": "Используются модель и компьютер, настроенные для бота. Можно использовать свой сервер.",
+  "settings.bui.page.skills": "Навыки"
 }

@@ -11,6 +11,7 @@ type Flow = {
   starting: boolean;
   revoked: boolean;
   revision: number;
+  told?: true;
 };
 
 const failure = (message: string, status: number) => Object.assign(new Error(message), { status });
@@ -39,6 +40,7 @@ export class ProviderAuthSessions {
     const flow: Flow = resuming ? existing : { instance, owner, flowId: null, expiresAt: Date.now() + 15 * 60_000, busy: false, starting: false, revoked: false, revision: 0 };
     flow.busy = true;
     flow.starting = true;
+    flow.told = undefined;
     this.flows.set(instance.instanceId, flow);
     try {
       const result = await instance.startAuthentication();
@@ -79,7 +81,10 @@ export class ProviderAuthSessions {
     const status = await flow.instance.getAuthentication(flowId);
     if (flow.revoked || this.flows.get(instanceId) !== flow || flow.flowId !== flowId || flow.revision !== revision) throw failure("This sign-in session ended.", 404);
     if (status.phase !== "waiting" && status.phase !== "verifying") flow.expiresAt = 0;
-    if (status.phase === "succeeded") this.signedIn(instanceId);
+    if (status.phase === "succeeded" && !flow.told) {
+      flow.told = true;
+      this.signedIn(instanceId);
+    }
     return status;
   }
 

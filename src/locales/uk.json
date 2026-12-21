@@ -4178,5 +4178,6 @@
   "routines.interval.on": "Дні запуску",
   "routines.interval.during": "Часовий проміжок",
   "routines.interval.ends": "Завершення",
-  "routines.editor.currentSetupHint": "Використовує налаштовані для бота модель і комп’ютер. Можна використовувати власний сервер."
+  "routines.editor.currentSetupHint": "Використовує налаштовані для бота модель і комп’ютер. Можна використовувати власний сервер.",
+  "settings.bui.page.skills": "Навички"
 }

@@ -3905,5 +3905,6 @@
   "routines.interval.on": "Jours d’exécution",
   "routines.interval.during": "Plage horaire",
   "routines.interval.ends": "Fin",
-  "routines.editor.currentSetupHint": "Utilise le modèle et l’ordinateur configurés pour le bot. Il peut s’agir de votre propre serveur."
+  "routines.editor.currentSetupHint": "Utilise le modèle et l’ordinateur configurés pour le bot. Il peut s’agir de votre propre serveur.",
+  "settings.bui.page.skills": "Compétences"
 }

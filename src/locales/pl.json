@@ -7162,5 +7162,6 @@
   "routines.interval.on": "Dni uruchamiania",
   "routines.interval.during": "Przedział czasu",
   "routines.interval.ends": "Koniec",
-  "routines.editor.currentSetupHint": "Używa modelu i komputera skonfigurowanych dla bota. Możesz też użyć własnego serwera."
+  "routines.editor.currentSetupHint": "Używa modelu i komputera skonfigurowanych dla bota. Możesz też użyć własnego serwera.",
+  "settings.bui.page.skills": "Umiejętności"
 }

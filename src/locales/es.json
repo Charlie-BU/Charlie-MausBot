@@ -6464,5 +6464,6 @@
   "routines.interval.on": "Días de ejecución",
   "routines.interval.during": "Franja horaria",
   "routines.interval.ends": "Finalización",
-  "routines.editor.currentSetupHint": "Usa el modelo y el equipo configurados para el bot. Puedes usar tu propio servidor."
+  "routines.editor.currentSetupHint": "Usa el modelo y el equipo configurados para el bot. Puedes usar tu propio servidor.",
+  "settings.bui.page.skills": "Habilidades"
 }

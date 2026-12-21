@@ -27,6 +27,22 @@ process.env.OMB_COMPANION_DIR = join(home, ".openmausbot-companion");
 
 // Product code follows navigator.language; pin it so English assertions do not depend on the host locale.
 Object.defineProperty(globalThis.navigator, "language", { value: "en", configurable: true });
+const host = globalThis as { window?: { localStorage?: unknown }; localStorage?: { getItem?: unknown } };
+if (typeof host.localStorage?.getItem !== "function") {
+  const store = new Map<string, string>();
+  const polyfill = {
+    get length() { return store.size; },
+    clear() { store.clear(); },
+    getItem(key: string) { return store.has(String(key)) ? store.get(String(key))! : null; },
+    key(index: number) { return [...store.keys()][index] ?? null; },
+    removeItem(key: string) { store.delete(String(key)); },
+    setItem(key: string, value: string) { store.set(String(key), String(value)); },
+  };
+  Object.defineProperty(globalThis, "localStorage", { value: polyfill, configurable: true, writable: true });
+  if (host.window) {
+    Object.defineProperty(host.window, "localStorage", { value: polyfill, configurable: true, writable: true });
+  }
+}
 
 // Windows will not remove a directory holding an open SQLite database: close it before the reset.
 const { closeMessageDb } = await import("../message-db.ts");

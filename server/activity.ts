@@ -41,6 +41,7 @@ const BUILTIN_LABELS: Record<string, readonly [key: string, label: string]> = {
   Agent: ["activity.tool.ranSubagent", "Ran a subagent"],
   AskUserQuestion: ["activity.tool.askedQuestion", "Asked you a question"],
   TodoWrite: ["activity.tool.updatedTasks", "Updated its task list"],
+  update_plan: ["activity.tool.updatedTasks", "Updated its task list"],
 };
 
 function humanize(raw: string): string {
@@ -94,6 +95,9 @@ const TEAM_ACTION_KEYS: Record<string, string> = {
   delegate_bot: "activity.tool.team.delegateBot",
   extract: "activity.tool.team.extract",
   fill_login: "activity.tool.team.fillLogin",
+  follow_up: "activity.tool.team.followUp",
+  get_user_location: "activity.tool.team.getUserLocation",
+  set_message_pin: "activity.tool.team.setMessagePin",
   find_tool: "activity.tool.team.findTool",
   generate_image: "activity.tool.team.generateImage",
   edit_image: "activity.tool.team.editImage",
