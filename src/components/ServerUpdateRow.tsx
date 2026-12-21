@@ -143,7 +143,7 @@ export function ServerUpdateRow({ title }: { title: string }) {
       <SettingRow
         title={title}
         subtitle={[view.label, view.subtitle].filter(Boolean).join(" ")}
-        message={view.note ? <span className={view.noteTone === "danger" ? "text-danger" : "text-ink-secondary"}>{view.note}</span> : undefined}
+        message={view.note ? <span className={view.noteTone === "danger" ? "text-bui-danger" : "text-bui-muted"}>{view.note}</span> : undefined}
       >
         <div className="flex items-center gap-2">
           {release && (

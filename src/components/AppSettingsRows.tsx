@@ -92,7 +92,7 @@ export function UpdatesRow({ title = t("settings.updates.title") }: { title?: st
             />
           </div>
         )}
-        {firstHighlight && <span className="truncate text-ink-secondary">{firstHighlight}</span>}
+        {firstHighlight && <span className="truncate text-bui-muted">{firstHighlight}</span>}
       </div>
     ) : undefined;
 
@@ -193,7 +193,7 @@ export function NewBotEffortRow() {
     <SettingRow
       title={t("settings.newBotEffort.title")}
       subtitle={t("settings.newBotEffort.short")}
-      message={effort.error ? <p role="alert" className="text-danger">{effort.error}</p> : null}
+      message={effort.error ? <p role="alert" className="text-bui-danger">{effort.error}</p> : null}
     >
       <NewBotEffortSelect effort={effort} className="w-full max-w-[240px]" />
     </SettingRow>
@@ -206,11 +206,11 @@ export function NewBotDefaultsRow({ onEdit }: { onEdit: () => void }) {
     <SettingRow
       title={t("newBot.defaults")}
       subtitle={t("settings.newBotEffort.title")}
-      message={effort.error ? <p role="alert" className="text-danger">{effort.error}</p> : null}
+      message={effort.error ? <p role="alert" className="text-bui-danger">{effort.error}</p> : null}
     >
       <div className="flex items-center gap-2">
         <NewBotEffortSelect effort={effort} className="w-auto" />
-        <button type="button" className="ui-button" data-new-bot-defaults onClick={onEdit}>{t("newBot.edit")}</button>
+        <BuiButton size="sm" data-new-bot-defaults="" onClick={onEdit}>{t("newBot.edit")}</BuiButton>
       </div>
     </SettingRow>
   );
@@ -247,7 +247,7 @@ function ReplayAppTourButton({ label = t("settings.welcome.appTour") }: { label?
       >
         {label}
       </BuiButton>
-      {failed && <p role="alert" className="mt-2 text-[13px] text-danger">{t("onboarding.tour.error")}</p>}
+      {failed && <p role="alert" className="mt-2 text-[13px] text-bui-danger">{t("onboarding.tour.error")}</p>}
     </div>
   );
 }
@@ -388,7 +388,7 @@ export function ToolCallsRow() {
     <SettingRow
       title={t("settings.toolCalls.title")}
       subtitle={t("settings.toolCalls.short")}
-      message={error ? <p role="alert" className="text-danger">{error}</p> : null}
+      message={error ? <p role="alert" className="text-bui-danger">{error}</p> : null}
     >
       <Switch
         checked={enabled}
@@ -428,7 +428,7 @@ export function ExperimentalFeaturesRow() {
     <SettingsGroup label={t("settings.experimental.title")} description={t("settings.experimental.short")} block="early-features">
       <SettingsRows>
         <SettingRow title={t("settings.experimental.skillAuthoring")} tag={t("settings.early.tag")} subtitle={<MoreText short={t("settings.experimental.skillAuthoringShort")} long={t("settings.experimental.skillAuthoringDetail")} />}
-          message={error ? <span role="alert" className="text-danger">{error}</span> : undefined}>
+          message={error ? <span role="alert" className="text-bui-danger">{error}</span> : undefined}>
           <Switch
             checked={skillAuthoring}
             aria-label={t("settings.experimental.skillAuthoringAria")}

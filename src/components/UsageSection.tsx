@@ -1,6 +1,6 @@
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ChevronRight, Download, Loader2 } from "lucide-react";
-import { BuiBadge, BuiButton, BuiCard } from "@/beautiful";
+import { BuiBadge, BuiButton, BuiCard, SegmentedControl } from "@/beautiful";
 import { SettingRow, SettingsEmptyRow, SettingsGroup, SettingsLook, SettingsRows } from "./SettingsPrimitives";
 import { cn } from "@/lib/cn";
 import { activeLocale, documentLanguage, t } from "@/lib/i18n";
@@ -53,7 +53,7 @@ export function CostCaveats({ summary }: { summary: Pick<UsageSummary, "total" |
   const unpriced = summary?.total?.unpriced ?? 0;
   if (!(plan > 0) && !unpriced) return null;
   return (
-    <div data-testid="usage-caveats" className="flex flex-col gap-0.5 px-1 text-[12px] leading-5 text-ink-secondary">
+    <div data-testid="usage-caveats" className="flex flex-col gap-0.5 px-1 text-[12px] leading-5 text-bui-muted">
       {plan > 0 && <p>{t("usage.page.notBilled", { cost: formatCost(plan) })}</p>}
       {unpriced > 0 && <p>{t("usage.page.unpriced", { count: String(unpriced) })}</p>}
     </div>
@@ -139,7 +139,7 @@ function Bar({ group, width, color }: { group: UsageGroup; width: number; color?
       </span>
     );
   }
-  return <span data-model-color={color} className={cn("block h-full rounded-full", !color && "bg-accent/70")} style={{ width: `${width}%`, backgroundColor: color }} />;
+  return <span data-model-color={color} className={cn("block h-full rounded-full", !color && "bg-bui-ink/70")} style={{ width: `${width}%`, backgroundColor: color }} />;
 }
 
 /** The six largest groups as proportional bars, with a model colour dot when the grouping is by model. */
@@ -148,26 +148,26 @@ export function GroupBars({ groupBy, groups }: { groupBy: UsageGroupBy; groups: 
   const settings = useContext(SettingsLook);
   const top = [...groups].sort((a, b) => barTokens(b) - barTokens(a)).slice(0, 6);
   const max = Math.max(...top.map(barTokens), 0);
-  if (!top.length || max <= 0) return <p className="text-[13px] text-ink-secondary">{t("usage.page.whereEmpty")}</p>;
+  if (!top.length || max <= 0) return <p className="text-[13px] text-bui-muted">{t("usage.page.whereEmpty")}</p>;
   return (
-    <ul className="flex flex-col gap-2.5">
+    <ul className="flex flex-col gap-2">
       {top.map((group) => {
         const bot = groupBy === "bot" ? state.bots.find((item) => `bot:${item.id}` === group.key) : undefined;
         const family = !settings && groupBy === "model" ? modelFamily(group.key) : undefined;
         const color = family ? modelColor(group.key) : undefined;
         return (
           <li key={group.key} className="grid grid-cols-[minmax(0,9rem)_1fr_auto] items-center gap-3 text-[13px]" title={t("usage.page.turns", { count: String(group.turns) })}>
-            <span className="flex min-w-0 items-center gap-2 text-ink">
+            <span className="flex min-w-0 items-center gap-2 text-bui-ink">
               {bot && <BotAvatar bot={bot} state="idle" size={18} animated={false} />}
               {family && <span aria-hidden="true" title={family.label} data-model-color={color} className="size-2 shrink-0 rounded-full" style={{ backgroundColor: color }} />}
               <span className="truncate">{bot ? bot.name : groupBy === "model" ? modelName(group.label, state.instances) : usageGroupLabel(groupBy, group)}</span>
             </span>
-            <span className={cn("h-2 overflow-hidden rounded-full", settings ? "bg-ink/[0.08]" : "bg-raised")}>
+            <span className="h-2 overflow-hidden rounded-full bg-bui-inset">
               {settings
-                ? <span className="block h-full rounded-full bg-ink" style={{ width: `${Math.max(2, (barTokens(group) / max) * 100)}%` }} />
+                ? <span className="block h-full rounded-full bg-bui-ink" style={{ width: `${Math.max(2, (barTokens(group) / max) * 100)}%` }} />
                 : <Bar group={group} width={Math.max(2, (barTokens(group) / max) * 100)} color={color} />}
             </span>
-            <span className="min-w-[4.5rem] text-right tabular-nums text-ink-secondary">
+            <span className="min-w-[4.5rem] text-end tabular-nums text-bui-muted">
               {formatTokens(barTokens(group))}
               {hasFiniteCost(group.costUsd) && group.costUsd > 0 && ` · ${formatCost(group.costUsd)}`}
             </span>
@@ -193,7 +193,7 @@ function ModelLegend({ groups }: { groups: readonly UsageGroup[] }) {
   return (
     <ul className="mt-3 flex flex-wrap gap-x-3 gap-y-1">
       {items.map(([key, item]) => (
-        <li key={key} className="flex min-w-0 items-center gap-1.5 text-[11px] text-ink-secondary">
+        <li key={key} className="flex min-w-0 items-center gap-1.5 text-[11px] text-bui-muted">
           <span aria-hidden="true" data-model-color={modelColor(key)} className="size-2 shrink-0 rounded-full" style={{ backgroundColor: modelColor(key) }} />
           <span className="max-w-[9rem] truncate">{modelName(item.label, state.instances)}</span>
         </li>
@@ -211,33 +211,30 @@ function WhereItWent({ range, version, onSummary }: { range: { from: string; to:
   useEffect(() => { onSummary(byBot); }, [byBot, onSummary]);
   if (settings) return null;
   return (
-    <section className="rounded-2xl border border-hairline/50 bg-card p-5" aria-label={t("usage.page.where")}>
-      <h3 className="text-[15px] font-medium text-ink">{t("usage.page.where")}</h3>
+    <section className="rounded-2xl border border-bui-line bg-bui-surface p-5" aria-label={t("usage.page.where")}>
+      <h3 className="text-[14px] font-medium text-bui-ink">{t("usage.page.where")}</h3>
       <div className="mt-4 grid gap-6 md:grid-cols-2">
         <div>
-          <div className="mb-3 text-[11px] font-medium uppercase tracking-[0.08em] text-ink-secondary">{t(GROUP_LABEL_KEYS.bot)}</div>
+          <div className="mb-3 text-[11px] font-semibold text-bui-muted">{t(GROUP_LABEL_KEYS.bot)}</div>
           {byBot ? (
             <>
               <GroupBars groupBy="bot" groups={byBot.groups} />
               <ModelLegend groups={byBot.groups} />
             </>
-          ) : <Loader2 size={14} className="animate-spin text-ink-secondary" />}
+          ) : <Loader2 size={14} className="animate-spin text-bui-muted" />}
         </div>
         <div>
-          <div role="tablist" aria-label={t("usage.history.groupBy")} className="-mt-1 mb-2 flex flex-wrap gap-1">
-            {OTHER_GROUPINGS.map((option) => (
-              <button
-                key={option}
-                type="button"
-                role="tab"
-                aria-selected={other === option}
-                onClick={() => setOther(option)}
-                className={cn("rounded-md px-2 py-0.5 text-[11px] font-medium uppercase tracking-[0.06em]",
-                  other === option ? "bg-accent/12 text-accent" : "text-ink-secondary interaction:bg-raised/50 hover:text-ink")}
-              >{t(GROUP_LABEL_KEYS[option])}</button>
-            ))}
+          <div className="-mt-1 mb-2">
+            <SegmentedControl
+              label={t("usage.history.groupBy")}
+              size="sm"
+              roleMode="tabs"
+              value={other}
+              options={OTHER_GROUPINGS.map((option) => ({ value: option, label: t(GROUP_LABEL_KEYS[option]) }))}
+              onChange={setOther}
+            />
           </div>
-          {byOther?.groupBy === other ? <GroupBars groupBy={other} groups={byOther.groups} /> : <Loader2 size={14} className="animate-spin text-ink-secondary" />}
+          {byOther?.groupBy === other ? <GroupBars groupBy={other} groups={byOther.groups} /> : <Loader2 size={14} className="animate-spin text-bui-muted" />}
         </div>
       </div>
     </section>
@@ -293,7 +290,7 @@ function SettingsWhereItWent({ range, version, onSummary }: { range: { from: str
                   </span>
                 }
               >
-                <span className="text-[13px] leading-5 tabular-nums text-ink-secondary">
+                <span className="text-[13px] leading-5 tabular-nums text-bui-muted">
                   {formatTokens(headlineTokens(group))}
                   {hasFiniteCost(group.costUsd) && group.costUsd > 0 ? ` · ${formatCost(group.costUsd)}` : ""}
                 </span>
@@ -316,28 +313,28 @@ export function RunRow({ root, onOpen }: { root: TraceRootSummary; onOpen: () =>
   const names = root.bots.map((entry) => currentBotName(state.bots, entry.id, entry.name)).join(", ");
   return (
     <li>
-      <button type="button" onClick={onOpen} className="grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-xl px-3 py-2.5 text-left interaction:bg-raised/50" data-testid="usage-run">
+      <BuiButton variant="ghost" onClick={onOpen} className="bui-usage-run-btn" data-testid="usage-run">
         <span className="flex w-[38px] shrink-0 -space-x-1.5 sm:w-[74px]">
           {root.bots.slice(0, 4).map((entry, index) => {
             const bot = state.bots.find((item) => item.id === entry.id);
             return bot
-              ? <span key={entry.id} className={cn("rounded-full ring-2 ring-card", index > 1 && "hidden sm:block")}><BotAvatar bot={bot} state="idle" size={22} animated={false} /></span>
-              : <span key={entry.id} className={cn("flex size-[22px] items-center justify-center rounded-full bg-raised text-[10px] font-semibold text-ink-secondary ring-2 ring-card", index > 1 && "hidden sm:flex")}>{entry.name.slice(0, 1).toUpperCase()}</span>;
+              ? <span key={entry.id} className={cn("rounded-full ring-2 ring-bui-surface", index > 1 && "hidden sm:block")}><BotAvatar bot={bot} state="idle" size={22} animated={false} /></span>
+              : <span key={entry.id} className={cn("flex size-[22px] items-center justify-center rounded-full bg-bui-elevated text-[11px] font-semibold text-bui-muted ring-2 ring-bui-surface", index > 1 && "hidden sm:flex")}>{entry.name.slice(0, 1).toUpperCase()}</span>;
           })}
         </span>
         <span className="min-w-0">
-          <span className="block truncate text-[14px] text-ink">{title}</span>
-          <span className="block truncate text-[12px] text-ink-tertiary">{startedLabel(root.startedAt)} · {names}</span>
+          <span className="block truncate text-[14px] text-bui-ink">{title}</span>
+          <span className="block truncate text-[12px] text-bui-faint">{startedLabel(root.startedAt)} · {names}</span>
         </span>
-        <span className="flex items-center gap-3 text-[13px] tabular-nums text-ink-secondary">
+        <span className="flex items-center gap-3 text-[13px] tabular-nums text-bui-muted">
           {root.running && <LiveBadge />}
           {root.errors > 0 && <BuiBadge tone="red">{t("trace.groupErrors", { count: String(root.errors) })}</BuiBadge>}
-          {root.timed ? <span className="hidden min-w-[3.5rem] text-right sm:inline">{formatDuration(root.durationMs)}</span>
-            : <span className="hidden rounded bg-raised px-1.5 text-[11px] sm:inline">{t("trace.notTimed")}</span>}
-          <span className="min-w-[3.5rem] text-right text-ink">{formatCost(root.costUsd)}</span>
-          <ChevronRight size={14} className="text-ink-tertiary" />
+          {root.timed ? <span className="hidden min-w-[3.5rem] text-end sm:inline">{formatDuration(root.durationMs)}</span>
+            : <span className="hidden rounded bg-bui-elevated px-1.5 text-[11px] sm:inline">{t("trace.notTimed")}</span>}
+          <span className="min-w-[3.5rem] text-end text-bui-ink">{formatCost(root.costUsd)}</span>
+          <ChevronRight size={14} className="text-bui-faint" />
         </span>
-      </button>
+      </BuiButton>
     </li>
   );
 }
@@ -415,7 +412,7 @@ export function UsageSection() {
                   ))}
                 </Select>
               }
-              footnote={error ? <span role="alert" className="text-danger">{error}</span> : undefined}
+              footnote={error ? <span role="alert" className="text-bui-danger">{error}</span> : undefined}
             >
               {totals ? (
                 <div data-testid="usage-totals" className="bui-stat-grid">
@@ -494,44 +491,46 @@ export function UsageSection() {
   return (
     <div className="flex flex-col gap-4" data-testid="usage-page">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
-        <p className="min-w-0 flex-1 text-[13px] leading-relaxed text-ink-secondary">{t("usage.page.subtitle")}</p>
+        <p className="min-w-0 flex-1 text-[13px] leading-5 text-bui-muted">{t("usage.page.subtitle")}</p>
         <div className="flex items-center gap-2">
           <Select size="sm" value={period} onChange={(event) => { setPeriod(event.target.value as UsagePeriod); setOpen(null); }} aria-label={t("usage.history.period")}>
             {USAGE_PERIODS.map((option) => <option key={option} value={option}>{t(PERIOD_LABEL_KEYS[option])}</option>)}
           </Select>
-          <a href={usageExportHref(range)} download className="flex items-center gap-1.5 rounded-lg border border-hairline/40 px-2.5 py-1 text-[12px] text-ink-secondary interaction:bg-raised/50 hover:text-ink">
-            <Download size={13} />{t("usage.history.export")}
+          <a href={usageExportHref(range)} download className="bui-btn bui-btn-sm">
+            <Download size={13} aria-hidden="true" />{t("usage.history.export")}
           </a>
         </div>
       </div>
-      {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
+      {error && <p role="alert" className="text-[12px] text-bui-danger">{error}</p>}
       {open ? (
         <TraceView id={open.id} at={open.at} actions={(
-          <button type="button" onClick={() => setOpen(null)} className="flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[13px] text-ink-secondary interaction:bg-raised/50 hover:text-ink">
-            <ArrowLeft size={13} />{t("trace.back")}
-          </button>
+          <BuiButton variant="ghost" size="sm" onClick={() => setOpen(null)} icon={<ArrowLeft size={13} />} className="shrink-0">
+            {t("trace.back")}
+          </BuiButton>
         )} />
       ) : (
         <>
-          <section className="overflow-hidden rounded-2xl border border-hairline/50 bg-card" data-testid="usage-totals">
+          <section className="overflow-hidden rounded-2xl border border-bui-line bg-bui-surface" data-testid="usage-totals">
             {list ? <StatStrip items={totalsStats(list.totals, t("trace.stat.time"))} />
-              : <div className="flex items-center gap-2 p-5 text-[13px] text-ink-secondary"><Loader2 size={14} className="animate-spin" />{t("common.checking")}</div>}
+              : <div className="flex items-center gap-2 p-5 text-[13px] text-bui-muted"><Loader2 size={14} className="animate-spin" />{t("common.checking")}</div>}
           </section>
           <CostCaveats summary={summary} />
           <WhereItWent range={range} version={version} onSummary={setSummary} />
-          <section className="rounded-2xl border border-hairline/50 bg-card p-2" aria-label={t("usage.page.runs")}>
+          <section className="rounded-2xl border border-bui-line bg-bui-surface p-2" aria-label={t("usage.page.runs")}>
             <div className="px-3 pb-1 pt-3">
-              <h3 className="text-[15px] font-medium text-ink">{t("usage.page.runs")}</h3>
-              <p className="mt-0.5 text-[13px] text-ink-secondary">{t("usage.page.runsHint")}</p>
+              <h3 className="text-[14px] font-medium text-bui-ink">{t("usage.page.runs")}</h3>
+              <p className="mt-0.5 text-[13px] text-bui-muted">{t("usage.page.runsHint")}</p>
             </div>
-            {list && !list.roots.length && <p className="px-3 py-3 text-[13px] text-ink-secondary">{t("usage.page.runsEmpty")}</p>}
+            {list && !list.roots.length && <p className="px-3 py-3 text-[13px] text-bui-muted">{t("usage.page.runsEmpty")}</p>}
             <ul className="mt-1 flex flex-col">
               {list?.roots.map((root) => <RunRow key={root.id} root={root} onOpen={() => setOpen({ id: root.id, at: root.startedAt })} />)}
             </ul>
             {list?.next !== undefined && (
-              <button type="button" onClick={more} className="m-2 rounded-lg px-3 py-1.5 text-[13px] text-accent interaction:bg-raised/50">{t("usage.page.more")}</button>
+              <div className="p-2">
+                <BuiButton variant="ghost" size="sm" onClick={more}>{t("usage.page.more")}</BuiButton>
+              </div>
             )}
-            {untimed && <p className="px-3 pb-3 pt-1 text-[12px] text-ink-tertiary">{t("usage.page.untimedNote")}</p>}
+            {untimed && <p className="px-3 pb-3 pt-1 text-[12px] text-bui-faint">{t("usage.page.untimedNote")}</p>}
           </section>
         </>
       )}

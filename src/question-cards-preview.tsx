@@ -111,7 +111,7 @@ function bots(state: string): Bot[] {
 }
 
 function Frame({ children }: { children: ReactNode }) {
-  return <div className="flex h-dvh w-full overflow-hidden bg-app text-ink">{children}</div>;
+  return <div className="flex h-dvh w-full overflow-hidden bg-bui-page text-bui-ink">{children}</div>;
 }
 
 function Gallery() {

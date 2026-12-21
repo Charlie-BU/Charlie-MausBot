@@ -1,10 +1,10 @@
 // Security: the key is write-only; the server reports configured-or-not, never the value.
 import { useEffect, useState } from "react";
+import { BuiButton, BuiInput } from "@/beautiful";
 import { api, useStore, type ConfigStatus } from "@/state/store";
-import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
-import { LearnMore, SETTINGS_INPUT, SettingRow, SettingsField, SettingsFormFoot, SettingsGroup, SettingsRows, StatusDot, Switch } from "./SettingsPrimitives";
+import { LearnMore, SettingRow, SettingsField, SettingsFormFoot, SettingsGroup, SettingsRows, StatusDot, Switch } from "./SettingsPrimitives";
 import { Select } from "./Select";
 import { WorkersAiKeyCard } from "./WorkersAiKeyCard";
 import { openKeySettings } from "./keys/key-focus";
@@ -134,11 +134,11 @@ function SavedText({ saved, onSave, disabled, label, placeholder, testId }: {
   useEffect(() => setValue(saved), [saved]);
   const commit = () => { if (value.trim() !== saved) onSave(value.trim()); };
   return (
-    <input
+    <BuiInput
       type="text"
-      data-testid={testId}
+      dataAttributes={{ "data-testid": testId }}
       value={value}
-      onChange={(event) => setValue(event.target.value)}
+      onChange={setValue}
       onBlur={commit}
       onKeyDown={(event) => event.key === "Enter" && commit()}
       disabled={disabled}
@@ -146,7 +146,7 @@ function SavedText({ saved, onSave, disabled, label, placeholder, testId }: {
       aria-label={label}
       autoComplete="off"
       spellCheck={false}
-      className={cn(SETTINGS_INPUT, "[width:var(--settings-select-width,200px)] max-w-full")}
+      className="[width:var(--settings-select-width,200px)] max-w-full"
     />
   );
 }
@@ -279,7 +279,7 @@ export function DecisionModelSettings() {
     <>
       <SettingsGroup label={t("settings.ai.routing")} block="routing"
         description={<>{t("decider.introShort")}{" "}<LearnMore onClick={() => setMore(!more)} /></>}>
-        {more && <p data-decider-more="" className="px-4 text-[12px] leading-4 text-ink-secondary">{t("decider.intro")}</p>}
+        {more && <p data-decider-more="" className="px-4 text-[12px] leading-4 text-bui-muted">{t("decider.intro")}</p>}
         <SettingsRows>
           <SettingRow
             title={t(COPY[provider].master)}
@@ -368,56 +368,56 @@ export function DecisionModelSettings() {
           )}
           <div data-decider-key="" className="flex flex-col gap-2 px-4 pb-1 pt-3">
             <SettingsField label={keyLabel}>
-              <input
+              <BuiInput
                 type="password"
                 value={value}
-                onChange={(event) => { setVerdict(null); setError(null); setValue(event.target.value); }}
+                onChange={(next) => { setVerdict(null); setError(null); setValue(next); }}
                 onKeyDown={(event) => event.key === "Enter" && void save()}
                 disabled={saving}
                 placeholder={ownKey ? t("keys.replace") : t(sharedOpenRouter ? "decider.openrouter.key.overridePlaceholder" : COPY[provider].placeholder)}
                 aria-label={keyLabel}
                 autoComplete="off"
                 spellCheck={false}
-                className={SETTINGS_INPUT}
               />
             </SettingsField>
-            <p className="text-[13px] leading-[18px] text-ink-secondary">
+            <p className="text-[13px] leading-[18px] text-bui-muted">
               {keyHint && <>{t(keyHint)}{" "}</>}
               {keyHint && !ownKey && (
-                <><button type="button" data-testid="decider-manage-keys" onClick={() => dispatch(openKeySettings("openrouter"))}
-                  className="cursor-pointer text-accent-text hover:underline">{t("decider.openrouter.key.manageLink")}</button>{" "}</>
+                <><BuiButton variant="link" data-testid="decider-manage-keys" onClick={() => dispatch(openKeySettings("openrouter"))}
+                  className="inline h-auto cursor-pointer p-0 align-baseline text-bui-link hover:underline">{t("decider.openrouter.key.manageLink")}</BuiButton>{" "}</>
               )}
               {!sharedOpenRouter && provider !== "custom" && (
-                <a href={KEY_URL[provider]} target="_blank" rel="noopener noreferrer" className="cursor-pointer text-accent-text hover:underline focus-visible:underline">
+                <a href={KEY_URL[provider]} target="_blank" rel="noopener noreferrer" className="cursor-pointer text-bui-link hover:underline focus-visible:underline">
                   {t(openrouter ? "decider.openrouter.key.getKey" : "decider.key.getKey")}
                 </a>
               )}
             </p>
           </div>
           <SettingsFormFoot status={<span className="flex flex-col gap-1">
-            <span role="status" className="flex items-center"><StatusDot tone={configured ? "success" : null} />{!configured && <span aria-hidden="true" className="mr-1.5 inline-block size-1.5 rounded-full bg-ink/20" />}{keyStatus}</span>
-            {error && <span role="alert" className="text-danger">{error}</span>}
-            {verdict && <span role="status" className={verdict.ok ? "text-ink-secondary" : "text-danger"}>{verdict.text}</span>}
+            <span role="status" className="flex items-center"><StatusDot tone={configured ? "success" : null} />{!configured && <span aria-hidden="true" className="me-1.5 inline-block size-1.5 rounded-full bg-bui-faint/40" />}{keyStatus}</span>
+            {error && <span role="alert" className="text-bui-danger">{error}</span>}
+            {verdict && <span role="status" className={verdict.ok ? "text-bui-muted" : "text-bui-danger"}>{verdict.text}</span>}
           </span>}>
-            <button
-              type="button"
+            <BuiButton
+              size="sm"
               data-testid="decider-test"
               onClick={() => void test()}
               disabled={testing || saving || (!draft && !configured)}
-              className="ui-button ui-button-md cursor-pointer rounded-full"
+              className="cursor-pointer"
             >
               {testing ? t("keys.testing") : t("keys.test")}
-            </button>
-            <button
-              type="button"
+            </BuiButton>
+            <BuiButton
+              size="sm"
+              danger={clearing}
               data-testid="decider-save"
               onClick={() => void save()}
               disabled={saving || (!draft && !ownKey)}
               title={clearing ? t("keys.removeKey") : t("common.save")}
-              className={cn("ui-button ui-button-md cursor-pointer rounded-full", clearing && "!text-danger")}
+              className="cursor-pointer"
             >
               {saving ? t("settings.threads.saving") : clearing ? t("keys.clear") : t("common.save")}
-            </button>
+            </BuiButton>
           </SettingsFormFoot>
         </SettingsRows>
       </SettingsGroup>

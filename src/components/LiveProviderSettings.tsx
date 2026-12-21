@@ -1,14 +1,12 @@
 import { useState } from "react";
 
+import { BuiButton, BuiInput } from "@/beautiful";
 import { t } from "@/lib/i18n";
 import { api, useStore } from "@/state/store";
 import type { LiveProvider, LiveSettings } from "../../shared/wire";
 import { Select } from "./Select";
-import { KEY_FIELD } from "./keys/KeyRow";
 
 type ProviderPatch = Partial<Pick<LiveSettings, "provider" | "azureEndpoint" | "azureDeployment" | "customEndpoint" | "customModel">>;
-
-const FIELD = KEY_FIELD;
 
 /** `locked` holds the provider and endpoint while a key save is pending; `onSaving` reports a pending change to them. */
 export function LiveProviderSettings({ locked = false, onSaving }: { locked?: boolean; onSaving?: (saving: boolean) => void } = {}) {
@@ -37,7 +35,7 @@ export function LiveProviderSettings({ locked = false, onSaving }: { locked?: bo
   return (
     <div className="flex flex-col gap-2">
       <label className="flex items-center justify-between gap-2">
-        <span className="text-[13px] font-medium leading-[18px] text-ink">{t("call.live.provider")}</span>
+        <span className="text-[13px] font-medium leading-[18px] text-bui-ink">{t("call.live.provider")}</span>
         <Select
           size="sm"
           value={provider}
@@ -55,10 +53,10 @@ export function LiveProviderSettings({ locked = false, onSaving }: { locked?: bo
       {(provider === "azure" || provider === "custom") && (
         <EndpointForm key={provider} custom={provider === "custom"} live={live} disabled={saving || locked} save={save} />
       )}
-      {provider === "fish" && <div className="text-[12px] leading-4 text-ink-secondary">{t("call.live.fishHint")}</div>}
-      {provider === "gemini" && <div className="text-[12px] leading-4 text-ink-secondary">{t("call.live.geminiHint")}</div>}
-      {provider === "elevenlabs" && <div className="text-[12px] leading-4 text-ink-secondary">{t("call.live.elevenLabsHint")}</div>}
-      {error && <div className="text-[12px] text-danger">{error}</div>}
+      {provider === "fish" && <div className="text-[12px] leading-4 text-bui-muted">{t("call.live.fishHint")}</div>}
+      {provider === "gemini" && <div className="text-[12px] leading-4 text-bui-muted">{t("call.live.geminiHint")}</div>}
+      {provider === "elevenlabs" && <div className="text-[12px] leading-4 text-bui-muted">{t("call.live.elevenLabsHint")}</div>}
+      {error && <div className="text-[12px] text-bui-danger">{error}</div>}
     </div>
   );
 }
@@ -80,39 +78,39 @@ function EndpointForm({ custom, live, disabled, save }: { custom: boolean; live:
       }}
     >
       <label className="flex flex-col gap-1.5">
-        <span className="text-[13px] font-medium leading-[18px] text-ink">{t(custom ? "call.live.customEndpoint" : "call.live.azureEndpoint")}</span>
-        <input
+        <span className="text-[13px] font-medium leading-[18px] text-bui-ink">{t(custom ? "call.live.customEndpoint" : "call.live.azureEndpoint")}</span>
+        <BuiInput
           type="url"
           inputMode="url"
           autoComplete="off"
           spellCheck={false}
           value={endpoint}
           placeholder={custom ? "https://gateway.example.com/v1" : "https://my-resource.openai.azure.com"}
-          onChange={(event) => setEndpoint(event.target.value)}
-          className={FIELD}
+          onChange={setEndpoint}
         />
       </label>
       <label className="flex flex-col gap-1.5">
-        <span className="text-[13px] font-medium leading-[18px] text-ink">{t(custom ? "call.live.customModel" : "call.live.azureDeployment")}</span>
-        <input
+        <span className="text-[13px] font-medium leading-[18px] text-bui-ink">{t(custom ? "call.live.customModel" : "call.live.azureDeployment")}</span>
+        <BuiInput
           type="text"
           autoComplete="off"
           spellCheck={false}
           value={model}
           placeholder="gpt-live-1"
-          onChange={(event) => setModel(event.target.value)}
-          className={FIELD}
+          onChange={setModel}
         />
       </label>
-      <div className="text-[12px] leading-4 text-ink-secondary">{t(custom ? "call.live.customHint" : "call.live.azureHint")}</div>
+      <div className="text-[12px] leading-4 text-bui-muted">{t(custom ? "call.live.customHint" : "call.live.azureHint")}</div>
       {changed && (
-        <button
-          type="submit"
+        <BuiButton
+          htmlType="submit"
+          variant="primary"
+          size="sm"
           disabled={disabled}
-          className="ui-button ui-button-md self-end rounded-full"
+          className="self-end"
         >
           {t("common.save")}
-        </button>
+        </BuiButton>
       )}
     </form>
   );

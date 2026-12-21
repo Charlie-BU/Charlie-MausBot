@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Loader2, Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
+import { BuiButton, BuiInput } from "@/beautiful";
 import { api, useStore, type ConfigStatus } from "@/state/store";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -69,33 +70,33 @@ export function BudgetCard({ budget }: { budget: BudgetState | null }) {
       {budget ? (
         <div className="mb-4">
           <div className="mb-1 flex items-baseline justify-between text-[13px]">
-            <span className={cn(tone === "danger" ? "text-danger" : tone === "warning" ? "text-warning" : "text-ink")}>
+            <span className={cn(tone === "danger" ? "text-bui-danger" : tone === "warning" ? "text-bui-warning" : "text-bui-ink")}>
               {budget.exceeded ? t("usage.budget.reached") : budget.warn ? t("usage.budget.nearing") : t("usage.budget.within")}
             </span>
-            <span className="tabular-nums text-ink-secondary">{t("usage.budget.spent", { spent: formatUsd(budget.spentUsd), cap: formatUsd(budget.monthlyUsd), percent: String(budget.percent) })}</span>
+            <span className="tabular-nums text-bui-muted">{t("usage.budget.spent", { spent: formatUsd(budget.spentUsd), cap: formatUsd(budget.monthlyUsd), percent: String(budget.percent) })}</span>
           </div>
-          <div className="h-2 w-full overflow-hidden rounded-full bg-inset" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, budget.percent)}>
-            <div className={cn("h-full rounded-full", tone === "danger" ? "bg-danger" : tone === "warning" ? "bg-warning" : "bg-accent")} style={{ width: `${Math.min(100, budget.percent)}%` }} />
+          <div className="h-2 w-full overflow-hidden rounded-full bg-bui-inset" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, budget.percent)}>
+            <div className={cn("h-full rounded-full", tone === "danger" ? "bg-bui-red" : tone === "warning" ? "bg-bui-orange" : "bg-bui-ink")} style={{ width: `${Math.min(100, budget.percent)}%` }} />
           </div>
         </div>
       ) : (
-        <p className="mb-4 text-[13px] text-ink-secondary">{t("usage.budget.none")}</p>
+        <p className="mb-4 text-[13px] text-bui-muted">{t("usage.budget.none")}</p>
       )}
       <form className="flex flex-wrap items-end gap-3" onSubmit={(event) => { event.preventDefault(); void save(); }}>
-        <label className="flex flex-col gap-1 text-[12px] text-ink-secondary">
+        <label className="flex flex-col gap-1 text-[12px] text-bui-muted">
           {t("usage.budget.monthly")}
-          <input value={monthly} onChange={(e) => setMonthly(e.target.value)} inputMode="decimal" placeholder="0" aria-label={t("usage.budget.monthly")} disabled={saving} className="w-32 rounded-lg border border-hairline/40 bg-inset px-3 py-2 text-[13px] tabular-nums text-ink focus:outline-none disabled:opacity-50" />
+          <BuiInput value={monthly} onChange={setMonthly} inputMode="decimal" placeholder="0" aria-label={t("usage.budget.monthly")} disabled={saving} className="w-32 tabular-nums" />
         </label>
-        <label className="flex flex-col gap-1 text-[12px] text-ink-secondary">
+        <label className="flex flex-col gap-1 text-[12px] text-bui-muted">
           {t("usage.budget.warnAt")}
-          <input value={warnAt} onChange={(e) => setWarnAt(e.target.value)} inputMode="numeric" aria-label={t("usage.budget.warnAt")} disabled={saving} className="w-20 rounded-lg border border-hairline/40 bg-inset px-3 py-2 text-[13px] tabular-nums text-ink focus:outline-none disabled:opacity-50" />
+          <BuiInput value={warnAt} onChange={setWarnAt} inputMode="numeric" aria-label={t("usage.budget.warnAt")} disabled={saving} className="w-20 tabular-nums" />
         </label>
-        <button type="submit" disabled={saving} className="flex items-center gap-1.5 rounded-lg bg-raised px-3 py-2 text-[13px] text-ink interaction:bg-raised/50 disabled:opacity-50">
-          {saving && <Loader2 size={13} className="animate-spin" />}{t("common.save")}
-        </button>
+        <BuiButton htmlType="submit" size="sm" loading={saving} disabled={saving}>
+          {t("common.save")}
+        </BuiButton>
       </form>
-      <p className="mt-2 text-[12px] leading-relaxed text-ink-secondary">{t("usage.budget.hint")}</p>
-      {error && <p role="alert" className="mt-2 text-[12px] text-danger">{error}</p>}
+      <p className="mt-2 text-[12px] leading-5 text-bui-muted">{t("usage.budget.hint")}</p>
+      {error && <p role="alert" className="mt-2 text-[12px] text-bui-danger">{error}</p>}
     </Card>
   );
 }
@@ -155,16 +156,16 @@ export function PricesCard() {
     }
   };
 
-  const cell = "w-full rounded-lg border border-hairline/40 bg-inset px-2 py-1.5 text-[13px] tabular-nums text-ink focus:outline-none disabled:opacity-50";
+  const cell = "w-full tabular-nums";
   return (
     <Card title={t("usage.prices.title")} subtitle={t("usage.prices.subtitle")}>
-      <div className="mb-3 flex items-center gap-2 text-[12px] text-ink-secondary">
+      <div className="mb-3 flex items-center gap-2 text-[12px] text-bui-muted">
         <label className="flex items-center gap-2">
           {t("usage.prices.currency")}
-          <input value={currency} onChange={(e) => setCurrency(e.target.value)} maxLength={3} aria-label={t("usage.prices.currency")} disabled={saving} className="w-16 rounded-lg border border-hairline/40 bg-inset px-2 py-1.5 text-[13px] uppercase text-ink focus:outline-none disabled:opacity-50" />
+          <BuiInput value={currency} onChange={setCurrency} maxLength={3} aria-label={t("usage.prices.currency")} disabled={saving} className="w-16 font-mono uppercase" />
         </label>
       </div>
-      <div className="grid grid-cols-[1fr_5rem_5rem_5rem_auto] items-center gap-x-2 gap-y-1.5 text-[12px] font-medium uppercase tracking-wide text-ink-secondary">
+      <div className="grid grid-cols-[1fr_5rem_5rem_5rem_auto] items-center gap-x-2 gap-y-1.5 text-[12px] font-medium text-bui-muted">
         <span>{t("usage.prices.colModel")}</span>
         <span>{t("usage.prices.colInput")}</span>
         <span>{t("usage.prices.colOutput")}</span>
@@ -172,22 +173,22 @@ export function PricesCard() {
         <span />
         {rows.map((row, index) => (
           <div key={index} className="contents">
-            <input value={row.key} onChange={(e) => update(index, { key: e.target.value })} placeholder={t("usage.prices.modelPlaceholder")} aria-label={t("usage.prices.colModel")} disabled={saving} className={cn(cell, "font-mono normal-case tracking-normal")} />
-            <input value={row.input} onChange={(e) => update(index, { input: e.target.value })} inputMode="decimal" aria-label={t("usage.prices.colInput")} disabled={saving} className={cell} />
-            <input value={row.output} onChange={(e) => update(index, { output: e.target.value })} inputMode="decimal" aria-label={t("usage.prices.colOutput")} disabled={saving} className={cell} />
-            <input value={row.cached} onChange={(e) => update(index, { cached: e.target.value })} inputMode="decimal" placeholder="—" aria-label={t("usage.prices.colCached")} disabled={saving} className={cell} />
-            <button type="button" onClick={() => setRows((current) => current.filter((_, i) => i !== index))} aria-label={t("usage.prices.remove")} disabled={saving} className="rounded-md p-1.5 text-ink-secondary interaction:bg-raised/50 hover:text-danger disabled:opacity-50"><Trash2 size={13} /></button>
+            <BuiInput value={row.key} onChange={(val) => update(index, { key: val })} placeholder={t("usage.prices.modelPlaceholder")} aria-label={t("usage.prices.colModel")} disabled={saving} className={cn(cell, "font-mono")} />
+            <BuiInput value={row.input} onChange={(val) => update(index, { input: val })} inputMode="decimal" aria-label={t("usage.prices.colInput")} disabled={saving} className={cell} />
+            <BuiInput value={row.output} onChange={(val) => update(index, { output: val })} inputMode="decimal" aria-label={t("usage.prices.colOutput")} disabled={saving} className={cell} />
+            <BuiInput value={row.cached} onChange={(val) => update(index, { cached: val })} inputMode="decimal" placeholder="—" aria-label={t("usage.prices.colCached")} disabled={saving} className={cell} />
+            <BuiButton variant="ghost" size="xs" danger onClick={() => setRows((current) => current.filter((_, i) => i !== index))} aria-label={t("usage.prices.remove")} disabled={saving} icon={<Trash2 size={13} />} />
           </div>
         ))}
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <button type="button" onClick={() => setRows((current) => [...current, { key: "", input: "", output: "", cached: "" }])} disabled={saving} className="flex items-center gap-1.5 rounded-lg border border-hairline/40 px-3 py-1.5 text-[12px] text-ink-secondary interaction:bg-raised/50 hover:text-ink disabled:opacity-50"><Plus size={13} />{t("usage.prices.add")}</button>
-        <button type="button" onClick={() => void save()} disabled={saving} className="ml-auto flex items-center gap-1.5 rounded-lg bg-raised px-3 py-1.5 text-[13px] text-ink interaction:bg-raised/50 disabled:opacity-50">
-          {saving && <Loader2 size={13} className="animate-spin" />}{t("common.save")}
-        </button>
+        <BuiButton size="sm" onClick={() => setRows((current) => [...current, { key: "", input: "", output: "", cached: "" }])} disabled={saving} icon={<Plus size={13} />}>{t("usage.prices.add")}</BuiButton>
+        <BuiButton size="sm" variant="primary" loading={saving} onClick={() => void save()} disabled={saving} className="ms-auto">
+          {t("common.save")}
+        </BuiButton>
       </div>
-      <p className="mt-2 text-[12px] leading-relaxed text-ink-secondary">{t("usage.prices.hint")}</p>
-      {error && <p role="alert" className="mt-2 text-[12px] text-danger">{error}</p>}
+      <p className="mt-2 text-[12px] leading-5 text-bui-muted">{t("usage.prices.hint")}</p>
+      {error && <p role="alert" className="mt-2 text-[12px] text-bui-danger">{error}</p>}
     </Card>
   );
 }

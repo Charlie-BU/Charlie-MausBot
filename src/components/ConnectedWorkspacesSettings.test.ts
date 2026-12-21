@@ -12,6 +12,7 @@ vi.mock("react", async original => ({ ...await original<typeof import("react")>(
 const config = vi.hoisted(() => ({ value: {} as Record<string, unknown>, dispatch: vi.fn() }));
 vi.mock("@/state/store", () => ({ useStore: () => ({ state: { config: config.value }, dispatch: config.dispatch }) }));
 // This computer's environments are an Advanced section.
+import { BuiButton, BuiInput } from "@/beautiful";
 import { ConnectedWorkspacesSettings } from "./ConnectedWorkspacesSettings";
 
 type Node = ReactElement<{ children?: ReactNode; onClick?: () => void; "aria-label"?: string;
@@ -57,10 +58,15 @@ function stubEnvironments(stateOverrides: Record<string, unknown> = {}, bridgeEx
   stub({ environments, ...ogbExtra });
   return environments;
 }
-const rowButton = (ariaLabel: string) => render().nodes.filter(n => n.type === "button" && n.props["aria-label"] === ariaLabel)[0];
-const textButton = (label: string) => render().nodes.filter(n => n.type === "button" && Children.toArray(n.props.children).join("") === label)[0];
+const isButton = (n: Node) => n.type === "button" || n.type === BuiButton;
+const rowButton = (ariaLabel: string) => render().nodes.filter(n => isButton(n) && n.props["aria-label"] === ariaLabel)[0];
+const textButton = (label: string) => render().nodes.filter(n => isButton(n) && Children.toArray(n.props.children).join("") === label)[0];
 const forms = () => render().nodes.filter(n => n.type === "form");
-const envFormFields = () => nodes(forms()[0]!.props.children).filter(n => n.type === "input");
+const envFormFields = () => nodes(forms()[0]!.props.children).filter(n => n.type === "input" || n.type === BuiInput);
+const editField = (field: Node, value: string) => {
+  if (field.type === BuiInput) (field.props.onChange as unknown as (next: string) => void)(value);
+  else field.props.onChange!({ target: { value } });
+};
 
 it("lists the servers, then local environments (Advanced) with their folders, marking a missing one", async () => {
   await stubEnvironments(); await mount();
@@ -83,19 +89,19 @@ it("hides local environments and the create form in a dev build", async () => {
 it("creates an environment with the chosen folder — and without one when the field is left empty", async () => {
   const environments = stubEnvironments({}, { create: vi.fn().mockResolvedValue({ ok: true, state: envState() }) });
   await mount();
-  envFormFields()[0]!.props.onChange!({ target: { value: "Work" } });
-  envFormFields()[1]!.props.onChange!({ target: { value: "/data/work" } });
+  editField(envFormFields()[0]!, "Work");
+  editField(envFormFields()[1]!, "/data/work");
   forms()[0]!.props.onSubmit!({ preventDefault: () => {} });
   await flush();
   expect(environments.create).toHaveBeenCalledWith("Work", "/data/work");
   expect(envFormFields()[0]!.props.value).toBe("");
   expect(envFormFields()[1]!.props.value).toBe("");
-  envFormFields()[0]!.props.onChange!({ target: { value: "Solo" } });
+  editField(envFormFields()[0]!, "Solo");
   forms()[0]!.props.onSubmit!({ preventDefault: () => {} });
   await flush();
   expect(environments.create).toHaveBeenLastCalledWith("Solo", undefined);
   environments.create.mockResolvedValueOnce({ ok: false, error: "duplicate" });
-  envFormFields()[0]!.props.onChange!({ target: { value: "Work" } });
+  editField(envFormFields()[0]!, "Work");
   forms()[0]!.props.onSubmit!({ preventDefault: () => {} });
   await flush();
   expect(render().html).toContain("Couldn't create the environment. Check the data folder, then try again.");

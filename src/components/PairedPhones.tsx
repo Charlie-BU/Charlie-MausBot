@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Smartphone } from "lucide-react";
 
+import { BuiButton, SegmentedControl } from "@/beautiful";
 import { t } from "@/lib/i18n";
 import type { CompanionState, PhoneDevice, PhoneSetupController } from "./PhoneSetupFlow";
 import { SIMPLE_CARD, Switch } from "./SettingsPrimitives";
@@ -28,7 +29,7 @@ export function phoneSubtitle(device: PhoneDevice, connected: boolean, e2eEnable
 export function PhoneStatus({ device, connected }: { device: PhoneDevice; connected: boolean }) {
   const route = device.route === "wifi" ? t("devices.route.wifi") : device.route === "relay" ? t("remote.devices.anywhere") : device.route === "tailscale" ? "Tailscale" : null;
   if (!route && !connected) return <>{t("remote.devices.lastSeen", { when: relative(device.lastSeenAt) })}</>;
-  return <>{route && <>{route}{" · "}</>}<span aria-hidden="true" className="mr-1.5 inline-block size-1.5 rounded-full bg-success align-middle" />{t("remote.devices.connectedNow")}</>;
+  return <>{route && <>{route}{" · "}</>}<span aria-hidden="true" className="me-1.5 inline-block size-1.5 rounded-full bg-bui-green align-middle" />{t("remote.devices.connectedNow")}</>;
 }
 
 export function PhoneRow({ device, connected, state, c, onRemoved, onPairAgain, defaultOpen = false }: {
@@ -47,64 +48,66 @@ export function PhoneRow({ device, connected, state, c, onRemoved, onPairAgain, 
   return (
     <li data-phone-row={device.id}>
       <div className="flex min-h-16 items-center gap-3 px-4 py-3">
-        <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-ink/[0.05] text-ink-secondary" title={phoneSubtitle(device, connected, e2eEnabled)}>
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-bui-inset text-bui-muted" title={phoneSubtitle(device, connected, e2eEnabled)}>
           <Smartphone size={18} strokeWidth={1.75} aria-hidden="true" />
         </span>
         <div className="min-w-0 flex-1">
-          <div className="truncate text-[14px] leading-5 text-ink">{device.name}</div>
-          <div className="truncate text-[13px] leading-[18px] text-ink-secondary" data-phone-status={live ? "connected" : "seen"}>
+          <div className="truncate text-[14px] leading-5 text-bui-ink">{device.name}</div>
+          <div className="truncate text-[13px] leading-[18px] text-bui-muted" data-phone-status={live ? "connected" : "seen"}>
             <PhoneStatus device={device} connected={live} />
             {e2eEnabled && device.routes === "local" && <>{" · "}{t("remote.devices.localOnly")}</>}
           </div>
-          {c.account?.paused && <div className="truncate text-[12px] leading-4 text-ink-secondary">{t("remote.devices.paused")}</div>}
+          {c.account?.paused && <div className="truncate text-[12px] leading-4 text-bui-muted">{t("remote.devices.paused")}</div>}
           {retired && (
-            <div className="flex items-start gap-1.5 text-[12px] leading-4 text-warning" data-phone-retired="" title={t("remote.devices.retired")}>
-              <span aria-hidden="true" className="mt-[5px] size-1.5 shrink-0 rounded-full bg-warning" />
+            <div className="flex items-start gap-1.5 text-[12px] leading-4 text-bui-warning" data-phone-retired="" title={t("remote.devices.retired")}>
+              <span aria-hidden="true" className="mt-[5px] size-1.5 shrink-0 rounded-full bg-bui-orange" />
               <span>{t("remote.devices.retiredShort")}</span>
             </div>
           )}
         </div>
         {retired && onPairAgain ? (
-          <button type="button" className="ui-button shrink-0" data-pair-again="" onClick={onPairAgain}>{t("remote.devices.pairAgain")}</button>
+          <BuiButton size="sm" className="shrink-0" data-pair-again="" onClick={onPairAgain}>{t("remote.devices.pairAgain")}</BuiButton>
         ) : (
-          <button type="button" onClick={() => setOpen((value) => !value)} aria-expanded={open} aria-label={t("remote.devices.more", { name: device.name })}
-            className="ui-button ui-button-md shrink-0 cursor-pointer rounded-full">{t(open ? "common.close" : "remote.devices.options")}</button>
+          <BuiButton size="sm" onClick={() => setOpen((value) => !value)} aria-expanded={open} aria-label={t("remote.devices.more", { name: device.name })}
+            className="shrink-0">{t(open ? "common.close" : "remote.devices.options")}</BuiButton>
         )}
-        <button type="button"
+        <BuiButton
+          variant="ghost"
+          size="sm"
+          danger
           disabled={c.busy}
           onClick={() => void c.act((companion) => companion.revoke(device.id)).then((next) => { if (next) onRemoved(device.name); })}
           aria-label={t("remote.devices.remove", { name: device.name })}
-          data-danger="" data-phone-remove=""
-          className="settings-quiet shrink-0 cursor-pointer disabled:opacity-40"
+          data-danger=""
+          data-phone-remove=""
+          className="shrink-0"
         >
           {t("remote.devices.removeShort")}
-        </button>
+        </BuiButton>
       </div>
       {open && (
-        <div className="flex flex-col gap-3 px-4 pb-3 pl-[60px]">
+        <div className="flex flex-col gap-3 px-4 pb-3 ps-[60px]">
           {e2eEnabled && (
             <div className="flex items-center justify-between gap-3">
-              <div className="text-[13px] leading-[18px] text-ink">{t("remote.devices.connectFrom")}</div>
-              <div role="radiogroup" aria-label={t("remote.devices.connectFrom")} className="inline-flex h-7 items-center rounded-full bg-ink/[0.05] p-0.5">
-                {(["any", "local"] as const).map((routes) => (
-                  <button
-                    key={routes}
-                    role="radio"
-                    aria-checked={(device.routes ?? "any") === routes}
-                    disabled={c.busy}
-                    onClick={() => void c.act((companion) => (companion.routes ? companion.routes(device.id, routes) : companion.state()))}
-                    className={`h-6 cursor-pointer rounded-full px-3 text-[13px] leading-5 ${(device.routes ?? "any") === routes ? "bg-menu font-medium text-ink shadow-[inset_0_0_0_0.5px_var(--settings-edge)]" : "text-ink-secondary"}`}
-                  >
-                    {routes === "any" ? t("remote.devices.anywhere") : t("remote.devices.localOnly")}
-                  </button>
-                ))}
-              </div>
+              <div className="text-[13px] leading-[18px] text-bui-ink">{t("remote.devices.connectFrom")}</div>
+              <SegmentedControl
+                label={t("remote.devices.connectFrom")}
+                size="sm"
+                roleMode="group"
+                disabled={c.busy}
+                value={device.routes ?? "any"}
+                options={[
+                  { value: "any", label: t("remote.devices.anywhere") },
+                  { value: "local", label: t("remote.devices.localOnly") },
+                ]}
+                onChange={(routes) => void c.act((companion) => (companion.routes ? companion.routes(device.id, routes) : companion.state()))}
+              />
             </div>
           )}
           <div className="flex items-center justify-between gap-3">
             <div>
-              <div className="text-[13px] leading-[18px] text-ink">{t("remote.devices.allowView")}</div>
-              <div className="text-[12px] leading-4 text-ink-secondary">{t("remote.devices.allowViewDetail")}</div>
+              <div className="text-[13px] leading-[18px] text-bui-ink">{t("remote.devices.allowView")}</div>
+              <div className="text-[12px] leading-4 text-bui-muted">{t("remote.devices.allowViewDetail")}</div>
             </div>
             <Switch
               checked={device.cloudDesktopAccess}
@@ -115,8 +118,8 @@ export function PhoneRow({ device, connected, state, c, onRemoved, onPairAgain, 
           </div>
           <div className="flex items-center justify-between gap-3">
             <div>
-              <div className="text-[13px] leading-[18px] text-ink">{t("remote.devices.allowBrowser")}</div>
-              <div className="text-[12px] leading-4 text-ink-secondary">{t("remote.devices.allowBrowserDetail")}</div>
+              <div className="text-[13px] leading-[18px] text-bui-ink">{t("remote.devices.allowBrowser")}</div>
+              <div className="text-[12px] leading-4 text-bui-muted">{t("remote.devices.allowBrowserDetail")}</div>
             </div>
             <Switch
               checked={device.browserControlAccess === true}
@@ -146,7 +149,7 @@ export function PairedPhones({ c, state, onPairAgain }: { c: PhoneSetupControlle
         </ul>
       )}
       {removed && (
-        <div role="status" className="px-4 text-[12px] leading-4 text-ink-secondary">{t("remote.devices.removed", { name: removed })}</div>
+        <div role="status" className="px-4 text-[12px] leading-4 text-bui-muted">{t("remote.devices.removed", { name: removed })}</div>
       )}
     </>
   );

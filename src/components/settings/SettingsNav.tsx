@@ -1,6 +1,7 @@
 import { useRef, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { Laptop } from "lucide-react";
 import {
+  BuiButton,
   BuiEmpty,
   BuiInput,
   GlideMenu,
@@ -316,9 +317,9 @@ export function SettingsNav({
                       const statusTone = dot(page.id);
                       const isCurrent = current === page.id;
                       return (
-                        <button
+                        <BuiButton
                           key={page.id}
-                          type="button"
+                          variant="ghost"
                           data-glide-row=""
                           data-settings-page={page.id}
                           data-settings-section={page.id}
@@ -335,7 +336,7 @@ export function SettingsNav({
                           </span>
                           {statusTone && <StatusDot tone={statusTone} />}
                           {narrow && <IconChevronRight size={14} className="bui-setting-chevron rtl:-scale-x-100" />}
-                        </button>
+                        </BuiButton>
                       );
                     })}
                   </div>
@@ -385,9 +386,9 @@ function SearchResults({
         <HitRow key={`h:${hit.entry.id}`} ctx={ctx} place={place} hit={hit} query={query} onHit={onHit} />
       ))}
       {keyHits.map((entry) => (
-        <button
+        <BuiButton
           key={`k:${entry.id}`}
-          type="button"
+          variant="ghost"
           data-settings-key-result={entry.id}
           onClick={() => onKey(entry)}
           className="bui-settings-hit-item"
@@ -396,7 +397,7 @@ function SearchResults({
           <span className="bui-settings-hit-sub">
             {[place.name, t("settings.bui.page.ai"), t(keySection(entry).titleKey)].join(" › ")}
           </span>
-        </button>
+        </BuiButton>
       ))}
       {elsewhere.length > 0 && (
         <>
@@ -453,8 +454,8 @@ function HitRow({
   const full = searchLocation(hit, place, ctx);
   const Icon = entry.jump ? null : pageById(entry.page).icon;
   return (
-    <button
-      type="button"
+    <BuiButton
+      variant="ghost"
       data-settings-hit={entry.id}
       onClick={() => onHit(hit)}
       title={full ? `${label} · ${full}` : label}
@@ -477,7 +478,7 @@ function HitRow({
         </span>
         {entry.jump && <IconExternalLink size={12} className="bui-setting-chevron" />}
       </span>
-    </button>
+    </BuiButton>
   );
 }
 

@@ -113,8 +113,8 @@ export function OverviewPage() {
       <SettingsGroup label={t("settings.bui.overview.stats")} block="glance">
         <div className="bui-stat-grid">
           {!ctx.client && !(ctx.team && !ctx.admin) && (
-            <button
-              type="button"
+            <BuiButton
+              variant="ghost"
               data-glance="ai"
               className="bui-stat-card-btn"
               onClick={() => go("ai", "providers")}
@@ -128,11 +128,11 @@ export function OverviewPage() {
               </span>
               <span className="bui-stat-card-value">{aiValue}</span>
               <span className="bui-stat-card-sub">{t("settings.bui.overview.viewDetails")}</span>
-            </button>
+            </BuiButton>
           )}
           {(ctx.desktop || !ctx.client) && (
-            <button
-              type="button"
+            <BuiButton
+              variant="ghost"
               data-glance="phone"
               className="bui-stat-card-btn"
               onClick={() => go("phone")}
@@ -146,10 +146,10 @@ export function OverviewPage() {
               </span>
               <span className="bui-stat-card-value">{phoneValue}</span>
               <span className="bui-stat-card-sub">{t("settings.bui.overview.viewDetails")}</span>
-            </button>
+            </BuiButton>
           )}
-          <button
-            type="button"
+          <BuiButton
+            variant="ghost"
             data-glance="apps"
             className="bui-stat-card-btn"
             onClick={() => {
@@ -166,10 +166,10 @@ export function OverviewPage() {
             </span>
             <span className="bui-stat-card-value">{appsValue}</span>
             <span className="bui-stat-card-sub">{t("settings.glance.apps")}</span>
-          </button>
+          </BuiButton>
           {canSeeUsage && (
-            <button
-              type="button"
+            <BuiButton
+              variant="ghost"
               data-glance="usage"
               className="bui-stat-card-btn"
               onClick={() => go("usage")}
@@ -183,7 +183,7 @@ export function OverviewPage() {
               </span>
               <span className="bui-stat-card-value">{monthlySpend}</span>
               <span className="bui-stat-card-sub">{t("usage.history.thisMonth")}</span>
-            </button>
+            </BuiButton>
           )}
         </div>
       </SettingsGroup>

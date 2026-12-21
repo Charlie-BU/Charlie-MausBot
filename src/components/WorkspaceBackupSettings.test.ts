@@ -31,8 +31,11 @@ function render(recovery: boolean | "restart" | "cloud" = false) {
   return { html, nodes: nodes(tree) };
 }
 const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
+const isInput = (node: Node) => node.type === "input" || (typeof node.type === "function" && node.type.name === "BuiInput");
+const isButton = (node: Node) => node.type === "button" || (typeof node.type === "function" && node.type.name === "BuiButton");
 const submit = (form: Node) => form.props.onSubmit!({ preventDefault: vi.fn() });
-const change = (input: Node, value: string) => input.props.onChange!({ target: { value } });
+const change = (input: Node, value: string) => (input.props.onChange as (val: string, event?: unknown) => void)(value, { target: { value } });
+const pickFile = (input: Node, file: File) => (input.props.onChange as (val: string, event?: unknown) => void)("", { target: { files: [file] } });
 const summary: WorkspaceBackupSummary = { format: "openmaus.workspace-backup", version: 1, id: "archive-id", createdAt: "2026-09-11T00:00:00Z", appVersion: "0.1.71", files: 9, directories: 3, bytes: 1234, bots: 2, groups: 1, threads: 4, messages: 8, warnings: ["Fixture warning"], exclusions: ["Saved account credentials and connections", "External CLI sign-ins"] };
 let storage: Map<string, string>;
 beforeEach(() => {
@@ -73,7 +76,7 @@ describe("Settings full backups", () => {
     storage.set("omb-drafts", "private draft"); storage.set("auth-token", "not exported"); storage.set("omb-webhook-credentials", "not exported either");
     open("export");
     let view = render();
-    const passwords = view.nodes.filter((node) => node.type === "input" && node.props.type === "password");
+    const passwords = view.nodes.filter((node) => isInput(node) && node.props.type === "password");
     change(passwords[0], "correct horse battery"); change(passwords[1], "correct horse battery");
     view = render();
     const link = { href: "", download: "", click: vi.fn(), remove: vi.fn() };
@@ -95,7 +98,7 @@ describe("Settings full backups", () => {
   it("keeps the export dialog open with its reason when the export fails, so it can be tried again", async () => {
     await ready();
     open("export");
-    const passwords = render().nodes.filter((node) => node.type === "input" && node.props.type === "password");
+    const passwords = render().nodes.filter((node) => isInput(node) && node.props.type === "password");
     change(passwords[0], "correct horse battery"); change(passwords[1], "correct horse battery");
     fixture.api.mockRejectedValueOnce(new Error("Disk full"));
     submit(formOf("backup-export")); await flush();
@@ -108,7 +111,7 @@ describe("Settings full backups", () => {
     await ready();
     const file = new File(["encrypted fixture"], "fixture.ombbackup");
     open("import");
-    render().nodes.find((node) => node.props.type === "file")!.props.onChange!({ target: { files: [file] } });
+    pickFile(render().nodes.find((node) => node.props.type === "file")!, file);
     let view = render();
     change(view.nodes.filter((node) => node.props.type === "password")[0], "correct horse battery");
     fixture.api.mockResolvedValueOnce({ id: "upload-id" }).mockResolvedValueOnce({ id: "stage-id", summary });
@@ -116,9 +119,9 @@ describe("Settings full backups", () => {
     expect(fixture.api.mock.calls[1]).toEqual(["/api/workspace-backup/upload", { method: "POST", headers: { "content-type": "application/octet-stream" }, body: file }]);
     expect(JSON.parse(fixture.api.mock.calls[2][1].body)).toEqual({ id: "upload-id", password: "correct horse battery" });
     view = render();
-    const replace = () => render().nodes.find((node) => node.type === "button" && node.props.children === "Replace installation")!;
+    const replace = () => render().nodes.find((node) => isButton(node) && node.props.children === "Replace installation")!;
     expect(replace().props.disabled).toBe(true);
-    const confirm = view.nodes.filter((node) => node.type === "input" && !node.props.type)[0];
+    const confirm = view.nodes.filter((node) => isInput(node) && !node.props.type)[0];
     change(confirm, "replace"); expect(replace().props.disabled).toBe(true);
     change(confirm, "REPLACE"); expect(replace().props.disabled).toBe(false);
     fixture.api.mockResolvedValueOnce({ restartRequired: true, restoreId: "stage-id" });
@@ -131,7 +134,7 @@ describe("Settings full backups", () => {
   it("does not offer a replacement after failed password validation", async () => {
     await ready();
     open("import");
-    render().nodes.find((node) => node.props.type === "file")!.props.onChange!({ target: { files: [new File(["archive"], "file.ombbackup")] } });
+    pickFile(render().nodes.find((node) => node.props.type === "file")!, new File(["archive"], "file.ombbackup"));
     change(render().nodes.filter((node) => node.props.type === "password")[0], "wrong password");
     fixture.api.mockResolvedValueOnce({ id: "upload" }).mockRejectedValueOnce(new Error("Wrong password"));
     submit(formOf("backup-import")); await flush();
@@ -143,16 +146,16 @@ describe("Settings full backups", () => {
     await ready();
     const file = new File(["archive"], "file.ombbackup");
     open("import");
-    render().nodes.find((node) => node.props.type === "file")!.props.onChange!({ target: { files: [file] } });
+    pickFile(render().nodes.find((node) => node.props.type === "file")!, file);
     const validate = async () => { change(render().nodes.filter((node) => node.props.type === "password")[0], "correct horse battery"); submit(formOf("backup-import")); await flush(); };
     const expired = Object.assign(new Error("Backup expired; upload again"), { status: 404 });
     fixture.api.mockResolvedValueOnce({ id: "upload-old" }).mockRejectedValueOnce(expired);
     await validate();
     fixture.api.mockResolvedValueOnce({ id: "upload-new" }).mockResolvedValueOnce({ id: "stage-old", summary });
     await validate();
-    change(render().nodes.find((node) => node.type === "input" && !node.props.type)!, "REPLACE");
+    change(render().nodes.find((node) => isInput(node) && !node.props.type)!, "REPLACE");
     fixture.api.mockRejectedValueOnce(expired);
-    render().nodes.find((node) => node.type === "button" && node.props.children === "Replace installation")!.props.onClick!(); await flush();
+    render().nodes.find((node) => isButton(node) && node.props.children === "Replace installation")!.props.onClick!(); await flush();
     expect(render().html).not.toContain("Validated backup");
     fixture.api.mockResolvedValueOnce({ id: "upload-final" }).mockResolvedValueOnce({ id: "stage-final", summary });
     await validate();
@@ -186,7 +189,7 @@ describe("Settings full backups", () => {
       fixture.values = [];
       const view = render("cloud");
       expect(view.html).toContain("is restarting to finish it");
-      expect(view.nodes.some(node => node.type === "button")).toBe(false);
+      expect(view.nodes.some(node => isButton(node))).toBe(false);
       const stop = fixture.effects[0]() as () => void;
       fixture.api.mockResolvedValueOnce({ busy: true, pendingRestore: true });
       await vi.advanceTimersByTimeAsync(3_000);
@@ -244,10 +247,10 @@ describe("Settings full backups", () => {
     expect(render(true).html).toContain("Restart and restore");
     expect(render(true).html).not.toContain(">Retry<");
     fixture.values = [];
-    const restart = render("restart").nodes.find(node => node.type === "button")!;
+    const restart = render("restart").nodes.find(node => isButton(node))!;
     restart.props.onClick!(); restart.props.onClick!(); await flush();
     expect(relaunch).toHaveBeenCalledOnce();
-    expect(render("restart").nodes.find(node => node.type === "button")!.props.disabled).toBe(true);
+    expect(render("restart").nodes.find(node => isButton(node))!.props.disabled).toBe(true);
     expect(storage.get("omb-pending-workspace-restore")).toBe("stage-id");
     expect(storage.get("omb-drafts")).toBe("keep");
     expect(window.location.reload).not.toHaveBeenCalled();
@@ -257,10 +260,10 @@ describe("Settings full backups", () => {
     const relaunch = result === false ? vi.fn().mockResolvedValue(false) : vi.fn().mockRejectedValue(result);
     vi.stubGlobal("window", { ...window, ogb: { relaunch } });
     storage.set("omb-pending-workspace-restore", "stage-id");
-    render("restart").nodes.find(node => node.type === "button")!.props.onClick!(); await flush();
+    render("restart").nodes.find(node => isButton(node))!.props.onClick!(); await flush();
     const view = render("restart");
     expect(view.html).toContain("Could not restart MausBot");
-    expect(view.nodes.find(node => node.type === "button")!.props.disabled).toBe(false);
+    expect(view.nodes.find(node => isButton(node))!.props.disabled).toBe(false);
     expect(storage.get("omb-pending-workspace-restore")).toBe("stage-id");
     expect(window.location.reload).not.toHaveBeenCalled();
   });
@@ -270,7 +273,7 @@ describe("Settings full backups", () => {
     const view = render("restart");
     expect(view.html).toContain("restart the server process");
     expect(view.html).not.toContain("Restart and restore");
-    expect(view.nodes.filter(node => node.type === "button")).toHaveLength(0);
+    expect(view.nodes.filter(node => isButton(node))).toHaveLength(0);
   });
 
   it("retains the server-status retry for browser recovery", async () => {
@@ -314,7 +317,7 @@ describe("Settings full backups", () => {
     expect(view.html).toContain("Retry"); expect(view.html).toContain("This does not undo the installation restore.");
     expect(view.html).not.toContain("Normal app");
     expect(storage).toEqual(before); expect(window.location.reload).not.toHaveBeenCalled();
-    view.nodes.find((node) => node.type === "button" && node.props.children === "Continue without restoring drafts")!.props.onClick!();
+    view.nodes.find((node) => isButton(node) && node.props.children === "Continue without restoring drafts")!.props.onClick!();
     before.delete("omb-pending-workspace-restore");
     expect(storage).toEqual(before);
     expect(window.location.reload).toHaveBeenCalledOnce();
@@ -327,7 +330,7 @@ describe("Settings full backups", () => {
     fixture.api.mockRejectedValueOnce(new Error("Sign-in required"));
     render(true); fixture.effects[0](); await flush();
     vi.spyOn(localStorage, "removeItem").mockImplementation(() => { throw new Error("Storage unavailable"); });
-    render(true).nodes.find((node) => node.type === "button" && node.props.children === "Continue without restoring drafts")!.props.onClick!();
+    render(true).nodes.find((node) => isButton(node) && node.props.children === "Continue without restoring drafts")!.props.onClick!();
     expect(render(true).html).toContain("Storage unavailable"); expect(render(true).html).not.toContain("Normal app");
     expect(storage.get("omb-drafts")).toBe("keep"); expect(storage.get("omb-pending-workspace-restore")).toBe("stage-id");
     expect(window.location.reload).not.toHaveBeenCalled();

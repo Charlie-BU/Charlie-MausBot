@@ -11,7 +11,8 @@ import {
 } from "@/lib/feature-flags";
 import { api, useStore, type ConfigStatus } from "@/state/store";
 import { t } from "@/lib/i18n";
-import { MoreText, SETTINGS_INLINE_INPUT, SettingRow, Switch } from "./SettingsPrimitives";
+import { BuiInput } from "@/beautiful";
+import { MoreText, SettingRow, Switch } from "./SettingsPrimitives";
 
 export function SkillReviewSettings() {
   const { state, dispatch } = useStore();
@@ -66,14 +67,14 @@ export function SkillReviewSettings() {
     <div data-testid="skill-review-settings" className="contents">
       <SettingRow title={t("settings.experimental.skillReview")} tag={t("settings.early.tag")}
         subtitle={authoring ? <MoreText short={t("settings.experimental.skillReviewShort")} long={t("settings.experimental.skillReviewDetail")} /> : t("settings.experimental.skillReviewNeedsAuthoring")}
-        message={unavailable.length ? <SkillReviewEngineNote engines={unavailable} /> : !enabled && error ? <span role="alert" className="text-danger">{error}</span> : undefined}>
+        message={unavailable.length ? <SkillReviewEngineNote engines={unavailable} /> : !enabled && error ? <span role="alert" className="text-bui-danger">{error}</span> : undefined}>
         <Switch checked={enabled} aria-label={t("settings.experimental.skillReviewAria")} disabled={saving || !authoring}
           onClick={() => void save({ skillReview: !enabled })} />
       </SettingRow>
       {enabled ? (
         <SettingRow title={t("settings.experimental.skillReviewStepsTitle")}
-          message={error ? <span role="alert" className="text-danger">{error}</span> : undefined}>
-          <input
+          message={error ? <span role="alert" className="text-bui-danger">{error}</span> : undefined}>
+          <BuiInput
             id="skill-review-steps"
             type="number"
             aria-label={t("settings.experimental.skillReviewSteps")}
@@ -84,8 +85,8 @@ export function SkillReviewSettings() {
             value={value}
             disabled={saving}
             aria-invalid={Boolean(error)}
-            onChange={(event) => {
-              setValue(event.target.value);
+            onChange={(next) => {
+              setValue(next);
               setDirty(true);
               setError("");
             }}
@@ -93,9 +94,9 @@ export function SkillReviewSettings() {
             onKeyDown={(event) => {
               if (event.key === "Enter") event.currentTarget.blur();
             }}
-            className={SETTINGS_INLINE_INPUT}
+            className="h-[30px] min-h-[30px] w-20 px-2 text-end tabular-nums"
           />
-          <span className="text-[13px] leading-5 text-ink-secondary">{t("settings.experimental.skillReviewStepsUnit")}</span>
+          <span className="text-[13px] leading-5 text-bui-muted">{t("settings.experimental.skillReviewStepsUnit")}</span>
         </SettingRow>
       ) : null}
     </div>

@@ -148,10 +148,10 @@ export function BuiInput({
     : `bui-input ${className}`.trim();
   const input = (
     <input
+      type={type}
       {...props}
       {...dataAttributes}
       ref={inputRef}
-      type={type}
       autoComplete={autoComplete ?? (type === "password" ? "new-password" : undefined)}
       style={decorated ? undefined : style}
       className={baseClass || undefined}

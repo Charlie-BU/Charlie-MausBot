@@ -283,24 +283,26 @@ export function SkillsSection() {
           />
           {tags.length > 0 && (
             <div className="bui-skills-tags">
-              <button
-                type="button"
+              <BuiButton
+                variant="ghost"
+                size="xs"
                 data-active={activeTag === null ? "true" : undefined}
                 onClick={() => setActiveTag(null)}
                 className="bui-skills-tag"
               >
                 {t("skills.library.allTags")}
-              </button>
+              </BuiButton>
               {tags.map((tag) => (
-                <button
+                <BuiButton
                   key={tag}
-                  type="button"
+                  variant="ghost"
+                  size="xs"
                   data-active={activeTag === tag ? "true" : undefined}
                   onClick={() => setActiveTag(activeTag === tag ? null : tag)}
                   className="bui-skills-tag"
                 >
                   {tag}
-                </button>
+                </BuiButton>
               ))}
             </div>
           )}
@@ -329,8 +331,8 @@ export function SkillsSection() {
             return (
               <div key={skill.name} className="bui-skill-item">
                 <div className="bui-skill-head">
-                  <button
-                    type="button"
+                  <BuiButton
+                    variant="ghost"
                     aria-expanded={isOpen}
                     aria-label={t("skills.library.details", { skill: skill.name })}
                     onClick={() => setExpanded(isOpen ? null : skill.name)}
@@ -345,7 +347,7 @@ export function SkillsSection() {
                       </span>
                       <span className="bui-skill-desc">{skill.description}</span>
                     </span>
-                  </button>
+                  </BuiButton>
                   <div className="bui-skill-actions">
                     <BuiButton
                       variant="ghost"
@@ -399,16 +401,16 @@ export function SkillsSection() {
                             skill.assignedBots.map((bot) => (
                               <span key={bot.id} className="bui-skill-bot-chip">
                                 <span className="max-w-40 truncate">{bot.name}</span>
-                                <button
-                                  type="button"
+                                <BuiButton
+                                  variant="ghost"
+                                  size="xs"
                                   aria-label={t("skills.library.removeAssignment", { bot: bot.name })}
                                   title={t("skills.library.removeAssignment", { bot: bot.name })}
                                   disabled={Boolean(working || importing)}
                                   onClick={() => void unassign(skill, bot.id)}
                                   className="bui-skill-bot-remove"
-                                >
-                                  <X size={11} aria-hidden="true" />
-                                </button>
+                                  icon={<X size={11} aria-hidden="true" />}
+                                />
                               </span>
                             ))
                           )}

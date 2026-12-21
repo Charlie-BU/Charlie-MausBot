@@ -24,18 +24,18 @@ export function VoiceEveryReplySetting() {
     return (
       <div data-voice-every-reply className="contents">
         <SettingRow title={t("voice.everyReply")} subtitle={t("voice.everyReply.allHelp")} leading={<span aria-hidden="true" />}
-          message={error ? <span role="alert" className="text-danger">{error}</span> : undefined}>
+          message={error ? <span role="alert" className="text-bui-danger">{error}</span> : undefined}>
           <Switch checked={on} disabled={saving} aria-label={t("voice.everyReply")} onClick={toggle} />
         </SettingRow>
       </div>
     );
   }
   return (
-    <div data-voice-every-reply className="flex items-center justify-between gap-4 px-3 py-2.5">
+    <div data-voice-every-reply className="flex items-center justify-between gap-4 px-3 py-2">
       <div className="min-w-0">
-        <div className="text-[14px] font-medium leading-5 text-ink">{t("voice.everyReply")}</div>
-        <div className="mt-0.5 text-[12px] leading-4 text-ink-secondary">{t("voice.everyReply.allHelp")}</div>
-        {error && <div role="alert" className="mt-1 text-[12px] text-danger">{error}</div>}
+        <div className="text-[14px] font-medium leading-5 text-bui-ink">{t("voice.everyReply")}</div>
+        <div className="mt-0.5 text-[12px] leading-4 text-bui-muted">{t("voice.everyReply.allHelp")}</div>
+        {error && <div role="alert" className="mt-1 text-[12px] text-bui-danger">{error}</div>}
       </div>
       <Switch checked={on} disabled={saving} aria-label={t("voice.everyReply")} onClick={toggle} />
     </div>

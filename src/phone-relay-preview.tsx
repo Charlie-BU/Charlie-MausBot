@@ -76,8 +76,8 @@ const controller = {
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <StoreContext.Provider value={{ state: initialState, dispatch: () => {} } as never}>
-      <div className="min-h-screen bg-app p-8 text-ink">
-        <div className={view === "qr" ? "mx-auto max-w-[520px] rounded-2xl border border-hairline/40 bg-card p-6" : "mx-auto max-w-[640px]"}>
+      <div className="min-h-screen bg-bui-page p-8 text-bui-ink">
+        <div className={view === "qr" ? "mx-auto max-w-[520px] rounded-2xl border border-bui-line bg-bui-surface p-6" : "mx-auto max-w-[640px]"}>
           {view === "qr" ? <PhoneSetupFlowView controller={controller} /> : <PhoneDevicesSection profileEmail="ada@example.com" />}
         </div>
       </div>

@@ -1,5 +1,6 @@
 import { useCallback, useId, useState } from "react";
 
+import { BuiButton, BuiCheckbox, useBuiScope } from "@/beautiful";
 import { GEMINI_LIVE_VOICE_OPTIONS, geminiLiveVoice, LIVE_VOICE_OPTIONS } from "../../shared/live-call";
 import { t } from "@/lib/i18n";
 import { liveDisclosure, liveKeyCopy, liveKeyFormKey } from "@/lib/call-mode";
@@ -27,6 +28,7 @@ export function LiveCallSettings({ bot, onClose }: { bot?: Pick<Bot, "id" | "nam
   const focusOnOpen = useCallback((dialog: HTMLDivElement | null) => {
     dialog?.querySelector<HTMLElement>("select, input, button")?.focus();
   }, []);
+  const scope = useBuiScope("flex w-[300px] max-w-[90vw] flex-col gap-3 rounded-bui-card border border-bui-line bg-bui-elevated p-3 text-[13px] text-bui-ink shadow-bui-raised");
   const azure = live.provider === "azure";
   const custom = live.provider === "custom";
   const fish = live.provider === "fish";
@@ -73,7 +75,7 @@ export function LiveCallSettings({ bot, onClose }: { bot?: Pick<Bot, "id" | "nam
       role="dialog"
       tabIndex={-1}
       aria-label={t("call.live.settings")}
-      className="flex w-[300px] max-w-[90vw] flex-col gap-3 rounded-xl border border-hairline bg-panel p-3 text-[13px] text-ink shadow-lg"
+      {...scope}
       onKeyDown={(event) => {
         if (event.key !== "Escape") return;
         event.stopPropagation();
@@ -87,7 +89,7 @@ export function LiveCallSettings({ bot, onClose }: { bot?: Pick<Bot, "id" | "nam
         <BotLiveVoiceSelect bot={bot} gemini={gemini} onChange={(liveVoice) => dispatch({ type: "updateBot", botId: bot.id, patch: { liveVoice } })} />
       )}
       <label className="flex items-center justify-between gap-2">
-        <span className="text-ink-secondary">{t(bot ? "call.live.defaultVoice" : "call.live.voice")}</span>
+        <span className="text-bui-muted">{t(bot ? "call.live.defaultVoice" : "call.live.voice")}</span>
         <Select
           size="sm"
           value={voice}
@@ -98,21 +100,20 @@ export function LiveCallSettings({ bot, onClose }: { bot?: Pick<Bot, "id" | "nam
           {voiceOptions.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
         </Select>
       </label>
-      <div className="-mt-2 text-[12px] text-ink-tertiary">{t("call.live.voiceNext")}</div>
+      <div className="-mt-2 text-[12px] text-bui-faint">{t("call.live.voiceNext")}</div>
       </>}
       <label className="flex items-center justify-between gap-2">
-        <span className="text-ink-secondary">{t("call.live.readTyped")}</span>
-        <input
-          type="checkbox"
+        <span className="text-bui-muted">{t("call.live.readTyped")}</span>
+        <BuiCheckbox
           checked={live.readTypedReplies}
           disabled={saving}
           aria-describedby={typedHintId}
           onChange={(event) => void save({ readTypedReplies: event.target.checked })}
         />
       </label>
-      <div id={typedHintId} className="-mt-2 text-[12px] text-ink-tertiary">{t("call.live.readTypedHint")}</div>
+      <div id={typedHintId} className="-mt-2 text-[12px] text-bui-faint">{t("call.live.readTypedHint")}</div>
       <label className="flex items-center justify-between gap-2">
-        <span className="text-ink-secondary">{t("call.live.idle")}</span>
+        <span className="text-bui-muted">{t("call.live.idle")}</span>
         <Select
           size="sm"
           value={live.idleMinutes}
@@ -124,27 +125,27 @@ export function LiveCallSettings({ bot, onClose }: { bot?: Pick<Bot, "id" | "nam
           ))}
         </Select>
       </label>
-      <div className="flex items-center justify-between gap-2 border-t border-hairline/60 pt-2">
-        <span className="text-ink-secondary">{t(copy.key)}</span>
+      <div className="flex items-center justify-between gap-2 border-t border-bui-soft pt-2">
+        <span className="text-bui-muted">{t(copy.key)}</span>
         <span className="flex gap-2">
-          <button type="button" className="text-accent hover:underline" onClick={() => setChangingKey((open) => !open)}>
+          <BuiButton variant="link" className="h-auto p-0 text-[13px] text-bui-link hover:underline" onClick={() => setChangingKey((open) => !open)}>
             {t("call.live.keyChange")}
-          </button>
+          </BuiButton>
           {live.keySource === "live" && (
-            <button type="button" className="text-danger hover:underline" disabled={saving} onClick={() => void removeKey()}>
+            <BuiButton variant="link" danger className="h-auto p-0 text-[13px] text-bui-danger hover:underline" disabled={saving} onClick={() => void removeKey()}>
               {t("call.live.keyRemove")}
-            </button>
+            </BuiButton>
           )}
         </span>
       </div>
-      {!hasKey && (azure || custom || fish || gemini || elevenlabs) && <div className="-mt-2 text-[12px] text-ink-tertiary">{t(copy.missing)}</div>}
+      {!hasKey && (azure || custom || fish || gemini || elevenlabs) && <div className="-mt-2 text-[12px] text-bui-faint">{t(copy.missing)}</div>}
       {live.keySource !== "live" && !azure && !custom && !fish && !gemini && !elevenlabs && (
-        <div className="-mt-2 text-[12px] text-ink-tertiary">{t(live.keySource === "openai" ? "call.live.keyFromApiKeys" : "call.live.needsKey")} <KeysLink id="openai" purpose="liveCalls" /></div>
+        <div className="-mt-2 text-[12px] text-bui-faint">{t(live.keySource === "openai" ? "call.live.keyFromApiKeys" : "call.live.needsKey")} <KeysLink id="openai" purpose="liveCalls" /></div>
       )}
       {/* Keyed by provider and endpoint: a key typed for one is never saved for another. */}
       {changingKey && <LiveKeySetup key={liveKeyFormKey(state.config?.live)} compact locked={providerSaving} onSaving={setKeySaving} onSaved={() => setChangingKey(false)} />}
-      <div className="text-[12px] text-ink-tertiary">{liveDisclosure({ cloudHome: state.config?.cloudHome === true, azure, custom, fish, gemini, elevenlabs })} {t(copy.cost)}</div>
-      {error && <div className="text-[12px] text-danger">{error}</div>}
+      <div className="text-[12px] text-bui-faint">{liveDisclosure({ cloudHome: state.config?.cloudHome === true, azure, custom, fish, gemini, elevenlabs })} {t(copy.cost)}</div>
+      {error && <div className="text-[12px] text-bui-danger">{error}</div>}
     </div>
   );
 }

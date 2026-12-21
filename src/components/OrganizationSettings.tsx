@@ -1,9 +1,9 @@
-import { BuiDisclosure } from "@/beautiful";
+import { BuiButton, BuiDisclosure, BuiInput } from "@/beautiful";
 import { useEffect, useRef, useState } from "react";
 import type { ManagedDesktopState, ManagedMessageCode } from "../../electron/managed-desktop.mjs";
 import { activeLocale, t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
-import { Card, LearnMore, SETTINGS_INPUT, SettingRow, SettingsField, SettingsFoldRow, SettingsRows } from "./SettingsPrimitives";
+import { Card, LearnMore, SettingRow, SettingsField, SettingsFoldRow, SettingsRows } from "./SettingsPrimitives";
 import { CompanyModels } from "./CompanyModels";
 
 const providerNames: Record<string, string> = { anthropic: "Anthropic", openai: "OpenAI", openrouter: "OpenRouter" };
@@ -95,7 +95,7 @@ export function OrganizationSettings() {
     }
   };
 
-  if (!bridge) return <p className="text-[13px] text-ink-secondary">{t("organization.desktopOnly")}</p>;
+  if (!bridge) return <p className="text-[13px] text-bui-muted">{t("organization.desktopOnly")}</p>;
   const enrolled = connection?.status === "connected" || connection?.status === "reauth-required" || connection?.status === "unavailable" || connection?.status === "license-expired";
   const licenseExpired = connection?.status === "license-expired" || connection?.notice === "license-expired";
   const expiry = connection?.enrollment?.expiresAt ?? connection?.expiresAt;
@@ -109,12 +109,12 @@ export function OrganizationSettings() {
         message={<>
           {more && <span data-organization-more="" className="block">{t("organization.additive")} {t("organization.privacy")} {t("cloudAccount.separate")}</span>}
           {connection.message && <span role="status" className="block">{connectionMessage(connection)}</span>}
-          {licenseExpired && <span role="alert" className="block text-ink">{t("organization.licenseExpired")}</span>}
-          {error && <span role="alert" className="block text-danger">{error}</span>}
+          {licenseExpired && <span role="alert" className="block text-bui-ink">{t("organization.licenseExpired")}</span>}
+          {error && <span role="alert" className="block text-bui-danger">{error}</span>}
         </>}>
-        <button type="button" disabled={busy} className="ui-button" data-organization-sign-in="" onClick={() => void perform(() => bridge.begin({ portalOrigin: DEFAULT_PORTAL_ORIGIN }))}>
+        <BuiButton size="sm" disabled={busy} data-organization-sign-in="" onClick={() => void perform(() => bridge.begin({ portalOrigin: DEFAULT_PORTAL_ORIGIN }))}>
           {busy ? t("organization.working") : t("organization.useWorkSignIn")}
-        </button>
+        </BuiButton>
       </SettingRow>
       <SettingsFoldRow id="organization-address" title={t("organization.customTitle")} open={custom} onToggle={() => setCustom((open) => !open)}>
         <form className="flex flex-col gap-2 px-4 py-3" onSubmit={(event) => {
@@ -122,60 +122,59 @@ export function OrganizationSettings() {
           if (address.trim()) void perform(() => bridge.begin({ portalOrigin: address.trim() }));
         }}>
           <SettingsField label={t("organization.address")} hint={t("organization.advancedHelp")}>
-            <input type="url" required value={address} disabled={busy} onChange={(event) => setAddress(event.target.value)}
-              placeholder={DEFAULT_PORTAL_ORIGIN} autoCapitalize="none" autoCorrect="off" autoComplete="off" spellCheck={false} maxLength={2048}
-              className={SETTINGS_INPUT} />
+            <BuiInput type="url" required value={address} disabled={busy} onChange={setAddress}
+              placeholder={DEFAULT_PORTAL_ORIGIN} autoCapitalize="none" autoCorrect="off" autoComplete="off" spellCheck={false} maxLength={2048} />
           </SettingsField>
-          <button type="submit" disabled={busy || !address.trim()} className="ui-button self-end">{t("organization.customSignIn")}</button>
+          <BuiButton htmlType="submit" size="sm" disabled={busy || !address.trim()} className="self-end">{t("organization.customSignIn")}</BuiButton>
         </form>
       </SettingsFoldRow>
     </SettingsRows>;
   }
   return <>
     <Card>
-      {!connection && <p role="status" className="text-[13px] text-ink-secondary">{error || t("organization.loading")}</p>}
-      {connection?.message && <p role="status" className="mb-3 text-[13px] text-ink-secondary">{connectionMessage(connection)}</p>}
-      {licenseExpired && <p role="alert" className="mb-3 text-[13px] text-ink">{t("organization.licenseExpired")}</p>}
+      {!connection && <p role="status" className="text-[13px] text-bui-muted">{error || t("organization.loading")}</p>}
+      {connection?.message && <p role="status" className="mb-3 text-[13px] text-bui-muted">{connectionMessage(connection)}</p>}
+      {licenseExpired && <p role="alert" className="mb-3 text-[13px] text-bui-ink">{t("organization.licenseExpired")}</p>}
       {connection?.status === "connecting" && <div className="flex flex-col items-start gap-3">
-        <p role="status" className="text-[13px] text-ink-secondary">{t("organization.browserConsent")}</p>
-        {connection.enrollment && <BuiDisclosure className="w-full text-[12px] text-ink-secondary" summary={t("organization.securityDetails")}>
+        <p role="status" className="text-[13px] text-bui-muted">{t("organization.browserConsent")}</p>
+        {connection.enrollment && <BuiDisclosure className="w-full text-[12px] text-bui-muted" summary={t("organization.securityDetails")}>
           <p className="mt-2">{t("organization.securityDetailsHelp")}</p>
           <div className="mt-3">{t("organization.code")}</div>
-          <code dir="ltr" className="mt-1 block w-fit select-all rounded-lg bg-inset px-3 py-2 text-base tracking-widest text-ink">{connection.enrollment.userCode}</code>
+          <code dir="ltr" className="mt-1 block w-fit select-all rounded-bui-control bg-bui-inset px-3 py-2 text-base tracking-widest text-bui-ink">{connection.enrollment.userCode}</code>
         </BuiDisclosure>}
         <div className="flex flex-wrap gap-2">
-          {connection.enrollment && bridge.reopen && <button type="button" disabled={busy} className="ui-button" onClick={() => void perform(() => bridge.reopen!())}>{t("organization.reopen")}</button>}
-          <button type="button" disabled={busy} className="ui-button" onClick={() => void perform(() => bridge.cancelEnrollment())}>{t("organization.cancel")}</button>
+          {connection.enrollment && bridge.reopen && <BuiButton size="sm" disabled={busy} onClick={() => void perform(() => bridge.reopen!())}>{t("organization.reopen")}</BuiButton>}
+          <BuiButton size="sm" disabled={busy} onClick={() => void perform(() => bridge.cancelEnrollment())}>{t("organization.cancel")}</BuiButton>
         </div>
       </div>}
       {enrolled && <div className="flex flex-col gap-3">
-        <div>{connection.branding?.logo && <img src={connection.branding.logo} alt={t("organization.logo")} className="mb-2 size-12 rounded-lg object-contain" />}<div className="break-words text-[15px] font-medium text-ink">{connection.organization?.name}</div>
-          <div className="break-all text-[13px] text-ink-secondary">{connection.email}</div></div>
-        {connection.status === "reauth-required" ? <p role="alert" className="text-[13px] text-ink-secondary">{t("organization.reauth")}</p> : connection.status === "license-expired" ? <>
-          {connection.providers?.some((provider) => provider.configured && provider.models.length > 0) && <ul className="divide-y divide-hairline/40">{connection.providers.filter((provider) => provider.configured && provider.models.length > 0).map((provider) => <li key={provider.id} className="flex flex-wrap justify-between gap-2 py-2 text-[13px]">
-            <span className="text-ink">{providerNames[provider.id] ?? provider.id}</span>
-            <span className="text-ink-secondary">{t("organization.companyModelsUnavailable")}</span>
+        <div>{connection.branding?.logo && <img src={connection.branding.logo} alt={t("organization.logo")} className="mb-2 size-12 rounded-bui-control object-contain" />}<div className="break-words text-[14px] font-semibold text-bui-ink">{connection.organization?.name}</div>
+          <div className="break-all text-[13px] text-bui-muted">{connection.email}</div></div>
+        {connection.status === "reauth-required" ? <p role="alert" className="text-[13px] text-bui-muted">{t("organization.reauth")}</p> : connection.status === "license-expired" ? <>
+          {connection.providers?.some((provider) => provider.configured && provider.models.length > 0) && <ul className="divide-y divide-bui-soft">{connection.providers.filter((provider) => provider.configured && provider.models.length > 0).map((provider) => <li key={provider.id} className="flex flex-wrap justify-between gap-2 py-2 text-[13px]">
+            <span className="text-bui-ink">{providerNames[provider.id] ?? provider.id}</span>
+            <span className="text-bui-muted">{t("organization.companyModelsUnavailable")}</span>
           </li>)}</ul>}
         </> : connection.status === "connected" ? <>
-          <p className="text-[13px] text-ink-secondary">{t("organization.modelHelp")}</p>
+          <p className="text-[13px] text-bui-muted">{t("organization.modelHelp")}</p>
           {connection.providers?.some((provider) => provider.configured && provider.models.length > 0) ?
-            <CompanyModels providers={connection.providers} /> : <p className="text-[13px] text-ink-secondary">{t("organization.noModels")}</p>}
+            <CompanyModels providers={connection.providers} /> : <p className="text-[13px] text-bui-muted">{t("organization.noModels")}</p>}
         </> : null}
-        {confirmDisconnect ? <div role="group" aria-label={t("organization.disconnectTitle")} className="rounded-lg border border-hairline/40 p-3">
-          <p className="text-[13px] text-ink">{t("organization.disconnectWarning")}</p>
+        {confirmDisconnect ? <div role="group" aria-label={t("organization.disconnectTitle")} className="rounded-bui-control border border-bui-line p-3">
+          <p className="text-[13px] text-bui-ink">{t("organization.disconnectWarning")}</p>
           <div className="mt-3 flex flex-wrap gap-2">
-            <button type="button" autoFocus disabled={busy} className="ui-button" onClick={() => setConfirmDisconnect(false)}>{t("organization.keepConnection")}</button>
-            <button type="button" disabled={busy} className="ui-button text-danger" onClick={() => void perform(() => bridge.disconnect())}>{t("organization.disconnectConfirm")}</button>
+            <BuiButton size="sm" autoFocus disabled={busy} onClick={() => setConfirmDisconnect(false)}>{t("organization.keepConnection")}</BuiButton>
+            <BuiButton size="sm" danger disabled={busy} onClick={() => void perform(() => bridge.disconnect())}>{t("organization.disconnectConfirm")}</BuiButton>
           </div>
         </div> : <div className="flex flex-wrap gap-2">
-          {connection.status !== "reauth-required" && <button type="button" disabled={busy} className="ui-button" onClick={() => void perform(() => bridge.refresh())}>{t("organization.refresh")}</button>}
-          <button type="button" disabled={busy} className="ui-button" onClick={() => setConfirmDisconnect(true)}>{t("organization.disconnect")}</button>
+          {connection.status !== "reauth-required" && <BuiButton size="sm" disabled={busy} onClick={() => void perform(() => bridge.refresh())}>{t("organization.refresh")}</BuiButton>}
+          <BuiButton size="sm" disabled={busy} onClick={() => setConfirmDisconnect(true)}>{t("organization.disconnect")}</BuiButton>
         </div>}
       </div>}
-      {connection?.status === "unavailable" && <p role="status" className="text-[13px] text-ink-secondary">{t("organization.unavailable")}</p>}
-      {dateLabel && <p className="mt-3 text-[12px] text-ink-secondary">{t("organization.expires", { date: dateLabel })}</p>}
-      {error && connection && <p role="alert" className="mt-3 text-[13px] text-danger">{error}</p>}
-      {!connection && <button type="button" disabled={busy} className="ui-button mt-3" onClick={() => void perform(() => bridge.refresh())}>{t("organization.refresh")}</button>}
+      {connection?.status === "unavailable" && <p role="status" className="text-[13px] text-bui-muted">{t("organization.unavailable")}</p>}
+      {dateLabel && <p className="mt-3 text-[12px] text-bui-muted">{t("organization.expires", { date: dateLabel })}</p>}
+      {error && connection && <p role="alert" className="mt-3 text-[13px] text-bui-danger">{error}</p>}
+      {!connection && <BuiButton size="sm" disabled={busy} className="mt-3" onClick={() => void perform(() => bridge.refresh())}>{t("organization.refresh")}</BuiButton>}
     </Card>
   </>;
 }

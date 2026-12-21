@@ -1,4 +1,5 @@
 import { useContext, type ReactNode } from "react";
+import { BuiButton } from "@/beautiful";
 import { t } from "@/lib/i18n";
 import { SettingRow } from "../SettingsPrimitives";
 import { useOtherPlaces } from "./settings-context";
@@ -17,7 +18,7 @@ export function InertReason({ reason }: { reason?: string }) {
   const computer = useSwitchToComputer();
   return <>
     {reason ?? t("settings.inert.fromHere", { place: computer.name })}
-    {computer.open && <>{" "}<button type="button" className="cursor-pointer text-accent-text hover:underline focus-visible:underline" onClick={computer.open}>{t("settings.inert.switchHere", { place: computer.name })}</button></>}
+    {computer.open && <>{" "}<BuiButton variant="link" className="inline h-auto p-0 align-baseline text-bui-link" onClick={computer.open}>{t("settings.inert.switchHere", { place: computer.name })}</BuiButton></>}
   </>;
 }
 

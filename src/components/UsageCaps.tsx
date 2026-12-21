@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Loader2, Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
+import { BuiButton, BuiInput } from "@/beautiful";
 import { api, useStore } from "@/state/store";
 import { cn } from "@/lib/cn";
 import { activeLocale, documentLanguage, t } from "@/lib/i18n";
@@ -71,14 +72,14 @@ function CapUse({ cap, name }: { cap: CapState; name: string }) {
   return (
     <li data-testid="usage-cap" data-cap={cap.id}>
       <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-3 text-[13px]">
-        <span className="text-ink">{t(cap.period === "day" ? "usage.caps.useDay" : "usage.caps.useMonth", { who: name })}</span>
-        <span className="tabular-nums text-ink-secondary">{t("usage.caps.used", { used: amount(cap, cap.used), limit: amount(cap, cap.limit), percent: String(cap.percent) })}</span>
+        <span className="text-bui-ink">{t(cap.period === "day" ? "usage.caps.useDay" : "usage.caps.useMonth", { who: name })}</span>
+        <span className="tabular-nums text-bui-muted">{t("usage.caps.used", { used: amount(cap, cap.used), limit: amount(cap, cap.limit), percent: String(cap.percent) })}</span>
       </div>
-      <div className="h-2 w-full overflow-hidden rounded-full bg-inset" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, cap.percent)}>
-        <div className={cn("h-full rounded-full", tone === "danger" ? "bg-danger" : tone === "warning" ? "bg-warning" : "bg-accent")} style={{ width: `${Math.min(100, cap.percent)}%` }} />
+      <div className="h-2 w-full overflow-hidden rounded-full bg-bui-inset" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, cap.percent)}>
+        <div className={cn("h-full rounded-full", tone === "danger" ? "bg-bui-red" : tone === "warning" ? "bg-bui-orange" : "bg-bui-ink")} style={{ width: `${Math.min(100, cap.percent)}%` }} />
       </div>
       {tone !== "quiet" && (
-        <p className={cn("mt-1 text-[12px]", tone === "danger" ? "text-danger" : "text-warning")}>
+        <p className={cn("mt-1 text-[12px]", tone === "danger" ? "text-bui-danger" : "text-bui-warning")}>
           {cap.reached ? t("usage.caps.reached", { resets: resets(cap.resetsAt) }) : t("usage.caps.nearing", { percent: String(cap.percent) })}
         </p>
       )}
@@ -86,16 +87,14 @@ function CapUse({ cap, name }: { cap: CapState; name: string }) {
   );
 }
 
-const INPUT = "w-28 rounded-lg border border-hairline/40 bg-inset px-2 py-1.5 text-[13px] tabular-nums text-ink focus:outline-none disabled:opacity-50";
-
 function LimitInputs({ who, draft, locked, disabled, onChange }: { who: string; draft: Draft; locked?: readonly CapField[]; disabled: boolean; onChange: (field: CapField, value: string) => void }) {
   return (
     <div className="flex flex-wrap items-end gap-2">
       {FIELDS.map(({ field, label, whole }) => (
-        <label key={field} className="flex flex-col gap-1 text-[12px] text-ink-secondary">
+        <label key={field} className="flex flex-col gap-1 text-[12px] text-bui-muted">
           {t(label)}
-          <input value={draft[field]} onChange={(event) => onChange(field, event.target.value)} inputMode={whole ? "numeric" : "decimal"} placeholder={t("usage.caps.noCap")}
-            aria-label={`${who}: ${t(label)}`} disabled={disabled || locked?.includes(field)} className={INPUT} />
+          <BuiInput value={draft[field]} onChange={(val) => onChange(field, val)} inputMode={whole ? "numeric" : "decimal"} placeholder={t("usage.caps.noCap")}
+            aria-label={`${who}: ${t(label)}`} disabled={disabled || locked?.includes(field)} className="w-28 tabular-nums" />
         </label>
       ))}
     </div>
@@ -167,9 +166,9 @@ function CapsForm({ view, onSaved }: { view: UsageCapView; onSaved?: () => void 
         <ul className="mb-4 flex flex-col gap-3">
           {view.caps.map((cap) => <CapUse key={cap.id} cap={cap} name={cap.scope === "server" ? t("usage.caps.server") : botName(cap.botId)} />)}
         </ul>
-      ) : <p className="mb-4 text-[13px] text-ink-secondary">{t("usage.caps.none")}</p>}
+      ) : <p className="mb-4 text-[13px] text-bui-muted">{t("usage.caps.none")}</p>}
       <form className="flex flex-col gap-4" onSubmit={(event) => { event.preventDefault(); void save(); }}>
-        <label className="flex flex-col gap-1 text-[12px] text-ink-secondary">
+        <label className="flex flex-col gap-1 text-[12px] text-bui-muted">
           {t("usage.caps.stops")}
           <Select size="sm" className="w-full max-w-md" value={stops} onChange={(event) => setStops(event.target.value as UsageCapView["stops"])} disabled={saving || view.env.stops}>
             <option value="unattended">{t("usage.caps.stopsUnattended")}</option>
@@ -177,16 +176,15 @@ function CapsForm({ view, onSaved }: { view: UsageCapView; onSaved?: () => void 
           </Select>
         </label>
         <div>
-          <div className="mb-1.5 text-[13px] text-ink">{t("usage.caps.server")}</div>
+          <div className="mb-1.5 text-[13px] text-bui-ink">{t("usage.caps.server")}</div>
           <LimitInputs who={t("usage.caps.server")} draft={server} locked={view.env.server} disabled={saving} onChange={(field, value) => setServer((current) => ({ ...current, [field]: value }))} />
-          {(view.env.server.length > 0 || view.env.stops) && <p className="mt-1 text-[12px] text-ink-secondary">{t("usage.caps.fromEnv")}</p>}
+          {(view.env.server.length > 0 || view.env.stops) && <p className="mt-1 text-[12px] text-bui-muted">{t("usage.caps.fromEnv")}</p>}
         </div>
         {bots.map((row) => (
           <div key={row.botId}>
-            <div className="mb-1.5 flex items-center gap-2 text-[13px] text-ink">
+            <div className="mb-1.5 flex items-center gap-2 text-[13px] text-bui-ink">
               {botName(row.botId)}
-              <button type="button" onClick={() => setBots((current) => current.filter((other) => other.botId !== row.botId))} aria-label={t("usage.caps.removeBot", { bot: botName(row.botId) })} disabled={saving}
-                className="rounded-md p-1 text-ink-secondary interaction:bg-raised/50 hover:text-danger disabled:opacity-50"><Trash2 size={13} /></button>
+              <BuiButton variant="ghost" size="xs" danger onClick={() => setBots((current) => current.filter((other) => other.botId !== row.botId))} aria-label={t("usage.caps.removeBot", { bot: botName(row.botId) })} disabled={saving} icon={<Trash2 size={13} />} />
             </div>
             <LimitInputs who={botName(row.botId)} draft={row.draft} disabled={saving}
               onChange={(field, value) => setBots((current) => current.map((other) => (other.botId === row.botId ? { ...other, draft: { ...other.draft, [field]: value } } : other)))} />
@@ -194,7 +192,7 @@ function CapsForm({ view, onSaved }: { view: UsageCapView; onSaved?: () => void 
         ))}
         <div className="flex flex-wrap items-center gap-2">
           {free.length > 0 && (
-            <label className="flex items-center gap-1.5 text-[12px] text-ink-secondary">
+            <label className="flex items-center gap-1.5 text-[12px] text-bui-muted">
               <Plus size={13} />
               <Select size="sm" value="" onChange={(event) => { const botId = event.target.value; if (botId) setBots((current) => [...current, { botId, draft: draftOf(undefined) }]); }} disabled={saving} aria-label={t("usage.caps.addBot")}>
                 <option value="">{t("usage.caps.addBot")}</option>
@@ -202,13 +200,13 @@ function CapsForm({ view, onSaved }: { view: UsageCapView; onSaved?: () => void 
               </Select>
             </label>
           )}
-          <button type="submit" disabled={saving} className="ml-auto flex items-center gap-1.5 rounded-lg bg-raised px-3 py-2 text-[13px] text-ink interaction:bg-raised/50 disabled:opacity-50">
-            {saving && <Loader2 size={13} className="animate-spin" />}{t("common.save")}
-          </button>
+          <BuiButton htmlType="submit" size="sm" variant="primary" loading={saving} disabled={saving} className="ms-auto">
+            {t("common.save")}
+          </BuiButton>
         </div>
       </form>
-      <p className="mt-2 text-[12px] leading-relaxed text-ink-secondary">{t("usage.caps.hint")}</p>
-      {error && <p role="alert" className="mt-2 text-[12px] text-danger">{error}</p>}
+      <p className="mt-2 text-[12px] leading-5 text-bui-muted">{t("usage.caps.hint")}</p>
+      {error && <p role="alert" className="mt-2 text-[12px] text-bui-danger">{error}</p>}
     </Card>
   );
 }

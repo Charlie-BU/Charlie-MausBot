@@ -104,18 +104,18 @@ export function ComputerSharingSettings({
 
   return (
     <div data-sharing-panel={workspace.id} className="flex flex-col gap-3 px-4 py-3 text-[13px]">
-      <p role="status" className="text-[12px] text-ink-secondary">
+      <p role="status" className="text-[12px] text-bui-muted">
         <StatusDot tone={statusTone} />
         {statusText}
       </p>
-      <p className="text-[12px] leading-4 text-ink-secondary">
+      <p className="text-[12px] leading-4 text-bui-muted">
         {own
           ? t("computerSharing.ownIntro", { name: workspace.name })
           : t("computerSharing.otherIntro")}
       </p>
 
       <fieldset disabled={busy || !state} className="flex flex-col gap-2 disabled:opacity-50">
-        <legend className="mb-1 text-[13px] font-medium text-ink">{t("computerSharing.folders")}</legend>
+        <legend className="mb-1 text-[13px] font-medium text-bui-ink">{t("computerSharing.folders")}</legend>
         <div
           className="-mx-4 flex flex-col"
           style={{ borderTop: "1px solid var(--b-line-soft)", borderBottom: "1px solid var(--b-line-soft)" }}
@@ -130,7 +130,7 @@ export function ComputerSharingSettings({
                 leading={<SettingsMark><Folder /></SettingsMark>}
                 subtitle={<span className="break-all">{folder.path}</span>}
               >
-                <span className="text-[12px] text-ink-secondary">{t("computerSharing.allowEdits")}</span>
+                <span className="text-[12px] text-bui-muted">{t("computerSharing.allowEdits")}</span>
                 <Switch
                   compact
                   checked={folder.write}
@@ -170,7 +170,7 @@ export function ComputerSharingSettings({
       </fieldset>
 
       <fieldset disabled={busy || !state} className="flex flex-col gap-2 disabled:opacity-50">
-        <legend className="mb-1 text-[13px] font-medium text-ink">{t("computerSharing.broader")}</legend>
+        <legend className="mb-1 text-[13px] font-medium text-bui-ink">{t("computerSharing.broader")}</legend>
         <div
           className="-mx-4 flex flex-col"
           style={{ borderTop: "1px solid var(--b-line-soft)", borderBottom: "1px solid var(--b-line-soft)" }}
@@ -235,11 +235,11 @@ export function ComputerSharingSettings({
           </BuiButton>
         )}
       </div>
-      {state?.enabled && <p className="text-[12px] leading-4 text-ink-secondary">{t("computerSharing.stopHint")}</p>}
+      {state?.enabled && <p className="text-[12px] leading-4 text-bui-muted">{t("computerSharing.stopHint")}</p>}
 
       <div className="-mx-4" style={{ borderTop: "1px solid var(--b-line-soft)" }}>
-        <button
-          type="button"
+        <BuiButton
+          variant="ghost"
           aria-expanded={activityOpen}
           aria-controls={activityOpen ? activityId : undefined}
           onClick={() => setActivityOpen((open) => !open)}
@@ -258,7 +258,7 @@ export function ComputerSharingSettings({
               className={cn("bui-setting-chevron rtl:-scale-x-100", activityOpen && "is-open")}
             />
           </span>
-        </button>
+        </BuiButton>
         <BuiCollapse open={activityOpen} id={activityId} lazy>
           <div className="px-4 py-3" style={{ borderTop: "1px solid var(--b-line-soft)" }}>
             <LendingActivityList entries={activity} showTitle={false} />

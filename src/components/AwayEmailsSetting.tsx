@@ -27,11 +27,11 @@ export function AwayEmailsSetting({ row = false }: { row?: boolean }) {
   return (
     <div className={row ? "flex flex-col gap-1 px-4 py-[13px]" : "flex flex-col gap-1"}>
       <div className="flex items-center justify-between gap-3">
-        <span id={label} className="text-[14px] text-ink">{t("settings.profile.awayEmails")}</span>
+        <span id={label} className="text-[14px] text-bui-ink">{t("settings.profile.awayEmails")}</span>
         <Switch aria-labelledby={label} checked={on} onClick={() => change(!on)} />
       </div>
-      <div className="text-[12px] text-ink-secondary">{t("settings.profile.awayEmailsHelp")}</div>
-      {failed && <div role="alert" className="text-[12px] text-danger">{t("settings.profile.awayEmailsError")}</div>}
+      <div className="text-[12px] text-bui-muted">{t("settings.profile.awayEmailsHelp")}</div>
+      {failed && <div role="alert" className="text-[12px] text-bui-danger">{t("settings.profile.awayEmailsError")}</div>}
     </div>
   );
 }

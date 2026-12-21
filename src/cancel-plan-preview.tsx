@@ -40,7 +40,7 @@ function Preview() {
   const skin = (SKIN_IDS as readonly string[]).includes(params.get("skin") ?? "") ? params.get("skin") as SkinId : "midnight";
   document.documentElement.dataset.skin = skin;
   const cloudPage = params.get("view") === "cloud";
-  return <div className="flex min-h-screen justify-center bg-app p-6 text-ink sm:p-10">
+  return <div className="flex min-h-screen justify-center bg-bui-page p-6 text-bui-ink sm:p-10">
     <div className="flex w-full max-w-[680px] flex-col gap-4">
       <h1 className="text-[20px] font-semibold">{cloudPage ? "Settings · on the Cloud" : "Settings · Usage & billing"}</h1>
       {cloudPage ? <CloudPlanOnCloud bridge={plan} /> : <CloudAccountSettings />}

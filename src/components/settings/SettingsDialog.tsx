@@ -1,6 +1,6 @@
 import { useContext, type ReactNode } from "react";
 import { X } from "lucide-react";
-import { BuiModal, IconClose } from "@/beautiful";
+import { BuiButton, BuiModal, IconClose } from "@/beautiful";
 import { t } from "@/lib/i18n";
 import { Layer } from "../Layer";
 import { useOverlayPhase } from "../ModalPresence";
@@ -11,23 +11,28 @@ export function DialogTitle({ title, onClose }: { title: string; onClose: () => 
     return (
       <div className="bui-dialog-header" data-dialog-title="">
         <div className="bui-dialog-title">{title}</div>
-        <button type="button" onClick={onClose} aria-label={t("common.close")} className="bui-dialog-close">
-          <IconClose size={16} />
-        </button>
+        <BuiButton
+          variant="ghost"
+          size="xs"
+          onClick={onClose}
+          aria-label={t("common.close")}
+          className="bui-dialog-close"
+          icon={<IconClose size={16} />}
+        />
       </div>
     );
   }
   return (
     <div className="flex items-center justify-between gap-3" data-dialog-title="">
-      <div className="min-w-0 flex-1 text-[16px] font-semibold text-ink">{title}</div>
-      <button
-        type="button"
+      <div className="min-w-0 flex-1 text-[16px] font-semibold text-bui-ink">{title}</div>
+      <BuiButton
+        variant="ghost"
+        size="xs"
         onClick={onClose}
         aria-label={t("common.close")}
-        className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-lg text-ink-secondary interaction:bg-raised/50 hover:text-ink"
-      >
-        <X size={16} aria-hidden="true" />
-      </button>
+        className="size-7 shrink-0"
+        icon={<X size={16} aria-hidden="true" />}
+      />
     </div>
   );
 }

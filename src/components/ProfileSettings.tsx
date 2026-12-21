@@ -8,10 +8,10 @@ import type { LocaleKey } from "@/locales";
 import { botAvatarUrlFromStoredPath } from "../../shared/bot-avatar";
 import { AboutMeSettings } from "./AboutMeSettings";
 import { EveryBotRules } from "./EveryBotRules";
-import { SETTINGS_INPUT, SettingsField } from "./SettingsPrimitives";
+import { SettingsField } from "./SettingsPrimitives";
 import { profileInitials } from "./SidebarProfileMenu";
 import { User } from "lucide-react";
-import { BuiButton } from "@/beautiful";
+import { BuiButton, BuiInput } from "@/beautiful";
 
 const PHOTO_MIN_SIDE = 64;
 const PHOTO_MAX_SIDE = 8192;
@@ -121,16 +121,16 @@ function ProfilePhoto({ initials }: { initials: string }) {
     <>
       <div className="flex items-center gap-3">
         {draft ? (
-          <div className="flex w-full flex-col gap-2 rounded-[8px] p-2.5" style={{ background: "var(--b-inset)", boxShadow: "var(--b-shadow-hairline)" }}>
+          <div className="flex w-full flex-col gap-2 rounded-[8px] p-3" style={{ background: "var(--b-inset)", boxShadow: "var(--b-shadow-hairline)" }}>
             <div className="flex items-center gap-3">
-              <div className="size-16 shrink-0 overflow-hidden rounded-full bg-raised">
+              <div className="size-16 shrink-0 overflow-hidden rounded-full bg-bui-elevated">
                 <img src={draft.previewUrl} alt="" className="size-full object-cover" style={{ transform: `scale(${draft.zoom})` }} />
               </div>
               <div className="min-w-0 flex-1">
-                <div className="text-[12px] font-medium text-ink">{t("settings.profile.avatar.cropTitle")}</div>
-                <div className="text-[11px] text-ink-secondary">{draft.width} × {draft.height}px</div>
-                <label className="mt-1 block text-[11px] text-ink-secondary">{t("settings.profile.avatar.zoom")}
-                  <input aria-label={t("settings.profile.avatar.zoom")} type="range" min="1" max="2.5" step="0.05" value={draft.zoom} onChange={(event) => replaceDraft({ ...draft, zoom: Number(event.target.value) })} className="ml-2 w-28 align-middle accent-accent" />
+                <div className="text-[12px] font-medium text-bui-ink">{t("settings.profile.avatar.cropTitle")}</div>
+                <div className="text-[11px] tabular-nums text-bui-muted">{draft.width} × {draft.height}px</div>
+                <label className="mt-1 block text-[11px] text-bui-muted">{t("settings.profile.avatar.zoom")}
+                  <BuiInput aria-label={t("settings.profile.avatar.zoom")} type="range" min="1" max="2.5" step="0.05" value={String(draft.zoom)} onChange={(value) => replaceDraft({ ...draft, zoom: Number(value) })} className="ms-2 w-28 align-middle" />
                 </label>
               </div>
               <BuiButton variant="ghost" size="xs" onClick={() => replaceDraft(null)}>{t("settings.profile.avatar.cancel")}</BuiButton>
@@ -138,18 +138,18 @@ function ProfilePhoto({ initials }: { initials: string }) {
             </div>
           </div>
         ) : avatarUrl ? <img {...avatarMarks("person", "picture")} src={avatarUrl} alt="" className="size-10 rounded-full object-cover" />
-          : <span {...avatarMarks("person", "initials")} aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[var(--b-hover-2)] text-[14px] font-medium leading-[18px] text-ink-secondary">{initials}</span>}
+          : <span {...avatarMarks("person", "initials")} aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[var(--b-hover-2)] text-[14px] font-medium leading-[18px] text-bui-muted">{initials}</span>}
         <label className="bui-btn bui-btn-sm cursor-pointer">
           {busy ? t("settings.profile.avatar.uploading") : t(avatarUrl ? "settings.profile.avatar.change" : "settings.profile.avatar.choose")}
-          <input type="file" accept="image/png,image/jpeg,image/gif,image/webp" className="sr-only" disabled={busy} onChange={(event) => {
-            const file = event.target.files?.[0];
-            event.currentTarget.value = "";
+          <BuiInput type="file" accept="image/png,image/jpeg,image/gif,image/webp" className="sr-only" disabled={busy} onChange={(_val, event) => {
+            const file = event?.target.files?.[0];
+            if (event) event.currentTarget.value = "";
             pick(file);
           }} />
         </label>
         {avatarUrl && !draft && <BuiButton variant="ghost" size="sm" danger onClick={remove}>{t("settings.profile.avatar.remove")}</BuiButton>}
       </div>
-      {error && <div role="alert" className="text-[12px] text-danger">{error}</div>}
+      {error && <div role="alert" className="text-[12px] text-bui-danger">{error}</div>}
     </>
   );
 }
@@ -187,18 +187,17 @@ export function ProfileFields() {
     <div className="flex flex-col gap-4">
       <ProfilePhoto initials={profileInitials({ name, email })} />
       <SettingsField label={t("settings.profile.name")}>
-        <input id="profile-name" aria-label={t("settings.profile.name")} value={name} onChange={(e) => setName(e.target.value)} onBlur={save} placeholder={t("settings.profile.name")} className={SETTINGS_INPUT} />
+        <BuiInput id="profile-name" aria-label={t("settings.profile.name")} value={name} onChange={setName} onBlur={save} placeholder={t("settings.profile.name")} />
       </SettingsField>
       <SettingsField label={t("phone.signIn.email")}>
-        <input
+        <BuiInput
           type="email"
           aria-label={t("phone.signIn.email")}
           value={email}
-          onChange={(e) => setEmail(e.target.value)}
+          onChange={setEmail}
           onBlur={team ? undefined : save}
           readOnly={team}
           placeholder={t("common.emailPlaceholder")}
-          className={SETTINGS_INPUT}
         />
       </SettingsField>
       <AboutMeSettings />
@@ -212,7 +211,7 @@ function ProfileAvatar({ profile }: { profile?: { name?: string; email?: string;
   const initials = profileInitials(profile);
   const photo = profile?.avatarUrl && failed !== profile.avatarUrl ? profile.avatarUrl : null;
   return (
-    <span {...avatarMarks("person", photo ? "picture" : "initials")} className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-ink/[0.06] text-[15px] font-medium text-ink-secondary">
+    <span {...avatarMarks("person", photo ? "picture" : "initials")} className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-bui-inset text-[14px] font-medium text-bui-muted">
       {photo ? <img src={photo} alt="" onError={() => setFailed(photo)} className="size-full object-cover" />
         : initials !== "?" ? initials : <User size={20} aria-hidden="true" />}
     </span>
@@ -236,16 +235,16 @@ export function ProfileSummaryRow() {
         <ProfileAvatar profile={profile} />
         <div className="min-w-0 flex-1">
           {name || email ? <>
-            <div className="truncate text-[14px] leading-5 text-ink">{name || email}</div>
-            {name && email && <div className="truncate text-[13px] leading-[18px] text-ink-secondary">{email}</div>}
+            <div className="truncate text-[14px] leading-5 text-bui-ink">{name || email}</div>
+            {name && email && <div className="truncate text-[13px] leading-[18px] text-bui-muted">{email}</div>}
           </> : <>
-            <div className="truncate text-[14px] leading-5 text-ink">{t("settings.simple.account.yourName")}</div>
-            <div className="truncate text-[13px] leading-[18px] text-ink-secondary">{t("settings.simple.account.noNameHint")}</div>
+            <div className="truncate text-[14px] leading-5 text-bui-ink">{t("settings.simple.account.yourName")}</div>
+            <div className="truncate text-[13px] leading-[18px] text-bui-muted">{t("settings.simple.account.noNameHint")}</div>
           </>}
         </div>
-        <button type="button" aria-expanded={editing} aria-controls={fieldsId} className="ui-button shrink-0" onClick={() => setEditing(!editing)}>
+        <BuiButton size="sm" aria-expanded={editing} aria-controls={fieldsId} className="shrink-0" onClick={() => setEditing(!editing)}>
           {editing ? t("common.done") : t(name || email ? "settings.simple.account.edit" : "settings.simple.account.add")}
-        </button>
+        </BuiButton>
       </div>
       <div id={fieldsId} ref={fields} hidden={!editing} className="mt-4">
         {editing && <ProfileFields />}

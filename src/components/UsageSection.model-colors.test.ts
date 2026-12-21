@@ -32,6 +32,6 @@ describe("model colours in the usage breakdown", () => {
   it("leaves the other groupings on the app's accent colour", () => {
     const html = renderToStaticMarkup(createElement(GroupBars, { groupBy: "bot", groups: [group("bot:b1", "Scout", 1_000)] }));
     expect(html).not.toContain("data-model-color");
-    expect(html).toContain("bg-accent/70");
+    expect(html).toContain("bg-bui-ink/70");
   });
 });

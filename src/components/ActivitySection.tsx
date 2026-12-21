@@ -1,5 +1,5 @@
 import { useCallback, useContext, useEffect, useState } from "react";
-import { ChevronRight, Download, Loader2, RefreshCw } from "lucide-react";
+import { ChevronRight, Download, RefreshCw } from "lucide-react";
 import { BuiButton, BuiDatePicker, BuiInput } from "@/beautiful";
 import { ACTIVITY_WHATS, activityQuery, describeEntry, formatValue, whoLabel, type ActivityEntry, type ActivityFilters, type ActivityWhat } from "@/lib/activity";
 import { routineLineText } from "@/lib/activity-text";
@@ -10,37 +10,35 @@ import { api } from "@/state/store";
 import { Select } from "./Select";
 import { Card, SettingRow, SettingsEmptyRow, SettingsFormFoot, SettingsGroup, SettingsLook, SettingsRows } from "./SettingsPrimitives";
 
-const inputClass = "rounded-lg border border-hairline/40 bg-inset px-3 py-2 text-[13px] text-ink placeholder:text-ink-secondary focus:outline-none [color-scheme:dark]";
-
 export function ActivityRow({ entry }: { entry: ActivityEntry }) {
   const [open, setOpen] = useState(false);
   const detail = entry.type === "admin" && (entry.changed?.length || entry.before || entry.after);
   return (
-    <li className="border-b border-hairline/20 py-2 text-[13px]" data-activity-entry={entry.type}>
+    <li className="border-b border-bui-soft py-2 text-[13px]" data-activity-entry={entry.type}>
       <div className="grid grid-cols-[auto_1fr] items-start gap-x-3">
-        <time className="whitespace-nowrap tabular-nums text-ink-secondary" dateTime={entry.at}>{new Date(entry.at).toLocaleString(intlLocale())}</time>
+        <time className="whitespace-nowrap tabular-nums text-bui-muted" dateTime={entry.at}>{new Date(entry.at).toLocaleString(intlLocale())}</time>
         <div className="min-w-0">
           <div className="flex flex-wrap items-baseline gap-x-2">
-            <span className="font-medium text-ink">{whoLabel(entry.who)}</span>
-            <span className="min-w-0 break-words text-ink">{describeEntry(entry)}</span>
+            <span className="font-medium text-bui-ink">{whoLabel(entry.who)}</span>
+            <span className="min-w-0 break-words text-bui-ink">{describeEntry(entry)}</span>
           </div>
-          {entry.type === "approval" && entry.summary && <div className="mt-0.5 truncate text-[12px] text-ink-secondary">{routineLineText(entry.summaryCode, entry.summary, entry.summaryParams)}</div>}
+          {entry.type === "approval" && entry.summary && <div className="mt-0.5 truncate text-[12px] text-bui-muted">{routineLineText(entry.summaryCode, entry.summary, entry.summaryParams)}</div>}
           {detail && (
-            <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="cursor-pointer mt-0.5 flex items-center gap-1 text-[12px] text-ink-secondary hover:text-ink">
-              <ChevronRight size={12} className={cn("transition-transform", open && "rotate-90")} />
+            <BuiButton variant="text" size="xs" onClick={() => setOpen(!open)} aria-expanded={open} className="mt-0.5 flex h-auto items-center gap-1 px-0 py-0 text-[12px] text-bui-muted hover:text-bui-ink">
+              <ChevronRight size={12} className={cn("transition-transform rtl:-scale-x-100", open && "rotate-90")} />
               {t("activity.changed", { paths: (entry.changed ?? []).join(", ") || "—" })}
-            </button>
+            </BuiButton>
           )}
           {detail && open && entry.type === "admin" && (
-            <dl className="mt-1 grid grid-cols-[auto_1fr_1fr] gap-x-3 gap-y-0.5 rounded-lg bg-inset p-2 text-[12px]">
+            <dl className="mt-1 grid grid-cols-[auto_1fr_1fr] gap-x-3 gap-y-0.5 rounded-lg bg-bui-inset p-2 text-[12px]">
               <dt />
-              <dd className="text-ink-secondary">{t("activity.before")}</dd>
-              <dd className="text-ink-secondary">{t("activity.after")}</dd>
+              <dd className="text-bui-muted">{t("activity.before")}</dd>
+              <dd className="text-bui-muted">{t("activity.after")}</dd>
               {(entry.changed ?? Object.keys({ ...entry.before, ...entry.after })).map((path) => (
                 <div key={path} className="contents">
-                  <dt className="font-mono text-ink-secondary">{path}</dt>
-                  <dd className="min-w-0 break-all font-mono text-ink">{formatValue(entry.before?.[path])}</dd>
-                  <dd className="min-w-0 break-all font-mono text-ink">{formatValue(entry.after?.[path])}</dd>
+                  <dt className="font-mono text-bui-muted">{path}</dt>
+                  <dd className="min-w-0 break-all font-mono text-bui-ink">{formatValue(entry.before?.[path])}</dd>
+                  <dd className="min-w-0 break-all font-mono text-bui-ink">{formatValue(entry.after?.[path])}</dd>
                 </div>
               ))}
             </dl>
@@ -127,7 +125,7 @@ export function ActivitySection() {
           <SettingsFormFoot
             status={
               error ? (
-                <span role="alert" className="text-danger">{t("activity.error", { message: error })}</span>
+                <span role="alert" className="text-bui-danger">{t("activity.error", { message: error })}</span>
               ) : total > entries.length ? (
                 t("activity.more", { shown: String(entries.length), total: String(total) })
               ) : undefined
@@ -152,39 +150,37 @@ export function ActivitySection() {
   return (
     <Card title={t("activity.title")} subtitle={t("activity.subtitle", { days: String(days ?? 180) })}>
       <div className="flex flex-wrap items-end gap-2">
-        <label className="flex flex-col gap-1 text-[12px] text-ink-secondary">
+        <label className="flex flex-col gap-1 text-[12px] text-bui-muted">
           {t("activity.who")}
-          <input value={filters.who} onChange={(e) => set({ who: e.target.value })} placeholder={t("activity.whoPlaceholder")} className={cn(inputClass, "w-44")} />
+          <BuiInput value={filters.who} onChange={(who) => set({ who })} allowClear placeholder={t("activity.whoPlaceholder")} className="w-44" />
         </label>
-        <label className="flex flex-col gap-1 text-[12px] text-ink-secondary">
+        <label className="flex flex-col gap-1 text-[12px] text-bui-muted">
           {t("activity.what")}
           <Select value={filters.what} onChange={(e) => set({ what: e.target.value as ActivityWhat })}>
             {ACTIVITY_WHATS.map((what) => <option key={what} value={what}>{t(`activity.what.${what}` as LocaleKey)}</option>)}
           </Select>
         </label>
-        <label className="flex flex-col gap-1 text-[12px] text-ink-secondary">
+        <label className="flex flex-col gap-1 text-[12px] text-bui-muted">
           {t("activity.from")}
-          <input type="date" value={filters.from} max={filters.to || undefined} onChange={(e) => set({ from: e.target.value })} className={inputClass} />
+          <BuiDatePicker value={filters.from} maxDate={filters.to || undefined} onChange={(from) => set({ from })} aria-label={t("activity.from")} />
         </label>
-        <label className="flex flex-col gap-1 text-[12px] text-ink-secondary">
+        <label className="flex flex-col gap-1 text-[12px] text-bui-muted">
           {t("activity.to")}
-          <input type="date" value={filters.to} min={filters.from || undefined} onChange={(e) => set({ to: e.target.value })} className={inputClass} />
+          <BuiDatePicker value={filters.to} minDate={filters.from || undefined} onChange={(to) => set({ to })} aria-label={t("activity.to")} />
         </label>
-        <button type="button" onClick={() => void load()} disabled={loading} aria-label={t("activity.refresh")} title={t("activity.refresh")} className="cursor-pointer rounded-md p-2 text-ink-secondary interaction:bg-raised/50 hover:text-ink disabled:opacity-50">
-          {loading ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
-        </button>
-        <a href={`/api/admin-activity.csv${query}`} download className="ui-button interaction:bg-raised/50">
+        <BuiButton variant="ghost" size="sm" loading={loading} disabled={loading} onClick={() => void load()} aria-label={t("activity.refresh")} title={t("activity.refresh")} icon={<RefreshCw size={14} />} />
+        <a href={`/api/admin-activity.csv${query}`} download className="bui-btn bui-btn-sm">
           <Download size={13} aria-hidden="true" />{t("activity.export")}
         </a>
       </div>
-      {error && <p role="alert" className="mt-3 text-[13px] text-danger">{t("activity.error", { message: error })}</p>}
-      {!error && entries.length === 0 && !loading && <p className="mt-4 text-[13px] text-ink-secondary">{t("activity.empty")}</p>}
+      {error && <p role="alert" className="mt-3 text-[13px] text-bui-danger">{t("activity.error", { message: error })}</p>}
+      {!error && entries.length === 0 && !loading && <p className="mt-4 text-[13px] text-bui-muted">{t("activity.empty")}</p>}
       {entries.length > 0 && (
         <ul className="mt-3 flex flex-col">
           {entries.map((entry, index) => <ActivityRow key={`${entry.at}-${index}`} entry={entry} />)}
         </ul>
       )}
-      {total > entries.length && <p className="mt-3 text-[12px] text-ink-secondary">{t("activity.more", { shown: String(entries.length), total: String(total) })}</p>}
+      {total > entries.length && <p className="mt-3 text-[12px] tabular-nums text-bui-muted">{t("activity.more", { shown: String(entries.length), total: String(total) })}</p>}
     </Card>
   );
 }

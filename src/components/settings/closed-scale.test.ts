@@ -97,18 +97,7 @@ const FILES = [
 ];
 
 /** Known debt: how many off-scale classes each file still has. Lower a count when you fix one; never raise it. */
-const DEBT: Record<string, number> = {
-  "src/components/ActivitySection.tsx": 4,
-  "src/components/ImportSettings.tsx": 8,
-  "src/components/LocalComputerSection.tsx": 11,
-  "src/components/OrganizationSettings.tsx": 3,
-  "src/components/PhoneDevicesSection.tsx": 5,
-  "src/components/ProfileSettings.tsx": 2,
-  "src/components/SkinPicker.tsx": 5,
-  "src/components/UsageSection.tsx": 11,
-  "src/components/VpsComputersCard.tsx": 5,
-  "src/components/WorkspaceBackupSettings.tsx": 1,
-};
+const DEBT: Record<string, number> = {};
 
 describe("Settings' closed scales (§6.8)", () => {
   it.each(FILES)("%s adds no class outside the scales", (file) => {

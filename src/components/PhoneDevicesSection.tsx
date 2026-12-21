@@ -1,6 +1,6 @@
 import { OverlayPresence } from "@/components/ModalPresence";
 import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { BuiButton } from "@/beautiful";
+import { BuiButton, BuiRadio } from "@/beautiful";
 import { t } from "@/lib/i18n";
 import { SettingsSkeletonCard } from "./settings/SettingsStates";
 import { cn } from "@/lib/cn";
@@ -100,17 +100,17 @@ export function RouteNotices({ c, notices }: { c: PhoneSetupController; notices:
   return (
     <div className="flex flex-col gap-2" data-route-notices="">
       {notices.map((route) => (
-        <div key={route} role="status" data-route-notice={route} className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-inset px-3 py-2.5 text-[13px] text-ink">
+        <div key={route} role="status" data-route-notice={route} className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-bui-inset px-3 py-2 text-[13px] text-bui-ink">
           <span className="min-w-0">{t(NOTICE_KEY[route])}</span>
           <span className="flex shrink-0 gap-2">
-            <button type="button" disabled={c.busy} className="rounded-lg border border-hairline/40 px-2.5 py-1 text-[12px] interaction:bg-raised/50 disabled:opacity-40"
+            <BuiButton size="xs" disabled={c.busy}
               onClick={() => void c.act((companion) => (route === "tailscale" ? setCompanionTailscale(companion, false) : companion.setRoute?.(route, false) ?? companion.state()))}>
               {t("remote.notice.turnOff")}
-            </button>
-            <button type="button" disabled={c.busy} className="rounded-lg px-2.5 py-1 text-[12px] text-ink-secondary interaction:bg-raised/50 disabled:opacity-40"
+            </BuiButton>
+            <BuiButton variant="ghost" size="xs" disabled={c.busy}
               onClick={() => void c.act((companion) => companion.dismissNotice?.(route) ?? companion.state())}>
               {t("common.ok")}
-            </button>
+            </BuiButton>
           </span>
         </div>
       ))}
@@ -207,7 +207,7 @@ function RouteRow({ c, state, route, blocked, onSignIn }: { c: PhoneSetupControl
   if (needsSignIn && !current?.on && !blocked) {
     return (
       <SettingRow title={t(ROUTE_TEXT[route].name, { app: productName() })} subtitle={t(ROUTE_LINE[route])} inertText={t("phone.pair.needsSignInLine", { app: productName() })}
-        inert={<>{t("phone.pair.needsSignInLine", { app: productName() })}{onSignIn && <>{" "}<button type="button" className="pointer-events-auto cursor-pointer text-accent-text hover:underline" data-relay-sign-in="" onClick={onSignIn}>{t("phone.pair.signIn")}</button></>}</>}>
+        inert={<>{t("phone.pair.needsSignInLine", { app: productName() })}{onSignIn && <>{" "}<BuiButton variant="link" size="xs" className="pointer-events-auto" data-relay-sign-in="" onClick={onSignIn}>{t("phone.pair.signIn")}</BuiButton></>}</>}>
         <span data-route-row={route} className="contents"><Switch checked={false} aria-label={t(ROUTE_TEXT[route].name, { app: productName() })} tabIndex={-1} /></span>
       </SettingRow>
     );
@@ -242,19 +242,19 @@ function RouteCard({ route, chosen, disabled, onChoose, needs, action, hint }: {
 }) {
   return (
     <div data-route-card={route} data-chosen={chosen ? "" : undefined}
-      className={cn("flex flex-col gap-1 rounded-[12px] bg-menu px-4 py-3", chosen ? "shadow-[inset_0_0_0_1px_var(--color-ink)]" : "shadow-[inset_0_0_0_0.5px_var(--settings-edge)]")}>
+      className={cn("flex flex-col gap-1 rounded-[12px] bg-bui-surface px-4 py-3", chosen ? "shadow-[inset_0_0_0_1px_var(--b-ink)]" : "shadow-[inset_0_0_0_0.5px_var(--b-line)]")}>
       <label className={cn("flex items-start gap-3", disabled ? "cursor-default" : "cursor-pointer")}>
-        <input type="radio" name="pair-route" value={route} checked={chosen} disabled={disabled} onChange={onChoose}
-          className="mt-0.5 size-4 shrink-0 accent-[var(--color-ink)] disabled:opacity-40" />
+        <BuiRadio name="pair-route" value={route} checked={chosen} disabled={disabled} onChange={onChoose}
+          className="mt-0.5 shrink-0" />
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className={cn("text-[14px] leading-5", disabled ? "text-ink-secondary" : "text-ink")}>{t(ROUTE_TEXT[route].name, { app: productName() })}</span>
+          <span className={cn("text-[14px] leading-5", disabled ? "text-bui-muted" : "text-bui-ink")}>{t(ROUTE_TEXT[route].name, { app: productName() })}</span>
           {/* One measure for the card's text: the line wraps like the hint under it (no early "pretty" wrap). */}
-          <span className="text-[13px] leading-[18px] text-ink-secondary [text-wrap-style:auto]">{keepWhole(t(ROUTE_LINE[route]))}</span>
-          {needs && <span className="text-[12px] leading-4 text-ink-secondary">{needs}</span>}
-          {hint && <span className="mt-1 text-[12px] leading-4 text-ink-secondary">{hint}</span>}
+          <span className="text-[13px] leading-[18px] text-bui-muted [text-wrap-style:auto]">{keepWhole(t(ROUTE_LINE[route]))}</span>
+          {needs && <span className="text-[12px] leading-4 text-bui-muted">{needs}</span>}
+          {hint && <span className="mt-1 text-[12px] leading-4 text-bui-muted">{hint}</span>}
         </span>
       </label>
-      {action && <div className="pl-7">{action}</div>}
+      {action && <div className="ps-7">{action}</div>}
     </div>
   );
 }
@@ -342,7 +342,7 @@ export function PairDeviceDialog({ c, state, onClose, secureAddress = false, loc
         <div data-pair-dialog={step} className="flex flex-col gap-3">
           {step === "consent" ? (
             <>
-              <p className="text-[13px] leading-[18px] text-ink-secondary">{t("phone.pair.howReach")}</p>
+              <p className="text-[13px] leading-[18px] text-bui-muted">{t("phone.pair.howReach")}</p>
               <div role="radiogroup" aria-label={t("phone.pair.howReach")} className="flex flex-col gap-2">
                 <RouteCard route="wifi" chosen={picked === "wifi"} onChoose={() => setPicked("wifi")}
                   hint={localHint ? <span data-local-network-hint="">{t("phone.pair.localNetworkHint", { app: productName() })}</span> : undefined} />
@@ -355,15 +355,15 @@ export function PairDeviceDialog({ c, state, onClose, secureAddress = false, loc
                     )} />
                 )}
               </div>
-              <p className="text-[12px] leading-4 text-ink-secondary">{t("phone.pair.footShort")}</p>
-              {c.error && <p role="alert" className="text-[12px] leading-4 text-danger">{c.error}</p>}
+              <p className="text-[12px] leading-4 text-bui-muted">{t("phone.pair.footShort")}</p>
+              {c.error && <p role="alert" className="text-[12px] leading-4 text-bui-danger">{c.error}</p>}
             </>
           ) : step === "sign-in" ? (
             <PhoneSetupFlowView controller={c} />
           ) : (
             <>
               <PhoneSetupFlowView controller={c} />
-              <div className="text-[12px] leading-4 text-ink-secondary">{reachLine(state)}</div>
+              <div className="text-[12px] leading-4 text-bui-muted">{reachLine(state)}</div>
             </>
           )}
         </div>
@@ -372,13 +372,13 @@ export function PairDeviceDialog({ c, state, onClose, secureAddress = false, loc
   }
   const dialog = (
     <div ref={root} role="dialog" aria-modal="true" aria-label={title}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-bui-scrim p-4"
       data-pair-dialog={step} data-settings-look="simple">
-      <div className="relative flex max-h-full w-full max-w-[440px] flex-col gap-4 overflow-y-auto rounded-2xl border-[0.5px] border-(--settings-edge) bg-app p-6 shadow-xl">
+      <div className="relative flex max-h-full w-full max-w-[440px] flex-col gap-4 overflow-y-auto rounded-2xl border border-bui-line bg-bui-page p-6 shadow-bui-overlay">
         <DialogTitle title={title} onClose={close} />
         {step === "consent" ? (
           <>
-            <p className="text-[13px] leading-[18px] text-ink-secondary">{t("phone.pair.howReach")}</p>
+            <p className="text-[13px] leading-[18px] text-bui-muted">{t("phone.pair.howReach")}</p>
             <div role="radiogroup" aria-label={t("phone.pair.howReach")} className="flex flex-col gap-2">
               <RouteCard route="wifi" chosen={picked === "wifi"} onChoose={() => setPicked("wifi")}
                 hint={localHint ? <span data-local-network-hint="">{t("phone.pair.localNetworkHint", { app: productName() })}</span> : undefined} />
@@ -386,16 +386,16 @@ export function PairDeviceDialog({ c, state, onClose, secureAddress = false, loc
                 <RouteCard route="relay" chosen={picked === "relay"} disabled={!signedIn} onChoose={() => setPicked("relay")}
                   needs={signedIn ? undefined : t("phone.pair.needsSignIn", { app: productName() })}
                   action={!signedIn && (
-                    <button type="button" className="ui-button ui-button-md mt-1 rounded-full" data-pair-sign-in=""
-                      onClick={() => { setStep("sign-in"); c.start(); }}>{t("phone.pair.signIn")}</button>
+                    <BuiButton size="sm" className="mt-1" data-pair-sign-in=""
+                      onClick={() => { setStep("sign-in"); c.start(); }}>{t("phone.pair.signIn")}</BuiButton>
                   )} />
               )}
             </div>
-            <p className="text-[12px] leading-4 text-ink-secondary">{t("phone.pair.footShort")}</p>
-            {c.error && <p role="alert" className="text-[12px] leading-4 text-danger">{c.error}</p>}
+            <p className="text-[12px] leading-4 text-bui-muted">{t("phone.pair.footShort")}</p>
+            {c.error && <p role="alert" className="text-[12px] leading-4 text-bui-danger">{c.error}</p>}
             <div className="flex justify-end gap-2">
-              <button type="button" className="ui-button" onClick={close}>{t("common.cancel")}</button>
-              <button type="button" disabled={c.busy} onClick={() => void begin()} className="ui-button ui-button-primary" data-pair-turn-on="">{t("phone.pair.turnOnShow")}</button>
+              <BuiButton size="sm" onClick={close}>{t("common.cancel")}</BuiButton>
+              <BuiButton variant="primary" size="sm" disabled={c.busy} onClick={() => void begin()} data-pair-turn-on="">{t("phone.pair.turnOnShow")}</BuiButton>
             </div>
           </>
         ) : step === "sign-in" ? (
@@ -403,9 +403,9 @@ export function PairDeviceDialog({ c, state, onClose, secureAddress = false, loc
         ) : (
           <>
             <PhoneSetupFlowView controller={c} />
-            <div className="text-[12px] leading-4 text-ink-secondary">{reachLine(state)}</div>
+            <div className="text-[12px] leading-4 text-bui-muted">{reachLine(state)}</div>
             <div className="flex justify-end">
-              <button type="button" className="ui-button ui-button-primary" onClick={close}>{t("devices.pair.done")}</button>
+              <BuiButton variant="primary" size="sm" onClick={close}>{t("devices.pair.done")}</BuiButton>
             </div>
           </>
         )}
@@ -422,11 +422,11 @@ export function OpenCodeRow({ c, state }: { c: PhoneSetupController; state: Comp
   const until = new Date(pairing.expiresAt).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
   return (
     <div className="flex min-h-11 items-center justify-between gap-6 px-4 py-3" data-open-code="">
-      <div className="min-w-0 text-[14px] leading-5 text-ink">
+      <div className="min-w-0 text-[14px] leading-5 text-bui-ink">
         {t("devices.openCode", { until })}
       </div>
-      <button type="button" className="settings-quiet cursor-pointer" data-danger="" disabled={c.busy}
-        onClick={() => void c.act((companion) => companion.pairing(false, pairing.token))}>{t("devices.revoke")}</button>
+      <BuiButton variant="ghost" size="sm" danger data-danger="" disabled={c.busy}
+        onClick={() => void c.act((companion) => companion.pairing(false, pairing.token))}>{t("devices.revoke")}</BuiButton>
     </div>
   );
 }
@@ -450,7 +450,6 @@ export function PhoneDevicesSection({ profileEmail = "", focusRequest = 0, place
   top?: React.ReactNode;
   localOnly?: boolean;
 }) {
-  const inSettings = useContext(SettingsLook);
   const c = usePhoneSetupController(profileEmail);
   const state = c.state;
   const pairingFlow = useRef<HTMLDivElement>(null);
@@ -504,7 +503,7 @@ export function PhoneDevicesSection({ profileEmail = "", focusRequest = 0, place
   const moreOpen = moreOpenAsked ?? (tailscaleOn || httpsOn);
   const pairAgain = c.busy || remoteBlocked ? undefined : () => setPairing("device");
   const notices = (state.notices ?? []).filter((route) => !localOnly || (route !== "relay" && route !== "https"));
-  const pairButton = inSettings ? (
+  const pairButton = (
     <BuiButton
       variant="primary"
       size="sm"
@@ -519,12 +518,6 @@ export function PhoneDevicesSection({ profileEmail = "", focusRequest = 0, place
     >
       {t("phone.pair.button")}
     </BuiButton>
-  ) : (
-    <button type="button" aria-disabled={c.busy || Boolean(remoteBlocked) || undefined} disabled={c.busy} title={managedBy ?? undefined}
-      onClick={() => { if (!remoteBlocked) setPairing("device"); }}
-      className={cn("ui-button ui-button-primary", remoteBlocked && "opacity-40")} data-pair-device="" data-phone-pairing-action="" data-settings-drop="">
-      {t("phone.pair.button")}
-    </button>
   );
 
   return (
@@ -542,9 +535,9 @@ export function PhoneDevicesSection({ profileEmail = "", focusRequest = 0, place
       ) : (
         <SettingsGroup label={t("devices.paired")} block="paired" actions={pairButton}>
           {!localOnly && showTunnelRetiredNotice(c.account, state) && (
-            <p role="status" data-devices-notice="tunnel-retired" className="px-4 text-[12px] leading-4 text-warning">{t("remote.devices.retiredShort")}</p>
+            <p role="status" data-devices-notice="tunnel-retired" className="px-4 text-[12px] leading-4 text-bui-warning">{t("remote.devices.retiredShort")}</p>
           )}
-          {remoteBlocked && <p role="status" className="px-4 text-[12px] leading-4 text-ink-secondary">{remoteBlocked}</p>}
+          {remoteBlocked && <p role="status" className="px-4 text-[12px] leading-4 text-bui-muted">{remoteBlocked}</p>}
           {state.pairing && <SettingsRows><OpenCodeRow c={c} state={state} /></SettingsRows>}
           <PairedPhones c={c} state={state} onPairAgain={pairAgain} />
         </SettingsGroup>
@@ -572,9 +565,9 @@ export function PhoneDevicesSection({ profileEmail = "", focusRequest = 0, place
                 <SettingRow title="Tailscale" subtitle={<>{t("remote.tailscaleSwitch.short", { app: productName() })}{" "}<LearnMore href={TAILSCALE_HELP} /></>}
                   message={tailscaleStatus.kind !== "off" ? <span data-tailscale-status={tailscaleStatus.kind} aria-live="polite">{tailscaleStatus.title}{tailscaleStatus.detail ? ` ${tailscaleStatus.detail}` : ""}</span> : undefined}>
                   <span data-route-row="tailscale" className="contents">
-                    {tailscaleStatus.kind === "not-installed" && <a href="https://tailscale.com/download" target="_blank" rel="noreferrer" className="ui-button">{t("remote.tailscale.getIt")}</a>}
+                    {tailscaleStatus.kind === "not-installed" && <a href="https://tailscale.com/download" target="_blank" rel="noreferrer" className="bui-btn bui-btn-sm">{t("remote.tailscale.getIt")}</a>}
                     {tailscaleOn && tailscaleStatus.kind !== "error" && tailscaleStatus.kind !== "not-installed" && (
-                      <button type="button" className="settings-quiet cursor-pointer" disabled={c.busy || c.accountBusy} onClick={c.refreshTailscale}>{c.busy ? t("common.checking") : t("remote.checkAgain")}</button>
+                      <BuiButton variant="ghost" size="sm" disabled={c.busy || c.accountBusy} onClick={c.refreshTailscale}>{c.busy ? t("common.checking") : t("remote.checkAgain")}</BuiButton>
                     )}
                     <Switch checked={tailscaleOn} aria-label="Tailscale" disabled={c.busy || c.accountBusy || (Boolean(managedBy) && !tailscaleOn)}
                       onClick={() => void c.act((companion) => setCompanionTailscale(companion, !tailscaleOn))} />
@@ -584,13 +577,13 @@ export function PhoneDevicesSection({ profileEmail = "", focusRequest = 0, place
                   message={(httpsOn && hosted) || c.account?.status === "ready" || accountActionError ? <>
                     {httpsOn && hosted ? t("devices.route.httpsOn", { address: endpointHost(hosted.url) }) : null}
                     {c.account?.status === "ready" && <span className="block">{t("devices.route.httpsAccount", { app: productName() })}</span>}
-                    {accountActionError && <span className="block text-danger">{accountActionError}</span>}
+                    {accountActionError && <span className="block text-bui-danger">{accountActionError}</span>}
                   </> : undefined}>
                   <span data-route-row="https" className="contents">
                     {httpsOn ? (
-                      <button type="button" className="ui-button" disabled={c.busy} onClick={() => void c.act((companion) => setRoute(companion, "https", false))}>{t("devices.route.turnOff")}</button>
+                      <BuiButton size="sm" disabled={c.busy} onClick={() => void c.act((companion) => setRoute(companion, "https", false))}>{t("devices.route.turnOff")}</BuiButton>
                     ) : (
-                      <button type="button" className="ui-button" disabled={c.busy || c.accountBusy || Boolean(managedBy)} onClick={() => setPairing("https")}>{t("devices.route.setUp")}</button>
+                      <BuiButton size="sm" disabled={c.busy || c.accountBusy || Boolean(managedBy)} onClick={() => setPairing("https")}>{t("devices.route.setUp")}</BuiButton>
                     )}
                   </span>
                 </SettingRow>}
@@ -600,7 +593,7 @@ export function PhoneDevicesSection({ profileEmail = "", focusRequest = 0, place
       )}
       <TailnetComputers c={c} state={state} blocked={managedBy} simple={false} status={tailscaleStatus} />
       <PhonesList />
-      {(c.error || state.error) && <div className="px-4 text-[12px] leading-4 text-danger">{c.error ?? state.error}</div>}
+      {(c.error || state.error) && <div className="px-4 text-[12px] leading-4 text-bui-danger">{c.error ?? state.error}</div>}
     </div>
   );
 }
@@ -620,15 +613,15 @@ export function StepRow({ step, title, subtitle, reason, children }: { step: num
   return (
     <div role="group" aria-label={title} data-step-row={step} className="flex min-h-16 items-center gap-3 px-4 py-3">
       <span className="flex size-8 shrink-0 items-center justify-center self-center @max-[480px]/rows:-mt-1.5 @max-[480px]/rows:self-start">
-        <span aria-hidden="true" className="flex size-5 items-center justify-center rounded-full bg-ink/[0.06] text-[12px] font-medium leading-4 text-ink-secondary">{step}</span>
+        <span aria-hidden="true" className="flex size-5 items-center justify-center rounded-full bg-bui-inset text-[12px] font-medium leading-4 text-bui-muted">{step}</span>
       </span>
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-6 gap-y-2">
         <div className="flex min-w-[min(100%,7rem)] flex-1 flex-col gap-0.5">
-          <span className="text-[14px] leading-5 text-ink">{title}</span>
-          <span className="text-[13px] leading-[18px] text-ink-secondary">{subtitle}</span>
-          {reason && <span className="text-[12px] leading-4 text-ink-secondary">{reason}</span>}
+          <span className="text-[14px] leading-5 text-bui-ink">{title}</span>
+          <span className="text-[13px] leading-[18px] text-bui-muted">{subtitle}</span>
+          {reason && <span className="text-[12px] leading-4 text-bui-muted">{reason}</span>}
         </div>
-        {children != null && <div className="ml-auto flex shrink-0 items-center gap-2">{children}</div>}
+        {children != null && <div className="ms-auto flex shrink-0 items-center gap-2">{children}</div>}
       </div>
     </div>
   );

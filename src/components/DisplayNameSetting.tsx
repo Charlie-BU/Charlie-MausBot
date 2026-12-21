@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from "react";
+import { BuiInput } from "@/beautiful";
 import { api, useStore } from "@/state/store";
 import { t } from "@/lib/i18n";
-import { SETTINGS_INPUT } from "./SettingsPrimitives";
 
 interface OwnName { displayName: string; shownAs: string }
 
@@ -32,11 +32,11 @@ export function DisplayNameSetting() {
   };
   return (
     <div className="flex flex-col gap-1 px-4 py-[13px]">
-      <label id={label} htmlFor={`${label}-input`} className="text-[14px] text-ink">{t("settings.profile.displayName")}</label>
-      <input id={`${label}-input`} aria-labelledby={label} value={draft} maxLength={60} placeholder={own.shownAs}
-        onChange={(event) => setDraft(event.target.value)} onBlur={save} className={SETTINGS_INPUT} />
-      <div className="text-[12px] text-ink-secondary">{t("settings.profile.displayNameHelp")}</div>
-      {failed && <div role="alert" className="text-[12px] text-danger">{t("settings.profile.displayNameError")}</div>}
+      <label id={label} htmlFor={`${label}-input`} className="text-[14px] text-bui-ink">{t("settings.profile.displayName")}</label>
+      <BuiInput id={`${label}-input`} aria-labelledby={label} value={draft} maxLength={60} placeholder={own.shownAs}
+        onChange={setDraft} onBlur={save} />
+      <div className="text-[12px] text-bui-muted">{t("settings.profile.displayNameHelp")}</div>
+      {failed && <div role="alert" className="text-[12px] text-bui-danger">{t("settings.profile.displayNameError")}</div>}
     </div>
   );
 }

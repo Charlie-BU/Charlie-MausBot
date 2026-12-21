@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Check, Circle, X } from "lucide-react";
 
+import { BuiButton } from "@/beautiful";
 import { desktopAppVersion } from "@/lib/app-links";
 import { cn } from "@/lib/cn";
 import { copyText } from "@/lib/copy-text";
@@ -30,18 +31,18 @@ export function RemoteAccessSteps({ diagnosis, className }: { diagnosis: RemoteA
     if (result !== "empty") setCopied(result);
   };
   return (
-    <div className={cn("flex flex-col gap-3 text-left", className)} data-remote-access-check="">
+    <div className={cn("flex flex-col gap-3 text-start", className)} data-remote-access-check="">
       <ol className="flex flex-col gap-2">
         {diagnosis.steps.map((step) => {
           const Icon = ICON[step.result];
           return (
-            <li key={step.id} data-step={step.id} data-result={step.result} className="flex items-start gap-2.5">
-              <Icon size={14} aria-hidden="true" className={cn("mt-[3px] shrink-0", step.result === "ok" ? "text-success" : step.result === "failed" ? "text-danger" : "text-ink-tertiary")} />
+            <li key={step.id} data-step={step.id} data-result={step.result} className="flex items-start gap-2">
+              <Icon size={14} aria-hidden="true" className={cn("mt-[3px] shrink-0", step.result === "ok" ? "text-bui-success" : step.result === "failed" ? "text-bui-danger" : "text-bui-faint")} />
               <span className="flex min-w-0 flex-col">
-                <span className="text-[13px] leading-[18px] text-ink">
+                <span className="text-[13px] leading-[18px] text-bui-ink">
                   {step.label}<span className="sr-only">{`: ${remoteAccessStepMark(step.result)}`}</span>
                 </span>
-                <span className="text-[12px] leading-4 text-ink-secondary">{step.reason}</span>
+                <span className="text-[12px] leading-4 text-bui-muted">{step.reason}</span>
               </span>
             </li>
           );
@@ -49,15 +50,15 @@ export function RemoteAccessSteps({ diagnosis, className }: { diagnosis: RemoteA
       </ol>
       {diagnosis.next.length > 0 && (
         <div className="flex flex-col gap-1">
-          <span className="text-[12px] font-medium leading-4 text-ink-secondary">{t("remote.diagnosis.nextTitle")}</span>
-          <ul className="flex list-disc flex-col gap-1 ps-4 text-[12px] leading-4 text-ink-secondary">
+          <span className="text-[12px] font-medium leading-4 text-bui-muted">{t("remote.diagnosis.nextTitle")}</span>
+          <ul className="flex list-disc flex-col gap-1 ps-4 text-[12px] leading-4 text-bui-muted">
             {diagnosis.next.map((line) => <li key={line}>{line}</li>)}
           </ul>
         </div>
       )}
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" className="ui-button" data-copy-diagnostics="" onClick={() => void copy()}>{t("remote.diagnosis.copy")}</button>
-        <span role="status" className="text-[12px] leading-4 text-ink-secondary">
+        <BuiButton size="sm" data-copy-diagnostics="" onClick={() => void copy()}>{t("remote.diagnosis.copy")}</BuiButton>
+        <span role="status" className="text-[12px] leading-4 text-bui-muted">
           {copied === "copied" ? t("remote.diagnosis.copied") : copied === "failed" ? t("common.copyFailed") : t("remote.diagnosis.copyNote")}
         </span>
       </div>
@@ -76,7 +77,7 @@ export function RemoteAccessCheckRow({ account, state }: { account: CompanionAcc
   const diagnosis = diagnoseRemoteAccess(remoteAccessFacts(account, state));
   return (
     <SettingsFoldRow id="connection-check" title={t("remote.diagnosis.title")} subtitle={t("remote.diagnosis.subtitle")} open={open} onToggle={() => setOpen(!open)}
-      value={<span data-remote-access-headline="" className={cn("max-w-[16rem] truncate", diagnosis.failed && "text-danger")}>{diagnosis.headline}</span>}>
+      value={<span data-remote-access-headline="" className={cn("max-w-[16rem] truncate", diagnosis.failed && "text-bui-danger")}>{diagnosis.headline}</span>}>
       <div className="px-4 py-3"><RemoteAccessSteps diagnosis={diagnosis} /></div>
     </SettingsFoldRow>
   );

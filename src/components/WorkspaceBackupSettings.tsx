@@ -1,16 +1,15 @@
 import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { Loader2 } from "lucide-react";
-import { BuiButton, BuiCollapse } from "@/beautiful";
+import { BuiButton, BuiCollapse, BuiInput } from "@/beautiful";
 import type { WorkspaceBackupSummary } from "../../shared/workspace-backup";
 import { api } from "@/state/store";
 import { intlLocale, t } from "@/lib/i18n";
 import { applyWorkspaceClientState, collectWorkspaceClientState, WORKSPACE_RESTORE_MARKER } from "@/lib/workspace-backup-client";
 import { OverlayPresence } from "./ModalPresence";
-import { LearnMore, SETTINGS_INPUT, SettingRow, SettingsField, SettingsLook, SettingsRows } from "./SettingsPrimitives";
+import { LearnMore, SettingRow, SettingsField, SettingsLook, SettingsRows } from "./SettingsPrimitives";
 import { DialogTitle, SettingsDialog } from "./settings/SettingsDialog";
 
 type BackupStatus = { busy: boolean; pendingRestore?: boolean; restarts?: boolean; lastRestoreId?: string };
-const buttonClass = "cursor-pointer inline-flex items-center justify-center gap-2 rounded-lg bg-accent px-3 py-2 text-[13px] font-medium text-accent-ink disabled:opacity-40";
 const validPassword = (value: string) => value.length >= 12 && value.length <= 1024;
 
 /** A renderer reload cannot apply a restore; the owning server must restart. A server that restarts itself (My Cloud)
@@ -55,34 +54,34 @@ export function WorkspaceBackupRestartNotice({ onRetry, serverRestarts = false }
   };
   return <div role="status" className="flex max-w-lg flex-col gap-4 text-[14px]">
     <p>{t(relaunch ? "backup.restartDesktop" : "backup.restart")}</p>
-    {relaunch && <button type="button" className={`${buttonClass} self-start`} disabled={restarting} onClick={() => void restart()}>{restarting ? t("settings.updates.restartingShort") : t("backup.restartAction")}</button>}
-    {!relaunch && onRetry && <button type="button" className={`${buttonClass} self-start`} onClick={onRetry}>{t("connectors.action.retry")}</button>}
-    {error && <p role="alert" className="text-[13px] text-danger">{t("backup.restartFailed")}</p>}
+    {relaunch && <BuiButton variant="primary" size="sm" className="self-start" disabled={restarting} onClick={() => void restart()}>{restarting ? t("settings.updates.restartingShort") : t("backup.restartAction")}</BuiButton>}
+    {!relaunch && onRetry && <BuiButton variant="primary" size="sm" className="self-start" onClick={onRetry}>{t("connectors.action.retry")}</BuiButton>}
+    {error && <p role="alert" className="text-[13px] text-bui-danger">{t("backup.restartFailed")}</p>}
   </div>;
 }
 
 export function WorkspaceBackupSummaryView({ summary }: { summary: WorkspaceBackupSummary }) {
-  return <div className="rounded-[10px] p-4" style={{ background: "var(--b-inset, var(--color-inset))", boxShadow: "var(--b-shadow-hairline, inset 0 0 0 0.5px var(--color-hairline))" }}>
-    <h3 className="text-[13.5px] font-semibold text-ink">{t("backup.preview")}</h3>
+  return <div className="rounded-[10px] p-4" style={{ background: "var(--b-inset)", boxShadow: "var(--b-shadow-hairline)" }}>
+    <h3 className="text-[13.5px] font-semibold text-bui-ink">{t("backup.preview")}</h3>
     <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-[13px] tabular-nums">
-      <dt className="text-ink-secondary">{t("backup.date")}</dt><dd className="break-words text-ink">{new Date(summary.createdAt).toLocaleString(intlLocale())}</dd>
-      <dt className="text-ink-secondary">{t("backup.version")}</dt><dd className="text-ink">{summary.appVersion}</dd>
-      <dt className="text-ink-secondary">{t("backup.bots")}</dt><dd className="text-ink">{summary.bots}</dd>
-      <dt className="text-ink-secondary">{t("backup.groups")}</dt><dd className="text-ink">{summary.groups}</dd>
-      <dt className="text-ink-secondary">{t("backup.threads")}</dt><dd className="text-ink">{summary.threads}</dd>
-      <dt className="text-ink-secondary">{t("backup.messages")}</dt><dd className="text-ink">{summary.messages}</dd>
-      <dt className="text-ink-secondary">{t("backup.files")}</dt><dd className="text-ink">{summary.files}</dd>
-      <dt className="text-ink-secondary">{t("backup.bytes")}</dt><dd className="text-ink">{summary.bytes.toLocaleString(intlLocale())}</dd>
+      <dt className="text-bui-muted">{t("backup.date")}</dt><dd className="break-words text-bui-ink">{new Date(summary.createdAt).toLocaleString(intlLocale())}</dd>
+      <dt className="text-bui-muted">{t("backup.version")}</dt><dd className="text-bui-ink">{summary.appVersion}</dd>
+      <dt className="text-bui-muted">{t("backup.bots")}</dt><dd className="text-bui-ink">{summary.bots}</dd>
+      <dt className="text-bui-muted">{t("backup.groups")}</dt><dd className="text-bui-ink">{summary.groups}</dd>
+      <dt className="text-bui-muted">{t("backup.threads")}</dt><dd className="text-bui-ink">{summary.threads}</dd>
+      <dt className="text-bui-muted">{t("backup.messages")}</dt><dd className="text-bui-ink">{summary.messages}</dd>
+      <dt className="text-bui-muted">{t("backup.files")}</dt><dd className="text-bui-ink">{summary.files}</dd>
+      <dt className="text-bui-muted">{t("backup.bytes")}</dt><dd className="text-bui-ink">{summary.bytes.toLocaleString(intlLocale())}</dd>
     </dl>
-    {summary.warnings.length > 0 && <ul className="mt-3 list-disc space-y-1 pl-4 text-[12px] text-warning">{summary.warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul>}
-    {summary.exclusions.length > 0 && <div className="mt-3 text-[12px] text-ink-secondary"><p className="font-medium">{t("backup.exclusions")}</p><ul className="mt-1 list-disc space-y-1 pl-4">{summary.exclusions.map((exclusion, index) => <li key={index}>{exclusion}</li>)}</ul></div>}
+    {summary.warnings.length > 0 && <ul className="mt-3 list-disc space-y-1 ps-4 text-[12px] text-bui-warning">{summary.warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul>}
+    {summary.exclusions.length > 0 && <div className="mt-3 text-[12px] text-bui-muted"><p className="font-medium">{t("backup.exclusions")}</p><ul className="mt-1 list-disc space-y-1 ps-4">{summary.exclusions.map((exclusion, index) => <li key={index}>{exclusion}</li>)}</ul></div>}
   </div>;
 }
 
 function AppBackupDialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   return (
-    <div role="dialog" aria-modal="true" aria-label={title} className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4">
-      <div className="flex w-full max-w-[460px] flex-col gap-3 rounded-2xl bg-panel p-5 shadow-xl">
+    <div role="dialog" aria-modal="true" aria-label={title} className="fixed inset-0 z-50 flex items-center justify-center bg-bui-scrim p-4">
+      <div className="flex w-full max-w-[460px] flex-col gap-3 rounded-2xl bg-bui-surface p-5 shadow-bui-overlay">
         <DialogTitle title={title} onClose={onClose} />
         {children}
       </div>
@@ -215,48 +214,33 @@ export function WorkspaceBackupSettings({ layout = BOTH_ROWS }: { layout?: (rows
           ) : (
             more && <span data-backup-more="" className="flex flex-col gap-1"><span>{t("backup.scope")}</span><span>{t("backup.excluded")}</span><span>{t("backup.privacy")}</span></span>
           )}
-          {download && <a href={download.url} download={download.filename} className="break-all text-accent-text hover:underline">{t("backup.downloadAgain", { filename: download.filename })}</a>}
-          {(!status || status.busy) && <span role="status">{status?.busy ? t("backup.serverBusy") : t("backup.checkStatus")}{" "}<button type="button" onClick={() => void refresh()} className="cursor-pointer text-accent-text hover:underline">{t("connectors.action.retry")}</button></span>}
-          {error && <span role="alert" className="block break-words text-danger">{error}</span>}
+          {download && <a href={download.url} download={download.filename} className="break-all text-bui-brand-ink hover:underline">{t("backup.downloadAgain", { filename: download.filename })}</a>}
+          {(!status || status.busy) && <span role="status">{status?.busy ? t("backup.serverBusy") : t("backup.checkStatus")}{" "}<BuiButton variant="link" size="xs" onClick={() => void refresh()}>{t("connectors.action.retry")}</BuiButton></span>}
+          {error && <span role="alert" className="block break-words text-bui-danger">{error}</span>}
         </>}>
-        {inSettings
-          ? <BuiButton size="sm" disabled={disabled} data-backup-export="" onClick={() => setExporting(true)}>{t("backup.exportAction")}</BuiButton>
-          : <button type="button" className="ui-button" disabled={disabled} data-backup-export="" onClick={() => setExporting(true)}>{t("backup.exportAction")}</button>}
+        <BuiButton size="sm" disabled={disabled} data-backup-export="" onClick={() => setExporting(true)}>{t("backup.exportAction")}</BuiButton>
       </SettingRow>,
       importRow: <SettingRow title={t("backup.import")} subtitle={t("backup.importShort")}>
-        {inSettings
-          ? <BuiButton size="sm" disabled={disabled} data-backup-import="" onClick={() => setImporting(true)}>{t("backup.chooseFile")}</BuiButton>
-          : <button type="button" className="ui-button" disabled={disabled} data-backup-import="" onClick={() => setImporting(true)}>{t("backup.chooseFile")}</button>}
+        <BuiButton size="sm" disabled={disabled} data-backup-import="" onClick={() => setImporting(true)}>{t("backup.chooseFile")}</BuiButton>
       </SettingRow>,
     })}
     {(() => {
       const exportDialog = exporting ? (
         <DialogBox title={t("backup.export")} onClose={closeExport}>
           <form id="backup-export" className="flex flex-col gap-3" onSubmit={(event) => { event.preventDefault(); void exportBackup(); }}>
-            <p className={inSettings ? "bui-setting-section-desc" : "text-[13px] leading-5 text-ink-secondary"}>{t("backup.passwordHint")}</p>
+            <p className="bui-setting-section-desc">{t("backup.passwordHint")}</p>
             <SettingsField label={t("backup.exportPassword")}>
-              <input type="password" autoComplete="new-password" minLength={12} maxLength={1024} required disabled={disabled} value={exportPassword} onChange={(event) => setExportPassword(event.target.value)} className={SETTINGS_INPUT} />
+              <BuiInput type="password" autoComplete="new-password" minLength={12} maxLength={1024} required disabled={disabled} value={exportPassword} onChange={setExportPassword} />
             </SettingsField>
             <SettingsField label={t("backup.confirmPassword")}>
-              <input type="password" autoComplete="new-password" minLength={12} maxLength={1024} required disabled={disabled} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} className={SETTINGS_INPUT} />
+              <BuiInput type="password" autoComplete="new-password" minLength={12} maxLength={1024} required disabled={disabled} value={confirmPassword} onChange={setConfirmPassword} />
             </SettingsField>
-            {error && <p role="alert" className="break-words text-[12px] leading-4 text-danger">{error}</p>}
+            {error && <p role="alert" className="break-words text-[12px] leading-4 text-bui-danger">{error}</p>}
             <div className="flex items-center justify-end gap-2 pt-1">
-              {inSettings ? (
-                <>
-                  <BuiButton size="sm" onClick={closeExport}>{t("common.cancel")}</BuiButton>
-                  <BuiButton htmlType="submit" variant="primary" size="sm" loading={busy === "export"} disabled={disabled || !validPassword(exportPassword) || exportPassword !== confirmPassword}>
-                    {busy === "export" ? t("backup.exporting") : t("backup.exportAction")}
-                  </BuiButton>
-                </>
-              ) : (
-                <>
-                  <button type="button" className="ui-button" onClick={closeExport}>{t("common.cancel")}</button>
-                  <button type="submit" className="ui-button ui-button-primary" disabled={disabled || !validPassword(exportPassword) || exportPassword !== confirmPassword}>
-                    {busy === "export" ? t("backup.exporting") : t("backup.exportAction")}
-                  </button>
-                </>
-              )}
+              <BuiButton size="sm" onClick={closeExport}>{t("common.cancel")}</BuiButton>
+              <BuiButton htmlType="submit" variant="primary" size="sm" loading={busy === "export"} disabled={disabled || !validPassword(exportPassword) || exportPassword !== confirmPassword}>
+                {busy === "export" ? t("backup.exporting") : t("backup.exportAction")}
+              </BuiButton>
             </div>
           </form>
         </DialogBox>
@@ -267,66 +251,42 @@ export function WorkspaceBackupSettings({ layout = BOTH_ROWS }: { layout?: (rows
       const importDialog = importing ? (
         <DialogBox title={t("backup.import")} onClose={closeImport}>
         <form id="backup-import" className="flex flex-col gap-3" onSubmit={(event) => { event.preventDefault(); void previewBackup(); }}>
-            <p className={inSettings ? "bui-setting-section-desc" : "text-[13px] leading-5 text-ink-secondary"}>{t("backup.importHint")}</p>
+          <p className="bui-setting-section-desc">{t("backup.importHint")}</p>
           <SettingsField label={t("backup.file")}>
             <span className="flex items-center gap-3">
-              <input ref={fileInput} type="file" accept=".ombbackup" className="sr-only" tabIndex={-1} disabled={disabled}
-                onChange={(event) => { setFile(event.target.files?.[0] ?? null); setUploadedId(null); setPreview(null); setConfirmation(""); setImportPassword(""); setError(null); }} />
-              {inSettings
-                ? <BuiButton size="sm" disabled={disabled} onClick={() => fileInput.current?.click()}>{t("backup.chooseFile")}</BuiButton>
-                : <button type="button" className="ui-button" disabled={disabled} onClick={() => fileInput.current?.click()}>{t("backup.chooseFile")}</button>}
-              <span className="min-w-0 truncate text-[13px] leading-5 text-ink-secondary">{file?.name ?? t("backup.noFile")}</span>
+              <BuiInput ref={fileInput} type="file" accept=".ombbackup" className="sr-only" tabIndex={-1} disabled={disabled}
+                onChange={(_val, event) => { setFile(event?.target.files?.[0] ?? null); setUploadedId(null); setPreview(null); setConfirmation(""); setImportPassword(""); setError(null); }} />
+              <BuiButton size="sm" disabled={disabled} onClick={() => fileInput.current?.click()}>{t("backup.chooseFile")}</BuiButton>
+              <span className="min-w-0 truncate text-[13px] leading-5 text-bui-muted">{file?.name ?? t("backup.noFile")}</span>
             </span>
           </SettingsField>
           {!preview && (
             <SettingsField label={t("backup.importPassword")}>
-              <input type="password" autoComplete="off" maxLength={1024} required disabled={disabled || !file} value={importPassword} onChange={(event) => setImportPassword(event.target.value)} className={SETTINGS_INPUT} />
+              <BuiInput type="password" autoComplete="off" maxLength={1024} required disabled={disabled || !file} value={importPassword} onChange={setImportPassword} />
             </SettingsField>
           )}
-          {!preview && error && <p role="alert" className="break-words text-[12px] leading-4 text-danger">{error}</p>}
+          {!preview && error && <p role="alert" className="break-words text-[12px] leading-4 text-bui-danger">{error}</p>}
           {!preview && (
             <div className="flex items-center justify-end gap-2 pt-1">
-              {inSettings ? (
-                <>
-                  <BuiButton size="sm" onClick={closeImport}>{t("common.cancel")}</BuiButton>
-                  <BuiButton htmlType="submit" variant="primary" size="sm" loading={busy === "preview"} disabled={disabled || !file || !importPassword}>
-                    {busy === "preview" ? t("backup.validating") : t("backup.validate")}
-                  </BuiButton>
-                </>
-              ) : (
-                <>
-                  <button type="button" className="ui-button" onClick={closeImport}>{t("common.cancel")}</button>
-                  <button type="submit" className="ui-button ui-button-primary" disabled={disabled || !file || !importPassword}>
-                    {busy === "preview" ? t("backup.validating") : t("backup.validate")}
-                  </button>
-                </>
-              )}
+              <BuiButton size="sm" onClick={closeImport}>{t("common.cancel")}</BuiButton>
+              <BuiButton htmlType="submit" variant="primary" size="sm" loading={busy === "preview"} disabled={disabled || !file || !importPassword}>
+                {busy === "preview" ? t("backup.validating") : t("backup.validate")}
+              </BuiButton>
             </div>
           )}
         </form>
         {preview && <>
           <WorkspaceBackupSummaryView summary={preview.summary} />
-          <p className="text-[12.5px] leading-[18px] text-danger">{t("backup.replaceWarning")} {t("backup.trustWarning")}</p>
+          <p className="text-[12.5px] leading-[18px] text-bui-danger">{t("backup.replaceWarning")} {t("backup.trustWarning")}</p>
           <SettingsField label={t("backup.confirmReplace")}>
-            <input value={confirmation} autoComplete="off" spellCheck={false} disabled={disabled} onChange={(event) => setConfirmation(event.target.value)} className={SETTINGS_INPUT} />
+            <BuiInput value={confirmation} autoComplete="off" spellCheck={false} disabled={disabled} onChange={setConfirmation} />
           </SettingsField>
-          {error && <p role="alert" className="break-words text-[12px] leading-4 text-danger">{error}</p>}
+          {error && <p role="alert" className="break-words text-[12px] leading-4 text-bui-danger">{error}</p>}
           <div className="flex items-center justify-end gap-2 pt-1">
-            {inSettings ? (
-              <>
-                <BuiButton size="sm" onClick={closeImport}>{t("common.cancel")}</BuiButton>
-                <BuiButton variant="primary" danger size="sm" loading={busy === "restore"} disabled={disabled || confirmation !== "REPLACE"} onClick={() => void restoreBackup()}>
-                  {busy === "restore" ? t("backup.restoring") : t("backup.replace")}
-                </BuiButton>
-              </>
-            ) : (
-              <>
-                <button type="button" className="ui-button" onClick={closeImport}>{t("common.cancel")}</button>
-                <button type="button" className="ui-button ui-button-primary" data-danger="" disabled={disabled || confirmation !== "REPLACE"} onClick={() => void restoreBackup()}>
-                  {busy === "restore" ? t("backup.restoring") : t("backup.replace")}
-                </button>
-              </>
-            )}
+            <BuiButton size="sm" onClick={closeImport}>{t("common.cancel")}</BuiButton>
+            <BuiButton variant="primary" danger size="sm" loading={busy === "restore"} disabled={disabled || confirmation !== "REPLACE"} onClick={() => void restoreBackup()}>
+              {busy === "restore" ? t("backup.restoring") : t("backup.replace")}
+            </BuiButton>
           </div>
         </>}
         </DialogBox>
@@ -376,13 +336,13 @@ export function WorkspaceBackupRecovery({ children }: { children: ReactNode }) {
       window.location.reload();
     } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
   };
-  return <main className="flex h-dvh flex-col items-center justify-center gap-4 bg-app p-6 text-ink">
+  return <main className="flex h-dvh flex-col items-center justify-center gap-4 bg-bui-page p-6 text-bui-ink">
     {restartRequired ? <WorkspaceBackupRestartNotice serverRestarts={serverRestarts} onRetry={() => { setRestartRequired(false); setAttempt((value) => value + 1); }} /> : <p className="max-w-lg text-[14px]">{t("backup.recovering")}</p>}
-    {error && <p role="alert" className="max-w-lg break-words text-[13px] text-danger">{error}</p>}
-    {error && <button type="button" className={buttonClass} onClick={() => { setRestartRequired(false); setAttempt((value) => value + 1); }}>{t("connectors.action.retry")}</button>}
+    {error && <p role="alert" className="max-w-lg break-words text-[13px] text-bui-danger">{error}</p>}
+    {error && <BuiButton variant="primary" size="sm" onClick={() => { setRestartRequired(false); setAttempt((value) => value + 1); }}>{t("connectors.action.retry")}</BuiButton>}
     {error && <>
-      <p className="max-w-lg text-[13px] text-ink-secondary">{t("backup.skipDraftsHint")}</p>
-      <button type="button" className="cursor-pointer rounded-lg border border-hairline/50 bg-control px-3 py-2 text-[13px] font-medium text-ink" onClick={continueWithoutDrafts}>{t("backup.skipDrafts")}</button>
+      <p className="max-w-lg text-[13px] text-bui-muted">{t("backup.skipDraftsHint")}</p>
+      <BuiButton size="sm" onClick={continueWithoutDrafts}>{t("backup.skipDrafts")}</BuiButton>
     </>}
   </main>;
 }

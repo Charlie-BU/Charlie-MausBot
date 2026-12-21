@@ -58,17 +58,17 @@ const noop = () => {};
 const actions = new Proxy({}, { get: () => noop }) as CloudAddActions;
 
 function MockApp() {
-  return <div className="flex h-full bg-app text-ink">
-    <aside className="flex w-[236px] shrink-0 flex-col border-e border-hairline/40 bg-panel">
-      <div className="flex gap-[7px] px-3.5 pb-1.5 pt-3.5">{[0, 1, 2].map(dot => <i key={dot} className="block size-[11px] rounded-full bg-raised" />)}</div>
-      <div className="mx-2.5 my-2 flex items-center gap-2 rounded-lg px-2 py-2 text-[13px] font-medium"><Cloud size={16} className="text-ink-secondary" />This computer</div>
+  return <div className="flex h-full bg-bui-page text-bui-ink">
+    <aside className="flex w-[236px] shrink-0 flex-col border-e border-dashed border-bui-line bg-bui-surface">
+      <div className="flex gap-[7px] px-3.5 pb-1.5 pt-3.5">{[0, 1, 2].map(dot => <i key={dot} className="block size-[11px] rounded-full bg-bui-elevated" />)}</div>
+      <div className="mx-2.5 my-2 flex items-center gap-2 rounded-lg px-2 py-2 text-[13px] font-medium"><Cloud size={16} className="text-bui-muted" />This computer</div>
       {[[MessageSquare, "Chats"], [Repeat, "Routines"], [FolderOpen, "Files"]].map(([Icon, label]) => {
         const Glyph = Icon as typeof Cloud;
-        return <div key={label as string} className="mx-2.5 flex items-center gap-2 rounded-lg px-2 py-1.5 text-[13px] text-ink-secondary"><Glyph size={15} />{label as string}</div>;
+        return <div key={label as string} className="mx-2.5 flex items-center gap-2 rounded-lg px-2 py-1.5 text-[13px] text-bui-muted"><Glyph size={15} />{label as string}</div>;
       })}
     </aside>
     <main className="flex flex-1 flex-col gap-3.5 p-10 opacity-60">
-      {[58, 44, 36, 62, 30].map((width, index) => <div key={index} className={`h-3.5 rounded-md ${index === 2 ? "self-end bg-raised" : "bg-card"}`} style={{ width: `${width}%` }} />)}
+      {[58, 44, 36, 62, 30].map((width, index) => <div key={index} className={`h-3.5 rounded-md ${index === 2 ? "self-end bg-bui-elevated" : "bg-bui-surface"}`} style={{ width: `${width}%` }} />)}
     </main>
   </div>;
 }

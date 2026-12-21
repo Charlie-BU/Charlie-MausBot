@@ -253,7 +253,7 @@ export function GeneralPage() {
           ) : elsewhere(window.ogb?.talkShortcut, ctx) && ctx.cloud ? (
             <InertRow
               title={t("settings.search.talk")}
-              control={<span className="text-[12.5px] text-ink-secondary">{t("settings.general.talkOff")}</span>}
+              control={<span className="text-[12.5px] text-bui-muted">{t("settings.general.talkOff")}</span>}
             />
           ) : null}
         </SettingsRows>

@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
-import { BuiButton, BuiCollapse, IconCheck, IconCopy } from "@/beautiful";
+import { BuiButton, BuiCollapse, BuiInput, IconCheck, IconCopy } from "@/beautiful";
 import { APP_REPOSITORY } from "@/lib/app-links";
 import { useCopyFeedback } from "@/lib/copy-text";
 import { t } from "@/lib/i18n";
 import { api } from "@/state/store";
-import { LearnMore, SETTINGS_INPUT, SettingRow, SettingsEmptyRow, SettingsField, SettingsGroup, SettingsRows } from "./SettingsPrimitives";
+import { LearnMore, SettingRow, SettingsEmptyRow, SettingsField, SettingsGroup, SettingsRows } from "./SettingsPrimitives";
 import { SettingsSkeletonRows } from "./settings/SettingsStates";
 
 export interface CustomDomainStatus {
@@ -35,7 +35,7 @@ export function customDomainDnsName(raw: string): string | null {
 /** The DNS record to copy, as plain lines with a copy button each: no box of its own inside the card. */
 export function CustomDomainDnsRecord({ domain, serverIpv4 }: { domain: string; serverIpv4?: string | null }) {
   const name = customDomainDnsName(domain);
-  if (!name) return <p className="text-[12px] leading-4 text-ink-secondary">{t("settings.domain.enterDomain")}</p>;
+  if (!name) return <p className="text-[12px] leading-4 text-bui-muted">{t("settings.domain.enterDomain")}</p>;
   const rows = [
     [t("settings.domain.recordType"), "A"],
     [t("settings.domain.recordName"), name],
@@ -43,19 +43,19 @@ export function CustomDomainDnsRecord({ domain, serverIpv4 }: { domain: string; 
   ] as const;
   return (
     <section aria-label={t("settings.domain.dnsRecord")} className="flex flex-col gap-1.5">
-      <p className="text-[13px] font-medium leading-[18px] text-ink">{t("settings.domain.dnsRecord")}</p>
+      <p className="text-[13px] font-medium leading-[18px] text-bui-ink">{t("settings.domain.dnsRecord")}</p>
       <dl className="flex flex-col">
         {rows.map(([label, value]) => (
           <div key={label} className="grid min-h-7 grid-cols-[96px_minmax(0,1fr)] items-center gap-2">
-            <dt className="text-[12px] leading-4 text-ink-secondary">{label}</dt>
+            <dt className="text-[12px] leading-4 text-bui-muted">{label}</dt>
             <dd className="min-w-0">{value
               ? <CopyValue key={value} value={value} label={t("settings.domain.copyField", { field: label })} />
-              : <p className="text-[12px] leading-4 text-ink-secondary">{t("settings.domain.missingIp")}</p>}
+              : <p className="text-[12px] leading-4 text-bui-muted">{t("settings.domain.missingIp")}</p>}
             </dd>
           </div>
         ))}
       </dl>
-      <p className="text-[12px] leading-4 text-ink-secondary">{t("settings.domain.recordHint")}</p>
+      <p className="text-[12px] leading-4 text-bui-muted">{t("settings.domain.recordHint")}</p>
     </section>
   );
 }
@@ -64,7 +64,7 @@ function CopyValue({ value, label }: { value: string; label: string }) {
   const { state, copy } = useCopyFeedback(value);
   return (
     <span className="flex min-w-0 items-center gap-2">
-      <code className="min-w-0 select-all truncate font-mono text-[12px] leading-4 text-ink">{value}</code>
+      <code className="min-w-0 select-all truncate font-mono text-[12px] leading-4 text-bui-ink">{value}</code>
       <BuiButton
         variant="ghost"
         size="xs"
@@ -160,9 +160,9 @@ export function CustomDomainSettings() {
           <BuiCollapse open={open} lazy>
             <div className="bui-fold-stack">
               <form data-custom-domain-settings="" onSubmit={(event) => { event.preventDefault(); if (domain.trim() && !busy) void save(false); }} className="flex flex-col gap-3 px-4 pb-4 pt-3">
-                <SettingsField label={t("settings.domain.title")} hint={error ? <span role="alert" className="text-danger">{error}</span> : notice ? <span role="status">{notice}</span> : t("settings.domain.httpsFirst")}>
-                  <input id="custom-domain" type="text" value={domain} disabled={busy !== null} onChange={(event) => { setDomain(event.target.value); setNotice(null); setError(null); }}
-                    placeholder="bots.yourcompany.com" autoCapitalize="none" autoCorrect="off" spellCheck={false} className={SETTINGS_INPUT} />
+                <SettingsField label={t("settings.domain.title")} hint={error ? <span role="alert" className="text-bui-danger">{error}</span> : notice ? <span role="status">{notice}</span> : t("settings.domain.httpsFirst")}>
+                  <BuiInput id="custom-domain" type="text" value={domain} disabled={busy !== null} onChange={(next) => { setDomain(next); setNotice(null); setError(null); }}
+                    placeholder="bots.yourcompany.com" autoCapitalize="none" autoCorrect="off" spellCheck={false} />
                 </SettingsField>
                 <CustomDomainDnsRecord domain={domain} serverIpv4={status.serverIpv4} />
                 <div className="flex items-center justify-end gap-2" data-settings-form-foot="">
@@ -176,7 +176,7 @@ export function CustomDomainSettings() {
             </div>
           </BuiCollapse>
         </>}
-        {!status?.supported && error && <SettingsEmptyRow><span role="alert" className="text-danger">{error}</span></SettingsEmptyRow>}
+        {!status?.supported && error && <SettingsEmptyRow><span role="alert" className="text-bui-danger">{error}</span></SettingsEmptyRow>}
       </SettingsRows>
     </SettingsGroup>
   );

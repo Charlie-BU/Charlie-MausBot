@@ -37,14 +37,14 @@ function Card({ state }: { state: string }) {
 }
 
 function row(Icon: typeof Bot, label: string, active = false) {
-  return <div key={label} className={`flex min-h-9 items-center gap-3 rounded-xl px-3 py-1.5 text-[14px] font-medium ${active ? "bg-raised text-ink" : "text-ink"}`}><Icon size={18} className="text-ink-secondary" />{label}</div>;
+  return <div key={label} className={`flex min-h-9 items-center gap-3 rounded-xl px-3 py-1.5 text-[14px] font-medium ${active ? "bg-bui-elevated text-bui-ink" : "text-bui-ink"}`}><Icon size={18} className="text-bui-muted" />{label}</div>;
 }
 
 function Desktop({ state }: { state: string }) {
-  return <div className="flex h-full bg-app text-ink">
-    <aside className="flex w-[260px] shrink-0 flex-col border-e border-hairline/40 bg-panel">
-      <div className="flex gap-[7px] px-3.5 pb-1.5 pt-3.5">{[0, 1, 2].map(dot => <i key={dot} className="block size-[11px] rounded-full bg-raised" />)}</div>
-      <div className="mx-3 my-2 flex items-center gap-2 rounded-xl bg-card px-3 py-2 text-[13px] text-ink-secondary"><Search size={15} />Search</div>
+  return <div className="flex h-full bg-bui-page text-bui-ink">
+    <aside className="flex w-[260px] shrink-0 flex-col border-e border-dashed border-bui-line bg-bui-surface">
+      <div className="flex gap-[7px] px-3.5 pb-1.5 pt-3.5">{[0, 1, 2].map(dot => <i key={dot} className="block size-[11px] rounded-full bg-bui-elevated" />)}</div>
+      <div className="mx-3 my-2 flex items-center gap-2 rounded-xl bg-bui-inset px-3 py-2 text-[13px] text-bui-muted"><Search size={15} />Search</div>
       <div className="px-3">{row(MessageSquare, "Chief", true)}{row(Bot, "Research")}{row(Bot, "Inbox")}{row(Plus, "New bot")}</div>
       <div className="flex-1" />
       <div className="px-3 pb-3 pt-2">
@@ -54,20 +54,20 @@ function Desktop({ state }: { state: string }) {
       </div>
     </aside>
     <main className="flex flex-1 flex-col gap-3.5 p-10 opacity-60">
-      {[58, 44, 36, 62, 30].map((width, index) => <div key={index} className={`h-3.5 rounded-md ${index === 2 ? "self-end bg-raised" : "bg-card"}`} style={{ width: `${width}%` }} />)}
+      {[58, 44, 36, 62, 30].map((width, index) => <div key={index} className={`h-3.5 rounded-md ${index === 2 ? "self-end bg-bui-elevated" : "bg-bui-surface"}`} style={{ width: `${width}%` }} />)}
     </main>
   </div>;
 }
 
 function Phone({ state }: { state: string }) {
-  return <div className="flex h-full flex-col bg-panel text-ink">
+  return <div className="flex h-full flex-col bg-bui-surface text-bui-ink">
     <div className="px-4 pb-2 pt-5 text-[22px] font-semibold">Chats</div>
     <div className="flex-1 px-3">{row(MessageSquare, "Chief", true)}{row(Bot, "Research")}{row(Bot, "Inbox")}{row(Bot, "Travel")}{row(Plus, "New bot")}</div>
     <div className="px-3 pb-3 pt-1">
       <Card state={state} />
       <div className="flex items-center gap-2 not-first:mt-2">
-        <span className="flex size-11 items-center justify-center rounded-full border border-hairline bg-card text-ink"><LayoutGrid size={19} aria-hidden="true" /></span>
-        <div className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-full border border-hairline bg-card pl-3.5 pr-1.5 text-ink-secondary"><Search size={17} aria-hidden="true" />Search</div>
+        <span className="flex size-11 items-center justify-center rounded-full border border-bui-line bg-bui-surface text-bui-ink"><LayoutGrid size={19} aria-hidden="true" /></span>
+        <div className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-full border border-bui-line bg-bui-surface ps-3.5 pe-1.5 text-bui-muted"><Search size={17} aria-hidden="true" />Search</div>
       </div>
     </div>
   </div>;
@@ -77,8 +77,8 @@ function Confirm({ layout }: { layout: string }) {
   const preview = { plan: "pro", trial: false, price: 4900, chargeNow: 3120, tax: 0, nextBillingAt: Date.UTC(2026, 10, 18) };
   return <div className="relative h-full">
     {layout === "phone" ? <Phone state="memory" /> : <Desktop state="memory" />}
-    <div className="absolute inset-0 flex items-center justify-center bg-black/55 p-6">
-      <ConfirmDialogCard open tone="neutral" icon={<Gauge size={18} className="text-accent" />} title={t("usageMeter.confirm.title", { plan: cloudPlanLabel("pro") })}
+    <div className="absolute inset-0 flex items-center justify-center bg-bui-scrim p-6">
+      <ConfirmDialogCard open tone="neutral" icon={<Gauge size={18} className="text-bui-ink" />} title={t("usageMeter.confirm.title", { plan: cloudPlanLabel("pro") })}
         body={upgradeConfirmBody(preview)} confirmLabel={t("usageMeter.confirm.action", { plan: cloudPlanLabel("pro") })} cancelLabel={t("usageMeter.confirm.cancel")}
         onCancel={noop} onConfirm={noop} />
     </div>

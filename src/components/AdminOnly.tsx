@@ -10,5 +10,5 @@ import { useTeamPeople } from "@/state/team-people";
 export function AdminOnly({ children, note = "settings.adminOnly.change" }: { children: ReactNode; note?: LocaleKey }) {
   const team = useTeamPeople() !== null;
   if (useOwnerOrAdmin() !== false) return children;
-  return team ? null : <p data-admin-only className="text-[13px] text-ink-secondary">{t(note)}</p>;
+  return team ? null : <p data-admin-only className="text-[13px] text-bui-muted">{t(note)}</p>;
 }

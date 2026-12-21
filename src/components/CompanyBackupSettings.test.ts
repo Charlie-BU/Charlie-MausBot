@@ -21,6 +21,7 @@ vi.mock("react", async original => ({ ...await original<typeof import("react")>(
   useEffect: (effect: EffectCallback) => { fixture.effects.push(effect); },
 }));
 vi.mock("@/state/store", () => ({ api: vi.fn() }));
+import { BuiButton, BuiCheckbox, BuiInput, BuiModal } from "@/beautiful";
 import { CompanyBackupSettings, ConnectedCompanyBackupSettings, SavedCompanyBackupSchedule } from "./CompanyBackupSettings";
 
 type BackupBridge = NonNullable<NonNullable<Window["ogb"]>["companyBackups"]>;
@@ -53,13 +54,18 @@ function render(outer = false) {
   return { html, nodes: nodes(tree), tree: tree! };
 }
 const flush = async () => { for (let i = 0; i < 30; i++) await Promise.resolve(); };
-const change = (input: Node, value: string) => input.props.onChange!({ target: { value } });
+const change = (input: Node, value: string) => {
+  if (input.type === BuiInput) (input.props.onChange as unknown as (next: string) => void)(value);
+  else input.props.onChange!({ target: { value } });
+};
 const submit = (form: Node) => form.props.onSubmit!({ preventDefault: vi.fn() });
-const buttons = (label: string) => render().nodes.filter(node => node.type === "button" && content(node.props.children) === label);
+const isButton = (node: Node) => node.type === "button" || node.type === BuiButton;
+const isInput = (node: Node) => node.type === "input" || node.type === BuiInput;
+const buttons = (label: string) => render().nodes.filter(node => isButton(node) && content(node.props.children) === label);
 const button = (label: string) => buttons(label)[0];
-const passwords = () => render().nodes.filter(node => node.type === "input" && node.props.type === "password");
+const passwords = () => render().nodes.filter(node => isInput(node) && node.props.type === "password");
 const form = () => render().nodes.find(node => node.type === "form")!;
-const confirmation = () => render().nodes.find(node => node.type === "input" && (!node.props.type || node.props.type === "text"))!;
+const confirmation = () => render().nodes.find(node => isInput(node) && (!node.props.type || node.props.type === "text"))!;
 function effects() {
   const cleanups = [...fixture.effects].map(effect => effect());
   return () => { for (const cleanup of cleanups) if (typeof cleanup === "function") cleanup(); };
@@ -325,11 +331,11 @@ describe("optional Company cloud backup settings", () => {
     storage.set("auth-token", "fixture auth secret"); storage.set("omb-webhook-credentials", "fixture connection secret");
     button("Back up this installation").props.onClick!();
     expect(bridge.create).not.toHaveBeenCalled(); expect(passwords()).toHaveLength(0);
-    expect(render().nodes.some(node => node.type === "dialog")).toBe(true);
+    expect(render().nodes.some(node => node.type === BuiModal)).toBe(true);
     expect(render().html).toContain("THIS installation");
     expect(render().html).toContain("personal conversations and files");
     expect(render().html).toContain("Saved account credentials and connections are not included");
-    const submitButton = () => render().nodes.find(node => node.type === "button" && node.props.type === "submit")!;
+    const submitButton = () => render().nodes.find(node => isButton(node) && (node.props.type === "submit" || (node.props as { htmlType?: string }).htmlType === "submit"))!;
     expect(submitButton().props.disabled).toBe(false);
     const createForm = form(); submit(createForm); submit(createForm); await flush();
     expect(bridge.create).toHaveBeenCalledExactlyOnceWith({ clientState: { "omb-drafts": "private fixture draft", "omb-skin": "fixture-theme" } });
@@ -371,7 +377,7 @@ describe("optional Company cloud backup settings", () => {
     expect(passwords()).toHaveLength(0);
     expect(button("Enable daily backups").props.disabled).toBe(true);
     submit(form()); await flush(); expect(bridge.configureSchedule).not.toHaveBeenCalled();
-    const checkbox = render().nodes.find(node => node.type === "input" && node.props.type === "checkbox")!;
+    const checkbox = render().nodes.find(node => node.type === BuiCheckbox || (node.type === "input" && node.props.type === "checkbox"))!;
     checkbox.props.onChange!({ target: { checked: true } });
     const submitForm = form(); submit(submitForm); submit(submitForm); await flush();
     expect(bridge.configureSchedule).toHaveBeenCalledExactlyOnceWith({ enabled: true, confirmation: "BACK UP THIS WORKSPACE DAILY" });
@@ -426,25 +432,23 @@ describe("optional Company cloud backup settings", () => {
     expect(bridge.list).toHaveBeenCalledTimes(2);
   });
 
-  it("keeps native dialog keyboard events out of the parent Settings shortcut handler", async () => {
+  it("keeps modal keyboard events isolated from the parent Settings shortcut handler", async () => {
     await ready(); button("Back up this installation").props.onClick!();
-    const dialog = () => render().nodes.find(node => node.type === "dialog")!;
-    for (const key of ["Escape", "Tab"]) {
-      const stopPropagation = vi.fn();
-      dialog().props.onKeyDown!({ key, stopPropagation });
-      expect(stopPropagation).toHaveBeenCalledOnce();
-    }
-    const preventDefault = vi.fn();
-    dialog().props.onCancel!({ preventDefault });
-    expect(preventDefault).toHaveBeenCalledOnce(); expect(dialog()).toBeUndefined();
+    const modal = () => render().nodes.find(node => node.type === BuiModal) as ReactElement<{ isolateKeys?: boolean; busy?: boolean; escToExit?: boolean; onClose: () => void }> | undefined;
+    expect(modal()?.props.isolateKeys).toBe(true);
+    expect(modal()?.props.escToExit).toBe(true);
+    modal()!.props.onClose();
+    expect(modal()).toBeUndefined();
     expect(bridge.create).not.toHaveBeenCalled();
 
     let finishCreate!: (entry: CompanyBackupEntry) => void;
     vi.mocked(bridge.create).mockImplementation(() => new Promise(resolve => { finishCreate = resolve; }));
     button("Back up this installation").props.onClick!();
     expect(passwords()).toHaveLength(0); submit(form());
-    dialog().props.onCancel!({ preventDefault });
-    expect(dialog()).toBeDefined();
+    expect(modal()?.props.busy).toBe(true);
+    expect(modal()?.props.escToExit).toBe(false);
+    modal()!.props.onClose();
+    expect(modal()).toBeDefined();
     expect(bridge.cancel).not.toHaveBeenCalled();
     finishCreate(readyEntry); await flush();
   });
@@ -521,7 +525,7 @@ describe("optional Company cloud backup settings", () => {
     await ready();
     buttons("Delete cloud backup")[1].props.onClick!();
     expect(bridge.delete).not.toHaveBeenCalled(); expect(render().html).toContain("Type DELETE to confirm");
-    const confirmDelete = () => render().nodes.filter(node => node.type === "button" && content(node.props.children) === "Delete cloud backup").at(-1)!;
+    const confirmDelete = () => render().nodes.filter(node => isButton(node) && content(node.props.children) === "Delete cloud backup").at(-1)!;
     expect(confirmDelete().props.disabled).toBe(true);
     change(confirmation(), "delete"); expect(confirmDelete().props.disabled).toBe(true);
     change(confirmation(), "DELETE"); expect(confirmDelete().props.disabled).toBe(false);

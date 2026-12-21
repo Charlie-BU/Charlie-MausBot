@@ -372,9 +372,9 @@ describe("cloud computer inventory UI", () => {
     ]) {
       setLocale(locale);
       expect(renderCard({ instances: [ownedCloudComputer] }))
-        .toContain(`bg-success/15 text-success">${running}</span>`);
+        .toContain(`bg-bui-green-tint text-bui-success">${running}</span>`);
       expect(renderCard({ instances: [{ ...ownedCloudComputer, state: "archived" }] }))
-        .toContain(`bg-control text-ink-secondary">${sleeping}</span>`);
+        .toContain(`bg-bui-inset text-bui-muted">${sleeping}</span>`);
       const translatedPlan = cloudComputerActionPlan("delete", ownedCloudComputer);
       expect(translatedPlan.confirmation).not.toBe(englishPlan.confirmation);
       expect(translatedPlan.confirmation).toContain(ownedCloudComputer.ownerName);
@@ -553,11 +553,11 @@ describe("VPS computer inventory UI", () => {
   it("keeps running and paused VPS badge colors when labels are translated", () => {
     setLocale("pt-br");
     const running = renderCard({ instances: [ownedVps] });
-    expect(running).toContain('bg-success/15 text-success">Em execução</span>');
+    expect(running).toContain('bg-bui-green-tint text-bui-success">Em execução</span>');
     expect(running).toContain("Remover");
     expect(running).not.toContain(">Remove</button>");
     expect(renderCard({ instances: [{ ...ownedVps, state: "paused" }] }))
-      .toContain('bg-control text-ink-secondary">Pausado</span>');
+      .toContain('bg-bui-inset text-bui-muted">Pausado</span>');
   });
 });
 

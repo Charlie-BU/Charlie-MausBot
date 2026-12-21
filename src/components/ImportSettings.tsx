@@ -2,7 +2,7 @@
 // and MCP servers another AI tool keeps on this computer.
 import { BookOpen, Check, ChevronDown, Info, Loader2, Plug } from "lucide-react";
 import { useContext, useEffect, useState, type ReactNode } from "react";
-import { BuiButton } from "@/beautiful";
+import { BuiButton, BuiCheckbox } from "@/beautiful";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { importOutcome, localSetupImport, setupImportApi, skillsSummary, toolsSummary, type SetupImportClient } from "@/lib/setup-import";
@@ -18,7 +18,7 @@ import { SettingsGrokImportModal } from "./settings/SettingsGrokImportModal";
 function SourceMarks({ sources }: { sources: readonly SetupSource[] }) {
   const marks = [...new Set(sources.map((source) => (source === "claudeDesktop" ? "claudeCode" : source)))];
   return (
-    <span className="mr-1.5 inline-flex items-center gap-1 align-[-1px]" aria-hidden="true">
+    <span className="me-1.5 inline-flex items-center gap-1 align-[-1px]" aria-hidden="true">
       {marks.map((source) => {
         switch (source) {
           case "codex": return <CodexMark key={source} size={12} />;
@@ -45,37 +45,34 @@ export function ImportRow({ icon, label, summary, hint, sources, checked, disabl
     return (
       <div className="flex items-center gap-6 py-2">
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="flex items-center gap-1.5 text-[13px] leading-5 text-ink"><SourceMarks sources={sources} />{label}</span>
-          <span className="text-[12px] leading-4 text-ink-secondary">{summary}</span>
+          <span className="flex items-center gap-1.5 text-[13px] leading-5 text-bui-ink"><SourceMarks sources={sources} />{label}</span>
+          <span className="text-[12px] leading-4 text-bui-muted">{summary}</span>
         </span>
         <Switch checked={checked} disabled={disabled} aria-label={label} onClick={() => onChange(!checked)} />
       </div>
     );
   }
   return (
-    <label className={cn("flex items-start gap-3 px-3.5 py-3 transition-colors", disabled ? "cursor-default" : "cursor-pointer interaction:bg-raised/50")}>
-      <input
-        type="checkbox"
+    <label className={cn("flex items-start gap-3 px-4 py-3 transition-colors", disabled ? "cursor-default" : "cursor-pointer interaction:bg-bui-hover")}>
+      <BuiCheckbox
         checked={checked}
         disabled={disabled}
         onChange={(event) => onChange(event.target.checked)}
-        className="mt-0.5 size-4 shrink-0 cursor-[inherit] accent-[var(--color-accent)]"
+        className="mt-0.5 shrink-0 cursor-[inherit]"
       />
-      <span className="mt-0.5 flex size-4 shrink-0 items-center justify-center text-ink-secondary">{icon}</span>
+      <span className="mt-0.5 flex size-4 shrink-0 items-center justify-center text-bui-muted">{icon}</span>
       <span className="flex min-w-0 flex-1 flex-col">
         {/* One run of text, so a narrow card wraps the summary under the label, marks included. */}
-        <span className="text-[13px] leading-5 text-ink-secondary">
-          <span className="mr-2 text-[14px] font-medium text-ink">{label}</span>
+        <span className="text-[13px] leading-5 text-bui-muted">
+          <span className="me-2 text-[14px] font-medium text-bui-ink">{label}</span>
           <SourceMarks sources={sources} />
           {summary}
         </span>
-        <span className="mt-0.5 text-[12px] leading-relaxed text-ink-secondary">{hint}</span>
+        <span className="mt-0.5 text-[12px] leading-5 text-bui-muted">{hint}</span>
       </span>
     </label>
   );
 }
-
-const BUTTON = "inline-flex items-center justify-center gap-2 rounded-lg bg-accent px-3 py-2 text-[13px] font-medium text-accent-ink disabled:opacity-40";
 
 export interface AiAppsImportViewProps {
   local: boolean;
@@ -100,37 +97,36 @@ export function AiAppsImportView({ local, detection, chosen, status, result, onC
     return (
       <div data-import-section="apps" className="contents">
         <SettingRow title={t("settings.import.appsTitle")} subtitle={t("settings.import.appsShort")}
-          message={<span role="alert" className="text-danger">{t(detection === null ? "settings.import.lookFailed" : "settings.import.bringFailed")}
-            {onRetry && <>{" "}<button type="button" data-import-retry="" className="cursor-pointer text-accent-text hover:underline focus-visible:underline" onClick={onRetry}>{t("common.tryAgain")}</button></>}</span>}>
-          {onSkip && <button type="button" data-import-skip="" className="settings-quiet cursor-pointer" onClick={onSkip}>{t("settings.import.skip")}</button>}
+          message={<span role="alert" className="text-bui-danger">{t(detection === null ? "settings.import.lookFailed" : "settings.import.bringFailed")}
+            {onRetry && <>{" "}<BuiButton variant="link" data-import-retry="" className="inline h-auto p-0 align-baseline text-bui-link hover:underline" onClick={onRetry}>{t("common.tryAgain")}</BuiButton></>}</span>}>
+          {onSkip && <BuiButton variant="ghost" size="sm" data-import-skip="" onClick={onSkip}>{t("settings.import.skip")}</BuiButton>}
         </SettingRow>
       </div>
     );
   }
-  const buttonClass = settings ? "ui-button self-end gap-1.5" : BUTTON;
   let body;
-  if (!local) body = <p className="text-[13px] text-ink-secondary">{t("settings.import.appsLocalOnly")}</p>;
+  if (!local) body = <p className="text-[13px] text-bui-muted">{t("settings.import.appsLocalOnly")}</p>;
   else if (detection === undefined) {
-    body = <p className="flex items-center gap-2 text-[13px] text-ink-secondary"><Loader2 size={14} className="animate-spin" />{t("settings.import.appsLooking")}</p>;
+    body = <p className="flex items-center gap-2 text-[13px] text-bui-muted"><Loader2 size={14} className="animate-spin" />{t("settings.import.appsLooking")}</p>;
   } else if (result) {
     const { line, notes, done } = importOutcome(result);
     body = (
       <div role="status" className="flex items-start gap-3">
-        <span className={cn("mt-px flex size-5 shrink-0 items-center justify-center rounded-full", done ? "bg-success/15 text-success" : "bg-control text-ink-secondary")}>
+        <span className={cn("mt-px flex size-5 shrink-0 items-center justify-center rounded-full", done ? "bg-bui-green-tint text-bui-success" : "bg-bui-inset text-bui-muted")}>
           {done ? <Check size={12} strokeWidth={3} /> : <Info size={12} strokeWidth={2.5} />}
         </span>
         <div className="min-w-0">
-          <p className="text-[14px] font-medium text-ink">{line}</p>
-          {notes.map((note) => <p key={note} className="mt-1 text-[12px] leading-relaxed text-ink-secondary">{note}</p>)}
+          <p className="text-[14px] font-medium text-bui-ink">{line}</p>
+          {notes.map((note) => <p key={note} className="mt-1 text-[12px] leading-5 text-bui-muted">{note}</p>)}
         </div>
       </div>
     );
   } else if (!detection || detectionCount(detection) === 0) {
-    body = <p className="text-[13px] text-ink-secondary">{detection === null ? t("onboarding.import.error") : t("settings.import.appsNothing")}</p>;
+    body = <p className="text-[13px] text-bui-muted">{detection === null ? t("onboarding.import.error") : t("settings.import.appsNothing")}</p>;
   } else {
     body = (
       <>
-        <div className={settings ? "flex flex-col" : "divide-y divide-hairline/40 overflow-hidden rounded-xl border border-hairline/40"}>
+        <div className={settings ? "flex flex-col" : "divide-y divide-bui-soft overflow-hidden rounded-bui-card border border-bui-line"}>
           {detection.skills.length > 0 && (
             <ImportRow icon={<BookOpen size={15} />} label={t("onboarding.import.skills")} summary={skillsSummary(detection)}
               hint={t("onboarding.import.skillsHint")} sources={detectionSources(detection.skills)} checked={chosen.skills}
@@ -142,25 +138,18 @@ export function AiAppsImportView({ local, detection, chosen, status, result, onC
               disabled={working} onChange={(tools) => onChoose({ ...chosen, tools })} />
           )}
         </div>
-        {status === "failed" && <p role="alert" className="mt-3 text-[13px] text-danger">{t("onboarding.import.error")}</p>}
-        {settings ? (
-          <div className="flex justify-end pt-1">
-            <BuiButton
-              variant="primary"
-              size="sm"
-              loading={working}
-              disabled={working || !(chosen.skills || chosen.tools)}
-              onClick={onBring}
-            >
-              {working ? t("onboarding.import.bringing") : t("onboarding.import.bring")}
-            </BuiButton>
-          </div>
-        ) : (
-          <button onClick={onBring} disabled={working || !(chosen.skills || chosen.tools)} className={cn(buttonClass, "mt-3")}>
-            {working && <Loader2 size={14} className="animate-spin" />}
+        {status === "failed" && <p role="alert" className="mt-3 text-[13px] text-bui-danger">{t("onboarding.import.error")}</p>}
+        <div className={settings ? "flex justify-end pt-1" : "mt-3"}>
+          <BuiButton
+            variant="primary"
+            size="sm"
+            loading={working}
+            disabled={working || !(chosen.skills || chosen.tools)}
+            onClick={onBring}
+          >
             {working ? t("onboarding.import.bringing") : t("onboarding.import.bring")}
-          </button>
-        )}
+          </BuiButton>
+        </div>
       </>
     );
   }
@@ -169,7 +158,7 @@ export function AiAppsImportView({ local, detection, chosen, status, result, onC
     return (
       <div data-import-section="apps" className="contents">
         <SettingRow title={t("settings.import.appsTitle")} subtitle={t("settings.import.appsShort")} inert={t("settings.import.appsLocalOnly")} inertText={t("settings.import.appsLocalOnly")}>
-          <button type="button" className="ui-button" tabIndex={-1}>{t("settings.import.choose")}</button>
+          <BuiButton size="sm" tabIndex={-1}>{t("settings.import.choose")}</BuiButton>
         </SettingRow>
       </div>
     );
@@ -178,17 +167,17 @@ export function AiAppsImportView({ local, detection, chosen, status, result, onC
     return (
       <div data-import-section="apps" className="flex flex-col gap-2 px-4 py-3">
         <div className="flex flex-col gap-0.5">
-          <span className="text-[14px] leading-5 text-ink">{t("settings.import.appsTitle")}</span>
-          <span className="text-[13px] leading-[18px] text-ink-secondary">{t("settings.import.appsShort")}</span>
+          <span className="text-[14px] leading-5 text-bui-ink">{t("settings.import.appsTitle")}</span>
+          <span className="text-[13px] leading-[18px] text-bui-muted">{t("settings.import.appsShort")}</span>
         </div>
         {body}
       </div>
     );
   }
   return (
-    <section data-import-section="apps" className="rounded-xl bg-card p-4">
-      <div className="text-[15px] font-medium text-ink">{t("settings.import.appsTitle")}</div>
-      <div className="mt-0.5 text-[13px] leading-relaxed text-ink-secondary">{t("settings.import.appsSubtitle")}</div>
+    <section data-import-section="apps" className="rounded-bui-card bg-bui-surface p-4 shadow-bui-card">
+      <div className="text-[14px] font-semibold text-bui-ink">{t("settings.import.appsTitle")}</div>
+      <div className="mt-0.5 text-[13px] leading-5 text-bui-muted">{t("settings.import.appsSubtitle")}</div>
       <div className="mt-4">{body}</div>
     </section>
   );
@@ -260,13 +249,13 @@ export function GrokImportSection() {
     );
   }
   return (
-    <section data-import-section="grok" className="rounded-xl bg-card p-4">
-      <div className="flex items-center gap-2 text-[15px] font-medium text-ink"><GrokBotMark size={16} />{t("settings.import.grokTitle")}</div>
-      <div className="mt-0.5 text-[13px] leading-relaxed text-ink-secondary">{t("settings.import.grokSubtitle")}</div>
-      <button type="button" data-grok-move-open aria-expanded={open} onClick={() => { setStarted(true); setOpen(!open); }} className={cn(BUTTON, "mt-3")}>
+    <section data-import-section="grok" className="rounded-bui-card bg-bui-surface p-4 shadow-bui-card">
+      <div className="flex items-center gap-2 text-[14px] font-semibold text-bui-ink"><GrokBotMark size={16} />{t("settings.import.grokTitle")}</div>
+      <div className="mt-0.5 text-[13px] leading-5 text-bui-muted">{t("settings.import.grokSubtitle")}</div>
+      <BuiButton variant="primary" size="sm" data-grok-move-open="" aria-expanded={open} onClick={() => { setStarted(true); setOpen(!open); }} className="mt-3">
         {t("settings.import.grokTitle")}
         <ChevronDown size={14} aria-hidden="true" className={cn("transition-transform", open && "rotate-180")} />
-      </button>
+      </BuiButton>
       {started && <div className={open ? undefined : "hidden"}><GrokMoveDialog inline onClose={() => { setStarted(false); setOpen(false); }} /></div>}
     </section>
   );

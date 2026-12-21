@@ -34,7 +34,7 @@ export function TailnetComputers({ c, state, blocked, simple, status }: { c: Pho
           <SettingRow title={t("devices.computers.title")} subtitle={t("devices.computers.detail")}
             message={line || trouble || blocked ? <span data-tailnet-share={line ? "" : undefined} data-tailnet-trouble={!line && trouble ? status.kind : undefined} className="break-words" aria-live="polite">{line ?? trouble ?? blocked}</span> : undefined}>
             <span data-route-row="tailscale-computers" className="contents">
-              {!on && status.kind === "not-installed" && <a href="https://tailscale.com/download" target="_blank" rel="noreferrer" className="ui-button">{t("remote.tailscale.getIt")}</a>}
+              {!on && status.kind === "not-installed" && <a href="https://tailscale.com/download" target="_blank" rel="noreferrer" className="bui-btn bui-btn-sm">{t("remote.tailscale.getIt")}</a>}
               <Switch checked={on} aria-label={t("devices.computers.title")} disabled={c.busy || c.accountBusy || (Boolean(blocked) && !on)} title={blocked ?? undefined}
                 onClick={() => void c.act((companion) => companion.setTailscaleComputers?.(!on) ?? companion.state())} />
             </span>

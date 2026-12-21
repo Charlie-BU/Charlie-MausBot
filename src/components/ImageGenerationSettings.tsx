@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
 
+import { BuiButton, BuiInput } from "@/beautiful";
 import { api, useStore, type ConfigStatus } from "@/state/store";
-import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { IMAGE_COMPLEXITIES, IMAGE_DEFAULT_MODELS, IMAGE_MAX_PER_TURN_DEFAULT, IMAGE_MODEL_CHOICES, IMAGE_PROVIDERS, normalizeImageGenerationUrl, supportsImageComplexity, type ImageComplexity, type ImageProvider, type ImageProviderTest } from "../../shared/image-generation";
 import { saveCredential } from "./keys/key-save";
-import { LearnMore, SETTINGS_INLINE_INPUT, SETTINGS_INPUT, SettingRow, SettingsField, SettingsGroup, SettingsRows, StatusDot } from "./SettingsPrimitives";
+import { LearnMore, SettingRow, SettingsField, SettingsGroup, SettingsRows, StatusDot } from "./SettingsPrimitives";
 import { Select } from "./Select";
 import { productName } from "@/lib/brand";
 
@@ -110,10 +110,10 @@ export function ImageGenerationSettings() {
       <SettingsGroup label={t("settings.ai.images")} block="images"
         description={<>{t("imageGen.introShort")}{" "}<LearnMore onClick={() => setMore((open) => !open)} /></>}
         footnote={<span role="status" data-testid="image-gen-status" className="inline-flex items-center">
-          {status?.ready ? <StatusDot tone={primary.configured ? "success" : "warning"} /> : <span aria-hidden="true" className="mr-1.5 inline-block size-1.5 rounded-full bg-ink/20" />}
+          {status?.ready ? <StatusDot tone={primary.configured ? "success" : "warning"} /> : <span aria-hidden="true" className="me-1.5 inline-block size-1.5 rounded-full bg-bui-faint/40" />}
           {statusText}
         </span>}>
-        {more && <p data-image-gen-more="" className="px-4 text-[12px] leading-4 text-ink-secondary">{t("imageGen.intro")}</p>}
+        {more && <p data-image-gen-more="" className="px-4 text-[12px] leading-4 text-bui-muted">{t("imageGen.intro")}</p>}
         <SettingsRows selectWidth={200}>
           <SlotRow
             slot="primary" provider={primary.provider} model={primary.model} configured={primary.configured} openrouterModels={openrouterModels}
@@ -123,7 +123,7 @@ export function ImageGenerationSettings() {
             slot="fallback" provider={fallback?.provider ?? null} model={fallback?.model ?? ""} configured={fallback?.configured === true} exclude={primary.provider} openrouterModels={openrouterModels}
             disabled={saving || !state.config} onProvider={chooseProvider} onModel={(model) => fallback && void save({ imageGen: { fallback: { provider: fallback.provider, model } } })}
           />
-          <SettingRow title={t("imageGen.maxPerTurn.label")} subtitle={t("imageGen.maxPerTurn.help")} message={error ? <span role="alert" className="text-danger">{error}</span> : undefined}>
+          <SettingRow title={t("imageGen.maxPerTurn.label")} subtitle={t("imageGen.maxPerTurn.help")} message={error ? <span role="alert" className="text-bui-danger">{error}</span> : undefined}>
             <Select
               data-testid="image-gen-max"
               value={String(status?.maxPerTurn ?? IMAGE_MAX_PER_TURN_DEFAULT)}
@@ -241,9 +241,9 @@ function ModelRow({ slot, slotLabel, provider, model, openrouterModels, disabled
           </Select>
         )}
         {typing && (
-          <input
+          <BuiInput
             value={draft ?? model}
-            onChange={(event) => setDraft(event.target.value)}
+            onChange={setDraft}
             onBlur={commit}
             onKeyDown={(event) => event.key === "Enter" && commit()}
             disabled={disabled}
@@ -251,7 +251,7 @@ function ModelRow({ slot, slotLabel, provider, model, openrouterModels, disabled
             aria-label={t("imageGen.model.idLabel", { slot: slotLabel })}
             autoComplete="off"
             spellCheck={false}
-            className={cn(SETTINGS_INLINE_INPUT, "w-[200px] text-left")}
+            className="h-[30px] min-h-[30px] w-[200px] text-start"
           />
         )}
       </div>
@@ -265,15 +265,15 @@ function HiggsfieldCard({ connected }: { connected: boolean }) {
     <SettingsGroup label={PROVIDER_LABEL.higgsfield} block="images-higgsfield">
       <SettingsRows>
         <div className="flex flex-col gap-2 px-4 pb-4 pt-3" data-image-higgsfield="">
-          <span role="status" className="flex items-center text-[13px] leading-[18px] text-ink-secondary">
-            {connected ? <StatusDot tone="success" /> : <span aria-hidden="true" className="mr-1.5 inline-block size-1.5 rounded-full bg-ink/20" />}
+          <span role="status" className="flex items-center text-[13px] leading-[18px] text-bui-muted">
+            {connected ? <StatusDot tone="success" /> : <span aria-hidden="true" className="me-1.5 inline-block size-1.5 rounded-full bg-bui-faint/40" />}
             {t(connected ? "imageGen.higgsfield.connected" : "imageGen.higgsfield.notConnected")}
           </span>
-          <p className="text-[13px] leading-[18px] text-ink-secondary">{t("imageGen.higgsfield.help", { app: productName() })}</p>
+          <p className="text-[13px] leading-[18px] text-bui-muted">{t("imageGen.higgsfield.help", { app: productName() })}</p>
           <div className="flex items-center justify-end gap-2" data-settings-form-foot="">
-            <button type="button" onClick={() => dispatch({ type: "togglePlugins", open: true, surface: "apps" })} className="ui-button ui-button-md cursor-pointer rounded-full">
+            <BuiButton size="sm" onClick={() => dispatch({ type: "togglePlugins", open: true, surface: "apps" })}>
               {t("imageGen.higgsfield.open")}
-            </button>
+            </BuiButton>
           </div>
         </div>
       </SettingsRows>
@@ -344,51 +344,49 @@ function ProviderKeyCard({ provider, status }: { provider: ImageProvider; status
         <div className="flex flex-col gap-2 px-4 pb-4 pt-3" data-image-key-form="">
           {provider === "custom" && (
             <SettingsField label={t("imageGen.custom.url")}>
-              <input
+              <BuiInput
                 type="url"
                 value={customUrl}
-                onChange={(event) => setUrl(event.target.value)}
+                onChange={setUrl}
                 onKeyDown={(event) => event.key === "Enter" && void saveUrl()}
                 onBlur={() => url !== null && void saveUrl()}
                 disabled={saving}
                 placeholder="http://127.0.0.1:4000/v1"
                 autoComplete="off"
-                className={SETTINGS_INPUT}
               />
             </SettingsField>
           )}
           <SettingsField label={t("imageGen.key.label")} hint={<span className="flex flex-col gap-1">
-            <span role="status" className="flex items-center">{configured ? <StatusDot tone="success" /> : <span aria-hidden="true" className="mr-1.5 inline-block size-1.5 rounded-full bg-ink/20" />}{keyState}</span>
-            {verdict && <span role="status" className={verdict.ok ? "text-ink-secondary" : "text-danger"}>{verdict.text}</span>}
-            {error && <span role="alert" className="text-danger">{error}</span>}
+            <span role="status" className="flex items-center">{configured ? <StatusDot tone="success" /> : <span aria-hidden="true" className="me-1.5 inline-block size-1.5 rounded-full bg-bui-faint/40" />}{keyState}</span>
+            {verdict && <span role="status" className={verdict.ok ? "text-bui-muted" : "text-bui-danger"}>{verdict.text}</span>}
+            {error && <span role="alert" className="text-bui-danger">{error}</span>}
           </span>}>
-            <input
+            <BuiInput
               type="password"
               value={value}
-              onChange={(event) => setValue(event.target.value)}
+              onChange={setValue}
               onKeyDown={(event) => event.key === "Enter" && value.trim() && void saveKey(value.trim())}
               disabled={saving}
               placeholder={configured ? t("keys.replace") : t("keys.row.pasteKey")}
               aria-label={t((own ?? shared!).label)}
               autoComplete="off"
               spellCheck={false}
-              className={SETTINGS_INPUT}
             />
           </SettingsField>
-          <p className="text-[13px] leading-[18px] text-ink-secondary">
+          <p className="text-[13px] leading-[18px] text-bui-muted">
             {shared ? <>{t(shared.note)}{" "}
-              <button type="button" onClick={() => dispatch({ type: "toggleAppSettings", open: true, section: "connections" })}
-                className="cursor-pointer text-accent-text hover:underline">{t("imageGen.key.manage")}</button>{" "}</>
+              <BuiButton variant="link" onClick={() => dispatch({ type: "toggleAppSettings", open: true, section: "connections" })}
+                className="inline h-auto cursor-pointer p-0 align-baseline text-bui-link hover:underline">{t("imageGen.key.manage")}</BuiButton>{" "}</>
               : provider === "custom" ? <>{t("imageGen.custom.help", { app: productName() })}</>
               : <>{t("imageGen.key.line", { app: productName(), provider: PROVIDER_LABEL[provider] })}{" "}</>}
-            {KEY_URL[provider] && <a href={KEY_URL[provider]} target="_blank" rel="noreferrer" className="text-accent-text hover:underline focus-visible:underline">{t("imageGen.key.get")}</a>}
+            {KEY_URL[provider] && <a href={KEY_URL[provider]} target="_blank" rel="noreferrer" className="text-bui-link hover:underline focus-visible:underline">{t("imageGen.key.get")}</a>}
           </p>
           <div className="flex items-center justify-end gap-2" data-settings-form-foot="">
-            {configured && <button type="button" onClick={() => void saveKey("")} disabled={saving} data-danger="" className="settings-quiet mr-auto -ms-1.5 cursor-pointer">{t("keys.removeKey")}</button>}
-            {configured && <button type="button" onClick={() => void test()} disabled={testing || saving} className="ui-button ui-button-md cursor-pointer rounded-full">{testing ? t("keys.testing") : t("keys.test")}</button>}
-            <button type="button" onClick={() => void saveKey(value.trim())} disabled={saving || !value.trim()} className="ui-button ui-button-md cursor-pointer rounded-full">
+            {configured && <BuiButton variant="ghost" size="sm" danger onClick={() => void saveKey("")} disabled={saving} data-danger="" className="me-auto -ms-1.5">{t("keys.removeKey")}</BuiButton>}
+            {configured && <BuiButton size="sm" onClick={() => void test()} disabled={testing || saving}>{testing ? t("keys.testing") : t("keys.test")}</BuiButton>}
+            <BuiButton variant="primary" size="sm" onClick={() => void saveKey(value.trim())} disabled={saving || !value.trim()}>
               {saving ? t("settings.threads.saving") : t("common.save")}
-            </button>
+            </BuiButton>
           </div>
         </div>
       </SettingsRows>

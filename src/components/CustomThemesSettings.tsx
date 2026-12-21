@@ -55,11 +55,11 @@ function ThemeEditor({ id, act, onClose, onDelete }: { id: string; act: Act; onC
       </SettingsField>
       <div className="flex flex-wrap gap-4">
         {(["canvas", "accent"] as const).map((key) => (
-          <label key={key} className="flex items-center gap-2 text-[13px] text-ink">
-            <input type="color" className="size-7 cursor-pointer rounded-md bg-transparent" value={file[key] ?? (key === "canvas" ? "#121212" : "#1084fe")}
-              onChange={(event) => setFile({ ...file, [key]: event.target.value })} />
+          <label key={key} className="flex items-center gap-2 text-[13px] text-bui-ink">
+            <BuiInput type="color" unstyled className="size-7 cursor-pointer rounded-md bg-transparent" value={file[key] ?? (key === "canvas" ? "#121212" : "#1084fe")}
+              onChange={(next) => setFile({ ...file, [key]: next })} />
             {t(key === "canvas" ? "settings.customThemes.canvas" : "settings.customThemes.accent")}
-            {file[key] && <button type="button" className="bui-setting-link text-[12px]" onClick={() => setFile({ ...file, [key]: undefined })}>{t("settings.customThemes.clear")}</button>}
+            {file[key] && <BuiButton variant="link" className="bui-setting-link h-auto p-0 text-[12px]" onClick={() => setFile({ ...file, [key]: undefined })}>{t("settings.customThemes.clear")}</BuiButton>}
           </label>
         ))}
       </div>
@@ -175,9 +175,9 @@ export function CustomThemesSettings() {
     setEditing(null);
     await loadTheme();
     setStatus(<>{t("settings.customThemes.deleted", { name })}{" "}
-      <button type="button" className="text-accent-text hover:underline" onClick={() => void act(() => api("/api/themes/import", { method: "POST", body: JSON.stringify(kept) }))}>
+      <BuiButton variant="link" className="inline h-auto p-0 align-baseline text-bui-link hover:underline" onClick={() => void act(() => api("/api/themes/import", { method: "POST", body: JSON.stringify(kept) }))}>
         {t("common.undo")}
-      </button></>);
+      </BuiButton></>);
   });
   const keys = isMacPlatform() ? "⌘⌥⇧R" : "Ctrl+Alt+Shift+R";
 
@@ -186,7 +186,7 @@ export function CustomThemesSettings() {
       actions={<>
         <BuiButton size="sm" onClick={() => importRef.current?.click()}>{t("settings.customThemes.import")}</BuiButton>
         <BuiButton size="sm" onClick={() => void create()}>{t("settings.customThemes.new")}</BuiButton>
-        <input ref={importRef} type="file" accept="application/json,.json" hidden onChange={(event) => { void importFile(event.target.files?.[0]); event.target.value = ""; }} />
+        <BuiInput ref={importRef} type="file" accept="application/json,.json" hidden onChange={(_, event) => { if (event) { void importFile(event.target.files?.[0]); event.target.value = ""; } }} />
       </>}
       footnote={status}>
       <SettingsRows>

@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ConfigStatus } from "@/state/store";
 import { setLocale } from "@/lib/i18n";
+import { BuiInput } from "@/beautiful";
 import { DecisionModelSettings, deciderFailureText, helpersStatusLine } from "./DecisionModelSettings";
 import { Switch } from "./SettingsPrimitives";
 
@@ -59,11 +60,14 @@ function render() {
     save: byTestId("decider-save")[0]!,
     test: byTestId("decider-test")[0]!,
     manage: byTestId("decider-manage-keys")[0],
-    input: all.find((node) => node.type === "input")!,
+    input: all.find((node) => node.type === "input" || node.type === BuiInput)!,
   };
 }
 const click = (node: Node) => (node.props.onClick as () => void)();
-const type = (node: Node, value: string) => (node.props.onChange as (event: { target: { value: string } }) => void)({ target: { value } });
+const type = (node: Node, value: string) => {
+  if (node.type === BuiInput) (node.props.onChange as (next: string) => void)(value);
+  else (node.props.onChange as (event: { target: { value: string } }) => void)({ target: { value } });
+};
 const flush = async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); };
 const status = (decider: NonNullable<ConfigStatus["decider"]>) => ({ decider } as ConfigStatus);
 const change = (node: Node, value: string) => (node.props.onChange as (event: { target: { value: string } }) => void)({ target: { value } });

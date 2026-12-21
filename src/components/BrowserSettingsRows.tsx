@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import { BuiButton, BuiInput } from "@/beautiful";
 import { browserAvailable, browserUnavailableReason, builtInBrowserEnabled } from "@/lib/feature-flags";
 import { t } from "@/lib/i18n";
 import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
@@ -50,7 +51,7 @@ export function BuiltInBrowserRow() {
         ? t("settings.experimental.browserWindows")
         : browserInstallable ? (browser ? t("settings.browser.installsFirst") : t("settings.browser.notInstalledShort"))
         : browserUnavailableReason(state.config)}
-    message={error ? <p role="alert" className="text-danger">{error}</p> : null}
+    message={error ? <p role="alert" className="text-bui-danger">{error}</p> : null}
     >
       <Switch
           checked={browser}
@@ -76,7 +77,7 @@ export function ServerSitesRow() {
     <SettingRow
       title={t("settings.browser.localSites")}
       subtitle={t("settings.browser.localSitesPlain")}
-      message={error ? <p role="alert" className="text-danger">{error}</p> : null}
+      message={error ? <p role="alert" className="text-bui-danger">{error}</p> : null}
     >
       <Switch
         checked={on}
@@ -104,22 +105,22 @@ export function BrowserProxyRow() {
     <SettingRow
       title={t("settings.browser.proxy")}
       subtitle={configured ? t("settings.browser.proxyConfigured") : saved ? t("settings.browser.proxyInactive") : t("settings.browser.proxyDetail")}
-      message={error ? <p role="alert" className="text-danger">{error}</p> : null}
+      message={error ? <p role="alert" className="text-bui-danger">{error}</p> : null}
     >
       <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-        <input
+        <BuiInput
           aria-label={t("settings.browser.proxy")}
           autoComplete="off"
           spellCheck={false}
           placeholder="socks5://127.0.0.1:1080"
           value={endpoint}
-          onChange={(event) => setEndpoint(event.target.value)}
-          className="min-w-0 flex-1 rounded-lg border border-control bg-app px-3 py-2 text-[13px] text-ink sm:w-64 sm:flex-none"
+          onChange={setEndpoint}
+          className="min-w-0 flex-1 sm:w-64 sm:flex-none"
         />
-        <button type="button" disabled={saving || !endpoint.trim()} onClick={() => void save({ browserEngine: { egress: { proxy: endpoint.trim() } } })} className="rounded-lg bg-control px-3 py-2 text-[13px] text-ink disabled:opacity-50">
+        <BuiButton size="sm" disabled={saving || !endpoint.trim()} onClick={() => void save({ browserEngine: { egress: { proxy: endpoint.trim() } } })}>
           {t("settings.browser.proxySave")}
-        </button>
-        {saved ? <button type="button" disabled={saving} onClick={() => void save({ browserEngine: { egress: { proxy: "" } } })} className="rounded-lg bg-control px-3 py-2 text-[13px] text-ink disabled:opacity-50">{t("settings.browser.proxyClear")}</button> : null}
+        </BuiButton>
+        {saved ? <BuiButton size="sm" disabled={saving} onClick={() => void save({ browserEngine: { egress: { proxy: "" } } })}>{t("settings.browser.proxyClear")}</BuiButton> : null}
       </div>
     </SettingRow>
   );
@@ -134,7 +135,7 @@ export function NewBrowserSettings() {
   return (
     <div data-testid="new-browser-settings" className="contents">
       <SettingRow title={t("settings.experimental.newBrowser")} tag={t("settings.early.tag")} subtitle={<MoreText short={t("settings.experimental.newBrowserShort")} long={t("settings.experimental.newBrowserDetail")} />}
-        message={error ? <span role="alert" className="text-danger">{error}</span> : undefined}>
+        message={error ? <span role="alert" className="text-bui-danger">{error}</span> : undefined}>
         <Switch
           checked={on}
           aria-label={t("settings.experimental.newBrowserAria")}

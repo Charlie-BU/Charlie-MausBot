@@ -1,5 +1,5 @@
-import { SETTINGS_INLINE_INPUT, SettingRow } from "./SettingsPrimitives";
-import { cn } from "@/lib/cn";
+import { BuiInput } from "@/beautiful";
+import { SettingRow } from "./SettingsPrimitives";
 import { useEffect, useRef, useState } from "react";
 
 import {
@@ -51,10 +51,10 @@ export function RoomTurnTimeoutSettings() {
 
   return (
     <SettingRow title={t("settings.limits.groupTurn")} subtitle={t("settings.limits.groupTurnLine")}
-      message={error ? <span id="room-turn-timeout-error" role="alert" className="text-danger">{error}</span> : undefined}>
+      message={error ? <span id="room-turn-timeout-error" role="alert" className="text-bui-danger">{error}</span> : undefined}>
       {/* The field and its unit fill the card's 160 px control column, so the field starts where the selects do. */}
-      <span className="flex w-[160px] items-center gap-2 text-[13px] leading-5 text-ink-secondary">
-        <input
+      <span className="flex w-[160px] items-center gap-2 text-[13px] leading-5 text-bui-muted">
+        <BuiInput
           id="room-turn-timeout"
           type="number"
           min={MIN_ROOM_TURN_TIMEOUT_MINUTES}
@@ -66,8 +66,8 @@ export function RoomTurnTimeoutSettings() {
           aria-label={t("settings.limits.groupTurn")}
           aria-invalid={Boolean(error)}
           title={t("settings.roomTurns.help")}
-          onChange={(event) => {
-            setValue(event.target.value);
+          onChange={(next) => {
+            setValue(next);
             setDirty(true);
             setError("");
           }}
@@ -75,7 +75,7 @@ export function RoomTurnTimeoutSettings() {
           onKeyDown={(event) => {
             if (event.key === "Enter") event.currentTarget.blur();
           }}
-          className={cn(SETTINGS_INLINE_INPUT, "w-auto min-w-0 flex-1", error && "border-danger/60")}
+          className="h-[30px] min-h-[30px] w-auto min-w-0 flex-1 px-2 text-end tabular-nums"
         />
         {t("settings.roomTurns.minutes")}
       </span>

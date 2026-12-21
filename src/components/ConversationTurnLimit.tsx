@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 
+import { BuiInput } from "@/beautiful";
 import { t } from "@/lib/i18n";
 import { parseRoomTurnTimeoutMinutes } from "@/lib/room-turn-timeout";
 import { useStore, type Group } from "@/state/store";
@@ -46,20 +47,20 @@ export function ConversationTurnLimit({ group }: { group: Group }) {
 
   if (custom) {
     return (
-      <input
+      <BuiInput
         autoFocus
         aria-label={t("room.turnLimit.aria")}
         aria-invalid={Boolean(error)}
         title={error || t("room.turnLimit.help")}
-        data-testid="conversation-turn-limit"
+        dataAttributes={{ "data-testid": "conversation-turn-limit" }}
         type="number"
         min={1}
         max={1440}
         step={1}
         inputMode="numeric"
         value={draft}
-        onChange={(event) => {
-          setDraft(event.target.value);
+        onChange={(next) => {
+          setDraft(next);
           setError("");
         }}
         onBlur={() => {
@@ -77,8 +78,8 @@ export function ConversationTurnLimit({ group }: { group: Group }) {
             setError("");
           }
         }}
-        className={`h-8 w-[88px] rounded-full border bg-raised/60 px-3 text-[13px] font-medium tabular-nums text-ink outline-none ${
-          error ? "border-danger/60" : "border-hairline/40 focus:border-accent"
+        className={`h-8 w-[88px] rounded-full px-3 text-[13px] font-medium tabular-nums ${
+          error ? "border-bui-danger" : ""
         }`}
       />
     );

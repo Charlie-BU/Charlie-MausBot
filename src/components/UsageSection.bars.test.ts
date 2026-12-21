@@ -102,6 +102,6 @@ describe("Usage page bars", () => {
   it("leaves a group without segments on the app's accent bar", () => {
     render("bot", [group({})]);
     expect(slices()).toHaveLength(0);
-    expect(host.querySelector(".bg-accent\\/70")).not.toBeNull();
+    expect(host.querySelector(".bg-bui-ink\\/70")).not.toBeNull();
   });
 });

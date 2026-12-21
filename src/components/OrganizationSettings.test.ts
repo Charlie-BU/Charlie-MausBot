@@ -29,6 +29,7 @@ vi.mock("react", async (original) => ({ ...await original<typeof import("react")
 vi.mock("@/state/store", async (original) => ({ ...await original<typeof import("@/state/store")>(),
   useStore: () => ({ state: { bots: fixture.store.bots, instances: fixture.store.instances }, dispatch: fixture.store.dispatch, flushBotPatches: fixture.store.flushBotPatches }),
 }));
+import { BuiButton, BuiInput } from "@/beautiful";
 import { OrganizationSettings } from "./OrganizationSettings";
 import { CompanyModels } from "./CompanyModels";
 
@@ -53,7 +54,8 @@ function render() {
   return { html, nodes: nodes(tree) };
 }
 const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
-const button = (label: string) => render().nodes.find(node => node.type === "button" && node.props.children === label)!;
+const isButton = (node: Node) => node.type === "button" || node.type === BuiButton;
+const button = (label: string) => render().nodes.find(node => isButton(node) && node.props.children === label)!;
 const connected: ManagedDesktopState = {
   status: "connected", organization: { id: "fixture-org", name: "Fixture Company" }, email: "employee@example.test",
   providers: [{ id: "anthropic", configured: true, models: ["model-a", "model-b"] }, { id: "openai", configured: false, models: [] }],
@@ -116,7 +118,7 @@ describe("optional desktop Organisation settings", () => {
     expect(view.html).not.toContain("data-disclosure");
     expect(view.html).toContain("Your chats are not uploaded.");
     expect(bridge.begin).not.toHaveBeenCalled();
-    const signIn = () => view.nodes.find(node => node.type === "button" && (node.props as { "data-organization-sign-in"?: string })["data-organization-sign-in"] === "")!.props.onClick!();
+    const signIn = () => view.nodes.find(node => isButton(node) && (node.props as { "data-organization-sign-in"?: string })["data-organization-sign-in"] === "")!.props.onClick!();
     signIn(); signIn(); await flush();
     expect(bridge.begin).toHaveBeenCalledExactlyOnceWith({ portalOrigin: "https://admin.openmausbot.com" });
     expect(fetch).not.toHaveBeenCalled();
@@ -128,7 +130,9 @@ describe("optional desktop Organisation settings", () => {
     expect(progress).not.toContain('data-disclosure="open"');
     button("Cancel sign-in").props.onClick!(); await flush();
     expect(bridge.cancelEnrollment).toHaveBeenCalledOnce(); view = render();
-    view.nodes.find(node => node.type === "input")!.props.onChange!({ target: { value: " https://admin.example.test " } });
+    const addressInput = view.nodes.find(node => node.type === "input" || node.type === BuiInput)!;
+    if (addressInput.type === BuiInput) (addressInput.props.onChange as unknown as (next: string) => void)(" https://admin.example.test ");
+    else addressInput.props.onChange!({ target: { value: " https://admin.example.test " } });
     view = render();
     view.nodes.find(node => node.type === "form")!.props.onSubmit!({ preventDefault: vi.fn() }); await flush();
     expect(bridge.begin).toHaveBeenNthCalledWith(2, { portalOrigin: "https://admin.example.test" });

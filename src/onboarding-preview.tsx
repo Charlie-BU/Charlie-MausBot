@@ -2,6 +2,7 @@
 // It answers the app's own requests from a fixture, so it needs no server and never touches one.
 import { Component, StrictMode, useEffect, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
+import { BuiButton } from "@/beautiful";
 import { DesktopCapabilitiesProvider } from "@/components/DesktopCapabilities";
 import { WelcomeFlow } from "@/components/onboarding/WelcomeFlow";
 import { Select } from "@/components/Select";
@@ -83,9 +84,9 @@ function Preview() {
   }, [initial.reduced, skin]);
   const { width, height } = initial.size;
   return (
-    <div className="min-h-screen bg-app p-6 text-ink">
-      <header className="mb-5 flex flex-wrap items-center gap-3 text-[13px] text-ink-secondary">
-        <h1 className="mr-2 text-[18px] font-semibold text-ink">First run</h1>
+    <div className="min-h-screen bg-bui-page p-6 text-bui-ink">
+      <header className="mb-5 flex flex-wrap items-center gap-3 text-[13px] text-bui-muted">
+        <h1 className="me-2 text-[18px] font-semibold text-bui-ink">First run</h1>
         <label className="flex items-center gap-1.5">Screen
           <Select size="sm" value={screen} onChange={(e) => { setScreen(e.target.value as BeatId); setRun((r) => r + 1); }}>
             <option value="meet">Meet</option>
@@ -97,10 +98,10 @@ function Preview() {
             {SKINS.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
           </Select>
         </label>
-        <button onClick={() => setRun((r) => r + 1)} className="rounded-lg bg-raised px-3 py-1.5 text-ink interaction:bg-raised/50">Replay</button>
-        <span className="ml-auto">?ai=0 for no AI, ?bots=3 for bots to choose from</span>
+        <BuiButton size="sm" onClick={() => setRun((r) => r + 1)}>Replay</BuiButton>
+        <span className="ms-auto">?ai=0 for no AI, ?bots=3 for bots to choose from</span>
       </header>
-      <div className="relative overflow-hidden rounded-xl border border-hairline/40 bg-app" style={{ width, height }}>
+      <div className="relative overflow-hidden rounded-xl border border-bui-line bg-bui-page" style={{ width, height }}>
         <WelcomeFlow key={`${screen}-${run}`} embedded initialBeat={screen} onDone={() => setRun((r) => r + 1)} />
       </div>
     </div>
@@ -113,7 +114,7 @@ class Crash extends Component<{ children: ReactNode }, { error: Error | null }> 
     return { error };
   }
   render() {
-    return this.state.error ? <pre className="whitespace-pre-wrap p-6 text-[12px] text-danger">{this.state.error.stack}</pre> : this.props.children;
+    return this.state.error ? <pre className="whitespace-pre-wrap p-6 text-[12px] text-bui-danger">{this.state.error.stack}</pre> : this.props.children;
   }
 }
 

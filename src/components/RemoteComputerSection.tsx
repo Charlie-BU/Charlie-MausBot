@@ -1,12 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { parseServerInput } from "../../electron/server-address.mjs";
+import { BuiButton, BuiInput } from "@/beautiful";
 import { t } from "@/lib/i18n";
-import { Laptop, Loader2, Unplug } from "lucide-react";
+import { Laptop, Unplug } from "lucide-react";
 import { Select } from "./Select";
 import { Card } from "./SettingsPrimitives";
-
-const inputClass =
-  "w-full rounded-lg border border-hairline/40 bg-inset px-3 py-2 text-[14px] text-ink placeholder:text-ink-secondary focus:outline-none";
 
 function errorText(error: unknown): string {
   return String((error as { message?: string })?.message ?? error).replace(
@@ -101,38 +99,39 @@ export function RemoteComputerSection({ hideWhenUnavailable = false, legacyOnly 
       subtitle={t("remote.client.subtitle")}
     >
       {!bridge && !environments ? (
-        <p className="text-[13px] text-ink-secondary">{t("remote.client.desktopOnly")}</p>
+        <p className="text-[13px] text-bui-muted">{t("remote.client.desktopOnly")}</p>
       ) : state.active ? (
         <div className="flex flex-col gap-4">
-          <div className="flex items-start gap-3 rounded-lg border border-success/25 bg-success/10 px-3 py-3">
-            <Laptop size={18} className="mt-0.5 shrink-0 text-success" />
+          <div className="flex items-start gap-3 rounded-lg border border-bui-green/25 bg-bui-green-tint px-3 py-3">
+            <Laptop size={18} className="mt-0.5 shrink-0 text-bui-success" />
             <div className="min-w-0">
-              <div className="text-[14px] font-medium text-ink">
+              <div className="text-[14px] font-medium text-bui-ink">
                 {t("remote.client.connected", { name: state.serverName || t("remote.client.fallbackName") })}
               </div>
-              <div className="mt-1 break-all text-[12px] text-ink-secondary">{state.endpoint}</div>
+              <div className="mt-1 break-all text-[12px] text-bui-muted">{state.endpoint}</div>
             </div>
           </div>
-          <p className="text-[13px] leading-relaxed text-ink-secondary">
+          <p className="text-[13px] leading-5 text-bui-muted">
             {t("remote.client.mode")}
           </p>
-          <p role="status" className="rounded-lg bg-inset px-3 py-2 text-[13px] leading-relaxed text-ink" data-legacy-client-notice="">
+          <p role="status" className="rounded-lg bg-bui-inset px-3 py-2 text-[13px] leading-5 text-bui-ink" data-legacy-client-notice="">
             {t("remote.client.endsDec7")}
           </p>
-          <button
-            type="button"
+          <BuiButton
+            danger
+            loading={busy}
             disabled={busy}
+            icon={!busy ? <Unplug size={14} /> : undefined}
             onClick={() => void disconnect()}
-            className="flex w-fit items-center gap-2 rounded-lg border border-danger/30 px-3 py-2 text-[13px] text-danger interaction:bg-danger/10 disabled:opacity-50"
+            className="w-fit"
           >
-            {busy ? <Loader2 size={14} className="animate-spin" /> : <Unplug size={14} />}
             {t("remote.client.disconnect")}
-          </button>
+          </BuiButton>
         </div>
       ) : (
         <form className="flex flex-col gap-3" onSubmit={(event) => { event.preventDefault(); void pair(); }}>
           {environments && bridge ? (
-            <label className="flex flex-col gap-1.5 text-[12px] text-ink-secondary">
+            <label className="flex flex-col gap-1.5 text-[12px] text-bui-muted">
               {t("remote.client.connectionType")}
               <Select
                 value={connection}
@@ -150,84 +149,84 @@ export function RemoteComputerSection({ hideWhenUnavailable = false, legacyOnly 
           ) : null}
           {serverMode ? (
             <>
-              <p className="text-[13px] leading-relaxed text-ink-secondary">
+              <p className="text-[13px] leading-5 text-bui-muted">
                 {t("remote.client.server.hint")}
               </p>
               {/* A chat-only link cannot pass the ownership check behind "Make … my home", so full access comes first. */}
               <div data-pair-access="full" className="flex flex-col gap-1">
-                <p className="text-[12px] font-medium text-ink">{t("remote.client.server.fullTitle")}</p>
-                <code className="select-all rounded-lg bg-inset px-3 py-2 text-[12px] text-ink">npx openmausbot pair</code>
+                <p className="text-[12px] font-medium text-bui-ink">{t("remote.client.server.fullTitle")}</p>
+                <code className="select-all rounded-lg bg-bui-inset px-3 py-2 text-[12px] text-bui-ink">npx openmausbot pair</code>
               </div>
               <div data-pair-access="client" className="flex flex-col gap-1">
-                <p className="text-[12px] font-medium text-ink">{t("remote.client.server.clientTitle")}</p>
-                <code className="select-all rounded-lg bg-inset px-3 py-2 text-[12px] text-ink">npx openmausbot pair --client</code>
-                <p className="text-[12px] leading-relaxed text-ink-secondary">{t("remote.client.server.clientNote")}</p>
+                <p className="text-[12px] font-medium text-bui-ink">{t("remote.client.server.clientTitle")}</p>
+                <code className="select-all rounded-lg bg-bui-inset px-3 py-2 text-[12px] text-bui-ink">npx openmausbot pair --client</code>
+                <p className="text-[12px] leading-5 text-bui-muted">{t("remote.client.server.clientNote")}</p>
               </div>
-              <label className="flex flex-col gap-1.5 text-[12px] text-ink-secondary">
+              <label className="flex flex-col gap-1.5 text-[12px] text-bui-muted">
                 {t("remote.client.server.pairingLink")}
-                <input
+                <BuiInput
                   value={serverLink}
-                  onChange={(event) => setServerLink(event.target.value)}
+                  onChange={setServerLink}
                   placeholder="https://bots.example.com/pair#code=XXXX-XXXX-XXXX"
                   disabled={busy}
                   autoCapitalize="none"
                   autoCorrect="off"
                   autoComplete="off"
                   spellCheck={false}
-                  className={inputClass}
                 />
               </label>
-              <p className="text-[12px] leading-relaxed text-ink-secondary">
+              <p className="text-[12px] leading-5 text-bui-muted">
                 {t("remote.client.server.domainHint")}
               </p>
             </>
           ) : (
             <>
-              <p className="text-[13px] leading-relaxed text-ink-secondary">
+              <p className="text-[13px] leading-5 text-bui-muted">
                 {t("remote.client.companion.hint")}
               </p>
-              <label className="flex flex-col gap-1.5 text-[12px] text-ink-secondary">
+              <label className="flex flex-col gap-1.5 text-[12px] text-bui-muted">
                 {t("remote.client.companion.address")}
-                <input
+                <BuiInput
                   value={endpoint}
-                  onChange={(event) => setEndpoint(event.target.value)}
+                  onChange={setEndpoint}
                   placeholder="https://…openmausbot.com or computer.tailnet.ts.net"
                   disabled={busy}
                   autoCapitalize="none"
                   autoCorrect="off"
                   spellCheck={false}
-                  className={inputClass}
                 />
               </label>
-              <label className="flex flex-col gap-1.5 text-[12px] text-ink-secondary">
+              <label className="flex flex-col gap-1.5 text-[12px] text-bui-muted">
                 {t("remote.client.companion.code")}
-                <input
+                <BuiInput
                   value={code}
-                  onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
+                  onChange={(value) => setCode(value.replace(/\D/g, "").slice(0, 6))}
                   placeholder="000000"
                   disabled={busy}
                   inputMode="numeric"
                   autoComplete="one-time-code"
-                  className={`${inputClass} max-w-40 font-mono tracking-[0.2em]`}
+                  className="max-w-40 font-mono tracking-[0.2em]"
                 />
               </label>
             </>
           )}
-          {error ? <p role="alert" className="text-[13px] text-danger">{error}</p> : null}
-          <button
-            type="submit"
+          {error ? <p role="alert" className="text-[13px] text-bui-danger">{error}</p> : null}
+          <BuiButton
+            htmlType="submit"
+            variant="primary"
+            loading={busy}
             disabled={busy || (serverMode ? !serverLink.trim() : endpoint.trim() === "" || code.length !== 6)}
-            className="flex w-fit items-center gap-2 rounded-lg bg-accent px-3 py-2 text-[13px] font-medium text-white hover:brightness-110 disabled:opacity-50"
+            icon={!busy ? <Laptop size={14} /> : undefined}
+            className="w-fit"
           >
-            {busy ? <Loader2 size={14} className="animate-spin" /> : <Laptop size={14} />}
             {serverMode ? t("remote.client.server.connect") : t("remote.client.pair")}
-          </button>
-          <p className="text-[12px] leading-relaxed text-ink-secondary">
+          </BuiButton>
+          <p className="text-[12px] leading-5 text-bui-muted">
             {serverMode ? t("remote.client.server.switchNote") : t("remote.client.restartNote")}
           </p>
         </form>
       )}
-      {state.active && error ? <p role="alert" className="mt-3 text-[13px] text-danger">{error}</p> : null}
+      {state.active && error ? <p role="alert" className="mt-3 text-[13px] text-bui-danger">{error}</p> : null}
     </Card>
   );
 }

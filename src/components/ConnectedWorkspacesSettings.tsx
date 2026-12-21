@@ -1,8 +1,10 @@
+import { BuiButton, BuiInput } from "@/beautiful";
 import { t } from "@/lib/i18n";
 import { Fragment, useEffect, useRef, useState } from "react";
-import { Laptop, Loader2, Plus } from "lucide-react";
-import { SETTINGS_INPUT, SettingRow, SettingsField, SettingsFoldRow, SettingsGroup, SettingsRows, Switch } from "./SettingsPrimitives";
+import { Laptop, Plus } from "lucide-react";
+import { SettingRow, SettingsField, SettingsFoldRow, SettingsGroup, SettingsMark, SettingsRows, Switch } from "./SettingsPrimitives";
 import { ServerList, type OwnServerSharing } from "./ServerList";
+import { useConfirmation } from "./useConfirmation";
 import { useStore } from "@/state/store";
 import { sharedComputersEnabled } from "@/lib/feature-flags";
 
@@ -26,6 +28,7 @@ export function ConnectedWorkspacesSettings({ label, description }: { label?: st
   const [envForget, setEnvForget] = useState<string | null>(null);
   const [envPurge, setEnvPurge] = useState(false);
   const [envError, setEnvError] = useState("");
+  const { ask, confirmation } = useConfirmation();
   const pending = useRef(false);
   const generation = useRef(0);
 
@@ -82,8 +85,18 @@ export function ConnectedWorkspacesSettings({ label, description }: { label?: st
     }
   };
 
-  if (!bridge) return <p className="text-[13px] text-ink-secondary">{t("servers.desktopOnly")}</p>;
-  const confirmAction = (message: string) => window.ogb?.confirm ? window.ogb.confirm(message) : window.confirm(message);
+  if (!bridge) return <p className="text-[13px] text-bui-muted">{t("servers.desktopOnly")}</p>;
+  const confirmSwitch = (name: string) => {
+    const message = t("connectedWorkspaces.switchConfirm", { name });
+    return window.ogb?.confirm
+      ? window.ogb.confirm(message)
+      : ask({
+          title: t("connectedWorkspaces.switchTo", { name }),
+          body: message,
+          confirmLabel: t("connectedWorkspaces.switch"),
+          tone: "neutral",
+        });
+  };
   const locals = saved?.environments.filter((entry) => entry.kind === "local") ?? [];
   const forgetEntry = locals.find((entry) => entry.id === envForget);
   // The first one is "Default" here: "This computer" already names the place in Your computers just above.
@@ -93,7 +106,7 @@ export function ConnectedWorkspacesSettings({ label, description }: { label?: st
       {!saved ? <SettingsRows><SettingRow title={t(error ? "servers.yours.loadFailed" : "servers.yours.loading")}>{null}</SettingRow></SettingsRows> :
         <ServerList saved={saved} busy={busy} sharingOffered={sharingOffered} ownServers={ownServers} appVersion={window.ogb?.app?.version ?? null} onShare={share}
           onSwitch={(id) => void perform(async () => { await bridge.switch(id); return true; })} onForget={(id) => void perform(() => bridge.forget(id))} onComputerAccess={openComputerUseLend} />}
-      {saved && error && <p role="alert" className="px-4 text-[12px] leading-4 text-danger">{error}</p>}
+      {saved && error && <p role="alert" className="px-4 text-[12px] leading-4 text-bui-danger">{error}</p>}
     </SettingsGroup>
     {saved?.packaged && (
       <SettingsGroup label={t("connectedWorkspaces.localTitle")} description={t("connectedWorkspaces.localSubtitle")} block="environments">
@@ -102,41 +115,41 @@ export function ConnectedWorkspacesSettings({ label, description }: { label?: st
             const active = entry.id === saved.activeId;
             const confirming = forgetEntry?.id === entry.id;
             return <Fragment key={entry.id}>
-              <SettingRow title={envLabel(entry)} leading={<span className="flex size-8 items-center justify-center rounded-full bg-ink/[0.05] text-ink-secondary"><Laptop size={18} strokeWidth={1.75} aria-hidden="true" /></span>}
+              <SettingRow title={envLabel(entry)} leading={<SettingsMark><Laptop size={16} strokeWidth={1.75} aria-hidden="true" /></SettingsMark>}
                 subtitle={<>{entry.dataDir ?? t("connectedWorkspaces.mainFolder")}{entry.missing && <> · {t("connectedWorkspaces.missing")}</>}</>}>
-                {active ? <span className="text-[13px] leading-5 text-ink-secondary">{t("connectedWorkspaces.current")}</span> : <>
-                  <button type="button" disabled={busy} aria-label={t("connectedWorkspaces.switchTo", { name: entry.name })} className="ui-button"
+                {active ? <span className="text-[13px] leading-5 text-bui-muted">{t("connectedWorkspaces.current")}</span> : <>
+                  <BuiButton size="sm" disabled={busy} aria-label={t("connectedWorkspaces.switchTo", { name: entry.name })}
                     onClick={() => void perform(async () => {
-                      if (!await confirmAction(t("connectedWorkspaces.switchConfirm", { name: entry.name }))) return;
+                      if (!await confirmSwitch(entry.name)) return;
                       const result = await bridge.switch(entry.id);
                       if (result && result.ok === false) throw new Error(t("connectedWorkspaces.switchError"));
                       return true;
-                    }, setEnvError)}>{t("connectedWorkspaces.switch")}</button>
-                  {!forgetEntry && <button type="button" disabled={busy} data-danger="" aria-label={t("connectedWorkspaces.forgetName", { name: entry.name })} className="settings-quiet cursor-pointer"
-                    onClick={() => { setEnvForget(entry.id); setEnvPurge(false); }}>{t("connectedWorkspaces.forget")}</button>}
+                    }, setEnvError)}>{t("connectedWorkspaces.switch")}</BuiButton>
+                  {!forgetEntry && <BuiButton variant="ghost" size="sm" danger disabled={busy} data-danger="" aria-label={t("connectedWorkspaces.forgetName", { name: entry.name })}
+                    onClick={() => { setEnvForget(entry.id); setEnvPurge(false); }}>{t("connectedWorkspaces.forget")}</BuiButton>}
                 </>}
               </SettingRow>
               {confirming && forgetEntry && (
-                <div data-env-forget="" className="flex flex-col gap-2 py-3 pl-[60px] pr-4">
-                  <span className="flex items-center justify-between gap-6 text-[12px] leading-4 text-ink-secondary">
+                <div data-env-forget="" className="flex flex-col gap-2 py-3 ps-[60px] pe-4">
+                  <span className="flex items-center justify-between gap-6 text-[12px] leading-4 text-bui-muted">
                     {t("connectedWorkspaces.forgetPurge", { path: forgetEntry.dataDir ?? "" })}
                     <Switch checked={envPurge} disabled={busy} aria-label={t("connectedWorkspaces.forgetPurge", { path: forgetEntry.dataDir ?? "" })} onClick={() => setEnvPurge(!envPurge)} />
                   </span>
                   <span className="flex justify-end gap-2">
-                    <button type="button" onClick={() => setEnvForget(null)} className="ui-button">{t("connectedWorkspaces.cancel")}</button>
-                    <button type="button" disabled={busy} data-danger="" onClick={() => void perform(async () => {
+                    <BuiButton size="sm" onClick={() => setEnvForget(null)}>{t("connectedWorkspaces.cancel")}</BuiButton>
+                    <BuiButton variant="primary" size="sm" danger disabled={busy} data-danger="" onClick={() => void perform(async () => {
                       const result = envPurge ? await bridge.forget(forgetEntry.id, true) : await bridge.forget(forgetEntry.id);
                       if (result && result.ok === false) throw new Error(t("connectedWorkspaces.forgetError"));
                       setEnvForget(null);
-                    }, setEnvError)} className="ui-button !bg-danger !text-danger-ink">{t("connectedWorkspaces.forget")}</button>
+                    }, setEnvError)}>{t("connectedWorkspaces.forget")}</BuiButton>
                   </span>
                 </div>
               )}
             </Fragment>;
           })}
           <SettingsFoldRow id="new-environment" title={t("connectedWorkspaces.newEnvironment")} open={newOpen} onToggle={() => setNewOpen(!newOpen)}
-            leading={<span aria-hidden="true" className="flex size-8 items-center justify-center rounded-full bg-ink/[0.05] text-ink-secondary"><Plus size={18} strokeWidth={1.75} /></span>}>
-            <form className="flex flex-col gap-3 py-3 pl-[60px] pr-4" onSubmit={(event) => {
+            leading={<SettingsMark><Plus size={16} strokeWidth={1.75} aria-hidden="true" /></SettingsMark>}>
+            <form className="flex flex-col gap-3 py-3 ps-[60px] pe-4" onSubmit={(event) => {
               event.preventDefault();
               if (!envName.trim()) return;
               void perform(async () => {
@@ -146,25 +159,26 @@ export function ConnectedWorkspacesSettings({ label, description }: { label?: st
               }, setEnvError);
             }}>
               <SettingsField label={t("connectedWorkspaces.name")}>
-                <input required value={envName} disabled={busy} maxLength={60} onChange={(event) => setEnvName(event.target.value)} placeholder={t("connectedWorkspaces.environmentPlaceholder")} className={SETTINGS_INPUT} />
+                <BuiInput required value={envName} disabled={busy} maxLength={60} onChange={setEnvName} placeholder={t("connectedWorkspaces.environmentPlaceholder")} />
               </SettingsField>
               <SettingsField label={t("connectedWorkspaces.dataFolder")}>
                 <span className="flex gap-2">
-                  <input value={envDir} disabled={busy} onChange={(event) => setEnvDir(event.target.value)} placeholder={t("connectedWorkspaces.defaultFolder")} className={SETTINGS_INPUT} />
-                  <button type="button" disabled={busy} className="ui-button shrink-0 self-center" onClick={() => void perform(async () => {
+                  <BuiInput value={envDir} disabled={busy} onChange={setEnvDir} placeholder={t("connectedWorkspaces.defaultFolder")} className="flex-1" />
+                  <BuiButton size="sm" disabled={busy} className="shrink-0 self-center" onClick={() => void perform(async () => {
                     const picked = await bridge.pickDir();
                     if (picked?.ok && picked.path) setEnvDir(picked.path);
-                  }, setEnvError)}>{t("connectedWorkspaces.choose")}</button>
+                  }, setEnvError)}>{t("connectedWorkspaces.choose")}</BuiButton>
                 </span>
               </SettingsField>
-              <button type="submit" disabled={busy || !envName.trim()} className="ui-button gap-2 self-end">
-                {busy && <Loader2 size={14} className="animate-spin" />}{t("connectedWorkspaces.create")}
-              </button>
+              <BuiButton htmlType="submit" variant="primary" size="sm" loading={busy} disabled={busy || !envName.trim()} className="self-end">
+                {t("connectedWorkspaces.create")}
+              </BuiButton>
             </form>
           </SettingsFoldRow>
         </SettingsRows>
-        {envError && <p role="alert" className="px-4 text-[12px] leading-4 text-danger">{envError}</p>}
+        {envError && <p role="alert" className="px-4 text-[12px] leading-4 text-bui-danger">{envError}</p>}
       </SettingsGroup>
     )}
+    {confirmation}
   </>;
 }

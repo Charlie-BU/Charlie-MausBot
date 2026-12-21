@@ -1,4 +1,5 @@
 import { useEffect, useSyncExternalStore } from "react";
+import { BuiButton, BuiTextArea } from "@/beautiful";
 import { t } from "@/lib/i18n";
 import { api, useStore, type ConfigStatus } from "@/state/store";
 import { createAboutMeDraft } from "./about-me-draft";
@@ -26,21 +27,21 @@ export function EveryBotRules() {
   return (
     <div className="flex flex-col gap-1.5">
       <label htmlFor="profile-every-bot-rules" className="bui-setting-field-name">{t("settings.profile.everyBotRules")}</label>
-      <textarea
+      <BuiTextArea
         id="profile-every-bot-rules"
         value={value}
         rows={4}
         maxLength={24_000}
         placeholder={t("settings.profile.everyBotRulesPlaceholder")}
-        onChange={(event) => edit(event.target.value)}
+        onChange={edit}
         onBlur={() => void flush()}
-        className="bui-textarea bui-scroll min-h-[96px] w-full"
+        className="min-h-[96px] w-full"
       />
       <div className="text-[12px] leading-4 empty:hidden" role="status">
-        {status === "saving" && <span className="text-ink-secondary">{t("settings.profile.saving")}</span>}
-        {status === "saved" && <span className="text-success">{t("settings.profile.saved")}</span>}
-        {status === "error" && <span className="text-danger">{t("settings.profile.saveError")} {" "}
-          <button type="button" onClick={() => void flush()} className="underline">{t("settings.profile.retry")}</button>
+        {status === "saving" && <span className="text-bui-muted">{t("settings.profile.saving")}</span>}
+        {status === "saved" && <span className="text-bui-success">{t("settings.profile.saved")}</span>}
+        {status === "error" && <span className="text-bui-danger">{t("settings.profile.saveError")} {" "}
+          <BuiButton variant="link" onClick={() => void flush()} className="inline h-auto p-0 align-baseline underline">{t("settings.profile.retry")}</BuiButton>
         </span>}
       </div>
     </div>

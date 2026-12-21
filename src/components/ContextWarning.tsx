@@ -1,15 +1,16 @@
 import { useState } from "react";
 import { Gauge } from "lucide-react";
 
+import { BuiButton } from "@/beautiful";
 import { cn } from "@/lib/cn";
 import { CONTEXT_WARNING_PERCENT, roomContextWarnings, threadContextWarning } from "@/lib/context-warning";
 import { t } from "@/lib/i18n";
 import { formatTokens } from "@/lib/usage";
 import { api, useStore, type Bot, type Group, type Message } from "@/state/store";
 
-const pill = "flex items-center gap-1.5 rounded-full border border-warning/40 bg-warning/10 px-2.5 py-1 text-[13px] text-ink";
-const calmPill = "flex items-center gap-1.5 rounded-full border border-hairline/40 bg-raised/50 px-2.5 py-1 text-[13px] text-ink-secondary";
-const action = "rounded-full px-1.5 font-medium text-accent hover:underline disabled:cursor-not-allowed disabled:opacity-50 disabled:no-underline";
+const pill = "flex items-center gap-1.5 rounded-full border border-bui-orange/40 bg-bui-orange-tint px-2.5 py-1 text-[13px] text-bui-ink";
+const calmPill = "flex items-center gap-1.5 rounded-full border border-bui-line bg-bui-elevated px-2.5 py-1 text-[13px] text-bui-muted";
+const action = "h-auto rounded-full px-1.5 py-0 font-medium text-bui-link hover:underline";
 
 export function useContextAction() {
   const { dispatch } = useStore();
@@ -34,12 +35,12 @@ export function ThreadContextWarningView({ name, tokens, window, percent, busy, 
   return (
     <span role="status" data-testid="context-warning" className={danger ? pill : calmPill}
       title={percent === undefined ? undefined : t("contextWarning.threadHint", { name, percent })}>
-      <Gauge size={13} className={cn("shrink-0", danger ? "text-warning" : "text-ink-tertiary")} aria-hidden="true" />
+      <Gauge size={13} className={cn("shrink-0", danger ? "text-bui-warning" : "text-bui-faint")} aria-hidden="true" />
       <span className="tabular-nums">{reading}</span>
-      <button type="button" className={action} disabled={busy || pending} onClick={onCompact}
+      <BuiButton variant="link" size="xs" className={action} disabled={busy || pending} onClick={onCompact}
         title={busy ? t("contextWarning.busy") : undefined}>
         {pending ? t("contextWarning.compacting") : t("contextWarning.compactNow")}
-      </button>
+      </BuiButton>
     </span>
   );
 }
@@ -58,7 +59,7 @@ export function ThreadContextWarning({ bot, messages }: { bot: Bot; messages: re
 
 export function RoomContextBadge({ tokens }: { tokens: string }) {
   return (
-    <span className="absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full border border-app bg-warning"
+    <span className="absolute -bottom-0.5 -end-0.5 size-2.5 rounded-full border border-bui-page bg-bui-orange"
       role="img" aria-label={t("contextWarning.short", { tokens })} />
   );
 }
@@ -73,14 +74,14 @@ export function RoomContextWarningsView({ warnings, pendingBotId, onCompact }: {
     <div className="flex flex-col gap-1" data-testid="room-context-warnings">
       {warnings.map(({ bot, tokens, requested }) => (
         <p key={bot.id} role="status" className={cn(pill, "w-fit")}>
-          <Gauge size={13} className="shrink-0 text-warning" aria-hidden="true" />
+          <Gauge size={13} className="shrink-0 text-bui-warning" aria-hidden="true" />
           <span>{t("contextWarning.room", { name: bot.name, tokens: formatTokens(tokens) })}</span>
           {requested
-            ? <span className="text-ink-secondary">{t("contextWarning.roomRequested")}</span>
-            : <button type="button" className={action} disabled={pendingBotId === bot.id} onClick={() => onCompact(bot.id)}
+            ? <span className="text-bui-muted">{t("contextWarning.roomRequested")}</span>
+            : <BuiButton variant="link" size="xs" className={action} disabled={pendingBotId === bot.id} onClick={() => onCompact(bot.id)}
               title={t("contextWarning.roomHint")}>
               {pendingBotId === bot.id ? t("contextWarning.compacting") : t("contextWarning.compactNow")}
-            </button>}
+            </BuiButton>}
         </p>
       ))}
     </div>

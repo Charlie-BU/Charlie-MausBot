@@ -3,6 +3,7 @@ import { OverlayPresence } from "@/components/ModalPresence";
 // that computer, one switch makes it one; on their main computer, the steps to add it and what it then does for them.
 import { useEffect, useState } from "react";
 import { Check } from "lucide-react";
+import { BuiButton } from "@/beautiful";
 import { productName } from "@/lib/brand";
 import { t } from "@/lib/i18n";
 import { makeHome } from "@/lib/places";
@@ -92,7 +93,7 @@ function ThisComputerHome({ home, setHome, c, state, onAddPhone, blocked }: {
   return (
     <>
       <SettingRow title={title} subtitle={t("alwaysOn.line")}
-        message={failed ? <span role="alert" className="text-danger">{t("alwaysOn.failed")}</span>
+        message={failed ? <span role="alert" className="text-bui-danger">{t("alwaysOn.failed")}</span>
           : home.on ? <span data-always-on-status="" aria-live="polite">{companionRoutesOn(state) ? homeStatusLine(paired) : t("alwaysOn.status.noWay")}</span> : undefined}>
         <span data-always-on-switch="" className="contents">
           <Switch checked={home.on} disabled={busy} aria-label={title} onClick={() => set(!home.on)} />
@@ -109,24 +110,24 @@ function AlwaysOnDetails({ home, c, onAddPhone, canAddComputer, blocked }: { hom
     <div data-always-on-details="" className="flex flex-col gap-3 px-4 py-3">
       <ul className="flex flex-col gap-1 text-[13px] leading-[18px]">
         {alwaysOnLines(home).map((line) => (
-          <li key={line.key} data-always-on-line={line.key} className={line.good ? "flex gap-1.5 text-ink" : "flex gap-1.5 text-ink-secondary"}>
-            {line.good ? <Check size={14} aria-hidden="true" className="mt-0.5 shrink-0 text-ink-secondary" /> : <span aria-hidden="true" className="w-3.5 shrink-0" />}
+          <li key={line.key} data-always-on-line={line.key} className={line.good ? "flex gap-1.5 text-bui-ink" : "flex gap-1.5 text-bui-muted"}>
+            {line.good ? <Check size={14} aria-hidden="true" className="mt-0.5 shrink-0 text-bui-muted" /> : <span aria-hidden="true" className="w-3.5 shrink-0" />}
             <span>{t(line.key, { app: productName() })}</span>
           </li>
         ))}
       </ul>
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-[13px] leading-[18px] text-ink">{t("alwaysOn.next")}</span>
-        <button type="button" className="ui-button ui-button-primary" data-always-on-add-phone="" disabled={c.busy || Boolean(blocked)} title={blocked ?? undefined} onClick={onAddPhone}>{t("alwaysOn.addPhone")}</button>
+        <span className="text-[13px] leading-[18px] text-bui-ink">{t("alwaysOn.next")}</span>
+        <BuiButton variant="primary" size="sm" data-always-on-add-phone="" disabled={c.busy || Boolean(blocked)} title={blocked ?? undefined} onClick={onAddPhone}>{t("alwaysOn.addPhone")}</BuiButton>
         {canAddComputer && (
-          <button type="button" className="ui-button" data-always-on-add-computer="" disabled={c.busy || Boolean(blocked)} title={blocked ?? undefined}
-            onClick={() => void c.act((companion) => companion.setTailscaleComputers?.(true) ?? companion.state())}>{t("alwaysOn.addComputer")}</button>
+          <BuiButton size="sm" data-always-on-add-computer="" disabled={c.busy || Boolean(blocked)} title={blocked ?? undefined}
+            onClick={() => void c.act((companion) => companion.setTailscaleComputers?.(true) ?? companion.state())}>{t("alwaysOn.addComputer")}</BuiButton>
         )}
       </div>
-      {blocked ? <p role="status" className="text-[12px] leading-4 text-ink-secondary">{blocked}</p>
-        : !canAddComputer && <p className="text-[12px] leading-4 text-ink-secondary">{t("alwaysOn.addComputerOn")}</p>}
+      {blocked ? <p role="status" className="text-[12px] leading-4 text-bui-muted">{blocked}</p>
+        : !canAddComputer && <p className="text-[12px] leading-4 text-bui-muted">{t("alwaysOn.addComputerOn")}</p>}
       {system.length > 0 && (
-        <ul data-always-on-system="" className="flex list-disc flex-col gap-1 pl-4 text-[12px] leading-4 text-ink-secondary">
+        <ul data-always-on-system="" className="flex list-disc flex-col gap-1 ps-4 text-[12px] leading-4 text-bui-muted">
           {system.map((key) => <li key={key}>{t(key, { app: productName() })}</li>)}
         </ul>
       )}
@@ -176,14 +177,14 @@ function AddedComputer({ server, status, offered }: { server: SavedServer; statu
     <div data-always-on-computer={server.id} className="flex flex-col gap-2 px-4 py-3">
       <div className="flex flex-wrap items-center gap-3">
         <div className="min-w-0 flex-1">
-          <div className="truncate text-[14px] leading-5 text-ink">{server.name}</div>
-          <div data-always-on-health={status?.state ?? "checking"} className="text-[12px] leading-4 text-ink-secondary">{health}</div>
+          <div className="truncate text-[14px] leading-5 text-bui-ink">{server.name}</div>
+          <div data-always-on-health={status?.state ?? "checking"} className="text-[12px] leading-4 text-bui-muted">{health}</div>
         </div>
-        <button type="button" className="ui-button" data-always-on-open="" onClick={() => void ogb()?.environments?.switch(server.id)}>{t("alwaysOn.added.open")}</button>
-        {offered && <button type="button" className="ui-button" data-always-on-move="" disabled={moving} aria-busy={moving || undefined} onClick={move}>{t("rail.makeHome", { name: server.name })}</button>}
+        <BuiButton size="sm" data-always-on-open="" onClick={() => void ogb()?.environments?.switch(server.id)}>{t("alwaysOn.added.open")}</BuiButton>
+        {offered && <BuiButton size="sm" data-always-on-move="" disabled={moving} aria-busy={moving || undefined} onClick={move}>{t("rail.makeHome", { name: server.name })}</BuiButton>}
       </div>
-      {said && <p role="alert" className="text-[12px] leading-4 text-danger">{said}</p>}
-      <ul className="flex list-disc flex-col gap-1 pl-4 text-[12px] leading-4 text-ink-secondary">
+      {said && <p role="alert" className="text-[12px] leading-4 text-bui-danger">{said}</p>}
+      <ul className="flex list-disc flex-col gap-1 ps-4 text-[12px] leading-4 text-bui-muted">
         <li>{t("alwaysOn.added.sidebar", { name: server.name })}</li>
         {offered && <li>{t("alwaysOn.added.keepRunning", { name: server.name })}</li>}
         <li>{t("alwaysOn.added.screen", { app: productName() })}</li>
@@ -202,12 +203,12 @@ function AddAlwaysOnComputer() {
   return (
     <>
       <SettingsFoldRow id="add-always-on" title={title} subtitle={t("alwaysOn.add.line")} open={open} onToggle={() => setOpen(!open)}>
-        <ol data-always-on-steps="" className="flex list-decimal flex-col gap-2 px-4 py-3 pl-8 text-[13px] leading-[18px] text-ink">
+        <ol data-always-on-steps="" className="flex list-decimal flex-col gap-2 px-4 py-3 ps-8 text-[13px] leading-[18px] text-bui-ink">
           <li>{t("alwaysOn.add.step1", { app: productName() })}</li>
           <li>{t("alwaysOn.add.step2")}</li>
           <li className="flex flex-wrap items-center gap-3">
             <span>{t("alwaysOn.add.step3")}</span>
-            <button type="button" className="ui-button ui-button-primary" data-always-on-connect="" onClick={() => setConnecting(true)}>{t("alwaysOn.add.connect")}</button>
+            <BuiButton variant="primary" size="sm" data-always-on-connect="" onClick={() => setConnecting(true)}>{t("alwaysOn.add.connect")}</BuiButton>
           </li>
         </ol>
         {servers.map((server) => <AddedComputer key={server.id} server={server} status={status.find((row) => row.id === server.id)} offered={offers.includes(server.id)} />)}
