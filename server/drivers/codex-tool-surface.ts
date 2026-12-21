@@ -20,3 +20,5 @@ export function codexToolSurfaceArgs(): string[] {
     // Native web search needs no desktop browser connection; keep the user's/provider's mode.
   ];
 }
+
+export const CODEX_PLAN_TOOL_ARGS = ["-c", "tools.update_plan.enabled=true"] as const;

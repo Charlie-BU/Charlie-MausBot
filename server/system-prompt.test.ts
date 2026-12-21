@@ -5,6 +5,7 @@ import { BUILT_IN_BROWSER_SYSTEM_PROMPT } from "./browser-engine.ts";
 import {
   longCommandsPrompt,
   buildSystemPrompt,
+  codexRoomLaunchSections,
   CONVERSATIONAL_STYLE_PROMPT,
   CLOUD_HOME_PLACE,
   CLOUD_ENGINES_HERE,
@@ -40,6 +41,16 @@ import { loginPlace } from "../shared/logins.ts";
 import { REPLY_HABITS_PROMPT } from "./reply-habits.ts";
 
 describe("the stable half", () => {
+  it("restarts Codex rooms on a changed or withdrawn account scope, not a skills refresh", () => {
+    const launch = (account: string, skill: string) => codexRoomLaunchSections(buildSystemPrompt("Identity", "", [
+      { id: "composio", label: "Connected apps", text: account },
+      { id: "skills", label: "Skills index", text: skill },
+    ]).sections);
+    expect(launch("account A", "alpha")).not.toEqual(launch("account B", "alpha"));
+    expect(launch("account A", "alpha")).not.toEqual(launch("", "alpha"));
+    expect(launch("account A", "alpha")).toEqual(launch("account A", "beta"));
+  });
+
   it("leaves out a conversation's folder, so a new thread can read the bot's cached prompt", () => {
     const built = buildSystemPrompt("You are Kiwi.", "", [{ id: "files", label: "File locations", text: "folder: /tasks/thread-1" }]);
     expect(built.stable).not.toContain("thread-1");
@@ -111,6 +122,15 @@ describe("buildSystemPrompt", () => {
     expect(userProfileSystemPrompt({ aboutMe: "Short answers.", name: "Ada", email: "ada@example.test" } as { aboutMe: string }))
       .toBe(userProfileSystemPrompt({ aboutMe: "Short answers." }));
     expect(userProfileSystemPrompt({ aboutMe: "Short answers." })).not.toContain("person in this conversation");
+  });
+  it("lays out the stable half by section id and length, in order", () => {
+    const built = buildSystemPrompt("You are Kiwi.", "", [
+      { id: "recall", label: "Recall", text: " Search past sessions." },
+      { id: "memory", label: "Memory", text: " Your memory: likes tea." },
+      { id: "roster", label: "Team roster", text: "\nBot A [id: a]" },
+    ]);
+    expect(built.stableLayout.map(([id]) => id)).toEqual(["persona", "recall", "roster", "reply-habits"]);
+    expect(built.stableLayout.reduce((sum, [, length]) => sum + length, 0)).toBe(built.stable.length);
   });
   it("reports the mid-conversation half apart from the stable one", () => {
     const built = buildSystemPrompt("You are Kiwi.", "", [

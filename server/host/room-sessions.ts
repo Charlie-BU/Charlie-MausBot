@@ -9,7 +9,7 @@ import { roomSessionsEnabled } from "../room-context-settings.ts";
 import type { Message } from "../store.ts";
 import { isRoomContextMessage, type RoomLine, type RoomWindow } from "./room-transcript.ts";
 
-export const ROOM_SESSION_ENGINES: Readonly<Record<string, string>> = { claudeAgent: "CLAUDE" };
+export const ROOM_SESSION_ENGINES: Readonly<Record<string, string>> = { claudeAgent: "CLAUDE", codex: "CODEX" };
 
 // Known gap: a process kept warm past this (prompt-cache keep-warm) goes on in the recorded session after a start, so a line can be sent twice.
 export function roomSessionIdleMs(driverKind: string, env: Record<string, string | undefined> = process.env): number | undefined {
@@ -51,7 +51,7 @@ export interface RoomDispatchInput {
 export interface RoomDispatch {
   mode: "legacy" | "start" | "resume";
   text: string;
-  send: { sessionReset?: true; resumeCursor?: string; recoveryText?: string };
+  send: { sessionReset?: true; resumeCursor?: string; recoveryText?: string; ephemeral?: true };
 }
 
 export interface RoomSessions {
@@ -259,7 +259,7 @@ export function createRoomSessions(deps: RoomSessionsDeps): RoomSessions {
 
   function decide(input: RoomDispatchInput, full: string, today: RoomDispatch["send"]): RoomDispatch {
     const { threadId, botId, instance, window } = input;
-    const legacy = (): RoomDispatch => ({ mode: "legacy", text: full, send: today });
+    const legacy = (): RoomDispatch => ({ mode: "legacy", text: full, send: { ...today, ephemeral: true } });
     if (!roomSessionsEnabled(deps.settings(), deps.env)) {
       clear();
       return legacy();
@@ -276,7 +276,7 @@ export function createRoomSessions(deps: RoomSessionsDeps): RoomSessions {
     speakers.set(instance.instanceId, { botId, at });
 
     const idleMs = roomSessionIdleMs(instance.driverKind);
-    if (idleMs === undefined || instance.adapter.capabilities.strictResume !== true || !input.hooks || input.guestConfined) {
+    if (idleMs === undefined || instance.adapter.capabilities.strictResume !== true || (!input.hooks && instance.driverKind !== "codex") || input.guestConfined) {
       drop(threadId, botId);
       const untracked = traces.get(threadId)?.get(botId);
       if (untracked) untracked.ended = undefined;
@@ -314,7 +314,7 @@ export function createRoomSessions(deps: RoomSessionsDeps): RoomSessions {
     return {
       mode: "resume",
       text: input.wrap(renderRoomDelta(delta.lines) + input.tail),
-      send: { resumeCursor: delta.session, recoveryText: full },
+      send: { ...today, resumeCursor: delta.session, recoveryText: full },
     };
   }
 
@@ -336,6 +336,18 @@ export function createRoomSessions(deps: RoomSessionsDeps): RoomSessions {
 
   function onEvent(event: RuntimeEvent): void {
     handoffs.onEvent(event);
+    if (event.type === "context.compacted") {
+      const flight = inFlight.get(event.threadId);
+      if (flight && event.providerInstanceId === flight.instanceId && (!flight.turnId || !event.turnId || flight.turnId === event.turnId)) {
+        flight.distrusted = true;
+        drop(event.threadId, flight.botId);
+      } else {
+        for (const [botId, record] of records.get(event.threadId) ?? []) {
+          if (record.instanceId === event.providerInstanceId) drop(event.threadId, botId);
+        }
+      }
+      return;
+    }
     if (event.type !== "turn.completed" && event.type !== "session.started") return;
     const flight = inFlight.get(event.threadId);
     if (!flight || event.providerInstanceId !== flight.instanceId) return;
@@ -363,7 +375,10 @@ export function createRoomSessions(deps: RoomSessionsDeps): RoomSessions {
   return {
     dispatch(input) {
       const full = input.wrap(input.window.text + input.tail);
-      const today: RoomDispatch["send"] = input.reset ? { sessionReset: true } : {};
+      const today: RoomDispatch["send"] = {
+        ...(input.reset ? { sessionReset: true as const } : {}),
+        ...(input.instance.driverKind === "codex" ? { ephemeral: true as const } : {}),
+      };
       try {
         return decide(input, full, today);
       } catch (error) {
@@ -374,7 +389,7 @@ export function createRoomSessions(deps: RoomSessionsDeps): RoomSessions {
           drop(input.threadId, input.botId);
         } catch { /* nothing more to let go of */ }
         console.warn(`room sessions: sent the whole window instead on thread ${input.threadId} (${error instanceof Error ? error.message : String(error)})`);
-        return { mode: "legacy", text: full, send: today };
+        return { mode: "legacy", text: full, send: { ...today, ephemeral: true } };
       }
     },
     bindTurn(threadId, claimId, turnId) {

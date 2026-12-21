@@ -157,6 +157,15 @@ export const CHAT_NOTICE = {
 
 export type ChatNoticeKey = keyof typeof CHAT_NOTICE;
 
+let plan = true;
+
+/** Whether this server runs on a hosted or desktop plan rather than an operator-hosted instance. */
+export function setNoticePlan(has: boolean): void {
+  plan = has;
+}
+
+export const noticePlan = (): boolean => plan;
+
 export function chatNotice(key: ChatNoticeKey, params?: ServerTextParams): string {
   const words = params && Object.fromEntries(Object.entries(params).map(([name, value]) =>
     [name, isReferenceParam(name, value) && Object.hasOwn(CHAT_NOTICE, value) ? CHAT_NOTICE[value as ChatNoticeKey] : value]));

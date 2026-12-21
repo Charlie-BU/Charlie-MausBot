@@ -24,12 +24,12 @@ const claude = (fiveHour: [number, number | null], weekly: [number, number | nul
   five_hour: { utilization: fiveHour[0], resets_at: fiveHour[1] === null ? null : iso(fiveHour[1]) },
   seven_day: { utilization: weekly[0], resets_at: weekly[1] === null ? null : iso(weekly[1]) },
 }));
-/** As the ChatGPT usage endpoint answers for Codex (used_percent, reset_at in epoch seconds, window length). */
+/** As `codex app-server` answers account/rateLimits/read (usedPercent, resetsAt in epoch seconds, window length). */
 const codex = (primary: [number, number], secondary: [number, number]) => row("codex", "codex", parseCodexUsage({
-  plan_type: "plus",
-  rate_limit: {
-    primary_window: { used_percent: primary[0], limit_window_seconds: 5 * 3600, reset_at: Math.floor(primary[1] / 1000) },
-    secondary_window: { used_percent: secondary[0], limit_window_seconds: 7 * 86400, reset_at: Math.floor(secondary[1] / 1000) },
+  rateLimits: {
+    planType: "plus",
+    primary: { usedPercent: primary[0], windowDurationMins: 300, resetsAt: Math.floor(primary[1] / 1000) },
+    secondary: { usedPercent: secondary[0], windowDurationMins: 7 * 1440, resetsAt: Math.floor(secondary[1] / 1000) },
   },
 }));
 const report = (...providers: PlanProviderRow[]): PlanUsageReport => ({ fetchedAt: iso(NOW), providers });
@@ -111,6 +111,25 @@ describe("engineLimitFromUsage", () => {
       engine: "codex", driver: "codex", blocked: true, window: "5-hour", resetsAt: Math.floor((NOW + HOUR) / 1000) * 1000,
     });
     expect(engineLimitFromUsage(codex([10, NOW + HOUR], [97, NOW + 90 * HOUR]))).toMatchObject({ blocked: false, window: "weekly", usedPercent: 97 });
+  });
+
+  it("does not hold Codex at a full window while its ChatGPT credits can pay for more", () => {
+    const withCredits = (credits: unknown) => row("codex", "codex", parseCodexUsage({
+      rateLimits: {
+        planType: "plus",
+        primary: { usedPercent: 100, windowDurationMins: 300, resetsAt: Math.floor((NOW + HOUR) / 1000) },
+        secondary: { usedPercent: 50, windowDurationMins: 7 * 1440, resetsAt: Math.floor((NOW + 90 * HOUR) / 1000) },
+        ...(credits === undefined ? {} : { credits }),
+      },
+    }));
+    const resetsAt = Math.floor((NOW + HOUR) / 1000) * 1000;
+    expect(engineLimitFromUsage(withCredits({ hasCredits: true, unlimited: false, balance: "12.50" }))).toMatchObject({ blocked: false, window: "5-hour", usedPercent: 100, resetsAt });
+    expect(engineLimitFromUsage(withCredits({ hasCredits: false, unlimited: true, balance: null }))).toMatchObject({ blocked: false, usedPercent: 100 });
+    expect(engineLimitFromUsage(withCredits({ hasCredits: false, unlimited: false, balance: "0" }))).toMatchObject({ blocked: true, resetsAt });
+    expect(engineLimitFromUsage(withCredits({ hasCredits: true, unlimited: false, balance: "0" }))).toMatchObject({ blocked: true });
+    for (const odd of [undefined, null, "yes", 1, [], {}, { hasCredits: "true", unlimited: 1 }, { hasCredits: null, unlimited: null }]) {
+      expect(engineLimitFromUsage(withCredits(odd))).toMatchObject({ blocked: true, resetsAt });
+    }
   });
 
   it("has nothing to say for a row that could not be read, and no time for a row without windows", () => {

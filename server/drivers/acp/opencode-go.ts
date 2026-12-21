@@ -1,5 +1,5 @@
 // OpenCode over ACP; Zen, Go, OpenRouter and local providers are models it discovers, not separate drivers.
-import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve as resolvePath, sep } from "node:path";
 
@@ -26,6 +26,7 @@ import {
   type OpenCodeRefreshSchedule,
 } from "./opencode-model-refresh.ts";
 import { openCodePromptUnreachedModel } from "./opencode-unreached.ts";
+import { openCodeLoginsFingerprint, openCodeSignIns } from "./opencode-sign-ins.ts";
 import { parseOpenCodeLogLine } from "./quiet-status.ts";
 import type { ModelCatalog, ModelVariantOption, ProviderDriver, ProviderErrorCode } from "../../contracts.ts";
 import { execCliBoxed } from "../../procs.ts";
@@ -427,49 +428,9 @@ export function openCodeLogPath(env: Record<string, string | undefined>): string
   return join(env.XDG_DATA_HOME || join(env.HOME || env.USERPROFILE || homedir(), ".local", "share"), "opencode", "log", "opencode.log");
 }
 
-/** The CLI is xdg-flavoured on every platform (`opencode auth list` on macOS prints
- * `~/.local/share/opencode/auth.json`), so the xdg path comes first. */
-function storedAuthPaths(env: Record<string, string | undefined>): string[] {
-  const home = env.HOME || env.USERPROFILE || homedir();
-  const roots = [
-    env.XDG_DATA_HOME || join(home, ".local", "share"),
-    process.platform === "darwin"
-      ? join(home, "Library", "Application Support")
-      : process.platform === "win32"
-        ? env.LOCALAPPDATA || join(home, "AppData", "Local")
-        : "",
-  ].filter(Boolean);
-  return [...new Set(roots)].map((root) => join(root, "opencode", "auth.json"));
-}
-
-function usableAuthEntry(parsed: Record<string, unknown>): boolean {
-  return Object.values(parsed).some((auth) => {
-    if (!auth || typeof auth !== "object" || Array.isArray(auth)) return false;
-    const entry = auth as { key?: unknown; access?: unknown; refresh?: unknown };
-    return Boolean(entry.key || entry.access || entry.refresh);
-  });
-}
-
-function hasStoredOpenCodeAuth(env: Record<string, string | undefined>) {
-  const candidates: string[] = [];
-  if (env.OPENCODE_AUTH_CONTENT) candidates.push(env.OPENCODE_AUTH_CONTENT);
-  for (const path of storedAuthPaths(env)) {
-    try {
-      candidates.push(readFileSync(path, "utf8"));
-    } catch {}
-  }
-  return candidates.some((raw) => {
-    try {
-      return usableAuthEntry(JSON.parse(raw) as Record<string, unknown>);
-    } catch {
-      return false;
-    }
-  });
-}
-
 /** A login, a key or a provider key of the person's own: what makes OpenCode more than Zen's free models. */
-function ownOpenCodeAccess(env: Record<string, string | undefined>): boolean {
-  return Boolean(env.OPENCODE_API_KEY) || hasStoredOpenCodeAuth(env) || OPENCODE_PROVIDER_ENV.some((key) => Boolean(env[key]?.trim()));
+function ownOpenCodeAccess(env: Record<string, string | undefined>, storedLogin: boolean): boolean {
+  return Boolean(env.OPENCODE_API_KEY) || storedLogin || OPENCODE_PROVIDER_ENV.some((key) => Boolean(env[key]?.trim()));
 }
 
 /** OpenCode's own providers: Zen (some models free without a login) and Go (a subscription). */
@@ -649,18 +610,6 @@ export function describeOpenCodeAccountError(
   }
 }
 
-/** A running `opencode acp` never re-reads auth.json, so a login change needs a fresh process. */
-function openCodeLoginsFingerprint(env: Record<string, string | undefined>): string {
-  return storedAuthPaths(env).map((path) => {
-    try {
-      const stat = statSync(path);
-      return `${stat.size}:${stat.mtimeMs}`;
-    } catch {
-      return "-";
-    }
-  }).join("|");
-}
-
 /** `ownAccess` hears, per instance, whether its last sign-in read found access of the person's own. */
 const support = (
   loadCatalog: OpenCodeCatalogLoader,
@@ -739,10 +688,9 @@ const support = (
     pickAuthMethod: () => null,
     authFailure: "continue",
     isAuthenticated: async (env, config, instanceId, allowEnv) => {
-      ownAccess.set(instanceId, ownOpenCodeAccess(env));
-      return Boolean(env.OPENCODE_API_KEY)
-        || hasStoredOpenCodeAuth(env)
-        || await canRunOpenCode(env, config.cli, discover, allowEnv);
+      const storedLogin = (await openCodeSignIns(config.cli, env, allowEnv)).any;
+      ownAccess.set(instanceId, ownOpenCodeAccess(env, storedLogin));
+      return Boolean(env.OPENCODE_API_KEY) || storedLogin || await canRunOpenCode(env, config.cli, discover, allowEnv);
     },
     classifyError: classifyOpenCodeError,
     promptUnreachedModel: openCodePromptUnreachedModel,

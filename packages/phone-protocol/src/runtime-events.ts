@@ -41,6 +41,8 @@ export type RuntimeEvent = RuntimeEventBase &
   (
     | {
         type: "session.started"; sessionId: string | null; model?: string | null;
+        /** Selected catalog ID after any account fallback, including tier qualifiers. */
+        selectedModel?: string;
         /** the provider refused the turn's resumeCursor and this new session
          * was started from the turn's recoveryText */
         rebuilt?: boolean;
@@ -64,6 +66,8 @@ export type RuntimeEvent = RuntimeEventBase &
         type: "turn.completed";
         ok: boolean;
         stopReason?: string | null;
+        unsent?: true;
+        invalidatedSessionId?: string;
         cost?: number | null;
         denials?: string[];
         /** THIS turn's token total, as the provider reports it at the end: the

@@ -6,7 +6,8 @@ import { readFileSync } from "node:fs";
 import { NEAR_LIMIT_PERCENT, type EngineLimit, type EngineLimitsReport, type LimitWindowName } from "../shared/limit-reset.ts";
 import { writeFileAtomic } from "./atomic.ts";
 import { LIMIT_POLL_MS, limitReadDue } from "./limit-poll.ts";
-import { claudeHasExtraUsageRoom, loadPlanUsage, type PlanAccount, type PlanProviderRow, type PlanUsageReport, type PlanWindow } from "./plan-usage.ts";
+import { codexHasCreditRoom } from "./codex-credits.ts";
+import { claudeHasExtraUsageRoom, loadPlanUsage, type PlanAccount, type PlanProviderRow, type PlanUsageCli, type PlanUsageReport, type PlanWindow } from "./plan-usage.ts";
 import type { RuntimeEvent } from "../shared/runtime-events.ts";
 import { OPENCODE_GO_MODEL_PREFIX, typedOpenCodeModel } from "../shared/opencode-model-id.ts";
 
@@ -37,8 +38,8 @@ export function engineLimitFromUsage(row: PlanProviderRow): EngineLimit | null {
   const full = windows.filter((line) => line.used >= 100);
   if (full.length) {
     const latest = full.reduce((left, right) => (right.resetsAt ?? 0) > (left.resetsAt ?? 0) ? right : left);
-    // Claude goes on past a full window on its paid extra usage while that has room; its own refusal still holds it.
-    return { ...base, window: latest.window, usedPercent: 100, resetsAt: full.some((line) => line.resetsAt === null) ? null : latest.resetsAt, blocked: !claudeHasExtraUsageRoom(row) };
+    // Claude and Codex go on past a full window when paid extra usage or credits have room; a direct refusal still holds.
+    return { ...base, window: latest.window, usedPercent: 100, resetsAt: full.some((line) => line.resetsAt === null) ? null : latest.resetsAt, blocked: !claudeHasExtraUsageRoom(row) && !codexHasCreditRoom(row) };
   }
   const fullest = [...windows].sort((left, right) => right.used - left.used || (left.resetsAt ?? Infinity) - (right.resetsAt ?? Infinity))[0]!;
   return { ...base, window: fullest.window, usedPercent: fullest.used, resetsAt: fullest.resetsAt, blocked: false };
@@ -80,8 +81,9 @@ export function nearLimitNote(limit: EngineLimit | undefined, name: string, time
 export interface LimitClockOptions {
   /** The signed-in subscription engines whose usage can be read. */
   accounts: () => PlanAccount[];
-  /** Plan usage for those engines; the default reads each engine's own sign-in, or OMB_TEST_PLAN_USAGE_FILE. */
-  loadUsage?: (accounts: PlanAccount[], refresh: boolean) => Promise<PlanUsageReport>;
+  /** Plan usage for those engines; the default asks each engine's own CLI, or reads OMB_TEST_PLAN_USAGE_FILE. */
+  loadUsage?: (accounts: PlanAccount[], refresh: boolean, background: boolean) => Promise<PlanUsageReport>;
+  cli?: PlanUsageCli;
   /** Something is waiting on a reset time, so usage is checked again on its own. */
   waiting?: () => boolean;
   /** The known reset times changed. */
@@ -115,11 +117,13 @@ export class LimitResetClock {
   private readonly heldAt = new Map<string, number>();
   private readonly turnEngines = new Map<string, string>();
   private checkedAt = 0;
+  private askedAt = 0;
   /** The last runtime event of any turn: while turns run, usage is kept five minutes fresh (limit-poll.ts). */
   private lastTurnAt = -Infinity;
   /** Reads in a row that failed: a quiet home retries them sooner than its hourly read (limit-poll.ts). */
   private failures = 0;
   private loading: Promise<void> | null = null;
+  private loadingInBackground = false;
   private timer: ReturnType<typeof setInterval> | null = null;
   private soon: ReturnType<typeof setTimeout> | null = null;
 
@@ -223,19 +227,20 @@ export class LimitResetClock {
     this.saveHolds();
     this.options.onChange?.();
     if (this.soon) clearTimeout(this.soon);
-    this.soon = setTimeout(() => { this.soon = null; void this.refresh(true); }, SOON_AFTER_REFUSAL_MS);
+    this.soon = setTimeout(() => { this.soon = null; void this.refresh(true, true); }, SOON_AFTER_REFUSAL_MS);
     this.soon.unref?.();
   }
 
-  noteUsage(report: PlanUsageReport): void {
+  noteUsage(report: PlanUsageReport, background = false): void {
     const next = new Map<string, EngineLimit>();
     const fetchedAt = Date.parse(report.fetchedAt);
     let released = false;
     for (const row of report.providers) {
       const limit = engineLimitFromUsage(row);
+      const readAt = row.fetchedAt === undefined ? undefined : Date.parse(row.fetchedAt);
       if (!limit) continue;
       next.set(limit.engine, limit);
-      if (fetchedAt >= (this.heldAt.get(limit.engine) ?? 0) && holdGone(row, limit, this.refusals.get(limit.engine), this.guessed.has(limit.engine))) {
+      if ((readAt ?? fetchedAt) >= (this.heldAt.get(limit.engine) ?? 0) && holdGone(row, limit, this.refusals.get(limit.engine), this.guessed.has(limit.engine))) {
         this.refusals.delete(limit.engine);
         this.heldAt.delete(limit.engine);
         released = true;
@@ -244,6 +249,7 @@ export class LimitResetClock {
     if (released) this.saveHolds();
     this.usage = next;
     this.checkedAt = this.now();
+    if (!background) this.askedAt = this.checkedAt;
     this.options.onChange?.();
   }
 
@@ -258,39 +264,43 @@ export class LimitResetClock {
   }
 
   /** Reads usage again when what is known is older than `maxAgeMs`; one read at a time. */
-  async ensureFresh(maxAgeMs = LIMIT_POLL_MS): Promise<void> {
-    if (this.now() - this.checkedAt < maxAgeMs) return;
-    await this.refresh(false);
+  async ensureFresh(maxAgeMs = LIMIT_POLL_MS, how: { background?: boolean; refresh?: boolean } = {}): Promise<void> {
+    const background = how.background === true;
+    if (this.now() - (background ? this.checkedAt : this.askedAt) < maxAgeMs) return;
+    await this.refresh(how.refresh === true, background);
   }
 
-  async refresh(force: boolean): Promise<void> {
-    if (this.loading) return this.loading;
-    // An engine whose usage holds nothing here (engineLimitFromUsage) is not asked for it.
+  async refresh(force: boolean, background = false): Promise<void> {
+    if (this.loading && (background || !this.loadingInBackground)) return this.loading;
+    if (this.loading) {
+      await this.loading;
+      return this.refresh(force, background);
+    }
     const accounts = this.options.accounts().filter((account) => REPORTED_DRIVERS.has(account.driver));
+    this.loadingInBackground = background;
     this.loading = (async () => {
       try {
         if (!accounts.length) { this.checkedAt = this.now(); this.failures = 0; return; }
-        const report = await this.load(accounts, force);
-        // No account answered (offline, a laptop just woke): a quiet home tries again in minutes, not in an hour.
+        const report = await this.load(accounts, force, background);
         this.failures = report.providers.length && report.providers.every((row) => !row.ok) ? this.failures + 1 : 0;
-        this.noteUsage(report);
+        this.noteUsage(report, background);
       } catch {
         this.checkedAt = this.now();
+        if (!background) this.askedAt = this.checkedAt;
         this.failures += 1;
       }
     })().finally(() => {
       this.loading = null;
+      this.loadingInBackground = false;
     });
     return this.loading;
   }
 
   start(): void {
     if (this.timer) return;
-    // While an engine is held its usage is read again too, so a limit that reset early ends the hold: every few minutes
-    // while turns run, else just after each known reset and hourly (limit-poll.ts), so a quiet home reads nothing more.
     this.timer = setInterval(() => {
       if (!this.holding() && !this.options.waiting?.()) return;
-      if (limitReadDue({ now: this.now(), checkedAt: this.checkedAt, lastTurnAt: this.lastTurnAt, resets: this.knownResets(), failures: this.failures })) void this.refresh(false);
+      if (limitReadDue({ now: this.now(), checkedAt: this.checkedAt, lastTurnAt: this.lastTurnAt, resets: this.knownResets(), failures: this.failures })) void this.refresh(false, true);
     }, 60_000);
     this.timer.unref?.();
   }
@@ -308,11 +318,11 @@ export class LimitResetClock {
     this.timer = this.soon = null;
   }
 
-  private load(accounts: PlanAccount[], force: boolean): Promise<PlanUsageReport> {
-    if (this.options.loadUsage) return this.options.loadUsage(accounts, force);
+  private load(accounts: PlanAccount[], force: boolean, background: boolean): Promise<PlanUsageReport> {
+    if (this.options.loadUsage) return this.options.loadUsage(accounts, force, background);
     const fixture = process.env.OMB_TEST_PLAN_USAGE_FILE;
     if (fixture) return Promise.resolve(fixtureUsage(fixture, this.now()));
-    return loadPlanUsage({ accounts, refresh: force });
+    return loadPlanUsage({ accounts, refresh: force, background, cli: this.options.cli });
   }
 
   /** Whether any hold is still live; reading each one drops a hold that ran out, so polling stops with the last. */
