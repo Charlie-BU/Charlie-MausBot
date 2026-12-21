@@ -390,20 +390,28 @@ it("a Claude signed out and in again outside the app: once its status reads sign
 it.each([
   ["as its turns end", false],
   ["as Automatic recovery stops its turns before they start, with no other AI to take them", true],
-])("a signed-out Claude with nothing to carry on: every refused turn fails, but the way to sign in is said once (%s)", async (_how, recovering) => {
+])("a signed-out Claude with no backup: refused turns await sign-in only when unsent, with one notice (%s)", async (_how, recovering) => {
   await withLimitFixture({ signedOut: true }, async ({ api, control, claudePrompts, evidence }) => {
     const { bot } = await control("new-bot", "--name", "Kai");
     const threadId = bot.activeTaskId;
     if (recovering) await api("PUT", "/api/config", { automaticRecovery: { enabled: true, backup: bot.modelSelection } });
     // The fixture's starter bot is on the same Claude with no backup too, so the one notice names both as bots that can't run.
     const told = "Verification fixture is signed out on this computer. Sign in again in Settings → AI to keep using it. Until then Kai and Fixture Starter can't run: they have no backup.";
+    const refused = async (task: string) => {
+      const result = await control("wait", "--bot", bot.id, "--task", task, "--timeout", "30");
+      if (recovering) {
+        expect(result).toMatchObject({ status: "needs-user", state: "needs-input", job: { reason: expect.stringContaining("sign in") } });
+      } else {
+        expect(result.status).toBe("failed");
+      }
+    };
     await control("send", "--bot", bot.id, "--task", threadId, "--text", "Draft the launch plan");
-    expect((await control("wait", "--bot", bot.id, "--task", threadId, "--timeout", "30")).status).toBe("failed");
+    await refused(threadId);
     await control("send", "--bot", bot.id, "--task", threadId, "--text", "Are you there?");
-    expect((await control("wait", "--bot", bot.id, "--task", threadId, "--timeout", "30")).status).toBe("failed");
+    await refused(threadId);
     const { task: other } = await api("POST", `/api/bots/${bot.id}/tasks`, { title: "Another thing" });
     await control("send", "--bot", bot.id, "--task", other.threadId, "--text", "And the budget");
-    expect((await control("wait", "--bot", bot.id, "--task", other.threadId, "--timeout", "30")).status).toBe("failed");
+    await refused(other.threadId);
     expect(claudePrompts()).toHaveLength(3);
     const messages = [...await messagesOf(api, threadId), ...await messagesOf(api, other.threadId)];
     expect(messages.filter((message) => message.tool?.ok === false), "each refused turn shows it failed, with the sign-in that fixes it")

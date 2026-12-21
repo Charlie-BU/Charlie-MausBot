@@ -10,6 +10,7 @@ export interface ConversationState {
   kind: "bot" | "room";
   busy: boolean;
   activity?: string;
+  waitingForSignIn?: true;
   queued: number;
 }
 
@@ -112,7 +113,8 @@ export function jobView(input: JobInput): JobView {
   if (conversation.activity === "waiting-on-you" || parked.length || asking.length) {
     state = "needs-input";
     const first = parked[0] ?? asking[0];
-    reason = !first ? `${leadName} is waiting for your answer in this conversation`
+    reason = !first && conversation.waitingForSignIn ? `${leadName} is waiting for you to sign in to its AI`
+      : !first ? `${leadName} is waiting for your answer in this conversation`
       : shows(first) ? `${nameOf(first.assignee.botId)} needs you: ${first.question ?? "an approval is waiting in its conversation"}`
       : "A teammate needs an answer in a conversation you cannot open";
   } else if (conversation.activity === "dead") {
@@ -150,7 +152,7 @@ export function jobView(input: JobInput): JobView {
     else tally[row.status] += 1;
   }
   const version = createHash("sha256").update(JSON.stringify([
-    state, conversation.busy, conversation.activity ?? "", conversation.queued, asking.map((row) => row.id),
+    state, conversation.busy, conversation.activity ?? "", conversation.waitingForSignIn, conversation.queued, asking.map((row) => row.id),
     input.rows.map((row) => [row.id, row.status, row.outcome ?? "", row.executions, row.question ?? ""]),
   ])).digest("base64url").slice(0, 16);
   const node = (row: Assignment): JobNode => {

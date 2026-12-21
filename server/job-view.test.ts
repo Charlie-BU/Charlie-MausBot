@@ -63,6 +63,14 @@ describe("the job of a conversation", () => {
     expect(job.needsInput).toEqual([{ id: "a1", botId: "priya", botName: "Priya", threadId: "priya-work", question: "Which pricing tier should I test?" }]);
   });
 
+  it("distinguishes waiting for sign-in from a question even when the activity stays the same", () => {
+    const conversation = { ...idle, activity: "waiting-on-you" };
+    const asking = view([], { conversation });
+    const pending = view([], { conversation: { ...conversation, waitingForSignIn: true } });
+    expect(pending).toMatchObject({ state: "needs-input", reason: "The bot is waiting for you to sign in to its AI" });
+    expect(pending.version).not.toBe(asking.version);
+  });
+
   it("needs the person when a teammate's turn waits on an approval card", () => {
     const rows = [root({ status: "waiting" }), child("a1", "priya", { status: "running" })];
     const job = view(rows, { activityOf: (row) => row.id === "a1" ? "waiting-on-you" : undefined });
