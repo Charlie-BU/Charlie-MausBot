@@ -1,3 +1,4 @@
+import { countsForSidebarTime } from "../../src/lib/receipts.ts";
 import { textPrefix } from "../../shared/text-prefix.ts";
 import { inChatHistory } from "../../shared/chat-history.ts";
 import type { Message, Store } from "../store.ts";
@@ -68,7 +69,7 @@ export function messagePages(store: Pick<Store, "activePath" | "activePathIndex"
       while (at) {
         const m = byId.get(at);
         if (!m) break;
-        if (m.kind !== "activity") latest ??= m;
+        if (countsForSidebarTime(m)) latest ??= m;
         if (m.kind === "text" && m.text?.trim()) {
           text = m;
           break;
@@ -77,7 +78,7 @@ export function messagePages(store: Pick<Store, "activePath" | "activePathIndex"
       }
       if (at && !text) {
         const path = store.activePath(threadId);
-        latest ??= path.findLast(m => m.kind !== "activity");
+        latest ??= path.findLast(countsForSidebarTime);
         text = path.findLast(m => m.kind === "text" && m.text?.trim());
       }
       return { messages: [], activeLeafId: tail.activeLeafId, previewText: text?.text === undefined ? undefined : textPrefix(text.text, 240), previewMessageAt: latest?.at ?? null };

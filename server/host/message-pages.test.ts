@@ -74,6 +74,17 @@ it("returns just the latest text preview for a metadata list", () => {
   expect(pages.messagePage("t", 0, false, true)).toMatchObject({ previewText: "文".repeat(239) });
 });
 
+it("ignores receipts and screen frames in both the short and full preview paths", () => {
+  const text = step("", { id: "said", kind: "text", text: "Saved", at: 5 });
+  const tail = (["call", "compaction", "digest", "screen"] as const).map((kind, i) =>
+    step("", { id: String(i), kind, at: 6 + i, parentId: i ? String(i - 1) : text.id }));
+  for (const full of [true, false]) {
+    const pages = messagePages({ activePath: () => [text, ...tail], activePathIndex: vi.fn(), activeLeaf: vi.fn(), messagesFor: vi.fn(), messagesBefore: vi.fn(),
+      messagesTail: () => ({ messages: full ? [text, ...tail] : tail, activeLeafId: tail.at(-1)!.id, hasMore: !full }) });
+    expect(pages.messagePage("t", 0, false, true)).toMatchObject({ previewText: "Saved", previewMessageAt: 5 });
+  }
+});
+
 it("finds the actual conversation timestamp beyond an activity-only tail", () => {
   const text = step("", { id: "said", kind: "text", text: "Saved", at: 5 });
   const regular = step("", { id: "card", kind: "options", at: 12, parentId: text.id });
