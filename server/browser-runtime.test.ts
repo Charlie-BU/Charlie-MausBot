@@ -1059,7 +1059,7 @@ describe("server-owned browser MCP runtime", () => {
       });
 
     `;
-    const value = runtime({ idleMs: 40 });
+    const value = runtime({ idleMs: 40, requestTimeoutMs: 10_000 });
     const launch = { command: process.execPath, args: ["-e", fake], env: {} };
     const first = await value.agentRpc("idle", launch, "tools/list", {}) as { browserPid: number; transportPid: number };
     try {
