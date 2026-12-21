@@ -136,6 +136,34 @@ describe("asking a running browser", () => {
     return { HOME: home, USERPROFILE: home, PATH: "", AGENT_BROWSER_SESSION: "work", AGENT_BROWSER_RESTORE: "omb-key", AGENT_BROWSER_HEADLESS: "1" };
   }
 
+  it("terminates an oversized inventory once even if the process continues writing", async () => {
+    const env = engine([]);
+    const kill = vi.fn(() => true);
+    const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), kill });
+    vi.mocked(spawn).mockImplementationOnce(() => child as unknown as ReturnType<typeof spawn>);
+    const result = inRunningBrowser("/engine", env, ["get", "cdp-url"]);
+    child.stdout.emit("data", Buffer.from("测".repeat(90_000)));
+    child.stdout.emit("data", Buffer.alloc(300_000));
+    child.emit("close", 0);
+    await expect(result).rejects.toThrow("did not say which browsers");
+    expect(kill).toHaveBeenCalledExactlyOnceWith("SIGTERM");
+  });
+
+  it("preserves a multibyte page title split across reads", async () => {
+    const env = engine([["work"]]);
+    const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), kill: () => true });
+    vi.mocked(spawn).mockImplementationOnce(() => lifecycleChild(["session"], { sessions: ["work"] }))
+      .mockImplementationOnce(() => child as ReturnType<typeof spawn>);
+    const result = inRunningBrowser("/engine", env, ["get", "title"]);
+    await vi.waitFor(() => expect(child.stdout.listenerCount("data")).toBe(1));
+    const body = Buffer.from(JSON.stringify({ success: true, data: { title: "你好" } }));
+    const split = body.indexOf("你") + 1;
+    child.stdout.emit("data", body.subarray(0, split));
+    child.stdout.emit("data", body.subarray(split));
+    child.emit("close", 0);
+    expect(await result).toEqual({ title: "你好" });
+  });
+
   it("never launches a stopped browser just to ask it something", async () => {
     const env = engine([["other"]]);
     expect(await inRunningBrowser("/engine", env, ["get", "cdp-url"])).toBeNull();

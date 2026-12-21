@@ -25,6 +25,7 @@ export const SCRIPT_GRACE_MS = 5_000;
 /** The whole answer, the page view shed first. Each engine holds one answer to 32,000 characters. */
 export const SCRIPT_RESULT_BYTES = 12_000;
 
+const SCRIPT_CHARS = 20_000;
 const VALUE_CHARS = 4_000;
 const LOG_CHARS = 2_000;
 const FAILURE_CHARS = 2_500;
@@ -264,7 +265,7 @@ export function scriptToolSpec(chrome: boolean): ToolSpec {
     inputSchema: {
       type: "object", additionalProperties: false, required: ["script"],
       properties: {
-        script: { type: "string", minLength: 1, maxLength: 20_000, description: "The program: the body of an async function that calls page functions and may return a JSON value." },
+        script: { type: "string", minLength: 1, maxLength: SCRIPT_CHARS, description: "The program: the body of an async function that calls page functions and may return a JSON value." },
         timeoutMs: { type: "integer", minimum: 1_000, maximum: SCRIPT_MAX_MS, description: `The most time the whole script may take, in milliseconds. Defaults to ${SCRIPT_DEFAULT_MS}.` },
         view: { type: "boolean", description: "false leaves the page's elements out of the answer." },
       },
@@ -436,9 +437,15 @@ export interface ScriptDeps {
 }
 
 const delay = (ms: number, signal?: AbortSignal) => new Promise<void>((resolve) => {
-  const timer = setTimeout(resolve, ms);
+  if (signal?.aborted) return resolve();
+  const done = () => {
+    signal?.removeEventListener("abort", done);
+    clearTimeout(timer);
+    resolve();
+  };
+  const timer = setTimeout(done, ms);
   timer.unref?.();
-  signal?.addEventListener("abort", () => { clearTimeout(timer); resolve(); }, { once: true });
+  signal?.addEventListener("abort", done, { once: true });
 });
 
 /** Whole lines of `view` within `bytes`, and how many were left out. */
@@ -464,6 +471,7 @@ function fitLines(view: string, bytes: number): string {
 export async function runBrowserScript(params: unknown, deps: ScriptDeps): Promise<{ content: Array<{ type: "text"; text: string }>; isError?: true }> {
   const input = record((params as { arguments?: unknown } | null)?.arguments);
   const script = typeof input.script === "string" ? input.script : "";
+  if (script.length > SCRIPT_CHARS) return { isError: true, content: [{ type: "text", text: `${SCRIPT_TOOL} accepts at most ${SCRIPT_CHARS} characters.` }] };
   if (!script.trim()) return { isError: true, content: [{ type: "text", text: `${SCRIPT_TOOL} needs a script: the body of an async function. Functions: ${FUNCTIONS}` }] };
   const now = deps.now ?? Date.now;
   const calls = deps.chrome ? CHROME_CALLS : AGENT_BROWSER_CALLS;
@@ -489,6 +497,7 @@ export async function runBrowserScript(params: unknown, deps: ScriptDeps): Promi
 
   /** One tool call of a step: its text parts, or a thrown Error holding what the step said. */
   const callTool = async (name: string, args: Args): Promise<string[]> => {
+    if (abort.signal.aborted) throw new Error(OUT_OF_TIME);
     let result: unknown;
     try {
       result = await deps.call(name, args);
@@ -637,12 +646,13 @@ export async function runBrowserScript(params: unknown, deps: ScriptDeps): Promi
   // The page as it is now, so the bot's next call has current refs without a snapshot of its own.
   const viewLeft = hardStop - now();
   // A script that ended on its own snapshot and returned it whole has said this already.
-  if (input.view !== false && !stillRunning && steps.length && !(lastWasSnapshot && !failed && !valueCut) && viewLeft >= VIEW_MIN_MS) {
-    const view = await Promise.race([pageView(calls, deps, callTool).catch(() => ""), delay(viewLeft).then(() => "")]);
+  if (input.view !== false && !tookOver && !stillRunning && steps.length && !(lastWasSnapshot && !failed && !valueCut) && viewLeft >= VIEW_MIN_MS) {
+    const view = await Promise.race([pageView(calls, deps, callTool).catch(() => ""), delay(viewLeft, abort.signal).then(() => "")]);
     const room = Math.min(returned && !failed ? VIEW_BYTES_RETURNED : VIEW_BYTES, SCRIPT_RESULT_BYTES - utf8(lines.join("\n")) - 20);
     const fitted = view ? fitLines(view, room) : "";
     if (fitted) lines.push(`Page now:\n${fitted}`);
   }
+  abort.abort();
   let body = lines.join("\n");
   if (utf8(body) > SCRIPT_RESULT_BYTES) body = `${Buffer.from(body, "utf8").subarray(0, SCRIPT_RESULT_BYTES - 40).toString("utf8").replace(/�$/u, "")}\n… (cut)`;
   return { ...(failed ? { isError: true as const } : {}), content: [{ type: "text", text: body }] };

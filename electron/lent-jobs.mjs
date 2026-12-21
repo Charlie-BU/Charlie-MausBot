@@ -26,14 +26,21 @@ export function lentJobs(parallel) {
  * wants it or can't be asked, and renewing its screen hold while it runs. `stop` ends it and waits for a renewal in flight. */
 export function keepLeased({ gate, lease, abort, renew }) {
   let leasing = false, ended = false, renewal = null;
+  const cancel = () => {
+    if (ended) return;
+    ended = true;
+    clearInterval(heartbeat);
+    abort();
+  };
   const once = async () => {
-    if (leasing) return;
+    if (leasing || ended) return;
     leasing = true;
     try {
       await gate();
-      if (!(await lease()).active) abort();
+      if (ended) return;
+      if (!(await lease()).active) return cancel();
       if (!ended) await (renewal = renew());
-    } catch { abort(); }
+    } catch { cancel(); }
     finally { leasing = false; renewal = null; }
   };
   const heartbeat = setInterval(() => void once(), 1000);
@@ -49,6 +56,7 @@ const laneOf = operation => operation.action.startsWith("mcp_") ? `mcp:${operati
 export function jobLanes() {
   const lanes = new Map();
   return async (operation, signal, work) => {
+    signal.throwIfAborted();
     const key = laneOf(operation);
     if (!key) return work();
     const before = lanes.get(key) ?? Promise.resolve();
@@ -58,6 +66,7 @@ export function jobLanes() {
     let onAbort;
     try {
       await Promise.race([before, new Promise((_, reject) => { onAbort = () => reject(signal.reason); if (signal.aborted) onAbort(); else signal.addEventListener("abort", onAbort, { once: true }); })]);
+      signal.throwIfAborted();
       return await work();
     } finally {
       signal.removeEventListener("abort", onAbort);

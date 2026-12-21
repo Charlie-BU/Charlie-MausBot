@@ -264,6 +264,9 @@ describe("a script's failures", () => {
     expect(syntax.text).toContain("Steps: none ran.");
     expect(syntax.calls).toEqual([]);
     const empty = await engine(true).run("  ");
+    const oversized = await engine(true).run('await page.click("#go");' + " ".repeat(20_000));
+    expect(oversized.result.isError).toBe(true);
+    expect(oversized.calls).toEqual([]);
     expect(empty.result.isError).toBe(true);
     expect(empty.text).toContain("needs a script");
   });
@@ -283,7 +286,8 @@ describe("a person taking the browser during a script", () => {
     expect(result.isError).toBe(true);
     expect(text).toContain("A person took control of the browser, so the script stopped.");
     expect(text).toMatch(/Steps: 1 fill \d+ms, 2 click \d+ms \(failed\)\./u);
-    expect(calls.map(([name]) => name)).toEqual(["agent_browser_fill", "agent_browser_click", "agent_browser_snapshot"]);
+    expect(calls.map(([name]) => name)).toEqual(["agent_browser_fill", "agent_browser_click"]);
+    expect(text).not.toContain("Page now:");
   });
 
   it("stops the same way when the person holds the pane tab the step is for", async () => {

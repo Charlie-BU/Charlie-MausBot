@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { actingBots, jobLanes } from "./lent-jobs.mjs";
+import { actingBots, jobLanes, keepLeased } from "./lent-jobs.mjs";
 
 const gate = () => { let open; const opened = new Promise(resolve => { open = resolve; }); return { opened, open }; };
 const tick = () => new Promise(resolve => setImmediate(resolve));
@@ -63,4 +63,39 @@ test("a bot stays named while any of its jobs runs, and only for a while after t
   assert.equal([...bots.values()].length, 1, "a stopped job leaves its sibling's hold");
   bots.forgetHeld("cloud", by);
   assert.equal([...bots.values()].length, 0);
+});
+
+test("a stopped action never enters an empty lane or starts outside a lane", async () => {
+  const inLane = jobLanes();
+  const signal = AbortSignal.abort(new Error("cancelled"));
+  for (const action of ["write_file", "run_command", "mcp_call"]) {
+    await assert.rejects(inLane({ action }, signal, assert.fail), /cancelled/);
+  }
+});
+
+test("losing a job lease cancels once and never extends the screen hold", async () => {
+  const log = [];
+  const leased = keepLeased({
+    gate: async () => {}, lease: async () => ({ active: false }),
+    abort: () => log.push("abort"), renew: async () => log.push("renew"),
+  });
+  try {
+    await leased.now();
+    await leased.now();
+    assert.deepEqual(log, ["abort"]);
+  } finally { await leased.stop(); }
+});
+
+test("stopping during the gate does not send a late lease request", async () => {
+  const permission = gate();
+  const log = [];
+  const leased = keepLeased({
+    gate: () => permission.opened, lease: async () => { log.push("lease"); return { active: true }; },
+    abort: () => log.push("abort"), renew: async () => log.push("renew"),
+  });
+  const pending = leased.now();
+  await leased.stop();
+  permission.open();
+  await pending;
+  assert.deepEqual(log, []);
 });

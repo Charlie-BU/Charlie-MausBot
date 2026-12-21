@@ -84,23 +84,32 @@ function daemonControlEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv | null {
 function runBrowserCommand(binaryPath: string, env: NodeJS.ProcessEnv, args: string[], deadline: number, capture = false): Promise<{ ok: boolean; output: string }> {
   return new Promise((done) => {
     let settled = false;
-    let output = "";
-    const finish = (ok: boolean) => { if (!settled) { settled = true; done({ ok, output }); } };
+    const chunks: Buffer[] = [];
+    let bytes = 0;
+    const finish = (ok: boolean) => {
+      if (settled) return;
+      settled = true;
+      done({ ok, output: ok ? Buffer.concat(chunks).toString("utf8") : "" });
+    };
     let child: ReturnType<typeof spawn>;
     try { child = spawnBotWork(() => spawn(binaryPath, args, { env, stdio: capture ? ["ignore", "pipe", "ignore"] : "ignore", windowsHide: true })); }
     catch { return finish(false); }
     let exited = false;
     let killTimer: NodeJS.Timeout | undefined;
-    const timer = setTimeout(() => {
+    const terminate = () => {
+      finish(false);
+      clearTimeout(timer);
       child.kill("SIGTERM");
       killTimer = setTimeout(() => { if (!exited) child.kill("SIGKILL"); }, 5_000);
       killTimer.unref?.();
-      finish(false);
-    }, Math.max(1, deadline - Date.now()));
+    };
+    const timer = setTimeout(terminate, Math.max(1, deadline - Date.now()));
     timer.unref?.();
-    child.stdout?.on("data", (chunk: Buffer) => {
-      output += String(chunk);
-      if (output.length > 262_144) { clearTimeout(timer); child.kill(); finish(false); }
+    child.stdout?.on("data", (chunk: Buffer | string) => {
+      if (settled) return;
+      bytes += Buffer.byteLength(chunk);
+      if (bytes > 262_144) return terminate();
+      chunks.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk);
     });
     child.on("error", () => { exited = true; clearTimeout(timer); clearTimeout(killTimer); finish(false); });
     // exit can precede the last piped stdout chunk; close follows stdio.

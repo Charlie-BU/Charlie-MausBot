@@ -404,15 +404,20 @@ describe("browsers on one computer", () => {
   it("closes a browser people only watch once it sat unused, leaving their view asleep until the bot's next call wakes it", async () => {
     const { service, call, text, target, backend } = setup();
     await call("agent_browser_open", { url: "https://example.com/form" });
-    await sleep(25);
+    const initial = Date.now() + 25;
+    const now = vi.spyOn(Date, "now").mockReturnValue(initial);
     const outputs: string[] = [];
     const viewer = await service.attachViewer(target, { owner: "local-owner", canOperate: true, maxWidth: 1280, maxHeight: 1280 }, (output) => {
       outputs.push(output.type);
       if (output.type === "frame") output.ack();
     });
-    expect(await service.closeIdle(20)).toEqual([]);
-    await sleep(25);
-    expect(await service.closeIdle(20)).toEqual(["bot:a"]);
+    try {
+      expect(await service.closeIdle(20)).toEqual([]);
+      now.mockReturnValue(initial + 25);
+      expect(await service.closeIdle(20)).toEqual(["bot:a"]);
+    } finally {
+      now.mockRestore();
+    }
     await sleep(20);
     expect(outputs).toContain("asleep");
     expect(outputs).not.toContain("gone");

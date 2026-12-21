@@ -95,7 +95,7 @@ RUN apt-get update \
 # The bots' browser (docs/plans/browser-engine.md): the pinned agent-browser
 # and a Chrome for Testing with its libraries, so a server bot can browse.
 # Pin here and in server/browser-engine-release.ts together.
-ARG AGENT_BROWSER_VERSION=0.37.0
+ARG AGENT_BROWSER_VERSION=0.45.0
 # `agent-browser install` fetches Chrome for Testing's last-known-good Stable;
 # the publish job passes that version so a Chrome release rebuilds this layer.
 ARG CHROME_CACHE_TAG=""
@@ -114,10 +114,11 @@ RUN echo "agent-browser ${AGENT_BROWSER_VERSION}, Chrome for Testing ${CHROME_CA
      else HOME=/opt/openmausbot-browser agent-browser install \
        && ln -s /opt/openmausbot-browser/.agent-browser/browsers/chrome-*/chrome /opt/openmausbot-browser/chrome; \
      fi \
+  && agent-browser --version \
   && native="$(readlink -f "$(command -v agent-browser)")" \
-  && case "$native" in */agent-browser/bin/agent-browser-linux-*) ;; *) echo "agent-browser is not a native binary: $native" >&2; exit 1;; esac \
+  && case "$native" in */agent-browser/bin/agent-browser-linux-*|*/@agent-browser/cli-linux-*-gnu/bin/agent-browser) ;; *) echo "agent-browser is not a native binary: $native" >&2; exit 1;; esac \
   && [ "$(head -c 4 "$native")" = "$(printf '\177ELF')" ] \
-  && for binary in "${native%/*}"/agent-browser-*; do [ "$binary" = "$native" ] || rm "$binary"; done \
+  && for binary in "${native%/*}"/agent-browser-*; do [ ! -f "$binary" ] || [ "$binary" = "$native" ] || rm "$binary"; done \
   && agent-browser --version \
   && rm -rf /tmp/npm-cache /tmp/node-compile-cache
 # Keep the baked-in browser outside both root's private home and /data,

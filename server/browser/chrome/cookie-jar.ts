@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 
 import { writeFileAtomic } from "../../atomic.ts";
 import { browserEngineEncryptionKey } from "../../browser-engine.ts";
+import { CdpProtocolError } from "../cdp/errors.ts";
 import type { CdpBrowser } from "../cdp/browser.ts";
 import { profileDir } from "./profile.ts";
 
@@ -40,22 +41,27 @@ function cdpCookie(cookie: WritableCookie): Record<string, unknown> {
 }
 
 async function writeCdpCookies(
-  send: (method: string, params: Record<string, unknown>) => Promise<unknown>,
+  browser: CdpBrowser,
   cookies: WritableCookie[],
 ): Promise<number> {
+  const deadline = Date.now() + CDP_TIMEOUT_MS;
   let written = 0;
   for (let at = 0; at < cookies.length; at += CDP_COOKIE_BATCH) {
-    const batch = cookies.slice(at, at + CDP_COOKIE_BATCH);
-    try {
-      await send("Storage.setCookies", { cookies: batch.map(cdpCookie) });
-      written += batch.length;
-      continue;
-    } catch {}
-    for (const cookie of batch) {
+    const pending = [cookies.slice(at, at + CDP_COOKIE_BATCH).map(cdpCookie)];
+    while (pending.length > 0) {
+      const timeoutMs = deadline - Date.now();
+      if (timeoutMs <= 0) return written;
+      const batch = pending.pop()!;
       try {
-        await send("Storage.setCookies", { cookies: [cdpCookie(cookie)] });
-        written++;
-      } catch {}
+        await browser.connection.root.send("Storage.setCookies", { cookies: batch }, { timeoutMs });
+        written += batch.length;
+      } catch (error) {
+        if (!(error instanceof CdpProtocolError)) return written;
+        if (batch.length > 1) {
+          const mid = Math.floor(batch.length / 2);
+          pending.push(batch.slice(mid), batch.slice(0, mid));
+        }
+      }
     }
   }
   return written;
@@ -205,8 +211,5 @@ export async function remountCookies(
   const present = new Set((live.cookies ?? []).map(cookieIdentity));
   const missing = stored.filter((cookie) => !present.has(cookieIdentity(cookie)));
   if (missing.length === 0) return 0;
-  return writeCdpCookies(
-    (method, params) => browser.connection.root.send(method, params, { timeoutMs: CDP_TIMEOUT_MS }),
-    missing.map(toWritableCookie),
-  );
+  return writeCdpCookies(browser, missing.map(toWritableCookie));
 }
