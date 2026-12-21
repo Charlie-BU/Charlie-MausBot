@@ -73,6 +73,7 @@ interface Running {
   readonly browser: CdpBrowser;
   readonly offs: Array<() => void>;
   readonly personInput: () => void;
+  cookieRead?: { startedAt: number };
   closing: boolean;
 }
 
@@ -155,7 +156,6 @@ export class BrowserService {
     return this.#lanes.run(profile.key, () => profile.control.agent(null, clear), this.#options.laneWaitMs).then((ran) => ran !== null);
   });
   readonly #scrub: (text: string) => string;
-  readonly #lastCookieSnapshot = new Map<string, number>();
 
   constructor(options: BrowserServiceOptions) {
     this.#options = { callBudgetMs: BROWSER_CALL_DEFAULTS.callBudgetMs, laneWaitMs: BROWSER_CALL_DEFAULTS.laneWaitMs, takeoverMs: 15_000, capacityWaitMs: CAPACITY_WAIT_MS, ...options };
@@ -211,6 +211,14 @@ export class BrowserService {
     if (profile.epoch !== epoch || this.#profiles.get(profile.key) !== profile) throw new Error("The browser was closed while it was starting.");
   }
 
+  #snapshotLiveCookies(profile: ProfileState, run: Running) {
+    const read = { startedAt: Date.now() };
+    run.cookieRead = read;
+    return snapshotCookies(run.browser, this.#options.dataDir, profile.key, undefined,
+      () => run.cookieRead === read && profile.run === run && !run.closing && !profile.stopping && this.#profiles.get(profile.key) === profile,
+    ).catch(() => undefined);
+  }
+
   async #open(profile: ProfileState, epoch: number): Promise<Running> {
     const fresh = profile.fresh;
     rmSync(profile.downloadDir, { recursive: true, force: true });
@@ -224,8 +232,7 @@ export class BrowserService {
       clearTimeout(settle);
       settle = setTimeout(() => {
         if (run.closing || profile.stopping || profile.run !== run || !run.browser.connected) return;
-        this.#lastCookieSnapshot.set(profile.key, Date.now());
-        void snapshotCookies(run.browser, this.#options.dataDir, profile.key, undefined, () => !run.closing && !profile.stopping && this.#profiles.get(profile.key) === profile).catch(() => undefined);
+        void this.#snapshotLiveCookies(profile, run);
       }, PERSON_COOKIE_SETTLE_MS);
       settle.unref?.();
     };
@@ -265,7 +272,7 @@ export class BrowserService {
       this.#stillWanted(profile, epoch);
       if (!profile.temporary && backend.kind === "local") {
         await remountCookies(browser, this.#options.dataDir, profile.key).catch(() => 0);
-        this.#lastCookieSnapshot.set(profile.key, Date.now());
+        run.cookieRead = { startedAt: Date.now() };
         this.#stillWanted(profile, epoch);
       }
       const firstTab = browser.waitForPage(() => true, FIRST_TAB_MS);
@@ -306,7 +313,6 @@ export class BrowserService {
     for (const off of run.offs) off();
     profile.run = null;
     profile.tabs.clear();
-    this.#lastCookieSnapshot.delete(profile.key);
     if (run.closing) return;
     try {
       rmSync(profile.downloadDir, { recursive: true, force: true });
@@ -336,7 +342,6 @@ export class BrowserService {
           if (!erase && !profile.temporary && run.browser.connected && this.#options.backend(profile.key).kind === "local") {
             await snapshotCookies(run.browser, this.#options.dataDir, profile.key, undefined, () => this.#profiles.get(profile.key) === profile).catch(() => undefined);
           }
-          this.#lastCookieSnapshot.delete(profile.key);
           profile.hub.stopped(reopened?.kind === "idle" ? "asleep" : "closed");
           await run.opened.close().catch(() => undefined);
         }
@@ -523,16 +528,9 @@ export class BrowserService {
         run.browser.connected &&
         this.#options.backend(profile.key).kind === "local" &&
         deadline - Date.now() > 500 &&
-        Date.now() - (this.#lastCookieSnapshot.get(profile.key) ?? 0) >= 30_000
+        Date.now() - (run.cookieRead?.startedAt ?? 0) >= 30_000
       ) {
-        this.#lastCookieSnapshot.set(profile.key, Date.now());
-        await snapshotCookies(
-          run.browser,
-          this.#options.dataDir,
-          profile.key,
-          undefined,
-          () => !run.closing && !profile.stopping && this.#profiles.get(profile.key) === profile,
-        ).catch(() => undefined);
+        await this.#snapshotLiveCookies(profile, run);
       }
       beforeDispatch?.();
       return shapeResult(result, parsed.call.name);
