@@ -1,13 +1,13 @@
 // A bot's API on a real server with the fake engine: switched on from the app, called with the very curl the card shows,
 // answered with the bot's reply in a private API thread; a wrong key, an API that is off, the rate limit;
 // and, on a bot that asks before acting, a call that stops at the approval nobody outside may give.
-import { fixtureMessages, readRegistry, storedThread } from "./testing/registry.ts";
+import { fixtureMessages, readRegistry } from "./testing/registry.ts";
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, realpathSync } from "node:fs";
 import { connect, type Socket } from "node:net";
 import { join } from "node:path";
-import { assert, afterEach, expect, it } from "vitest";
+import { assert, afterEach, expect, it, vi } from "vitest";
 
 import { launchVerificationServer, runControlOmb, type VerificationServer } from "../scripts/control-omb.ts";
 import { botApiCurl } from "../shared/bot-api.ts";
@@ -23,6 +23,15 @@ afterEach(async () => {
   await fixture?.close();
   fixture = undefined;
 });
+
+async function savedApiTask(dataDir: string, botId: string) {
+  return vi.waitFor(() => {
+    const bot = readRegistry(dataDir).bots.find(candidate => candidate.id === botId);
+    const task = bot?.tasks.find((one: { botApi?: boolean }) => one.botApi);
+    assert.isDefined(task);
+    return task;
+  }, { timeout: hostTimeout(5_000) });
+}
 
 function appApi(url: string) {
   return async (method: string, path: string, body?: unknown, status?: number) => {
@@ -69,7 +78,7 @@ it("answers the card's own curl with the bot's reply, and refuses a wrong key, a
   const bots = (await api("GET", "/api/bots")).bots as any[];
   const task = bots.find((candidate) => candidate.id === bot.id).tasks.find((candidate: any) => candidate.threadId === answered.thread);
   expect(task).toBeUndefined();
-  expect(storedThread(fixture.info.dataDir, bot.id, answered.thread)).toMatchObject({ botApi: true, title: "Hello! What can you do?" });
+  expect(await savedApiTask(fixture.info.dataDir, bot.id)).toMatchObject({ threadId: answered.thread, botApi: true, title: "Hello! What can you do?" });
   await api("GET", `/api/threads/${answered.thread}/messages`, undefined, 404);
   const lines = fixtureMessages(fixture.info.dataDir, answered.thread);
   expect(lines.find((line) => line.role === "user")).toMatchObject({ text: "Hello! What can you do?", via: "api" });
@@ -166,7 +175,8 @@ it("a saved command rule never answers for a call: the card waits for the person
   const dump = join(dataDir, "fake-claude-dump.json");
   const dumped = () => { try { return JSON.parse(readFileSync(dump, "utf8")); } catch { return null; } };
   await expect.poll(() => JSON.stringify(dumped()?.prompt ?? "").includes("Run the fixture"), { timeout: hostTimeout(30_000) }).toBe(true);
-  const task = readRegistry(dataDir).bots.find(candidate => candidate.id === bot.id).tasks.find((one: any) => one.botApi);
+  const task = await savedApiTask(dataDir, bot.id);
+  expect(task.cwd).toBeTruthy();
   const command = "printf 'rule fixture'";
   await api("POST", `/api/bots/${bot.id}/command-allowlist`, { command, cwd: task.cwd, providerInstanceId: "claude" });
   socket = connect(dumped().mcpConfig.mcpServers.ogb.args.at(-1));
@@ -251,7 +261,7 @@ it("gives a caller fixed words and records the Bot API's reason privately when t
   expect(failed.status).toBe(502);
   expect(JSON.stringify(failed.body)).not.toContain("too old");
   const { dataDir } = fixture.info;
-  const thread = readRegistry(dataDir).bots.find(one => one.id === bot.id).tasks.find((task: any) => task.botApi).threadId;
+  const thread = (await savedApiTask(dataDir, bot.id)).threadId;
   await api("GET", `/api/threads/${thread}/messages`, undefined, 404);
   const said = () => JSON.stringify(fixtureMessages(dataDir, thread));
   await expect.poll(said, { timeout: hostTimeout(15_000) }).toContain("too old to run this turn");
