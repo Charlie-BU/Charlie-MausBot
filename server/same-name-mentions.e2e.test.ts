@@ -10,10 +10,18 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { launchCloudSendFixture, type CloudSendFixture, type CloudTeamFixture } from "../scripts/testing/cloud-send-fixture.ts";
+import { audienceHomes } from "./engine-homes/layout.ts";
+import { standaloneEnginesRoot } from "./engine-roots.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
 
 const OLIVE = { email: "olive@acme.test", role: "owner" as const };
-const ENGINE = `process.env.FAKE_CLAUDE_ROOM_PLAN = process.env.FAKE_CLAUDE_FIXTURE_DIR + "/plan.json";`;
+const ENGINE = `import { copyFileSync, existsSync } from "node:fs";
+import { join } from "node:path";
+const plan = join(import.meta.dirname, "plan.json");
+if (existsSync(plan)) {
+  process.env.FAKE_CLAUDE_ROOM_PLAN = join(process.env.HOME, "plan.json");
+  copyFileSync(plan, process.env.FAKE_CLAUDE_ROOM_PLAN);
+}`;
 const REFUSED = 'Two bots here are named "Marlowe": Marlowe, Analyst and Marlowe, Chief of Staff. Pick the one you mean from the @ list.';
 const HOLD = "hold the room for a moment";
 const POST = "post the launch update";
@@ -23,17 +31,20 @@ const TAGGED = "@Marlowe can you check the numbers?";
 
 type Bot = { id: string; name: string; threadId: string };
 type Message = { role: string; kind?: string; text?: string; from?: { botId: string }; tool?: { name: string } };
-type Turn = { botId: string; system: string; prompt: unknown; evidence: Array<{ step?: unknown; response?: { result?: { isError?: boolean; content?: Array<{ text: string }> } } }> };
+type Turn = { botId: string; threadId: string; system: string; prompt: unknown; evidence: Array<{ step?: unknown; response?: { result?: { isError?: boolean; content?: Array<{ text: string }> } } }> };
 
 let fx: CloudSendFixture, team: CloudTeamFixture;
 let olive = "";
 let lead: Bot, analyst: Bot, chief: Bot;
 let room: { id: string; threadId: string }, ops: { id: string; threadId: string };
 
-const planPath = () => join(team.home, "plan.json");
-const leadGo = () => join(team.home, "lead-go");
-const turns = (): Turn[] => existsSync(`${planPath()}.evidence.jsonl`)
-  ? readFileSync(`${planPath()}.evidence.jsonl`, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as Turn) : [];
+const dataDir = () => join(team.home, ".openmausbot");
+const planPath = () => join(standaloneEnginesRoot(dataDir()), "plan.json");
+const leadGo = () => join(standaloneEnginesRoot(dataDir()), "lead-go");
+const turns = (): Turn[] => [team.home, ...audienceHomes(dataDir())].flatMap((home) => {
+  const file = join(home, "plan.json.evidence.jsonl");
+  return existsSync(file) ? readFileSync(file, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as Turn) : [];
+});
 const ran = (bot: Bot) => turns().filter((turn) => turn.botId === bot.id).length;
 const create = async (body: Record<string, unknown>) => {
   const created = await team.as(olive, "POST", "/api/bots", body);
@@ -142,7 +153,7 @@ it("tells a bot in a one-to-one chat about the teammate picked, and about both w
     expect(sent.status, JSON.stringify(sent.body)).toBe(202);
     await expect.poll(() => ran(lead), { timeout: 60_000 }).toBe(before + 1);
     await expect.poll(settled, { timeout: 30_000 }).toBe(true);
-    const turn = turns().filter((one) => one.botId === lead.id).at(-1)!;
+    const turn = turns().filter((one) => one.botId === lead.id && one.threadId === chat).at(-1)!;
     return `${turn.system}\n${JSON.stringify(turn.prompt)}`;
   };
   const picked = await asked("can you ask @Marlowe for the launch numbers?", [analyst.id]);
@@ -159,7 +170,7 @@ it("refuses a bot's post_to_room that tags the shared name, with each bot's id, 
   expect(sent.status, JSON.stringify(sent.body)).toBe(202);
   await expect.poll(() => turns().some((turn) => turn.botId === lead.id && JSON.stringify(turn.prompt).includes(POST)), { timeout: 60_000 }).toBe(true);
   await expect.poll(settled, { timeout: 30_000 }).toBe(true);
-  const turn = turns().filter((one) => one.botId === lead.id).at(-1)!;
+  const turn = turns().find((one) => one.botId === lead.id && JSON.stringify(one.prompt).includes(POST))!;
   const [refused, posted] = turn.evidence.filter((entry) => entry.step).map((entry) => entry.response!.result!);
   expect(refused!.isError).toBe(true);
   expect(refused!.content![0]!.text).toBe(`2 bots in the room "Launch" are named "Marlowe", so nothing was posted: Marlowe, Analyst (id ${analyst.id}); `

@@ -17,6 +17,7 @@ import { BACKGROUND_HEADERS } from "../../electron/cloud-power.mjs";
 import { installOneHome } from "../../electron/one-home-main.mjs";
 import type { OneHomeView } from "../../electron/one-home.mjs";
 import { cloudPairingSignature, cloudRequestSignature } from "../../server/cloud-home.ts";
+import { standaloneEnginesRoot } from "../../server/engine-roots.ts";
 import type { TeamMember } from "../../server/cloud-team.ts";
 import { bitwardenCliPath } from "../../server/host/bitwarden-cli.ts";
 import { removeTempDir, waitForExit } from "../../server/testing/cleanup.ts";
@@ -229,7 +230,9 @@ export async function launchCloudSendFixture({ onePasswordToken, cloudOnePasswor
     const dataDir = join(home, ".openmausbot");
     mkdirSync(dataDir, { recursive: true });
     if (bitwarden) installFakeBw(dataDir, bitwarden);
-    const cli = join(home, "fixture-claude.mjs");
+    const programs = standaloneEnginesRoot(dataDir);
+    mkdirSync(programs, { recursive: true });
+    const cli = join(programs, "fixture-claude.mjs");
     const tools = calls ? JSON.stringify(Array.from({ length: calls }, (_, i) => ({ name: "Bash", input: { command: `echo step ${i}` } }))) : "";
     writeFileSync(cli, `#!/usr/bin/env node
 if (process.argv[2] === "auth") { console.log(JSON.stringify(${signedIn ? '{ loggedIn: true, email: "person@example.test" }' : '{ loggedIn: false, authMethod: "none" }'})); process.exit(0); }

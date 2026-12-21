@@ -439,40 +439,36 @@ it("a signed-in admin can ask the Chief to distribute library skills on a servic
 }, 90_000);
 
 it("lets a Team Cloud member undo their own theme from its applied card", async () => {
-  const directory = mkdtempSync(join(tmpdir(), "omb-team-theme-"));
-  const plan = join(directory, "room-plan.json");
+  const cloud = await launchCloudSendFixture({
+    onePasswordToken: "fixture",
+    team: { id: "team-theme", name: "Theme", engine: 'process.env.FAKE_CLAUDE_ROOM_PLAN = process.cwd() + "/room-plan.json";' },
+  });
   try {
-    const cloud = await launchCloudSendFixture({
-      onePasswordToken: "fixture",
-      team: { id: "team-theme", name: "Theme", env: { FAKE_CLAUDE_ROOM_PLAN: plan } },
-    });
-    try {
-      const team = cloud.team!;
-      const { token: admin } = await team.pair({ email: "admin@example.test", role: "owner" });
-      const { token: member } = await team.pair({ email: "member@example.test", role: "member" });
-      const created = await team.as(admin!, "POST", "/api/bots", { name: "Stylist", visibility: "everyone" });
-      expect(created.status).toBe(201);
-      const { id } = created.body.bot;
-      const task = await team.as(member!, "POST", `/api/bots/${id}/tasks`, { title: "My theme" });
-      const { threadId } = task.body.task;
-      writeFileSync(plan, JSON.stringify({ [id]: { script: [{
-        key: "TEAM-THEME", match: ["TEAM-THEME"], reply: "Done",
-        steps: [step({ action: "set_theme", id: "neon", theme: JSON.stringify({ name: "Neon", canvas: "#0b1020" }) })],
-      }] } }));
-      expect((await team.as(member!, "POST", `/api/bots/${id}/messages`, { threadId, text: "TEAM-THEME" })).status).toBe(202);
-      const card = async () => {
-        const result = await team.as(member!, "GET", `/api/threads/${threadId}/messages`);
-        return result.body.messages?.find((line: any) => line.card?.appSettingRequest?.settingId === "appearance.theme")?.card;
-      };
-      await expect.poll(card, { timeout: 20_000 }).toBeDefined();
-      const { requestId } = await card();
-      const undo = await team.as(member!, "POST", `/api/threads/${threadId}/undo`, { requestId });
-      expect(undo).toMatchObject({ status: 200, body: { undone: true } });
-      expect((await team.as(member!, "GET", "/api/themes/active")).body.id).toBeNull();
-    } finally {
-      await cloud.close();
-    }
+    const team = cloud.team!;
+    const { token: admin } = await team.pair({ email: "admin@example.test", role: "owner" });
+    const { token: member } = await team.pair({ email: "member@example.test", role: "member" });
+    const created = await team.as(admin!, "POST", "/api/bots", { name: "Stylist", visibility: "everyone" });
+    expect(created.status).toBe(201);
+    const { id } = created.body.bot;
+    const task = await team.as(member!, "POST", `/api/bots/${id}/tasks`, { title: "My theme" });
+    const { threadId } = task.body.task;
+    const folder = join(team.home, ".openmausbot", "task-workspaces", id, threadId);
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, "room-plan.json"), JSON.stringify({ [id]: { script: [{
+      key: "TEAM-THEME", match: ["TEAM-THEME"], reply: "Done",
+      steps: [step({ action: "set_theme", id: "neon", theme: JSON.stringify({ name: "Neon", canvas: "#0b1020" }) })],
+    }] } }));
+    expect((await team.as(member!, "POST", `/api/bots/${id}/messages`, { threadId, text: "TEAM-THEME" })).status).toBe(202);
+    const card = async () => {
+      const result = await team.as(member!, "GET", `/api/threads/${threadId}/messages`);
+      return result.body.messages?.find((line: any) => line.card?.appSettingRequest?.settingId === "appearance.theme")?.card;
+    };
+    await expect.poll(card, { timeout: 20_000 }).toBeDefined();
+    const { requestId } = await card();
+    const undo = await team.as(member!, "POST", `/api/threads/${threadId}/undo`, { requestId });
+    expect(undo).toMatchObject({ status: 200, body: { undone: true } });
+    expect((await team.as(member!, "GET", "/api/themes/active")).body.id).toBeNull();
   } finally {
-    rmSync(directory, { recursive: true, force: true });
+    await cloud.close();
   }
 }, 90_000);

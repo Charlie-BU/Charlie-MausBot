@@ -8,6 +8,7 @@ import { createInterface } from "node:readline";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { standaloneEnginesRoot } from "./engine-roots.ts";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { spawnWithSecrets } from "./cloud-home-start.ts";
@@ -64,14 +65,16 @@ beforeAll(async () => {
   dataDir = join(home, ".openmausbot");
   mkdirSync(dataDir, { recursive: true });
   // Claude's turns hold until the test writes the release file; each engine dumps its latest start.
-  const claude = join(home, "claude-cli.mjs");
+  const programs = standaloneEnginesRoot(dataDir);
+  mkdirSync(programs, { recursive: true });
+  const claude = join(programs, "claude-cli.mjs");
   writeFileSync(claude, `#!/usr/bin/env node
 if (process.argv[2] === "auth") { console.log(JSON.stringify({ loggedIn: true, email: "person@example.test" })); process.exit(0); }
 process.env.FAKE_CLAUDE_VERSION = "2.1.284";
 if (process.argv[2] !== "--version") { process.env.FAKE_CLAUDE_DUMP = ${JSON.stringify(join(home, "claude.json"))}; process.env.FAKE_CLAUDE_MODE = "hang"; process.env.FAKE_CLAUDE_RELEASE = ${JSON.stringify(join(home, "release"))}; }
 await import(${JSON.stringify(pathToFileURL(join(SERVER_DIR, "testing", "fake-claude-cli.ts")).href)});
 `, { mode: 0o755 });
-  const codex = join(home, "codex-cli.mjs");
+  const codex = join(programs, "codex-cli.mjs");
   writeFileSync(codex, `#!/usr/bin/env node
 process.env.FAKE_CODEX_DUMP = ${JSON.stringify(join(home, "codex.json"))};
 process.env.FAKE_CODEX_DUMP_TURNS_ONLY = "1";
@@ -89,7 +92,7 @@ await import(${JSON.stringify(pathToFileURL(join(SERVER_DIR, "testing", "fake-co
   hooksBase = `http://127.0.0.1:${port + 1}`;
   const offline = `data:text/javascript,${encodeURIComponent('const real = globalThis.fetch; globalThis.fetch = async (url, init) => String(url).startsWith("http://127.0.0.1:") ? real(url, init) : new Response("offline fixture", { status: 503 });')}`;
   boot = async () => {
-    // The stall clock runs only where HOME is the data dir, and a bot box would then hide the engines kept beside it.
+    // The stall clock runs with the data folder as HOME and reads the fixture gates outside that folder.
     const stall = stallClock ? { HOME: dataDir, USERPROFILE: dataDir, OMB_TEST_STALL_CLOCK: "1", OMB_BOT_BOX: "0" } : {};
     const hooks = stallClock ? ["--import", pathToFileURL(join(SERVER_DIR, "testing", "stall-clock-hooks.mjs")).href] : [];
     child = spawnWithSecrets(process.execPath, ["--import", offline, ...hooks, join(SERVER_DIR, "index.ts")], {
