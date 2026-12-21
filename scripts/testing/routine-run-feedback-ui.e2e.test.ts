@@ -30,7 +30,10 @@ afterAll(() => waitForExit(child, { signal: "SIGINT", graceMs: 30_000 }));
   const capture = (name: string) => process.env.OMB_UI_EVIDENCE_DIR && ui("screenshot", "--out", `${process.env.OMB_UI_EVIDENCE_DIR}/${name}.png`);
   await capture("list");
   await expect.poll(() => evaluate(`document.querySelector('${row}')?.textContent`), { timeout: 15_000 }).toBe("Feedback fixture");
-  await click("Feedback fixture");
+  // The button stretches its ::after across the row. agent-browser reports that as a separate covering element.
+  await evaluate(`document.querySelector('${row}').focus()`);
+  expect(await evaluate(`document.activeElement.matches('${row}')`)).toBe(true);
+  await ui("press", "--keys", "Enter");
   const panel = 'aside[aria-label="Automation"]';
   const dialog = () => evaluate(`document.querySelector('${panel}')?.innerText ?? ""`);
   const result = () => evaluate(`document.querySelector('${panel} [data-manual-run]')?.innerText ?? ""`);

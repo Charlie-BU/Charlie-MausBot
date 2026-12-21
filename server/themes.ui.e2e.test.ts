@@ -7,6 +7,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { WELCOME_VERSION } from "../electron/onboarding-record.mjs";
+import { DESKTOP_NOTICES } from "../electron/desktop-prefs.mjs";
 import { launchVerificationServer, runControlOmb } from "../scripts/control-omb.ts";
 
 const { OMB_UI_CHROMIUM: chromiumPath, OMB_UI_PLAYWRIGHT_CORE: playwrightPath, OMB_UI_DIST: dist, OMB_UI_SHOTS: shots } = process.env;
@@ -39,6 +40,7 @@ it.skipIf(!ready)("paints a theme live, lists it in Settings, and the reset keys
   await api("PUT", "/api/config", { onboarding: { completedAt: new Date().toISOString(), version: WELCOME_VERSION } });
   await runControlOmb(["new-bot", "--name", "Scout", "--url", url]);
   const page = await browser.newPage({ viewport: { width: 1280, height: 820 } });
+  await page.addInitScript((ids: readonly string[]) => { for (const id of ids) localStorage.setItem(id, "1"); }, DESKTOP_NOTICES);
   const remote: string[] = [];
   page.on("request", (request: any) => { if (!request.url().startsWith(url)) remote.push(request.url()); });
   await page.goto(url);
@@ -63,6 +65,14 @@ it.skipIf(!ready)("paints a theme live, lists it in Settings, and the reset keys
   await expect.poll(look, { timeout: 15_000 }).toMatchObject({ app: "#0b1020", theme: "neon", outline: "rgb(255, 43, 214)" });
   if (shots) await page.screenshot({ path: join(shots, "theme-live.png") });
 
+  await page.locator("button:has([data-sidebar-account])").click();
+  await page.getByRole("menuitem", { name: "Settings" }).click();
+  await page.locator('[data-settings-page="appearance"]').click();
+  const themes = page.locator('[data-settings-block="custom-themes"]');
+  await themes.getByText("Neon", { exact: true }).scrollIntoViewIfNeeded();
+  await themes.getByText("In use", { exact: true }).waitFor();
+  if (shots) await page.screenshot({ path: join(shots, "theme-settings.png") });
+
   await page.keyboard.press("Control+Alt+Shift+KeyR");
   await expect.poll(look, { timeout: 10_000 }).toMatchObject({ theme: null });
   await expect.poll(async () => (await api("GET", "/api/themes/active")).body.id, { timeout: 10_000 }).toBeNull();
@@ -70,6 +80,7 @@ it.skipIf(!ready)("paints a theme live, lists it in Settings, and the reset keys
   expect((await api("PUT", "/api/themes/active", { id: "neon" })).status).toBe(200);
   await expect.poll(look, { timeout: 15_000 }).toMatchObject({ theme: "neon" });
   const safe = await browser.newPage({ viewport: { width: 1280, height: 820 } });
+  safe.on("request", (request: any) => { if (!request.url().startsWith(url)) remote.push(request.url()); });
   await safe.goto(`${url}/?safe-look`);
   await safe.getByText("Scout", { exact: true }).first().waitFor();
   expect(await safe.evaluate("document.documentElement.dataset.theme ?? null")).toBeNull();

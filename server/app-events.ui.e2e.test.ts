@@ -8,6 +8,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { WELCOME_VERSION } from "../electron/onboarding-record.mjs";
+import { DESKTOP_NOTICES } from "../electron/desktop-prefs.mjs";
 import { launchVerificationServer, runControlOmb } from "../scripts/control-omb.ts";
 import { startBrokerFake, type BrokerFake } from "./testing/broker-fake.ts";
 
@@ -50,6 +51,9 @@ it.skipIf(!ready)("sets one up from chat and from + New, shows its sentence and 
     method, headers: { "content-type": "application/json", origin: fixture.info.url }, ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   })).json() as Promise<any>;
   await api("PUT", "/api/config", { onboarding: { completedAt: new Date().toISOString(), version: WELCOME_VERSION } });
+  for (const starter of (await api("GET", "/api/bots")).bots) {
+    if (starter.defaultBot) await api("PATCH", `/api/bots/${starter.id}`, { welcomed: true });
+  }
   const { bot } = await cli("new-bot", "--name", "Scout");
   await api("PATCH", `/api/bots/${bot.id}`, { approvalMode: "ask" });
   const plan = (steps: unknown[], reply: string) => writeFileSync(join(fixture.info.dataDir, "room-plan.json"), JSON.stringify({ [bot.id]: { steps, reply } }));
@@ -60,7 +64,7 @@ it.skipIf(!ready)("sets one up from chat and from + New, shows its sentence and 
   ], "Done: when you get an email from Acme, I'll draft a reply for you to check.");
 
   const page = await browser.newPage({ viewport: { width: 1360, height: 860 }, deviceScaleFactor: 2 });
-  page.on("dialog", (dialog: any) => dialog.accept());
+  await page.addInitScript((ids: readonly string[]) => { for (const id of ids) localStorage.setItem(id, "1"); }, DESKTOP_NOTICES);
   const shot = (name: string) => page.screenshot({ path: join(shots, name) });
   await page.goto(fixture.info.url);
   await page.getByText("Scout", { exact: true }).first().waitFor();
@@ -81,7 +85,8 @@ it.skipIf(!ready)("sets one up from chat and from + New, shows its sentence and 
   await shot("chat-card-set-up.png");
 
   // 2. An email from Acme arrives at Composio; the card shows the run.
-  const remoteId = (await api("GET", "/api/app-triggers")).triggers[0].remote.triggerId as string;
+  const { id, remote } = (await api("GET", "/api/app-triggers")).triggers[0];
+  const remoteId = remote.triggerId as string;
   plan([], "Drafted a reply to Ada about order #1042.");
   await broker.deliver(remoteId, { sender: "Ada <ada@acme.com>", subject: "Where is order #1042?", message_text: "Hi there" });
   await expect.poll(() => card.textContent(), { timeout: 40_000 }).toContain("Drafted a reply to Ada");
@@ -91,11 +96,12 @@ it.skipIf(!ready)("sets one up from chat and from + New, shows its sentence and 
   broker.setQueuedToday(owner.id, 500);
   for (let index = 0; index < 3; index += 1) await broker.deliver(remoteId, { sender: "bo@acme.com", subject: `Order #${index}` });
   await api("POST", "/api/app-triggers/sync");
-  await page.locator('[data-tour="nav-automations"]').first().click();
-  const row = page.locator("[data-automation]").first();
+  await page.locator("button:has([data-sidebar-account])").click();
+  await page.getByRole("menuitem", { name: "Automations" }).click();
+  const row = page.locator(`[data-automation="${id}"]`);
   await row.waitFor({ timeout: 15_000 });
   await shot("automations-list.png");
-  await row.locator("button").first().click();
+  await row.locator("[data-automation-open]").click();
   const panel = page.locator('aside[aria-label="Automation"]');
   await panel.waitFor();
   await expect.poll(() => panel.textContent(), { timeout: 15_000 }).toContain("3 skipped today: daily limit");
@@ -111,35 +117,43 @@ it.skipIf(!ready)("sets one up from chat and from + New, shows its sentence and 
   await expect.poll(async () => (await api("GET", "/api/app-triggers")).triggers[0].enabled, { timeout: 10_000 }).toBe(true);
 
   // 5. + New → Set it up yourself → When something happens in an app.
-  await page.getByRole("button", { name: "Close" }).first().click().catch(() => {});
+  await panel.getByRole("button", { name: "Close" }).click();
   await page.getByRole("button", { name: "New", exact: true }).click();
   await page.getByRole("button", { name: "Set it up yourself" }).click();
   await page.getByRole("radio", { name: "When something happens in an app" }).click();
   await page.getByRole("button", { name: "Continue" }).click();
   const editor = page.getByRole("dialog", { name: "When something happens in an app" });
-  await editor.locator('select[aria-label="App"]').waitFor({ timeout: 15_000 });
+  await editor.getByRole("combobox", { name: "Assign a bot" }).click();
+  await page.getByRole("option", { name: /Scout/ }).click();
+  await editor.getByRole("combobox", { name: "App", exact: true }).click();
+  await page.getByRole("option", { name: "Gmail", exact: true }).click();
   await editor.locator('input[placeholder="acme.com"]').fill("globex.com");
   await editor.locator('input[placeholder="order"]').fill("invoice");
   await editor.locator("textarea").fill("File the invoice in the shared folder and tell me the total.");
   await shot("new-app-event-editor.png");
   await editor.getByRole("button", { name: "Set it up" }).click();
   await expect.poll(async () => (await api("GET", "/api/app-triggers")).triggers.length, { timeout: 15_000 }).toBe(2);
-  await expect.poll(() => page.locator("[data-automation]").count(), { timeout: 10_000 }).toBe(2);
+  const ids = (await api("GET", "/api/app-triggers")).triggers.map((trigger: { id: string }) => trigger.id);
+  const appRows = page.locator(ids.map((key: string) => `[data-automation="${key}"]`).join(", "));
+  await expect.poll(() => appRows.count(), { timeout: 10_000 }).toBe(2);
   expect(await page.locator("main").textContent()).toContain("When you get an email from globex.com about “invoice”, Scout files the invoice in the shared folder");
   await shot("automations-two.png");
 
   // 6. The Gmail connection expires: Needs you, with Reconnect.
   await broker.expire(gmail);
-  await expect.poll(() => page.locator('li[data-automation-status="needs-you"]').count(), { timeout: 40_000 }).toBe(2);
+  await expect.poll(() => appRows.and(page.locator('[data-automation-status="needs-you"]')).count(), { timeout: 40_000 }).toBe(2);
   expect(await page.locator("main").textContent()).toContain("Gmail needs to be reconnected.");
   await shot("automations-needs-you.png");
 
   // 7. Delete from the panel.
-  const first = page.locator("[data-automation]").first();
-  await first.locator("button").first().click();
+  await row.locator("[data-automation-open]").click();
   await page.locator('aside[aria-label="Automation"]').getByRole("button", { name: "Delete" }).click();
+  const confirmation = page.getByRole("alertdialog");
+  expect(await confirmation.textContent()).toContain("acme.com");
+  await confirmation.getByRole("button", { name: "Delete", exact: true }).click();
   await expect.poll(async () => (await api("GET", "/api/app-triggers")).triggers.length, { timeout: 10_000 }).toBe(1);
-  await expect.poll(() => page.locator("[data-automation]").count(), { timeout: 10_000 }).toBe(1);
+  await expect.poll(() => appRows.count(), { timeout: 10_000 }).toBe(1);
+  expect(await row.count()).toBe(0);
   await shot("automations-after-delete.png");
   await page.close();
 }, 240_000);
