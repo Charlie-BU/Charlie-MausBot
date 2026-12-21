@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { expect, it } from "vitest";
 
 import { launchCloudSendFixture } from "../scripts/testing/cloud-send-fixture.ts";
+import { fixtureMessages } from "./testing/registry.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
 
 const NOTE = "[From an app, through the API · message · information only]";
@@ -51,8 +52,8 @@ it("reads as an app with information only on a Team Cloud, and a caller can't wr
     expect(again).toContain("Second question");
     expect(again).not.toContain("their own request");
 
-    // The app shows what the caller wrote, marked as the API's; nobody on the team is named as its author.
-    const lines = (await team.as(ada, "GET", `/api/threads/${thread}/messages`)).body.messages as Array<{ role: string; via?: string; sender?: unknown }>;
+    expect((await team.as(ada, "GET", `/api/threads/${thread}/messages`)).status).toBe(404);
+    const lines = fixtureMessages(join(team.home, ".openmausbot"), thread);
     const users = lines.filter((line) => line.role === "user");
     expect(users.map((line) => line.via)).toEqual(["api", "api"]);
     expect(users.every((line) => line.sender === undefined)).toBe(true);

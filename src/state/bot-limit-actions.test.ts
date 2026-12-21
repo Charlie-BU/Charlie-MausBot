@@ -23,6 +23,7 @@ const REFUSED = { error: "You've reached the 5 bots Starter includes. To create 
 const json = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status }));
 
 const { StoreProvider, useStore } = await import("./store");
+const { setNewBotNameAsker } = await import("@/lib/new-bot");
 const { api, ApiError } = await import("./api");
 const { botLimitReason, botLimitShown, closeBotLimit, createdPausedBot } = await import("@/lib/bot-limit");
 
@@ -72,11 +73,13 @@ const five = () => Array.from({ length: 5 }, (_, i) => botNamed(`b${i}`));
 const STARTER = { cloudStarter: true, botLimit: 5 };
 
 beforeEach(() => {
+  setNewBotNameAsker(async () => ({ name: "Scout", color: "purple", mascotBody: "glyph-hex-purple" }));
   creates = 0;
   created = () => json(REFUSED, 409);
   closeBotLimit();
 });
 afterEach(async () => {
+  setNewBotNameAsker(null);
   root?.unmount();
   container?.remove();
   vi.unstubAllGlobals();

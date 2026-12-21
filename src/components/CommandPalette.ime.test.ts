@@ -88,7 +88,7 @@ describe("Command palette with an input method", () => {
   it.each([
     ["gmail", { type: "togglePlugins", open: true }],
     ["keyboard shortcuts", { type: "toggleShortcuts", open: true }],
-    ["restore", { type: "toggleAppSettings", open: true, section: "transfer", anchor: "bring-in" }],
+    ["restore", { type: "toggleAppSettings", open: true, section: "data", anchor: "bring-in" }],
   ])("opens the action for %s", (query, action) => {
     const input = open();
     type(input, query);

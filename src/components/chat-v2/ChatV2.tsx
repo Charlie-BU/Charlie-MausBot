@@ -446,9 +446,9 @@ export function ChatV2({ profile, phoneLayout = false }: { profile: Bot; phoneLa
   return <main {...useBuiScope("v2-page")} data-chat-v2 data-stop-presentation={stopPresentation}>
     {deleteDialog}
     <CallOverlay bot={bot} transcript={history} />
-    <div className="v2-floating" {...unframedDrag}>
+    <div className="v2-floating" data-look="chat-header" {...unframedDrag}>
       <div className="v2-model"><ModelPicker bot={bot} threadId={bot.threadId} iconOnly={phoneLayout} /></div>
-      <BuiButton variant="ghost" data-tour="computer" className="v2-identity" onMouseEnter={() => setBotButtonHovered(true)} onMouseLeave={() => setBotButtonHovered(false)} aria-expanded={computerOpen} title={t("chat.botScreen")} onClick={event => {
+      <BuiButton variant="ghost" data-tour="computer" data-chathead-identity className="v2-identity" onMouseEnter={() => setBotButtonHovered(true)} onMouseLeave={() => setBotButtonHovered(false)} aria-expanded={computerOpen} title={t("chat.botScreen")} onClick={event => {
         const keyboard = event.detail === 0;
         if (!computerOpen) {
           const composer = event.currentTarget.closest("[data-chat-v2]")
