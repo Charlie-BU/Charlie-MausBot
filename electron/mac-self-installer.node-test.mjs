@@ -101,6 +101,7 @@ test("stageMacZipUpdate rejects mismatched certificate leaf when installed app i
       }
       if (cmd === "/usr/bin/plutil") {
         const key = args[1];
+        if (key === "CFBundleShortVersionString") return { stdout: "1.0.3\n", stderr: "" };
         return { stdout: key === "CFBundleIdentifier" ? MAC_APP_BUNDLE_ID : "OpenMausBot", stderr: "" };
       }
       if (cmd === "/usr/bin/codesign" && args[0] === "--verify") {
@@ -117,13 +118,13 @@ test("stageMacZipUpdate rejects mismatched certificate leaf when installed app i
       throw new Error(`unexpected cmd ${cmd}`);
     };
     await assert.rejects(
-      () => stageMacZipUpdate({ zipPath, cacheDir: dir, targetApp: "/Applications/OpenMausBot.app", execFile: mockExecFile }),
+      () => stageMacZipUpdate({ zipPath, cacheDir: dir, expectedVersion: "1.0.3", targetApp: "/Applications/OpenMausBot.app", execFile: mockExecFile }),
       /codesign mismatch/,
     );
     for (const stdout of ["", "designated => identifier unknown"]) {
       await assert.rejects(
         stageMacZipUpdate({
-          zipPath, cacheDir: dir, targetApp: "/Applications/OpenMausBot.app",
+          zipPath, cacheDir: dir, expectedVersion: "1.0.3", targetApp: "/Applications/OpenMausBot.app",
           execFile: (cmd, args) => args[0] === "-d" ? { stdout } : mockExecFile(cmd, args),
         }),
         /signing identity/,
@@ -153,7 +154,11 @@ test("real macOS ditto staging + detached atomic replace swaps app bundle and re
     const zipPath = join(cacheDir, "OpenMausBot-1.0.3-arm64.zip");
     execFileSync("/usr/bin/ditto", ["-c", "-k", "--sequesterRsrc", "--keepParent", newBuildApp, zipPath]);
 
-    const { stagedApp, stageDir } = await stageMacZipUpdate({ zipPath, cacheDir, targetApp });
+    for (const expectedVersion of ["1.0.4", undefined]) {
+      await assert.rejects(stageMacZipUpdate({ zipPath, cacheDir, targetApp, expectedVersion }), /version/i);
+      assert.equal(readFileSync(join(targetApp, "Contents/Resources/version.txt"), "utf8"), "1.0.2");
+    }
+    const { stagedApp, stageDir } = await stageMacZipUpdate({ zipPath, cacheDir, targetApp, expectedVersion: "1.0.3" });
     assert.equal(existsSync(stagedApp), true);
 
     // Fake relaunch command records the path that was launched instead of opening Finder/LaunchServices.

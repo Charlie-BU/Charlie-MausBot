@@ -130,12 +130,14 @@ export async function stageMacZipUpdate({
   zipPath,
   cacheDir,
   targetApp,
+  expectedVersion,
   expectedBundleId = MAC_APP_BUNDLE_ID,
   execFile = execFileAsync,
 } = {}) {
   if (typeof zipPath !== "string" || !zipPath.toLowerCase().endsWith(".zip")) {
     throw new Error("Expected a macOS .zip update archive.");
   }
+  if (typeof expectedVersion !== "string" || !expectedVersion.trim()) throw new Error("Missing expected update version.");
   const stageDir = mkdtempSync(join(cacheDir, "stage-"));
   try {
     // ditto preserves macOS symlinks inside Electron.framework and code signature metadata.
@@ -156,6 +158,8 @@ export async function stageMacZipUpdate({
     if (bundleId !== expectedBundleId) {
       throw new Error(`Update bundle identifier mismatch (${bundleId || "missing"} != ${expectedBundleId}).`);
     }
+    const version = await readPlistKey(plistPath, "CFBundleShortVersionString", execFile);
+    if (version !== expectedVersion) throw new Error(`Update bundle version mismatch (${version || "missing"} != ${expectedVersion}).`);
     const executableName = await readPlistKey(plistPath, "CFBundleExecutable", execFile);
     if (!executableName || basename(executableName) !== executableName) {
       throw new Error("Update bundle executable name is missing or invalid.");

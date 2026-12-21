@@ -141,8 +141,8 @@ test("macOS DMG updater checks GitHub Releases, waits for manual download, suppo
     const coordinator = createUpdaterCoordinator(updater, setState, {
       autoDownload: false,
       createCancellationToken: makeToken,
-      openInstaller: async (files) => {
-        opened.push(...files);
+      openInstaller: async (files, version) => {
+        opened.push({ files, version });
       },
       nativeStaging: false,
     });
@@ -173,7 +173,8 @@ test("macOS DMG updater checks GitHub Releases, waits for manual download, suppo
     assert.equal(coordinator.installable(), null, "DMG updates never quiet-auto-relaunch");
 
     coordinator.install();
-    await t.waitFor(() => assert.deepEqual(opened, [dmgPath]), { timeout: 3_000 });
+    await t.waitFor(() => assert.equal(opened.length, 1), { timeout: 3_000 });
+    assert.deepEqual(opened, [{ files: [dmgPath], version: "1.0.1" }]);
     assert.equal(state.status, "downloaded");
   } finally {
     rmSync(cacheDir, { recursive: true, force: true });

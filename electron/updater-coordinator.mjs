@@ -334,7 +334,7 @@ export function createUpdaterCoordinator(
     installOperation = operation;
     setState({ status: "installing", message: undefined });
     Promise.resolve()
-      .then(() => openInstaller(downloadedFiles))
+      .then(() => openInstaller(downloadedFiles, staged?.version))
       .then((result) => {
         if (installOperation !== operation) return;
         if (result?.restarting) {

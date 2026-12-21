@@ -68,7 +68,7 @@ async function openDmgInstaller(files) {
   if (error) throw new Error(error);
 }
 
-async function installMacUpdate(files, { cacheDir, logFile, logger }) {
+async function installMacUpdate(files, { cacheDir, logFile, logger, expectedVersion }) {
   const target = stagedInstallFile(files);
   if (!existsSync(target)) throw new Error("Downloaded installer file is missing.");
   if (!target.toLowerCase().endsWith(".zip")) {
@@ -79,7 +79,7 @@ async function installMacUpdate(files, { cacheDir, logFile, logger }) {
     throw new Error("Move OpenMausBot to a writable Applications folder to install updates automatically.");
   }
   logger?.info?.(`Staging macOS zip update ${target} for ${targetApp}`);
-  const { stagedApp, stageDir } = await stageMacZipUpdate({ zipPath: target, cacheDir, targetApp });
+  const { stagedApp, stageDir } = await stageMacZipUpdate({ zipPath: target, cacheDir, targetApp, expectedVersion });
   try {
     await spawnMacReplaceAndRelaunch({ pid: process.pid, targetApp, stagedApp, stageDir, zipPath: target, logFile });
   } catch (error) {
@@ -277,7 +277,7 @@ export function startUpdater(signals = null) {
     updaterCoordinator = createUpdaterCoordinator(autoUpdater, setState, {
       autoDownload: false,
       createCancellationToken: createSimpleCancellationToken,
-      openInstaller: (files) => installMacUpdate(files, { cacheDir, logFile, logger }),
+      openInstaller: (files, expectedVersion) => installMacUpdate(files, { cacheDir, logFile, logger, expectedVersion }),
       nativeStaging: false,
     });
     setTimeout(() => void updaterCoordinator?.check(), 15_000).unref?.();
