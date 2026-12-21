@@ -9,7 +9,7 @@ import { installKeyboardModality } from "./keyboard-modality";
 import { remarkSpoilers } from "./remark-spoilers";
 import { setSendKey } from "./send-key";
 import { BotPanelTabs, tabForSection, tabIncludesSection } from "@/components/bot-settings/BotPanelTabs";
-import { CompactMarkdownTable } from "@/components/CompactMarkdownTable";
+import { ChatMarkdown } from "@/components/ChatMarkdown";
 import { InlineMessageEdit } from "@/components/InlineMessageEdit";
 
 describe("UI/UX alignment helpers", () => {
@@ -108,22 +108,12 @@ describe("UI/UX alignment helpers", () => {
     }
   });
 
-  it("right-aligns numeric columns and omits the bottom border only on the last row in CompactMarkdownTable", () => {
-    const html = renderToStaticMarkup(createElement(CompactMarkdownTable, {
-      columns: [{ text: "Item" }, { text: "Count" }],
-      rows: [
-        [{ text: "Alpha" }, { text: "10" }],
-        [{ text: "Beta" }, { text: "20" }],
-      ],
-      onExpand: () => {},
+  it("renders short Markdown tables directly with RichTable and right-aligns numeric columns", () => {
+    const html = renderToStaticMarkup(createElement(ChatMarkdown, {
+      text: "| Item | Count |\n| --- | --- |\n| Alpha | 10 |\n| Beta | 20 |",
     }));
+    expect(html).toContain("rich-table");
     expect(html).toContain("text-align:right");
-    const tdMatches = [...html.matchAll(/<td class="([^"]*)"/g)].map((m) => m[1]);
-    expect(tdMatches).toEqual([
-      expect.stringContaining("border-b"),
-      expect.stringContaining("border-b"),
-      expect.not.stringContaining("border-b"),
-      expect.not.stringContaining("border-b"),
-    ]);
+    expect(html).toContain("2 of 2 rows");
   });
 });

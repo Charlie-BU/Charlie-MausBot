@@ -238,7 +238,7 @@ function TableViewport({ columns, rows, order, name, wrap, large, sort, onSort, 
           className="transition-colors duration-100 interaction:bg-bui-hover">
           {columns.map((column, index) => {
             const cell = rows[order[item.index]!]![index];
-            return <td key={index} className="border-b border-e border-bui-line-soft px-3.5 py-2.5 align-top leading-5 text-bui-ink tabular-nums last:border-e-0" style={{ textAlign: cell?.align ?? alignment(column, index), verticalAlign: cell?.vAlign }}>
+            return <td key={index} className={cn("border-e border-bui-line-soft px-3.5 py-2.5 align-top leading-5 text-bui-ink tabular-nums last:border-e-0", (item.index < order.length - 1 || after > 0) && "border-b")} style={{ textAlign: cell?.align ?? alignment(column, index), verticalAlign: cell?.vAlign }}>
               <div dir="auto" {...(!wrap && cell?.text ? bind(`${item.key}:${index}`, cell.text) : {})} className={wrap ? "whitespace-pre-wrap break-words [overflow-wrap:anywhere]" : "truncate"}>{cell?.content ?? cell?.text}</div>
             </td>;
           })}

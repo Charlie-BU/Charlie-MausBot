@@ -55,7 +55,7 @@ const surfaces = [
   "routines/RoutineList", "useConfirmation",
   "ActivityPanel", "ActivityRun", "AndroidDevicePanel", "AttachmentGallery", "AttachmentPreview",
   "BrowserPanel", "BrowserProfilesManager", "CloudComputerRecovery", "CloudScreenPreview",
-  "CompactMarkdownTable", "ComputerFilesPane", "ComputerPanel", "DataResultChip", "DesktopViewer",
+  "ComputerFilesPane", "ComputerPanel", "DataResultChip", "DesktopViewer",
   "FilePreviewButton", "FilePreviewDialog", "FilesView", "FrameBarPinnedPages", "FullScreenButton",
   "HtmlFilePreview", "ImagePreviewDialog", "InspectorPanel", "LinuxLocalControl", "LiveDesktop",
   "LocalScreenPreview", "LocalVmWorkspace", "MacCuaRecoveryActions", "MacLocalControl",
