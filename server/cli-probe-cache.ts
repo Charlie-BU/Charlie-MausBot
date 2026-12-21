@@ -10,7 +10,7 @@
 // kept: a program that is a shell script or a version manager's shim (asdf, mise, volta and the like), whose file stays
 // the same while the version it runs changes.
 import { createHash } from "node:crypto";
-import { closeSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, statSync } from "node:fs";
+import { closeSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, isAbsolute, join } from "node:path";
 import type { ExecFileOptions } from "node:child_process";
 
@@ -22,6 +22,7 @@ import { execCli, outsideBoxOptions, resolveCli } from "./procs.ts";
 export const PROBE_CACHE_FILE = "engine-probes.json";
 const KEPT = 64;
 const OUTPUT_MAX = 64 * 1024;
+const CACHE_BYTES = 8 * 1024 * 1024;
 const CACHED_ARGS = new Set(["--version", "--help"]);
 const SHIM_PROGRAMS = new Set(["mise", "rtx", "asdf", "volta", "volta-shim", "proto", "fnm", "nodenv", "pyenv", "rbenv", "goenv", "aqua", "nvm", "pkgx", "devbox"]);
 const SHELL_INTERPRETERS = /^#!\s*(?:\S*\/)?(?:env\s+(?:-\S+\s+)*)?(?:sh|bash|zsh|dash|ksh|fish|csh|tcsh)\b/;
@@ -54,6 +55,7 @@ export function probedProgram(cli: string, opts: ExecFileOptions): { program: st
   if (!file) return null;
   let real: string;
   try { real = realpathSync(file); } catch { return null; }
+  if (!isFile(real)) return null;
   const name = basename(real).toLowerCase().replace(/\.(?:exe|cmd|bat|ps1)$/, "");
   if (SHIM_PROGRAMS.has(name) || real.toLowerCase().split(/[\\/]/).includes("shims")) return null;
   if (/\.(?:ps1|sh|cmd|bat)$/i.test(real) || shellScript(real)) return null;
@@ -114,11 +116,14 @@ export function probeKey(run: { program: string; interpreter: string | null }, a
 
 function readEntries(file: string): Map<string, Entry> {
   try {
+    const stat = lstatSync(file);
+    if (!stat.isFile() || stat.size > CACHE_BYTES) return new Map();
     const raw = JSON.parse(readFileSync(file, "utf8")) as { v?: unknown; entries?: unknown };
     if (raw?.v !== 1 || !Array.isArray(raw.entries)) return new Map();
     const entries = new Map<string, Entry>();
     for (const item of raw.entries.slice(-KEPT)) {
       if (!Array.isArray(item) || typeof item[0] !== "string" || !item[1] || typeof item[1].stdout !== "string" || typeof item[1].stderr !== "string") continue;
+      if (!/^[0-9a-f]{40}$/u.test(item[0]) || item[1].stdout.length > OUTPUT_MAX || item[1].stderr.length > OUTPUT_MAX) continue;
       entries.set(item[0], { stdout: item[1].stdout, stderr: item[1].stderr });
     }
     return entries;
@@ -135,12 +140,19 @@ export function createCliProbeCache(options: { file: string | null; appVersion: 
   const run: ExecCli = (...args) => (options.run ?? execCli)(...args); // read at each call: tests replace execCli
   const platform = options.platform ?? process.platform;
   let entries: Map<string, Entry> | null = null;
+  let revision = 0;
   const loaded = () => (entries ??= options.file ? readEntries(options.file) : new Map());
   const save = () => {
     if (!options.file) return;
     try {
       mkdirSync(dirname(options.file), { recursive: true });
-      writeFileAtomic(options.file, JSON.stringify({ v: 1, entries: [...loaded()].slice(-KEPT) }), { durable: false });
+      const rows = [...loaded()];
+      let json = JSON.stringify({ v: 1, entries: rows });
+      while (rows.length && Buffer.byteLength(json) > CACHE_BYTES) {
+        rows.splice(0, Math.ceil(rows.length / 2));
+        json = JSON.stringify({ v: 1, entries: rows });
+      }
+      writeFileAtomic(options.file, json, { durable: false, mode: 0o600 });
     } catch {}
   };
   const exec: ExecCli = (cli, args, opts, cb) => {
@@ -152,8 +164,9 @@ export function createCliProbeCache(options: { file: string | null; appVersion: 
       queueMicrotask(() => cb(null, kept.stdout, kept.stderr));
       return;
     }
+    const started = revision;
     run(cli, args, opts, (err, stdout, stderr) => {
-      if (key && !err && typeof stdout === "string" && `${stdout}${stderr ?? ""}`.trim() && stdout.length <= OUTPUT_MAX && (stderr ?? "").length <= OUTPUT_MAX && probeKey(program!, args, options.appVersion, platform) === key) {
+      if (key && started === revision && !err && typeof stdout === "string" && `${stdout}${stderr ?? ""}`.trim() && stdout.length <= OUTPUT_MAX && (stderr ?? "").length <= OUTPUT_MAX && probeKey(program!, args, options.appVersion, platform) === key) {
         const map = loaded();
         map.delete(key);
         map.set(key, { stdout, stderr: stderr ?? "" });
@@ -163,7 +176,7 @@ export function createCliProbeCache(options: { file: string | null; appVersion: 
       cb(err, stdout, stderr);
     });
   };
-  return { exec, forget() { entries = new Map(); save(); } };
+  return { exec, forget() { revision++; entries = new Map(); save(); } };
 }
 
 /** A status check of this CLI, or of any, could not finish: on Windows a probe names the copy it found by its path while
