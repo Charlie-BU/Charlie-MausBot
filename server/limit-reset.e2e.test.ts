@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 
+import { childHealth } from "./testing/ports.ts";
 import { launchVerificationServer, runControlOmb, verificationServerEnvironment } from "../scripts/control-omb.ts";
 import { waitForExit } from "./testing/cleanup.ts";
 
@@ -76,9 +77,7 @@ async function withLimitFixture(setup: { recovery?: unknown; secondClaude?: bool
         stdio: ["ignore", log, log],
       });
       closeSync(log);
-      await expect.poll(async () => {
-        try { return (await fetch(url + "/api/health", { signal: AbortSignal.timeout(1_000) })).ok; } catch { return false; }
-      }, { timeout: 20_000 }).toBe(true);
+      await expect.poll(() => childHealth(url, server?.pid), { timeout: 20_000 }).toBe("ready");
       if (setup.codex !== false) await expect.poll(async () => {
         const { instances } = await api("GET", "/api/instances") as { instances: any[] };
         return instances.find((instance) => instance.instanceId === "codex")?.models.options.some((option: any) => option.id === codex.model);
