@@ -24,16 +24,16 @@ describe("quote chip in the composer", () => {
     }));
     const chip = classesOf(html, "Open citation");
     const remove = classesOf(html, "Remove citation");
-    expect(chip).toContain("bg-app");
-    expect(chip).not.toContain("bg-accent/10");
-    expect(remove).toContain("bg-app");
+    expect(chip).toContain("bg-bui-page");
+    expect(chip).not.toContain("bg-bui-brand-tint");
+    expect(remove).toContain("bg-bui-page");
   });
 
   it("keeps the see-through tint on a sent message's quote, which sits on its own surface", () => {
     const html = renderToStaticMarkup(createElement(SentCitations, { citations: [citation], onNavigate: async () => true }));
     const chip = classesOf(html, "Open citation");
-    expect(chip).toContain("bg-accent/10");
-    expect(chip).not.toContain("bg-app");
+    expect(chip).toContain("bg-bui-brand-tint");
+    expect(chip).not.toContain("bg-bui-page");
   });
 });
 

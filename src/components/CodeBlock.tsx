@@ -1,7 +1,8 @@
 // Security: Shiki's output is generator-escaped; nothing else reaches the DOM as HTML.
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { HighlighterCore } from "shiki/core";
-import { Check, Copy, Download, WrapText, X } from "lucide-react";
+import { Check, Code2, Copy, Download, WrapText, X } from "lucide-react";
+import { BuiButton } from "@/beautiful";
 import { cn } from "@/lib/cn";
 import { useCopyFeedback } from "@/lib/copy-text";
 import { t } from "@/lib/i18n";
@@ -245,61 +246,69 @@ export function CodeBlock({ code, lang, initialWrap = false, open = false }: Cod
 
 
   return (
-    <div ref={frame} dir="ltr" data-look="code-block" className="chat-code-block my-2 overflow-hidden rounded-lg border border-hairline-subtle bg-inset">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline-subtle bg-raised/30 px-3 py-1.5 max-sm:py-1 text-xs">
+    <div ref={frame} dir="ltr" data-look="code-block" className="chat-code-block my-2 overflow-hidden rounded-[var(--b-r-card)] bg-bui-surface shadow-bui-card">
+      <div className="flex min-h-10 flex-wrap items-center justify-between gap-2 border-b border-bui-line px-3.5 py-1.5 max-sm:py-1 text-[12px]">
         <div className="flex min-w-0 flex-1 items-center gap-2">
-          <span title={displayLanguage} className="min-w-0 truncate rounded border border-hairline/40 bg-raised px-1.5 py-0.5 text-[11px] font-medium tracking-wide text-ink select-none">
+          <Code2 size={14} aria-hidden="true" className="shrink-0 text-bui-faint" />
+          <span title={displayLanguage} className="min-w-0 truncate font-mono text-[12px] font-medium leading-none text-bui-ink select-none">
             {displayLanguage}
           </span>
           {lineCount > 0 && (
-            <span className="shrink-0 whitespace-nowrap text-[11px] text-ink-secondary select-none">
+            <span className="shrink-0 whitespace-nowrap text-[11px] tabular-nums text-bui-faint select-none">
               {formatLineCount(lineCount)}
             </span>
           )}
         </div>
         <div className={cn("chat-code-actions flex shrink-0 items-center gap-1 whitespace-nowrap", open && "invisible")} inert={open || undefined}>
-          <button
-            type="button"
+          <BuiButton
+            variant="ghost"
+            size="xs"
             onClick={() => setWrapLines((w) => !w)}
-            className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] transition-colors ${
-              wrapLines
-                ? "bg-accent/15 text-accent font-medium"
-                : "text-ink-secondary interaction:bg-raised/50 hover:text-ink"
-            }`}
+            className={cn(
+              "h-6 rounded-[6px] px-1.5 text-[11.5px] font-medium",
+              wrapLines ? "bg-bui-brand-tint text-bui-brand-ink" : "text-bui-muted hover:text-bui-ink",
+            )}
             title={wrapLines ? t("code.unwrapLong") : t("code.wrapLong")}
             aria-label={wrapLines ? t("code.unwrapLong") : t("code.wrapLong")}
             aria-pressed={wrapLines}
           >
             <WrapText size={12} aria-hidden="true" />
             <span>{wrapLines ? t("code.unwrap") : t("code.wrap")}</span>
-          </button>
-          <button
-            type="button"
+          </BuiButton>
+          <BuiButton
+            variant="ghost"
+            size="xs"
             onClick={download}
-            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-ink-secondary interaction:bg-raised/50 hover:text-ink transition-colors"
+            className="h-6 rounded-[6px] px-1.5 text-[11.5px] font-medium text-bui-muted hover:text-bui-ink"
             title={t("code.saveTitle")}
             aria-label={t("code.saveTitle")}
           >
             <Download size={12} aria-hidden="true" />
             <span>{t("code.save")}</span>
-          </button>
-          <button
-            type="button"
+          </BuiButton>
+          <BuiButton
+            variant="ghost"
+            size="xs"
             onClick={copy}
-            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-ink-secondary interaction:bg-raised/50 hover:text-ink transition-colors"
+            className={cn(
+              "h-6 rounded-[6px] px-1.5 text-[11.5px] font-medium",
+              copied === "failed" ? "text-bui-danger" : copied === "copied" ? "text-bui-success" : "text-bui-muted hover:text-bui-ink",
+            )}
             title={copied === "copied" ? t("code.copiedTitle") : copied === "failed" ? t("common.copyFailed") : t("code.copyTitle")}
             aria-label={copied === "copied" ? t("code.copiedAria") : copied === "failed" ? t("common.copyFailed") : t("code.copyAria")}
           >
-            {copied === "failed" ? <X size={12} className="text-danger" aria-hidden="true" />
-              : copied === "copied" ? <Check size={12} className="text-success" aria-hidden="true" />
+            {copied === "failed" ? <X size={12} aria-hidden="true" />
+              : copied === "copied" ? <Check size={12} aria-hidden="true" />
                 : <Copy size={12} aria-hidden="true" />}
-            <span role="status" className={copied === "failed" ? "text-danger font-medium" : copied === "copied" ? "text-success font-medium" : ""}>
+            <span role="status">
               {copied === "failed" ? t("common.copyFailed") : copied === "copied" ? t("code.copied") : t("code.copy")}
             </span>
-          </button>
+          </BuiButton>
         </div>
       </div>
-      {body("leading-relaxed [&_pre]:p-3", "text-ink")}
+      <div className="bg-bui-inset">
+        {body("leading-[1.65] [&_pre]:p-3.5", "text-bui-ink")}
+      </div>
     </div>
   );
 }

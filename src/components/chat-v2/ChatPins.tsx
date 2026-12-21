@@ -1,3 +1,4 @@
+import { BuiButton } from "@/beautiful";
 import { api, type Bot, type Message } from "@/state/store";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { peerLine, peerRequest } from "@/lib/peer-message";
@@ -116,14 +117,14 @@ export function ChatPins({ pins, pendingIds, jump, remove }: {
   function row(pin: PinnedPreview, first = false) {
     const pending = pendingIds.has(pin.id);
     return <div key={pin.id} className="v2-pin-row" data-leaving={!ids.has(pin.id) || undefined} inert={!ids.has(pin.id)}>
-      {remove ? <button className="v2-pin-remove" aria-label={t("chat.unpinMessage")} title={t("chat.unpinMessage")} aria-busy={pending || undefined} disabled={pending} onClick={() => remove(pin.id)}>
+      {remove ? <BuiButton variant="ghost" className="v2-pin-remove" aria-label={t("chat.unpinMessage")} title={t("chat.unpinMessage")} aria-busy={pending || undefined} disabled={pending} onClick={() => remove(pin.id)}>
         {pending ? <Loader2 size={15} aria-hidden="true" className="v2-pin-loading" /> : <><Pin size={15} /><PinOff size={15} /></>}
-      </button> : <Pin size={15} />}
-      <button className="v2-pin-jump" onClick={() => { setOpen(false); jump(pin.id); }}>
+      </BuiButton> : <Pin size={15} />}
+      <BuiButton variant="ghost" className="v2-pin-jump" onClick={() => { setOpen(false); jump(pin.id); }}>
         <span className="truncate">{pin.sender}: {pin.text}</span>
-      </button>
-      {first && shown.length > 1 && <button className="v2-pin-toggle" aria-expanded={expanded}
-        aria-label={t("chat.pinnedMessages")} onClick={() => setOpen(!expanded)}><ChevronDown size={16} /></button>}
+      </BuiButton>
+      {first && shown.length > 1 && <BuiButton variant="ghost" className="v2-pin-toggle" aria-expanded={expanded}
+        aria-label={t("chat.pinnedMessages")} onClick={() => setOpen(!expanded)}><ChevronDown size={16} /></BuiButton>}
     </div>;
   }
   return <section ref={root} className="v2-pins" data-leaving={!pins.length || undefined} aria-label={t("chat.pinnedMessages")}>

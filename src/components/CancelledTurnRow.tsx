@@ -1,4 +1,5 @@
 import { RefreshCw } from "lucide-react";
+import { BuiButton } from "@/beautiful";
 import { t } from "@/lib/i18n";
 import { useReactor } from "@/lib/cloud-guest";
 import { shownPersonName } from "../../shared/bot-owner";
@@ -15,16 +16,16 @@ export function stoppedWords(name: string | undefined, stoppedBy: ResolvedSender
 export function CancelledTurnRow({ onRetry, name, stoppedBy }: { onRetry?: () => void; name?: string; stoppedBy?: ResolvedSender }) {
   const viewer = useReactor();
   return (
-    <div role="status" className="flex w-fit max-w-full flex-wrap items-center gap-2 text-[13px] text-ink-secondary">
+    <div role="status" className="flex w-fit max-w-full flex-wrap items-center gap-2 text-[13px] text-bui-muted">
       <span>{stoppedWords(name, stoppedBy, viewer)}</span>
       {onRetry && (
-        <button
-          type="button"
+        <BuiButton
+          size="sm"
           onClick={onRetry}
-          className="inline-flex items-center gap-1 rounded-full border border-hairline/40 px-2.5 py-1 text-[13px] text-ink-secondary interaction:bg-raised/50 hover:text-ink"
+          className="rounded-full text-bui-muted hover:text-bui-ink"
         >
           <RefreshCw size={12} /> {t("chat.retry")}
-        </button>
+        </BuiButton>
       )}
     </div>
   );

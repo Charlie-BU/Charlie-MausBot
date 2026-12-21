@@ -131,16 +131,21 @@ type BuiInputProps = Omit<ComponentProps<"input">, "prefix" | "onChange" | "size
   suffix?: ReactNode;
   allowClear?: boolean;
   clearLabel?: string;
+  unstyled?: boolean;
   dataAttributes?: Record<string, string>;
 };
 
 export function BuiInput({
-  ref, value, onChange, prefix, suffix, allowClear = false, clearLabel = "Clear",
+  ref, value, onChange, prefix, suffix, allowClear = false, clearLabel = "Clear", unstyled = false,
   className = "", type = "text", autoComplete, style, dataAttributes, ...props
 }: BuiInputProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const decorated = Boolean(prefix || suffix || allowClear);
   useImperativeHandle(ref, () => inputRef.current!, [decorated]);
+  const baseClass = decorated ? "bui-input-inner"
+    : unstyled || type === "file" || type === "color" ? className
+    : type === "range" ? `bui-range ${className}`.trim()
+    : `bui-input ${className}`.trim();
   const input = (
     <input
       {...props}
@@ -149,7 +154,7 @@ export function BuiInput({
       type={type}
       autoComplete={autoComplete ?? (type === "password" ? "new-password" : undefined)}
       style={decorated ? undefined : style}
-      className={decorated ? "bui-input-inner" : `bui-input ${className}`.trim()}
+      className={baseClass || undefined}
       value={value}
       onChange={onChange && (event => onChange(event.target.value, event))}
     />
@@ -175,19 +180,20 @@ export function BuiInput({
 }
 
 export function BuiTextArea({
-  value, onChange, rows = 3, maxLength, showWordLimit = false, dir = "auto", className = "", ...props
+  value, onChange, rows = 3, maxLength, showWordLimit = false, unstyled = false, dir = "auto", className = "", ...props
 }: Omit<ComponentProps<"textarea">, "onChange" | "value"> & {
   value?: string;
-  onChange?: (value: string) => void;
+  onChange?: (value: string, event?: React.ChangeEvent<HTMLTextAreaElement>) => void;
   showWordLimit?: boolean;
+  unstyled?: boolean;
 }) {
   const textarea = (
     <textarea
       {...props}
       dir={dir}
-      className={`bui-textarea bui-scroll ${className}`.trim()}
+      className={unstyled ? className || undefined : `bui-textarea bui-scroll ${className}`.trim()}
       value={value}
-      onChange={onChange && (event => onChange(event.target.value))}
+      onChange={onChange && (event => onChange(event.target.value, event))}
       rows={rows}
       maxLength={maxLength}
     />

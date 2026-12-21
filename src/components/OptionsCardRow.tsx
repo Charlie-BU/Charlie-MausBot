@@ -36,7 +36,7 @@ export function optionsCardRow({ message: m, transcript, botId, botName, botColo
     <QuestionCard threadId={threadId} asker={asker ?? (botColor ? { name: botName, color: botColor } : undefined)} message={m} typedPast={typedPast(m, transcript)} />
   ) : m.card?.requestId && m.card.tool ? (
     !m.card.answered && !m.card.dismissed && !m.inbox
-      ? <AskSettledLine tone="closed" icon={<ShieldCheck size={14} className="text-accent" aria-hidden="true" />}>{m.card.title || m.card.tool}</AskSettledLine>
+      ? <AskSettledLine tone="closed" icon={<ShieldCheck size={14} className="text-bui-brand" aria-hidden="true" />}>{m.card.title || m.card.tool}</AskSettledLine>
       : <ApprovalCard bot={{ name: botName }} message={m} threadId={threadId} />
   ) : shouldHideOnboardingCard(m, transcript) ? null : (
     <OptionCard botId={botId} threadId={threadId} message={m} />

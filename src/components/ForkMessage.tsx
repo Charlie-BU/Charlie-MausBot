@@ -1,5 +1,6 @@
 import { GitFork } from "lucide-react";
 import type { Dispatch } from "react";
+import { BuiButton } from "@/beautiful";
 import { ACTION_ICON, type MessageMenuItem } from "./MessageActions";
 import { t } from "@/lib/i18n";
 import { useStore, type Action } from "@/state/store";
@@ -24,11 +25,10 @@ export function ForkLinks(owner: Owner & { phone: boolean }) {
   return (
     <div className="mt-1 flex flex-wrap gap-1" data-testid="fork-links">
       {forks.map((fork) => (
-        <button key={fork.threadId} type="button"
-          className="rounded-full border border-hairline px-2 py-0.5 text-[12px] text-ink-secondary interaction:bg-raised/50 hover:text-ink"
+        <BuiButton key={fork.threadId} size="xs" icon={<GitFork size={12} />}
           onClick={() => dispatch({ type: "openForkPanel", kind: owner.kind, ownerId: owner.ownerId, threadId: fork.threadId })}>
-          <GitFork size={12} className="mr-1 inline" />{t("chat.openFork", { title: fork.title })}
-        </button>
+          {t("chat.openFork", { title: fork.title })}
+        </BuiButton>
       ))}
     </div>
   );

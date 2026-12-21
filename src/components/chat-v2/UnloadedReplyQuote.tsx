@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
+import { BuiButton, BuiModal } from "@/beautiful";
 import { api, type Message } from "@/state/store";
 import { useStoreSelector } from "@/state/store-select";
 import { t } from "@/lib/i18n";
@@ -14,8 +15,8 @@ export function UnloadedReplyQuote({ threadId, messageId, botName, inverse, canJ
 }) {
   const generation = useStoreSelector(state => state.transcriptGeneration[threadId] ?? 0);
   const [loaded, setLoaded] = useState<{ generation: number; source: Source }>();
+  const [open, setOpen] = useState(false);
   const source = loaded?.generation === generation ? loaded.source : undefined;
-  const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const controller = new AbortController();
     void api<Source>(`/api/threads/${threadId}/messages?view=quote&around=${encodeURIComponent(messageId)}`, { signal: controller.signal })
@@ -24,24 +25,19 @@ export function UnloadedReplyQuote({ threadId, messageId, botName, inverse, canJ
     return () => controller.abort();
   }, [threadId, messageId, generation]);
 
-  if (!source) return canJump && <button type="button" disabled={pending}
-    className="mb-2 block text-start text-[13px] underline disabled:opacity-60"
-    onClick={onJump}>{t("chat.reply.jump")}</button>;
+  if (!source) return canJump && <BuiButton variant="link" disabled={pending}
+    className="mb-2 block text-start text-[13px] underline"
+    onClick={onJump}>{t("chat.reply.jump")}</BuiButton>;
 
   const name = replyAuthor(source.message, botName);
   return <div className="mb-2">
     <ReplyQuote message={source.message} fallbackName={botName} compact inverse={inverse} onJump={() => {
       if (source.onActivePath && canJump) {
         if (!pending) onJump();
-      } else dialog.current?.showModal();
+      } else setOpen(true);
     }} />
-    <dialog ref={dialog} aria-label={t("chat.citation.quoted")}
-      className="fading-dialog m-auto max-h-[80dvh] w-[min(36rem,calc(100%-2rem))] overflow-auto rounded-2xl bg-panel p-5 text-ink shadow-xl backdrop:bg-black/50">
-      <div className="mb-3 flex items-center justify-between gap-4">
-        <strong>{name}</strong>
-        <form method="dialog"><button className="rounded-md px-2 py-1 interaction:bg-raised/50">{t("common.close")}</button></form>
-      </div>
+    <BuiModal open={open} onClose={() => setOpen(false)} title={name} ariaLabel={t("chat.citation.quoted")} closeLabel={t("common.close")} width={576}>
       <ChatMarkdown text={source.message.text ?? ""} message={{ threadId, messageId }} />
-    </dialog>
+    </BuiModal>
   </div>;
 }

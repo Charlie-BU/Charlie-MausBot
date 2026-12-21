@@ -1,3 +1,4 @@
+import { BuiButton } from "@/beautiful";
 import { useHeldMenuMotion } from "./MenuMotion";
 import { X } from "lucide-react";
 import { useStore } from "@/state/store";
@@ -16,23 +17,23 @@ export function ForkPanel() {
     turnStartedAt: null, pinnedCwd: groupTask.pinnedCwd, pinnedMessageId: groupTask.pinnedMessageId } : null;
 
   return (
-    <aside data-drawer-motion={motion.closing ? "out" : "in"} {...motion.exitProps} aria-label={t("chat.forkPanel")} className="[--drawer-width:clamp(360px,48vw,640px)] relative flex h-full w-[min(48vw,640px)] min-w-[360px] flex-col border-l border-hairline bg-app">
-      <div className="flex items-center justify-between border-b border-hairline px-4 py-2 text-sm font-medium text-ink">
+    <aside data-drawer-motion={motion.closing ? "out" : "in"} {...motion.exitProps} aria-label={t("chat.forkPanel")} className="[--drawer-width:clamp(360px,48vw,640px)] relative flex h-full w-[min(48vw,640px)] min-w-[360px] flex-col border-s border-dashed border-bui-line bg-bui-page">
+      <div className="flex items-center justify-between border-b border-dashed border-bui-line px-4 py-2 text-sm font-medium text-bui-ink">
         <span className="truncate">{groupTask?.title ?? t("chat.forkPanel")}</span>
-        <button type="button" aria-label={t("chat.closeForkPanel")} className="rounded p-1 text-ink-secondary interaction:bg-raised/50 hover:text-ink"
-          onClick={() => dispatch({ type: "closeForkPanel" })}><X size={16} /></button>
+        <BuiButton variant="ghost" size="xs" aria-label={t("chat.closeForkPanel")} icon={<X size={16} />}
+          onClick={() => dispatch({ type: "closeForkPanel" })} />
       </div>
       <div className="min-h-0 flex-1">
-        {panel.loading ? <p className="p-4 text-sm text-ink-secondary">{t("chat.loadingFork")}</p>
-          : panel.loadFailed ? <div className="flex items-center gap-3 p-4 text-sm text-ink-secondary">
+        {panel.loading ? <p className="p-4 text-sm text-bui-muted">{t("chat.loadingFork")}</p>
+          : panel.loadFailed ? <div className="flex items-center gap-3 p-4 text-sm text-bui-muted">
             <span>{t("chat.forkUnavailable")}</span>
-            <button type="button" className="rounded px-2 py-1 text-ink interaction:bg-raised/50"
+            <BuiButton size="xs"
               onClick={() => dispatch({ type: "openForkPanel", kind: panel.kind, ownerId: panel.ownerId, threadId: panel.threadId })}>
               {t("chat.retry")}
-            </button>
+            </BuiButton>
           </div>
           : openedGroup ? <GroupView key={panel.threadId} group={openedGroup} inForkPanel />
-              : <p className="p-4 text-sm text-ink-secondary">{t("chat.forkUnavailable")}</p>}
+              : <p className="p-4 text-sm text-bui-muted">{t("chat.forkUnavailable")}</p>}
       </div>
     </aside>
   );

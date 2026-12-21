@@ -1,6 +1,7 @@
 import { ChatNoticeLine } from "./ChatNoticeLine";
 import { type ReactNode } from "react";
 import { RefreshCw } from "lucide-react";
+import { BuiButton } from "@/beautiful";
 import { useDesktopCapabilities } from "@/components/DesktopCapabilities";
 import { type InstanceInfo, type Message } from "@/state/store";
 import { EngineSetup } from "./EngineSetup";
@@ -57,35 +58,36 @@ export function ErrorRow({
         {macCuaReason &&
           <MacCuaRecoveryActions reason={message} />}
         {usageUrl ? (
-          <ManageUsageLink href={usageUrl} className="ui-button ui-button-md mt-2 border-transparent bg-ink text-app hover:brightness-110" />
+          <ManageUsageLink href={usageUrl} className="bui-btn bui-btn-primary mt-2" />
         ) : claudeUpdateInstance ? (
           <ClaudeUpdatePrompt instance={claudeUpdateInstance} onRetry={onRetry} />
         ) : isProviderSafetyBlock(message) ? (
-          <p className="mt-2 text-[13px] leading-relaxed text-ink-secondary">
+          <p className="mt-2 text-[13px] leading-relaxed text-bui-muted">
             {t("chat.providerSafety.guidance")}{" "}
             <a href={PROVIDER_SAFETY_HELP_URL} target="_blank" rel="noreferrer" className="underline">{t("chat.providerSafety.about")}</a>
           </p>
         ) : setupInstance &&
         !(setupInstance.snapshot.state === "available" && setupInstance.snapshot.authenticated !== false) ? (
-          <EngineSetup instance={setupInstance} className="mt-2 text-ink-secondary" />
+          <EngineSetup instance={setupInstance} className="mt-2 text-bui-muted" />
         ) : action !== undefined ? (
           action && (
-            <button
-              type="button"
+            <BuiButton
+              size="sm"
               onClick={action.onClick}
-              className="ui-button ui-button-md mt-1.5 rounded-full border-danger/30 bg-transparent text-danger interaction:bg-danger/15"
+              className="mt-1.5 rounded-full border border-bui-red/30 bg-transparent text-bui-danger shadow-none interaction:bg-bui-red-tint"
             >
               {action.label}
-            </button>
+            </BuiButton>
           )
         ) : (
           onRetry && (
-            <button
+            <BuiButton
+              size="sm"
               onClick={onRetry}
-              className="ui-button ui-button-md mt-1.5 rounded-full border-danger/30 bg-transparent text-danger interaction:bg-danger/15"
+              className="mt-1.5 rounded-full border border-bui-red/30 bg-transparent text-bui-danger shadow-none interaction:bg-bui-red-tint"
             >
               <RefreshCw size={12} /> {t("chat.retry")}
-            </button>
+            </BuiButton>
           )
         )}{control}
       </div>

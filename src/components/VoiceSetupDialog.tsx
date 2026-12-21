@@ -3,6 +3,7 @@ import { useMenuMotion } from "./MenuMotion";
 import { useEffect, useId, useRef, type RefObject } from "react";
 import { overlayPortal as createPortal } from "@/components/ModalPresence";
 import { CheckCircle2, ChevronRight, Loader2, Phone, X } from "lucide-react";
+import { BuiButton, useBuiScope } from "@/beautiful";
 
 import { glassPopupFrameStyle } from "@/lib/glass-popup";
 import { t } from "@/lib/i18n";
@@ -36,6 +37,7 @@ export function VoiceSetupDialog({
   returnFocusRef?: RefObject<HTMLElement | null>;
 }) {
   const motion = useMenuMotion(open);
+  const scope = useBuiScope("glass-popup-frame");
   const { state, dispatch } = useStore();
   const showThreads = useShowThreads();
   const { patch } = useBotSettingsDerived(bot);
@@ -103,9 +105,9 @@ export function VoiceSetupDialog({
   if (!motion.shown || typeof document === "undefined") return null;
   return createPortal(
     <div
+      {...scope}
       {...motion.exitProps}
       data-overlay-fade={motion.closing ? "out" : "in"}
-      className="glass-popup-frame"
       style={glassPopupFrameStyle()}
       onMouseDown={(event) => event.target === event.currentTarget && close()}
     >
@@ -125,29 +127,29 @@ export function VoiceSetupDialog({
           <div className="flex min-w-0 items-center gap-3.5">
             <BotAvatar bot={bot} state={ready ? "happy" : "listening"} size={44} />
             <div className="min-w-0">
-              <h2 id={titleId} className="truncate text-[20px] font-semibold tracking-[-0.01em] text-ink">
+              <h2 id={titleId} className="truncate text-[20px] font-semibold tracking-[-0.01em] text-bui-ink">
                 {t("call.voiceSetup.title", { name: bot.name })}
               </h2>
-              <p id={subtitleId} className="mt-0.5 text-[13px] text-ink-secondary">
+              <p id={subtitleId} className="mt-0.5 text-[13px] text-bui-muted">
                 {t("call.voiceSetup.subtitle")}
               </p>
             </div>
           </div>
-          <button
-            type="button"
+          <BuiButton
+            variant="ghost"
             onClick={close}
             aria-label={t("call.voiceSetup.close")}
-            className="shrink-0 rounded-lg p-2 text-ink-secondary interaction:bg-raised/50 hover:text-ink"
+            className="size-9 shrink-0 rounded-lg p-0 text-bui-muted interaction:bg-bui-hover hover:text-bui-ink"
           >
             <X size={20} />
-          </button>
+          </BuiButton>
         </header>
 
-        <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-5 sm:px-7">
+        <div className="bui-scroll min-h-0 flex-1 overflow-y-auto px-6 pb-5 sm:px-7">
           {state.config?.tts ? (
             <VoiceSettings bot={bot} onPatch={patch} />
           ) : (
-            <div className="flex items-center justify-center gap-2 py-12 text-[13px] text-ink-secondary">
+            <div className="flex items-center justify-center gap-2 py-12 text-[13px] text-bui-muted">
               <Loader2 size={14} className="animate-spin" aria-hidden="true" />
               {t("call.voiceSetup.loading")}
             </div>
@@ -157,36 +159,36 @@ export function VoiceSetupDialog({
         {/* Mounted before it has anything to say: a live region announces only changes made after it exists. */}
         <div role="status" aria-live="polite">
           {ready && (
-            <div className="mx-6 mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-success/30 bg-success/10 px-4 py-3 sm:mx-7">
+            <div className="mx-6 mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-bui-green/30 bg-bui-green-tint px-4 py-3 sm:mx-7">
               <span className="flex min-w-0 max-w-full flex-auto items-start gap-3">
-                <CheckCircle2 size={17} className="mt-0.5 shrink-0 text-success" aria-hidden="true" />
-                <span className="min-w-0 [overflow-wrap:anywhere] text-[13px] font-medium text-ink">
+                <CheckCircle2 size={17} className="mt-0.5 shrink-0 text-bui-success" aria-hidden="true" />
+                <span className="min-w-0 [overflow-wrap:anywhere] text-[13px] font-medium text-bui-ink">
                   {t("call.voiceSetup.ready", { name: callName })}
                 </span>
               </span>
-              <button
-                type="button"
+              <BuiButton
+                variant="primary"
                 data-voice-setup-start
                 onClick={onStartCall}
-                className="flex shrink-0 items-center gap-1.5 rounded-xl bg-accent px-3.5 py-2 text-[13px] font-medium text-accent-ink hover:brightness-110"
+                className="shrink-0"
               >
                 <Phone size={14} aria-hidden="true" />
                 {t("call.voiceSetup.startCall")}
-              </button>
+              </BuiButton>
             </div>
           )}
         </div>
 
-        <footer className="flex items-center border-t border-hairline/30 px-6 py-3.5 sm:px-7">
-          <button
-            type="button"
+        <footer className="flex items-center border-t border-bui-soft px-6 py-3.5 sm:px-7">
+          <BuiButton
+            variant="link"
             data-voice-setup-all-settings
             onClick={openAllSettings}
-            className="inline-flex items-center gap-1 rounded-md text-[13px] font-medium text-accent-text underline-offset-2 hover:underline"
+            className="h-auto p-0 text-[13px] font-medium text-bui-link"
           >
             {t("call.voiceSetup.allSettings")}
             <ChevronRight size={14} aria-hidden="true" />
-          </button>
+          </BuiButton>
         </footer>
       </div>
     </div>,

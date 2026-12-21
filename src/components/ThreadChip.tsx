@@ -1,4 +1,5 @@
 import { ChevronRight, MessagesSquare } from "lucide-react";
+import { BuiButton } from "@/beautiful";
 import { openThread, useStore, type Message } from "@/state/store";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { t } from "@/lib/i18n";
@@ -19,17 +20,17 @@ export function ThreadChip({ message, threadId }: { message: Message; threadId?:
     : direct.room ? t("chat.sentDirectlyNotInRoom", { name: direct.name, room: direct.room }) : t("chat.sentDirectly", { name: direct.name });
   return (
     <HandoffReply message={message} threadId={threadId}>
-      <button
-        type="button"
+      <BuiButton
+        size="sm"
         data-thread-chip={ref.threadId}
         onClick={() => openThread(dispatch, ref, state, showThreads)}
         title={t("chat.openThread", { title: ref.title })}
-        className={cn("ui-pill", tool.ok === false && "text-danger")}
+        className={cn("h-7 gap-1.5 px-2.5 text-[12.5px] font-normal", tool.ok === false && "text-bui-danger")}
       >
         {bot ? <BotAvatar bot={bot} state="happy" size={16} animated={false} /> : <MessagesSquare size={13} aria-hidden="true" />}
         <span className="max-w-[480px] truncate">{label}</span>
         <ChevronRight size={13} />
-      </button>
+      </BuiButton>
     </HandoffReply>
   );
 }

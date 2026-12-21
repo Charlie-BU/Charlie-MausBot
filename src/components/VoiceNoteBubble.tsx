@@ -1,6 +1,7 @@
 // No playback during a Live call: the call's microphone would pick the note up.
 import { useEffect, useRef, useState } from "react";
 import { ChevronRight, Pause, Play } from "lucide-react";
+import { BuiButton, BuiInput } from "@/beautiful";
 
 import { attachmentAudioUrl } from "@/lib/composer-attachments";
 import { t } from "@/lib/i18n";
@@ -81,7 +82,7 @@ export function VoiceNoteBubble({
 
   return (
     <div
-      className={cn("flex w-full flex-col rounded-xl bg-inset/60 px-3 py-2", className)}
+      className={cn("flex w-full flex-col rounded-xl bg-bui-inset px-3 py-2", className)}
       data-test-voice-note=""
     >
       <div className="flex w-full items-center gap-3">
@@ -106,45 +107,45 @@ export function VoiceNoteBubble({
             giveBackVoice();
           }}
         />
-        <button
-          type="button"
+        <BuiButton
+          variant="primary"
           onClick={toggle}
           disabled={onLiveCall && !playing}
           aria-label={playing ? t("chat.voiceNote.pause") : onLiveCall ? t("chat.voiceNote.onLiveCall") : t("chat.voiceNote.play")}
           title={playing ? t("chat.voiceNote.pause") : onLiveCall ? t("chat.voiceNote.onLiveCall") : t("chat.voiceNote.play")}
-          className="flex size-7 touch:size-9 shrink-0 items-center justify-center rounded-full bg-accent text-white transition-opacity hover:opacity-90 disabled:opacity-40"
+          className="size-7 shrink-0 rounded-full p-0 touch:size-9"
         >
           {playing ? <Pause size={13} className="fill-current" /> : <Play size={13} className="translate-x-px fill-current" />}
-        </button>
-        <input
+        </BuiButton>
+        <BuiInput
           type="range"
           aria-label={t("chat.voiceNote.seek")}
           min={0}
           max={duration ?? 0}
           step={0.1}
           value={Math.min(time, duration ?? time)}
-          onChange={(event) => seek(Number(event.currentTarget.value))}
+          onChange={(value) => seek(Number(value))}
           disabled={!duration}
-          className="h-5 flex-1 cursor-pointer accent-accent"
+          className="h-5 flex-1"
         />
-        <span className="shrink-0 text-[12px] tabular-nums text-ink-secondary">
+        <span className="shrink-0 text-[12px] tabular-nums text-bui-muted">
           {clock(time)} / {duration === null ? "--:--" : clock(duration)}
         </span>
       </div>
       {transcript && (
         <>
-          <button
-            type="button"
+          <BuiButton
+            variant="text"
             onClick={() => setTranscriptOpen((open) => !open)}
             data-test-voice-note-transcript=""
             aria-expanded={transcriptOpen}
-            className="mt-1 flex items-center gap-0.5 self-start text-[12px] text-ink-secondary transition-colors hover:text-ink"
+            className="mt-1 flex items-center gap-0.5 self-start text-[12px] font-normal text-bui-muted hover:no-underline hover:text-bui-ink"
           >
             <ChevronRight size={12} aria-hidden="true" className={cn("transition-transform duration-150", transcriptOpen && "rotate-90")} />
             {t("chat.voiceNote.transcript")}
-          </button>
+          </BuiButton>
           {transcriptOpen && (
-            <p className="mt-1 whitespace-pre-wrap text-[13px] leading-snug text-ink">{transcript}</p>
+            <p className="mt-1 whitespace-pre-wrap text-[13px] leading-snug text-bui-ink">{transcript}</p>
           )}
         </>
       )}

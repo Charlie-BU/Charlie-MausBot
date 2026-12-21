@@ -1,11 +1,12 @@
 import { UserPlus, Users } from "lucide-react";
-
+import { BuiButton } from "@/beautiful";
 import { t } from "@/lib/i18n";
 import type { Task } from "@/state/store";
 import { useOptionalStoreRef } from "@/state/store-ref";
+import { MENU_ITEM } from "../menu-recipe";
 import { openConversationDialog, shareChoices } from "./conversation-share";
 
-const ROW = "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[14px] leading-[18px] text-ink interaction:bg-raised/50";
+const ROW = `${MENU_ITEM} h-auto text-bui-ink`;
 
 /** "Share with the team" and "Share with…" in a conversation's row menu, for the person it is private to. */
 export function ShareRowItems({ botId, task, onPicked }: { botId: string; task: Pick<Task, "threadId" | "private" | "shared" | "sharedWith" | "sharedChat">; onPicked: () => void }) {
@@ -14,7 +15,7 @@ export function ShareRowItems({ botId, task, onPicked }: { botId: string; task: 
   const choices = bot ? shareChoices(bot, task, Boolean(state?.config?.team)) : { team: false, person: false };
   const open = (kind: "team" | "person") => { onPicked(); openConversationDialog({ kind, botId, threadId: task.threadId }); };
   return <>
-    {choices.team && <button type="button" data-share-conversation="team" onClick={() => open("team")} className={ROW}><Users size={16} />{t("conversationShare.withTeam")}</button>}
-    {choices.person && <button type="button" data-share-conversation="person" onClick={() => open("person")} className={ROW}><UserPlus size={16} />{t("conversationShare.withPerson")}</button>}
+    {choices.team && <BuiButton variant="ghost" data-share-conversation="team" onClick={() => open("team")} className={ROW}><Users size={16} />{t("conversationShare.withTeam")}</BuiButton>}
+    {choices.person && <BuiButton variant="ghost" data-share-conversation="person" onClick={() => open("person")} className={ROW}><UserPlus size={16} />{t("conversationShare.withPerson")}</BuiButton>}
   </>;
 }

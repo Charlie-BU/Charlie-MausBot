@@ -1,4 +1,5 @@
 import { Children, createElement, isValidElement, type ReactElement, type ReactNode } from "react";
+import { BuiInput } from "@/beautiful";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Message } from "@/state/store";
@@ -131,7 +132,7 @@ describe("SecretRequestCard ask card", () => {
   it("waits as a compact ask card with a masked field", () => {
     const html = view({});
     expect(html).toContain('data-ask-card="pending"');
-    expect(html).toContain("text-accent-text");
+    expect(html).toContain("text-bui-link");
     expect(html).toContain('type="password"');
     expect(html).toContain('autoComplete="new-password"');
   });
@@ -287,7 +288,7 @@ describe("SecretRequestCard key analytics", () => {
   };
   const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
   async function submit(target: string, typed = KEY, extra: Record<string, unknown> = {}) {
-    card(target, extra).find((node) => node.type === "input")!.props.onChange!({ target: { value: typed } });
+    (card(target, extra).find((node) => node.type === BuiInput)!.props.onChange as unknown as (value: string) => void)(typed);
     card(target, extra).find((node) => node.type === "form")!.props.onSubmit!({ preventDefault: () => {} });
     await flush();
   }

@@ -1,4 +1,5 @@
 import { Mic, MicOff, Phone, PhoneOff } from "lucide-react";
+import { BuiButton } from "@/beautiful";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import { isMacPlatform } from "@/lib/keyboard-shortcuts";
@@ -29,61 +30,62 @@ export function LiveCallPill({ onOpen, currentBotId, iconOnly = false }: {
   if (!bot || !threadId) return null;
   const title = t("call.live.pill", { name: bot.name });
   const ending = media.phase === "ending";
-  const round = "flex shrink-0 items-center justify-center rounded-full p-1.5";
+  const round = "flex size-7 shrink-0 items-center justify-center rounded-full p-0 shadow-none hover:no-underline";
   const isMac = isMacPlatform();
   const muteLabel = media.muted ? t("call.live.unmute") : t("call.live.mute");
   const muteChord = liveCallChord("mute", isMac);
   const hangUpChord = liveCallChord("hangUp", isMac);
   const mute = (
-    <button
-      type="button"
+    <BuiButton
+      variant="text"
       aria-label={muteLabel}
       aria-pressed={media.muted}
       aria-keyshortcuts={muteChord.aria}
       title={`${muteLabel} (${muteChord.text})`}
       onClick={() => setLiveMuted(!media.muted)}
-      className={cn(round, media.muted ? "bg-raised text-ink" : "text-ink-secondary hover:text-ink")}
+      className={cn(round, media.muted ? "bg-bui-hover text-bui-ink" : "text-bui-muted hover:text-bui-ink")}
     >
       {media.muted ? <MicOff className="size-3.5" /> : <Mic className="size-3.5" />}
-    </button>
+    </BuiButton>
   );
   const hangUp = (
-    <button
-      type="button"
+    <BuiButton
+      danger
+      variant="primary"
       disabled={ending}
       aria-label={t("call.live.hangUp")}
       aria-keyshortcuts={hangUpChord.aria}
       title={`${t("call.live.hangUp")} (${hangUpChord.text})`}
       onClick={() => void hangUpLiveCall()}
-      className={cn(round, "bg-danger text-white hover:brightness-110 disabled:opacity-60")}
+      className={cn(round, "disabled:opacity-60")}
     >
       <PhoneOff className="size-3.5" />
-    </button>
+    </BuiButton>
   );
   if (iconOnly) {
     return (
-      <div className="mx-2 mb-2 flex flex-col items-center gap-1 rounded-xl border border-success/40 bg-panel py-1.5">
-        <button
-          type="button"
+      <div className="mx-2 mb-2 flex flex-col items-center gap-1 rounded-xl border border-bui-green/40 bg-bui-surface py-1.5">
+        <BuiButton
+          variant="text"
           aria-label={title}
           title={t("call.live.back")}
           onClick={() => onOpen(bot.id, threadId)}
-          className={cn(round, "relative text-success interaction:bg-raised/50")}
+          className={cn(round, "relative text-bui-success interaction:bg-bui-hover")}
         >
           <Phone className="size-4" />
-          <span className="absolute right-0.5 top-0.5 size-1.5 animate-pulse rounded-full bg-success" aria-hidden />
-        </button>
+          <span className="absolute end-0.5 top-0.5 size-1.5 animate-pulse rounded-full bg-bui-green" aria-hidden />
+        </BuiButton>
         {mute}
         {hangUp}
       </div>
     );
   }
   return (
-    <div className="mx-2 mb-2 flex items-center gap-1 rounded-xl border border-success/40 bg-panel px-2 py-1.5 text-[13px] text-ink">
-      <button type="button" onClick={() => onOpen(bot.id, threadId)} title={t("call.live.back")} className="flex min-w-0 flex-1 items-center gap-2 text-left">
-        <span className="size-2 shrink-0 animate-pulse rounded-full bg-success" aria-hidden />
+    <div className="mx-2 mb-2 flex items-center gap-1 rounded-xl border border-bui-green/40 bg-bui-surface px-2 py-1.5 text-[13px] text-bui-ink">
+      <BuiButton variant="text" onClick={() => onOpen(bot.id, threadId)} title={t("call.live.back")} className="flex h-auto min-w-0 flex-1 items-center justify-start gap-2 p-0 text-start text-[13px] font-normal text-bui-ink shadow-none hover:no-underline">
+        <span className="size-2 shrink-0 animate-pulse rounded-full bg-bui-green" aria-hidden />
         <span className="truncate">{title}</span>
-      </button>
+      </BuiButton>
       {mute}
       {hangUp}
     </div>
@@ -94,14 +96,14 @@ export function LiveCallChip({ currentBotId, onOpen }: { currentBotId: string; o
   const { bot, threadId } = useCallElsewhere(currentBotId);
   if (!bot || !threadId) return null;
   return (
-    <button
-      type="button"
+    <BuiButton
+      size="sm"
       onClick={() => onOpen(bot.id, threadId)}
       title={t("call.live.pill", { name: bot.name })}
-      className="flex shrink-0 items-center gap-1.5 rounded-full border border-success/40 px-2.5 py-1 text-[12px] text-ink interaction:bg-raised/50 md:hidden"
+      className="shrink-0 rounded-full border border-bui-green/40 md:hidden"
     >
-      <span className="size-2 animate-pulse rounded-full bg-success" aria-hidden />
+      <span className="size-2 animate-pulse rounded-full bg-bui-green" aria-hidden />
       {t("call.live.back")}
-    </button>
+    </BuiButton>
   );
 }

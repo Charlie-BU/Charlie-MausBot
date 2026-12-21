@@ -1,5 +1,6 @@
 import { useId, useState } from "react";
 import { ChevronRight, ClipboardList } from "lucide-react";
+import { BuiButton } from "@/beautiful";
 
 import { ACTION_ICON } from "./MessageActions";
 import { cn } from "@/lib/cn";
@@ -35,45 +36,45 @@ export function DigestChip({ message, inline = false }: { message: Message; inli
       <span
         title={message.text ?? t("chat.digestTitle")}
         className={inline
-          ? "flex min-w-0 items-center gap-1 text-[14px] text-ink-tertiary"
-          : "ui-chip max-w-[min(520px,100%)] border border-hairline/40 bg-panel text-ink-secondary"}
+          ? "flex min-w-0 items-center gap-1 text-[14px] text-bui-faint"
+          : "inline-flex max-w-[min(520px,100%)] items-center gap-1.5 rounded-full border border-bui-line bg-bui-surface px-2.5 py-1 text-[12px] text-bui-muted"}
       >
         <ClipboardList {...(inline ? ACTION_ICON : { size: 12 })} className="shrink-0" />
         <span className="truncate">{label}</span>
         {inline && <span aria-hidden="true">·</span>}
-        <button type="button" onClick={() => setTracing(true)} className={inline
-          ? "min-h-7 shrink-0 whitespace-nowrap hover:text-ink hover:underline focus-visible:outline-focus"
-          : "shrink-0 text-accent hover:underline"} data-testid="view-trace">
+        <BuiButton variant="text" onClick={() => setTracing(true)} className={inline
+          ? "h-auto min-h-7 shrink-0 whitespace-nowrap p-0 font-normal text-bui-faint shadow-none hover:text-bui-ink hover:underline focus-visible:outline-bui-brand"
+          : "h-auto shrink-0 p-0 text-[12px] font-normal text-bui-link shadow-none hover:underline"} data-testid="view-trace">
           {t("trace.view")}
-        </button>
+        </BuiButton>
       </span>
       <TraceDialog open={tracing} id={traceRootId(digest.threadId, digest.turnId)} at={digest.at} onClose={() => setTracing(false)} />
     </div>
   );
 }
 
-const COMPACTION_CHIP = "max-w-[600px] rounded-xl border border-hairline/40 bg-panel px-3 py-2 text-[12px] text-ink-secondary";
+const COMPACTION_CHIP = "max-w-[600px] rounded-xl border border-bui-line bg-bui-surface px-3 py-2 text-[12px] text-bui-muted";
 
 export function CompactionChip({ message, onNewChat }: { message: Message; onNewChat?: () => void }) {
   const [expanded, setExpanded] = useState(false);
   const bodyId = useId();
   if (message.compaction?.fresh) {
     return (
-      <div role="separator" data-testid="fresh-start-divider" className="flex w-full items-center gap-3 py-1 text-[12px] text-ink-secondary">
-        <span aria-hidden="true" className="h-px flex-1 bg-hairline" />
+      <div role="separator" data-testid="fresh-start-divider" className="flex w-full items-center gap-3 py-1 text-[12px] text-bui-muted">
+        <span aria-hidden="true" className="h-px flex-1 bg-bui-line" />
         <span className="text-center"><span className="font-medium">{t("chat.startFresh.divider")}</span> · {t("chat.startFresh.dividerHint")}</span>
-        <span aria-hidden="true" className="h-px flex-1 bg-hairline" />
+        <span aria-hidden="true" className="h-px flex-1 bg-bui-line" />
       </div>
     );
   }
   const excerpts = message.compaction?.summary.startsWith(EXCERPT_SUMMARY_HEADER);
   const chip = message.compaction ? (
     <div className={COMPACTION_CHIP} data-testid="compaction-chip">
-      <button type="button" onClick={() => setExpanded(value => !value)} aria-controls={bodyId} aria-expanded={expanded}
-        className="flex w-full cursor-pointer items-center gap-1 text-start font-medium focus-visible:outline-focus">
+      <BuiButton variant="text" onClick={() => setExpanded(value => !value)} aria-controls={bodyId} aria-expanded={expanded}
+        className="flex h-auto w-full cursor-pointer items-center justify-start gap-1 whitespace-normal p-0 text-start text-[12px] font-medium text-bui-muted shadow-none hover:no-underline focus-visible:outline-bui-brand">
         <ChevronRight size={12} aria-hidden="true" className={cn("compaction-motion shrink-0", expanded && "rotate-90")} />
         {t(excerpts ? "chat.compactionExcerptTitle" : "chat.compactionTitle")}
-      </button>
+      </BuiButton>
       <div id={bodyId} inert={!expanded} aria-hidden={!expanded || undefined}
         className={cn("compaction-motion grid", expanded ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0")}>
         <div className="min-h-0 min-w-0 overflow-clip">
@@ -92,9 +93,9 @@ export function CompactionChip({ message, onNewChat }: { message: Message; onNew
   return (
     <div>
       {chip}
-      <p className="mt-1 flex flex-wrap items-center gap-x-2 px-3 text-[12px] text-ink-secondary" data-testid="new-chat-hint">
+      <p className="mt-1 flex flex-wrap items-center gap-x-2 px-3 text-[12px] text-bui-muted" data-testid="new-chat-hint">
         {t("chat.newChatHint")}
-        <button type="button" onClick={onNewChat} className="font-medium text-accent hover:underline">{t("chat.newChatHintButton")}</button>
+        <BuiButton variant="link" size="xs" onClick={onNewChat} className="h-auto p-0 text-[12px] font-medium text-bui-link">{t("chat.newChatHintButton")}</BuiButton>
       </p>
     </div>
   );

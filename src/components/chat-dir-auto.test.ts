@@ -21,7 +21,7 @@ describe("chat text follows the writer's direction", () => {
     expectDirAuto("RoomBulletin.tsx", "group.bulletin.split");
     expectDirAuto("TaskPicker.tsx", "{localizedTaskTitle(task.title)}");
     expectDirAuto("TaskPicker.tsx", "task.threadId === bot.threadId");
-    expectDirAuto("CommandPalette.tsx", "block truncate text-[14px]");
+    expectDirAuto("CommandPalette.tsx", "block truncate text-[13.5px]");
 
     const quotes = source("CitationUI.tsx").match(/<dd dir="auto"[^>]*>\{citation\.quote\}/g) ?? [];
     expect(quotes).toHaveLength(1);

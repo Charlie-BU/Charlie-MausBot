@@ -1,3 +1,4 @@
+import { BuiButton } from "@/beautiful";
 import { CachedChatImage } from "./CachedChatImage";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { ChevronRight, ClipboardPaste, FileText, LoaderCircle, MessageSquareText, X } from "lucide-react";
@@ -142,23 +143,25 @@ export function ComposerAttachments({
   return (
     <>
       {dragging && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-10">
-          <div className="rounded-2xl border-2 border-dashed border-accent/70 bg-panel/90 px-8 py-6 text-[14px] font-medium text-ink shadow-2xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-bui-scrim p-10">
+          <div className="rounded-2xl border-2 border-dashed border-bui-brand/70 bg-bui-surface px-8 py-6 text-[14px] font-medium text-bui-ink shadow-bui-overlay">
             {t("composer.dropToAttach")}
           </div>
         </div>
       )}
 
       {notice && (
-        <div className="mb-2 flex items-start gap-2 py-1 font-mono text-[12px] text-warning">
+        <div className="mb-2 flex items-start gap-2 py-1 font-mono text-[12px] text-bui-warning">
           <span className="min-w-0 flex-1">{notice}</span>
-          <button
+          <BuiButton
+            variant="ghost"
+            size="xs"
             onClick={() => onNotice(null)}
             aria-label={t("composer.notice.dismiss")}
-            className="shrink-0 rounded p-0.5"
+            className="size-5 shrink-0 rounded p-0"
           >
             <X size={12} />
-          </button>
+          </BuiButton>
         </div>
       )}
 
@@ -177,8 +180,8 @@ export function ComposerAttachments({
             ) : a.kind === "image" ? (
               <div key={a.id} inert={!liveIds.has(a.id)} aria-hidden={!liveIds.has(a.id) || undefined}
                 className={cn("group relative aspect-square w-16 max-w-full rounded-lg md:w-20", attachmentFade(liveIds.has(a.id)))}>
-                <button
-                  type="button"
+                <BuiButton
+                  variant="ghost"
                   onClick={() => {
                     const image = previewImage(a.path, a.name);
                     const src = image?.src ?? a.previewUrl;
@@ -186,7 +189,7 @@ export function ComposerAttachments({
                   }}
                   disabled={!attachmentImageUrl(a.path) && !a.previewUrl}
                   aria-busy={a.uploading || undefined}
-                  className="relative block size-full overflow-hidden rounded-[inherit] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 disabled:cursor-default"
+                  className="relative block size-full overflow-hidden rounded-[inherit] p-0 disabled:cursor-default"
                   aria-label={t("attach.previewAria", { name: a.name })}
                 >
                   <CachedChatImage
@@ -197,48 +200,48 @@ export function ComposerAttachments({
                     className="size-full object-cover"
                   />
                   {a.uploading && (
-                    <span className="absolute bottom-1.5 end-1.5 flex size-6 items-center justify-center rounded-full bg-black/65 text-white shadow-sm">
+                    <span className="absolute bottom-1.5 end-1.5 flex size-6 items-center justify-center rounded-full bg-[rgb(0_0_0/0.65)] text-[rgb(255_255_255)] shadow-sm">
                       <LoaderCircle size={14} className="animate-spin" aria-hidden="true" />
                     </span>
                   )}
-                </button>
-                <button
-                  type="button"
+                </BuiButton>
+                <BuiButton
+                  variant="ghost"
                   onClick={() => onRemove(a.id)}
                   aria-label={t("composer.chip.removeFile")}
-                  className="absolute end-1 top-1 flex size-6 items-center justify-center rounded-full bg-black/65 text-white opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 touch:opacity-100"
+                  className="absolute end-1 top-1 flex size-6 min-h-0 min-w-0 items-center justify-center rounded-full bg-[rgb(0_0_0/0.65)] p-0 text-[rgb(255_255_255)] opacity-0 hover:bg-[rgb(0_0_0/0.8)] hover:text-[rgb(255_255_255)] group-focus-within:opacity-100 group-hover:opacity-100 touch:opacity-100"
                 >
                   <X size={15} aria-hidden="true" />
-                </button>
+                </BuiButton>
               </div>
             ) : (
               <div key={a.id} inert={!liveIds.has(a.id)} aria-hidden={!liveIds.has(a.id) || undefined}
-                className={cn("flex min-h-[42px] max-w-full items-center gap-2 self-end rounded-xl border border-hairline/25 px-2.5 text-[12px] text-ink-secondary", attachmentFade(liveIds.has(a.id)))}>
+                className={cn("flex min-h-[42px] max-w-full items-center gap-2 self-end rounded-xl bg-bui-surface px-2.5 text-[12px] text-bui-muted shadow-bui-hairline", attachmentFade(liveIds.has(a.id)))}>
                 {a.kind === "paste" ? (
                   <>
                     <ClipboardPaste size={14} className="shrink-0" aria-hidden="true" />
-                    <span className="min-w-0 truncate text-ink">{t("composer.chip.pasted")} · {pasteSummaryText(a)}</span>
-                    <button type="button" onClick={() => onDisplayInChatBox(a)}
+                    <span className="min-w-0 truncate text-bui-ink">{t("composer.chip.pasted")} · {pasteSummaryText(a)}</span>
+                    <BuiButton variant="ghost" onClick={() => onDisplayInChatBox(a)}
                       aria-label={t("composer.chip.displayLabel")} title={t("composer.chip.display")}
                       className={attachmentActionClass}>
                       <MessageSquareText size={14} aria-hidden="true" />
-                    </button>
+                    </BuiButton>
                   </>
                 ) : (
                   <>
                     <FileText size={14} className="shrink-0" aria-hidden="true" />
-                    <span dir="auto" title={a.name} className="min-w-0 truncate text-ink">{a.name}</span>
+                    <span dir="auto" title={a.name} className="min-w-0 truncate text-bui-ink">{a.name}</span>
                   </>
                 )}
-                <button
-                  type="button"
+                <BuiButton
+                  variant="ghost"
                   onClick={() => onRemove(a.id)}
                   aria-label={t(a.kind === "paste" ? "composer.chip.removePasted" : "composer.chip.removeFile")}
                   title={t(a.kind === "paste" ? "composer.chip.removePasted" : "composer.chip.removeFile")}
                   className={attachmentActionClass}
                 >
                   <X size={13} aria-hidden="true" />
-                </button>
+                </BuiButton>
               </div>
             ),
           )}
@@ -255,7 +258,7 @@ function attachmentFade(visible: boolean) {
 }
 
 
-const attachmentActionClass = "flex size-7 shrink-0 items-center justify-center rounded-lg interaction:bg-raised/50 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus";
+const attachmentActionClass = "size-7 shrink-0 rounded-lg p-0 text-bui-muted hover:bg-bui-hover hover:text-bui-ink";
 
 export function SentPastedText({ pastes }: { pastes: readonly string[] }) {
   return pastes.map((text, index) => <SentPasteChip key={index} text={text} />);
@@ -265,13 +268,13 @@ function SentPasteChip({ text }: { text: string }) {
   const [open, setOpen] = useState(false);
   const bodyId = useId();
   return (
-    <div className="mb-1 ms-auto w-fit min-w-0 max-w-full overflow-hidden rounded-xl border border-hairline/25 bg-transparent text-[12px] text-ink">
-      <button type="button" aria-controls={bodyId} aria-expanded={open} onClick={() => setOpen(!open)}
-        className="flex min-h-10 w-full items-center gap-2 px-2.5 py-2 text-start transition-colors interaction:bg-raised/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60">
-        <ClipboardPaste size={14} className="shrink-0 text-ink-secondary" aria-hidden="true" />
+    <div className="mb-1 ms-auto w-fit min-w-0 max-w-full overflow-hidden rounded-xl bg-bui-surface text-[12px] text-bui-ink shadow-bui-hairline">
+      <BuiButton variant="ghost" aria-controls={bodyId} aria-expanded={open} onClick={() => setOpen(!open)}
+        className="flex h-auto min-h-10 w-full items-center justify-start gap-2 rounded-none px-2.5 py-2 text-start font-normal whitespace-normal hover:bg-bui-hover">
+        <ClipboardPaste size={14} className="shrink-0 text-bui-muted" aria-hidden="true" />
         <span className="min-w-0 flex-1">{t("composer.chip.pasted")} · {pasteSummaryText({ lines: countLines(text), size: byteLength(text) })}</span>
-        <ChevronRight size={14} aria-hidden="true" className={cn("shrink-0 text-ink-secondary motion-safe:transition-transform motion-safe:duration-200", open && "rotate-90")} />
-      </button>
+        <ChevronRight size={14} aria-hidden="true" className={cn("shrink-0 text-bui-muted motion-safe:transition-transform motion-safe:duration-200", open && "rotate-90")} />
+      </BuiButton>
       <div id={bodyId} inert={!open} aria-hidden={!open || undefined}
         className={cn("grid [contain:inline-size] motion-safe:transition-[grid-template-rows,opacity] motion-safe:duration-200 motion-safe:ease-in-out",
           open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0")}>

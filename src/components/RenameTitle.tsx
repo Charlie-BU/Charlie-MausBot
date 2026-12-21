@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { BuiButton, BuiInput } from "@/beautiful";
 import { t } from "@/lib/i18n";
 import { Pencil } from "lucide-react";
 
@@ -59,13 +60,14 @@ export function RenameTitle({
 
   if (editing) {
     return (
-      <input
+      <BuiInput
+        unstyled
         autoFocus
         value={draft}
         maxLength={BOT_PROFILE_LIMITS.name}
         aria-label={t("rename.aria")}
         onFocus={(event) => event.currentTarget.select()}
-        onChange={(event) => setDraft(event.target.value)}
+        onChange={(next) => setDraft(next)}
         onBlur={() => finish(true)}
         onClick={(event) => event.stopPropagation()}
         onKeyDown={(event) => {
@@ -80,7 +82,7 @@ export function RenameTitle({
             finish(false);
           }
         }}
-        className={cn("min-w-0 bg-transparent text-ink focus:outline-none", inputClassName)}
+        className={cn("min-w-0 bg-transparent text-bui-ink focus:outline-none", inputClassName)}
       />
     );
   }
@@ -96,27 +98,27 @@ export function RenameTitle({
     return (
       <span className="flex min-w-0 items-center gap-0.5">
         {onActivate ? (
-          <button
-            type="button"
+          <BuiButton
+            variant="text"
             onClick={onActivate}
             aria-label={t("chat.openProfileAria", { name: value })}
-            className={cn("min-w-0 truncate text-left", className)}
+            className={cn("min-w-0 truncate text-start font-inherit text-inherit hover:no-underline", className)}
             title={t("chat.openProfile")}
           >
             {value}
-          </button>
+          </BuiButton>
         ) : (
           <span className={cn("min-w-0 truncate", className)}>{value}</span>
         )}
-        <button
-          type="button"
+        <BuiButton
+          variant="ghost"
           onClick={startRename}
           aria-label={t("rename.named", { name: value })}
           title={t("rename.agent")}
-          className={cn("flex size-10 shrink-0 items-center justify-center rounded text-ink-secondary opacity-70 interaction:bg-raised/50 hover:text-ink hover:opacity-100", editButtonClassName)}
+          className={cn("flex size-10 shrink-0 items-center justify-center rounded p-0 text-bui-muted opacity-70 hover:text-bui-ink hover:opacity-100", editButtonClassName)}
         >
           <Pencil size={12} />
-        </button>
+        </BuiButton>
       </span>
     );
   }

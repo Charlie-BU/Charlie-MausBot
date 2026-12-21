@@ -1,6 +1,7 @@
 import { useMenuMotion } from "./MenuMotion";
 import { useContext, useId, useState, type ReactNode } from "react";
 import { Check, Clock3, ShieldCheck, Undo2, X } from "lucide-react";
+import { BuiButton } from "@/beautiful";
 import { api, ApiError, StoreContext, type Bot, type Message, type OptionCardData } from "@/state/store";
 import { shareLearnedSkillsMode } from "@/lib/feature-flags";
 import { cn } from "@/lib/cn";
@@ -245,10 +246,10 @@ function AppliedChangeLine({
       .finally(() => setUndoing(false));
   };
   return (
-    <div className="w-full max-w-[840px] text-[13px] text-ink-tertiary" data-applied-change={name}>
+    <div className="w-full max-w-[840px] text-[13px] text-bui-faint" data-applied-change={name}>
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 leading-5">
         <span className="flex min-w-0 max-w-full items-baseline gap-2">
-          {undone ? <Undo2 size={13} aria-hidden="true" className="relative top-0.5 shrink-0" /> : <Check size={13} aria-hidden="true" className="relative top-0.5 shrink-0 text-success/80" />}
+          {undone ? <Undo2 size={13} aria-hidden="true" className="relative top-0.5 shrink-0" /> : <Check size={13} aria-hidden="true" className="relative top-0.5 shrink-0 text-bui-success" />}
           <span className="min-w-0 [overflow-wrap:anywhere]">
             {summary.line}
             {shared && !undone && (
@@ -258,42 +259,42 @@ function AppliedChangeLine({
           </span>
         </span>
         {!undone && canUndo && threadId && (
-          <button
-            type="button"
+          <BuiButton
+            variant="text"
             onClick={undo}
             disabled={undoing}
-            className={cn(STATUS_TEXT_ACTION, "text-accent-text")}
+            className={cn(STATUS_TEXT_ACTION, "text-bui-link")}
           >
             {cancels ? t(undoing ? "approval.applied.cancelling" : "common.cancel") : t(undoing ? "approval.applied.undoing" : "approval.applied.undo")}
-          </button>
+          </BuiButton>
         )}
         {canShare && (
-          <button
-            type="button"
+          <BuiButton
+            variant="text"
             onClick={share}
             disabled={sharing}
-            className={cn(STATUS_TEXT_ACTION, "text-accent-text")}
+            className={cn(STATUS_TEXT_ACTION, "text-bui-link")}
           >
             {sharing ? t("approval.applied.sharingSkill") : t("approval.applied.shareSkill")}
-          </button>
+          </BuiButton>
         )}
-        <button
-          type="button"
+        <BuiButton
+          variant="text"
           aria-expanded={open}
           aria-controls={detailsId}
           onClick={() => setOpen((value) => !value)}
           className={STATUS_TEXT_ACTION}
         >
           {open ? t("approval.applied.hideDetails") : t("approval.applied.details")}
-        </button>
+        </BuiButton>
       </div>
       {shared && !undone && skippedNames.length > 0 && (
-        <div className="mt-1 text-[13px] text-ink-tertiary">{t("approval.applied.shareSkipped", { names: skippedNames.join(", ") })}</div>
+        <div className="mt-1 text-[13px] text-bui-faint">{t("approval.applied.shareSkipped", { names: skippedNames.join(", ") })}</div>
       )}
       {!error && !shared && !undone && skill?.shareError && (
-        <div className="mt-1 text-[13px] text-warning">{t("approval.applied.shareFailed", { error: skill.shareError })}</div>
+        <div className="mt-1 text-[13px] text-bui-warning">{t("approval.applied.shareFailed", { error: skill.shareError })}</div>
       )}
-      {error && <div role="alert" className="mt-1 text-[13px] text-warning">{error}</div>}
+      {error && <div role="alert" className="mt-1 text-[13px] text-bui-warning">{error}</div>}
       <ApprovalDetails id={detailsId} open={open} label={t("approval.aria.appliedDetails")} className="text-[13px]">
         {activeLocale() !== "en" && card.waitRequest ? t("approval.applied.waitFollowUp", { name: originalName ?? name, followUp: card.waitRequest.followUp ?? "" }) : card.subtitle}
       </ApprovalDetails>
@@ -310,7 +311,7 @@ function ApprovalDetails({ id, open, label, className, children }: {
       open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0")}>
     <div className="min-h-0 min-w-0 overflow-clip">
       {motion.shown && <pre tabIndex={0} aria-label={label}
-        className={cn("mt-1.5 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-2xl bg-inset px-4 py-3 font-mono leading-relaxed text-ink", className)}>
+        className={cn("mt-1.5 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-2xl bg-bui-inset px-4 py-3 font-mono leading-relaxed text-bui-ink", className)}>
         {children}
       </pre>}
     </div>
@@ -318,7 +319,7 @@ function ApprovalDetails({ id, open, label, className, children }: {
 }
 
 export const APPROVAL_CODE_CHIP =
-  "inline-flex min-w-0 max-w-full items-baseline rounded-full bg-inset px-2 pb-px pt-[3px] font-mono text-[13px] leading-5 text-ink";
+  "inline-flex min-w-0 max-w-full items-baseline rounded-full bg-bui-inset px-2 pb-px pt-[3px] font-mono text-[13px] leading-5 text-bui-ink";
 
 function firstLineOf(text: string): string {
   const line = text.split("\n", 1)[0] ?? "";
@@ -362,46 +363,46 @@ function CompactApprovalRow({
     <div
       data-tour={waiting ? "approval" : undefined}
       data-approval-row={waiting ? "pending" : "settled"}
-      className={cn("w-full max-w-[840px] text-[13px]", waiting ? "text-ink-secondary" : "text-ink-tertiary")}
+      className={cn("w-full max-w-[840px] text-[13px]", waiting ? "text-bui-muted" : "text-bui-faint")}
     >
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 leading-5">
         <span className="flex min-w-0 max-w-full items-baseline gap-2">
           {waiting
-            ? <ShieldCheck size={14} className="relative top-0.5 shrink-0 text-accent" aria-hidden="true" />
+            ? <ShieldCheck size={14} className="relative top-0.5 shrink-0 text-bui-brand" aria-hidden="true" />
             : allowed
-              ? <Check size={14} className="relative top-0.5 shrink-0 text-success" aria-hidden="true" />
+              ? <Check size={14} className="relative top-0.5 shrink-0 text-bui-success" aria-hidden="true" />
               : expired
                 ? <Clock3 size={14} className="relative top-0.5 shrink-0" aria-hidden="true" />
                 : <X size={14} className="relative top-0.5 shrink-0" aria-hidden="true" />}
-          <span className={cn("min-w-0 [overflow-wrap:anywhere]", waiting && "text-ink")}>{header}</span>
+          <span className={cn("min-w-0 [overflow-wrap:anywhere]", waiting && "text-bui-ink")}>{header}</span>
         </span>
         {summary && <span className="min-w-0 [overflow-wrap:anywhere]">{waiting ? summary : `· ${summary}`}</span>}
         {detail && showDetailInline && (
           <span role="group" aria-label={t("approval.aria.details")} className="min-w-0 max-w-full">
-            <button
-              type="button"
+            <BuiButton
+              variant="text"
               aria-expanded={open}
               aria-controls={detailsId}
               title={detail}
               onClick={toggle}
-              className={cn(APPROVAL_CODE_CHIP, "text-left interaction:bg-raised/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus")}
+              className={cn(APPROVAL_CODE_CHIP, "h-auto font-normal text-start shadow-none hover:no-underline interaction:bg-bui-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bui-brand")}
             >
               <span className="truncate">{detail}</span>
-            </button>
+            </BuiButton>
           </span>
         )}
         <span className="shrink-0" aria-live="polite">· {outcome ?? t("approval.status.waitingAnswer")}</span>
         {byVoice}
         {detail && !showDetailInline && (
-          <button
-            type="button"
+          <BuiButton
+            variant="text"
             aria-expanded={open}
             aria-controls={detailsId}
             onClick={toggle}
             className={STATUS_TEXT_ACTION}
           >
             {open ? t("approval.applied.hideDetails") : t("approval.applied.details")}
-          </button>
+          </BuiButton>
         )}
       </div>
       <ApprovalDetails id={detailsId} open={open} label={t("approval.aria.details")} className="text-[12px]">
@@ -415,7 +416,7 @@ function CompactApprovalRow({
 export function CloudGuestApprovalNote({ guest, className }: { guest?: boolean; className?: string }) {
   const known = useCloudGuest();
   if (!(guest ?? known)) return null;
-  return <p data-cloud-guest-note className={cn("text-[13px] text-ink-secondary", className)}>{t("chat.cloudGuest.ownerApproves")}</p>;
+  return <p data-cloud-guest-note className={cn("text-[13px] text-bui-muted", className)}>{t("chat.cloudGuest.ownerApproves")}</p>;
 }
 
 export function ApprovalCard({
@@ -437,7 +438,7 @@ export function ApprovalCard({
   const settled = card.answered;
   const expired = card.expired === true || staleRoutineCard(card);
   const via = card.answeredBy?.via;
-  const byVoice = via ? <span className="text-ink-tertiary">· {t(via === "call" ? "approval.status.byVoice" : "approval.status.byReaction")}</span> : null;
+  const byVoice = via ? <span className="text-bui-faint">· {t(via === "call" ? "approval.status.byVoice" : "approval.status.byReaction")}</span> : null;
   const isRoutineRequest = Boolean(card.routineRequest);
   const isSkillRequest = Boolean(card.skillRequest);
   const isProfileRequest = Boolean(card.profileRequest);
@@ -506,12 +507,12 @@ export function ApprovalCard({
     <div
       data-tour={settled || expired ? undefined : "approval"}
       className={cn(
-        "w-full max-w-[840px] rounded-2xl border bg-card p-4",
-        settled || expired ? "border-hairline/30 opacity-70" : "border-accent/40",
+        "w-full max-w-[840px] rounded-2xl border bg-bui-surface p-4",
+        settled || expired ? "border-bui-line opacity-70" : "border-bui-strong",
       )}
     >
       <div className="flex items-baseline justify-between gap-3">
-        <div className="text-[15px] font-semibold text-ink">
+        <div className="text-[15px] font-semibold text-bui-ink">
           {titled ? card.title : outbound ? outbound.headline : profileHeader ?? (
             <>
               {bot
@@ -520,9 +521,9 @@ export function ApprovalCard({
             </>
           )}
         </div>
-        {displayTool && !titled && !outbound && <span className="shrink-0 font-mono text-[11px] text-ink-secondary">{displayTool}</span>}
+        {displayTool && !titled && !outbound && <span className="shrink-0 font-mono text-[11px] text-bui-muted">{displayTool}</span>}
       </div>
-      {outbound?.summary && <div className="mt-0.5 text-[13px] text-ink-secondary">{outbound.summary}</div>}
+      {outbound?.summary && <div className="mt-0.5 text-[13px] text-bui-muted">{outbound.summary}</div>}
 
       <pre
         tabIndex={0}
@@ -535,7 +536,7 @@ export function ApprovalCard({
                 ? t("approval.aria.profileChange")
                 : t("approval.aria.details")
         }
-        className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-inset px-3 py-2 font-mono text-[13px] leading-relaxed text-ink"
+        className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-bui-inset px-3 py-2 font-mono text-[13px] leading-relaxed text-bui-ink"
       >
         {approvalDetailText(card)}
       </pre>
@@ -543,20 +544,20 @@ export function ApprovalCard({
       {card.skillRequest && <SkillRequestPreview request={card.skillRequest} />}
 
       {heldNote && (
-        <div className="mt-2 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-[13px] text-warning">
+        <div className="mt-2 rounded-lg border border-bui-orange/30 bg-bui-orange-tint px-3 py-2 text-[13px] text-bui-warning">
           {heldNote}
         </div>
       )}
 
-      <div className="mt-3 flex items-center gap-1.5 text-[13px] text-ink-secondary">
+      <div className="mt-3 flex items-center gap-1.5 text-[13px] text-bui-muted">
         {outcome ? (
           <>
-            {settled === "allow" && !expired ? <Check size={14} className="text-success" /> : <X size={14} />} {outcome}
+            {settled === "allow" && !expired ? <Check size={14} className="text-bui-success" /> : <X size={14} />} {outcome}
             {byVoice}
           </>
         ) : (
           <>
-            <ShieldCheck size={14} className="text-accent" />
+            <ShieldCheck size={14} className="text-bui-brand" />
             {isRoutineRequest || isSkillRequest || isProfileRequest || titled
               ? t("approval.status.waitingConfirmation")
               : t("approval.status.waitingAnswer")}

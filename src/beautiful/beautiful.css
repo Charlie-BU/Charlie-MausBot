@@ -800,6 +800,11 @@
     line-height: 1.55;
     resize: vertical;
   }
+
+  .bui-range {
+    accent-color: var(--b-brand);
+    cursor: pointer;
+  }
 }
 
 .bui-input:focus,

@@ -1,5 +1,6 @@
 import { createContext, use, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Check, Copy, Ellipsis, Reply, X } from "lucide-react";
+import { BuiButton } from "@/beautiful";
 import { popoverClosesOnKey, usePopoverDismiss } from "@/hooks/use-popover-dismiss";
 import { cn } from "@/lib/cn";
 import { useCopyFeedback } from "@/lib/copy-text";
@@ -11,7 +12,7 @@ import { StreamingReplyContext } from "@/state/live-reply";
 export const ACTION_ICON = { size: 16, strokeWidth: 1.5 } as const;
 
 export const messageActionClass =
-  "inline-flex size-7 items-center justify-center rounded-full text-ink-tertiary transition-colors interaction:bg-raised/50 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent";
+  "inline-flex size-7 items-center justify-center rounded-full p-0 text-bui-faint transition-colors hover:bg-bui-hover hover:text-bui-ink focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent";
 
 export type MessageMenuItem = {
   key: string;
@@ -231,9 +232,9 @@ export function MessageActions({
     >
       {children}
       {items.length > 0 && (
-        <button
+        <BuiButton
+          variant="ghost"
           ref={moreRef}
-          type="button"
           onClick={() => {
             setPointAt(null);
             setMenuOpen((value) => !value);
@@ -243,10 +244,10 @@ export function MessageActions({
           aria-haspopup="menu"
           aria-expanded={menuOpen}
           aria-controls={menuOpen ? menuId : undefined}
-          className={cn(messageActionClass, menuOpen && "bg-ink/10 text-ink")}
+          className={cn(messageActionClass, menuOpen && "bg-bui-hover-strong text-bui-ink")}
         >
           <Ellipsis {...ACTION_ICON} aria-hidden="true" />
-        </button>
+        </BuiButton>
       )}
       {menuOpen && overlayPortal(
         <div
@@ -258,9 +259,9 @@ export function MessageActions({
           className={cn("fixed z-40 min-w-52 max-w-[calc(100vw-1rem)] max-h-[calc(100dvh-1rem)] overflow-y-auto", MENU_SHEET)}
         >
           {menu.map((item) => (
-            <button
+            <BuiButton
               key={item.key}
-              type="button"
+              variant="ghost"
               role="menuitem"
               disabled={item.disabled}
               title={item.title}
@@ -269,11 +270,11 @@ export function MessageActions({
                 setMenuOpen(false);
                 moreRef.current?.focus();
               }}
-              className={cn(MENU_ITEM, "text-start text-ink interaction:bg-raised/50 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60")}
+              className={cn(MENU_ITEM, "h-auto font-normal text-bui-ink focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60")}
             >
-              <span className="flex size-4 shrink-0 items-center justify-center text-ink-secondary [&>svg]:size-4" aria-hidden="true">{item.icon}</span>
+              <span className="flex size-4 shrink-0 items-center justify-center text-bui-muted [&>svg]:size-4" aria-hidden="true">{item.icon}</span>
               <span className="min-w-0 flex-1 truncate">{item.label}</span>
-            </button>
+            </BuiButton>
           ))}
         </div>,
         rootRef.current?.closest("dialog[open]") ?? document.body,
@@ -284,9 +285,9 @@ export function MessageActions({
 
 export function ReplyAction({ onReply }: { onReply: () => void }) {
   return (
-    <button type="button" onClick={onReply} aria-label={t("chat.replyToMessage")} title={t("chat.reply")} className={messageActionClass}>
+    <BuiButton variant="ghost" onClick={onReply} aria-label={t("chat.replyToMessage")} title={t("chat.reply")} className={messageActionClass}>
       <Reply {...ACTION_ICON} aria-hidden="true" />
-    </button>
+    </BuiButton>
   );
 }
 
@@ -294,13 +295,14 @@ export function CopyButton({ text, className }: { text: string; className?: stri
   const { state, copy } = useCopyFeedback(text);
   const label = t(state === "copied" ? "chat.copyMessageDone" : state === "failed" ? "chat.copyMessageFailed" : "chat.copyMessage");
   return (
-    <button
+    <BuiButton
+      variant="ghost"
       onClick={copy}
       aria-label={label}
       title={label}
       className={className ?? messageActionClass}
     >
-      {state === "copied" ? <Check {...ACTION_ICON} className="text-success" /> : state === "failed" ? <X {...ACTION_ICON} className="text-danger" /> : <Copy {...ACTION_ICON} />}
-    </button>
+      {state === "copied" ? <Check {...ACTION_ICON} className="text-bui-success" /> : state === "failed" ? <X {...ACTION_ICON} className="text-bui-danger" /> : <Copy {...ACTION_ICON} />}
+    </BuiButton>
   );
 }

@@ -43,8 +43,8 @@ describe("failed turn controls", () => {
     const retry = renderToStaticMarkup(createElement(ErrorRow, { message: "Network timeout", onRetry: () => {} }));
     const action = renderToStaticMarkup(createElement(ErrorRow, { message: "Network timeout", action: { label: "Open", onClick: () => {} } }));
     for (const markup of [retry, action]) {
-      expect(markup).toContain('class="ui-button ui-button-md ');
-      expect(markup).not.toMatch(/class="ui-button[^"]*text-\[13px\]/);
+      expect(markup).toContain('class="bui-btn bui-btn-sm ');
+      expect(markup).not.toMatch(/class="bui-btn[^"]*text-\[13px\]/);
     }
   });
   it("directs ChatGPT plan limits to usage settings rather than repeatedly retrying", () => {

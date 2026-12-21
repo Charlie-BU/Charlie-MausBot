@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Pin, PinOff } from "lucide-react";
+import { BuiButton } from "@/beautiful";
 import type { Message } from "@/state/store";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -77,18 +78,18 @@ export function PinnedMessagesMenu({ pins, onJump, onUnpin, triggerClassName }: 
 
   return (
     <div ref={root} data-pinned-menu className="relative">
-      <button
+      <BuiButton
+        variant="ghost"
         ref={trigger}
-        type="button"
         onClick={() => setOpen((shown) => !shown)}
         aria-label={t("chat.pinnedMessages")}
         title={t("chat.pinnedMessages")}
         aria-haspopup="menu"
         aria-expanded={open}
-        className={cn("flex size-8 items-center justify-center rounded-full text-ink-secondary hover:text-ink aria-expanded:text-accent", triggerClassName)}
+        className={cn("flex size-8 items-center justify-center rounded-full p-0 text-bui-muted hover:text-bui-ink aria-expanded:text-bui-brand", triggerClassName)}
       >
         <Pin size={16} />
-      </button>
+      </BuiButton>
       {motion.shown && (
         <div
           ref={menu}
@@ -101,28 +102,28 @@ export function PinnedMessagesMenu({ pins, onJump, onUnpin, triggerClassName }: 
           <div className={MENU_LABEL}>{t("chat.pinnedMessages")}</div>
           {pins.map((pin) => (
             <div key={pin.id} className="flex items-start gap-1">
-              <button
-                type="button"
+              <BuiButton
+                variant="ghost"
                 role="menuitem"
                 data-pinned-jump={pin.id}
                 title={t("chat.pinnedJump")}
                 onClick={() => { close(); onJump(pin.id); }}
-                className={cn(SIMPLE_MENU_ROW, "flex-1 flex-col items-start gap-0 py-1.5")}
+                className={cn(SIMPLE_MENU_ROW, "h-auto flex-1 flex-col items-start gap-0 py-1.5 font-normal whitespace-normal")}
               >
                 <span className={SIMPLE_MENU_META}>{pin.sender}</span>
                 <span dir="auto" className="line-clamp-2 w-full [overflow-wrap:anywhere]">{pin.text}</span>
-              </button>
+              </BuiButton>
               {onUnpin && (
-                <button
-                  type="button"
+                <BuiButton
+                  variant="ghost"
                   role="menuitem"
                   aria-label={t("chat.unpinMessage")}
                   title={t("chat.unpin")}
                   onClick={() => unpin(pin.id)}
-                  className="flex size-[30px] shrink-0 items-center justify-center rounded-md text-ink-secondary interaction:bg-raised/50 hover:text-ink focus:bg-ink/[0.06] focus:text-ink touch:size-10"
+                  className="flex size-[30px] shrink-0 items-center justify-center rounded-md p-0 text-bui-muted hover:bg-bui-hover hover:text-bui-ink focus:bg-bui-hover focus:text-bui-ink touch:size-10"
                 >
                   <PinOff size={16} />
-                </button>
+                </BuiButton>
               )}
             </div>
           ))}

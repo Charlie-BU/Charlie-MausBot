@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
+import { BuiButton } from "@/beautiful";
 import { cn } from "@/lib/cn";
 import { useSharedClock } from "@/lib/shared-clock";
 import { WorkingTimer } from "@/components/WorkingIndicator";
@@ -56,19 +57,19 @@ export function ShimmerPhrase({ text, className, periodMs = SHEEN_PERIOD_MS }: {
 
 const NOTHING: readonly string[] = [];
 // The spaces keep copied text readable; the flex gap does the spacing on screen.
-const Dot = () => <span aria-hidden="true" className="text-[12px] text-ink-tertiary"> · </span>;
+const Dot = () => <span aria-hidden="true" className="text-[12px] text-bui-faint"> · </span>;
 
 /** "last output 2 min ago" counts on by itself; the other states change only with a new frame. */
 function QuietPart({ quiet }: { quiet: StepQuiet }) {
   const now = useSharedClock(15_000);
-  return <><Dot /><span data-turn-quiet="" className="text-[12px] text-ink-tertiary">{quietText(quiet, now)}</span></>;
+  return <><Dot /><span data-turn-quiet="" className="text-[12px] text-bui-faint">{quietText(quiet, now)}</span></>;
 }
 
 /** "nothing new for 5 min" when the whole turn has gone silent, counted from the last frame this window saw. */
 function SilencePart({ threadId }: { threadId: string }) {
   const now = useSharedClock(15_000);
   const text = silenceText(silentSince(threadId), now);
-  return text ? <><Dot /><span data-turn-silent="" className="text-[12px] text-ink-tertiary">{text}</span></> : null;
+  return text ? <><Dot /><span data-turn-silent="" className="text-[12px] text-bui-faint">{text}</span></> : null;
 }
 
 /** The turn's live status line: "Working · 1m 12s · Running scrape.py · busy, no output yet". The lead word and the
@@ -162,11 +163,11 @@ export function TurnPresence({
   if (!mounted) return null;
   const status = showWorking ? (
     <span id={statusId} className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-1 leading-none" data-turn-status>
-      {now ? <span className="text-[13px] text-ink-secondary">{lead}</span> : <ShimmerPhrase text={lead} className="text-[13px]" />}
+      {now ? <span className="text-[13px] text-bui-muted">{lead}</span> : <ShimmerPhrase text={lead} className="text-[13px]" />}
       {since !== null && (
         <>
           <Dot />
-          <WorkingTimer since={since} className="text-[12px] text-ink-tertiary" />
+          <WorkingTimer since={since} className="text-[12px] text-bui-faint" />
         </>
       )}
       {now && (
@@ -183,7 +184,7 @@ export function TurnPresence({
           {size && (
             <>
               <Dot />
-              <span className="text-[12px] tabular-nums text-ink-tertiary" data-turn-size>{size}</span>
+              <span className="text-[12px] tabular-nums text-bui-faint" data-turn-size>{size}</span>
             </>
           )}
           {quiet && <QuietPart quiet={quiet} />}
@@ -203,19 +204,19 @@ export function TurnPresence({
       >
         {avatar}
         {expandable ? (
-          <button
+          <BuiButton
             ref={toggle}
-            type="button"
+            variant="text"
             aria-expanded={open}
             aria-controls={cardId}
             aria-label={cardLabel}
             aria-describedby={statusId}
             onClick={() => setOpen((shown) => !shown)}
-            className="turn-now-toggle"
+            className="turn-now-toggle h-auto p-0 font-normal shadow-none hover:no-underline"
           >
             {status}
             <ChevronDown aria-hidden="true" size={12} strokeWidth={2} className={cn("turn-now-chevron", open && "rotate-180")} />
-          </button>
+          </BuiButton>
         ) : status}
       </div>
       {expandable && open && (

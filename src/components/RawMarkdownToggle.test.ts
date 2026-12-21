@@ -22,7 +22,7 @@ describe("RawToggleAction", () => {
 
     expect(markup).toContain('aria-label="Show raw markdown"');
     expect(markup).toContain('title="Show raw markdown"');
-    expect(markup).not.toContain("text-accent");
+    expect(markup).not.toContain("text-bui-brand");
     expect(markup).toContain('type="button"');
     expect(markup).toContain('aria-pressed="false"');
   });
@@ -37,8 +37,8 @@ describe("RawToggleAction", () => {
 
     expect(markup).toContain('aria-label="Show rendered markdown"');
     expect(markup).toContain('title="Show rendered markdown"');
-    expect(markup).toContain("text-accent");
-    expect(markup).toContain("bg-raised");
+    expect(markup).toContain("text-bui-brand");
+    expect(markup).toContain("bg-bui-hover");
     expect(markup).toContain("opacity-100");
     expect(markup).toContain('aria-pressed="true"');
   });

@@ -1,4 +1,5 @@
 import { Children, createElement, isValidElement, type ReactElement, type ReactNode } from "react";
+import { BuiButton } from "@/beautiful";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, expect, it, vi } from "vitest";
 
@@ -31,7 +32,7 @@ it("says one plain thing, names OpenAI, and offers only the way to Settings → 
 });
 
 it("opens Settings at the OpenAI key in Voice and calls, and puts the prompt away", () => {
-  const button = nodes(LiveKeyNeeded()).find((node) => node.type === "button");
+  const button = nodes(LiveKeyNeeded()).find((node) => node.type === "button" || node.type === BuiButton);
   expect(button).toBeTruthy();
   button!.props.onClick!();
   expect(f.dispatch).toHaveBeenCalledExactlyOnceWith({ type: "toggleAppSettings", open: true, section: "connections" });

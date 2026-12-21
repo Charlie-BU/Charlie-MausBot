@@ -1,3 +1,4 @@
+import { BuiButton } from "@/beautiful";
 import { streamWords, useStreamingFade } from "./StreamingText";
 import { BotMention } from "./MentionText";
 // Security: model output never reaches the DOM as raw HTML (no rehype-raw); Shiki's output is generator-escaped.
@@ -296,54 +297,58 @@ export function MermaidDiagram({ code }: MermaidDiagramProps) {
 
   const diagram = <>
     {error && (
-      <p role="alert" className="px-3 pt-2 text-[12px] text-danger">
+      <p role="alert" className="px-3.5 pt-2 text-[12px] text-bui-danger">
         {t("chat.mermaid.failed", { error })}
       </p>
     )}
-    {markup && <div className="overflow-x-auto p-3 [&_svg]:!max-w-full" dangerouslySetInnerHTML={markup} />}
+    {markup && <div className="overflow-x-auto p-3.5 [&_svg]:!max-w-full" dangerouslySetInnerHTML={markup} />}
     {(showSource || !svg || error) && (
-      <pre className={cn("overflow-x-auto text-[13px]", "p-3 leading-relaxed text-ink")}>{code}</pre>
+      <pre className={cn("overflow-x-auto bg-bui-inset text-[13px]", "p-3.5 leading-[1.65] text-bui-ink")}>{code}</pre>
     )}
   </>;
 
   return (
-    <div ref={frame} dir="ltr" className="my-2 overflow-hidden rounded-lg border border-hairline/40 bg-inset">
-      <div className="flex items-center justify-between gap-2 border-b border-hairline/30 bg-raised/30 px-3 py-1.5 text-xs">
-        <span title={t("chat.mermaid.title")} className="min-w-0 truncate rounded border border-hairline/40 bg-raised px-1.5 py-0.5 text-[11px] font-medium tracking-wide text-ink select-none">
+    <div ref={frame} dir="ltr" className="my-2 overflow-hidden rounded-[var(--b-r-card)] bg-bui-surface shadow-bui-card">
+      <div className="flex min-h-10 items-center justify-between gap-2 border-b border-bui-line px-3.5 py-1.5 text-[12px]">
+        <span title={t("chat.mermaid.title")} className="min-w-0 truncate font-mono text-[12px] font-medium leading-none text-bui-ink select-none">
           {t("chat.mermaid.title")}
         </span>
         <div className="flex shrink-0 items-center gap-1 whitespace-nowrap">
-          <button
-            type="button"
+          <BuiButton
+            variant="ghost"
+            size="xs"
             onClick={() => setShowSource((visible) => !visible)}
-            className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] transition-colors ${
-              showSource
-                ? "bg-accent/15 text-accent font-medium"
-                : "text-ink-secondary interaction:bg-raised/50 hover:text-ink"
-            }`}
+            className={cn(
+              "h-6 rounded-[6px] px-1.5 text-[11.5px] font-medium",
+              showSource ? "bg-bui-brand-tint text-bui-brand-ink" : "text-bui-muted hover:text-bui-ink",
+            )}
             title={t(showSource ? "chat.mermaid.hideSourceTitle" : "chat.mermaid.showSourceTitle")}
             aria-label={t(showSource ? "chat.mermaid.hideSourceTitle" : "chat.mermaid.showSourceTitle")}
             aria-pressed={showSource}
           >
             <WrapText size={12} aria-hidden="true" />
             <span className="hidden sm:inline">{t(showSource ? "chat.mermaid.hideSource" : "chat.mermaid.showSource")}</span>
-          </button>
-          <button
-            type="button"
+          </BuiButton>
+          <BuiButton
+            variant="ghost"
+            size="xs"
             onClick={copy}
-            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-ink-secondary interaction:bg-raised/50 hover:text-ink transition-colors"
+            className={cn(
+              "h-6 rounded-[6px] px-1.5 text-[11.5px] font-medium",
+              copied === "failed" ? "text-bui-danger" : copied === "copied" ? "text-bui-success" : "text-bui-muted hover:text-bui-ink",
+            )}
             title={copied === "copied" ? t("chat.code.copied") : copied === "failed" ? t("common.copyFailed") : t("chat.mermaid.copy")}
             aria-label={copied === "copied" ? t("chat.mermaid.copiedLabel") : copied === "failed" ? t("common.copyFailed") : t("chat.mermaid.copyLabel")}
           >
             {copied === "failed" ? (
               <>
-                <X size={12} className="text-danger" aria-hidden="true" />
-                <span className="text-danger font-medium hidden sm:inline">{t("common.copyFailed")}</span>
+                <X size={12} aria-hidden="true" />
+                <span className="hidden sm:inline">{t("common.copyFailed")}</span>
               </>
             ) : copied === "copied" ? (
               <>
-                <Check size={12} className="text-success" aria-hidden="true" />
-                <span className="text-success font-medium hidden sm:inline">{t("chat.code.copiedShort")}</span>
+                <Check size={12} aria-hidden="true" />
+                <span className="hidden sm:inline">{t("chat.code.copiedShort")}</span>
               </>
             ) : (
               <>
@@ -351,7 +356,7 @@ export function MermaidDiagram({ code }: MermaidDiagramProps) {
                 <span className="hidden sm:inline">{t("common.copy")}</span>
               </>
             )}
-          </button>
+          </BuiButton>
         </div>
       </div>
       {diagram}
@@ -367,7 +372,7 @@ function LocalFileLink({ filePath, shownPath, shownName, name, source, children,
   const preview = useHtmlPreview(filePath, shownName, message);
   const revealMenu = useRevealOriginalMenu();
   if (!message) {
-    return <span title={t("chat.file.legacy")} className="break-words text-ink-secondary">{children}</span>;
+    return <span title={t("chat.file.legacy")} className="break-words text-bui-muted">{children}</span>;
   }
   const label = save.state === "saving"
     ? t("common.saving")
@@ -383,12 +388,12 @@ function LocalFileLink({ filePath, shownPath, shownName, name, source, children,
       {preview.opens
         ? <SaveIconButton name={shownName} save={save} retryable={save.retryable} />
         : <FilePreviewButton path={filePath} name={shownName} message={message} />}
-      <button
-        type="button"
+      <BuiButton
+        variant="link"
         onClick={preview.opens ? preview.show : () => void save.save()}
         disabled={!preview.opens && save.state === "saving"}
         title={preview.opens ? preview.label : t("chat.file.saveCopy")}
-        className="inline-flex items-center gap-1 break-words text-start text-accent underline decoration-accent/40 hover:decoration-accent disabled:cursor-wait"
+        className="inline-flex items-center gap-1 break-words text-start text-[1em] font-normal underline decoration-bui-brand/40 hover:decoration-bui-brand disabled:cursor-wait"
       >
         {children}
         {preview.opens ? (
@@ -396,18 +401,18 @@ function LocalFileLink({ filePath, shownPath, shownName, name, source, children,
         ) : save.state === "saving" ? (
           <LoaderCircle size={12} className="shrink-0 animate-spin" aria-hidden="true" />
         ) : save.state === "saved" ? (
-          <Check size={12} className="shrink-0 text-success" aria-hidden="true" />
+          <Check size={12} className="shrink-0 text-bui-success" aria-hidden="true" />
         ) : save.state === "failed" ? (
           save.retryable && <RotateCcw size={12} className="shrink-0" aria-hidden="true" />
         ) : (
           <Download size={12} className="shrink-0" aria-hidden="true" />
         )}
-      </button>
+      </BuiButton>
       {label && (
         <span
           role={save.state === "failed" ? "alert" : "status"}
           title={save.state === "saved" ? save.savedTo : undefined}
-          className={`text-[12px] ${save.state === "saved" ? "text-success" : save.state === "failed" ? "text-danger" : "text-ink-secondary"}`}
+          className={`text-[12px] ${save.state === "saved" ? "text-bui-success" : save.state === "failed" ? "text-bui-danger" : "text-bui-muted"}`}
         >
           {save.state === "failed" ? saveFailureText(save) : label}
         </span>
@@ -430,32 +435,32 @@ function Spoiler({ children }: { children?: ReactNode }) {
       <span className="relative mx-px inline-block rounded px-1 py-px">
         <span
           aria-hidden="true"
-          className="pointer-events-none select-none bg-raised text-transparent [&_*]:!text-transparent [&_a]:!no-underline"
+          className="pointer-events-none select-none bg-bui-hover-strong text-transparent [&_*]:!text-transparent [&_a]:!no-underline"
         >
           {children}
         </span>
-        <button
-          type="button"
+        <BuiButton
+          variant="ghost"
           aria-label={t("chat.spoiler.reveal")}
           title={t("chat.spoiler.reveal")}
           onClick={() => setRevealed(true)}
-          className="absolute inset-0 rounded bg-raised/90"
+          className="absolute inset-0 h-auto w-auto min-h-0 min-w-0 rounded bg-bui-hover-strong p-0"
         />
       </span>
     );
   }
   return (
-    <span className="mx-px inline rounded px-1 py-px text-[13px] leading-relaxed text-ink underline decoration-dotted decoration-hairline underline-offset-2">
+    <span className="mx-px inline rounded px-1 py-px text-[13px] leading-relaxed text-bui-ink underline decoration-dotted decoration-bui-line-strong underline-offset-2">
       {children}
-      <button
-        type="button"
+      <BuiButton
+        variant="text"
         aria-label={t("chat.spoiler.hide")}
         title={t("chat.spoiler.hide")}
         onClick={() => setRevealed(false)}
-        className="ms-1 rounded px-0.5 text-[11px] text-ink-secondary hover:text-ink"
+        className="ms-1 rounded px-0.5 text-[11px] font-normal text-bui-muted hover:no-underline hover:text-bui-ink"
       >
         {t("chat.spoiler.hideShort")}
-      </button>
+      </BuiButton>
     </span>
   );
 }
@@ -707,7 +712,7 @@ function MarkdownLink({ href, children, ...rest }: { href?: string; children?: R
     <LinkHoverCard href={href} github={github}>
       {(hoverAnchor) => { const anchor = withPageOpen(href, openPage, linkMenu.onContextMenu ? { ...hoverAnchor, onContextMenu: linkMenu.onContextMenu } : hoverAnchor); return <>{linkMenu.menu}{Icon ? (
         <a {...anchor} href={href} target="_blank" rel="noreferrer" dir="ltr" title={href} data-github-ref={github!.kind} className={GITHUB_REF_CLASS}>
-          <Icon size={13} aria-hidden="true" className="shrink-0 self-center text-ink-tertiary" />
+          <Icon size={13} aria-hidden="true" className="shrink-0 self-center text-bui-faint" />
           <span>{children}</span>
         </a>
       ) : (
@@ -746,11 +751,11 @@ const MARKDOWN_COMPONENTS: Components = {
   },
   th({ children }: { children?: ReactNode }) {
     return (
-      <th className="border-b border-hairline/40 px-2 py-1.5 text-start font-semibold">{children}</th>
+      <th className="border-b border-bui-line px-2 py-1.5 text-start font-semibold">{children}</th>
     );
   },
   td({ children }: { children?: ReactNode }) {
-    return <td className="border-b border-hairline/20 px-2 py-1.5 align-top">{children}</td>;
+    return <td className="border-b border-bui-line-soft px-2 py-1.5 align-top">{children}</td>;
   },
   p({ node, children }: BlockProps) {
     return <p dir={blockDirection(node)}>{children}</p>;
@@ -777,18 +782,18 @@ const MARKDOWN_COMPONENTS: Components = {
     return <h5 dir={blockDirection(node)} className="mt-1.5 first:mt-0 text-[14px] font-semibold">{children}</h5>;
   },
   h6({ node, children }: BlockProps) {
-    return <h6 dir={blockDirection(node)} className="mt-1.5 first:mt-0 text-[14px] font-semibold text-ink-secondary">{children}</h6>;
+    return <h6 dir={blockDirection(node)} className="mt-1.5 first:mt-0 text-[14px] font-semibold text-bui-muted">{children}</h6>;
   },
   blockquote({ node, children }: BlockProps) {
     return (
-      <blockquote dir={blockDirection(node)} className="border-s-2 border-hairline ps-3 text-ink-secondary">{children}</blockquote>
+      <blockquote dir={blockDirection(node)} className="border-s-2 border-bui-line-strong ps-3 text-bui-muted">{children}</blockquote>
     );
   },
   del({ children }: { children?: ReactNode }) {
-    return <del className="line-through text-ink-secondary opacity-75">{children}</del>;
+    return <del className="line-through text-bui-muted opacity-75">{children}</del>;
   },
   hr() {
-    return <hr className="border-hairline/40" />;
+    return <hr className="border-bui-line" />;
   },
 };
 
@@ -925,7 +930,7 @@ function ChatMarkdownComponent({ text, message, mentionPeers = NO_MENTION_PEERS,
       const rehypePlugins = rehypePluginsFor(mathPlugin);
       const incompleteTable = streaming && !finished && isIncompleteStreamingTable(source);
       if (incompleteTable) {
-        return <div dir={textDirection(source)} className="whitespace-pre-wrap text-[14px] leading-relaxed text-ink-secondary">{source}</div>;
+        return <div dir={textDirection(source)} className="whitespace-pre-wrap text-[14px] leading-relaxed text-bui-muted">{source}</div>;
       }
       return Markdown({ children: source, remarkPlugins, rehypePlugins: streaming ? [...rehypePlugins, rehypeStreamingWords] : rehypePlugins, urlTransform: chatUrlTransform, components: MARKDOWN_COMPONENTS });
     };

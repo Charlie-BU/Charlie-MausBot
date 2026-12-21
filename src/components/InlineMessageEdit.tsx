@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import { BuiButton, BuiTextArea } from "@/beautiful";
 import { t } from "@/lib/i18n";
 import { imeComposing, sendsMessage, useSendKey } from "@/lib/send-key";
-import { cn } from "@/lib/cn";
 
 /** Multiline inline editor for revising a sent message inside its bubble slot. */
 export function InlineMessageEdit({
@@ -43,16 +43,17 @@ export function InlineMessageEdit({
         event.preventDefault();
         submit();
       }}
-      className="flex w-full min-w-[min(22rem,72vw)] max-w-full flex-col gap-2 rounded-2xl border border-hairline/70 bg-panel p-2.5 text-ink shadow-sm"
+      className="flex w-full min-w-[min(22rem,72vw)] max-w-full flex-col gap-2 rounded-2xl bg-bui-surface p-2.5 text-bui-ink shadow-bui-card"
     >
-      <textarea
+      <BuiTextArea
+        unstyled
         ref={fieldRef}
         name="text"
         dir="auto"
         rows={2}
         value={text}
         aria-label={t("chat.editMessage")}
-        onChange={(event) => setText(event.target.value)}
+        onChange={(value) => setText(value)}
         onKeyDown={(event) => {
           if (imeComposing(event.nativeEvent)) {
             event.stopPropagation();
@@ -67,23 +68,15 @@ export function InlineMessageEdit({
             submit();
           }
         }}
-        className="max-h-64 min-h-[44px] w-full resize-none bg-transparent text-[15px] leading-[1.45] text-ink outline-none placeholder:text-ink-tertiary"
+        className="max-h-64 min-h-[44px] w-full resize-none bg-transparent text-[15px] leading-[1.45] text-bui-ink outline-none placeholder:text-bui-faint"
       />
       <div className="flex items-center justify-end gap-1.5">
-        <button
-          type="button"
-          onClick={onCancel}
-          className="ui-button ui-button-sm border border-hairline/50 text-ink-secondary interaction:bg-raised/50 hover:text-ink"
-        >
+        <BuiButton size="sm" onClick={onCancel}>
           {t("common.cancel")}
-        </button>
-        <button
-          type="submit"
-          disabled={!text.trim()}
-          className={cn("ui-button ui-button-sm ui-button-primary")}
-        >
+        </BuiButton>
+        <BuiButton htmlType="submit" variant="primary" size="sm" disabled={!text.trim()}>
           {t("common.save")}
-        </button>
+        </BuiButton>
       </div>
     </form>
   );

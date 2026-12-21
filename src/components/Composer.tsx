@@ -1,4 +1,5 @@
 import type { Editor } from "@tiptap/core";
+import { BuiButton, BuiInput } from "@/beautiful";
 import { openBot } from "@/state/thread-navigation";
 import { directMessageSent, roomMessageSent } from "@/lib/product-events";
 import { TeamAudienceLabel } from "./TeamSideSwitch";
@@ -620,29 +621,33 @@ export function Composer({
         {failedSends.map((failed) => (
           <div
             key={failed.id}
-            className="mb-2 flex items-center gap-2 py-1 font-mono text-[13px] text-danger"
+            className="mb-2 flex items-center gap-2 py-1 font-mono text-[13px] text-bui-danger"
           >
             <span className="min-w-0 flex-1 truncate">
               {t("composer.failed.notSent", {
                 text: failed.text.trim() || t("composer.failed.attachment"),
               })}
             </span>
-            <button
-              type="button"
+            <BuiButton
+              variant="ghost"
+              danger
+              size="xs"
               onClick={() => retryFailedSend(failed)}
-              className="shrink-0 rounded px-2 py-1 font-medium interaction:bg-danger/10"
+              className="shrink-0 rounded px-2 font-medium"
             >
               {t("chat.retry")}
-            </button>
-            <button
-              type="button"
+            </BuiButton>
+            <BuiButton
+              variant="ghost"
+              danger
+              size="xs"
               onClick={() => forgetFailedComposerSend(draftId, failed.id)}
               aria-label={t("composer.failed.dismissAria")}
               title={t("composer.failed.dismiss")}
-              className="flex size-5 shrink-0 items-center justify-center rounded interaction:bg-danger/10"
+              className="size-5 shrink-0 rounded p-0"
             >
               <X size={13} strokeWidth={2.5} />
-            </button>
+            </BuiButton>
           </div>
         ))}
         <SlashCommandMenu listRef={commandListRef} motion={commandMotion} commands={commandCandidates} highlight={highlight}
@@ -686,7 +691,7 @@ export function Composer({
           <div
             aria-hidden
             data-composer-backdrop
-            className={cn("pointer-events-none absolute -left-5 -right-5 bg-app", "-bottom-3 top-1/2")}
+            className={cn("pointer-events-none absolute -start-5 -end-5 bg-bui-page", "-bottom-3 top-1/2")}
           />
         <div ref={shellRef} data-tour="composer" data-look="composer" data-stacked={stacked || undefined} className={cn("@container/composer relative z-[1]", singleRow ? "flex min-w-0 items-center gap-2 pb-1 [[data-phone-keyboard]_&]:pb-0" : cn("rounded-2xl px-2 py-[7px]", !smoothHeight && ELEVATED_FLOAT))}>
         {singleRow && toolsMenu}
@@ -694,15 +699,15 @@ export function Composer({
         {replyTo && <ComposerReplyStrip message={replyTo} fallbackName={bot?.name} onClear={onClearReply} />}
         <div data-composer-row className={cn("flex items-center gap-1", !singleRow && "min-h-9 @max-[30rem]/composer:flex-wrap", stacked && "flex-wrap")}>
           {singleRow && !locked && <>
-            <input ref={photoInput} type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/heic,image/heif,image/avif,image/bmp,image/tiff,image/svg+xml" multiple hidden onChange={onPickFiles} />
-            <input ref={cameraInput} type="file" accept="image/*" capture="environment" hidden onChange={onPickFiles} />
+            <BuiInput ref={photoInput} type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/heic,image/heif,image/avif,image/bmp,image/tiff,image/svg+xml" multiple hidden onChange={(_, event) => { if (event) onPickFiles(event); }} />
+            <BuiInput ref={cameraInput} type="file" accept="image/*" capture="environment" hidden onChange={(_, event) => { if (event) onPickFiles(event); }} />
           </>}
-          <input
+          <BuiInput
             ref={fileInput}
             type="file"
             multiple
             className="hidden"
-            onChange={onPickFiles}
+            onChange={(_, event) => { if (event) onPickFiles(event); }}
           />
           {!singleRow && toolsMenu}
           <ComposerEditor key={draftId}
@@ -796,39 +801,34 @@ export function Composer({
           })}
           label={t("composer.placeholder.bot", { name: group ? group.name : (bot?.name ?? "") })}
           />
-          <div data-composer-actions className={cn("flex items-center", "gap-1", !singleRow && "@max-[30rem]/composer:ml-auto", stacked && "ml-auto")}>
-        {!locked && <ComposerContextMenu bot={bot} chatHistory={chatHistory} group={group} members={members} className={cn("size-8", "text-ink-secondary interaction:bg-raised/50 hover:text-ink")} />}
+          <div data-composer-actions className={cn("flex items-center", "gap-1", !singleRow && "@max-[30rem]/composer:ms-auto", stacked && "ms-auto")}>
+        {!locked && <ComposerContextMenu bot={bot} chatHistory={chatHistory} group={group} members={members} className={cn("size-8", "text-bui-muted hover:bg-bui-hover hover:text-bui-ink")} />}
         {!locked && !busy && micReady && (
-          <button
+          <BuiButton
+            variant="ghost"
             onClick={toggleMic}
             aria-label={recording ? t("composer.dictation.stop") : t("composer.dictation.start")}
             className={cn(
-              "flex shrink-0 items-center justify-center rounded-full",
-              "size-8",
+              "size-8 shrink-0 rounded-full p-0",
               recording
-                ? "animate-pulse bg-danger/20 text-danger"
-                : "text-ink-secondary interaction:bg-raised/50 hover:text-ink",
+                ? "animate-pulse bg-bui-danger-tint text-bui-danger"
+                : "text-bui-muted hover:bg-bui-hover hover:text-bui-ink",
             )}
             title={recording ? t("composer.dictation.stopHint") : t("composer.dictation.hint")}
           >
             <Mic size={16} strokeWidth={1.75} absoluteStrokeWidth className="[&_rect]:fill-current" />
-          </button>
+          </BuiButton>
         )}
         {busy && mayStop && !locked ? (
-          <button
-            type="button"
+          <BuiButton
+            variant={showSend ? "default" : "primary"}
             onClick={interruptTurn}
             aria-label={t("chat.stopTurn")}
             title={t("chat.stop")}
-            className={cn(
-              "touch-hit flex size-8 shrink-0 items-center justify-center rounded-full transition-[opacity,transform,background-color] duration-150 max-md:size-9 active:scale-95",
-              showSend
-                ? "border border-hairline/70 bg-raised text-ink hover:bg-raised-hover"
-                : "bg-composer-action text-composer-action-ink hover:opacity-90",
-            )}
+            className="touch-hit size-8 shrink-0 rounded-full p-0 max-md:size-9"
           >
             <Square size={11} fill="currentColor" aria-hidden="true" />
-          </button>
+          </BuiButton>
         ) : (!showSend && bot && !group && <CallButton bot={bot} placement="composer" inverse />)}
 
         {showSend && (

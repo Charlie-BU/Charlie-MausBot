@@ -1,4 +1,5 @@
 import { Loader2, Square, Volume2 } from "lucide-react";
+import { BuiButton } from "@/beautiful";
 
 import { speaker } from "@/lib/tts";
 import { useSpeech } from "@/lib/tts/useSpeech";
@@ -44,18 +45,20 @@ export function useSpeakAction({ text, botId, messageId, voiceId, tts, localVoic
 export function SpeakButton({ className, ...args }: SpeakArgs & { className?: string }) {
   const { ready, mine, preparing, label, toggle } = useSpeakAction(args);
   return (
-    <button
+    <BuiButton
+      variant="ghost"
+      size="xs"
       onClick={toggle}
       disabled={!ready}
       aria-label={label}
       title={label}
       className={cn(
-        "rounded-md p-1.5 text-ink-secondary transition-opacity interaction:bg-raised/50 hover:text-ink disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-ink-secondary",
-        mine ? "text-accent opacity-100" : "opacity-0 focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 touch:opacity-100",
+        "size-7 rounded-md p-0 text-bui-muted transition-opacity hover:bg-bui-hover hover:text-bui-ink disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-bui-muted",
+        mine ? "text-bui-brand opacity-100" : "opacity-0 focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 touch:opacity-100",
         className,
       )}
     >
       {preparing ? <Loader2 {...ACTION_ICON} className="animate-spin" /> : mine ? <Square {...ACTION_ICON} className="fill-current" /> : <Volume2 {...ACTION_ICON} />}
-    </button>
+    </BuiButton>
   );
 }

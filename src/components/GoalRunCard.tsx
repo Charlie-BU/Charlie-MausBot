@@ -7,6 +7,7 @@ import {
   Square,
   XCircle,
 } from "lucide-react";
+import { BuiButton } from "@/beautiful";
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -17,14 +18,14 @@ import type { LocaleKey } from "@/locales";
 const DETAIL_LIMIT = 280;
 
 const COPY = {
-  working: { label: "routines.goal.working", tone: "text-accent" },
-  completed: { label: "routines.goal.completed", tone: "text-success" },
-  "needs-input": { label: "routines.goal.needs-input", tone: "text-warning" },
-  blocked: { label: "routines.goal.blocked", tone: "text-warning" },
-  "limit-reached": { label: "routines.goal.limit-reached", tone: "text-warning" },
-  paused: { label: "routines.goal.paused", tone: "text-warning" },
-  stopped: { label: "routines.goal.stopped", tone: "text-ink-secondary" },
-  failed: { label: "routines.goal.failed", tone: "text-danger" },
+  working: { label: "routines.goal.working", tone: "text-bui-brand" },
+  completed: { label: "routines.goal.completed", tone: "text-bui-success" },
+  "needs-input": { label: "routines.goal.needs-input", tone: "text-bui-warning" },
+  blocked: { label: "routines.goal.blocked", tone: "text-bui-warning" },
+  "limit-reached": { label: "routines.goal.limit-reached", tone: "text-bui-warning" },
+  paused: { label: "routines.goal.paused", tone: "text-bui-warning" },
+  stopped: { label: "routines.goal.stopped", tone: "text-bui-muted" },
+  failed: { label: "routines.goal.failed", tone: "text-bui-danger" },
 } satisfies Record<
   GroupGoalRunCardData["status"],
   { label: LocaleKey; tone: string }
@@ -39,19 +40,19 @@ function StatusIcon({ status }: { status: GroupGoalRunCardData["status"] }) {
   const className = "size-4 shrink-0";
   switch (status) {
     case "working":
-      return <Loader2 aria-hidden="true" className={cn(className, "animate-spin text-accent")} />;
+      return <Loader2 aria-hidden="true" className={cn(className, "animate-spin text-bui-brand")} />;
     case "completed":
-      return <CheckCircle2 aria-hidden="true" className={cn(className, "text-success")} />;
+      return <CheckCircle2 aria-hidden="true" className={cn(className, "text-bui-success")} />;
     case "needs-input":
-      return <Hand aria-hidden="true" className={cn(className, "text-warning")} />;
+      return <Hand aria-hidden="true" className={cn(className, "text-bui-warning")} />;
     case "blocked":
     case "limit-reached":
     case "paused":
-      return <CircleAlert aria-hidden="true" className={cn(className, "text-warning")} />;
+      return <CircleAlert aria-hidden="true" className={cn(className, "text-bui-warning")} />;
     case "stopped":
-      return <Square aria-hidden="true" className={cn(className, "text-ink-secondary")} />;
+      return <Square aria-hidden="true" className={cn(className, "text-bui-muted")} />;
     case "failed":
-      return <XCircle aria-hidden="true" className={cn(className, "text-danger")} />;
+      return <XCircle aria-hidden="true" className={cn(className, "text-bui-danger")} />;
   }
 }
 
@@ -61,7 +62,7 @@ export function GoalRunCard({ message, solo = false, onStop }: { message: Messag
   if (!run) {
     const fallback = compact(message.text, DETAIL_LIMIT);
     return fallback ? (
-      <div className="w-fit max-w-[min(var(--chat-bubble-max),var(--chat-card-pct))] py-1 text-[14px] leading-relaxed text-ink">
+      <div className="w-fit max-w-[min(var(--chat-bubble-max),var(--chat-card-pct))] py-1 text-[14px] leading-relaxed text-bui-ink">
         {fallback}
       </div>
     ) : null;
@@ -85,24 +86,20 @@ export function GoalRunCard({ message, solo = false, onStop }: { message: Messag
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-            <h3 className="truncate text-[14px] font-semibold text-ink">{goal || t("routines.goal.groupGoal")}</h3>
+            <h3 className="truncate text-[14px] font-semibold text-bui-ink">{goal || t("routines.goal.groupGoal")}</h3>
             <span aria-live="polite" className={cn("text-[12px] font-medium", copy.tone)}>
               {t(copy.label)}
             </span>
           </div>
-          {detail && <p className="mt-1 line-clamp-2 text-[13px] leading-relaxed text-ink-secondary">{detail}</p>}
-          <p className="mt-1 text-[12px] text-ink-tertiary">
+          {detail && <p className="mt-1 line-clamp-2 text-[13px] leading-relaxed text-bui-muted">{detail}</p>}
+          <p className="mt-1 text-[12px] text-bui-faint">
             {solo ? `${run.coordinatorName} · ${turns}` : t("routines.goal.coordinating", { name: run.coordinatorName, turns })}
           </p>
         </div>
         {onStop && run.status === "working" && (
-          <button
-            type="button"
-            onClick={onStop}
-            className="shrink-0 rounded-lg border border-hairline/50 px-2.5 py-1 text-[12px] font-medium text-ink-secondary interaction:bg-raised/50 hover:text-ink"
-          >
+          <BuiButton size="sm" onClick={onStop} className="shrink-0">
             {t("chat.stop")}
-          </button>
+          </BuiButton>
         )}
       </div>
     </section>

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { BuiButton, useBuiScope } from "@/beautiful";
 import { track } from "@/lib/analytics";
 import { useStore, type Group } from "@/state/store";
 import { BotPickerList } from "./BotPickerList";
@@ -16,6 +17,7 @@ export function ManageMembersPanel({
   triggerRef: RefObject<HTMLButtonElement | null>;
 }) {
   const { state, dispatch } = useStore();
+  const scope = useBuiScope("fixed inset-0 z-40 flex items-center justify-center bg-bui-scrim");
   const [picked, setPicked] = useState<Set<string>>(() => new Set(group.memberIds));
   const [saveError, setSaveError] = useState<string | null>(null);
   const openedMemberIds = useRef([...group.memberIds]);
@@ -98,7 +100,7 @@ export function ManageMembersPanel({
 
   return (
     <div
-      className="fixed inset-0 z-40 flex items-center justify-center bg-black/40"
+      {...scope}
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
       <div
@@ -106,32 +108,30 @@ export function ManageMembersPanel({
         role="dialog"
         aria-modal="true"
         aria-label={t("room.members.dialogLabel", { name: group.name })}
-        className="w-[340px] rounded-2xl border border-hairline/50 bg-card p-4 shadow-2xl"
+        className="w-[340px] rounded-bui-window border border-bui-strong bg-bui-elevated p-4 shadow-bui-overlay"
       >
-        <div className="mb-1 text-[15px] font-semibold text-ink">{t("room.members.title")}</div>
-        <div className="mb-3 truncate text-[13px] text-ink-secondary">{group.name}</div>
+        <div className="mb-1 text-[15px] font-semibold text-bui-ink">{t("room.members.title")}</div>
+        <div className="mb-3 truncate text-[13px] text-bui-muted">{group.name}</div>
         <BotPickerList bots={bots} picked={picked} onToggle={toggle} emptyHint={t("room.members.emptyHint")} />
         <RoomFarMembers members={farMembersOf(group)} picked={picked} onToggle={toggle} />
-        {!memberIds.length && <div className="mt-2 text-[12px] text-ink-secondary">{t("room.members.needOne")}</div>}
+        {!memberIds.length && <div className="mt-2 text-[12px] text-bui-muted">{t("room.members.needOne")}</div>}
         {saveError && (
-          <div role="alert" className="mt-2 text-[12px] text-danger">
+          <div role="alert" className="mt-2 text-[12px] text-bui-danger">
             {saveError}
           </div>
         )}
         <div className="mt-3 flex gap-2">
-          <button
-            onClick={onClose}
-            className="flex-1 rounded-lg bg-raised py-2 text-[14px] font-medium text-ink hover:brightness-110"
-          >
+          <BuiButton onClick={onClose} className="flex-1">
             {t("common.cancel")}
-          </button>
-          <button
+          </BuiButton>
+          <BuiButton
+            variant="primary"
             onClick={save}
             disabled={!memberIds.length}
-            className="flex-1 rounded-lg bg-accent py-2 text-[14px] font-medium text-white hover:brightness-110 disabled:opacity-40"
+            className="flex-1"
           >
             {!memberIds.length ? t("common.save") : memberIds.length === 1 ? t("room.members.saveOne") : t("room.members.saveMany", { count: memberIds.length })}
-          </button>
+          </BuiButton>
         </div>
       </div>
     </div>

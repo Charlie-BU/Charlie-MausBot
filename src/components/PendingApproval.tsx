@@ -1,5 +1,6 @@
 import { memo, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight, Send, ShieldCheck, TriangleAlert } from "lucide-react";
+import { BuiButton } from "@/beautiful";
 import { useStore, type Action, type Bot, type Message } from "@/state/store";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -196,7 +197,7 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
       <div className="flex min-w-0 items-center gap-2" aria-live="polite">
         <div className="min-w-0 flex-1">
           {asker ? pending.message.inbox?.origin ? <CopyHeader message={pending.message} asker={asker} line={line} /> : <AskHeader asker={asker} line={line} /> : (
-            <div className="flex items-center gap-1.5 text-[13px] leading-[18px] text-ink-secondary">
+            <div className="flex items-center gap-1.5 text-[13px] leading-[18px] text-bui-muted">
               <ShieldCheck size={15} className="shrink-0" aria-hidden="true" /><span className="min-w-0 truncate">{line}</span>
             </div>
           )}
@@ -204,54 +205,56 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
         {count > 1 && (
           <div className="flex shrink-0 items-center gap-0.5">
             {onPrev && (
-              <button
-                type="button"
+              <BuiButton
+                variant="ghost"
+                size="xs"
                 onClick={onPrev}
                 aria-label={t("whatsNew.back")}
-                className="flex size-5 items-center justify-center rounded-full text-ink-secondary interaction:bg-raised/50 hover:text-ink"
+                className="flex size-5 items-center justify-center rounded-full p-0 text-bui-muted interaction:bg-bui-hover hover:text-bui-ink"
               >
                 <ChevronLeft size={13} className="rtl:-scale-x-100" aria-hidden="true" />
-              </button>
+              </BuiButton>
             )}
-            <span className="shrink-0 rounded-full bg-ink/[0.06] px-2 text-[12px] leading-5 tabular-nums text-ink-secondary">
+            <span className="shrink-0 rounded-full bg-bui-hover px-2 text-[12px] leading-5 tabular-nums text-bui-muted">
               {t("approval.position", { index: index + 1, count })}
             </span>
             {onNext && (
-              <button
-                type="button"
+              <BuiButton
+                variant="ghost"
+                size="xs"
                 onClick={onNext}
                 aria-label={t("whatsNew.next")}
-                className="flex size-5 items-center justify-center rounded-full text-ink-secondary interaction:bg-raised/50 hover:text-ink"
+                className="flex size-5 items-center justify-center rounded-full p-0 text-bui-muted interaction:bg-bui-hover hover:text-bui-ink"
               >
                 <ChevronRight size={13} className="rtl:-scale-x-100" aria-hidden="true" />
-              </button>
+              </BuiButton>
             )}
           </div>
         )}
         {(hidden || skill || more) && (
-          <button
-            type="button"
+          <BuiButton
+            variant="text"
             aria-expanded={open}
             aria-controls={detailsId}
             aria-label={open ? t("approval.applied.hideDetails") : t("approval.applied.details")}
             title={open ? t("approval.applied.hideDetails") : t("approval.applied.details")}
             onClick={() => setOpen((value) => !value)}
-            className={cn(ASK_QUIET_BUTTON, "-me-2 w-7 px-0")}
+            className={cn(ASK_QUIET_BUTTON, "-me-2 w-7 px-0 hover:no-underline")}
           >
             <ChevronDown size={16} aria-hidden="true" className={cn("motion-safe:transition-transform", open && "rotate-180")} />
-          </button>
+          </BuiButton>
         )}
       </div>
-      {summary && <p dir="auto" className="mt-1.5 break-words text-[15px] font-medium leading-[22px] text-ink">{summary}</p>}
+      {summary && <p dir="auto" className="mt-1.5 break-words text-[15px] font-medium leading-[22px] text-bui-ink">{summary}</p>}
       {inline && <AskDetail text={inline} mono label={t("approval.aria.reviewDetails")} />}
-      {note && <p dir="auto" data-computer-ask-reason className="mt-1 break-words text-[13px] leading-[18px] text-ink-secondary">{note}</p>}
+      {note && <p dir="auto" data-computer-ask-reason className="mt-1 break-words text-[13px] leading-[18px] text-bui-muted">{note}</p>}
       {heldNote && (outbound ? (
-        <p className="mt-2 flex items-center gap-1.5 text-[13px] leading-[18px] text-warning">
+        <p className="mt-2 flex items-center gap-1.5 text-[13px] leading-[18px] text-bui-warning">
           <Send size={13} aria-hidden="true" className="shrink-0" />
           <span title={heldNote}>{t("approval.compact.maySend")}</span>
         </p>
       ) : (
-        <p className="mt-2 flex items-start gap-1.5 text-[13px] leading-[18px] text-warning">
+        <p className="mt-2 flex items-start gap-1.5 text-[13px] leading-[18px] text-bui-warning">
           <TriangleAlert size={13} aria-hidden="true" className="mt-0.5 shrink-0" />
           <span>{heldNote}</span>
         </p>
@@ -260,7 +263,7 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
       <div id={detailsId} hidden={!open} className="mt-3 space-y-2">
         {hidden && (
           <pre tabIndex={0} aria-label={t("approval.aria.reviewDetails")}
-            className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-xl bg-ink/[0.045] px-3 py-2 font-mono text-[12px] leading-[18px] text-ink-secondary">
+            className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-xl bg-bui-inset px-3 py-2 font-mono text-[12px] leading-[18px] text-bui-muted">
             {hidden}
           </pre>
         )}
@@ -347,54 +350,54 @@ export function PendingApprovalActions({
         {turnOn.getApp && (
           <a key="get" {...marked("get-app")} href={DESKTOP_DOWNLOAD_URL} target="_blank" rel="noreferrer" className={ASK_SECONDARY_BUTTON}>{turnOn.getApp}</a>
         )}
-        <button key="deny" {...marked("deny")} type="button" onClick={() => decide("deny")} className={turnOn.turnOn ? ASK_SECONDARY_BUTTON : ASK_QUIET_ANSWER}>
+        <BuiButton key="deny" {...marked("deny")} variant="text" onClick={() => decide("deny")} className={cn(turnOn.turnOn ? ASK_SECONDARY_BUTTON : ASK_QUIET_ANSWER, "h-auto whitespace-normal hover:no-underline")}>
           {t("computerAsk.action.notNow")}
-        </button>
+        </BuiButton>
         {turnOn.turnOn && (
-          <button key="allow" {...marked("allow")} type="button" onClick={() => decide("allow")} className={allow.className} style={allow.style}>{turnOn.turnOn}</button>
+          <BuiButton key="allow" {...marked("allow")} variant="text" onClick={() => decide("allow")} className={cn(allow.className, "h-auto whitespace-normal hover:no-underline")} style={allow.style}>{turnOn.turnOn}</BuiButton>
         )}
       </>
     );
   }
   const more = showMore && !durableRequest ? [
-    <button key="cancel" type="button" onClick={onCancelTurn} className={ASK_QUIET_ANSWER}>
+    <BuiButton key="cancel" variant="text" onClick={onCancelTurn} className={cn(ASK_QUIET_ANSWER, "h-auto whitespace-normal hover:no-underline")}>
       {t("approval.action.cancelTurn")}
-    </button>,
+    </BuiButton>,
   ] : [];
   const primary = showPrimary ? [
     always && (
-      <button
+      <BuiButton
         key="always"
-        type="button"
+        variant="text"
         onClick={always.run}
         aria-label={always.name}
         title={always.hint}
-        className={ASK_QUIET_ANSWER}
+        className={cn(ASK_QUIET_ANSWER, "h-auto whitespace-normal hover:no-underline")}
       >
         {always.label}
-      </button>
+      </BuiButton>
     ),
-    <button
+    <BuiButton
       key="deny"
       {...marked("deny")}
-      type="button"
+      variant="text"
       onClick={() => decide("deny")}
       autoFocus={titled}
-      className={ASK_SECONDARY_BUTTON}
+      className={cn(ASK_SECONDARY_BUTTON, "h-auto whitespace-normal hover:no-underline")}
     >
       {denyLabel}
-    </button>,
-    <button
+    </BuiButton>,
+    <BuiButton
       key="allow"
       {...marked("allow")}
-      type="button"
+      variant="text"
       onClick={() => decide("allow")}
       disabled={blocked}
-      className={allow.className}
+      className={cn(allow.className, "h-auto whitespace-normal hover:no-underline")}
       style={allow.style}
     >
       {allowLabel}
-    </button>,
+    </BuiButton>,
   ].filter(Boolean) : [];
   if (part === "primary") return <>{primary}</>;
   if (part === "more") return more.length ? <div className="flex flex-wrap items-center gap-2">{more}</div> : null;

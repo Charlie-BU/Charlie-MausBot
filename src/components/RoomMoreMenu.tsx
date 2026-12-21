@@ -74,7 +74,7 @@ function useRoomMoreItems(group: Group): { items: SidebarMenuItem[]; on: boolean
       icon: <Copy size={16} />,
       disabled: !hasMessages,
       keepOpen: true,
-      trailing: copyStatus && <span role="status" className="text-[11px] text-ink-secondary">{t(copyStatus === "copied" ? "chat.export.copied" : "chat.export.copyFailed")}</span>,
+      trailing: copyStatus && <span role="status" className="text-[11px] text-bui-muted">{t(copyStatus === "copied" ? "chat.export.copied" : "chat.export.copyFailed")}</span>,
       onSelect: () => { void copyTranscriptToClipboard(transcript()).then((ok) => setCopyStatus(ok ? "copied" : "failed")); },
     },
     {
@@ -111,7 +111,7 @@ function useRoomMoreItems(group: Group): { items: SidebarMenuItem[]; on: boolean
       label: t("chat.usage.menu"),
       icon: <Gauge size={16} />,
       keepOpen: true,
-      trailing: <span title={usage.title} data-testid="group-usage-chip" className="tabular-nums text-[12px] text-ink-secondary">{usage.short}</span>,
+      trailing: <span title={usage.title} data-testid="group-usage-chip" className="tabular-nums text-[12px] text-bui-muted">{usage.short}</span>,
       onSelect: () => {},
     } satisfies SidebarMenuItem] : []),
   ];
@@ -130,9 +130,9 @@ function RoundRoomMoreMenu({ group }: { group: Group }) {
         <span
           data-testid="room-more"
           className={cn(
-            "flex size-8 items-center justify-center rounded-full bg-raised/50 transition-colors interaction:bg-raised",
-            "max-md:size-9 max-md:border max-md:border-hairline max-md:bg-card",
-            open || on ? "text-accent" : "text-ink",
+            "flex size-8 items-center justify-center rounded-full bg-bui-hover transition-colors interaction:bg-bui-pressed",
+            "max-md:size-9 max-md:border max-md:border-bui-line max-md:bg-bui-surface",
+            open || on ? "text-bui-brand" : "text-bui-ink",
           )}
         >
           <MoreHorizontal size={16} />

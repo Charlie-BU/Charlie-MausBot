@@ -12,7 +12,7 @@ import { ModelPicker } from "./ModelPicker";
 
 export type FailedTurnAction = { label: string; onClick: () => void };
 
-const line = (text: string) => <p data-failed-turn-fix="line" className="mt-1.5 text-[13px] text-ink-secondary">{text}</p>;
+const line = (text: string) => <p data-failed-turn-fix="line" className="mt-1.5 text-[13px] text-bui-muted">{text}</p>;
 
 /** What the row offers besides Retry: `action` takes Retry's place (null: no Retry, nothing to tap), `control` sits
  * below. The model picker needs the bot's own conversation (`threadId`); a room's row and the phone layout, whose
@@ -28,7 +28,7 @@ export function useFailedTurnFix(tool: NonNullable<Message["tool"]>, botId: stri
     return { action: { label: t("chat.error.openSpending"), onClick: () => dispatch({ type: "toggleAppSettings", open: true, section: "usage" }) } };
   }
   if (fix === "model" && bot && threadId && !phone) {
-    return { control: <div data-failed-turn-fix="model" className="mt-1.5"><ModelPicker bot={bot} threadId={threadId} contained size="sm" label={<span className="text-[13px] text-ink-secondary">{t("chat.error.switchModel")}</span>} /></div> };
+    return { control: <div data-failed-turn-fix="model" className="mt-1.5"><ModelPicker bot={bot} threadId={threadId} contained size="sm" label={<span className="text-[13px] text-bui-muted">{t("chat.error.switchModel")}</span>} /></div> };
   }
   return {};
 }

@@ -1,5 +1,5 @@
 import type { ButtonHTMLAttributes, ReactNode } from "react";
-
+import { BuiButton } from "@/beautiful";
 import { cn } from "@/lib/cn";
 
 export function ComposerMenuRow({
@@ -19,25 +19,26 @@ export function ComposerMenuRow({
   selected?: boolean;
 } & ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
-    <button
-      type={type}
+    <BuiButton
+      variant="ghost"
+      htmlType={type}
       {...rest}
       className={cn(
-        "flex w-full items-center gap-2.5 px-3 py-2 text-start",
-        selected && "bg-raised/50",
+        "flex h-auto w-full items-center justify-start gap-2.5 rounded-[8px] px-2.5 py-2 text-start font-normal whitespace-normal",
+        selected && "bg-bui-hover",
         className,
       )}
     >
       <span className="shrink-0">{icon}</span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-[14px] font-medium text-ink">{name}</span>
+        <span className="block truncate text-[13.5px] font-medium text-bui-ink">{name}</span>
         {description ? (
-          <span dir="auto" className="block truncate text-xs text-ink-secondary">
+          <span dir="auto" className="block truncate text-xs text-bui-muted">
             {description}
           </span>
         ) : null}
       </span>
-      <span className="shrink-0 text-end text-xs text-ink-secondary">{kind}</span>
-    </button>
+      <span className="shrink-0 text-end text-xs text-bui-faint">{kind}</span>
+    </BuiButton>
   );
 }

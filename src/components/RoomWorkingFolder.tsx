@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Folder, FolderOpen } from "lucide-react";
+import { BuiButton, BuiInput } from "@/beautiful";
 import { api, type Group } from "@/state/store";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -39,32 +40,32 @@ export function RoomWorkingFolder({ group, heading = true }: { group: Group; hea
   };
 
   return (
-    <div data-room-working-folder className="rounded-xl bg-card p-4">
+    <div data-room-working-folder className="rounded-xl bg-bui-surface p-4 ring-[0.5px] ring-bui-line">
       {heading && <>
-        <div className="text-[15px] font-medium text-ink">{t("room.folder.title")}</div>
-        <div className="mt-0.5 text-[13px] text-ink-secondary">{t("room.folder.detail")}</div>
+        <div className="text-[15px] font-medium text-bui-ink">{t("room.folder.title")}</div>
+        <div className="mt-0.5 text-[13px] text-bui-muted">{t("room.folder.detail")}</div>
       </>}
       {locked ? (
         <div className={cn(heading && "mt-3")}>
-          <div className="truncate rounded-lg border border-hairline/40 bg-inset px-3 py-2 font-mono text-[13px] text-ink" title={shownCwd}>
-            {shownCwd ? shortPath(shownCwd, home) : <span className="text-ink-secondary">{t("room.folder.own")}</span>}
+          <div className="truncate rounded-lg border border-bui-line bg-bui-inset px-3 py-2 font-mono text-[13px] text-bui-ink" title={shownCwd}>
+            {shownCwd ? shortPath(shownCwd, home) : <span className="text-bui-muted">{t("room.folder.own")}</span>}
           </div>
-          <div className="mt-2 text-[12px] text-ink-secondary">
+          <div className="mt-2 text-[12px] text-bui-muted">
             {t("room.folder.locked")}
           </div>
         </div>
       ) : canPick ? (
         <div className={cn("flex items-center gap-2", heading && "mt-3")}>
-          <div className="min-w-0 flex-1 truncate rounded-lg border border-hairline/40 bg-inset px-3 py-2 font-mono text-[13px] text-ink" title={group.cwd}>
-            {group.cwd ? shortPath(group.cwd, home) : <span className="text-ink-secondary">{t("room.folder.own")}</span>}
+          <div className="min-w-0 flex-1 truncate rounded-lg border border-bui-line bg-bui-inset px-3 py-2 font-mono text-[13px] text-bui-ink" title={group.cwd}>
+            {group.cwd ? shortPath(group.cwd, home) : <span className="text-bui-muted">{t("room.folder.own")}</span>}
           </div>
-          <button onClick={() => void pick()} disabled={saving} className="flex shrink-0 items-center gap-1.5 rounded-lg bg-raised px-3 py-2 text-[13px] text-ink interaction:bg-raised/50 disabled:opacity-50">
+          <BuiButton onClick={() => void pick()} disabled={saving} className="shrink-0">
             <FolderOpen size={14} /> {t("room.folder.choose")}
-          </button>
+          </BuiButton>
           {group.cwd && (
-            <button onClick={() => void save(null)} disabled={saving} className="shrink-0 rounded-lg px-2 py-2 text-[13px] text-ink-secondary hover:text-ink disabled:opacity-50">
+            <BuiButton variant="ghost" onClick={() => void save(null)} disabled={saving} className="shrink-0 text-bui-muted hover:text-bui-ink">
               {t("keys.clear")}
-            </button>
+            </BuiButton>
           )}
         </div>
       ) : (
@@ -75,19 +76,19 @@ export function RoomWorkingFolder({ group, heading = true }: { group: Group; hea
             void save((draft ?? group.cwd ?? "").trim() || null);
           }}
         >
-          <input
-            className="w-full rounded-lg border border-hairline/40 bg-inset px-3 py-2.5 font-mono text-[13px] text-ink placeholder:text-ink-secondary focus:outline-none"
+          <BuiInput
+            className="w-full flex-1 font-mono"
             aria-label={t("room.folder.title")}
             placeholder={t("room.folder.placeholder")}
             value={draft ?? group.cwd ?? ""}
-            onChange={(e) => setDraft(e.target.value)}
+            onChange={setDraft}
           />
-          <button type="submit" disabled={saving || draft === null} className="shrink-0 rounded-lg bg-raised px-3 py-2 text-[13px] text-ink interaction:bg-raised/50 disabled:opacity-50">
+          <BuiButton htmlType="submit" disabled={saving || draft === null} className="shrink-0">
             {t("common.save")}
-          </button>
+          </BuiButton>
         </form>
       )}
-      {error && <div className="mt-2 text-[12px] text-danger">{error}</div>}
+      {error && <div className="mt-2 text-[12px] text-bui-danger">{error}</div>}
     </div>
   );
 }
@@ -102,23 +103,26 @@ export function RoomWorkingFolderChip({ group, onToggle }: { group: Group; onTog
   const folder = roomWorkingFolder(group);
   if (!folder) {
     return (
-      <button
+      <BuiButton
+        variant="ghost"
+        size="sm"
         onClick={onToggle}
-        className="rounded-md p-1.5 text-ink-secondary interaction:bg-raised/50 hover:text-ink"
+        className="size-7 rounded-md p-0 text-bui-muted interaction:bg-bui-hover hover:text-bui-ink"
         title={t("room.folder.chipTitle")}
       >
         <Folder size={14} />
-      </button>
+      </BuiButton>
     );
   }
   return (
-    <button
+    <BuiButton
+      size="sm"
       onClick={onToggle}
-      className="flex max-w-[180px] items-center gap-1.5 rounded-full border border-hairline/40 bg-raised/60 px-2.5 py-1 text-[13px] text-ink-secondary interaction:bg-raised/50 hover:text-ink"
+      className="max-w-[180px] rounded-full text-bui-muted hover:text-bui-ink"
       title={t("chat.workingFolder", { folder: folder.path })}
     >
       <Folder size={12} />
       <span className="truncate font-mono">{folder.name}</span>
-    </button>
+    </BuiButton>
   );
 }

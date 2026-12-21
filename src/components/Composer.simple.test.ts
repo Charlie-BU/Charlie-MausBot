@@ -104,7 +104,7 @@ describe("the composer", () => {
   it("groups attachments and approvals under + and keeps the split call button", () => {
     render({ bot });
     click(plus());
-    expect(container.querySelector('[data-tour="composer"]')!.className.split(" ")).toEqual(expect.arrayContaining(["rounded-2xl", "bg-composer", "ring-[0.5px]", "shadow-(--shadow-float)"]));
+    expect(container.querySelector('[data-tour="composer"]')!.className.split(" ")).toEqual(expect.arrayContaining(["rounded-2xl", "bg-bui-surface", "ring-[0.5px]", "ring-bui-strong", "shadow-bui-overlay"]));
     expect(document.querySelector('[data-menu-key="attach"]')).not.toBeNull();
     expect(document.querySelector('[data-menu-key="approval"]')).not.toBeNull();
     expect(fixture.call).toMatchObject({ placement: "composer" });
@@ -141,11 +141,11 @@ describe("the composer", () => {
     render({ bot: { ...bot, color: "teal" } });
     const send = sendButton()!;
     expect(send.className.split(" ")).toContain("size-8");
-    expect(send.className).toContain("bg-composer-action text-composer-action-ink");
+    expect(send.className).toContain("bui-btn-primary");
     expect(send.className).not.toContain("hover:opacity-");
     restoreComposerDraft(`group:${room.id}:${room.threadId}`, { text: "hello room", attachments: [] });
     render({ group: room, members: [bot, peer] });
-    expect(sendButton()!.className).toContain("bg-composer-action text-composer-action-ink");
+    expect(sendButton()!.className).toContain("bui-btn-primary");
   });
 
   it("keeps the room's Goal menu entry and its header call button", () => {
@@ -172,7 +172,7 @@ describe("the composer", () => {
       type("Okay I have done my outreach.\nAnother line of text.");
       expect(classes("[data-composer-editor]")).toEqual(expect.arrayContaining(["order-first", "basis-full"]));
       expect(classes("[data-composer-row]")).toContain("flex-wrap");
-      expect(classes("[data-composer-actions]")).toContain("ml-auto");
+      expect(classes("[data-composer-actions]")).toContain("ms-auto");
       type("Okay I have done my outreach.");
       expect(stacked()).toBe(false);
       expect(classes("[data-composer-row]")).not.toContain("flex-wrap");

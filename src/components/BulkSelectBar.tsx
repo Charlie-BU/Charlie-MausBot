@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { BuiButton } from "@/beautiful";
 import { t } from "@/lib/i18n";
 import { archivedIds, chunkIds, clearSelection, clickRow, isTickable, olderThanIds, selectAll, summarizeDelete, type DeleteResponse, type SelectableRow } from "@/lib/bulk-select";
 import { api, type Action, type BotAnnouncement, type Group } from "@/state/store";
@@ -72,7 +73,7 @@ export function bulkDeleteOutcome(outcome: BulkDeleteResult): string {
 
 const OLDER_DAYS = 30;
 
-const chip = "rounded-full border border-hairline/50 px-2.5 py-0.5 text-[11px] text-ink-secondary interaction:bg-raised/50 hover:text-ink disabled:opacity-40";
+const chip = "h-6 rounded-full px-2.5 text-[11px] font-normal text-bui-muted hover:text-bui-ink";
 
 /** Each render hands `forRows` the rows the list shows, in display order, so ranges and filters touch only visible rows. */
 export function useBulkSelect() {
@@ -103,11 +104,11 @@ export function BulkSelectFilters({ rows, selected, now, onChange, onDone }: {
 }) {
   const add = (ids: string[]) => onChange(new Set([...selected, ...ids]));
   return <div className="flex flex-wrap items-center gap-1 px-2 pb-1.5 pt-1" role="group" aria-label={t("task.bulk.select")}>
-    <button type="button" className={chip} onClick={() => onChange(selectAll(rows))}>{t("task.bulk.selectAll")}</button>
-    <button type="button" className={chip} onClick={() => add(olderThanIds(rows, OLDER_DAYS, now))}>{t("task.bulk.older", { days: OLDER_DAYS })}</button>
-    <button type="button" className={chip} onClick={() => add(archivedIds(rows))}>{t("task.bulk.archived")}</button>
-    <button type="button" className={chip} disabled={selected.size === 0} onClick={() => onChange(clearSelection())}>{t("task.bulk.clear")}</button>
-    <button type="button" onClick={onDone} className="ml-auto rounded px-1.5 py-0.5 text-[11px] font-medium text-accent hover:underline">{t("task.bulk.done")}</button>
+    <BuiButton size="xs" className={chip} onClick={() => onChange(selectAll(rows))}>{t("task.bulk.selectAll")}</BuiButton>
+    <BuiButton size="xs" className={chip} onClick={() => add(olderThanIds(rows, OLDER_DAYS, now))}>{t("task.bulk.older", { days: OLDER_DAYS })}</BuiButton>
+    <BuiButton size="xs" className={chip} onClick={() => add(archivedIds(rows))}>{t("task.bulk.archived")}</BuiButton>
+    <BuiButton size="xs" className={chip} disabled={selected.size === 0} onClick={() => onChange(clearSelection())}>{t("task.bulk.clear")}</BuiButton>
+    <BuiButton variant="link" size="xs" onClick={onDone} className="ms-auto px-1.5 py-0.5 text-[11px] font-medium">{t("task.bulk.done")}</BuiButton>
   </div>;
 }
 
@@ -151,22 +152,19 @@ export function BulkSelectBar({ rows, selected, maxDeletable, freshConversation,
       setConfirming(false);
     });
   };
-  return <div className="sticky bottom-0 z-10 -mx-1 border-t border-hairline/40 bg-panel px-2 py-1.5">
-    <span role="status" className="block text-[11px] text-ink-secondary">
+  return <div className="sticky bottom-0 z-10 -mx-1 border-t border-dashed border-bui-line bg-bui-canvas px-2 py-1.5">
+    <span role="status" className="block text-[11px] text-bui-muted">
       {result ?? (overLimit ? t("task.bulk.channelLimit") : "")}
     </span>
     <div className="flex items-center gap-2">
-      <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-ink">{t("task.bulk.selected", { count })}</span>
-      <button type="button" disabled={count === 0 || pending || retitling} onClick={() => onChange(clearSelection())}
-        className="rounded-md px-2.5 py-1 text-[12px] text-ink-secondary interaction:bg-raised/50 hover:text-ink disabled:opacity-40">{t("task.bulk.cancel")}</button>
-      {onRetitle && <button type="button" disabled={count === 0 || pending || retitling} aria-busy={retitling || undefined} onClick={retitle}
-        className="rounded-md px-2.5 py-1 text-[12px] font-medium text-ink interaction:bg-raised/50 disabled:opacity-40">
+      <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-bui-ink tabular-nums">{t("task.bulk.selected", { count })}</span>
+      <BuiButton variant="ghost" size="xs" disabled={count === 0 || pending || retitling} onClick={() => onChange(clearSelection())}>{t("task.bulk.cancel")}</BuiButton>
+      {onRetitle && <BuiButton size="xs" disabled={count === 0 || pending || retitling} aria-busy={retitling || undefined} onClick={retitle}>
         {retitling ? t("task.bulk.retitling") : t("task.bulk.retitle")}
-      </button>}
-      <button type="button" disabled={count === 0 || overLimit || pending || retitling} aria-busy={pending || undefined} onClick={() => setConfirming(true)}
-        className="rounded-md bg-danger px-2.5 py-1 text-[12px] font-medium text-white hover:brightness-110 disabled:opacity-40">
+      </BuiButton>}
+      <BuiButton variant="primary" danger size="xs" disabled={count === 0 || overLimit || pending || retitling} aria-busy={pending || undefined} onClick={() => setConfirming(true)}>
         {pending ? t("task.bulk.deleting") : t("task.bulk.delete", { count })}
-      </button>
+      </BuiButton>
     </div>
     <ConfirmDialog open={confirming} title={t("task.bulk.confirmTitle", { count })} body={body} confirmLabel={t("task.bulk.delete", { count })}
       pending={pending} onCancel={() => { if (!pending) setConfirming(false); }} onConfirm={run} />
@@ -192,10 +190,10 @@ export function ThreadListFooter({ bulk, rows, selected, total, canShowAll, canS
     return <BulkSelectBar rows={rows} selected={selected} maxDeletable={maxDeletable} freshConversation={freshConversation} onChange={bulk.setSelected} onDelete={onDelete} onRetitle={onRetitle} />;
   }
   if (!canShowAll && !onShowFewer && !canSelect) return null;
-  const link = "inline-flex h-7 items-center text-[13px] font-medium leading-4 text-ink-secondary hover:text-ink";
-  return <div className="flex items-center justify-between pl-6 pr-2">
-    {canShowAll ? <button type="button" onClick={onShowAll} className={link}>{t("task.showAll", { count: total })}</button>
-      : onShowFewer ? <button type="button" data-sidebar-show-fewer onClick={onShowFewer} className={link}>{t("task.showFewer")}</button> : <span />}
-    {canSelect && <button type="button" onClick={bulk.start} className={link}>{t("task.bulk.select")}</button>}
+  const link = "inline-flex h-7 items-center text-[13px] font-medium leading-4 text-bui-muted hover:no-underline hover:text-bui-ink";
+  return <div className="flex items-center justify-between ps-6 pe-2">
+    {canShowAll ? <BuiButton variant="text" onClick={onShowAll} className={link}>{t("task.showAll", { count: total })}</BuiButton>
+      : onShowFewer ? <BuiButton variant="text" data-sidebar-show-fewer onClick={onShowFewer} className={link}>{t("task.showFewer")}</BuiButton> : <span />}
+    {canSelect && <BuiButton variant="text" onClick={bulk.start} className={link}>{t("task.bulk.select")}</BuiButton>}
   </div>;
 }

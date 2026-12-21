@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { BuiButton, BuiInput } from "@/beautiful";
 
 import { api, useStore, type ConfigStatus } from "@/state/store";
 import { liveDisclosure, liveKeyCopy } from "@/lib/call-mode";
@@ -56,7 +57,7 @@ export function LiveKeySetup({ onSaved, onSaving, locked = false, compact = fals
   return (
     <form
       className={cn(
-        "flex flex-col gap-2.5 rounded-xl border border-hairline bg-panel p-4 text-left",
+        "flex flex-col gap-2.5 rounded-xl border border-bui-line bg-bui-surface p-4 text-start",
         compact ? "w-full" : "w-[420px] max-w-[90vw]",
       )}
       onSubmit={(event) => {
@@ -64,27 +65,28 @@ export function LiveKeySetup({ onSaved, onSaving, locked = false, compact = fals
         void save();
       }}
     >
-      <div className="text-[14px] font-medium text-ink">{t(copy.title)}</div>
-      <div className="text-[13px] leading-[1.45] text-ink-secondary">{t(copy.explain)}</div>
-      <div className="text-[13px] leading-[1.45] text-ink-secondary">{liveDisclosure({ cloudHome: state.config?.cloudHome === true, azure, custom, fish, gemini, elevenlabs })}</div>
-      <input
+      <div className="text-[14px] font-medium text-bui-ink">{t(copy.title)}</div>
+      <div className="text-[13px] leading-[1.45] text-bui-muted">{t(copy.explain)}</div>
+      <div className="text-[13px] leading-[1.45] text-bui-muted">{liveDisclosure({ cloudHome: state.config?.cloudHome === true, azure, custom, fish, gemini, elevenlabs })}</div>
+      <BuiInput
         type="password"
         autoComplete="off"
         spellCheck={false}
         value={key}
-        onChange={(event) => setKey(event.target.value)}
+        onChange={setKey}
         placeholder={azure || custom || fish || gemini ? "…" : elevenlabs ? "sk_…" : "sk-…"}
         aria-label={t(copy.field)}
-        className="rounded-lg border border-hairline bg-inset px-3 py-2 text-[13px] text-ink outline-none focus:border-accent/60"
       />
-      {error && <div className="text-[12px] text-danger">{error}</div>}
-      <button
-        type="submit"
+      {error && <div className="text-[12px] text-bui-danger">{error}</div>}
+      <BuiButton
+        variant="primary"
+        size="sm"
+        htmlType="submit"
         disabled={!key.trim() || saving || locked}
-        className="self-start rounded-lg bg-accent px-3 py-1.5 text-[13px] font-medium text-white hover:brightness-110 disabled:opacity-50"
+        className="self-start"
       >
         {saving ? t("call.live.keySaving") : compact ? t("common.save") : t("call.live.keySaveAndCall")}
-      </button>
+      </BuiButton>
     </form>
   );
 }

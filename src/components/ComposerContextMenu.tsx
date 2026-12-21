@@ -1,3 +1,4 @@
+import { BuiButton } from "@/beautiful";
 import { OverlayPresence } from "@/components/ModalPresence";
 import { useEffect, useRef, useState } from "react";
 import { Gauge, RotateCcw, Shrink } from "lucide-react";
@@ -14,8 +15,8 @@ import type { ContextBreakdown } from "../../shared/context-breakdown";
 import { useContextAction } from "./ContextWarning";
 import { MENU_ICON, MENU_LABEL, MENU_NOTE, MENU_ROW, MENU_SEPARATOR, MENU_SHEET } from "./menu-recipe";
 
-const TONE_INK: Record<ContextTone, string> = { quiet: "", warning: "text-warning", danger: "text-danger" };
-const TONE_FILL: Record<ContextTone, string> = { quiet: "bg-ink-tertiary", warning: "bg-warning", danger: "bg-danger" };
+const TONE_INK: Record<ContextTone, string> = { quiet: "", warning: "text-bui-warning", danger: "text-bui-danger" };
+const TONE_FILL: Record<ContextTone, string> = { quiet: "bg-bui-faint", warning: "bg-bui-warning", danger: "bg-bui-danger" };
 const RING = 16;
 const RING_RADIUS = 6;
 const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
@@ -42,18 +43,18 @@ function Meter({ reading, name, detailed }: { reading: ContextReading; name?: st
   return (
     <div data-context-meter={reading.percent ?? ""} className="flex flex-col gap-1.5 px-2 py-1">
       <div className="flex items-baseline gap-3 text-[13px] leading-[18px]">
-        <span className={cn("min-w-0 truncate font-medium tabular-nums", TONE_INK[reading.tone] || "text-ink")}>{name ?? used}</span>
-        <span className="ms-auto shrink-0 text-[12px] leading-4 tabular-nums text-ink-tertiary">
+        <span className={cn("min-w-0 truncate font-medium tabular-nums", TONE_INK[reading.tone] || "text-bui-ink")}>{name ?? used}</span>
+        <span className="ms-auto shrink-0 text-[12px] leading-4 tabular-nums text-bui-faint">
           {name ? used : reading.percent === undefined ? "" : tokens}
         </span>
       </div>
       {reading.percent !== undefined && (
-        <div aria-hidden="true" className="h-1 overflow-hidden rounded-full bg-ink/[0.08]">
+        <div aria-hidden="true" className="h-1 overflow-hidden rounded-full bg-bui-hover-strong">
           <div className={cn("h-full rounded-full", TONE_FILL[reading.tone])} style={{ width: `${Math.min(100, reading.percent)}%` }} />
         </div>
       )}
       {name && detailed && reading.percent !== undefined && (
-        <div className="min-w-0 truncate text-[12px] leading-4 tabular-nums text-ink-tertiary">{tokens}</div>
+        <div className="min-w-0 truncate text-[12px] leading-4 tabular-nums text-bui-faint">{tokens}</div>
       )}
     </div>
   );
@@ -64,8 +65,8 @@ function Breakdown({ rows }: { rows: ContextRow[] }) {
     <dl data-context-breakdown className="flex flex-col gap-1 px-2 py-1 text-[12px] leading-4">
       {rows.map((row) => (
         <div key={row.id} className="flex items-baseline gap-3">
-          <dt className={cn("min-w-0 truncate", row.id === "free" ? "text-ink-tertiary" : "text-ink-secondary")}>{contextRowLabel(row.id)}</dt>
-          <dd className="ms-auto shrink-0 tabular-nums text-ink-tertiary">
+          <dt className={cn("min-w-0 truncate", row.id === "free" ? "text-bui-faint" : "text-bui-muted")}>{contextRowLabel(row.id)}</dt>
+          <dd className="ms-auto shrink-0 tabular-nums text-bui-faint">
             {t("contextMenu.rowShare", { tokens: formatTokens(row.tokens), percent: row.percent })}
           </dd>
         </div>
@@ -141,18 +142,18 @@ function ChatContext({ bot, messages, reading, breakdown, detailed, onDone }: { 
       {rows && <Breakdown rows={rows} />}
       {breakdown?.autoCompact === true && <p className={MENU_NOTE}>{t("contextMenu.providerCompacts")}</p>}
       <div className={MENU_SEPARATOR} />
-      <button type="button" data-context-compact className={MENU_ROW} disabled={!idle || compactedSinceReading(messages)}
+      <BuiButton variant="ghost" data-context-compact className={cn(MENU_ROW, "font-normal")} disabled={!idle || compactedSinceReading(messages)}
         title={t(bot.busy ? "contextWarning.busy" : "contextMenu.compactHint")}
         onClick={() => compact.run(`/api/bots/${bot.id}/compact`, { threadId: bot.threadId })}>
         <Shrink size={16} className={MENU_ICON} />
         <span className="min-w-0 truncate">{compact.pending ? t("contextWarning.compacting") : t("contextMenu.compact")}</span>
-      </button>
-      <button type="button" data-context-fresh className={MENU_ROW} disabled={!idle}
+      </BuiButton>
+      <BuiButton variant="ghost" data-context-fresh className={cn(MENU_ROW, "font-normal")} disabled={!idle}
         title={t(bot.busy ? "contextWarning.busy" : "chat.startFresh.hint")}
         onClick={() => { fresh.run(`/api/bots/${bot.id}/start-fresh`, { threadId: bot.threadId }); onDone(); }}>
         <RotateCcw size={16} className={MENU_ICON} />
         <span className="min-w-0 truncate">{t("chat.startFresh")}</span>
-      </button>
+      </BuiButton>
     </>
   );
 }
@@ -170,11 +171,11 @@ function RoomContext({ group, members, detailed }: { group: Group; members: read
           <Meter reading={reading} name={bot.name} detailed={detailed} />
           {requested
             ? <p className={MENU_NOTE}>{t("contextWarning.roomRequested")}</p>
-            : <button type="button" data-context-compact className={MENU_ROW} disabled={pending} title={t("contextWarning.roomHint")}
+            : <BuiButton variant="ghost" data-context-compact className={cn(MENU_ROW, "font-normal")} disabled={pending} title={t("contextWarning.roomHint")}
               onClick={() => { setTarget(bot.id); run(`/api/groups/${group.id}/members/${bot.id}/compact`, {}); }}>
               <Shrink size={16} className={MENU_ICON} />
               <span className="min-w-0 truncate">{pending && target === bot.id ? t("contextWarning.compacting") : t("contextMenu.compact")}</span>
-            </button>}
+            </BuiButton>}
         </div>
       ))}
     </>
@@ -202,11 +203,11 @@ export function ComposerContextMenu({ bot, chatHistory, group, members, classNam
   const name = fullest?.percent === undefined ? t("contextMenu.title") : t("contextMenu.button", { percent: fullest.percent });
   return (
     <span ref={root} data-composer-context className="relative flex shrink-0">
-      <button ref={trigger} type="button" aria-label={name} title={name} aria-haspopup="dialog" aria-expanded={open}
+      <BuiButton variant="ghost" ref={trigger} aria-label={name} title={name} aria-haspopup="dialog" aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
-        className={cn("flex shrink-0 items-center justify-center rounded-full", className, fullest && TONE_INK[fullest.tone], open && "bg-ink/[0.09] text-ink")}>
+        className={cn("flex shrink-0 items-center justify-center rounded-full p-0", className, fullest && TONE_INK[fullest.tone], open && "bg-bui-hover-strong text-bui-ink")}>
         {fullest?.percent === undefined ? <Gauge size={16} /> : <ContextRing percent={fullest.percent} />}
-      </button>
+      </BuiButton>
       <OverlayPresence>{open && (
         <div ref={panel} role="dialog" tabIndex={-1} aria-label={t("contextMenu.title")} data-context-panel
           className={cn("animate-pop-in absolute bottom-full end-0 z-50 mb-2 max-h-[min(28rem,calc(100dvh-8rem))] w-72 max-w-[calc(100vw-1.5rem)] overflow-y-auto overscroll-contain outline-none", MENU_SHEET)}>

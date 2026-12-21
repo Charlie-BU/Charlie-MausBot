@@ -96,6 +96,26 @@ const surfaces = [
   "onboarding/SharedWorkspaceHint", "onboarding/SignInPill", "onboarding/Spotlight", "onboarding/WelcomeFlow",
   "onboarding/WelcomeGate", "onboarding/beats/OrganisationRow", "onboarding/beats/shared",
   "settings/plan-parts", "whats-new/TeamPicture", "whats-new/TeamsPopup", "whats-new/WhatsNewPopup",
+  "BulkSelectBar", "CachedChatImage", "ChatErrorBanner", "ChatFindBar", "ChatLinks", "ChatMarkdown", "ChatMoreMenu",
+  "ChatNoticeLine", "CitationUI", "CodeBlock", "Composer", "ComposerAttachments", "ComposerContextMenu",
+  "ComposerEditor", "ComposerMenuRow", "ComposerPlusMenu", "ComposerSendButton", "CopyImageButton", "CursorMark",
+  "DaySeparator", "ExportTranscriptMenu", "FadeLine", "ForkMessage", "ForkPanel", "GrokBotMark", "HermesMark",
+  "ImageLoading", "InlineMessageEdit", "JumpToLatestButton", "LinkHoverCard", "MarkdownTable", "MentionMenu",
+  "MentionText", "MentionTextarea", "MessageActions", "MessageBoundary", "NewConversationInstead",
+  "NewMessagesDivider", "PinnedCircleThreads", "PinnedMessagesMenu", "RawMarkdownToggle", "Reactions", "RenameTitle",
+  "ReplyQuote", "RevealOriginalMenu", "RichMessageRow", "SlashCommandMenu", "SpeakButton", "StreamingText",
+  "TaskPicker", "ThreadChip", "ThreadLinkMenu", "ThreadRefs", "TranscriptAnnouncer", "VoiceNoteBubble",
+  "WorkingIndicator", "chat-v2/ChatPins", "chat-v2/ChatV2", "chat-v2/ExchangeTimeline", "chat-v2/UnloadedReplyQuote",
+  "conversation-share/ConversationShareDialogs", "conversation-share/ShareRowItems", "message-menu", "thread-approval",
+  "AnswerField", "ApprovalCard", "AskCard", "BurstCard", "CallRecordRow", "CallSheet", "CallView",
+  "CancelledTurnRow", "DigestChip", "FailedTurnFix", "FailedTurnRow", "FirstReplyRescueRow", "GoalRunCard",
+  "GroupCallView", "GroupUsageChip", "GroupView", "HandoffReply", "HelperIntro", "HelperSetup",
+  "LendingActivity", "LiveCallBar", "LiveCallHost", "LiveCallPill", "LiveKeyNeeded", "LiveKeySetup",
+  "ManageMembersPanel", "OpenFilesButton", "OptionsCardRow", "PartlyDoneRow", "PendingApproval",
+  "QuestionCard", "RoomBulletin", "RoomChiefAbsent", "RoomClusterLabel", "RoomFarMembers", "RoomHeader",
+  "RoomHoldsBanner", "RoomMoreMenu", "RoomQueueList", "RoomWorkingFolder", "SavedStepsRow",
+  "SecretRequestCard", "SetupOffer", "SignInRequestCard", "SkillRequestPreview", "StackedMauses",
+  "StatusActivityRow", "ToolActivity", "TurnNarrationRun", "TurnPresence", "VoiceSetupDialog",
 ].map(name => `${name}.tsx`).concat(
   readdirSync("src/components/inbox").filter(name => name.endsWith(".tsx")).map(name => `inbox/${name}`),
 );
@@ -116,9 +136,11 @@ it("keeps legacy UI confined to screens still awaiting migration", () => {
   expect(legacy.sort()).toEqual(legacyScreens);
 });
 
-// Remote IME composition and the hidden form bridge require direct DOM controls.
+// Remote IME composition, mirror-measured mention fields, CSS ::details-content disclosure, and the hidden form bridge require direct DOM controls.
 const directControls: Record<string, string[]> = {
   "browser/StreamSurface.tsx": ["textarea"],
+  "chat-v2/ExchangeTimeline.tsx": ["details", "summary"],
+  "MentionTextarea.tsx": ["textarea"],
   "Select.tsx": ["select"],
 };
 

@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { Check } from "lucide-react";
 import { BuiAlert, BuiButton, BuiChoiceRow, SegmentedControl } from "@/beautiful";
+import { cn } from "@/lib/cn";
 import { AnswerField } from "./AnswerField";
 import { InboxRequest } from "./inbox/InboxRequest";
 import { useStore, type Message } from "@/state/store";
@@ -208,6 +209,7 @@ export function QuestionCard({
     );
   }
 
+  const submitPrimary = askPrimary(asker?.color);
   return (
     <AskCard
       ariaLabel={t("question.aria.card")}
@@ -215,15 +217,15 @@ export function QuestionCard({
       title={title ?? (asker ? t("question.card.named", { name: asker.name }) : t("question.card.title"))}
       meta={!single ? t("question.progress", { answered: answered.filter(Boolean).length, count: questions.length }) : undefined}
       footer={needsSubmit && current.options.length > 0 ? (
-        <button type="button" onClick={() => send(drafts)} disabled={!complete || sending} {...askPrimary(asker?.color)}>
+        <BuiButton variant="text" onClick={() => send(drafts)} disabled={!complete || sending} className={cn(submitPrimary.className, "h-auto whitespace-normal hover:no-underline")} style={submitPrimary.style}>
           {multi && single ? t("question.done") : questions.length > 1 ? t("question.submitAll") : t("question.submit")}
-        </button>
+        </BuiButton>
       ) : undefined}
     >
-      {card.questionRequest?.origin === "output" && <p className="-mt-1 mb-2 text-[12px] text-ink-secondary">{t("question.origin.badge")}</p>}
+      {card.questionRequest?.origin === "output" && <p className="-mt-1 mb-2 text-[12px] text-bui-muted">{t("question.origin.badge")}</p>}
       {questions.length > 1 && questionTabs}
-      {!title && <ExpandableText text={current.question} className="mb-3 text-[15px] leading-[22px] text-ink" />}
-      {multi && <p className="-mt-1 mb-2 text-[12px] text-ink-tertiary">{t("question.multiHint")}</p>}
+      {!title && <ExpandableText text={current.question} className="mb-3 text-[15px] leading-[22px] text-bui-ink" />}
+      {multi && <p className="-mt-1 mb-2 text-[12px] text-bui-faint">{t("question.multiHint")}</p>}
       {current.options.length > 0 && (
         <div data-quiet={typedPast || undefined}>
           <AskChoices
@@ -281,16 +283,16 @@ function DecidedQuestion({ threadId, asker, card, questions }: { threadId: strin
       <AskSettledLine
         ariaLabel={t("question.aria.card")}
         action={!open ? (
-          <button type="button" onClick={() => setOpen(true)} className={STATUS_TEXT_ACTION}>{t(picked === undefined ? "question.decided.answer" : "question.decided.change")}</button>
+          <BuiButton variant="text" onClick={() => setOpen(true)} className={STATUS_TEXT_ACTION}>{t(picked === undefined ? "question.decided.answer" : "question.decided.change")}</BuiButton>
         ) : undefined}
       >
         {picked === undefined ? t("question.decided.deciding", { name })
-          : picked ? <><span>{t("question.decided.picked", { name })}</span> <span className="text-ink-secondary">{picked}</span></>
+          : picked ? <><span>{t("question.decided.picked", { name })}</span> <span className="text-bui-muted">{picked}</span></>
             : t("question.decided.own", { name })}
       </AskSettledLine>
       {open && (
         <div className="mt-2">
-          <p dir="auto" className="mb-2 text-[13px] leading-[18px] text-ink-secondary">{question}</p>
+          <p dir="auto" className="mb-2 text-[13px] leading-[18px] text-bui-muted">{question}</p>
           <AskReply label={question} placeholder={t("question.answerPlaceholder")} color={asker?.color} value={draft} onChange={setDraft}
             onSend={send} sending={state === "sending"} maxLength={MAX_CUSTOM_ANSWER} />
           {state === "failed" && <AskError>{t("ask.error")}</AskError>}
@@ -316,17 +318,17 @@ function SettledQuestion({ card, questions }: { card: NonNullable<Message["card"
     <AskSettledLine
       ariaLabel={t("question.aria.card")}
       action={many && full ? (
-        <button type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)} className={STATUS_TEXT_ACTION}>
+        <BuiButton variant="text" aria-expanded={open} onClick={() => setOpen((value) => !value)} className={STATUS_TEXT_ACTION}>
           {open ? t("question.hideDetails") : t("question.details")}
-        </button>
+        </BuiButton>
       ) : undefined}
       detail={open && full && (
-        <div dir="auto" className="ms-[22px] mt-1.5 whitespace-pre-wrap break-words rounded-xl bg-ink/[0.045] px-3 py-2 text-[13px] leading-5 text-ink-secondary">
+        <div dir="auto" className="ms-[22px] mt-1.5 whitespace-pre-wrap break-words rounded-xl bg-bui-inset px-3 py-2 text-[13px] leading-5 text-bui-muted">
           {full}
         </div>
       )}
     >
-      {many || !line.value ? <span>{line.label}{line.value && <span className="text-ink-secondary"> · {line.value}</span>}</span> : settledAnswer(line.value, choices)}
+      {many || !line.value ? <span>{line.label}{line.value && <span className="text-bui-muted"> · {line.value}</span>}</span> : settledAnswer(line.value, choices)}
     </AskSettledLine>
   );
 }

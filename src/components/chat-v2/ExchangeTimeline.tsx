@@ -114,9 +114,9 @@ function Exchange({ label, contents }: { label: string; contents: ReactNode[] })
   const motion = useMenuMotion(open);
   return <details onToggle={event => setOpen(event.currentTarget.open)} className="v2-exchange">
       <summary><MessagesSquare size={15} aria-hidden /> <span>{label}</span>
-        <span className="text-ink-tertiary">· {t("chat.v2.records", { count: contents.length })}</span><ChevronRight size={14} aria-hidden /></summary>
+        <span className="text-bui-faint">· {t("chat.v2.records", { count: contents.length })}</span><ChevronRight size={14} aria-hidden /></summary>
       <div className="min-h-0 overflow-clip" inert={!open} aria-hidden={!open || undefined}>
-        {motion.shown && <div className="grid min-w-0 gap-2 border-s border-hairline ps-3 pt-2">{contents}</div>}
+        {motion.shown && <div className="grid min-w-0 gap-2 border-s border-bui-line ps-3 pt-2">{contents}</div>}
       </div>
     </details>;
 }

@@ -1,4 +1,5 @@
 import { Children, createElement, isValidElement, type ReactElement, type ReactNode } from "react";
+import { BuiButton } from "@/beautiful";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Bot } from "@/state/store";
@@ -63,7 +64,7 @@ type Props = { children?: ReactNode; onClick?: () => void; [key: string]: unknow
 function findButton(tree: ReactNode): ReactElement<Props> | undefined {
   for (const child of Children.toArray(tree)) {
     if (!isValidElement<Props>(child)) continue;
-    if (child.type === "button" && child.props["data-call-button"]) return child;
+    if ((child.type === "button" || child.type === BuiButton) && child.props["data-call-button"]) return child;
     const found = findButton(child.props.children);
     if (found) return found;
   }
@@ -103,7 +104,7 @@ describe("composer call button", () => {
   it("is a Send-sized filled button with a waveform, labelled for the bot", () => {
     const { html, button } = render();
     expect(button.props["aria-label"]).toBe("Call Pepper");
-    expect(String(button.props.className).split(" ")).toEqual(expect.arrayContaining(["size-8", "rounded-l-3xl", "rounded-r-lg", "active:rounded-3xl", "transition-[color,background,border-radius]", "bg-control"]));
+    expect(String(button.props.className).split(" ")).toEqual(expect.arrayContaining(["size-8", "rounded-s-3xl", "rounded-e-lg", "active:rounded-3xl", "transition-[color,background,border-radius]", "bg-bui-inset"]));
     expect(html).toContain("lucide-audio-lines");
     expect(html).not.toContain("lucide-phone");
   });
@@ -132,7 +133,7 @@ describe("composer call button", () => {
     fixture.onCall = "pepper";
     const { html, button } = render();
     expect(button.props["aria-label"]).toBe("Hang up on Pepper");
-    expect(String(button.props.className)).toContain("bg-danger");
+    expect(String(button.props.className)).toContain("bg-bui-red");
     expect(html).toContain("lucide-phone-off");
     button.props.onClick!();
     expect(fixture.endCall).toHaveBeenCalledWith("pepper");
@@ -159,7 +160,7 @@ describe("composer call button", () => {
     configureLiveMedia({ getUserMedia });
     const { html, button } = render();
     expect(button.props["aria-label"]).toBe("Live call with Pepper");
-    expect(html).not.toContain("bg-warning");
+    expect(html).not.toContain("bg-bui-orange");
     button.props.onClick!();
     expect(getUserMedia).toHaveBeenCalledTimes(1);
     expect(liveMedia()).toMatchObject({ phase: "starting", botId: "pepper" });
@@ -173,7 +174,7 @@ describe("composer call button", () => {
       fixture.host = host;
       const { html, button } = render();
       expect(button.props["aria-label"], host).toBe("Live call with Pepper");
-      expect(html, host).not.toContain("bg-warning");
+      expect(html, host).not.toContain("bg-bui-orange");
       expect(html, host).not.toContain("Call unavailable");
       expect(html, host).not.toContain("Choose This computer");
     }
@@ -190,9 +191,9 @@ describe("composer call button", () => {
     const button = findButton(tree)!;
     const classes = String(button.props.className).split(" ");
     expect(classes).toEqual(expect.arrayContaining(["size-7", "rounded-full"]));
-    expect(classes).not.toContain("text-white");
-    expect(classes).not.toContain("rounded-l-3xl");
-    expect(classes).not.toContain("bg-control");
+    expect(classes).not.toContain("text-bui-paper");
+    expect(classes).not.toContain("rounded-s-3xl");
+    expect(classes).not.toContain("bg-bui-inset");
     expect(button.props.style).toEqual({ backgroundColor: "#8057c8", color: "#ffffff" });
     expect(html).toContain("lucide-audio-lines");
     expect(html).not.toContain('aria-label="Call mode"');
@@ -203,7 +204,7 @@ describe("composer call button", () => {
     renderToStaticMarkup(createElement(() => {
       const element = CallButton({ bot, placement: "composer", inverse: true }) as ReactElement<Parameters<typeof CallTargetButton>[0]>;
       const button = findButton(CallTargetButton(element.props))!;
-      expect(button.props.className).toContain("bg-composer-action text-composer-action-ink");
+      expect(button.props.className).toContain("bg-bui-ink text-bui-contrast");
       expect(button.props.className).not.toContain("hover:opacity-");
       return null;
     }));
@@ -219,7 +220,7 @@ describe("composer call button", () => {
     }
     renderToStaticMarkup(createElement(Capture));
     const button = findButton(tree)!;
-    expect(String(button.props.className)).toContain("bg-danger");
+    expect(String(button.props.className)).toContain("bg-bui-red");
     expect(button.props.style).toBeUndefined();
   });
 

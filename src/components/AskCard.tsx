@@ -1,5 +1,6 @@
 import { useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { ArrowUp, Check, Clock3, LoaderCircle, Square, X } from "lucide-react";
+import { BuiButton, BuiTextArea } from "@/beautiful";
 import { botButton, type BotButton } from "@/lib/bot-button";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -14,14 +15,14 @@ export type Asker = Pick<Bot, "name" | "color"> & Partial<Pick<Bot, "avatarUrl" 
 
 export function AskHeader({ asker, line, origin }: { asker: Asker; line: string; origin?: { label: string; hint: string; open(): void } }) {
   return (
-    <div data-ask-header="" className="flex min-w-0 items-center gap-1.5 text-[13px] leading-[18px] text-ink-secondary">
+    <div data-ask-header="" className="flex min-w-0 items-center gap-1.5 text-[13px] leading-[18px] text-bui-muted">
       <span aria-hidden="true" className="flex shrink-0"><BotAvatar bot={asker} state="happy" size={16} animated={false} motion="none" motionKey={0} label="" /></span>
       <span dir="auto" className="min-w-0 truncate">{line}</span>
       {origin && (
-        <button type="button" onClick={origin.open} aria-label={origin.hint} title={origin.hint}
-          className="-ms-1 min-w-0 shrink truncate rounded-md px-1 text-ink-tertiary interaction:bg-raised/50 hover:text-ink-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">
+        <BuiButton variant="text" onClick={origin.open} aria-label={origin.hint} title={origin.hint}
+          className="-ms-1 h-auto min-w-0 shrink truncate rounded-md px-1 py-0 font-normal text-bui-faint shadow-none hover:no-underline interaction:bg-bui-hover hover:text-bui-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bui-brand">
           · {origin.label}
-        </button>
+        </BuiButton>
       )}
     </div>
   );
@@ -76,27 +77,28 @@ export function AskCard({
     >
       {header && <div className="mb-1.5 pe-6">{header}</div>}
       <div className="flex min-w-0 items-start gap-2">
-        {icon && <span aria-hidden="true" className="mt-[3px] flex shrink-0 text-ink-secondary">{icon}</span>}
-        <div className="min-w-0 flex-1 break-words text-[15px] font-medium leading-[22px] text-ink">
+        {icon && <span aria-hidden="true" className="mt-[3px] flex shrink-0 text-bui-muted">{icon}</span>}
+        <div className="min-w-0 flex-1 break-words text-[15px] font-medium leading-[22px] text-bui-ink">
           <bdi dir="auto">{title}</bdi>
         </div>
-        {meta && <span className="mt-0.5 shrink-0 text-[12px] tabular-nums text-ink-tertiary">{meta}</span>}
+        {meta && <span className="mt-0.5 shrink-0 text-[12px] tabular-nums text-bui-faint">{meta}</span>}
         {onDismiss && dismissLabel && (
-          <button
-            type="button"
+          <BuiButton
+            variant="ghost"
+            size="xs"
             onClick={onDismiss}
             aria-label={dismissLabel}
             title={dismissLabel}
             className={cn(
-              "-me-1.5 flex size-7 shrink-0 items-center justify-center rounded-full text-ink-tertiary interaction:bg-raised/50 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus pointer-coarse:size-9",
+              "-me-1.5 flex size-7 shrink-0 items-center justify-center rounded-full p-0 text-bui-faint interaction:bg-bui-hover hover:text-bui-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bui-brand pointer-coarse:size-9",
               header ? "-mt-7" : "-mt-0.5",
             )}
           >
             <X size={15} />
-          </button>
+          </BuiButton>
         )}
       </div>
-      {explanation && <div className="mt-1 text-[14px] leading-5 text-ink-secondary">{explanation}</div>}
+      {explanation && <div className="mt-1 text-[14px] leading-5 text-bui-muted">{explanation}</div>}
       {children && <div className="mt-3">{children}</div>}
       {footer && <div className="mt-3 flex flex-wrap items-center justify-end gap-2">{footer}</div>}
     </div>
@@ -112,16 +114,16 @@ export function AskDetail({ text, mono = false, label }: { text: string; mono?: 
       <div
         dir="auto"
         aria-label={label}
-        className={cn("rounded-xl bg-ink/[0.045] px-3 py-2 text-ink-secondary [overflow-wrap:anywhere]",
+        className={cn("rounded-xl bg-bui-inset px-3 py-2 text-bui-muted [overflow-wrap:anywhere]",
           mono ? "font-mono text-[12px] leading-[18px] whitespace-pre-wrap" : "whitespace-pre-wrap text-[13px] leading-5",
           long && !open && "line-clamp-3")}
       >
         {text}
       </div>
       {long && (
-        <button type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)} className={cn(ASK_QUIET_BUTTON, "mt-1 -ms-2")}>
+        <BuiButton variant="text" aria-expanded={open} onClick={() => setOpen((value) => !value)} className={cn(ASK_QUIET_BUTTON, "mt-1 -ms-2 hover:no-underline")}>
           {open ? t("question.showLess") : t("ask.detail.more")}
-        </button>
+        </BuiButton>
       )}
     </div>
   );
@@ -150,9 +152,9 @@ export function AskChoices({ choices, label, onPick, sending = null, picked = []
       {choices.map((choice) => {
         const on = picked.includes(choice.label) || sending === choice.label;
         return (
-          <button
+          <BuiButton
             key={choice.label}
-            type="button"
+            variant="text"
             data-ask-choice=""
             {...(tag ? { [tag]: choice.label } : {})}
             role={multi ? "checkbox" : "radio"}
@@ -160,16 +162,16 @@ export function AskChoices({ choices, label, onPick, sending = null, picked = []
             aria-busy={sending === choice.label || undefined}
             disabled={disabled || (sending !== null && sending !== choice.label)}
             onClick={() => onPick(choice.label)}
-            className={cn(ASK_CHOICE, on ? "bg-ink/[0.08] ring-ink/25" : "enabled:interaction:bg-raised/50", quiet && !on && "text-ink-secondary")}
+            className={cn(ASK_CHOICE, "h-auto justify-between whitespace-normal font-normal shadow-none hover:no-underline", on ? "bg-bui-hover ring-bui-strong" : "enabled:interaction:bg-bui-hover", quiet && !on && "text-bui-muted")}
           >
             <span className="min-w-0 flex-1">
               <span dir="auto" className="block break-words [unicode-bidi:plaintext]">{choice.label}</span>
-              {choice.description && <span dir="auto" className="mt-0.5 block break-words text-[13px] leading-[18px] text-ink-secondary [unicode-bidi:plaintext]">{choice.description}</span>}
+              {choice.description && <span dir="auto" className="mt-0.5 block break-words text-[13px] leading-[18px] text-bui-muted [unicode-bidi:plaintext]">{choice.description}</span>}
             </span>
             {sending === choice.label
-              ? <LoaderCircle size={16} aria-hidden="true" className="shrink-0 text-ink-secondary motion-safe:animate-spin" />
-              : on && <Check size={16} strokeWidth={2.4} aria-hidden="true" className="shrink-0 text-ink" />}
-          </button>
+              ? <LoaderCircle size={16} aria-hidden="true" className="shrink-0 text-bui-muted motion-safe:animate-spin" />
+              : on && <Check size={16} strokeWidth={2.4} aria-hidden="true" className="shrink-0 text-bui-ink" />}
+          </BuiButton>
         );
       })}
     </div>
@@ -195,8 +197,9 @@ export function AskReply({ label, placeholder, color, onSend, sending = false, v
   };
   const button = askPrimary(color, ASK_ICON_SHAPE);
   return (
-    <form onSubmit={send} className="flex items-end gap-2 rounded-[16px] bg-ink/[0.045] py-1 pe-1 ps-3 ring-[0.5px] ring-ink/[0.14] focus-within:ring-ink/30">
-      <textarea
+    <form onSubmit={send} className="flex items-end gap-2 rounded-[16px] bg-bui-inset py-1 pe-1 ps-3 ring-[0.5px] ring-bui-line focus-within:ring-bui-strong">
+      <BuiTextArea
+        unstyled
         dir="auto"
         rows={1}
         value={value}
@@ -204,31 +207,31 @@ export function AskReply({ label, placeholder, color, onSend, sending = false, v
         aria-label={label}
         placeholder={placeholder}
         disabled={sending}
-        onChange={(event) => onChange(event.target.value)}
+        onChange={(next) => onChange(next)}
         onKeyDown={(event) => {
           if (event.key !== "Enter" || event.shiftKey || imeComposing(event.nativeEvent)) return;
           event.preventDefault();
           send();
         }}
-        className={cn("block min-h-8 flex-1 resize-none bg-transparent py-1.5 text-[14px] leading-5 text-ink outline-none placeholder:text-ink-tertiary [field-sizing:content] pointer-coarse:min-h-9",
+        className={cn("block min-h-8 flex-1 resize-none bg-transparent py-1.5 text-[14px] leading-5 text-bui-ink outline-none placeholder:text-bui-faint [field-sizing:content] pointer-coarse:min-h-9",
           multiline ? "max-h-40" : "max-h-28")}
       />
-      <button type="submit" disabled={!ready} aria-label={t("chat.send")} title={t("chat.send")} aria-busy={sending || undefined} {...button}>
+      <BuiButton htmlType="submit" variant="text" disabled={!ready} aria-label={t("chat.send")} title={t("chat.send")} aria-busy={sending || undefined} className={cn(button.className, "p-0 hover:no-underline")} style={button.style}>
         {sending ? <LoaderCircle size={16} aria-hidden="true" className="motion-safe:animate-spin" /> : <ArrowUp size={16} strokeWidth={2.4} aria-hidden="true" />}
-      </button>
+      </BuiButton>
     </form>
   );
 }
 
 /** Why an answer did not go, under the card, until the next try. */
 export function AskError({ children }: { children: ReactNode }) {
-  return <p role="alert" className="mt-2 text-[13px] leading-[18px] text-danger">{children}</p>;
+  return <p role="alert" className="mt-2 text-[13px] leading-[18px] text-bui-danger">{children}</p>;
 }
 
 export type AskSettledTone = "done" | "closed" | "stopped" | "expired";
 
 const SETTLED_ICON: Record<AskSettledTone, ReactNode> = {
-  done: <Check size={13} strokeWidth={2.4} className="text-success" />,
+  done: <Check size={13} strokeWidth={2.4} className="text-bui-success" />,
   closed: <X size={13} />,
   stopped: <Square size={11} strokeWidth={2.4} />,
   expired: <Clock3 size={13} />,
@@ -255,7 +258,7 @@ export function AskSettledLine({
       aria-label={ariaLabel}
       data-ask-card="settled" data-look="ask-card"
       data-tone={tone}
-      className="w-full max-w-[560px] text-start text-[13px] leading-[18px] text-ink-tertiary"
+      className="w-full max-w-[560px] text-start text-[13px] leading-[18px] text-bui-faint"
     >
       <div className="flex min-w-0 items-baseline gap-1.5">
         <span aria-hidden="true" className="w-4 shrink-0 text-center [&>svg]:inline-block [&>svg]:align-middle">
@@ -272,7 +275,7 @@ export function AskSettledLine({
 /** "You chose: …" when the answer is one of the choices, "You answered: …" for the person's own words. */
 export function settledAnswer(answer: string, choices: readonly string[]): ReactNode {
   const label = t(choices.includes(answer) ? "ask.settled.chose" : "ask.settled.answered");
-  return <><span>{label}</span> <span className="text-ink-secondary">{answer}</span></>;
+  return <><span>{label}</span> <span className="text-bui-muted">{answer}</span></>;
 }
 
 /**
@@ -285,9 +288,9 @@ const ASK_SHAPE =
 export const ASK_BUTTON_SHAPE =
   "inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 rounded-full px-4 py-1.5 text-center text-[14px] font-medium leading-5 transition-colors [&>svg]:shrink-0 disabled:cursor-not-allowed pointer-coarse:min-h-11";
 export const ASK_ICON_SHAPE = "inline-flex size-8 shrink-0 items-center justify-center rounded-full transition-colors disabled:cursor-not-allowed pointer-coarse:size-9";
-const ASK_LOOK = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-40";
+const ASK_LOOK = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bui-brand disabled:opacity-40";
 const ASK_CONTROL = `${ASK_SHAPE} ${ASK_LOOK}`;
-const ASK_PRIMARY_LOOK = `${ASK_LOOK} ui-button-primary bg-accent text-accent-ink hover:brightness-110`;
+const ASK_PRIMARY_LOOK = `${ASK_LOOK} bui-btn-primary bg-bui-ink text-bui-contrast hover:opacity-90`;
 
 export const ASK_PRIMARY_BUTTON = `${ASK_SHAPE} ${ASK_PRIMARY_LOOK}`;
 
@@ -297,23 +300,23 @@ export function askPrimary(color: MausColor | undefined, shape = ASK_BUTTON_SHAP
 }
 
 /** A card's other answers: Deny, Cancel, Not now. */
-export const ASK_SECONDARY_BUTTON = `${ASK_BUTTON_SHAPE} ${ASK_LOOK} bg-ink/[0.07] text-ink enabled:interaction:bg-raised/50`;
+export const ASK_SECONDARY_BUTTON = `${ASK_BUTTON_SHAPE} ${ASK_LOOK} bg-bui-inset text-bui-ink enabled:interaction:bg-bui-hover`;
 /** An extra option that should not compete with the answer: Always allow, Details. */
-export const ASK_QUIET_ANSWER = `${ASK_BUTTON_SHAPE} ${ASK_LOOK} text-ink-secondary enabled:interaction:bg-raised/50 enabled:hover:text-ink`;
+export const ASK_QUIET_ANSWER = `${ASK_BUTTON_SHAPE} ${ASK_LOOK} text-bui-muted enabled:interaction:bg-bui-hover enabled:hover:text-bui-ink`;
 
-const ASK_CHOICE = `flex min-h-10 w-full items-center gap-2.5 rounded-[12px] px-3.5 py-2 text-start text-[14px] leading-5 text-ink ring-[0.5px] ring-ink/[0.14] transition-colors ${ASK_LOOK} disabled:cursor-default pointer-coarse:min-h-11`;
+const ASK_CHOICE = `flex min-h-10 w-full items-center gap-2.5 rounded-[12px] px-3.5 py-2 text-start text-[14px] leading-5 text-bui-ink ring-[0.5px] ring-bui-line transition-colors ${ASK_LOOK} disabled:cursor-default pointer-coarse:min-h-11`;
 
 export const ASK_CHIP = `${ASK_CONTROL} max-w-full border`;
-export const ASK_CHIP_IDLE = "border-transparent bg-ink/[0.07] text-ink interaction:bg-raised/50";
-export const ASK_CHIP_PICKED = "border-accent bg-accent/15 text-ink";
+export const ASK_CHIP_IDLE = "border-bui-line bg-bui-inset text-bui-ink interaction:bg-bui-hover";
+export const ASK_CHIP_PICKED = "border-bui-ink bg-bui-ink text-bui-contrast";
 
-export const STATUS_TEXT_ACTION = "inline-block shrink-0 whitespace-nowrap bg-transparent text-ink-secondary underline-offset-2 enabled:hover:underline focus-visible:underline focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-60 [&>svg]:me-1 [&>svg]:inline-block [&>svg]:align-middle";
+export const STATUS_TEXT_ACTION = "inline-block h-auto shrink-0 whitespace-nowrap bg-transparent p-0 font-normal text-bui-muted shadow-none underline-offset-2 enabled:hover:underline focus-visible:underline focus-visible:outline-2 focus-visible:outline-bui-brand disabled:opacity-60 [&>svg]:me-1 [&>svg]:inline-block [&>svg]:align-middle";
 
 export const ASK_SMALL_PILL = ASK_CONTROL;
-export const ASK_QUIET_BUTTON = `${ASK_SMALL_PILL} -my-1 text-ink-tertiary interaction:bg-raised/50 hover:text-ink-secondary`;
+export const ASK_QUIET_BUTTON = `${ASK_SMALL_PILL} -my-1 bg-transparent shadow-none text-bui-faint interaction:bg-bui-hover hover:text-bui-muted`;
 
 export const ASK_FIELD =
-  "h-7 rounded-full border border-hairline/60 bg-inset px-3 text-[13px] leading-5 text-ink outline-none placeholder:text-ink-tertiary focus:border-accent disabled:opacity-60 pointer-coarse:h-9";
+  "h-7 rounded-full border border-bui-line bg-bui-inset px-3 text-[13px] leading-5 text-bui-ink outline-none placeholder:text-bui-faint focus:border-bui-strong disabled:opacity-60 pointer-coarse:h-9";
 
 export function returnFocusToComposer(): void {
   if (typeof requestAnimationFrame !== "function") return;

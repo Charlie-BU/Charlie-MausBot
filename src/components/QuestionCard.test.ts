@@ -92,7 +92,7 @@ describe("QuestionCard", () => {
   it("leads with the bot that asks, then the question in clear ink, then one button per choice", () => {
     const html = render(asked());
     expect(html).toContain("Ledger asks");
-    expect(html).toMatch(/text-ink"><bdi dir="auto">Should I apply the fix to the pricing page\?</);
+    expect(html).toMatch(/text-bui-ink"><bdi dir="auto">Should I apply the fix to the pricing page\?</);
     for (const choice of CHOICES) expect(html).toContain(`>${choice}</span>`);
     expect(html.match(/data-ask-choice=""/g)).toHaveLength(3);
     expect(html).not.toContain("aria-keyshortcuts");

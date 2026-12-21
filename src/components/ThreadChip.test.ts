@@ -100,7 +100,7 @@ describe("ThreadChip", () => {
       message: { ...receipt(), tool: { name: "Scout — cancelled: stopped by the person", ok: false } },
     }));
     expect(failed).toContain("Scout — cancelled: stopped by the person");
-    expect(failed).toMatch(/<button[^>]*class="[^"]*text-danger/);
-    expect(renderToStaticMarkup(createElement(ThreadChip, { message: receipt() }))).not.toContain("text-danger");
+    expect(failed).toMatch(/<button[^>]*class="[^"]*text-bui-danger/);
+    expect(renderToStaticMarkup(createElement(ThreadChip, { message: receipt() }))).not.toContain("text-bui-danger");
   });
 });

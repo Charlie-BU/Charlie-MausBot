@@ -1,5 +1,6 @@
 import type { RefObject } from "react";
 import { BookOpen, Sparkles, Target } from "lucide-react";
+import { BuiButton } from "@/beautiful";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { ComposerSlashCommand } from "@/lib/composer-commands";
@@ -21,28 +22,28 @@ export function SlashCommandMenu({ listRef, motion, commands, highlight, onPick,
       ref={listRef}
       role="listbox"
       aria-label={t("composer.commands.aria")}
-      className={cn("absolute bottom-full start-2 z-20 mb-2 max-h-80 w-80 max-w-[calc(100%-1rem)] overflow-x-hidden overflow-y-auto overscroll-contain rounded-xl border border-hairline/40 bg-raised shadow-lg", motion.className)} {...motion.exitProps}
+      className={cn("absolute bottom-full start-2 z-20 mb-2 max-h-80 w-80 max-w-[calc(100%-1rem)] overflow-x-hidden overflow-y-auto overscroll-contain rounded-[var(--radius-menu)] bg-bui-surface p-1 shadow-bui-overlay", motion.className)} {...motion.exitProps}
     >
-      <div className="border-b border-hairline/20 px-3 py-2 text-[11px] font-semibold tracking-wide text-ink-secondary">
+      <div className="border-b border-bui-line px-2.5 py-1.5 text-[11px] font-medium tracking-wide text-bui-faint">
         {t("composer.commands.title")}
       </div>
       {commands.map((command, index) => (
-        <button
+        <BuiButton
+          variant="ghost"
           id={`composer-slash-option-${index}`}
           key={`${command.kind}:${command.id}`}
           data-command-index={index}
-          type="button"
           role="option"
           aria-selected={index === highlight}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => onPick(command)}
           onMouseEnter={() => onHighlight(index)}
           className={cn(
-            "flex w-full items-center gap-3 px-3 py-2.5 text-start",
-            index === highlight ? "bg-raised-hover" : "",
+            "flex h-auto w-full items-center justify-start gap-3 rounded-[8px] px-2.5 py-2 text-start font-normal whitespace-normal",
+            index === highlight ? "bg-bui-hover" : "",
           )}
         >
-          <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-accent/10 text-accent">
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-bui-brand-tint text-bui-brand-ink">
             {command.kind === "skill" ? (
               <Sparkles size={15} aria-hidden="true" />
             ) : command.id === "goal" ? (
@@ -53,16 +54,16 @@ export function SlashCommandMenu({ listRef, motion, commands, highlight, onPick,
           </span>
           <span className="min-w-0 flex-1">
             <span className="flex min-w-0 items-center gap-2">
-              <span className="truncate text-[14px] font-medium text-accent">{command.label}</span>
+              <span className="truncate text-[13.5px] font-medium text-bui-brand-ink">{command.label}</span>
               {command.kind === "skill" && (
-                <span className="shrink-0 rounded-full bg-accent/10 px-1.5 text-[11px] font-medium leading-4 text-accent">{t("composer.command.skillTag")}</span>
+                <span className="shrink-0 rounded-full bg-bui-brand-tint px-1.5 text-[11px] font-medium leading-4 text-bui-brand-ink">{t("composer.command.skillTag")}</span>
               )}
             </span>
-            <span className="block truncate text-xs text-ink-secondary">
+            <span className="block truncate text-xs text-bui-muted">
               {command.description}
             </span>
           </span>
-        </button>
+        </BuiButton>
       ))}
     </div>
   );

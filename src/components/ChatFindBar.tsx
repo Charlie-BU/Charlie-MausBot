@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronUp, Search, X } from "lucide-react";
+import { BuiButton, BuiInput } from "@/beautiful";
 
 import { landOnSearchHit } from "@/lib/focus-message";
 import { t } from "@/lib/i18n";
@@ -89,13 +90,14 @@ export function ChatFindBar({ threadId, onClose, inForkPanel = false }: { thread
 
   return (
     <div className="w-full px-5 pb-2">
-      <div className="flex items-center gap-1.5 rounded-xl border border-hairline/50 bg-panel px-2 py-1.5 shadow-sm">
-        <Search size={15} className="shrink-0 text-ink-secondary" />
-        <input
+      <div className="flex items-center gap-1.5 rounded-xl bg-bui-surface px-2.5 py-1.5 shadow-bui-card">
+        <Search size={15} className="shrink-0 text-bui-muted" />
+        <BuiInput
+          unstyled
           ref={inputRef}
           dir="auto"
           value={query}
-          onChange={(event) => setQuery(event.target.value)}
+          onChange={(value) => setQuery(value)}
           onKeyDown={(event) => {
             if (imeComposing(event.nativeEvent)) { event.stopPropagation(); return; }
             if (event.key === "Escape") {
@@ -108,9 +110,9 @@ export function ChatFindBar({ threadId, onClose, inForkPanel = false }: { thread
           }}
           placeholder={t("chat.find.placeholder")}
           aria-label={t("chat.find.placeholder")}
-          className="min-w-0 flex-1 bg-transparent px-1 text-[13px] text-ink outline-none placeholder:text-ink-tertiary"
+          className="min-w-0 flex-1 bg-transparent px-1 text-[13px] text-bui-ink outline-none placeholder:text-bui-faint"
         />
-        <span className="min-w-[58px] text-right text-[12px] tabular-nums text-ink-secondary">
+        <span className="min-w-[58px] text-end text-[12px] tabular-nums text-bui-muted">
           {loading
             ? t("chat.find.searching")
             : query.trim()
@@ -119,32 +121,32 @@ export function ChatFindBar({ threadId, onClose, inForkPanel = false }: { thread
                 : t("chat.find.noResults")
               : ""}
         </span>
-        <button
-          type="button"
+        <BuiButton
+          variant="ghost"
+          size="xs"
           onClick={() => move(-1)}
           disabled={!hits.length}
           aria-label={t("chat.find.previous")}
-          className="rounded-md p-1 text-ink-secondary interaction:bg-raised/50 hover:text-ink disabled:opacity-30"
-        >
-          <ChevronUp size={15} />
-        </button>
-        <button
-          type="button"
+          icon={<ChevronUp size={15} />}
+          className="rounded-md"
+        />
+        <BuiButton
+          variant="ghost"
+          size="xs"
           onClick={() => move(1)}
           disabled={!hits.length}
           aria-label={t("chat.find.next")}
-          className="rounded-md p-1 text-ink-secondary interaction:bg-raised/50 hover:text-ink disabled:opacity-30"
-        >
-          <ChevronDown size={15} />
-        </button>
-        <button
-          type="button"
+          icon={<ChevronDown size={15} />}
+          className="rounded-md"
+        />
+        <BuiButton
+          variant="ghost"
+          size="xs"
           onClick={onClose}
           aria-label={t("chat.find.close")}
-          className="rounded-md p-1 text-ink-secondary interaction:bg-raised/50 hover:text-ink"
-        >
-          <X size={15} />
-        </button>
+          icon={<X size={15} />}
+          className="rounded-md"
+        />
       </div>
     </div>
   );

@@ -23,8 +23,8 @@ describe("AskCard", () => {
   it("puts the question in clear ink at reading size, under a header line in secondary ink that names the bot that asks", () => {
     const header = createElement(AskHeader, { asker: { name: "Ledger", color: "teal" }, line: "Ledger asks" });
     const html = renderToStaticMarkup(createElement(AskCard, { ariaLabel: "Q", header, title: "Should I apply the fix?" }));
-    expect(html).toMatch(/text-\[15px\] font-medium leading-\[22px\] text-ink"><bdi dir="auto">Should I apply the fix\?</);
-    expect(html).toMatch(/data-ask-header="" class="[^"]*text-\[13px\][^"]*text-ink-secondary[^"]*"/);
+    expect(html).toMatch(/text-\[15px\] font-medium leading-\[22px\] text-bui-ink"><bdi dir="auto">Should I apply the fix\?</);
+    expect(html).toMatch(/data-ask-header="" class="[^"]*text-\[13px\][^"]*text-bui-muted[^"]*"/);
     expect(html.indexOf("Ledger asks")).toBeLessThan(html.indexOf("Should I apply the fix?"));
   });
 
@@ -82,10 +82,10 @@ describe("the card's buttons", () => {
   it("are 36px tall, 44 on touch: the answer in the asking bot's colour, the rest quiet and neutral", () => {
     const primary = askPrimary("teal");
     expect(primary.className.split(" ")).toEqual(expect.arrayContaining(["bot-button", "min-h-9", "pointer-coarse:min-h-11"]));
-    expect(askPrimary(undefined).className.split(" ")).toEqual(expect.arrayContaining(["ui-button-primary", "min-h-9"]));
-    expect(ASK_SECONDARY_BUTTON.split(" ")).toEqual(expect.arrayContaining(["min-h-9", "pointer-coarse:min-h-11", "bg-ink/[0.07]", "text-ink"]));
+    expect(askPrimary(undefined).className.split(" ")).toEqual(expect.arrayContaining(["bui-btn-primary", "min-h-9"]));
+    expect(ASK_SECONDARY_BUTTON.split(" ")).toEqual(expect.arrayContaining(["min-h-9", "pointer-coarse:min-h-11", "bg-bui-inset", "text-bui-ink"]));
     expect(ASK_SECONDARY_BUTTON).not.toContain("danger");
-    expect(ASK_QUIET_ANSWER.split(" ")).toEqual(expect.arrayContaining(["min-h-9", "text-ink-secondary"]));
+    expect(ASK_QUIET_ANSWER.split(" ")).toEqual(expect.arrayContaining(["min-h-9", "text-bui-muted"]));
   });
 });
 
@@ -114,7 +114,7 @@ describe("AskSettledLine", () => {
     expect(html).toContain('aria-live="polite"');
     expect(html).toContain("You chose:");
     expect(html).toContain("Yes, only the footer text");
-    expect(html).toContain("text-success");
+    expect(html).toContain("text-bui-success");
     expect(renderToStaticMarkup(createElement(AskSettledLine, { children: settledAnswer("Not until tomorrow", ["Yes", "No"]) }))).toContain("You answered:");
     expect(renderToStaticMarkup(createElement(AskSettledLine, { tone: "stopped", children: "Stopped" }))).toContain('data-tone="stopped"');
     expect(renderToStaticMarkup(createElement(AskSettledLine, { tone: "expired", children: "Expired" }))).toContain('data-tone="expired"');

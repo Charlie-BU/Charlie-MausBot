@@ -74,10 +74,10 @@ describe("RoomMoreMenu, the Room panel's round ⋯", () => {
     const menu = menuOf(room());
     expect(menu.ariaLabel).toBe("More");
     expect(menu.trigger).toContain('data-testid="room-more"');
-    expect(menu.trigger).toMatch(/class="[^"]*\bsize-8\b[^"]*\brounded-full\b[^"]*\bbg-raised\/50\b/);
-    expect(menu.trigger).not.toContain("text-accent");
+    expect(menu.trigger).toMatch(/class="[^"]*\bsize-8\b[^"]*\brounded-full\b[^"]*\bbg-bui-hover\b/);
+    expect(menu.trigger).not.toContain("text-bui-brand");
     fixture.findOpen = true;
-    expect(menuOf(room()).trigger).toContain("text-accent");
+    expect(menuOf(room()).trigger).toContain("text-bui-brand");
     expect(item(room(), "find").active).toBe(true);
   });
 

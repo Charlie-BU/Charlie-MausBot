@@ -1,6 +1,6 @@
-import { BuiAlert, BuiChoiceRow, IconLoader } from "@/beautiful";
+import { BuiAlert, BuiButton, BuiCheckbox, BuiChoiceRow, IconLoader } from "@/beautiful";
 import { InboxRequest, InboxPrimary, InboxAction } from "./inbox/InboxRequest";
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { Check, KeyRound, LockKeyhole, LogIn, RefreshCw, X } from "lucide-react";
 
 export { SignInBanner } from "./SignInBanner";
@@ -86,7 +86,7 @@ export function SignInRequestCard({
   if (card.answeredInChat) {
     return (
       <AskSettledLine ariaLabel={t("signIn.title")}>
-        <span className="text-ink-secondary">{card.site}</span>
+        <span className="text-bui-muted">{card.site}</span>
         <span> · {t("signIn.answeredInChat")}</span>
       </AskSettledLine>
     );
@@ -95,7 +95,7 @@ export function SignInRequestCard({
   if (card.superseded || (stopped && !outcome)) {
     return (
       <AskSettledLine icon={<X size={13} />} ariaLabel={t("signIn.title")}>
-        <span className="text-ink-secondary">{card.site}</span>
+        <span className="text-bui-muted">{card.site}</span>
         <span> · {t(card.superseded ? "signIn.superseded" : "chat.turnStopped")}</span>
       </AskSettledLine>
     );
@@ -103,20 +103,20 @@ export function SignInRequestCard({
 
   if (outcome) {
     const retry = !card.resumed && !stopped && error ? (
-      <button type="button" onClick={() => void answer(outcome === "done" ? "done" : "cancel")} disabled={pending !== null}
-        className={cn(STATUS_TEXT_ACTION, "text-accent-text")}>
+      <BuiButton variant="text" onClick={() => void answer(outcome === "done" ? "done" : "cancel")} disabled={pending !== null}
+        className={cn(STATUS_TEXT_ACTION, "text-bui-link")}>
         {pending ? <IconLoader size={14} /> : <RefreshCw size={14} />}
         {t("signIn.retry")}
-      </button>
+      </BuiButton>
     ) : undefined;
     return (
       <AskSettledLine
         ariaLabel={t("signIn.title")}
-        icon={outcome === "cancelled" ? <X size={13} className="text-ink-tertiary" /> : card.resumed || stopped ? undefined : error ? <LogIn size={13} /> : <IconLoader size={13} />}
+        icon={outcome === "cancelled" ? <X size={13} className="text-bui-faint" /> : card.resumed || stopped ? undefined : error ? <LogIn size={13} /> : <IconLoader size={13} />}
         action={retry}
-        detail={error && <p role="alert" className="ms-[19px] mt-1 text-[12px] text-danger">{error}</p>}
+        detail={error && <p role="alert" className="ms-[19px] mt-1 text-[12px] text-bui-danger">{error}</p>}
       >
-        <span className="text-ink-secondary">{card.savedLogin
+        <span className="text-bui-muted">{card.savedLogin
           ? t("signIn.settled.saved", { site: card.savedLogin })
           : t(outcome === "done" ? "signIn.settled.done" : "signIn.settled.cancelled", { site: card.site })}</span>
         <span> · {card.resumed ? t("signIn.settled.resumed", { name: botName }) : stopped ? t("chat.turnStopped") : error ? t("signIn.settled.failed") : t("signIn.settled.waiting")}</span>
@@ -134,8 +134,12 @@ export function SignInRequestCard({
   let pageHost = card.site;
   try { pageHost = new URL(card.url).hostname; } catch {}
   const Card = inbox ? InboxRequest : AskCard;
-  const Primary = inbox ? InboxPrimary : "button";
-  const Action = inbox ? InboxAction : "button";
+  const primaryLook = askPrimary(color);
+  const renderAction = (onClick: () => void, icon: ReactNode, label: string) => inbox ? (
+    <InboxAction type="button" onClick={onClick} disabled={pending !== null}>{icon}{label}</InboxAction>
+  ) : (
+    <BuiButton variant="text" onClick={onClick} disabled={pending !== null} className={cn(ASK_CHIP, ASK_CHIP_IDLE, "hover:no-underline")}>{icon}{label}</BuiButton>
+  );
   return (
     <Card
       ariaLabel={t("signIn.cardLabel", { name: botName, site: card.site })}
@@ -143,36 +147,32 @@ export function SignInRequestCard({
       title={t("signIn.title")}
       stays
       footer={saving ? undefined : <>
-        <Action type="button" onClick={() => void answer("cancel")} disabled={pending !== null} className={cn(ASK_CHIP, ASK_CHIP_IDLE)}>
-          {pending === "cancel" ? <IconLoader size={14} /> : <X size={14} />}
-          {t("signIn.cancel")}
-        </Action>
-        <Action type="button" onClick={open} disabled={pending !== null} className={cn(ASK_CHIP, ASK_CHIP_IDLE)}>
-          <LogIn size={14} />
-          {t("signIn.open")}
-        </Action>
-        {canSave && (
-          <Action type="button" onClick={startSaving} disabled={pending !== null} className={cn(ASK_CHIP, ASK_CHIP_IDLE)}>
-            <KeyRound size={14} />
-            {t("signIn.saveLogin")}
-          </Action>
+        {renderAction(() => void answer("cancel"), pending === "cancel" ? <IconLoader size={14} /> : <X size={14} />, t("signIn.cancel"))}
+        {renderAction(open, <LogIn size={14} />, t("signIn.open"))}
+        {canSave && renderAction(startSaving, <KeyRound size={14} />, t("signIn.saveLogin"))}
+        {inbox ? (
+          <InboxPrimary type="button" onClick={() => void answer("done")} disabled={pending !== null}>
+            {pending === "done" ? <IconLoader size={14} /> : <Check size={14} />}
+            {t("signIn.done")}
+          </InboxPrimary>
+        ) : (
+          <BuiButton variant="text" onClick={() => void answer("done")} disabled={pending !== null} className={cn(primaryLook.className, "h-auto hover:no-underline")} style={primaryLook.style}>
+            {pending === "done" ? <IconLoader size={14} /> : <Check size={14} />}
+            {t("signIn.done")}
+          </BuiButton>
         )}
-        <Primary type="button" onClick={() => void answer("done")} disabled={pending !== null} {...askPrimary(color)}>
-          {pending === "done" ? <IconLoader size={14} /> : <Check size={14} />}
-          {t("signIn.done")}
-        </Primary>
       </>}
     >
-      <div dir="ltr" className={inbox ? undefined : "break-all text-[20px] font-semibold leading-7 text-ink"} data-testid="sign-in-site">{card.site}</div>
+      <div dir="ltr" className={inbox ? undefined : "break-all text-[20px] font-semibold leading-7 text-bui-ink"} data-testid="sign-in-site">{card.site}</div>
       {card.reason && (
-        <blockquote className={inbox ? undefined : "mt-1.5 border-s-2 border-hairline ps-2.5 text-[13px] leading-snug text-ink-secondary"}>
-          <bdi dir="auto">“{card.reason}”</bdi> <span className={inbox ? "bui-meta" : "text-ink-tertiary"}>— {botName}</span>
+        <blockquote className={inbox ? undefined : "mt-1.5 border-s-2 border-bui-line ps-2.5 text-[13px] leading-snug text-bui-muted"}>
+          <bdi dir="auto">“{card.reason}”</bdi> <span className={inbox ? "bui-meta" : "text-bui-faint"}>— {botName}</span>
         </blockquote>
       )}
       {canSave && !saving && <div className="mt-2.5"><VaultChoices inbox={inbox} kind="login" botId={botId} botName={botName} threadId={threadId} messageId={message.id} /></div>}
       {saving ? (
         <div className="mt-2.5" data-testid="sign-in-save">
-          <p className={inbox ? "bui-meta" : "mb-2 text-[13px] leading-snug text-ink-secondary"}>{mates.length
+          <p className={inbox ? "bui-meta" : "mb-2 text-[13px] leading-snug text-bui-muted"}>{mates.length
             ? t("signIn.save.noteShared", { name: botName, site: target?.site ?? pageHost, bots: mates.join(", ") })
             : t("signIn.save.note", { name: botName, site: target?.site ?? pageHost })}</p>
           <LoginForm inbox={inbox} submitLabel={t("signIn.save.submit")} autoFocus onCancel={() => setSaving(false)}
@@ -185,23 +185,23 @@ export function SignInRequestCard({
               <BuiChoiceRow multi checked={alsoThere} title={t("signIn.save.elsewhere", { host: target.signInHost })}
                 data-testid="sign-in-save-elsewhere" onClick={() => setAlsoThere(!alsoThere)} />
             ) : (
-              <label className="flex items-start gap-2 text-[13px] leading-snug text-ink" data-testid="sign-in-save-elsewhere">
-                <input type="checkbox" name="signInHost" className="mt-[2px]" checked={alsoThere} onChange={(event) => setAlsoThere(event.target.checked)} />
+              <label className="flex items-start gap-2 text-[13px] leading-snug text-bui-ink" data-testid="sign-in-save-elsewhere">
+                <BuiCheckbox name="signInHost" className="mt-[2px]" checked={alsoThere} onChange={(event) => setAlsoThere(event.target.checked)} />
                 <span dir="auto">{t("signIn.save.elsewhere", { host: target.signInHost })}</span>
               </label>
             ))}
           </LoginForm>
         </div>
-      ) : <p className={inbox ? "bui-meta" : "mt-2 text-[13px] leading-snug text-ink-secondary"}>{t(where, { name: botName })}</p>}
+      ) : <p className={inbox ? "bui-meta" : "mt-2 text-[13px] leading-snug text-bui-muted"}>{t(where, { name: botName })}</p>}
       {explained && (
-        <p role="note" className={inbox ? "bui-meta" : "mt-1.5 text-[13px] leading-snug text-ink"}>{t(here ? "signIn.local.explain" : "signIn.local.explainHost", { name: botName })}</p>
+        <p role="note" className={inbox ? "bui-meta" : "mt-1.5 text-[13px] leading-snug text-bui-ink"}>{t(here ? "signIn.local.explain" : "signIn.local.explainHost", { name: botName })}</p>
       )}
       {!saving && (
-        <p className={inbox ? "bui-meta" : "mt-2 flex items-center gap-1 text-[12px] text-ink-tertiary"}>
+        <p className={inbox ? "bui-meta" : "mt-2 flex items-center gap-1 text-[12px] text-bui-faint"}>
           <LockKeyhole size={11} aria-hidden="true" /> {t("signIn.private")}
         </p>
       )}
-      {error && (inbox ? <BuiAlert type="error" content={error} /> : <p role="alert" className="mt-2 text-[12px] text-danger">{error}</p>)}
+      {error && (inbox ? <BuiAlert type="error" content={error} /> : <p role="alert" className="mt-2 text-[12px] text-bui-danger">{error}</p>)}
     </Card>
   );
 }

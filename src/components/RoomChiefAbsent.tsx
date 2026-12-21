@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { BuiButton } from "@/beautiful";
 
 import { t } from "@/lib/i18n";
 import { api, useStore, type Group } from "@/state/store";
@@ -17,11 +18,11 @@ export function RoomChiefAbsent({ group }: { group: Group }) {
   };
   return (
     <div className="w-full px-5">
-      <p data-testid="room-chief-absent" className="mb-1 px-2 text-[12px] text-ink-secondary">
+      <p data-testid="room-chief-absent" className="mb-1 px-2 text-[12px] text-bui-muted">
         {t("room.chiefAbsent.hint", { name: chief.name })}{" "}
-        <button type="button" disabled={busy} onClick={add} className="cursor-pointer text-accent hover:underline disabled:cursor-default disabled:opacity-50">
+        <BuiButton variant="link" size="xs" disabled={busy} onClick={add} className="inline h-auto p-0 text-[12px] font-normal text-bui-link">
           {t("room.chiefAbsent.add", { name: chief.name })}
-        </button>
+        </BuiButton>
       </p>
     </div>
   );

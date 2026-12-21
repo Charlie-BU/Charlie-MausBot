@@ -1,6 +1,7 @@
 import { OverlayPresence } from "@/components/ModalPresence";
 import { useMemo, useState } from "react";
 import { AudioLines, ChevronRight } from "lucide-react";
+import { BuiButton } from "@/beautiful";
 
 import { formatCallDuration } from "../../shared/live-call";
 import { callRecordIsPartial, callRecordLines } from "@/lib/call-record";
@@ -34,25 +35,25 @@ export function CallRecordRow({ message, transcript, botName, threadId, busy, ha
         aria-label={t("chat.callRecord.label", { title, duration })}
         title={new Date(call.endedAt).toLocaleString(intlLocale())}
         onClick={() => setOpen(true)}
-        className="mx-auto flex w-fit max-w-[min(32rem,90%)] cursor-pointer flex-col items-center gap-1 rounded-2xl border border-hairline/40 bg-panel px-4 py-2 text-[13px] text-ink-secondary transition-colors hover:border-hairline interaction:bg-raised/50"
+        className="mx-auto flex w-fit max-w-[min(32rem,90%)] cursor-pointer flex-col items-center gap-1 rounded-2xl border border-bui-line bg-bui-surface px-4 py-2 text-[13px] text-bui-muted transition-colors hover:border-bui-strong interaction:bg-bui-hover"
       >
-        <button
-          type="button"
+        <BuiButton
+          variant="text"
           aria-haspopup="dialog"
           aria-label={t("chat.callRecord.open", { title })}
-          className="flex max-w-full items-center gap-2 rounded-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+          className="flex h-auto max-w-full items-center gap-2 rounded-md p-0 text-[13px] font-normal text-bui-muted shadow-none hover:no-underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bui-brand"
         >
-          <AudioLines size={14} aria-hidden="true" className="shrink-0 text-accent" />
-          <span className="min-w-0 truncate font-medium text-ink">{title}</span>
+          <AudioLines size={14} aria-hidden="true" className="shrink-0 text-bui-brand" />
+          <span className="min-w-0 truncate font-medium text-bui-ink">{title}</span>
           <span className="shrink-0 tabular-nums">{`· ${duration}`}</span>
-          <ChevronRight size={13} aria-hidden="true" className="-mr-1 shrink-0 text-ink-tertiary" />
-        </button>
+          <ChevronRight size={13} aria-hidden="true" className="-me-1 shrink-0 text-bui-faint" />
+        </BuiButton>
         {lines.length > 0 && (
           <ul className="flex max-w-full min-w-0 flex-col gap-0.5 text-[13px]">
             {lines.map((line) => <CallLineItem key={line.id} line={line} busy={busy} />)}
           </ul>
         )}
-        {partial && <p className="max-w-full text-center text-[12px] text-ink-tertiary">{t("chat.callRecord.partial")}</p>}
+        {partial && <p className="max-w-full text-center text-[12px] text-bui-faint">{t("chat.callRecord.partial")}</p>}
       </div>
       <OverlayPresence>{open && (
         <CallSheet

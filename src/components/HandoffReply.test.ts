@@ -20,14 +20,14 @@ describe("HandoffChip", () => {
     expect(markup).toContain("Mira replied");
     expect(markup).toContain('data-handoff-reply="h1"');
     expect(markup).toContain("Tests pass on main.");
-    expect(markup).toContain("<details");
+    expect(markup).toContain('aria-expanded="false"');
     expect(markup).toContain("Details: 412 passed.");
   });
 
   it("shows a one-line reply without a disclosure", () => {
     const markup = render(row("result", "Done."));
     expect(markup).toContain("Done.");
-    expect(markup).not.toContain("<details");
+    expect(markup).not.toContain('aria-expanded="false"');
   });
 
   it("keeps the plain chip for the request row and for a reply with no text", () => {
@@ -55,8 +55,8 @@ describe("HandoffChip", () => {
     const failed: Message = { ...row("result"), tool: { name: "Mira — failed: the build broke", ok: false } };
     const markup = render(failed);
     expect(markup).toContain("Mira — failed: the build broke");
-    expect(markup).toMatch(/<button[^>]*class="[^"]*text-danger/);
-    expect(render(row("result", "Done."))).not.toContain("text-danger");
+    expect(markup).toMatch(/<button[^>]*class="[^"]*text-bui-danger/);
+    expect(render(row("result", "Done."))).not.toContain("text-bui-danger");
   });
 
   it("shows the files a hand-off passed, and the ones a result returned, as chips under the row", () => {

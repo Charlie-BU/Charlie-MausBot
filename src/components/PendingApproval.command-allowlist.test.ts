@@ -1,4 +1,5 @@
 import { Children, createElement, isValidElement, type ReactElement, type ReactNode } from "react";
+import { BuiButton } from "@/beautiful";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Bot, Message } from "@/state/store";
@@ -30,7 +31,7 @@ function nodes(value: ReactNode): Node[] {
 function view(extra: Partial<NonNullable<Message["card"]>> = {}) {
   const pending = pendingApprovals([message(extra)])[0]!;
   const tree = PendingApprovalActions({ pending, bot, threadId: "thread-1", onCancelTurn: vi.fn() });
-  return { html: renderToStaticMarkup(tree), buttons: nodes(tree).filter((node) => node.type === "button") };
+  return { html: renderToStaticMarkup(tree), buttons: nodes(tree).filter((node) => node.type === "button" || node.type === BuiButton) };
 }
 
 beforeEach(() => { fixture.admin = true; fixture.dispatch.mockReset(); });
@@ -155,7 +156,7 @@ describe("remembering exact command approvals", () => {
 
   it("keeps the answers flat and finger-sized: a quiet extra, a neutral Deny and the one primary, a ring only for keyboard focus", () => {
     const tree = PendingApprovalActions({ pending: pendingApprovals([message()])[0]!, bot, threadId: "thread-1", onCancelTurn: vi.fn(), part: "primary" });
-    const classes = nodes(tree).filter((node) => node.type === "button").map((node) => String((node.props as { className?: string }).className));
+    const classes = nodes(tree).filter((node) => node.type === "button" || node.type === BuiButton).map((node) => String((node.props as { className?: string }).className));
     expect(classes).toHaveLength(3);
     for (const name of classes) {
       expect(name).not.toMatch(/(^|\s)(border|shadow|ring-\d)/);
@@ -165,11 +166,11 @@ describe("remembering exact command approvals", () => {
       expect(name).toContain("text-[14px] font-medium");
     }
     const [always, deny, allow] = classes;
-    expect(always).toContain("text-ink-secondary");
+    expect(always).toContain("text-bui-muted");
     expect(always).not.toMatch(/(^|\s)bg-/);
-    expect(deny).toContain("bg-ink/[0.07]");
+    expect(deny).toContain("bg-bui-inset");
     expect(deny).not.toContain("danger");
-    expect(allow).toContain("ui-button-primary");
+    expect(allow).toContain("bui-btn-primary");
   });
 
   it("shows the command whole, in a quiet mono block above the answers", () => {

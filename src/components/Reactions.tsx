@@ -1,5 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { SmilePlus } from "lucide-react";
+import { BuiButton } from "@/beautiful";
 import { REACTIONS, type Reaction } from "../../shared/reactions";
 import { ACTION_ICON, messageActionClass } from "@/components/MessageActions";
 import { usePopoverDismiss } from "@/hooks/use-popover-dismiss";
@@ -111,18 +112,18 @@ export function ReactAction({ threadId, message, badgeOnly }: { threadId: string
       className="relative"
       onBlur={(event) => { if (!(event.relatedTarget instanceof Node && rootRef.current?.contains(event.relatedTarget))) setOpen(false); }}
     >
-      <button
+      <BuiButton
+        variant="ghost"
         ref={buttonRef}
-        type="button"
         onClick={() => setOpen((value) => !value)}
         aria-label={t("chat.react")}
         title={t("chat.react")}
         aria-expanded={open}
         aria-controls={open ? id : undefined}
-        className={cn(messageActionClass, open && "bg-ink/10 text-ink")}
+        className={cn(messageActionClass, open && "bg-bui-hover-strong text-bui-ink")}
       >
         <SmilePlus {...ACTION_ICON} aria-hidden="true" />
-      </button>
+      </BuiButton>
       {open && (
         <div
           ref={rowRef}
@@ -131,14 +132,14 @@ export function ReactAction({ threadId, message, badgeOnly }: { threadId: string
           aria-label={t("chat.reactions")}
           onKeyDown={onKey}
           className={cn(
-            "popover-surface absolute bottom-full z-40 mb-1 flex animate-pop-in items-center gap-0.5 rounded-full border border-hairline/50 bg-menu p-1 shadow-2xl shadow-black/40",
+            "popover-surface absolute bottom-full z-40 mb-1 flex animate-pop-in items-center gap-0.5 rounded-full bg-bui-surface p-1 shadow-bui-overlay",
             end ? "end-0" : "start-0",
           )}
         >
           {REACTIONS.map((emoji) => (
-            <button
+            <BuiButton
               key={emoji}
-              type="button"
+              variant="ghost"
               aria-pressed={mine === emoji}
               aria-label={labelOf(emoji)}
               title={labelOf(emoji)}
@@ -147,12 +148,12 @@ export function ReactAction({ threadId, message, badgeOnly }: { threadId: string
                 close(true);
               }}
               className={cn(
-                "flex size-8 items-center justify-center rounded-full text-[18px] leading-none transition-transform hover:scale-110 interaction:bg-raised/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus motion-reduce:transition-none motion-reduce:hover:scale-100",
-                mine === emoji && "bg-accent/15",
+                "flex size-8 items-center justify-center rounded-full p-0 text-[18px] leading-none transition-transform hover:scale-110 hover:bg-bui-hover motion-reduce:transition-none motion-reduce:hover:scale-100",
+                mine === emoji && "bg-bui-brand-tint",
               )}
             >
               <span aria-hidden="true">{emoji}</span>
-            </button>
+            </BuiButton>
           ))}
         </div>
       )}
@@ -185,22 +186,22 @@ function Chips({ threadId, message, bots = [], align = "start", canReact = true,
       {shown.map(({ emoji, people, fresh }) => {
         const label = t("chat.reaction.chip", { reaction: labelOf(emoji), people: people.join(", ") });
         const chip = cn(
-          "flex items-center gap-1 rounded-full border px-2 py-0.5 text-[13px] leading-5",
+          "flex h-auto items-center gap-1 rounded-full border px-2 py-0.5 text-[13px] font-normal leading-5 shadow-none",
           fresh && "animate-pop-in",
-          badgeOnly ? "min-w-7 justify-center border-hairline/40 bg-composer px-1" : mine === emoji ? "border-accent/50 bg-accent/15" : "border-hairline/40 bg-panel",
+          badgeOnly ? "min-w-7 justify-center border-bui-line bg-bui-surface px-1" : mine === emoji ? "border-bui-brand/50 bg-bui-brand-tint" : "border-bui-line bg-bui-surface",
         );
         const face = (
           <>
             <span aria-hidden="true">{emoji}</span>
-            {people.length > 1 && <span aria-hidden="true" className="text-[12px] tabular-nums text-ink-secondary">{people.length}</span>}
+            {people.length > 1 && <span aria-hidden="true" className="text-[12px] tabular-nums text-bui-muted">{people.length}</span>}
           </>
         );
         return canReact && Object.hasOwn(LABEL, emoji) ? (
-          <button key={emoji} type="button" aria-pressed={mine === emoji} aria-label={label} title={people.join(", ")}
+          <BuiButton key={emoji} variant="ghost" aria-pressed={mine === emoji} aria-label={label} title={people.join(", ")}
             onClick={() => react(emoji as Reaction)}
-            className={cn(chip, "interaction:bg-raised/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus")}>
+            className={cn(chip, "hover:bg-bui-hover")}>
             {face}
-          </button>
+          </BuiButton>
         ) : (
           <span key={emoji} role="img" aria-label={label} title={people.join(", ")} className={chip}>{face}</span>
         );

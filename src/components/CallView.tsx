@@ -4,6 +4,7 @@ import { StreamingText } from "./StreamingText";
 // silence; the helper ends the stream.
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { AudioLines, Check, ChevronDown, Loader2, Phone, PhoneOff, X } from "lucide-react";
+import { BuiButton } from "@/beautiful";
 
 import { useShowThreads } from "@/lib/thread-preferences";
 import { openBot, useStore, visibleMessages, type Bot, type Message } from "@/state/store";
@@ -232,8 +233,9 @@ export function CallTargetButton({
   if (lineHeldElsewhere) return null;
   return (
     <div ref={rootRef} className="relative flex items-center gap-0.5">
-      <button
+      <BuiButton
         ref={buttonRef}
+        variant="text"
         disabled={liveElsewhere || (onLiveCall && media.phase === "ending")}
         onClick={() => {
           if (onLiveCall) {
@@ -259,37 +261,37 @@ export function CallTargetButton({
         data-call-button={placement}
         style={fill && !active ? { backgroundColor: fill, color: ink } : undefined}
         className={cn(
-          "relative flex shrink-0 items-center justify-center disabled:opacity-60",
-          round ? "rounded-full transition-[color,background,filter]" : "rounded-l-3xl rounded-r-lg active:rounded-3xl transition-[color,background,border-radius]",
+          "relative flex shrink-0 items-center justify-center p-0 shadow-none hover:no-underline disabled:opacity-60",
+          round ? "rounded-full transition-[color,background,filter]" : "rounded-s-3xl rounded-e-lg active:rounded-3xl transition-[color,background,border-radius]",
           composer && fill ? "size-7" : composer || placement === "panel" ? "size-8" : "size-9",
           active
-            ? "bg-danger text-white hover:brightness-110"
+            ? "bg-bui-red text-bui-paper hover:brightness-110"
             : inverse
-              ? "bg-composer-action text-composer-action-ink max-md:size-9 enabled:active:scale-95"
+              ? "bg-bui-ink text-bui-contrast max-md:size-9 enabled:active:scale-95"
             : fill
               ? "hover:brightness-110"
             : placement === "panel"
-              ? unavailable ? "bg-ink/[0.06] text-ink-tertiary hover:text-ink-secondary" : "bg-ink/[0.06] text-ink interaction:bg-raised/50"
+              ? unavailable ? "bg-bui-hover text-bui-faint hover:text-bui-muted" : "bg-bui-hover text-bui-ink interaction:bg-bui-pressed"
             : composer
               ? unavailable
-                ? "bg-control text-ink-tertiary hover:text-ink-secondary"
-                : "bg-control text-ink interaction:bg-raised/50"
+                ? "bg-bui-inset text-bui-faint hover:text-bui-muted"
+                : "bg-bui-inset text-bui-ink interaction:bg-bui-hover"
               : unavailable
-                ? "text-ink-tertiary interaction:bg-raised/50 hover:text-ink-secondary"
-                : "text-ink-secondary interaction:bg-raised/50 hover:text-ink",
+                ? "text-bui-faint interaction:bg-bui-hover hover:text-bui-muted"
+                : "text-bui-muted interaction:bg-bui-hover hover:text-bui-ink",
         )}
       >
         {active
           ? <PhoneOff size={composer || round ? 15 : 17} />
           : composer ? fill ? <AudioLines size={15} strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" /> : <AudioLines size={16} aria-hidden="true" /> : <Phone size={round ? 15 : 17} />}
         {unavailable && (
-          <span className="absolute right-1 top-1 size-1.5 rounded-full bg-warning ring-2 ring-app" aria-hidden="true" />
+          <span className="absolute end-1 top-1 size-1.5 rounded-full bg-bui-orange ring-2 ring-bui-page" aria-hidden="true" />
         )}
-      </button>
+      </BuiButton>
       {canLive && !round && (
-        <button
+        <BuiButton
           ref={chevronRef}
-          type="button"
+          variant="text"
           disabled={active || liveElsewhere}
           onClick={() => {
             const opening = !menuOpen;
@@ -302,14 +304,14 @@ export function CallTargetButton({
           aria-label={t("call.mode.menu")}
           title={t("call.mode.menu")}
           className={cn(
-              "grid place-content-center",
-              "bg-control w-8 interaction:bg-raised/50 text-ink-secondary hover:text-ink disabled:opacity-40 transition-colors",
-              "rounded-l-lg rounded-r-3xl active:rounded-3xl transition-[color,background,border-radius]",
+              "grid place-content-center p-0 shadow-none hover:no-underline",
+              "bg-bui-inset w-8 interaction:bg-bui-hover text-bui-muted hover:text-bui-ink disabled:opacity-40 transition-colors",
+              "rounded-s-lg rounded-e-3xl active:rounded-3xl transition-[color,background,border-radius]",
               composer ? "h-8" : "h-9"
             )}
         >
           <ChevronDown size={13} className={cn("transition-transform", menuOpen && "rotate-180")} />
-        </button>
+        </BuiButton>
       )}
 
       {menuOpen && (
@@ -331,7 +333,7 @@ export function CallTargetButton({
         <div
           ref={keyRef}
           id={keyId}
-          className={cn("animate-pop-in absolute right-0 z-30 max-h-[calc(100dvh-80px)] w-[340px] max-w-[90vw] overflow-y-auto overscroll-contain rounded-xl shadow-2xl", composer ? "bottom-full mb-1.5" : "top-full mt-1.5")}
+          className={cn("animate-pop-in absolute end-0 z-30 max-h-[calc(100dvh-80px)] w-[340px] max-w-[90vw] overflow-y-auto overscroll-contain rounded-xl shadow-bui-overlay", composer ? "bottom-full mb-1.5" : "top-full mt-1.5")}
         >
           <LiveKeyNeeded />
         </div>
@@ -342,26 +344,27 @@ export function CallTargetButton({
           id={helpId}
           role="group"
           aria-label={t("call.turns.unavailable")}
-          className={cn("absolute right-0 z-30 w-[280px]", composer ? "bottom-full mb-1.5" : "mt-1.5", "rounded-xl border border-hairline bg-panel p-3 text-left shadow-2xl", helpMotion.className)} {...helpMotion.exitProps}
+          className={cn("absolute end-0 z-30 w-[280px]", composer ? "bottom-full mb-1.5" : "mt-1.5", "rounded-xl border border-bui-strong bg-bui-elevated p-3 text-start shadow-bui-overlay", helpMotion.className)} {...helpMotion.exitProps}
         >
-          <div className="text-[13px] font-medium text-ink">{t("call.turns.unavailable")}</div>
-          <div className="mt-1 text-[12px] leading-[1.45] text-ink-secondary">{reason}</div>
+          <div className="text-[13px] font-medium text-bui-ink">{t("call.turns.unavailable")}</div>
+          <div className="mt-1 text-[12px] leading-[1.45] text-bui-muted">{reason}</div>
           {canLive && (
-            <button
-              type="button"
+            <BuiButton
+              size="sm"
               onClick={() => {
                 setCallMode("live");
                 start("live");
               }}
-              className="mt-2.5 mr-2 rounded-lg border border-hairline px-3 py-1.5 text-[12px] font-medium text-ink interaction:bg-raised/50"
+              className="mt-2.5 me-2"
               title={callModeHint("live", { cloudHome })}
             >
               {t("call.live.startInstead")}
-            </button>
+            </BuiButton>
           )}
           {voiceSetupRequired && setupBot && (
-            <button
-              type="button"
+            <BuiButton
+              variant="primary"
+              size="sm"
               aria-haspopup={remoteClient ? undefined : "dialog"}
               data-voice-setup-open
               onClick={() => {
@@ -373,10 +376,10 @@ export function CallTargetButton({
                 }
                 setVoiceSetupOpen(true);
               }}
-              className="mt-2.5 rounded-lg bg-accent px-3 py-1.5 text-[12px] font-medium text-accent-ink hover:brightness-110"
+              className="mt-2.5"
             >
               {t("call.voiceSetup.open")}
-            </button>
+            </BuiButton>
           )}
         </div>
       )}
@@ -422,14 +425,14 @@ export function CallModeMenu({ id, mode, onChoose, onClose, placement = "header"
         if (event.key === "Tab") onClose();
         else navigateThreadMenu(event);
       }}
-      className={cn("animate-pop-in absolute right-0 z-30 w-[280px] text-left", MENU_SHEET, placement === "composer" ? "bottom-full mb-1.5" : "top-full mt-1.5")}
+      className={cn("animate-pop-in absolute end-0 z-30 w-[280px] text-start", MENU_SHEET, placement === "composer" ? "bottom-full mb-1.5" : "top-full mt-1.5")}
     >
       {CALL_MODES.map((entry) => {
         const unavailable = entry.id === "turns" ? turnsUnavailable : null;
         return (
-          <button
+          <BuiButton
             key={entry.id}
-            type="button"
+            variant="text"
             role="menuitemradio"
             aria-checked={mode === entry.id}
             // aria-disabled, not disabled: arrow keys skip a disabled item, so its reason would never be read out.
@@ -438,18 +441,18 @@ export function CallModeMenu({ id, mode, onChoose, onClose, placement = "header"
               if (!unavailable) onChoose(entry.id);
             }}
             className={cn(
-              "flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left outline-none interaction:bg-raised/50 aria-disabled:cursor-default aria-disabled:hover:bg-transparent",
-              mode === entry.id && "bg-menu-active",
+              "flex h-auto w-full items-start justify-start gap-2 whitespace-normal rounded-md px-2 py-1.5 text-start font-normal shadow-none outline-none hover:no-underline interaction:bg-bui-hover aria-disabled:cursor-default aria-disabled:hover:bg-transparent",
+              mode === entry.id && "bg-bui-hover",
             )}
           >
             <span className="min-w-0 flex-1">
-              <span className={cn("block text-[14px] leading-[18px]", unavailable ? "text-ink-tertiary" : "text-ink")}>{t(entry.label)}</span>
-              <span className="mt-0.5 block text-[12px] leading-[1.4] text-ink-secondary">
+              <span className={cn("block text-[14px] leading-[18px]", unavailable ? "text-bui-faint" : "text-bui-ink")}>{t(entry.label)}</span>
+              <span className="mt-0.5 block text-[12px] leading-[1.4] text-bui-muted">
                 {unavailable ? `${unavailable.label}. ${unavailable.reason}` : callModeHint(entry.id, { cloudHome })}
               </span>
             </span>
-            {mode === entry.id && <Check size={14} className="mt-0.5 shrink-0 text-accent" aria-hidden="true" />}
-          </button>
+            {mode === entry.id && <Check size={14} className="mt-0.5 shrink-0 text-bui-ink" aria-hidden="true" />}
+          </BuiButton>
         );
       })}
     </div>
@@ -462,7 +465,7 @@ export function CallOverlay({ bot, transcript }: { bot: Bot; transcript?: Messag
   const onLiveCall = media.botId === bot.id && isLiveCallRunning(media.phase);
   if (!active || onLiveCall) return null;
   return (
-    <div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-5 overflow-y-auto bg-app/95 px-4 py-6 backdrop-blur-sm">
+    <div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-5 overflow-y-auto bg-bui-page/95 px-4 py-6 backdrop-blur-sm">
       <Call key="turns" bot={bot} transcript={transcript} />
     </div>
   );
@@ -779,30 +782,31 @@ function Call({ bot, transcript }: { bot: Bot; transcript?: Message[] }) {
 
   return (
     <>
-      <button
+      <BuiButton
+        variant="ghost"
         onClick={() => endCall(bot.id)}
         aria-label={t("call.live.hangUp")}
-        className="touch-hit absolute end-5 top-5 rounded-md p-2 text-ink-secondary interaction:bg-raised/50 hover:text-ink"
+        className="touch-hit absolute end-5 top-5 size-9 rounded-md p-0 text-bui-muted interaction:bg-bui-hover hover:text-bui-ink"
       >
         <X size={18} />
-      </button>
+      </BuiButton>
 
       <div className="flex max-h-[26dvh] items-center justify-center [&>*]:max-h-[26dvh] [&>*]:w-auto">
         <BotAvatar bot={bot} state={mascotState} size={220} animated trackPointer />
       </div>
 
       <div className="flex flex-col items-center gap-1.5 text-center">
-        <div className="text-[20px] font-medium text-ink">{bot.name}</div>
-        <div className="flex items-center gap-2 text-[14px] text-ink-secondary">
+        <div className="text-[20px] font-medium text-bui-ink">{bot.name}</div>
+        <div className="flex items-center gap-2 text-[14px] text-bui-muted">
           {(phase === "working" || phase === "sending") && <Loader2 size={13} className="animate-spin" />}
           {status}
         </div>
       </div>
 
-      <div className="min-h-[3.5rem] max-w-[560px] px-6 text-center text-[15px] leading-relaxed text-ink">
+      <div className="min-h-[3.5rem] max-w-[560px] px-6 text-center text-[15px] leading-relaxed text-bui-ink">
         {phase === "listening" ? (
           heard ? <StreamingText text={heard} /> : (
-            <span className="text-ink-secondary">
+            <span className="text-bui-muted">
               {pushToTalk ? t("call.turns.releaseToSend", { keys: pushToTalkKeys() }) : t("call.turns.saySomething")}
             </span>
           )
@@ -812,40 +816,43 @@ function Call({ bot, transcript }: { bot: Bot; transcript?: Message[] }) {
       </div>
 
       {note && (
-        <div className="flex max-w-[460px] flex-col items-center gap-2 text-center text-[13px] text-warning">
+        <div className="flex max-w-[460px] flex-col items-center gap-2 text-center text-[13px] text-bui-warning">
           <span>{note}</span>
-          <button
+          <BuiButton
+            size="sm"
             onClick={listen}
-            className="rounded-full border border-warning/40 px-3 py-1.5 text-[12px] interaction:bg-warning/10"
+            className="rounded-full border border-bui-orange/40 bg-transparent text-bui-warning shadow-none interaction:bg-bui-orange-tint"
           >
             {t("call.turns.tryMicrophone")}
-          </button>
+          </BuiButton>
         </div>
       )}
-      {speech.error && <div className="max-w-[420px] text-center text-[13px] text-danger">{speech.error}</div>}
+      {speech.error && <div className="max-w-[420px] text-center text-[13px] text-bui-danger">{speech.error}</div>}
 
       <div className="flex items-center gap-3">
         {speaker.isSpeaking() && (
-          <button
+          <BuiButton
             onClick={() => {
               sayGeneration.current += 1;
               speaker.stop();
               listen();
             }}
-            className="rounded-full border border-hairline/50 px-4 py-2 text-[14px] text-ink interaction:bg-raised/50"
+            className="rounded-full px-4 py-2 text-[14px]"
           >
             {t("call.turns.interrupt")}
-          </button>
+          </BuiButton>
         )}
-        <button
+        <BuiButton
+          danger
+          variant="primary"
           onClick={() => endCall(bot.id)}
-          className="flex items-center gap-2 rounded-full bg-danger px-5 py-2.5 text-[14px] font-medium text-white hover:brightness-110"
+          className="rounded-full px-5 py-2.5 text-[14px]"
         >
           <PhoneOff size={16} /> {t("call.live.hangUp")}
-        </button>
+        </BuiButton>
       </div>
 
-      <div className="touch:hidden text-center text-[12px] text-ink-tertiary">
+      <div className="touch:hidden text-center text-[12px] text-bui-faint">
         {t("call.turns.keysHint", { keys: pushToTalkKeys() })}
       </div>
     </>

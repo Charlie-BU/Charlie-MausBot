@@ -104,7 +104,7 @@ export function useChatMoreItems(profile: Bot, phoneHeader = false, history?: Bo
       icon: <Copy size={16} />,
       disabled: !hasMessages,
       keepOpen: true,
-      trailing: copyStatus && <span role="status" className="text-[11px] text-ink-secondary">{t(copyStatus === "copied" ? "chat.export.copied" : "chat.export.copyFailed")}</span>,
+      trailing: copyStatus && <span role="status" className="text-[11px] text-bui-muted">{t(copyStatus === "copied" ? "chat.export.copied" : "chat.export.copyFailed")}</span>,
       onSelect: () => { void copyTranscriptToClipboard(transcript()).then((ok) => setCopyStatus(ok ? "copied" : "failed")); },
     },
     {
@@ -156,9 +156,9 @@ function RoundChatMoreMenu({ bot, phoneHeader }: { bot: Bot; phoneHeader: boolea
           data-testid="chat-more"
           className={cn(
             "flex size-8 items-center justify-center rounded-full",
-            "bg-raised/50 transition-colors interaction:bg-raised",
-            "max-md:size-9 max-md:border max-md:border-hairline max-md:bg-card",
-            open || on ? "text-accent" : "text-ink",
+            "bg-bui-hover/60 transition-colors hover:bg-bui-hover",
+            "max-md:size-9 max-md:border max-md:border-bui-line max-md:bg-bui-surface",
+            open || on ? "text-bui-brand" : "text-bui-ink",
           )}
         >
           <MoreHorizontal size={16} />

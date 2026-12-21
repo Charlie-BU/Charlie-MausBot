@@ -1,11 +1,10 @@
 import { Info } from "lucide-react";
+import { BuiButton } from "@/beautiful";
 import { requestAiSwitch, useAiSwitchRow } from "@/lib/ai-switch";
 import { t } from "@/lib/i18n";
 import { useLiveTurn } from "@/lib/stop-turn";
 import { useStore } from "@/state/store";
 import type { FirstReplyRescue } from "../../shared/first-reply-rescue";
-
-const pill = "rounded-full border border-hairline/40 px-2.5 py-1 text-[13px] text-ink interaction:bg-raised/50";
 
 /** A first reply that has not come: who is waiting on which AI, and two ways out. A quiet notice, never an error; it
  * goes once the AI starts answering, and keeps no live buttons once its own turn is no longer the one running.
@@ -28,10 +27,9 @@ export function FirstReplyRescueRow({ rescue, text, at }: { rescue: FirstReplyRe
   const canSwitch = live && !rescue.groupId && !remote;
   const switchAi = () => {
     requestAiSwitch({ botId: rescue.botId, threadId: rescue.threadId, turnId: rescue.turnId, requestMessageId: rescue.requestMessageId });
-
   };
   return (
-    <div role="status" data-first-reply-rescue className="flex w-fit max-w-full flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-hairline/40 bg-panel px-3 py-2 text-[13px] text-ink-secondary">
+    <div role="status" data-first-reply-rescue className="flex w-fit max-w-full flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-bui-line bg-bui-surface px-3 py-2 text-[13px] text-bui-muted">
       <span className="flex min-w-0 items-start gap-2">
         <Info size={13} aria-hidden="true" className="mt-0.5 shrink-0" />
         <span className="min-w-0 break-words">{bot ? t(rescue.over ? "chat.rescue.over" : "chat.rescue.waiting", { bot: bot.name, ai }) : text}</span>
@@ -39,14 +37,14 @@ export function FirstReplyRescueRow({ rescue, text, at }: { rescue: FirstReplyRe
       {live && (
         <span className="flex flex-wrap items-center gap-2">
           {canSwitch && (
-            <button type="button" className={pill} title={t("chat.rescue.switchAiHint", { bot: bot?.name ?? "" })} onClick={switchAi}>
+            <BuiButton size="sm" className="rounded-full" title={t("chat.rescue.switchAiHint", { bot: bot?.name ?? "" })} onClick={switchAi}>
               {t("chat.rescue.switchAi")}
-            </button>
+            </BuiButton>
           )}
-          <button type="button" className={pill} title={t("chat.rescue.connectHint")}
+          <BuiButton size="sm" className="rounded-full" title={t("chat.rescue.connectHint")}
             onClick={() => dispatch({ type: "toggleAppSettings", open: true, section: "engines" })}>
             {t("chat.rescue.connect")}
-          </button>
+          </BuiButton>
         </span>
       )}
     </div>

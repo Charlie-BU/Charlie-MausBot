@@ -1,10 +1,9 @@
-// The day and time line between a conversation's days.
 import { dayLabel } from "@/lib/transcript-derivations";
 import { formatTime } from "@/state/store";
 
 export function DaySeparator({ at, today }: { at: number; today: number }) {
   return (
-    <div className="text-center text-[13px] text-ink-secondary py-3">
+    <div className="py-3 text-center text-[12.5px] tabular-nums text-bui-muted">
       {dayLabel(at, today)} {formatTime(at)}
     </div>
   );

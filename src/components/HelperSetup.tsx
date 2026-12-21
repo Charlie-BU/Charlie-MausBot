@@ -1,4 +1,5 @@
 import { AppWindow, Bot as BotIcon, Cloud, Smartphone, Sparkles, type LucideIcon } from "lucide-react";
+import { BuiButton } from "@/beautiful";
 
 import { track } from "@/lib/analytics";
 import { setupSteps, type SetupStep } from "@/lib/default-bot";
@@ -40,18 +41,18 @@ export function HelperSetup() {
   if (!steps.length) return null;
   return (
     <div role="group" aria-label={t("helperIntro.setup")} data-helper-setup="" className="flex max-w-full flex-col items-start gap-1.5">
-      <span className="text-[13px] text-ink-secondary">{t("helperIntro.setup")}</span>
+      <span className="text-[13px] text-bui-muted">{t("helperIntro.setup")}</span>
       <div className="flex flex-wrap gap-1.5">
         {steps.map((step) => {
           const { label, icon: Icon } = STEPS[step];
           return (
-            <button key={step} type="button" data-helper-step={step} onClick={() => {
+            <BuiButton key={step} size="sm" data-helper-step={step} onClick={() => {
               if (step === "cloud") track("onboarding_cloud", { action: "start_trial" });
               dispatch(setupAction(step));
             }}
-              className="inline-flex items-center gap-1.5 rounded-full bg-accent/10 px-3 py-1.5 text-[13px] font-medium text-ink interaction:bg-raised/50">
-              <Icon size={14} aria-hidden="true" className="text-accent" />{t(label)}
-            </button>
+              className="rounded-full bg-bui-tint text-bui-ink interaction:bg-bui-hover">
+              <Icon size={14} aria-hidden="true" className="text-bui-brand" />{t(label)}
+            </BuiButton>
           );
         })}
       </div>

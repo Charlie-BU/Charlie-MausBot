@@ -3,6 +3,7 @@ import { StreamingText } from "./StreamingText";
 // never cuts off the first.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Loader2, PhoneOff, X } from "lucide-react";
+import { BuiButton } from "@/beautiful";
 import { currentCall, deferCallCleanup, endCall, useOnCall } from "@/lib/call";
 import { routeSpokenGroupMessage } from "@/lib/group-call";
 import { track } from "@/lib/analytics";
@@ -468,14 +469,15 @@ function GroupCall({ group, members }: { group: Group; members: Bot[] }) {
             : t("chat.activity.working");
 
   return (
-    <div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-5 overflow-y-auto bg-app/95 px-4 py-6 backdrop-blur-sm">
-      <button
+    <div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-5 overflow-y-auto bg-bui-page/95 px-4 py-6 backdrop-blur-sm">
+      <BuiButton
+        variant="ghost"
         onClick={() => endCall(group.id)}
         aria-label={t("call.live.hangUp")}
-        className="touch-hit absolute end-5 top-5 rounded-md p-2 text-ink-secondary interaction:bg-raised/50 hover:text-ink"
+        className="touch-hit absolute end-5 top-5 size-9 rounded-md p-0 text-bui-muted interaction:bg-bui-hover hover:text-bui-ink"
       >
         <X size={18} />
-      </button>
+      </BuiButton>
 
       <div className="max-w-full overflow-x-auto px-4 py-3">
         <div className="flex min-w-max items-end justify-center gap-3">
@@ -494,7 +496,7 @@ function GroupCall({ group, members }: { group: Group; members: Bot[] }) {
                 key={member.id}
                 className={cn(
                   "flex w-[124px] flex-col items-center gap-2 rounded-2xl px-2 py-3 transition-all duration-200",
-                  focused ? "scale-105 bg-raised/70 shadow-lg" : "opacity-75",
+                  focused ? "scale-105 bg-bui-surface shadow-bui-raised ring-[0.5px] ring-bui-line" : "opacity-75",
                 )}
               >
                 <BotAvatar
@@ -505,7 +507,7 @@ function GroupCall({ group, members }: { group: Group; members: Bot[] }) {
                   motion={workingMember?.id === member.id ? "working" : "none"}
                   motionKey={workingMember?.id === member.id ? 1 : 0}
                 />
-                <span className={cn("text-[13px] font-medium", focused ? "text-ink" : "text-ink-secondary")}>
+                <span className={cn("text-[13px] font-medium", focused ? "text-bui-ink" : "text-bui-muted")}>
                   {member.name}
                 </span>
               </div>
@@ -515,17 +517,17 @@ function GroupCall({ group, members }: { group: Group; members: Bot[] }) {
       </div>
 
       <div className="flex flex-col items-center gap-1.5 text-center">
-        <div className="text-[20px] font-medium text-ink">{group.name}</div>
-        <div className="flex items-center gap-2 text-[14px] text-ink-secondary">
+        <div className="text-[20px] font-medium text-bui-ink">{group.name}</div>
+        <div className="flex items-center gap-2 text-[14px] text-bui-muted">
           {(phase === "working" || phase === "sending") && <Loader2 size={13} className="animate-spin" />}
           {status}
         </div>
       </div>
 
-      <div className="min-h-[3.5rem] max-w-[620px] text-center text-[15px] leading-relaxed text-ink">
+      <div className="min-h-[3.5rem] max-w-[620px] text-center text-[15px] leading-relaxed text-bui-ink">
         {phase === "listening" ? (
           heard ? <StreamingText text={heard} /> : (
-            <span className="text-ink-secondary">
+            <span className="text-bui-muted">
               {pushToTalk
                 ? t("call.turns.releaseToSend", { keys: pushToTalkKeys() })
                 : t("call.group.sayPrompt")}
@@ -534,41 +536,44 @@ function GroupCall({ group, members }: { group: Group; members: Bot[] }) {
         ) : phase === "speaking" ? (
           <StreamingText text={speech.caption ?? ""} />
         ) : (
-          <span className="text-ink-secondary">{workingMember ? t("call.group.inTurn") : ""}</span>
+          <span className="text-bui-muted">{workingMember ? t("call.group.inTurn") : ""}</span>
         )}
       </div>
 
       {note && (
-        <div className="flex max-w-[520px] flex-col items-center gap-2 text-center text-[13px] text-warning">
+        <div className="flex max-w-[520px] flex-col items-center gap-2 text-center text-[13px] text-bui-warning">
           <span>{note}</span>
-          <button
+          <BuiButton
+            size="sm"
             onClick={listen}
-            className="rounded-full border border-warning/40 px-3 py-1.5 text-[12px] interaction:bg-warning/10"
+            className="rounded-full border border-bui-orange/40 bg-transparent text-bui-warning shadow-none interaction:bg-bui-orange-tint"
           >
             {t("call.turns.tryMicrophone")}
-          </button>
+          </BuiButton>
         </div>
       )}
-      {speech.error && <div className="max-w-[460px] text-center text-[13px] text-danger">{speech.error}</div>}
+      {speech.error && <div className="max-w-[460px] text-center text-[13px] text-bui-danger">{speech.error}</div>}
 
       <div className="flex items-center gap-3">
         {speaker.isSpeaking() && (
-          <button
+          <BuiButton
             onClick={interruptSpeech}
-            className="rounded-full border border-hairline/50 px-4 py-2 text-[14px] text-ink interaction:bg-raised/50"
+            className="rounded-full px-4 py-2 text-[14px]"
           >
             {t("call.turns.interrupt")}
-          </button>
+          </BuiButton>
         )}
-        <button
+        <BuiButton
+          danger
+          variant="primary"
           onClick={() => endCall(group.id)}
-          className="flex items-center gap-2 rounded-full bg-danger px-5 py-2.5 text-[14px] font-medium text-white hover:brightness-110"
+          className="rounded-full px-5 py-2.5 text-[14px]"
         >
           <PhoneOff size={16} /> {t("call.live.hangUp")}
-        </button>
+        </BuiButton>
       </div>
 
-      <div className="text-[12px] text-ink-tertiary">
+      <div className="text-[12px] text-bui-faint">
         {t("call.group.keysHint", { keys: pushToTalkKeys() })}
       </div>
     </div>

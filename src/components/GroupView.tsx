@@ -1,4 +1,5 @@
 import { OverlayPresence } from "@/components/ModalPresence";
+import { BuiButton, BuiInput, BuiTextArea } from "@/beautiful";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { formattedReplyWidth, isFormattedReply } from "@/lib/formatted-reply";
 import { activeLocale, intlLocale, t } from "@/lib/i18n";
@@ -120,8 +121,8 @@ export function RoomToolChip({ message, roomId, threadId, live = false }: { mess
     <div className="flex justify-start">
       <div
         className={cn(
-          "ui-pill",
-          tool.ok === false && "text-danger",
+          "inline-flex items-center gap-1.5 rounded-full border border-bui-line bg-bui-surface px-2.5 py-1 text-[13px] text-bui-muted",
+          tool.ok === false && "text-bui-danger",
         )}
       >
         {comm && <BotAvatar bot={state.bots.find(b => b.id === comm.withBotId) ?? { name: comm.withName, color: comm.withColor }} state="happy" size={16} animated={false} />}
@@ -203,12 +204,12 @@ function RoomTextMessage({
       {canReact && m.from && <ReactAction threadId={group.threadId} message={m} />}
       {botText && <CopyButton text={botText} className={messageActionClass} />}
       {botText && viewRaw && <RawToggleAction active onToggle={() => setViewRaw(false)} className={messageActionClass} />}
-      {botText && (speaking || speakReady(state.config?.tts, speakerBot?.voice, localSystemVoiceActive())) && <SpeakButton text={botText} botId={speakerBot?.id} messageId={m.id} voiceId={speakerBot?.voice} tts={state.config?.tts} localVoice={localSystemVoiceActive()} className={cn(messageActionClass, speaking && "text-accent")} />}
+      { botText && (speaking || speakReady(state.config?.tts, speakerBot?.voice, localSystemVoiceActive())) && <SpeakButton text={botText} botId={speakerBot?.id} messageId={m.id} voiceId={speakerBot?.voice} tts={state.config?.tts} localVoice={localSystemVoiceActive()} className={cn(messageActionClass, speaking && "text-bui-brand")} /> }
     </MessageActions>
   );
   return (
     <div {...{ [MESSAGE_ROW]: "" }} data-look={user ? "message-user" : "message-bot"} className={cn("group flex w-full flex-col", user ? "items-end" : "items-start")}>
-      {speaker && <div className="mb-0.5 px-1 text-right text-[13px] [overflow-wrap:anywhere] font-semibold text-ink-secondary">{speaker}</div>}
+      {speaker && <div className="mb-0.5 px-1 text-end text-[13px] [overflow-wrap:anywhere] font-semibold text-bui-muted">{speaker}</div>}
       <div className={cn("flex w-full items-end gap-1.5", user ? "justify-end" : "justify-start")}>
         {user && (
           <MessageActions side="user" menu={[...userMessageMenu({ messageId: m.id, pin }), ...forkAction, ...deleteItem]} contextItems={replyAndCopy(() => onReply(m), display)}>
@@ -223,12 +224,12 @@ function RoomTextMessage({
             "max-w-[min(var(--chat-bubble-max),var(--chat-bubble-pct))] rounded-2xl text-[15px] leading-relaxed",
             !user && emerging && !streamedReply(m.id) && "turn-answer",
             attachmentsOnly
-              ? "text-ink"
+              ? "text-bui-ink"
               : !user && isFormattedReply(m.text ?? "")
-                ? cn(formattedReplyWidth(m.text ?? ""), "px-1 text-ink")
+                ? cn(formattedReplyWidth(m.text ?? ""), "px-1 text-bui-ink")
                 : user
-                  ? cn("chat-text whitespace-pre-wrap [overflow-wrap:anywhere] text-ink", "bg-bubble-user px-4 py-2.5")
-                  : "bg-card px-4 py-2.5 text-ink",
+                  ? cn("chat-text whitespace-pre-wrap [overflow-wrap:anywhere] text-bui-ink", "bg-bubble-user px-4 py-2.5")
+                  : "bg-bui-surface px-4 py-2.5 text-bui-ink ring-[0.5px] ring-bui-line",
           )}
           title={new Date(m.at).toLocaleString(intlLocale())}
         >
@@ -269,17 +270,17 @@ function RoomTextMessage({
                 }}
               />}
               {m.via === "api" && (
-                <div className="mt-1 text-[11px] text-ink-secondary">{t("room.viaApi")}</div>
+                <div className="mt-1 text-[11px] text-bui-muted">{t("room.viaApi")}</div>
               )}
               {collapsible && (
-                <button type="button" onClick={() => setExpanded(true)} className="mt-1 text-[13px] text-ink-secondary hover:text-ink">
+                <BuiButton variant="text" onClick={() => setExpanded(true)} className="mt-1 h-auto p-0 text-[13px] font-normal text-bui-muted shadow-none hover:text-bui-ink hover:no-underline">
                   {t("chat.showFull")}
-                </button>
+                </BuiButton>
               )}
               {expanded && (
-                <button type="button" onClick={() => setExpanded(false)} className="mt-1 text-[13px] text-ink-secondary hover:text-ink">
+                <BuiButton variant="text" onClick={() => setExpanded(false)} className="mt-1 h-auto p-0 text-[13px] font-normal text-bui-muted shadow-none hover:text-bui-ink hover:no-underline">
                   {t("chat.showLess")}
-                </button>
+                </BuiButton>
               )}
             </>
           ) : (
@@ -302,7 +303,7 @@ function RoomTextMessage({
           )}
         </div>
         {botActions}
-        <span className="self-end pb-1 text-[11px] tabular-nums text-ink-tertiary opacity-0 transition-opacity group-hover:opacity-100">
+        <span className="self-end pb-1 text-[11px] tabular-nums text-bui-faint opacity-0 transition-opacity group-hover:opacity-100">
           {formatTime(m.at)}
         </span>
       </div>
@@ -391,7 +392,7 @@ export const Transcript = memo(function Transcript({
           return (
             <div key={item.id} className="contents">
               {newDay && (
-                <div className="py-3 text-center text-[13px] text-ink-secondary">
+                <div className="py-3 text-center text-[13px] text-bui-muted">
                   {dayLabel(first.at)} {formatTime(first.at)}
                 </div>
               )}
@@ -490,7 +491,7 @@ export const Transcript = memo(function Transcript({
         return (
           <div key={m.id} className="contents" data-mid={m.id}>
             {newDay && (
-              <div className="py-3 text-center text-[13px] text-ink-secondary">
+              <div className="py-3 text-center text-[13px] text-bui-muted">
                 {dayLabel(m.at)} {formatTime(m.at)}
               </div>
             )}
@@ -610,18 +611,30 @@ function RoomSetup({ group, members }: { group: Group; members: Bot[] }) {
     if (chosen) setFolder(chosen);
   };
 
+  const radioCard = (active: boolean) => cn(
+    "flex h-auto min-h-[72px] w-full cursor-pointer flex-col items-start justify-between whitespace-normal rounded-2xl border px-3 py-3 text-start font-normal shadow-none transition hover:no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bui-brand disabled:cursor-not-allowed disabled:opacity-50",
+    active
+      ? "border-bui-ink bg-bui-hover text-bui-ink ring-1 ring-bui-ink/25"
+      : "border-bui-line bg-bui-inset text-bui-muted hover:border-bui-strong interaction:bg-bui-hover",
+  );
+  const radioDot = (active: boolean) => (
+    <span className={cn("flex size-4 shrink-0 items-center justify-center rounded-full border", active ? "border-bui-ink bg-bui-ink" : "border-bui-muted")}>
+      {active && <span className="size-1.5 rounded-full bg-bui-contrast" />}
+    </span>
+  );
+
   return (
     <section
       data-testid="room-setup"
       aria-labelledby="room-setup-title"
-      className="relative z-20 w-full overflow-visible rounded-2xl border border-hairline/50 bg-card shadow-xl shadow-black/10"
+      className="relative z-20 w-full overflow-visible rounded-2xl border border-bui-line bg-bui-surface shadow-bui-card"
     >
-      <div className="rounded-t-3xl border-b border-hairline/40 bg-panel/70 px-5 py-5 sm:px-7">
+      <div className="rounded-t-2xl border-b border-dashed border-bui-line bg-bui-inset px-5 py-5 sm:px-7">
         <div className="flex items-start gap-3">
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent text-sm font-bold text-white">1</span>
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-bui-ink text-sm font-semibold text-bui-contrast">1</span>
           <div>
-            <h1 id="room-setup-title" className="text-xl font-semibold tracking-tight text-ink">{t("room.setup.title", { name: group.name })}</h1>
-            <p className="mt-1 max-w-[560px] text-[14px] leading-relaxed text-ink-secondary">
+            <h1 id="room-setup-title" className="text-xl font-semibold tracking-tight text-bui-ink">{t("room.setup.title", { name: group.name })}</h1>
+            <p className="mt-1 max-w-[560px] text-[14px] leading-relaxed text-bui-muted">
               {t("room.setup.detail")}
             </p>
           </div>
@@ -635,145 +648,98 @@ function RoomSetup({ group, members }: { group: Group; members: Bot[] }) {
         }}
       >
         <label className="block">
-          <span className="text-[13px] font-semibold text-ink">{t("room.folder.title")}</span>
-          <span className="mt-1 block text-[12px] text-ink-secondary">{t("room.setup.folderDetail")}</span>
+          <span className="text-[13px] font-semibold text-bui-ink">{t("room.folder.title")}</span>
+          <span className="mt-1 block text-[12px] text-bui-muted">{t("room.setup.folderDetail")}</span>
           <div className="mt-2 flex gap-2">
-            <input
+            <BuiInput
               value={folder}
-              onChange={(event) => setFolder(event.target.value)}
+              onChange={setFolder}
               placeholder={t("room.folder.own")}
-              className="min-w-0 flex-1 rounded-xl border border-hairline/50 bg-inset px-3 py-2.5 font-mono text-[13px] text-ink placeholder:text-ink-secondary focus:border-accent focus:outline-none"
+              className="min-w-0 flex-1 font-mono"
             />
             {window.ogb?.pickFolder && (
-              <button
-                type="button"
-                onClick={() => void pickFolder()}
-                disabled={saving}
-                className="flex shrink-0 items-center gap-1.5 rounded-xl border border-hairline/50 bg-raised px-3 py-2 text-[13px] font-medium text-ink interaction:bg-raised/50 disabled:opacity-50"
-              >
+              <BuiButton onClick={() => void pickFolder()} disabled={saving} className="shrink-0">
                 <FolderOpen size={14} /> {t("room.folder.chooseShort")}
-              </button>
+              </BuiButton>
             )}
           </div>
         </label>
 
         <fieldset className="block">
-          <legend className="text-[13px] font-semibold text-ink">{t("room.responder.aria")}</legend>
-          <p className="mt-1 text-[12px] text-ink-secondary">{t("room.setup.responderDetail")}</p>
+          <legend className="text-[13px] font-semibold text-bui-ink">{t("room.responder.aria")}</legend>
+          <p className="mt-1 text-[12px] text-bui-muted">{t("room.setup.responderDetail")}</p>
           <div role="radiogroup" aria-label={t("room.responder.aria")} className="mt-2 grid gap-2 sm:grid-cols-2">
-            <button
-              type="button"
+            <BuiButton
+              variant="text"
               role="radio"
               aria-checked={behavior === "auto"}
-              onClick={() => {
-                setBehavior("auto");
-                setLeadPickerOpen(false);
-              }}
+              onClick={() => { setBehavior("auto"); setLeadPickerOpen(false); }}
               disabled={saving}
-              className={cn(
-                "flex min-h-[72px] w-full cursor-pointer flex-col items-start justify-between rounded-2xl border px-3 py-3 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 disabled:cursor-not-allowed disabled:opacity-50",
-                behavior === "auto"
-                  ? "border-accent bg-accent/10 text-ink ring-1 ring-accent/30"
-                  : "border-hairline/50 bg-inset text-ink-secondary hover:border-hairline interaction:bg-raised/50",
-              )}
+              className={radioCard(behavior === "auto")}
             >
               <span className="flex items-center gap-2 text-[13px] font-semibold">
-                <span
-                  className={cn(
-                    "flex size-4 shrink-0 items-center justify-center rounded-full border",
-                    behavior === "auto" ? "border-accent bg-accent" : "border-ink-secondary/60",
-                  )}
-                >
-                  {behavior === "auto" && <span className="size-1.5 rounded-full bg-white" />}
-                </span>
+                {radioDot(behavior === "auto")}
                 {jevOn ? t("room.responder.autoOption") : t("room.responder.autoOptionOff")}
               </span>
-              <span className="ml-6 mt-2 text-[12px] text-ink-secondary">
+              <span className="ms-6 mt-2 text-[12px] text-bui-muted">
                 {jevOn ? t("room.setup.autoDetail") : t("room.setup.autoDetailOff")}
               </span>
-            </button>
+            </BuiButton>
 
             <div ref={leadPickerRef} className="relative min-w-0">
-              <button
-                type="button"
+              <BuiButton
+                variant="text"
                 role="radio"
                 aria-checked={behavior === "lead"}
                 aria-haspopup="listbox"
                 aria-expanded={behavior === "lead" && leadPickerOpen}
-                onClick={() => {
-                  setBehavior("lead");
-                  setLeadPickerOpen((open) => !open);
-                }}
+                onClick={() => { setBehavior("lead"); setLeadPickerOpen((open) => !open); }}
                 disabled={saving}
-                className={cn(
-                  "flex min-h-[72px] w-full flex-col items-start justify-between rounded-2xl border px-3 py-3 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 disabled:cursor-not-allowed disabled:opacity-50",
-                  behavior === "lead"
-                    ? "border-accent bg-accent/10 text-ink ring-1 ring-accent/30"
-                    : "border-hairline/50 bg-inset text-ink-secondary hover:border-hairline interaction:bg-raised/50",
-                )}
+                className={radioCard(behavior === "lead")}
               >
                 <span className="flex w-full items-center justify-between gap-2">
                   <span className="flex items-center gap-2 text-[13px] font-semibold">
-                    <span
-                      className={cn(
-                        "flex size-4 shrink-0 items-center justify-center rounded-full border",
-                        behavior === "lead" ? "border-accent bg-accent" : "border-ink-secondary/60",
-                      )}
-                    >
-                      {behavior === "lead" && <span className="size-1.5 rounded-full bg-white" />}
-                    </span>
+                    {radioDot(behavior === "lead")}
                     {t("room.behavior.lead")}
                   </span>
-                  <ChevronDown
-                    size={14}
-                    aria-hidden="true"
-                    className={cn("shrink-0 text-ink-secondary transition-transform", leadPickerOpen && "rotate-180")}
-                  />
+                  <ChevronDown size={14} aria-hidden="true" className={cn("shrink-0 text-bui-muted transition-transform", leadPickerOpen && "rotate-180")} />
                 </span>
-                <span className="ml-6 mt-2 truncate text-[12px] text-ink-secondary">
+                <span className="ms-6 mt-2 truncate text-[12px] text-bui-muted">
                   {selectedLead?.name ?? t("room.behavior.chooseTeammate")}
                 </span>
-              </button>
+              </BuiButton>
               {leadMotion.shown && (
                 <div
                   role="listbox"
                   aria-label={t("room.behavior.chooseLead")}
-                  className={cn("absolute left-0 top-full z-30 mt-2 w-72 max-w-[calc(100vw-3rem)] overflow-hidden rounded-2xl border border-hairline/60 bg-panel shadow-2xl shadow-black/20", leadMotion.className)} {...leadMotion.exitProps}
+                  className={cn("absolute start-0 top-full z-30 mt-2 w-72 max-w-[calc(100vw-3rem)] overflow-hidden rounded-2xl border border-bui-strong bg-bui-elevated shadow-bui-raised", leadMotion.className)} {...leadMotion.exitProps}
                 >
-                  <div className="border-b border-hairline/40 px-3 py-2.5">
-                    <div className="text-[13px] font-semibold text-ink">{t("room.behavior.chooseLead")}</div>
-                    <div className="mt-0.5 text-[12px] text-ink-secondary">{t("room.behavior.chooseLeadDetail")}</div>
+                  <div className="border-b border-bui-soft px-3 py-2.5">
+                    <div className="text-[13px] font-semibold text-bui-ink">{t("room.behavior.chooseLead")}</div>
+                    <div className="mt-0.5 text-[12px] text-bui-muted">{t("room.behavior.chooseLeadDetail")}</div>
                   </div>
-                  <div className="max-h-48 overflow-y-auto p-1.5">
+                  <div className="bui-scroll max-h-48 overflow-y-auto p-1.5">
                     {members.map((member) => {
                       const selected = member.id === leadId;
                       return (
-                        <button
+                        <BuiButton
                           key={member.id}
-                          type="button"
+                          variant="text"
                           role="option"
                           aria-selected={selected}
-                          onClick={() => {
-                            setLeadId(member.id);
-                            setLeadPickerOpen(false);
-                          }}
+                          onClick={() => { setLeadId(member.id); setLeadPickerOpen(false); }}
                           className={cn(
-                            "flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left transition",
-                            selected ? "bg-accent/10" : "interaction:bg-raised/50",
+                            "flex h-auto w-full items-center justify-start gap-2 rounded-xl px-2.5 py-2 text-start font-normal shadow-none transition hover:no-underline",
+                            selected ? "bg-bui-hover" : "interaction:bg-bui-hover",
                           )}
                         >
-                          <BotAvatar
-                            bot={member}
-                            state={normalizeState(member.mascotExpression) ?? "happy"}
-                            size={24}
-                            animated={false}
-                          />
+                          <BotAvatar bot={member} state={normalizeState(member.mascotExpression) ?? "happy"} size={24} animated={false} />
                           <span className="min-w-0 flex-1">
-                            <span className="block truncate text-[13px] font-medium text-ink">{member.name}</span>
-                            <span className="block truncate text-[11px] text-ink-secondary">{member.title}</span>
+                            <span className="block truncate text-[13px] font-medium text-bui-ink">{member.name}</span>
+                            <span className="block truncate text-[11px] text-bui-muted">{member.title}</span>
                           </span>
-                          {selected && <Check size={15} className="shrink-0 text-accent" />}
-                        </button>
+                          {selected && <Check size={15} className="shrink-0 text-bui-ink" />}
+                        </BuiButton>
                       );
                     })}
                   </div>
@@ -781,98 +747,59 @@ function RoomSetup({ group, members }: { group: Group; members: Bot[] }) {
               )}
             </div>
 
-            <button
-              type="button"
+            <BuiButton
+              variant="text"
               role="radio"
               aria-checked={behavior === "everyone"}
-              onClick={() => {
-                setBehavior("everyone");
-                setLeadPickerOpen(false);
-              }}
+              onClick={() => { setBehavior("everyone"); setLeadPickerOpen(false); }}
               disabled={saving}
-              className={cn(
-                "flex min-h-[72px] w-full flex-col items-start justify-between rounded-2xl border px-3 py-3 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 disabled:cursor-not-allowed disabled:opacity-50",
-                behavior === "everyone"
-                  ? "border-accent bg-accent/10 text-ink ring-1 ring-accent/30"
-                  : "border-hairline/50 bg-inset text-ink-secondary hover:border-hairline interaction:bg-raised/50",
-              )}
+              className={radioCard(behavior === "everyone")}
             >
               <span className="flex items-center gap-2 text-[13px] font-semibold">
-                <span
-                  className={cn(
-                    "flex size-4 shrink-0 items-center justify-center rounded-full border",
-                    behavior === "everyone" ? "border-accent bg-accent" : "border-ink-secondary/60",
-                  )}
-                >
-                  {behavior === "everyone" && <span className="size-1.5 rounded-full bg-white" />}
-                </span>
+                {radioDot(behavior === "everyone")}
                 {t("room.responder.everyoneOption")}
               </span>
-              <span className="ml-6 mt-2 text-[12px] text-ink-secondary">{t("room.setup.allMembers")}</span>
-            </button>
+              <span className="ms-6 mt-2 text-[12px] text-bui-muted">{t("room.setup.allMembers")}</span>
+            </BuiButton>
 
-            <button
-              type="button"
+            <BuiButton
+              variant="text"
               role="radio"
               aria-checked={behavior === "mentions"}
-              onClick={() => {
-                setBehavior("mentions");
-                setLeadPickerOpen(false);
-              }}
+              onClick={() => { setBehavior("mentions"); setLeadPickerOpen(false); }}
               disabled={saving}
-              className={cn(
-                "flex min-h-[72px] w-full flex-col items-start justify-between rounded-2xl border px-3 py-3 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 disabled:cursor-not-allowed disabled:opacity-50",
-                behavior === "mentions"
-                  ? "border-accent bg-accent/10 text-ink ring-1 ring-accent/30"
-                  : "border-hairline/50 bg-inset text-ink-secondary hover:border-hairline interaction:bg-raised/50",
-              )}
+              className={radioCard(behavior === "mentions")}
             >
               <span className="flex items-center gap-2 text-[13px] font-semibold">
-                <span
-                  className={cn(
-                    "flex size-4 shrink-0 items-center justify-center rounded-full border",
-                    behavior === "mentions" ? "border-accent bg-accent" : "border-ink-secondary/60",
-                  )}
-                >
-                  {behavior === "mentions" && <span className="size-1.5 rounded-full bg-white" />}
-                </span>
+                {radioDot(behavior === "mentions")}
                 {t("room.responder.mentionsOption")}
               </span>
-              <span className="ml-6 mt-2 text-[12px] text-ink-secondary">{t("room.setup.onlyMentioned")}</span>
-            </button>
+              <span className="ms-6 mt-2 text-[12px] text-bui-muted">{t("room.setup.onlyMentioned")}</span>
+            </BuiButton>
           </div>
         </fieldset>
 
         <label className="block">
-          <span className="text-[13px] font-semibold text-ink">{t("room.setup.instructions")}</span>
-          <span className="mt-1 block text-[12px] text-ink-secondary">{t("room.setup.instructionsDetail")}</span>
-          <textarea
+          <span className="text-[13px] font-semibold text-bui-ink">{t("room.setup.instructions")}</span>
+          <span className="mt-1 block text-[12px] text-bui-muted">{t("room.setup.instructionsDetail")}</span>
+          <BuiTextArea
             value={instructions}
-            onChange={(event) => setInstructions(event.target.value)}
+            onChange={setInstructions}
             rows={5}
             placeholder={t("room.setup.instructionsPlaceholder")}
-            className="mt-2 w-full resize-y rounded-xl border border-hairline/50 bg-inset px-3 py-2.5 text-[13px] leading-relaxed text-ink placeholder:text-ink-secondary focus:border-accent focus:outline-none"
+            className="mt-2 w-full resize-y leading-relaxed"
           />
         </label>
 
-        {error && <div role="alert" className="py-1 font-mono text-[13px] text-danger">{error}</div>}
+        {error && <div role="alert" className="py-1 font-mono text-[13px] text-bui-danger">{error}</div>}
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <button
-            type="button"
-            onClick={() => void finish("skip")}
-            disabled={saving}
-            className="rounded-xl px-3 py-2 text-left text-[13px] text-ink-secondary interaction:bg-raised/50 hover:text-ink disabled:opacity-50"
-          >
+          <BuiButton variant="ghost" onClick={() => void finish("skip")} disabled={saving} className="text-bui-muted hover:text-bui-ink">
             {t("room.setup.skip")}
-          </button>
-          <button
-            type="submit"
-            disabled={saving}
-            className="flex items-center justify-center gap-2 rounded-xl bg-accent px-4 py-2.5 text-[13px] font-semibold text-white hover:brightness-110 disabled:opacity-50"
-          >
+          </BuiButton>
+          <BuiButton variant="primary" htmlType="submit" disabled={saving}>
             {saving && <Loader2 size={14} className="animate-spin" />}
             {t("room.setup.save")}
-          </button>
+          </BuiButton>
         </div>
       </form>
     </section>
@@ -992,12 +919,12 @@ export function GroupView({ group, inForkPanel = false }: { group: Group; inFork
   useEffect(() => setMembersOpen(false), [group.id]);
 
   return (
-    <main data-look="chat" className="relative flex h-full min-w-0 flex-1 flex-col bg-app">
+    <main data-look="chat" className="relative flex h-full min-w-0 flex-1 flex-col bg-bui-page">
       <GroupCallOverlay group={group} members={members} />
       <OverlayPresence>{membersOpen && !remoteClient && !group.dm && (
         <ManageMembersPanel group={group} onClose={closeMembers} triggerRef={membersTriggerRef} />
       )}</OverlayPresence>
-      <GlassScrollFrame className="flex-1 [--glass-tint:var(--color-app)]">
+      <GlassScrollFrame className="flex-1 [--glass-tint:var(--b-page)]">
       {/* z-[25]: above the room set-up card (z-20), below the GroupCallOverlay (z-30). */}
       <GlassBar edge="top" className="z-[25]">
       <RoomHeader
@@ -1019,15 +946,16 @@ export function GroupView({ group, inForkPanel = false }: { group: Group; inFork
 
       {!setupPending && !group.dm && !remoteClient && state.config && group.defaultResponder.kind === "auto" && !jevRoomRoutingOn(state.config) && (
         <div className="w-full px-5">
-          <p data-testid="room-jev-off" className="mb-1 px-2 text-[12px] text-ink-secondary">
+          <p data-testid="room-jev-off" className="mb-1 px-2 text-[12px] text-bui-muted">
             {t("room.responder.jevOffHint", { name: defaultResponderName(group, members) ?? t("room.responder.leadFallback") })}{" "}
-            <button
-              type="button"
+            <BuiButton
+              variant="link"
+              size="xs"
               onClick={() => dispatch({ type: "toggleAppSettings", open: true, section: "decisionModel" })}
-              className="cursor-pointer text-accent hover:underline"
+              className="inline h-auto p-0 text-[12px] font-normal text-bui-link"
             >
               {t("room.responder.jevOffOpen")}
-            </button>
+            </BuiButton>
           </p>
         </div>
       )}
@@ -1080,15 +1008,15 @@ export function GroupView({ group, inForkPanel = false }: { group: Group; inFork
                   />
                 ))}
               </div>
-              <div className="text-[17px] font-semibold text-ink">{group.name}</div>
-              <div className="max-w-[380px] text-[14px] text-ink-secondary">
+              <div className="text-[17px] font-semibold text-bui-ink">{group.name}</div>
+              <div className="max-w-[380px] text-[14px] text-bui-muted">
                 {groupResponseHint(group, members, { jevOn: jevRoomRoutingOn(state.config) })}
               </div>
             </div>
           )}
           {olderPending ? (
-            <div className="flex items-center justify-center gap-2 py-3 text-xs text-ink-secondary">
-              <span className="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-accent border-t-transparent" />
+            <div className="flex items-center justify-center gap-2 py-3 text-xs text-bui-muted">
+              <span className="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-bui-brand border-t-transparent" />
               <span>{t("chat.loadingEarlier")}</span>
             </div>
           ) : hiddenCount > 0 || group.hasMore ? (
@@ -1126,17 +1054,17 @@ export function GroupView({ group, inForkPanel = false }: { group: Group; inFork
           )}
           <RoomQueueList group={group} members={members} />
           {threadSpeaker && !group.dm && members.length > 1 && !group.holds?.[threadSpeaker.id] && (
-            <div className="flex justify-start pl-12">
-              <button
-                type="button"
+            <div className="flex justify-start ps-12">
+              <BuiButton
+                size="sm"
                 data-testid="room-stop-member"
                 onClick={() => dispatch({ type: "setGroupHold", groupId: group.id, botId: threadSpeaker.id, held: true })}
                 title={t("room.holds.stopTitle", { name: threadSpeaker.name })}
-                className="ui-pill"
+                className="rounded-full text-bui-muted"
               >
                 <Square size={11} aria-hidden="true" />
                 <span>{t("room.holds.stop", { name: threadSpeaker.name })}</span>
-              </button>
+              </BuiButton>
             </div>
           )}
         </div>

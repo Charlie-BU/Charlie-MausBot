@@ -1,5 +1,6 @@
 import type { RefObject } from "react";
 import { MoreHorizontal, Pause, Plus, Search } from "lucide-react";
+import { BuiButton } from "@/beautiful";
 
 import { cn } from "@/lib/cn";
 import { roomContextWarnings } from "@/lib/context-warning";
@@ -87,9 +88,9 @@ function memberMauses(group: Group, members: Bot[], placeOf: (entry: RoomQueueEn
         }
         className={cn(
           "relative inline-flex rounded-full",
-          busy && "ring-2 ring-accent/50 ring-offset-1 ring-offset-app",
-          busyElsewhere && "ring-1 ring-hairline ring-offset-1 ring-offset-app",
-          queueTitle && !busyElsewhere && "ring-1 ring-accent/30 ring-offset-1 ring-offset-app",
+          busy && "ring-2 ring-bui-brand/50 ring-offset-1 ring-offset-bui-page",
+          busyElsewhere && "ring-1 ring-bui-line ring-offset-1 ring-offset-bui-page",
+          queueTitle && !busyElsewhere && "ring-1 ring-bui-brand/30 ring-offset-1 ring-offset-bui-page",
         )}
       >
         <span className={cn("inline-flex", held && "opacity-50 grayscale")}>
@@ -97,7 +98,7 @@ function memberMauses(group: Group, members: Bot[], placeOf: (entry: RoomQueueEn
         </span>
         {held && !busy && (
           <span
-            className="absolute -right-1 -top-1 flex size-3.5 items-center justify-center rounded-full border border-app bg-raised text-ink-secondary"
+            className="absolute -end-1 -top-1 flex size-3.5 items-center justify-center rounded-full border border-bui-page bg-bui-surface text-bui-muted"
             role="img"
             aria-label={t("room.holds.avatarHeld", { name: b.name })}
           >
@@ -108,14 +109,14 @@ function memberMauses(group: Group, members: Bot[], placeOf: (entry: RoomQueueEn
         {busy && (
           showPlace ? (
             <span
-              className="absolute -right-1 -top-1 flex size-3.5 items-center justify-center rounded-full border border-app bg-accent text-white"
+              className="absolute -end-1 -top-1 flex size-3.5 items-center justify-center rounded-full border border-bui-page bg-bui-ink text-bui-contrast"
               role="img"
               aria-label={t("place.chipAria", { place: t(placeLabelKey(effective)) })}
             >
               <PlaceIcon place={effective} size={9} strokeWidth={2.5} aria-hidden="true" />
             </span>
           ) : (
-            <span className="absolute -right-0.5 -top-0.5 size-2 rounded-full border border-app bg-accent" />
+            <span className="absolute -end-0.5 -top-0.5 size-2 rounded-full border border-bui-page bg-bui-brand" />
           )
         )}
       </span>
@@ -150,7 +151,7 @@ export function RoomHeader({
   const pinned = (
     <PinnedMessagesMenu
       pins={pinnedPreview(group.messages, group.pinnedMessageId, t("room.aBot"), false)}
-      triggerClassName="transition-colors interaction:bg-raised/50"
+      triggerClassName="transition-colors interaction:bg-bui-hover"
       onJump={(messageId) => dispatch({ type: "focusMessage", threadId: group.threadId, messageId })}
       onUnpin={remoteClient ? undefined : () => dispatch({ type: "patchGroup", groupId: group.id, patch: { pinnedMessageId: "" } })}
     />
@@ -170,10 +171,10 @@ export function RoomHeader({
         <div data-roomhead-identity className="flex min-w-0 flex-1 items-center gap-2" style={headerNoDragStyle}>
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <span className="truncate text-[15px] font-semibold text-ink">{group.name}</span>
+              <span className="truncate text-[15px] font-semibold text-bui-ink">{group.name}</span>
               {!setupPending && !group.dm && <GroupTaskPicker group={group} />}
             </div>
-            {group.description && <p className="truncate text-[12px] leading-4 text-ink-secondary">{group.description}</p>}
+            {group.description && <p className="truncate text-[12px] leading-4 text-bui-muted">{group.description}</p>}
           </div>
         </div>
         <div
@@ -185,19 +186,19 @@ export function RoomHeader({
             <ThreadPresenceFaces threadId={group.threadId} />
             {pinned}
           </span>
-          <button
-            type="button"
+          <BuiButton
+            variant="ghost"
             onClick={onToggleFind}
             aria-label={t("chat.find")}
             aria-pressed={findOpen}
             className={cn(
-              "touch-hit flex size-8 items-center justify-center rounded-full transition-colors interaction:bg-raised/50",
-              findOpen ? "text-accent" : "text-ink-secondary hover:text-ink",
+              "touch-hit flex size-8 items-center justify-center rounded-full p-0 transition-colors interaction:bg-bui-hover",
+              findOpen ? "text-bui-brand" : "text-bui-muted hover:text-bui-ink",
             )}
             title={t("chat.findShortcut")}
           >
             <Search size={18} />
-          </button>
+          </BuiButton>
           <span className="hidden md:inline-flex items-center gap-1.5">
             <ExportTranscriptMenu
               title={group.name}
@@ -211,32 +212,32 @@ export function RoomHeader({
           </span>
           <RoomHeaderCallButton group={group} members={members} />
           {!remoteClient && !setupPending && !group.dm && (
-            <button
-              type="button"
+            <BuiButton
+              variant="ghost"
               onClick={onToggleFolder}
               aria-label={t("chat.more")}
               title={t("chat.more")}
-              className="touch-hit flex size-8 items-center justify-center rounded-full text-ink-secondary interaction:bg-raised/50 hover:text-ink md:hidden"
+              className="touch-hit flex size-8 items-center justify-center rounded-full p-0 text-bui-muted interaction:bg-bui-hover hover:text-bui-ink md:hidden"
             >
               <MoreHorizontal size={18} aria-hidden="true" />
-            </button>
+            </BuiButton>
           )}
           {group.dm || remoteClient ? (
             faces
           ) : (
-            <button
+            <BuiButton
               ref={membersTriggerRef}
-              type="button"
+              variant="ghost"
               onClick={onOpenMembers}
               title={t("room.members.manage")}
               aria-label={membersLabel}
-              className="touch-hit flex items-center gap-1.5 rounded-full py-0.5 ps-1 pe-1.5 interaction:bg-raised/50"
+              className="touch-hit flex h-auto items-center gap-1.5 rounded-full py-0.5 ps-1 pe-1.5 interaction:bg-bui-hover"
             >
               {faces}
-              <span className="flex size-[18px] items-center justify-center rounded-full border border-dashed border-hairline/70 text-ink-secondary">
+              <span className="flex size-[18px] items-center justify-center rounded-full border border-dashed border-bui-strong text-bui-muted">
                 <Plus size={11} />
               </span>
-            </button>
+            </BuiButton>
           )}
         </div>
         </div>

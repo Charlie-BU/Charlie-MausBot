@@ -147,12 +147,13 @@ describe("who gets the welcome flow", () => {
     expect(html).not.toContain("role=\"dialog\"");
     fixture.values = [];
     const hint = render(() => SharedWorkspaceHint({ replay: false, onClose: vi.fn() }));
-    const gotIt = (hint.tree!.props.children as Node[]).flatMap(function all(node): Node[] {
+    const all = (node: ReactNode): Node[] => {
       if (!isValidElement(node)) return [];
       if ((node as Node).type === BuiButton) return all(BuiButton((node as Node).props as never));
       const children = (node as Node).props.children;
       return [node as Node, ...(Array.isArray(children) ? children : [children]).flatMap(all)];
-    }).find((node) => node.type === "button")!;
+    };
+    const gotIt = (hint.tree!.props.children as Node[]).flatMap(all).find((node) => node.type === "button")!;
     gotIt.props.onClick!();
     await flush();
     expect(store.api).not.toHaveBeenCalled();

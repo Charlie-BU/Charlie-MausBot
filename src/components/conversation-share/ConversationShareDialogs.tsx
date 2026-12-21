@@ -76,7 +76,7 @@ function ShareConversation({ dialog, botName, teamName }: { dialog: Conversation
     <ConfirmDialog open tone="neutral" icon={<UserPlus size={18} />} title={t("conversationShare.personTitle")}
       body={<span data-conversation-share="person">
         {sharing === null ? t("common.checking") : sharing.people.length === 0 ? t("conversationShare.nobody", { bot: botName }) : <>
-          <label htmlFor={fieldId} className="block text-[12px] font-medium text-ink">{t("conversationShare.personField")}</label>
+          <label htmlFor={fieldId} className="block text-[12px] font-medium text-bui-ink">{t("conversationShare.personField")}</label>
           <Select id={fieldId} className="mt-1 w-full" value={email} disabled={pending} onChange={(event) => setEmail(event.target.value)}>
             {sharing.people.map((candidate) => <option key={candidate.email} value={candidate.email}>{candidate.name}</option>)}
           </Select>

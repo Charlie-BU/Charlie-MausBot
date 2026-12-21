@@ -1,5 +1,5 @@
 import { Check, Copy } from "lucide-react";
-
+import { BuiButton } from "@/beautiful";
 import { cn } from "@/lib/cn";
 import type { CopyFeedback } from "@/lib/copy-text";
 import { MENU_ITEM } from "./menu-recipe";
@@ -14,18 +14,18 @@ export function CopyImageButton({ name, state, copy, supported, mac }: {
       ? t("attach.copyImageFailed")
       : t("attach.copyImage");
   return (
-    <button
-      type="button"
+    <BuiButton
+      variant="ghost"
       onClick={copy}
       disabled={!supported}
-      className={cn(MENU_ITEM, "text-ink interaction:bg-raised/50 disabled:opacity-50")}
+      className={cn(MENU_ITEM, "h-auto font-normal text-bui-ink disabled:opacity-50")}
       aria-label={state === "idle" ? t("attach.copyImageAria", { name }) : label}
       aria-keyshortcuts={mac ? "Meta+C" : "Control+C"}
       title={label}
     >
       {state === "copied" ? <Check size={17} /> : <Copy size={17} />}
       <span className="min-w-0 truncate" aria-live="polite">{label}</span>
-      <kbd aria-hidden="true" className="ms-auto text-ink-tertiary">{mac ? "⌘C" : "Ctrl+C"}</kbd>
-    </button>
+      <kbd aria-hidden="true" className="ms-auto text-bui-faint">{mac ? "⌘C" : "Ctrl+C"}</kbd>
+    </BuiButton>
   );
 }

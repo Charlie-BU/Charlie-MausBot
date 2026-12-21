@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from "react";
 import { KeyRound } from "lucide-react";
+import { BuiButton } from "@/beautiful";
 
 import { liveDisclosure, liveKeyCopy, liveKeyFormKey } from "@/lib/call-mode";
 import { dismissLiveNotice } from "@/lib/live-call-media";
@@ -22,15 +23,15 @@ export function LiveKeyNeeded() {
   // A key is tied to the endpoint it is saved for, so the endpoint comes first.
   const keyForm = (Boolean((azure && live?.azureEndpoint) || (custom && live?.customEndpoint)) && live?.keySource !== "live") || (fish && live?.keySource !== "fishAudio") || (gemini && live?.keySource !== "gemini")
     || (elevenlabs && live?.keySource !== "elevenlabs");
-  return <section aria-labelledby={titleId} className="flex flex-col gap-2.5 rounded-xl border border-hairline bg-panel p-4 text-left text-[13px]">
+  return <section aria-labelledby={titleId} className="flex flex-col gap-2.5 rounded-xl border border-bui-strong bg-bui-elevated p-4 text-start text-[13px]">
     <div className="flex items-start gap-2.5">
-      <KeyRound size={16} className="mt-0.5 shrink-0 text-ink-secondary" aria-hidden="true" />
-      <h2 id={titleId} className="text-[14px] font-medium leading-[1.4] text-ink">{t(copy.needs)}</h2>
+      <KeyRound size={16} className="mt-0.5 shrink-0 text-bui-muted" aria-hidden="true" />
+      <h2 id={titleId} className="text-[14px] font-medium leading-[1.4] text-bui-ink">{t(copy.needs)}</h2>
     </div>
     <ProviderAndKey formKey={liveKeyFormKey(live)} keyForm={keyForm} />
     {(azure || custom || fish || gemini || elevenlabs) && <DismissWhenReady ready={live?.configured === true} />}
-    {!azure && !custom && !fish && !gemini && !elevenlabs && <button type="button" className="ui-button ui-button-primary self-start" onClick={() => { dismissLiveNotice(); dispatch(openKeySettings("openai", "liveCalls")); }}>{t("call.live.openApiKeys")}</button>}
-    <p className="text-[12px] leading-[1.45] text-ink-tertiary">{!keyForm && `${liveDisclosure({ cloudHome: state.config?.cloudHome === true, azure, custom, fish, gemini, elevenlabs })} `}{t(copy.cost)}</p>
+    {!azure && !custom && !fish && !gemini && !elevenlabs && <BuiButton variant="primary" size="sm" className="self-start" onClick={() => { dismissLiveNotice(); dispatch(openKeySettings("openai", "liveCalls")); }}>{t("call.live.openApiKeys")}</BuiButton>}
+    <p className="text-[12px] leading-[1.45] text-bui-faint">{!keyForm && `${liveDisclosure({ cloudHome: state.config?.cloudHome === true, azure, custom, fish, gemini, elevenlabs })} `}{t(copy.cost)}</p>
   </section>;
 }
 

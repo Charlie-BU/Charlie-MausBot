@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { AudioLines, Camera, Check, Image, GraduationCap, ListChecks, Paperclip, Phone, Plus, Target } from "lucide-react";
+import { BuiButton } from "@/beautiful";
 import { approvalModeFor } from "../../shared/approval-mode";
 import {
   approvalModeOptions, approvalModeOptionsFor, approvalModeSelectionRequiresLocalDesktop, shownApprovalMode,
@@ -22,27 +23,26 @@ import type { ApprovalChoice } from "./thread-approval";
 /** Finish together: the room (or, `solo`, the one bot) keeps working until the goal is done. The chip turns accent while it is on. */
 export function GoalToggle({ on, onToggle, solo = false }: { on: boolean; onToggle: () => void; solo?: boolean }) {
   return (
-    <button
-      type="button"
+    <BuiButton
+      variant="ghost"
       aria-pressed={on}
       aria-label={t(solo ? "composer.goal.soloAria" : "composer.goal.aria")}
       title={t(solo ? "composer.goal.soloTitle" : "composer.goal.title")}
       onClick={onToggle}
       className={cn(
-        "flex items-center gap-1.5 whitespace-nowrap rounded-full border text-[13px] transition-colors",
-        "h-8 px-3",
+        "flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-[13px] font-normal transition-colors",
         on
-          ? "border-accent/35 bg-accent/10 text-accent"
-          : "border-hairline/20 bg-transparent text-ink-secondary interaction:bg-raised/50 hover:text-ink",
+          ? "border-bui-brand/35 bg-bui-brand-tint text-bui-brand-ink"
+          : "border-bui-line bg-transparent text-bui-muted hover:bg-bui-hover hover:text-bui-ink",
       )}
     >
       <Target size={14} aria-hidden="true" />
       {on ? "/goal" : t("composer.goal.chip")}
-    </button>
+    </BuiButton>
   );
 }
 
-const check = <Check size={15} className="shrink-0 text-accent" aria-hidden="true" />;
+const check = <Check size={15} className="shrink-0 text-bui-brand" aria-hidden="true" />;
 
 /** The current approval level and its choices. */
 function approvalMenu(choice: ApprovalChoice) {
@@ -102,15 +102,15 @@ function approvalItem(name: string, choice: ApprovalChoice): SidebarMenuItem {
  * default, and on the bot panel's Details. */
 export function TeachTaskButton({ onClick }: { onClick: () => void }) {
   return (
-    <button
-      type="button"
+    <BuiButton
+      variant="ghost"
       onClick={onClick}
       aria-label={t("composer.teachTask")}
       title={t("composer.teachTask")}
-      className="flex size-8 shrink-0 items-center justify-center rounded-full text-ink-secondary interaction:bg-raised/50 hover:text-ink"
+      className="size-8 shrink-0 rounded-full p-0 text-bui-muted hover:bg-bui-hover hover:text-bui-ink"
     >
       <GraduationCap size={16} strokeWidth={1.75} absoluteStrokeWidth />
-    </button>
+    </BuiButton>
   );
 }
 
@@ -178,15 +178,15 @@ export function ComposerPlusMenu({ onAttach, onChoosePhoto, onTakePhoto, goal, t
     })),
   ];
   const trigger = (
-    <span data-composer-plus className={cn("flex items-center justify-center text-ink", circle ? "size-9" : "size-7")}>
+    <span data-composer-plus className={cn("flex items-center justify-center text-bui-ink", circle ? "size-9" : "size-7")}>
       <Plus size={18} aria-hidden="true" />
     </span>
   );
   if (!circle && items.length === 1) {
     return (
-      <button type="button" onClick={onAttach} aria-label={t("composer.attachFiles")} title={t("composer.attachFiles")} className="flex shrink-0 bg-transparent">
+      <BuiButton variant="ghost" onClick={onAttach} aria-label={t("composer.attachFiles")} title={t("composer.attachFiles")} className="flex h-auto shrink-0 rounded-full bg-transparent p-0">
         {trigger}
-      </button>
+      </BuiButton>
     );
   }
   if (!circle) return <ComposerMenu items={items} trigger={trigger} />;
@@ -238,9 +238,9 @@ function ComposerMenu({ items, trigger }: { items: SidebarMenuItem[]; trigger: R
   };
   return (
     <div ref={rootRef} className="relative flex shrink-0" onKeyDown={open ? onKeyDown : undefined}>
-      <button
+      <BuiButton
+        variant="ghost"
         ref={triggerRef}
-        type="button"
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
@@ -252,10 +252,10 @@ function ComposerMenu({ items, trigger }: { items: SidebarMenuItem[]; trigger: R
           // A keyboard press lands on the first row, as every menu here does.
           if (opening && event.detail === 0) requestAnimationFrame(() => rows()[0]?.focus());
         }}
-        className="flex shrink-0 bg-transparent"
+        className="flex h-auto shrink-0 rounded-full bg-transparent p-0"
       >
         {trigger}
-      </button>
+      </BuiButton>
       {motion.shown && (
         <div
           ref={menuRef}
@@ -265,14 +265,14 @@ function ComposerMenu({ items, trigger }: { items: SidebarMenuItem[]; trigger: R
           data-composer-menu
           {...motion.exitProps}
           className={cn(
-            "popover-surface absolute bottom-full start-0 z-40 mb-2 w-max min-w-[200px] max-w-[280px] origin-bottom-left rounded-[12px] border-[0.5px] border-ink/10 bg-menu p-1",
+            "popover-surface absolute bottom-full start-0 z-40 mb-2 w-max min-w-[200px] max-w-[280px] origin-bottom-left rounded-[var(--radius-menu)] bg-bui-surface p-1.5 shadow-bui-overlay",
             motion.className,
           )}
         >
           {items.map((item) => (
-            <button
+            <BuiButton
               key={item.key}
-              type="button"
+              variant="ghost"
               role="menuitem"
               data-menu-key={item.key}
               disabled={item.disabled}
@@ -280,12 +280,12 @@ function ComposerMenu({ items, trigger }: { items: SidebarMenuItem[]; trigger: R
                 close(false);
                 item.onSelect();
               }}
-              className="flex h-[34px] w-full items-center gap-2 rounded-[8px] px-3 text-start text-[15px] text-ink transition-colors interaction:bg-raised/50 focus-visible:bg-raised/50 focus-visible:outline-none disabled:opacity-50"
+              className="flex h-[34px] w-full items-center justify-start gap-2 rounded-[8px] px-3 text-start text-[14px] font-normal text-bui-ink hover:bg-bui-hover focus-visible:bg-bui-hover focus-visible:outline-none disabled:opacity-50"
             >
-              <span className={cn("flex size-3.5 shrink-0 items-center justify-center [&_svg]:size-3.5 [&_svg]:stroke-[1.5]", item.active ? "text-accent" : "text-ink-secondary")} aria-hidden="true">{item.icon}</span>
+              <span className={cn("flex size-4 shrink-0 items-center justify-center [&_svg]:size-4 [&_svg]:stroke-[1.5]", item.active ? "text-bui-brand" : "text-bui-muted")} aria-hidden="true">{item.icon}</span>
               <span className="min-w-0 flex-1 truncate">{item.label}</span>
               {item.trailing}
-            </button>
+            </BuiButton>
           ))}
         </div>
       )}

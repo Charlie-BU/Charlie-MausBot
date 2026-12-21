@@ -1,4 +1,4 @@
-import { IconLoader } from "@/beautiful";
+import { BuiButton, IconLoader } from "@/beautiful";
 import { reducedMotion } from "@/lib/onboarding";
 import { ChatImagePreloads } from "../CachedChatImage";
 import type { MentionPeer } from "@/lib/mentions";
@@ -128,7 +128,7 @@ function ChatV2Presence({ bot, stopping }: { bot: Bot; stopping: boolean }) {
         </span>
         <span className="v2-status-label flex items-center gap-1.5">
           <span>{current}</span>
-          {bot.turnStartedAt ? <><span aria-hidden="true" className="text-ink-tertiary">·</span><span className="text-[12px] tabular-nums text-ink-tertiary"><WorkingTimer since={bot.turnStartedAt} /></span></> : null}
+          {bot.turnStartedAt ? <><span aria-hidden="true" className="text-bui-faint">·</span><span className="text-[12px] tabular-nums text-bui-faint"><WorkingTimer since={bot.turnStartedAt} /></span></> : null}
         </span>
       </div>
     </div>
@@ -197,7 +197,7 @@ export const Row = memo(function Row({ message: m, botId, botName, color, thread
   const attachmentContext = { threadId, messageId: m.id };
   if (!text && !m.attachments?.length && !images?.length && !files?.length && !legacy?.pastes?.length && !cited?.citations.length) return null;
   return <article className="v2-message" data-own={own || undefined}>
-    {peer && <b className="text-xs text-ink-secondary">{peer.name}</b>}
+    {peer && <b className="text-xs text-bui-muted">{peer.name}</b>}
     <div className="v2-bubble-row group" {...{ [MESSAGE_ROW]: "" }}>
     <div className={own ? "v2-user-content" : "contents"}>
     {images && files && <AttachmentGallery images={images}
@@ -262,16 +262,16 @@ function ChatWork({ item, focusedId, children }: {
   }, [focusedId, item.active]);
   return <div className="v2-work min-w-0" data-active={item.active || undefined}>
     <div className="v2-work-content">
-      <button type="button" aria-controls={bodyId} aria-expanded={open}
+      <BuiButton variant="text" aria-controls={bodyId} aria-expanded={open}
         onClick={() => setOverride({ active: item.active, open: !open })}
-        className="flex min-h-7 items-center gap-1.5 rounded-md text-sm text-ink-tertiary hover:text-ink">
+        className="flex min-h-7 items-center gap-1.5 rounded-md text-sm text-bui-faint hover:no-underline hover:text-bui-ink">
         <span className="v2-wave-label">{item.label}</span><ChevronRight size={14} aria-hidden className={cn("motion-safe:transition-transform motion-safe:duration-200", open && "rotate-90")} />
-      </button>
+      </BuiButton>
       <div id={bodyId} inert={!open} aria-hidden={!open || undefined}
         className={cn("grid motion-safe:transition-[grid-template-rows,opacity] motion-safe:duration-200 motion-safe:ease-in-out",
           open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0")}>
         <div className="min-h-0 min-w-0 overflow-clip">
-          {motion.shown && <div className="v2-work-steps grid min-w-0 border-s border-hairline/40 ps-1">{children}</div>}
+          {motion.shown && <div className="v2-work-steps grid min-w-0 border-s border-bui-line ps-1">{children}</div>}
         </div>
       </div>
     </div>
@@ -445,7 +445,7 @@ export function ChatV2({ profile, phoneLayout = false }: { profile: Bot; phoneLa
     <CallOverlay bot={bot} transcript={history} />
     <div className="v2-floating" {...unframedDrag}>
       <div className="v2-model"><ModelPicker bot={bot} threadId={bot.threadId} iconOnly={phoneLayout} /></div>
-      <button data-tour="computer" className="v2-identity" onMouseEnter={() => setBotButtonHovered(true)} onMouseLeave={() => setBotButtonHovered(false)} aria-expanded={computerOpen} title={t("chat.botScreen")} onClick={event => {
+      <BuiButton variant="ghost" data-tour="computer" className="v2-identity" onMouseEnter={() => setBotButtonHovered(true)} onMouseLeave={() => setBotButtonHovered(false)} aria-expanded={computerOpen} title={t("chat.botScreen")} onClick={event => {
         const keyboard = event.detail === 0;
         if (!computerOpen) {
           const composer = event.currentTarget.closest("[data-chat-v2]")
@@ -454,7 +454,7 @@ export function ChatV2({ profile, phoneLayout = false }: { profile: Bot; phoneLa
         }
         if (!keyboard) event.currentTarget.blur();
         dispatch({ type: "toggleComputer" });
-      }}><BotAvatar bot={bot} size={24} state={stateForBot(bot)} hovered={botButtonHovered} /><span className="v2-identity-name">{bot.name}</span><span className="v2-identity-arrow" aria-hidden="true"><ChevronRight size={16} /></span></button>
+      }}><BotAvatar bot={bot} size={24} state={stateForBot(bot)} hovered={botButtonHovered} /><span className="v2-identity-name">{bot.name}</span><span className="v2-identity-arrow" aria-hidden="true"><ChevronRight size={16} /></span></BuiButton>
       <div className="v2-controls">
         {teamName && <TeamBotAccess key={bot.id} bot={bot} teamName={teamName} />}
         <ChatHeaderMenu bot={bot} history={history} />
@@ -469,7 +469,7 @@ export function ChatV2({ profile, phoneLayout = false }: { profile: Bot; phoneLa
       <div ref={viewport.transcriptRef} className="v2-paper chat-column" role="log" aria-label={t("chat.conversationWith", { name: bot.name })}>
         {viewport.hasEarlier && <div ref={viewport.topSentinelRef} aria-hidden="true" className="h-px w-full" />}
         {(viewport.olderPending || ((bot.switchingTo || bot.awaitingThreadSnapshot) && !messages.length)) && (
-          <div role="status" className="absolute inset-x-0 top-[var(--v2-top-space,68px)] flex -translate-y-full justify-center py-1 text-ink-secondary">
+          <div role="status" className="absolute inset-x-0 top-[var(--v2-top-space,68px)] flex -translate-y-full justify-center py-1 text-bui-muted">
             <IconLoader size={18} aria-hidden="true" className="motion-safe:animate-spin" />
             <span className="sr-only">{t("chat.loadingEarlier")}</span>
           </div>
@@ -477,8 +477,8 @@ export function ChatV2({ profile, phoneLayout = false }: { profile: Bot; phoneLa
         {!messages.length && !busy && !bot.switchingTo && !bot.awaitingThreadSnapshot && !viewport.olderPending && (
           <div data-testid="chat-empty-state" className="my-auto flex flex-col items-center justify-center gap-2.5 py-16 text-center">
             <BotAvatar bot={bot} size={48} state="idle" animated={false} />
-            <div className="text-[17px] font-semibold tracking-tight text-ink">{bot.name}</div>
-            <p className="max-w-[360px] text-[14px] leading-relaxed text-ink-secondary">{t("chat.emptyPrompt")}</p>
+            <div className="text-[17px] font-semibold tracking-tight text-bui-ink">{bot.name}</div>
+            <p className="max-w-[360px] text-[14px] leading-relaxed text-bui-muted">{t("chat.emptyPrompt")}</p>
           </div>
         )}
         <ChatImagePreloads.Provider value={imagePreloads}>

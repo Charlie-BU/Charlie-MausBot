@@ -85,7 +85,7 @@ export function MentionTextarea({ inputRef, peers, everyone = false, wrapperClas
       <MentionText text={value} peers={peers} everyone={everyone} mirror />{"\n"}
     </div>
     {singleLinePlaceholder && !props.value && props.placeholder && (
-      <span dir={props.dir} aria-hidden="true" className="pointer-events-none absolute inset-x-1 top-1 truncate text-[14px] leading-6 text-ink-tertiary">
+      <span dir={props.dir} aria-hidden="true" className="pointer-events-none absolute inset-x-1 top-1 truncate text-[14px] leading-6 text-bui-faint">
         {props.placeholder}
       </span>
     )}

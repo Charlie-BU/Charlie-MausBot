@@ -1,3 +1,4 @@
+import { BuiButton } from "@/beautiful";
 import { MentionText } from "./MentionText";
 import type { MentionPeer } from "@/lib/mentions";
 import { createContext, Fragment, useContext, useMemo, type ReactNode } from "react";
@@ -65,15 +66,15 @@ export function ThreadLink({ target, ambiguous, children }: { target: ThreadLink
   const store = useStoreRef();
   const showThreads = useShowThreads();
   return (
-    <button
-      type="button"
+    <BuiButton
+      variant="link"
       data-thread-link={target.threadId}
       onClick={() => openThread(store.dispatch, target, store.state(), showThreads)}
       title={ambiguous ? t("chat.openThreadOn", { title: target.title, name: target.botName }) : t("chat.openThread", { title: target.title })}
-      className="inline break-words text-start text-accent underline decoration-accent/40 hover:decoration-accent"
+      className="inline break-words text-start text-[1em] font-normal underline decoration-bui-brand/40 hover:decoration-bui-brand"
     >
       {children}
-    </button>
+    </BuiButton>
   );
 }
 

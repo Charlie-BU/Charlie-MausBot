@@ -1,3 +1,4 @@
+import { BuiButton } from "@/beautiful";
 import { OverlayPresence } from "@/components/ModalPresence";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { overlayPortal as createPortal } from "@/components/ModalPresence";
@@ -55,15 +56,15 @@ export function PinnedCircleThreadPanel(props: BotRowProps) {
   return (
     <div id={pinnedCircleThreadPanelId(bot.id)} data-sidebar-pinned-circle-thread-list={bot.id} className="mt-1">
       <BotThreadList {...props} activityLabel={liveActivityLabel(sidebarMessage(last))} />
-      <div className="flex items-center gap-1 pl-6">
-        <button type="button" aria-label={t("task.newShort")} title={t("task.newShort")} onClick={() => dispatch({ type: "newTask", botId: bot.id })}
-          className="inline-flex h-7 items-center gap-1 rounded px-1 text-[13px] font-medium text-ink-secondary outline-none hover:text-ink focus-visible:ring-1 focus-visible:ring-accent/60">
+      <div className="flex items-center gap-1 ps-6">
+        <BuiButton variant="ghost" size="sm" aria-label={t("task.newShort")} title={t("task.newShort")} onClick={() => dispatch({ type: "newTask", botId: bot.id })}
+          className="h-7 gap-1 rounded px-1.5 text-[13px] font-medium text-bui-muted hover:text-bui-ink">
           <Plus aria-hidden="true" size={13} />{t("task.newShort")}
-        </button>
-        <button type="button" aria-label={t("folder.newNamed", { name: bot.name })} title={t("folder.new")} onClick={() => setCreatingProject(true)}
-          className="inline-flex h-7 items-center gap-1 rounded px-1 text-[13px] font-medium text-ink-secondary outline-none hover:text-ink focus-visible:ring-1 focus-visible:ring-accent/60">
+        </BuiButton>
+        <BuiButton variant="ghost" size="sm" aria-label={t("folder.newNamed", { name: bot.name })} title={t("folder.new")} onClick={() => setCreatingProject(true)}
+          className="h-7 gap-1 rounded px-1.5 text-[13px] font-medium text-bui-muted hover:text-bui-ink">
           <FolderPlus aria-hidden="true" size={13} />{t("folder.new")}
-        </button>
+        </BuiButton>
       </div>
       <OverlayPresence>{creatingProject && <BotProjectDialog bot={bot} onClose={() => setCreatingProject(false)} />}</OverlayPresence>
     </div>
@@ -92,8 +93,8 @@ export const PinnedBotCircle = memo(function PinnedBotCircle({
   const radius = avatarCropRadius(botAvatarProfile(bot).avatarCrop);
   return (
     <div className="flex w-full min-w-0 flex-col items-center">
-      <button
-        type="button"
+      <BuiButton
+        variant="ghost"
         data-sidebar-bot-row={bot.id}
         data-sidebar-pinned-circle={bot.id}
         aria-current={selected ? "page" : undefined}
@@ -104,15 +105,13 @@ export const PinnedBotCircle = memo(function PinnedBotCircle({
           event.preventDefault();
           onMenu({ botId: bot.id, x: event.clientX, y: event.clientY });
         }}
-        className={cn(
-          "flex w-full min-w-0 cursor-pointer flex-col items-center gap-1 rounded-lg px-1 py-1 text-center outline-none focus-visible:ring-1 focus-visible:ring-accent/60",
-        )}
+        className="flex h-auto w-full min-w-0 cursor-pointer flex-col items-center gap-1 rounded-lg px-1 py-1 text-center font-normal"
       >
         <span className="relative">
           <span
             className={cn(
               "flex size-16 items-center justify-center overflow-hidden",
-              selected && "ring-2 ring-accent ring-offset-2 ring-offset-panel",
+              selected && "ring-2 ring-bui-brand ring-offset-2 ring-offset-bui-canvas",
             )}
             style={{ borderRadius: radius }}
           >
@@ -126,12 +125,12 @@ export const PinnedBotCircle = memo(function PinnedBotCircle({
             />
           </span>
           {unread && (
-            <span className="absolute top-0.5 right-0.5 size-2.5 rounded-full border-2 border-panel bg-accent" aria-label={t("task.unreadMany")} />
+            <span className="absolute top-0.5 end-0.5 size-2.5 rounded-full border-2 border-bui-canvas bg-bui-brand" aria-label={t("task.unreadMany")} />
           )}
           {working && (
             <span
               data-testid="working-dot"
-              className="absolute -right-0.5 -bottom-0.5 size-3 rounded-full border-2 border-panel bg-success"
+              className="absolute -end-0.5 -bottom-0.5 size-3 rounded-full border-2 border-bui-canvas bg-bui-success"
             />
           )}
           {waiting && (
@@ -140,22 +139,21 @@ export const PinnedBotCircle = memo(function PinnedBotCircle({
               role="status"
               aria-label={t("sidebar.preview.waiting")}
               title={t("sidebar.preview.waiting")}
-              className="absolute -right-0.5 -bottom-0.5 size-3 rounded-full border-2 border-panel bg-warning"
+              className="absolute -end-0.5 -bottom-0.5 size-3 rounded-full border-2 border-bui-canvas bg-bui-warning"
             />
           )}
         </span>
-        <span className="w-full truncate text-center text-[11px] leading-4 text-ink">{bot.name}</span>
-      </button>
-      {/* Same short slot on every circle, so a chevron on only some bots does not shift the row. */}
+        <span className="w-full truncate text-center text-[11px] leading-4 text-bui-ink">{bot.name}</span>
+      </BuiButton>
       {showThreads && density !== "icons" && <div className="flex h-4 w-full items-center justify-center">
-        {hasThreadList && <button
-          type="button"
+        {hasThreadList && <BuiButton
+          variant="ghost"
           aria-label={t(threadsOpen ? "task.collapseNamed" : "task.expandNamed", { name: bot.name })}
           aria-expanded={threadsOpen}
           aria-controls={pinnedCircleThreadPanelId(bot.id)}
           onClick={() => setThreadsOpen((open) => !open)}
-          className="flex size-4 items-center justify-center rounded text-ink-secondary outline-none hover:text-ink focus-visible:ring-1 focus-visible:ring-accent/60"
-        ><ChevronRight aria-hidden="true" size={13} className={cn("transition-transform", threadsOpen && "rotate-90")} /></button>}
+          className="flex size-4 min-h-0 min-w-0 items-center justify-center rounded p-0 text-bui-muted hover:text-bui-ink"
+        ><ChevronRight aria-hidden="true" size={13} className={cn("transition-transform", threadsOpen && "rotate-90")} /></BuiButton>}
       </div>}
       {expanded && threadPanelHost ? createPortal(<PinnedCircleThreadPanel {...props} />, threadPanelHost) : null}
     </div>

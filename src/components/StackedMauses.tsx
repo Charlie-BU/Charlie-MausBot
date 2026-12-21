@@ -9,7 +9,7 @@ const slotFor = (density: SidebarDensity, large: boolean) => density === "icons"
 export function RoomMark({ density, large = false }: { density: SidebarDensity; large?: boolean }) {
   return (
     <div data-room-mark="" className={cn("flex shrink-0 items-center justify-center", slotFor(density, large))}>
-      <Users aria-hidden="true" size={16} className="text-ink-secondary" />
+      <Users aria-hidden="true" size={16} className="text-bui-muted" />
     </div>
   );
 }
@@ -22,7 +22,7 @@ export function StackedMauses({ members, density, large = false }: { members: Bo
     const b = members[0];
     return (
       <div className={cn("flex shrink-0 items-center justify-center", slotSize)}>
-        {b ? <BotAvatar bot={b} state="happy" size={singleSize} animated={false} /> : <Users size={24} className="text-ink-secondary" />}
+        {b ? <BotAvatar bot={b} state="happy" size={singleSize} animated={false} /> : <Users size={24} className="text-bui-muted" />}
       </div>
     );
   }
@@ -35,7 +35,7 @@ export function StackedMauses({ members, density, large = false }: { members: Bo
           <BotAvatar key={b.id} bot={b} state="happy" size={iconOnly ? 30 : large ? 26 : 20} animated={false} />
         ))}
         {extra > 0 && (
-          <span className="z-10 flex size-4 items-center justify-center rounded-full border border-hairline/40 bg-raised text-[9px] font-medium text-ink-secondary">
+          <span className="z-10 flex size-4 items-center justify-center rounded-full border border-bui-line bg-bui-surface text-[9px] font-medium text-bui-muted">
             +{extra}
           </span>
         )}

@@ -2,6 +2,7 @@
 // app's own copy: an original that moved or is gone says so. Only the desktop app on the computer that holds the file
 // offers it; a phone, the web or a window connected to another computer gets no menu.
 import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { BuiButton } from "@/beautiful";
 import { overlayPortal as createPortal } from "@/components/ModalPresence";
 import { FolderOpen } from "lucide-react";
 import { t } from "@/lib/i18n";
@@ -9,7 +10,7 @@ import { cn } from "@/lib/cn";
 import { MENU_ITEM, MENU_SHEET } from "./menu-recipe";
 
 const REVEALABLE_PATH = /^(?:\/(?!\/)|[a-zA-Z]:[\\/])/;
-const ITEM_CLASS = `${MENU_ITEM} text-ink interaction:bg-raised/50 [&>svg]:text-ink-secondary`;
+const ITEM_CLASS = `${MENU_ITEM} h-auto font-normal text-bui-ink [&>svg]:text-bui-muted`;
 
 type Reveal = NonNullable<NonNullable<Window["ogb"]>["revealInFolder"]>;
 
@@ -94,10 +95,10 @@ export function useRevealOriginalMenu() {
       <div ref={menuRef} role="group" aria-label={label} style={{ left: at.left, top: at.top }}
         className={cn("fixed z-50 w-[260px]", MENU_SHEET)}
         onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); closeAndRestoreFocus(); } }}>
-        <button type="button" onClick={() => void show(at.source)} title={at.source} className={ITEM_CLASS}>
+        <BuiButton variant="ghost" onClick={() => void show(at.source)} title={at.source} className={ITEM_CLASS}>
           <FolderOpen size={16} />{label}
-        </button>
-        {at.problem && <p role="alert" className="px-2 pb-1 text-[13px] leading-[18px] text-danger">{at.problem}</p>}
+        </BuiButton>
+        {at.problem && <p role="alert" className="px-2 pb-1 text-[13px] leading-[18px] text-bui-danger">{at.problem}</p>}
       </div>,
       document.body,
     ),

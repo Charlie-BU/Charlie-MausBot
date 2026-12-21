@@ -1,6 +1,7 @@
 import { StreamingText } from "./StreamingText";
 import { useEffect, useRef, useState } from "react";
 import { ExternalLink, Mic, MicOff, PhoneOff, RotateCcw, Settings, X } from "lucide-react";
+import { BuiButton } from "@/beautiful";
 
 import { t } from "@/lib/i18n";
 import { isMacPlatform } from "@/lib/keyboard-shortcuts";
@@ -122,25 +123,25 @@ export function LiveCallBar({ bot }: { bot: Bot }) {
   }, [settingsOpen]);
 
   if (!view) return null;
-  const button = "flex h-8 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[13px] font-medium transition-colors";
-  const frame = "pointer-events-auto mx-5 mb-2 flex items-center rounded-xl border bg-panel px-3 py-2 text-[13px] text-ink";
+  const button = "flex h-8 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[13px] font-medium shadow-none transition-colors hover:no-underline";
+  const frame = "pointer-events-auto mx-5 mb-2 flex items-center rounded-xl border bg-bui-surface px-3 py-2 text-[13px] text-bui-ink shadow-bui-card";
 
   if (view.kind === "notice") {
     const action = view.action === "open-in-browser"
       ? { label: t("call.live.openInBrowser"), Icon: ExternalLink }
       : view.action === "retry" ? { label: t("call.live.tryAgain"), Icon: RotateCcw } : null;
     return (
-      <div role="status" className={cn(frame, "gap-2 border-hairline/60")}>
+      <div role="status" className={cn(frame, "gap-2 border-bui-line")}>
         <span className="min-w-0 flex-1 truncate" title={view.text}>{view.text}</span>
         {view.micSettings && <OpenSystemSettings pane="mic" />}
         {action && (
-          <button type="button" aria-label={action.label} className={cn(button, "bg-raised interaction:bg-raised/50")} onClick={takeLiveCallAction}>
+          <BuiButton variant="text" aria-label={action.label} className={cn(button, "bg-bui-inset interaction:bg-bui-hover")} onClick={takeLiveCallAction}>
             <action.Icon className="size-3.5" /> <span className="hidden sm:inline">{action.label}</span>
-          </button>
+          </BuiButton>
         )}
-        <button type="button" aria-label={t("call.live.close")} className={cn(button, "text-ink-secondary hover:text-ink")} onClick={dismissLiveNotice}>
+        <BuiButton variant="text" aria-label={t("call.live.close")} className={cn(button, "text-bui-muted hover:text-bui-ink")} onClick={dismissLiveNotice}>
           <X className="size-3.5" />
-        </button>
+        </BuiButton>
       </div>
     );
   }
@@ -148,17 +149,18 @@ export function LiveCallBar({ bot }: { bot: Bot }) {
   if (view.kind === "remote") {
     const callId = view.callId;
     return (
-      <div role="status" className={cn(frame, "gap-2 border-success/40")}>
-        <span className="size-2 shrink-0 rounded-full bg-success" aria-hidden />
+      <div role="status" className={cn(frame, "gap-2 border-bui-green/40")}>
+        <span className="size-2 shrink-0 rounded-full bg-bui-green" aria-hidden />
         <span className="min-w-0 flex-1 truncate">{view.title}</span>
-        <button
-          type="button"
+        <BuiButton
+          danger
+          variant="primary"
           aria-label={t("call.live.hangUp")}
-          className={cn(button, "bg-danger text-white hover:brightness-110")}
+          className={button}
           onClick={() => void hangUpRemoteCall(callId, state.liveCallVersion, dispatch)}
         >
           <PhoneOff className="size-3.5" /> <span className="hidden sm:inline">{t("call.live.hangUp")}</span>
-        </button>
+        </BuiButton>
       </div>
     );
   }
@@ -173,59 +175,60 @@ export function LiveCallBar({ bot }: { bot: Bot }) {
       ref={rootRef}
       role="region"
       aria-label={t("call.live.with", { name: bot.name })}
-      className={cn(frame, "relative flex-wrap gap-x-2 gap-y-1 border-success/40")}
+      className={cn(frame, "relative flex-wrap gap-x-2 gap-y-1 border-bui-green/40")}
     >
-      <span className="size-2 shrink-0 animate-pulse rounded-full bg-success" aria-hidden />
+      <span className="size-2 shrink-0 animate-pulse rounded-full bg-bui-green" aria-hidden />
       <span ref={titleRef} className="shrink-0 font-medium tabular-nums">{view.title}</span>
       {/* direction: rtl clips the oldest words (and puts the ellipsis) on the left; the text itself stays left-to-right. */}
       <span
         className={cn(
           "order-last w-full min-w-0 truncate text-left [direction:rtl] sm:order-none sm:w-auto sm:flex-1",
-          view.heard ? "text-ink-tertiary" : "text-ink-secondary",
+          view.heard ? "text-bui-faint" : "text-bui-muted",
         )}
         title={spoken || undefined}
       >
         <bdi dir="ltr"><StreamingText text={spoken} /></bdi>
       </span>
-      {view.hint && <span role="status" className="order-last w-full min-w-0 truncate text-[12px] text-warning" title={view.hint}>{view.hint}</span>}
-      <span className="ml-auto flex shrink-0 items-center gap-1">
-        <button
+      {view.hint && <span role="status" className="order-last w-full min-w-0 truncate text-[12px] text-bui-warning" title={view.hint}>{view.hint}</span>}
+      <span className="ms-auto flex shrink-0 items-center gap-1">
+        <BuiButton
           ref={gearRef}
-          type="button"
+          variant="text"
           aria-label={t("call.live.settings")}
           aria-expanded={settingsOpen}
           aria-haspopup="dialog"
-          className={cn(button, settingsOpen ? "text-ink" : "text-ink-secondary hover:text-ink")}
+          className={cn(button, settingsOpen ? "text-bui-ink" : "text-bui-muted hover:text-bui-ink")}
           onClick={() => setSettingsOpen((open) => !open)}
         >
           <Settings className="size-3.5" />
-        </button>
-        <button
-          type="button"
+        </BuiButton>
+        <BuiButton
+          variant="text"
           aria-pressed={view.muted}
           aria-label={muteLabel}
           aria-keyshortcuts={muteChord.aria}
           title={`${muteLabel} (${muteChord.text})`}
-          className={cn(button, view.muted ? "bg-raised text-ink" : "text-ink-secondary hover:text-ink")}
+          className={cn(button, view.muted ? "bg-bui-hover text-bui-ink" : "text-bui-muted hover:text-bui-ink")}
           onClick={() => setLiveMuted(!view.muted)}
         >
           {view.muted ? <MicOff className="size-3.5" /> : <Mic className="size-3.5" />}
           <span className="hidden sm:inline">{muteLabel}</span>
-        </button>
-        <button
-          type="button"
+        </BuiButton>
+        <BuiButton
+          danger
+          variant="primary"
           disabled={view.ending}
           aria-label={t("call.live.hangUp")}
           aria-keyshortcuts={hangUpChord.aria}
           title={`${t("call.live.hangUp")} (${hangUpChord.text})`}
-          className={cn(button, "bg-danger text-white hover:brightness-110 disabled:opacity-60")}
+          className={cn(button, "disabled:opacity-60")}
           onClick={() => void hangUpLiveCall()}
         >
           <PhoneOff className="size-3.5" /> <span className="hidden sm:inline">{t("call.live.hangUp")}</span>
-        </button>
+        </BuiButton>
       </span>
       {settingsOpen && (
-        <div className="absolute bottom-full right-0 z-40 mb-2">
+        <div className="absolute bottom-full end-0 z-40 mb-2">
           <LiveCallSettings
             bot={bot}
             onClose={() => {
