@@ -267,7 +267,7 @@ describe("save-file source handles", () => {
     });
   });
 
-  it("rejects a validation-to-open identity swap on Windows", async () => {
+  it("rejects a validation-to-open identity change on every desktop OS", async () => {
     const source = path.join(botHome, "workspaces", "bot", "report.docx");
     // Distinct BigInts that collapse to the same Number.
     const expected = { dev: 1n, ino: 9007199254740992n, isFile: () => true };
@@ -292,13 +292,36 @@ describe("save-file source handles", () => {
       }),
     };
 
+    for (const platform of ["win32", "darwin", "linux"]) {
+      closed = false;
+      await assert.rejects(
+        withSavableFile(source, { home, fsp, platform }, async () => {}),
+        { message: "That file changed while it was being opened" },
+        platform,
+      );
+      assert.equal(closed, true);
+      assert.deepEqual(statOptions, { bigint: true });
+      assert.deepEqual(handleStatOptions, { bigint: true });
+    }
+  });
+
+  it("refuses a non-file destination before truncating or writing it", async () => {
+    const source = path.join(botHome, "workspaces", "bot", "report.docx");
+    const destination = path.join(home, "non-file");
+    let closed = false;
+    const fsp = {
+      ...fs.promises,
+      open: async (file, flags) => file !== destination ? fs.promises.open(file, flags) : {
+        stat: async () => ({ dev: 2n, ino: 3n, isFile: () => false }),
+        truncate: async () => assert.fail("must not truncate"),
+        close: async () => { closed = true; },
+      },
+    };
     await assert.rejects(
-      withSavableFile(source, { home, fsp, platform: "win32" }, async () => {}),
-      { message: "That file changed while it was being opened" },
+      withSavableFile(source, { home, fsp }, ({ copyTo }) => copyTo(destination)),
+      { message: "That path is not a file" },
     );
     assert.equal(closed, true);
-    assert.deepEqual(statOptions, { bigint: true });
-    assert.deepEqual(handleStatOptions, { bigint: true });
   });
 });
 
