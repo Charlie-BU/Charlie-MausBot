@@ -184,6 +184,7 @@ describe("a kept app-server lent for work of its own", () => {
     warm.keep("thread-1", kept);
     expect(armedIdleCount()).toBe(armedBefore + 1);
     expect(warm.lend("thread-2", "native-1")).toBeNull();
+    expect(warm.keep("arrived-during-close", session())).toBe(false);
     expect(warm.lend("thread-1", "native-other")).toBeNull();
     expect(warm.has("thread-1")).toBe(true);
     const lease = warm.lend("thread-1", "native-1")!;
@@ -249,6 +250,7 @@ describe("a kept app-server lent for work of its own", () => {
     const lease = warm.lend("thread-1", "native-1")!;
     const closing = warm.closeAll("signed out");
     expect(warm.lend("thread-2", "native-1")).toBeNull();
+    expect(warm.keep("arrived-during-close", session())).toBe(false);
     await closing;
     expect(lease.invalidated).toBe(true);
     expect(other.connection.alive).toBe(false);

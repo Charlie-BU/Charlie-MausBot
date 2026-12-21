@@ -326,7 +326,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
       const generation = planGeneration;
       const assertPlanCurrent = () => {
         if (disposed) throw new Error("This provider was removed. Select a connected account and send again.");
-        if (planAuth && (planSigningOut || generation !== planGeneration)) throw new Error("The ChatGPT account changed while this message was preparing. Select a connected account and send again.");
+        if (planSigningOut || generation !== planGeneration) throw new Error("The ChatGPT account changed while this message was preparing. Select a connected account and send again.");
       };
       assertPlanCurrent();
       const planToken = planAuth ? await planAuth.accessToken() : undefined;
@@ -392,22 +392,27 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
       }
       const retryScale = Number(process.env.FAKE_CODEX_RETRY_SCALE ?? "1");
       let announced = false;
-      const waitForLaunchSlot = async (attempt: number) => {
-        const waiting: Turn = { stop: async () => { stopRequested = true; stopSignal.abort(); return true; }, turnId, asks: new Map() };
-        active.set(threadId, waiting);
-        if (attempt === 0 && !announced) emit({ ...base(threadId, turnId), type: "turn.started" });
-        announced = true;
+      const preparing: Turn = {
+        turnId, asks: new Map(),
+        stop: async () => { stopRequested = true; stopSignal.abort(); return true; },
+      };
+      const finishPreparation = () => {
+        authBridge?.close();
+        if (active.get(threadId) !== preparing) return;
+        active.delete(threadId);
+        if (!stopRequested) emit({ ...base(threadId, turnId), type: "runtime.error", message: "Cannot prepare Codex. Check the account and configuration and try again." });
+        emit({ ...base(threadId, turnId), type: "turn.completed", ok: false, stopReason: stopRequested ? "interrupted" : "spawn_error", cost: null });
+      };
+      const waitForLaunchSlot = async () => {
         emit({ ...base(threadId, turnId), type: "runtime.notice", message: `Waiting for a free Codex slot: ${codexLaunchesStarting()} Codex runs are starting on this computer. This one starts on its own.` });
-        const slot = await codexLaunchSlot(stopSignal.signal);
-        if (slot && !stopRequested) return slot;
-        slot?.(); authBridge?.close();
-        if (active.get(threadId) === waiting) {
-          active.delete(threadId);
-          emit({ ...base(threadId, turnId), type: "turn.completed", ok: false, stopReason: "interrupted", cost: null });
-        }
-        return null;
+        return codexLaunchSlot(stopSignal.signal);
       };
       const launchAttempt = async (attempt: number): Promise<void> => {
+        active.set(threadId, preparing);
+        if (!announced) {
+          announced = true;
+          emit({ ...base(threadId, turnId), type: "turn.started" });
+        }
         const env = childEnv();
         const launchedLogin = chatgptTurn ? codexLoginStamp(env) : null; if (ownLogin) keepChatsOutOfCodexHistory(env, instanceId);
         if (authBridge) Object.assign(env, authBridge.env); else if (planToken) env.OPENMAUSBOT_CHATGPT_TOKEN = planToken;
@@ -521,9 +526,11 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
         // A plan login reaches its process through this turn's token or bridge, which end with the turn.
         const contract = plan ? null : codexSpawnContract({ cli: config.cli, args: appServerArgs, env, cwd: turn.cwd ?? homedir(), box: customBox,
           login: await codexOwnLoginNow(config.cli, ownLogin, env), thread: { model: turn.model ?? null, approvalMode, ...threadConfig } });
+        if (stopRequested) return finishPreparation();
+        assertPlanCurrent();
         const reused = contract && attempt === 0 ? warm.take(threadId, contract, typeof turn.resumeCursor === "string" ? turn.resumeCursor : null) : null;
-        const releaseSlot = reused ? () => {} : tryCodexLaunchSlot() ?? await waitForLaunchSlot(attempt);
-        if (!releaseSlot) return;
+        const releaseSlot = reused ? () => {} : tryCodexLaunchSlot() ?? await waitForLaunchSlot();
+        if (!releaseSlot || stopRequested) { releaseSlot?.(); return finishPreparation(); }
         let connection: CodexConnection;
         if (reused) {
           connection = reused.connection;
@@ -534,9 +541,6 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
           let spawning = false;
           try {
             if (managedCodexHome(home)) {
-              active.set(threadId, { stop: async () => { stopRequested = true; return true; }, turnId, asks: new Map() });
-              if (!announced) emit({ ...base(threadId, turnId), type: "turn.started" });
-              announced = true;
               releaseHome = await prepareCodexTurn(home, turn.resumeCursor);
               if (stopRequested) throw Error("Interrupted");
             }
@@ -552,7 +556,6 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
             releaseSlot();
             authBridge?.close();
             if (active.get(threadId)?.turnId === turnId) active.delete(threadId);
-            if (!announced) emit({ ...base(threadId, turnId), type: "turn.started" });
             if (!stopRequested) emit({ ...base(threadId, turnId), type: "runtime.error", message: spawning ? "Cannot start Codex." : "Codex storage is busy or the archive could not be restored. Check storage and retry." });
             emit({ ...base(threadId, turnId), type: "turn.completed", ok: false, stopReason: stopRequested ? "interrupted" : spawning ? "spawn_error" : "storage_error", cost: null });
             return;
@@ -695,8 +698,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
       // Retires this process before anything async, so a late rpc timer rejection cannot relaunch again.
       const relaunch = async (reason: string, failure: string, failedStop: string, quiet = false) => {
         const delayMs = quiet ? 0 : computeBackoff(attempt);
-        if (quiet) announced = true;
-        else emit({ ...base(threadId, turnId), type: "turn.retrying", attempt: ++attempt, delayMs, reason });
+        if (!quiet) emit({ ...base(threadId, turnId), type: "turn.retrying", attempt: ++attempt, delayMs, reason });
         abandoned = true;
         releaseSlot();
         const exited = child.exitCode !== null || child.signalCode !== null;
@@ -705,7 +707,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
           return settle(false, failedStop);
         }
         await interruptibleDelay(Math.max(1, Math.round(delayMs * retryScale)), stopSignal.signal).promise;
-        if (!stopRequested) { try { turnConfigArgs = codexTurnConfigArgs(turn, childEnv()); } catch (error) { emit({ ...base(threadId, turnId), type: "runtime.error", message: error instanceof Error ? error.message : String(error) }); return settle(false, "rpc_error"); } void launchAttempt(attempt).catch(() => authBridge?.close()); }
+        if (!stopRequested) { try { turnConfigArgs = codexTurnConfigArgs(turn, childEnv()); } catch (error) { emit({ ...base(threadId, turnId), type: "runtime.error", message: error instanceof Error ? error.message : String(error) }); return settle(false, "rpc_error"); } void launchAttempt(attempt).catch(finishPreparation); }
         else await settle(false, "interrupted");
       };
 
@@ -1184,7 +1186,6 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
       connection.attach({ message, error, close });
 
       active.set(threadId, { stop, turnId, asks, steer: steerActiveTurn, pid: child.pid });
-      if (attempt === 0 && !announced) emit({ ...base(threadId, turnId), type: "turn.started" });
 
       try {
         const initialized = reused ? reused.carried.initialized : await request("initialize", {
@@ -1392,7 +1393,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
       }
     };
 
-    void launchAttempt(0).catch(() => authBridge?.close());
+    void launchAttempt(0).catch(finishPreparation);
     return { turnId };
   };
 
@@ -1505,17 +1506,19 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
       },
       cancelAuthentication: () => (planAuth ?? authentication).cancel(),
       signOut: async () => {
-        if (!planAuth) {
-          const mark = loginMark();
-          await warm.closeAll("signed out"); await authentication.signOut();
-          loginAccepted(mark);
-          return;
-        }
+        if (planSigningOut) throw new Error("This account is being disconnected.");
         planSigningOut = true;
         planGeneration++;
         try {
           const stopped = await Promise.all([...active.values()].map(({ stop }) => stop()));
           if (stopped.some(value => !value)) throw new Error("A ChatGPT task could not stop safely. Stop the task before signing out.");
+          if (!planAuth) {
+            const mark = loginMark();
+            await warm.closeAll("signed out");
+            await authentication.signOut();
+            loginAccepted(mark);
+            return;
+          }
           models = { default: "", options: [] };
           await planAuth.signOut();
           planWarning = undefined;

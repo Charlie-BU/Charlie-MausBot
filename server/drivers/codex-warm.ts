@@ -351,7 +351,7 @@ export function codexWarmSessions<Carried>(instanceId: string) {
     keep(threadId: string, session: KeptCodex<Carried>): boolean {
       const { connection } = session;
       captureCliTree(connection.child);
-      if (!keepEnabled() || !connection.alive || kept.has(threadId) || lent.has(threadId)) return false;
+      if (!keepEnabled() || closing > 0 || !connection.alive || kept.has(threadId) || lent.has(threadId)) return false;
       connection.detach();
       const reread = connection.ask("config/read", { cwd: session.cwd, includeLayers: false }).then((result) => {
         const config = (result as { config?: unknown } | undefined)?.config;

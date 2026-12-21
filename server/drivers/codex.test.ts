@@ -3615,6 +3615,39 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
     expect(JSON.parse(readFileSync(dump, "utf8")).decision).toEqual({ decision: "approved" });
   });
 
+  it("reserves the thread and honors interruption during the account check before launch", async () => {
+    const warm = await import("./codex-warm.ts");
+    let finish!: (value: null) => void;
+    const waiting = new Promise<null>(resolve => { finish = resolve; });
+    const dump = join(scratch, "not-started.json");
+    await create({ environment: { CODEX_HOME: scratch, FAKE_CODEX_DUMP: dump } });
+    const probe = vi.spyOn(warm, "codexOwnLoginNow").mockReturnValueOnce(waiting);
+    const threadId = "t-before-launch";
+    try {
+      await instance.adapter.sendTurn({ threadId, text: "one" });
+      expect(probe).toHaveBeenCalledOnce();
+      expect(instance.adapter.hasSession(threadId)).toBe(true);
+      await expect(instance.adapter.sendTurn({ threadId, text: "two" })).rejects.toThrow(/already running/);
+      await instance.adapter.interruptTurn(threadId);
+    } finally { finish(null); }
+    await expect(recorder.until(event => event.type === "turn.completed")).resolves.toMatchObject({ ok: false, stopReason: "interrupted" });
+    expect(instance.adapter.hasSession(threadId)).toBe(false);
+    expect(existsSync(dump)).toBe(false);
+  });
+
+  it("ends a turn if preparing its process fails and keeps the local details private", async () => {
+    const warm = await import("./codex-warm.ts");
+    await create({ environment: { CODEX_HOME: scratch } });
+    const threadId = "t-failed-probe";
+    vi.spyOn(warm, "codexOwnLoginNow").mockRejectedValueOnce(new Error("private account detail"));
+    await instance.adapter.sendTurn({ threadId, text: "one" });
+    await expect.poll(() => recorder.events.some(event => event.type === "turn.completed")).toBe(true);
+    expect(recorder.events.filter(event => event.type === "turn.completed")).toMatchObject([{ ok: false }]);
+    expect(recorder.events.some(event => event.type === "runtime.error")).toBe(true);
+    expect(JSON.stringify(recorder.events)).not.toContain("private account detail");
+    expect(instance.adapter.hasSession(threadId)).toBe(false);
+  });
+
   it("rejects a second turn while one is in flight", async () => {
     await create({ mode: "approval" }); // approval mode parks the turn open
     await instance.adapter.sendTurn({ threadId: "t-busy", text: "one" });
