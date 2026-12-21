@@ -478,7 +478,7 @@ describe("seeing through a bridged call", () => {
   });
 
   it("still names it when the preview was cut short after the name, and leaves it alone when the name itself was cut off", () => {
-    const long = "x".repeat(8_000);
+    const long = "word ".repeat(1_600);
     const nameFirst = toolDetailPreview({ name: "vm_exec", arguments: { command: long } })!;
     expect(nameFirst).toContain("[… preview shortened]");
     expect(() => JSON.parse(nameFirst)).toThrow();

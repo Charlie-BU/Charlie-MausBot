@@ -7,6 +7,7 @@ import { createHash } from "node:crypto";
 import { statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { stripVTControlCharacters } from "node:util";
 
 import { execCliBoxed } from "../../procs.ts";
 
@@ -46,8 +47,7 @@ export interface OpenCodeSignIns { any: boolean; go: boolean }
 /** `opencode auth list` as OpenCode 1.18.27 prints it: a Credentials box with one `●  <Provider> <kind>` line per stored
  * login and an `N credentials` count, then, when provider keys are set, an Environment box. Null for anything else. */
 export function parseOpenCodeAuthList(stdout: string): OpenCodeSignIns | null {
-  // oxlint-disable-next-line no-control-regex
-  const stored = stdout.replace(/\u001b\[[0-9;]*m/g, "").split(/^\S*\s*Environment\b/m)[0]!;
+  const stored = stripVTControlCharacters(stdout).split(/^\S*\s*Environment\b/m)[0]!;
   const count = /^\S*\s*(\d+) credentials?\s*$/m.exec(stored);
   if (!count) return null;
   return { any: Number(count[1]) > 0, go: /^●\s+(?:OpenCode Go|opencode-go)\s/m.test(stored) };
