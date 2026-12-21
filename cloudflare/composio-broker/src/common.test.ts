@@ -18,8 +18,16 @@ describe("registrationKey", () => {
     expect(await from("2001:db8:0:2::1")).not.toBe(prefix);
   });
 
+  it("uses one fallback bucket for malformed IPv6 values", async () => {
+    for (const invalid of ["1::1:1:2:2:3:3:4:4", "::a::b", "2001:db8:zzz::1", "::ffff:198.51.100.999"]) {
+      expect(await from(invalid)).toBe(await from(null));
+    }
+  });
+
   it("treats an IPv4-mapped IPv6 address as the IPv4 address, and keeps one bucket for a request with none", async () => {
     expect(await from("::ffff:203.0.113.7")).toBe(await from("203.0.113.7"));
+    expect(await from("0:0:0:0:0:ffff:cb00:7107")).toBe(await from("203.0.113.7"));
+    expect(await from("::ffff:cb00:7108")).not.toBe(await from("::ffff:cb00:7107"));
     expect(await from(null, "a")).toBe(await from(null, "b"));
   });
 });

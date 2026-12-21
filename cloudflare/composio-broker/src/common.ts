@@ -81,14 +81,20 @@ export function registrationKey(request: Request): Promise<string> {
 
 function addressBucket(ip: string): string {
   if (!ip.includes(":")) return ip;
-  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(ip);
-  if (mapped) return mapped[1]!;
-  const [head = "", tail] = ip.toLowerCase().split("::");
+  if (!/^[a-f0-9:.]+$/i.test(ip)) return "unknown";
+  let canonical: string;
+  try { canonical = new URL(`http://[${ip}]/`).hostname.slice(1, -1); }
+  catch { return "unknown"; }
+  const mapped = /^::ffff:([0-9a-f]+):([0-9a-f]+)$/.exec(canonical);
+  if (mapped) {
+    const high = parseInt(mapped[1]!, 16), low = parseInt(mapped[2]!, 16);
+    return [high >>> 8, high & 255, low >>> 8, low & 255].join(".");
+  }
+  const [head = "", tail] = canonical.split("::");
   const left = head ? head.split(":") : [];
   const right = tail ? tail.split(":") : [];
   const groups = tail === undefined ? left : [...left, ...Array<string>(8 - left.length - right.length).fill("0"), ...right];
-  if (groups.length !== 8 || !groups.every((group) => /^[0-9a-f]{1,4}$/.test(group))) return ip;
-  return `${groups.slice(0, 4).map((group) => parseInt(group, 16).toString(16)).join(":")}::/64`;
+  return `${groups.slice(0, 4).join(":")}::/64`;
 }
 
 /** The body's bytes, or null once it passes `limit` bytes: the rest of the stream is cancelled unread. */
