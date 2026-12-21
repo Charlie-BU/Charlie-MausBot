@@ -1,4 +1,4 @@
-import { mkdtemp, readlink, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readlink, realpath, rename, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -67,6 +67,41 @@ describe("Antigravity usage", () => {
       expect(await readlink(join(first, ".gemini", "antigravity-cli"))).toBe(join(profile, "antigravity-acp"));
     } finally {
       await rm(profile, { recursive: true, force: true });
+    }
+  });
+
+  it("repairs both usage links after moving a profile even if the old location is occupied", async () => {
+    const base = await mkdtemp(join(tmpdir(), "agy-moved-"));
+    try {
+      const prior = join(base, "prior");
+      await mkdir(prior);
+      const moved = join(base, "moved");
+      await antigravityUsageHome(prior);
+      await rename(prior, moved);
+      await mkdir(prior);
+      await antigravityUsageHome(prior);
+      const [home] = await Promise.all([antigravityUsageHome(moved), antigravityUsageHome(moved)]);
+      expect(await realpath(join(home, ".gemini", "antigravity-cli"))).toBe(await realpath(join(moved, "antigravity-acp")));
+      expect(await realpath(join(home, ".gemini", "config"))).toBe(await realpath(join(moved, "config")));
+    } finally {
+      await rm(base, { recursive: true, force: true });
+    }
+  });
+
+  it("does not create links in another profile's home or silently use a different data directory", async () => {
+    const base = await mkdtemp(join(tmpdir(), "agy-isolated-"));
+    try {
+      const other = join(base, "other");
+      const home = join(base, "usage-home");
+      await mkdir(other);
+      await symlink(other, home, "junction");
+      await expect(antigravityUsageHome(base)).rejects.toThrow();
+      await expect(realpath(join(other, ".gemini"))).rejects.toMatchObject({ code: "ENOENT" });
+      await rm(home);
+      await mkdir(join(home, ".gemini", "antigravity-cli"), { recursive: true });
+      await expect(antigravityUsageHome(base)).rejects.toThrow();
+    } finally {
+      await rm(base, { recursive: true, force: true });
     }
   });
 

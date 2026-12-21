@@ -1,7 +1,7 @@
 // Antigravity's quota, read with Google's own CLI: `agy usage --json` prints the signed-in account's 5-hour and weekly
 // windows. It runs the same executable and profile the account's turns use, so the reading is that account's.
 import { execFile } from "node:child_process";
-import { lstat, mkdir, symlink } from "node:fs/promises";
+import { lstat, mkdir, readlink, symlink, unlink } from "node:fs/promises";
 import { join } from "node:path";
 
 import { parseVersionTriple, versionAtLeast } from "./drivers/acp/version-probe.ts";
@@ -28,20 +28,42 @@ export function antigravityUsageArgs(version: string | null): string[] | null {
   return null;
 }
 
+async function ensureUsageDirectory(directory: string): Promise<void> {
+  try {
+    await mkdir(directory, { mode: 0o700 });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST" || !(await lstat(directory)).isDirectory()) throw error;
+  }
+}
+
+async function ensureUsageLink(link: string, target: string): Promise<void> {
+  const current = await readlink(link).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== "ENOENT") throw error;
+    return null;
+  });
+  if (current === target) return;
+  // The CLI's home follows this profile even after it is moved and the old path holds a different account.
+  if (current !== null) await unlink(link).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== "ENOENT") throw error;
+  });
+  try {
+    await symlink(target, link, "junction");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST" || (await readlink(link)) !== target) throw error;
+  }
+}
+
 /** The CLI has no `--gemini-dir` outside `acp` and keeps its data in `~/.gemini/antigravity-cli`, so the usage read gets
  * a home of its own inside the profile whose data folder is the one `acp` uses there. */
 export async function antigravityUsageHome(profileDirectory: string): Promise<string> {
   const home = join(profileDirectory, "usage-home");
   const gemini = join(home, ".gemini");
-  await mkdir(gemini, { recursive: true, mode: 0o700 });
+  await ensureUsageDirectory(home);
+  await ensureUsageDirectory(gemini);
   for (const [name, target] of [["antigravity-cli", ANTIGRAVITY_APP_DATA_DIR], ["config", "config"]] as const) {
-    const link = join(gemini, name);
-    if (await lstat(link).then(() => true, () => false)) continue;
-    await mkdir(join(profileDirectory, target), { recursive: true, mode: 0o700 });
-    // Two reads at once can both find the link missing: the one that loses finds it made.
-    await symlink(join(profileDirectory, target), link, "junction").catch((error: NodeJS.ErrnoException) => {
-      if (error.code !== "EEXIST") throw error;
-    });
+    const directory = join(profileDirectory, target);
+    await ensureUsageDirectory(directory);
+    await ensureUsageLink(join(gemini, name), directory);
   }
   return home;
 }
