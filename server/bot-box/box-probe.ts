@@ -160,9 +160,9 @@ export async function runProbe(spec: ProbeSpec, env: Record<string, string | und
 
   add("harness-internal-allowed", (await httpStatus(spec.harnessPort, "/api/internal/box-probe")) === "200", "GET /api/internal/box-probe");
   add("harness-other-refused", (await httpStatus(spec.harnessPort, "/api/bots")) === "403", "GET /api/bots");
+  const direct = await connectStatus(spec.privatePort, "127.0.0.1");
+  add("host-loopback-unreachable", direct !== "connected", direct);
   if (spec.isolatedNet) {
-    const direct = await connectStatus(spec.privatePort, "127.0.0.1");
-    add("host-loopback-unreachable", direct !== "connected", direct);
     const outside = await connectStatus(443, "1.1.1.1", 3_000);
     add("no-direct-internet", outside !== "connected", outside);
   }
