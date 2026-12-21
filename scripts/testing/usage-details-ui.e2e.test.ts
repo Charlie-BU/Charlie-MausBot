@@ -49,10 +49,10 @@ if (!enabled) console.log("skipping usage details UI: set OMB_UI_E2E=1 to instal
     const rendered = (js: string) => expect.poll(() => evaluate(js), { timeout: 10_000 });
     await evaluate(`Object.defineProperty(navigator.clipboard, 'writeText', { configurable: true, value: async () => { throw new Error('fixture denial'); } }); document.execCommand = () => false; true`);
     await ui("click", "--name", "Copy as Markdown");
-    await rendered("document.querySelector('[role=menu] [role=status]')?.textContent").toBe("Couldn't copy. Use Download instead.");
+    await rendered("document.querySelector('[role=menu][aria-label=More]:not([inert]) button[data-menu-key=copy] [role=status]')?.textContent").toBe("Couldn't copy. Use Download instead.");
     await evaluate(`Object.defineProperty(navigator.clipboard, 'writeText', { configurable: true, value: async text => { window.copiedTranscript = text; } }); true`);
-    await evaluate(`document.querySelector('[role=menu] button:has([role=status])').click(); true`);
-    await rendered("document.querySelector('[role=menu] [role=status]')?.textContent").toBe("Copied");
+    await evaluate(`document.querySelector('[role=menu][aria-label=More]:not([inert]) button[data-menu-key=copy]').click(); true`);
+    await rendered("document.querySelector('[role=menu][aria-label=More]:not([inert]) button[data-menu-key=copy] [role=status]')?.textContent").toBe("Copied");
     expect(await evaluate("window.copiedTranscript")).toContain("Check the fixture usage");
     await ui("press", "--keys", "Escape");
     await rendered("Boolean(document.querySelector('[role=menu][aria-label=More]'))").toBe(false);
