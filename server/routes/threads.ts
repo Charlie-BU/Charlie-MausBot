@@ -203,7 +203,9 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
       }
       const message = readMessage(m[1], m[2]);
       if (!message?.png) return json(res, 404, { error: "no image on that message" });
-      if (cachedImageIsCurrent(req, res, message.png)) {
+      if (message.kind === "screen") {
+        res.setHeader("cache-control", "private, no-store");
+      } else if (cachedImageIsCurrent(req, res, message.png)) {
         res.writeHead(304);
         return res.end();
       }

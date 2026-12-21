@@ -94,15 +94,19 @@ function internalDispatch(factory: string): { call: ts.CallExpression; before: s
   expect(calls).toHaveLength(1);
   const call = calls[0]!;
   let enclosing: ts.Node | undefined = call.parent;
-  while (enclosing && !(ts.isIfStatement(enclosing) && enclosing.expression.getText(source) === 'path.startsWith("/api/internal/")')) enclosing = enclosing.parent;
+  while (enclosing && !(ts.isIfStatement(enclosing) && enclosing.expression.getText(source) === "internalPath")) enclosing = enclosing.parent;
   expect(enclosing, `${factory} must not move into the global route table`).toBeDefined();
+  const before = text.slice(0, enclosing!.getStart(source));
+  const guard = before.lastIndexOf("const internalPath = isInternalApiPath(path);");
+  expect(guard).toBeGreaterThan(0);
+  expect(before.slice(guard)).toMatch(/const internalCapability[^=]*= internalPath \?\s+authorizedInternalCapability\(req.headers.authorization\)/);
   return { call, before: text.slice(enclosing!.getStart(source), call.getStart(source)), source };
 }
 
 it.each(["createInternalSignInRoutes", "createInternalThreadRoutes", "createInternalMcpRoutes"])("keeps %s inside the internal capability gate", (factory) => {
   const { before } = internalDispatch(factory);
   for (const guard of [
-    "authorizedInternalCapability(req.headers.authorization)", "!internalCapability", "!internalSender",
+    "!internalCapability", "!internalSender",
     "externalRuntimeMayCall(method, path)", "internalCapability.kind !== requiredCapabilityKind",
     "claimed !== internalSender.id", "claimedThread !== internalCapability.threadId",
     "internalCapabilityIsActive(internalCapability)", "internalBodyRefusal(body, internalSender.id, internalCapability.threadId)",
