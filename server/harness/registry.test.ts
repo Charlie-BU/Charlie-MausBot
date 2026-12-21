@@ -461,6 +461,30 @@ describe("ProviderRegistry", () => {
     }
   });
 
+  it("does not restore stale credentials when a pre-login status read finishes last", async () => {
+    let release!: () => void;
+    const options: Parameters<typeof makeFakeDriver>[0] = {
+      holdSnapshot: new Promise<void>((done) => { release = done; }),
+      answer: { state: "available", authenticated: false },
+    };
+    const fake = makeFakeDriver(options);
+    const registry = new ProviderRegistry([fake.driver]);
+    await registry.load({ a: { driver: "fake" } });
+    const before = registry.describe();
+    await vi.waitFor(() => expect(fake.probes).toHaveLength(1));
+    options.holdSnapshot = undefined;
+    registry.forgetSnapshots();
+    options.answer = { state: "available", authenticated: true };
+    await registry.describe();
+    options.answer = { state: "available", authenticated: false };
+    release();
+    await before;
+    expect(registry.knownSnapshot("a")).toMatchObject({ authenticated: true });
+    const reuse = { ms: ENGINE_LIST_REUSE_MS, changed: vi.fn() };
+    expect((await registry.describe({ reuse }))[0]?.snapshot).toMatchObject({ authenticated: true });
+    expect(fake.probes).toHaveLength(2);
+  });
+
   it("probes again after forgetSnapshots(), and never hands a later read the probe that was in flight", async () => {
     let release!: () => void;
     const options: Parameters<typeof makeFakeDriver>[0] = {};

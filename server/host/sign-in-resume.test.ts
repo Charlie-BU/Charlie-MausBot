@@ -113,6 +113,7 @@ describe("createSignInResume", () => {
 
   it.each([
     ["the conversation is working", (w: ReturnType<typeof world>) => { w.busy.add("t-kai"); }],
+    ["the bot already sent a file", (w: ReturnType<typeof world>) => { w.row("t-kai", { role: "bot", kind: "text", attachments: [{ kind: "file", path: "answer.txt" }] as Message["attachments"] }); }],
     ["the person wrote again", (w: ReturnType<typeof world>) => { w.row("t-kai", { role: "user", kind: "text", text: "never mind" }); }],
     ["the bot already answered", (w: ReturnType<typeof world>) => { w.row("t-kai", { role: "bot", kind: "text", text: "Here is the plan." }); }],
     ["the person started fresh", (w: ReturnType<typeof world>) => { w.row("t-kai", { kind: "compaction", compaction: { fresh: true } } as Partial<Message>); }],
@@ -128,6 +129,46 @@ describe("createSignInResume", () => {
     await resume.signedIn("claude");
     expect(w.sent).toEqual([]);
     expect(w.noticeTool("t-kai", kai.notice.id)?.nameCode).toBe("chat.notice.signedInAgain");
+  });
+
+  it("ignores a status read that finished after the person cancelled the sign-in", async () => {
+    const w = world();
+    const resume = createSignInResume(w.deps);
+    const kai = w.stuck("t-kai");
+    resume.waiting(kai.wait); resume.noticed(kai.noticed);
+    w.tick(10);
+    const release = w.hold();
+    const reading = w.reading();
+    const earlier = resume.signedIn("claude");
+    await reading;
+    resume.cancel("claude");
+    release(true);
+    await earlier;
+    expect(w.sent).toEqual([]);
+    expect(w.noticeTool("t-kai", kai.notice.id)?.setup).toBe(true);
+    w.tick(10);
+    await resume.signedIn("claude");
+    expect(w.noticeTool("t-kai", kai.notice.id)?.nameCode).toBe("chat.notice.signedInAgain");
+  });
+
+  it("never uses a cancelled sign-in's timer for a newer request", async () => {
+    const w = world();
+    const resume = createSignInResume(w.deps);
+    resume.waiting(w.stuck("t-kai").wait);
+    w.signedIn = false;
+    w.tick(10);
+    await resume.signedIn("claude");
+    const timer = w.timers.shift()!;
+    resume.cancel("claude");
+    w.tick(10);
+    resume.waiting(w.stuck("t-rosa").wait);
+    w.tick(10);
+    w.signedIn = true;
+    timer();
+    await new Promise<void>((done) => setImmediate(done));
+    expect(w.sent).toEqual([]);
+    await resume.signedIn("claude");
+    expect(w.sent).toHaveLength(1);
   });
 
   it("never sends a spoken line again", async () => {

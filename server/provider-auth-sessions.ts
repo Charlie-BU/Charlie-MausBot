@@ -18,11 +18,13 @@ const failure = (message: string, status: number) => Object.assign(new Error(mes
 export class ProviderAuthSessions {
   private readonly flows = new Map<string, Flow>();
   private readonly invalidated?: (instanceId: string) => void;
+  private readonly cancelPending?: (instanceId: string) => void;
   /** A sign-in to this AI finished: whatever waited on it being signed out may use it again. */
   private readonly signedIn: (instanceId: string) => void;
 
-  constructor(options: { invalidated?: (instanceId: string) => void; signedIn?: (instanceId: string) => void } = {}) {
+  constructor(options: { invalidated?: (instanceId: string) => void; cancelPending?: (instanceId: string) => void; signedIn?: (instanceId: string) => void } = {}) {
     this.invalidated = options.invalidated;
+    this.cancelPending = options.cancelPending;
     this.signedIn = options.signedIn ?? (() => {});
   }
 
@@ -106,7 +108,10 @@ export class ProviderAuthSessions {
     flow.busy = true;
     // Invalidate polls already in flight, but let a later poll read the provider's cancelled status.
     flow.revision++;
-    try { await flow.instance.cancelAuthentication?.(); }
+    try {
+      this.cancelPending?.(instanceId);
+      await flow.instance.cancelAuthentication?.();
+    }
     finally { flow.busy = false; flow.expiresAt = 0; this.invalidated?.(instanceId); }
   }
 
@@ -120,6 +125,7 @@ export class ProviderAuthSessions {
     const flow: Flow = { instance, owner, flowId: null, expiresAt: Date.now() + 60_000, busy: true, starting: false, revoked: false, revision: 0 };
     this.flows.set(instance.instanceId, flow);
     try {
+      this.cancelPending?.(instance.instanceId);
       if (existing) await existing.instance.cancelAuthentication?.();
       await instance.signOut();
       this.invalidated?.(instance.instanceId);

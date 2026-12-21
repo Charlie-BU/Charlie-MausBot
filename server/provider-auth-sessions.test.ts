@@ -18,6 +18,27 @@ function fixture() {
 }
 
 describe("a finished sign-in", () => {
+  it.each(["cancel", "signOut"])("withdraws pending sends before waiting for the provider to %s", async (action) => {
+    const { instance } = fixture();
+    const cancelPending = vi.fn();
+    const invalidated = vi.fn();
+    const sessions = new ProviderAuthSessions({ cancelPending, invalidated });
+    let resolve!: () => void;
+    const promise = new Promise<void>((done) => { resolve = done; });
+    instance.cancelAuthentication.mockReturnValue(promise);
+    instance.signOut.mockReturnValue(promise);
+    if (action === "cancel") await sessions.start(instance, "owner");
+    const finishing = action === "cancel" ? sessions.cancel("codex", "owner", "random-flow") : sessions.signOut(instance, "owner");
+    try {
+      expect(cancelPending).toHaveBeenCalledExactlyOnceWith("codex");
+      expect(invalidated).not.toHaveBeenCalled();
+    } finally {
+      resolve();
+      await finishing;
+    }
+    expect(invalidated).toHaveBeenCalledExactlyOnceWith("codex");
+  });
+
   it("invalidates usage only when credentials were actually removed", async () => {
     const { instance } = fixture();
     const invalidated = vi.fn();

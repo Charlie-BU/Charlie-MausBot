@@ -123,7 +123,7 @@ export class ProviderRegistry {
   private readonly signedInListeners = new Set<(instanceId: InstanceId) => void>();
   /** The newest read that said plainly whether each engine is signed in, by the order reads began: a read that does not
    * say, or began before the one kept, keeps it. */
-  private readonly lastAuth = new Map<InstanceId, { authenticated: boolean; read: number }>();
+  private readonly lastAuth = new Map<InstanceId, { authenticated: boolean | undefined; read: number }>();
   private readsBegun = 0;
   /** Per instance object: settings that reload an engine make a new one, so its status is read afresh. */
   private readsOf = new WeakMap<ProviderInstance, { snapshot: ProviderSnapshot; at: number; generation: number }>();
@@ -471,23 +471,28 @@ export class ProviderRegistry {
   private async read(instance: ProviderInstance): Promise<ProviderSnapshot> {
     let snapshot: ProviderSnapshot;
     const generation = this.snapshotGeneration, begun = ++this.readsBegun;
+    let reusable = true;
     try {
       snapshot = await instance.snapshot();
-      this.readsOf.set(instance, { snapshot, at: Date.now(), generation });
     } catch (e) {
+      reusable = false;
       snapshot = { state: "unavailable", reason: e instanceof Error ? e.message : String(e) };
     }
     // Only while this is still the live instance: a reload may have replaced it during the read.
     if (this.byId.get(instance.instanceId)?.live === instance) {
+      const kept = this.lastAuth.get(instance.instanceId);
+      if (kept && kept.read > begun) return this.lastSnapshots.get(instance.instanceId) ?? snapshot;
+      if (reusable) this.readsOf.set(instance, { snapshot, at: Date.now(), generation });
+      else this.readsOf.delete(instance);
       const before = this.lastSnapshots.get(instance.instanceId) ?? this.seeds.get(instance.instanceId);
       this.lastSnapshots.set(instance.instanceId, snapshot);
       this.unread?.delete(instance.instanceId);
       this.saveStatus();
       this.healWrongCli(instance.instanceId, snapshot);
-      const kept = this.lastAuth.get(instance.instanceId), knew = kept ? kept.authenticated : before?.authenticated;
-      const newest = !kept || kept.read < begun;
-      if (newest && snapshot.state === "available" && typeof snapshot.authenticated === "boolean") this.lastAuth.set(instance.instanceId, { authenticated: snapshot.authenticated, read: begun });
-      if (newest && knew === false && snapshot.state === "available" && snapshot.authenticated === true) {
+      const knew = kept ? kept.authenticated : before?.authenticated;
+      const authenticated = snapshot.state === "available" ? snapshot.authenticated : undefined;
+      this.lastAuth.set(instance.instanceId, { authenticated: authenticated ?? knew, read: begun });
+      if (knew === false && authenticated === true) {
         for (const listener of this.signedInListeners) listener(instance.instanceId);
       }
     }

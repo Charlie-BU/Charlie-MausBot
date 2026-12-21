@@ -148,6 +148,6 @@ export function nothingRan(rows: readonly Message[], since: number, turnId: stri
   const said = stopError?.trim();
   return !rows.some((row) => row.at >= since && row.role === "bot" && row.kind !== "digest" && row.kind !== "compaction" && row.kind !== "screen" && (!turnId || !row.turnId || row.turnId === turnId) && (
     row.kind === "activity" ? Boolean(row.tool?.itemId)
-      : row.kind === "text" ? (replyText ? Boolean(row.text?.trim()) && row.text!.trim() !== said : Boolean(row.attachments?.some((file) => file.kind !== "audio")))
+      : row.kind === "text" ? (replyText ? Boolean(row.attachments?.length) || Boolean(row.text?.trim()) && row.text!.trim() !== said : Boolean(row.attachments?.some((file) => file.kind !== "audio")))
         : true));
 }

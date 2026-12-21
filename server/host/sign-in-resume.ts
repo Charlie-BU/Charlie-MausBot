@@ -154,6 +154,7 @@ export function createSignInResume(deps: SignInResumeDeps) {
     if (state.armed || state.unanswered >= RECHECKS_UNANSWERED) return;
     state.armed = true;
     after(state.ms, () => {
+      if (rechecks.get(instanceId) !== state) return;
       state.armed = false;
       void pass(instanceId);
     });
@@ -161,11 +162,14 @@ export function createSignInResume(deps: SignInResumeDeps) {
   };
 
   const run = async (instanceId: string): Promise<void> => {
-    const signedInWhen = signedInAt.get(instanceId) ?? now();
+    const signedInWhen = signedInAt.get(instanceId);
+    if (signedInWhen === undefined) return;
     const mine = (row: { selection?: ModelSelection; instanceId?: string; failedAt?: number; at?: number }) =>
       (row.selection?.instanceId ?? row.instanceId) === instanceId && (row.failedAt ?? row.at ?? 0) < signedInWhen;
     if (!waiting.some(mine) && !notices.some(mine)) return;
+    const state = recheckState(instanceId);
     const stands = await deps.signedInNow(instanceId).catch(() => null);
+    if (rechecks.get(instanceId) !== state) return;
     if (!stands) {
       if (waiting.some(mine) || notices.some(mine)) recheck(instanceId, true);
       return;
@@ -173,6 +177,7 @@ export function createSignInResume(deps: SignInResumeDeps) {
     prune();
     let parked = false;
     for (const wait of waiting.filter(mine)) {
+      if (rechecks.get(instanceId) !== state) return;
       if (!stands()) break;
       if (!waiting.includes(wait)) continue;
       const message = now() - wait.failedAt < RESUME_WINDOW_MS ? resumable(wait) : null;
@@ -190,6 +195,7 @@ export function createSignInResume(deps: SignInResumeDeps) {
         }
       }
     }
+    if (rechecks.get(instanceId) !== state) return;
     if (!stands()) {
       save();
       recheck(instanceId, true);
@@ -222,6 +228,8 @@ export function createSignInResume(deps: SignInResumeDeps) {
   return {
     cancel(instanceId: string): void {
       signedInAt.delete(instanceId);
+      rechecks.delete(instanceId);
+      if (!waiting.some((wait) => wait.selection.instanceId === instanceId)) return;
       waiting = waiting.filter((wait) => wait.selection.instanceId !== instanceId);
       save();
     },

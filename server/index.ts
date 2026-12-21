@@ -1399,7 +1399,7 @@ const attributeUsage = createUsageAttribution({ section: (botId) => store.bot(bo
   } usageCapGate.booked(row.botId);
 }
 
-const providerAuthSessions = new ProviderAuthSessions({ invalidated: (instanceId) => {
+const providerAuthSessions = new ProviderAuthSessions({ cancelPending: (id) => signInResume.cancel(id), invalidated: (instanceId) => {
   clearPlanUsageCache();
   signInResume.cancel(instanceId);
 }, signedIn: (instanceId) => {

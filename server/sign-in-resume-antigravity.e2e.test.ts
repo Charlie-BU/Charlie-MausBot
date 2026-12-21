@@ -6,16 +6,20 @@ import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 
 import { launchVerificationServer, runControlOmb, verificationServerEnvironment } from "../scripts/control-omb.ts";
-import { nativeFixture } from "./testing/antigravity-native-fixture.ts";
-import { waitForExit } from "./testing/cleanup.ts";
+import { antigravityProfileDirectory } from "./drivers/antigravity-acp.ts";
+import { loginAt, nativeFixture } from "./testing/antigravity-native-fixture.ts";
+import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
+import { childHealth, freePortBlock } from "./testing/ports.ts";
 
 type Row = { id: string; parentId?: string | null; role: string; kind: string; text?: string; tool?: { name: string; ok: boolean; setup?: boolean } };
 
-it.skipIf(process.platform === "win32")("a bot on a signed-out Antigravity runs its stuck message again once Antigravity is signed in in the app", async () => {
-  const cli = nativeFixture(mkdtempSync(join(tmpdir(), "omb-sign-in-resume-agy-")));
+const signIns = ["in the app", "while stopped", "after an interrupt"] as const;
+it.skipIf(process.platform === "win32").each(signIns)("retries only pending Antigravity requests on sign-in %s", async (when) => {
   const fixture = await launchVerificationServer({});
-  const { url, dataDir, logPath } = fixture.info;
+  const { dataDir, logPath } = fixture.info;
+  const cli = nativeFixture(mkdtempSync(join(tmpdir(), "omb-sign-in-resume-agy-")));
+  let url = "";
   let server: ChildProcess | undefined;
   const evidence: unknown[] = [];
   try {
@@ -25,13 +29,22 @@ it.skipIf(process.platform === "win32")("a bot on a signed-out Antigravity runs 
     config.instances.antigravity = { driver: "antigravityAgent", config: { cli: cli.executable }, environment: { FAKE_AGY_LOG: cli.log } };
     config.automaticRecovery = { enabled: false };
     writeFileSync(configPath, JSON.stringify(config));
-    const log = openSync(logPath, "a", 0o600);
-    server = spawn(process.execPath, ["--experimental-strip-types", fileURLToPath(new URL("./index.ts", import.meta.url))], {
-      cwd: fileURLToPath(new URL("..", import.meta.url)),
-      env: verificationServerEnvironment({}, dataDir, Number(new URL(url).port)),
-      stdio: ["ignore", log, log],
-    });
-    closeSync(log);
+    const start = async () => {
+      const port = await freePortBlock([0, 1]);
+      url = `http://127.0.0.1:${port}`;
+      const log = openSync(logPath, "a", 0o600);
+      server = spawn(process.execPath, ["--experimental-strip-types", fileURLToPath(new URL("./index.ts", import.meta.url))], {
+        cwd: fileURLToPath(new URL("..", import.meta.url)),
+        env: verificationServerEnvironment({}, dataDir, port),
+        stdio: ["ignore", log, log],
+      });
+      closeSync(log);
+      await expect.poll(async () => {
+        if (server?.exitCode !== null || server.signalCode !== null) throw new Error("verification server exited");
+        return childHealth(url, server.pid);
+      }, { timeout: hostTimeout(30_000) }).toBe("ready");
+    };
+    await start();
 
     const api = async (method: string, path: string, body?: unknown) => {
       const response = await fetch(url + path, { method, headers: { "content-type": "application/json", origin: url }, ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(60_000) });
@@ -50,7 +63,6 @@ it.skipIf(process.platform === "win32")("a bot on a signed-out Antigravity runs 
     };
     const prompts = () => cli.methods().filter((method) => method === "session/prompt").length;
 
-    await expect.poll(async () => { try { return (await fetch(url + "/api/health")).ok; } catch { return false; } }, { timeout: 30_000 }).toBe(true);
     const { bots } = await api("GET", "/api/bots") as { bots: Array<{ id: string; chiefOfStaff?: boolean }> };
     const starter = bots.find((bot) => bot.chiefOfStaff);
     if (starter) await api("PATCH", `/api/bots/${starter.id}`, { chiefOfStaff: false });
@@ -71,12 +83,32 @@ it.skipIf(process.platform === "win32")("a bot on a signed-out Antigravity runs 
     ]);
     expect(prompts()).toBe(0);
 
-    const flow = (await api("POST", "/api/instances/antigravity/auth/start", {})).auth;
-    await api("POST", "/api/instances/antigravity/auth/complete", { flowId: flow.flowId, callbackUrl: "fixture-code" });
+    if (when !== "in the app") {
+      await waitForExit(server, { signal: "SIGTERM" });
+      if (when === "while stopped") expect(await loginAt(cli, antigravityProfileDirectory("antigravity", dataDir), "fixture-code")).toBe(0);
+      await start();
+    }
+    if (when === "after an interrupt") {
+      expect((await control("wait", "--bot", bot.id, "--task", bot.activeTaskId, "--timeout", "60")).status).toBe("needs-user");
+      await api("POST", `/api/bots/${bot.id}/interrupt`, { threadId: bot.activeTaskId });
+    }
+    if (when !== "while stopped") {
+      const flow = (await api("POST", "/api/instances/antigravity/auth/start", {})).auth;
+      await api("POST", "/api/instances/antigravity/auth/complete", { flowId: flow.flowId, callbackUrl: "fixture-code" });
+    }
+    if (when === "after an interrupt") {
+      await expect.poll(() => JSON.parse(readFileSync(join(dataDir, "sign-in-resume.json"), "utf8")), { timeout: 30_000 }).toMatchObject({ waiting: [], notices: [] });
+      const afterStop = await activePath(bot.activeTaskId);
+      evidence.push({ afterStop, prompts: prompts() });
+      expect(prompts()).toBe(0);
+      expect(afterStop.some((row) => row.text === "fixture reply")).toBe(false);
+      return;
+    }
     await expect.poll(prompts, { timeout: 60_000 }).toBe(1);
     expect((await control("wait", "--bot", bot.id, "--task", bot.activeTaskId, "--timeout", "60")).status).toBe("settled");
     const now = await activePath(bot.activeTaskId);
-    evidence.push({ now });
+    evidence.push({ now, prompts: prompts() });
+    expect(prompts()).toBe(1);
     expect(now.filter((row) => row.tool?.setup)).toEqual([]);
     expect(now.filter((row) => row.role === "user").map((row) => row.text)).toEqual(["继续吧"]);
     expect(now.filter((row) => row.role === "bot" && row.kind === "text").at(-1)).toMatchObject({ text: "fixture reply" });
@@ -87,6 +119,7 @@ it.skipIf(process.platform === "win32")("a bot on a signed-out Antigravity runs 
     } finally {
       await waitForExit(server, { signal: "SIGTERM" });
       await fixture.close();
+      await removeTempDir(cli.directory);
     }
   }
 }, hostTimeout(300_000));
