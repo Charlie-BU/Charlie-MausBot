@@ -10,7 +10,7 @@ import { createInterface } from 'node:readline';
 import { once } from 'node:events';
 const root = mkdtempSync(join(tmpdir(), 'omb-native-instructions-'));
 process.env.OMB_DATA_DIR = join(root, 'omb');
-const { codexDeveloperInstructions, syncCodexInstructions } = await import('../server/drivers/codex-instructions.ts');
+const { codexDeveloperInstructions, noteCodexCompaction, syncCodexInstructions } = await import('../server/drivers/codex-instructions.ts');
 const captures = [];
 const server = createServer(async (req, res) => {
     let raw = '';
@@ -83,7 +83,7 @@ try {
         const t = await rpc(method, { ...(cursor ? { threadId: cursor } : { cwd, model: 'gpt-5.6-sol', ephemeral: false }), ...(process.env.PROBE_BEFORE ? {} : { developerInstructions }), approvalPolicy: 'never', sandbox: 'read-only' });
         cursor = t.thread.id;
         if (!process.env.PROBE_BEFORE)
-            await syncCodexInstructions("native-probe", cursor, developerInstructions, index > 0, rpc);
+            await syncCodexInstructions("native-probe", cursor, developerInstructions, "", index > 0, rpc, false, false, { configUpdated: true });
         await rpc('turn/start', { threadId: cursor, input: [{ type: 'text', text: (process.env.PROBE_BEFORE ? instructions + '\n\n' : '') + (index === 0 ? 'Remember ALPHA.' : 'Continue ' + index) }] });
         const completed = await event('turn/completed');
         assert.equal(completed.params?.turn?.status, 'completed');
@@ -92,7 +92,9 @@ try {
             events = [];
             await rpc('thread/compact/start', { threadId: cursor });
             const compacted = await event('turn/completed');
-            console.log('compaction', JSON.stringify(compacted));
+            assert.equal(compacted.params?.turn?.status, 'completed');
+            if (!process.env.PROBE_BEFORE) noteCodexCompaction('native-probe', cursor);
+            console.log('compaction', compacted.params.turn.status);
         }
         await stop();
     }

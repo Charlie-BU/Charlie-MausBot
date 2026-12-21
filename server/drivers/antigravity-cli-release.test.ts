@@ -37,6 +37,7 @@ describe("Antigravity CLI release manifests", () => {
   it.each([
     { sha512: "invalid" },
     { version: "1.4.5" },
+    { version: "1.5.0", url: manifest.url.replace("1.5.7", "1.5.0") },
     { version: "1.5" },
     { url: manifest.url.replace("https:", "http:") },
     { url: manifest.url.replace("storage.googleapis.com", "storage.googleapis.com.evil.test") },

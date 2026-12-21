@@ -11,6 +11,10 @@ import { existsSync } from "node:fs";
 import { parseVersionTriple, versionAtLeast } from "./acp/version-probe.ts";
 import { readBoundedJson } from "./openai-chat-fetch.ts";
 
+/** The oldest Antigravity release that serves every ACP client by its own name: older ones keep some or all of their
+ * models for editors on Google's allowlist. */
+export const ANTIGRAVITY_MIN_VERSION = [1, 5, 1] as const;
+
 export const ANTIGRAVITY_CLI_MANIFEST_BASE =
   "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests";
 const MANIFEST_TIMEOUT_MS = 10_000;
@@ -44,7 +48,7 @@ export function parseAntigravityCliRelease(
     || typeof manifest.sha512 !== "string" || !/^[a-fA-F0-9]{128}$/u.test(manifest.sha512)
     || antigravityCliTarget(platform, arch, musl) === null
   ) return null;
-  if (!versionAtLeast(parseVersionTriple(manifest.version)!, [1, 5, 0])) return null;
+  if (!versionAtLeast(parseVersionTriple(manifest.version)!, [...ANTIGRAVITY_MIN_VERSION])) return null;
   const os = platform === "darwin" ? "mac" : platform === "win32" ? "windows" : "linux";
   const cpu = arch === "x64" ? "x64" : "arm64";
   const suffix = platform === "linux" && musl ? "_musl" : "";

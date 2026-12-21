@@ -32,7 +32,7 @@ import {
   isAntigravityCliName,
   pruneAntigravityCliReleases,
 } from "./antigravity-cli-install.ts";
-import { antigravityCliTarget, latestAntigravityCliRelease, type AntigravityCliReleaseAsset } from "./antigravity-cli-release.ts";
+import { ANTIGRAVITY_MIN_VERSION, antigravityCliTarget, latestAntigravityCliRelease, type AntigravityCliReleaseAsset } from "./antigravity-cli-release.ts";
 import { compiledProgramOutsideApp, foundAntigravityCliNames } from "./antigravity-found-cli.ts";
 
 /** Windows refuses to rename or delete a held file with EPERM/EBUSY/EACCES, not "in use" (a just-stopped runtime, an antivirus scan). */
@@ -218,14 +218,14 @@ async function externalRuntime(candidate: string, source: "override" | "path", e
 }
 
 /** The Antigravity CLI the person installed on this machine themselves, found on PATH: the first compiled program under
- * its name that reports a version, preferring one that serves ACP (1.5.0 or later). A program the server may not run
+ * its name that reports a version, preferring one that serves this app. A program the server may not run
  * outside the bot box is passed over. */
 export async function foundAntigravityCli(env: NodeJS.ProcessEnv = { ...process.env, PATH: augmentedPath() }): Promise<AntigravityRuntime | null> {
   let older: AntigravityRuntime | null = null;
   for (const name of foundAntigravityCliNames()) {
     for (const candidate of pathCandidates(name, env)) {
       const found = await ownCliAt(candidate, env, "path");
-      if (found && servesAcp(found.version)) return found;
+      if (foundCliServes(found)) return found;
       older ??= found;
     }
   }
@@ -279,9 +279,7 @@ export async function antigravityPathRunsNativeCli(cli: string | undefined, env:
   return true;
 }
 
-/** The oldest Antigravity release that serves every ACP client by its own name: older ones keep some or all of their
- * models for editors on Google's allowlist. */
-export const ANTIGRAVITY_MIN_VERSION = [1, 5, 1] as const;
+export { ANTIGRAVITY_MIN_VERSION };
 
 /** Whether a runtime that reports `version` serves this app; a version that names no release is left to the runtime. */
 export function antigravityServesThisApp(version: string | null | undefined): boolean {

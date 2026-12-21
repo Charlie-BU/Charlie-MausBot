@@ -251,4 +251,3 @@ describe("on Antigravity, beside the Gemini engines' schema profile", () => {
     expect(toolSchemaProfileFromEnv(env)?.id).toBe("gemini");
   });
 });
-

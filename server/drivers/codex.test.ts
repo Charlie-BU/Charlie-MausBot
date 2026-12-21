@@ -1334,7 +1334,7 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
     expect(image).not.toHaveProperty("fromTool");
   });
 
-  it("marks an image an MCP tool's result returned as the tool's", async () => {
+  it("keeps computer observations private and marks external MCP images as tool results", async () => {
     process.env.FAKE_CODEX_MODE = "mcp-image";
     await create();
     await instance.adapter.sendTurn({ threadId: "t-mcp-image", text: "take a screenshot" });
@@ -4752,7 +4752,7 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
     expect(turnStart.params).not.toHaveProperty("serviceTier");
   });
 
-  it("sends no service tier for a plain row", async () => {
+  it("explicitly selects Standard for a plain row to clear any inherited priority tier", async () => {
     await create();
     const dump = join(scratch, "plain.json");
     process.env.FAKE_CODEX_DUMP = dump;
@@ -4763,7 +4763,7 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
     const seen = JSON.parse(readFileSync(dump, "utf8"));
     const turnStart = seen.calls.find((c: any) => c.method === "turn/start");
     expect(seen.calls.find((c: any) => c.method === "thread/start").params.model).toBe("gpt-5.5");
-    expect(turnStart.params).not.toHaveProperty("serviceTierForTurn");
+    expect(turnStart.params.serviceTierForTurn).toBe("default");
     expect(turnStart.params).not.toHaveProperty("serviceTier");
   });
 });

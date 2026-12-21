@@ -75,9 +75,9 @@ describe.skipIf(WINDOWS)("the Antigravity CLI the person installed themselves", 
     }
   });
 
-  it("is found under the archive's name too, and the first that serves wins over an older one earlier on PATH", async () => {
+  it.each(["1.2.14", "1.5.0"])("prefers a usable CLI over %s earlier on PATH", async (version) => {
     compiled.any = true;
-    const old = program("agy", "1.2.14"), current = program("antigravity", "1.5.9");
+    const old = program("agy", version), current = program("antigravity", "1.5.9");
     await expect(foundAntigravityCli({ PATH: [old.directory, current.directory].join(delimiter) }))
       .resolves.toMatchObject({ executablePath: current.path, version: "1.5.9" });
   });
