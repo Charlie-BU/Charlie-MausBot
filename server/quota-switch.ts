@@ -65,6 +65,7 @@ export interface QuotaSwitchDeps {
 export interface QuotaSwitch {
   waitingForSignIn(threadId: string): boolean;
   signedIn(instanceId: string): Promise<void>;
+  cancelSignIn(instanceId: string): void;
   /** Never rejects. */
   turnFailed(bot: BotRecord, event: SettledTurn, internal: boolean): Promise<Message | null>;
   /** Never throws. */
@@ -294,6 +295,9 @@ export function createQuotaSwitch(deps: QuotaSwitchDeps): QuotaSwitch {
     if (!signIn || !home || engine?.driverKind !== "antigravityAgent") return;
     const level = approvalModeFor(thread);
     const botId = thread.id;
+    const initialTask = store.taskByThread(botId, threadId);
+    const folder = initialTask?.cwd === undefined ? thread.cwd : initialTask.cwd;
+    const projectId = initialTask?.projectId;
     const original = resendable(store, threadId, request.messageId);
     const text = original?.text;
     const current = () => {
@@ -301,6 +305,9 @@ export function createQuotaSwitch(deps: QuotaSwitchDeps): QuotaSwitch {
           signIn.home()?.admin !== home.admin || signIn.queued(botId, threadId) || !enabled() ||
           !deps.registry.instances().includes(engine) || engine.enabled === false || deps.refusal?.(engine)) return;
       const bot = store.bot(botId);
+      const record = store.taskByThread(botId, threadId);
+      if (!record || record.archivedAt !== undefined || record.projectId !== projectId ||
+          (record.cwd === undefined ? bot?.cwd : record.cwd) !== folder) return;
       const task = bot && store.projectBotForTask(botId, threadId);
       if (!bot || bot.hidden || bot.threadId !== threadId || !task || !sameModelSelection(task.modelSelection, selection) ||
           approvalModeFor(task) !== level || openCard(threadId)) return;
@@ -312,8 +319,7 @@ export function createQuotaSwitch(deps: QuotaSwitchDeps): QuotaSwitch {
           path.slice(index + 1).some((m) => m.kind !== "digest" && !m.tool?.setup)) return;
       return line;
     };
-    pending.get(instanceId)?.cancel();
-    pending.delete(instanceId);
+    cancelSignIn(instanceId);
     if (!current()) return;
     const expiry = after(15 * 60_000, () => pending.delete(instanceId));
     pending.set(instanceId, {
@@ -329,11 +335,15 @@ export function createQuotaSwitch(deps: QuotaSwitchDeps): QuotaSwitch {
     return false;
   }
 
+  function cancelSignIn(instanceId: string): void {
+    pending.get(instanceId)?.cancel();
+    pending.delete(instanceId);
+  }
+
   async function signedIn(instanceId: string): Promise<void> {
     const entry = pending.get(instanceId);
     if (!entry) return;
-    pending.delete(instanceId);
-    entry.cancel();
+    cancelSignIn(instanceId);
     try {
       const message = entry.current();
       if (message) await entry.run(message);
@@ -437,5 +447,5 @@ export function createQuotaSwitch(deps: QuotaSwitchDeps): QuotaSwitch {
     return deciding;
   };
 
-  return { turnFailed, turnSucceeded, answer, signedIn, waitingForSignIn };
+  return { turnFailed, turnSucceeded, answer, signedIn, cancelSignIn, waitingForSignIn };
 }

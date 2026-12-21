@@ -1399,7 +1399,10 @@ const attributeUsage = createUsageAttribution({ section: (botId) => store.bot(bo
   } usageCapGate.booked(row.botId);
 }
 
-const providerAuthSessions = new ProviderAuthSessions({ signedOut: clearPlanUsageCache, signedIn: (instanceId) => {
+const providerAuthSessions = new ProviderAuthSessions({ invalidated: (instanceId) => {
+  clearPlanUsageCache();
+  quotaSwitch.cancelSignIn(instanceId);
+}, signedIn: (instanceId) => {
   clearPlanUsageCache();
   limitTakeover.signedIn(instanceId);
   registry.forgetSnapshots();

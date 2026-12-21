@@ -17,12 +17,12 @@ const failure = (message: string, status: number) => Object.assign(new Error(mes
 
 export class ProviderAuthSessions {
   private readonly flows = new Map<string, Flow>();
+  private readonly invalidated?: (instanceId: string) => void;
   /** A sign-in to this AI finished: whatever waited on it being signed out may use it again. */
-  private readonly signedOut?: (instanceId: string) => void;
   private readonly signedIn: (instanceId: string) => void;
 
-  constructor(options: { signedOut?: (instanceId: string) => void; signedIn?: (instanceId: string) => void } = {}) {
-    this.signedOut = options.signedOut;
+  constructor(options: { invalidated?: (instanceId: string) => void; signedIn?: (instanceId: string) => void } = {}) {
+    this.invalidated = options.invalidated;
     this.signedIn = options.signedIn ?? (() => {});
   }
 
@@ -107,7 +107,7 @@ export class ProviderAuthSessions {
     // Invalidate polls already in flight, but let a later poll read the provider's cancelled status.
     flow.revision++;
     try { await flow.instance.cancelAuthentication?.(); }
-    finally { flow.busy = false; flow.expiresAt = 0; }
+    finally { flow.busy = false; flow.expiresAt = 0; this.invalidated?.(instanceId); }
   }
 
   /** Never pulls a login another admin is completing, and no one may start one while the credential is being removed. */
@@ -122,7 +122,7 @@ export class ProviderAuthSessions {
     try {
       if (existing) await existing.instance.cancelAuthentication?.();
       await instance.signOut();
-      this.signedOut?.(instance.instanceId);
+      this.invalidated?.(instance.instanceId);
     } finally {
       if (this.flows.get(instance.instanceId) === flow) this.flows.delete(instance.instanceId);
     }
@@ -131,6 +131,7 @@ export class ProviderAuthSessions {
   revokeOwner(owner: string): void {
     for (const [id, flow] of this.flows) {
       if (flow.owner !== owner) continue;
+      this.invalidated?.(id);
       flow.revoked = true;
       // A pending start owns its eventual cancellation: keep the reservation so another browser cannot race into this auth home.
       if (flow.starting) continue;
@@ -142,11 +143,11 @@ export class ProviderAuthSessions {
   }
 
   clear(): void {
-    for (const flow of this.flows.values()) flow.revoked = true;
-    this.flows.clear();
+    for (const id of this.flows.keys()) this.clearInstance(id);
   }
 
   clearInstance(instanceId: string): void {
+    this.invalidated?.(instanceId);
     const flow = this.flows.get(instanceId);
     if (flow) flow.revoked = true;
     this.flows.delete(instanceId);

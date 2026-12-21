@@ -20,13 +20,26 @@ function fixture() {
 describe("a finished sign-in", () => {
   it("invalidates usage only when credentials were actually removed", async () => {
     const { instance } = fixture();
-    const signedOut = vi.fn();
-    const sessions = new ProviderAuthSessions({ signedOut });
+    const invalidated = vi.fn();
+    const sessions = new ProviderAuthSessions({ invalidated });
     instance.signOut.mockRejectedValueOnce(new Error("failed"));
     await expect(sessions.signOut(instance, "owner")).rejects.toThrow("failed");
-    expect(signedOut).not.toHaveBeenCalled();
+    expect(invalidated).not.toHaveBeenCalled();
     await sessions.signOut(instance, "owner");
-    expect(signedOut).toHaveBeenCalledExactlyOnceWith(instance.instanceId);
+    expect(invalidated).toHaveBeenCalledExactlyOnceWith(instance.instanceId);
+  });
+
+  it.each(["cancel", "revoke", "replace"])("drops pending work when the active login ends through %s", async action => {
+    const { instance } = fixture();
+    const invalidated = vi.fn();
+    const sessions = new ProviderAuthSessions({ invalidated });
+    await sessions.start(instance, "owner");
+    sessions.revokeOwner("other");
+    expect(invalidated).not.toHaveBeenCalled();
+    if (action === "cancel") await sessions.cancel("codex", "owner", "random-flow");
+    if (action === "revoke") sessions.revokeOwner("owner");
+    if (action === "replace") sessions.clearInstance("codex");
+    expect(invalidated).toHaveBeenCalledExactlyOnceWith("codex");
   });
 
   it("notifies a successful sign-in only once when two windows poll together", async () => {
