@@ -42,8 +42,10 @@ it.skipIf(!ready)("paints a theme live, lists it in Settings, and the reset keys
   const page = await browser.newPage({ viewport: { width: 1280, height: 820 } });
   await page.addInitScript((ids: readonly string[]) => { for (const id of ids) localStorage.setItem(id, "1"); }, DESKTOP_NOTICES);
   const remote: string[] = [];
-  page.on("request", (request: any) => { if (!request.url().startsWith(url)) remote.push(request.url()); });
+  const track = (request: { url(): string }) => { if (new URL(request.url()).origin !== url) remote.push(request.url()); };
+  page.on("request", track);
   await page.goto(url);
+  await page.locator("#launch").waitFor({ state: "detached" });
   await page.getByText("Scout", { exact: true }).first().waitFor();
   const skipTour = page.getByRole("button", { name: "Skip tour" });
   if (await skipTour.isVisible().catch(() => false)) await skipTour.click();
@@ -76,12 +78,14 @@ it.skipIf(!ready)("paints a theme live, lists it in Settings, and the reset keys
   await page.keyboard.press("Control+Alt+Shift+KeyR");
   await expect.poll(look, { timeout: 10_000 }).toMatchObject({ theme: null });
   await expect.poll(async () => (await api("GET", "/api/themes/active")).body.id, { timeout: 10_000 }).toBeNull();
+  await themes.getByRole("button", { name: "Use", exact: true }).waitFor({ timeout: 10_000 });
 
   expect((await api("PUT", "/api/themes/active", { id: "neon" })).status).toBe(200);
   await expect.poll(look, { timeout: 15_000 }).toMatchObject({ theme: "neon" });
   const safe = await browser.newPage({ viewport: { width: 1280, height: 820 } });
-  safe.on("request", (request: any) => { if (!request.url().startsWith(url)) remote.push(request.url()); });
+  safe.on("request", track);
   await safe.goto(`${url}/?safe-look`);
+  await safe.locator("#launch").waitFor({ state: "detached" });
   await safe.getByText("Scout", { exact: true }).first().waitFor();
   expect(await safe.evaluate("document.documentElement.dataset.theme ?? null")).toBeNull();
   await safe.close();
