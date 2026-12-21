@@ -32,6 +32,7 @@ import { addEndpoint, addEndpointSchema, changeEndpointAddress, endpointBaseUrl,
 import { findOllama, probeOllama } from "../drivers/ollama.ts";
 import type { InstanceConfigMap, ModelSelection, ProviderInstance } from "../contracts.ts";
 import { removeAntigravityProfile } from "../drivers/antigravity-acp.ts";
+import { antigravityInstallRunning, antigravityInstallStep } from "../drivers/antigravity-runtime.ts";
 import { BUILT_IN_DRIVERS } from "../drivers/builtIn.ts";
 import { findCliCandidates, resetPathCache } from "../env-path.ts";
 import type { ProviderRegistry } from "../harness/registry.ts";
@@ -324,6 +325,12 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
       if (state.phase !== "waiting") registry.forgetSnapshots();
       return json(res, 200, { auth: state });
     }
+    const installStep = /^\/api\/instances\/([\w.-]+)\/install$/.exec(path);
+    if (method === "GET" && installStep) {
+      res.setHeader("cache-control", "no-store");
+      if (registry.get(installStep[1])?.driverKind !== "antigravityAgent") return json(res, 404, { error: "unknown instance" });
+      return json(res, 200, { installing: antigravityInstallRunning(), ...(antigravityInstallStep() ? { step: antigravityInstallStep() } : {}) });
+    }
     const instanceAction = /^\/api\/instances\/([\w.-]+)\/(refresh-models|install|check|auth\/start|auth\/complete|auth\/cancel|auth\/sign-out)$/.exec(path);
     if (method === "POST" && instanceAction) {
       if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) {
@@ -338,6 +345,8 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
           const instance = registry.get(instanceId);
           if (!instance) return json(res, 404, { error: "unknown instance" });
           res.setHeader("cache-control", "no-store");
+          instance.forgetAuthentication?.();
+          registry.forgetSnapshots();
           return json(res, 200, await (deps.checkInstance ?? checkEngine)(instance));
         }
         if (action === "refresh-models") {
@@ -490,8 +499,8 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
         const instances = persistableInstanceConfigs(result.config);
         if (!result.ok || !Object.hasOwn(instances, instanceId)) return json(res, 404, { error: `unknown instance "${instanceId}"` });
         const entry = instances[instanceId];
-        if ((body.configDir !== undefined && entry.driver !== "claudeAgent") || (body.displayName !== undefined && !["claudeAgent", "codex"].includes(entry.driver))) {
-          return json(res, 400, { error: "Account settings are available for Claude and ChatGPT accounts only." });
+        if ((body.configDir !== undefined && entry.driver !== "claudeAgent") || (body.displayName !== undefined && !["claudeAgent", "codex", "antigravityAgent"].includes(entry.driver))) {
+          return json(res, 400, { error: "Account settings are available for Claude, ChatGPT and Google Gemini (Antigravity) accounts only." });
         }
         if (body.hidden === true && providerInUse(instanceId)) {
           return json(res, 409, { error: "Choose another model for the bots and default model using this provider before hiding it." });
@@ -559,29 +568,29 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
     if (method === "DELETE" && instancePatch) {
       const instanceId = instancePatch[1];
       if (providerConfigBusy.get()) return json(res, 409, { error: "provider settings are already being updated" });
-      const instances = persistableInstanceConfigs(cfg);
-      if (!Object.hasOwn(instances, instanceId)) return json(res, 404, { error: "unknown instance" });
-      const addedChatgpt = instances[instanceId].driver === "codex" && instanceId.startsWith("chatgpt-");
-      const addedAntigravity = instances[instanceId].driver === "antigravityAgent" && instanceId.startsWith("antigravity-");
-      if (!addedChatgpt && !addedAntigravity && !isCodexEndpoint(instances[instanceId]) && !isAddedEndpoint(instanceId, instances[instanceId]) && (instances[instanceId].driver !== "claudeAgent" || instanceId === "claude")) {
-        return json(res, 400, { error: "Only added accounts and custom endpoints can be removed here." });
-      }
-      if (providerInUse(instanceId)) {
-        return json(res, 409, { error: "Choose another account for the bots and default model using this account before removing it." });
-      }
-      // OpenMausBot keeps a ChatGPT account's sign-in in its own data folder: removing the account clears it.
-      const live = addedChatgpt ? registry.get(instanceId) : undefined;
-      if (live?.signOut) {
-        try { await providerAuthSessions.signOut(live, auth.kind === "session" ? auth.session.id : "loopback"); }
-        catch (error) {
-          if ((error as { code?: unknown }).code !== "chatgpt_revocation_unconfirmed") {
-            return json(res, 409, { error: error instanceof Error ? error.message : String(error), ...userErrorFields(error) });
-          }
-        }
-      }
       providerConfigBusy.set(true);
       providerInstancesChanging.add(instanceId);
       try {
+        const instances = persistableInstanceConfigs(cfg);
+        if (!Object.hasOwn(instances, instanceId)) return json(res, 404, { error: "unknown instance" });
+        const addedChatgpt = instances[instanceId].driver === "codex" && instanceId.startsWith("chatgpt-");
+        const addedAntigravity = instances[instanceId].driver === "antigravityAgent" && instanceId.startsWith("antigravity-");
+        if (!addedChatgpt && !addedAntigravity && !isCodexEndpoint(instances[instanceId]) && !isAddedEndpoint(instanceId, instances[instanceId]) && (instances[instanceId].driver !== "claudeAgent" || instanceId === "claude")) {
+          return json(res, 400, { error: "Only added accounts and custom endpoints can be removed here." });
+        }
+        if (providerInUse(instanceId)) {
+          return json(res, 409, { error: "Choose another account for the bots and default model using this account before removing it." });
+        }
+        // OpenMausBot keeps a ChatGPT account's sign-in in its own data folder: removing the account clears it.
+        const live = addedChatgpt ? registry.get(instanceId) : undefined;
+        if (live?.signOut) {
+          try { await providerAuthSessions.signOut(live, auth.kind === "session" ? auth.session.id : "loopback"); }
+          catch (error) {
+            if ((error as { code?: unknown }).code !== "chatgpt_revocation_unconfirmed") {
+              return json(res, 409, { error: error instanceof Error ? error.message : String(error), ...userErrorFields(error) });
+            }
+          }
+        }
         delete instances[instanceId];
         await persistProviderInstance(instanceId, instances);
         // An added Antigravity account's Google sign-in lives in OpenMausBot's data folder too: removing the account deletes it.

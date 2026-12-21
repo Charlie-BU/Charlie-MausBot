@@ -9,6 +9,8 @@ import { appendNative } from "../native.ts";
 import { StderrTail } from "./exit-report.ts";
 import { acpRpcError } from "./rpc-error.ts";
 
+export const IDLE_SLICE_MS = 60_000, HOST_SLEEP_TOLERANCE_MS = 10_000;
+
 /** A catalog can contain credential-bearing native configuration, including late replies. */
 export function acpNativeIncomingLogMessage(message: any, privateResponses: ReadonlySet<number>): unknown {
   if (!privateResponses.has(message?.id)) return message;
@@ -234,14 +236,22 @@ export class AcpHost {
       const armIdle = () => {
         if (!(idleMs && idleMs > 0)) return;
         if (idleTimer) clearTimeout(idleTimer);
-        idleTimer = setTimeout(() => {
-          if (link?.inbound?.busy()) { armIdle(); return; }
-          this.#pending.delete(id);
-          const error = new Error((typeof idleMessage === "function" ? idleMessage() : idleMessage) ?? `${method} stopped responding`);
-          Object.assign(error, { acpPromptStall: true });
-          reject(error);
-        }, idleMs);
-        idleTimer.unref?.();
+        let left = idleMs;
+        const slice = () => {
+          const step = Math.min(left, IDLE_SLICE_MS), startedAt = Date.now();
+          idleTimer = setTimeout(() => {
+            if (Date.now() - startedAt > step + HOST_SLEEP_TOLERANCE_MS) left = idleMs;
+            else left -= step;
+            if (left > 0) return slice();
+            if (link?.inbound?.busy()) { armIdle(); return; }
+            this.#pending.delete(id);
+            const error = new Error((typeof idleMessage === "function" ? idleMessage() : idleMessage) ?? `${method} stopped responding`);
+            Object.assign(error, { acpPromptStall: true });
+            reject(error);
+          }, step);
+          idleTimer.unref?.();
+        };
+        slice();
       };
       armIdle();
       this.#pending.set(id, {

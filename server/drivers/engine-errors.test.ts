@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { engineFailure, engineFailureKind, engineFailureMessage, errorReplyFailure, httpStatusOf, plainFailureMessage, providerReason, stopCause } from "./engine-errors.ts";
+import { engineFailure, engineFailureKind, engineFailureMessage, errorReplyFailure, failureFacts, httpStatusOf, plainFailureMessage, providerReason, refusalResetsAt, stopCause } from "./engine-errors.ts";
 import { classifyError } from "./retry.ts";
+import { TRIAL_CREDIT_NAME } from "../../shared/trial-credit.ts";
+import { settingFix } from "../../shared/setting-fixes.ts";
+import { classifiedCode } from "../cloud-health.ts";
+import { setNoticePlan } from "../chat-notices.ts";
+import { claudeLimitError } from "./claude-limits.ts";
+import { codexLimitMessage } from "./codex-errors.ts";
+import { failedTurnTool } from "../../shared/failed-turn.ts";
 
 const reason = (text: string) => classifyError({ text }).reason;
 
@@ -30,7 +37,7 @@ describe("engineFailureMessage", () => {
     const cases: Array<[string, string, string, boolean]> = [
       [grok("402 Payment Required", "Grok Build us…"), "Your Grok account is out of credits", "quota", false],
       [grok("429 Too Many Requests", "You've reached your free Grok Build usage limit for now. Get SuperGrok for much higher limits"),
-        'This Grok account has reached its usage limit (Grok says: "You\'ve reached your free Grok Build usage limit for now"). Wait for it to reset', "quota", false],
+        'Your Grok usage limit is used up (Grok says: "You\'ve reached your free Grok Build usage limit for now"). This is Grok\'s limit, not your MausBot plan. Wait for it to reset', "quota", false],
       [grok("429 Too Many Requests", "slow down please"), 'Grok hit a rate limit (HTTP 429; Grok says: "slow down please"). Wait a minute', "rate_limited", true],
       [grok("529 Overloaded"), "Grok is overloaded right now (HTTP 529). This is usually temporary", "overloaded", true],
       [grok("503 Service Unavailable", "upstream connect error"), 'Grok had a temporary server problem (HTTP 503; Grok says: "upstream connect error")', "server_error", true],
@@ -105,6 +112,28 @@ describe("a provider refusing a tool's schema", () => {
   });
 });
 
+describe("a text-only model sent an image", () => {
+  /** Z.ai GLM's session/prompt refusal as acpRpcError words it, reported from a chat with an image read into the conversation. */
+  const GLM = "Internal error: messages.content.type is invalid, allowed values: ['text'] (session/prompt, service: session, provider.invalid-request)";
+
+  it("says in plain words that the model reads text only, keeping the words that class it an invalid request", () => {
+    const plain = engineFailureMessage("OpenCode", GLM);
+    expect(plain).toBe("OpenCode refused this turn as an invalid request because this model reads text only and this conversation carries an image — one attached in chat or read by a tool — so every message fails the same way. "
+      + "Switch this bot to a model that can see images, or start a new conversation.");
+    expect(engineFailureKind(GLM)).toBe("image_content");
+    expect(engineFailure("OpenCode", GLM)!.text).toEqual({ key: "chat.notice.imageContent", params: { provider: "OpenCode" } });
+    expect([reason(GLM), reason(plain!)]).toEqual(["unknown", "invalid_request"]);
+    expect(classifyError({ text: plain! }).transient).toBe(false);
+  });
+
+  it("reads the words behind an HTTP status too, so the chat runtime keeps them plain", () => {
+    expect(engineFailureKind("Z.ai HTTP 400: messages.content.type is invalid, allowed values: ['text']")).toBe("image_content");
+    expect(plainFailureMessage("Z.ai", "Z.ai HTTP 400: messages.content.type is invalid, allowed values: ['text']"))
+      .toBe(engineFailureMessage("Z.ai", "Z.ai HTTP 400: messages.content.type is invalid, allowed values: ['text']"));
+    expect(engineFailureKind("Mistral HTTP 400: content is too long")).toBe("refused");
+  });
+});
+
 describe("errorReplyFailure", () => {
   const NOW = Date.parse("2026-10-27T06:12:46Z");
   const anthropic = (status: number, type: string, message: string) =>
@@ -113,10 +142,10 @@ describe("errorReplyFailure", () => {
   it("names a usage limit and its reset from a 429's retry-after, in the zone given", () => {
     const reply = `${anthropic(429, "rate_limit_error", "[1308][Usage limit reached for 5 hour. Your limit will reset at 2026-10-27 15:22:19][2026]")} retry-after-ms=4171000`;
     expect(errorReplyFailure("omp", reply, NOW, "UTC")).toEqual({
-      message: 'This omp account has reached its usage limit (omp says: "[1308][Usage limit reached for 5 hour"), which resets Oct 27, 7:22 AM (UTC). Until then, switch this bot to another AI.',
+      message: 'Your omp usage limit is used up (omp says: "[1308][Usage limit reached for 5 hour"). It resets Oct 27, 7:22 AM (UTC). This is omp\'s limit, not your MausBot plan. Until then, switch this bot to another AI.',
       text: { key: "chat.notice.usageLimitResets", params: {
         provider: "omp", detail: ' (omp says: "[1308][Usage limit reached for 5 hour")',
-        resetsAt: NOW + 4_171_000, timeZone: "UTC", resets: "Oct 27, 7:22 AM (UTC)",
+        resetsAt: NOW + 4_171_000, timeZone: "UTC", resets: "Oct 27, 7:22 AM (UTC)", app: "MausBot",
       } },
       stopReason: "quota",
       limit: "engine",
@@ -225,9 +254,9 @@ describe("engineFailure", () => {
   it("carries the reset instant and zone for the reader's language, with the same English fallback", () => {
     const resetsAt = Date.UTC(2026, 9, 27, 7, 22);
     const failure = engineFailure("Grok", "usage limit", { resetsAt, timeZone: "UTC" })!;
-    expect(failure.message).toBe('This Grok account has reached its usage limit (Grok says: "usage limit"), which resets Oct 27, 7:22 AM (UTC). Until then, switch this bot to another AI.');
+    expect(failure.message).toBe('Your Grok usage limit is used up (Grok says: "usage limit"). It resets Oct 27, 7:22 AM (UTC). This is Grok\'s limit, not your MausBot plan. Until then, switch this bot to another AI.');
     expect(failure.text).toEqual({ key: "chat.notice.usageLimitResets", params: {
-      provider: "Grok", detail: ' (Grok says: "usage limit")', resetsAt, timeZone: "UTC", resets: "Oct 27, 7:22 AM (UTC)",
+      provider: "Grok", detail: ' (Grok says: "usage limit")', resetsAt, timeZone: "UTC", resets: "Oct 27, 7:22 AM (UTC)", app: "MausBot",
     } });
     const unknownZone = engineFailure("Grok", "usage limit", { resetsAt, timeZone: "not-a-zone" })!;
     expect(unknownZone.message).toContain("2026-10-27 07:22 UTC");
@@ -239,7 +268,7 @@ describe("engineFailure", () => {
     const failure = engineFailure("Grok", "Internal error: API error (status 429): You have reached your usage limit for this month (session/prompt)", { kind: "usage_limit" });
     expect(failure?.text?.key).toBe("chat.notice.usageLimit");
     expect(failure?.message).toBe(engineFailureMessage("Grok", "Internal error: API error (status 429): You have reached your usage limit for this month (session/prompt)", { kind: "usage_limit" }));
-    expect(failure?.text?.params).toEqual({ provider: "Grok", detail: expect.stringMatching(/^ \(Grok says: ".+"\)$/) });
+    expect(failure?.text?.params).toEqual({ provider: "Grok", detail: expect.stringMatching(/^ \(Grok says: ".+"\)$/), app: "MausBot" });
     expect(engineFailure("Grok", "429 Too Many Requests", { kind: "rate_limit" })).toEqual({ message: expect.stringContaining("rate limit") });
   });
 });
@@ -269,5 +298,188 @@ describe("a model the engine has no route to", () => {
     expect(engineFailureKind(raw("x/y"))).toBe("model_no_route");
     expect(engineFailureKind("Internal error: Cannot connect to API: ECONNREFUSED (session/prompt, service: session, APIError)")).toBeNull();
     expect(classifyError({ text: "Internal error: OpenCode service failure (session/prompt)" }).reason).toBe("unknown");
+  });
+});
+
+describe("classifyError reads an explicit HTTP status before body text", () => {
+  it.each([
+    ["OpenAI HTTP 409: max 500 tokens", { transient: false, reason: "invalid_request" }],
+    ["(status 409 Conflict): max 500 tokens", { transient: false, reason: "invalid_request" }],
+    ["API Error: 409 Conflict", { transient: false, reason: "invalid_request" }],
+    ["API Error: 503: proxy said HTTP 409 for backend", { transient: true, reason: "server_error" }],
+    ["Internal error: API Error: 503: proxy said HTTP 409 for backend", { transient: true, reason: "server_error" }],
+    ["API Error: 409: backend said HTTP 503 for this call", { transient: false, reason: "invalid_request" }],
+    // A nested terminal status must not shadow a transient failure the same string reports in a
+    // later clause: a CLI stderr tail, or a chained cause (messageOf joins it after "Error: ").
+    ["API Error: 410: resource gone\nHTTP 503 Service Unavailable", { transient: true, reason: "server_error" }],
+    ["API Error: 410: resource gone\nHTTP 429: too many requests", { transient: true, reason: "rate_limited" }],
+    ["API Error: 410: resource gone Error: HTTP 503 Service Unavailable", { transient: true, reason: "server_error" }],
+    ["API Error: 410: resource gone\nxAI HTTP 503 Service Unavailable", { transient: true, reason: "server_error" }],
+    ["API Error: 410: resource gone\nHTTP 529: overloaded", { transient: true, reason: "overloaded" }],
+    // A later 5xx report keeps the overloaded reason when the detail sits inside the
+    // status parentheses or on the line after the report.
+    ["API Error: 410: resource gone\n(status 503 overloaded)", { transient: true, reason: "overloaded" }],
+    ["API Error: 410: resource gone\nHTTP 503 Service Unavailable\noverloaded: capacity exceeded", { transient: true, reason: "overloaded" }],
+    // Many quoted statuses on one line still leave the later report's verdict alone.
+    ["API Error: 410: resource gone" + " quoted HTTP 409".repeat(50) + " Error: HTTP 503 Service Unavailable", { transient: true, reason: "server_error" }],
+    // ...but a status quoted inside the same clause stays nested, even on a later line.
+    ["API Error: 410: resource gone\nDetails: the backend returned HTTP 503", { transient: false, reason: "invalid_request" }],
+    ["API Error: 410: resource gone Error: proxy said HTTP 503", { transient: false, reason: "invalid_request" }],
+    ["API Error: 410: resource gone\nOpenAI HTTP 409: conflict", { transient: false, reason: "invalid_request" }],
+    ["xAI HTTP 429: too many requests", { transient: true, reason: "rate_limited" }],
+    ["(status 503 Service Unavailable)", { transient: true, reason: "server_error" }],
+    ["(status 529) overloaded", { transient: true, reason: "overloaded" }],
+    ["HTTP 408: request timed out", { transient: true, reason: "timeout" }],
+    ["Upstream returned 401 Unauthorized", { transient: false, reason: "auth" }],
+    ["Upstream returned 402 Payment Required: exceeded your quota", { transient: false, reason: "quota" }],
+  ])("classifies %s", (message, expected) => {
+    expect(classifyError({ text: message })).toEqual(expected);
+  });
+
+  it("retries a 409 from OpenAI and not from any other provider", () => {
+    expect(classifyError({ text: "API Error: 409 Conflict" }, { openAi: true }))
+      .toEqual({ transient: true, reason: "server_error" });
+    expect(classifyError({ text: "OpenAI HTTP 409: conflict with the current resource state" }, { openAi: true }))
+      .toEqual({ transient: true, reason: "server_error" });
+    expect(classifyError({ text: "API Error: 410: resource gone\nOpenAI HTTP 409: conflict" }, { openAi: true }))
+      .toEqual({ transient: true, reason: "server_error" });
+    expect(classifyError({ text: "API Error: 410: resource gone\nxAI HTTP 409: conflict" }, { openAi: true }))
+      .toEqual({ transient: true, reason: "server_error" });
+    expect(classifyError({ text: "API Error: 409 Conflict" }))
+      .toEqual({ transient: false, reason: "invalid_request" });
+    expect(classifyError({ text: "OpenAI HTTP 409: max 500 tokens" }))
+      .toEqual({ transient: false, reason: "invalid_request" });
+  });
+
+  it("reads the outer failure when an error's cause quotes a nested backend error", () => {
+    const nested = new Error("API Error: 410: resource gone", { cause: new Error("HTTP 503 Service Unavailable") });
+    expect(classifyError(nested)).toEqual({ transient: true, reason: "server_error" });
+  });
+
+  it("treats transient Antigravity 404 NOT_FOUND as server and keeps permanent 404s as refused", () => {
+    expect(engineFailureKind('Google Gemini (Antigravity) had a temporary server problem (HTTP 404; Google Gemini (Antigravity) says: "Requested entity was not found"). Try again in a few minutes.')).toBe("server");
+    expect(engineFailureKind('HTTP 404 Not Found\n\n{"error":{"code":404,"message":"Requested entity was not found.","status":"NOT_FOUND"}}')).toBe("server");
+    expect(engineFailureKind('Google Gemini (Antigravity) stopped with an error (HTTP 404; Google Gemini (Antigravity) says: "Requested entity was not found").')).toBe("refused");
+    expect(engineFailureKind("HTTP 404: model not found")).toBe("refused");
+    expect(engineFailureKind("HTTP 404 NOT_FOUND: Requested entity was not found. model not found")).toBe("refused");
+    expect(engineFailureKind("API Error: 410: NOT_FOUND (code 404): Requested entity was not found.")).toBe("refused");
+    expect(engineFailureKind("API Error: 410: NOT_FOUND (code 404): Requested entity was not found.", 404)).toBe("refused");
+    expect(engineFailureKind("NOT_FOUND (code 404): Requested entity was not found. no such thread", 404)).toBe("refused");
+    expect(engineFailureKind("HTTP 404 NOT_FOUND: Requested entity was not found. no such thread")).toBe("refused");
+    expect(engineFailureKind("NOT_FOUND (code 404): Requested entity was not found. cancelled by user", 404)).toBe("refused");
+    expect(engineFailureKind("HTTP 404 NOT_FOUND: Requested entity was not found. cancelled by user")).toBe("refused");
+    expect(engineFailureKind("HTTP 403 Forbidden: NOT_FOUND (code 404): Requested entity was not found.")).toBe("refused");
+    expect(engineFailureKind("HTTP 403 Forbidden: NOT_FOUND (code 404): Requested entity was not found.", 404)).toBe("refused");
+    expect(engineFailureKind("HTTP 404 Forbidden: NOT_FOUND (code 404): Requested entity was not found.")).toBe("refused");
+    const transientBody = '{"error":{"message":"Requested entity was not found.","status":"NOT_FOUND"}}';
+    expect(engineFailureKind(transientBody, 404)).toBe("server");
+    expect(engineFailureKind(transientBody, 410)).toBe("refused");
+    expect(engineFailureKind(`API Error: 410: ${transientBody}`, 404)).toBe("refused");
+    expect(errorReplyFailure("omp", `404 ${transientBody}`)).toEqual({
+      message: 'omp had a temporary server problem (HTTP 404; omp says: "Requested entity was not found"). Try again in a few minutes.',
+      stopReason: "rpc_error",
+    });
+    expect(errorReplyFailure("omp", `410 ${transientBody}`)).toEqual({
+      message: 'omp stopped with an error (HTTP 410; omp says: "Requested entity was not found").',
+      stopReason: "rpc_error",
+    });
+    expect(errorReplyFailure("omp", '404 {"error":{"message":"Requested entity was not found. model not found","status":"NOT_FOUND"}}')).toEqual({
+      message: 'omp stopped with an error (HTTP 404; omp says: "Requested entity was not found").',
+      stopReason: "rpc_error",
+    });
+  });
+});
+
+describe("a usage limit in plain words", () => {
+  const resetsAt = Date.UTC(2026, 9, 27, 7, 22);
+
+  it("says whose limit it is and that it is not the person's plan, and still reads as the account's quota", () => {
+    const plain = engineFailure("Codex", "usage limit", { kind: "usage_limit" })!;
+    const timed = engineFailure("Codex", "usage limit", { kind: "usage_limit", resetsAt, timeZone: "UTC" })!;
+    expect(plain.message).toBe('Your Codex usage limit is used up (Codex says: "usage limit"). This is Codex\'s limit, not your MausBot plan. Wait for it to reset, or switch this bot to another AI.');
+    expect(timed.message).toBe('Your Codex usage limit is used up (Codex says: "usage limit"). It resets Oct 27, 7:22 AM (UTC). This is Codex\'s limit, not your MausBot plan. Until then, switch this bot to another AI.');
+    for (const failure of [plain, timed]) {
+      expect(classifyError({ text: failure.message })).toEqual({ transient: false, reason: "quota" });
+      expect(classifiedCode(failure.message)).toBe("quota");
+      expect(settingFix(failedTurnTool(failure.message, { text: failure.text }))).toBe("model");
+      expect(settingFix(failedTurnTool(failure.message)), "the words alone, as an older row or a phone has them").toBe("model");
+    }
+  });
+
+  it("names the allowance that ran out when a driver meters its models separately", () => {
+    const plain = engineFailure("Google Gemini (Antigravity)", "", { kind: "usage_limit", allowance: "Claude and GPT models" })!;
+    const timed = engineFailure("Google Gemini (Antigravity)", "", { kind: "usage_limit", resetsAt, timeZone: "UTC", allowance: "Claude and GPT models" })!;
+    expect(plain.message).toBe("Your Claude and GPT models usage limit is used up on Google Gemini (Antigravity). This limit belongs to Claude and GPT models, not your MausBot plan. Wait for it to reset, or switch this bot to another AI.");
+    expect(timed.message).toBe("Your Claude and GPT models usage limit is used up on Google Gemini (Antigravity). It resets Oct 27, 7:22 AM (UTC). This limit belongs to Claude and GPT models, not your MausBot plan. Until then, switch this bot to another AI.");
+    expect([plain.text?.key, timed.text?.key]).toEqual(["chat.notice.usageLimitAllowance", "chat.notice.usageLimitAllowanceResets"]);
+    for (const failure of [plain, timed]) {
+      expect(failure.text?.params).toMatchObject({ provider: "Google Gemini (Antigravity)", allowance: "Claude and GPT models" });
+      expect(classifyError({ text: failure.message }).reason).toBe("quota");
+      expect(settingFix(failedTurnTool(failure.message, { text: failure.text }))).toBe("model");
+    }
+  });
+
+  it("never tells the trial credit's limit apart from the person's plan: that credit is the plan's", () => {
+    const plain = engineFailure(TRIAL_CREDIT_NAME, "usage limit", { kind: "usage_limit" })!;
+    const timed = engineFailure(TRIAL_CREDIT_NAME, "usage limit", { kind: "usage_limit", resetsAt, timeZone: "UTC" })!;
+    expect(plain.text?.key).toBe("chat.notice.usageLimitNoPlan");
+    expect(timed.text?.key).toBe("chat.notice.usageLimitNoPlanResets");
+    for (const failure of [plain, timed]) {
+      expect(failure.message).not.toContain("plan");
+      expect(failure.text?.params).not.toHaveProperty("app");
+      expect(classifyError({ text: failure.message }).reason).toBe("quota");
+      expect(settingFix(failedTurnTool(failure.message, { text: failure.text }))).toBe("model");
+    }
+    expect(timed.message).toBe(`Your ${TRIAL_CREDIT_NAME} usage limit is used up (${TRIAL_CREDIT_NAME} says: "usage limit"). It resets Oct 27, 7:22 AM (UTC). Until then, switch this bot to another AI.`);
+  });
+});
+
+describe("a limit on a server its operator runs, with no plan of ours", () => {
+  it("never says the limit is not the person's plan", () => {
+    try {
+      setNoticePlan(false);
+      const plain = engineFailure("Codex", "usage limit", { kind: "usage_limit" })!;
+      const timed = engineFailure("Codex", "usage limit", { kind: "usage_limit", resetsAt: Date.UTC(2026, 9, 27, 7, 22), timeZone: "UTC" })!;
+      expect([plain.text?.key, timed.text?.key]).toEqual(["chat.notice.usageLimitNoPlan", "chat.notice.usageLimitNoPlanResets"]);
+      const allowance = engineFailure("Google Gemini (Antigravity)", "", { kind: "usage_limit", allowance: "Gemini Models" })!;
+      const allowanceTimed = engineFailure("Google Gemini (Antigravity)", "", { kind: "usage_limit", resetsAt: Date.UTC(2026, 9, 27, 7, 22), timeZone: "UTC", allowance: "Gemini Models" })!;
+      expect([allowance.text?.key, allowanceTimed.text?.key]).toEqual(["chat.notice.usageLimitNoPlanAllowance", "chat.notice.usageLimitNoPlanAllowanceResets"]);
+      expect([allowance.message, allowanceTimed.message].every((words) => !words.includes("plan"))).toBe(true);
+      const claude = claudeLimitError({ window: "seven_day", resetsAt: null } as never);
+      const said = claudeLimitError({ window: null, resetsAt: null } as never, "You've hit your limit");
+      const resets = claudeLimitError({ window: "five_hour", resetsAt: 1791795600 }, undefined, 0, "UTC");
+      expect([claude.text?.key, said.text?.key, resets.text?.key]).toEqual(["chat.notice.claudeLimitNoPlan", "chat.notice.claudeLimitNoPlanSaid", "chat.notice.claudeLimitNoPlanResets"]);
+      expect(claude.message).toBe("Your Claude weekly limit is used up. For now, switch this bot to another AI or Claude account.");
+      expect(resets.message).toMatch(/^Your Claude 5-hour limit is used up\. It resets .+\. For now, switch this bot to another AI or Claude account\.$/);
+      const codex = codexLimitMessage("You've hit your usage limit. Try again at 5:23 PM.", "UTC");
+      for (const words of [plain.message, timed.message, claude.message, said.message, resets.message, codex]) expect(words).not.toContain("plan");
+      for (const failure of [plain, timed, claude, said, resets]) expect(settingFix(failedTurnTool(failure.message, { text: failure.text }))).toBe("model");
+      expect(classifyError({ text: plain.message }).reason).toBe("quota");
+    } finally {
+      setNoticePlan(true);
+    }
+    expect(engineFailure("Codex", "usage limit", { kind: "usage_limit" })!.message).toContain("not your MausBot plan");
+  });
+});
+
+describe("a refusal's facts, as a driver reports them", () => {
+  it("reads the reset a refusal names in its own words", () => {
+    const now = Date.UTC(2026, 11, 17, 9, 0);
+    expect(refusalResetsAt("Provider request failed: The usage limit has been reached (code=usage_limit_reached) retry-after-ms=3600000", now)).toBe(now + 3_600_000);
+    expect(refusalResetsAt("429 Too Many Requests; retry-after: 90", now)).toBe(now + 90_000);
+    expect(refusalResetsAt("You've hit your usage limit.", now)).toBeUndefined();
+  });
+
+  it("reports a usage limit as holding the whole engine, with the reset it named", () => {
+    const now = Date.UTC(2026, 11, 17, 9, 0);
+    const message = "Codex error event: The usage limit has been reached (code=usage_limit_reached) retry-after-ms=3600000";
+    expect(failureFacts("OMP", message, { model: "openai-codex/gpt-6.1", now })).toEqual({
+      kind: "usage_limit", provider: "OMP", scope: "engine", model: "openai-codex/gpt-6.1", resetsAt: now + 3_600_000,
+    });
+    expect(failureFacts("OMP", message, { now })).toEqual({ kind: "usage_limit", provider: "OMP", scope: "engine", resetsAt: now + 3_600_000 });
+  });
+
+  it("gives no facts for words that are no failure", () => {
+    expect(failureFacts("OMP", "the tool returned no output")).toBeNull();
   });
 });

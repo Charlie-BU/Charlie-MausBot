@@ -16,7 +16,7 @@
 // closes as another goes idle, and its conversation's next turn resumes its session by id.
 import { availableMemory, boxMemory, type BoxMemory } from "../box-memory.ts";
 import { stoppedForBotMemory } from "../bot-memory-cap.ts";
-import { engineMemory, type EngineMemory } from "../engine-memory.ts";
+import { ENGINE_MAX_BYTES, engineMemory, type EngineMemory } from "../engine-memory.ts";
 import { onThreadSeen, seenWithin } from "../thread-presence.ts";
 
 export type IdleScope = "per-chat" | "per-bot" | "shared";
@@ -28,6 +28,15 @@ export const idleAfter = (baseMs: number, minimumMs: number, factor: number): nu
 export interface SessionIdlePolicy {
   idleMs: number;
   minimumMs: number;
+  expensiveIdleMs?: number;
+}
+
+export type ColdStartCost = "expensive";
+export const EXPENSIVE_IDLE_MS = 30 * 60_000;
+export const EXPENSIVE_UNWATCHED_IDLE_MS = 3 * 60_000;
+
+export function roomBesideIdle(factor: number, boxBytes: number): boolean {
+  return boxBytes > SMALL_BOX_BYTES && Math.min(1, factor) * (boxBytes / 2) >= ENGINE_MAX_BYTES;
 }
 
 const DEFAULT_IDLE_MS = 10 * 60_000;
@@ -51,6 +60,7 @@ export function sessionIdlePolicy(
   driverPrefix: string,
   env: Record<string, string | undefined> = process.env,
   boxBytes: number = boxMemory().bytes,
+  coldStart?: ColdStartCost,
 ): SessionIdlePolicy {
   const minimumMs = Math.max(
     MINIMUM_IDLE_MS,
@@ -58,11 +68,15 @@ export function sessionIdlePolicy(
       env[`OMB_${driverPrefix}_SESSION_IDLE_MIN_MS`] ?? env.OMB_SESSION_IDLE_MIN_MS,
     ) ?? 0,
   );
-  const configured =
-    usableMilliseconds(
-      env[`OMB_${driverPrefix}_SESSION_IDLE_MS`] ?? env.OMB_SESSION_IDLE_MS,
-    ) ?? (boxBytes <= SMALL_BOX_BYTES ? SMALL_BOX_IDLE_MS : DEFAULT_IDLE_MS);
-  return { idleMs: Math.max(minimumMs, configured), minimumMs };
+  const explicit = usableMilliseconds(env[`OMB_${driverPrefix}_SESSION_IDLE_MS`] ?? env.OMB_SESSION_IDLE_MS);
+  const configured = explicit ?? (boxBytes <= SMALL_BOX_BYTES ? SMALL_BOX_IDLE_MS : DEFAULT_IDLE_MS);
+  return {
+    idleMs: Math.max(minimumMs, configured),
+    minimumMs,
+    ...(coldStart === "expensive" && explicit === null && boxBytes > SMALL_BOX_BYTES
+      ? { expensiveIdleMs: Math.max(minimumMs, EXPENSIVE_IDLE_MS) }
+      : {}),
+  };
 }
 
 /** On a small box with less than half of it free, a second idle engine would leave no room for a turn's own engine. On a
@@ -152,7 +166,12 @@ const armed = new Map<string, { engine: WarmEngine; since: number; timer: Return
 /** Closes an idle per-chat engine after `ms`, sooner on a small box once another engine goes idle after it, and sooner
  * still once the room shrinks its idle time (sweepIdleEngines). */
 export function armIdleClose(key: string, ms: number, engine: WarmEngine, now: number = Date.now()): ReturnType<typeof setTimeout> {
-  const timer = setTimeout(() => { armed.delete(key); engine.close(); }, ms);
+  const timer = setTimeout(() => {
+    if (armed.get(key)?.timer !== timer) return;
+    armed.delete(key);
+    if (!engine.idle() || engine.held?.()) return;
+    engine.close();
+  }, ms);
   timer.unref?.();
   armed.set(key, { engine, since: now, timer });
   keepWarm(key, engine);
@@ -221,10 +240,15 @@ export function prestartAllowed(box: Pick<BoxMemory, "bytes"> = boxMemory(), mem
  * configured time.
  */
 export function engineIdleMs(threadId: string, policy: SessionIdlePolicy,
-  memory: Pick<EngineMemory, "enabled" | "headroom"> & Partial<Pick<EngineMemory, "roomFactor">> = engineMemory, now: number = Date.now()): number {
+  memory: Pick<EngineMemory, "enabled" | "headroom"> & Partial<Pick<EngineMemory, "roomFactor">> = engineMemory, now: number = Date.now(),
+  boxBytes: number = boxMemory().bytes): number {
   if (!memory.enabled) return policy.idleMs;
-  if (!seenWithin(threadId, WATCHED_MS, now)) return Math.max(policy.minimumMs, Math.min(policy.idleMs, UNWATCHED_IDLE_MS));
-  return idleAfter(policy.idleMs, policy.minimumMs, memory.roomFactor?.() ?? memory.headroom());
+  const factor = memory.roomFactor?.() ?? memory.headroom();
+  const roomy = policy.expensiveIdleMs !== undefined && roomBesideIdle(factor, boxBytes);
+  if (!seenWithin(threadId, WATCHED_MS, now)) {
+    return Math.max(policy.minimumMs, roomy ? EXPENSIVE_UNWATCHED_IDLE_MS : Math.min(policy.idleMs, UNWATCHED_IDLE_MS));
+  }
+  return roomy ? policy.expensiveIdleMs! : idleAfter(policy.idleMs, policy.minimumMs, factor);
 }
 
 /** Whether this thread's engine (`pid`, the process that exited) was just stopped to make room, or for want of it, or for
