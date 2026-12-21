@@ -138,7 +138,7 @@ export const mistralVibeSupport: AcpSupport = {
   displayName: "Mistral (Vibe)",
   models: MISTRAL_VIBE_MODELS,
   defaultCli: "vibe-acp",
-  cliVersion: /^vibe-acp /u,
+  cliVersion: /^vibe-acp(?:\.exe)? /iu,
   nativeSource: "mistral-vibe.acp",
   images: true,
   loginNote:
