@@ -149,6 +149,12 @@ describe("CI concurrency", () => {
     expect(release.jobs.publish.needs).toEqual(["version", "package"]);
     const calc = release.jobs.version.steps.find((step: { id?: string }) => step.id === "calc");
     expect(calc.run).toContain("node scripts/next-release-version.mjs");
+    const verify = release.jobs.package.steps.find((step: { name?: string }) => step.name === "Verify updater metadata");
+    expect(verify.env.RELEASE_VERSION).toBe("${{ needs.version.outputs.version }}");
+    expect(verify.run).toContain("CFBundleShortVersionString");
+    expect(verify.run).toContain('unzip -p "$zip" OpenMausBot.app/Contents/Info.plist');
+    expect(verify.run).toContain("latest.version !== version");
+    expect(verify.run).toContain("latest.sha512 !== sha512");
     const pub = release.jobs.publish.steps.find((step: { run?: string }) => step.run?.includes("gh release create"));
     expect(pub.run).toContain("--latest");
     expect(pub.run).not.toContain("--prerelease");

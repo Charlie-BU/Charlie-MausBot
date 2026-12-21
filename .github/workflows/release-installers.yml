@@ -159,7 +159,14 @@ jobs:
             res="$app/Contents/Resources"
             grep -Eq '^owner: Charlie-BU$' "$res/app-update.yml" || { echo "::error::wrong update owner in mac app-update.yml"; exit 1; }
             grep -Eq '^repo: Charlie-MausBot$' "$res/app-update.yml" || { echo "::error::wrong update repo in mac app-update.yml"; exit 1; }
-            test -f "release/OpenMausBot-${RELEASE_VERSION}-arm64.zip" || { echo "::error::missing macOS zip archive"; exit 1; }
+            zip="release/OpenMausBot-${RELEASE_VERSION}-arm64.zip"
+            test -f "$zip" || { echo "::error::missing macOS zip archive"; exit 1; }
+            version=$(plutil -extract CFBundleShortVersionString raw -o - "$app/Contents/Info.plist")
+            archived=$(unzip -p "$zip" OpenMausBot.app/Contents/Info.plist | plutil -extract CFBundleShortVersionString raw -o - -)
+            if [ "$version" != "$RELEASE_VERSION" ] || [ "$archived" != "$RELEASE_VERSION" ]; then
+              echo "::error::macOS release version mismatch (app $version, archive $archived, release $RELEASE_VERSION)"
+              exit 1
+            fi
             codesign --verify --deep --strict "$app"
             if [ -n "$MAC_SIGN_IDENTITY" ]; then
               dr="$(codesign -d -r- "$app" 2>&1)"
@@ -177,6 +184,21 @@ jobs:
               echo "::error::app-update.yml carries publisherName on an unsigned build"; exit 1
             fi
             test -f release/latest.yml || { echo "::error::missing release/latest.yml"; exit 1; }
+            node --input-type=module <<'JS'
+          import { createHash } from "node:crypto";
+          import { createReadStream, readFileSync } from "node:fs";
+          import { parse } from "yaml";
+          const version = process.env.RELEASE_VERSION;
+          const installer = `OpenMausBot-${version}-setup.exe`;
+          const latest = parse(readFileSync("release/latest.yml", "utf8"));
+          const hash = createHash("sha512");
+          for await (const chunk of createReadStream(`release/${installer}`)) hash.update(chunk);
+          const sha512 = hash.digest("base64");
+          if (latest.version !== version || latest.path !== installer || latest.sha512 !== sha512 ||
+              !latest.files?.some(file => file.url === installer && file.sha512 === sha512)) {
+            throw new Error("latest.yml does not match the Windows installer");
+          }
+          JS
           fi
       - name: Clean up temporary macOS signing keychain
         if: always() && matrix.platform == 'mac' && steps.mac_sign.outputs.keychain != ''
