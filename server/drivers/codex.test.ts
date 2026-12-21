@@ -30,6 +30,7 @@ import { turnClockLine } from "../turn-clock.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { TEAM_TOOLS_FAILED } from "./team-tools.ts";
 import { unsupportedCallsNotice } from "./codex-unsupported-calls.ts";
+import { CODEX_LINUX_SANDBOX_NOTE } from "./codex-instructions.ts";
 import { instructionsOverflowNotice, rebuiltSessionNotice } from "../resume-recovery.ts";
 import { startFakeHttpMcp, type FakeHttpMcp } from "../testing/fake-http-mcp-server.ts";
 import { OWN_MCP_HTTP_ENV } from "./own-mcp-http.ts";
@@ -48,6 +49,12 @@ vi.mock("./codex-release.ts", async (importOriginal) => ({
 }));
 
 const FAKE_CLI = join(dirname(fileURLToPath(import.meta.url)), "..", "testing", "fake-codex-app-server.ts");
+
+function expectedDeveloperSlot(rules: string | undefined, native = "", sandboxed = true) {
+  const note = sandboxed && process.platform === "linux" ? CODEX_LINUX_SANDBOX_NOTE : "";
+  if (!note && !native) return rules ?? "";
+  return [rules || "No OpenMausBot bot-specific instructions remain.", note, native].filter(Boolean).join("\n\n");
+}
 
 /** The launch's `-c` settings, then the thread's dotted `mcp_servers.*` config written the same way: a bot's own servers go there. */
 function launchSettings(seen: { argv: string[]; calls: Array<{ method: string; params: any }> }): string[] {
@@ -886,7 +893,7 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
     const turnStart = seen.calls.at(-1);
     expect(turnStart.params.input[0].text).toBe("list files");
     const threadStart = seen.calls.find((c: { method: string }) => c.method === "thread/start");
-    expect(threadStart.params).toMatchObject({ model: "gpt-5.6-sol", modelProvider: "openai", developerInstructions: "You are Testy." });
+    expect(threadStart.params).toMatchObject({ model: "gpt-5.6-sol", modelProvider: "openai", developerInstructions: expectedDeveloperSlot("You are Testy.") });
   });
 
   it("keeps the developer slot stable and delivers volatile context in-turn", async () => {
@@ -914,7 +921,7 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
     const third = await send("split-3.json", "third", "Memory: moved to Toronto.", "codex-thread-1");
     const threadStarts = first.filter((c) => c.method === "thread/start");
     expect(threadStarts).toHaveLength(1);
-    expect(threadStarts[0].params.developerInstructions).toBe("Stable rules.");
+    expect(threadStarts[0].params.developerInstructions).toBe(expectedDeveloperSlot("Stable rules."));
     for (const calls of [first, second, third]) {
       expect(calls.some((c) => c.method === "thread/inject_items")).toBe(false);
     }
@@ -3089,7 +3096,11 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
       }>;
       const threadCalls = calls.filter((call) => ["thread/start", "thread/resume"].includes(call.method));
       expect(threadCalls.length).toBeGreaterThan(0);
-      for (const call of threadCalls) expect(call.params.developerInstructions).toBe(system ?? "");
+      for (const { params } of threadCalls) {
+        const namedProfile = params.permissions === "private-operator-profile";
+        if (!namedProfile) expect(params.sandbox).toBe("read-only");
+        expect(params.developerInstructions).toBe(expectedDeveloperSlot(system, "", !namedProfile));
+      }
       if (index > 0) expect(threadCalls[0].method).toBe("thread/resume");
       const updates = calls.filter((call) => call.method === "thread/inject_items");
       expect(updates).toHaveLength(index === 2 || index === 3 ? 1 : 0);
@@ -3116,10 +3127,11 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
       // One app-server serves all three turns, so its calls add up: the rules are replaced once, when they change.
       const calls = JSON.parse(readFileSync(dump, "utf8")).calls;
       expect(calls.filter((call: { method: string }) => call.method === "thread/resume")).toHaveLength(0);
-      expect(calls.find((call: { method: string }) => call.method === "thread/start").params.developerInstructions).toBe("Bot rules.\n\nPrivate native rules.");
+      const slot = (rules: string) => expectedDeveloperSlot(rules, "Private native rules.", approvalMode !== "full");
+      expect(calls.find((call: { method: string }) => call.method === "thread/start").params.developerInstructions).toBe(slot("Bot rules."));
       const updates = calls.filter((call: { method: string }) => call.method === "thread/inject_items");
       expect(updates).toHaveLength(index ? 1 : 0);
-      if (index) expect(JSON.stringify(updates[0].params)).toContain("No OpenMausBot bot-specific instructions remain.\\n\\nPrivate native rules.");
+      if (index) expect(JSON.stringify(updates[0].params)).toContain(JSON.stringify(slot("")).slice(1, -1));
       expect(calls.filter((call: { method: string }) => call.method === "turn/start").at(-1).params.input).toEqual([{ type: "text", text: `message-${index}` }]);
     }
     const nativeLog = readFileSync(join(NATIVE_DIR, `${threadId}.ndjson`), "utf8");
@@ -3762,7 +3774,7 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
       expect(second.done).toMatchObject({ ok: true });
       expect(seen().pid).not.toBe(pid);
       expect(processIsAlive(pid)).toBe(false);
-      expect(methods("thread/resume")[0]!.params.developerInstructions).toBe("Bot rules.\n\nNew native rules.");
+      expect(methods("thread/resume")[0]!.params.developerInstructions).toBe(expectedDeveloperSlot("Bot rules.", "New native rules."));
       expect(second.events.filter((event) => event.type === "turn.started")).toHaveLength(1);
       expect(second.events.some((event) => event.type === "turn.retrying" || event.type === "runtime.error")).toBe(false);
       expect(closes("t-config")).toEqual([{ close: "configuration changed", contractChanged: ["config:developer_instructions"] }]);
