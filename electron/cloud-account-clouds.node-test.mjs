@@ -127,7 +127,10 @@ test("buying another Cloud: the plan, the name and the swatch go to the Admin, i
   await f.client.addCloud({ tier: "pro", name: "Client C", source: "app_whats_new_team" });
   assert.deepEqual(f.requests.at(-1).body, { tier: "pro", interval: "month", name: "Client C", source: "app_whats_new_team" }, "where the person started, for the Admin's funnel");
   f.session = { ...f.session, clouds: [PRIMARY, entry({ id: "c-b", name: "Client B", status: "checkout", origin: null })] };
-  f.timer(); await new Promise(resolve => setTimeout(resolve, 50));
+  const pollCheckout = f.timer;
+  pollCheckout();
+  await t.waitFor(() => assert.ok(f.timer && f.timer !== pollCheckout), { timeout: 3_000 });
+  assert.equal(f.client.state().clouds.find(cloud => cloud.id === "c-b")?.status, "checkout");
   assert.equal(f.delay, 3_000, "still waiting for the payment");
   f.session = { ...f.session, clouds: [PRIMARY, entry({ id: "c-b", name: "Client B", status: "setting_up", origin: null })] };
   await f.client.refresh();
