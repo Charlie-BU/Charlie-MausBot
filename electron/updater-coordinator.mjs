@@ -137,6 +137,7 @@ export function createUpdaterCoordinator(
     quietFailures = 0;
     const starting = {
       version: info?.version,
+      ...(info?.installMode ? { installMode: info.installMode } : {}),
       releaseNotes: releaseNotesText(info?.releaseNotes),
       ...(typeof info?.releaseUrl === "string" && info.releaseUrl.startsWith("https://") ? { releaseUrl: info.releaseUrl } : {}),
       percent: undefined,
@@ -334,8 +335,12 @@ export function createUpdaterCoordinator(
     setState({ status: "installing", message: undefined });
     Promise.resolve()
       .then(() => openInstaller(downloadedFiles))
-      .then(() => {
+      .then((result) => {
         if (installOperation !== operation) return;
+        if (result?.restarting) {
+          watchSlowRestart(operation);
+          return;
+        }
         installOperation = null;
         setState({ status: "downloaded", version: staged?.version, message: undefined });
       })

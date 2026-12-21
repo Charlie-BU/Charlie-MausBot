@@ -1,5 +1,5 @@
-// macOS uses a GitHub Releases DMG updater (Scheme B for ad-hoc signed builds); Windows/Linux use vendored
-// electron-updater because the packaged app ships no node_modules.
+// macOS uses a GitHub Releases updater (Scheme B for self-signed/ad-hoc builds: in-place .zip replace + relaunch
+// with .dmg fallback); Windows/Linux use vendored electron-updater because the packaged app ships no node_modules.
 import { app, clipboard, ipcMain, shell } from "electron";
 import { EventEmitter } from "node:events";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
@@ -13,6 +13,12 @@ import {
 } from "./package-install-command.mjs";
 import { canInstallElevated, installPackageElevated } from "./elevated-install.mjs";
 import { createMacDmgUpdater } from "./mac-dmg-updater.mjs";
+import {
+  canSelfInstallMacApp,
+  resolveMacAppBundle,
+  spawnMacReplaceAndRelaunch,
+  stageMacZipUpdate,
+} from "./mac-self-installer.mjs";
 import { releaseSingleInstanceLock } from "./single-instance.mjs";
 import { openBlankTerminal } from "./terminal-launch.mjs";
 import { UPDATE_TEXT } from "./update-errors.mjs";
@@ -60,6 +66,31 @@ async function openDmgInstaller(files) {
   if (!existsSync(target)) throw new Error("Downloaded installer file is missing.");
   const error = await shell.openPath(target);
   if (error) throw new Error(error);
+}
+
+async function installMacUpdate(files, { cacheDir, logFile, logger }) {
+  const target = stagedInstallFile(files);
+  if (!existsSync(target)) throw new Error("Downloaded installer file is missing.");
+  if (!target.toLowerCase().endsWith(".zip")) {
+    return openDmgInstaller(files);
+  }
+  const targetApp = canSelfInstallMacApp() ? resolveMacAppBundle() : null;
+  if (!targetApp) {
+    throw new Error("Move OpenMausBot to a writable Applications folder to install updates automatically.");
+  }
+  logger?.info?.(`Staging macOS zip update ${target} for ${targetApp}`);
+  const { stagedApp, stageDir } = await stageMacZipUpdate({ zipPath: target, cacheDir, targetApp });
+  spawnMacReplaceAndRelaunch({
+    pid: process.pid,
+    targetApp,
+    stagedApp,
+    stageDir,
+    zipPath: target,
+    logFile,
+  });
+  releaseSingleInstanceLock(app);
+  app.quit();
+  return { restarting: true };
 }
 
 function quietRecord() {
@@ -234,17 +265,21 @@ export function startUpdater(signals = null) {
   }
   const logger = updaterLogger();
   if (process.platform === "darwin") {
+    const cacheDir = join(app.getPath("userData"), "updates");
+    const logFile = join(app.getPath("logs"), "updater.log");
+    const selfInstallable = canSelfInstallMacApp();
     autoUpdater = createMacDmgUpdater({
       currentVersion: app.getVersion(),
-      cacheDir: join(app.getPath("userData"), "updates"),
+      cacheDir,
       resourcesPath: process.resourcesPath,
+      preferZip: selfInstallable,
       logger,
     });
-    setState({ installMode: "dmg" });
+    setState({ installMode: selfInstallable ? "restart" : "dmg" });
     updaterCoordinator = createUpdaterCoordinator(autoUpdater, setState, {
       autoDownload: false,
       createCancellationToken: createSimpleCancellationToken,
-      openInstaller: openDmgInstaller,
+      openInstaller: (files) => installMacUpdate(files, { cacheDir, logFile, logger }),
       nativeStaging: false,
     });
     setTimeout(() => void updaterCoordinator?.check(), 15_000).unref?.();

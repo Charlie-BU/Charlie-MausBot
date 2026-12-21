@@ -271,9 +271,9 @@ export function TeamFilesPage() {
                 return (
                   <li key={entry.path} data-team-file={entry.path} className="flex items-center gap-1 px-2 py-2 transition-colors hover:bg-bui-hover sm:gap-2 sm:px-3">
                     <Icon size={18} className={cn("me-1 shrink-0", entry.kind === "folder" ? "text-bui-link" : "text-bui-muted")} aria-hidden />
-                    <BuiButton variant="text" className="min-w-0 flex-1 text-start" data-bui-hint={entry.name} aria-label={t("teamFiles.open", { name: entry.name })} onClick={() => entry.kind === "folder" ? navigate(entry.path) : setPreview(entry)}>
-                      <span className="block truncate text-[13px] font-medium text-bui-ink">{entry.name}</span>
-                      <span className="block truncate text-[12px] text-bui-muted">{[entry.kind === "file" ? formatSize(entry.size) : "", line].filter(Boolean).join(" · ")}</span>
+                    <BuiButton variant="text" className="flex min-w-0 flex-1 flex-col items-start justify-start text-start hover:no-underline" data-bui-hint={entry.name} aria-label={t("teamFiles.open", { name: entry.name })} onClick={() => entry.kind === "folder" ? navigate(entry.path) : setPreview(entry)}>
+                      <span className="block w-full truncate text-[13px] font-medium text-bui-ink">{entry.name}</span>
+                      <span className="block w-full truncate text-[12px] text-bui-muted">{[entry.kind === "file" ? formatSize(entry.size) : "", line].filter(Boolean).join(" · ")}</span>
                     </BuiButton>
                     {entry.kind === "file" && <a className="bui-btn bui-btn-ghost bui-btn-sm bui-btn-icon hover:bg-bui-inset hover:text-bui-ink" href={fileUrl(entry.path, true)} download={entry.name} aria-label={t("teamFiles.download")} data-bui-hint={t("teamFiles.download")}><Download size={15} /></a>}
                     {entry.canDelete && <BuiButton variant="ghost" size="sm" aria-label={t("teamFiles.rename")} data-bui-hint={t("teamFiles.rename")} disabled={saving} onClick={() => { setProblem(null); setName(entry.name); setEditing({ kind: "rename", entry }); }} icon={<Pencil size={15} />} />}

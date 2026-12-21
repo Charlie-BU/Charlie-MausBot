@@ -88,7 +88,7 @@ export const ChromeRow = forwardRef<HTMLInputElement, {
           {tabs.length ? tabs.map((tab, index) => (
             <div key={tab.tabId} className="bui-browser-tab" data-active={tab.active}>
               <Globe size={13} className="ml-1.5 shrink-0 opacity-60" aria-hidden="true" />
-              <BuiButton variant="ghost" aria-pressed={tab.active} data-browser-tab="" aria-label={tab.title || `${t("browser.panel.newTab")} ${index + 1}`} className="h-auto p-0 whitespace-normal min-w-0 truncate py-1 text-start disabled:cursor-default" disabled={!commandsReady} onClick={() => props.onCommand({ type: "tabSelect", tabId: tab.tabId })} data-bui-hint={tab.title || tab.url}>{tab.title || t("browser.panel.newTab")}</BuiButton>
+              <BuiButton variant="ghost" aria-pressed={tab.active} data-browser-tab="" aria-label={tab.title || `${t("browser.panel.newTab")} ${index + 1}`} className="block h-auto min-w-0 flex-1 truncate p-0 py-1 text-start disabled:cursor-default" disabled={!commandsReady} onClick={() => props.onCommand({ type: "tabSelect", tabId: tab.tabId })} data-bui-hint={tab.title || tab.url}>{tab.title || t("browser.panel.newTab")}</BuiButton>
               <BuiButton variant="ghost" size="xs" className="size-6" aria-label={t("browser.panel.closeTab", { title: tab.title || t("browser.panel.tab") })} disabled={!commandsReady} onClick={() => props.onCommand({ type: "tabClose", tabId: tab.tabId })} icon={<X size={13} />} />
             </div>
           )) : <div className="bui-browser-tab text-bui-muted"><Globe size={13} aria-hidden="true" />{t("browser.panel.newTab")}</div>}

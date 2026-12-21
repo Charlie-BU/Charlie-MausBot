@@ -1,4 +1,4 @@
-import { BuiAlert, BuiButton, BuiCard, BuiInput, BuiModal } from "@/beautiful";
+import { BuiAlert, BuiBadge, BuiButton, BuiCard, BuiInput, BuiModal } from "@/beautiful";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { BookOpen, Trash2 } from "lucide-react";
 import { t } from "@/lib/i18n";
@@ -372,47 +372,80 @@ export function SkillsSection({ bot }: { bot: Bot }) {
         ) : skills.length === 0 ? (
           <div className="mt-3 rounded-bui-control bg-bui-inset px-3 py-2 text-[12px] text-bui-muted">{t("skills.empty")}</div>
         ) : (
-          <div className="mt-3 divide-y divide-bui-soft overflow-hidden rounded-bui-control border border-bui-line">
-            {skills.map((skill) => (
-              <div key={skill.name} className="px-3 py-2.5">
-                <div className="flex items-center gap-2">
-                  <BuiButton variant="text"
-                    onClick={() => void view(skill)}
-                    className="min-w-0 flex-1 text-start hover:text-bui-link"
-                  >
-                    <div className="truncate font-mono text-[13px] font-medium">{skill.name}</div>
-                    <span
-                      className="mt-1 inline-flex rounded-bui-chip bg-bui-inset px-1.5 py-0.5 text-[12px] text-bui-muted"
-                      title={skill.origin === "imported" ? t("skills.origin.importedHint") : skill.origin === "native" ? t("skills.origin.nativeHint") : skill.origin === "project" ? t("skills.origin.projectHint") : undefined}
+          <div className="mt-3 divide-y divide-bui-soft overflow-hidden rounded-bui-card bg-bui-surface shadow-bui-hairline">
+            {skills.map((skill) => {
+              const originLabel = skill.origin === "imported"
+                ? t("skills.origin.imported")
+                : skill.origin === "native"
+                  ? t("skills.origin.native")
+                  : skill.origin === "project"
+                    ? t("skills.origin.project")
+                    : skill.origin === "library"
+                      ? t("skills.origin.library")
+                      : t("skills.origin.private");
+              const originHint = skill.origin === "imported"
+                ? t("skills.origin.importedHint")
+                : skill.origin === "native"
+                  ? t("skills.origin.nativeHint")
+                  : skill.origin === "project"
+                    ? t("skills.origin.projectHint")
+                    : undefined;
+              const usageLine = t(skill.enabled && skill.listed === false ? "skills.foundWhenNeeded" : "skills.usedWhenRelevant");
+              return (
+                <div key={skill.name} data-bot-skill-row={skill.name} className="px-3 py-3 transition-colors hover:bg-bui-hover">
+                  <div className="flex items-start gap-3">
+                    <BuiButton
+                      variant="text"
+                      onClick={() => void view(skill)}
+                      className="group flex min-w-0 flex-1 flex-col items-start justify-start gap-1 text-start hover:no-underline"
                     >
-                      {skill.origin === "imported" ? t("skills.origin.imported") : skill.origin === "native" ? t("skills.origin.native") : skill.origin === "project" ? t("skills.origin.project") : skill.origin === "library" ? t("skills.origin.library") : t("skills.origin.private")}
-                    </span>
-                    <div className="mt-0.5 line-clamp-2 text-[12px] text-bui-muted">{skill.description}</div>
-                    <div className="mt-0.5 text-[11px] text-bui-muted">{t(skill.enabled && skill.listed === false ? "skills.foundWhenNeeded" : "skills.usedWhenRelevant")}</div>
-                  </BuiButton>
-                  {skill.origin !== "project" && (
-                    <Switch
-                      checked={skillSwitchOn(skill)}
-                      aria-label={t(skillSwitchOn(skill) ? "skills.disableName" : "skills.enableName", { name: skill.name })}
-                      disabled={Boolean(working)}
-                      onClick={() => void toggle(skill)}
-                    />
-                  )}
-                  {skill.origin !== "imported" && !inFolder(skill) && (
-                    <BuiButton variant="ghost" size="sm"
-                      aria-label={t("skills.removeName", { name: skill.name })}
-                      data-bui-hint={t("skills.remove")}
-                      disabled={Boolean(working)}
-                      onClick={() => setRemoving(skill)}
-                      className="hover:text-bui-danger" icon={<Trash2 size={15} />} />
+                      <div className="flex w-full min-w-0 items-center gap-1.5">
+                        <span className="min-w-0 truncate font-mono text-[13px] font-medium text-bui-ink group-hover:text-bui-link" data-hint-truncated="" data-bui-hint={skill.name}>
+                          {skill.name}
+                        </span>
+                        <BuiBadge tone="neutral" className="shrink-0 whitespace-nowrap" data-bui-hint={originHint}>
+                          {originLabel}
+                        </BuiBadge>
+                      </div>
+                      {skill.description && (
+                        <div className="w-full line-clamp-2 text-[12px] leading-[1.45] text-bui-muted">
+                          {skill.description}
+                        </div>
+                      )}
+                      <div className="flex w-full min-w-0 flex-col gap-0.5 text-[11.5px] leading-[1.4] text-bui-muted">
+                        <span className="truncate">{usageLine}</span>
+                        {skill.source && (
+                          <span className="truncate" data-hint-truncated="" data-bui-hint={skill.source}>
+                            {t("skills.source", { source: skill.source })}
+                          </span>
+                        )}
+                      </div>
+                    </BuiButton>
+                    <div className="flex shrink-0 items-center gap-1.5 pt-0.5">
+                      {skill.origin !== "project" && (
+                        <Switch
+                          checked={skillSwitchOn(skill)}
+                          aria-label={t(skillSwitchOn(skill) ? "skills.disableName" : "skills.enableName", { name: skill.name })}
+                          disabled={Boolean(working)}
+                          onClick={() => void toggle(skill)}
+                        />
+                      )}
+                      {skill.origin !== "imported" && !inFolder(skill) && (
+                        <BuiButton variant="ghost" size="sm"
+                          aria-label={t("skills.removeName", { name: skill.name })}
+                          data-bui-hint={t("skills.remove")}
+                          disabled={Boolean(working)}
+                          onClick={() => setRemoving(skill)}
+                          className="hover:text-bui-danger" icon={<Trash2 size={15} />} />
+                      )}
+                    </div>
+                  </div>
+                  {skill.warnings.length > 0 && (
+                    <div className="mt-1.5 text-[11px] text-bui-warning">{skill.warnings.join(" · ")}</div>
                   )}
                 </div>
-                <div className="mt-1 truncate text-[11px] text-bui-muted" data-hint-truncated="" data-bui-hint={skill.source}>{t("skills.source", { source: skill.source })}</div>
-                {skill.warnings.length > 0 && (
-                  <div className="mt-1 text-[11px] text-bui-warning">{skill.warnings.join(" · ")}</div>
-                )}
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
         {staged.length > 0 && (

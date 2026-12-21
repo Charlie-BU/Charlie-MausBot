@@ -31,8 +31,17 @@ case "$1" in
     pnpm package:prepare
     pnpm build:speech
     pnpm build:cua
-    exec pnpm exec electron-builder --mac dmg "--$arch" --publish never \
-      -c.mac.identity=- -c.dmg.sign=false
+    if [[ -n "${MAC_SIGN_IDENTITY:-}" ]]; then
+      exec pnpm exec electron-builder --mac dmg zip "--$arch" --publish never \
+        "-c.mac.identity=$MAC_SIGN_IDENTITY" \
+        -c.mac.timestamp=none \
+        -c.forceCodeSigning=true \
+        -c.dmg.sign=false
+    else
+      exec pnpm exec electron-builder --mac dmg zip "--$arch" --publish never \
+        -c.mac.identity=- \
+        -c.dmg.sign=false
+    fi
     ;;
   windows)
     if [[ "$(node -p 'process.platform + "-" + process.arch')" != win32-x64 ]]; then

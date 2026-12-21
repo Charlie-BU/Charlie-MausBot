@@ -5,7 +5,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { createMacDmgUpdater, readUpdateRepoConfig, selectMacDmgAsset } from "./mac-dmg-updater.mjs";
+import { createMacDmgUpdater, readUpdateRepoConfig, selectMacDmgAsset, selectMacUpdateAsset } from "./mac-dmg-updater.mjs";
 import { createUpdaterCoordinator } from "./updater-coordinator.mjs";
 
 function makeToken() {
@@ -53,6 +53,30 @@ test("selectMacDmgAsset chooses architecture-appropriate https DMG assets", () =
     selectMacDmgAsset([{ name: "OpenMausBot-1.0.1-arm64.dmg", browser_download_url: "http://insecure.test/a.dmg" }], "arm64"),
     null,
   );
+});
+
+test("selectMacUpdateAsset prefers matching arch .zip when preferZip is enabled and falls back to .dmg", () => {
+  const assets = [
+    { name: "OpenMausBot-1.0.2-arm64.dmg", browser_download_url: "https://example.test/arm64.dmg" },
+    { name: "OpenMausBot-1.0.2-arm64.zip", browser_download_url: "https://example.test/arm64.zip" },
+    { name: "OpenMausBot-1.0.2-x64.zip", browser_download_url: "https://example.test/x64.zip" },
+  ];
+  assert.deepEqual(selectMacUpdateAsset(assets, "arm64", { preferZip: true }), {
+    asset: assets[1],
+    installMode: "restart",
+  });
+  assert.deepEqual(selectMacUpdateAsset(assets, "x64", { preferZip: true }), {
+    asset: assets[2],
+    installMode: "restart",
+  });
+  assert.deepEqual(selectMacUpdateAsset([assets[0]], "arm64", { preferZip: true }), {
+    asset: assets[0],
+    installMode: "dmg",
+  });
+  assert.deepEqual(selectMacUpdateAsset(assets, "arm64", { preferZip: false }), {
+    asset: assets[0],
+    installMode: "dmg",
+  });
 });
 
 test("macOS DMG updater checks GitHub Releases, waits for manual download, supports cancel, and opens DMG", async () => {

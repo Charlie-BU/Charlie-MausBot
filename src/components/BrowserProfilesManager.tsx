@@ -278,7 +278,7 @@ export function BrowserProfilesManager({ bot, onProfileChanged, disabled = false
                       </form>
                     ) : (
                       <>
-                        <BuiButton variant="text" disabled={locked} onClick={() => { setRenaming({ id: profile.id, name: profile.name }); setError(""); }} className="min-w-0 flex-1 truncate text-start text-[13px] font-medium text-bui-ink" data-bui-hint={t("settings.profiles.rename")}>{profile.name}</BuiButton>
+                        <BuiButton variant="text" disabled={locked} onClick={() => { setRenaming({ id: profile.id, name: profile.name }); setError(""); }} className="block min-w-0 flex-1 truncate text-start text-[13px] font-medium text-bui-ink" data-bui-hint={t("settings.profiles.rename")}>{profile.name}</BuiButton>
                         <BuiButton variant="ghost" danger size="sm" onClick={() => void remove(profile)} disabled={locked || Boolean(blocked)} data-bui-hint={blocked ?? t("settings.profiles.deleteTitle")} aria-label={`${t("common.delete")} ${profile.name}`} className="shrink-0"><Trash2 size={13} />{t("common.delete")}</BuiButton>
                       </>
                     )}

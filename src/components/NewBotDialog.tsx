@@ -327,7 +327,7 @@ function DraftRoutines({ draft }: { draft: BotCreationDraft }) {
   return <div className="space-y-3">
     <BuiButton variant="primary" onClick={() => setEditing("new")}>{t("computer.routines.create")}</BuiButton>
     {draft.routines.filter(routine => !runsOnce(routine.schedule)).map(routine => <div key={routine.id} className="flex items-center gap-2 rounded-bui-control bg-bui-surface p-3 shadow-bui-hairline">
-      <BuiButton variant="text" className="min-w-0 flex-1 text-start text-[13px] text-bui-ink" onClick={() => setEditing(routine)}>{routine.name}</BuiButton>
+      <BuiButton variant="text" className="block min-w-0 flex-1 truncate text-start text-[13px] text-bui-ink" onClick={() => setEditing(routine)}>{routine.name}</BuiButton>
       <label className="flex items-center gap-1.5 text-[12px] text-bui-muted"><BuiCheckbox checked={routine.enabled} onChange={event => draft.setRoutineEnabled(routine.id, event.target.checked)} />{t("newBot.enabled")}</label>
       <BuiButton variant="ghost" size="sm" aria-label={t("newBot.removeRoutine", { name: routine.name })} onClick={() => draft.removeRoutine(routine.id)} className="hover:text-bui-danger" icon={<Trash2 size={15} />} />
     </div>)}

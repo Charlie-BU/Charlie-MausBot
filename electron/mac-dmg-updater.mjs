@@ -26,6 +26,16 @@ export function readUpdateRepoConfig(resourcesPath) {
   return { owner: DEFAULT_OWNER, repo: DEFAULT_REPO };
 }
 
+function pickByArch(candidates, arch) {
+  if (!candidates.length) return null;
+  const isArm64 = (asset) => /arm64/i.test(asset.name);
+  const isX64 = (asset) => /(?:x64|x86_64|intel)/i.test(asset.name);
+  if (arch === "arm64") {
+    return candidates.find(isArm64) ?? candidates.find((asset) => !isX64(asset)) ?? null;
+  }
+  return candidates.find(isX64) ?? candidates.find((asset) => !isArm64(asset)) ?? null;
+}
+
 export function selectMacDmgAsset(assets, arch = process.arch) {
   const dmgs = (Array.isArray(assets) ? assets : []).filter(
     (asset) =>
@@ -34,18 +44,30 @@ export function selectMacDmgAsset(assets, arch = process.arch) {
       typeof asset?.browser_download_url === "string" &&
       asset.browser_download_url.startsWith("https://"),
   );
-  if (!dmgs.length) return null;
-  const isArm64 = (asset) => /arm64/i.test(asset.name);
-  const isX64 = (asset) => /(?:x64|x86_64|intel)/i.test(asset.name);
-  if (arch === "arm64") {
-    return dmgs.find(isArm64) ?? dmgs.find((asset) => !isX64(asset)) ?? null;
-  }
-  return dmgs.find(isX64) ?? dmgs.find((asset) => !isArm64(asset)) ?? null;
+  return pickByArch(dmgs, arch);
 }
 
-function sanitizeFileName(name) {
-  const base = basename(String(name || "update.dmg")).replace(/[^a-zA-Z0-9._-]/g, "_");
-  return base.endsWith(".dmg") ? base : `${base}.dmg`;
+export function selectMacUpdateAsset(assets, arch = process.arch, { preferZip = false } = {}) {
+  if (preferZip) {
+    const zips = (Array.isArray(assets) ? assets : []).filter(
+      (asset) =>
+        typeof asset?.name === "string" &&
+        asset.name.toLowerCase().endsWith(".zip") &&
+        typeof asset?.browser_download_url === "string" &&
+        asset.browser_download_url.startsWith("https://"),
+    );
+    const zip = pickByArch(zips, arch);
+    if (zip) return { asset: zip, installMode: "restart" };
+  }
+  const dmg = selectMacDmgAsset(assets, arch);
+  return dmg ? { asset: dmg, installMode: "dmg" } : null;
+}
+
+function sanitizeFileName(name, fallbackExt = ".dmg") {
+  const base = basename(String(name || `update${fallbackExt}`)).replace(/[^a-zA-Z0-9._-]/g, "_");
+  const lower = base.toLowerCase();
+  if (lower.endsWith(".zip") || lower.endsWith(".dmg")) return base;
+  return `${base}${fallbackExt}`;
 }
 
 function cancellationError() {
@@ -66,14 +88,15 @@ function hashFileSha256(file) {
 }
 
 /**
- * macOS DMG updater backed by GitHub Releases. Used when the macOS build is ad-hoc signed
- * (Squirrel.Mac rejects ad-hoc signatures during native staging).
+ * macOS updater backed by GitHub Releases. Prefers `.zip` for in-place atomic replace + relaunch
+ * on self-signed/ad-hoc builds (where Squirrel.Mac rejects non-Apple signatures) and falls back to `.dmg`.
  */
 export function createMacDmgUpdater({
   currentVersion,
   cacheDir,
   resourcesPath = process.resourcesPath,
   arch = process.arch,
+  preferZip = false,
   fetchImpl = globalThis.fetch,
   logger = null,
   repoConfig = null,
@@ -109,22 +132,24 @@ export function createMacDmgUpdater({
       emitter.emit("update-not-available", { version: currentVersion });
       return { isUpdateAvailable: false };
     }
-    const asset = selectMacDmgAsset(release?.assets, arch);
-    if (!asset) {
+    const selected = selectMacUpdateAsset(release?.assets, arch, { preferZip });
+    if (!selected) {
       pending = null;
       const error = new Error(`No macOS installer found for ${arch} in v${version} (404).`);
       throw error;
     }
+    const { asset, installMode } = selected;
     const releaseUrl = typeof release?.html_url === "string" && release.html_url.startsWith("https://") ? release.html_url : undefined;
     const info = {
       version,
+      installMode,
       releaseNotes: typeof release?.body === "string" ? release.body : undefined,
       releaseUrl,
     };
     pending = {
       info,
       assetUrl: asset.browser_download_url,
-      assetName: sanitizeFileName(asset.name),
+      assetName: sanitizeFileName(asset.name, installMode === "restart" ? ".zip" : ".dmg"),
       assetSize: Number.isFinite(asset.size) && asset.size > 0 ? asset.size : 0,
       sha256: parseSha256Digest(asset.digest),
     };
