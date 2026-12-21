@@ -5,6 +5,16 @@ import { createServer } from "node:http";
 import { mcpOAuthRedirectUri } from "../mcp-oauth.ts";
 import { forWorker } from "./worker-port.ts";
 
+/** A probed port can be taken before the child binds. Only its own authenticated health reply permits fixture writes. */
+export async function childHealth(url: string, pid: number | undefined, signal = AbortSignal.timeout(1_000)): Promise<"ready" | "foreign" | "pending"> {
+  try {
+    const response = await fetch(`${url}/api/health`, { redirect: "error", signal });
+    const body = response.ok ? await response.json() as { app?: string; pid?: number } : null;
+    if (body?.app === "openmausbot") return pid !== undefined && body.pid === pid ? "ready" : "foreign";
+  } catch {}
+  return "pending";
+}
+
 const isFree = (port: number): Promise<boolean> =>
   new Promise((resolve) => {
     const probe = createServer();

@@ -21,7 +21,7 @@ import type { TeamMember } from "../../server/cloud-team.ts";
 import { bitwardenCliPath } from "../../server/host/bitwarden-cli.ts";
 import { removeTempDir, waitForExit } from "../../server/testing/cleanup.ts";
 import type { FakeBwAccount } from "../../server/testing/fake-bw.ts";
-import { freePortBlock } from "../../server/testing/ports.ts";
+import { childHealth, freePortBlock } from "../../server/testing/ports.ts";
 
 const SERVER_DIR = fileURLToPath(new URL("../../server/", import.meta.url));
 export const CLOUD_HOST = "omb-t-5e6d7c8b9a0f.fly.dev";
@@ -257,7 +257,9 @@ await import(${JSON.stringify(pathToFileURL(join(SERVER_DIR, "testing", "fake-cl
     const deadline = Date.now() + 30_000;
     for (;;) {
       if (child.exitCode !== null) throw new Error(`${name} exited:\n${logs}`);
-      try { if ((await fetch(`http://127.0.0.1:${port}/api/health`)).ok) return child; } catch {}
+      const health = await childHealth(`http://127.0.0.1:${port}`, child.pid);
+      if (health === "ready") return child;
+      if (health === "foreign") throw new Error(`another instance answered on port ${port}`);
       if (Date.now() > deadline) throw new Error(`${name} did not start:\n${logs}`);
       await new Promise((resolve) => setTimeout(resolve, 100));
     }

@@ -11,7 +11,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { createLoginHandoffClient } from "../../electron/cloud-logins.mjs";
 import { installOwnHome } from "../../electron/own-home-main.mjs";
 import { removeTempDir, waitForExit } from "../../server/testing/cleanup.ts";
-import { freePortBlock } from "../../server/testing/ports.ts";
+import { childHealth, freePortBlock } from "../../server/testing/ports.ts";
 
 const SERVER_DIR = fileURLToPath(new URL("../../server/", import.meta.url));
 const parse = (text: string) => { try { return JSON.parse(text); } catch { return null; } };
@@ -90,7 +90,9 @@ await import(${JSON.stringify(pathToFileURL(join(SERVER_DIR, "testing", "fake-cl
     const deadline = Date.now() + 30_000;
     for (;;) {
       if (child.exitCode !== null) throw new Error(`${name} exited:\n${logs}`);
-      try { if ((await fetch(`http://127.0.0.1:${port}/api/health`)).ok) return child; } catch {}
+      const health = await childHealth(`http://127.0.0.1:${port}`, child.pid);
+      if (health === "ready") return child;
+      if (health === "foreign") throw new Error(`another instance answered on port ${port}`);
       if (Date.now() > deadline) throw new Error(`${name} did not start:\n${logs}`);
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
