@@ -53,10 +53,10 @@ export function teamInbox(options: { team?: boolean; representative?: TeamMessag
     groupByThread: (threadId: string) => groups.find((group) => group.threadId === threadId),
     tasks: (botId: string) => bots.find((bot) => bot.id === botId)?.tasks ?? [],
     taskByThread: (botId: string, threadId: string) => bots.find((bot) => bot.id === botId)?.tasks.find((task) => task.threadId === threadId),
-    createTask: (botId: string, title: string, ...rest: unknown[]) => {
+    createTask: (botId: string, title: string, _activate?: boolean, _project?: string, _openedBy?: unknown, _approval?: string, _cwd?: string, beforeShown?: (made: Task) => void) => {
       const task = { threadId: `made-${++made}`, title };
       bots.find((bot) => bot.id === botId)!.tasks.push(task);
-      (rest[6] as ((made: { threadId: string }) => void) | undefined)?.(task);
+      beforeShown?.(task);
       return task;
     },
     appendMessage: (threadId: string, message: Omit<Message, "id" | "at">) => {

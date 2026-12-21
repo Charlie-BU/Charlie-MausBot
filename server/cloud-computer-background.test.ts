@@ -26,7 +26,7 @@ beforeAll(async () => {
     for await (const part of req) raw += part;
     const url = new URL(req.url ?? "/", "http://boat.test");
     calls.push({ method: req.method ?? "GET", path: url.pathname, query: url.search, body: raw ? JSON.parse(raw) : null, authorization: req.headers.authorization });
-    const send = (status: number, body: unknown) => { res.writeHead(status, { "content-type": "application/json" }); res.end(JSON.stringify(body)); };
+    const send = (status: number, body: unknown) => { res.writeHead(status, { "content-type": "application/json", connection: "close" }); res.end(JSON.stringify(body)); };
     const route = /^(?:\/boat\/api\/v1\/sandboxes|\/relay\/api\/box\/v1\/boxes)\/(bx_[a-z0-9]{8})\/commands(?:\/(\d+))?$/.exec(url.pathname);
     if (!route) return send(404, { ok: false, code: "not_found", message: `unexpected ${req.method} ${url.pathname}` });
     const [, box, pid] = route;
