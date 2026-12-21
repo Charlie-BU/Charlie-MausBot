@@ -254,6 +254,17 @@ describe("a script's failures", () => {
     expect(calls).toHaveLength(1);
   });
 
+  it("respects a change of browser ownership while gathering the final page", async () => {
+    const gone = Object.assign(new Error("Browser access changed."), { status: 409 });
+    const changed = engine(true, { agent_browser_snapshot: gone });
+    await expect(changed.run('await page.fill("#name", "Ada");')).rejects.toBe(gone);
+    const held = engine(false, { agent_browser_get_url: fail(PERSON_HOLDS_TAB) });
+    const { text } = await held.run('await page.fill("#name", "Ada");');
+    expect(text).not.toContain("Page now:");
+    expect(text).not.toContain(AB_SNAPSHOT);
+    expect(held.calls.map(([name]) => name)).toEqual(["agent_browser_fill", "agent_browser_snapshot", "agent_browser_get_url"]);
+  });
+
   it("names a program's own mistakes with their line and lists the functions there are", async () => {
     const unknown = await engine(true).run(`await page.open("http://127.0.0.1:1/");\nawait page.doubleClick("e1");`);
     expect(unknown.result.isError).toBe(true);
@@ -378,6 +389,14 @@ describe("a script's answer", () => {
     const { text } = await engine(false).run(`const report = await page.click("#go");`);
     expect(text).toContain(`The script finished and returned nothing.`);
     expect(text).toContain(`Page now:\nPage at http://127.0.0.1:1/done\n${AB_SNAPSHOT}`);
+  });
+
+  it.each([true, false])("keeps current refs when a snapshot is consumed, without a duplicate snapshot (Chrome %s)", async (chrome) => {
+    const { text, calls } = await engine(chrome).run('const pageText = await page.snapshot(); return pageText.includes("Sign up");');
+    expect(text).toContain("Returned: true");
+    expect(text).toContain("Page now:");
+    expect(text).toContain(chrome ? actionableView(CHROME_SNAPSHOT) : AB_SNAPSHOT);
+    expect(calls.filter(([name]) => name === "agent_browser_snapshot")).toHaveLength(1);
   });
 
   it("does not read the page again when the script's last step was a snapshot, or when no step ran", async () => {

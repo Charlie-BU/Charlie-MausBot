@@ -485,9 +485,9 @@ export async function runBrowserScript(params: unknown, deps: ScriptDeps): Promi
   let tookOver = false;
   let rethrow: unknown;
   let ended = false;
-  let lastWasSnapshot = false;
+  let lastSnapshot: string | undefined;
   let failure = "";
-  let valueCut = false;
+  let returnedSnapshot = false;
   let returned = false;
   const abort = new AbortController();
 
@@ -538,6 +538,7 @@ export async function runBrowserScript(params: unknown, deps: ScriptDeps): Promi
       if (left <= 0) { stop(OUT_OF_TIME); throw Host.fail("ScriptStopped", OUT_OF_TIME); }
       const entry: ScriptStep = { name, ms: 0, ok: false, running: true };
       steps.push(entry);
+      lastSnapshot = undefined;
       const began = now();
       try {
         let parts: string[] = [];
@@ -555,8 +556,8 @@ export async function runBrowserScript(params: unknown, deps: ScriptDeps): Promi
           }
         }
         entry.ok = true;
-        lastWasSnapshot = name === "snapshot";
         const answer = answerOf(name, parts, deps.chrome);
+        if (name === "snapshot" && typeof answer === "string") lastSnapshot = answer;
         return (typeof answer === "string" ? clip(answer, STEP_TEXT_CHARS) : answer) as Json;
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
@@ -615,7 +616,9 @@ export async function runBrowserScript(params: unknown, deps: ScriptDeps): Promi
       else if (stopped === OUT_OF_TIME) lines.push(`The script ran out of time (${limit}ms); steps after that did not run.`);
       if (outcome.value !== null && outcome.value !== undefined) {
         const value = typeof outcome.value === "string" ? outcome.value : JSON.stringify(outcome.value);
-        valueCut = value.length > VALUE_CHARS || (outcome as { truncated?: unknown }).truncated === true;
+        const valueCut = value.length > VALUE_CHARS || (outcome as { truncated?: unknown }).truncated === true;
+        returnedSnapshot = !valueCut && !!lastSnapshot && (typeof outcome.value === "string"
+          ? value.includes(lastSnapshot) : value.includes(JSON.stringify(lastSnapshot)));
         returned = true;
         lines.push(`Returned: ${clip(value, VALUE_CHARS)}`);
       }
@@ -646,11 +649,12 @@ export async function runBrowserScript(params: unknown, deps: ScriptDeps): Promi
   // The page as it is now, so the bot's next call has current refs without a snapshot of its own.
   const viewLeft = hardStop - now();
   // A script that ended on its own snapshot and returned it whole has said this already.
-  if (input.view !== false && !tookOver && !stillRunning && steps.length && !(lastWasSnapshot && !failed && !valueCut) && viewLeft >= VIEW_MIN_MS) {
-    const view = await Promise.race([pageView(calls, deps, callTool).catch(() => ""), delay(viewLeft, abort.signal).then(() => "")]);
+  if (input.view !== false && !tookOver && !stillRunning && steps.length && !returnedSnapshot && viewLeft >= VIEW_MIN_MS) {
+    const view = await Promise.race([pageView(calls, deps, callTool, lastSnapshot).catch(() => ""), delay(viewLeft, abort.signal).then(() => "")]);
+    if (rethrow !== undefined) { abort.abort(); throw rethrow; }
     const room = Math.min(returned && !failed ? VIEW_BYTES_RETURNED : VIEW_BYTES, SCRIPT_RESULT_BYTES - utf8(lines.join("\n")) - 20);
     const fitted = view ? fitLines(view, room) : "";
-    if (fitted) lines.push(`Page now:\n${fitted}`);
+    if (fitted && !tookOver) lines.push(`Page now:\n${fitted}`);
   }
   abort.abort();
   let body = lines.join("\n");
@@ -659,9 +663,9 @@ export async function runBrowserScript(params: unknown, deps: ScriptDeps): Promi
 }
 
 /** The front tab's actionable elements; agent-browser's tree does not say where it is, so its address leads. */
-async function pageView(calls: Table, deps: ScriptDeps, callTool: (name: string, args: Args) => Promise<string[]>): Promise<string> {
+async function pageView(calls: Table, deps: ScriptDeps, callTool: (name: string, args: Args) => Promise<string[]>, lastSnapshot?: string): Promise<string> {
   const [snapshot] = calls.snapshot!({}) as Array<{ tool: string; args: Args }>;
-  const view = snapshotOf(await callTool(snapshot!.tool, snapshot!.args), deps.chrome);
+  const view = lastSnapshot ?? snapshotOf(await callTool(snapshot!.tool, snapshot!.args), deps.chrome);
   if (deps.chrome) return view;
   const url = await callTool("agent_browser_get_url", {}).then((parts) => parts[0]?.trim() ?? "", () => "");
   return url ? `Page at ${url}\n${view}` : view;

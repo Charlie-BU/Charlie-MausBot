@@ -10,7 +10,7 @@ import { CHROME } from "./cdp/testing/real-chrome.ts";
 import { CHROME_ENGINE, RuntimeRouter, type ChromeEngine } from "./engines.ts";
 import { SCRIPT_TOOL } from "./script-tool.ts";
 import { formScript, pagingScript, scriptFixtures, SINGLE_CALLS } from "./testing/script-pages.ts";
-import { startService, type RealService } from "./testing/real-service.ts";
+import { startService, until, type RealService } from "./testing/real-service.ts";
 
 const suite = CHROME ? describe : describe.skip;
 
@@ -124,24 +124,28 @@ suite("a browser script on the Chrome engine and real Chrome", () => {
     expect(bare).toMatch(/^Returned: 1\nSteps: 1 ran in \d+ms\.$/u);
   }, hostTimeout(60_000));
 
-  it("stops when a person takes the browser mid-script, says which steps ran, and still shows the page", async () => {
+  it("stops when a person takes the browser mid-script and omits the page held by the person", async () => {
     const { call, target } = bot();
     await call("agent_browser_open", { url: fx.url("/form") });
     const viewer = await real.service.attachViewer(target, { owner: "local-owner", canOperate: true, maxWidth: 1280, maxHeight: 800 }, (output) => {
       if (output.type === "frame") output.ack();
     });
     const running = call(SCRIPT_TOOL, { script: `await page.fill("#name", "Ada");\nawait sleep(1500);\ntry { await page.fill("#email", "ada@example.com"); } catch {}\nawait page.click("#go");\nreturn "submitted";` });
-    await new Promise((resolve) => setTimeout(resolve, 500));
-    await viewer.input({ type: "takeControl" });
-    const answer = await running;
-    const text = textOf(answer);
-    expect(answer.isError).toBe(true);
-    expect(text).toContain("A person took control of the browser, so the script stopped.");
-    expect(text).toMatch(/Steps: 1 fill \d+ms, 2 fill \d+ms \(failed\)\./u);
-    expect(text).toContain("Page now:\nPage t1: \"Sign up\"");
-    expect(await real.peek<string>(target, "location.pathname")).toBe("/form");
-    expect(await real.peek<string>(target, "document.querySelector('#email').value")).toBe("");
-    await viewer.input({ type: "releaseControl" });
-    await viewer.close();
+    try {
+      await until(() => real.peek<string>(target, "document.querySelector('#name').value"), value => value === "Ada");
+      await viewer.input({ type: "takeControl" });
+      const answer = await running;
+      const text = textOf(answer);
+      expect(answer.isError).toBe(true);
+      expect(text).toContain("A person took control of the browser, so the script stopped.");
+      expect(text).toMatch(/Steps: 1 fill \d+ms, 2 fill \d+ms \(failed\)\./u);
+      expect(text).not.toContain("Page now:");
+      expect(text).not.toContain("Sign up");
+      expect(await real.peek<string>(target, "location.pathname")).toBe("/form");
+      expect(await real.peek<string>(target, "document.querySelector('#email').value")).toBe("");
+    } finally {
+      await viewer.input({ type: "releaseControl" });
+      await viewer.close();
+    }
   }, hostTimeout(60_000));
 });
