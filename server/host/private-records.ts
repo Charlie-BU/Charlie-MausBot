@@ -31,16 +31,21 @@ export function createPrivateRecords(deps: PrivateRecordsDeps) {
         const hiddenThread = visible.hides(row.threadId);
         const hiddenBot = hidesBot(visible, row.botId, hiddenThread);
         const routine = row.trigger.kind === "routine" && row.trigger.routineId ? deps.routine(row.trigger.routineId) : undefined;
-        const hiddenRoutine = row.trigger.kind === "routine" && (hiddenThread || hiddenBot || Boolean(routine && !routineVisible(routine, visible)));
+        const hiddenRoutine = row.trigger.kind === "routine" && (hiddenBot ||
+          (routine ? visible.hidesAudience(row.threadId) || !routineVisible(routine, visible) : hiddenThread));
         if (!hiddenThread && !hiddenBot && !hiddenRoutine) return row;
         const { turnId: _turnId, parent: _parent, section, ...kept } = row;
         const person = row.trigger.email ? { email: row.trigger.email } : {};
+        const trigger = row.trigger;
+        const safeTrigger = trigger.kind === "routine"
+          ? hiddenRoutine ? { kind: trigger.kind, ...PRIVATE_ROUTINE, ...person }
+            : { kind: trigger.kind, routineId: trigger.routineId, label: trigger.label, oneShot: trigger.oneShot, ...person }
+          : trigger.kind === "bot" || trigger.kind === "helper" ? { kind: trigger.kind, ...person } : trigger;
         return {
           ...kept,
           threadId: "",
           ...(hiddenBot ? PRIVATE_BOT : section === undefined ? {} : { section }),
-          trigger: hiddenRoutine ? { kind: "routine", ...PRIVATE_ROUTINE, ...person }
-            : row.trigger.kind === "bot" || row.trigger.kind === "helper" ? { kind: row.trigger.kind, ...person } : row.trigger,
+          trigger: safeTrigger,
         };
       };
     },

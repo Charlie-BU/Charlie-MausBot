@@ -10,7 +10,7 @@ import { createPrivateRecords } from "./private-records.ts";
 const RUI = "rui@acme.test", ANA = "ana@acme.test";
 const RUI_KEY = "p_ruiruiruiruiruiruirui1", ANA_KEY = "p_anaanaanaanaanaanaana1";
 const bots = [
-  { id: "quotes", threadId: "main", tasks: [{ threadId: "main" }, { threadId: "rui-chat" }, { threadId: "rui-run" }, { threadId: "ana-run" }] },
+  { id: "quotes", threadId: "main", tasks: [{ threadId: "main" }, { threadId: "rui-chat" }, { threadId: "rui-run" }, { threadId: "ana-run" }, { threadId: "ana-execution", routineRunId: "run-2" }] },
   { id: "ruis-maus", threadId: "rui-maus-chat", defaultBot: { person: RUI }, tasks: [{ threadId: "rui-maus-chat" }] },
 ];
 const audienceOf = (threadId: string) =>
@@ -51,6 +51,19 @@ const rows = [
 ];
 
 describe("what an admin reads of other people's records on a Team Cloud", () => {
+  it("keeps the owner's routine label without exposing its internal execution thread or run", () => {
+    const item = row({ threadId: "ana-execution", turnId: "turn-2", trigger: {
+      kind: "routine", routineId: "r-ana", label: "Ana's digest", runId: "run-2", email: ANA,
+    } });
+    const mine = records().usageRow(admin(ANA))(item);
+    expect(mine).toMatchObject({ threadId: "", trigger: { routineId: "r-ana", label: "Ana's digest" } });
+    expect(mine.trigger).not.toHaveProperty("runId");
+    expect(mine).not.toHaveProperty("turnId");
+    expect(records().usageRow(admin(RUI))(item).trigger).toMatchObject({ routineId: "private", label: "Private routine" });
+    const missing = { ...item, trigger: { ...item.trigger, kind: "routine" as const, routineId: "deleted" } };
+    expect(records().usageRow(admin(ANA))(missing).trigger).toMatchObject({ routineId: "private" });
+  });
+
   it("usage keeps every amount and person and says nothing of what was private", () => {
     const seen = rows.map(records().usageRow(admin(ANA)));
     const told = JSON.stringify(seen) + usageCsv(seen) + JSON.stringify(summarizeUsage(seen, "routine")) + JSON.stringify(summarizeUsage(seen, "bot"));
