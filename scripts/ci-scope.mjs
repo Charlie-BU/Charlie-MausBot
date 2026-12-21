@@ -69,6 +69,7 @@ export const VITEST_SUBSETS = {
       "scripts/testing/team-own-chat.e2e.test.ts",
       "scripts/testing/team-private-default-ui.e2e.test.ts",
       "scripts/testing/team-side-switch-ui.e2e.test.ts",
+      "server/app-events.ui.e2e.test.ts",
       "server/app-settings.e2e.test.ts",
       "server/body-thread-guards.e2e.test.ts",
       "server/client-notifications.e2e.test.ts",
@@ -138,6 +139,7 @@ export const VITEST_SUBSETS = {
       "server/shared-computers.gate.test.ts",
       "server/team-move.e2e.test.ts",
       "server/team-welcome.e2e.test.ts",
+      "server/themes.ui.e2e.test.ts",
       "server/use-my-mac.e2e.test.ts",
       "server/workspace-banner.e2e.test.ts",
       "scripts/server-locale-plugin.test.ts",
@@ -213,6 +215,7 @@ export const SRC_OUTSIDE_RENDERER = [
   "src/components/app/app-frame-host.ts",
   "src/lib/citations.ts",
   "src/lib/composer-attachments.ts",
+  "src/lib/connect-link.ts",
   "src/lib/random-uuid.ts",
   "src/lib/receipts.ts",
 ];
