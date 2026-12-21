@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { EventEmitter } from "node:events";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -79,7 +79,7 @@ test("selectMacUpdateAsset prefers matching arch .zip when preferZip is enabled 
   });
 });
 
-test("macOS DMG updater checks GitHub Releases, waits for manual download, supports cancel, and opens DMG", async () => {
+test("macOS DMG updater checks GitHub Releases, waits for manual download, supports cancel, and opens DMG", async (t) => {
   const cacheDir = mkdtempSync(join(tmpdir(), "omb-mac-dmg-"));
   try {
     const payload = Buffer.from("fake-dmg-bytes-for-test-1234567890");
@@ -125,11 +125,9 @@ test("macOS DMG updater checks GitHub Releases, waits for manual download, suppo
       return new Response(payload, { status: 200, headers: { "content-length": String(payload.length) } });
     };
 
-    const states = [];
     let state = { status: "idle", installMode: "dmg" };
     const setState = (patch) => {
       state = { ...state, ...patch };
-      states.push({ ...state });
     };
 
     const opened = [];
@@ -158,30 +156,93 @@ test("macOS DMG updater checks GitHub Releases, waits for manual download, suppo
     // Start download, then cancel mid-stream.
     coordinator.download();
     assert.equal(state.status, "downloading");
-    await new Promise((r) => setTimeout(r, 30));
+    await t.waitFor(() => {
+      assert.ok(state.percent > 0 && state.percent < 100);
+      assert.ok(readdirSync(cacheDir).some(name => name.endsWith(".part")));
+    }, { timeout: 3_000 });
     coordinator.cancel();
-    await new Promise((r) => setTimeout(r, 30));
     assert.equal(state.status, "available", "cancel returns cleanly to available state");
-    assert.equal(existsSync(join(cacheDir, "OpenMausBot-1.0.1-arm64.dmg.part")), false, "partial file is removed");
+    await t.waitFor(() => assert.deepEqual(readdirSync(cacheDir), []), { timeout: 3_000 });
 
     // Start download again and let it complete.
     coordinator.download();
-    for (let i = 0; i < 40 && state.status !== "downloaded"; i += 1) {
-      await new Promise((r) => setTimeout(r, 15));
-    }
-    assert.equal(state.status, "downloaded");
+    await t.waitFor(() => assert.equal(state.status, "downloaded"), { timeout: 3_000 });
     assert.equal(state.version, "1.0.1");
     const dmgPath = join(cacheDir, "OpenMausBot-1.0.1-arm64.dmg");
     assert.equal(readFileSync(dmgPath).equals(payload), true);
     assert.equal(coordinator.installable(), null, "DMG updates never quiet-auto-relaunch");
 
     coordinator.install();
-    await new Promise((r) => setTimeout(r, 20));
-    assert.deepEqual(opened, [dmgPath]);
+    await t.waitFor(() => assert.deepEqual(opened, [dmgPath]), { timeout: 3_000 });
     assert.equal(state.status, "downloaded");
   } finally {
     rmSync(cacheDir, { recursive: true, force: true });
   }
+});
+
+async function zipFixture(t, fetchAsset) {
+  const cacheDir = mkdtempSync(join(tmpdir(), "omb-zip-download-"));
+  t.after(() => rmSync(cacheDir, { recursive: true, force: true }));
+  const bytes = Buffer.from("fixture update bytes");
+  const name = "OpenMausBot-1.0.1-arm64.zip";
+  const asset = { name, browser_download_url: "https://example.test/app.zip", size: bytes.length,
+    digest: `sha256:${createHash("sha256").update(bytes).digest("hex")}` };
+  const updater = createMacDmgUpdater({
+    cacheDir, currentVersion: "1.0.0", arch: "arm64", preferZip: true,
+    fetchImpl: async url => url === asset.browser_download_url ? fetchAsset()
+      : Response.json({ tag_name: "v1.0.1", assets: [asset] }),
+  });
+  await updater.checkForUpdates();
+  return { updater, name, cacheDir, bytes };
+}
+
+test("cancelling verification of a cached ZIP never signals a completed download", async t => {
+  const { updater, name, cacheDir, bytes } = await zipFixture(t, () => assert.fail("cache hit"));
+  writeFileSync(join(cacheDir, name), bytes);
+  const events = [];
+  updater.on("download-progress", () => events.push("progress"));
+  updater.on("update-downloaded", () => events.push("downloaded"));
+  const token = makeToken();
+  const result = updater.downloadUpdate(token);
+  token.cancel();
+  await assert.rejects(result, { code: "ERR_UPDATER_CANCELLED" });
+  assert.deepEqual(events, []);
+  assert.deepEqual(await updater.downloadUpdate(makeToken()), [join(cacheDir, name)]);
+  assert.deepEqual(events, ["progress", "downloaded"]);
+});
+
+test("a cancelled ZIP response arriving late cannot remove a new download in progress", async t => {
+  const old = Promise.withResolvers();
+  let attempts = 0;
+  const retry = new TransformStream();
+  const writer = retry.writable.getWriter();
+  const { updater, cacheDir, name, bytes } = await zipFixture(t, () =>
+    ++attempts === 1 ? old.promise : new Response(retry.readable));
+  const token = makeToken();
+  const cancelled = assert.rejects(updater.downloadUpdate(token), { code: "ERR_UPDATER_CANCELLED" });
+  token.cancel();
+  const next = updater.downloadUpdate(makeToken());
+  await writer.write(bytes);
+  await t.waitFor(() => assert.ok(readdirSync(cacheDir).some(path => path.endsWith(".part"))), { timeout: 3_000 });
+  old.resolve(new Response(bytes));
+  await cancelled;
+  await writer.close();
+  assert.deepEqual(await next, [join(cacheDir, name)]);
+  assert.deepEqual(readdirSync(cacheDir), [name]);
+  assert.deepEqual(readFileSync(join(cacheDir, name)), bytes);
+});
+
+test("an oversized installer stops the download at the declared size even without Content-Length", async t => {
+  let chunks = 0;
+  const { updater, cacheDir } = await zipFixture(t, () => new Response(new ReadableStream({
+    pull(controller) {
+      controller.enqueue(new Uint8Array(64 * 1024));
+      if (++chunks === 32) controller.close();
+    },
+  })));
+  await assert.rejects(updater.downloadUpdate(makeToken()), /size mismatch/);
+  assert.ok(chunks < 32);
+  assert.deepEqual(readdirSync(cacheDir), []);
 });
 
 test("macOS DMG updater rejects checksum mismatch and deletes partial file", async () => {
@@ -220,7 +281,7 @@ test("macOS DMG updater rejects checksum mismatch and deletes partial file", asy
     await updater.checkForUpdates();
     await assert.rejects(() => updater.downloadUpdate(makeToken()), /ERR_UPDATER_CHECKSUM_MISMATCH/);
     assert.equal(existsSync(join(cacheDir, "OpenMausBot-1.0.2-arm64.dmg")), false);
-    assert.equal(existsSync(join(cacheDir, "OpenMausBot-1.0.2-arm64.dmg.part")), false);
+    assert.deepEqual(readdirSync(cacheDir), []);
   } finally {
     rmSync(cacheDir, { recursive: true, force: true });
   }
