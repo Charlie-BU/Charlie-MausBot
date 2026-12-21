@@ -36,7 +36,7 @@ export interface QuotaRequest {
   origin?: WorkOrigin;
 }
 
-export type SettledTurn = Parameters<TurnStops["failureCause"]>[0];
+export type SettledTurn = Parameters<TurnStops["failureCause"]>[0] & { unsent?: true; providerInstanceId?: string };
 
 export interface QuotaSwitchDeps {
   store: Store;
@@ -53,11 +53,18 @@ export interface QuotaSwitchDeps {
   request: (threadId: string) => QuotaRequest | undefined;
   /** A line spoken on a Live call is resent as spoken, so its words stay out of the log. */
   resend: (botId: string, threadId: string, message: Message, replyTo: Message | undefined, spoken: { via?: "call"; callId?: string }) => Promise<unknown>;
+  signIn?: {
+    home(): { admin: string | null } | null;
+    queued(botId: string, threadId: string): boolean;
+    retry(botId: string, threadId: string, message: Message): Promise<unknown>;
+  };
   enabled?: () => boolean;
   after?: (ms: number, run: () => void) => { cancel(): void };
 }
 
 export interface QuotaSwitch {
+  waitingForSignIn(threadId: string): boolean;
+  signedIn(instanceId: string): Promise<void>;
   /** Never rejects. */
   turnFailed(bot: BotRecord, event: SettledTurn, internal: boolean): Promise<Message | null>;
   /** Never throws. */
@@ -242,6 +249,9 @@ export function createQuotaSwitch(deps: QuotaSwitchDeps): QuotaSwitch {
         building.delete(build);
       }
       tell();
+      if (!event.ok && scope === "signed-out" && event.unsent === true && event.providerInstanceId === from.instanceId && !build.stale) {
+        rememberUnsent(thread, threadId, request);
+      }
       return null;
     } catch (error) {
       console.warn(`quota switch: could not continue ${threadId}: ${error instanceof Error ? error.message : String(error)}`);
@@ -270,6 +280,67 @@ export function createQuotaSwitch(deps: QuotaSwitchDeps): QuotaSwitch {
       && node.status === "waiting" && node.question !== undefined && !node.cards?.length);
     return asked ? "question" : null;
   };
+
+  // One short-lived request per AI. A failed prompt is never replayed on the strength of a sign-out alone.
+  const pending = new Map<string, {
+    threadId: string; current(): Message | undefined; run(message: Message): Promise<unknown>; cancel(): void;
+  }>();
+  function rememberUnsent(thread: BotRecord, threadId: string, request: QuotaRequest): void {
+    const signIn = deps.signIn;
+    const home = signIn?.home();
+    const selection = { ...thread.modelSelection };
+    const { instanceId } = selection;
+    const engine = deps.registry.instances().find((one) => one.instanceId === instanceId);
+    if (!signIn || !home || engine?.driverKind !== "antigravityAgent") return;
+    const level = approvalModeFor(thread);
+    const botId = thread.id;
+    const original = resendable(store, threadId, request.messageId);
+    const text = original?.text;
+    const current = () => {
+      if (deps.request(threadId) !== request || request.stopped || request.generations.size !== 1 ||
+          signIn.home()?.admin !== home.admin || signIn.queued(botId, threadId) || !enabled() ||
+          !deps.registry.instances().includes(engine) || engine.enabled === false || deps.refusal?.(engine)) return;
+      const bot = store.bot(botId);
+      const task = bot && store.projectBotForTask(botId, threadId);
+      if (!bot || bot.hidden || bot.threadId !== threadId || !task || !sameModelSelection(task.modelSelection, selection) ||
+          approvalModeFor(task) !== level || openCard(threadId)) return;
+      const path = store.activePath(threadId);
+      const index = path.findLastIndex((m) => m.role === "user");
+      const line = path[index];
+      if (!line || !text || line.text !== text || line.id !== request.messageId || line.kind !== "text" || line.peerAsk || line.via ||
+          line.automated || line.relayed || line.fromApp || line.pointed || line.requestCancelled || line.attachments?.length ||
+          path.slice(index + 1).some((m) => m.kind !== "digest" && !m.tool?.setup)) return;
+      return line;
+    };
+    pending.get(instanceId)?.cancel();
+    pending.delete(instanceId);
+    if (!current()) return;
+    const expiry = after(15 * 60_000, () => pending.delete(instanceId));
+    pending.set(instanceId, {
+      threadId, current, cancel: () => expiry.cancel(),
+      run: async (message) => {
+        if (!heldBy(botId, threadId, rootOf(threadId, request))) await signIn.retry(botId, threadId, message);
+      },
+    });
+  }
+
+  function waitingForSignIn(threadId: string): boolean {
+    for (const entry of pending.values()) if (entry.threadId === threadId && entry.current()) return true;
+    return false;
+  }
+
+  async function signedIn(instanceId: string): Promise<void> {
+    const entry = pending.get(instanceId);
+    if (!entry) return;
+    pending.delete(instanceId);
+    entry.cancel();
+    try {
+      const message = entry.current();
+      if (message) await entry.run(message);
+    } catch (error) {
+      console.warn(`Could not continue after sign-in: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
 
   /** True once the thread runs on the engine; only then is the offer spent. */
   const decide = async (botId: string, threadId: string, cardId: string, chosen: QuotaSwitchCardData["engines"][number]): Promise<boolean> => {
@@ -366,5 +437,5 @@ export function createQuotaSwitch(deps: QuotaSwitchDeps): QuotaSwitch {
     return deciding;
   };
 
-  return { turnFailed, turnSucceeded, answer };
+  return { turnFailed, turnSucceeded, answer, signedIn, waitingForSignIn };
 }

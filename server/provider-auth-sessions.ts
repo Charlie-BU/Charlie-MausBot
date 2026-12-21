@@ -78,14 +78,18 @@ export class ProviderAuthSessions {
     const revision = flow.revision;
     const status = await flow.instance.getAuthentication(flowId);
     if (flow.revoked || this.flows.get(instanceId) !== flow || flow.flowId !== flowId || flow.revision !== revision) throw failure("This sign-in session ended.", 404);
-    if (status.phase !== "waiting" && status.phase !== "verifying") flow.expiresAt = 0;
-    if (status.phase === "succeeded") this.signedIn(instanceId);
+    if (status.phase !== "waiting" && status.phase !== "verifying" && flow.expiresAt !== 0) {
+      flow.expiresAt = 0;
+      if (status.phase === "succeeded") this.signedIn(instanceId);
+    }
     return status;
   }
 
   async complete(instanceId: string, owner: string, flowId: string, callbackUrl: string) {
     const flow = this.owned(instanceId, owner, flowId);
+    if (flow.expiresAt === 0) throw failure("This sign-in session ended.", 404);
     if (!flow.instance.completeAuthentication) throw failure("This provider does not use a callback URL.", 400);
+    flow.revision++;
     flow.busy = true;
     try {
       await flow.instance.completeAuthentication(flowId, callbackUrl);

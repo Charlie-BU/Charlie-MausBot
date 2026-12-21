@@ -49,6 +49,7 @@ export interface ThreadRouteDeps {
     | "activeLeaf" | "activePathIndex" | "activePath" | "bot" | "botByThread" | "bots" | "groupByThread" | "groupTaskByThread" | "groups" | "messagesFor"
     | "onChange" | "sections" | "taskByThread" | "tasks">;
   coordinator: Pick<Coordinator, "job">;
+  waitingForSignIn?(threadId: string): boolean;
   groupThreadIsWorking(groupId: string, threadId: string): boolean;
   /** What people's lines are called in this conversation (replies.ts PersonName). */
   userName(threadId: string): PersonName;
@@ -100,7 +101,7 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
     const shown = memberBot({ ...wired, tasks: wired.tasks ?? [] }, visible);
     return { ...shown, ...(typeof shown.threadId === "string" ? messagePage(shown.threadId, limit, chat, preview) : { messages: [], hasMore: false, activeLeafId: null }) };
   };
-  const jobs = createJobRoutes({ store, coordinator: deps.coordinator, groupThreadIsWorking: deps.groupThreadIsWorking, viewerFor, visibleTo, sessions });
+  const jobs = createJobRoutes({ store, waitingForSignIn: deps.waitingForSignIn, coordinator: deps.coordinator, groupThreadIsWorking: deps.groupThreadIsWorking, viewerFor, visibleTo, sessions });
   const handle = async ({ req, res, url, path, method, auth, json, readBody }: RouteContext): Promise<unknown> => {
     let m: RegExpMatchArray | null = null;
     const member = auth.kind === "session" && auth.session.membershipAuthority === "team" ? auth.session.email : undefined;

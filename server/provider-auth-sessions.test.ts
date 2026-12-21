@@ -18,6 +18,30 @@ function fixture() {
 }
 
 describe("a finished sign-in", () => {
+  it("notifies a successful sign-in only once when two windows poll together", async () => {
+    const { instance, auth } = fixture();
+    const signedIn = vi.fn();
+    const sessions = new ProviderAuthSessions({ signedIn });
+    await sessions.start(instance, "owner");
+    instance.getAuthentication.mockResolvedValue({ ...auth, phase: "succeeded" });
+    const poll = () => sessions.status("codex", "owner", "random-flow");
+    await Promise.all([poll(), poll()]);
+    expect(signedIn).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores a late success after cancellation", async () => {
+    const { instance, auth } = fixture();
+    const signedIn = vi.fn();
+    const sessions = new ProviderAuthSessions({ signedIn });
+    await sessions.start(instance, "owner");
+    await sessions.cancel("codex", "owner", "random-flow");
+    await expect(sessions.complete("codex", "owner", "random-flow", "late")).rejects.toMatchObject({ status: 404 });
+    expect(instance.completeAuthentication).not.toHaveBeenCalled();
+    instance.getAuthentication.mockResolvedValue({ ...auth, phase: "succeeded" });
+    await sessions.status("codex", "owner", "random-flow");
+    expect(signedIn).not.toHaveBeenCalled();
+  });
+
   it("is told for the AI it signed in to, whichever way it finished, and never for a flow still waiting or one that failed", async () => {
     const { instance, auth } = fixture();
     const signedIn = vi.fn();

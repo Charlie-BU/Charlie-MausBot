@@ -60,9 +60,11 @@ it.skipIf(process.platform === "win32")("a bot on a signed-out Antigravity runs 
     const { bot } = await control("new-bot", "--name", "Wren");
     await api("PATCH", `/api/bots/${bot.id}`, { modelSelection: { instanceId: "antigravity", model } });
     await control("send", "--bot", bot.id, "--task", bot.activeTaskId, "--text", "继续吧");
-    expect((await control("wait", "--bot", bot.id, "--task", bot.activeTaskId, "--timeout", "60")).status).toBe("needs-user");
+    const waiting = await control("wait", "--bot", bot.id, "--task", bot.activeTaskId, "--timeout", "60");
     const stuck = await activePath(bot.activeTaskId);
     evidence.push({ stuck });
+    expect(waiting.status).toBe("needs-user");
+
     expect(stuck.filter((row) => row.tool?.setup).map((row) => row.tool!.name)).toEqual([
       "error: Antigravity needs a Google account — choose Sign in with Google in engine setup",
       "notice: Google Gemini (Antigravity) is signed out on this computer. Sign in again in Settings → AI to keep using it. Until then Wren can't run: it has no backup.",

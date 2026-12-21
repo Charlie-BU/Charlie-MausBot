@@ -173,6 +173,71 @@ describe("quota switch", () => {
     rmSync(DATA_DIR, { recursive: true, force: true });
   });
 
+  describe("signing back in to Antigravity", () => {
+    const engineId = "google";
+    const retry = vi.fn(async () => {});
+    let home: { admin: string | null } | null;
+    let queued: boolean;
+    beforeEach(() => {
+      home = { admin: null };
+      queued = false;
+      retry.mockClear();
+      engines = [engine(engineId, "antigravityAgent", "Antigravity")];
+      bot = store.patchBot(bot.id, { modelSelection: { instanceId: engineId, model: "gemini" } })!;
+      quota = createQuotaSwitch({ ...deps, signIn: { home: () => home, queued: () => queued, retry } });
+    });
+    const stuck = async (unsent = true, internal = false, line: Partial<Message> = {}) => {
+      const turn = begin(bot.threadId, { messageId: said("continue", line) });
+      cause = "sign in";
+      coordinator.endTurn(turn.id, { ok: false, text: cause });
+      await quota.turnFailed(thread(), {
+        ...turn.event, providerInstanceId: engineId, stopReason: "auth_required", ...(unsent ? { unsent: true } : {}),
+      }, internal);
+    };
+    it("only consumes a pending line once and only on the right account", async () => {
+      await stuck();
+      await quota.signedIn("another");
+      expect(quota.waitingForSignIn(bot.threadId)).toBe(true);
+      expect(retry).not.toHaveBeenCalled();
+      await Promise.all([quota.signedIn(engineId), quota.signedIn(engineId)]);
+      expect(retry).toHaveBeenCalledExactlyOnceWith(bot.id, bot.threadId, expect.objectContaining({ text: "continue" }));
+      expect(quota.waitingForSignIn(bot.threadId)).toBe(false);
+    });
+
+    it("does not retry a possibly sent prompt, an internal turn, an API call or a shared server's request", async () => {
+      await stuck(false);
+      await quota.signedIn(engineId);
+      await stuck(true, true);
+      await quota.signedIn(engineId);
+      await stuck(true, false, { via: "api", apiAsOwner: true });
+      await quota.signedIn(engineId);
+      home = null;
+      await stuck();
+      await quota.signedIn(engineId);
+      expect(retry).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["stopped", () => { requests.get(bot.threadId)!.stopped = true; }],
+      ["new message", () => said("never mind")],
+      ["edited text", () => store.patchMessage(bot.threadId, requests.get(bot.threadId)!.messageId!, { text: "different request" })],
+      ["new turn", () => begin()],
+      ["follow-up", () => store.appendMessage(bot.threadId, { role: "bot", kind: "text", text: "done" })],
+      ["queue", () => { queued = true; }],
+      ["new owner", () => { home = { admin: "new@example.org" }; }],
+      ["model switch", () => store.patchBot(bot.id, { modelSelection: defaultSelection() })],
+      ["new engine", () => { engines = [engine(engineId, "antigravityAgent", "Other")]; }],
+      ["expired", () => timers.at(-1)!.fire()],
+    ] as const)("discards stale work after %s", async (_why, change) => {
+      await stuck();
+      expect(quota.waitingForSignIn(bot.threadId)).toBe(true);
+      change();
+      expect(quota.waitingForSignIn(bot.threadId)).toBe(false);
+      await quota.signedIn(engineId);
+      expect(retry).not.toHaveBeenCalled();
+    });
+  });
+
   describe("carrying on by itself", () => {
     let told: Array<{ botId: string; from: ModelSelection; facts: unknown }>;
     let moves: Array<{ threadId: string; from: ModelSelection; to: ModelSelection; resetsAt?: number }>;
