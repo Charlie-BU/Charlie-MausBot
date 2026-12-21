@@ -72,6 +72,8 @@ export interface BotDatabase {
 
 export interface DataEngine {
   unavailable(): string | null;
+  installed(): boolean;
+  onInstalledChange(listener: () => void): void;
   forBot(botId: string): Promise<BotDatabase>;
   deleteBot(botId: string): Promise<void>;
   closeAll(): Promise<void>;

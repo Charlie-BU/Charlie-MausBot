@@ -66,7 +66,7 @@ import { parseProtocolAskQuestions, questionChoices } from "../../shared/ask-que
 import { codexQuestionReply, openAsyncQuestion, type CodexAsk } from "./codex-questions.ts";
 import { codexReleaseUpdate, codexUpdateCommand } from "./codex-update.ts";
 export { codexUpdateCommand };
-import { customApprovalParams, namedApprovalParams, permissionProfileUnsupported, withResolvedSandbox, type CodexApprovalParams } from "./codex-approval-config.ts"; import { AGENTS_TOOL_TIMEOUT_SECONDS } from "./agents-tool-limit.ts"; import { COMPUTER_PROXY_TIMEOUT_MS } from "../harness-budget.ts";
+import { customApprovalParams, namedApprovalParams, permissionProfileUnsupported, withResolvedSandbox, type CodexApprovalParams } from "./codex-approval-config.ts"; import { CodexConnection, codexConfigDigest, codexContractDiff, codexLoginIdentity, codexSpawnContract, codexWarmSessions } from "./codex-warm.ts"; import { AGENTS_TOOL_TIMEOUT_SECONDS } from "./agents-tool-limit.ts"; import { COMPUTER_PROXY_TIMEOUT_MS } from "../harness-budget.ts";
 import { canUseMcpServer } from "../../shared/tool-scope.ts";
 import { assertToolScopeSupported } from "../../shared/tool-scope-support.ts";
 import { appMountFor, gateServer, mcpStdioServer } from "../mcp-gate-config.ts"; import { OWN_APPS_SERVER } from "../../shared/own-apps.ts";
@@ -331,6 +331,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
       pid?: number;
     }
     const active = new Map<string, Turn>();
+    const warm = codexWarmSessions<{ initialized: any; approvalParams: CodexApprovalParams; rolloutPath: unknown }>(instanceId);
 
     const emit = (event: RuntimeEvent) => {
       for (const l of Array.from(listeners)) l(event);
@@ -418,7 +419,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
       const waitForLaunchSlot = async (attempt: number) => {
         const waiting: Turn = { stop: async () => { stopRequested = true; stopSignal.abort(); return true; }, turnId, asks: new Map() };
         active.set(threadId, waiting);
-        if (attempt === 0) emit({ ...base(threadId, turnId), type: "turn.started" });
+        if (attempt === 0 && !announced) emit({ ...base(threadId, turnId), type: "turn.started" });
         announced = true;
         emit({ ...base(threadId, turnId), type: "runtime.notice", message: `Waiting for a free Codex slot: ${codexLaunchesStarting()} Codex runs are starting on this computer. This one starts on its own.` });
         const slot = await codexLaunchSlot(stopSignal.signal);
@@ -541,43 +542,55 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
         ) } };
 
         const commandCwd = permissionLaunchCwd(turn.cwd ?? homedir());
-        const releaseSlot = tryCodexLaunchSlot() ?? await waitForLaunchSlot(attempt);
+        // A plan login reaches its process through this turn's token or bridge, which end with the turn.
+        const contract = plan ? null : codexSpawnContract({ cli: config.cli, args: appServerArgs, env, cwd: turn.cwd ?? homedir(), box: customBox,
+          login: codexLoginIdentity(ownLogin ? storedCodexLogin(env) : null), thread: { model: turn.model ?? null, approvalMode, ...threadConfig } });
+        const reused = contract && attempt === 0 ? warm.take(threadId, contract, typeof turn.resumeCursor === "string" ? turn.resumeCursor : null) : null;
+        const releaseSlot = reused ? () => {} : tryCodexLaunchSlot() ?? await waitForLaunchSlot(attempt);
         if (!releaseSlot) return;
-        const home = codexHome(env);
-        let releaseHome: (() => void) | undefined;
-        let child: ReturnType<typeof spawnCli>;
-        let spawning = false;
-        try {
-          if (managedCodexHome(home)) {
-            active.set(threadId, { stop: async () => { stopRequested = true; return true; }, turnId, asks: new Map() });
+        let connection: CodexConnection;
+        if (reused) {
+          connection = reused.connection;
+        } else {
+          const home = codexHome(env);
+          let releaseHome: (() => void) | undefined;
+          let spawned: ReturnType<typeof spawnCli>;
+          let spawning = false;
+          try {
+            if (managedCodexHome(home)) {
+              active.set(threadId, { stop: async () => { stopRequested = true; return true; }, turnId, asks: new Map() });
+              if (!announced) emit({ ...base(threadId, turnId), type: "turn.started" });
+              announced = true;
+              releaseHome = await prepareCodexTurn(home, turn.resumeCursor);
+              if (stopRequested) throw Error("Interrupted");
+            }
+            spawning = true;
+            spawned = spawnHoldingSlot(releaseSlot, () => spawnCli(...codexLaunch(config.cli, appServerArgs), {
+              cwd: turn.cwd ?? homedir(),
+              env,
+              stdio: ["pipe", "pipe", "pipe"], ...customBox,
+            }, "bot"));
+            if (releaseHome) spawned.once("close", releaseHome);
+          } catch {
+            releaseHome?.();
+            releaseSlot();
+            authBridge?.close();
+            if (active.get(threadId)?.turnId === turnId) active.delete(threadId);
             if (!announced) emit({ ...base(threadId, turnId), type: "turn.started" });
-            announced = true;
-            releaseHome = await prepareCodexTurn(home, turn.resumeCursor);
-            if (stopRequested) throw Error("Interrupted");
+            if (!stopRequested) emit({ ...base(threadId, turnId), type: "runtime.error", message: spawning ? "Cannot start Codex." : "Codex storage is busy or the archive could not be restored. Check storage and retry." });
+            emit({ ...base(threadId, turnId), type: "turn.completed", ok: false, stopReason: stopRequested ? "interrupted" : spawning ? "spawn_error" : "storage_error", cost: null });
+            return;
           }
-          spawning = true;
-          child = spawnHoldingSlot(releaseSlot, () => spawnCli(...codexLaunch(config.cli, appServerArgs), {
-            cwd: turn.cwd ?? homedir(),
-            env,
-            stdio: ["pipe", "pipe", "pipe"], ...customBox,
-          }, "bot"));
-          if (releaseHome) child.once("close", releaseHome);
-        } catch {
-          releaseHome?.();
-          releaseSlot();
-          authBridge?.close();
-          if (active.get(threadId)?.turnId === turnId) active.delete(threadId);
-          if (!announced) emit({ ...base(threadId, turnId), type: "turn.started" });
-          if (!stopRequested) emit({ ...base(threadId, turnId), type: "runtime.error", message: spawning ? "Cannot start Codex." : "Codex storage is busy or the archive could not be restored. Check storage and retry." });
-          emit({ ...base(threadId, turnId), type: "turn.completed", ok: false, stopReason: stopRequested ? "interrupted" : spawning ? "spawn_error" : "storage_error", cost: null });
-          return;
+          connection = new CodexConnection(spawned);
         }
+        const child = connection.child;
       let abandoned = false, resumedNativeThread = false;
       let codexThreadId: string | null = null;
       let codexTurnId: string | null = null;
       let startingNativeTurn = false;
       const earlyNotifications: any[] = [];
-      const mcpStartup = mcpStartupTracker(child);
+      const mcpStartup = reused ? null : mcpStartupTracker(child);
+      let mcpFailed = false, keepable: { configDigest: string; cwd: string; carried: { initialized: any; approvalParams: CodexApprovalParams; rolloutPath: unknown } } | null = null;
       const state = {
         settled: false,
         lastError: "",
@@ -593,17 +606,13 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
       };
 
       const asks = new Map<string, CodexAsk>();
-      let nextId = 1;
-      const sensitiveResponseIds = new Set<number>();
       const rpcPending = new Map<number, {
         resolve: (v: any) => void;
         reject: (e: Error) => void;
       }>();
 
       const send = (obj: unknown) => {
-        try {
-          child.stdin.write(JSON.stringify(obj) + "\n");
-        } catch {}
+        connection.write(obj);
         appendNative(threadId, {
           dir: "out",
           source: "codex.app-server",
@@ -612,8 +621,8 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
       };
       const request = (method: string, params: unknown, timeoutMs = codexRpcTimeoutMs(method)) =>
         new Promise<any>((resolve, reject) => {
-          const id = nextId++;
-          if (method === "config/read") sensitiveResponseIds.add(id);
+          const id = connection.nextId++;
+          if (method === "config/read") connection.sensitiveResponseIds.add(id);
           // A wedged app-server can accept stdin and never reply.
           const timer = setTimeout(() => {
             if (rpcPending.delete(id)) reject(new Error(`codex ${method} timed out after ${timeoutMs}ms`));
@@ -696,6 +705,8 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
           active.delete(threadId);
           emit({ ...base(threadId, turnId), type: "turn.completed", ok, stopReason, cost: null, ...(state.usage ? { usage: state.usage } : {}) });
         };
+        if (ok && contract && keepable && codexThreadId && !stopRequested && !abandoned && !disposed && !mcpFailed
+          && warm.keep(threadId, { connection, contract, nativeThreadId: codexThreadId, ...keepable })) return complete();
         completeStoppedTurn = complete;
         if (await stop()) return;
         emit({ ...base(threadId, turnId), type: "runtime.error", message: "codex did not shut down after termination was requested" });
@@ -704,10 +715,10 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
       };
 
       // Retires this process before anything async, so a late rpc timer rejection cannot relaunch again.
-      const relaunch = async (reason: string, failure: string, failedStop: string) => {
-        const delayMs = computeBackoff(attempt);
-        attempt++;
-        emit({ ...base(threadId, turnId), type: "turn.retrying", attempt, delayMs, reason });
+      const relaunch = async (reason: string, failure: string, failedStop: string, quiet = false) => {
+        const delayMs = quiet ? 0 : computeBackoff(attempt);
+        if (quiet) announced = true;
+        else emit({ ...base(threadId, turnId), type: "turn.retrying", attempt: ++attempt, delayMs, reason });
         abandoned = true;
         releaseSlot();
         const exited = child.exitCode !== null || child.signalCode !== null;
@@ -926,7 +937,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
         const p = msg.params ?? {};
         // MCP servers start with the thread, before it has an id; this process serves this turn alone.
         if (msg.method === "mcpServer/startupStatus/updated") {
-          mcpStartup.record(p);
+          mcpStartup?.record(p); mcpFailed ||= p.status === "failed" || p.status === "cancelled";
           if (!teamToolsNoticed && teamToolsFailed(p)) {
             teamToolsNoticed = true;
             emit({ ...base(threadId, turnId), type: "runtime.notice", message: TEAM_TOOLS_FAILED });
@@ -941,7 +952,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
           if (!codexTurnId && msg.method === "thread/tokenUsage/updated" && p.tokenUsage?.total) {
             // A total reported before this turn exists is what the process carried in: the baseline.
             const t = p.tokenUsage.total;
-            state.usageBaseline = { input: t.inputTokens ?? 0, output: t.outputTokens ?? 0, cachedInput: t.cachedInputTokens ?? 0 };
+            state.usageBaseline = connection.usageTotal = { input: t.inputTokens ?? 0, output: t.outputTokens ?? 0, cachedInput: t.cachedInputTokens ?? 0 };
             return;
           }
           if (!codexTurnId) {
@@ -1079,7 +1090,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
             });
             if (t) {
               const b = state.usageBaseline ?? { input: 0, output: 0, cachedInput: 0 };
-              const now = shape(t);
+              const now = connection.usageTotal = shape(t);
               state.usage = {
                 input: Math.max(0, now.input - b.input),
                 output: Math.max(0, now.output - b.output),
@@ -1139,55 +1150,29 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
         }
       };
 
-      let buf = "";
-      child.stdout.setEncoding("utf8");
-      child.stdout.on("data", (chunk) => {
+      const message = (msg: any) => {
         if (abandoned || state.settled) return;
-        buf += chunk;
-        let nl;
-        while (!state.settled && !abandoned && (nl = buf.indexOf("\n")) !== -1) {
-          const line = buf.slice(0, nl);
-          buf = buf.slice(nl + 1);
-          if (!line.trim()) continue;
-          let msg: any;
-          try {
-            msg = JSON.parse(line);
-          } catch {
-            continue;
+        const loggedMessage = codexNativeIncomingLogMessage(msg, connection.sensitiveResponseIds);
+        appendNative(threadId, { dir: "in", source: "codex.app-server", msg: loggedMessage });
+        if (msg.id !== undefined && (msg.result !== undefined || msg.error !== undefined)) {
+          const pend = rpcPending.get(msg.id);
+          if (pend) {
+            rpcPending.delete(msg.id);
+            if (msg.error) pend.reject(new CodexRpcError(msg.error));
+            else pend.resolve(msg.result);
           }
-          stderrSinceOutput = "";
-          const loggedMessage = codexNativeIncomingLogMessage(msg, sensitiveResponseIds);
-          appendNative(threadId, { dir: "in", source: "codex.app-server", msg: loggedMessage });
-          if (msg.id !== undefined && (msg.result !== undefined || msg.error !== undefined)) {
-            const pend = rpcPending.get(msg.id);
-            if (pend) {
-              rpcPending.delete(msg.id);
-              if (msg.error) pend.reject(new CodexRpcError(msg.error));
-              else pend.resolve(msg.result);
-            }
-          } else if (msg.id !== undefined && msg.method) {
-            handleServerRequest(msg);
-          } else if (msg.method) {
-            handleNotification(msg);
-          }
+        } else if (msg.id !== undefined && msg.method) {
+          handleServerRequest(msg);
+        } else if (msg.method) {
+          handleNotification(msg);
         }
-      });
-
-      let stderr = "";
-      // Only stderr after the last protocol message can explain an exit; older bytes are context.
-      let stderrSinceOutput = "";
-      child.stderr.on("data", (c) => {
-        stderr += c;
-        stderrSinceOutput += c;
-        if (stderr.length > 8192) stderr = stderr.slice(-8192);
-        if (stderrSinceOutput.length > 2048) stderrSinceOutput = stderrSinceOutput.slice(-2048);
-      });
-      child.on("error", (e) => {
+      };
+      const error = (e: Error) => {
         if (abandoned) return;
         emit({ ...base(threadId, turnId), type: "runtime.error", ...describeSpawnFailure(e, config.cli, turn.cwd ?? homedir()) });
         void settle(false, "spawn_error");
-      });
-      child.on("close", (code, signal) => {
+      };
+      const close = (code: number | null, signal: NodeJS.Signals | null) => {
         if (abandoned) return;
         if (state.settled) {
           void stop();
@@ -1197,7 +1182,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
           void settle(false, "interrupted");
           return;
         }
-        const recentStderr = stderrSinceOutput.trim();
+        const recentStderr = connection.stderrSinceOutput.trim();
         const hadStreamedOutput = codexTurnId !== null || state.sawStreamDelta;
         // A signal exit (OOM, kill -9) is terminal whatever the stderr says; classifyError cannot see it.
         const verdict =
@@ -1205,27 +1190,28 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
             ? { transient: false, reason: "interrupted" }
             : classifyError({ exitCode: code, stderr: recentStderr });
         const exitMessage = `codex exited ${code}${signal ? ` (signal ${signal})` : ""} before turn/completed${
-          recentStderr ? `: ${recentStderr.slice(-300)}` : hadStreamedOutput && stderr.trim() ? "; no stderr after the last app-server output" : ""
+          recentStderr ? `: ${recentStderr.slice(-300)}` : hadStreamedOutput && connection.stderr.trim() ? "; no stderr after the last app-server output" : ""
         }`;
         // Relaunch only when turn/start was never acknowledged: a replay could re-run tools the user saw.
-        if (!stopRequested && codexTurnId === null && earlyNotifications.length === 0 && verdict.transient && attempt < RETRY_MAX_ATTEMPTS - 1) {
-          void relaunch(verdict.reason, exitMessage, "exit_before_result").catch(() => {});
+        if (!stopRequested && codexTurnId === null && earlyNotifications.length === 0 && (reused || (verdict.transient && attempt < RETRY_MAX_ATTEMPTS - 1))) {
+          void relaunch(verdict.reason, exitMessage, "exit_before_result", Boolean(reused)).catch(() => {});
           return;
         }
         emit({ ...base(threadId, turnId), type: "runtime.error", message: exitMessage });
         void settle(false, "exit_before_result");
-      });
+      };
+      connection.attach({ message, error, close });
 
       active.set(threadId, { stop, turnId, asks, steer: steerActiveTurn, pid: child.pid });
       if (attempt === 0 && !announced) emit({ ...base(threadId, turnId), type: "turn.started" });
 
       try {
-        const initialized = await request("initialize", {
+        const initialized = reused ? reused.carried.initialized : await request("initialize", {
           clientInfo: { name: "openmausbot", title: "OpenMausBot", version: serverVersion() },
           // Named permission profiles are an experimental app-server field in Codex 0.151.
           capabilities: { experimentalApi: true },
         });
-        send({ jsonrpc: "2.0", method: "initialized", params: {} });
+        if (!reused) send({ jsonrpc: "2.0", method: "initialized", params: {} });
         // developerInstructions replaces, rather than appends to, native config.
         let effectiveConfig: unknown;
         try {
@@ -1243,6 +1229,10 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
               : "Could not read Codex configuration; cannot safely update bot instructions. Retry after checking Codex.",
           );
         }
+        // config/read reads the files again (codex-cli 0.160.1); the loaded thread keeps what it started with.
+        const configDigest = codexConfigDigest(effectiveConfig);
+        if (reused && reused.configDigest !== configDigest) { appendNative(threadId, { dir: "out", source: "codex.session", msg: { close: "configuration changed", contractChanged: codexContractDiff(reused.configDigest, configDigest) } }); return relaunch("", "Codex configuration changed", "rpc_error", true); }
+        if (!reused) await warm.retired();
         if (privateEnv.length || authBridge) {
           const snapshot = (effectiveConfig as { features?: { shell_snapshot?: unknown } } | null)?.features?.shell_snapshot;
           if (provenPrivateEnv || authBridge ? snapshot !== false : snapshot === true) {
@@ -1305,7 +1295,10 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
         let startedModel: string | null = null;
         // The plan refused the dropped session before anything ran, so replaying the chat repeats no side effects.
         let { text: promptText, replayed: rebuiltFromReplay } = droppedUnsupportedSession ? recoveryPromptFor({ recoveryText: turn.recoveryText, currentText: turn.text, failure: "before-accept" }) : { text: turn.text, replayed: false };
-        if (cursor) {
+        if (reused) {
+          codexThreadId = reused.nativeThreadId; approvalParams = reused.carried.approvalParams; resumedNativeThread = true;
+          rolloutAt = rolloutMark(reused.carried.rolloutPath); state.usageBaseline = connection.usageTotal;
+        } else if (cursor) {
           const resumeThread = () => request("thread/resume", {
             ...threadConfig,
             threadId: cursor,
@@ -1394,7 +1387,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
         ];
         const startTurn = () => {
           promptSubmitted = true;
-          startingNativeTurn = true;
+          startingNativeTurn = true; keepable = { configDigest, cwd: turn.cwd ?? homedir(), carried: { initialized, approvalParams, rolloutPath: rolloutAt?.path } };
           return request("turn/start", {
             threadId: codexThreadId,
             input: turnInput,
@@ -1408,7 +1401,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
           });
         };
         const waitNames = supportsMcpStartup(initialized?.userAgent) ? enabledMcpMounts([...selectedMcp.keys(), ...directMounts], effectiveConfig, turn.toolScope !== undefined) : [];
-        const mcpReady = await mcpStartup.settled(waitNames, stopSignal.signal);
+        const mcpReady = !mcpStartup || await mcpStartup.settled(waitNames, stopSignal.signal);
         if (!mcpReady || stopRequested || state.settled) return releaseSlot();
         try {
           await startTurn();
@@ -1428,6 +1421,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
         const reported: ReturnType<typeof codexUserFailure> = refused ? { message: codexSignInExpired(raw) } : codexUserFailure(raw, route);
         const needsAuth = refused || /(?:\b401\b|unauthorized|missing bearer|authentication required)/i.test(raw);
         const verdict = classifyError(failure);
+        if (reused && !state.settled && !abandoned && !stopRequested && codexTurnId === null && earlyNotifications.length === 0) return relaunch("", reported.message, "rpc_error", true);
         if (!state.settled && !abandoned && !recoveredMissingSession && !stopRequested && !needsAuth && codexTurnId === null && earlyNotifications.length === 0 && verdict.transient && attempt < RETRY_MAX_ATTEMPTS - 1 && state.sawStreamDelta === false) {
           return relaunch(verdict.reason, reported.message, "rpc_error");
         }
@@ -1559,7 +1553,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
       signOut: async () => {
         if (!planAuth) {
           const mark = loginMark();
-          await authentication.signOut();
+          await warm.closeAll("signed out"); await authentication.signOut();
           loginAccepted(mark);
           return;
         }
@@ -1615,7 +1609,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
       hasSession: (threadId) => active.has(threadId),
       enginePid: (threadId) => active.get(threadId)?.pid,
       stopAll: async () => {
-        await Promise.all([...active.values()].map(({ stop }) => stop()));
+        await Promise.all([...active.values()].map(({ stop }) => stop())); await warm.closeAll("stopAll");
       },
       onEvent: (listener) => {
         listeners.add(listener);
@@ -1627,7 +1621,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
       planGeneration++;
       await authentication.dispose();
       await planAuth?.dispose();
-      await Promise.all([...active.values()].map(({ stop }) => stop()));
+      await Promise.all([...active.values()].map(({ stop }) => stop())); await warm.closeAll("dispose");
       listeners.clear();
     },
   };

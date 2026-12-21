@@ -49,6 +49,8 @@ export interface DataEngineOptions {
   env?: NodeJS.ProcessEnv;
   idleMs?: number;
   binding?: Binding;
+  confirmInstalledMs?: number;
+  filesFound?: (directory: string | null) => boolean;
 }
 
 /** Null means the server's own node_modules. */
@@ -68,6 +70,19 @@ export function nativeRequire(directory: string | null = duckdbDirectory()): Nod
 
 function loadBinding(directory: string | null): Binding {
   return nativeRequire(directory)("@duckdb/node-api") as Binding;
+}
+
+export const CONFIRM_INSTALLED_MS = 5_000;
+
+export function bindingFilesFound(directory: string | null): boolean {
+  try {
+    const bindings = createRequire(nativeRequire(directory).resolve("@duckdb/node-api")).resolve("@duckdb/node-bindings");
+    const from = createRequire(bindings);
+    const native = `@duckdb/node-bindings-${process.platform}-${process.arch}`;
+    return [native, `${native}-musl`].some((name) => { try { from.resolve(`${name}/duckdb.node`); return true; } catch { return false; } });
+  } catch {
+    return false;
+  }
 }
 
 /** DuckDB's defaults assume it owns the machine (80 % of RAM, every core), and a native OOM takes the server down. A
@@ -713,6 +728,11 @@ FROM ${from} AS omb_source, omb_range WHERE ${finite} GROUP BY bin ORDER BY bin`
 class Engine implements DataEngine {
   private readonly databases = new Map<string, BotDb>();
   private loaded: { binding: Binding } | { reason: string } | null = null;
+  private told: boolean | null = null;
+  private confirming: ReturnType<typeof setTimeout> | null = null;
+  private readonly installedListeners = new Set<() => void>();
+  private readonly confirmInstalledMs: number;
+  private readonly filesFound: (directory: string | null) => boolean;
   readonly env: NodeJS.ProcessEnv;
   readonly dataDir: string;
   readonly idleMs: number;
@@ -722,6 +742,8 @@ class Engine implements DataEngine {
     this.env = options.env ?? process.env;
     this.dataDir = options.dataDir ?? DATA_DIR;
     this.idleMs = options.idleMs ?? IDLE_CLOSE_MS;
+    this.confirmInstalledMs = options.confirmInstalledMs ?? CONFIRM_INSTALLED_MS;
+    this.filesFound = options.filesFound ?? bindingFilesFound;
     this.folder = options.botFolder ?? defaultBotFolder;
     if (options.binding) this.loaded = { binding: options.binding };
   }
@@ -739,6 +761,7 @@ class Engine implements DataEngine {
         : "Run pnpm install, or set OMB_DUCKDB_DIR to a folder holding node_modules/@duckdb.";
       this.loaded = { reason: `DuckDB did not load ${where}: ${detail}. ${action}` };
     }
+    if (this.told !== null && this.told !== ("binding" in this.loaded)) queueMicrotask(() => { for (const listener of this.installedListeners) listener(); });
     return this.loaded;
   }
 
@@ -751,6 +774,21 @@ class Engine implements DataEngine {
   unavailable(): string | null {
     const loaded = this.load();
     return "reason" in loaded ? loaded.reason : null;
+  }
+
+  installed(): boolean {
+    if (this.loaded) return "binding" in this.loaded;
+    if (this.told !== null) return this.told;
+    const found = this.told = this.filesFound(duckdbDirectory(this.env));
+    if (!found && !this.confirming) {
+      this.confirming = setTimeout(() => { this.load(); }, this.confirmInstalledMs);
+      this.confirming.unref?.();
+    }
+    return found;
+  }
+
+  onInstalledChange(listener: () => void): void {
+    this.installedListeners.add(listener);
   }
 
   async forBot(botId: string): Promise<BotDatabase> {

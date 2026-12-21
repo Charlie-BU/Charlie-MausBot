@@ -2,16 +2,20 @@ import { getHeapStatistics } from "node:v8";
 import type { ThreadRows } from "./message-db.ts";
 import type { Message } from "./store.ts";
 
-export interface ThreadState {
-  messages: Message[];
-  activeLeafId: string | null;
+export interface ThreadState extends ThreadRows {
+  linear?: boolean;
   pathIndex?: { leafId: string | null; messages: Message[]; positions: Map<string, number> };
 }
 
-export function activeThreadPath(thread: ThreadState): Message[] {
+export function isLinearPath(state: ThreadState, leaf = state.activeLeafId): boolean {
+  return state.linear === true && !!leaf && state.messages.at(-1)?.id === leaf;
+}
+
+export function activeThreadPath(thread: ThreadState, leaf = thread.activeLeafId): Message[] {
+  if (isLinearPath(thread, leaf)) return thread.messages.slice();
   const byId = new Map(thread.messages.map(message => [message.id, message]));
   const path: Message[] = [];
-  let current = thread.activeLeafId ? byId.get(thread.activeLeafId) : undefined;
+  let current = leaf ? byId.get(leaf) : undefined;
   while (current) {
     byId.delete(current.id);
     path.push(current);
@@ -89,13 +93,15 @@ export class ThreadCache {
   load(threadId: string, rows: ThreadRows): ThreadState {
     const { messages } = rows;
     let prev: string | null = null;
+    let linear = true;
     let bytes = 0;
     for (const m of messages) {
       if (m.parentId === undefined) m.parentId = prev;
+      if (!m.id || m.parentId !== prev) linear = false;
       prev = m.id;
       bytes += approxBytes(m);
     }
-    const state = { messages, activeLeafId: rows.activeLeafId || (messages.at(-1)?.id ?? null) };
+    const state = { messages, activeLeafId: rows.activeLeafId || prev, linear };
     this.delete(threadId);
     this.entries.set(threadId, { state, usedAt: Date.now(), bytes });
     this.bytes += bytes;
@@ -107,7 +113,13 @@ export class ThreadCache {
   grew(threadId: string, added: Message, removed?: Message): void {
     const entry = this.entries.get(threadId);
     if (!entry) return;
-    entry.state.pathIndex = undefined;
+    const { state } = entry;
+    state.pathIndex = undefined;
+    if (removed) {
+      if (added.id !== removed.id || added.parentId !== removed.parentId) state.linear = false;
+    } else if (added.parentId !== (state.messages.at(-2)?.id ?? null)) {
+      state.linear = false;
+    }
     const change = approxBytes(added) - (removed ? approxBytes(removed) : 0);
     entry.bytes += change;
     this.bytes += change;

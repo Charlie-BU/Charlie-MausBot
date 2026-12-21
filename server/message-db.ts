@@ -11,7 +11,7 @@ import { peerProvenanceAuthor, type WorkOrigin } from "./peer-provenance.ts";
 import type { ResolvedSender, SteerQueueReason } from "../shared/wire.ts";
 import type { Message } from "./store.ts";
 import type { UsageTrigger } from "./usage-ledger.ts";
-import { ensureMemoryIndex } from "./message-db-memory-index.ts";
+import { ensureMemoryIndex } from "./message-db-memory-index.ts"; import { createAttachmentNameIndex, STORED_UPLOAD_NAME } from "./message-db-attachment-names.ts";
 import { cjkSearchText, cjkTokenParts, ensureSearchIndex, ftsPhrase, hasCjk, withoutSearchMarks } from "./cjk-search.ts";
 import { attentionSelect } from "./message-db-attention.ts";
 import { MessageSearchWorker } from "./message-search-worker.ts";
@@ -23,6 +23,7 @@ const DB_FILE = () => join(DATA_DIR, "messages.db");
 /** The rows the Today page reads, and among them the failed tool calls. JSON.stringify escapes every quote inside a
  * string value, so a stored row holds the bare text "ok":false only as a real key. */
 const WORK_KINDS = "kind IN ('activity', 'digest', 'options')";
+const WORKING_GOAL_RUN = "kind = 'goal.run' AND json_extract(json, '$.goalRun.status') = 'working'";
 const CARD_KINDS = "kind IN ('secret', 'signin', 'connector')";
 const FAILED_CALL = "kind = 'activity' AND instr(json, '\"ok\":false') > 0";
 /** The rows that order the thread list and the time each one counts at. SQLite uses messages_thread_order only for a
@@ -75,6 +76,7 @@ function open(): DatabaseSync {
     CREATE INDEX IF NOT EXISTS messages_goal_run ON messages(at) WHERE kind = 'goal.run';
     CREATE INDEX IF NOT EXISTS messages_app ON messages(at) WHERE kind = 'app';
     CREATE INDEX IF NOT EXISTS messages_open_rescue ON messages(at) WHERE kind = 'activity' AND json_extract(json, '$.tool.rescue') IS NOT NULL AND json_extract(json, '$.tool.rescue.settled') IS NULL AND json_extract(json, '$.tool.rescue.over') IS NULL;
+    CREATE INDEX IF NOT EXISTS messages_working_goal_run ON messages(at) WHERE ${WORKING_GOAL_RUN};
     CREATE TABLE IF NOT EXISTS thread_state (
       thread_id TEXT PRIMARY KEY,
       active_leaf_id TEXT
@@ -167,7 +169,7 @@ function db(): DatabaseSync {
     handle?.close();
   } catch {}
   statements = new Map();
-  handle = open();
+  handle = open(); attachmentNameIndex.reset();
   handlePath = file;
   handleCheckedAt = Date.now();
   return handle;
@@ -437,7 +439,7 @@ function importLegacy(threadId: string, legacyFile: string): ThreadRows {
   const insert = db().prepare(UPSERT_MESSAGE);
   db().exec("BEGIN");
   try {
-    for (const message of messages) insert.run(...messageRow(threadId, message));
+    for (const message of messages) { const row = messageRow(threadId, message); insert.run(...row); attachmentNameIndex.written(threadId, message.id, row[6]); }
     setActiveLeaf(threadId, activeLeafId);
     db().exec("COMMIT");
   } catch (error) {
@@ -454,7 +456,7 @@ function importLegacy(threadId: string, legacyFile: string): ThreadRows {
 }
 
 export function insertMessage(threadId: string, message: Message): void {
-  prepared(UPSERT_MESSAGE).run(...messageRow(threadId, message));
+  const row = messageRow(threadId, message); prepared(UPSERT_MESSAGE).run(...row); attachmentNameIndex.written(threadId, message.id, row[6]);
 }
 
 /** `relinked`: adds `messages` to a conversation that has rows; each row it names changes only its parentId, and an id it already has fails the whole import. */
@@ -466,7 +468,7 @@ export function importThread(threadId: string, messages: Message[], activeLeafId
     }
     const insert = relinked && database.prepare("INSERT INTO messages (thread_id, id, at, role, kind, text, json, search_text) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
     for (const message of messages) {
-      if (insert) insert.run(...messageRow(threadId, message));
+      if (insert) { const row = messageRow(threadId, message); insert.run(...row); attachmentNameIndex.written(threadId, message.id, row[6]); }
       else insertMessage(threadId, message);
     }
     const link = database.prepare("UPDATE messages SET json = json_set(json, '$.parentId', ?) WHERE thread_id = ? AND id = ?");
@@ -483,27 +485,17 @@ export function appendMessage(threadId: string, message: Message): void {
 }
 
 export function updateMessage(threadId: string, message: Message): void {
-  prepared("UPDATE messages SET at = ?, role = ?, kind = ?, text = ?, json = ?, search_text = ? WHERE thread_id = ? AND id = ?").run(message.at, message.role, message.kind, message.text ?? null, JSON.stringify(message), cjkSearchText(message.text), threadId, message.id);
+  const json = JSON.stringify(message); prepared("UPDATE messages SET at = ?, role = ?, kind = ?, text = ?, json = ?, search_text = ? WHERE thread_id = ? AND id = ?").run(message.at, message.role, message.kind, message.text ?? null, json, cjkSearchText(message.text), threadId, message.id); attachmentNameIndex.written(threadId, message.id, json);
 }
 
+export const WORKING_GOAL_RUN_MESSAGES_SQL = `SELECT thread_id, json FROM messages WHERE ${WORKING_GOAL_RUN}`;
 export function workingGoalRunMessages(): Array<{ threadId: string; message: Message }> {
-  const rows = db()
-    .prepare(
-      "SELECT thread_id, json FROM messages " +
-      "WHERE kind = 'goal.run' AND json_extract(json, '$.goalRun.status') = 'working'",
-    )
-    .all() as Array<{ thread_id: string; json: string }>;
+  const rows = prepared(WORKING_GOAL_RUN_MESSAGES_SQL).all() as Array<{ thread_id: string; json: string }>;
   return rows.map((row) => ({ threadId: row.thread_id, message: rowToMessage(row) }));
 }
 
-/** First-reply rescue rows that never settled or ended: at boot, every one of them belongs to a turn that is gone. */
 export function openRescueMessages(): Array<{ threadId: string; message: Message }> {
-  const rows = db()
-    .prepare(
-      "SELECT thread_id, json FROM messages WHERE kind = 'activity' AND json_extract(json, '$.tool.rescue') IS NOT NULL " +
-      "AND json_extract(json, '$.tool.rescue.settled') IS NULL AND json_extract(json, '$.tool.rescue.over') IS NULL",
-    )
-    .all() as Array<{ thread_id: string; json: string }>;
+  const rows = prepared("SELECT thread_id, json FROM messages WHERE kind = 'activity' AND json_extract(json, '$.tool.rescue') IS NOT NULL AND json_extract(json, '$.tool.rescue.settled') IS NULL AND json_extract(json, '$.tool.rescue.over') IS NULL").all() as Array<{ thread_id: string; json: string }>;
   return rows.map((row) => ({ threadId: row.thread_id, message: rowToMessage(row) }));
 }
 
@@ -679,7 +671,7 @@ export function deleteThreads(threadIds: readonly string[], beforeCommit?: () =>
     ];
     for (const id of threadIds) for (const statement of statements) statement.run(id);
     beforeCommit?.();
-  });
+  }); attachmentNameIndex.threadsDeleted(threadIds); // after the commit: a rolled-back batch's rows stay, and stay indexed
 }
 
 /** Option-card rows whose card names one of `tools`, oldest first; the caller judges each card itself. */
@@ -696,15 +688,18 @@ export function appDocRefs(): string[] {
   return rows.flatMap((row) => (typeof row.doc === "string" && row.doc ? [row.doc] : []));
 }
 
-/** Pages shown with show_html `live`, newest first: the rows a server picks up again after a restart. */
+/** Pages shown with show_html `live`, newest first: the rows a server picks up again after a restart. Without INDEXED BY,
+ * ORDER BY rowid makes SQLite (3.53, 3.54) read the whole table backwards instead of the app rows' index. */
+export const LIVE_APP_ROWS_SQL = "SELECT thread_id AS threadId, id AS messageId FROM messages INDEXED BY messages_app WHERE kind = 'app' AND json_extract(json, '$.app.live') = 1 ORDER BY rowid DESC LIMIT ?";
 export function liveAppRows(limit = 100): Array<{ threadId: string; messageId: string }> {
-  return db().prepare("SELECT thread_id AS threadId, id AS messageId FROM messages WHERE kind = 'app' AND json_extract(json, '$.app.live') = 1 ORDER BY rowid DESC LIMIT ?").all(limit) as Array<{ threadId: string; messageId: string }>;
+  return prepared(LIVE_APP_ROWS_SQL).all(limit) as Array<{ threadId: string; messageId: string }>;
 }
 
+export const attachmentNameIndex = createAttachmentNameIndex({ prepare: (sql) => prepared(sql) }); // threadsReferencing's stored upload names; exported so tests can count builds
+/** Builds threadsReferencing's index of stored upload names, letting the server answer meanwhile; null once it is built. */ export const attachmentNamesReady = (): Promise<void> | null => attachmentNameIndex.ready();
 export function threadsReferencing(fragment: string): string[] {
-  if (!fragment) return [];
-  const rows = db().prepare("SELECT DISTINCT thread_id FROM messages WHERE instr(json, ?) > 0").all(fragment) as Array<{ thread_id: string }>;
-  return rows.map((row) => row.thread_id);
+  if (!fragment) return []; if (STORED_UPLOAD_NAME.test(fragment)) return attachmentNameIndex.threadsFor(fragment);
+  return (db().prepare("SELECT DISTINCT thread_id FROM messages WHERE instr(json, ?) > 0").all(fragment) as Array<{ thread_id: string }>).map((row) => row.thread_id);
 }
 
 export function searchMessages(query: string, limit = 40, threadId?: string): SearchHit[] {

@@ -66,7 +66,7 @@ export interface ThreadRouteDeps {
   pageSize(raw: string | null): number | null | undefined;
   messagePage(threadId: string, limit: number | undefined, chat?: boolean, preview?: boolean): MessagePage;
   messagePageBefore(threadId: string, before: string, limit: number, chat?: boolean): MessagePage | null;
-  messageWindow(threadId: string, messageId: string, limit: number, chat?: boolean): { messages: Array<Message | Record<string, unknown>>; hasMore: boolean } | null;
+  messageWindow(threadId: string, messageId: string, limit: number, chat?: boolean): { messages: Array<Message | Record<string, unknown>>; hasMore: boolean; activeLeafId?: string | null } | null;
   publicBotQueuedMessages(): ReturnType<typeof queuedSteerSnapshot>;
   publicGroupState(record: GroupRecord): WireGroup;
   wireBot(bot: BotRecord): WireBot;
@@ -186,23 +186,22 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
       if (around) {
         const window = messageWindow(threadId, around, limit ?? DEFAULT_PAGE, url.searchParams.get("view") === "chat");
         if (!window) return json(res, 404, { error: "no such message" });
-        return json(res, 200, { ...window, activeLeafId: store.activeLeaf(threadId) });
+        return json(res, 200, window);
       }
       // An unknown cursor must not answer with the newest page: the client would paginate in a circle.
       if (before) {
         const page = messagePageBefore(threadId, before, limit ?? DEFAULT_PAGE, url.searchParams.get("view") === "chat");
         return page ? json(res, 200, page) : json(res, 404, { error: "no such message" });
       }
-      return json(res, 200, { ...messagePage(threadId, limit ?? DEFAULT_PAGE, url.searchParams.get("view") === "chat"), activeLeafId: store.activeLeaf(threadId) });
+      return json(res, 200, messagePage(threadId, limit ?? DEFAULT_PAGE, url.searchParams.get("view") === "chat"));
     }
 
     m = path.match(/^\/api\/threads\/([\w-]+)\/messages\/([\w-]+)\/image$/);
     if (m && method === "GET") {
-      // messagesFor caches a ThreadState for any id it is handed, so unknown ids 404 first.
       if (!store.botByThread(m[1]) && !store.groupByThread(m[1])) {
         return json(res, 404, { error: "no such conversation" });
       }
-      const message = store.messagesFor(m[1]).find((msg) => msg.id === m![2]);
+      const message = readMessage(m[1], m[2]);
       if (!message?.png) return json(res, 404, { error: "no image on that message" });
       if (cachedImageIsCurrent(req, res, message.png)) {
         res.writeHead(304);
@@ -240,7 +239,7 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
       const group = directBot ? undefined : store.groupByThread(threadId);
       if (!directBot && !group) return json(res, 404, { error: "no such conversation" });
 
-      const message = store.messagesFor(threadId).find((candidate) => candidate.id === m![2]);
+      const message = readMessage(threadId, m[2]!);
       if (!message) return json(res, 404, { error: "no such message" });
       if (message.kind !== "text" || (!message.text && !message.attachments?.length)) {
         return json(res, 403, { error: "that message does not share this file" });
@@ -329,12 +328,15 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
         const name = message.role === "bot" && !botAttachment && !folderEntry && (code === "outside_workspace" || status === 404)
           ? referencedFileName(href)
           : null;
-        const copy = name ? deliveredCopy(store.messagesFor(threadId), message, name, href) : null;
+        const history = name ? store.messagesFor(threadId) : undefined;
+        const linkedMessage = message.parentId === undefined
+          ? history?.find((candidate) => candidate.id === message.id) ?? message
+          : message;
+        const copy = name && history ? deliveredCopy(history, linkedMessage, name, href) : null;
         if (copy) {
           file = await openMessageFile(copy.path, [ATTACHMENTS_DIR], maxBytes);
           downloadName = copy.name;
         } else {
-          // Only a client that asks for listings gets one; older clients keep the 400.
           if (body?.listFolder !== true || folderEntry || code !== "directory") throw error;
           const listing = await listMessageFolder(href, roots);
           res.setHeader("x-openmausbot-folder", "1");
