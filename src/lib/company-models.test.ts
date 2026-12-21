@@ -40,9 +40,9 @@ describe("Company switch planning", () => {
     expect(plan.needsAsk).toEqual([]);
   });
 
-  it("leaves a bot alone when its selected thread still runs, because the PATCH moves both", () => {
+  it("uses the bot’s current model when a legacy thread override would still run", () => {
     const threaded = bot("threaded", "deleted-instance", { tasks: [{ threadId: "threaded-thread", title: "", modelSelection: { instanceId: "codex", model: "codex-default" } }] as Bot["tasks"] });
-    expect(planCompanySwitch([threaded], [workingCodex, companyClaude]).bots).toEqual([]);
+    expect(planCompanySwitch([threaded], [workingCodex, companyClaude]).bots).toEqual([threaded]);
   });
 
   it("treats a bot the organisation's policy refuses as unable to run, and never targets a refused Company engine", () => {

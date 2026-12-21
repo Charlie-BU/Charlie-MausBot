@@ -49,7 +49,8 @@ export function useChatPins(bot: Bot, history: Map<string, Message>, userName: s
   useEffect(() => {
     if (!writable) return;
     const key = "omb-chat-pins:" + threadId;
-    const raw = localStorage.getItem(key);
+    let raw: string | null;
+    try { raw = localStorage.getItem(key); } catch { return; }
     if (!raw) return;
     try {
       const entries: unknown = JSON.parse(raw);

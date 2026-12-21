@@ -9,7 +9,7 @@ import type { Bot } from "@/state/store";
 
 useReducedMotionForTests();
 
-const access = vi.hoisted(() => ({ admin: true, advanced: true }));
+const access = vi.hoisted(() => ({ admin: true }));
 vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => access.admin }));
 vi.mock("./DesktopCapabilities", async (original) => ({
   ...await original<typeof import("./DesktopCapabilities")>(),
@@ -30,16 +30,18 @@ const dispatch = vi.fn();
 let host: HTMLDivElement;
 let root: Root;
 const render = () => flushSync(() => root.render(createElement(BotEditorStore, {
-  value: { state: { ...initialState, connected: true, bots: [bot], selectedId: bot.id }, dispatch,
+  value: { state: { ...initialState, connected: true, activeView: "chat", bots: [bot], selectedId: bot.id }, dispatch,
     flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {} },
   children: createElement(Sidebar, { open: true, onClose: () => {} }),
 })));
-const openMenu = () => flushSync(() => document.querySelector<HTMLButtonElement>('button[aria-label="Actions for Pepper"]')!.click());
+const openMenu = () => {
+  const row = document.querySelector<HTMLElement>('[data-sidebar-bot-row="pepper"]')!;
+  flushSync(() => row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
+};
 const menuItem = (label: string) => [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find((button) => button.textContent === label);
 
 beforeEach(() => {
   access.admin = true;
-  access.advanced = true;
   dispatch.mockReset();
   vi.stubGlobal("fetch", () => new Promise(() => {}));
   setLocale("en");
@@ -54,33 +56,15 @@ afterEach(() => {
 });
 
 describe("working folder through the rendered sidebar", () => {
-  it("opens the dialog from the bot action menu and submits a new thread with its chosen path", () => {
+  it.each([true, false])("offers the current conversation without a second thread or folder picker (admin %s)", async (admin) => {
+    access.admin = admin;
     render();
+    await vi.waitFor(() => expect(document.querySelector('[data-sidebar-bot-row="pepper"]')).not.toBeNull());
     openMenu();
-    expect(menuItem("New thread")).toBeDefined();
-    flushSync(() => menuItem("New thread in a working folder…")!.click());
-    const dialog = document.querySelector<HTMLElement>('[role="dialog"][aria-label="New thread in a working folder…"]')!;
-    expect(dialog).not.toBeNull();
-    const input = dialog.querySelector<HTMLInputElement>("input")!;
-    expect(input.value).toBe("/projects/default");
-    expect(dispatch).not.toHaveBeenCalled();
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "/projects/next");
-    flushSync(() => input.dispatchEvent(new Event("input", { bubbles: true })));
-    flushSync(() => dialog.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
-    expect(dispatch).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ type: "newTask", botId: bot.id, cwd: "/projects/next" }));
-    flushSync(() => dispatch.mock.calls[0]![0].onCreated());
-    expect(document.querySelector('[role="dialog"]')).toBeNull();
-    expect(document.activeElement).toBe(document.querySelector('[data-sidebar-bot-row="pepper"]'));
-  });
-
-  it("retains one-click normal creation and hides explicit folders from chat-only sessions", () => {
-    access.admin = false;
-    render();
-    openMenu();
+    await vi.waitFor(() => expect(menuItem("Copy conversation ID")).toBeDefined());
     expect(menuItem("New thread in a working folder…")).toBeUndefined();
-    flushSync(() => menuItem("New thread")!.click());
-    expect(dispatch).toHaveBeenCalledExactlyOnceWith({ type: "newTask", botId: bot.id });
+    expect(menuItem("New thread")).toBeUndefined();
     expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: "newTask" }));
   });
-
 });

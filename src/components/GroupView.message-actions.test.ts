@@ -129,6 +129,7 @@ describe("room message actions", () => {
 
   it("requires confirmation before hiding a message and its attachment in the transcript", () => {
     vi.unstubAllGlobals();
+    localStorage.clear();
     const target = text("delete-file", "user", 'See file\n<attached-file path="/store/delete.zip" name="delete.zip" />');
     const other = text("keep-reply", "bot", "Keep this reply");
     const messages = [target, other];

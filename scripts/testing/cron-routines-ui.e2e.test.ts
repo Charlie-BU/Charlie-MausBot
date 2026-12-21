@@ -27,6 +27,19 @@ afterAll(() => waitForExit(child, { signal: "SIGINT", graceMs: 30_000 }));
   }, { timeout: 600_000 }).toBe(true);
   const ui = (verb: string, ...args: string[]) => runControlOmb(["ui", verb, "--ui", fixture.ui, ...args]) as Promise<Record<string, any>>;
   const evaluate = async (js: string) => (await ui("eval", "--js", js)).result;
+  // The title button extends its hit area with ::after. Check the real hit target, then activate it with the keyboard.
+  const openAutomation = async (name: string) => {
+    await expect.poll(() => evaluate(`(() => {
+      const button = [...document.querySelectorAll('[data-automation-open]')].find(el => el.textContent === ${JSON.stringify(name)});
+      if (!button) return false;
+      button.scrollIntoView({ block: 'center' });
+      const box = button.getBoundingClientRect();
+      if (document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2) !== button) return false;
+      button.focus();
+      return document.activeElement === button;
+    })()`)).toBe(true);
+    await ui("press", "--keys", "Enter");
+  };
   const click = async (name: string) => {
     await evaluate(`[...document.querySelectorAll('button')].find(button => button.textContent === ${JSON.stringify(name)})?.scrollIntoView({ block: 'center' })`);
     await evaluate(`Promise.all(document.getAnimations().filter(animation => animation.effect?.target?.closest?.("[data-routine-editor]") && animation.effect?.getTiming().iterations === 1).map(animation => animation.finished.catch(() => {}))).then(() => true)`);
@@ -128,7 +141,7 @@ afterAll(() => waitForExit(child, { signal: "SIGINT", graceMs: 30_000 }));
   await expect.poll(routines).toHaveLength(1);
   const monthly = (await routines())[0];
   expect(monthly).toMatchObject({ name: "Monthly close", overlap: "queue", runOnStartup: true, prompt: "Summarize this fixture only.", schedule: { type: "cron", expression: "0 9 L * *", timeZone: "UTC" } });
-  await click("Monthly close");
+  await openAutomation("Monthly close");
   await click("Edit");
   await expect.poll(repeatValue).toBe("monthly");
   expect((await routines()).find(routine => routine.id === monthly.id)?.enabled).toBe(true);
@@ -150,7 +163,7 @@ afterAll(() => waitForExit(child, { signal: "SIGINT", graceMs: 30_000 }));
   expect(response.status).toBe(201);
   const custom = (await response.json()).routine;
   await expect.poll(() => evaluate(`document.querySelector('li[data-automation="${custom.id}"]')?.dataset.automationStatus`)).toBe("paused");
-  await click("Business-hours report");
+  await openAutomation("Business-hours report");
   await click("Edit");
   await expect.poll(repeatValue).toBe("cron");
   expect((await routines()).find(routine => routine.id === custom.id)?.enabled).toBe(false);

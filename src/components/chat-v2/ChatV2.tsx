@@ -58,6 +58,7 @@ import { ScreenFrame } from "../ScreenFrame";
 import { optionsCardRow } from "../OptionsCardRow";
 import { DataResultChip } from "../DataResultChip";
 import { RichMessageRow, richRowKind } from "../RichMessageRow";
+import { ThreadChip } from "../ThreadChip";
 import { ToolActivity } from "../ToolActivity";
 import { SignInRequestCard } from "../SignInRequestCard";
 import { SecretRequestCard } from "../SecretRequestCard";
@@ -175,7 +176,9 @@ export const Row = memo(function Row({ message: m, botId, botName, color, thread
     case "routine.run": return <RoutineRunRow {...props} />;
     case "call": return m.call && <CallRecordRow {...props} transcript={transcript} busy={busy} hasMore={hasMore} />;
     case "compaction": return <CompactionChip message={m} />;
-    case "activity": return failure ?? (m.tool && <div className="v2-step"><ToolActivity tool={m.tool} live={Boolean(busy && m.tool.ok === undefined)} source={{ threadId: threadId, messageId: m.id }} />{m.comm && m.tool.output && <p>{m.tool.output}</p>}</div>);
+    case "activity":
+      if (m.threadRef && m.tool) return <ThreadChip message={m} threadId={threadId} />;
+      return failure ?? (m.tool && <div className="v2-step"><ToolActivity tool={m.tool} live={Boolean(busy && m.tool.ok === undefined)} source={{ threadId: threadId, messageId: m.id }} />{m.comm && m.tool.output && <p>{m.tool.output}</p>}</div>);
   }
   const peer = peerLine(m) ?? peerRequest(m, botId);
   const own = m.role === "user" && !peer;

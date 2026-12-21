@@ -66,7 +66,7 @@ describe("cloud preview recovery in the real renderer", () => {
     await evaluate(`location.href = ${JSON.stringify(preview.previewUrl)}; true`);
     await expect.poll(frameVisible, { timeout: 20_000 }).toBe(true);
 
-    // A selected thread's surface and model win over its profile defaults.
+    // A thread keeps its surface pin and uses the bot’s current model even with a retired task override.
     // Auto uses the server's existing VM, never an inferred host desktop.
     for (const scenario of ["vm-pin", "auto-vm"]) {
       await select("Conversation surface", scenario);
@@ -218,18 +218,18 @@ describe("cloud preview recovery in the real renderer", () => {
       const tabs = document.querySelector('[data-testid="computer-tabs"]');
       return {
         tab: Boolean(active && tabs && tabs.contains(active) && active.getAttribute('aria-selected') === 'true'),
-        close: Boolean(active && active.hasAttribute('data-computer-panel-close')),
+        close: Boolean(active && active.matches('[data-computer-panel] [data-side-panel-close]')),
         opener: Boolean(active && active.textContent.trim() === 'Open computer panel'),
       };
     })()`);
-    const panelIsOpen = () => evaluate("Boolean(document.querySelector('[data-computer-panel-close]'))");
+    const panelIsOpen = () => evaluate("Boolean(document.querySelector('[data-computer-panel] [data-side-panel-close]'))");
     const openFromItsButton = async () => {
       await evaluate("(() => { Array.from(document.querySelectorAll('button')).find((button) => button.textContent.trim() === 'Open computer panel').focus(); return true; })()");
       await ui("press", "--keys", "Enter");
       await expect.poll(panelIsOpen, { timeout: 5000 }).toBe(true);
     };
     const closeFromItsX = async () => {
-      await evaluate("document.querySelector('[data-computer-panel-close]').focus(); true");
+      await evaluate("document.querySelector('[data-computer-panel] [data-side-panel-close]').focus(); true");
       await ui("press", "--keys", "Enter");
       await expect.poll(panelIsOpen, { timeout: 5000 }).toBe(false);
     };

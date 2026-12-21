@@ -1,4 +1,4 @@
-import { useRef, useState, type Dispatch, type DragEvent } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type Dispatch, type DragEvent } from "react";
 import { t } from "@/lib/i18n";
 import { nextRename } from "@/lib/rename";
 import type { Action, Bot } from "@/state/store";
@@ -77,21 +77,40 @@ export function useSidebarDepartmentNaming({ dispatch, bots, taken, enabled, onN
       },
     };
   };
+  // A shared handler keeps memoized bot rows stable. Look up the current section and permissions at drop time.
+  const rowBot = (event: DragEvent<HTMLElement>) => {
+    const bot = bots.find(candidate => candidate.id === event.currentTarget.dataset.departmentBot);
+    return canDrag(bot) ? bot : undefined;
+  };
+  const handlers: BotDepartmentDrag = {
+    ...dropHandlers(event => {
+      const bot = rowBot(event);
+      return bot ? destination(bot, event) : null;
+    }),
+    onDragStart: event => {
+      const bot = rowBot(event);
+      if (!bot) return;
+      source.current = bot.id;
+      setDragging(bot.id);
+      event.dataTransfer.effectAllowed = "move";
+      event.dataTransfer.setData(BOT_DEPARTMENT_DRAG, bot.id);
+    },
+    onDragEnd: end,
+  };
+  const latest = useRef(handlers);
+  useLayoutEffect(() => { latest.current = handlers; });
+  const rowHandlers = useMemo<BotDepartmentDrag>(() => ({
+    onDragStart: event => latest.current.onDragStart(event),
+    onDragOver: event => latest.current.onDragOver(event),
+    onDrop: event => latest.current.onDrop(event),
+    onDragEnd: () => latest.current.onDragEnd(),
+  }), []);
   return {
     pending: naming?.kind === "new" ? NEW_DEPARTMENT : null,
     preview: (visible: Bot[]) => naming?.kind === "new"
       ? visible.map(bot => naming.botIds.includes(bot.id) ? { ...bot, section: NEW_DEPARTMENT } : bot) : visible,
     startNew: (botId: string) => startNew([botId]),
-    row: (bot: Bot): BotDepartmentDrag | undefined => canDrag(bot) ? {
-      ...dropHandlers(event => destination(bot, event)),
-      onDragStart: (event) => {
-        source.current = bot.id;
-        setDragging(bot.id);
-        event.dataTransfer.effectAllowed = "move";
-        event.dataTransfer.setData(BOT_DEPARTMENT_DRAG, bot.id);
-      },
-      onDragEnd: end,
-    } : undefined,
+    row: (bot: Bot) => canDrag(bot) ? rowHandlers : undefined,
     zone: (section: string | null, fallback: ReturnType<typeof dropHandlers>) => {
       const handlers = dropHandlers(() => section !== null && section !== NEW_DEPARTMENT ? { section } : null);
       return {

@@ -19,12 +19,13 @@ beforeEach(() => {
 type Node = ReactElement<{ children?: ReactNode; onClick?: () => void }>;
 const nodes = (value: ReactNode): Node[] => !isValidElement(value) ? [] : [value as Node, ...Children.toArray((value as Node).props.children).flatMap(nodes)];
 
-it("says one plain thing, names OpenAI, and offers only the way to Settings → API keys", () => {
+it("offers a service selector and opens OpenAI key settings without an inline key field", () => {
   const html = renderToStaticMarkup(createElement(LiveKeyNeeded));
   expect(html).toContain('<h2 id="live-key-title"');
   expect(html).toContain("Live calls use your own OpenAI key. Add it in Settings → AI → Other services.");
   expect(html).toContain(">Open AI › Other services</button>");
-  expect(html.match(/<button/g)).toHaveLength(1);
+  expect(html).toContain(">Service</span>");
+  expect(html).toContain('role="combobox"');
   expect(html).toContain("The OpenAI key stays on your computer.");
   for (const gone of ["Pro", "plan", "<input", "$15"]) expect(html).not.toContain(gone);
   f.cloudHome = true;

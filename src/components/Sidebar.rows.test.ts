@@ -114,17 +114,11 @@ afterAll(() => {
 });
 
 describe("sidebar rows", () => {
-  it("opens and closes the thread list from an ordinary bot row", () => {
+  it("keeps one bot row without a nested thread picker", () => {
     for (const id of ["atlas", "scout", "pepper"]) expect(document.querySelector(`[data-sidebar-bot-row="${id}"]`)).not.toBeNull();
     expect(document.querySelector("[data-sidebar-thread-row]")).toBeNull();
 
-    const toggle = document.querySelector<HTMLButtonElement>('[aria-label="Expand Atlas threads"]')!;
-    expect(toggle.getAttribute("aria-expanded")).toBe("false");
-    flushSync(() => toggle.click());
-    expect(toggle.getAttribute("aria-expanded")).toBe("true");
-    expect(document.querySelector('[data-sidebar-thread-row="atlas-earlier"]')).not.toBeNull();
-    flushSync(() => toggle.click());
-    expect(document.querySelector("[data-sidebar-thread-row]")).toBeNull();
+    expect(document.querySelector('[aria-label="Expand Atlas threads"]')).toBeNull();
   });
 
   it("renders no row for a store event no row shows", async () => {
