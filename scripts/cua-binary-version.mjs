@@ -1,6 +1,5 @@
-// Ask a CUA Driver executable for its version, and say exactly what happened when it does not give one: the
-// packaging scripts used to turn every failure (a start Windows refused, a crash, a timeout, other output) into
-// "does not report version", which hid the cause. The sha256 pin stays the integrity check; this only reports.
+// Ask a CUA Driver executable for its version, reporting the exact launch, exit or output failure when none is
+// returned. The sha256 pin stays the integrity check; this only reports.
 import { execFile } from "node:child_process";
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { release, version as osVersion } from "node:os";

@@ -111,10 +111,11 @@ function normalizeSameSite(value: string | undefined, secure: boolean): CookieSa
 function toWritableCookie(cookie: StoredCookie): WritableCookie {
   const secure = cookie.secure === true;
   const host = cookie.domain.startsWith(".") ? cookie.domain.slice(1) : cookie.domain;
+  const bracketed = host.includes(":") && !host.startsWith("[") ? `[${host}]` : host;
   const path = cookie.path && cookie.path.startsWith("/") ? cookie.path : "/";
   const persistent = cookie.session !== true && typeof cookie.expires === "number" && cookie.expires > 0;
   return {
-    url: `${secure ? "https" : "http"}://${host}${path}`,
+    url: `${secure ? "https" : "http"}://${bracketed}${path}`,
     name: cookie.name,
     value: cookie.value,
     ...(cookie.domain.startsWith(".") ? { domain: cookie.domain } : {}),

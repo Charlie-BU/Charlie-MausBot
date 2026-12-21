@@ -612,6 +612,7 @@ describe("browsers on one computer", () => {
     backend.chromes[0]!.cookies.push(
       { name: "c_user", value: "1001", domain: ".facebook.com", path: "/", secure: true, httpOnly: true, sameSite: "None", expires: Math.floor(Date.now() / 1000) + 3_600 },
       { name: "xs", value: "session-secret", domain: ".facebook.com", path: "/", secure: true, httpOnly: true, sameSite: "None", expires: -1 },
+      { name: "local_v6", value: "loopback", domain: "::1", path: "/", secure: false, httpOnly: true, expires: -1 },
       { name: "stale", value: "old", domain: ".facebook.com", path: "/", secure: true, httpOnly: false, expires: 100 },
     );
     await sleep(25);
@@ -622,6 +623,7 @@ describe("browsers on one computer", () => {
     expect(backend.chromes[1]!.cookies).toEqual(expect.arrayContaining([
       expect.objectContaining({ name: "c_user", value: "1001", domain: ".facebook.com" }),
       expect.objectContaining({ name: "xs", value: "session-secret", domain: ".facebook.com" }),
+      expect.objectContaining({ name: "local_v6", value: "loopback" }),
     ]));
     expect(backend.chromes[1]!.cookies.some((c) => c.name === "stale")).toBe(false);
 
