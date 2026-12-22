@@ -21,7 +21,7 @@ import {
   IconLoader,
   IconUpload,
 } from "./icons";
-import { usePopupDismiss } from "./popup";
+import { isImeComposing, usePopupDismiss } from "./popup";
 import { renderPortal, useBuiScope, useFloatingPosition, usePortalHost, usePresence } from "./provider";
 
 export interface BuiButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "type"> {
@@ -136,7 +136,7 @@ type BuiInputProps = Omit<ComponentProps<"input">, "prefix" | "onChange" | "size
 };
 
 export function BuiInput({
-  ref, value, onChange, prefix, suffix, allowClear = false, clearLabel = "Clear", unstyled = false,
+  ref, value, onChange, onKeyDown, prefix, suffix, allowClear = false, clearLabel = "Clear", unstyled = false,
   className = "", type = "text", autoComplete, style, dataAttributes, ...props
 }: BuiInputProps) {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -157,6 +157,13 @@ export function BuiInput({
       className={baseClass || undefined}
       value={value}
       onChange={onChange && (event => onChange(event.target.value, event))}
+      onKeyDown={event => {
+        if (isImeComposing(event.nativeEvent ?? event)) {
+          event.stopPropagation();
+          return;
+        }
+        onKeyDown?.(event);
+      }}
     />
   );
   if (!decorated) return input;
@@ -180,7 +187,7 @@ export function BuiInput({
 }
 
 export function BuiTextArea({
-  value, onChange, rows = 3, maxLength, showWordLimit = false, unstyled = false, dir = "auto", className = "", ...props
+  value, onChange, onKeyDown, rows = 3, maxLength, showWordLimit = false, unstyled = false, dir = "auto", className = "", ...props
 }: Omit<ComponentProps<"textarea">, "onChange" | "value"> & {
   value?: string;
   onChange?: (value: string, event?: React.ChangeEvent<HTMLTextAreaElement>) => void;
@@ -194,6 +201,13 @@ export function BuiTextArea({
       className={unstyled ? className || undefined : `bui-textarea bui-scroll ${className}`.trim()}
       value={value}
       onChange={onChange && (event => onChange(event.target.value, event))}
+      onKeyDown={event => {
+        if (isImeComposing(event.nativeEvent ?? event)) {
+          event.stopPropagation();
+          return;
+        }
+        onKeyDown?.(event);
+      }}
       rows={rows}
       maxLength={maxLength}
     />
@@ -402,7 +416,7 @@ function SelectControl<T extends string | number>(props: SelectProps<T> & (Singl
             onFocus={() => setOpen(true)}
             onChange={e => { setQuery(e.target.value); setActiveIndex(-1); setOpen(true); }}
             onKeyDown={e => {
-              if (e.nativeEvent.isComposing || e.defaultPrevented) return;
+              if (isImeComposing(e.nativeEvent) || e.defaultPrevented) return;
               if (e.key === "Backspace" && !query && props.value.length) {
                 e.preventDefault();
                 props.onChange(props.value.slice(0, -1));
@@ -431,7 +445,7 @@ function SelectControl<T extends string | number>(props: SelectProps<T> & (Singl
           className={triggerProps?.className ?? (triggerContent ? "bui-select-custom" : "bui-select-trigger")}
           onClick={() => open ? setOpen(false) : show()}
           onKeyDown={(e) => {
-            if (e.defaultPrevented || e.nativeEvent.isComposing || e.ctrlKey || e.metaKey) return;
+            if (e.defaultPrevented || isImeComposing(e.nativeEvent) || e.ctrlKey || e.metaKey) return;
             if (!open && ["ArrowDown", "ArrowUp", "Enter", " "].includes(e.key)) {
               e.preventDefault();
               show();

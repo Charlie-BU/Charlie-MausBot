@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { launchVerificationServer, type VerificationServer } from "../scripts/control-omb.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
+import { fixtureMessages } from "./testing/registry.ts";
 import { openSse } from "./testing/sse.ts";
 
 describe("per-bot thread capacity through an isolated HTTP fixture", () => {
@@ -18,10 +19,10 @@ describe("per-bot thread capacity through an isolated HTTP fixture", () => {
   const sockets: Socket[] = [];
   const projectDirs: string[] = [];
 
-  const api = async (method: string, path: string, body?: unknown) => {
+  const api = async (method: string, path: string, body?: unknown, browser = true) => {
     const response = await fetch(`${fixture.info.url}${path}`, {
       method,
-      headers: { "content-type": "application/json", origin: fixture.info.url },
+      headers: { "content-type": "application/json", ...(browser ? { origin: fixture.info.url } : {}) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
     const result = { status: response.status, body: await response.json() as any };
@@ -46,8 +47,14 @@ describe("per-bot thread capacity through an isolated HTTP fixture", () => {
     return snapshot;
   };
   const finish = (threadId: string) => writeFileSync(threadFile(threadId, "gate"), "finish this isolated turn");
-  const busyThreads = async (botId: string) => (await botState(botId)).tasks.filter((task: any) => task.busy).map((task: any) => task.threadId) as string[];
-  const send = (botId: string, threadId: string, text: string, sendId?: string) => api("POST", `/api/bots/${botId}/messages`, { threadId, text, sendId });
+  const busyThreads = async (botId: string) => {
+    const tasks = (await botState(botId)).tasks.filter((task: any) => task.busy).map((task: any) => task.threadId) as string[];
+    const runs = (await api("GET", "/api/routines")).body.runs
+      .filter((run: any) => run.botId === botId && run.threadId && run.status === "running").map((run: any) => run.threadId) as string[];
+    return [...new Set([...tasks, ...runs])];
+  };
+  // Browser sends have durable follow-up rows. The loopback client gets explicit queue receipts.
+  const send = (botId: string, threadId: string, text: string, sendId?: string) => api("POST", `/api/bots/${botId}/messages`, { threadId, text, sendId }, false);
   const limit = async (maxConcurrentPerBot: number) => {
     const result = await api("PATCH", "/api/config", { threads: { maxConcurrentPerBot } });
     expect(result.status).toBe(200);
@@ -490,13 +497,14 @@ describe("per-bot thread capacity through an isolated HTTP fixture", () => {
     };
     // Read it from the conversation, not the run record: a run keeps only the first 2,000 characters of its output.
     const expectWokenByCompletion = async (turn: { runId: string; threadId: string }) => {
-      const replies = (await messages(turn.threadId)).filter((message) => message.role === "bot" && message.kind === "text");
+      const runMessages = fixtureMessages(fixture.info.dataDir, turn.threadId);
+      const replies = runMessages.filter((message) => message.role === "bot" && message.kind === "text");
       const reply = String(replies.at(-1)?.text ?? "");
       expect(reply.startsWith((await runState(turn.runId)).output)).toBe(true);
       expect(reply).toContain("Your downstream room requests have settled.");
       expect(reply).toContain("[From @Capacity fixture (bot) · report on assignment");
       expect(reply).toContain("What @Capacity fixture said:");
-      expect((await messages(turn.threadId)).some((message) => message.tool?.name === "Capacity fixture replied")).toBe(true);
+      expect(runMessages.some((message) => message.tool?.name === "Capacity fixture replied")).toBe(true);
     };
     try {
       // Every turn here runs from its thread's task folder, so the cwd-keyed gates cover the work threads too.

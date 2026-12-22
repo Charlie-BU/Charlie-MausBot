@@ -53,6 +53,7 @@ app.whenReady().then(async () => {
   }
   const agyDump = join(home, "agy.json");
   const agyRpc = join(home, "agy-rpc.json");
+  const agyPrompts = join(home, "agy-prompts.jsonl");
   // what the latest Antigravity prompt ran under (mode and model), from any process
   const lastPrompt = () => JSON.parse(readFileSync(`${agyDump}.prompts.jsonl`, "utf8").trim().split("\n").at(-1));
   const codexDump = join(home, "codex.json");
@@ -76,7 +77,7 @@ app.whenReady().then(async () => {
     claude: { driver: "claudeAgent", config: { cli: join(root, "server/testing/fake-claude-cli.ts") },
       ...(process.argv.includes("--model-ui-only") ? { environment: { FAKE_CLAUDE_VERSION: "2.1.284" } } : {}) },
     codex: { driver: "codex", config: { cli: join(root, "server/testing/fake-codex-app-server.ts") }, environment: { FAKE_CODEX_MODE: "approval", FAKE_CODEX_DUMP: codexDump } },
-    agy: { driver: "antigravityAgent", config: { cli: agy }, environment: { FAKE_ACP_DUMP: agyDump, FAKE_ACP_RPC_DUMP: agyRpc } },
+    agy: { driver: "antigravityAgent", config: { cli: agy }, environment: { FAKE_ACP_DUMP: agyDump, FAKE_ACP_RPC_DUMP: agyRpc, FAKE_ACP_PROMPT_LOG: agyPrompts } },
     "agy-question": { driver: "antigravityAgent", config: { cli: agy }, environment: { FAKE_ACP_MODE: "question" } },
     "grok-reads": grokFixture("safe-agent-reads"),
     "grok-delete": grokFixture("permission", { kind: "delete", title: "Delete the project", rawInput: { path: "/fixture/project" } }),
@@ -91,25 +92,32 @@ app.whenReady().then(async () => {
   const dump = join(home, "claude-argv.json");
   const testCapabilityKey = randomUUID();
   const coordinator = createTrustedApprovalModeCoordinator({ randomId: randomUUID });
-  child = utilityProcess.fork(join(root, "server/index.ts"), [], {
-    cwd: root,
-    execArgv: ["--experimental-strip-types"],
-    env: {
-      HOME: home, USERPROFILE: home, OMB_DATA_DIR: home, PATH: "",
-      ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
-      OMB_PORT: String(port), OMB_WEBHOOK_PORT: String(webhookPort),
-      OMB_TEST_INTERNAL_CAPABILITY_KEY: testCapabilityKey,
-      ...(process.argv.includes("--model-ui-only") ? { OMB_DEV_TRUST_LOCAL_BROWSER: "1" } : {}),
-      FAKE_CLAUDE_MODE: "happy", FAKE_CLAUDE_DUMP: dump,
-      FAKE_ACP_MODE: "permission", FAKE_ACP_AUTH_METHOD: "oauth-personal",
-      FAKE_ACP_MODELS: "gemini-3.8-flash-high,gemini-3.8-flash-low", FAKE_ACP_MODES: "default,yolo",
-    },
-    stdio: "pipe",
-  });
-  child.stdout.on("data", (chunk) => { logs += chunk; });
-  child.stderr.on("data", (chunk) => { logs += chunk; });
-  child.on("message", (message) => coordinator.receive(child, message));
-  child.on("exit", () => coordinator.rejectProcess(child));
+  const withPreview = ["--model-ui-only", "--skill-ui-only", "--sidebar-attention-only", "--ui-only", "--all-threads-only", "--ui"]
+    .some(flag => process.argv.includes(flag));
+  const start = (cloud) => {
+    const server = utilityProcess.fork(join(root, "server/index.ts"), [], {
+      cwd: root,
+      execArgv: ["--experimental-strip-types"],
+      env: {
+        HOME: home, USERPROFILE: home, OMB_DATA_DIR: home, PATH: "",
+        ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
+        OMB_PORT: String(port), OMB_WEBHOOK_PORT: String(webhookPort),
+        OMB_TEST_INTERNAL_CAPABILITY_KEY: testCapabilityKey,
+        ...(withPreview && !cloud ? { OMB_DEV_TRUST_LOCAL_BROWSER: "1" } : {}),
+        ...cloud,
+        FAKE_CLAUDE_MODE: "happy", FAKE_CLAUDE_DUMP: dump,
+        FAKE_ACP_MODE: "permission", FAKE_ACP_AUTH_METHOD: "oauth-personal",
+        FAKE_ACP_MODELS: "gemini-3.8-flash-high,gemini-3.8-flash-low", FAKE_ACP_MODES: "default,yolo",
+      },
+      stdio: "pipe",
+    });
+    server.stdout.on("data", (chunk) => { logs += chunk; });
+    server.stderr.on("data", (chunk) => { logs += chunk; });
+    server.on("message", (message) => coordinator.receive(server, message));
+    server.on("exit", () => coordinator.rejectProcess(server));
+    return server;
+  };
+  child = start();
   const api = async (path, method = "GET", body, headers = {}) => {
     const response = await fetch(`http://127.0.0.1:${port}${path}`, {
       method, headers: { "content-type": "application/json", ...headers },
@@ -123,6 +131,13 @@ app.whenReady().then(async () => {
   });
   if (process.argv.includes("--skill-ui-only")) {
     await require("./testing/skill-approval-ui-smoke.cjs")({ root, home, url: `http://127.0.0.1:${port}`, api, until,
+      restart: async cloud => {
+        const exited = once(child, "exit");
+        child.kill();
+        await exited;
+        child = start(cloud);
+        await until(() => api("/api/health").then(result => result.status === 200).catch(() => false));
+      },
       capability: (botId, threadId) => api("/api/testing/internal-capability", "POST", { botId, threadId, skillAuthoring: true }, { "x-openmausbot-test-capability": testCapabilityKey }),
     });
     return;
@@ -187,8 +202,6 @@ app.whenReady().then(async () => {
     console.log(JSON.stringify({ mode, native, privateGrant: true, turnSettled: true }));
   }
   await assert.rejects(coordinator.request(child, id, "custom"), /only for Codex/);
-  // Existing conversations retain their snapshot when the bot default
-  // changes. Only an explicit private desktop grant may upgrade one thread.
   for (const [instanceId, model] of [["claude", "claude-sonnet-5"], ["codex", "gpt-6-astra"], ["grok-reads", "grok-4.6"], ["agy", "gemini-3.8-flash-high"]]) {
     const scoped = (await api("/api/bots", "POST", { name: "Existing thread", modelSelection: { instanceId, model } })).body.bot;
     await coordinator.request(child, scoped.id, "ask");
@@ -318,11 +331,14 @@ app.whenReady().then(async () => {
     const agyBot = (await api("/api/bots", "POST", { modelSelection: { instanceId: "agy", model } })).body.bot;
     assert.equal((await api(`/api/bots/${agyBot.id}`, "PATCH", { approvalMode: "full" })).status, 200);
     assert.equal((await api(`/api/bots/${agyBot.id}`, "PATCH", { approvalMode: "ask" })).status, 200);
+    const history = [];
     for (const [turn, mode] of ["full", "full", "ask", "auto"].entries()) {
       await coordinator.request(child, agyBot.id, mode);
       await until(async () => (await api("/api/bots?messages=0")).body.bots.find((bot) => bot.id === agyBot.id)?.approvalMode === mode);
       const before = (await api("/api/bots")).body.bots.find((bot) => bot.id === agyBot.id).messages.length;
-      assert.equal((await api(`/api/bots/${agyBot.id}/messages`, "POST", { text: `Verify ${model} ${mode} turn ${turn}` })).status, 202);
+      const text = `Verify ${model} ${mode} turn ${turn}`;
+      history.push(text);
+      assert.equal((await api(`/api/bots/${agyBot.id}/messages`, "POST", { text })).status, 202);
       if (mode === "full") {
         const settled = await until(async () => {
           const bot = (await api("/api/bots")).body.bots.find((bot) => bot.id === agyBot.id);
@@ -338,20 +354,19 @@ app.whenReady().then(async () => {
         await until(async () => !(await api("/api/bots?messages=0")).body.bots.find((bot) => bot.id === agyBot.id)?.busy);
       }
       const native = mode === "full" ? "yolo" : "default";
-      // One process serves every approval level of a conversation, so its
-      // config log also holds earlier turns' switches. What counts is what
-      // this turn's prompt ran under, which the fake records at the prompt.
       const prompted = lastPrompt();
       assert.equal(prompted.mode, native);
       assert.equal(prompted.model, model);
       const calls = JSON.parse(readFileSync(`${agyDump}.config.json`, "utf8"));
       assert.equal(calls.findLast((call) => call.params.configId === "mode")?.params.value, native);
-      // The same level keeps the live session; a new level gives the
-      // integrations new credentials, so the conversation is resumed.
+      // Antigravity retains the original MCP bearer on resume. A change of
+      // level rotates the bearer and must rebuild the session from history.
       const rpc = JSON.parse(readFileSync(agyRpc, "utf8"));
-      assert.ok(rpc.includes(turn < 2 ? "session/new" : "session/resume"));
-      if (turn < 2) assert.ok(!rpc.includes("session/resume"));
-      console.log(JSON.stringify({ provider: "antigravity", model, mode, native, resumed: turn >= 2, autoApproved: mode === "full", humanApproved: mode !== "full" }));
+      assert.deepEqual(rpc.filter(method => ["session/new", "session/resume", "session/load"].includes(method)), ["session/new"]);
+      assert.equal(rpc.filter(method => method === "session/prompt").length, turn === 1 ? 2 : 1);
+      const sent = JSON.parse(readFileSync(agyPrompts, "utf8").trim().split("\n").at(-1)).text;
+      assert.deepEqual(sent.match(/Verify gemini-[\w.-]+ \w+ turn \d+/g), turn === 1 ? [text] : history);
+      console.log(JSON.stringify({ provider: "antigravity", model, mode, native, rebuilt: turn >= 2, autoApproved: mode === "full", humanApproved: mode !== "full" }));
     }
   }
   const questionBot = (await api("/api/bots", "POST", { modelSelection: { instanceId: "agy-question", model: "gemini-3.8-flash-high" } })).body.bot;
@@ -431,7 +446,7 @@ app.whenReady().then(async () => {
     await verifyUi();
     await require("./testing/sidebar-attention-ui-smoke.cjs")({ root, url: `http://127.0.0.1:${port}`, api, until });
   }
-  console.log("Approval smoke passed; HTTP elevation rejected, private grant and resumed mode transitions verified.");
+  console.log("Approval smoke passed. HTTP Custom rejected, private grant and mode transitions verified.");
 }).catch((error) => {
   console.error(error);
   process.exitCode = 1;

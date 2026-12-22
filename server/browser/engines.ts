@@ -17,6 +17,7 @@ import { browserRoot } from "./chrome/profile.ts";
 import { browserLanguage, browserTimeZone, languageList } from "./chrome/wrapper.ts";
 import { displayScreen } from "./display.ts";
 import type { Download } from "./cdp/downloads.ts";
+import { isScriptCall, runBrowserScript, withScriptTool } from "./script-tool.ts";
 import { BrowserService, type BrowserTarget } from "./service.ts";
 import { LiveV1 } from "./viewers/live-v1.ts";
 import { StreamV2, type StreamRequest } from "./viewers/stream-v2.ts";
@@ -79,8 +80,8 @@ export class ChromeEngine {
       dataDir: options.dataDir,
       host: options.host,
       platform,
-      binary: async () => {
-        const binary = await this.launcher.binary();
+      binary: async (profileVersion) => {
+        const binary = await this.launcher.binary(profileVersion);
         return { path: binary.path, identity: { ...binary.identity, product: binary.product } };
       },
       screen: () => (screen ??= displayScreen(options.host, { platform, env })),
@@ -223,9 +224,12 @@ export class RuntimeRouter {
   }
 
   async agentRpc(session: string, spec: BrowserSpawnSpec, method: "tools/list" | "tools/call", params: unknown, beforeDispatch?: () => void, ctx?: StepContext): Promise<unknown> {
+    const target = chromeTarget(session, spec);
+    if (method === "tools/call" && isScriptCall(params)) {
+      return runBrowserScript(params, { chrome: target !== null, call: (name, args) => this.agentRpc(session, spec, "tools/call", { name, arguments: args }, beforeDispatch, ctx) });
+    }
     const refusal = method === "tools/call" ? this.#refusal?.(session, spec, params) : null;
     if (refusal) return { isError: true, content: [{ type: "text", text: refusal }] };
-    const target = chromeTarget(session, spec);
     const full = method === "tools/call" && target ? await this.#room?.(session, spec, params) : null;
     if (full) return { isError: true, content: [{ type: "text", text: full }] };
     const afterClaim = method === "tools/call" ? this.#afterClaim : undefined;
@@ -241,7 +245,7 @@ export class RuntimeRouter {
       if (error instanceof ClaimRefused) return { isError: true, content: [{ type: "text", text: error.message }] };
       throw error;
     }
-    if (method !== "tools/call") return result;
+    if (method !== "tools/call") return withScriptTool(result, target !== null);
     const annotated = this.#annotate ? this.#annotate(spec, result) : result;
     return this.#afterCall ? this.#afterCall(session, spec, annotated) : annotated;
   }

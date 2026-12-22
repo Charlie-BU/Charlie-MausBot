@@ -1,11 +1,12 @@
 import type { WireMessage } from "../../shared/wire";
 import type { Message } from "@/state/store";
 import { activeLocale, t } from "@/lib/i18n";
-import { lastNonReceipt } from "@/lib/receipts";
+import { isReceipt } from "@/lib/receipts";
 import { splitTranscriptCitations } from "@/lib/citations";
 import { splitTranscriptAttachments } from "@/lib/composer-attachments";
 import { noticeText } from "@/lib/activity-text";
 import type { ServerTextParams } from "../../shared/server-text";
+import { signInNotice } from "../../shared/sign-in-notice";
 
 export function canEditTypedMessage(message: Message): boolean {
   if (message.attachments?.length || message.id.startsWith("optimistic-")) return false;
@@ -21,6 +22,10 @@ export interface TranscriptLookups {
   newChatHintId: string | undefined;
 }
 
+export function retryableMessageId(branch: readonly Message[]): string | undefined {
+  return branch.findLast((message) => !isReceipt(message) && !signInNotice(message))?.id;
+}
+
 export function transcriptLookups(all: readonly Message[], branch: readonly Message[]): TranscriptLookups {
   const byId = new Map<string, Message>();
   const forks = new Map<string | null, Message[]>();
@@ -33,7 +38,7 @@ export function transcriptLookups(all: readonly Message[], branch: readonly Mess
     else forks.set(parent, [message]);
   }
   for (const siblings of forks.values()) siblings.sort((a, b) => a.at - b.at);
-  const retryableId = lastNonReceipt(branch)?.id;
+  const retryableId = retryableMessageId(branch);
   const lastCompaction = branch.findLast((message) => message.kind === "compaction");
   return {
     editVersions(message) {

@@ -10,7 +10,7 @@ import { editionForMembers, editionStatus, entitled } from "../enterprise.ts";
 import { reportableServerVersion } from "../environment.ts";
 import { fleetAvailable, fleetRequest, fleetSocketPath } from "../fleet-client.ts";
 import { noteKeyAccepted, noteKeyRejected } from "../key-rejections.ts";
-import { loadPlanUsage, planAccountsFromInstances } from "../plan-usage.ts";
+import { loadPlanUsage, planAccountsFromInstances, type PlanUsageCli, type PlanUsageReport } from "../plan-usage.ts";
 import { tregProviderApi } from "../included-services.ts";
 import { checkProviderKey, PROVIDER_KEY_KINDS, providerBaseUrl, type ProviderKeyKind } from "../provider-key-check.ts";
 import { checkTregKey } from "../research.ts";
@@ -38,6 +38,8 @@ export interface StatusRouteDeps {
   records?: Pick<PrivateRecords, "decisionRow" | "adminActionShown">;
   /** Whether bots run in the bot box: the MausBot connector reads it on a server its owner runs, on or off and nothing more. */
   boxOn?(): boolean;
+  planUsageRead?(report: PlanUsageReport): void;
+  planUsageCli?: PlanUsageCli;
 }
 
 
@@ -139,7 +141,9 @@ export function createStatusRoutes(deps: StatusRouteDeps): RouteHandler {
       const report = await loadPlanUsage({
         accounts: planAccountsFromInstances(instanceConfigs(cfg)),
         refresh: url.searchParams.get("refresh") === "1",
+        cli: deps.planUsageCli,
       });
+      deps.planUsageRead?.(report);
       return json(res, 200, report);
     }
 

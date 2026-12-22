@@ -27,7 +27,8 @@ let requests: ReturnType<typeof vi.fn<typeof fetch>>;
 function History({ bot }: { bot: Bot }) {
   const { history, load } = useChatHistory(bot);
   const { pins } = useChatPins(bot, new Map(history.map(message => [message.id, message])), undefined, false);
-  return createElement("button", { onClick: load, "data-pins": pins.map(pin => pin.id).join(",") }, history.map(message => message.text).join(","));
+  return createElement("button", { onClick: load, "data-pins": pins.map(pin => pin.id).join(","),
+    "data-raw": bot.messages.map(message => message.id).join(",") }, history.map(message => message.text).join(","));
 }
 function Probe() {
   const store = useStore();
@@ -66,6 +67,24 @@ it("reuses the current thread and leaves cold V2 history to the page reader", as
 
 const line = (id: string, text = id, parentId: string | null = null): Message => ({
   id, text, parentId, role: "bot", kind: "text", at: 1,
+});
+
+it("loads a waiting thread's approval for the composer even after the turn has stopped", async () => {
+  const url = "/api/threads/B-other/messages?limit=200";
+  const card = { ...line("review"), kind: "options", card: { requestId: "request", tool: "stage_skill" } };
+  requests.mockImplementation(input => input === url
+    ? Promise.resolve(Response.json({ messages: [card], activeLeafId: card.id, hasMore: false }))
+    : new Promise(() => {}));
+  const show = (threadId: string) => flushSync(() => dispatch({ type: "taskSwitched", bot: {
+    ...profile, threadId, needsHistory: true, busy: false, activity: "waiting-on-you", tasks: [
+      { ...profile.tasks![0]!, busy: false, activity: "idle" },
+      { ...profile.tasks![1]!, busy: false, activity: "waiting-on-you" },
+    ],
+  } }));
+  show("B-old");
+  expect(requests).not.toHaveBeenCalledWith("/api/threads/B-old/messages?limit=200", expect.anything());
+  show("B-other");
+  await vi.waitFor(() => expect(host.querySelector("button")?.getAttribute("data-raw")).toBe("review"));
 });
 
 function showMessages(messages: Message[], hasMore = false) {

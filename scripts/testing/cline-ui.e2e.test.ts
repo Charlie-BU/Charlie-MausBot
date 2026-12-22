@@ -2,7 +2,7 @@
 import { expect, it } from "vitest";
 import { closeBrowserSession } from "../../server/browser-engine.ts";
 import { launchVerificationServer, runControlOmb } from "../control-omb.ts";
-import { agentBrowser, ensureUiBrowser, sessionEnv } from "./control-omb-ui.ts";
+import { agentBrowser, ensureUiBrowser, openUiPreview, sessionEnv } from "./control-omb-ui.ts";
 import { mountPreview } from "./preview-fixture.ts";
 
 const enabled = process.env.OMB_UI_E2E === "1";
@@ -25,7 +25,7 @@ const enabled = process.env.OMB_UI_E2E === "1";
     }, { timeout: 15_000 }).toEqual(expect.objectContaining({ state: "available", authenticated: true }));
     const bot = (await cli("new-bot", "--name", "Cline specialist")).bot;
     preview = await mountPreview(fixture, { entry: "/scripts/testing/threads-preview.tsx", route: "/__cline.html", title: "Cline verification", logLevel: "warn" });
-    await browser("open", preview.previewUrl);
+    await openUiPreview(preview.previewUrl, (args, timeoutMs) => agentBrowser(tools.binary, env, args, timeoutMs));
     await expect.poll(() => evaluate("document.querySelector('[data-tour=composer] [role=textbox][aria-label=\"Message Cline specialist\"]') !== null"), { timeout: 15_000 }).toBe(true);
     await evaluate("document.querySelector('button[data-tour=\"model\"]').click(); true");
     await expect.poll(() => evaluate("document.querySelector('[data-model-picker-content]') !== null")).toBe(true);

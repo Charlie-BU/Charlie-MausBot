@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, it, vi } from "vitest";
 import { initialState, StoreProvider, useStore, type Action } from "./store";
 
-const CREATE = "/api/bots/bot/tasks";
+const CREATE = "/api/bots/bot/tasks?main=1";
 const flush = async () => { for (let i = 0; i < 30; i++) await Promise.resolve(); };
 afterEach(() => { initialState.bots = []; vi.unstubAllGlobals(); });
 

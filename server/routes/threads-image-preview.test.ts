@@ -1,14 +1,18 @@
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
+import { appendMessage, deleteThread } from "../message-db.ts";
 import { fetchPublicPage } from "../wait-probes.ts";
 import { createThreadRoutes, type ThreadRouteDeps } from "./threads.ts";
 import type { RouteContext } from "./table.ts";
 
 vi.mock("../wait-probes.ts", () => ({ fetchPublicPage: vi.fn() }));
 
+afterEach(() => deleteThread("t"));
+
 it("serves the referenced public image without requiring CORS and rejects a non-image response", async () => {
   const src = "https://images.example/flower.png";
+  appendMessage("t", { id: "m", role: "bot", at: 1, kind: "text", text: `![flower](${src})` });
   const route = createThreadRoutes({
-    store: { botByThread: () => ({}), messagesFor: () => [{ id: "m", kind: "text", text: `![flower](${src})` }] },
+    store: { botByThread: () => ({}) },
     viewerFor: () => ({}), visibleTo: () => ({}), workspaceAccess: () => null,
     desktopMutationToken: () => undefined, companionMutationToken: () => undefined, cliOwnerToken: () => undefined,
   } as unknown as ThreadRouteDeps);
@@ -28,8 +32,9 @@ it("serves the referenced public image without requiring CORS and rejects a non-
 
 it("does not fetch URLs supplied as ordinary file links", async () => {
   vi.mocked(fetchPublicPage).mockClear();
+  appendMessage("t", { id: "m", role: "bot", at: 1, kind: "text", text: "[image](https://images.example/photo.webp)" });
   const route = createThreadRoutes({
-    store: { botByThread: () => ({}), messagesFor: () => [{ id: "m", kind: "text", text: "[image](https://images.example/photo.webp)" }] },
+    store: { botByThread: () => ({}) },
     viewerFor: () => ({}), visibleTo: () => ({}), workspaceAccess: () => null,
     desktopMutationToken: () => undefined, companionMutationToken: () => undefined, cliOwnerToken: () => undefined,
   } as unknown as ThreadRouteDeps);

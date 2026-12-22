@@ -1,10 +1,12 @@
 import { userErrorThrown } from "./user-errors.ts";
 import { z } from "zod";
 import { profilePatchSchema, fitsOnOneLine } from "./bot-profile.ts";
+import { templateModel } from "../shared/new-bot-defaults.ts";
 import { EFFORT_LEVELS, MAUS_COLOR_NAMES } from "../shared/wire.ts";
 import { isModelVariant } from "./contracts.ts";
 import { normalizeCronSchedule } from "../shared/routine-schedule.ts";
 import { parseToolScope, type ToolScope } from "../shared/tool-scope.ts";
+import { MAX_MCP_SERVERS_TOTAL } from "./mcp-registry.ts";
 
 const strings = (max: number, length: number) => z.array(z.string().max(length)).max(max);
 const clock = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/);
@@ -47,7 +49,7 @@ export const botDefaultsProfileSchema = z.preprocess(withoutRetiredFields, profi
   composio: z.boolean().optional(),
   browser: z.boolean().optional(),
   browserProfile: z.string().max(100).nullable().optional(),
-  mcpServers: strings(100, 100).nullable().optional(),
+  mcpServers: strings(MAX_MCP_SERVERS_TOTAL, 100).nullable().optional(),
   toolScope: z.custom<ToolScope>((value) => value !== undefined && parseToolScope(value).ok, "Invalid tool selection")
     .transform((value) => { const parsed = parseToolScope(value); return parsed.ok ? parsed.scope! : value; }).nullable().optional(),
   parkDirectMessages: z.boolean().optional(),
@@ -103,7 +105,7 @@ export const botSkillTemplateSchema = z.object({
 }).strict();
 
 export const newBotDefaultsSchema = z.object({
-  profile: botDefaultsProfileSchema.default({}),
+  profile: botDefaultsProfileSchema.refine(profile => profile.modelSelection?.effort !== "persistent").default({}),
   memory: z.record(z.string().regex(/^(?:MEMORY\.md|memory\/[a-zA-Z0-9_-]+\.md)$/),
     z.string().refine(value => Buffer.byteLength(value, "utf8") <= 262_144, "Memory file exceeds 256 KiB"))
     .refine(value => Object.keys(value).length <= 100, "At most 100 memory files").default({}),
@@ -116,6 +118,14 @@ export type NewBotDefaults = z.infer<typeof newBotDefaultsSchema>;
 export type BotDefaultsProfile = NewBotDefaults["profile"];
 export type BotRoutineTemplate = NewBotDefaults["routines"][number];
 export type BotSkillTemplate = NewBotDefaults["skills"][number];
+
+export function withTemplateModel(saved: unknown, selection: z.infer<typeof botDefaultModelSchema>) {
+  const defaults = newBotDefaultsSchema.parse(saved);
+  return newBotDefaultsSchema.parse({
+    ...defaults,
+    profile: { ...defaults.profile, modelSelection: templateModel(selection) },
+  });
+}
 
 /** The first thing wrong, as one sentence: a field's own message, else which field is not valid. */
 function settingsError(error: z.ZodError): Error {

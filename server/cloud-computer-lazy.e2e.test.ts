@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { CONTROL_WAITED } from "./control-client.ts";
 import { CLOUD_COMPUTER_DEAD_WAITING, CLOUD_COMPUTER_NEEDS_PERSON, CLOUD_COMPUTER_REPLACED_BY_PERSON, cloudComputerSetAsideNotice } from "../shared/cloud-computer-recovery.ts";
+import { fixtureMessages } from "./testing/registry.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { freePortBlock } from "./testing/ports.ts";
 import { openSse, type SseRecorder } from "./testing/sse.ts";
@@ -540,8 +541,8 @@ describe("a cloud computer starts only when the bot uses it", () => {
       const rows = await errorRows(group.threadId);
       expect(rows).toHaveLength(1);
       expect(rows[0].from).toMatchObject({ botId: bot.id, name: "Roomie" });
-      expect(rows[0].tool.name).toBe("error: This month's cloud desktop hours are used up. See your plan on the Plan page.");
-      expect(rows[0].tool.place).toEqual({ state: "cc-no-hours", params: { bot: "Roomie" }, source: "room" });
+      expect(rows[0]!.tool?.name).toBe("error: This month's cloud desktop hours are used up. See your plan on the Plan page.");
+      expect(rows[0]!.tool?.place).toEqual({ state: "cc-no-hours", params: { bot: "Roomie" }, source: "room" });
       await apiOk("DELETE", `/api/groups/${group.id}`);
       await apiOk("DELETE", `/api/bots/${bot.id}`);
     } finally {
@@ -564,12 +565,12 @@ describe("a cloud computer starts only when the bot uses it", () => {
         (candidate: any) => Boolean(candidate) && !["queued", "running", "waiting"].includes(candidate.status),
         45_000,
       );
-      const rows = await errorRows(finished.threadId);
+      const rows = fixtureMessages(data, finished.threadId).filter(message => message.tool?.name?.startsWith("error:"));
       expect(rows).toHaveLength(1);
       expect(finished.status).toBe("failed");
-      expect(`error: ${finished.error}`).toBe(rows[0].tool.name);
+      expect(`error: ${finished.error}`).toBe(rows[0]!.tool?.name);
       expect(finished.error).toBe("This month's cloud desktop hours are used up. See your plan on the Plan page.");
-      expect(rows[0].tool.place).toEqual({ state: "cc-no-hours", params: { bot: "Runner" }, source: "routine" });
+      expect(rows[0]!.tool?.place).toEqual({ state: "cc-no-hours", params: { bot: "Runner" }, source: "routine" });
       await until(() => task(bot.id), current => current?.busy === false && current.tasks.every((entry: any) => !entry.busy));
       await apiOk("DELETE", `/api/routines/${routine.id}`);
       await apiOk("DELETE", `/api/bots/${bot.id}`);

@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { freePortBlock } from "./testing/ports.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
-import { readRegistry, writeRegistry } from "./testing/registry.ts";
+import { fixtureMessages, readRegistry, writeRegistry } from "./testing/registry.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 
@@ -257,7 +257,8 @@ describe("a cloud computer that can't start, against the real server", () => {
     const { run } = await apiOk("POST", `/api/routines/${routine.id}/run`, {});
     const threadId: string = await until(async (): Promise<string> =>
       (await apiOk("GET", "/api/routines")).runs.find((entry: any) => entry.id === run.id)?.threadId ?? "", Boolean, "routine thread");
-    const row = await failedRow(threadId);
+    const row = await until(async () => fixtureMessages(data, threadId).find(message => message.tool?.name?.startsWith("error:")),
+      Boolean, "routine failed row") as any;
     expect(row.tool.name).toBe("error: Cloud desktops can't start right now. It isn't anything you did. Change where this routine runs.");
     expect(row.tool.place).toEqual({ state: "cc-unavailable", params: { bot: "Routine Bot" }, source: "routine" });
     expect(row.tool.name).not.toMatch(/Works on/);

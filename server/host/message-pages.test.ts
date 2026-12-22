@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { PERSON_STOPPED_TURN_NAME } from "../../shared/client-cancel.ts";
+import { SIGNED_IN_AGAIN } from "../../shared/sign-in-notice.ts";
 import type { Message } from "../store.ts";
 import { messagePages, pageMessage, TOOL_OUTPUT_PREVIEW } from "./message-pages.ts";
 
@@ -74,6 +76,17 @@ it("returns just the latest text preview for a metadata list", () => {
   expect(pages.messagePage("t", 0, false, true)).toMatchObject({ previewText: "文".repeat(239) });
 });
 
+it("ignores receipts and screen frames in both the short and full preview paths", () => {
+  const text = step("", { id: "said", kind: "text", text: "Saved", at: 5 });
+  const tail = (["call", "compaction", "digest", "screen"] as const).map((kind, i) =>
+    step("", { id: String(i), kind, at: 6 + i, parentId: i ? String(i - 1) : text.id }));
+  for (const full of [true, false]) {
+    const pages = messagePages({ activePath: () => [text, ...tail], activePathIndex: vi.fn(), activeLeaf: vi.fn(), messagesFor: vi.fn(), messagesBefore: vi.fn(),
+      messagesTail: () => ({ messages: full ? [text, ...tail] : tail, activeLeafId: tail.at(-1)!.id, hasMore: !full }) });
+    expect(pages.messagePage("t", 0, false, true)).toMatchObject({ previewText: "Saved", previewMessageAt: 5 });
+  }
+});
+
 it("finds the actual conversation timestamp beyond an activity-only tail", () => {
   const text = step("", { id: "said", kind: "text", text: "Saved", at: 5 });
   const regular = step("", { id: "card", kind: "options", at: 12, parentId: text.id });
@@ -110,4 +123,18 @@ it("keeps terminal failures while filtering ordinary tool calls", () => {
     activePathIndex: () => ({ messages: rows, positions: new Map(), leafId: "m1" }),
   });
   expect(pages.messagePage("t", 1, true)).toMatchObject({ messages: [failure], hasMore: false });
+});
+
+it("keeps a stopped reply and the one sign-in notice when a later request hides old tool steps", () => {
+  const stop = step("", { id: "stop", tool: { name: PERSON_STOPPED_TURN_NAME, ok: true } });
+  const notice = step("", { id: "notice", tool: { name: "notice: Sign in again.", setup: true, ok: true } });
+  const later = step("", { id: "later", role: "user", kind: "text", text: "Another request", tool: undefined });
+  const rows = [step(""), stop, notice, later];
+  const pages = messagePages({
+    activePath: vi.fn(), activeLeaf: vi.fn(), messagesFor: vi.fn(), messagesBefore: vi.fn(), messagesTail: vi.fn(),
+    activePathIndex: () => ({ messages: rows, positions: new Map(rows.map((m, i) => [m.id, i])), leafId: later.id }),
+  });
+  expect(pages.messagePage("t", 3, true)).toMatchObject({ messages: [stop, notice, later], hasMore: false });
+  notice.tool = { name: "notice: Signed in again.", nameCode: SIGNED_IN_AGAIN, ok: true };
+  expect(pages.messagePageBefore("t", later.id, 2, true)).toMatchObject({ messages: [stop, notice], hasMore: false });
 });

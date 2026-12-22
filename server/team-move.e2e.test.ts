@@ -18,7 +18,7 @@ const ACME = { id: "team-acme-1", name: "Acme" };
 // Facts only Ada's notes on My Cloud hold: they must never reach Acme.
 const NOTE = "Ada drinks oolong-7731 every morning.";
 const ABOUT = "Ada's partner is Fernando-4471.";
-const ENGINE = `process.env.FAKE_CLAUDE_DUMP = process.env.FAKE_CLAUDE_FIXTURE_DIR + "/dump.json";`;
+const ENGINE = `process.env.FAKE_CLAUDE_DUMP = process.cwd() + "/dump.json";`;
 
 let fx: CloudSendFixture, team: CloudTeamFixture;
 const tokens: Record<string, string> = {};
@@ -157,8 +157,12 @@ it("moves Scout with its two chats, its routine and its files; its notes about A
     .some((run) => run.routineId === scout.routine && run.status === "completed"), { timeout: 60_000, interval: 200 }).toBe(true);
   const report = ((await onTeam("ada")("GET", "/api/routines")).body.runs as Array<{ routineId: string; threadId?: string; resultsThreadId?: string }>).find((run) => run.routineId === scout.routine)!;
   expect(((await onTeam("olive")("GET", "/api/routines")).body.runs as Array<{ routineId: string }>).some((run) => run.routineId === scout.routine)).toBe(false);
-  for (const threadId of new Set([report.threadId!, report.resultsThreadId ?? carried.resultsThreadId!])) {
-    expect((await onTeam("ada")("GET", `/api/threads/${threadId}/messages`)).status, threadId).toBe(200);
+  const results = report.resultsThreadId ?? carried.resultsThreadId!;
+  expect(results).toBe(carried.resultsThreadId);
+  expect(report.threadId).toBeTruthy();
+  expect(report.threadId).not.toBe(results);
+  for (const threadId of [report.threadId!, results]) {
+    expect((await onTeam("ada")("GET", `/api/threads/${threadId}/messages`)).status, threadId).toBe(threadId === results ? 200 : 404);
     expect((await onTeam("cleo")("GET", `/api/threads/${threadId}/messages`)).status, threadId).toBe(404);
     expect((await onTeam("olive")("GET", `/api/threads/${threadId}/messages`)).status, threadId).toBe(404);
   }
@@ -174,11 +178,12 @@ it("moves Scout with its two chats, its routine and its files; its notes about A
   const teamNotes = teamHome("workspaces", scout.bot.id, "MEMORY.md");
   expect(existsSync(teamNotes) ? readFileSync(teamNotes, "utf8") : "").not.toContain("oolong");
   expect((await onTeam("ada")("GET", "/api/me")).body?.aboutMe ?? "").not.toContain("Fernando");
-  rmSync(join(team.home, "dump.json"), { force: true });
+  const dump = teamHome("task-workspaces", scout.bot.id, scout.main, "dump.json");
+  rmSync(dump, { force: true });
   expect((await onTeam("ada")("POST", `/api/bots/${scout.bot.id}/messages`, { text: "What do I drink in the morning?", threadId: scout.main })).status).toBe(202);
-  await expect.poll(() => existsSync(join(team.home, "dump.json")), { timeout: 60_000, interval: 100 }).toBe(true);
+  await expect.poll(() => existsSync(dump), { timeout: 60_000, interval: 100 }).toBe(true);
   await expect.poll(async () => idle(onTeam("ada")), { timeout: 60_000, interval: 100 }).toBe(true);
-  const turn = readFileSync(join(team.home, "dump.json"), "utf8");
+  const turn = readFileSync(dump, "utf8");
   expect(turn).not.toContain("oolong-7731");
   expect(turn).not.toContain("Fernando-4471");
 

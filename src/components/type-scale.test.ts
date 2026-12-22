@@ -15,9 +15,11 @@ function sourceFiles(dir: string): string[] {
 }
 
 describe("type scale", () => {
-  it("sizes text in whole pixels, so neighbouring steps stay distinct", () => {
+  it("uses only the three half-pixel steps in the Beautiful UI type scale", () => {
     const offenders = sourceFiles(srcRoot).flatMap((file) =>
-      (readFileSync(file, "utf8").match(FRACTIONAL_SIZE) ?? []).map((size) => `${relative(srcRoot, file)}: ${size}`),
+      (readFileSync(file, "utf8").match(FRACTIONAL_SIZE) ?? [])
+        .filter((size) => !/\b1[123]\.5(?:px|$)/.test(size))
+        .map((size) => `${relative(srcRoot, file)}: ${size}`),
     );
     expect(offenders).toEqual([]);
   });

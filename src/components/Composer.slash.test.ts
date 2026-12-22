@@ -71,6 +71,16 @@ describe("the / menu in the composer", () => {
     expect(labels()).toEqual(["/goal", "/learn", "/setup", "/burst", "/standup"]);
   });
 
+  it("inserts a soft break without picking a command on Shift+Enter", () => {
+    const input = fill("/st");
+    expect(labels()).toEqual(["/standup"]);
+    flushSync(() => input.dispatchEvent(new KeyboardEvent("keydown", {
+      key: "Enter", shiftKey: true, bubbles: true, cancelable: true,
+    })));
+    flushSync(() => input.editor.commands.insertContent("later"));
+    expect(input.editor.getMarkdown()).toBe("/st  \nlater");
+  });
+
   it("offers only skills after a space later in the message, and puts the pick in place", () => {
     const input = fill("write it up with /");
     expect(labels()).toEqual(["/standup"]);

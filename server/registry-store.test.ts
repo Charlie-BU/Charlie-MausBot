@@ -1,8 +1,8 @@
-import { mkdirSync, rmSync, statSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DATA_DIR } from "./config.ts";
-import { BOTS_FILE, JsonRegistry, persistedBots, type RegistryStore } from "./registry-store.ts";
+import { BOTS_FILE, GROUPS_FILE, JsonRegistry, persistedBots, type RegistryStore } from "./registry-store.ts";
 import { flushLaterSaves } from "./save-batch.ts";
 import type { BotRecord } from "./store.ts";
 
@@ -69,5 +69,23 @@ describe("the JSON registry: today's bots.json and groups.json behind the regist
       // @ts-expect-error "later" is for bots only
       registry.upsertThread({ kind: "group", id: "g" }, undefined, "later", () => {});
     expect(roomLater).toBeTypeOf("function"); // never called: the check is the typecheck's
+  });
+
+  it("latches an unreadable or wrong-shape roster file and refuses to overwrite it until repaired", () => {
+    writeFileSync(BOTS_FILE, "{broken");
+    writeFileSync(GROUPS_FILE, JSON.stringify([{ id: "g1" }]));
+    const registry = new JsonRegistry();
+    expect(() => registry.loadBots()).toThrow();
+    expect(() => registry.loadGroups()).toThrow(/groups\.json/);
+    expect(registry.rosterAuthoritative("bots")).toBe(false);
+    expect(registry.rosterAuthoritative("groups")).toBe(false);
+    expect(() => registry.writeBots([bot("a")], true)).toThrow(/bots\.json could not be read/);
+    expect(() => registry.writeGroups([])).toThrow(/groups\.json could not be read/);
+    expect(readFileSync(BOTS_FILE, "utf8")).toBe("{broken");
+
+    writeFileSync(BOTS_FILE, JSON.stringify([bot("a")]));
+    expect(registry.loadBots()).toHaveLength(1);
+    expect(registry.rosterAuthoritative("bots")).toBe(true);
+    expect(() => registry.writeBots([bot("b")], true)).not.toThrow();
   });
 });

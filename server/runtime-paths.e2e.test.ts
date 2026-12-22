@@ -226,7 +226,9 @@ it("R4 a one-way notice opens a notify child in a new thread and never resumes t
   expect(receipt.threadId).toEqual(expect.any(String));
   expect(receipt.threadId).not.toBe(f.peer.activeTaskId);
   const peerTasks = (await f.bot(f.peer.id)).tasks;
-  expect(peerTasks.find((task: any) => task.threadId === receipt.threadId)).toBeUndefined();
+  expect(peerTasks.find((task: any) => task.threadId === receipt.threadId)).toMatchObject({
+    title: notice, openedBy: { botId: f.owner.id, threadId: job },
+  });
   expect(storedThread(f.dataDir, f.peer.id, receipt.threadId)?.title).toBe(notice);
   await expect.poll(() => f.children().length, { timeout: 15_000 }).toBe(1);
   expect(f.children()[0]).toMatchObject({ id: receipt.requestId, mode: "notify", reply: "none", threadId: receipt.threadId, text: expect.stringContaining(notice) });

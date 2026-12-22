@@ -179,9 +179,9 @@ function Fixture() {
     ? { ...bot, busy, tasks: bot.tasks?.map((task) => ({ ...task, busy })) }
     : { ...bot, busy: false, browser: true,
       computer: scenario === "vm-stopped" ? "vm" : scenario === "auto-vm" ? undefined : scenario === "cloud-pin" ? "local" : scenario === "off" ? "off" : "cloud",
-      modelSelection: scenario === "vm-pin" ? { ...bot.modelSelection, instanceId: "unavailable-profile-engine" } : bot.modelSelection,
       threadId: `fixture-${scenario}`,
-      tasks: [{ threadId: `fixture-${scenario}`, title: scenario, createdAt: 1, busy: false, modelSelection: bot.modelSelection,
+      tasks: [{ threadId: `fixture-${scenario}`, title: scenario, createdAt: 1, busy: false,
+        ...(scenario === "vm-pin" ? { modelSelection: { ...bot.modelSelection, instanceId: "unavailable-old-engine" } } : {}),
         ...(scenario === "auto-vm" ? {} : { surface: scenario === "browser-pin" ? "browser" : scenario === "cloud-pin" ? "cloud" : "vm" }) }],
     });
   return <div className="flex h-screen justify-center">

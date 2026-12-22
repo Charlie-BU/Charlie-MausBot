@@ -60,7 +60,7 @@ async function fixture(test: (f: any) => Promise<void>, options: { env?: NodeJS.
         "let botId = null;",
         'try { for (const s of Object.values(JSON.parse(readFileSync(after("--mcp-config"), "utf8")).mcpServers ?? {})) botId = s?.env?.OMB_BOT_ID ?? botId; } catch {}',
         `if (after("--resume") || after("--session-id")) appendFileSync(${JSON.stringify(launchesPath)}, JSON.stringify({ botId, pid: process.pid, resume: after("--resume"), sessionId: after("--session-id"), mode: process.env.FAKE_CLAUDE_MODE ?? "happy" }) + "\\n");`,
-        `else if (argv[0] === "app-server") appendFileSync(${JSON.stringify(codexLaunchesPath)}, JSON.stringify({ botId: process.env.OMB_BOT_ID ?? null }) + "\\n");`,
+        `else if (argv[0] === "app-server") appendFileSync(${JSON.stringify(codexLaunchesPath)}, JSON.stringify({ botId: process.env.OMB_BOT_ID ?? null, pid: process.pid }) + "\\n");`,
         `if (botId) process.env.FAKE_CLAUDE_PROMPTS = ${JSON.stringify(join(dataDir, "consumed-"))} + botId + ".jsonl";`,
         // A warm Claude process ends once idle after its mode changed, like a CLI that exited, so the next turn launches under the new mode.
         ...(name === "claude" ? [
@@ -75,6 +75,21 @@ async function fixture(test: (f: any) => Promise<void>, options: { env?: NodeJS.
           `    if (text.includes('"type":"result"')) idle = true;`,
           "    return write(chunk, ...rest);",
           "  };",
+          '  setInterval(() => { if (idle && modeNow() !== launched) write("", () => process.exit(0)); }, 50).unref();',
+          "}",
+        ] : []),
+        // A kept Codex app-server ends once idle after its mode changed, like one that exited, so the next turn launches under the new mode.
+        ...(name === "codex" ? [
+          'if (argv[0] === "app-server") {',
+          `  const modeNow = () => existsSync(${JSON.stringify(modePath(name))}) ? readFileSync(${JSON.stringify(modePath(name))}, "utf8") : "";`,
+          "  const launched = modeNow();",
+          "  let idle = false;",
+          "  const write = process.stdout.write.bind(process.stdout);",
+          "  process.stdout.write = (chunk, ...rest) => {",
+          `    if (String(chunk).includes('"turn/completed"')) idle = true;`,
+          "    return write(chunk, ...rest);",
+          "  };",
+          `  process.stdin.on("data", (chunk) => { if (String(chunk).includes('"turn/start"')) idle = false; });`,
           '  setInterval(() => { if (idle && modeNow() !== launched) write("", () => process.exit(0)); }, 50).unref();',
           "}",
         ] : []),
@@ -142,6 +157,7 @@ async function fixture(test: (f: any) => Promise<void>, options: { env?: NodeJS.
       else rmSync(modePath(engine), { force: true });
       const pid = engine === "claude" ? launches().at(-1)?.pid : undefined;
       if (pid) await expect.poll(() => alive(pid), { timeout: 30_000 }).toBe(false);
+      if (engine === "codex") await expect.poll(() => jsonl(codexLaunchesPath).some((launch: any) => alive(launch.pid)), { timeout: 30_000 }).toBe(false);
     };
     const delegate = (key: string, to: any[], message: string, extra: Record<string, unknown> = {}) =>
       ({ steps: [{ arguments: { bot_ids: to.map((b) => b.id), request_key: key, message } }], reply: "Assigned", resumeReply: "Done", ...extra });
@@ -988,7 +1004,7 @@ it("does not offer a message the person stopped before any reply again on Codex"
   await f.send("Warm up.");
   await f.wait();
   await f.send("CODEX_STOPPED_ASK please drop the staging database");
-  await expect.poll(() => f.codexLaunches().length, { timeout: 15_000 }).toBe(2);
+  await expect.poll(() => f.codexCalls().filter((call: any) => call.method === "turn/start").length, { timeout: 15_000 }).toBe(2);
   await f.api(`/api/bots/${f.chief.id}/interrupt`, { threadId: f.thread });
   await f.idle();
   f.open(f.gate("slow"));
@@ -1332,8 +1348,8 @@ it("moves a Codex chat to a new thread with its history when the person clears a
   f.plan[f.chief.id] = { reply: "On high effort" };
   await f.send("Think harder about this one.");
   await f.wait();
-  expect(f.codexCalls().filter((call: any) => call.method === "thread/resume")).toHaveLength(1);
-  expect(f.codexCalls().find((call: any) => call.method === "turn/start")?.params.effort).toBe("high");
+  expect(f.codexCalls().filter((call: any) => call.method === "thread/start")).toHaveLength(1);
+  expect(f.codexCalls().filter((call: any) => call.method === "turn/start").at(-1)?.params.effort).toBe("high");
 
   // turn/start cannot clear it: resuming would keep the thread on "high".
   await f.selectModel(model);
@@ -1352,6 +1368,90 @@ it("moves a Codex chat to a new thread with its history when the person clears a
   expect(next.resumedThread).toBeTruthy();
   expect(f.prompt(next)).not.toContain("ORCHID_7Q");
 }, { codex: {} }), hostTimeout(90_000));
+
+it("moves a Codex chat to a new thread with its history when the person switches models, but keeps Fast tier changes on the same thread", () => fixture(async (f) => {
+  await f.useModel("codex");
+  const models = await f.codexModels();
+  const base = models.find((id: string) => !id.includes("+"));
+  const fast = `${base}+priority`;
+  const other = models.find((id: string) => id !== base && !id.startsWith(`${base}+`));
+  expect(models).toContain(fast);
+  expect(other).toBeTruthy();
+
+  await f.selectModel(base);
+  await warmUp(f);
+  const firstCursor = f.task().resumeCursors.codex;
+  expect(firstCursor).toBeTruthy();
+  expect(f.handed().codex.model).toBe(base);
+
+  await f.selectModel(fast);
+  f.plan[f.chief.id] = { reply: "Same thread on Fast" };
+  await f.send("Still here?");
+  await f.wait();
+  expect(f.turns().at(-1).resumedThread).toBe(firstCursor);
+  expect(f.task().resumeCursors.codex).toBe(firstCursor);
+  expect(f.handed().codex.model).toBe(fast);
+
+  await f.selectModel(other);
+  f.plan[f.chief.id] = { reply: "New thread on other model" };
+  await f.send("What is the codename?");
+  await f.wait();
+  expect(f.codexCalls().filter((call: any) => call.method === "thread/resume")).toHaveLength(0);
+  const started = f.codexCalls().filter((call: any) => call.method === "thread/start");
+  expect(started).toHaveLength(1);
+  expect(started[0].params.model).toBe(other);
+  const switchedPrompt = f.prompt(f.turns().at(-1));
+  expect(switchedPrompt).toContain("You are joining this conversation mid-thread");
+  expect(switchedPrompt).not.toContain("received an update outside your provider session");
+  expect(switchedPrompt).not.toContain("has not seen yet");
+  expect(count(switchedPrompt, "ORCHID_7Q")).toBe(1);
+  const secondCursor = f.task().resumeCursors.codex;
+  expect(secondCursor).toBeTruthy();
+  expect(secondCursor).not.toBe(firstCursor);
+  expect(f.handed().codex.model).toBe(other);
+
+  f.plan[f.chief.id] = { reply: "Still on the new model" };
+  await f.send("And now?");
+  await f.wait();
+  const resumed = f.turns().at(-1);
+  expect(resumed.resumedThread).toBe(secondCursor);
+  expect(f.prompt(resumed)).not.toContain("ORCHID_7Q");
+}, { codex: { FAKE_CODEX_TIERS: "1", FAKE_CODEX_THREAD_IDS: "distinct" } }), hostTimeout(90_000));
+
+it("drops only the broken Codex session after invalid_encrypted_content so the next turn starts fresh", () => fixture(async (f) => {
+  await warmUp(f);
+  const claudeCursor = f.task().resumeCursors.claude;
+  expect(claudeCursor).toBeTruthy();
+
+  await f.useModel("codex");
+  f.plan[f.chief.id] = { reply: "Got it." };
+  await f.send("Confirm you have the codename.");
+  await f.wait();
+  const brokenCodexCursor = f.task().resumeCursors.codex;
+  expect(brokenCodexCursor).toBeTruthy();
+
+  await f.setMode("invalid-encrypted-content", "codex");
+  f.plan[f.chief.id] = { reply: "Ignored" };
+  await f.send("What is the codename?");
+  await f.idle();
+
+  expect(f.codexCalls().filter((call: any) => call.method === "thread/resume")).toHaveLength(1);
+  expect(f.codexCalls().filter((call: any) => call.method === "thread/start")).toHaveLength(0);
+  expect(f.task().resumeCursors.codex).toBeUndefined();
+  expect(f.task().resumeCursors.claude).toBe(claudeCursor);
+  expect(f.handed().codex).toEqual({ ids: [] });
+
+  f.plan[f.chief.id] = { reply: "ORCHID_7Q" };
+  await f.send("Try once more.");
+  await f.wait();
+
+  expect(f.codexCalls().filter((call: any) => call.method === "thread/resume")).toHaveLength(0);
+  expect(f.codexCalls().filter((call: any) => call.method === "thread/start")).toHaveLength(1);
+  expect(count(f.prompt(f.turns().at(-1)), "ORCHID_7Q")).toBe(1);
+  expect(f.task().resumeCursors.codex).toBeTruthy();
+  expect(f.task().resumeCursors.codex).not.toBe(brokenCodexCursor);
+  expect(f.task().resumeCursors.claude).toBe(claudeCursor);
+}, { codex: { FAKE_CODEX_THREAD_IDS: "distinct" } }), hostTimeout(90_000));
 
 it("keeps today's fresh return on a Claude CLI that cannot refresh a resumed system prompt", () => fixture(async (f) => {
   await warmUp(f);

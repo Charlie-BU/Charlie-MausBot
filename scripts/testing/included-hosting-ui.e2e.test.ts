@@ -19,7 +19,7 @@ import { startFakeNetlify } from "../../server/testing/fake-netlify.ts";
 // @ts-expect-error the skill's helper is plain JavaScript with no types
 import { publish } from "../../skills/publish-to-netlify/deploy.mjs";
 import { runControlOmb } from "../control-omb.ts";
-import { agentBrowser, sessionEnv, UI_TOOLS_DIR, type UiHandle } from "./control-omb-ui.ts";
+import { agentBrowser, OPEN_SIDEBAR_TOOLS, sessionEnv, UI_TOOLS_DIR, type UiHandle } from "./control-omb-ui.ts";
 import { fixtureApi } from "./preview-fixture.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
@@ -85,7 +85,8 @@ async function until<T>(probe: () => Promise<T> | T, what: string, timeoutMs = 3
     const shot = async (name: string) => { await new Promise((done) => setTimeout(done, 500)); await ui("screenshot", "--out", join(evidenceDir, `${name}.png`)); };
     const press = (selector: string) => evaluate(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) return false; el.click(); return true; })()`);
     const openPage = async () => {
-      if (!await press('[data-sidebar-nav="published-apps"]')) throw new Error("the Tools section has no Published apps entry");
+      await until(() => evaluate(OPEN_SIDEBAR_TOOLS), "the sidebar tools menu");
+      await until(() => press('[role="menuitem"][data-menu-key="published-apps"]'), "the Published apps entry");
       await until(() => evaluate(`Boolean(document.querySelector('[data-published-apps]:not([data-published-apps="loading"])'))`), "the Published apps page to load");
     };
     const reopen = async () => { await press('button[aria-label="Back"]'); await openPage(); };
@@ -94,7 +95,6 @@ async function until<T>(probe: () => Promise<T> | T, what: string, timeoutMs = 3
     const buttons = (card: string) => evaluate(`[...document.querySelectorAll('${card} button')].map((one) => one.getAttribute("aria-label") ?? one.textContent.trim())`) as Promise<string[]>;
     mkdirSync(evidenceDir, { recursive: true });
     await viewport(1280, 860);
-    await until(() => evaluate(`Boolean(document.querySelector('[data-sidebar-nav="published-apps"]'))`), "the Tools section's Published apps entry");
 
     // Nothing published yet: the page already says what the plan includes.
     await openPage();
@@ -152,7 +152,7 @@ async function until<T>(probe: () => Promise<T> | T, what: string, timeoutMs = 3
 
     // Preview: the bot's chat on the left, the included app on the right, in the same sandbox as any published site.
     await press(`${card(bakeryKey)} button[aria-label="Preview Bakery order page"]`);
-    await until(() => evaluate(`Boolean(document.querySelector('aside[data-app-preview] iframe[data-app-preview-frame]') && document.querySelector('textarea[aria-label="Message Pepper"]'))`), "the preview beside Pepper's chat");
+    await until(() => evaluate(`Boolean(document.querySelector('aside[data-app-preview] iframe[data-app-preview-frame]') && document.querySelector('[role=textbox][aria-label="Message Pepper"]'))`), "the preview beside Pepper's chat");
     expect(await evaluate(`(() => { const frame = document.querySelector('aside[data-app-preview] iframe'); return [frame.getAttribute("src"), frame.getAttribute("sandbox")]; })()`))
       .toEqual([bakery.body.url, "allow-scripts allow-same-origin allow-forms allow-popups"]);
     await until(() => shows("Order before noon for same-day pickup."), "the framed app's own text");

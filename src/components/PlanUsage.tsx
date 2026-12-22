@@ -10,6 +10,7 @@ import { formatPlanSpend, type PlanSpend } from "@/lib/plan-spend";
 import { useSharedClock } from "@/lib/shared-clock";
 
 interface PlanWindow {
+  meter?: string;
   available: boolean;
   remainingPercent: number | null;
   usedPercent: number | null;
@@ -131,6 +132,7 @@ function WindowRow({
       {window.available && headline ? (
         <div className="min-w-0">
           <div className="flex flex-wrap items-baseline gap-x-2 text-[13px] text-bui-ink">
+            {window.meter && <span className="min-w-0 break-words">{window.meter}</span>}
             <span className="tabular-nums">{headline}</span>
             {detail && <span data-plan-spend className="text-[12px] tabular-nums text-bui-muted">{detail}</span>}
             {when && <span className="text-[12px] text-bui-muted">{t("planUsage.resetsIn", { when })}</span>}
@@ -138,7 +140,7 @@ function WindowRow({
           <div
             className="mt-1 h-1.5 overflow-hidden rounded-full bg-bui-inset"
             role="meter"
-            aria-label={label}
+            aria-label={window.meter ? `${window.meter} ${label}` : label}
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={Math.round(Math.min(100, Math.max(0, used)))}

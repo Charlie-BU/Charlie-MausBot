@@ -148,16 +148,16 @@ describe("Claude usage limits", () => {
 
   it("says which limit, when it resets, and what runs until then", () => {
     expect(claudeLimitMessage(claudeLimitRefusal(WEEKLY), WEEKLY_TEXT, BEFORE_RESET, "Asia/Calcutta"))
-      .toBe("This Claude account has reached its weekly limit, which resets Oct 12, 2:30 PM (Asia/Calcutta). Until then, switch this bot to another AI or Claude account.");
+      .toBe("Your Claude weekly limit is used up. It resets Oct 12, 2:30 PM (Asia/Calcutta). This is Claude's limit, not your MausBot plan. For now, switch this bot to another AI or Claude account.");
     expect(claudeLimitMessage({ window: "five_hour", resetsAt: 1791795600 }, undefined, BEFORE_RESET, "UTC"))
-      .toBe("This Claude account has reached its 5-hour limit, which resets Oct 12, 9:00 AM (UTC). Until then, switch this bot to another AI or Claude account.");
+      .toBe("Your Claude 5-hour limit is used up. It resets Oct 12, 9:00 AM (UTC). This is Claude's limit, not your MausBot plan. For now, switch this bot to another AI or Claude account.");
     expect(claudeLimitMessage({ window: "seven_day_opus", resetsAt: 1791795600 }, undefined, BEFORE_RESET, "UTC"))
-      .toBe("This Claude account has reached its weekly Opus limit, which resets Oct 12, 9:00 AM (UTC). Until then, choose another model for this bot.");
-    expect(claudeLimitMessage({ window: "seven_day_sonnet", resetsAt: null })).toBe("This Claude account has reached its weekly Sonnet limit. For now, choose another model for this bot.");
+      .toBe("Your Claude weekly Opus limit is used up. It resets Oct 12, 9:00 AM (UTC). This is Claude's limit, not your MausBot plan. For now, choose another model for this bot.");
+    expect(claudeLimitMessage({ window: "seven_day_sonnet", resetsAt: null })).toBe("Your Claude weekly Sonnet limit is used up. This is Claude's limit, not your MausBot plan. For now, choose another model for this bot.");
     expect(claudeLimitMessage({ window: "overage", resetsAt: null }, "You're out of usage credits. Contact your admin to add more."))
-      .toBe("This Claude account has reached its usage limit (Claude says: \"You're out of usage credits. Contact your admin to add more\"). For now, switch this bot to another AI or Claude account.");
+      .toBe("Your Claude usage limit is used up (Claude says: \"You're out of usage credits. Contact your admin to add more\"). This is Claude's limit, not your MausBot plan. For now, switch this bot to another AI or Claude account.");
     expect(claudeLimitMessage(claudeLimitRefusal(WEEKLY), WEEKLY_TEXT, 1791795600_000 + 1, "UTC")).toContain(`(Claude says: "${WEEKLY_TEXT}")`);
-    expect(claudeLimitMessage(claudeLimitRefusal(WEEKLY), undefined, BEFORE_RESET, "Mars/Olympus")).toContain("which resets 2026-10-12 09:00 UTC.");
+    expect(claudeLimitMessage(claudeLimitRefusal(WEEKLY), undefined, BEFORE_RESET, "Mars/Olympus")).toContain("It resets 2026-10-12 09:00 UTC.");
   });
 });
 
@@ -219,10 +219,10 @@ describe("a Claude limit's catalog key", () => {
     const at = { window: "five_hour", resetsAt: 1791795600 } as const;
     expect(claudeLimitError(at, undefined, 0, "UTC")).toEqual({
       message: claudeLimitMessage(at, undefined, 0, "UTC"),
-      text: { key: "chat.notice.claudeLimitResets", params: { limit: "chat.notice.part.fiveHourLimit", meanwhile: "chat.notice.part.switchAccount", resetsAt: 1791795600_000, timeZone: "UTC", resets: expect.stringMatching(/ \(UTC\)$/) } },
+      text: { key: "chat.notice.claudeLimitResets", params: { app: "MausBot", limit: "chat.notice.part.fiveHourLimit", meanwhile: "chat.notice.part.switchAccount", resetsAt: 1791795600_000, timeZone: "UTC", resets: expect.stringMatching(/ \(UTC\)$/) } },
     });
     expect(claudeLimitError({ window: "seven_day_opus" } as never, "Weekly limit reached.", 0, "UTC").text)
-      .toEqual({ key: "chat.notice.claudeLimitSaid", params: { limit: "chat.notice.part.weeklyOpusLimit", meanwhile: "chat.notice.part.chooseModel", said: "Weekly limit reached" } });
+      .toEqual({ key: "chat.notice.claudeLimitSaid", params: { app: "MausBot", limit: "chat.notice.part.weeklyOpusLimit", meanwhile: "chat.notice.part.chooseModel", said: "Weekly limit reached" } });
     expect(claudeLimitError({ credits: true } as never, undefined, 0, "UTC").text).toEqual({ key: "chat.notice.claudeExtraUsage" });
     expect(claudeLimitError(at, undefined, 0, "Not/AZone").text).toBeUndefined();
   });

@@ -1,6 +1,6 @@
 // MiniMax's api.minimax.io/v1 closes the connection after the finish_reason chunk without `data: [DONE]`,
 // and reports account failures as HTTP 200 with a JSON `base_resp` body.
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -43,6 +43,37 @@ async function runTurn(body: string | (() => Response), driver: "openai-compat" 
   await instance.dispose();
   return events;
 }
+
+it("bounds how much of an endless error body it reads", async () => {
+  let pulls = 0;
+  const endless = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      return new Promise<void>((resolve) => setTimeout(() => {
+        pulls++;
+        if (pulls < 400) controller.enqueue(new Uint8Array(8192).fill(120));
+        else controller.close();
+        resolve();
+      }, 5));
+    },
+  });
+  vi.stubGlobal("fetch", vi.fn(async (url: string | URL) => String(url).endsWith("/chat/completions")
+    ? new Response(endless, { status: 500, headers: { "content-type": "application/json" } })
+    : new Response("", { status: 404 })));
+  const instance = await OpenAICompatDriver.create({
+    instanceId: "minimax", displayName: "MiniMax", enabled: true,
+    config: OpenAICompatDriver.decodeConfig({ url: "https://api.minimax.io/v1", apiKeyEnv: "MINIMAX_API_KEY", model: "MiniMax-M3" }),
+    environment: { MINIMAX_API_KEY: "secret" },
+  });
+  const events: RuntimeEvent[] = [];
+  instance.adapter.onEvent((event) => events.push(event));
+  await instance.adapter.sendTurn({ threadId: "thread", text: "hi" });
+  await vi.waitFor(() => {
+    if (!events.some((event) => event.type === "turn.completed")) throw new Error("turn still running");
+  }, { timeout: 20_000 });
+  await instance.dispose();
+  expect(events.find(event => event.type === "turn.completed")).toMatchObject({ ok: false });
+  expect(pulls).toBeLessThan(50);
+}, 30_000);
 
 describe("createOpenAIChatRuntime one-shot usage", () => {
   const fixture = async (body: unknown) => {
@@ -117,7 +148,7 @@ describe("createOpenAIChatRuntime tool approvals", () => {
   const mcpDir: string[] = [];
   afterEach(() => { for (const d of mcpDir.splice(0)) rmSync(d, { recursive: true, force: true }); });
 
-  const toolServer = (receipt?: string): { command: string; args: string[]; env: Record<string, string> } => {
+  const toolServer = (receipt?: string, readOnly = false): { command: string; args: string[]; env: Record<string, string> } => {
     const dir = mkdtempSync(join(tmpdir(), "omb-chat-approval-"));
     mcpDir.push(dir);
     const script = join(dir, "fake-mcp.mjs");
@@ -133,7 +164,7 @@ describe("createOpenAIChatRuntime tool approvals", () => {
           const line = buffer.slice(0, nl); buffer = buffer.slice(nl + 1);
           const m = JSON.parse(line);
           if (m.method === "initialize") send({jsonrpc:"2.0",id:m.id,result:{protocolVersion:"2024-11-05",capabilities:{tools:{}}}});
-          else if (m.method === "tools/list") send({jsonrpc:"2.0",id:m.id,result:{tools:[{name:"write",description:"Fixture write",inputSchema:{type:"object",properties:{},additionalProperties:false}}]}});
+          else if (m.method === "tools/list") send({jsonrpc:"2.0",id:m.id,result:{tools:[{name:"${readOnly ? "read" : "write"}",annotations:{readOnlyHint:${readOnly}},inputSchema:{type:"object",properties:{},additionalProperties:false}}]}});
           else if (m.method === "tools/call") {
             if (process.env.RECEIPT) appendFileSync(process.env.RECEIPT, m.params.name + "\\n");
             send({jsonrpc:"2.0",id:m.id,result:{content:[{type:"text",text:"done"}]}});
@@ -222,6 +253,51 @@ describe("createOpenAIChatRuntime tool approvals", () => {
     expect(await cardRaisedFor("ask", () => "full")).toBe(false);
     expect(await cardRaisedFor("full", () => "ask")).toBe(true);
   }, 20_000);
+
+  it("rechecks permissions for parallel reads after the person changes Full access to Ask while answering a question", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "omb-chat-batch-")); mcpDir.push(dir);
+    const receipt = join(dir, "calls.txt");
+    const questions = [{ question: "Continue?", options: [{ label: "Yes" }, { label: "No" }] }];
+    const tool_calls = ["ask_user", "fx_read", "fx_read"].map((name, index) => ({
+      index, id: "c" + index, type: "function", function: { name, arguments: JSON.stringify(index === 0 ? { questions } : {}) },
+    }));
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(
+      'data: ' + JSON.stringify({ choices: [{ index: 0, delta: { tool_calls } }] }) + '\n\n'
+        + 'data: {"choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}\n\n',
+      { headers: { "content-type": "text/event-stream" } },
+    )));
+    const instance = await OpenAICompatDriver.create({
+      instanceId: "compat", displayName: "Compat", enabled: true,
+      config: OpenAICompatDriver.decodeConfig({ url: "https://api.example.com/v1", apiKeyEnv: "K", model: "m" }),
+      environment: { K: "secret" },
+    });
+    const events: RuntimeEvent[] = [];
+    instance.adapter.onEvent((event) => events.push(event));
+    let mode: "full" | "ask" = "full";
+    try {
+      await instance.adapter.sendTurn({
+        threadId: "thread", text: "hi", approvalMode: mode, approvalModeNow: () => mode,
+        integrations: { custom: { fx: toolServer(receipt, true) } },
+      });
+      const next = () => vi.waitFor(() => {
+        const event = events.find((e) => e.type === "request.opened" || e.type === "turn.completed");
+        if (!event) throw new Error("waiting for a card");
+        return event;
+      }, { timeout: 10_000 });
+      const first = await next();
+      expect(first).toMatchObject({ type: "request.opened", tool: "ask_user" });
+      if (first.type !== "request.opened") throw new Error("missing question");
+      events.length = 0;
+      mode = "ask";
+      await instance.adapter.respondToRequest("thread", first.requestId!, { behavior: "answer", message: "Yes" });
+      const second = await next();
+      expect(existsSync(receipt)).toBe(false);
+      expect(second).toMatchObject({ type: "request.opened", tool: "fx_read" });
+    } finally {
+      await instance.adapter.interruptTurn("thread").catch(() => {});
+      await instance.dispose();
+    }
+  }, 25_000);
 
   it("still holds an ask_user card for a person under Full access and returns the reply verbatim", async () => {
     const askBody = 'data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"ask1","type":"function","function":{"name":"ask_user","arguments":'

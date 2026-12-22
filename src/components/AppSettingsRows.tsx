@@ -15,7 +15,7 @@ import { UpdateCard } from "./UpdateIndicator";
 import { MoreText, SettingRow, SettingsGroup, SettingsRows, Switch } from "./SettingsPrimitives";
 import { LearnedSkillsSettings } from "./ShareLearnedSkillsSettings";
 import { effortLabel } from "./ModelPicker";
-import { EFFORT_LEVELS, isEffortLevel } from "../../shared/wire";
+import { GLOBAL_EFFORT_LEVELS } from "../../shared/wire";
 import { setColorUserBubbles, useColorUserBubbles } from "@/lib/user-bubble-preference";
 import { setPinnedCircles, setUniversalPins, usePinnedCircles, useUniversalPins } from "@/lib/sidebar-preferences";
 import { setShowRunCard, useShowRunCard } from "@/lib/run-card-preferences";
@@ -157,7 +157,7 @@ function useNewBotEffort() {
     try {
       const config: ConfigStatus = await api("/api/config", {
         method: "PATCH",
-        body: JSON.stringify({ newBots: { effort: isEffortLevel(value) ? value : null } }),
+        body: JSON.stringify({ newBots: { effort: GLOBAL_EFFORT_LEVELS.find((level) => level === value) ?? null } }),
       });
       dispatch({ type: "configStatus", config });
     } catch (cause) {
@@ -178,7 +178,7 @@ function NewBotEffortSelect({ effort, className }: { effort: ReturnType<typeof u
       onChange={(event) => void effort.save(event.target.value)}
     >
       <option value="">{t("settings.newBotEffort.default")}</option>
-      {EFFORT_LEVELS.map((level) => (
+      {GLOBAL_EFFORT_LEVELS.map((level) => (
         <option key={level} value={level}>
           {effortLabel(level)}
         </option>

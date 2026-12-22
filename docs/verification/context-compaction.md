@@ -1,5 +1,49 @@
 # Conversation context compaction
 
+## Who compacts
+
+An engine that keeps its own session and compacts it (Claude Code, Codex:
+`nativeCompaction` in the driver's capabilities) is left to do so. OpenMausBot
+does not summarize such a conversation before a turn, does not replace its
+session, and shows the engine's compaction as a note in the chat when the
+engine reports it (Claude Code's `compact_boundary`, Codex's
+`contextCompaction` item). **Compact now** asks the engine first: for Claude
+Code that is its own `/compact` on a fork of the session, as for a warm
+summary below, and the conversation moves to that fork. For Codex it is
+`thread/compact/start` on the app-server the last turn left running, in place:
+the conversation stays on its thread, nothing is resent and no summary is
+written. It runs only on that kept process (it never starts one), and only when
+the conversation's next message would carry on the same thread, as it would
+after the same checks a message makes before it reuses the process (the same
+Codex account, config.toml and CLI, the thread's provider). The usage Codex
+reports for it is recorded; when it sends no usage notification the row has no
+tokens and no cost (a fallback, not an estimate), and the context
+reading from before it is dropped (the meter shows nothing until the next turn
+reports one). With `context.compactAt` set, Compact now on Codex folds instead.
+
+OpenMausBot's own fold (below) is what compacts in every other case:
+
+- an engine with no compaction of its own that OpenMausBot is told of (the API
+  models, Pi, Muse Code, ACP agents);
+- a session its engine left uncompacted: the last measured prompt is within
+  10,000 tokens or 5% (whichever is closer) of the model's window, or of
+  `OMB_CLAUDE_AUTOCOMPACT` when that is lower (190,000 by default). Claude Code
+  compacts about 33,000 tokens below that point and Codex at 90% of its
+  window, so a healthy session never reads this high;
+- Claude Code with `DISABLE_AUTO_COMPACT` or `DISABLE_COMPACT` in the
+  account's environment: the fold runs at the thresholds under Bounds;
+- `context.compactAt` set in config.json: the fold runs there for every
+  engine, as it did before engines were left to compact themselves;
+- Compact now when the engine cannot run its own (no session open or parked,
+  a Claude Code too old to fork, a Codex whose app-server was closed, whose
+  next message would not carry on its thread, or with `context.compactAt` set).
+
+```sh
+pnpm exec vitest run server/host/conversation-compaction.test.ts server/context-compaction.e2e.test.ts
+```
+
+## OpenMausBot's fold
+
 Long direct conversations can summarize older exchanges before the next turn.
 The full transcript, its branches and attachments are retained. The new session
 gets a bounded summary plus recent exchanges; later turns resume that session.
@@ -35,12 +79,20 @@ the idle gap after the turn before, while the prompt cache is still warm, so
 the next turn starts small.
 
 - **When:** a direct conversation (not a room or a routine's run) whose turn
-  ended with 100k tokens or more of context gets one about 3 minutes later. A
-  conversation at 80% or more of where Claude Code summarizes by itself
-  (`OMB_CLAUDE_AUTOCOMPACT`, 200,000 by default) gets one about 10 seconds
-  later, because its next turn would summarize anyway. For other engines,
-  OpenMausBot's own fold runs while idle once the conversation is at 85% of
-  the threshold its next turn would fold at.
+  ended with 100k tokens or more of context gets one about 3 minutes later.
+  Claude Code summarizes by itself about 33,000 tokens below
+  `OMB_CLAUDE_AUTOCOMPACT` (200,000 by default, so near 167k). A conversation
+  within 27,000 tokens of that point (140k) gets its summary about 10 seconds
+  after the turn, since one more turn of tool work can reach that point; a
+  message sent meanwhile is not held up and the summary is dropped, and
+  after one dropped that way the conversation goes back to the 3 minutes
+  until a summary is written. Within
+  7,000 tokens of it (160k) it starts one second after the turn, because the next turn
+  would summarize anyway; a message sent meanwhile shows "context compaction
+  started (auto)" and its turn starts when the summary is written (at most 3
+  minutes, then the turn goes on without it). For an engine
+  OpenMausBot folds for, the fold runs while idle once the conversation is at
+  85% of the threshold its next turn would fold at.
 - **Claude Code:** `/compact` with instructions to keep the person's latest
   requests and every open question (open question cards are named), on a
   fork of the session (`--resume <session> --fork-session`) launched with
@@ -167,7 +219,7 @@ The fixture proves a warm process is kept below the threshold or with
 automatic compaction off, and replaced after Compact now and above 90%, and
 that another member's turn replaces a bot's process and clears its warning.
 
-### Room sessions (off by default, Claude Code only)
+### Room sessions (off by default, Claude Code and Codex)
 
 With `"context": { "roomSessions": true }` in config.json (or
 `PATCH /api/config`; `OMB_ROOM_SESSIONS=1` / `0` wins over the file), a room
@@ -183,12 +235,23 @@ and with it afterwards. (A digest row is only given a file list where a
 turn took a checkpoint, which room turns do not; it would be sent again
 too.) With the setting off nothing is remembered or computed.
 
-Only Claude Code is covered, and only when all of these hold: the CLI is new
-enough to declare strict resume (2.1.267), and the turn mounts the
-engine-hook channel (on unless `OMB_HOOKS=0`), which is how the harness hears
-that the engine compacted a session. Codex, ACP agents, Pi, Muse Code and the
-API models keep the call described above whatever the setting says, and so
-does Claude Code without the hook channel.
+Claude Code is covered only when its CLI is new enough to declare strict resume
+(2.1.267) and the turn mounts the engine-hook channel (on unless `OMB_HOOKS=0`),
+which is how the harness hears that it compacted a session. Codex needs no hook
+channel: its app-server reports compaction directly. Its first turn starts an
+ephemeral thread; a following delta reuses that thread only while its warm
+app-server holds it, without `thread/resume`. A cold start instead sends the
+whole window to a new ephemeral thread, with no failed-resume notice. ACP
+agents, Pi, Muse Code and the API models keep the call described above whatever
+the setting says, and so does Claude Code without the hook channel.
+
+On Codex 0.177.4 and newer, a warm room sends its current Skills index as
+application context on each turn. Compaction restores that context without
+restoring an older index from the launch instructions. Older or unrecognized
+versions start a fresh thread when the index changes. Changes to the
+requester, profile, standing rules, Team memory, connected app permissions
+(including allowed accounts), or saved browser logins start a fresh thread
+before the next prompt is sent.
 
 Every other turn is the call described above, unchanged:
 
@@ -199,11 +262,12 @@ Every other turn is the call described above, unchanged:
 | Its last turn failed, was stopped, held, timed out, or ended in another session than it began in | whole transcript |
 | Compact now, or the automatic 90% threshold | whole transcript, fresh session, the usual line |
 | **Claude Code compacted the session** (`PreCompact`, `SessionStart` with source `compact`) | whole transcript on the same warm session: it holds the CLI's summary now, not the room's lines. Also for a turn that was running when it compacted |
-| Its last measured context here is at 80% or more of where the engine compacts (`OMB_CLAUDE_AUTOCOMPACT`, 200,000 tokens by default; the model's window when that is `auto` or `off`) | whole transcript, so no delta is handed to a session about to compact |
+| **Codex compacted the session** (`context.compacted`) | whole transcript on a new ephemeral session. Also for a turn that was running when it compacted |
+| Its last measured context here is at 80% or more of where the engine compacts (for Claude Code, `OMB_CLAUDE_AUTOCOMPACT`, 200,000 tokens by default or the model's window when that is `auto` or `off`; for Codex, the measured model window, as `OMB_CLAUDE_AUTOCOMPACT` does not control Codex room sessions) | whole transcript, so no delta is handed to a session about to compact |
 | **Its measured context here is lower than after its turn before, in the same native session** | whole transcript. A session's context only grows from one turn's end to the next, so it was compacted, trimmed or replaced, whatever the hooks said |
 | Its last turn here ended more than ten minutes ago (the driver's own idle time, counted from when that turn ended, however long it ran) | whole transcript |
 | It missed more lines than the window holds | whole transcript |
-| Its model, folder, instructions, approval level, tools, connections or `claudeUserMcp` changed, or the engine instance was reloaded | whole transcript |
+| Its model, folder, standing rules, approval level, tools, connections or `claudeUserMcp` changed, Claude Code's stable instructions changed, or the engine instance was reloaded | whole transcript |
 | A guest's turn | whole transcript, nothing remembered |
 
 A compaction is therefore noticed in two ways: the engine's hook says so
@@ -270,6 +334,7 @@ room says it holds; what that costs has not been measured.
 
 ```sh
 pnpm exec vitest run server/room-sessions.e2e.test.ts
+pnpm exec vitest run server/codex-room-history.e2e.test.ts
 pnpm exec vitest run server/host/room-sessions.test.ts server/host/room-transcript.test.ts server/room-context-settings.test.ts
 ```
 
@@ -287,6 +352,12 @@ CLI compacts the session (its hooks reach the harness with the room's thread
 and the member) the next turn is the whole window again. No real engine
 runs: what a live Claude Code session costs across a resume is not measured
 here.
+
+The Codex fixture likewise uses the fake app-server. It proves one ephemeral
+`thread/start` and no `thread/resume` across two warm turns, a full-window cold
+start after that process exits, and a full-window new ephemeral session after
+`context.compacted`. It does not run a real Codex app-server.
+
 ## ACP agents' own readings
 
 An ACP agent reports how full its context is (`usage_update`: `used`, and the
@@ -373,11 +444,13 @@ those at the top level. A URL inside a command is left as the command ran.
 `context` settings in config.json are optional. `autoCompact: false` disables
 automatic folding, `compactAt` is a fraction below 1 or a token count, and
 `rebuildBytes` controls replay size (default 24,000 bytes). Context-only settings
-do not reload provider processes. The default threshold is 80% of the known
+do not reload provider processes. For an engine that does not compact itself
+the default threshold is 80% of the known
 model window; a real latest-prompt measurement wins over a transcript estimate,
 except an ACP agent's own reading, which is shown and does not time compaction.
 Summed input tokens across tool rounds are never treated as context size.
-For Claude, the threshold and post-compaction regrowth floor also leave 10%
+For Claude with a `compactAt` set or its own compaction switched off, the
+threshold and post-compaction regrowth floor also leave 10%
 headroom below the selected account's numeric native-compaction setting.
 That account's setting takes precedence over the inherited launch environment.
 Native `auto`/`off` settings supply no known numeric bound; other engines keep

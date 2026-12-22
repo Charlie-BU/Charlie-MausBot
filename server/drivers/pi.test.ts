@@ -12,6 +12,7 @@ import { publishedMessages, replyProblems } from "../harness/text-items.testkit.
 import { caseTokens, LIVE_REPLY_CASES, liveReplyScripts } from "../testing/live-reply-cases.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { encodeInjectId, localHost } from "./local-inject.ts";
+import { agentsStartupMs } from "./chat-mcp-tools.ts";
 import { buildMcpServers } from "./pi-mcp-servers.ts";
 import {
   applyPiLocalCatalog,
@@ -22,6 +23,7 @@ import {
   PiDriver,
   PiRpcChunks,
   piLineReader,
+  piThinkingLevel,
   preferPiInjectRows,
   splitPiModel,
   updatePiModelCatalog,
@@ -191,7 +193,7 @@ describe("buildMcpServers", () => {
     });
     expect(servers).toEqual({
       composio: { command: "node", args: ["c"], env: { A: "1" } },
-      agents: { command: "node", args: ["a"], env: { B: "2" } },
+      agents: { command: "node", args: ["a"], env: { B: "2" }, startupMs: agentsStartupMs() },
       phone: { command: "node", args: ["p"], env: {} },
     });
   });
@@ -615,14 +617,14 @@ describe("PiDriver turns (fake CLI)", () => {
     expect(second.message).toBe("Standing rules.\n\nMemory: likes quiet hours.\n\nsecond");
   });
 
-  it("re-anchors the full prompt after eight bare turns on one session", async () => {
+  it("re-anchors the full prompt after twenty-four bare turns on one session", async () => {
     const dir = mkdtempSync(join(tmpdir(), "omb-pi-reanchor-"));
     const dump = join(dir, "dump.jsonl");
     await create(undefined, { FAKE_PI_DUMP: dump });
     const threadId = "t-pi-reanchor-" + randomUUID();
     const messages: string[] = [];
     let cursor: string | undefined;
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 26; i++) {
       const { turnId } = await instance.adapter.sendTurn({
         threadId,
         text: "turn " + i,
@@ -641,9 +643,9 @@ describe("PiDriver turns (fake CLI)", () => {
     }
     const full = "Standing rules.\n\nMemory: likes quiet hours.";
     expect(messages[0]).toBe(full + "\n\nturn 0");
-    for (let i = 1; i <= 8; i++) expect(messages[i]).toBe("turn " + i);
-    expect(messages[9]).toBe(full + "\n\nturn 9");
-  });
+    for (let i = 1; i <= 24; i++) expect(messages[i]).toBe("turn " + i);
+    expect(messages[25]).toBe(full + "\n\nturn 25");
+  }, 120_000);
 
   it("fails the turn and writes no receipt when pi rejects the prompt", async () => {
     const dir = mkdtempSync(join(tmpdir(), "omb-pi-prompt-reject-"));
@@ -758,6 +760,7 @@ describe("PiDriver turns (fake CLI)", () => {
     await create();
     expect(instance.adapter.capabilities.images).toBe(true);
     expect(instance.adapter.capabilities.effortLevels).toEqual(["none", "low", "medium", "high", "xhigh", "max"]);
+    expect(piThinkingLevel("ultra")).toBe("max");
   });
 
   it("pins reasoning effort via set_thinking_level after the model", async () => {

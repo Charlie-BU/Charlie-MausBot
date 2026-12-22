@@ -12,7 +12,8 @@ export const SETTINGS_HOW_TO_OPEN = "Settings opens from the menu under the pers
 
 export const SETTINGS_PLACES = [
   {"id":"page:overview","path":"Settings → (the place's own name, at the top)","words":["overview","place","status","version","domain","address","summary","概览","总览"]},
-  {"id":"page:bots","path":"Settings → Profile & bots","words":["all bots","bots","about you","about me","profile","new bots","defaults","effort","limits","rules","skills","个人","机器人","技能"]},
+  {"id":"page:bots","path":"Settings → Profile & bots","words":["all bots","bots","about you","about me","profile","new bots","defaults","effort","limits","rules","个人","机器人"]},
+  {"id":"page:skills","path":"Settings → Skills library","words":["skills","skill","library","skills library","技能","技能库","skills 库"]},
   {"id":"page:ai","path":"Settings → AI & models","words":["ai","models","model providers","providers","engines","api keys","keys","key","claude","codex","openai","anthropic","ollama","lm studio","local model","voice","images","cache","模型"]},
   {"id":"page:desktops","path":"Settings → Browser & sandbox","words":["bot desktops","computer","desktop","desktops","browser","built-in browser","proxy","socks5","private desktop","sandbox","docker","podman","container","vps","own server","浏览器","沙盒"]},
   {"id":"page:vault","path":"Settings → Vault","words":["vault","password","passwords","login","logins","secrets","1password","bitwarden","2fa","保险库","密码"]},
@@ -51,7 +52,7 @@ export const SETTINGS_PLACES = [
   {"id":"limits","path":"Settings → Profile & bots → Limits","words":["group turns","timeout","tool time limit","parallel threads","concurrency"]},
   {"id":"parallel","path":"Settings → Profile & bots → Limits → Parallel threads","words":["parallel","threads","concurrency"]},
   {"id":"group-turns","path":"Settings → Profile & bots → Limits → Group turns","words":["group","turns"]},
-  {"id":"skills","path":"Settings → Profile & bots → Skills","words":["skills","library"]},
+  {"id":"skills","path":"Settings → Skills library","words":["skills","library","技能库"]},
   {"id":"early","path":"Settings → Profile & bots → Early features","words":["experimental","early","preview","write their own skills"]},
   {"id":"all-bots","path":"Settings → Profile & bots","words":["all bots"]},
   {"id":"browser","path":"Settings → Browser & sandbox → Built-in browser","words":["browser","profiles","browser profiles","open sites","new browser"]},

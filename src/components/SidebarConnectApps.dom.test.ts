@@ -9,7 +9,7 @@ const inventory = vi.hoisted(() => ({ services: {} as Record<string, { connected
 
 vi.mock("@/state/store", async (original) => ({ ...await original<typeof import("@/state/store")>(), useStore: () => ({ state: initialState, dispatch: vi.fn() }) }));
 vi.mock("@/lib/connected-apps", () => ({ preloadConnectedApps: async () => ({ services: inventory.services, authoritative: true }) }));
-vi.mock("./bot-settings/useBotApps", () => ({ loadAppCards: async () => new Map([["github", { slug: "github", label: "GitHub", logo: null, domain: "github.com" }]]) }));
+vi.mock("./bot-settings/useBotApps", () => ({ loadAppCards: async () => new Map([["github", { slug: "github", label: "GitHub", logo: "https://logos.example/github.png", domain: "github.com" }]]) }));
 
 import { SidebarConnectApps } from "./SidebarConnectApps";
 
@@ -21,6 +21,7 @@ async function pill(services: Record<string, { connected: boolean }>, circle = f
   await act(async () => { root.render(createElement(SidebarConnectApps, { circle })); });
   await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
   const button = document.querySelector<HTMLButtonElement>('[data-sidebar-nav="apps"]')!;
+  expect(button.querySelector("img"), "the sidebar must not fetch logos for listed or connected apps").toBeNull();
   const seen = { label: circle ? button.getAttribute("aria-label") : button.firstElementChild!.textContent, faces: [...button.querySelectorAll("[data-app-face]")].map((face) => face.getAttribute("data-app-face")) };
   act(() => root.unmount());
   document.body.innerHTML = "";

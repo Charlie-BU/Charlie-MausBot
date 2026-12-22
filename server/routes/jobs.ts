@@ -17,6 +17,7 @@ const SETTLE_MS = 150;
 export interface JobRouteDeps {
   store: Pick<Store, "bot" | "botByThread" | "groupByThread" | "taskByThread" | "groupTaskByThread" | "onChange">;
   coordinator: Pick<Coordinator, "job">;
+  waitingForSignIn?(threadId: string): boolean;
   groupThreadIsWorking(groupId: string, threadId: string): boolean;
   viewerFor(auth: RequestAuth): Viewer;
   visibleTo(viewer: Viewer): VisibleSet;
@@ -34,9 +35,11 @@ export function createJobRoutes(deps: JobRouteDeps): RouteHandler {
     const bot = store.botByThread(threadId);
     if (bot) {
       const task = store.taskByThread(bot.id, threadId);
+      const waitingForSignIn = !task?.busy && deps.waitingForSignIn?.(threadId);
       return {
         kind: "bot", busy: task?.busy === true || task?.activity === "working" || task?.activity === "parked.computer",
-        ...(task?.activity ? { activity: task.activity } : {}), queued: hasQueuedSteeredMessages(bot.id, threadId) ? 1 : 0,
+        ...(waitingForSignIn ? { activity: "waiting-on-you", waitingForSignIn: true } : task?.activity ? { activity: task.activity } : {}),
+        queued: hasQueuedSteeredMessages(bot.id, threadId) ? 1 : 0,
       };
     }
     const group = store.groupByThread(threadId);

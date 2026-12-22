@@ -27,10 +27,10 @@ const reply = [
   snippets[4].split("\n").map(line => `    ${line}`).join("\n"),
   "This neighboring prose must never be copied with a block.",
 ].join("\n\n");
-const blocks = `Array.from(document.querySelectorAll('.chat-code-block')).filter(element => element.querySelector('pre') && element.querySelector('[data-code-plate]'))`;
+const blocks = `Array.from(document.querySelectorAll('.chat-code-block')).filter(element => element.querySelector('pre') && element.querySelector('.chat-code-actions'))`;
 // Each block's plate: Copy, then a menu with Wrap lines.
-const COPY = `[data-code-plate] > button`;
-const MENU = `[data-code-plate] button[aria-haspopup="menu"]`;
+const COPY = `.chat-code-actions button:has([role=status])`;
+const WRAP = `.chat-code-actions button[aria-pressed]`;
 
 async function connect(url: string) {
   const socket = new WebSocket(url);
@@ -122,8 +122,8 @@ async function connect(url: string) {
     // The notices (the Boat card and the like) are not this test's subject, and on a phone one covers the last block.
     await request("Page.addScriptToEvaluateOnNewDocument", { source: `try { for (const notice of ${JSON.stringify(NOTICES)}) localStorage.setItem(notice, "1"); } catch {}` });
     await request("Page.navigate", { url: preview.previewUrl });
-    await expect.poll(() => evaluate(`Boolean(document.querySelector('textarea[aria-label="Message Pepper"]'))`), { timeout: 120_000 }).toBe(true);
-    await evaluate(`document.querySelector('textarea[aria-label="Message Pepper"]').focus()`);
+    await expect.poll(() => evaluate(`Boolean(document.querySelector('[role=textbox][aria-label="Message Pepper"]'))`), { timeout: 120_000 }).toBe(true);
+    await evaluate(`document.querySelector('[role=textbox][aria-label="Message Pepper"]').focus()`);
     await request("Input.insertText", { text: "Show separate text and code examples" });
     await request("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
     await request("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
@@ -136,7 +136,7 @@ async function connect(url: string) {
     const geometry = () => evaluate(`(() => {
       const rect = element => { const r = element.getBoundingClientRect(); return { left:r.left, right:r.right, top:r.top, bottom:r.bottom, width:r.width, height:r.height }; };
       return { width:innerWidth, pageWidth:document.documentElement.scrollWidth, coarse:matchMedia('(pointer:coarse)').matches, hover:matchMedia('(hover:hover)').matches,
-        blocks:${blocks}.map(card => ({ ...rect(card), plateOpacity:getComputedStyle(card.querySelector('[data-code-plate]')).opacity, buttons:Array.from(card.querySelectorAll('[data-code-plate] button')).map(button=>({ ...rect(button), label:button.getAttribute('aria-label') })) })) };
+        blocks:${blocks}.map(card => ({ ...rect(card), plateOpacity:getComputedStyle(card.querySelector('.chat-code-actions')).opacity, buttons:Array.from(card.querySelectorAll('.chat-code-actions button')).map(button=>({ ...rect(button), label:button.getAttribute('aria-label') })) })) };
     })()`);
     const tapAt = async (point: { x: number; y: number }, touch: boolean) => {
       if (touch) {
@@ -147,8 +147,8 @@ async function connect(url: string) {
         await request("Input.dispatchMouseEvent", { type: "mouseReleased", ...point, button: "left", clickCount: 1 });
       }
     };
-    const tap = async (index: number, kind: "copy" | "menu", touch = true) => {
-      const selector = kind === "copy" ? COPY : MENU;
+    const tap = async (index: number, kind: "copy" | "wrap", touch = true) => {
+      const selector = kind === "copy" ? COPY : WRAP;
       let position: { x: number; y: number; hit: boolean };
       await expect.poll(async () => {
         position = await evaluate(`(async () => { const card=${blocks}[${index}]; const button=card.querySelector(${JSON.stringify(selector)}); if(!button) throw new Error('Missing ${kind} control'); button.scrollIntoView({behavior:'instant',block:'center',inline:'nearest'}); await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))); const before=button.getBoundingClientRect(); await new Promise(requestAnimationFrame); const r=button.getBoundingClientRect(); const x=r.left+r.width/2,y=r.top+r.height/2; const stable=Math.abs(before.x-r.x)<0.25&&Math.abs(before.y-r.y)<0.25; return {x,y,hit:stable&&button.contains(document.elementFromPoint(x,y))}; })()`);
@@ -156,32 +156,21 @@ async function connect(url: string) {
       }, { timeout: 10_000 }).toBe(true);
       await tapAt({ x: position!.x, y: position!.y }, touch);
     };
-    // Wrap lines lives in the block's menu, a sheet over the page.
-    const toggleWrap = async (index: number) => {
-      await tap(index, "menu");
-      const wrapItem = `document.querySelector('[role="menu"] [data-menu-key="wrap"]')`;
-      let point: { x: number; y: number } | null = null;
-      await expect.poll(async () => {
-        point = await evaluate(`(() => { const item=${wrapItem}; if(!item) return null; const r=item.getBoundingClientRect(); const x=r.left+r.width/2,y=r.top+r.height/2; return item.contains(document.elementFromPoint(x,y)) ? {x,y} : null; })()`);
-        return point !== null;
-      }, { timeout: 10_000 }).toBe(true);
-      await tapAt(point!, true);
-      await expect.poll(() => evaluate(`Boolean(${wrapItem})`), { timeout: 5_000 }).toBe(false);
-    };
+    const toggleWrap = (index: number) => tap(index, "wrap");
     for (const [width, height, touch] of [[1100, 900, false], [390, 844, true], [320, 740, true], [844, 390, true]] as const) {
       if (touch) await request("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
       await request("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: touch });
       await evaluate(`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
       await expect.poll(() => evaluate(`(async () => {
-        const card=${blocks}[0]; card.scrollIntoView({behavior:'instant',block:'start'});
+        const card=${blocks}[0].querySelector('.chat-code-actions'); card.scrollIntoView({behavior:'instant',block:'center'});
         await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
         const before=card.getBoundingClientRect(); await new Promise(requestAnimationFrame);
         const after=card.getBoundingClientRect();
-        return after.top>=0&&after.top<innerHeight/2&&Math.abs(before.top-after.top)<0.25;
+        return after.width>0&&after.top>=0&&after.bottom<=innerHeight&&Math.abs(before.top-after.top)<0.25;
       })()`), { timeout: 10_000 }).toBe(true);
       await expect.poll(() => evaluate("innerWidth")).toBe(width);
       // On touch the plates fade in; measure once they are fully shown.
-      if (touch) await expect.poll(() => evaluate(`${blocks}.every(card => getComputedStyle(card.querySelector('[data-code-plate]')).opacity === '1')`), { timeout: 5_000 }).toBe(true);
+      if (touch) await expect.poll(() => evaluate(`${blocks}.every(card => getComputedStyle(card.querySelector('.chat-code-actions')).opacity === '1')`), { timeout: 5_000 }).toBe(true);
       const layout = await geometry();
       receipts.geometry.push(layout);
       await screenshot(`${touch ? "touch" : "desktop"}-${width}.png`);
@@ -194,7 +183,7 @@ async function connect(url: string) {
         expect(card.right).toBeLessThanOrEqual(width);
         // Without hover the plate is always shown, so nothing needs a hover to be reached.
         if (touch) expect(card.plateOpacity).toBe("1");
-        expect(card.buttons.map((button: { label: string }) => button.label)).toEqual([expect.stringMatching(/^(?:Copy code|Copied to clipboard)$/), "More"]);
+        expect(card.buttons.map((button: { label: string }) => button.label)).toEqual(["Wrap long lines", "Download snippet as file", expect.stringMatching(/^(?:Copy code|Code copied) to clipboard$/)]);
         for (const button of card.buttons) {
           expect(button.left).toBeGreaterThanOrEqual(card.left);
           expect(button.right).toBeLessThanOrEqual(card.right);
@@ -227,7 +216,7 @@ async function connect(url: string) {
       await toggleWrap(index);
       await expect.poll(wraps).toEqual(snippets.map(() => "false"));
     }
-    const feedbackLayout = () => evaluate(`(() => { const card=${blocks}[0]; const button=card.querySelector(${JSON.stringify(MENU)}); const c=card.getBoundingClientRect(), b=button.getBoundingClientRect(); return {height:c.height,buttonWidth:b.width,buttonHeight:b.height,left:b.left-c.left,top:b.top-c.top}; })()`);
+    const feedbackLayout = () => evaluate(`(() => { const card=${blocks}[0]; const button=card.querySelector(${JSON.stringify(WRAP)}); const c=card.getBoundingClientRect(), b=button.getBoundingClientRect(); return {height:c.height,buttonWidth:b.width,buttonHeight:b.height,left:b.left-c.left,top:b.top-c.top}; })()`);
     const beforeFeedback = await feedbackLayout();
     // Both ways to copy refuse: the clipboard API, and the legacy execCommand a phone on plain http falls back to.
     await evaluate(`Object.defineProperty(navigator.clipboard, 'writeText', { configurable:true,value:async()=>{throw new Error('fixture denial');} }); Object.defineProperty(document, 'execCommand', { configurable:true,value:()=>false }); true`);
@@ -237,19 +226,20 @@ async function connect(url: string) {
     receipts.failureFeedback = true;
     await evaluate(`Object.defineProperty(navigator.clipboard, 'writeText', { configurable:true,value:window.fixtureClipboardWrite }); delete document.execCommand; true`);
     await tap(0, "copy");
-    await expect.poll(() => evaluate(`${blocks}[0].querySelector('[role="status"]')?.textContent`)).toBe("Copied to clipboard");
+    await expect.poll(() => evaluate(`${blocks}[0].querySelector('[role="status"]')?.textContent`)).toBe("Copied");
     expect(await feedbackLayout()).toEqual(beforeFeedback);
     receipts.successFeedback = true;
-    await expect.poll(() => evaluate(`${blocks}[0].querySelector('[role="status"]')?.textContent ?? null`), { timeout: 5_000 }).toBe(null);
+    await expect.poll(() => evaluate(`${blocks}[0].querySelector('[role="status"]')?.textContent ?? null`), { timeout: 5_000 }).toBe("Copy");
     expect(await feedbackLayout()).toEqual(beforeFeedback);
     receipts.feedbackLayoutStable = true;
     await request("Emulation.setTouchEmulationEnabled", { enabled: false });
     await request("Emulation.setDeviceMetricsOverride", { width: 1100, height: 900, deviceScaleFactor: 1, mobile: false });
-    await evaluate(`${blocks}[0].querySelector(${JSON.stringify(COPY)}).focus(); true`);
+    await evaluate(`${blocks}[0].querySelector(${JSON.stringify(WRAP)}).focus(); true`);
     await request("Input.dispatchKeyEvent", { type:"keyDown", key:"Tab", code:"Tab", windowsVirtualKeyCode:9 });
     await request("Input.dispatchKeyEvent", { type:"keyUp", key:"Tab", code:"Tab", windowsVirtualKeyCode:9 });
     const focus = await evaluate(`(() => { const el=document.activeElement, style=getComputedStyle(el);return {label:el.getAttribute('aria-label'),visible:el.matches(':focus-visible'),ring:style.outlineStyle!=='none'||style.boxShadow!=='none'}; })()`);
-    expect(focus.label).toBe("More");
+    await screenshot("keyboard-focus.png");
+    expect(focus.label).toBe("Download snippet as file");
     expect(focus.visible).toBe(true);
     expect(focus.ring).toBe(true);
     receipts.keyboardFocus = focus;

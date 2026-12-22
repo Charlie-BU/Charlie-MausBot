@@ -3,10 +3,12 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { launchVerificationServer, runControlOmb, type VerificationServer } from "../control-omb.ts";
 import { waitForExit } from "../../server/testing/cleanup.ts";
+import { NOTICES } from "../../src/lib/notices.ts";
 import { ensureUiBrowser } from "./control-omb-ui.ts";
+import { fixtureApi } from "./preview-fixture.ts";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const enabled = process.env.OMB_UI_E2E === "1";
@@ -58,6 +60,11 @@ async function connect(url: string) {
     if (!tools.chrome) throw new Error("This recipe needs the pinned Chrome for Testing");
     fixture = await launchVerificationServer({}, undefined, undefined, undefined, undefined, undefined, [], undefined, build);
     const { url, dataDir, logPath } = fixture.info;
+    const api = fixtureApi(url);
+    await api("PATCH", "/api/config", { language: "en" });
+    const { bots } = await api("GET", "/api/bots") as { bots: { id: string; defaultBot?: unknown }[] };
+    for (const starter of bots) if (starter.defaultBot) await api("PATCH", `/api/bots/${starter.id}`, { welcomed: true });
+    await runControlOmb(["new-bot", "--name", "Basil", "--url", url]);
     const { bot } = await runControlOmb(["new-bot", "--name", "Pepper", "--url", url]) as { bot: { id: string; activeTaskId: string } };
     const profile = join(dataDir, "chrome");
     mkdirSync(profile, { recursive: true });
@@ -79,13 +86,34 @@ async function connect(url: string) {
       if (value.exceptionDetails) throw new Error(value.exceptionDetails.text);
       return value.result.value;
     };
+    const composer = '[role=textbox][aria-label="Message Pepper"]';
+    const point = (selector: string) => evaluate(`(async () => {
+      const el = document.querySelector(${JSON.stringify(selector)});
+      if (!el) return null;
+      const {left, top, width, height} = el.getBoundingClientRect();
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const now = el.getBoundingClientRect();
+      if (left !== now.left || top !== now.top || width !== now.width || height !== now.height) return null;
+      const x = left + width / 2, y = top + height / 2;
+      return width && height && el.contains(document.elementFromPoint(x, y)) ? {x, y} : null;
+    })()`);
+    const tap = async (selector: string) => {
+      let target: { x: number; y: number } | null = null;
+      await expect.poll(async () => target = await point(selector), { timeout: 20_000, message: selector }).not.toBeNull();
+      await request("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [target] });
+      await request("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    };
+    const openChat = async () => {
+      await tap(`[data-sidebar-bot-row="${bot.id}"]`);
+      await expect.poll(() => point(composer), { timeout: 20_000 }).not.toBeNull();
+    };
     await request("Page.enable");
-    await request("Page.addScriptToEvaluateOnNewDocument", { source: "localStorage.setItem('omb-analytics-opt-out','1');localStorage.setItem('omb-email-gate','skipped');localStorage.setItem('grok-move-2026-11','1');localStorage.setItem('teams-2026-11b','1');localStorage.setItem('modelgo-offer-2026-11','1');" });
+    await request("Page.addScriptToEvaluateOnNewDocument", { source: `localStorage.setItem('omb-analytics-opt-out','1');localStorage.setItem('omb-email-gate','skipped');for (const id of ${JSON.stringify(NOTICES)}) localStorage.setItem(id,"1");` });
     await request("Runtime.enable");
     await request("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
     await request("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
     await request("Page.navigate", { url });
-    await expect.poll(() => evaluate("document.querySelector('[role=textbox][aria-label^=\"Message\"]') !== null"), { timeout: 20_000 }).toBe(true);
+    await openChat();
     // iOS zooms an editable field with small text when it receives focus.
     const touchTextSize = await evaluate("parseFloat(getComputedStyle(document.querySelector('.composer-editor')).fontSize)");
     expect(touchTextSize).toBeGreaterThanOrEqual(16);
@@ -94,35 +122,51 @@ async function connect(url: string) {
     expect(parsed.errors).toEqual([]);
     const installability = await request("Page.getInstallabilityErrors");
     expect(installability.installabilityErrors).toEqual([]);
-    await expect.poll(() => evaluate("document.querySelector('[role=textbox][aria-label^=\"Message\"]') !== null"), { timeout: 20_000 }).toBe(true);
     for (const [width, height, insets] of [[390, 844, { top: 44, bottom: 34, left: 0, right: 0 }],
       [844, 390, { top: 0, bottom: 21, left: 44, right: 44 }]] as const) {
       await request("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: true });
       await request("Emulation.setSafeAreaInsetsOverride", { insets });
-      const box = await evaluate(`(() => { const root=document.getElementById('root').getBoundingClientRect();
-        const input=document.querySelector('[role=textbox][aria-label^="Message"]').getBoundingClientRect();
-        return {overflow:document.documentElement.scrollWidth>innerWidth, top:input.top, bottom:input.bottom, left:input.left, right:input.right, height:root.height}; })()`);
-      expect(box.overflow).toBe(false);
-      expect(box.top).toBeGreaterThanOrEqual(insets.top);
-      expect(box.bottom).toBeLessThanOrEqual(height - insets.bottom);
-      expect(box.left).toBeGreaterThanOrEqual(insets.left);
-      expect(box.right).toBeLessThanOrEqual(width - insets.right);
+      await expect.poll(() => point(composer), { timeout: 5_000 }).not.toBeNull();
+      await vi.waitFor(async () => {
+        const box = await evaluate(`(() => {
+          const {top, bottom, left, right}=document.querySelector(${JSON.stringify(composer)}).getBoundingClientRect();
+          return {overflow:document.documentElement.scrollWidth>innerWidth, top, bottom, left, right}; })()`);
+        expect(box.overflow).toBe(false);
+        expect(box.top).toBeGreaterThanOrEqual(insets.top);
+        expect(box.bottom).toBeLessThanOrEqual(height - insets.bottom);
+        expect(box.left).toBeGreaterThanOrEqual(insets.left);
+        expect(box.right).toBeLessThanOrEqual(width - insets.right);
+      }, { timeout: 5_000 });
       const shot = await request("Page.captureScreenshot", { format: "png" });
       writeFileSync(`${logPath}.web-app-${width}.png`, Buffer.from(shot.data, "base64"));
     }
-    await evaluate("document.querySelector('[role=textbox][aria-label^=\"Message\"]').focus()");
+    await request("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+    await request("Emulation.setSafeAreaInsetsOverride", { insets: { top: 44, bottom: 34, left: 0, right: 0 } });
+    await tap(composer);
+    await expect.poll(() => evaluate(`document.activeElement.matches(${JSON.stringify(composer)})`), { timeout: 5_000 }).toBe(true);
     await request("Input.insertText", { text: "Phone web app fixture message" });
-    await request("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
-    await request("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+    await tap('button[aria-label="Send message"]');
     const settled = await runControlOmb(["wait", "--bot", bot.id, "--task", bot.activeTaskId, "--timeout", "25", "--url", url]) as { status: string };
     expect(settled.status).toBe("settled");
     await expect.poll(() => evaluate("document.body.textContent.includes('Phone web app fixture message')"), { timeout: 15_000 }).toBe(true);
+    const firstLoad = await evaluate("performance.timeOrigin");
     await request("Page.reload");
+    await expect.poll(() => evaluate("performance.timeOrigin"), { timeout: 20_000 }).not.toBe(firstLoad);
+    await openChat();
     await expect.poll(() => evaluate("document.body.textContent.includes('Phone web app fixture message')"), { timeout: 15_000 }).toBe(true);
-    const messages = await fetch(`${url}/api/threads/${bot.activeTaskId}/messages?limit=50`).then(r => r.json());
+    const messages = await api("GET", `/api/threads/${bot.activeTaskId}/messages?limit=50`);
     expect(messages.messages.filter((message: { role: string; text: string }) => message.role === "user" && message.text === "Phone web app fixture message")).toHaveLength(1);
     expect(await evaluate("caches.keys()" )).toEqual([]);
     expect(await evaluate("navigator.serviceWorker.getRegistrations().then(items=>items.length)")).toBe(0);
+    await tap(composer);
+    await expect.poll(() => evaluate(`document.activeElement.matches(${JSON.stringify(composer)})`)).toBe(true);
+    await request("Input.insertText", { text: "@Basil" });
+    await expect.poll(() => evaluate("document.activeElement.querySelector('.composer-mention-name')?.textContent")).toBe("Basil");
+    await request("Input.imeSetComposition", { text: "nihao", selectionStart: 5, selectionEnd: 5 });
+    await expect.poll(() => evaluate("document.activeElement.textContent")).toBe("@Basilnihao");
+    await request("Input.insertText", { text: "，你好" });
+    await expect.poll(() => evaluate("document.activeElement.textContent")).toBe("@Basil，你好");
+    expect(await evaluate("document.activeElement.querySelector('.composer-mention-name')?.textContent")).toBe("Basil");
     writeFileSync(`${logPath}.web-app.json`, JSON.stringify({ installability, platform: process.platform }, null, 2));
     console.log(`Web app evidence: ${logPath}.web-app.json`);
   } finally {

@@ -24,7 +24,8 @@ export function engineCheckError(name: string, message: string): string {
 
 export function engineCheckReason(message: string): AiTestReason {
   if (SIGNED_OUT.test(message)) return "signed_out";
-  return engineFailureKind(message) ?? "other";
+  const kind = engineFailureKind(message);
+  return kind && kind !== "image_content" ? kind : "other";
 }
 
 const running = new Map<string, Promise<EngineCheck>>();

@@ -2,12 +2,13 @@
 // at the bot's own level, unconfined and with OpenMausBot's tools, as the owner's request; the never-list still denies
 // what it names; once the mark is taken off the key can't go on in that thread; and a second admin switches it off.
 import { randomUUID } from "node:crypto";
-import { readFileSync, rmSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { connect, type Socket } from "node:net";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 
 import { launchVerificationServer, runControlOmb, type VerificationServer } from "../scripts/control-omb.ts";
+import { readRegistry } from "./testing/registry.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
 
 let fixture: VerificationServer | undefined;
@@ -43,7 +44,8 @@ async function ask(socketPath: string, command: string): Promise<any> {
 }
 
 it("runs a marked key's thread at the bot's level as the owner's work, keeps the never-list, and stops when the mark comes off", async () => {
-  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_VERSION: "2.1.284", FAKE_CLAUDE_MODE: "hang" });
+  const finish = join(process.env.HOME!, "finish-owner-turn");
+  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_VERSION: "2.1.284", FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: finish });
   const { url, dataDir } = fixture.info;
   const api = async (method: string, path: string, body?: unknown) => {
     const response = await fetch(url + path, { method, headers: { "content-type": "application/json", origin: url }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
@@ -72,7 +74,8 @@ it("runs a marked key's thread at the bot's level as the owner's work, keeps the
   expect(JSON.stringify(launch.prompt)).not.toContain("UNTRUSTED BOT API MESSAGE");
   expect(JSON.stringify(launch.systemPrompt)).toContain("marked as acting for them");
 
-  const task = ((await api("GET", "/api/bots")).bots as any[]).find((one) => one.id === bot.id).tasks.find((one: any) => one.botApi);
+  const task = readRegistry(dataDir).bots.find(candidate => candidate.id === bot.id).tasks.find((one: any) => one.botApi);
+  expect((await api("GET", "/api/bots")).bots.find((one: any) => one.id === bot.id).tasks.some((one: any) => one.botApi)).toBe(false);
   expect(task).toMatchObject({ botApi: true, botApiAsOwner: true, approvalMode: "full" });
   expect(task.outside).toBeUndefined();
 
@@ -81,9 +84,9 @@ it("runs a marked key's thread at the bot's level as the owner's work, keeps the
   expect(await ask(socketPath, "printf 'as owner'")).toMatchObject({ behavior: "allow" });
   expect(await ask(socketPath, "sudo rm -rf /etc")).toMatchObject({ behavior: "deny", message: expect.stringContaining("Blocked by the safety floor") });
 
-  await api("POST", `/api/bots/${bot.id}/interrupt`, { threadId: task.threadId });
-  await pending;
-  await expect.poll(async () => ((await api("GET", "/api/bots")).bots as any[]).find((one) => one.id === bot.id).tasks.find((one: any) => one.threadId === task.threadId).busy, { timeout: hostTimeout(20_000) }).toBe(false);
+  writeFileSync(finish, "go");
+  expect(await pending).toMatchObject({ status: 200, body: { thread: task.threadId } });
+  expect((await fetch(url + `/api/threads/${task.threadId}/messages`)).status).toBe(404);
 
   // Off again: the key can't go on in the owner's thread, and the change is in Settings → Activity.
   expect(await api("POST", `/api/bots/${bot.id}/bot-api/acts-as-owner`, { enabled: false })).toMatchObject({ actsAsOwner: false });

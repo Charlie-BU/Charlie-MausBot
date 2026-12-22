@@ -6,7 +6,8 @@ import { isDeepStrictEqual } from "node:util";
 
 import type { McpServerSpec } from "./contracts.ts";
 import { discoverMcpAuth, type McpAuthMetadata } from "./mcp-oauth-discovery.ts";
-import { McpOAuthStore, type McpOAuthRecord, type McpOAuthTokens } from "./mcp-oauth-store.ts";
+import { neverSent, postForm, tokensFrom, type ClientAuth, type TokenAuthMethod } from "./mcp-oauth-form.ts";
+import { McpOAuthStore, type McpOAuthRecord } from "./mcp-oauth-store.ts";
 import type { McpOAuthClientConfig } from "./mcp-registry.ts";
 
 export type McpSignInPhase = "waiting" | "succeeded" | "failed" | "cancelled" | "expired";
@@ -56,6 +57,31 @@ const REFUSED_RENEW_MS = 60_000;
 export const MCP_OAUTH_CALLBACK_PATH = "/mcp-oauth/callback";
 const CALLBACK_PATH = MCP_OAUTH_CALLBACK_PATH;
 const DISCARDED = "discarded";
+
+/** A registration response is a small JSON document: read it through a cap, so a hostile or broken
+ * authorization server cannot make the harness buffer an unbounded body before the size is known. */
+const MAX_JSON_RESPONSE_BYTES = 1_000_000;
+async function readJsonBounded(response: Response): Promise<unknown> {
+  const declared = Number(response.headers.get("content-length") ?? "0");
+  if (declared > MAX_JSON_RESPONSE_BYTES) throw new Error("OAuth server response exceeded 1 MB");
+  if (!response.body) return null;
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let size = 0;
+  let text = "";
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > MAX_JSON_RESPONSE_BYTES) throw new Error("OAuth server response exceeded 1 MB");
+      text += decoder.decode(value, { stream: true });
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return JSON.parse(text + decoder.decode());
+}
 
 /** The address a sign-in returns to. The connections to one server share it: every callback carries its own state. */
 interface Listener {
@@ -128,14 +154,6 @@ export function mcpCallbackOrigin(browserOrigin: string | null, configured: Read
   return known[0] ?? null;
 }
 
-type TokenAuthMethod = "none" | "client_secret_post" | "client_secret_basic";
-
-interface ClientAuth {
-  id: string;
-  secret?: string;
-  method: TokenAuthMethod;
-}
-
 /** RFC 8414 §2: an absent list means client_secret_basic. */
 function tokenAuthMethod(meta: McpAuthMetadata, secret: string | undefined): TokenAuthMethod {
   if (!secret) return "none";
@@ -144,9 +162,6 @@ function tokenAuthMethod(meta: McpAuthMetadata, secret: string | undefined): Tok
     ? "client_secret_basic"
     : "client_secret_post";
 }
-
-/** RFC 6749 §2.3.1: Basic credentials are form-encoded first. */
-const formEncoded = (value: string) => new URLSearchParams({ v: value }).toString().slice(2);
 
 function listen(server: Server, port: number): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -160,53 +175,6 @@ function listen(server: Server, port: number): Promise<void> {
 
 function sameSecret(actual: string, expected: string): boolean {
   return Buffer.byteLength(actual) === Buffer.byteLength(expected) && timingSafeEqual(Buffer.from(actual), Buffer.from(expected));
-}
-
-async function postForm(
-  url: string,
-  form: Record<string, string>,
-  client?: ClientAuth,
-): Promise<{ status: number; body: Record<string, unknown> }> {
-  const headers: Record<string, string> = { "content-type": "application/x-www-form-urlencoded", accept: "application/json" };
-  const fields = { ...form };
-  if (client?.method === "client_secret_basic" && client.secret) {
-    headers.authorization = `Basic ${Buffer.from(`${formEncoded(client.id)}:${formEncoded(client.secret)}`).toString("base64")}`;
-  } else if (client) {
-    fields.client_id = client.id;
-    if (client.method === "client_secret_post" && client.secret) fields.client_secret = client.secret;
-  }
-  const response = await fetch(url, {
-    method: "POST",
-    headers,
-    body: new URLSearchParams(fields).toString(),
-    redirect: "error",
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-  });
-  let body: Record<string, unknown> = {};
-  try {
-    const parsed: unknown = await response.json();
-    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) body = parsed as Record<string, unknown>;
-  } catch {
-  }
-  return { status: response.status, body };
-}
-
-/** Failures before the connection opened: the request never left, so nothing was presented. */
-const NOT_CONNECTED = new Set(["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "ENETUNREACH", "EHOSTUNREACH", "ENETDOWN", "UND_ERR_CONNECT_TIMEOUT"]);
-function neverSent(error: unknown): boolean {
-  const code = (error as { cause?: { code?: unknown } } | null)?.cause?.code;
-  return typeof code === "string" && NOT_CONNECTED.has(code);
-}
-
-function tokensFrom(body: Record<string, unknown>, previous?: McpOAuthTokens): McpOAuthTokens | null {
-  if (typeof body.access_token !== "string" || !body.access_token) return null;
-  const refresh = typeof body.refresh_token === "string" && body.refresh_token ? body.refresh_token : previous?.refresh;
-  return {
-    access: body.access_token,
-    ...(refresh ? { refresh } : {}),
-    ...(typeof body.expires_in === "number" && body.expires_in > 0 ? { expiresAt: Date.now() + body.expires_in * 1000 } : {}),
-    ...(typeof body.scope === "string" ? { scope: body.scope } : {}),
-  };
 }
 
 class RegistrationRefused extends Error {}
@@ -492,6 +460,10 @@ export class McpOAuthManager {
       return { token: stillValid ? tokens.access : null, outcome: "unreachable" };
     }
     if (!isDeepStrictEqual(this.store.get(name, record.url), record)) return { token: null, outcome: null };
+    if (answer.tooLarge && answer.status >= 200 && answer.status < 300) {
+      const stillValidNow = !forced && tokens.expiresAt !== undefined && tokens.expiresAt > Date.now();
+      return { token: stillValidNow ? tokens.access : null, outcome: "unreachable" };
+    }
     const next = answer.status >= 200 && answer.status < 300 ? tokensFrom(answer.body, tokens) : null;
     if (!next) {
       const dead = (answer.status === 400 || answer.status === 401)
@@ -546,7 +518,7 @@ export class McpOAuthManager {
       redirect: "error",
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
-    const parsed: unknown = await response.json().catch(() => null);
+    const parsed: unknown = await readJsonBounded(response).catch(() => null);
     const body = (parsed && typeof parsed === "object" ? parsed : {}) as { client_id?: unknown; error_description?: unknown };
     if (!response.ok || typeof body.client_id !== "string" || !body.client_id) {
       throw new RegistrationRefused(registrationRefusal(response, body.error_description));

@@ -143,9 +143,10 @@ describe.each(SEND_KEYS)("in %s mode", (mode) => {
   });
 
   it("edits the latest sent message from the empty composer", () => {
+    vi.stubGlobal("localStorage", { getItem: () => { throw new DOMException("Storage is disabled", "SecurityError"); } });
     render(createElement(ChatV2, { profile: { ...bot, messages: [{ id: "ask", role: "user", kind: "text", at: 1, text: "Try the new model" }] } }));
     flushSync(() => composer().dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true })));
-    const editor = host.querySelector<HTMLInputElement>('input[name="text"]')!;
+    const editor = host.querySelector<HTMLTextAreaElement>('textarea[name="text"]')!;
     expect(editor.value).toBe("Try the new model");
     flushSync(() => editor.form!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
     expect(sends()).toEqual([expect.objectContaining({ type: "editMessage", messageId: "ask", text: "Try the new model" })]);

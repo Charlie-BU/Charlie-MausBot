@@ -16,7 +16,7 @@ import { DATA_DIR, EVENTS_DIR, NATIVE_DIR, loadBrowserProfileIdAliases } from ".
 import * as mdb from "./message-db.ts";
 import { forgetBotMemoryJournal, journalFile } from "./memory-journal.ts";
 import { runCommand, type Command } from "./commands.ts";
-import { workspaceDir } from "./workspace.ts";
+import { workspaceDir } from "./workspace.ts"; import { createThreadOwnerIndex, taskIn } from "./thread-lookup.ts";
 import type { Destination } from "./surface.ts";
 import { newId, type ModelSelection } from "./contracts.ts";
 import { pickBotName } from "./names.ts";
@@ -39,11 +39,12 @@ import { movesThreadToTop, nextOpenThread } from "../shared/wire.ts";
 import { parseConnectorTools } from "./connector-tools.ts"; import { recoverThreadGrantsOnce, rewriteGrantLists, type GrantRewrite } from "./always-allow.ts";
 import { initialGreetingMessage } from "./initial-greeting.ts"; import { createDefaultBot, defaultBotRefusal, type DefaultBotIntro } from "./default-bot.ts";
 import { appsFromCreator } from "./inherited-apps.ts"; import { newBotOwner, sharedAsMaker, sharedUnlessRestricted, type NewBotSharingRule } from "./new-bot-sharing.ts";
-import { activeThreadPath, activeThreadPathIndex, ThreadCache, type ThreadState } from "./thread-cache.ts";
-import { messagesBefore } from "./thread-history.ts";
+import { activeThreadPath, activeThreadPathIndex, isLinearPath, ThreadCache, type ThreadState } from "./thread-cache.ts";
+import { lastMessageId, messagesBefore, newestMessageId } from "./thread-history.ts";
 import { titleFromMessage, UNTITLED_TASK } from "./thread-title.ts";
 import { buildTask, threadTitleFrom, UNTITLED_THREAD } from "./task-record.ts";
 import { createBotFork, createGroupFork } from "./store-forks.ts";
+import { createThreadBotIndex } from "./thread-bot-index.ts";
 import { activeGroupTask, groupTaskByThread, groupTasks, migrateGroupTaskRead, mirrorActiveGroupTask, refreshGroupUnread, setGroupTaskRead, syncGroupReadPatch } from "./group-task-state.ts";
 export { titleFromMessage, UNTITLED_TASK } from "./thread-title.ts";
 export { threadTitleFrom, UNTITLED_THREAD } from "./task-record.ts";
@@ -267,9 +268,12 @@ export class Store {
   /** How a new bot is shared; a Team Cloud sets its own rule. */
   newBotSharing: NewBotSharingRule = sharedUnlessRestricted;
   private listeners = new Set<(change: StoreChange) => void>();
+  readonly taskTitleChanges = new WeakMap<TaskRecord, symbol>(); private readonly threadOwners = createThreadOwnerIndex<{ threadId: string; updatedAt?: number; lastThreadOrderAt?: number }>();
   private registeringInitialSections = true;
   /** Where bots, rooms and their threads are saved (server/registry-store.ts). */
   private readonly registry: RegistryStore = new JsonRegistry();
+  readonly botsUnreadable: boolean;
+  readonly groupsUnreadable: boolean;
   /** Clearing this slot must not clear a concurrently running task's activity. */
   private legacyActivities = new Map<string, BotActivity>();
 
@@ -295,16 +299,22 @@ export class Store {
     mkdirSync(DATA_DIR, { recursive: true });
     // An unreadable bots.json must never read as "every member was deleted".
     let botsLoaded = false;
+    let botsUnreadable = false;
     try {
       this.bots = this.registry.loadBots(); botsLoaded = Array.isArray(this.bots);
-    } catch {
+    } catch (error) {
+      botsUnreadable = (error as NodeJS.ErrnoException | null)?.code !== "ENOENT";
       this.bots = [];
     }
+    this.botsUnreadable = botsUnreadable;
+    let groupsUnreadable = false;
     try {
       this.groups = this.registry.loadGroups();
-    } catch {
+    } catch (error) {
+      groupsUnreadable = (error as NodeJS.ErrnoException | null)?.code !== "ENOENT";
       this.groups = [];
     }
+    this.groupsUnreadable = groupsUnreadable;
     this.rememberSections([...this.bots, ...this.groups].map((record) => record.section));
     let botsMigrated = botsLoaded && migrateGlyphs(this.bots, BOTS_FILE);
     const browserProfileAliases = loadBrowserProfileIdAliases();
@@ -323,7 +333,7 @@ export class Store {
         botsMigrated = true;
       }
       if (!existsSync(soulFile(b.id))) {
-        try { writeSoulMirror(b.id, b.soul); } catch (e) {
+        try { writeSoulMirror(b.id, b.soul, false); } catch (e) {
           console.warn(`[bot-folder] could not create SOUL.md for ${b.id}: ${(e as Error).message}`);
         }
       }
@@ -355,7 +365,7 @@ export class Store {
       if (b.approvalGrant !== undefined) {
         const threadOnly = b.approvalGrant.threadOnly === true;
         if (threadOnly) {
-          const target = b.tasks?.find(task => task.threadId === b.approvalGrant?.threadId);
+          const target = b.approvalGrant?.threadId !== undefined ? taskIn(b.tasks, b.approvalGrant.threadId) : undefined;
           if (target) { target.approvalMode = "ask"; target.autoApprove = false; }
         }
         if (!threadOnly) {
@@ -393,7 +403,7 @@ export class Store {
       delete b.approvePeerComms;
       botsMigrated = true;
     }
-    if (recoverThreadGrantsOnce(DATA_DIR, this.bots)) botsMigrated = true;
+    if (!this.botsUnreadable && recoverThreadGrantsOnce(DATA_DIR, this.bots)) botsMigrated = true;
     const botIds = new Set(this.bots.map((b) => b.id));
     for (const g of this.groups) {
       g.busyBotId = null;
@@ -440,7 +450,7 @@ export class Store {
       if (migrateGroupTaskRead(g, active)) groupsMigrated = true;
     }
     if (groupsMigrated) this.saveGroups();
-    const fillAskedAts = !existsSync(ASKED_AT_FILLED) && (botsLoaded || !existsSync(BOTS_FILE));
+    const fillAskedAts = !existsSync(ASKED_AT_FILLED) && !this.botsUnreadable;
     for (const b of this.bots) {
       if (b.projects?.some((project) => "modelSelection" in project)) {
         b.projects = b.projects.map(({ id, name, emoji }) => ({ id, name, ...(isProjectEmoji(emoji) ? { emoji } : {}) }));
@@ -529,11 +539,10 @@ export class Store {
   /** In memory only: message writes must not rewrite bots.json. */
   private noteThreadActivity(threadId: string, at: number, forOrder = false, orderAt = at): void {
     if (!Number.isFinite(at)) return;
-    for (const task of [...this.bots, ...this.groups].map((owner) => owner.tasks?.find((candidate) => candidate.threadId === threadId))) {
-      if (!task) continue;
+    this.threadOwners.visit(this.bots, this.groups, threadId, (_kind, _id, task) => {
       task.updatedAt = Math.max(task.updatedAt ?? 0, at);
       if (forOrder) task.lastThreadOrderAt = Math.max(task.lastThreadOrderAt ?? 0, orderAt);
-    }
+    });
   }
 
   /** Never moves a stamp backwards: a clock skew must not reshuffle the list on every boot. */
@@ -957,7 +966,7 @@ export class Store {
 
   switchGroupTask(groupId: string, threadId: string): GroupRecord | null {
     const group = this.group(groupId);
-    const task = group?.tasks?.find((candidate) => candidate.threadId === threadId);
+    const task = taskIn(group?.tasks, threadId);
     if (!group || group.dm || !task) return null;
     this.commitGroupChange(group, "the thread switch", () => mirrorActiveGroupTask(group, task));
     this.emit({ type: "group", groupId });
@@ -1060,7 +1069,7 @@ export class Store {
       const tail = mdb.readThreadTail(threadId, messagesFile(threadId), limit);
       const legacyRows = tail.hasMore !== undefined && tail.messages.some((m) => m.parentId === undefined);
       if (tail.hasMore === true && !legacyRows) {
-        return { messages: tail.messages, hasMore: true, activeLeafId: tail.activeLeafId ?? tail.messages.at(-1)?.id ?? null };
+        return { messages: tail.messages, hasMore: true, activeLeafId: tail.activeLeafId || (tail.messages.at(-1)?.id ?? lastMessageId(threadId)) };
       }
       state = this.threads.load(threadId, legacyRows ? mdb.readThread(threadId, messagesFile(threadId)) : tail);
     }
@@ -1082,19 +1091,22 @@ export class Store {
     return this.thread(threadId).activeLeafId;
   }
 
+  newestMessageId(threadId: string): string | undefined {
+    return newestMessageId(threadId, this.threads.get(threadId));
+  }
+
   activePathIndex(threadId: string) { return activeThreadPathIndex(this.thread(threadId)); }
-  activePath(threadId: string): Message[] { return activeThreadPath(this.thread(threadId)); }
+  activePath(threadId: string, branchLeafId?: string): Message[] {
+    const t = this.thread(threadId);
+    return activeThreadPath(t, branchLeafId ?? t.activeLeafId);
+  }
 
   markTerminalAssistantMessage(threadId: string, turnId: string): Message | null {
-    const path = this.activePath(threadId);
-    for (let i = path.length - 1; i >= 0; i -= 1) {
-      const message = path[i];
-      if (message.role === "bot" && message.kind === "text" && message.turnId === turnId) {
-        if (message.turnTerminal) return message;
-        return this.patchMessage(threadId, message.id, { turnTerminal: true, turnCompletedAt: Date.now() });
-      }
-    }
-    return null;
+    const t = this.thread(threadId);
+    const path = isLinearPath(t) ? t.messages : activeThreadPath(t, t.activeLeafId);
+    const message = path.findLast((m) => m.role === "bot" && m.kind === "text" && m.turnId === turnId);
+    if (!message || message.turnTerminal) return message ?? null;
+    return this.patchMessage(threadId, message.id, { turnTerminal: true, turnCompletedAt: Date.now() });
   }
 
   appendMessage(threadId: string, message: Omit<Message, "id" | "at"> & { at?: number }, command?: Command, followup?: Omit<mdb.ChatFollowup, "status">): Message {
@@ -1210,7 +1222,7 @@ export class Store {
 
   patchMessage(threadId: string, messageId: string, patch: Partial<Message>, command?: Command): Message | null {
     const t = this.thread(threadId);
-    const idx = t.messages.findIndex((m) => m.id === messageId);
+    const idx = t.messages.findLastIndex((m) => m.id === messageId);
     if (idx === -1) return null;
     const next = { ...t.messages[idx], ...patch, card: patch.card ?? t.messages[idx].card };
     // Persist before memory: a failed write must not mark a card answered that a restart shows pending.
@@ -1228,9 +1240,8 @@ export class Store {
     return this.bots.find((b) => b.id === id) ?? this.standIns.get(id) ?? null; } /** One of this place's own bots. Every method that changes a bot looks here and never among the stand-ins: a record with `home` is read-only on this place. */ private own(id: string) { return this.bots.find((b) => b.id === id) ?? null;
   }
 
-  botByThread(threadId: string) {
-    return this.bots.find((b) => b.threadId === threadId || b.tasks?.some((t) => t.threadId === threadId)) ?? null;
-  }
+  private readonly threadBots = createThreadBotIndex<BotRecord>();
+  botByThread(threadId: string): BotRecord | null { return this.threadBots.find(this.bots, threadId); }
 
   private newBotSelection(requested?: ModelSelection): ModelSelection {
     return this.completeNewBotSelection(requested ?? this.defaultSelection());
@@ -1244,7 +1255,7 @@ export class Store {
       >
     > = {},
     opts: {
-      defaultBot?: BotRecord["defaultBot"]; seedMessages?: boolean; id?: string; threadId?: string; beforeShown?: (bot: BotRecord) => void;
+      defaultBot?: BotRecord["defaultBot"]; seedMessages?: boolean; id?: string; threadId?: string; beforeShown?: (bot: BotRecord) => void; settle?: (bot: BotRecord) => void;
     } = {},
   ): BotRecord {
     const toolScope = parseToolScope(profile.toolScope);
@@ -1279,7 +1290,7 @@ export class Store {
       threadId: bot.threadId,
       title: UNTITLED_THREAD,
       createdAt: bot.createdAt,
-      updatedAt: bot.createdAt,
+      updatedAt: bot.createdAt, ...(opts.seedMessages !== false ? { lastThreadOrderAt: bot.createdAt } : {}),
       resumeCursors: {},
       unread: false,
       activity: "idle",
@@ -1288,17 +1299,16 @@ export class Store {
     if (opts.defaultBot) bot.defaultBot = opts.defaultBot;
     assignGlyph(bot, this.bots);
     // Persist before publishing or greeting, so an interrupted creation cannot inherit tools.
-    this.saveBots([bot, ...this.bots]);
-    this.bots.unshift(bot);
-    try {
-      writeSoulMirror(bot.id, bot.soul ?? "");
-    } catch (e) {
-      console.warn(`[bot-folder] could not write SOUL.md mirror for ${bot.id}: ${(e as Error).message}`);
+    try { this.bots.unshift(bot); opts.settle?.(bot); this.saveBots(); } catch (error) {
+      const at = this.bots.findIndex((made) => made.id === bot.id); if (at >= 0) this.bots.splice(at, 1);
+      if (opts.settle) try { this.saveBots(); } catch { console.warn(`store: bot ${bot.id} was not finished and may reappear on restart`); } finally { this.emit({ type: "bot.deleted", botId: bot.id }); }
+      throw error;
     }
+    try { writeSoulMirror(bot.id, bot.soul ?? "", false); } catch (e) { console.warn(`[bot-folder] could not write SOUL.md mirror for ${bot.id}: ${(e as Error).message}`); }
     // Before its transcript: clients need the bot/thread mapping to place either message.
     opts.beforeShown?.(bot); this.emit({ type: "bot", botId: bot.id });
     if (opts.seedMessages !== false) {
-      this.appendMessage(bot.threadId, initialGreetingMessage(name, this.initialLanguage, !bot.soul?.trim() && !bot.description.trim(), this.personName()));
+      this.appendMessage(bot.threadId, { ...initialGreetingMessage(name, this.initialLanguage, !bot.soul?.trim() && !bot.description.trim(), this.personName()), at: bot.createdAt });
     }
     return bot;
   }
@@ -1935,11 +1945,11 @@ export class Store {
 
   activeTask(botId: string): TaskRecord | undefined {
     const bot = this.own(botId);
-    return bot?.tasks?.find((t) => t.threadId === bot.threadId);
+    return bot ? taskIn(bot.tasks, bot.threadId) : undefined;
   }
 
   taskByThread(botId: string, threadId: string): TaskRecord | undefined {
-    return this.own(botId)?.tasks?.find((t) => t.threadId === threadId);
+    return taskIn(this.own(botId)?.tasks, threadId);
   }
 
   workThread(botId: string, fromBotId: string, fromThreadId: string, roomLane = false, also: (task: TaskRecord) => boolean = () => true): TaskRecord | undefined {
@@ -2129,7 +2139,7 @@ export class Store {
 
   switchTask(botId: string, threadId: string): BotRecord | null {
     const bot = this.own(botId);
-    const task = bot?.tasks?.find((t) => t.threadId === threadId);
+    const task = taskIn(bot?.tasks, threadId);
     if (!bot || !task) return null;
     this.commitBotChange(bot, "the thread switch", () => this.mirrorActiveTask(bot, task));
     this.emit({ type: "bot", botId });
@@ -2186,7 +2196,7 @@ export class Store {
     return { bot, deleted, missing };
   }
 
-  needsSeed() { return this.bots.length === 0; }
+  needsSeed() { return this.bots.length === 0 && !this.botsUnreadable; }
 
   /** A new place's first bot is its MausBot and its Chief; a Team Cloud's (`defaultBot: false`) is the team's Chief only. */
   seedIfEmpty({ defaultBot = true, intro }: { defaultBot?: boolean; intro?: DefaultBotIntro } = {}) {

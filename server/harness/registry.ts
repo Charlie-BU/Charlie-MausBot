@@ -10,6 +10,7 @@ import { withLocalContext } from "../drivers/local-inject.ts";
 import { engineStatusFile, snapshotFrom } from "./engine-status-file.ts";
 import { withUnaskedStops } from "./unasked-stop.ts";
 import { withTurnScope } from "../crash-guard.ts";
+import { withEngineGate } from "../engine-gate.ts";
 import { withWslNotice } from "./wsl-launch.ts";
 import { modelManifest, startModelManifestRefresh } from "../model-manifest/manifest.ts";
 export { engineMemory } from "../engine-memory.ts";
@@ -120,6 +121,10 @@ export class ProviderRegistry {
   private snapshotGeneration = 0;
   private manifestWatched = false;
   private readonly signedInListeners = new Set<(instanceId: InstanceId) => void>();
+  /** The newest read that said plainly whether each engine is signed in, by the order reads began: a read that does not
+   * say, or began before the one kept, keeps it. */
+  private readonly lastAuth = new Map<InstanceId, { authenticated: boolean | undefined; read: number }>();
+  private readsBegun = 0;
   /** Per instance object: settings that reload an engine make a new one, so its status is read afresh. */
   private readsOf = new WeakMap<ProviderInstance, { snapshot: ProviderSnapshot; at: number; generation: number }>();
   private driversByKind: Map<string, AnyProviderDriver>;
@@ -195,13 +200,13 @@ export class ProviderRegistry {
       // The RAW config: decodeConfig fills in the driver default, which would flag every instance as overridden.
       const rawCli = cliOfRaw(entry.config);
       if (rawCli) this.cliByInstance.set(instanceId, rawCli);
-      const live = withLocalContext(withUnaskedStops(withEngineHomes(withBotMemoryCap(withEngineMemory(withTurnScope(await driver.create({
+      const live = withLocalContext(withUnaskedStops(withEngineHomes(withBotMemoryCap(withEngineMemory(withEngineGate(withTurnScope(await driver.create({
         instanceId,
         displayName: entry.displayName ?? driver.metadata.displayName,
         environment: entry.environment ?? {},
         enabled: entry.enabled ?? true,
         config,
-      })))))));
+      }))))))));
       this.shareSnapshot(live);
       return { instanceId, live: decorate ? decorate(live) : live };
     } catch (e) {
@@ -447,13 +452,14 @@ export class ProviderRegistry {
   }
 
   /** `reuse`: answer from a status read since the last forgetSnapshots(); one older than `ms` is read again in the background
-   * and `changed` runs when that read differs. */
-  describe(options: { known?: boolean; reuse?: { ms: number; changed(): void } } = {}) {
+   * and `changed` runs when that read differs. One older than `maxAgeMs` is not reused: its engine is read first. */
+  describe(options: { known?: boolean; reuse?: { ms: number; maxAgeMs?: number; changed(): void } } = {}) {
     return this.describeWith((instance) => {
       const seed = options.known && this.unread?.has(instance.instanceId) ? this.seeds.get(instance.instanceId) : undefined;
       if (seed) return Promise.resolve(seed);
       const last = options.reuse && this.readsOf.get(instance);
       if (!options.reuse || !last || last.generation !== this.snapshotGeneration) return this.read(instance);
+      if (options.reuse.maxAgeMs !== undefined && Date.now() - last.at >= options.reuse.maxAgeMs) return this.read(instance);
       if (Date.now() - last.at >= options.reuse.ms) {
         const { changed } = options.reuse;
         void this.read(instance).then((snapshot) => { if (JSON.stringify(snapshot) !== JSON.stringify(last.snapshot)) changed(); });
@@ -464,21 +470,29 @@ export class ProviderRegistry {
 
   private async read(instance: ProviderInstance): Promise<ProviderSnapshot> {
     let snapshot: ProviderSnapshot;
-    const generation = this.snapshotGeneration;
+    const generation = this.snapshotGeneration, begun = ++this.readsBegun;
+    let reusable = true;
     try {
       snapshot = await instance.snapshot();
-      this.readsOf.set(instance, { snapshot, at: Date.now(), generation });
     } catch (e) {
+      reusable = false;
       snapshot = { state: "unavailable", reason: e instanceof Error ? e.message : String(e) };
     }
     // Only while this is still the live instance: a reload may have replaced it during the read.
     if (this.byId.get(instance.instanceId)?.live === instance) {
+      const kept = this.lastAuth.get(instance.instanceId);
+      if (kept && kept.read > begun) return this.lastSnapshots.get(instance.instanceId) ?? snapshot;
+      if (reusable) this.readsOf.set(instance, { snapshot, at: Date.now(), generation });
+      else this.readsOf.delete(instance);
       const before = this.lastSnapshots.get(instance.instanceId) ?? this.seeds.get(instance.instanceId);
       this.lastSnapshots.set(instance.instanceId, snapshot);
       this.unread?.delete(instance.instanceId);
       this.saveStatus();
       this.healWrongCli(instance.instanceId, snapshot);
-      if (before?.authenticated === false && snapshot.state === "available" && snapshot.authenticated === true) {
+      const knew = kept ? kept.authenticated : before?.authenticated;
+      const authenticated = snapshot.state === "available" ? snapshot.authenticated : undefined;
+      this.lastAuth.set(instance.instanceId, { authenticated: authenticated ?? knew, read: begun });
+      if (knew === false && authenticated === true) {
         for (const listener of this.signedInListeners) listener(instance.instanceId);
       }
     }
@@ -489,6 +503,11 @@ export class ProviderRegistry {
    * in the app, in the engine's own browser callback, or in a terminal. */
   onSignedIn(listener: (instanceId: InstanceId) => void): void {
     this.signedInListeners.add(listener);
+  }
+
+  /** A sign-in the app made and has already told: the next read that finds it signed in tells nothing new. */
+  sawSignedIn(instanceId: InstanceId): void {
+    this.lastAuth.set(instanceId, { authenticated: true, read: ++this.readsBegun });
   }
 
   private saveStatus(): void {
@@ -580,6 +599,7 @@ export class ProviderRegistry {
     this.byId.clear();
     this.cliByInstance.clear();
     this.lastSnapshots.clear();
+    this.lastAuth.clear();
     this.seeds.clear();
   }
 
@@ -588,6 +608,7 @@ export class ProviderRegistry {
     this.byId.delete(instanceId);
     this.cliByInstance.delete(instanceId);
     this.lastSnapshots.delete(instanceId);
+    this.lastAuth.delete(instanceId);
     this.seeds.delete(instanceId);
     await entry?.live?.dispose();
   }

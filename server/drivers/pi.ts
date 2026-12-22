@@ -35,8 +35,8 @@ import type {
   SendTurnInput,
   SteerOutcome,
 } from "../contracts.ts";
-import { EFFORT_LEVELS } from "../../shared/wire.ts";
 import { newEventId, newId } from "../contracts.ts";
+export const PI_EFFORT_LEVELS = ["none", "low", "medium", "high", "xhigh", "max"] as const;
 import { ASK_USER_TOOL, MAX_QUESTION_TEXT, parseAskQuestions, parseChoices, questionAnswersByQuestion } from "../../shared/ask-question.ts";
 import {
   decodeInjectId,
@@ -47,7 +47,7 @@ import {
 } from "./local-inject.ts";
 import { appendNative } from "./native.ts";
 import { allowsTool, parseToolScope } from "../../shared/tool-scope.ts";
-import { buildMcpServers } from "./pi-mcp-servers.ts";
+import { buildMcpServers, piToolMenu, piToolTitle } from "./pi-mcp-servers.ts";
 import { noticeFailure } from "../chat-notices.ts";
 
 import { decodePiFrame, PiRpcChunks, piLineReader, readPiPromptImages } from "./pi-rpc.ts";
@@ -60,7 +60,7 @@ const PI_MODEL_UPDATE_ARGS = ["update", "--models", "--no-approve"];
 /** omp's RPC transport caps a frame at 1 MiB and chunks bigger ones only after the client
  *  negotiates protocol 2. Vanilla pi has no handshake frame to wait for. */
 const PI_NEGOTIATE_FRAME = { id: "negotiate", type: "negotiate_protocol", protocolVersion: 2 };
-const PI_PROMPT_RE_ANCHOR_TURNS = 8;
+const PI_PROMPT_RE_ANCHOR_TURNS = 24;
 /** How long to wait after a finished turn_end for agent_end, which some runtimes never send. */
 const PI_AGENT_END_GRACE_MS = 60_000;
 /** A prompt sent before pi answers new_session or switch_session runs on a session pi then replaces, so the turn waits
@@ -85,8 +85,8 @@ function piNativeLogMessage(message: Record<string, unknown>): Record<string, un
   };
 }
 
-export function piThinkingLevel(effort: EffortLevel): (typeof EFFORT_LEVELS)[number] | "off" {
-  return effort === "none" ? "off" : effort;
+export function piThinkingLevel(effort: EffortLevel): (typeof PI_EFFORT_LEVELS)[number] | "off" {
+  return effort === "none" ? "off" : effort === "ultra" || effort === "persistent" ? "max" : effort;
 }
 
 interface PiModelEntry {
@@ -468,7 +468,7 @@ export const PiDriver: ProviderDriver<PiConfig> = {
       const mcpTempDir = mkdtempSync(join(tmpdir(), "omb-pi-mcp-"));
       const scopeReadyPath = toolScope !== undefined ? join(mcpTempDir, "scope-ready.json") : undefined;
       try {
-        writeFileSync(join(mcpTempDir, "mcp.json"), JSON.stringify({ mcpServers: mcpServers ?? {}, toolScope, scopeReadyPath, approvalMode: turn.approvalMode, askUser }), { mode: 0o600 });
+        writeFileSync(join(mcpTempDir, "mcp.json"), JSON.stringify({ mcpServers: mcpServers ?? {}, toolScope, scopeReadyPath, approvalMode: turn.approvalMode, askUser, menu: piToolMenu(turn, models.options.find((option) => option.id === turn.model)?.contextWindow) }), { mode: 0o600 });
       } catch (err) {
         // A partial file could still hold credentials.
         try {
@@ -648,7 +648,7 @@ export const PiDriver: ProviderDriver<PiConfig> = {
               type: "item.started",
               itemType: "tool",
               itemId: evt.toolCallId,
-              title: textPrefix(String(evt.toolName ?? "tool"), 80),
+              title: piToolTitle(evt.toolName, evt.args),
               summary: commandSummary(evt.args),
               input: toolDetailPreview(evt.args),
             });
@@ -990,7 +990,7 @@ export const PiDriver: ProviderDriver<PiConfig> = {
           images: true,
           nativeImageInput: true,
           // pi rejects an unsupported level and the turn keeps the engine default.
-          effortLevels: EFFORT_LEVELS,
+          effortLevels: PI_EFFORT_LEVELS,
           queueing: true, askTool: { kind: "native", name: "ask_user" },
         },
         sendTurn,

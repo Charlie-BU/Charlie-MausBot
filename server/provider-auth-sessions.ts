@@ -17,10 +17,14 @@ const failure = (message: string, status: number) => Object.assign(new Error(mes
 
 export class ProviderAuthSessions {
   private readonly flows = new Map<string, Flow>();
+  private readonly invalidated?: (instanceId: string) => void;
+  private readonly cancelPending?: (instanceId: string) => void;
   /** A sign-in to this AI finished: whatever waited on it being signed out may use it again. */
   private readonly signedIn: (instanceId: string) => void;
 
-  constructor(options: { signedIn?: (instanceId: string) => void } = {}) {
+  constructor(options: { invalidated?: (instanceId: string) => void; cancelPending?: (instanceId: string) => void; signedIn?: (instanceId: string) => void } = {}) {
+    this.invalidated = options.invalidated;
+    this.cancelPending = options.cancelPending;
     this.signedIn = options.signedIn ?? (() => {});
   }
 
@@ -78,14 +82,18 @@ export class ProviderAuthSessions {
     const revision = flow.revision;
     const status = await flow.instance.getAuthentication(flowId);
     if (flow.revoked || this.flows.get(instanceId) !== flow || flow.flowId !== flowId || flow.revision !== revision) throw failure("This sign-in session ended.", 404);
-    if (status.phase !== "waiting" && status.phase !== "verifying") flow.expiresAt = 0;
-    if (status.phase === "succeeded") this.signedIn(instanceId);
+    if (status.phase !== "waiting" && status.phase !== "verifying" && flow.expiresAt !== 0) {
+      flow.expiresAt = 0;
+      if (status.phase === "succeeded") this.signedIn(instanceId);
+    }
     return status;
   }
 
   async complete(instanceId: string, owner: string, flowId: string, callbackUrl: string) {
     const flow = this.owned(instanceId, owner, flowId);
+    if (flow.expiresAt === 0) throw failure("This sign-in session ended.", 404);
     if (!flow.instance.completeAuthentication) throw failure("This provider does not use a callback URL.", 400);
+    flow.revision++;
     flow.busy = true;
     try {
       await flow.instance.completeAuthentication(flowId, callbackUrl);
@@ -100,8 +108,11 @@ export class ProviderAuthSessions {
     flow.busy = true;
     // Invalidate polls already in flight, but let a later poll read the provider's cancelled status.
     flow.revision++;
-    try { await flow.instance.cancelAuthentication?.(); }
-    finally { flow.busy = false; flow.expiresAt = 0; }
+    try {
+      this.cancelPending?.(instanceId);
+      await flow.instance.cancelAuthentication?.();
+    }
+    finally { flow.busy = false; flow.expiresAt = 0; this.invalidated?.(instanceId); }
   }
 
   /** Never pulls a login another admin is completing, and no one may start one while the credential is being removed. */
@@ -114,8 +125,10 @@ export class ProviderAuthSessions {
     const flow: Flow = { instance, owner, flowId: null, expiresAt: Date.now() + 60_000, busy: true, starting: false, revoked: false, revision: 0 };
     this.flows.set(instance.instanceId, flow);
     try {
+      this.cancelPending?.(instance.instanceId);
       if (existing) await existing.instance.cancelAuthentication?.();
       await instance.signOut();
+      this.invalidated?.(instance.instanceId);
     } finally {
       if (this.flows.get(instance.instanceId) === flow) this.flows.delete(instance.instanceId);
     }
@@ -124,6 +137,7 @@ export class ProviderAuthSessions {
   revokeOwner(owner: string): void {
     for (const [id, flow] of this.flows) {
       if (flow.owner !== owner) continue;
+      this.invalidated?.(id);
       flow.revoked = true;
       // A pending start owns its eventual cancellation: keep the reservation so another browser cannot race into this auth home.
       if (flow.starting) continue;
@@ -135,11 +149,11 @@ export class ProviderAuthSessions {
   }
 
   clear(): void {
-    for (const flow of this.flows.values()) flow.revoked = true;
-    this.flows.clear();
+    for (const id of this.flows.keys()) this.clearInstance(id);
   }
 
   clearInstance(instanceId: string): void {
+    this.invalidated?.(instanceId);
     const flow = this.flows.get(instanceId);
     if (flow) flow.revoked = true;
     this.flows.delete(instanceId);

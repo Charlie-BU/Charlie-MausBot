@@ -11,7 +11,7 @@ import { cpus, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { runControlOmb, launchVerificationServer, type VerificationServer } from "../control-omb.ts";
-import { agentBrowser, ensureUiBrowser, sessionEnv } from "./control-omb-ui.ts";
+import { agentBrowser, ensureUiBrowser, openUiPreview, sessionEnv } from "./control-omb-ui.ts";
 import { mountPreview, type MountedPreview } from "./preview-fixture.ts";
 import { CADENCE, corpusFixtureId, readLfText, SYNTHESIS } from "./voice-latency-corpus.ts";
 import { launchVoiceLatencyStub, STUB_KEY, STUB_MODEL, STUB_VOICE } from "./voice-latency-stub.ts";
@@ -208,7 +208,8 @@ async function main(): Promise<void> {
     browserEnv = sessionEnv(session, process.env);
     // Headless Chrome otherwise refuses media playback without a user gesture.
     browserEnv.AGENT_BROWSER_ARGS = [browserEnv.AGENT_BROWSER_ARGS ?? "", "--autoplay-policy=no-user-gesture-required"].filter(Boolean).join("\n");
-    await agentBrowser(binary, browserEnv, ["open", `${preview.previewUrl}?ombVoiceProbe=1`], 120_000);
+    const env = browserEnv;
+    await openUiPreview(`${preview.previewUrl}?ombVoiceProbe=1`, (args, timeoutMs) => agentBrowser(binary, env, args, timeoutMs));
 
     // The `open` verb drops the query string, so the sink is installed by
     // eval; the preview entry's ?ombVoiceProbe hook stays as documentation.

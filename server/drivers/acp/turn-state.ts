@@ -1,10 +1,12 @@
 // What the ACP driver keeps for each thread: its session on an agent process (alone or shared with other threads'
 // sessions) and the turn running in it.
 import type { RequestOutcome, SendTurnInput } from "../../contracts.ts";
+import type { ServerText } from "../../../shared/server-text.ts";
 import type { spawnCli } from "../../procs.ts";
 import { noticeFailure } from "../../chat-notices.ts";
 import { errorReplyFailure, type ErrorReplyFailure } from "../engine-errors.ts";
 import type { AcpConfig } from "./core.ts";
+import type { AppliedConfig } from "./applied-config.ts";
 import type { AcpHost, AcpLink } from "./host.ts";
 import type { AcpTurnSteering } from "./steer.ts";
 
@@ -34,6 +36,7 @@ export interface AcpTurn {
   runningTools: Set<string>;
   unkeyedToolIds: string[];
   endedToolIds: Set<string>;
+  screens: ReturnType<typeof import("../../mcp-tool-images.ts").screenToolCalls>;
   interruptTimer: ReturnType<typeof setTimeout> | null;
   stopQuietWatch: (() => void) | null;
   flushAssistantText: () => void;
@@ -45,7 +48,7 @@ export interface AcpSession {
   child: ReturnType<typeof spawnCli>;
   host: AcpHost;
   acp: AcpLink;
-  launch: { command: string; args?: string[] };
+  launch: { command: string; args?: string[]; ro?: readonly string[]; rw?: readonly string[] };
   env: Record<string, string | undefined>;
   cwd: string;
   contractKey: string;
@@ -57,6 +60,7 @@ export interface AcpSession {
   initResult: any;
   authenticated: boolean;
   idleTimer: ReturnType<typeof setTimeout> | null;
+  appliedConfig: AppliedConfig;
   closing: boolean;
   /** Set when a shared process's session closes through `session/close`: true once the agent confirms it. */
   closeConfirmed?: Promise<boolean>;
@@ -86,7 +90,13 @@ export interface AcpTurnEnd {
 /** How a settling turn ends, once its last text is out. A Stop the agent answers with end_turn (OpenCode does) is the
  * person's stop. A reply that is only a provider's error body fails the turn in plain words. Otherwise `end_turn` with
  * nothing to show is a lost turn: a provider may cut a reasoning-only stream and still answer end_turn. */
-export function endTurn(current: AcpTurn, ok: boolean, stopReason: string | null, ai: string): AcpTurnEnd {
+export function endTurn(
+  current: AcpTurn,
+  ok: boolean,
+  stopReason: string | null,
+  ai: string,
+  signInLost?: () => { message: string; text: ServerText } | null,
+): AcpTurnEnd {
   const ended = ok && stopReason === null;
   const errorReply = ended && !current.state.stopped && !current.state.repliedText ? errorReplyFailure(ai, current.state.text) : null;
   if (!errorReply) current.flushAssistantText();
@@ -95,6 +105,10 @@ export function endTurn(current: AcpTurn, ok: boolean, stopReason: string | null
     const { stopReason: failed, ...error } = errorReply;
     return { ok: false, stopReason: failed, error };
   }
-  if (ended && !current.state.producedItem) return { ok: false, stopReason: "empty_turn", error: noticeFailure("chat.notice.acpEmpty", { provider: ai }) };
+  if (ended && !current.state.producedItem) {
+    const lost = signInLost?.() ?? null;
+    if (lost) return { ok: false, stopReason: "auth_required", error: { ...lost, setup: true } };
+    return { ok: false, stopReason: "empty_turn", error: noticeFailure("chat.notice.acpEmpty", { provider: ai }) };
+  }
   return { ok, stopReason };
 }

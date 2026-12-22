@@ -52,14 +52,14 @@ export interface E2EOriginDeadlines {
 /** Each stream must send complete request headers within `headersMs` of opening or of its last response, and a request's
  * whole body within `requestMs`; otherwise the stream is destroyed. */
 function enforceDeadlines(server: ReturnType<typeof createServer>, deadlines: E2EOriginDeadlines) {
-  const timers = new WeakMap<object, { arm(): void; clear(): void }>();
+  const timers = new WeakMap<object, { arm(): void; clear(): void; expire(): void }>();
   const onRequest = (req: IncomingMessage, res?: ServerResponse) => {
     const guard = timers.get(req.socket);
     if (!guard) return;
     guard.clear();
     // Only an unfinished request: a handler that never reads a GET (an event stream, a download) leaves it unconsumed.
     const body = setTimeout(() => {
-      if (!req.complete) req.socket.destroy();
+      if (!req.complete) guard.expire();
     }, deadlines.requestMs);
     body.unref?.();
     const done = () => clearTimeout(body);
@@ -71,19 +71,28 @@ function enforceDeadlines(server: ReturnType<typeof createServer>, deadlines: E2
   server.on("upgrade", (req: IncomingMessage) => {
     timers.get(req.socket)?.clear();
   });
-  return (socket: Duplex) => {
+  return (socket: Duplex, peer: Duplex) => {
     let timer: ReturnType<typeof setTimeout> | null = null;
     const clear = () => {
       if (timer) clearTimeout(timer);
       timer = null;
     };
+    const expire = () => {
+      clear();
+      // Node 25.8 duplexPair needs end() to signal EOF, but its callback waits for the peer to read.
+      socket.end();
+      setImmediate(() => {
+        socket.destroy();
+        peer.destroy();
+      });
+    };
     const arm = () => {
       clear();
-      timer = setTimeout(() => socket.destroy(), deadlines.headersMs);
+      timer = setTimeout(expire, deadlines.headersMs);
       timer.unref?.();
     };
     socket.once("close", clear);
-    timers.set(socket, { arm, clear });
+    timers.set(socket, { arm, clear, expire });
     arm();
   };
 }
@@ -102,7 +111,7 @@ export function createE2EOrigin(
       const [near, far] = duplexPair();
       const serverSide = socketLike(far);
       contexts.set(serverSide, context);
-      guard?.(serverSide);
+      guard?.(serverSide, near);
       server.emit("connection", serverSide);
       return Promise.resolve(near);
     },

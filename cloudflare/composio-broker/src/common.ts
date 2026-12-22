@@ -73,6 +73,30 @@ export async function sha256(value: string) {
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
+/** The registration limiter's key: the caller's address, an IPv6 one cut to the /64 one subscriber usually holds.
+ * Security: never a header the caller chooses, such as its User-Agent, or each new value would be a fresh bucket. */
+export function registrationKey(request: Request): Promise<string> {
+  return sha256(addressBucket(request.headers.get("cf-connecting-ip") ?? "unknown"));
+}
+
+function addressBucket(ip: string): string {
+  if (!ip.includes(":")) return ip;
+  if (!/^[a-f0-9:.]+$/i.test(ip)) return "unknown";
+  let canonical: string;
+  try { canonical = new URL(`http://[${ip}]/`).hostname.slice(1, -1); }
+  catch { return "unknown"; }
+  const mapped = /^::ffff:([0-9a-f]+):([0-9a-f]+)$/.exec(canonical);
+  if (mapped) {
+    const high = parseInt(mapped[1]!, 16), low = parseInt(mapped[2]!, 16);
+    return [high >>> 8, high & 255, low >>> 8, low & 255].join(".");
+  }
+  const [head = "", tail] = canonical.split("::");
+  const left = head ? head.split(":") : [];
+  const right = tail ? tail.split(":") : [];
+  const groups = tail === undefined ? left : [...left, ...Array<string>(8 - left.length - right.length).fill("0"), ...right];
+  return `${groups.slice(0, 4).join(":")}::/64`;
+}
+
 /** The body's bytes, or null once it passes `limit` bytes: the rest of the stream is cancelled unread. */
 export async function readBoundedBody(request: Request, limit: number): Promise<Uint8Array<ArrayBuffer> | null> {
   if (Number(request.headers.get("content-length") ?? "0") > limit) return null;

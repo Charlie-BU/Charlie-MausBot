@@ -35,7 +35,9 @@ async function launch() {
   };
   const finished = async (find: (run: any) => boolean) => {
     await expect.poll(async () => (await api("GET", "/api/routines")).runs.find(find)?.status, { timeout: 20_000 }).toBe("completed");
-    return (await api("GET", "/api/routines")).runs.find(find).threadId as string;
+    const run = (await api("GET", "/api/routines")).runs.find(find);
+    expect(run.resultsThreadId).not.toBe(run.threadId);
+    return run.resultsThreadId as string;
   };
   return { fixture, url, dataDir, api, cli, wire, tasks, stamps, thread, idle, said, replied, finished };
 }

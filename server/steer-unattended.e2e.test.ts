@@ -72,7 +72,7 @@ function ask(conn: Socket, id: string, command: string): { answered: () => boole
   return { answered: () => answered };
 }
 
-posixOnly("a steered message does not lift the unattended mark on its own", () => {
+posixOnly("a private automation cannot steer itself into an attended turn", () => {
   beforeAll(async () => {
     chmodSync(FAKE_CLAUDE, 0o755);
     home = mkdtempSync(join(tmpdir(), "omb-steer-unattended-"));
@@ -152,24 +152,25 @@ posixOnly("a steered message does not lift the unattended mark on its own", () =
       runThreadId = run?.threadId ?? "";
       return Boolean(runThreadId);
     }, { timeout: 20_000 }).toBe(true);
-    await expect.poll(async () => (await getBot(bot.id))?.busy === true && (await getBot(bot.id))?.threadId !== runThreadId, {
-      timeout: 20_000,
-    }).toBe(true);
+    const state = async () => (await api("GET", "/api/routines")).body.runs.find((r: { id: string }) => r.id === runId);
+    await expect.poll(state, { timeout: 20_000 }).toMatchObject({ status: "running", threadId: runThreadId });
+    expect((await getBot(bot.id))?.threadId).not.toBe(runThreadId);
 
+    const results = (await state()).resultsThreadId;
     const conn = await connectBroker(runThreadId, bot.id);
     try {
       const steer = await api("POST", `/api/bots/${bot.id}/messages`, { text: "continue", threadId: runThreadId });
-      expect(steer.status).toBe(202);
-      expect(steer.body.steered).toBe(true);
+      expect(steer.status).toBe(404);
+      expect(steer.body.steered).toBeUndefined();
 
       // An ordinary command on purpose: the destructive guard would card `rm -rf` whatever the mark said.
       const second = ask(conn, "ask-after-steer", "ls -la ./dist");
       await expect.poll(
-        async () => (await threadMessages(runThreadId)).some((m) => m.kind === "options" && m.card?.requestId === "ask-after-steer"),
+        async () => (await threadMessages(results)).some((m) => m.kind === "options" && m.card?.requestId === "ask-after-steer"),
         { timeout: 20_000 },
       ).toBe(true);
-      const card = (await threadMessages(runThreadId)).find((m) => m.card?.requestId === "ask-after-steer");
-      expect(card?.card?.answered, "the steered turn auto-approved — the self-POST lifted the unattended mark").toBeUndefined();
+      const card = (await threadMessages(results)).find((m) => m.card?.requestId === "ask-after-steer");
+      expect(card?.card?.answered, "the turn auto-approved after a refused self-POST").toBeUndefined();
       expect(second.answered()).toBe(false);
     } finally {
       conn.destroy();

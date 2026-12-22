@@ -18,6 +18,75 @@ function fixture() {
 }
 
 describe("a finished sign-in", () => {
+  it.each(["cancel", "signOut"])("withdraws pending sends before waiting for the provider to %s", async (action) => {
+    const { instance } = fixture();
+    const cancelPending = vi.fn();
+    const invalidated = vi.fn();
+    const sessions = new ProviderAuthSessions({ cancelPending, invalidated });
+    let resolve!: () => void;
+    const promise = new Promise<void>((done) => { resolve = done; });
+    instance.cancelAuthentication.mockReturnValue(promise);
+    instance.signOut.mockReturnValue(promise);
+    if (action === "cancel") await sessions.start(instance, "owner");
+    const finishing = action === "cancel" ? sessions.cancel("codex", "owner", "random-flow") : sessions.signOut(instance, "owner");
+    try {
+      expect(cancelPending).toHaveBeenCalledExactlyOnceWith("codex");
+      expect(invalidated).not.toHaveBeenCalled();
+    } finally {
+      resolve();
+      await finishing;
+    }
+    expect(invalidated).toHaveBeenCalledExactlyOnceWith("codex");
+  });
+
+  it("invalidates usage only when credentials were actually removed", async () => {
+    const { instance } = fixture();
+    const invalidated = vi.fn();
+    const sessions = new ProviderAuthSessions({ invalidated });
+    instance.signOut.mockRejectedValueOnce(new Error("failed"));
+    await expect(sessions.signOut(instance, "owner")).rejects.toThrow("failed");
+    expect(invalidated).not.toHaveBeenCalled();
+    await sessions.signOut(instance, "owner");
+    expect(invalidated).toHaveBeenCalledExactlyOnceWith(instance.instanceId);
+  });
+
+  it.each(["cancel", "revoke", "replace"])("drops pending work when the active login ends through %s", async action => {
+    const { instance } = fixture();
+    const invalidated = vi.fn();
+    const sessions = new ProviderAuthSessions({ invalidated });
+    await sessions.start(instance, "owner");
+    sessions.revokeOwner("other");
+    expect(invalidated).not.toHaveBeenCalled();
+    if (action === "cancel") await sessions.cancel("codex", "owner", "random-flow");
+    if (action === "revoke") sessions.revokeOwner("owner");
+    if (action === "replace") sessions.clearInstance("codex");
+    expect(invalidated).toHaveBeenCalledExactlyOnceWith("codex");
+  });
+
+  it("notifies a successful sign-in only once when two windows poll together", async () => {
+    const { instance, auth } = fixture();
+    const signedIn = vi.fn();
+    const sessions = new ProviderAuthSessions({ signedIn });
+    await sessions.start(instance, "owner");
+    instance.getAuthentication.mockResolvedValue({ ...auth, phase: "succeeded" });
+    const poll = () => sessions.status("codex", "owner", "random-flow");
+    await Promise.all([poll(), poll()]);
+    expect(signedIn).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores a late success after cancellation", async () => {
+    const { instance, auth } = fixture();
+    const signedIn = vi.fn();
+    const sessions = new ProviderAuthSessions({ signedIn });
+    await sessions.start(instance, "owner");
+    await sessions.cancel("codex", "owner", "random-flow");
+    await expect(sessions.complete("codex", "owner", "random-flow", "late")).rejects.toMatchObject({ status: 404 });
+    expect(instance.completeAuthentication).not.toHaveBeenCalled();
+    instance.getAuthentication.mockResolvedValue({ ...auth, phase: "succeeded" });
+    await sessions.status("codex", "owner", "random-flow");
+    expect(signedIn).not.toHaveBeenCalled();
+  });
+
   it("is told for the AI it signed in to, whichever way it finished, and never for a flow still waiting or one that failed", async () => {
     const { instance, auth } = fixture();
     const signedIn = vi.fn();
@@ -39,6 +108,17 @@ describe("a finished sign-in", () => {
     instance.startAuthentication.mockResolvedValueOnce({ ...auth, phase: "succeeded" });
     await sessions.start({ ...instance, instanceId: "claude" }, "owner");
     expect(signedIn.mock.calls).toEqual([["codex"], ["codex"], ["claude"]]);
+  });
+
+  it("is told once for a flow its client reads again after it finished", async () => {
+    const { instance, auth } = fixture();
+    const signedIn = vi.fn();
+    const sessions = new ProviderAuthSessions({ signedIn });
+    await sessions.start(instance, "owner");
+    instance.getAuthentication.mockResolvedValue({ ...auth, phase: "succeeded" } as never);
+    await sessions.status("codex", "owner", "random-flow");
+    await sessions.status("codex", "owner", "random-flow");
+    expect(signedIn.mock.calls).toEqual([["codex"]]);
   });
 });
 

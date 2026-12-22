@@ -420,15 +420,21 @@ it("shares message pins with the chat and limits peer pin changes to the chief",
   const path = `/api/bots/${f.lead.id}/tasks/${thread}`;
   const pins = async () => (await f.api(`/api/threads/${thread}/messages?view=pins`)).messages.map((m: any) => m.id);
   async function change(actor: typeof f.chief, pinned: boolean) {
-    f.plan[actor.id] = { steps: [{ tool: "set_message_pin", arguments: { thread_id: thread, message_id: target, pinned } }], reply: "Finished" };
+    const before = f.evidence().length;
+    const step = { tool: "set_message_pin", arguments: { thread_id: thread, message_id: target, pinned }, expectError: actor.id === f.specialist.id };
+    f.plan[actor.id] = { steps: [step], reply: "Finished" };
     f.save();
     await f.cli("send", "--bot", actor.id, "--task", actor.activeTaskId, "--text", "Change the pin");
-    await f.cli("wait", "--bot", actor.id, "--task", actor.activeTaskId, "--timeout", "30");
-    return f.evidence().at(-1).evidence.find((entry: any) => entry.step?.tool === "set_message_pin").response.result;
+    const done = await f.cli("wait", "--bot", actor.id, "--task", actor.activeTaskId, "--timeout", "30");
+    expect(done.status).toBe("settled");
+    const turns = f.evidence().slice(before);
+    expect(turns).toHaveLength(1);
+    expect(turns[0]).toMatchObject({ botId: actor.id, threadId: actor.activeTaskId });
+    return turns[0].evidence.find((entry: any) => entry.step?.tool === "set_message_pin").response.result;
   }
   expect((await change(f.lead, true)).isError).toBeFalsy();
   expect(await pins()).toEqual([target]);
-  expect((await change(f.specialist, false)).isError).toBe(true);
+  expect(await change(f.specialist, false)).toMatchObject({ isError: true, content: [{ text: "Conversation unavailable" }] });
   expect(await pins()).toEqual([target]);
   expect((await change(f.chief, false)).isError).toBeFalsy();
   expect(await pins()).toEqual([]);
@@ -559,7 +565,7 @@ it("returns nested results after Claude rejects the source's prior resume cursor
   expect(transcript.some((message: any) => message.tool?.name === `notice: ${rebuiltSessionNotice("Claude Code")}`)).toBe(true);
 }, { FAKE_CLAUDE_MODE: "dead-session", FAKE_CLAUDE_EXIT_AFTER_TURN: "1" }), 45_000);
 
-it("uses recipient bot defaults for its new task, never the sender's or its selected old thread's settings", () => fixture(async f => {
+it("uses the recipient bot's selected model and its default approval for a new task", () => fixture(async f => {
   const models = await f.cli("models");
   const options = models.instances.find((instance: any) => instance.instanceId === f.lead.modelSelection.instanceId).models.options;
   const selected = options.find((model: any) => model.id !== f.lead.modelSelection.model);
@@ -568,8 +574,11 @@ it("uses recipient bot defaults for its new task, never the sender's or its sele
   const node = f.nodes().find((entry: any) => entry.botId === f.lead.id);
   const lead = (await f.api("/api/bots")).bots.find((bot: any) => bot.id === f.lead.id);
   expect(lead.tasks.find((task: any) => task.threadId === f.lead.activeTaskId)).toMatchObject({ modelSelection: { model: selected.id }, approvalMode: "edits" });
-  expect(lead.tasks.find((task: any) => task.threadId === node.threadId)).toMatchObject({ modelSelection: f.lead.modelSelection, approvalMode: "full" });
-  expect(f.evidence().filter((turn: any) => turn.botId === f.lead.id).every((turn: any) => turn.model === f.lead.modelSelection.model && turn.permissionMode === "bypassPermissions")).toBe(true);
+  expect(lead.modelSelection).toEqual({ instanceId: f.lead.modelSelection.instanceId, model: selected.id });
+  expect(lead.tasks.find((task: any) => task.threadId === node.threadId)).toMatchObject({ modelSelection: lead.modelSelection, approvalMode: "full" });
+  const turns = f.evidence().filter((turn: any) => turn.botId === f.lead.id);
+  expect(turns.length).toBeGreaterThan(0);
+  expect(turns.every((turn: any) => turn.model === selected.id && turn.permissionMode === "bypassPermissions")).toBe(true);
 }), 45_000);
 
 const sendReceipts = (f: any, botId: string) => f.evidence().filter((turn: any) => turn.botId === botId)

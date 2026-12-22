@@ -18,6 +18,7 @@ vi.mock("react", async (original) => ({
     return fixture.values[index];
   },
   useCallback: (callback: unknown) => callback,
+  useMemo: (compute: () => unknown) => compute(),
   useSyncExternalStore: (_subscribe: unknown, snapshot: () => unknown) => snapshot(),
   useEffect: () => {},
   useLayoutEffect: () => {},

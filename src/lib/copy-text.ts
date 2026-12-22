@@ -38,6 +38,8 @@ function writeLegacy(text: string): boolean {
   const area = document.createElement("textarea");
   area.value = text;
   area.setAttribute("readonly", "");
+  // Chromium fires focusin on select(). The temporary field is not a click outside the copy menu.
+  area.addEventListener("focusin", event => event.stopPropagation());
   area.style.position = "fixed";
   area.style.left = "-9999px";
   try {

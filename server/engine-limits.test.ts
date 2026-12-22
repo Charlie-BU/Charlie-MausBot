@@ -5,7 +5,7 @@ import { memberAudience, roomAudience, TEAM_AUDIENCE } from "./audience.ts";
 import type { InstanceConfigMap, ProviderSnapshot } from "./contracts.ts";
 import { audienceHome } from "./engine-homes/layout.ts";
 import { accountReadableFrom, engineLimitsFor, type EngineLimitInstance } from "./engine-limits.ts";
-import type { PlanProviderRow, PlanUsageReport } from "./plan-usage.ts";
+import { parseAntigravityUsage, type PlanProviderRow, type PlanUsageReport } from "./plan-usage.ts";
 import { createEngineLimitsRoutes, ENGINE_LIMITS_GUEST } from "./routes/engine-limits.ts";
 import { PASS } from "./routes/table.ts";
 
@@ -43,6 +43,21 @@ describe("usage limits a bot reads", () => {
     });
   });
 
+  it("attributes each Antigravity window to its most constrained model group without duplicating it", () => {
+    const parsed = parseAntigravityUsage({ command: { data: { groups: [
+      { name: "Gemini", buckets: [{ window: "5h", remaining_fraction: 0.8 }, { window: "weekly", remaining_fraction: 0.2 }] },
+      { name: "Claude", buckets: [{ window: "5h", remaining_fraction: 0.1 }, { window: "weekly", remaining_fraction: 0.5 }] },
+    ] } } });
+    const [account] = read({
+      instances: [instance("agy", "antigravityAgent", "Antigravity")],
+      report: report(row("agy", { ...parsed, driver: "antigravity" })),
+    });
+    expect(account?.windows).toMatchObject([
+      { name: "Claude 5-hour", usedPercent: 90 }, { name: "Gemini weekly", usedPercent: 80 },
+      { name: "Gemini 5-hour", usedPercent: 20 }, { name: "Claude Weekly", usedPercent: 50 },
+    ]);
+  });
+
   it("names Antigravity's leading windows as Gemini's, and says its limits could not be checked when it has no row", () => {
     const antigravity = instance("antigravity", "antigravityAgent", "Antigravity");
     const [account] = read({
@@ -60,22 +75,58 @@ describe("usage limits a bot reads", () => {
     expect(read({ instances: [instance("claude")], report: report(row("claude")) })[0]!.windows[0]!.name).toBe("5-hour");
   });
 
+  it("reads an Antigravity account's limits from its CLI report", () => {
+    const antigravity = instance("antigravity", "antigravityAgent", "Antigravity");
+    const base = { account: "Antigravity", engine: "antigravityAgent" };
+    expect(read({ instances: [antigravity], report: report(row("antigravity", { name: "Antigravity", driver: "antigravity", plan: null })) })).toEqual([{
+      ...base, status: "ok", checkedAt: AT,
+      windows: [{ name: "Gemini 5-hour", usedPercent: 40.3, resetsAt: "2026-11-02T12:00:00.000Z" }, { name: "Gemini weekly", usedPercent: 70, resetsAt: "2026-11-02T12:00:00.000Z" }],
+    }]);
+    expect(read({ instances: [antigravity], report: report(row("antigravity", { driver: "antigravity", ok: false, error: "Sign in again in Antigravity", fiveHour: closed, weekly: closed })) }))
+      .toEqual([{ ...base, status: "unknown", checkedAt: AT, windows: [], why: "Sign in again in Antigravity" }]);
+  });
+
   it("tells unknown from unsupported", () => {
     const accounts = read({
-      instances: [instance("signed-out", "claudeAgent", "Signed out"), instance("quiet", "codex", "Quiet"), instance("cursor", "cursorAgent", "Cursor"), instance("key", "claudeAgent", "Key")],
-      status: (id) => id === "key" ? { ...ready, billing: "metered" } : ready,
+      instances: [instance("signed-out", "claudeAgent", "Signed out"), instance("quiet", "codex", "Quiet"), instance("cursor", "cursorAgent", "Cursor"), instance("kimi", "kimiAgent", "Kimi"), instance("key", "claudeAgent", "Key"), instance("local", "codex", "Local")],
+      status: (id) => id === "key" ? { ...ready, billing: "metered" } : id === "local" ? { ...ready, billing: "local" } : ready,
       report: report(
         row("signed-out", { ok: false, error: "Sign in again in Claude", fiveHour: closed, weekly: closed }),
         row("quiet", { fiveHour: closed, weekly: closed, plan: null }),
         row("key"),
+        row("local"),
       ),
     });
     expect(accounts.map(({ account, status, checkedAt, windows, why }) => ({ account, status, checkedAt, windows: windows.length, why }))).toEqual([
       { account: "Signed out", status: "unknown", checkedAt: AT, windows: 0, why: "Sign in again in Claude" },
       { account: "Quiet", status: "unknown", checkedAt: AT, windows: 0, why: "The account answered but reported no usage windows." },
       { account: "Cursor", status: "unsupported", checkedAt: null, windows: 0, why: "This AI does not report usage limits to this app." },
+      { account: "Kimi", status: "unsupported", checkedAt: null, windows: 0, why: "This AI does not report usage limits to this app." },
       { account: "Key", status: "unsupported", checkedAt: null, windows: 0, why: "This AI does not report usage limits to this app." },
+      { account: "Local", status: "unsupported", checkedAt: null, windows: 0, why: "This AI does not report usage limits to this app." },
     ]);
+  });
+
+  it("explains a direct ChatGPT plan's unavailable quota without borrowing another account's row", () => {
+    const accounts = read({
+      instances: [instance("codex", "codex", "Codex"), instance("student", "codex", "student")],
+      configs: { student: { driver: "codex", config: { authMode: "chatgpt-plan" } } },
+      status: (id) => id === "student" ? { ...ready, chatgptPlan: true } : ready,
+      report: report(row("codex", { driver: "codex" })),
+    });
+    expect(accounts[0]).toMatchObject({ account: "Codex", status: "ok" });
+    expect(accounts[1]).toEqual({
+      account: "student", engine: "codex", status: "unsupported", checkedAt: null, windows: [],
+      why: "OpenAI does not expose remaining ChatGPT plan usage to apps signed in with Continue with ChatGPT. ChatGPT shows it on its own Usage page: https://chatgpt.com/#settings/Usage",
+    });
+  });
+
+  it("keeps an unsupported Grok Build account separate from Cursor", () => {
+    const [account] = read({ instances: [instance("grokBuild", "grokBuild", "Grok Build")], report: report() });
+    expect(account).toEqual({
+      account: "Grok Build", engine: "grokBuild", status: "unsupported", checkedAt: null, windows: [],
+      why: "This AI does not report usage limits to this app.",
+    });
   });
 
   it("lists an OpenCode Go account's allowance like the other plans", () => {
@@ -88,13 +139,13 @@ describe("usage limits a bot reads", () => {
   });
 
   it("says unknown, not unsupported, when the read itself failed", () => {
-    expect(read({ instances: [instance("claude"), instance("cursor", "cursorAgent", "Cursor")], report: null }).map((account) => account.status)).toEqual(["unknown", "unsupported"]);
+    expect(read({ instances: [instance("claude"), instance("kimi", "kimiAgent", "Kimi")], report: null }).map((account) => account.status)).toEqual(["unknown", "unsupported"]);
   });
 
   it("leaves out an engine that is off, not installed, or a signed-out one that reports nothing", () => {
     const accounts = read({
-      instances: [instance("off", "claudeAgent", "Off", false), instance("missing"), instance("cursor", "cursorAgent", "Cursor")],
-      status: (id) => id === "missing" ? { state: "unavailable", reason: "no CLI" } : id === "cursor" ? { ...ready, authenticated: false } : ready,
+      instances: [instance("off", "claudeAgent", "Off", false), instance("missing"), instance("kimi", "kimiAgent", "Kimi")],
+      status: (id) => id === "missing" ? { state: "unavailable", reason: "no CLI" } : id === "kimi" ? { ...ready, authenticated: false } : ready,
       report: report(row("off"), row("missing")),
     });
     expect(accounts).toEqual([]);
@@ -160,6 +211,15 @@ describe("the internal route", () => {
     expect(status).toBe(200);
     expect(JSON.parse(body!.text!).accounts[0]).toMatchObject({ account: "Claude", status: "ok" });
     expect(load).toHaveBeenCalledWith([expect.objectContaining({ id: "claude", driver: "claude" })]);
+  });
+
+  it("asks for the Antigravity account's usage too", async () => {
+    const { run, load } = route({
+      instances: () => [instance("claude"), instance("antigravity", "antigravityAgent", "Antigravity")],
+      configs: () => ({ claude: { driver: "claudeAgent" }, antigravity: { driver: "antigravityAgent" } }) as InstanceConfigMap,
+    });
+    await call(run);
+    expect(load).toHaveBeenCalledWith([expect.objectContaining({ id: "claude", driver: "claude" }), expect.objectContaining({ id: "antigravity", driver: "antigravity" })]);
   });
 
   it("refuses a turn someone else started, without reading anything", async () => {

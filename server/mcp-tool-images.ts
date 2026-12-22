@@ -1,3 +1,6 @@
+import type { SendTurnInput } from "./contracts.ts";
+import { providerMcpTool } from "./provider-tool-allow.ts";
+
 export interface McpImageContent {
   data: string;
   mimeType: string;
@@ -34,4 +37,26 @@ export function extractMcpImages(value: unknown): McpImageContent[] {
       ? (value as { content: unknown[] }).content
       : null;
   return arr ? arr.map(asImageBlock).filter((v): v is McpImageContent => v !== null) : [];
+}
+
+/** Built-in screen observations are for the agent. Only a deliberate attachment belongs in the conversation. */
+export function screenToolCalls(turn: SendTurnInput, mounts: Iterable<string>) {
+  const active = new Set(mounts);
+  const computer = active.has("computer") && Boolean(turn.integrations?.localComputer);
+  const browser = active.has("browser") && Boolean(turn.integrations?.browser);
+  const agents = active.has("agents") && Boolean(turn.integrations?.agents);
+  const ids = new Set<string>();
+  const isScreen = (server: unknown, tool: unknown) =>
+    (computer && server === "computer") || (browser && server === "browser") ||
+    (agents && server === "agents" && tool === "shared_computer");
+  return {
+    isScreen,
+    observe(id: unknown, name: unknown): boolean {
+      const parsed = typeof name === "string" ? providerMcpTool(name) : null;
+      if (!parsed || !isScreen(parsed.server, parsed.tool)) return typeof id === "string" && ids.has(id);
+      if (typeof id === "string" && id) ids.add(id);
+      return true;
+    },
+    has: (id: unknown) => typeof id === "string" && ids.has(id),
+  };
 }

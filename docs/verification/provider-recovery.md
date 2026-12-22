@@ -88,19 +88,17 @@ fake Claude, Codex, Grok and Antigravity providers. Assertions cover:
   waits for an actual commit acknowledgment before a queued send can proceed.
 - Custom is available for Codex threads, even when the bot default uses another
   provider. Returning to Ask uses the same private scoped path.
-- Direct HTTP elevation and unknown threads are rejected. The legacy
-  apply-bot-default operation still checks that default/provider; the composer
-  checks the selected thread's own provider instead.
+- The isolated local API accepts Full on the bot and on a single thread.
+  Custom requires the private desktop channel. Unknown threads are rejected.
+  The legacy apply-bot-default operation still checks that default and provider.
 - The updated conversation uses the provider's native Full mode; unrelated
   conversations remain Ask. Delegation never borrows the sender's authority.
 - Auto-accept edits works only for providers that implement that mode.
-- The real composer approval menu exposes Full without a separate shortcut
-  or settings link. It opens a scoped warning with Cancel focused. Cancel does
-  not send a grant; confirmation changes server state through the private
-  channel and updates the composer. The bot default remains Ask, and a
-  subsequent message completes.
-- At 390px the new control and confirmation remain usable. The provider
-  safety error explains the restriction and does not offer Retry.
+- Choosing Full from the composer’s Add menu applies it to the selected thread
+  immediately. The bot default stays at Ask. A subsequent message completes.
+  In bot settings the same choice updates the bot and all its threads.
+- At 390px the page fits without horizontal scrolling. The provider safety
+  error explains the restriction and offers no Retry action.
 
 For a UI-only rerun use `--ui-only` instead of `--ui`. Screenshots are written
 to `.omb-scratch/verify-evidence/provider-fixes/`. The fixture exits and removes

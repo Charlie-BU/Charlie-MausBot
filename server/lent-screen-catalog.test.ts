@@ -4,7 +4,7 @@ import { LENT_SCREEN_TOOLS, lentScreenArguments, lentScreenCall, lentScreenToolL
 import { LENT_SCREEN_BACKGROUND, LENT_SCREEN_BROWSING, lentScreenResult } from "./lent-screen-guidance.ts";
 
 const HIDDEN = [
-  "start_session", "end_session", "get_session_state", "escalate_session",
+  "start_session", "end_session",
   "get_agent_cursor_state", "set_agent_cursor_enabled", "set_agent_cursor_motion",
   "browser_click", "browser_type", "browser_navigate", "browser_pointer", "browser_dialog", "get_browser_state",
 ];
@@ -41,6 +41,11 @@ describe("lent screen catalog budget and guidance order", () => {
     };
     const byName = Object.fromEntries(parsed.tools.map((tool) => [tool.name, tool]));
     const names = Object.keys(byName);
+    for (const name of ["get_session_state", "escalate_session"]) {
+      expect(names).not.toContain(name);
+      expect(LENT_SCREEN_TOOLS.has(name)).toBe(false);
+      expect(lentScreenArguments(name, {})).toHaveProperty("error");
+    }
     for (const name of HIDDEN) {
       expect(names).not.toContain(name);
       expect(LENT_SCREEN_TOOLS.has(name)).toBe(true);

@@ -15,8 +15,10 @@ import {
   IMAGE_LAYER_VERSION,
   MANAGED_LABEL,
 } from "./container-computer.ts";
+import { PIDS_LIMIT } from "./container-limits.ts";
 import { VPS_CONTAINER_LABEL, VPS_IMAGE, VPS_MANAGED_LABEL, VPS_VIEWER_LABEL, vpsContainerName } from "./vps-computer.ts";
 import { CONTROL_BUSY, CONTROL_REFUSAL_PLAIN, controlRefusal, createControlClient } from "./control-client.ts";
+import { fixtureMessages } from "./testing/registry.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import type { RoutineSchedule } from "../shared/routines.ts";
 import { workerPort } from "./testing/worker-port.ts";
@@ -592,7 +594,11 @@ createServer(socket => socket.end()).listen(port, '127.0.0.1');
       expect(invocations.length).toBeGreaterThan(0);
       for (const line of invocations) {
         const command = line.split(" ")[2];
-        expect(["image", "inspect", "exec", "version"], line).toContain(command);
+        if (command === "update") {
+          expect(line).toBe(`-H ssh://production-vps update --pids-limit ${PIDS_LIMIT} ${CONTAINER_ID}`);
+        } else {
+          expect(["image", "inspect", "exec", "version"], line).toContain(command);
+        }
       }
 
       const status = await api("GET", `/api/bots/${bot.id}/computer`);
@@ -626,7 +632,8 @@ createServer(socket => socket.end()).listen(port, '127.0.0.1');
       }, "the routine on the existing VPS");
       const routineTools = JSON.parse(readFileSync(`${acpDump}.mcp.json`, "utf8"));
       expect(routineTools.find((tool: { name: string }) => tool.name === "computer")?.args).toContain("production-vps");
-      const routineMessages = (await api("GET", `/api/threads/${completed.threadId}/messages?limit=100`)).body.messages;
+      expect((await api("GET", `/api/threads/${completed.threadId}/messages?limit=100`)).status).toBe(404);
+      const routineMessages = fixtureMessages(join(home, ".openmausbot"), completed.threadId);
       expect(routineMessages.some((message: any) => message.text?.includes("This is the user's own VPS"))).toBe(true);
 
       const released = await api("PUT", "/api/config", { vps: { sshAlias: "other-vps" } });

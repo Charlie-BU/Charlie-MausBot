@@ -8,10 +8,12 @@ import { createInterface } from "node:readline";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { standaloneEnginesRoot } from "./engine-roots.ts";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { spawnWithSecrets } from "./cloud-home-start.ts";
 import { cloudPairingSignature } from "./cloud-home.ts";
+import { fixtureMessages } from "./testing/registry.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { CLOUD_OUTSIDE_KEY } from "./cloud-sharing.ts";
 import { CLOUD_NOBODY_KEY, markLeftBehind } from "./testing/cloud-left-behind.ts";
@@ -63,14 +65,16 @@ beforeAll(async () => {
   dataDir = join(home, ".openmausbot");
   mkdirSync(dataDir, { recursive: true });
   // Claude's turns hold until the test writes the release file; each engine dumps its latest start.
-  const claude = join(home, "claude-cli.mjs");
+  const programs = standaloneEnginesRoot(dataDir);
+  mkdirSync(programs, { recursive: true });
+  const claude = join(programs, "claude-cli.mjs");
   writeFileSync(claude, `#!/usr/bin/env node
 if (process.argv[2] === "auth") { console.log(JSON.stringify({ loggedIn: true, email: "person@example.test" })); process.exit(0); }
 process.env.FAKE_CLAUDE_VERSION = "2.1.284";
 if (process.argv[2] !== "--version") { process.env.FAKE_CLAUDE_DUMP = ${JSON.stringify(join(home, "claude.json"))}; process.env.FAKE_CLAUDE_MODE = "hang"; process.env.FAKE_CLAUDE_RELEASE = ${JSON.stringify(join(home, "release"))}; }
 await import(${JSON.stringify(pathToFileURL(join(SERVER_DIR, "testing", "fake-claude-cli.ts")).href)});
 `, { mode: 0o755 });
-  const codex = join(home, "codex-cli.mjs");
+  const codex = join(programs, "codex-cli.mjs");
   writeFileSync(codex, `#!/usr/bin/env node
 process.env.FAKE_CODEX_DUMP = ${JSON.stringify(join(home, "codex.json"))};
 process.env.FAKE_CODEX_DUMP_TURNS_ONLY = "1";
@@ -88,7 +92,7 @@ await import(${JSON.stringify(pathToFileURL(join(SERVER_DIR, "testing", "fake-co
   hooksBase = `http://127.0.0.1:${port + 1}`;
   const offline = `data:text/javascript,${encodeURIComponent('const real = globalThis.fetch; globalThis.fetch = async (url, init) => String(url).startsWith("http://127.0.0.1:") ? real(url, init) : new Response("offline fixture", { status: 503 });')}`;
   boot = async () => {
-    // The stall clock runs only where HOME is the data dir, and a bot box would then hide the engines kept beside it.
+    // The stall clock runs with the data folder as HOME and reads the fixture gates outside that folder.
     const stall = stallClock ? { HOME: dataDir, USERPROFILE: dataDir, OMB_TEST_STALL_CLOCK: "1", OMB_BOT_BOX: "0" } : {};
     const hooks = stallClock ? ["--import", pathToFileURL(join(SERVER_DIR, "testing", "stall-clock-hooks.mjs")).href] : [];
     child = spawnWithSecrets(process.execPath, ["--import", offline, ...hooks, join(SERVER_DIR, "index.ts")], {
@@ -126,8 +130,14 @@ const idle = async (botId: string) => expect.poll(async () => (await api("GET", 
   { timeout: hostTimeout(15_000) }).toBe(false);
 const release = async (...botIds: string[]) => {
   writeFileSync(join(home, "release"), "");
-  for (const botId of botIds) await idle(botId);
-  rmSync(join(home, "release"), { force: true });
+  try {
+    for (const botId of botIds) await idle(botId);
+    await expect.poll(async () => (await api("GET", "/api/routines", { token: owner })).body.runs
+      .filter((run: any) => botIds.includes(run.botId) && ["running", "waiting"].includes(run.status)),
+      { timeout: hostTimeout(15_000) }).toEqual([]);
+  } finally {
+    rmSync(join(home, "release"), { force: true });
+  }
 };
 
 /** The bot's own agents tools, as its engine calls them during the turn the owner started. */
@@ -184,7 +194,7 @@ async function cardOf(threadId: string, dump: { mcpConfig: { mcpServers: Record<
   socket.write(`${JSON.stringify({ t: "ask", id: requestId, tool, input: {} })}\n`);
   let card: any;
   await expect.poll(async () => {
-    card = ((await api("GET", `/api/threads/${threadId}/messages`, { token: owner })).body.messages as any[]).find((message) => message.card?.requestId === requestId)?.card;
+    card = fixtureMessages(dataDir, threadId).find((message) => message.card?.requestId === requestId)?.card;
     return Boolean(card);
   }, { timeout: hostTimeout(15_000) }).toBe(true);
   socket.destroy();
@@ -316,7 +326,7 @@ it("gives the owner back a routine their bot made in their chat that an earlier 
   const runThread = (await api("GET", "/api/routines", { token: owner })).body.runs.find((run: any) => run.routineId === guests.body.routine.id && run.status === "waiting")?.threadId;
   await expect.poll(async () => {
     const threadId = runThread ?? (await api("GET", "/api/routines", { token: owner })).body.runs.find((run: any) => run.routineId === guests.body.routine.id)?.threadId;
-    return ((await api("GET", `/api/threads/${threadId}/messages`, { token: owner })).body.messages as any[]).find((message) => message.card?.requestId === requestId)?.card?.held;
+    return fixtureMessages(dataDir, threadId).find((message) => message.card?.requestId === requestId)?.card?.held;
   }, { timeout: hostTimeout(15_000) }).toBe("This routine was made before this update. Open it and save it once to run it with full access.");
   socket.destroy();
   await release(bot.id);

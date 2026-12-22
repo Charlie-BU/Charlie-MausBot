@@ -381,7 +381,7 @@ describe("the default Chat V2", () => {
       flushSync(() => bubble!.dispatchEvent(event));
       expect(event.defaultPrevented).toBe(true);
     });
-    const reply = Array.from(container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'))
+    const reply = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'))
       .find(item => item.textContent === "Reply");
     expect(reply).toBeDefined();
     flushSync(() => reply!.click());

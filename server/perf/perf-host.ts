@@ -5,14 +5,17 @@ import { join } from "node:path";
 import type { EngineLimitsReport } from "../../shared/limit-reset.ts";
 import type { RuntimeEvent } from "../contracts.ts";
 import type { StoreChange } from "../store.ts";
-import { createLoopStalls, requestArrivedBefore, type LoopStalls } from "./loop-stalls.ts";
+import { BOOT_TAIL_MS, createLoopStalls, requestArrivedBefore, type LoopStalls } from "./loop-stalls.ts";
 import { createBotFootprints, type BotCapReport, type BotFootprintReport, type BotFootprints, type FootprintOwner } from "./bot-footprint.ts";
 import { duration, limitHolds, perfHealth, perfLines, turnLine, type PerfHealth } from "./perf-report.ts";
 import { createProcessHealth, type ProcessHealthRecorder } from "./process-health.ts";
 import type { ProcessRow } from "./process-buckets.ts";
 import { createProcessSampler, linuxProcessList, LINUX_SAMPLE_MS, nodeUtilization, OTHER_SAMPLE_MS, psProcessList, type ProcessSampler } from "./process-sampler.ts";
+import { createSetupClock, type SetupClock, type SetupMs } from "./setup-steps.ts";
 import type { FailoverWhy } from "./turn-record.ts";
 import { createTurnTimings, type Refusal, type SlowNote, type TurnTimings } from "./turn-timings.ts";
+import { startStallWatch, stallReportLines, type StallWatch } from "./stall-watch.ts";
+import { turnStartsSection } from "./turn-starts.ts";
 
 export const PERF_FILE = "perf-timings.json";
 /** One line per kind of slow event at most this often; the ones held back are counted on the next. */
@@ -44,6 +47,7 @@ export interface PerfHostDeps {
   pruneOwners?: (rows: readonly ProcessRow[]) => void;
   /** The memory one bot may use and how it is enforced (bot-memory-cap.ts). */
   cap?: () => BotCapReport;
+  watchStalls?: boolean;
 }
 
 /** The health report shows this many bots, the ones using the most memory first; the admin's read shows every one. */
@@ -102,11 +106,17 @@ export function createPerfHost(deps: PerfHostDeps) {
     list: linux ? () => linuxProcessList() : psProcessList, intervalMs: linux ? LINUX_SAMPLE_MS : OTHER_SAMPLE_MS,
     scope: deps.wholeMachine && linux ? "all" : "tree", utilization: nodeUtilization(), now, engines: enginePids,
     stalled: (ms) => say("loop", `event loop stalled: the ${linux ? 60 : 300}s sampler fired ${duration(ms)} late`), afterSample: watchHolds,
+    resumed: (ms) => say("sleep", `the computer slept or the server was paused: the ${linux ? 60 : 300}s sampler fired ${duration(ms)} late, not counted as a stall`),
     seen: (rows, buckets) => { processes.sample(rows, buckets); guarded("bots", () => footprints.sample(rows), null); },
   });
   if (deps.timer !== false && !windows) sampler.start();
-  const stalls = deps.stalls ?? createLoopStalls();
-  if (deps.timer !== false) stalls.start();
+  const stalls = deps.stalls ?? createLoopStalls({ resumed: (ms) => say("sleep", `the computer slept or the server was paused: the event loop waited through a ${duration(ms)} gap, not counted as a stall`) });
+  if (deps.timer !== false) { stalls.start(); setTimeout(() => stalls.bootOver(), BOOT_TAIL_MS).unref(); }
+  const watch: StallWatch | null = deps.timer !== false && deps.watchStalls === true
+    ? guarded("stall-watch", () => startStallWatch({ dataDir: deps.dataDir, ...(deps.log ? { log: deps.log } : {}) }), null) : null;
+  const caught = () => guarded("stall-watch", () => stallReportLines(watch?.recent() ?? []), []);
+  /** Stall records right under the heading: a @devs report keeps only the first lines of this part. */
+  const stallsFirst = (lines: string[]) => { const stalls = caught(); return lines[0]?.startsWith("## ") ? [lines[0], ...stalls, ...lines.slice(1)] : [...stalls, ...lines]; };
   if (deps.timer !== false && linux) guarded("limits", () => (deps.log ?? ((line: string) => console.warn(line)))(processes.startLine()), undefined);
 
   const sources = () => ({ hour: timings.window(), day: timings.day(), live: timings.live(), limits: limits(), process: windows ? null : sampler.report(), stalls: guarded("stalls", () => stalls.report(), null), processes: processes.report(),
@@ -120,19 +130,22 @@ export function createPerfHost(deps: PerfHostDeps) {
     noteHeld: (threadId: string, why: "plan-limit" | "memory") => guarded("held", () => timings.noteHeld(threadId, why), undefined),
     noteFailover: (threadId: string, why: FailoverWhy) => guarded("failover", () => timings.noteFailover(threadId, why), undefined),
     noteNotStarted: (threadId: string, turnId: string | null, refusal?: Refusal) => guarded("refused", () => timings.noteNotStarted(threadId, turnId, refusal), undefined),
+    /** Times one direct turn's setup; its laps go to `noteSetup` just before the engine is asked. */
+    setupClock: (): SetupClock => createSetupClock(),
+    noteSetup: (threadId: string, ms: SetupMs) => guarded("setup", () => timings.noteSetup(threadId, ms), undefined),
     /** Logs a usage-limit hold that started or ended since the last check; the sampler runs it after each sample. */
     checkHolds: watchHolds,
     health: (): PerfHealth | null => guarded("health", () => perfHealth(sources()), null),
     /** For a @devs report: these conversations' and bots' latest turns, then everything else. */
     lines(filter: { threadIds: readonly string[]; botIds: readonly string[] }): string[] {
-      return guarded("lines", () => perfLines(sources(), timings.recent({ ...filter, limit: RECENT_IN_REPORT }), "Latest turns in this conversation or of its bots, newest last:"), PERF_UNAVAILABLE);
+      return stallsFirst(guarded("lines", () => perfLines(sources(), timings.recent({ ...filter, limit: RECENT_IN_REPORT }), "Latest turns in this conversation or of its bots, newest last:"), PERF_UNAVAILABLE));
     },
     /** For the desktop's diagnostics export: every bot's latest turns. */
     text(): string {
-      return guarded("text", () => perfLines(sources(), timings.recent({ limit: RECENT_IN_REPORT }), "Latest turns, newest last:"), PERF_UNAVAILABLE).join("\n");
+      return [...stallsFirst(guarded("text", () => perfLines(sources(), timings.recent({ limit: RECENT_IN_REPORT }), "Latest turns, newest last:"), PERF_UNAVAILABLE)), ...turnStartsSection()].join("\n");
     },
     /** The graceful shutdown: no more samples, and the turns since the last save written now. */
-    stop() { sampler.stop(); stalls.stop(); guarded("save", () => timings.flush(), undefined); },
+    stop() { sampler.stop(); stalls.stop(); watch?.stop(); guarded("save", () => timings.flush(), undefined); },
   };
 }
 export type PerfHost = ReturnType<typeof createPerfHost>;

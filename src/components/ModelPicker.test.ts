@@ -134,6 +134,12 @@ describe("EffortRow", () => {
   it("renames xhigh, the one level that does not capitalize cleanly", () => {
     expect(renderEffort([engine(["xhigh"])])).toContain(">X-High<");
   });
+
+  it("labels the extended effort levels when the engine offers them", () => {
+    const markup = renderEffort([engine(["ultra", "persistent"])]);
+    expect(markup).toContain(">Ultra<");
+    expect(markup).toContain(">Persistent<");
+  });
 });
 
 

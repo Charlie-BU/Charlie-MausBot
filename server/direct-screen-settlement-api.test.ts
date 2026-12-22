@@ -23,7 +23,7 @@ describe.skipIf(process.platform === "win32")("direct final-screen settlement", 
   let events: SseRecorder;
   const api = async (method: string, path: string, body?: unknown, token?: string) => {
     const response = await fetch(`${session.info.url}${path}`, {
-      method, headers: { "content-type": "application/json", origin: session.info.url,
+      method, headers: { "content-type": "application/json",
         ...(token ? { authorization: `Bearer ${token}` } : {}) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
@@ -166,6 +166,7 @@ describe.skipIf(process.platform === "win32")("direct final-screen settlement", 
     expect(image.status).toBe(200);
     expect(image.headers.get("content-type")).toBe("image/jpeg");
     expect(image.headers.get("cache-control")).toBe("private, no-store");
+    expect(image.headers.has("etag")).toBe(false);
     expect(Buffer.from(await image.arrayBuffer()).toString("base64")).toBe(JPEG);
   }, 30_000);
 

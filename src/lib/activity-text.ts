@@ -38,6 +38,13 @@ export function noticeText(code: string | undefined, english: string, params?: S
 /** Throws when this build lacks the key, a part or a param, so the caller keeps its English. */
 export function noticeWords(code: string, params?: ServerTextParams): string {
   if (!isNoticeCode(code) || !Object.hasOwn(en, code)) throw new Error(`unknown notice ${code}`);
+  if (params?.app === undefined) {
+    if (code === "chat.notice.usageLimit") code = "chat.notice.usageLimitNoPlan";
+    if (code === "chat.notice.usageLimitResets") code = "chat.notice.usageLimitNoPlanResets";
+    if (code === "chat.notice.claudeLimit") code = "chat.notice.claudeLimitNoPlan";
+    if (code === "chat.notice.claudeLimitResets") code = "chat.notice.claudeLimitNoPlanResets";
+    if (code === "chat.notice.claudeLimitSaid") code = "chat.notice.claudeLimitNoPlanSaid";
+  }
   const worded = wordedParams(params) ?? {};
   if ([...t(code as LocaleKey).matchAll(/\{(\w+)\}/g)].some(([, name]) => !Object.hasOwn(worded, name!))) throw new Error(`notice ${code} lacks a param`);
   return t(code as LocaleKey, worded);

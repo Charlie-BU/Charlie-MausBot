@@ -1,6 +1,7 @@
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 
+import { isEffortLevel } from "../shared/wire.ts";
 import { writeFileAtomic } from "./atomic.ts";
 import { DATA_DIR } from "./config.ts";
 import type { ModelCatalog } from "./contracts.ts";
@@ -17,6 +18,12 @@ const openedThisRun = new Set<string>();
 export function startupModelCachePath(instanceId: string): string | null {
   if (!SAFE_INSTANCE_ID.test(instanceId)) return null;
   return join(DATA_DIR, "providers", "engine-models", `${instanceId}.json`);
+}
+
+export function forgetStartupModelCache(instanceId: string): void {
+  const path = startupModelCachePath(instanceId);
+  if (!path) return;
+  try { rmSync(path, { force: true }); } catch {}
 }
 
 export function laterStartup(): boolean {
@@ -54,11 +61,13 @@ function catalogFrom(value: unknown): ModelCatalog | null {
       loaded?: unknown;
       provider?: unknown;
       contextWindow?: unknown;
+      effortLevels?: unknown;
       variants?: unknown;
       orgBlocked?: unknown;
       needsCliUpdate?: unknown;
     };
     if (typeof option.id !== "string" || typeof option.label !== "string") return null;
+    const effortLevels = Array.isArray(option.effortLevels) ? option.effortLevels.filter(isEffortLevel) : undefined;
     const variants = variantList(option.variants);
     options.push({
       id: option.id,
@@ -69,6 +78,7 @@ function catalogFrom(value: unknown): ModelCatalog | null {
       ...(typeof option.contextWindow === "number" && Number.isFinite(option.contextWindow)
         ? { contextWindow: option.contextWindow }
         : {}),
+      ...(effortLevels !== undefined ? { effortLevels } : {}),
       ...(variants ? { variants } : {}),
       ...(option.orgBlocked === true ? { orgBlocked: true as const } : {}),
       ...(typeof option.needsCliUpdate === "string" ? { needsCliUpdate: option.needsCliUpdate } : {}),
@@ -118,6 +128,10 @@ export function writeStartupModelCache(instanceId: string, catalog: ModelCatalog
   if (!stored) return;
   mkdirSync(dirname(path), { recursive: true });
   writeFileAtomic(path, JSON.stringify({ ...stored, checkedAt: read.checkedAt ?? (unconfirmed.has(catalog) ? 0 : Date.now()), build: read.build ?? buildStamp() }), { durable: false });
+}
+
+export function startupRefreshNow(pending: Promise<void>): Promise<void> {
+  return pending;
 }
 
 /** An object, not a promise: an async function cannot hand back a promise without `await` following it. */

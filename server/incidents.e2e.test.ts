@@ -94,7 +94,7 @@ it("reports a crashed run to the Chief, who retries it from the incidents thread
     expect(chiefRun.systemPrompt).toContain("Problems to look at");
     expect(chiefRun.systemPrompt).toContain("retry_thread");
     const reportLine = (await messages(incidents.threadId)).find((m) => m.role === "user" && /incident report/.test(m.text ?? ""));
-    expect(reportLine?.peerAsk).toEqual({ botId: ada.id, name: "Ada", unattended: true, incident: { threadId: ada.activeTaskId } });
+    expect(reportLine?.peerAsk).toEqual({ botId: ada.id, name: "Ada", unattended: true, incident: { threadId: ada.activeTaskId, notified: true } });
 
     const token = chiefRun.mcpConfig.mcpServers.agents.env.OMB_COMMS_TOKEN;
     writeFileSync(fixedFlag, "fixed");
@@ -197,7 +197,7 @@ it("queues reports that find the Chief's incidents thread busy, answers them tog
     const lines = await messages(incidents);
     const reports = lines.filter((m) => m.role === "user" && /incident report/.test(m.text ?? ""));
     expect(reports.map((m) => m.peerAsk)).toEqual([ada, ben, cara].map((bot, at) => ({
-      botId: bot.id, name: ["Ada", "Ben", "Cara"][at], unattended: true, incident: { threadId: bot.activeTaskId },
+      botId: bot.id, name: ["Ada", "Ben", "Cara"][at], unattended: true, incident: { threadId: bot.activeTaskId, notified: true },
     })));
     expect(lines.filter((m) => m.role === "bot" && m.kind === "text" && m.turnTerminal).map((m) => m.requestMessageId))
       .toEqual([reports[0].id, reports[2].id]);
@@ -510,6 +510,8 @@ it("tells the person of a failure whose report waited and was then refused", asy
         (m.tool?.name ?? "").startsWith("error: the problem report could not reach Clive — this workspace has reached its monthly spend limit")), { timeout: 20_000 }).toBe(true);
       const sent = await watch.sent(chief.id);
       expect(sent.filter((push: any) => push.kind === "incident")).toEqual([expect.objectContaining({
+        botId: ada.id, threadId: ada.activeTaskId, title: "Ada hit a problem",
+      }), expect.objectContaining({
         botId: ben.id, threadId: ben.activeTaskId, title: "Ben hit a problem",
         body: expect.stringMatching(/^Ben hit a problem: its run in its thread #Draft the vendor letter\. failed/),
       })]);

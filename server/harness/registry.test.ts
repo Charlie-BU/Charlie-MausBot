@@ -231,6 +231,51 @@ describe("ProviderRegistry", () => {
     expect(heard, "signed in all along: nothing new to tell").toEqual(["a"]);
   });
 
+  it("tells nothing more for a sign-in the app saw, and nothing for a provider put in place of a signed-out one", async () => {
+    let authenticated: boolean | undefined = false;
+    const fake = makeFakeDriver({ get answer() { return { state: "available" as const, version: "1.0.0", ...(authenticated === undefined ? {} : { authenticated }) }; } });
+    const registry = new ProviderRegistry([fake.driver]);
+    await registry.load({ a: { driver: "fake" } });
+    const heard: string[] = [];
+    registry.onSignedIn((instanceId) => heard.push(instanceId));
+    const read = async () => {
+      registry.forgetSnapshots();
+      await registry.describe();
+    };
+    await read();
+    authenticated = true;
+    registry.sawSignedIn("a");
+    await read();
+    expect(heard, "the app told this sign-in itself").toEqual([]);
+    authenticated = false;
+    await read();
+    await registry.dispose("a");
+    await registry.load({ a: { driver: "fake" } });
+    authenticated = true;
+    await read();
+    expect(heard, "the new provider was never read signed out").toEqual([]);
+  });
+
+  it("tells its listeners of a sign-in when a read between said nothing about the sign-in", async () => {
+    let authenticated: boolean | undefined = false;
+    const fake = makeFakeDriver({ get answer() { return { state: "available" as const, version: "1.0.0", ...(authenticated === undefined ? {} : { authenticated }) }; } });
+    const registry = new ProviderRegistry([fake.driver]);
+    await registry.load({ a: { driver: "fake" } });
+    const heard: string[] = [];
+    registry.onSignedIn((instanceId) => heard.push(instanceId));
+    const read = async () => {
+      registry.forgetSnapshots();
+      await registry.describe();
+    };
+    await read();
+    authenticated = undefined;
+    await read();
+    expect(heard).toEqual([]);
+    authenticated = true;
+    await read();
+    expect(heard).toEqual(["a"]);
+  });
+
   it("describe() reports a snapshot() failure as unavailable rather than throwing", async () => {
     const fake = makeFakeDriver({ failSnapshot: "provider probe exploded" });
     const registry = new ProviderRegistry([fake.driver]);
@@ -414,6 +459,30 @@ describe("ProviderRegistry", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("does not restore stale credentials when a pre-login status read finishes last", async () => {
+    let release!: () => void;
+    const options: Parameters<typeof makeFakeDriver>[0] = {
+      holdSnapshot: new Promise<void>((done) => { release = done; }),
+      answer: { state: "available", authenticated: false },
+    };
+    const fake = makeFakeDriver(options);
+    const registry = new ProviderRegistry([fake.driver]);
+    await registry.load({ a: { driver: "fake" } });
+    const before = registry.describe();
+    await vi.waitFor(() => expect(fake.probes).toHaveLength(1));
+    options.holdSnapshot = undefined;
+    registry.forgetSnapshots();
+    options.answer = { state: "available", authenticated: true };
+    await registry.describe();
+    options.answer = { state: "available", authenticated: false };
+    release();
+    await before;
+    expect(registry.knownSnapshot("a")).toMatchObject({ authenticated: true });
+    const reuse = { ms: ENGINE_LIST_REUSE_MS, changed: vi.fn() };
+    expect((await registry.describe({ reuse }))[0]?.snapshot).toMatchObject({ authenticated: true });
+    expect(fake.probes).toHaveLength(2);
   });
 
   it("probes again after forgetSnapshots(), and never hands a later read the probe that was in flight", async () => {

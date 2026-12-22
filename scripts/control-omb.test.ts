@@ -10,6 +10,11 @@ import { verificationServerEnvironment } from "./control-omb.ts";
 const childEnv = (parentEnv: NodeJS.ProcessEnv) => verificationServerEnvironment(parentEnv, join(tmpdir(), "omb-fixture-env"), 9100);
 
 describe("a fixture driven from a real browser", () => {
+  it("uses the bundled models even when the launching shell allows network refreshes", () => {
+    expect(childEnv({ OMB_DISABLE_MODEL_MANIFEST_FETCH: "0" })).toMatchObject({
+      OMB_DISABLE_MODEL_MANIFEST_FETCH: "1", OMB_DISABLE_MODEL_CATALOG_FETCH: "1",
+    });
+  });
   it("trusts this machine's browsers as `pnpm dev` does, unless the caller tests the sign-in", () => {
     expect(childEnv({}).OMB_DEV_TRUST_LOCAL_BROWSER).toBe("1");
     expect(childEnv({ OMB_DEV_TRUST_LOCAL_BROWSER: "0" })).not.toHaveProperty("OMB_DEV_TRUST_LOCAL_BROWSER");

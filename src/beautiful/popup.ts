@@ -3,6 +3,11 @@ import { useEffect, useEffectEvent, useRef, type RefObject } from "react";
 
 type PopupRef = RefObject<HTMLElement | null>;
 
+/** WebKit delivers the confirming Enter or cancelling Escape with keyCode 229 after compositionend. */
+export function isImeComposing(event?: Partial<Pick<KeyboardEvent, "isComposing" | "keyCode">> | null): boolean {
+  return Boolean(event?.isComposing || event?.keyCode === 229);
+}
+
 export function usePopupDismiss(
   open: boolean,
   anchor: PopupRef,
@@ -20,7 +25,7 @@ export function usePopupDismiss(
       if (!inside(event.target)) dismiss();
     };
     const handleKey = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.isComposing) return;
+      if (event.defaultPrevented || isImeComposing(event)) return;
       if (event.key === "Escape") {
         event.preventDefault();
         event.stopPropagation();

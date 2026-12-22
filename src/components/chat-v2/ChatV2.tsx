@@ -3,7 +3,7 @@ import { reducedMotion } from "@/lib/onboarding";
 import { ChatImagePreloads } from "../CachedChatImage";
 import type { MentionPeer } from "@/lib/mentions";
 import { useTeammates } from "@/state/team-people";
-import { groupChatWork, type TranscriptItem } from "@/lib/activity-runs";
+import { groupChatWork, isStatusActivity, type TranscriptItem } from "@/lib/activity-runs";
 import { cn } from "@/lib/cn";
 import { useMenuMotion } from "../MenuMotion";
 import { SentPastedText } from "../ComposerAttachments";
@@ -37,9 +37,8 @@ import { CitationSelectionToolbar, SentCitations } from "../CitationUI";
 import { splitTranscriptCitations, type CitationAttachment } from "@/lib/citations";
 import { highlightCitationSource } from "@/lib/citations-dom";
 import { appendDraftAttachments, useReplyDraft } from "@/lib/drafts";
-import { botLineText, canEditTypedMessage, isWaitFollowUpMessage } from "@/lib/transcript-derivations";
+import { botLineText, canEditTypedMessage, isWaitFollowUpMessage, retryableMessageId } from "@/lib/transcript-derivations";
 import { botEngine, failedTurnCause } from "@/lib/failed-turn";
-import { lastNonReceipt } from "@/lib/receipts";
 import { t } from "@/lib/i18n";
 import { useStopPresentation } from "@/lib/stop-turn";
 import { peerLine, peerRequest } from "@/lib/peer-message";
@@ -58,7 +57,9 @@ import { ScreenFrame } from "../ScreenFrame";
 import { optionsCardRow } from "../OptionsCardRow";
 import { DataResultChip } from "../DataResultChip";
 import { RichMessageRow, richRowKind } from "../RichMessageRow";
+import { ThreadChip } from "../ThreadChip";
 import { ToolActivity } from "../ToolActivity";
+import { StatusActivityRow } from "../StatusActivityRow";
 import { SignInRequestCard } from "../SignInRequestCard";
 import { SecretRequestCard } from "../SecretRequestCard";
 import { ConnectorCard } from "../ConnectorCard";
@@ -175,7 +176,10 @@ export const Row = memo(function Row({ message: m, botId, botName, color, thread
     case "routine.run": return <RoutineRunRow {...props} />;
     case "call": return m.call && <CallRecordRow {...props} transcript={transcript} busy={busy} hasMore={hasMore} />;
     case "compaction": return <CompactionChip message={m} />;
-    case "activity": return failure ?? (m.tool && <div className="v2-step"><ToolActivity tool={m.tool} live={Boolean(busy && m.tool.ok === undefined)} source={{ threadId: threadId, messageId: m.id }} />{m.comm && m.tool.output && <p>{m.tool.output}</p>}</div>);
+    case "activity":
+      if (m.threadRef && m.tool) return <ThreadChip message={m} threadId={threadId} />;
+      if (isStatusActivity(m)) return <StatusActivityRow message={m} />;
+      return failure ?? (m.tool && <div className="v2-step"><ToolActivity tool={m.tool} live={Boolean(busy && m.tool.ok === undefined)} source={{ threadId: threadId, messageId: m.id }} />{m.comm && m.tool.output && <p>{m.tool.output}</p>}</div>);
   }
   const peer = peerLine(m) ?? peerRequest(m, botId);
   const own = m.role === "user" && !peer;
@@ -350,7 +354,7 @@ export function ChatV2({ profile, phoneLayout = false }: { profile: Bot; phoneLa
   const sharedRun = useSharedRun(bot);
   const lastUser = history.findLast(m => m.role === "user" && m.kind === "text"
     && !peerLine(m) && !m.text?.startsWith(RETRY_LEAD));
-  const retryable = lastNonReceipt(history)?.id;
+  const retryable = retryableMessageId(history);
   const retry = lastUser?.text && !isWaitFollowUpMessage(lastUser) && !lastUser.id.startsWith("optimistic-") && !bot.busy && writable && sharedRun.mayAct(lastUser.sender)
     ? () => dispatch({ type: "editMessage", botId: bot.id, threadId: bot.threadId, messageId: lastUser.id, text: lastUser.text! })
     : undefined;
@@ -443,9 +447,9 @@ export function ChatV2({ profile, phoneLayout = false }: { profile: Bot; phoneLa
   return <main {...useBuiScope("v2-page")} data-chat-v2 data-stop-presentation={stopPresentation}>
     {deleteDialog}
     <CallOverlay bot={bot} transcript={history} />
-    <div className="v2-floating" {...unframedDrag}>
+    <div className="v2-floating" data-look="chat-header" {...unframedDrag}>
       <div className="v2-model"><ModelPicker bot={bot} threadId={bot.threadId} iconOnly={phoneLayout} /></div>
-      <BuiButton variant="ghost" data-tour="computer" className="v2-identity" onMouseEnter={() => setBotButtonHovered(true)} onMouseLeave={() => setBotButtonHovered(false)} aria-expanded={computerOpen} title={t("chat.botScreen")} onClick={event => {
+      <BuiButton variant="ghost" data-tour="computer" data-chathead-identity className="v2-identity" onMouseEnter={() => setBotButtonHovered(true)} onMouseLeave={() => setBotButtonHovered(false)} aria-expanded={computerOpen} title={t("chat.botScreen")} onClick={event => {
         const keyboard = event.detail === 0;
         if (!computerOpen) {
           const composer = event.currentTarget.closest("[data-chat-v2]")

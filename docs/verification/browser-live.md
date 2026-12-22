@@ -11,7 +11,9 @@ node --experimental-strip-types scripts/verify-browser-live.ts
 
 The launcher uses `launchVerificationServer` with a temporary home and fake
 model CLI, creates Pepper, and prints the backend, preview, and local test-page
-URLs. Open **only** the printed preview URL. Ctrl-C closes its native browsers,
+URLs. The bot's browser can reach the test page on its own loopback port.
+The port that proxies the fixture API stays outside that allow-list.
+Open **only** the printed preview URL. Ctrl-C closes its native browsers,
 UI and harness, then removes its temporary data; the server log remains.
 
 1. The panel contains two browser-chrome rows and a live blank page. There is
@@ -166,9 +168,11 @@ This leaves a native document and unsaved form idle for 65 seconds using the
 production runtime timeout, verifies the document identity did not change,
 then submits the form through the next agent tool call. In parallel it mounts
 the real Browser panel against the isolated server, interrupts its live
-EventSource, and verifies automatic reconnect, retained navigation, no replayed
-commands, and watch-only control. The interruption is injected; Chrome and the
-replacement server stream are real. Narrow/desktop overflow is checked and a
+EventSource, and verifies automatic reconnect and retained navigation without
+replaying commands. A viewer that handed back stays watch-only. A viewer that
+explicitly took control keeps it after reconnecting and can still hand back.
+The interruption is injected. Chrome and the replacement streams are real.
+Narrow/desktop overflow is checked and a
 preview screenshot is retained beside the fixture log.
 
 The runtime regression also models a browser descendant that must outlive its

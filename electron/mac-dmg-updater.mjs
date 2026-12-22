@@ -1,6 +1,6 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
-import { createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync } from "node:fs";
+import { createReadStream, createWriteStream, existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { basename, join } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -53,6 +53,7 @@ export function selectMacUpdateAsset(assets, arch = process.arch, { preferZip = 
       (asset) =>
         typeof asset?.name === "string" &&
         asset.name.toLowerCase().endsWith(".zip") &&
+        parseSha256Digest(asset.digest) &&
         typeof asset?.browser_download_url === "string" &&
         asset.browser_download_url.startsWith("https://"),
     );
@@ -83,8 +84,10 @@ function parseSha256Digest(digest) {
   return match ? match[1].toLowerCase() : null;
 }
 
-function hashFileSha256(file) {
-  return createHash("sha256").update(readFileSync(file)).digest("hex");
+async function hashFileSha256(file, signal) {
+  const hash = createHash("sha256");
+  for await (const chunk of createReadStream(file, { signal })) hash.update(chunk);
+  return hash.digest("hex");
 }
 
 /**
@@ -165,25 +168,26 @@ export function createMacDmgUpdater({
     mkdirSync(cacheDir, { recursive: true, mode: 0o700 });
     const finalPath = join(cacheDir, target.assetName);
 
-    if (existsSync(finalPath)) {
-      try {
-        const sizeOk = !target.assetSize || statSync(finalPath).size === target.assetSize;
-        const hashOk = !target.sha256 || hashFileSha256(finalPath) === target.sha256;
-        if (sizeOk && hashOk) {
-          emitter.emit("download-progress", { percent: 100, transferred: target.assetSize, total: target.assetSize });
-          emitter.emit("update-downloaded", target.info);
-          return [finalPath];
-        }
-      } catch {
-      }
-    }
-
-    const partPath = `${finalPath}.part`;
+    const partPath = `${finalPath}.${randomUUID()}.part`;
     const controller = new AbortController();
     const abort = () => controller.abort();
     cancellationToken?.onCancel?.(abort);
 
     try {
+      if (target.sha256) {
+        const cached = lstatSync(finalPath, { throwIfNoEntry: false });
+        if (cached?.isFile() && (!target.assetSize || cached.size === target.assetSize)) {
+          const hash = await hashFileSha256(finalPath, controller.signal).catch(() => null);
+          if (controller.signal.aborted) throw cancellationError();
+          if (hash === target.sha256) {
+            emitter.emit("download-progress", { percent: 100, transferred: cached.size, total: cached.size });
+            if (controller.signal.aborted) throw cancellationError();
+            emitter.emit("update-downloaded", target.info);
+            return [finalPath];
+          }
+        }
+      }
+
       const response = await fetchImpl(target.assetUrl, {
         headers: { "user-agent": `OpenMausBot/${currentVersion || "0.0.0"}` },
         redirect: "follow",
@@ -201,12 +205,16 @@ export function createMacDmgUpdater({
       let lastEmitAt = 0;
 
       const bodyStream = Readable.fromWeb(response.body);
-      const output = createWriteStream(partPath, { mode: 0o600 });
+      const output = createWriteStream(partPath, { flags: "wx", mode: 0o600 });
 
       bodyStream.on("data", (chunk) => {
         if (cancellationToken?.cancelled) return;
-        hash.update(chunk);
         transferred += chunk.length;
+        if (target.assetSize > 0 && transferred > target.assetSize) {
+          bodyStream.destroy(new Error(`Downloaded installer size mismatch (exceeds ${target.assetSize} bytes).`));
+          return;
+        }
+        hash.update(chunk);
         if (contentLength > 0) {
           const percent = Math.min(100, Math.round((transferred / contentLength) * 100));
           const now = Date.now();
@@ -233,6 +241,7 @@ export function createMacDmgUpdater({
 
       renameSync(partPath, finalPath);
       emitter.emit("download-progress", { percent: 100, transferred, total: contentLength || transferred });
+      if (controller.signal.aborted) throw cancellationError();
       emitter.emit("update-downloaded", target.info);
       return [finalPath];
     } catch (error) {

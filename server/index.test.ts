@@ -38,6 +38,7 @@ import {
 import { workerPort } from "./testing/worker-port.ts";
 
 const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
+const SERVER_START_MS = 20_000;
 const ROOT = join(SERVER_DIR, "..");
 const FAKE_CLAUDE_CLI = join(SERVER_DIR, "testing", "fake-claude-cli.ts");
 const FAKE_MCP_SERVER = join(SERVER_DIR, "testing", "fake-mcp-server.ts");
@@ -1297,7 +1298,7 @@ beforeAll(async () => {
   });
   child.stderr!.on("data", (c) => (stderr += c));
 
-  const deadline = Date.now() + 20_000;
+  const deadline = Date.now() + SERVER_START_MS;
   for (;;) {
     try {
       const res = await fetch(`${BASE}/api/health`);
@@ -1737,6 +1738,11 @@ describe("harness HTTP API", () => {
       env: {
         ...(process.env.PATH ? { PATH: process.env.PATH } : {}),
         ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
+        HOME: home,
+        USERPROFILE: home,
+        OMB_DISABLE_MODEL_MANIFEST_FETCH: "1",
+        OMB_DISABLE_MODEL_CATALOG_FETCH: "1",
+        OMB_DISABLE_ANNOUNCEMENTS: "1",
         OMB_DATA_DIR: join(home, ".openmausbot"),
         OMB_PORT: String(contenderPort),
         OMB_STATIC_DIR: staticDir,
@@ -1749,8 +1755,9 @@ describe("harness HTTP API", () => {
       const result = await new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve, reject) => {
         // On Windows without wmic the lease reads the other server's start time through Windows PowerShell, whose first
         // start on a CI runner takes several seconds.
-        const timer = setTimeout(() => reject(new Error("competing server did not exit")), process.platform === "win32" ? 30_000 : 5_000);
+        const timer = setTimeout(() => reject(new Error(`competing server did not exit. stderr:\n${contenderStderr}`)), process.platform === "win32" ? 30_000 : SERVER_START_MS);
         timer.unref?.();
+        contender.once("error", reject);
         contender.once("close", (code, signal) => {
           clearTimeout(timer);
           resolve({ code, signal });
@@ -5153,6 +5160,19 @@ describe("harness HTTP API", () => {
     expect(served.status).toBe(200);
     expect(served.headers.get("content-type")).toBe("image/png");
     expect(Buffer.from(await served.arrayBuffer()).equals(png)).toBe(true);
+
+    const tag = served.headers.get("etag");
+    expect(tag).toBeTruthy();
+    expect(served.headers.get("cache-control")).toBe("private, no-cache");
+    expect(served.headers.get("vary")).toContain("Cookie");
+    const conditional = { headers: { "if-none-match": tag! } };
+    expect((await fetch(served.url, conditional)).status).toBe(304);
+    writeFileSync(savedPath, Buffer.concat([png, Buffer.from("edited")]));
+    const changed = await fetch(served.url, conditional);
+    expect(changed.status).toBe(200);
+    expect(changed.headers.get("etag")).not.toBe(tag);
+    expect(Buffer.from(await changed.arrayBuffer()).subarray(png.length).toString()).toBe("edited");
+    writeFileSync(savedPath, png);
 
     const traversal = await fetch(`${BASE}/api/attachments/..%2F..%2Fconfig.json`);
     expect(traversal.status).toBe(404);
@@ -8898,7 +8918,8 @@ describe("harness HTTP API", () => {
   it("keeps a sign-in whose refresh failed on the network, and drops one whose token the server refuses", async () => {
     const oauth = await startFakeOAuth({ refreshStatus: 503 });
     const flaky = await startFakeHttpMcp({ guard: "tools/call", acceptBearer: oauth.isValid, wwwAuthenticate: oauth.challenge, wellKnown: protectedResourceOf(oauth), tools: [{ name: "buy" }] });
-    const refusing = await startFakeHttpMcp({ guard: "every-request", acceptBearer: () => false, wwwAuthenticate: oauth.challenge });
+    const ending = await startFakeOAuth({ rejectRefresh: true });
+    const refusing = await startFakeHttpMcp({ guard: "every-request", acceptBearer: () => false, wwwAuthenticate: ending.challenge });
     const oauthFile = join(home, ".openmausbot", "mcp-oauth.json");
     const tokensOf = (name: string) => JSON.parse(readFileSync(oauthFile, "utf8")).servers[name]?.tokens;
     const expire = (name: string) => {
@@ -8920,6 +8941,7 @@ describe("harness HTTP API", () => {
       expect(tokensOf("flaky").refresh).toEqual(expect.any(String));
 
       expect((await api("POST", "/api/mcp/servers/refusing/test")).body).toMatchObject({ ok: false, auth: "required" });
+      expect(ending.counts.refresh).toBeGreaterThan(0);
       expect(await serverListing("refusing")).toMatchObject({ auth: "needs-sign-in" });
       expect(tokensOf("refusing")).toBeUndefined();
     } finally {
@@ -8928,6 +8950,7 @@ describe("harness HTTP API", () => {
       await flaky.close();
       await refusing.close();
       await oauth.close();
+      await ending.close();
     }
   });
 
@@ -10230,8 +10253,8 @@ describe("harness HTTP API", () => {
   });
 
   it.skipIf(process.platform === "win32").each([
-    { mode: "size", sizes: [FILE_MAX_BYTES + 1], message: "Uploads are limited to 100 MiB per file.", status: 200 },
-    { mode: "batch", sizes: Array(5).fill(21 * 1024 * 1024) as number[], message: "Uploads are limited to 100 MiB per batch.", status: 200 },
+    { mode: "size", sizes: [8 * 1024 ** 3 + 1], message: "Uploads are limited to 8 GiB per file.", status: 200 },
+    { mode: "batch", sizes: [4 * 1024 ** 3, 4 * 1024 ** 3 + 1], message: "Uploads are limited to 8 GiB per batch.", status: 200 },
     { mode: "changed", sizes: [1024], message: expect.stringContaining("changed while staging"), status: 200 },
     { mode: "stop", sizes: [1024], message: expect.stringContaining("turn has already ended"), status: 401 },
     { mode: "disk", sizes: [1024], message: expect.stringMatching(/ENOTDIR|EEXIST/), status: 500 },

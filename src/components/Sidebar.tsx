@@ -817,7 +817,7 @@ export const BotListItem = memo(function BotListItem(props: BotRowProps) {
   return (
     <>
     <div className={cn("group relative", iconOnly && "mx-auto w-[54px]", props.departmentTarget && "rounded-lg bg-bui-brand/10")}
-      data-bot-department-target={props.departmentTarget || undefined}
+      data-department-bot={props.departmentDrag ? bot.id : undefined} data-bot-department-target={props.departmentTarget || undefined}
       draggable={!renaming && props.departmentDrag ? true : undefined} {...(!renaming ? props.departmentDrag : undefined)}
       onMouseEnter={() => setAvatarHovered(true)} onMouseLeave={() => setAvatarHovered(false)}
       title={iconOnly ? botTooltip(bot, instances) : undefined}>

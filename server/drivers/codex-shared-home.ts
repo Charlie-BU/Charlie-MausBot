@@ -15,6 +15,7 @@ import { codexHome } from "./codex-identity.ts";
 const SHARED_FOLDERS = ["worktrees", "skills", "plugins", "cache", "logs", "mcp-oauth-locks"];
 /** A plan's own sign-in and model list: always real files in its own home, never links. */
 const PRIVATE = new Set(["auth.json", "auth.lock", "models_cache.json"]);
+const USER_INSTRUCTIONS = new Set(["AGENTS.md", "AGENTS.override.md"]);
 /** Where Codex keeps its chats and the list the apps show (codex-cli 0.167.2): never linked, so each home has its own. */
 const CHATS = new Set([".omb-cold-index", ".omb-cold-v1", "sessions", "archived_sessions", "sqlite", "shell_snapshots", "thread-writer-locks", "history.jsonl",
   "session_index.jsonl", "session_index.jsonl.lock", ".sqlite-maintenance.lock"]);
@@ -83,7 +84,8 @@ export function linkSharedCodexHome(sharedHome: string | null, mausHome: string,
   mkdirSync(mausHome, { recursive: true, mode: 0o700 });
   if (!isAbsolute(mausHome)) return false;
   const own = resolve(mausHome);
-  const apart = (name: string) => CHATS.has(name) || DATABASE.test(name) || (login === "own" && PRIVATE.has(name));
+  const apart = (name: string) => CHATS.has(name) || DATABASE.test(name) || (login === "own" && PRIVATE.has(name))
+    || USER_INSTRUCTIONS.has(name);
   // A link from before chats were kept apart goes, even when sharing fails below, so no new chat is written through it;
   // the person's own files behind it stay as they are.
   for (const name of readdirSync(own)) {

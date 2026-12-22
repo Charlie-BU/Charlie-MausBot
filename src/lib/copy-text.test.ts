@@ -51,7 +51,7 @@ describe("copyText", () => {
     vi.stubGlobal("document", {
       body: { appendChild() {} },
       activeElement: { focus },
-      createElement: () => ({ style: {}, setAttribute() {}, select() {}, setSelectionRange() {}, remove() {} }),
+      createElement: () => ({ style: {}, setAttribute() {}, addEventListener() {}, select() {}, setSelectionRange() {}, remove() {} }),
       execCommand: vi.fn(execCommand),
     });
     return { focus, execCommand: (document as unknown as { execCommand: ReturnType<typeof vi.fn> }).execCommand };

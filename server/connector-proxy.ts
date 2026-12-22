@@ -1,6 +1,5 @@
 // Connection requests become OpenMausBot chat cards: the agent never authors an auth URL and credentials never pass
 // through its transcript. stdout is the MCP transport: never log there.
-import readline from "node:readline";
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import {
@@ -19,6 +18,8 @@ import { AUTH_CONFIG_ID } from "../shared/connector-availability.ts";
 import { fitToolListResult } from "./mcp-tool-schema.ts";
 import { toolSchemaProfileFromEnv } from "./tool-schema-profile.ts";
 import { capToolListResult, toolLimitFromEnv } from "./tool-count-limit.ts";
+import { readStdioLines } from "./stdio-lines.ts";
+import { FRESH_CONNECTION, retryTransientResponse } from "./transient-retry.ts";
 
 type Json = Record<string, unknown>;
 
@@ -121,9 +122,10 @@ function parseUpstream(text: string, id: unknown): Json | null {
 
 async function relay(message: Json, timeoutMs = RELAY_TIMEOUT_MS): Promise<Json | null> {
   if (!UPSTREAM) throw new Error("connected apps are unavailable");
-  const response = await fetch(UPSTREAM, {
+  const send = () => fetch(UPSTREAM, {
     method: "POST",
     headers: {
+      ...FRESH_CONNECTION,
       "content-type": "application/json",
       accept: "application/json, text/event-stream",
       ...upstreamHeaders,
@@ -132,9 +134,17 @@ async function relay(message: Json, timeoutMs = RELAY_TIMEOUT_MS): Promise<Json 
     body: JSON.stringify(message),
     signal: AbortSignal.timeout(timeoutMs),
   });
+  const outcome = message.method === "initialize"
+    ? await retryTransientResponse(send, { attempts: 2, delayMs: 100 })
+    : { response: await send() };
+  if ("error" in outcome) throw outcome.error;
+  const { response } = outcome;
   const nextSession = response.headers.get("mcp-session-id");
   if (nextSession) upstreamSessionId = nextSession;
-  if (!response.ok) throw new Error(`connector service returned HTTP ${response.status}`);
+  if (!response.ok) {
+    await response.body?.cancel().catch(() => {});
+    throw new Error(`connector service returned HTTP ${response.status}`);
+  }
   return parseUpstream(await readBounded(response), message.id);
 }
 
@@ -366,8 +376,7 @@ async function handle(received: Json): Promise<void> {
   }
 }
 
-const input = readline.createInterface({ input: process.stdin, terminal: false });
-input.on("line", (line) => {
+readStdioLines(process.stdin, (line) => {
   const trimmed = line.trim();
   if (!trimmed) return;
   let message: Json;
@@ -402,5 +411,4 @@ input.on("line", (line) => {
     if (method === "tools/call") send(textResult(message.id, messageText, true));
     else send(jsonRpcError(message.id, messageText));
   });
-});
-input.on("close", () => process.exit(0));
+}, () => process.exit(0));

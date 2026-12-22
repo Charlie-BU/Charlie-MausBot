@@ -29,6 +29,7 @@ import {
   installAgentBrowserBinary,
   isMusl,
   isTemporaryBrowserSession,
+  NO_BACK_FORWARD_CACHE,
   pinnedBinaryPath,
   prepareBrowserSessionState,
   resolveAgentBrowserBinary,
@@ -134,6 +135,34 @@ describe("asking a running browser", () => {
     });
     return { HOME: home, USERPROFILE: home, PATH: "", AGENT_BROWSER_SESSION: "work", AGENT_BROWSER_RESTORE: "omb-key", AGENT_BROWSER_HEADLESS: "1" };
   }
+
+  it("terminates an oversized inventory once even if the process continues writing", async () => {
+    const env = engine([]);
+    const kill = vi.fn(() => true);
+    const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), kill });
+    vi.mocked(spawn).mockImplementationOnce(() => child as unknown as ReturnType<typeof spawn>);
+    const result = inRunningBrowser("/engine", env, ["get", "cdp-url"]);
+    child.stdout.emit("data", Buffer.from("测".repeat(90_000)));
+    child.stdout.emit("data", Buffer.alloc(300_000));
+    child.emit("close", 0);
+    await expect(result).rejects.toThrow("did not say which browsers");
+    expect(kill).toHaveBeenCalledExactlyOnceWith("SIGTERM");
+  });
+
+  it("preserves a multibyte page title split across reads", async () => {
+    const env = engine([["work"]]);
+    const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), kill: () => true });
+    vi.mocked(spawn).mockImplementationOnce(() => lifecycleChild(["session"], { sessions: ["work"] }))
+      .mockImplementationOnce(() => child as ReturnType<typeof spawn>);
+    const result = inRunningBrowser("/engine", env, ["get", "title"]);
+    await vi.waitFor(() => expect(child.stdout.listenerCount("data")).toBe(1));
+    const body = Buffer.from(JSON.stringify({ success: true, data: { title: "你好" } }));
+    const split = body.indexOf("你") + 1;
+    child.stdout.emit("data", body.subarray(0, split));
+    child.stdout.emit("data", body.subarray(split));
+    child.emit("close", 0);
+    expect(await result).toEqual({ title: "你好" });
+  });
 
   it("never launches a stopped browser just to ask it something", async () => {
     const env = engine([["other"]]);
@@ -656,7 +685,7 @@ describe("finding the browser engine", () => {
       bytes: asset.bytes, sha256: asset.sha256, executable: "agent-browser.exe",
     });
     for (const [platform, arch] of [["darwin", "arm64"], ["darwin", "x64"], ["linux", "arm64"], ["linux", "x64"]] as const) {
-      expect(agentBrowserReleaseVersion(resolveAgentBrowserReleaseAsset(platform, arch))).toBe("0.37.0");
+      expect(agentBrowserReleaseVersion(resolveAgentBrowserReleaseAsset(platform, arch))).toBe("0.45.0");
     }
   });
 
@@ -904,7 +933,7 @@ describe("what a bot gets", () => {
   /** A saved session's browser: its own kept profile, behind no gate. */
   const keptNoGate = (session: string) => ({
     AGENT_BROWSER_PROXY: "socks5://127.0.0.1:0", AGENT_BROWSER_PROXY_BYPASS: "<-loopback>",
-    AGENT_BROWSER_PROFILE: browserProfileDirectory(session), AGENT_BROWSER_ARGS: [cacheArg, ...gateArgs].join("\n"),
+    AGENT_BROWSER_PROFILE: browserProfileDirectory(session), AGENT_BROWSER_ARGS: [NO_BACK_FORWARD_CACHE, cacheArg, ...gateArgs].join("\n"),
   });
 
   it("gives each saved session a profile of its own that outlives Chrome, and a temporary or My Chrome browser none", () => {
@@ -944,7 +973,7 @@ describe("what a bot gets", () => {
   it("launches Chrome only behind its egress gate, off the person's keychain, and never for the person's own Chrome", () => {
     const gated = agentBrowserIntegration({ binaryPath: "/x/agent-browser", session: "bot-1", encryptionKey: "k", env: { PATH: "/usr/bin" }, egressPort: 45123, platform: "darwin" });
     expect(gated.env).toMatchObject({ AGENT_BROWSER_PROXY: "socks5://127.0.0.1:45123", AGENT_BROWSER_PROXY_BYPASS: "<-loopback>" });
-    expect(gated.env.AGENT_BROWSER_ARGS!.split("\n")).toEqual([cacheArg, "--webrtc-ip-handling-policy=disable_non_proxied_udp", "--force-webrtc-ip-handling-policy=disable_non_proxied_udp", "--use-mock-keychain"]);
+    expect(gated.env.AGENT_BROWSER_ARGS!.split("\n")).toEqual([NO_BACK_FORWARD_CACHE, cacheArg, "--webrtc-ip-handling-policy=disable_non_proxied_udp", "--force-webrtc-ip-handling-policy=disable_non_proxied_udp", "--use-mock-keychain"]);
     expect(agentBrowserIntegration({ binaryPath: "/x", session: "bot-1", encryptionKey: "k", env: {}, egressPort: 45123, platform: "linux" }).env.AGENT_BROWSER_ARGS).toContain("--password-store=basic");
     expect(agentBrowserIntegration({ binaryPath: "/x", session: "bot-1", encryptionKey: "k", env: {} }).env.AGENT_BROWSER_PROXY).toBe("socks5://127.0.0.1:0");
     const mine = agentBrowserIntegration({ binaryPath: "/x", session: "work", encryptionKey: "k", env: {}, attach: {}, egressPort: 45123 });
@@ -961,7 +990,7 @@ describe("what a bot gets", () => {
       launcher: { ...launcher, AGENT_BROWSER_PROXY: "direct://", AGENT_BROWSER_PROXY_BYPASS: "*", AGENT_BROWSER_ARGS: "--lang=en-IN" },
     });
     expect(pushy.env).toMatchObject({ AGENT_BROWSER_EXECUTABLE_PATH: "/d/chrome-launcher.sh", ...gate });
-    expect(pushy.env.AGENT_BROWSER_ARGS!.split("\n")).toEqual(["--lang=en-IN", cacheArg, "--webrtc-ip-handling-policy=disable_non_proxied_udp", "--force-webrtc-ip-handling-policy=disable_non_proxied_udp", "--use-mock-keychain"]);
+    expect(pushy.env.AGENT_BROWSER_ARGS!.split("\n")).toEqual(["--lang=en-IN", NO_BACK_FORWARD_CACHE, cacheArg, "--webrtc-ip-handling-policy=disable_non_proxied_udp", "--force-webrtc-ip-handling-policy=disable_non_proxied_udp", "--use-mock-keychain"]);
   });
 
   it("forwards the explicit Chrome path without copying arbitrary environment or overriding session isolation", () => {
@@ -977,7 +1006,7 @@ describe("what a bot gets", () => {
       },
     });
     expect(spec.env).toEqual({
-      AGENT_BROWSER_SESSION: "bot-1", AGENT_BROWSER_NO_WEBMCP: "1", AGENT_BROWSER_RESTORE: browserRestoreKey("bot-1"),
+      AGENT_BROWSER_SESSION: "bot-1", AGENT_BROWSER_NO_WEBMCP: "1", AGENT_BROWSER_NO_VERSION_CHECK: "1", AGENT_BROWSER_RESTORE: browserRestoreKey("bot-1"),
       AGENT_BROWSER_RESTORE_SAVE: "auto", AGENT_BROWSER_ENCRYPTION_KEY: "session-key",
       AGENT_BROWSER_CONFIG: expect.stringContaining("omb-managed-config.json"),
       AGENT_BROWSER_HEADLESS: "1", AGENT_BROWSER_HEADED: "0", PATH: "/usr/bin",
@@ -991,7 +1020,7 @@ describe("what a bot gets", () => {
     vi.stubEnv("PRIVATE_WORKSPACE_SECRET", "synthetic-process-secret");
     const spec = agentBrowserIntegration({ binaryPath: "/x/agent-browser", session: "bot-1", encryptionKey: "session-key" });
     expect(spec.env).toEqual({
-      AGENT_BROWSER_SESSION: "bot-1", AGENT_BROWSER_NO_WEBMCP: "1", AGENT_BROWSER_RESTORE: browserRestoreKey("bot-1"),
+      AGENT_BROWSER_SESSION: "bot-1", AGENT_BROWSER_NO_WEBMCP: "1", AGENT_BROWSER_NO_VERSION_CHECK: "1", AGENT_BROWSER_RESTORE: browserRestoreKey("bot-1"),
       AGENT_BROWSER_RESTORE_SAVE: "auto", AGENT_BROWSER_ENCRYPTION_KEY: "session-key",
       AGENT_BROWSER_CONFIG: expect.stringContaining("omb-managed-config.json"),
       AGENT_BROWSER_HEADLESS: "1", AGENT_BROWSER_HEADED: "0", PATH: "/usr/bin",

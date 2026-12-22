@@ -7,7 +7,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import type { DecisionRow } from "./decision-log.ts";
+import { fixtureMessages } from "./testing/registry.ts";
+import { readDecisions, type DecisionRow } from "./decision-log.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { workerPort } from "./testing/worker-port.ts";
 
@@ -61,8 +62,7 @@ async function waitForBotCard(botId: string, ms = 30_000) {
 async function waitForThreadCard(threadId: string, ms = 30_000) {
   const deadline = Date.now() + ms;
   while (Date.now() < deadline) {
-    const { body } = await api("GET", `/api/threads/${threadId}/messages`);
-    const card = (body.messages ?? []).find(
+    const card = fixtureMessages(join(home, ".openmausbot"), threadId).find(
       (m: { kind: string; card?: { requestId?: string } }) => m.kind === "options" && m.card?.requestId,
     );
     if (card) return card;
@@ -273,7 +273,10 @@ posixOnly("authorization decisions are logged", () => {
       const card = await waitForThreadCard(threadId!);
       expect(card, "the webhook turn never asked").not.toBeNull();
 
-      const row = await waitForDecision((r) => r.threadId === threadId && r.decision === "card-shown");
+      const stored = () => readDecisions(join(home, ".openmausbot"), 200).find(r => r.threadId === threadId && r.decision === "card-shown");
+      await expect.poll(stored, { timeout: 10_000 }).toBeDefined();
+      const row = stored();
+      expect((await api("GET", "/api/decisions")).body.decisions).not.toContainEqual(expect.objectContaining({ threadId }));
       expect(row, "the card never reached the decision log").not.toBeNull();
       expect(row!.source).toBe("native-approval");
       expect(row!.unattended).toBe(true);

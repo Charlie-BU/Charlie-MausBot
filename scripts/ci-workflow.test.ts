@@ -1,5 +1,7 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import { EVALS_LANE, PACKAGED_SERVER_LANE, vitestLane } from "./ci-linux-lanes.mjs";
@@ -142,6 +144,40 @@ describe("CI concurrency", () => {
     expect(delegated).not.toContain("/tasks/${peerThread.threadId}`");
   });
 
+  it.skipIf(process.platform === "win32")("does not package an older version after an incomplete GitHub listing", () => {
+    const release = parse(readFileSync(new URL("../.github/workflows/release-installers.yml", import.meta.url), "utf8"));
+    const calc = release.jobs.version.steps.find((step: { id?: string }) => step.id === "calc");
+    const root = mkdtempSync(join(tmpdir(), "omb-release-version-"));
+    try {
+      for (const fail of ["releases", "tags", "neither"]) {
+        const output = join(root, fail);
+        const script = `gh() {
+          case "$3" in
+            */releases) echo v9.0.1 ;;
+            */tags) echo v9.0.3 ;;
+            *) return 2 ;;
+          esac
+          [[ "$3" != */"$FAIL" ]]
+        }
+        ${calc.run}`;
+        const run = spawnSync("bash", ["-e", "-c", script], {
+          env: { ...process.env, GITHUB_REPOSITORY: "fixture/repo", GITHUB_OUTPUT: output, FAIL: fail },
+          encoding: "utf8", timeout: 10_000,
+        });
+        expect(run.error).toBeUndefined();
+        if (fail === "neither") {
+          expect(run.status, run.stderr).toBe(0);
+          expect(readFileSync(output, "utf8")).toBe("version=9.0.4\ntag=v9.0.4\n");
+        } else {
+          expect(run.status, fail).not.toBe(0);
+          expect(existsSync(output)).toBe(false);
+        }
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it("serializes release-installers and publishes formal releases from next-release-version.mjs", () => {
     const release = parse(readFileSync(new URL("../.github/workflows/release-installers.yml", import.meta.url), "utf8"));
     expect(release.concurrency).toEqual({ group: "release-installers", "cancel-in-progress": false });
@@ -149,6 +185,18 @@ describe("CI concurrency", () => {
     expect(release.jobs.publish.needs).toEqual(["version", "package"]);
     const calc = release.jobs.version.steps.find((step: { id?: string }) => step.id === "calc");
     expect(calc.run).toContain("node scripts/next-release-version.mjs");
+    const verify = release.jobs.package.steps.find((step: { name?: string }) => step.name === "Verify updater metadata");
+    expect(verify.env.RELEASE_VERSION).toBe("${{ needs.version.outputs.version }}");
+    expect(verify.run).toContain("CFBundleShortVersionString");
+    expect(verify.run).toContain('unzip -p "$zip" OpenMausBot.app/Contents/Info.plist');
+    expect(verify.run).toContain("latest.version !== version");
+    expect(verify.run).toContain("latest.sha512 !== sha512");
+    const steps = release.jobs.package.steps as { run?: string; uses?: string; if?: string }[];
+    const upload = steps.findIndex((step) => step.uses?.startsWith("actions/upload-artifact@"));
+    expect(upload).toBeGreaterThan(0);
+    const checks = steps.slice(0, upload);
+    expect(checks.some((step) => step.run?.includes("pnpm smoke:browser --resources") && !step.if)).toBe(true);
+    expect(checks.find((step) => step.run?.includes("pnpm smoke:cua-win && pnpm smoke:cua-win-lend"))?.if).toBe("matrix.platform == 'windows'");
     const pub = release.jobs.publish.steps.find((step: { run?: string }) => step.run?.includes("gh release create"));
     expect(pub.run).toContain("--latest");
     expect(pub.run).not.toContain("--prerelease");

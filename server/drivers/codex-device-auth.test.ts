@@ -269,7 +269,7 @@ describe("Codex server-owned device authentication", () => {
   });
 
   it("can cancel while the initial account check is still starting", async () => {
-    const controller = create("status-hang", { startupTimeoutMs: 1000 });
+    const controller = create("status-hang");
     const starting = controller.start();
     const rejection = expect(starting).rejects.toThrow("cancelled");
     // As long as the controller's own startup window, so this poll cannot expire before cancel matters.

@@ -199,18 +199,20 @@ describe("container images", () => {
     expect(start).toBeGreaterThan(args.indexOf("agent-browser install"));
     expect(end).toBeGreaterThan(start);
     const prune = args.slice(start, end);
-    const run = (target: string, elf = true) => {
+    const run = (target: string, elf = true, packaged = false) => {
       const root = mkdtempSync(join(tmpdir(), "omb-agent-browser-"));
       temporaryDirectories.push(root);
-      const bin = join(root, "lib/node_modules/agent-browser/bin");
+      const bin = join(root, "lib/node_modules", packaged ? "@agent-browser/cli-linux-x64-gnu/bin" : "agent-browser/bin");
       mkdirSync(bin, { recursive: true });
       mkdirSync(join(root, "bin"));
-      const names = ["agent-browser-darwin-arm64", "agent-browser-linux-arm64", "agent-browser-linux-musl-x64", "agent-browser-linux-x64", "agent-browser-win32-x64.exe", "agent-browser.js"];
-      for (const name of names) writeFileSync(join(bin, name), name === "agent-browser-linux-x64" && elf ? "\x7fELF\x02\x01" : "#!/usr/bin/env node\n", { mode: 0o755 });
+      const names = packaged ? ["agent-browser"] : ["agent-browser-darwin-arm64", "agent-browser-linux-arm64", "agent-browser-linux-musl-x64", "agent-browser-linux-x64", "agent-browser-win32-x64.exe", "agent-browser.js"];
+      for (const name of names) writeFileSync(join(bin, name), (packaged || name === "agent-browser-linux-x64") && elf ? "\x7fELF\x02\x01" : "#!/usr/bin/env node\n", { mode: 0o755 });
       symlinkSync(join(bin, target), join(root, "bin/agent-browser"));
       const result = spawnSync("sh", ["-c", prune], { env: { PATH: `${join(root, "bin")}:/usr/bin:/bin` }, encoding: "utf8" });
       return { status: result.status, left: readdirSync(bin).sort(), names };
     };
+    expect(run("agent-browser", true, true)).toMatchObject({ status: 0, left: ["agent-browser"] });
+    expect(run("agent-browser", false, true).status).not.toBe(0);
     expect(run("agent-browser-linux-x64")).toMatchObject({ status: 0, left: ["agent-browser-linux-x64", "agent-browser.js"] });
     // npm linking the JS wrapper instead must stop the build, not delete every native binary
     const wrapper = run("agent-browser.js");

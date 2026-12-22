@@ -10,7 +10,7 @@ import type { RuntimeEvent } from "../../shared/runtime-events";
 import type { FirstReplyRescue } from "../../shared/first-reply-rescue";
 import { PERSON_STOPPED_TURN_NAME, STOPPED_TURN_NAME } from "../../shared/client-cancel";
 import { CancelledTurnRow } from "./CancelledTurnRow";
-import { StatusActivityRow } from "./StatusActivityRow";
+import { Row } from "./chat-v2/ChatV2";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -42,7 +42,11 @@ function Pickers() {
 }
 function render(message: Message, options: { busy?: boolean; turnStartedAt?: number; groups?: unknown[] } = {}) {
   const value = { state: { bots: [bot(options.busy ?? true, options.turnStartedAt)], instances: [engine], groups: options.groups ?? [] }, dispatch } as never;
-  act(() => root.render(createElement(StoreContext.Provider, { value }, createElement(Pickers), createElement(StatusActivityRow, { message }))));
+  act(() => root.render(createElement(StoreContext.Provider, { value }, createElement(Pickers), createElement(Row, {
+    message, botId: "bot-1", botName: "Maus", color: "green", threadId: "thread-1",
+    busy: options.busy ?? true, hasMore: false, transcript: [], ownBubbleStyle: {},
+    navigateCitation: async () => false, jumpTo: () => {}, canLoadQuote: false, loadingQuote: false,
+  }))));
 }
 const button = (label: string) => Array.from(host.querySelectorAll("button")).find((candidate) => candidate.textContent === label);
 
@@ -64,6 +68,13 @@ afterEach(() => {
 });
 
 describe("first-reply rescue row", () => {
+  it("opens AI settings from a sign-in notice in the conversation", () => {
+    render({ ...row(), tool: { name: "notice: Sign in again.", setup: true, ok: true } });
+    expect(host.querySelector('[role="status"]')?.textContent).toContain("Sign in again.");
+    act(() => button("Sign in")!.click());
+    expect(dispatch).toHaveBeenCalledWith({ type: "toggleAppSettings", open: true, section: "engines" });
+  });
+
   it("says who is waiting on which AI, as a quiet notice with two ways out", () => {
     render(row());
     expect(host.textContent).toContain("Maus hasn't heard back from OpenCode yet.");
@@ -124,6 +135,12 @@ describe("first-reply rescue row", () => {
 });
 
 describe("stopped row", () => {
+  it("identifies who stopped a shared conversation without marking the action successful", () => {
+    render({ ...row(), tool: { name: PERSON_STOPPED_TURN_NAME, ok: true }, stoppedBy: { id: "p_maya", name: "Maya Shah" } });
+    expect(host.querySelector('[role="status"]')?.textContent).toBe("Maya Shah stopped this.");
+    expect(host.querySelector("button")).toBeNull();
+  });
+
   it("tells the person they stopped it, in plain grey words", () => {
     act(() => root.render(createElement(CancelledTurnRow, { name: PERSON_STOPPED_TURN_NAME })));
     expect(host.textContent).toBe("You stopped this.");

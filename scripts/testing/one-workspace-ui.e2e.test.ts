@@ -34,7 +34,7 @@ const PAIR_FORM = "Boolean(document.querySelector('form input') && /pairing code
   };
   const page = <T>(expression: string) => world.window.evaluate<T>(expression);
   const onWorkspacePage = (origin: string, name: string) => until(
-    () => page<boolean>(`location.origin === ${JSON.stringify(origin)} && Boolean(document.querySelector('textarea[aria-label^="Message"]'))`),
+    () => page<boolean>(`location.origin === ${JSON.stringify(origin)} && Boolean(document.querySelector('[role=textbox][aria-label^="Message"]'))`),
     Boolean, 60_000, name,
   );
   const onCloudPage = () => onWorkspacePage(world.cloudOrigin, "My Cloud's page");
@@ -231,7 +231,7 @@ const PAIR_FORM = "Boolean(document.querySelector('form input') && /pairing code
   it("chat links and the Settings key open on My Cloud's page", async () => {
     await onCloudPage();
     expect(world.openLink(`openmausbot://bot/${nova}`)).toBe(true);
-    await until(() => page<string | null>("document.querySelector('textarea[aria-label^=\"Message\"]')?.getAttribute('aria-label') ?? null"), (label) => label === "Message Nova", 20_000, "Nova's chat");
+    await until(() => page<string | null>("document.querySelector('[role=textbox][aria-label^=\"Message\"]')?.getAttribute('aria-label') ?? null"), (label) => label === "Message Nova", 20_000, "Nova's chat");
     expect(new URL(world.window.url).origin).toBe(world.cloudOrigin);
     await world.window.screenshot(join(shots, "6-chat-link.png"));
     world.window.webContents.send("app:open-settings");

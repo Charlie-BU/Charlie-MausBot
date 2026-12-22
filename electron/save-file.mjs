@@ -50,7 +50,7 @@ function isSameFile(left, right) {
 }
 
 // Paths come from model-rendered markdown, so they are untrusted.
-async function resolveSource(rawPath, { home, fsp, platform }) {
+async function resolveSource(rawPath, { home, fsp }) {
   const target = normalizeSourcePath(rawPath);
   const root = await canonicalPath(
     path.join(home, ".openmausbot"),
@@ -62,28 +62,27 @@ async function resolveSource(rawPath, { home, fsp, platform }) {
 
   const stats = await fsp.stat(filePath, { bigint: true });
   assertRegularFile(stats);
-  if (platform === "win32") {
-    const pathAfterStat = await canonicalPath(filePath, fsp, "That file no longer exists");
-    assertInside(root, pathAfterStat);
-  }
+  const pathAfterStat = await canonicalPath(filePath, fsp, "That file no longer exists");
+  assertInside(root, pathAfterStat);
   return { filePath, stats };
 }
 
-export async function resolveSavablePath(rawPath, { home, fsp = fs.promises, platform = process.platform } = {}) {
-  return (await resolveSource(rawPath, { home, fsp, platform })).filePath;
+export async function resolveSavablePath(rawPath, { home, fsp = fs.promises } = {}) {
+  return (await resolveSource(rawPath, { home, fsp })).filePath;
 }
 
 async function openSavableFile(rawPath, { home, fsp, platform }) {
-  const source = await resolveSource(rawPath, { home, fsp, platform });
+  const source = await resolveSource(rawPath, { home, fsp });
   const noFollow = platform === "win32" ? 0 : fs.constants.O_NOFOLLOW ?? 0;
-  const handle = await fsp.open(source.filePath, fs.constants.O_RDONLY | noFollow);
+  const nonblock = platform === "win32" ? 0 : fs.constants.O_NONBLOCK ?? 0;
+  const handle = await fsp.open(source.filePath, fs.constants.O_RDONLY | noFollow | nonblock);
   try {
     const openedStats = await handle.stat({ bigint: true });
     assertRegularFile(openedStats);
-    if (platform === "win32" && !isSameFile(source.stats, openedStats)) {
+    if (!isSameFile(source.stats, openedStats)) {
       throw new Error("That file changed while it was being opened");
     }
-    return { handle, filePath: source.filePath };
+    return { handle, filePath: source.filePath, stats: openedStats };
   } catch (error) {
     await handle.close();
     throw error;
@@ -95,16 +94,45 @@ export async function withSavableFile(
   { home, fsp = fs.promises, platform = process.platform } = {},
   operation,
 ) {
-  const { handle, filePath } = await openSavableFile(rawPath, { home, fsp, platform });
+  const { handle, filePath, stats } = await openSavableFile(rawPath, { home, fsp, platform });
   try {
     return await operation({
       filePath,
       defaultName: path.basename(filePath),
       copyTo: async (destination) => {
-        await pipeline(
-          handle.createReadStream({ autoClose: false, start: 0 }),
-          fs.createWriteStream(destination),
-        );
+        // Saving onto the source itself, or a hard link or link to it, would truncate it before it is read.
+        // It is already saved there, so there is nothing to copy. Open the destination without truncating it
+        // and judge the opened file, so a destination swapped for a link to the source after a path check
+        // cannot slip past: only a different file is truncated, and only once it is open.
+        let out;
+        try {
+          const nonblock = platform === "win32" ? 0 : fs.constants.O_NONBLOCK ?? 0;
+          out = await fsp.open(destination, fs.constants.O_WRONLY | fs.constants.O_CREAT | nonblock);
+        } catch (error) {
+          // A read-only source saved onto itself cannot be opened for writing, but there is nothing to write.
+          if (error?.code === "EACCES" || error?.code === "EPERM") {
+            const destinationStats = await fsp.stat(destination, { bigint: true }).catch(() => null);
+            if (destinationStats && isSameFile(stats, destinationStats)) return;
+          }
+          throw error;
+        }
+        // Once the write stream exists it owns the handle and closes it, even when the copy fails;
+        // closing it again here would throw, and pipeline waits for that close to finish.
+        let writing = false;
+        try {
+          const destinationStats = await out.stat({ bigint: true });
+          assertRegularFile(destinationStats);
+          if (isSameFile(stats, destinationStats)) return;
+          await out.truncate(0);
+          const destinationStream = out.createWriteStream({ start: 0 });
+          writing = true;
+          await pipeline(
+            handle.createReadStream({ autoClose: false, start: 0 }),
+            destinationStream,
+          );
+        } finally {
+          if (!writing) await out.close();
+        }
       },
     });
   } finally {

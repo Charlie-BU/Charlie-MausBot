@@ -176,6 +176,17 @@ describe("a room's @ list", () => {
     expect(field.editor.schema.nodeFromJSON(restored).eq(field.editor.state.doc)).toBe(true);
   });
 
+  it("keeps Shift+Enter as a line break when the mention list is open", () => {
+    type(drafts[0]!, "@Qu");
+    expect(options().length).toBeGreaterThan(0);
+    flushSync(() => input().dispatchEvent(new KeyboardEvent("keydown", {
+      key: "Enter", shiftKey: true, bubbles: true, cancelable: true,
+    })));
+    typeText("下一行");
+    expect(input().editor.getMarkdown()).toBe("@Qu  \n下一行");
+    expect(sent()).toEqual([]);
+  });
+
   it("shows each Quill by its role, and sends the picked one's id", () => {
     type(drafts[0]!, "@Qu");
     expect(options().map((one) => one.textContent)).toEqual([expect.stringContaining("Analyst"), expect.stringContaining("Chief of Staff")]);

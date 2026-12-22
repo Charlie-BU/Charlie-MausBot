@@ -6,6 +6,8 @@ import { DATA_DIR } from "./config.ts";
 import type { ModelSelection, ProviderAdapter, ProviderSnapshot } from "./contracts.ts";
 import { createCoordinator, type Coordinator, type HostTurnResult } from "./coordinator.ts";
 import { PROBE_TIMEOUT_MS } from "./engine-install.ts";
+import { createSignInGuard } from "./host/sign-in-guard.ts";
+import { createSignInResume, RESUME_WINDOW_MS, type SignInResume } from "./host/sign-in-resume.ts";
 import { closeMessageDb } from "./message-db.ts";
 import { createQuotaSwitch, NOT_NOW, quotaSwitchEnabled, type QuotaRequest, type QuotaSwitch, type QuotaSwitchDeps, type QuotaSwitchEngine } from "./quota-switch.ts";
 import { Store, type BotRecord, type Message } from "./store.ts";
@@ -171,6 +173,104 @@ describe("quota switch", () => {
   afterEach(() => {
     closeMessageDb();
     rmSync(DATA_DIR, { recursive: true, force: true });
+  });
+
+  describe("signing back in to Antigravity", () => {
+    const engineId = "google";
+    const retry = vi.fn(async (_id: string, _threadId: string, _message: Message) => {});
+    let home: { admin: string | null } | null;
+    let queued: boolean;
+    let resume: SignInResume;
+    let clock: number;
+    let config: string;
+    beforeEach(() => {
+      home = { admin: null };
+      queued = false;
+      retry.mockClear();
+      engines = [engine(engineId, "antigravityAgent", "Antigravity")];
+      bot = store.patchBot(bot.id, { modelSelection: { instanceId: engineId, model: "gemini" } })!;
+      store.patchTask(bot.id, bot.threadId, { approvalMode: "ask" });
+      clock = Date.now();
+      config = "home";
+      const guard = createSignInGuard({
+        store, home: () => home, request: deps.request, engine: (id) => engines.find((one) => one.instanceId === id),
+        enabled: () => enabled, configured: () => config, refusal: () => undefined,
+      });
+      resume = createSignInResume({
+        store, now: () => clock, current: guard.current, engineName: () => "Google", atCapacity: () => false,
+        busy: (id, threadId) => queued || quota.resumeBlocked(id, threadId), signedInNow: async () => () => true,
+        retry: async (wait, message) => retry(wait.botId, wait.threadId, message),
+      });
+      quota = createQuotaSwitch({ ...deps, prepareUnsent: (id, threadId, request) => {
+        const wait = guard.capture(id, threadId, request, undefined, clock);
+        return wait ? () => { void resume.waiting(wait); } : null;
+      } });
+    });
+    const stuck = async (unsent = true, internal = false, line: Partial<Message> = {}) => {
+      const turn = begin(bot.threadId, { messageId: said("continue", line) });
+      cause = "sign in";
+      coordinator.endTurn(turn.id, { ok: false, text: cause });
+      await quota.turnFailed(thread(), {
+        ...turn.event, providerInstanceId: engineId, stopReason: "auth_required", ...(unsent ? { unsent: true } : {}),
+      }, internal);
+      clock += 1;
+    };
+    it("only consumes a pending line once and only on the right account", async () => {
+      await stuck();
+      await resume.signedIn("another");
+      expect(resume.waitingForSignIn(bot.threadId)).toBe(true);
+      expect(retry).not.toHaveBeenCalled();
+      await Promise.all([resume.signedIn(engineId), resume.signedIn(engineId)]);
+      expect(retry).toHaveBeenCalledExactlyOnceWith(bot.id, bot.threadId, expect.objectContaining({ text: "continue" }));
+      expect(resume.waitingForSignIn(bot.threadId)).toBe(false);
+    });
+
+    it("does not retry a possibly sent prompt, an internal turn, an API call or a shared server's request", async () => {
+      await stuck(false);
+      await resume.signedIn(engineId);
+      await stuck(true, true);
+      await resume.signedIn(engineId);
+      await stuck(true, false, { via: "api", apiAsOwner: true });
+      await resume.signedIn(engineId);
+      home = null;
+      await stuck();
+      await resume.signedIn(engineId);
+      expect(retry).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["stopped", () => { requests.get(bot.threadId)!.stopped = true; }],
+      ["new message", () => said("never mind")],
+      ["edited text", () => store.patchMessage(bot.threadId, requests.get(bot.threadId)!.messageId!, { text: "different request" })],
+      ["new turn", () => begin()],
+      ["follow-up", () => store.appendMessage(bot.threadId, { role: "bot", kind: "text", text: "done" })],
+      ["queue", () => { queued = true; }],
+      ["new owner", () => { home = { admin: "new@example.org" }; }],
+      ["folder change", () => store.patchTask(bot.id, bot.threadId, { cwd: "/another-folder" })],
+      ["archived task", () => store.patchTask(bot.id, bot.threadId, { archivedAt: Date.now() })],
+      ["cancelled login", () => resume.cancel(engineId)],
+      ["model switch", () => store.patchBot(bot.id, { modelSelection: defaultSelection() })],
+      ["new engine", () => { engines = [engine(engineId, "antigravityAgent", "Other")]; }],
+      ["approval change", () => store.patchTask(bot.id, bot.threadId, { approvalMode: "full" })],
+      ["tool grant", () => store.patchTask(bot.id, bot.threadId, { alwaysAllow: ["Bash"] })],
+      ["MCP selection", () => store.patchBot(bot.id, { mcpServers: ["docs"] })],
+      ["tool scope", () => store.patchBot(bot.id, { toolScope: { allow: [] } })],
+      ["outbound approval", () => store.patchBot(bot.id, { outbound: { policy: "allow" } })],
+      ["connector access", () => store.patchBot(bot.id, { connectorScopes: { apps: { gmail: "write" } } })],
+      ["computer access", () => store.patchBot(bot.id, { computer: "off" })],
+      ["shared browser", () => store.patchBot(bot.id, { browserProfile: "work" })],
+      ["backup model", () => store.patchBot(bot.id, { fallback: [{ instanceId: "claude", model: "sonnet" }] })],
+      ["changed provider configuration", () => { config = "elsewhere"; }],
+      ["disabled recovery", () => { enabled = false; }],
+      ["expired", () => { clock += RESUME_WINDOW_MS; }],
+    ] as const)("discards stale work after %s", async (_why, change) => {
+      await stuck();
+      expect(resume.waitingForSignIn(bot.threadId)).toBe(true);
+      change();
+      expect(resume.waitingForSignIn(bot.threadId)).toBe(false);
+      await resume.signedIn(engineId);
+      expect(retry).not.toHaveBeenCalled();
+    });
   });
 
   describe("carrying on by itself", () => {
@@ -368,6 +468,22 @@ describe("quota switch", () => {
         return quota.turnFailed(thread(), { ...turn.event, stopReason: "auth_required" }, false);
       };
 
+      it("keeps the original notification audience when a settled task can no longer be projected", async () => {
+        backups = [];
+        const turn = begin(bot.threadId, { messageId: said("plan the launch") });
+        coordinator.endTurn(turn.id, { ok: false, text: SIGNED_OUT });
+        cause = SIGNED_OUT;
+        const tell = vi.spyOn(deps.takeover!, "tell");
+        const project = vi.spyOn(store, "projectBotForTask").mockReturnValueOnce(null);
+        try {
+          await quota.turnFailed({ ...bot, threadId: "different-chat" }, { ...turn.event, stopReason: "auth_required" }, false);
+          expect(tell.mock.calls[0]?.[0].threadId).toBe(turn.event.threadId);
+        } finally {
+          project.mockRestore();
+          tell.mockRestore();
+        }
+      });
+
       it("says once in this conversation how to sign in again, then carries the request on with a backup the person chose", async () => {
         backups = [CODEX];
         const messageId = said("plan the launch");
@@ -386,9 +502,13 @@ describe("quota switch", () => {
 
       it("with no backup chosen moves nothing, and a second refusal adds no notice", async () => {
         backups = [];
+        const shown: Array<{ threadId: string; instanceId: string; id: string }> = [];
+        quota = createQuotaSwitch({ ...deps, signedOutNotice: (threadId, instanceId, row) => shown.push({ threadId, instanceId, id: row.id }) });
         await signedOut({ messageId: said("hi") });
         await signedOut({ messageId: said("hi again") });
         expect(notices()).toEqual([{ name: `notice: ${NOTICE}`, ok: true, setup: true }]);
+        const notice = store.messagesFor(bot.threadId).find((message) => message.tool?.name === `notice: ${NOTICE}`)!;
+        expect(shown, "the notice is handed on, to say the AI is signed in again later").toEqual([{ threadId: bot.threadId, instanceId: defaultSelection().instanceId, id: notice.id }]);
         expect(thread().modelSelection).toEqual(defaultSelection());
         expect(resend).not.toHaveBeenCalled();
       });

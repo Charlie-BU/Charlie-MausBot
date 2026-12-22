@@ -36,7 +36,9 @@ import {
 } from "./connector-advertisement.ts";
 import { connectedAppGrantSlugs, serviceSlugFor, serviceSlugForCandidates } from "./connector-verdict.ts";
 import { parseMcpResponse, withToolsListFallback } from "./connector-tools-list.ts";
+import { freshConnectionHeaders, retryTransientResponse } from "./transient-retry.ts";
 import { brokerAccess, managedComposioBrokerOff, type BrokerAccess } from "./composio-broker-access.ts";
+import { readRelayBody } from "./composio-relay-body.ts";
 export { applyManagedBrokerMessage, brokerAccess, setManagedBrokerAccess, type BrokerAccess } from "./composio-broker-access.ts";
 export { prepareProjectSession, trustedSessionMcpUrl } from "./composio-session.ts";
 
@@ -160,14 +162,15 @@ export function connectorSetup(
 
 async function brokerRequest(path: string, init?: RequestInit, broker = brokerAccess()): Promise<Response> {
   if (!broker) throw new Error("The connected-apps service is unavailable");
-  const headers = new Headers(init?.headers);
+  const headers = freshConnectionHeaders(init?.headers);
   headers.set("authorization", `Bearer ${broker.token}`);
   if (init?.body) headers.set("content-type", "application/json");
-  return fetch(`${broker.url}${path}`, {
-    ...init,
-    headers,
-    signal: init?.signal ?? AbortSignal.timeout(30_000),
-  });
+  const method = (init?.method ?? "GET").toUpperCase();
+  const send = () => fetch(`${broker.url}${path}`, { ...init, headers, signal: init?.signal ?? AbortSignal.timeout(30_000) });
+  if (method !== "GET" && method !== "HEAD") return send();
+  const outcome = await retryTransientResponse(send, { attempts: 3, delayMs: 100, signal: init?.signal ?? undefined });
+  if ("error" in outcome) throw outcome.error;
+  return outcome.response;
 }
 
 async function throwBrokerError(res: Response, fallback: string): Promise<never> {
@@ -249,7 +252,7 @@ export async function relayMcp(
   const apiKey = as ? null : projectApiKey(cfg);
   let url: string;
   let identity: string;
-  const headers = new Headers({
+  const headers = freshConnectionHeaders({
     "content-type": "application/json",
     accept: "application/json, text/event-stream",
   });
@@ -277,16 +280,15 @@ export async function relayMcp(
   }
   // Discovery may await I/O: check turn authority and permissions after it, right before dispatch.
   const sent = await beforeSend?.(); if (sent !== undefined) payload = sent; // beforeSend may answer the frame to send instead (files it uploaded)
-  const response = await withToolsListFallback(identity, payload, () => fetch(url, {
-    method: "POST",
-    headers,
-    body: JSON.stringify(payload),
-    signal: signal ?? AbortSignal.timeout(10 * 60_000),
-  }));
-  const declared = Number(response.headers.get("content-length") ?? "0");
-  if (declared > 20 * 1024 * 1024) throw new Error("Connected-app response exceeded 20 MB");
-  const raw = new Uint8Array(await response.arrayBuffer());
-  if (raw.byteLength > 20 * 1024 * 1024) throw new Error("Connected-app response exceeded 20 MB");
+  const method = payload && typeof payload === "object" && !Array.isArray(payload) ? (payload as { method?: unknown }).method : undefined;
+  const send = () => fetch(url, { method: "POST", headers, body: JSON.stringify(payload), signal: signal ?? AbortSignal.timeout(10 * 60_000) });
+  const response = await withToolsListFallback(identity, payload, async () => {
+    if (method !== "initialize" && method !== "tools/list") return send();
+    const outcome = await retryTransientResponse(send, { attempts: 2, delayMs: 100, signal });
+    if ("error" in outcome) throw outcome.error;
+    return outcome.response;
+  });
+  const raw = await readRelayBody(response);
   if (forwardedTransportSessionId) rememberTransportSession(forwardedTransportSessionId, identity);
   const nextTransportSessionId = response.headers.get("mcp-session-id") ?? undefined;
   if (nextTransportSessionId) rememberTransportSession(nextTransportSessionId, identity);

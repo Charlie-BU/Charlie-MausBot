@@ -22,6 +22,7 @@ vi.mock("react", async (original) => ({
     return fixture.values[index];
   },
   useCallback: (callback: unknown) => callback,
+  useMemo: (compute: () => unknown) => compute(),
   useSyncExternalStore: (_subscribe: unknown, snapshot: () => unknown) => snapshot(),
   useEffect: (_effect: EffectCallback) => {},
   useLayoutEffect: () => {},
@@ -89,14 +90,14 @@ function transfer() {
   return { types: [] as string[], effectAllowed: "", dropEffect: "", setData(type: string, value: string) { data.set(type, value); this.types.push(type); }, getData: (type: string) => data.get(type) ?? "" };
 }
 let carried = transfer();
-/** A drag event `offset` pixels into a 54px row. */
-const at = (offset = 27) => ({
-  dataTransfer: carried, clientY: offset, currentTarget: { getBoundingClientRect: () => ({ top: 0, height: 54 }) },
+/** A drag event at the center of a 54px row, with the bot ID set on bot rows only. */
+const at = (departmentBot?: string) => ({
+  dataTransfer: carried, clientY: 27, currentTarget: { dataset: { departmentBot }, getBoundingClientRect: () => ({ top: 0, height: 54 }) },
   preventDefault: vi.fn(), stopPropagation: vi.fn(),
 });
 function drag(id: string) {
   carried = transfer();
-  row(id).departmentDrag!.onDragStart(at() as never);
+  row(id).departmentDrag!.onDragStart(at(id) as never);
 }
 
 beforeEach(() => {
@@ -144,10 +145,10 @@ describe("dragging bots between departments", () => {
 
   it("creates a department on a main-list row drop and never orders bots within an existing department", () => {
     drag("dodo");
-    row("echo").departmentDrag!.onDrop(at() as never);
+    row("echo").departmentDrag!.onDrop(at("echo") as never);
     expect(actions()).toEqual([]);
     drag("bea");
-    row("atlas").departmentDrag!.onDrop(at() as never);
+    row("atlas").departmentDrag!.onDrop(at("atlas") as never);
     const naming = headers().find(props => props.naming)?.naming;
     expect(naming).toBeDefined();
     naming!.onCommit("Research");

@@ -56,7 +56,7 @@ const enabled = process.env.OMB_UI_E2E === "1" || Boolean(resolveAgentBrowserBin
     await ui("flag", "--set", "features.showToolCalls=false");
     await ui("type", "--name", "Message Pepper", "--text", "Please have Engineer check the CSV export and report back");
     await ui("press", "--keys", "Enter");
-    await expect.poll(snapshot, { timeout: 15_000 }).toContain("Teammates working");
+    await expect.poll(snapshot, { timeout: 15_000 }).toContain("Waiting on a teammate…");
     const waiting = (await api("/api/bots?messages=0")).bots.find((bot: any) => bot.id === info.botId);
     expect(waiting).toMatchObject({ busy: false, waitingForTeammates: true });
     const controls = (await ui("snapshot")).refs as Record<string, { role: string; name: string }>;
@@ -74,9 +74,12 @@ const enabled = process.env.OMB_UI_E2E === "1" || Boolean(resolveAgentBrowserBin
     const screenshot = info.logPath + ".direct-coordination.png";
     await ui("screenshot", "--out", screenshot);
     await click("Sent to Engineer");
+    await expect.poll(snapshot, { timeout: 15_000 }).toContain('textbox "Message Engineer"');
+    await expect.poll(snapshot, { timeout: 15_000 }).toContain('DisclosureTriangle "Received from Pepper');
     await expect.poll(snapshot, { timeout: 15_000 }).toContain("CSV export checked in my separate task");
-    // The request in the teammate's thread names the bot that sent it.
-    expect(await snapshot()).toMatch(/Pepper[\s\S]{0,80}sent a request/);
+    await ui("eval", "--js", "document.querySelector('.v2-exchange summary').focus(); true");
+    await ui("press", "--keys", "Enter");
+    await expect.poll(snapshot, { timeout: 5_000 }).toContain("Check the fixture CSV export");
     const selected = (await api("/api/bots")).bots.find((bot: any) => bot.id === lead.id);
     expect(selected.threadId).toBe(receipt.threadRef.threadId);
     const evidence = { source: parent.messages, receipt, selectedThread: selected.threadId, final: await snapshot(), screenshot };

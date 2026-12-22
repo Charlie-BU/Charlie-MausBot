@@ -30,7 +30,7 @@ describe("dictation in the isolated real browser", () => {
     }, { timeout: 180_000 }).toBe(true);
     const ui = (verb: string, ...args: string[]) => runControlOmb(["ui", verb, "--ui", info.ui, ...args]) as Promise<Record<string, any>>;
     const evaluate = async (js: string) => (await ui("eval", "--js", js)).result;
-    const input = () => evaluate('document.querySelector("textarea")?.value');
+    const input = () => evaluate('document.querySelector("[role=textbox][contenteditable=true]")?.textContent');
     const button = (label: string) => evaluate(`Boolean(document.querySelector('button[aria-label="${label}"]'))`);
     const click = (label: string) => ui("click", "--name", label);
     await expect.poll(() => button("Start dictation"), { timeout: 20_000 }).toBe(true);

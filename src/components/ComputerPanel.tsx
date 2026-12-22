@@ -268,6 +268,18 @@ export function ComputerPanel({
   const browserAvailableHere = browserAvailable(state.config);
   const browserEnabled = builtInBrowserEnabled(state.config) && bot.browser !== false
     && (browserAvailableHere || state.config?.browserEngine?.installable === true);
+  const pin = livePin === livePlace ? livePin : undefined;
+  const lastPin = useRef(pin);
+  useEffect(() => {
+    if (lastPin.current === pin) return;
+    lastPin.current = pin;
+    if (!pin) return;
+    setPanelView((view) => {
+      if (view === "computer" && pin === "browser" && browserEnabled) return "browser";
+      if (view === "browser" && isComputerPlace(pin)) return "computer";
+      return view;
+    });
+  }, [pin, browserEnabled]);
   const [retry, setRetry] = useState(0);
   const [boatKeyShown, setBoatKeyShown] = useState(false);
   // Auto is the server's decision: never guess host-vs-cloud from desktop capabilities.

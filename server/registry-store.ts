@@ -78,32 +78,75 @@ export const persistedGroups = (groups: readonly GroupRecord[]) => groups.map(({
   ...(g.tasks ? { tasks: g.tasks.map((task) => persistedPin(task)) } : {}),
 }));
 
+/** A saved record the Store can start from: an object with a non-empty string id, for a room a memberIds list of
+ * strings, and a tasks list whose entries carry a threadId when one is saved. Anything else is unreadable, not a roster. */
+export function rosterRecordOk(entry: unknown, room = false): boolean {
+  if (!entry || typeof entry !== "object" || Array.isArray(entry)) return false;
+  const record = entry as { id?: unknown; memberIds?: unknown; tasks?: unknown; dm?: unknown };
+  if (typeof record.id !== "string" || !record.id) return false;
+  if (room && !(Array.isArray(record.memberIds) && record.memberIds.every((id) => typeof id === "string"))) return false;
+  if (record.tasks === undefined || record.tasks === null || (room && record.dm)) return true;
+  return Array.isArray(record.tasks) && record.tasks.every((task) =>
+    Boolean(task) && typeof task === "object" && !Array.isArray(task)
+    && typeof (task as { threadId?: unknown }).threadId === "string" && Boolean((task as { threadId: string }).threadId));
+}
+
+function rosterList<T>(text: string, file: string, room: boolean): T[] {
+  const parsed: unknown = JSON.parse(text);
+  if (!Array.isArray(parsed) || parsed.some((entry) => !rosterRecordOk(entry, room))) {
+    console.warn(`store: ${file} does not hold a list of records; starting with an empty roster and refusing to overwrite the file`);
+    throw new Error(`${file} does not hold a list of records`);
+  }
+  return parsed as T[];
+}
+
 /** Today's layout: bots.json and groups.json, each the whole list with its threads. */
 export class JsonRegistry implements RegistryStore {
   private readonly botsFile = new OwnedFile(BOTS_FILE, { mode: 0o600 });
   private readonly groupsFile = new OwnedFile(GROUPS_FILE, { mode: 0o600 });
+  /** A file that was there at load and could not be read: no save may replace it, or the records in it that a repair
+   * could still recover are lost. A missing file is a new place, not unreadable, and stays writable. */
+  private readonly unreadable = { bots: false, groups: false };
+
+  rosterAuthoritative(file: "bots" | "groups"): boolean {
+    return !this.unreadable[file];
+  }
+
+  private readRoster<T>(file: "bots" | "groups", path: string, name: string, owned: OwnedFile): T[] {
+    try {
+      const text = readFileSync(path, "utf8"), list = rosterList<T>(text, name, file === "groups");
+      owned.loaded(text);
+      this.unreadable[file] = false;
+      return list;
+    } catch (error) {
+      this.unreadable[file] = (error as NodeJS.ErrnoException).code !== "ENOENT";
+      throw error;
+    }
+  }
+
+  private refuseUnreadable(file: "bots" | "groups", name: string): void {
+    if (this.unreadable[file]) throw new Error(`${name} could not be read at startup, so it will not be overwritten; repair or restore it and restart`);
+  }
 
   loadBots(): BotRecord[] {
     tightenRegistryFile(BOTS_FILE);
     supersedeLaterSave(BOTS_FILE); // the file is read afresh, so a write still waiting has nothing left to add
-    const text = readFileSync(BOTS_FILE, "utf8"), bots = JSON.parse(text) as BotRecord[];
-    this.botsFile.loaded(text);
-    return bots;
+    return this.readRoster<BotRecord>("bots", BOTS_FILE, "bots.json", this.botsFile);
   }
 
   loadGroups(): GroupRecord[] {
     tightenRegistryFile(GROUPS_FILE);
-    const text = readFileSync(GROUPS_FILE, "utf8"), groups = JSON.parse(text) as GroupRecord[];
-    this.groupsFile.loaded(text);
-    return groups;
+    return this.readRoster<GroupRecord>("groups", GROUPS_FILE, "groups.json", this.groupsFile);
   }
 
   writeBots(bots: readonly BotRecord[], current: boolean): void {
+    this.refuseUnreadable("bots", "bots.json");
     this.botsFile.write(JSON.stringify(persistedBots(bots)));
     if (current) supersedeLaterSave(BOTS_FILE);
   }
 
   writeGroups(groups: readonly GroupRecord[]): void {
+    this.refuseUnreadable("groups", "groups.json");
     this.groupsFile.write(JSON.stringify(persistedGroups(groups)));
   }
 

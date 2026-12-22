@@ -4,7 +4,7 @@ import { onTestFinished } from "vitest";
 
 import { NOTICES } from "../../src/lib/notices.ts";
 import type { CloudSendFixture } from "./cloud-send-fixture.ts";
-import { agentBrowser, sessionEnv } from "./control-omb-ui.ts";
+import { agentBrowser, openUiPreview, sessionEnv } from "./control-omb-ui.ts";
 import { mountPreview } from "./preview-fixture.ts";
 
 let nextBrowser = 0;
@@ -35,6 +35,6 @@ export async function openTeamBrowser({ fx, tools, token, title, size, query = "
   await browser("set", "viewport", ...size);
   await browser("open", new URL("/package.json", preview.previewUrl).href);
   await evaluate(`(() => { for (const notice of ${JSON.stringify(NOTICES)}) localStorage.setItem(notice, "1"); return true; })()`);
-  await browser("open", preview.previewUrl + query);
+  await openUiPreview(preview.previewUrl + query, (args, timeoutMs) => agentBrowser(tools.binary, env, args, timeoutMs));
   return { browser, evaluate, close };
 }

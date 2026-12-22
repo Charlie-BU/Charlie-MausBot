@@ -3,6 +3,7 @@ import type { ConnectorCardData } from "../../shared/connector-card";
 import { t } from "./i18n";
 import type { LocaleKey } from "@/locales";
 import type { DefaultBotFields } from "../../shared/default-bot";
+import { countsForSidebarTime } from "./receipts";
 import { hiddenFromSidebar } from "./default-bot";
 
 export const PINNED_SECTION_ID = "builtin:pinned";
@@ -138,7 +139,7 @@ export function withPrimaryTile<T extends SidebarBot>(parts: ReturnType<typeof p
 }
 
 export function sidebarLastMessageAt(messages: readonly { kind: string; at: number }[], previewMessageAt?: number | null) {
-  return messages.findLast(message => message.kind !== "activity")?.at ?? previewMessageAt ?? undefined;
+  return messages.findLast(countsForSidebarTime)?.at ?? previewMessageAt ?? undefined;
 }
 
 export function botsByLastMessage<T extends { previewMessageAt?: number | null }>(

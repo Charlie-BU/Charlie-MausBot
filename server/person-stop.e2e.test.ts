@@ -20,7 +20,7 @@ it("ends a stopped turn with one quiet stop, keeps what it said, and a second St
   let stream: Awaited<ReturnType<typeof openSse>> | undefined;
   const api = async (method: string, path: string, body?: unknown, status = 200) => {
     const response = await fetch(url + path, {
-      method, headers: { "content-type": "application/json", origin: url },
+      method, headers: { "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(30_000),
     });
     const value = await response.json() as any;
@@ -78,6 +78,7 @@ it("ends a stopped turn with one quiet stop, keeps what it said, and a second St
     await expect.poll(async () => (await messages(threadId)).some((message) => message.kind === "text" && /^echo: .*Second message/s.test(message.text ?? "")), { timeout: 20_000 }).toBe(true);
 
     const rows = await messages(threadId);
+    expect(rows.find((message) => message.turnId === second && message.turnTerminal)).toMatchObject({ turnSucceeded: true });
     const stops = rows.filter((message) => message.kind === "activity" && message.tool?.name?.startsWith("stopped:"));
     expect(stops).toEqual([expect.objectContaining({ turnId: first, tool: { name: PERSON_STOPPED_TURN_NAME, ok: true } })]);
     expect(rows.filter((message) => message.tool && failedTurnCause(message.tool.name) !== null)).toEqual([]);
@@ -92,9 +93,11 @@ it("ends a stopped turn with one quiet stop, keeps what it said, and a second St
     const digest = await expect.poll(async () => (await messages(partial.threadId)).find((message) => message.kind === "digest"), { timeout: 20_000 }).toBeTruthy()
       .then(async () => (await messages(partial.threadId)).find((message) => message.kind === "digest"));
     expect(JSON.stringify(digest.digest)).toContain("half an answer, then silence");
+    expect(digest.turnSucceeded).toBe(false);
     const after = await messages(partial.threadId);
     expect(after.filter((message) => message.tool?.name === PERSON_STOPPED_TURN_NAME)).toHaveLength(1);
-    expect(after.some((message) => message.kind === "text" && message.text === "half an answer, then silence")).toBe(true);
+    expect(after.find((message) => message.kind === "text" && message.text === "half an answer, then silence"))
+      .toMatchObject({ turnId: halfway, turnTerminal: true, turnSucceeded: false });
   } finally {
     stream?.close();
     if (server) await waitForExit(server, { signal: "SIGTERM" });

@@ -16,6 +16,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
 import { caseTokens, LIVE_REPLY_CASES, liveReplyScripts, type LiveReplyCase } from "../server/testing/live-reply-cases.ts";
+import { runControlOmb } from "./control-omb.ts";
 import { runControlOmbUi } from "./testing/control-omb-ui.ts";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -109,14 +110,16 @@ const SAMPLER = (tokens: string[], chat: string) => `(() => {
     const label = log ? log.getAttribute('aria-label') || '' : '';
     // The person's own lines are left out: a steer quotes a token the reply then says.
     const bot = log ? log.cloneNode(true) : null;
-    bot?.querySelectorAll('[data-message-row].items-end').forEach((row) => row.remove());
+    bot?.querySelectorAll('[data-message-row].items-end, article[data-own="true"]').forEach((row) => row.remove());
     const text = bot ? bot.textContent : '';
     const rows = [...document.querySelectorAll('[data-mid^="live:"]')].map((row) => tokens.filter((token) => count(row.textContent, token) > 0));
-    frames.push({ chat: label.includes(${JSON.stringify(chat)}), counts: tokens.map((token) => count(text, token)), rows, think: /THINK\\d/.test(text) });
+    const folded = Boolean(bot?.querySelector('.v2-work:not([data-active]) button[aria-expanded="false"][aria-controls]'));
+    frames.push({ chat: label.includes(${JSON.stringify(chat)}), counts: tokens.map((token) => count(text, token)), rows, folded, think: /THINK\\d/.test(text) });
   };
   // A headless page with nothing moving may draw no frames; the checks take one more sample of the page as it is.
   window.__liveReplySample = sample;
   const tick = () => {
+    if (window.__liveReply !== frames) return;
     sample();
     if (frames.length < 30000) requestAnimationFrame(tick);
   };
@@ -142,27 +145,48 @@ async function runCase(handle: Handle, engine: string, entry: LiveReplyCase & { 
   await ui(handle, "press", "--keys", "Enter");
   if (entry.action) {
     await pause(2_500);
-    if (entry.action === "stop") await evaluate(handle, `(() => { const b = [...document.querySelectorAll('button')].find((x) => x.textContent.trim() === 'Stop' || /^Stop\b/.test(x.getAttribute('aria-label') || '')); b?.click(); return Boolean(b); })()`);
+    if (entry.action === "stop") await ui(handle, "click", "--name", "Stop this turn");
     if (entry.action === "steer") {
       await ui(handle, "type", "--name", context.composer, "--text", "also mention T13STEER");
       await ui(handle, "press", "--keys", "Enter");
     }
     if (entry.action === "reconnect") await evaluate(handle, "window.dispatchEvent(new Event('omb:retry-live-events')); 'retried'");
     if (entry.action === "switch") {
-      await evaluate(handle, `document.querySelector(${JSON.stringify(context.otherBotRow)})?.click(); 'away'`);
+      await evaluate(handle, `document.querySelector(${JSON.stringify(context.otherBotRow)}).click(); 'away'`);
       await pause(1_500);
-      await evaluate(handle, `document.querySelector(${JSON.stringify(context.botRow)})?.click(); 'back'`);
+      const away = await evaluate(handle, `document.querySelector('[role="log"]')?.getAttribute('aria-label')`);
+      if (!away || away.includes(context.chat)) problems.push("the other conversation did not open");
+      await evaluate(handle, `document.querySelector(${JSON.stringify(context.botRow)}).click(); 'back'`);
     }
   }
   const settled = await ui(handle, "wait-settle", "--timeout", "120").catch((error: unknown) => ({ ok: false, error: String(error) }));
   if (settled?.ok === false) problems.push(`did not settle: ${JSON.stringify(settled).slice(0, 200)}`);
   await pause(600);
-  const frames: Array<{ chat: boolean; counts: number[]; rows: string[][]; think: boolean }> = (await evaluate(handle, "(window.__liveReplySample(), JSON.stringify(window.__liveReply))").then((raw: string) => JSON.parse(raw)));
+  const opened = await evaluate(handle, `(() => {
+    const toggles = document.querySelectorAll('[role="log"] .v2-work:not([data-active]) .v2-work-content > button[aria-expanded="false"]');
+    toggles.forEach(button => button.click());
+    return toggles.length;
+  })()`);
+  if (opened) await pause(350);
+  const expanded: string[] = await evaluate(handle, `Array.from(document.querySelectorAll('[role="log"] .v2-work [aria-expanded="true"] + :not([inert]) [data-mid]'), row => row.dataset.mid)`);
+  const frames: Array<{ chat: boolean; counts: number[]; rows: string[][]; think: boolean; folded: boolean }> = (await evaluate(handle, "(window.__liveReplySample(), JSON.stringify(window.__liveReply))").then((raw: string) => JSON.parse(raw)));
   const all = [...tokens, ...(entry.action === "steer" ? ["T13STEER"] : [])];
-  const saved = ((await api(handle, "GET", `/api/threads/${context.threadId}/messages`)).messages as Array<{ id: string; role: string; kind: string; text?: string }>)
+  const saved = ((await api(handle, "GET", `/api/threads/${context.threadId}/messages`)).messages as Array<{ id: string; role: string; kind: string; text?: string; turnTerminal?: boolean; turnSucceeded?: boolean }>)
     .filter((message) => !savedBefore.has(message.id) && message.role === "bot" && message.kind === "text");
   const savedText = saved.map((message) => message.text ?? "").join("\n");
+  if (entry.action === "stop") {
+    const stopped = await evaluate(handle, `Array.from(document.querySelectorAll('[role="log"] [role="status"]')).filter(row => row.textContent.trim() === "You stopped this.").length`);
+    if (stopped !== 1) problems.push(`expected one stop notice, found ${stopped}`);
+    if (saved.some((message) => message.turnSucceeded)) problems.push("the reply finished despite Stop");
+    if (saved.length && !saved.some((message) => message.turnTerminal && message.turnSucceeded === false)) problems.push("the partial reply was not marked stopped");
+    const fullReply = entry.steps.map((step) => "say" in step ? step.say : "").join("");
+    if (fullReply && savedText.includes(fullReply)) problems.push("the entire scripted reply arrived despite Stop");
+  }
+  if (entry.action !== "stop" && entry.name !== "error") {
+    for (const token of all) if (!occurrences(savedText, token)) problems.push(`${token} not saved`);
+  }
   const inChat = frames.filter((frame) => frame.chat);
+  if (entry.action === "stop" && !inChat.some((frame) => frame.rows.some((row) => row.length))) problems.push("nothing streamed before Stop");
   // A token said again in a message saved again (an automatic retry) is not a double.
   const allowed = all.map((token) => Math.max(1, saved.filter((message) => occurrences(message.text ?? "", token) > 0).length));
   const doubled = inChat.filter((frame) => frame.counts.some((count, index) => count > allowed[index]!)).length;
@@ -179,7 +203,9 @@ async function runCase(handle: Handle, engine: string, entry: LiveReplyCase & { 
       if (kept) problems.push(`${token} saved but never shown`);
       return;
     }
-    const gone = inChat.slice(first).filter((frame) => frame.counts[index] === 0).length;
+    const message = saved[owner(token)];
+    const step = message && !message.turnTerminal && expanded.includes(message.id);
+    const gone = inChat.slice(first).filter((frame) => frame.counts[index] === 0 && !(step && frame.folded)).length;
     if (gone && kept) problems.push(`${token} vanished in ${gone} frames`);
   });
   const last = inChat.at(-1);
@@ -191,11 +217,10 @@ async function runCase(handle: Handle, engine: string, entry: LiveReplyCase & { 
       if (last.counts[index] !== want) problems.push(`${token}: the transcript shows ${last.counts[index]}, the saved messages ${want}`);
     });
   }
-  if (!entry.action && !["error"].includes(entry.name)) for (const token of tokens) if (!occurrences(savedText, token) > 0) problems.push(`${token} not saved`);
   const errors = (await CONSOLE_ERRORS(handle)) - errorsBefore;
   if (errors > 0) problems.push(`${errors} console errors`);
   const streamedFrames = inChat.filter((frame) => frame.rows.length > 0).length;
-  writeFileSync(join(out, `${engine}-${entry.name}.json`), JSON.stringify({ problems, frames: frames.length, streamedFrames, lastFrame: inChat.at(-1), tokens: all, saved }, null, 2));
+  writeFileSync(join(out, `${engine}-${entry.name}.json`), JSON.stringify({ problems, frames: frames.length, streamedFrames, opened, expanded, lastFrame: inChat.at(-1), tokens: all, saved }, null, 2));
   await ui(handle, "screenshot", "--out", join(out, `${engine}-${entry.name}.png`)).catch(() => {});
   return { engine, name: entry.name, ok: problems.length === 0, problems };
 }
@@ -209,33 +234,44 @@ async function runRoom(handle: Handle, engine: string): Promise<Verdict> {
   const row = `[data-sidebar-group-row="${room.id}"]`;
   for (let tries = 0; tries < 40 && !(await evaluate(handle, `Boolean(document.querySelector('${row}'))`)); tries++) await pause(250);
   await evaluate(handle, `document.querySelector('${row}')?.click(); 'opened'`);
-  for (let tries = 0; tries < 40 && !(await evaluate(handle, `Boolean(document.querySelector('textarea[aria-label="Message Launch room"]'))`)); tries++) await pause(250);
+  const composer = '[role="textbox"][aria-label="Message Launch room"]';
+  for (let tries = 0; tries < 40 && !(await evaluate(handle, `Boolean(document.querySelector('${composer}'))`)); tries++) await pause(250);
   const entry = LIVE_REPLY_CASES.find((candidate) => candidate.name === "two-messages")!;
   const tokens = caseTokens(entry);
   await evaluate(handle, SAMPLER(tokens, "Launch room"));
   const errorsBefore = await CONSOLE_ERRORS(handle);
   for (const name of ["Pepper", "Basil"]) {
-    await ui(handle, "type", "--name", "Message Launch room", "--text", `@${name} please answer ${entry.marker}`);
+    const request = `@${name} please answer ${entry.marker}`;
+    await ui(handle, "type", "--name", "Message Launch room", "--text", request);
+    if (await evaluate(handle, `document.querySelector('${composer}').textContent`) !== request) throw new Error(`the editor lost text after @${name}`);
     await ui(handle, "press", "--keys", "Enter");
-    await ui(handle, "wait-settle", "--timeout", "120").catch((error: unknown) => problems.push(`did not settle: ${String(error).slice(0, 120)}`));
+    const wait = await runControlOmb(["wait", "--channel", room.id, "--task", room.threadId, "--timeout", "120", "--url", handle.url]) as { status: string };
+    if (wait.status !== "settled") problems.push(`${name} did not settle: ${wait.status}`);
   }
   await pause(600);
+  await evaluate(handle, `document.querySelectorAll('[role="log"] button[title="Show progress messages"][aria-expanded="false"]').forEach(button => button.click()); 'expanded'`);
+  await pause(250);
   const frames: Array<{ chat: boolean; counts: number[]; rows: string[][] }> = JSON.parse(await evaluate(handle, "(window.__liveReplySample(), JSON.stringify(window.__liveReply))"));
   const saved = ((await api(handle, "GET", `/api/threads/${room.threadId}/messages`)).messages as Array<{ role: string; kind: string; text?: string; from?: { name: string } }>)
     .filter((message) => message.role === "bot" && message.kind === "text" && tokens.some((token) => occurrences(message.text ?? "", token) > 0));
-  const speakers = new Set(saved.map((message) => message.from?.name));
-  if (speakers.size < 2) problems.push(`only ${[...speakers].join(", ") || "nobody"} replied`);
   const inChat = frames.filter((frame) => frame.chat);
+  if (!inChat.length) problems.push("no frame of the room was sampled");
   const most = tokens.map((_, index) => Math.max(...inChat.map((frame) => frame.counts[index]!)));
   tokens.forEach((token, index) => {
     const want = saved.filter((message) => occurrences(message.text ?? "", token) > 0).length;
+    for (const name of ["Pepper", "Basil"]) {
+      const replies = saved.filter((message) => message.from?.name === name && occurrences(message.text ?? "", token) > 0);
+      if (replies.length !== 1) problems.push(`${name} saved ${token} ${replies.length} times`);
+    }
     if (most[index]! > want) problems.push(`${token} shown ${most[index]} times, saved ${want}`);
+    if (inChat.at(-1)?.counts[index] !== want) problems.push(`${token} missing from the expanded room`);
   });
   const owner = (token: string) => saved.findIndex((message) => occurrences(message.text ?? "", token) > 0);
   if (inChat.some((frame) => frame.rows.some((row) => new Set(row.map(owner).filter((index) => index >= 0)).size > 1))) problems.push("two saved messages glued in one streamed row");
   if (inChat.at(-1)?.rows.length) problems.push("streamed rows left after the turns");
   const errors = (await CONSOLE_ERRORS(handle)) - errorsBefore;
   if (errors > 0) problems.push(`${errors} console errors`);
+  writeFileSync(join(out, `${engine}-room.json`), JSON.stringify({ problems, frames: frames.length, lastFrame: inChat.at(-1), tokens, saved }, null, 2));
   await ui(handle, "screenshot", "--out", join(out, `${engine}-room.png`)).catch(() => {});
   return { engine, name: "room, two bots", ok: problems.length === 0, problems };
 }

@@ -11,7 +11,8 @@ import { writeFileAtomic } from "./atomic.ts";
 import { cloudHomePrompt } from "./system-prompt.ts";
 import { availableTools, catalogProfileFromEnv } from "./drivers/agents-catalog.ts";
 import { CONTROL_BUSY, CONTROL_REFUSAL_PLAIN, controlRefusal, createControlClient } from "./control-client.ts";
-import { freePortBlock } from "./testing/ports.ts";
+import { childHealth, freePortBlock } from "./testing/ports.ts";
+import { hostTimeout } from "./testing/host-timeout.ts";
 import { readHandoffs } from "./testing/handoff-rows.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { appHandsItOver } from "./testing/your-computer.ts";
@@ -41,8 +42,8 @@ const api = async (method: string, path: string, body?: unknown) => {
   expect(r.ok, `${method} ${path}: ${JSON.stringify(result)}`).toBe(true);
   return result;
 };
-async function until<T>(read: () => T | Promise<T>, accept: (value: T) => boolean): Promise<T> {
-  const end = Date.now() + 15_000;
+async function until<T>(read: () => T | Promise<T>, accept: (value: T) => boolean, timeoutMs = 15_000): Promise<T> {
+  const end = Date.now() + timeoutMs;
   for (;;) {
     const value = await read();
     if (accept(value)) return value;
@@ -116,9 +117,11 @@ beforeAll(async () => {
     // Its first computer call is what creates or wakes the Boat, as with a real model.
     environment: { FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_DUMP: dumpFile, FAKE_CLAUDE_SLOW_FINISH_GATE: finishFile, FAKE_CLAUDE_USES_CLOUD_COMPUTER: "1" },
   } } }));
-  const port = await freePortBlock([0, 1]);
-  base = `http://127.0.0.1:${port}`;
   startServer = async (computerWaitMaxMs) => {
+    base = "";
+    stderr = "";
+    const port = await freePortBlock([0, 1]);
+    const address = `http://127.0.0.1:${port}`;
     // Started as the desktop app starts its own server, which hears the app's driver record over its parent port.
     child = spawn(process.execPath, ["--import", pathToFileURL(join(ROOT, "server/testing/group-local-vm-hooks.mjs")).href,
       "--import", pathToFileURL(join(ROOT, "server/testing/desktop-parent.mjs")).href, join(ROOT, "server/index.ts")], {
@@ -135,11 +138,14 @@ beforeAll(async () => {
       }, stdio: ["ignore", "pipe", "pipe"],
     });
     child.stdout!.on("data", () => {});
-    child.stderr!.on("data", c => { stderr += c; });
+    child.stderr!.on("data", c => { stderr = (stderr + c).slice(-16_384); });
     await until(async () => {
-      if (child.exitCode !== null) throw new Error(stderr);
-      try { return (await fetch(base + "/api/health")).ok; } catch { return false; }
-    }, Boolean);
+      if (child.exitCode !== null || child.signalCode !== null) throw new Error(`server exited ${child.exitCode ?? child.signalCode}: ${stderr}`);
+      const health = await childHealth(address, child.pid);
+      if (health === "foreign") throw new Error(`another instance answered at ${address}`);
+      return health;
+    }, health => health === "ready", hostTimeout(15_000));
+    base = address;
     await stepDownSeededChief();
   };
   await startServer();
@@ -337,7 +343,7 @@ describe("Group Local VM ownership on the real isolated server", () => {
       await waitForExit(child, { signal: "SIGTERM" });
       await startServer();
     }
-  }, 45_000);
+  }, hostTimeout(45_000));
 
   it("recovers only previously provisioned Auto VMs after idle removal and server restart, within the instance cap", async () => {
     vmState({ containers: [] });

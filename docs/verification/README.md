@@ -259,10 +259,9 @@ The [sidebar fixture](sidebar.md) checks archive and delete confirmations, their
 default focus, keyboard wrapping and focus return against two disposable bots;
 its departments recipe drags bots into and out of departments.
 
-The [sidebar attention geometry fixture](sidebar-attention.md) measures the
-Active Threads popover's width and inset in the open sidebar and its column of
-avatars in a headless Electron window, so the menu never crosses the window's
-left edge and loses its title.
+The [sidebar attention geometry fixture](sidebar-attention.md) checks that
+the pinned Active Threads heading and unread row fit inside the sidebar,
+that Unpin works and that the avatar rail retains the unread dot.
 
 The [avatar provider fixture](avatar-providers.md) checks image-provider settings,
 keyless local generation, saved-key handling, and safe errors with a local fake API.

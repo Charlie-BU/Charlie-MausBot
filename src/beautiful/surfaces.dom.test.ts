@@ -8,6 +8,7 @@ import { GlideMenu } from "./GlideMenu";
 import { BuiTooltip } from "./Tooltip";
 import { BuiField, BuiIconButton, BuiProgress, BuiSearch, BuiSecretInput } from "./fields";
 import { BuiDialogBody, BuiDropdown, BuiModal } from "./overlays";
+import { copyText } from "../lib/copy-text";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { BuiApp, BuiProvider, BuiToast, buiToast } from "./provider";
 
@@ -298,6 +299,29 @@ it("opens the action menu at either end, skips unavailable actions and returns f
   expect(document.activeElement).toBe(find("#first"));
 });
 
+it("keeps the copy action focused when the clipboard and its fallback are both denied", async () => {
+  const close = vi.fn();
+  await act(async () => root.render(h(BuiDropdown, {
+    open: true, onOpenChange: close,
+    menu: h("button", { id: "copy", role: "menuitem" }, "Copy"),
+    children: h("button", { id: "actions" }, "More"),
+  })));
+  const action = find("#copy");
+  action.focus();
+  vi.spyOn(navigator.clipboard, "writeText").mockRejectedValue(new Error("denied"));
+  vi.spyOn(HTMLTextAreaElement.prototype, "select").mockImplementation(function (this: HTMLTextAreaElement) { this.focus(); });
+  Object.defineProperty(document, "execCommand", { configurable: true, value: () => false });
+  try {
+    await act(async () => { expect(await copyText("draft")).toBe("failed"); });
+    expect(document.activeElement).toBe(action);
+    expect(close).not.toHaveBeenCalled();
+    host.appendChild(document.createElement("button")).focus();
+    expect(close).toHaveBeenCalledWith(false);
+  } finally {
+    Reflect.deleteProperty(document, "execCommand");
+  }
+});
+
 it("keeps a top-layer select inside its native dialog and only shows a singleton once", async () => {
   const select = vi.fn();
   const close = vi.fn();
@@ -320,6 +344,9 @@ it("keeps a top-layer select inside its native dialog and only shows a singleton
   find<HTMLElement>('dialog[open] [role="combobox"]').focus();
   await key("Escape", { isComposing: true });
   expect(close).not.toHaveBeenCalled();
+  await act(async () => { dialog.dispatchEvent(new Event("cancel", { cancelable: true })); });
+  expect(close).not.toHaveBeenCalled();
+  await key("Escape", { isComposing: true });
   await key("Escape");
   expect(close).toHaveBeenCalledOnce();
   close.mockClear();

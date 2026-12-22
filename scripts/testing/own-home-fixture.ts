@@ -4,14 +4,13 @@
 // the pairing's session as the window's would. Disposable homes and a synthetic Claude CLI; no network.
 import { randomBytes } from "node:crypto";
 import { spawn, type ChildProcess } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createLoginHandoffClient } from "../../electron/cloud-logins.mjs";
 import { installOwnHome } from "../../electron/own-home-main.mjs";
-import { removeTempDir, waitForExit } from "../../server/testing/cleanup.ts";
-import { freePortBlock } from "../../server/testing/ports.ts";
+import { waitForExit } from "../../server/testing/cleanup.ts";
+import { launchFixtureServers, type FixtureServers } from "./fixture-servers.ts";
 
 const SERVER_DIR = fileURLToPath(new URL("../../server/", import.meta.url));
 const parse = (text: string) => { try { return JSON.parse(text); } catch { return null; } };
@@ -54,12 +53,15 @@ export interface OwnHomeFixture {
   close(): Promise<void>;
 }
 
-export async function launchOwnHomeFixture({ env = {} }: { env?: NodeJS.ProcessEnv } = {}): Promise<OwnHomeFixture> {
-  const root = mkdtempSync(join(tmpdir(), "omb-own-home-"));
-  const children = new Set<ChildProcess>();
+export function launchOwnHomeFixture({ env = {} }: { env?: NodeJS.ProcessEnv } = {}): Promise<OwnHomeFixture> {
+  return launchFixtureServers("omb-own-home-", (hosts) => startOwnHome(hosts, env));
+}
+
+async function startOwnHome(hosts: FixtureServers, env: NodeJS.ProcessEnv): Promise<OwnHomeFixture> {
+  const { root } = hosts;
   let logs = "";
 
-  async function start(name: string, own: NodeJS.ProcessEnv, port: number, extra: string[] = [], ipc = false): Promise<ChildProcess> {
+  async function start(name: string, own: NodeJS.ProcessEnv, extra: string[] = [], ipc = false): Promise<ChildProcess> {
     const home = join(root, name);
     const dataDir = join(home, ".openmausbot");
     mkdirSync(dataDir, { recursive: true });
@@ -77,23 +79,12 @@ await import(${JSON.stringify(pathToFileURL(join(SERVER_DIR, "testing", "fake-cl
       } }));
     }
     const offline = `data:text/javascript,${encodeURIComponent('const real = globalThis.fetch; globalThis.fetch = async (url, init) => String(url).startsWith("http://127.0.0.1:") ? real(url, init) : new Response("offline fixture", { status: 503 });')}`;
-    const child = spawn(process.execPath, ["--import", offline, ...extra, join(SERVER_DIR, "index.ts")], {
+    return hosts.start(name, (port) => spawn(process.execPath, ["--import", offline, ...extra, join(SERVER_DIR, "index.ts")], {
       cwd: join(SERVER_DIR, ".."),
       env: { PATH: process.env.PATH, ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}), HOME: home, USERPROFILE: home, OMB_DATA_DIR: dataDir,
         OMB_PORT: String(port), OMB_WEBHOOK_PORT: String(port + 1), ...env, ...own },
       stdio: ["ignore", "pipe", "pipe", ...(ipc ? ["ipc" as const] : [])],
-    });
-    children.add(child);
-    child.on("close", () => children.delete(child));
-    child.stdout?.on("data", (chunk) => { logs += chunk; });
-    child.stderr?.on("data", (chunk) => { logs += chunk; });
-    const deadline = Date.now() + 30_000;
-    for (;;) {
-      if (child.exitCode !== null) throw new Error(`${name} exited:\n${logs}`);
-      try { if ((await fetch(`http://127.0.0.1:${port}/api/health`)).ok) return child; } catch {}
-      if (Date.now() > deadline) throw new Error(`${name} did not start:\n${logs}`);
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    }
+    }), (chunk) => { logs += chunk; });
   }
 
   const parentPort = `data:text/javascript,${encodeURIComponent(`
@@ -106,14 +97,13 @@ await import(${JSON.stringify(pathToFileURL(join(SERVER_DIR, "testing", "fake-cl
     process.channel?.unref();
   `)}`;
   const capability = randomBytes(32).toString("base64url");
-  const desktopPort = await freePortBlock([0, 1]);
-  const desktopBase = `http://127.0.0.1:${desktopPort}`;
   const startDesktop = async () => {
-    const child = await start("desktop", { OMB_DESKTOP_PARENT: "1", OMB_ENVIRONMENT_LABEL: "Work laptop" }, desktopPort, ["--import", parentPort], true);
+    const child = await start("desktop", { OMB_DESKTOP_PARENT: "1", OMB_ENVIRONMENT_LABEL: "Work laptop" }, ["--import", parentPort], true);
     child.send({ type: "openmausbot:desktop-mutation-token", token: capability });
     return child;
   };
   let desktop = await startDesktop();
+  const desktopBase = hosts.base("desktop");
   const local: Side = async (method, path, body) => {
     const response = await fetch(`${desktopBase}${path}`, { method, headers: { "x-openmausbot-desktop-owner": capability, ...(body === undefined ? {} : { "content-type": "application/json" }) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
@@ -131,9 +121,9 @@ await import(${JSON.stringify(pathToFileURL(join(SERVER_DIR, "testing", "fake-cl
   }) as typeof fetch;
 
   async function addServer(name: string, more: NodeJS.ProcessEnv = {}): Promise<OwnServer> {
-    const port = await freePortBlock([0, 1]);
-    const base = `http://127.0.0.1:${port}`;
-    await start(`server-${servers.length + 1}`, { OMB_ENVIRONMENT_LABEL: name, ...more }, port);
+    const id = `server-${servers.length + 1}`;
+    await start(id, { OMB_ENVIRONMENT_LABEL: name, ...more });
+    const base = hosts.base(id);
     // `openmausbot pair` on that server, then the link opened in this app: a session of the admin scope.
     const minted = await fetch(`${base}/api/auth/pairing`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ label: "My desktop" }) });
     const code = (await minted.json() as { code: string }).code;
@@ -145,7 +135,7 @@ await import(${JSON.stringify(pathToFileURL(join(SERVER_DIR, "testing", "fake-cl
         ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
       return { status: response.status, body: parse(await response.text()) };
     };
-    const server: OwnServer = { name, base, dataDir: join(root, `server-${servers.length + 1}`, ".openmausbot"), token, as,
+    const server: OwnServer = { name, base, dataDir: join(root, id, ".openmausbot"), token, as,
       place: { id: `place-${servers.length + 1}`, kind: "remote", name, origin: base } };
     servers.push(server);
     return server;
@@ -195,8 +185,7 @@ await import(${JSON.stringify(pathToFileURL(join(SERVER_DIR, "testing", "fake-cl
     },
     async close() {
       main.close();
-      for (const child of children) await waitForExit(child, { signal: "SIGTERM" });
-      await removeTempDir(root);
+      await hosts.close();
     },
   };
 }

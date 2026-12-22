@@ -1,9 +1,10 @@
-import { mkdtempSync } from "node:fs";
+import { existsSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, afterEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 
 import { removeTempDir } from "../testing/cleanup.ts";
+import { profileDir } from "./chrome/profile.ts";
 import { forbiddenCommand } from "./cdp/testing/real-chrome.ts";
 import { BROWSER_CONTROL_REFUSAL } from "./control.ts";
 import { REDDIT_REFUSAL } from "./egress/reddit.ts";
@@ -341,6 +342,16 @@ describe("a call the browser never answers", () => {
     expect(text(busy)).toContain("still busy with an earlier agent_browser_snapshot call");
   });
 
+  it("keeps a blank restart pending across a failed open", async () => {
+    const { call, backend } = setup();
+    await call("agent_browser_open", { url: "https://example.com/form" });
+    await call("restart_browser");
+    vi.spyOn(backend, "open").mockRejectedValueOnce(new Error("not ready"));
+    await call("agent_browser_status");
+    await call("agent_browser_status");
+    expect(backend.opened.at(-1)?.fresh).toBe(true);
+  });
+
   it("refuses a restart while bot work runs, and restarts on one blank tab", async () => {
     const { service, call, text, backend } = setup();
     await call("agent_browser_open", { url: "https://example.com/form" });
@@ -393,15 +404,20 @@ describe("browsers on one computer", () => {
   it("closes a browser people only watch once it sat unused, leaving their view asleep until the bot's next call wakes it", async () => {
     const { service, call, text, target, backend } = setup();
     await call("agent_browser_open", { url: "https://example.com/form" });
-    await sleep(25);
+    const initial = Date.now() + 25;
+    const now = vi.spyOn(Date, "now").mockReturnValue(initial);
     const outputs: string[] = [];
     const viewer = await service.attachViewer(target, { owner: "local-owner", canOperate: true, maxWidth: 1280, maxHeight: 1280 }, (output) => {
       outputs.push(output.type);
       if (output.type === "frame") output.ack();
     });
-    expect(await service.closeIdle(20)).toEqual([]);
-    await sleep(25);
-    expect(await service.closeIdle(20)).toEqual(["bot:a"]);
+    try {
+      expect(await service.closeIdle(20)).toEqual([]);
+      now.mockReturnValue(initial + 25);
+      expect(await service.closeIdle(20)).toEqual(["bot:a"]);
+    } finally {
+      now.mockRestore();
+    }
     await sleep(20);
     expect(outputs).toContain("asleep");
     expect(outputs).not.toContain("gone");
@@ -592,7 +608,110 @@ describe("browsers on one computer", () => {
     const replacement = service.profile(target);
     await service.running(replacement);
     await Promise.all([closing, ...erases]);
-    const { existsSync } = await import("node:fs");
     expect(existsSync(replacement.downloadDir)).toBe(true);
+  });
+
+  it("remounts the persistent cookie jar (including session cookies) across idle close and relaunch, and drops it on temporary or erased profiles", async () => {
+    const { service, backend, call } = setup();
+    await call("agent_browser_open", { url: "https://facebook.com" });
+    backend.chromes[0]!.cookies.push(
+      { name: "c_user", value: "1001", domain: ".facebook.com", path: "/", secure: true, httpOnly: true, sameSite: "None", expires: Math.floor(Date.now() / 1000) + 3_600 },
+      { name: "xs", value: "session-secret", domain: ".facebook.com", path: "/", secure: true, httpOnly: true, sameSite: "None", expires: -1 },
+      { name: "local_v6", value: "loopback", domain: "::1", path: "/", secure: false, httpOnly: true, expires: -1 },
+      { name: "stale", value: "old", domain: ".facebook.com", path: "/", secure: true, httpOnly: false, expires: 100 },
+    );
+    await sleep(25);
+    expect(await service.closeIdle(10)).toEqual(["bot:a"]);
+
+    await call("agent_browser_get_url");
+    expect(backend.chromes).toHaveLength(2);
+    expect(backend.chromes[1]!.cookies).toEqual(expect.arrayContaining([
+      expect.objectContaining({ name: "c_user", value: "1001", domain: ".facebook.com" }),
+      expect.objectContaining({ name: "xs", value: "session-secret", domain: ".facebook.com" }),
+      expect.objectContaining({ name: "local_v6", value: "loopback" }),
+    ]));
+    expect(backend.chromes[1]!.cookies.some((c) => c.name === "stale")).toBe(false);
+
+    await service.erase("bot:a");
+    await call("agent_browser_open", { url: "https://facebook.com" });
+    expect(backend.chromes[2]!.cookies).toEqual([]);
+
+    const tempTarget = { session: "guest-1", key: "temp:guest-1" };
+    await call("agent_browser_open", { url: "https://example.com" }, tempTarget);
+    backend.chromes[3]!.cookies.push({ name: "tmp", value: "1", domain: ".example.com", path: "/", expires: -1 });
+    await sleep(25);
+    expect(await service.closeIdle(10)).toEqual(["bot:a", "temp:guest-1"]);
+    await call("agent_browser_get_url", {}, tempTarget);
+    expect(backend.chromes[4]!.cookies).toEqual([]);
+  });
+
+  it("saves the cookie jar shortly after a person signs in through the panel, so a Chrome that dies first still keeps the sign-in", async () => {
+    const { backend, call, dataDir } = setup();
+    await call("agent_browser_open", { url: "https://example.com" });
+    const jar = join(profileDir(dataDir, "bot:a"), "omb-cookies.enc");
+    expect(existsSync(jar)).toBe(false);
+    backend.chromes[0]!.cookies.push({ name: "web_session", value: "signed-in", domain: ".example.com", path: "/", secure: true, httpOnly: true, expires: -1 });
+    backend.personTyped();
+    await sleep(5_300);
+    expect(existsSync(jar)).toBe(true);
+  }, 15_000);
+
+  it("keeps running browsers open when idle timeout is 0", async () => {
+    const { service, backend, call } = setup({ idleMs: () => 0 });
+    await call("agent_browser_open", { url: "https://example.com" });
+    await sleep(25);
+    expect(await service.closeIdle()).toEqual([]);
+    expect(await service.closeIdle(0)).toEqual([]);
+    expect(backend.chromes).toHaveLength(1);
+  });
+
+  it.each(["panel sign-out", "crash", "close", "erase"])("ignores a stale cookie snapshot after %s", async (change) => {
+    const { service, backend, call, dataDir, target } = setup();
+    await call("agent_browser_open", { url: "https://example.com" });
+    const profile = service.profile(target);
+    const root = profile.run!.browser.connection.root;
+    const original = root.send.bind(root);
+    let calls = 0;
+    let ready!: () => void, release!: () => void;
+    const started = new Promise<void>((resolve) => { ready = resolve; });
+    const pending = new Promise<void>((resolve) => { release = resolve; });
+    root.send = (async (method: string, params: Record<string, unknown>, opts?: { timeoutMs?: number }) => {
+      const result = await original(method, params, opts);
+      if (method === "Storage.getCookies" && ++calls === 1) {
+        ready();
+        await pending;
+      }
+      return result;
+    }) as typeof root.send;
+    backend.chrome.cookies.push({ name: "session", value: "old", domain: "example.com", path: "/", expires: -1 });
+    const now = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 35_000);
+    try {
+      const older = call("agent_browser_get_url");
+      await started;
+      backend.chrome.cookies.length = 0;
+      if (change === "panel sign-out") {
+        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+        backend.personTyped();
+        await vi.advanceTimersByTimeAsync(5_100);
+        expect(calls).toBe(2);
+      } else if (change === "crash") {
+        backend.chrome.exit("crash");
+        await profile.run!.opened.exited;
+        expect(profile.run).toBeNull();
+      } else if (change === "close") {
+        await service.close(target.session);
+        expect(calls).toBe(2);
+      } else {
+        await service.erase(target.key);
+      }
+      release();
+      await older;
+      if (change === "erase") expect(existsSync(profileDir(dataDir, target.key))).toBe(false);
+      expect(existsSync(join(profileDir(dataDir, target.key), "omb-cookies.enc"))).toBe(false);
+    } finally {
+      release();
+      if (vi.isFakeTimers()) vi.useRealTimers();
+      now.mockRestore();
+    }
   });
 });

@@ -17,12 +17,16 @@ export const CHAT_NOTICE = {
   "chat.notice.engineExited": "the process running this turn's AI ended — the turn was stopped",
   "chat.notice.followupInterrupted":
     "Queued follow-up interrupted by restart or restore — it may have already run. Review the result before sending it again.",
-  "chat.notice.usageLimit": "This {provider} account has reached its usage limit{detail}. Wait for it to reset, or switch this bot to another AI.",
+  "chat.notice.usageLimit": "Your {provider} usage limit is used up{detail}. This is {provider}'s limit, not your {app} plan. Wait for it to reset, or switch this bot to another AI.",
+  "chat.notice.usageLimitNoPlan": "Your {provider} usage limit is used up{detail}. Wait for it to reset, or switch this bot to another AI.",
   "chat.notice.claudeExtraUsage":
     "Claude refused this turn because this model runs on extra usage for your account, and those credits are used up. Your plan's own usage is not affected: switch this bot to a model your plan includes, or add extra usage in your Claude account.",
-  "chat.notice.claudeLimitResets": "This Claude account has reached its {limit}, which resets {resets}. Until then, {meanwhile}.",
-  "chat.notice.claudeLimitSaid": "This Claude account has reached its {limit} (Claude says: \"{said}\"). For now, {meanwhile}.",
-  "chat.notice.claudeLimit": "This Claude account has reached its {limit}. For now, {meanwhile}.",
+  "chat.notice.claudeLimitResets": "Your Claude {limit} is used up. It resets {resets}. This is Claude's limit, not your {app} plan. For now, {meanwhile}.",
+  "chat.notice.claudeLimitSaid": "Your Claude {limit} is used up (Claude says: \"{said}\"). This is Claude's limit, not your {app} plan. For now, {meanwhile}.",
+  "chat.notice.claudeLimit": "Your Claude {limit} is used up. This is Claude's limit, not your {app} plan. For now, {meanwhile}.",
+  "chat.notice.claudeLimitNoPlanResets": "Your Claude {limit} is used up. It resets {resets}. For now, {meanwhile}.",
+  "chat.notice.claudeLimitNoPlanSaid": "Your Claude {limit} is used up (Claude says: \"{said}\"). For now, {meanwhile}.",
+  "chat.notice.claudeLimitNoPlan": "Your Claude {limit} is used up. For now, {meanwhile}.",
   "chat.notice.part.fiveHourLimit": "5-hour limit",
   "chat.notice.part.weeklyLimit": "weekly limit",
   "chat.notice.part.weeklyOpusLimit": "weekly Opus limit",
@@ -39,6 +43,7 @@ export const CHAT_NOTICE = {
   "chat.notice.acpStopFailed": "{provider} ignored Stop and its process could not be ended",
   "chat.notice.toolCount": "{provider} refused this turn because this model takes at most {limit} tools and this bot offers more, even with its tool lists trimmed, so nothing ran. Turn off some of this bot's apps or MCP servers, or switch the bot to another model.",
   "chat.notice.toolCountUnknown": "{provider} refused this turn because this model takes at most a limited number of tools and this bot offers more, even with its tool lists trimmed, so nothing ran. Turn off some of this bot's apps or MCP servers, or switch the bot to another model.",
+  "chat.notice.imageContent": "{provider} refused this turn as an invalid request because this model reads text only and this conversation carries an image — one attached in chat or read by a tool — so every message fails the same way. Switch this bot to a model that can see images, or start a new conversation.",
   "chat.notice.modelNoRoute": "{provider} can't use the model {model} here, so choose another model for this bot.",
   "chat.notice.modelNoRouteUnnamed": "{provider} can't use this bot's model here, so choose another model for this bot.",
   "chat.notice.goalRetry": "{name}'s turn did not settle ({why}) — retrying once.",
@@ -107,6 +112,24 @@ export const CHAT_NOTICE = {
   "chat.notice.devinAccountRefused": "Devin refused this request for the signed-in account. Check its Devin plan and credits, then try again.",
   "chat.notice.acpQuietUsageLimit": "{name} reached a usage limit{said} and is waiting it out without replying, so this turn was stopped.",
   "chat.notice.acpQuietStuck": "{name} sent nothing for {quiet} with no tool running, no open request to its model and no CPU use, so the turn was stopped as stuck. Send the message again to retry.",
+  "chat.notice.part.acpRateLimit": "hit a rate limit",
+  "chat.notice.part.acpServerError": "hit a temporary problem at its model provider",
+  "chat.notice.part.acpRequestError": "got an error from its model provider",
+  "chat.notice.part.acpRequestFailed": "had a failed model request",
+  "chat.notice.acpRetry": "{name} {why}{http} and is retrying. It is still working.",
+  "chat.notice.acpRetryDelay": "{name} {why}{http} and is retrying. Next try in {delay} s. It is still working.",
+  "chat.notice.acpRetryAttempt": "{name} {why}{http} and is retrying (attempt {attempt}). It is still working.",
+  "chat.notice.acpRetryAttemptDelay": "{name} {why}{http} and is retrying (attempt {attempt}). Next try in {delay} s. It is still working.",
+  "chat.notice.acpCompressing": "{name} is compressing its conversation history to make room. This can take a few minutes; it is still working.",
+  "chat.notice.acpContextFull": "{name} is waiting on its model: no reply for {quiet}, but its request is still open. Its history is nearly full, so it may be compressing it.",
+  "chat.notice.acpModelWaiting": "{name} is waiting on its model: no reply for {quiet}, but its request is still open. Its model provider may be slow or busy.",
+  "chat.notice.acpModelWaitingStop": "{name} is waiting on its model: no reply for {quiet}, but its request is still open. Its model provider may be slow or busy; with no tool or question active, the turn may stop after {stop} of silence.",
+  "chat.notice.acpBusy": "{name} is busy on this computer but has sent nothing for {quiet}.",
+  "chat.notice.acpBetweenRequests": "{name} has sent nothing for {quiet} and has no request open to its model right now. It may be waiting before a retry. Still waiting; press Stop to end the turn.",
+  "chat.notice.acpNoSigns": "{name} has sent nothing for {quiet}, has no open request to its model, and is not using the CPU. It may be stuck. Press Stop to end the turn; otherwise it is stopped after {stop} of silence.",
+  "chat.notice.acpQuiet": "{name} has sent nothing for {quiet}. Still waiting; press Stop to end the turn.",
+  "chat.notice.acpQuietConnectionOpen": "{name} has sent nothing for {quiet} but still has a connection open: it may be waiting on its model, a timer or a background command.",
+  "chat.notice.acpQuietConnectionOpenStop": "{name} has sent nothing for {quiet} but still has a connection open: it may be waiting on its model, a timer or a background command; with no tool or question active, the turn may stop after {stop} of silence.",
   "chat.notice.acpModelRequestFailed": "{name}'s model request failed: \"{message}\" {name} may retry or stop; no reply for {quiet} so far.",
   "chat.notice.acpModelFallback": "{displayName} no longer offers {wanted}, so this conversation uses {fallback}. Choose another model for this bot to stop seeing this.",
   "chat.notice.codexActionMayHaveRun": "{message} A tool action may have run. Check its effects before trying again.",
@@ -119,6 +142,7 @@ export const CHAT_NOTICE = {
   "chat.notice.engineSignedOut": "{name} is signed out.",
   "chat.notice.failoverSignedInAgain": "{engine} is signed in again, so the bot is back on {engine}.",
   "chat.notice.failoverSignedOut": "{from} is signed out, so {to} took over.",
+  "chat.notice.signedInAgain": "{engine} is signed in again.",
   "chat.notice.backupCardWaiting": "switched to {name}. Your request waits on a card above and continues on {name} once you act on it.",
   "chat.notice.backupRequestUnderWay": "switched to {name}. Your request is still under way here and continues on {name}.",
   "chat.notice.backupConversationBusy": "switched to {name}. This conversation is working, so your message was not sent again.",
@@ -152,19 +176,41 @@ export const CHAT_NOTICE = {
     "{bot} used more memory than this computer allows for one bot ({used} MB of {cap} MB) while memory was running short, so I stopped this task to keep the other bots running. Send the message again to start over; if it keeps happening, give this task less to do at once, or give this computer more memory.",
   "chat.notice.memoryReclaimedBrowserDetail": "Ran out of room, so I closed the browser to keep everything else running. ({detail})",
   "chat.notice.memoryReclaimedTaskDetail": "Ran out of room, so I stopped this task to keep everything else running. ({detail})",
+  "chat.notice.memoryReclaimedOnly": "Ran out of room, so I stopped this task to keep everything here from freezing.",
+  "chat.notice.memoryReclaimedOnlyDetail": "Ran out of room, so I stopped this task to keep everything here from freezing. ({detail})",
   "chat.notice.outOfProcesses": "There is no room to start another program ({code}), so this task could not run. Nothing was sent to the AI. It starts again by itself when there is room.",
 } as const;
 
 export type ChatNoticeKey = keyof typeof CHAT_NOTICE;
 
+let product = "MausBot";
+let plan = true;
+
+export function setNoticeProduct(name: string): void {
+  product = name;
+}
+
+/** Whether this server runs on a hosted or desktop plan rather than an operator-hosted instance. */
+export function setNoticePlan(has: boolean): void {
+  plan = has;
+}
+
+export const noticePlan = (): boolean => plan;
+
+export function productParams<Params extends ServerTextParams>(key: ChatNoticeKey, params?: Params): Params | undefined {
+  return CHAT_NOTICE[key].includes("{app}") && !(params && Object.hasOwn(params, "app")) ? { ...params, app: product } as unknown as Params : params;
+}
+
 export function chatNotice(key: ChatNoticeKey, params?: ServerTextParams): string {
-  const words = params && Object.fromEntries(Object.entries(params).map(([name, value]) =>
+  const named = productParams(key, params);
+  const words = named && Object.fromEntries(Object.entries(named).map(([name, value]) =>
     [name, isReferenceParam(name, value) && Object.hasOwn(CHAT_NOTICE, value) ? CHAT_NOTICE[value as ChatNoticeKey] : value]));
   return formatServerText(CHAT_NOTICE[key], words);
 }
 
 export function noticeLine<Key extends ChatNoticeKey, Params extends ServerTextParams = ServerTextParams>(key: Key, params?: Params) {
-  const safe = params && redactParams(params);
+  const named = productParams(key, params);
+  const safe = named && redactParams(named);
   return { text: chatNotice(key, safe), textCode: key, ...(safe ? { textParams: safe } : {}) };
 }
 
@@ -188,11 +234,13 @@ export function noticeTool<T extends object>(
   params: ServerTextParams | undefined,
   extra: T,
 ): T & { name: string; nameCode: ChatNoticeKey; nameParams?: ServerTextParams } {
-  const safe = params && redactParams(params);
+  const named = productParams(key, params);
+  const safe = named && redactParams(named);
   return { ...extra, name: chatNotice(key, safe), nameCode: key, ...(safe ? { nameParams: safe } : {}) };
 }
 
 export function failedNoticeTool(key: ChatNoticeKey, params?: ServerTextParams): FailedTurnTool {
-  const safe = params && redactParams(params);
+  const named = productParams(key, params);
+  const safe = named && redactParams(named);
   return failedTurnTool(chatNotice(key, safe), { text: { key, ...(safe ? { params: safe } : {}) } });
 }

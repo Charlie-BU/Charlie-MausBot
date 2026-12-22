@@ -44,10 +44,18 @@ try {
   await dialog.getByText("1 of 50,000 rows · 4 columns", { exact: true }).waitFor();
   await search.fill("");
   await dialog.getByText("50,000 of 50,000 rows · 4 columns", { exact: true }).waitFor();
+  const sortRevenue = dialog.getByRole("button", { name: "Sort by Revenue", exact: true });
+  await sortRevenue.click();
+  await sortRevenue.click();
+  await dialog.locator('th[aria-sort="descending"]').waitFor();
+  assert.equal(await dialog.locator("tbody tr").first().locator("td").first().textContent(), "049999");
   await dialog.getByRole("button", { name: "Copy results as CSV", exact: true }).click();
   await dialog.getByText("Copied", { exact: true }).waitFor();
   const copied = await page.evaluate(() => navigator.clipboard.readText());
-  assert.equal(copied.split("\r\n").length, 50_001, "Copy contains every row, not just mounted rows");
+  const lines = copied.split("\r\n");
+  assert.equal(lines.length, 50_001, "Copy contains every row, not just mounted rows");
+  assert.equal(lines[1], "049999,Customer 49999,50000,Final customer");
+  assert.equal(lines.at(-1), "000000,Customer 0,1,Quarterly subscription");
   const downloadPromise = page.waitForEvent("download");
   await dialog.getByRole("button", { name: "Download results as CSV", exact: true }).click();
   const download = await downloadPromise;
@@ -76,13 +84,14 @@ try {
   await dialog.getByRole("button", { name: "Retry", exact: true }).click();
   await dialog.getByText("50,000 of 50,000 rows · 4 columns", { exact: true }).waitFor();
   await page.keyboard.press("Escape");
-  let pending;
-  await page.route(fileRoute, (route) => { pending = route; });
-  await preview.click();
+  let held;
+  await page.route(fileRoute, (route) => { held = route; });
+  await Promise.all([page.waitForRequest(fileRoute), preview.click()]);
   await dialog.getByText("Opening table…", { exact: true }).waitFor();
   await page.keyboard.press("Escape");
   await page.getByRole("dialog").waitFor({ state: "hidden" });
-  await pending?.fulfill({ status: 200, body: "Name,Value\nLate,1" }).catch(() => {});
+  assert.ok(held);
+  await held.fulfill({ status: 200, body: "Name,Value\nLate,1" }).catch(() => {});
   await page.unroute(fileRoute);
   assert.equal(await page.getByRole("dialog").count(), 0);
 
@@ -93,8 +102,17 @@ try {
   await dialog.getByText("50,000 of 50,000 rows · 4 columns", { exact: true }).waitFor();
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   assert.ok(await dialog.locator("tbody tr").count() < 100);
-  await page.screenshot({ path: join(output, "file-narrow-light.png") });
+  await page.screenshot({ path: join(output, "file-narrow-light.png"), animations: "disabled" });
+  const lastColumnVisible = await region.evaluate((el) => {
+    el.scrollLeft = el.scrollWidth;
+    const last = el.querySelector("thead th:last-child").getBoundingClientRect();
+    const view = el.getBoundingClientRect();
+    return el.scrollLeft > 0 && last.left >= view.left && last.right <= view.right + 1;
+  });
+  assert.ok(lastColumnVisible, "Narrow tables scroll to the last column within the dialog");
   await page.keyboard.press("Escape");
+  await page.locator("dialog").waitFor({ state: "detached" });
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   await page.screenshot({ path: join(output, "inline-narrow-light.png"), fullPage: true });
   assert.deepEqual(errors, []);
   console.log(JSON.stringify({ passed: true, rows: 50000, fileRequests, output }));

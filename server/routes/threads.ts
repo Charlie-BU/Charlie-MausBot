@@ -8,7 +8,7 @@ import type { BotsResponse, SearchResponse, WireBot, WireGroup } from "../../sha
 import { NO_SUCH_BOT } from "../../shared/bot-read.ts";
 import {
   ATTACHMENTS_DIR, attachmentStorageUsage, clearAttachments, deleteAttachment, extensionForMime, FILE_MAX_BYTES, IMAGE_MAX_BYTES,
-  parseAudioRange, readAttachment, saveFile, saveImageUpload, validateAttachmentUploadId, type SavedAttachment,
+  openAttachment, parseAudioRange, saveFile, saveImageUpload, validateAttachmentUploadId, type SavedAttachment,
 } from "../attachments.ts";
 import { saveXmindUpload, XMIND_MIME } from "../xmind.ts";
 import { deliveredCopy } from "../bot-attachment.ts";
@@ -49,6 +49,7 @@ export interface ThreadRouteDeps {
     | "activeLeaf" | "activePathIndex" | "activePath" | "bot" | "botByThread" | "bots" | "groupByThread" | "groupTaskByThread" | "groups" | "messagesFor"
     | "onChange" | "sections" | "taskByThread" | "tasks">;
   coordinator: Pick<Coordinator, "job">;
+  waitingForSignIn?(threadId: string): boolean;
   groupThreadIsWorking(groupId: string, threadId: string): boolean;
   /** What people's lines are called in this conversation (replies.ts PersonName). */
   userName(threadId: string): PersonName;
@@ -66,7 +67,7 @@ export interface ThreadRouteDeps {
   pageSize(raw: string | null): number | null | undefined;
   messagePage(threadId: string, limit: number | undefined, chat?: boolean, preview?: boolean): MessagePage;
   messagePageBefore(threadId: string, before: string, limit: number, chat?: boolean): MessagePage | null;
-  messageWindow(threadId: string, messageId: string, limit: number, chat?: boolean): { messages: Array<Message | Record<string, unknown>>; hasMore: boolean } | null;
+  messageWindow(threadId: string, messageId: string, limit: number, chat?: boolean): { messages: Array<Message | Record<string, unknown>>; hasMore: boolean; activeLeafId?: string | null } | null;
   publicBotQueuedMessages(): ReturnType<typeof queuedSteerSnapshot>;
   publicGroupState(record: GroupRecord): WireGroup;
   wireBot(bot: BotRecord): WireBot;
@@ -100,7 +101,7 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
     const shown = memberBot({ ...wired, tasks: wired.tasks ?? [] }, visible);
     return { ...shown, ...(typeof shown.threadId === "string" ? messagePage(shown.threadId, limit, chat, preview) : { messages: [], hasMore: false, activeLeafId: null }) };
   };
-  const jobs = createJobRoutes({ store, coordinator: deps.coordinator, groupThreadIsWorking: deps.groupThreadIsWorking, viewerFor, visibleTo, sessions });
+  const jobs = createJobRoutes({ store, waitingForSignIn: deps.waitingForSignIn, coordinator: deps.coordinator, groupThreadIsWorking: deps.groupThreadIsWorking, viewerFor, visibleTo, sessions });
   const handle = async ({ req, res, url, path, method, auth, json, readBody }: RouteContext): Promise<unknown> => {
     let m: RegExpMatchArray | null = null;
     const member = auth.kind === "session" && auth.session.membershipAuthority === "team" ? auth.session.email : undefined;
@@ -186,25 +187,26 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
       if (around) {
         const window = messageWindow(threadId, around, limit ?? DEFAULT_PAGE, url.searchParams.get("view") === "chat");
         if (!window) return json(res, 404, { error: "no such message" });
-        return json(res, 200, { ...window, activeLeafId: store.activeLeaf(threadId) });
+        return json(res, 200, window);
       }
       // An unknown cursor must not answer with the newest page: the client would paginate in a circle.
       if (before) {
         const page = messagePageBefore(threadId, before, limit ?? DEFAULT_PAGE, url.searchParams.get("view") === "chat");
         return page ? json(res, 200, page) : json(res, 404, { error: "no such message" });
       }
-      return json(res, 200, { ...messagePage(threadId, limit ?? DEFAULT_PAGE, url.searchParams.get("view") === "chat"), activeLeafId: store.activeLeaf(threadId) });
+      return json(res, 200, messagePage(threadId, limit ?? DEFAULT_PAGE, url.searchParams.get("view") === "chat"));
     }
 
     m = path.match(/^\/api\/threads\/([\w-]+)\/messages\/([\w-]+)\/image$/);
     if (m && method === "GET") {
-      // messagesFor caches a ThreadState for any id it is handed, so unknown ids 404 first.
       if (!store.botByThread(m[1]) && !store.groupByThread(m[1])) {
         return json(res, 404, { error: "no such conversation" });
       }
-      const message = store.messagesFor(m[1]).find((msg) => msg.id === m![2]);
+      const message = readMessage(m[1], m[2]);
       if (!message?.png) return json(res, 404, { error: "no image on that message" });
-      if (cachedImageIsCurrent(req, res, message.png)) {
+      if (message.kind === "screen") {
+        res.setHeader("cache-control", "private, no-store");
+      } else if (cachedImageIsCurrent(req, res, message.png)) {
         res.writeHead(304);
         return res.end();
       }
@@ -240,7 +242,7 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
       const group = directBot ? undefined : store.groupByThread(threadId);
       if (!directBot && !group) return json(res, 404, { error: "no such conversation" });
 
-      const message = store.messagesFor(threadId).find((candidate) => candidate.id === m![2]);
+      const message = readMessage(threadId, m[2]!);
       if (!message) return json(res, 404, { error: "no such message" });
       if (message.kind !== "text" || (!message.text && !message.attachments?.length)) {
         return json(res, 403, { error: "that message does not share this file" });
@@ -329,12 +331,15 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
         const name = message.role === "bot" && !botAttachment && !folderEntry && (code === "outside_workspace" || status === 404)
           ? referencedFileName(href)
           : null;
-        const copy = name ? deliveredCopy(store.messagesFor(threadId), message, name, href) : null;
+        const history = name ? store.messagesFor(threadId) : undefined;
+        const linkedMessage = message.parentId === undefined
+          ? history?.find((candidate) => candidate.id === message.id) ?? message
+          : message;
+        const copy = name && history ? deliveredCopy(history, linkedMessage, name, href) : null;
         if (copy) {
           file = await openMessageFile(copy.path, [ATTACHMENTS_DIR], maxBytes);
           downloadName = copy.name;
         } else {
-          // Only a client that asks for listings gets one; older clients keep the 400.
           if (body?.listFolder !== true || folderEntry || code !== "directory") throw error;
           const listing = await listMessageFolder(href, roots);
           res.setHeader("x-openmausbot-folder", "1");
@@ -514,7 +519,7 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
       }
     }
 
-    // Name-locked to the attachments dir: readAttachment refuses anything but a bare generated filename.
+    // Name-locked to the attachments dir: openAttachment refuses anything but a bare generated filename.
     m = path.match(/^\/api\/attachments\/([\w.-]+)$/);
     if (m && method === "DELETE") {
       const name = m[1]!;
@@ -524,38 +529,38 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
       return json(res, 200, { ok: true });
     }
     if (m && method === "GET") {
-      const attachment = readAttachment(m[1]!);
+      const attachment = openAttachment(m[1]!);
       if (!attachment) return json(res, 404, { error: "no such attachment" });
       const image = attachment.mime.startsWith("image/");
-      if (image && cachedImageIsCurrent(req, res, attachment.bytes)) {
+      if (image && cachedImageIsCurrent(req, res, attachment.version)) {
         res.writeHead(304);
         return res.end();
       }
-      const size = attachment.bytes.byteLength;
+      const { size } = attachment;
       // Visibility is decided per request, so the browser must never reuse one member's copy for another identity.
       const headers = {
         "content-type": attachment.mime,
         ...(!image && { "cache-control": "private, no-store" }),
         "x-content-type-options": "nosniff",
       };
-      if (attachment.mime.startsWith("audio/")) {
-        const rawRange = Array.isArray(req.headers.range) ? req.headers.range[0] : req.headers.range;
-        const range = parseAudioRange(rawRange, size);
-        if (range.kind === "unsatisfiable") {
-          res.writeHead(416, { ...headers, "content-range": `bytes */${size}` });
-          return res.end();
-        }
-        if (range.kind === "range") {
-          res.writeHead(206, {
-            ...headers,
-            "content-length": String(range.end - range.start + 1),
-            "content-range": `bytes ${range.start}-${range.end}/${size}`,
-          });
-          return res.end(attachment.bytes.subarray(range.start, range.end + 1));
-        }
+      const rawRange = Array.isArray(req.headers.range) ? req.headers.range[0] : req.headers.range;
+      const range = parseAudioRange(image ? undefined : rawRange, size);
+      if (range.kind === "unsatisfiable") {
+        res.writeHead(416, { ...headers, "content-range": `bytes */${size}` });
+        return res.end();
       }
-      res.writeHead(200, { ...headers, "content-length": String(size) });
-      return res.end(attachment.bytes);
+      const { start, end } = range.kind === "range" ? range : { start: 0, end: size - 1 };
+      res.writeHead(range.kind === "range" ? 206 : 200, {
+        ...headers,
+        "content-length": String(end - start + 1),
+        ...(range.kind === "range" && { "content-range": `bytes ${start}-${end}/${size}` }),
+      });
+      if (size === 0) return res.end();
+      const stream = attachment.stream(start, end);
+      stream.on("error", () => res.destroy());
+      res.on("close", () => stream.destroy());
+      stream.pipe(res);
+      return;
     }
 
     if (method === "GET" && path === "/api/search") {

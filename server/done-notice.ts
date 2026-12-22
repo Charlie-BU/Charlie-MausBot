@@ -16,7 +16,11 @@ export function createDoneNotice(deps: DoneNoticeDeps) {
   const owed = new Set<string>();
   return {
     /** Called where a direct turn's "done" would be sent; `review` is the answer after teammates report. */
-    atTurnEnd(turn: { botId: string; threadId: string; review: boolean; ok: boolean; routine: boolean }): DoneVerdict {
+    atTurnEnd(turn: { botId: string; threadId: string; review: boolean; ok: boolean; routine: boolean; stopped?: boolean }): DoneVerdict {
+      if (turn.stopped) {
+        owed.delete(turn.threadId);
+        return "quiet";
+      }
       if (turn.review && !owed.has(turn.threadId)) return "quiet";
       if (turn.routine) return "notify";
       // A review that hands work off again (another round) is not the end either: the debt carries to the next review.

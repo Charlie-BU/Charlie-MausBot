@@ -20,6 +20,7 @@ import type { CdpBrowser } from "./cdp/browser.ts";
 import type { Download } from "./cdp/downloads.ts";
 import { isUnanswered } from "./cdp/errors.ts";
 import type { CdpPage } from "./cdp/page.ts";
+import { remountCookies, snapshotCookies } from "./chrome/cookie-jar.ts";
 import { browserRoot, profileDir, profileHash, profileKind, removeProfile, workspaceId } from "./chrome/profile.ts";
 import { BROWSER_CONTROL_REFUSAL, ProfileControl, type TakeResult } from "./control.ts";
 import { executeTool, personUrl, toolFailure, type ToolContext } from "./dispatch.ts";
@@ -44,6 +45,7 @@ const PROBE_MS = 5_000;
 const CAPACITY_WAIT_MS = 30_000;
 const SERVER_TAB_LIMIT = 32;
 const PROFILE_TAB_LIMIT = 8;
+const FIRST_TAB_MS = 15_000;
 
 export interface BrowserServiceOptions {
   dataDir: string;
@@ -70,6 +72,8 @@ interface Running {
   readonly opened: OpenedBrowser;
   readonly browser: CdpBrowser;
   readonly offs: Array<() => void>;
+  readonly personInput: () => void;
+  cookieRead?: { startedAt: number };
   closing: boolean;
 }
 
@@ -139,6 +143,9 @@ function reopenedNote(reopened: NonNullable<Reopened>, temporary: boolean): stri
   return `Your browser sat unused and was closed to free memory; this call opened it again.${temporary ? " It is a temporary browser, so its sign-ins are gone too." : pages}${refs}`;
 }
 
+/** How long after a person's last input in the panel the cookie jar is saved. */
+const PERSON_COOKIE_SETTLE_MS = 5_000;
+
 export class BrowserService {
   readonly #options: Required<Pick<BrowserServiceOptions, "callBudgetMs" | "laneWaitMs" | "takeoverMs" | "capacityWaitMs">> & BrowserServiceOptions;
   readonly #profiles = new Map<string, ProfileState>();
@@ -204,13 +211,32 @@ export class BrowserService {
     if (profile.epoch !== epoch || this.#profiles.get(profile.key) !== profile) throw new Error("The browser was closed while it was starting.");
   }
 
+  #snapshotLiveCookies(profile: ProfileState, run: Running) {
+    const read = { startedAt: Date.now() };
+    run.cookieRead = read;
+    return snapshotCookies(run.browser, this.#options.dataDir, profile.key, undefined,
+      () => run.cookieRead === read && profile.run === run && !run.closing && !profile.stopping && this.#profiles.get(profile.key) === profile,
+    ).catch(() => undefined);
+  }
+
   async #open(profile: ProfileState, epoch: number): Promise<Running> {
     const fresh = profile.fresh;
-    profile.fresh = false;
     rmSync(profile.downloadDir, { recursive: true, force: true });
     mkdirSync(profile.downloadDir, { recursive: true, mode: 0o700 });
-    const opened = await this.#options.backend(profile.key).open({ key: profile.key, mode: "headless", fresh, viewport: profile.hub.viewport(), downloadDir: profile.downloadDir });
-    const run: Running = { opened, browser: opened.browser, offs: [], closing: false };
+    const backend = this.#options.backend(profile.key);
+    const opened = await backend.open({ key: profile.key, mode: "headless", fresh, viewport: profile.hub.viewport(), downloadDir: profile.downloadDir });
+    let settle: ReturnType<typeof setTimeout> | undefined;
+    const personInput = () => {
+      profile.lastUsed = Date.now();
+      if (profile.temporary || this.#options.backend(profile.key).kind !== "local") return;
+      clearTimeout(settle);
+      settle = setTimeout(() => {
+        if (run.closing || profile.stopping || profile.run !== run || !run.browser.connected) return;
+        void this.#snapshotLiveCookies(profile, run);
+      }, PERSON_COOKIE_SETTLE_MS);
+      settle.unref?.();
+    };
+    const run: Running = { opened, browser: opened.browser, offs: [() => clearTimeout(settle)], personInput, closing: false };
     const browser = opened.browser;
     const adopt = (page: CdpPage, origin: Tab["origin"]) => {
       if (page.closed || run.closing) return;
@@ -241,9 +267,19 @@ export class BrowserService {
       if (profile.tabs.remove(page.targetId)) profile.hub.tabsChanged();
     }));
     if (browser.downloads) run.offs.push(browser.downloads.onChange((download) => profile.hub.downloaded(download)));
+    if (opened.onPersonInput) run.offs.push(opened.onPersonInput(personInput));
     try {
       this.#stillWanted(profile, epoch);
-      await browser.waitForPage(() => true, 15_000);
+      if (!profile.temporary && backend.kind === "local") {
+        await remountCookies(browser, this.#options.dataDir, profile.key).catch(() => 0);
+        run.cookieRead = { startedAt: Date.now() };
+        this.#stillWanted(profile, epoch);
+      }
+      const firstTab = browser.waitForPage(() => true, FIRST_TAB_MS);
+      const died = opened.exited.then(() => { throw new Error("Chrome closed before its first tab opened."); });
+      firstTab.catch(() => undefined);
+      died.catch(() => undefined);
+      await Promise.race([firstTab, died]);
       for (const page of browser.pages()) await page.ready.then(() => adopt(page, "restored"), () => undefined);
       if (fresh) await this.#onlyBlankTab(profile, browser);
       this.#stillWanted(profile, epoch);
@@ -253,6 +289,7 @@ export class BrowserService {
       await opened.close().catch(() => undefined);
       throw error;
     }
+    profile.fresh = false;
     profile.run = run;
     profile.lastUsed = Date.now();
     void opened.exited.then(() => this.#exited(profile, run));
@@ -302,6 +339,9 @@ export class BrowserService {
         if (run) {
           run.closing = true;
           for (const off of run.offs) off();
+          if (!erase && !profile.temporary && run.browser.connected && this.#options.backend(profile.key).kind === "local") {
+            await snapshotCookies(run.browser, this.#options.dataDir, profile.key, undefined, () => this.#profiles.get(profile.key) === profile).catch(() => undefined);
+          }
           profile.hub.stopped(reopened?.kind === "idle" ? "asleep" : "closed");
           await run.opened.close().catch(() => undefined);
         }
@@ -481,6 +521,17 @@ export class BrowserService {
     control.call = parsed.call.name;
     try {
       const result = await executeTool(this.#context(profile, run, deadline), parsed.call);
+      if (
+        !profile.temporary &&
+        !run.closing &&
+        !profile.stopping &&
+        run.browser.connected &&
+        this.#options.backend(profile.key).kind === "local" &&
+        deadline - Date.now() > 500 &&
+        Date.now() - (run.cookieRead?.startedAt ?? 0) >= 30_000
+      ) {
+        await this.#snapshotLiveCookies(profile, run);
+      }
       beforeDispatch?.();
       return shapeResult(result, parsed.call.name);
     } catch (error) {
@@ -707,7 +758,7 @@ export class BrowserService {
       tabs: () => profile.tabs.list(),
       tab: (id: string) => profile.tabs.get(id),
       running: async () => { await this.running(profile); },
-      used: () => { profile.lastUsed = Date.now(); },
+      used: () => { if (profile.run) profile.run.personInput(); else profile.lastUsed = Date.now(); },
       pageLimit: () => (profile.run && !profile.run.closing ? profile.run.opened.pageLimit ?? null : null),
       take: async (owner: string): Promise<TakeResult> => {
         await this.running(profile);

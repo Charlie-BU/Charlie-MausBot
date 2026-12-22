@@ -12,6 +12,11 @@ import { REPLY_HABITS_PROMPT } from "./reply-habits.ts";
 export type PromptPart = { id: string; label: string; text: string };
 export type PromptSection = PromptPart & { bytes: number };
 
+export function codexRoomLaunchSections(sections: readonly PromptSection[]) {
+  return sections.filter(({ id }) => id === "persona" || id === "every-bot-rules" || id === "soul" ||
+    id === "section-context" || id === "team-memory" || id === "browser" || id === "composio");
+}
+
 /** `person`: on a Team Cloud, the name of the member whose conversation this is (a team has no one "user"). */
 export function userProfileSystemPrompt(profile?: { aboutMe?: string; person?: string }): string {
   const person = profile?.person?.trim();
@@ -91,8 +96,8 @@ export function buildSystemPrompt(
   soul: string,
   parts: PromptPart[],
   agents?: { env?: Record<string, string | undefined> },
-  opts?: { replyStyle?: ReplyStyle; rules?: string },
-): { text: string; sections: PromptSection[]; stable: string; volatile: string; roster: string } {
+  opts?: { replyStyle?: ReplyStyle; rules?: string; pagesOff?: boolean },
+): { text: string; sections: PromptSection[]; stable: string; stableLayout: Array<[string, number, string]>; volatile: string; roster: string } {
   const ordered: PromptPart[] = [
     { id: "persona", label: "Identity", text: persona },
     { id: "every-bot-rules", label: "Rules for every bot", text: everyBotRulesPrompt(opts?.rules) },
@@ -109,7 +114,8 @@ export function buildSystemPrompt(
   const halves = (volatile: boolean) =>
     sections.filter((section) => VOLATILE_SECTIONS.has(section.id) === volatile).map((section) => section.text).join("");
   const roster = sections.find((section) => section.id === ROSTER_SECTION)?.text ?? "";
-  return { text: sections.map((section) => section.text).join(""), sections, stable: halves(false), volatile: halves(true), roster };
+  const stableLayout = sections.filter((section) => !VOLATILE_SECTIONS.has(section.id)).map((section): [string, number, string] => [section.id, section.text.length, section.label]);
+  return { text: sections.map((section) => section.text).join(""), sections, stable: halves(false), stableLayout, volatile: halves(true), roster };
 }
 
 // "box" is Boat's persisted kind literal.
@@ -179,9 +185,9 @@ export function savedSecretsPrompt(secrets: ReadonlyArray<{ name: string; refOnl
   return ` Secrets in the Vault you may use: ${shown.join(", ")}${more}. To use one, call request_credential with its name as the label: OpenMausBot hands it over at once with no card, and you never see the value.${reference}`;
 }
 
-export function computerPrompt(kind: ComputerPromptKind | null): string {
+export function computerPrompt(kind: ComputerPromptKind | null, options: { signIn?: boolean } = {}): string {
   if (!kind) return "";
-  return COMPUTER_PARAGRAPH[kind] + SIGN_IN_PROMPT;
+  return options.signIn === false ? COMPUTER_PARAGRAPH[kind] : COMPUTER_PARAGRAPH[kind] + SIGN_IN_PROMPT;
 }
 
 export const CLOUD_HOME_PLACE = "the user's My Cloud, their always-on OpenMausBot in the cloud, not on their own computer";
@@ -309,7 +315,7 @@ export function rewriteDetachedCustomMcpPrompts<T extends { system?: string; sys
 /** At Full access nothing a bot can settle waits on the person; the cheapest way to find something out
  * comes first, and the person last. */
 export const JUST_DO_IT_PROMPT =
-  " Full access is on: do not stop to ask the person to confirm a step or choose between options. Find out from what you know, a connected app, the web, a signed-in browser, then the computer; take sensible defaults for the rest, carry on, and say in one line what you chose. Ask only for what only they can do: a sign-in, payment, secret or account of theirs. If they ask (here or in your instructions) that you check with them first, ask clarifying questions or not assume, do that instead: ask everything in one message and wait for their answers before starting.";
+  " Full access is on: do not stop to ask the person to confirm a step or choose between options. Find out from what you know, a connected app, the web, a signed-in browser, then the computer; take sensible defaults for the rest, carry on, and say in one line what you chose. The exception is a step that cannot be undone, such as booking, buying, paying, sending, signing up, or cancelling: it waits until they pick an option or say go, and their direct request for that exact step counts as go. Ask only for what only they can do: a sign-in, payment, secret or account of theirs. If they ask (here or in your instructions) that you check with them first, ask clarifying questions or not assume, do that instead: ask everything in one message and wait for their answers before starting.";
 
 export const CREDENTIAL_PROMPT =
   " Missing a supported API key the task needs? request_credential makes a secure credential request (a 1Password service account token too: credential_id onePasswordToken). Before requesting a computer-provider key, check configured targets with select_computer (an existing self-hosted VPS needs no Boat credentials); never request another provider's key just because a task mentions cloud. Any other secret (Stripe or npm token, webhook signing secret): give request_credential a label, reason and delivery (ref for mcp_server, file for your own commands). mcp_server sets up MCP servers in chat: suggest one when a task needs a service you can't reach; add, turn on or change one once the person asks or agrees. The secure card shows in the desktop app or a freshly QR-paired mobile app; never claim it opened unless the request succeeded, and never ask the user to paste credentials into chat.";
@@ -335,7 +341,7 @@ const AUTOMATION_COMPLETION_PROMPT =
   " Before reporting a task finished, check its automations with trigger_info: pause a temporary monitor whose goal is met (trigger action=pause), then read it back to verify enabled=false and nextRunAt=null. Keep standing automations; delete only at the person's explicit request.";
 
 export const TRIGGER_PROMPT =
-  " For ongoing automations, when the person describes something that should happen on its own (on a schedule, on an event in one of their apps, or when another app calls a link), set it up with trigger action=create in this turn. Do not ask for confirmation or announce it first: it applies at once with a card showing Edit, Pause and Undo. Ask one short question only for something required that cannot be inferred (which of two Gmail accounts, say). App events: trigger_info action=events, then when=app_event, never a polling schedule; who or what it concerns goes in filter (Gmail filters at the source), judgement in the instructions. App not connected: ask them to connect it (a Connect card if you have connected-app tools), then create it. Instructions are complete steps for a future run that will not see this chat, in the person's plain words (\"draft a reply\"): never \"event data\", \"payload\", \"webhook\" or \"trigger\"; they read them, and each run is told where its event is. For “have @Bot message me in 10 seconds”, call trigger action=create, when=schedule, for_bot_id=the requested bot, schedule={type:once, after_seconds:10}. Its final reply goes to the person in that bot’s chat. Use this even for short delays; do not delegate the greeting with coordinate_bots or sleep. Confirm only after registration succeeds. A one-off request for now is not a trigger. A dated recheck that requires a bot to act is a scheduled automation, even if it only runs once. Put the recheck steps in instructions. For a quiet recheck, use a separate execution conversation and instruct the run to reply NOTHING NEW when there is no material change. Report only the verified outcome. Then confirm plainly what you set up and assumed: when it runs, with the time zone as people say it (\"weekdays at 9:00 AM India time\", never a zone id such as Asia/Kolkata), where its results will appear, what each run covers, and when the first run is. Call them \"automations\", never triggers or webhooks. trigger_info reviews; trigger changes, pauses or tests; delete_trigger deletes. run_on omitted or maus uses the bot's current model and configured computer (its VPS too); box is its cloud computer, only if the person wants that. Calendar rules (last day of the month, second Monday) are a five-field cron with an explicit IANA timezone, never daily AI date checks or an approximate weekly schedule; interval is for every-N-minutes; clarify ambiguous or unsupported requests. \"When my limit resets\" is when=limit_reset (default: your own engine); told your usage limit is nearly used up and the task may not finish, create that continuation yourself, with instructions to pick up where you stopped, and tell the person in one sentence. To tell the person when something a plain check can see happens (a page changes, a file appears, a program starts or stops, another bot finishes), use wait_until instead of staying busy or making a short-interval routine, and give follow_up only when they asked for something to be done at that moment." + AUTOMATION_COMPLETION_PROMPT;
+  " For work that should run on a schedule, an app event or a link another app calls, set it up with trigger action=create in this turn. Do not ask for confirmation or announce it first. The card offers Edit, Pause and Undo. Ask one short question only for missing required details you cannot infer. App events: trigger_info action=events, then when=app_event, never a polling schedule; who or what it concerns goes in filter (Gmail filters at the source), judgement in the instructions. App not connected: ask them to connect it (a Connect card if you have connected-app tools), then create it. Write complete steps for a run without this chat, in the person's plain words (\"draft a reply\"): never \"event data\", \"payload\", \"webhook\" or \"trigger\"; they read them, and each run is told where its event is. For “have @Bot message me in 10 seconds”, call trigger action=create, when=schedule, for_bot_id=the requested bot, schedule={type:once, after_seconds:10}. Its final reply goes to that bot’s chat. Even for short delays, avoid coordinate_bots and sleep. Confirm only after registration. One-offs for now need no trigger. Schedule even one dated recheck requiring action, with steps in instructions. For quiet rechecks use a separate execution conversation and instruct it to reply NOTHING NEW if nothing material changed. Report only the verified outcome. Then confirm plainly what you set up and assumed: when it runs, with the time zone as people say it (\"weekdays at 9:00 AM India time\", never a zone id such as Asia/Kolkata), where its results will appear, what each run covers, and when the first run is. Call them \"automations\", never triggers or webhooks. trigger_info reviews; trigger changes, pauses or tests; delete_trigger deletes. run_on omitted or maus uses the bot's current model and configured computer (its VPS too); box is its cloud computer, only if the person wants that. Calendar rules (last day of the month, second Monday) are a five-field cron with an explicit IANA timezone, never daily AI date checks or an approximate weekly schedule; interval is for every-N-minutes; clarify ambiguous or unsupported requests. \"When my limit resets\" is when=limit_reset (default: your own engine); told your usage limit is nearly used up and the task may not finish, create that continuation yourself, with instructions to pick up where you stopped, and tell the person in one sentence. To report observable events (page change, new file, program start or stop, bot completion), use wait_until instead of staying busy or making a short-interval routine, and give follow_up only when they asked for something to be done at that moment." + AUTOMATION_COMPLETION_PROMPT;
 export const AUTOMATION_REPLY_PROMPT =
   " Only your final reply leaves this run: it is posted in your chat with the person under this automation's name, and your steps stay here. Write it for them, in plain words. If nothing needs their attention this time, reply with just NOTHING NEW and nothing is posted. If you need something only they can give, such as a decision or a missing detail, end with a line that starts with NEEDS INPUT: and the question; they answer in that chat. Ask in words, not with show_widget: they do not see this conversation.";
 export const READ_ONLY_ROUTINE_EXECUTION_PROMPT = " Execute this automation now within its read-and-draft limits.";

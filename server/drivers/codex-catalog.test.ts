@@ -1,4 +1,4 @@
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { CodexDriver } from "./codex.ts";
 import {
+  codexModelsCompatible,
   decodeCodexSelection,
   encodeCodexSelection,
   OFFICIAL_CODEX_PROVIDER,
@@ -34,10 +35,11 @@ function scratchHome(files: Record<string, string>, parent = tmpdir()): string {
 }
 
 describe("decodeCodexSelection", () => {
-  it("forces official rows onto the ChatGPT provider", () => {
+  it("decodes a plain official row at Standard speed on the ChatGPT provider", () => {
     expect(decodeCodexSelection("gpt-5.6-sol")).toEqual({
       model: "gpt-5.6-sol",
       modelProvider: OFFICIAL_CODEX_PROVIDER,
+      serviceTier: "default",
     });
   });
 
@@ -45,14 +47,20 @@ describe("decodeCodexSelection", () => {
     expect(decodeCodexSelection("gpt-future-codex")).toEqual({
       model: "gpt-future-codex",
       modelProvider: OFFICIAL_CODEX_PROVIDER,
+      serviceTier: "default",
     });
   });
 
-  it("reads a Fast row as its base model on the Fast tier", () => {
+  it("reads a Fast or Ultrafast row as its base model on that service tier", () => {
     expect(decodeCodexSelection("gpt-5.6-sol+priority")).toEqual({
       model: "gpt-5.6-sol",
       modelProvider: OFFICIAL_CODEX_PROVIDER,
       serviceTier: "priority",
+    });
+    expect(decodeCodexSelection("gpt-6.2-sol+ultrafast")).toEqual({
+      model: "gpt-6.2-sol",
+      modelProvider: OFFICIAL_CODEX_PROVIDER,
+      serviceTier: "ultrafast",
     });
   });
 
@@ -64,11 +72,43 @@ describe("decodeCodexSelection", () => {
   });
 });
 
+describe("codexModelsCompatible", () => {
+  it("keeps a Fast or Ultrafast tier change on the same base model", () => {
+    expect(codexModelsCompatible("gpt-5.5", "gpt-5.5")).toBe(true);
+    expect(codexModelsCompatible("gpt-5.5", "gpt-5.5+priority")).toBe(true);
+    expect(codexModelsCompatible("gpt-5.5+priority", "gpt-5.5+ultrafast")).toBe(true);
+    expect(codexModelsCompatible("gpt-5.5", "gpt-5.6-sol")).toBe(false);
+  });
+
+  it("rejects custom-provider and routed model switches", () => {
+    expect(codexModelsCompatible("gw::model-a", "gw::model-b")).toBe(false);
+    expect(codexModelsCompatible("gw::model-a", "gw::model-a+priority")).toBe(false);
+    expect(codexModelsCompatible("gw1::model-a", "gw2::model-a")).toBe(false);
+    expect(codexModelsCompatible("vendor/model", "vendor/model+preview", { routedProvider: "openmaus_endpoint" })).toBe(false);
+    expect(codexModelsCompatible("gpt-5.5", "gpt-5.5+priority", { plan: true })).toBe(false);
+  });
+
+  it("treats older sessions with no recorded model as compatible", () => {
+    expect(codexModelsCompatible(undefined, "gw::model-b")).toBe(true);
+    expect(codexModelsCompatible(null, "gw::model-b")).toBe(true);
+    expect(codexModelsCompatible("gw::model-a", undefined)).toBe(true);
+  });
+});
+
 describe("readCodexModelCatalog", () => {
   it("returns the static cloud fallback when there is no config or CLI probe", async () => {
     expect(await readCodexModelCatalog({ HOME: join(tmpdir(), "omb-codex-missing-home") })).toEqual(
       STATIC_CODEX_MODELS,
     );
+  });
+
+  it("lists GPT-6.2 Astra and Sol first when the static cloud fallback is used", async () => {
+    const catalog = await readCodexModelCatalog({ HOME: join(tmpdir(), "omb-codex-missing-home") });
+    expect(catalog.options.slice(0, 2)).toEqual([
+      { id: "gpt-6.2-astra", label: "GPT-6.2 Astra (availability unverified)" },
+      { id: "gpt-6.2-sol", label: "GPT-6.2 Sol (availability unverified)" },
+    ]);
+    expect(catalog.default).toBe("gpt-5.6-sol");
   });
 
   it("uses every visible page from the installed Codex app-server catalog", async () => {
@@ -88,6 +128,83 @@ describe("readCodexModelCatalog", () => {
     });
   });
 
+  it("reads the app-server catalog again when the first listing fails", async () => {
+    chmodSync(FAKE_CLI, 0o755);
+    const home = scratchHome({});
+    const attempts = join(home, "catalog-attempts");
+    const catalog = await readCodexModelCatalog(
+      { HOME: home, PATH: process.env.PATH, FAKE_CODEX_CATALOG_FAILURES: "1", FAKE_CODEX_STATE: attempts },
+      fetch,
+      FAKE_CLI,
+    );
+
+    expect(catalog).toEqual({
+      default: "gpt-fake-default",
+      options: [
+        { id: "gpt-fake-default", label: "GPT Fake Default" },
+        { id: "gpt-page-two", label: "GPT Page Two" },
+      ],
+    });
+    expect(readFileSync(attempts, "utf8")).toBe("2");
+  });
+
+  it("falls back to the static catalog when the second listing also fails", async () => {
+    chmodSync(FAKE_CLI, 0o755);
+    const home = scratchHome({});
+    const attempts = join(home, "catalog-attempts");
+    const catalog = await readCodexModelCatalog(
+      { HOME: home, PATH: process.env.PATH, FAKE_CODEX_CATALOG_FAILURES: "2", FAKE_CODEX_STATE: attempts },
+      fetch,
+      FAKE_CLI,
+    );
+
+    expect(catalog).toEqual(STATIC_CODEX_MODELS);
+    expect(readFileSync(attempts, "utf8")).toBe("2");
+  });
+
+  it("sends a model_catalog_json listing to the provider that serves it", async () => {
+    chmodSync(FAKE_CLI, 0o755);
+    const home = scratchHome({
+      "config.toml": [
+        'model = "gpt-fake-default"',
+        'model_provider = "gw"',
+        "model_catalog_json = 'gw-models.json'",
+        "",
+        "[model_providers.gw]",
+        'name = "My gateway"',
+        'base_url = "http://127.0.0.1:9/v1"',
+        "",
+      ].join("\n"),
+    });
+
+    const catalog = await readCodexModelCatalog({ HOME: home, PATH: process.env.PATH, FAKE_CODEX_TIERS: "1" }, fetch, FAKE_CLI);
+
+    expect(catalog.default).toBe("gw::gpt-fake-default");
+    expect(catalog.options.map((option) => option.id)).toEqual(["gw::gpt-fake-default", "gw::gpt-page-two"]);
+    expect(catalog.options.every((option) => option.custom)).toBe(true);
+    expect(catalog.options.map((option) => decodeCodexSelection(option.id).modelProvider)).toEqual(["gw", "gw"]);
+  });
+
+  it("keeps a model_catalog_json listing on OpenAI when OpenAI serves it", async () => {
+    chmodSync(FAKE_CLI, 0o755);
+    const home = scratchHome({ "config.toml": "model_catalog_json = 'models.json'\n" });
+
+    const catalog = await readCodexModelCatalog({ HOME: home, PATH: process.env.PATH }, fetch, FAKE_CLI);
+
+    expect(catalog.options.map((option) => option.id)).toEqual(["gpt-fake-default", "gpt-page-two"]);
+  });
+
+  it("keeps OpenAI's listing beside a local provider that has no model_catalog_json", async () => {
+    chmodSync(FAKE_CLI, 0o755);
+    const home = scratchHome({
+      "config.toml": 'model = "local-model"\nmodel_provider = "gw"\n\n[model_providers.gw]\nname = "My gateway"\nbase_url = "http://127.0.0.1:9/v1"\n',
+    });
+
+    const catalog = await readCodexModelCatalog({ HOME: home, PATH: process.env.PATH }, fetch, FAKE_CLI);
+
+    expect(catalog.options.map((option) => option.id)).toEqual(["gpt-fake-default", "gpt-page-two", "gw::local-model"]);
+  });
+
   it("adds a Fast row after each model that offers Fast and does not already run on it", async () => {
     chmodSync(FAKE_CLI, 0o755);
     const catalog = await readCodexModelCatalog(
@@ -104,6 +221,131 @@ describe("readCodexModelCatalog", () => {
         { id: "gpt-page-two", label: "GPT Page Two" },
       ],
     });
+  });
+
+  it("keeps a plain row on its model's own default tier when that tier is fast, and runs any other plain row at Standard", async () => {
+    chmodSync(FAKE_CLI, 0o755);
+    await readCodexModelCatalog({ HOME: join(tmpdir(), "omb-codex-app-server-tiers"), PATH: process.env.PATH, FAKE_CODEX_TIERS: "1" }, fetch, FAKE_CLI);
+    // gpt-page-two's default tier is Fast; gpt-fake-default has none of its own.
+    expect(decodeCodexSelection("gpt-page-two")).toEqual({ model: "gpt-page-two", modelProvider: OFFICIAL_CODEX_PROVIDER });
+    expect(decodeCodexSelection("gpt-fake-default")).toMatchObject({ serviceTier: "default" });
+    expect(decodeCodexSelection("gpt-fake-default+priority")).toMatchObject({ model: "gpt-fake-default", serviceTier: "priority" });
+
+    // Listed again without a fast default, the model is Standard again.
+    await readCodexModelCatalog({ HOME: join(tmpdir(), "omb-codex-app-server-tiers"), PATH: process.env.PATH }, fetch, FAKE_CLI);
+    expect(decodeCodexSelection("gpt-page-two")).toMatchObject({ serviceTier: "default" });
+  });
+
+  it("reads per-model supportedReasoningEfforts so only supporting models advertise persistent", async () => {
+    chmodSync(FAKE_CLI, 0o755);
+    const catalog = await readCodexModelCatalog(
+      { HOME: join(tmpdir(), "omb-codex-app-server-efforts"), PATH: process.env.PATH, FAKE_CODEX_TIERS: "1", FAKE_CODEX_EFFORTS: "1" },
+      fetch,
+      FAKE_CLI,
+    );
+
+    expect(catalog).toEqual({
+      default: "gpt-fake-default",
+      options: [
+        {
+          id: "gpt-fake-default",
+          label: "GPT Fake Default",
+          effortLevels: ["low", "medium", "high", "xhigh", "max", "ultra", "persistent"],
+        },
+        {
+          id: "gpt-fake-default+priority",
+          label: "GPT Fake Default · Fast",
+          effortLevels: ["low", "medium", "high", "xhigh", "max", "ultra", "persistent"],
+        },
+        {
+          id: "gpt-page-two",
+          label: "GPT Page Two",
+          effortLevels: ["low", "medium", "high", "xhigh", "max"],
+        },
+      ],
+    });
+  });
+
+  it("preserves CLI-listed effortLevels when model_catalog_json also matches the configured model", async () => {
+    chmodSync(FAKE_CLI, 0o755);
+    const home = scratchHome({
+      "config.toml": `
+model_provider = "omlx"
+model = "gpt-fake-default"
+model_catalog_json = "omlx-catalog.json"
+
+[model_providers.omlx]
+name = "oMLX"
+`,
+      "omlx-catalog.json": JSON.stringify({ models: [{ slug: "gpt-fake-default" }] }),
+    });
+    const catalog = await readCodexModelCatalog(
+      { HOME: home, PATH: process.env.PATH, FAKE_CODEX_EFFORTS: "1" },
+      fetch,
+      FAKE_CLI,
+    );
+
+    expect(catalog.options).toContainEqual({
+      id: encodeCodexSelection("omlx", "gpt-fake-default"),
+      label: "gpt-fake-default (oMLX)",
+      custom: true,
+      effortLevels: ["low", "medium", "high", "xhigh", "max", "ultra", "persistent"],
+    });
+    expect(catalog.options).toContainEqual({
+      id: encodeCodexSelection("omlx", "gpt-page-two"),
+      label: "gpt-page-two (oMLX)",
+      custom: true,
+      effortLevels: ["low", "medium", "high", "xhigh", "max"],
+    });
+  });
+
+  it("emits every distinct non-default fast tier (Fast and Ultrafast) without dropping later tiers", async () => {
+    chmodSync(FAKE_CLI, 0o755);
+    const catalog = await readCodexModelCatalog(
+      {
+        HOME: join(tmpdir(), "omb-codex-app-server-ultrafast"),
+        PATH: process.env.PATH,
+        FAKE_CODEX_TIERS: "1",
+        FAKE_CODEX_ULTRAFAST: "1",
+      },
+      fetch,
+      FAKE_CLI,
+    );
+
+    expect(catalog).toEqual({
+      default: "gpt-fake-default",
+      options: [
+        { id: "gpt-fake-default", label: "GPT Fake Default" },
+        { id: "gpt-fake-default+priority", label: "GPT Fake Default · Fast" },
+        { id: "gpt-fake-default+ultrafast", label: "GPT Fake Default · Ultrafast" },
+        { id: "gpt-page-two", label: "GPT Page Two" },
+        { id: "gpt-page-two+ultrafast", label: "GPT Page Two · Ultrafast" },
+      ],
+    });
+  });
+
+  it("strips all tiered options when model_catalog_json routes models to a custom provider", async () => {
+    chmodSync(FAKE_CLI, 0o755);
+    const home = scratchHome({
+      "config.toml": [
+        'model = "gpt-fake-default"',
+        'model_provider = "gw"',
+        "model_catalog_json = 'gw-models.json'",
+        "",
+        "[model_providers.gw]",
+        'name = "My gateway"',
+        'base_url = "http://127.0.0.1:9/v1"',
+        "",
+      ].join("\n"),
+    });
+
+    const catalog = await readCodexModelCatalog(
+      { HOME: home, PATH: process.env.PATH, FAKE_CODEX_TIERS: "1", FAKE_CODEX_ULTRAFAST: "1" },
+      fetch,
+      FAKE_CLI,
+    );
+
+    expect(catalog.options.map((option) => option.id)).toEqual(["gw::gpt-fake-default", "gw::gpt-page-two"]);
   });
 
   it("appends the configured local model and cached catalog slugs as custom", async () => {
@@ -190,6 +432,7 @@ env_key = "UNSLOTH_STUDIO_AUTH_TOKEN"
       async (url, init) => {
         expect(String(url)).toBe("http://127.0.0.1:8888/v1/models");
         expect((init as RequestInit | undefined)?.headers).toMatchObject({ Authorization: "Bearer sk-test" });
+        expect((init as RequestInit | undefined)?.redirect).toBe("error");
         return new Response(JSON.stringify({ data: [{ id: "unsloth/extra-live" }, { id: "bad id" }] }), { status: 200 });
       },
     );
@@ -199,6 +442,37 @@ env_key = "UNSLOTH_STUDIO_AUTH_TOKEN"
     );
     expect(catalog.options.map((option) => option.id)).toContain(encodeCodexSelection("unsloth_api", "unsloth/extra-live"));
     expect(catalog.options.map((option) => option.id)).not.toContain(encodeCodexSelection("omlx", "ignored"));
+  });
+
+  it("refuses a redirect on the provider's model list instead of following it", async () => {
+    const home = scratchHome({
+      "config.toml": `
+model_provider = "unsloth_api"
+model = "unsloth/gemma-4-26B-A4B-it-GGUF"
+
+[model_providers.unsloth_api]
+name = "Unsloth Studio"
+base_url = "https://models.example.test/v1"
+env_key = "UNSLOTH_STUDIO_AUTH_TOKEN"
+`,
+    });
+
+    let redirect: string | undefined;
+    const catalog = await readCodexModelCatalog(
+      { HOME: home, UNSLOTH_STUDIO_AUTH_TOKEN: "sk-test" },
+      async (_url, init) => {
+        redirect = (init as RequestInit | undefined)?.redirect as string | undefined;
+        return new Response(JSON.stringify({ data: [{ id: "redirected-live" }] }), {
+          status: 302,
+          headers: { location: "https://elsewhere.example.test/v1/models" },
+        });
+      },
+    );
+
+    expect(redirect).toBe("error");
+    expect(catalog.options.map((option) => option.id)).not.toContain(
+      encodeCodexSelection("unsloth_api", "redirected-live"),
+    );
   });
 
   it("refuses a relative CODEX_HOME instead of falling back to ~/.codex", async () => {

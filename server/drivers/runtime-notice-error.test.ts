@@ -48,7 +48,10 @@ describe("runtime notice provenance", () => {
     const state = { kind: "provider-error", message: "Provider's own words" } as const;
     const words = quietNoticeText("Custom ACP", state, quietMs)!;
     expect(chatNotice("chat.notice.acpModelRequestFailed", words.params)).toBe(describeQuiet("Custom ACP", state, quietMs, 600_000));
-    expect(quietNoticeText("Custom ACP", { kind: "unknown" }, quietMs)).toBeUndefined();
+    const unknown = { kind: "unknown" } as const;
+    const fallback = quietNoticeText("Custom ACP", unknown, quietMs, 600_000);
+    expect(fallback.key).toBe("chat.notice.acpQuiet");
+    expect(chatNotice("chat.notice.acpQuiet", fallback.params)).toBe(describeQuiet("Custom ACP", unknown, quietMs, 600_000));
   });
 
   it("carries the quiet-stop classifications and their complete English sentences", () => {

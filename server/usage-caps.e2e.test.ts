@@ -1,6 +1,7 @@
 // Usage caps on a real server with the scripted engine, whose every turn books $0.01: a cap set through the owner's route
 // lets the turn that reaches it finish, then refuses a Bot API call and a webhook, counts a routine's scheduled run on one
 // skipped row, tells the owner once, still answers the owner's own message, and lets everything start again once raised.
+import { fixtureMessages } from "./testing/registry.ts";
 import { randomUUID } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -172,7 +173,8 @@ it("lets a run that already started carry on when its hand-off comes back after 
   writeFileSync(samGate, "done");
   await expect.poll(async () => (await run())?.status, { timeout: hostTimeout(60_000), interval: 500 }).toBe("completed");
   const { threadId } = await run();
-  const lines = ((await ok("GET", `/api/threads/${threadId}/messages?limit=200`)).messages as any[]);
+  expect((await client(url).call("GET", `/api/threads/${threadId}/messages`)).status).toBe(404);
+  const lines = fixtureMessages(dataDir, threadId);
   expect(lines.filter((line) => line.role === "bot" && line.kind === "text").map((line) => line.text)).toContain("We have 42 boxes in stock.");
   expect(lines.filter((line) => /usage cap/.test(`${line.tool?.name ?? ""} ${line.text ?? ""}`))).toEqual([]);
   const again = await fetch(hook.credential.url, { method: "POST", headers: { "content-type": "application/json", "idempotency-key": "stock-2" }, body: JSON.stringify({ shelf: "B" }) });
@@ -182,6 +184,6 @@ it("lets a run that already started carry on when its hand-off comes back after 
   const test = await ok("POST", `/api/webhooks/${hook.webhook.id}/test`, { shelf: "C" });
   const tested = async () => ((await ok("GET", "/api/routines")).runs as any[]).find((each) => each.id === test.runId);
   await expect.poll(async () => (await tested())?.status, { timeout: hostTimeout(60_000), interval: 500 }).toBe("completed");
-  const testLines = ((await ok("GET", `/api/threads/${(await tested()).threadId}/messages?limit=200`)).messages as any[]);
+  const testLines = fixtureMessages(dataDir, (await tested()).threadId);
   expect(testLines.filter((line) => line.role === "bot" && line.kind === "text").map((line) => line.text)).toContain("Test run done.");
 }, hostTimeout(240_000));

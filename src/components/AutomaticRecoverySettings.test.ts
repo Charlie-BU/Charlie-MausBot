@@ -67,8 +67,8 @@ describe("AutomaticRecoverySettings", () => {
     const view = render();
     expect(view.toggle.props.checked).toBe(false);
     // Off, the provider and model rows are not shown, and there is no Save: it saves as you go.
-    expect(view.engine).toBeUndefined();
-    expect(view.model).toBeUndefined();
+    expect(view.html).not.toContain('id="automatic-recovery-engine"');
+    expect(view.html).not.toContain('id="automatic-recovery-model"');
     expect(view.save).toBeUndefined();
     expect(view.html).toContain("If a provider fails before it starts, try a backup once.");
     expect(view.html).toContain("Learn more");

@@ -5,6 +5,8 @@ import {
   BOTS_SECTION_ID,
   CHANNELS_SECTION_ID,
   PINNED_SECTION_ID,
+  botsByLastMessage,
+  sidebarLastMessageAt,
   mergeSectionOrder,
   moveSection,
   orderedSidebarSections,
@@ -23,6 +25,15 @@ import {
   userSectionName,
   withPrimaryTile,
 } from "./sidebar-layout";
+
+it("orders chat rows by conversation timestamps even after a call or screen update", () => {
+  const tail = ["activity", "call", "compaction", "digest", "screen"].map((kind, i) => ({ kind, at: 10 + i }));
+  const recent = { previewMessageAt: 7, messages: tail };
+  const older = { previewMessageAt: 2, messages: [{ kind: "text", at: 4 }, ...tail] };
+  expect(sidebarLastMessageAt(tail)).toBeUndefined();
+  expect(sidebarLastMessageAt(older.messages, older.previewMessageAt)).toBe(4);
+  expect(botsByLastMessage([older, recent], bot => bot.messages)).toEqual([recent, older]);
+});
 
 describe("sidebar virtual sections", () => {
   it("keeps reserved labels separate from identically named user sections", () => {

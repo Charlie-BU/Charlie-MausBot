@@ -291,7 +291,7 @@ describe("the sidecar in front of an unmodified harness", () => {
   it("saves a paired device's bot appearance and returns it to other clients", async () => {
     const { body } = await device("GET", "/api/bots");
     const bot = body.bots[0];
-    const appearance = { color: "teal", mascotBody: "star", mascotExpression: "happy" };
+    const appearance = { color: "teal", mascotBody: "glyph-star-teal" };
     const saved = await device("PATCH", `/api/bots/${bot.id}`, { body: appearance });
     expect(saved.status, JSON.stringify(saved.body)).toBe(200);
     expect(saved.body.bot).toMatchObject(appearance);
@@ -352,25 +352,29 @@ describe("the sidecar in front of an unmodified harness", () => {
     expect(await ids()).toEqual(before);
 
     const made = await device("POST", "/api/bots", {
-      body: { name: "From the phone", settings: { soul: "Plans trips.", color: "teal", mascotBody: "star" } },
+      body: { name: "From the phone", settings: { soul: "Plans trips.", color: "teal", mascotBody: "glyph-star-teal" } },
     });
     expect(made.status, JSON.stringify(made.body)).toBe(201);
-    expect(made.body.bot).toMatchObject({ name: "From the phone", color: "teal", mascotBody: "star" });
+    expect(made.body.bot).toMatchObject({ name: "From the phone", color: "teal", mascotBody: "glyph-star-teal" });
   });
 
-  it("saves the avatar panel's reset and shape choices from a paired device", async () => {
+  it("keeps the chosen glyph and drops retired crop settings from a paired device", async () => {
     const { body } = await device("GET", "/api/bots");
     const bot = body.bots[0];
     const path = `/api/bots/${bot.id}`;
     const shape = await device("PATCH", path, { body: { color: "purple", avatarCrop: "square", avatarZoom: 1.5, avatarFocusX: 0.25, avatarFocusY: 0.75 } });
     expect(shape.status, JSON.stringify(shape.body)).toBe(200);
-    expect(shape.body.bot).toMatchObject({ color: "purple", avatarCrop: "square", avatarZoom: 1.5, avatarFocusX: 0.25, avatarFocusY: 0.75 });
+    expect(shape.body.bot).toMatchObject({ color: "purple", mascotBody: bot.mascotBody });
+    for (const field of ["avatarCrop", "avatarZoom", "avatarFocusX", "avatarFocusY"]) {
+      expect(shape.body.bot).not.toHaveProperty(field);
+    }
 
-    const reset = await device("PATCH", path, { body: { avatarCrop: "mascot", color: "green", mascotExpression: null, mascotBody: "cursor" } });
+    const reset = await device("PATCH", path, { body: { avatarCrop: "mascot", color: "green", mascotExpression: null, mascotBody: "glyph-wedge-green" } });
     expect(reset.status, JSON.stringify(reset.body)).toBe(200);
     const host = await fetch(`${HARNESS}/api/bots`).then((response) => response.json()) as { bots: Array<{ id: string }> };
     expect(host.bots.find((candidate) => candidate.id === bot.id))
-      .toMatchObject({ avatarCrop: "mascot", color: "green", mascotBody: "cursor" });
+      .toMatchObject({ color: "green", mascotBody: "glyph-wedge-green" });
+    expect(reset.body.bot).not.toHaveProperty("avatarCrop");
     expect((await device("PATCH", path, { body: { avatarUrl: "/etc/passwd" } })).status).toBe(400);
   });
 

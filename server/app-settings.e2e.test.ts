@@ -219,7 +219,7 @@ it("a Full-access bot's own approval mode changes at once on every thread, and U
   expect((await botNow()).approvalMode).toBe("full");
 }, 90_000);
 
-it("a bot gives itself and the person a picture from a file in its workspace, refuses a fake picture and a file outside, and Undo takes each back", async () => {
+it("a built-in bot icon cannot be replaced by a photo, and the person can set and undo a validated workspace photo", async () => {
   const PNG = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), Buffer.from("a picture")]);
   const workspace = join(dataDir, "workspaces", bot.id);
   const elsewhere = mkdtempSync(join(tmpdir(), "omb-picture-outside-"));
@@ -229,27 +229,27 @@ it("a bot gives itself and the person a picture from a file in its workspace, re
     writeFileSync(join(workspace, "fake.png"), '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>');
     writeFileSync(join(elsewhere, "outside.png"), PNG);
     await start("PICTURES", [
-      step({ action: "set", id: "bots.picture", value: JSON.stringify({ botId: bot.id, path: join(workspace, "face.png") }) }),
+      step({ action: "set", id: "bots.picture", value: JSON.stringify({ botId: bot.id, path: join(workspace, "face.png") }) }, true),
       step({ action: "set", id: "profile.photo", value: JSON.stringify({ path: "face.png" }) }),
-      step({ action: "set", id: "bots.picture", value: JSON.stringify({ botId: bot.id, path: join(workspace, "fake.png") }) }, true),
+      step({ action: "set", id: "profile.photo", value: JSON.stringify({ path: join(workspace, "fake.png") }) }, true),
       step({ action: "set", id: "profile.photo", value: JSON.stringify({ path: join(elsewhere, "outside.png") }) }, true),
     ], 60_000);
     const [given, photo, fake, outside] = results(await finished("PICTURES"));
-    expect(given).toMatchObject({ isError: false, text: expect.stringMatching(/^Done: Give Setter the picture face\.png\./) });
+    expect(given).toMatchObject({ isError: true, text: expect.stringContaining("Setter uses a built-in icon and cannot use a photo.") });
     expect(photo).toMatchObject({ isError: false, text: expect.stringMatching(/^Done: Make face\.png your photo\./) });
     expect(fake).toMatchObject({ isError: true, text: expect.stringContaining("fake.png is not a PNG, JPEG, GIF or WebP picture.") });
     expect(outside).toMatchObject({ isError: true, text: expect.stringContaining("is outside your workspace") });
 
     const shown = await botNow();
-    expect(shown).toMatchObject({ avatarUrl: expect.stringMatching(/^\/api\/attachments\/[\w-]+\.png$/), avatarCrop: "circle" });
-    const served = await fetch(url + shown.avatarUrl, { headers: { origin: url } });
-    expect(Buffer.from(await served.arrayBuffer()).equals(PNG), "the stored copy is served as the bot's picture").toBe(true);
+    expect(shown.mascotBody).toMatch(/^glyph-/);
+    expect(shown.avatarUrl ?? "").toBe("");
+    const served = await fetch(url + config().profile.avatarUrl, { headers: { origin: url } });
+    expect(Buffer.from(await served.arrayBuffer()).equals(PNG), "the stored copy is served as the person's picture").toBe(true);
     expect(config().profile.avatarUrl).toMatch(/^\/api\/attachments\/[\w-]+\.png$/);
     expect((await api("GET", "/api/config")).profile.avatarUrl).toBe(config().profile.avatarUrl);
 
-    await api("POST", `/api/threads/${bot.threadId}/undo`, { requestId: (await newest("bots.picture")).requestId });
     await api("POST", `/api/threads/${bot.threadId}/undo`, { requestId: (await newest("profile.photo")).requestId });
-    expect(await botNow()).toMatchObject({ avatarUrl: null, avatarCrop: "mascot" });
+    expect((await botNow()).mascotBody).toBe(shown.mascotBody);
     expect(config().profile.avatarUrl ?? "").toBe("");
   } finally {
     rmSync(elsewhere, { recursive: true, force: true });
@@ -439,40 +439,36 @@ it("a signed-in admin can ask the Chief to distribute library skills on a servic
 }, 90_000);
 
 it("lets a Team Cloud member undo their own theme from its applied card", async () => {
-  const directory = mkdtempSync(join(tmpdir(), "omb-team-theme-"));
-  const plan = join(directory, "room-plan.json");
+  const cloud = await launchCloudSendFixture({
+    onePasswordToken: "fixture",
+    team: { id: "team-theme", name: "Theme", engine: 'process.env.FAKE_CLAUDE_ROOM_PLAN = process.cwd() + "/room-plan.json";' },
+  });
   try {
-    const cloud = await launchCloudSendFixture({
-      onePasswordToken: "fixture",
-      team: { id: "team-theme", name: "Theme", env: { FAKE_CLAUDE_ROOM_PLAN: plan } },
-    });
-    try {
-      const team = cloud.team!;
-      const { token: admin } = await team.pair({ email: "admin@example.test", role: "owner" });
-      const { token: member } = await team.pair({ email: "member@example.test", role: "member" });
-      const created = await team.as(admin!, "POST", "/api/bots", { name: "Stylist", visibility: "everyone" });
-      expect(created.status).toBe(201);
-      const { id } = created.body.bot;
-      const task = await team.as(member!, "POST", `/api/bots/${id}/tasks`, { title: "My theme" });
-      const { threadId } = task.body.task;
-      writeFileSync(plan, JSON.stringify({ [id]: { script: [{
-        key: "TEAM-THEME", match: ["TEAM-THEME"], reply: "Done",
-        steps: [step({ action: "set_theme", id: "neon", theme: JSON.stringify({ name: "Neon", canvas: "#0b1020" }) })],
-      }] } }));
-      expect((await team.as(member!, "POST", `/api/bots/${id}/messages`, { threadId, text: "TEAM-THEME" })).status).toBe(202);
-      const card = async () => {
-        const result = await team.as(member!, "GET", `/api/threads/${threadId}/messages`);
-        return result.body.messages?.find((line: any) => line.card?.appSettingRequest?.settingId === "appearance.theme")?.card;
-      };
-      await expect.poll(card, { timeout: 20_000 }).toBeDefined();
-      const { requestId } = await card();
-      const undo = await team.as(member!, "POST", `/api/threads/${threadId}/undo`, { requestId });
-      expect(undo).toMatchObject({ status: 200, body: { undone: true } });
-      expect((await team.as(member!, "GET", "/api/themes/active")).body.id).toBeNull();
-    } finally {
-      await cloud.close();
-    }
+    const team = cloud.team!;
+    const { token: admin } = await team.pair({ email: "admin@example.test", role: "owner" });
+    const { token: member } = await team.pair({ email: "member@example.test", role: "member" });
+    const created = await team.as(admin!, "POST", "/api/bots", { name: "Stylist", visibility: "everyone" });
+    expect(created.status).toBe(201);
+    const { id } = created.body.bot;
+    const task = await team.as(member!, "POST", `/api/bots/${id}/tasks`, { title: "My theme" });
+    const { threadId } = task.body.task;
+    const folder = join(team.home, ".openmausbot", "task-workspaces", id, threadId);
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, "room-plan.json"), JSON.stringify({ [id]: { script: [{
+      key: "TEAM-THEME", match: ["TEAM-THEME"], reply: "Done",
+      steps: [step({ action: "set_theme", id: "neon", theme: JSON.stringify({ name: "Neon", canvas: "#0b1020" }) })],
+    }] } }));
+    expect((await team.as(member!, "POST", `/api/bots/${id}/messages`, { threadId, text: "TEAM-THEME" })).status).toBe(202);
+    const card = async () => {
+      const result = await team.as(member!, "GET", `/api/threads/${threadId}/messages`);
+      return result.body.messages?.find((line: any) => line.card?.appSettingRequest?.settingId === "appearance.theme")?.card;
+    };
+    await expect.poll(card, { timeout: 20_000 }).toBeDefined();
+    const { requestId } = await card();
+    const undo = await team.as(member!, "POST", `/api/threads/${threadId}/undo`, { requestId });
+    expect(undo).toMatchObject({ status: 200, body: { undone: true } });
+    expect((await team.as(member!, "GET", "/api/themes/active")).body.id).toBeNull();
   } finally {
-    rmSync(directory, { recursive: true, force: true });
+    await cloud.close();
   }
 }, 90_000);

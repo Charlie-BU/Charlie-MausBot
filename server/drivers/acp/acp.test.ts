@@ -411,6 +411,18 @@ describe("ACP turns (fake CLI)", () => {
     expect(limits).toEqual([10]);
   });
 
+  it.each([true, false])("matches out-of-order screen results to mounted tools (mounted: %s)", async (mounted) => {
+    await create(GrokAgentDriver, "screen-tools");
+    const server = { command: process.execPath, args: ["proxy.js"], env: {} };
+    const { turnId } = await instance.adapter.sendTurn({
+      threadId: "t-screen-tools", text: "go", integrations: mounted ? { localComputer: server, browser: server, agents: server } : {},
+    });
+    await recorder.until((e) => e.type === "turn.completed" && e.turnId === turnId);
+    const images = recorder.events.flatMap((event) => event.type === "item.completed" && event.itemType === "assistant_image" ? [event.data] : []);
+    expect(images).toEqual(mounted ? ["cmVwb3J0"] : ["cmVwb3J0", "YnJvd3Nlcg==", "c2hhcmVk", "Y29tcHV0ZXI=", "b3JwaGFu"]);
+    expect(recorder.events.filter((e) => e.type === "item.completed" && e.itemType === "tool")).toHaveLength(5);
+  });
+
   it("completes a finished tool call once, though a later terminal update names it again", async () => {
     await create(GrokAgentDriver, "finished-tools");
     const { turnId } = await instance.adapter.sendTurn({ threadId: "t-finished-twice", text: "go" });
@@ -1440,7 +1452,7 @@ describe("ACP turns (fake CLI)", () => {
       expect(await recorder.until((event) => event.type === "turn.completed")).toMatchObject({ ok: true });
       const text = recorder.events.find((event) => event.type === "item.completed" && (event as { itemType?: string }).itemType === "assistant_text");
       expect((text as { text?: string } | undefined)?.text).toBe("voluum: report,campaigns");
-      expect(strict.initializes).toEqual([{ protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "OpenMausBot tool proxy", version: "1" } }]);
+      expect(strict.initializes).toEqual([{ protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "OpenMausBot tool proxy", version: "1" } }]);
     } finally {
       delete process.env.FAKE_ACP_MCP_TRANSPORTS;
       await strict.close();
@@ -2404,7 +2416,7 @@ describe("ACP turns (fake CLI)", () => {
       expect(error.text).toMatchObject({ key: "chat.notice.usageLimitResets", params: {
         provider: "Grok", resetsAt: error.limitResetsAt, timeZone: expect.any(String),
       } });
-      expect(error.message).toMatch(/^This Grok account has reached its usage limit \(Grok says: "\[1310\]\[Weekly\/Monthly Limit Exhausted"\), which resets .+\. Until then, switch this bot to another AI\.$/);
+      expect(error.message).toMatch(/^Your Grok usage limit is used up \(Grok says: "\[1310\]\[Weekly\/Monthly Limit Exhausted"\)\. It resets .+\. This is Grok's limit, not your MausBot plan\. Until then, switch this bot to another AI\.$/);
       expect(error.message).not.toMatch(/rate_limit_error|retry-after-ms|request_id/);
       expect(classifyError({ text: error.message }).reason).toBe("quota");
     });

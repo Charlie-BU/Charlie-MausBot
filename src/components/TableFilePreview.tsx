@@ -1,10 +1,9 @@
 import { BuiButton } from "@/beautiful";
-import { keyboardFocusTarget } from "@/lib/keyboard-focus-target";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { LoaderCircle, Table2 } from "lucide-react";
 import { requestMessageFile, type MessageAttachmentContext } from "./AttachmentPreview";
 import { RichTable } from "./RichTable";
-import { FilePreviewDialog } from "./FilePreviewDialog";
+import { FilePreviewDialog, useFilePreviewDialog } from "./FilePreviewDialog";
 import { TABLE_FILE_MAX_BYTES, tableDelimiter, type TextTable } from "@/lib/table-data";
 import { t } from "@/lib/i18n";
 
@@ -39,13 +38,12 @@ export async function readTableResponse(response: Response, signal: AbortSignal,
 }
 
 export function TableFileButton({ path, name, message }: { path: string; name: string; message: MessageAttachmentContext }) {
-  const [open, setOpen] = useState(false);
-  const trigger = useRef<HTMLElement | null>(null);
+  const { request, show, close } = useFilePreviewDialog();
   const delimiter = tableDelimiter(name) ?? tableDelimiter(path);
   if (!delimiter) return null;
   return <>
-    <BuiButton variant="ghost" size="sm" data-bui-hint={t("table.preview", { name })} aria-label={t("table.preview", { name })} onClick={() => { trigger.current = keyboardFocusTarget(); setOpen(true); }} icon={<Table2 size={14} />} />
-    {open && <FilePreviewDialog title={name} closeLabel={t("table.close")} returnFocus={trigger.current} onClose={() => setOpen(false)}><TableFileContent key={`${message.threadId}:${message.messageId}:${path}`} path={path} name={name} message={message} delimiter={delimiter} /></FilePreviewDialog>}
+    <BuiButton variant="ghost" size="sm" data-bui-hint={t("table.preview", { name })} aria-label={t("table.preview", { name })} onClick={show} icon={<Table2 size={14} />} />
+    {request && <FilePreviewDialog key={request.id} title={name} closeLabel={t("table.close")} returnFocus={request.returnFocus} onClose={close}><TableFileContent key={`${message.threadId}:${message.messageId}:${path}`} path={path} name={name} message={message} delimiter={delimiter} /></FilePreviewDialog>}
   </>;
 }
 

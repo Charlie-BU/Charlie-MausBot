@@ -4,12 +4,15 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { cloudPairingSignature, cloudRequestSignature } from "./cloud-home.ts";
 import { CONTROL_BUSY } from "./control-client.ts";
+import { audienceHomes } from "./engine-homes/layout.ts";
+import { standaloneEnginesRoot } from "./engine-roots.ts";
 import { BROWSER_HANDED_OVER, browserBusyText } from "./host/browser-seats.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { freePortBlock } from "./testing/ports.ts";
@@ -23,7 +26,7 @@ const TEAM = { id: "team-7f3a", name: "Acme" };
 class Fixture {
   home = mkdtempSync(join(tmpdir(), "omb-parallel-"));
   dataDir = join(this.home, ".openmausbot");
-  gates = join(this.home, "gates");
+  programs = standaloneEnginesRoot(this.dataDir);
   base = "";
   log = "";
   token = "";
@@ -36,7 +39,7 @@ class Fixture {
   constructor(role: Role) {
     this.role = role;
     mkdirSync(this.dataDir, { recursive: true });
-    mkdirSync(this.gates, { recursive: true });
+    mkdirSync(this.programs, { recursive: true });
   }
   cloud() { return this.role !== "desktop"; }
   headers(extra: Record<string, string> = {}) {
@@ -54,24 +57,28 @@ class Fixture {
     });
     return { status: response.status, body: await response.json().catch(() => null) as any };
   }
+  private homes() { return [this.home, ...audienceHomes(this.dataDir)]; }
   async start() {
-    const claude = join(this.home, "held-claude.mjs");
+    const claude = join(this.programs, "held-claude.mjs");
     writeFileSync(claude, `#!/usr/bin/env node
 import { join } from "node:path";
+import { randomUUID } from "node:crypto";
 if (process.argv[2] === "auth") { console.log(JSON.stringify({ loggedIn: true, email: "person@example.test" })); process.exit(0); }
 process.env.FAKE_CLAUDE_VERSION = "2.1.284";
 if (process.argv[2] !== "--version") {
   process.env.FAKE_CLAUDE_MODE = "slow";
-  process.env.FAKE_CLAUDE_SLOW_FINISH_GATE = join(${JSON.stringify(this.gates)}, "release-" + process.pid);
-  process.env.FAKE_CLAUDE_DUMP = join(${JSON.stringify(this.gates)}, "claude-" + process.pid + ".json");
+  const dump = join(process.env.HOME, "claude-" + randomUUID() + ".json");
+  process.env.FAKE_CLAUDE_DUMP = dump;
+  process.env.FAKE_CLAUDE_SLOW_FINISH_GATE = dump + ".release";
 }
 await import(${JSON.stringify(pathToFileURL(join(SERVER_DIR, "testing", "fake-claude-cli.ts")).href)});
 `, { mode: 0o755 });
-    const acp = join(this.home, "held-acp.mjs");
+    const acp = join(this.programs, "held-acp.mjs");
     writeFileSync(acp, `#!/usr/bin/env node
+import { join } from "node:path";
 process.env.FAKE_ACP_MODE = "echo-gated";
-process.env.FAKE_ACP_GATE_FILE = ${JSON.stringify(join(this.gates, "release"))};
-process.env.FAKE_ACP_RPC_APPEND_FILE = ${JSON.stringify(join(this.gates, "acp-rpc.jsonl"))};
+process.env.FAKE_ACP_GATE_FILE = join(process.env.HOME, "release");
+process.env.FAKE_ACP_RPC_APPEND_FILE = join(process.env.HOME, "acp-rpc.jsonl");
 process.env.FAKE_ACP_MODELS = "fixture-fast";
 await import(${JSON.stringify(pathToFileURL(join(SERVER_DIR, "testing", "fake-acp-cli.ts")).href)});
 `, { mode: 0o755 });
@@ -133,9 +140,9 @@ await import(${JSON.stringify(pathToFileURL(join(SERVER_DIR, "testing", "fake-ac
     return (await this.api("POST", "/api/auth/pair", { code: granted.code })).body.token as string;
   }
   release() {
-    writeFileSync(join(this.gates, "release"), "finish");
+    for (const home of this.homes()) writeFileSync(join(home, "release"), "finish");
     for (const held of this.chatInFlight.splice(0)) held.release();
-    for (const name of this.claudeDumps()) writeFileSync(join(this.gates, `release-${name.slice("claude-".length, -".json".length)}`), "finish");
+    for (const name of this.claudeDumps()) writeFileSync(name + ".release", "finish");
   }
   private turnDump(threadId: string) {
     const name = this.claudeDumps().find((file) => basename(this.dump(file).cwd) === threadId);
@@ -144,16 +151,16 @@ await import(${JSON.stringify(pathToFileURL(join(SERVER_DIR, "testing", "fake-ac
   }
   /** Finishes only this thread's Claude turn. */
   finish(threadId: string) {
-    writeFileSync(join(this.gates, `release-${this.turnDump(threadId).slice("claude-".length, -".json".length)}`), "finish");
+    writeFileSync(this.turnDump(threadId) + ".release", "finish");
   }
   /** The MCP servers this thread's Claude turn was launched with. */
   servers(threadId: string) { return this.dump(this.turnDump(threadId)).mcpConfig.mcpServers; }
-  dump(file: string) { return JSON.parse(readFileSync(join(this.gates, file), "utf8")); }
+  dump(file: string) { return JSON.parse(readFileSync(file, "utf8")); }
   claudeDumps() {
-    return readdirSync(this.gates).filter((name) => {
-      if (!name.startsWith("claude-") || !name.endsWith(".json")) return false;
-      try { this.dump(name); return true; } catch { return false; }
-    });
+    return this.homes().flatMap((home) => readdirSync(home).filter((name) => name.startsWith("claude-") && name.endsWith(".json"))
+      .map((name) => join(home, name))).filter((file) => {
+        try { this.dump(file); return true; } catch { return false; }
+      });
   }
   async stop() {
     if (this.child && this.child.exitCode === null) { this.child.kill("SIGTERM"); await waitForExit(this.child); }
@@ -162,8 +169,10 @@ await import(${JSON.stringify(pathToFileURL(join(SERVER_DIR, "testing", "fake-ac
   }
   claudeTurnsStarted() { return this.claudeDumps().length; }
   acpPrompts() {
-    const file = join(this.gates, "acp-rpc.jsonl");
-    return existsSync(file) ? readFileSync(file, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line)).filter((row) => row.method === "session/prompt") : [];
+    return this.homes().flatMap((home) => {
+      const file = join(home, "acp-rpc.jsonl");
+      return existsSync(file) ? readFileSync(file, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line)).filter((row) => row.method === "session/prompt") : [];
+    });
   }
 }
 
@@ -259,7 +268,7 @@ describe.skipIf(process.platform === "win32").each(["desktop", "home"] as const)
   afterEach(async () => { await f?.stop(); });
   const running = async (env: Record<string, string>) => {
     f = new Fixture(role);
-    f.extraEnv = { OMB_AGENT_BROWSER_PATH: inertBrowser(f.home), OMB_COMPUTER_CALL_WAIT_MS: "500", ...env };
+    f.extraEnv = { OMB_AGENT_BROWSER_PATH: inertBrowser(f.programs), OMB_COMPUTER_CALL_WAIT_MS: "500", ...env };
     await f.start();
     const { botId, threads } = await botWithThreads(f, CLAUDE, 2);
     await send(f, botId, threads[0]!, "First job");
@@ -386,6 +395,17 @@ describe("a Starter Cloud", () => {
       "x-omb-cloud-timestamp": timestamp, "x-omb-cloud-nonce": nonce, "x-omb-cloud-signature": `v1=${cloudRequestSignature(f.secret, timestamp, nonce, "POST", "/api/cloud/plan", body)}` } });
     expect(response.status).toBe(200);
   };
+  const expectQueued = async (botId: string, threadId: string, text: string) => {
+    const sendId = randomUUID();
+    const queued = await f.api("POST", `/api/bots/${botId}/messages`, { threadId, text, sendId });
+    expect(queued.body).toMatchObject({ threadId, message: { text, sendId } });
+    const db = new DatabaseSync(join(f.dataDir, "messages.db"), { readOnly: true });
+    try {
+      const receipt = db.prepare("SELECT status, payload FROM chat_followups WHERE send_id = ?").get(sendId)!;
+      expect(receipt.status).toBe("pending");
+      expect(JSON.parse(String(receipt.payload))).toMatchObject({ rowId: queued.body.message.id, reason: "capacity" });
+    } finally { db.close(); }
+  };
   const starter = async () => {
     f = new Fixture("home");
     await f.start();
@@ -402,8 +422,7 @@ describe("a Starter Cloud", () => {
     const { botId, threads } = await botWithThreads(f, CLAUDE, 3);
     await send(f, botId, threads[1]!, "First separate job");
     await whenStarted(threads[1]!);
-    const queued = await f.api("POST", `/api/bots/${botId}/messages`, { threadId: threads[2], text: "Second separate job" });
-    expect(queued.body).toMatchObject({ queued: true, reason: "capacity" });
+    await expectQueued(botId, threads[2]!, "Second separate job");
     expect(started(threads[2]!)).toBe(false);
     // Per bot, not per machine: another bot's own thread runs beside it.
     const other = await botWithThreads(f, CLAUDE, 1, "Other");
@@ -426,7 +445,7 @@ describe("a Starter Cloud", () => {
     await expect.poll(async () => (await f.api("GET", "/api/routines")).body.runs.find((candidate: any) => candidate.id === run.id)?.status, { timeout: 20_000, interval: 100 }).toBe("running");
     const routineThread = (await f.api("GET", "/api/routines")).body.runs.find((candidate: any) => candidate.id === run.id).threadId as string;
     await whenStarted(routineThread);
-    expect((await f.api("POST", `/api/bots/${botId}/messages`, { threadId: other, text: "Waits for the slot" })).body).toMatchObject({ queued: true, reason: "capacity" });
+    await expectQueued(botId, other!, "Waits for the slot");
     await send(f, botId, main!, "Never queued");
     f.release();
     await whenStarted(other!);
@@ -482,7 +501,7 @@ describe("a Starter Cloud", () => {
     const own = await f.api("POST", `/api/bots/${b.botId}/messages`, { threadId: b.threads[1], text: "The person's own job" });
     expect(own.body.queued, JSON.stringify(own.body)).toBeUndefined();
     await whenStarted(b.threads[1]!);
-    expect((await f.api("POST", `/api/bots/${b.botId}/messages`, { threadId: b.threads[2], text: "Their next job" })).body).toMatchObject({ queued: true, reason: "capacity" });
+    await expectQueued(b.botId, b.threads[2]!, "Their next job");
   }, 90_000);
 
   it("brings a teammate's result back into the thread that asked, while another thread of that bot holds the slot", async () => {
@@ -538,7 +557,7 @@ describe("a Starter Cloud", () => {
     const { botId, threads } = await botWithThreads(f, CLAUDE, 3);
     await send(f, botId, threads[0]!, "One");
     await whenStarted(threads[0]!);
-    expect((await f.api("POST", `/api/bots/${botId}/messages`, { threadId: threads[1], text: "Two" })).body).toMatchObject({ queued: true, reason: "capacity" });
+    await expectQueued(botId, threads[1]!, "Two");
     await tellPlan("pro");
     await send(f, botId, threads[2]!, "Three");
     await whenStarted(threads[2]!);

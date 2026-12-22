@@ -249,14 +249,25 @@ function harness(get: () => { world: HomeWorld; shots: string }) {
 
   it("a switch while a turn runs: the circle says it opens once the bot finishes, the turn finishes there, and its reply is there on return", async () => {
     await click(`[data-rail-place="profile:${workId()}"]`);
-    await shown(`profile:${workId()}`);
-    if (!(await bots()).length) await page("fetch('/api/bots', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Chief', modelSelection: { instanceId: 'claude', model: 'claude-sonnet-5' } }) })");
-    await world.window.loadURL(`${world.localOrigin}/`);
-    const composer = "[role=textbox][aria-label^=\"Message\"]";
-    await until(() => page<boolean>(`Boolean(document.querySelector('${composer}'))`), Boolean, 60_000, "Work's composer");
+    await shown(`profile:${workId()}`, "Work starts fresh");
+    if (!(await bots()).length) {
+      await page("fetch('/api/bots', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Chief', modelSelection: { instanceId: 'claude', model: 'claude-sonnet-5' } }) }).then(response => response.ok)");
+      await world.window.loadURL(`${world.localOrigin}/`);
+    }
+    await world.window.cdp.request("Page.bringToFront", {}, world.window.sessionId);
+    const composer = '[role=textbox][aria-label^="Message"][contenteditable=true]';
+    await until(() => page<boolean>(`(() => {
+      const input = document.querySelector('${composer}');
+      if (!input || !document.hasFocus() || input.closest("[inert]")) return false;
+      input.focus();
+      return input === document.activeElement && input.contains(getSelection()?.anchorNode);
+    })()`), Boolean, 60_000, "Work's editable, focused composer");
     rmSync(gate, { force: true });
-    await page(`document.querySelector('${composer}').focus()`);
     await world.window.cdp.request("Input.insertText", { text: "Sort the quarterly notes" }, world.window.sessionId);
+    await until(() => page<boolean>(`(() => {
+      const input = document.querySelector('${composer}');
+      return input === document.activeElement && input.textContent.includes("Sort the quarterly notes");
+    })()`), Boolean, 10_000, "the draft in the focused composer");
     for (const type of ["keyDown", "keyUp"]) await world.window.cdp.request("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 }, world.window.sessionId);
     const busy = await until(async () => (await fetch(`${fx.desktopBase}/api/move/freeze`, { headers: { "x-openmausbot-desktop-owner": fx.ownerCapability } }).then((response) => response.json())).busy as string | undefined,
       (name) => typeof name === "string" && name.length > 0, 30_000, "the turn under way");
@@ -386,7 +397,7 @@ function harness(get: () => { world: HomeWorld; shots: string }) {
     await click("[data-rail-more-button]");
     await rail("[...document.querySelectorAll('[data-rail-more] li button')].find((row) => row.textContent.includes('Music')).click()");
     const music = world.registry!.list().find((entry) => entry.name === "Music")!.id;
-    await shown(`profile:${music}`);
+    await shown(`profile:${music}`, "Music starts fresh");
     expect((await tiles()).some((tile) => tile.id === `profile:${music}`), "the place on screen is always among the tiles").toBe(true);
   }, hostTimeout(240_000));
 
@@ -441,7 +452,8 @@ function harness(get: () => { world: HomeWorld; shots: string }) {
 
   it("one place, no rail; the Server menu's New workspace asks a name on this computer's page, Escape leaves, Create makes it and the rail appears", async () => {
     await world.home.show();
-    await until(async () => onLocal() && (await bots()).includes("Atlas"), Boolean, 60_000, "This computer's page");
+    await until(async () => onLocal() && await page<boolean>(`document.body.innerText.includes("Atlas") && window.__ogbListening?.("workspaces:new-local")`),
+      Boolean, 60_000, "This computer's page listening for the Server menu");
     expect(world.railList()).toEqual([]);
     await world.rail!.loadURL(`${world.localOrigin}/rail`);
     await new Promise((resolve) => setTimeout(resolve, 3_000));

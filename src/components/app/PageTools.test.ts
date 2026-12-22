@@ -67,6 +67,7 @@ const fromFrame = (data: unknown, source: unknown) => act(async () => {
 const PICK = { jsonrpc: "2.0", method: POINTED_METHOD, params: { tag: "button", role: "button", text: "Choose Pro", selector: "main > section:nth-of-type(2) > button", html: "<button>Choose Pro</button>" } };
 
 beforeEach(() => {
+  localStorage.clear();
   fetchMock.mockReset();
   fetchMock.mockImplementation(async (path) => {
     const url = new URL(path, "http://omb.test");

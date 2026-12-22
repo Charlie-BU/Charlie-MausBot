@@ -8,6 +8,7 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import { BOX_BRIDGE_SCRIPT, writeSeccompFile } from "./box.ts";
 import { detectBox } from "./detect.ts";
+import type { BoxMutation } from "./plan.ts";
 import { runBoxSelfCheck } from "./self-check.ts";
 
 const detection = detectBox({ env: { ...process.env, OMB_BOT_BOX: "1" } });
@@ -27,25 +28,27 @@ describe.skipIf(!available)(`the real box (${detection.box === "bwrap" ? "bubble
     const result = await runBoxSelfCheck(options());
     expect(result.error).toBeUndefined();
     expect(result.failed).toEqual([]);
+    expect(result.results.map((check) => check.id)).toEqual(expect.arrayContaining(["host-loopback-unreachable", "no-direct-internet"]));
     expect(result.total).toBe((process.arch === "x64" ? 31 : 30) + (cpuList ? 1 : 0));
     expect(result.results.map((check) => check.id)).toEqual(expect.arrayContaining([...(cpuList ? ["cpu-list-readable"] : []), "engine-runs", "engine-read-only", "no-provider-key-in-env", "broker-call-works", "broker-wrong-token-refused", "broker-other-grant-refused", "broker-key-not-on-disk", "base-url-is-broker"]));
   }, 120_000);
 
   it("each mutation fails the checks it guards, and only those", async () => {
-    const expected: Record<string, string[]> = {
+    const expected: Partial<Record<BoxMutation, string[]>> = {
       "bind-data": ["messages-db-hidden", "config-hidden", "data-dir-empty", "other-bot-folder-hidden", "other-task-folder-hidden", "secret-not-on-disk"],
+      "bind-otherws": ["other-bot-folder-hidden", "other-task-folder-hidden", "secret-not-on-disk"],
       "share-pid": ["other-pid-hidden", "server-pid-hidden"],
-      "share-net": ["host-loopback-unreachable", "no-direct-internet"],
+      // Sharing the network exposes host loopback and drops the isolated network's gate listeners.
+      "share-net": ["host-loopback-unreachable", "harness-other-refused", "egress-loopback-refused", "egress-metadata-refused", "egress-private-refused"],
       "env-all": ["secret-not-in-env"],
       "tmp-shared": ["tmp-private"],
       "engines-rw": ["engine-read-only"],
       ...(process.arch === "x64" ? { "no-seccomp": ["keyring-denied"] } : {}),
     };
     for (const [mutation, checks] of Object.entries(expected)) {
-      const result = await runBoxSelfCheck({ ...options(), mutate: new Set([mutation as never]) });
+      const result = await runBoxSelfCheck({ ...options(), mutate: new Set([mutation as BoxMutation]) });
       expect(result.error, mutation).toBeUndefined();
       for (const id of checks) expect(result.failed, `${mutation} should fail ${id}`).toContain(id);
-      // share-net drops the two isolated-network checks instead of failing them; everything else holds.
       const other = result.failed.filter((id) => !checks.includes(id));
       expect(other, `${mutation} broke more than it should`).toEqual([]);
     }

@@ -2,6 +2,7 @@ const { BrowserWindow, ipcMain } = require("electron");
 const assert = require("node:assert/strict");
 const { mkdirSync, writeFileSync } = require("node:fs");
 const { join } = require("node:path");
+const captureApprovalWindow = require("./capture-approval-window.cjs");
 const { pathToFileURL } = require("node:url");
 
 module.exports = async function verifyApprovalUi({ root, url, api, until, grant }) {
@@ -25,36 +26,41 @@ module.exports = async function verifyApprovalUi({ root, url, api, until, grant 
   });
   const evaluate = js => window.webContents.executeJavaScript(js).catch(error => { throw new Error(`${error.message}: ${js}`); });
   const text = () => evaluate("document.body.innerText");
-  const selectFull = async () => {
-    await evaluate("document.querySelector('[data-tour=composer] button[aria-haspopup=menu][aria-label*=\" for \"]').click(); true");
-    await until(() => evaluate("[...document.querySelectorAll('[role=menuitemradio]')].some(b => b.textContent.trim().startsWith('Full access'))"));
-    await evaluate("[...document.querySelectorAll('[role=menuitemradio]')].find(b => b.textContent.trim().startsWith('Full access')).click(); true");
+  const add = "[data-tour=composer] button:has([data-composer-plus])";
+  const approval = '[role=menu]:not([inert]) [data-menu-key="approval"]';
+  const click = async selector => {
+    const target = "document.querySelector(" + JSON.stringify(selector) + ")";
+    await until(() => evaluate("Boolean(" + target + "?.getClientRects().length)"));
+    await evaluate(target + ".click(); true");
   };
   const evidence = join(root, ".omb-scratch/verify-evidence/provider-fixes");
   mkdirSync(evidence, { recursive: true });
   try {
     await window.loadURL(`${preview.previewUrl}?bot=${bot.id}`);
-    await until(() => evaluate("Boolean(document.querySelector('[data-tour=composer] button[aria-haspopup=menu][aria-label*=\" for \"]'))"));
+    await until(() => evaluate("Boolean(document.querySelector('" + add + "'))"));
     assert.ok((await text()).includes("Full access controls tool approvals, not provider safety checks"));
     assert.equal(await evaluate("[...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'Retry')"), false);
     window.setSize(390, 844);
     await until(async () => await evaluate("innerWidth") === 390);
-    writeFileSync(join(evidence, "narrow.png"), (await window.webContents.capturePage()).toPNG());
+    writeFileSync(join(evidence, "narrow.png"), await captureApprovalWindow(window));
     await until(() => evaluate("document.documentElement.scrollWidth <= innerWidth"));
     // Full applies the moment it is picked: no confirmation dialog.
-    await selectFull();
+    await click(add);
+    await click(approval);
+    await click('[role=menu]:not([inert]) [data-menu-key="approval:full"]:not(:disabled)');
     await until(async () => await readMode() === "full");
     assert.equal(await evaluate("Boolean(document.querySelector('[role=alertdialog]'))"), false);
-    await until(() => evaluate("document.querySelector('[data-tour=composer] button[aria-haspopup=menu][aria-label*=\" for \"]').getAttribute('aria-label').includes('Full access')"));
+    await click(add);
+    await until(() => evaluate("document.querySelector('" + approval + "')?.textContent.includes('Full access')"));
+    await click(add);
     assert.equal((await api("/api/bots?messages=0")).body.bots.find(candidate => candidate.id === bot.id).approvalMode, "ask");
     assert.equal(calls, 1);
-    await evaluate("document.querySelector('textarea').focus(); true");
-    window.webContents.insertText("Run the safe fixture");
-    window.webContents.sendInputEvent({ type: "keyDown", keyCode: "Return" });
-    window.webContents.sendInputEvent({ type: "keyUp", keyCode: "Return" });
+    await evaluate("document.querySelector('[data-tour=composer] [contenteditable=true]').focus(); true");
+    await window.webContents.insertText("Run the safe fixture");
+    await click('button[aria-label="Send message"]:not(:disabled)');
     await until(async () => (await text()).includes("hello from fake claude"));
     window.setSize(1100, 800);
-    writeFileSync(join(evidence, "applied.png"), (await window.webContents.capturePage()).toPNG());
+    writeFileSync(join(evidence, "applied.png"), await captureApprovalWindow(window));
     allThreads = true;
     await window.loadURL(`${preview.previewUrl}?bot=${bot.id}&permissions=1`);
     await until(() => evaluate("Boolean(document.querySelector('button[aria-haspopup=menu]'))"));
@@ -65,8 +71,15 @@ module.exports = async function verifyApprovalUi({ root, url, api, until, grant 
     await until(async () => (await api("/api/bots?messages=0")).body.bots.find(candidate => candidate.id === bot.id).tasks.every(task => task.approvalMode === "full"));
     assert.equal(await evaluate("Boolean(document.querySelector('[role=alertdialog]'))"), false);
     await until(async () => (await text()).includes("Apply Full access to all threads"));
+    const actionGap = await evaluate(`(() => {
+      const bounds = label => [...document.querySelectorAll("button")].find(button => button.textContent.trim() === label).getBoundingClientRect();
+      const apply = bounds("Apply Full access to all threads");
+      const manage = bounds("Manage command allowlist");
+      return Math.max(manage.left - apply.right, manage.top - apply.bottom);
+    })()`);
+    assert.ok(actionGap >= 8, `Approval actions need a visible gap, found ${actionGap}px`);
     assert.equal(calls, 2);
-    writeFileSync(join(evidence, "all-threads.png"), (await window.webContents.capturePage()).toPNG());
+    writeFileSync(join(evidence, "all-threads.png"), await captureApprovalWindow(window));
     console.log(JSON.stringify({ ui: true, threadFullAtOnce: true, allThreadsFullAtOnce: true, noConfirmation: true, sentAfterGrant: true, narrowLayout: true, safetyGuidance: true, evidence }));
   } catch (error) {
     console.error("Approval fixture UI:", await text());

@@ -2,8 +2,9 @@
 // which cut the user agent at "(KHTML,", so the identity flags ride a generated launcher instead: a shell script that execs
 // Chrome (same process, same pid), or on Windows a batch file, which Rust's Command runs through cmd.exe.
 import { execFile } from "node:child_process";
-import { chmodSync, mkdirSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { createHash } from "node:crypto";
+import { chmodSync, existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 
 import { writeFileAtomic } from "../../atomic.ts";
 import { credentialStoreFlags } from "../egress/gate.ts";
@@ -34,6 +35,11 @@ export interface LauncherBox {
 /** agent-browser hands Chrome only stdio (it speaks to it over a port), so 9 is free for the filter. */
 export const LAUNCHER_SECCOMP_FD = 9;
 
+/** Headless Chrome 152–156 still keeps a renderer for its WebUI omnibox popups and reload button, which it never shows.
+ * agent-browser 0.37 passes --disable-features=Translate and Chrome keeps only the last value of a switch, so Translate
+ * stays in the list; agent-browser splits AGENT_BROWSER_ARGS at commas, so only the launcher can pass a list. */
+export const HEADLESS_DISABLED_FEATURES = "--disable-features=Translate,WebUIOmniboxPopup,WebUIOmniboxAimPopup,WebUIReloadButton";
+
 /** Last on the command line, so they win over any switch of the same name: Chrome keeps the last value of a switch. A bot's
  * Chrome never touches the person's keychain or keyring (agent-browser 0.37 passes these too). */
 export function launcherFlags(settings: LauncherSettings, platform: NodeJS.Platform = process.platform): string[] {
@@ -57,8 +63,12 @@ export function shellQuote(value: string): string {
 /** Within double quotes cmd.exe still expands %…% (a batch file writes a literal % as %%); with delayed expansion off, which
  * Rust's Command sets, nothing else there is special. A quote or a line break cannot be passed at all. */
 export function batchQuote(value: string): string {
+  return `"${unquoted(value).replaceAll("%", "%%")}"`;
+}
+
+function unquoted(value: string): string {
   if (/["\r\n\0]/u.test(value)) throw new Error("A browser launcher argument cannot hold a quote or a line break.");
-  return `"${value.replaceAll("%", "%%")}"`;
+  return value;
 }
 
 export function launcherScript(settings: LauncherSettings, platform: NodeJS.Platform = process.platform): string {
@@ -66,11 +76,14 @@ export function launcherScript(settings: LauncherSettings, platform: NodeJS.Plat
   if (platform === "win32") {
     return ["@echo off", `${batchQuote(settings.chrome)} %* ${flags.map(batchQuote).join(" ")}`, ""].join("\r\n");
   }
-  const chrome = `${shellQuote(settings.chrome)} "$@" ${flags.map(shellQuote).join(" ")}`;
+  // $headless holds one word without spaces or patterns, so it is expanded unquoted: nothing at all when Chrome has a window.
+  const chrome = `${shellQuote(settings.chrome)} "$@" ${flags.map(shellQuote).join(" ")} $headless`;
   return [
     "#!/bin/sh",
     ...(settings.home ? [`HOME=${shellQuote(settings.home)}`, "export HOME"] : []),
     ...(settings.timeZone ? [`TZ=${shellQuote(settings.timeZone)}`, "export TZ"] : []),
+    "headless=",
+    `for arg in "$@"; do case "$arg" in --headless|--headless=*) headless=${shellQuote(HEADLESS_DISABLED_FEATURES)} ;; esac; done`,
     ...(settings.box ? boxedLaunch(settings.box, chrome) : [`exec ${chrome}`]),
     "",
   ].join("\n");
@@ -98,17 +111,93 @@ function boxedLaunch(box: LauncherBox, chrome: string): string[] {
 
 export function writeLauncher(path: string, settings: LauncherSettings, platform: NodeJS.Platform = process.platform): void {
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+  const [, argumentsFile] = launcherFiles(path, platform);
+  if (argumentsFile) {
+    writeFileAtomic(argumentsFile, windowsLauncherArguments(settings), { mode: 0o600 });
+    return;
+  }
   writeFileAtomic(path, launcherScript(settings, platform), { mode: 0o700 });
   if (platform !== "win32") chmodSync(path, 0o700);
 }
 
-type Run = (file: string, args: string[], timeoutMs: number) => Promise<string>;
+export function launcherFiles(path: string, platform: NodeJS.Platform = process.platform): string[] {
+  return platform === "win32" && isWindowsLauncher(basename(path)) ? [path, join(dirname(path), WINDOWS_LAUNCHER_ARGUMENTS)] : [path];
+}
 
-const run: Run = (file, args, timeoutMs) => new Promise((resolve, reject) => {
-  execFile(file, args, { encoding: "utf8", timeout: timeoutMs, windowsHide: true }, (error, stdout) => error ? reject(error) : resolve(String(stdout)));
+type Run = (file: string, args: string[], timeoutMs: number, env?: NodeJS.ProcessEnv) => Promise<string>;
+
+const run: Run = (file, args, timeoutMs, added) => new Promise((resolve, reject) => {
+  const env = added ? { ...process.env, ...added } : process.env;
+  execFile(file, args, { encoding: "utf8", timeout: timeoutMs, windowsHide: true, env }, (error, stdout) => error ? reject(error) : resolve(String(stdout)));
 });
 
-const SIZE = /(\d{3,5})x(\d{3,5})/u;
+const WINDOWS_LAUNCHER_ARGUMENTS = "chrome-launcher.args";
+
+const WINDOWS_LAUNCHER = String.raw`
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Reflection;
+using System.Text;
+
+public static class ChromeLauncher {
+  public static int Main() {
+    try {
+      string line = Environment.CommandLine;
+      int end = line.Length > 0 && line[0] == '"' ? line.IndexOf('"', 1) + 1 : line.IndexOf(' ');
+      string passed = end > 0 ? line.Substring(end).Trim() : "";
+      if (passed.Length == 0) return 0;
+      string folder = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
+      string[] lines = File.ReadAllLines(Path.Combine(folder, "${WINDOWS_LAUNCHER_ARGUMENTS}"), Encoding.UTF8);
+      StringBuilder arguments = new StringBuilder(passed);
+      for (int index = 1; index < lines.Length; index++) {
+        string flag = lines[index];
+        if (flag.Length == 0) continue;
+        arguments.Append(" \"").Append(flag).Append('\\', flag.Length - flag.TrimEnd('\\').Length).Append('"');
+      }
+      ProcessStartInfo start = new ProcessStartInfo(lines[0], arguments.ToString());
+      start.UseShellExecute = false;
+      start.CreateNoWindow = true;
+      using (Process chrome = Process.Start(start)) {
+        chrome.WaitForExit();
+        return chrome.ExitCode;
+      }
+    } catch (Exception) {
+      return 1;
+    }
+  }
+}
+`.replaceAll("\r\n", "\n").trimStart();
+
+const BUILD_WINDOWS_LAUNCHER = "Add-Type -TypeDefinition $env:OMB_LAUNCHER_SOURCE -OutputAssembly $env:OMB_LAUNCHER_PATH -OutputType WindowsApplication";
+
+export function windowsLauncherPath(dataDir: string): string {
+  return join(dataDir, "browser", `chrome-launcher-${createHash("sha256").update(WINDOWS_LAUNCHER).digest("hex").slice(0, 12)}.exe`);
+}
+
+export function isWindowsLauncher(image: string): boolean {
+  return /^chrome-launcher-[0-9a-f]{12}\.exe$/iu.test(image);
+}
+
+export function windowsLauncherArguments(settings: LauncherSettings): string {
+  return [settings.chrome, ...launcherFlags(settings, "win32"), ""].map(unquoted).join("\r\n");
+}
+
+export async function buildWindowsLauncher(path: string, runCommand: Run = run): Promise<void> {
+  if (existsSync(path)) return;
+  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+  const built = join(dirname(path), `building-${process.pid}-${basename(path)}`);
+  try {
+    const powershell = join(process.env.SystemRoot || "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+    await runCommand(powershell, ["-NoProfile", "-NonInteractive", "-Command", BUILD_WINDOWS_LAUNCHER], 60_000, { OMB_LAUNCHER_SOURCE: WINDOWS_LAUNCHER, OMB_LAUNCHER_PATH: built });
+    await runCommand(built, [], 15_000);
+    if (!existsSync(path)) renameSync(built, path);
+  } finally {
+    rmSync(built, { force: true });
+  }
+}
+
+const SIZE = /(\d{3,5}(?:\.\d+)?)x(\d{3,5}(?:\.\d+)?)/u;
 const SERVER_SCREEN: Screen = { width: 1920, height: 1080 };
 const MAC_SCREEN = `ObjC.import("AppKit"); const size = $.NSScreen.screens.objectAtIndex(0).frame.size; Math.round(size.width) + "x" + Math.round(size.height)`;
 /** WPF reports the primary screen in device-independent pixels, the unit of a page's `screen.width`. */

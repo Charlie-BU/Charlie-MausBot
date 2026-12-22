@@ -347,6 +347,13 @@ describe("a sign-out that goes on", () => {
     expect(after.instance.tell(KAI, CLAUDE_ON, { scope: "signed-out" }), "a new sign-out is told at once").not.toBeNull();
   });
 
+  it("sends a sign-out notification to the requesting thread even when another chat is active", () => {
+    const tell = vi.fn();
+    const { instance } = takeover({ tell });
+    instance.carriedOn({ ...KAI, threadId: "active" }, "requesting", CLAUDE_ON, on("codex", "gpt-6"), { scope: "signed-out" });
+    expect(tell).toHaveBeenCalledWith({ ...KAI, threadId: "requesting" }, expect.stringContaining("signed out"));
+  });
+
   it("names the bots with nothing to carry on for them, and leaves out those with a backup", () => {
     const mira = { id: "mira", name: "Mira", modelSelection: CLAUDE_ON };
     const lin = { id: "lin", name: "Lin", modelSelection: CLAUDE_ON };

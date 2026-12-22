@@ -101,10 +101,12 @@ test("stageMacZipUpdate rejects mismatched certificate leaf when installed app i
       }
       if (cmd === "/usr/bin/plutil") {
         const key = args[1];
+        if (key === "CFBundleShortVersionString") return { stdout: "1.0.3\n", stderr: "" };
         return { stdout: key === "CFBundleIdentifier" ? MAC_APP_BUNDLE_ID : "OpenMausBot", stderr: "" };
       }
       if (cmd === "/usr/bin/codesign" && args[0] === "--verify") {
-        return { stdout: "", stderr: "" };
+        assert.deepEqual(args.slice(3, -1), ["-R", `=certificate leaf = H"${"a".repeat(40)}"`]);
+        throw new Error("codesign mismatch");
       }
       if (cmd === "/usr/bin/codesign" && args[0] === "-d") {
         const target = args.at(-1);
@@ -116,9 +118,18 @@ test("stageMacZipUpdate rejects mismatched certificate leaf when installed app i
       throw new Error(`unexpected cmd ${cmd}`);
     };
     await assert.rejects(
-      () => stageMacZipUpdate({ zipPath, cacheDir: dir, targetApp: "/Applications/OpenMausBot.app", execFile: mockExecFile }),
+      () => stageMacZipUpdate({ zipPath, cacheDir: dir, expectedVersion: "1.0.3", targetApp: "/Applications/OpenMausBot.app", execFile: mockExecFile }),
       /codesign mismatch/,
     );
+    for (const stdout of ["", "designated => identifier unknown"]) {
+      await assert.rejects(
+        stageMacZipUpdate({
+          zipPath, cacheDir: dir, expectedVersion: "1.0.3", targetApp: "/Applications/OpenMausBot.app",
+          execFile: (cmd, args) => args[0] === "-d" ? { stdout } : mockExecFile(cmd, args),
+        }),
+        /signing identity/,
+      );
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -143,7 +154,11 @@ test("real macOS ditto staging + detached atomic replace swaps app bundle and re
     const zipPath = join(cacheDir, "OpenMausBot-1.0.3-arm64.zip");
     execFileSync("/usr/bin/ditto", ["-c", "-k", "--sequesterRsrc", "--keepParent", newBuildApp, zipPath]);
 
-    const { stagedApp, stageDir } = await stageMacZipUpdate({ zipPath, cacheDir, targetApp });
+    for (const expectedVersion of ["1.0.4", undefined]) {
+      await assert.rejects(stageMacZipUpdate({ zipPath, cacheDir, targetApp, expectedVersion }), /version/i);
+      assert.equal(readFileSync(join(targetApp, "Contents/Resources/version.txt"), "utf8"), "1.0.2");
+    }
+    const { stagedApp, stageDir } = await stageMacZipUpdate({ zipPath, cacheDir, targetApp, expectedVersion: "1.0.3" });
     assert.equal(existsSync(stagedApp), true);
 
     // Fake relaunch command records the path that was launched instead of opening Finder/LaunchServices.
@@ -155,7 +170,7 @@ test("real macOS ditto staging + detached atomic replace swaps app bundle and re
     // Spawn a short-lived process standing in for the quitting Electron app.
     const sleeper = spawn("/bin/sleep", ["0.3"]);
     const logFile = join(dir, "updater.log");
-    spawnMacReplaceAndRelaunch({
+    const child = await spawnMacReplaceAndRelaunch({
       pid: sleeper.pid,
       targetApp,
       stagedApp,
@@ -165,11 +180,9 @@ test("real macOS ditto staging + detached atomic replace swaps app bundle and re
       launchBin,
     });
 
-    // Wait for swap + fake relaunch to complete.
-    for (let i = 0; i < 60 && !existsSync(launchLog); i += 1) {
-      await new Promise((r) => setTimeout(r, 100));
-    }
-
+    child.ref();
+    const code = await new Promise((resolve, reject) => child.once("error", reject).once("exit", resolve));
+    assert.equal(code, 0);
     assert.equal(existsSync(launchLog), true, `relaunch did not fire; log:\n${existsSync(logFile) ? readFileSync(logFile, "utf8") : ""}`);
     assert.equal(readFileSync(launchLog, "utf8"), targetApp);
     assert.equal(readFileSync(join(targetApp, "Contents", "Resources", "version.txt"), "utf8"), "1.0.3");
@@ -178,4 +191,40 @@ test("real macOS ditto staging + detached atomic replace swaps app bundle and re
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("failed relaunch restores the installed app and reopens it", { skip: process.platform === "win32" }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), "omb-rollback-"));
+  try {
+    const targetApp = join(dir, "Old app.app");
+    const stageDir = join(dir, "stage");
+    const stagedApp = join(stageDir, "New app.app");
+    const zipPath = join(dir, "update.zip");
+    makeDummyMacApp(targetApp, { version: "1" });
+    makeDummyMacApp(stagedApp, { version: "2" });
+    writeFileSync(zipPath, "archive");
+    const launchBin = join(dir, "launch");
+    const logFile = join(dir, "log");
+    writeFileSync(launchBin, `#!/bin/sh
+version=$(cat "$1/Contents/Resources/version.txt")
+echo "launch $version"
+test "$version" = 1
+`, { mode: 0o755 });
+    const child = await spawnMacReplaceAndRelaunch({ pid: 99999999, targetApp, stagedApp, stageDir, zipPath, logFile, launchBin });
+    child.ref();
+    const code = await new Promise((resolve, reject) => child.once("error", reject).once("exit", resolve));
+    assert.equal(code, 1);
+    assert.match(readFileSync(logFile, "utf8"), /launch 2[\s\S]*launch 1/);
+    assert.equal(readFileSync(join(targetApp, "Contents/Resources/version.txt"), "utf8"), "1");
+    assert.ok(existsSync(zipPath));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a failed helper spawn rejects before requesting a restart", async () => {
+  await assert.rejects(
+    spawnMacReplaceAndRelaunch({ spawn: () => spawn(join(tmpdir(), "omb-missing-swap-helper")) }),
+    { code: "ENOENT" },
+  );
 });

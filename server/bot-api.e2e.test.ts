@@ -1,12 +1,13 @@
 // A bot's API on a real server with the fake engine: switched on from the app, called with the very curl the card shows,
-// answered with the bot's reply in a thread the app shows as the API's; a wrong key, an API that is off, the rate limit;
+// answered with the bot's reply in a private API thread; a wrong key, an API that is off, the rate limit;
 // and, on a bot that asks before acting, a call that stops at the approval nobody outside may give.
+import { fixtureMessages, readRegistry } from "./testing/registry.ts";
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, realpathSync } from "node:fs";
 import { connect, type Socket } from "node:net";
 import { join } from "node:path";
-import { afterEach, expect, it } from "vitest";
+import { assert, afterEach, expect, it, vi } from "vitest";
 
 import { launchVerificationServer, runControlOmb, type VerificationServer } from "../scripts/control-omb.ts";
 import { botApiCurl } from "../shared/bot-api.ts";
@@ -22,6 +23,15 @@ afterEach(async () => {
   await fixture?.close();
   fixture = undefined;
 });
+
+async function savedApiTask(dataDir: string, botId: string) {
+  return vi.waitFor(() => {
+    const bot = readRegistry(dataDir).bots.find(candidate => candidate.id === botId);
+    const task = bot?.tasks.find((one: { botApi?: boolean }) => one.botApi);
+    assert.isDefined(task);
+    return task;
+  }, { timeout: hostTimeout(5_000) });
+}
 
 function appApi(url: string) {
   return async (method: string, path: string, body?: unknown, status?: number) => {
@@ -64,11 +74,13 @@ it("answers the card's own curl with the bot's reply, and refuses a wrong key, a
   expect(answered.reply).toBe("hello from fake claude");
   expect(answered.thread).toMatch(/^[\w-]+$/);
 
-  // The app shows the thread as the API's, with what the caller asked and what the bot said.
+  // The API thread survives for its caller and stays out of the app.
   const bots = (await api("GET", "/api/bots")).bots as any[];
   const task = bots.find((candidate) => candidate.id === bot.id).tasks.find((candidate: any) => candidate.threadId === answered.thread);
-  expect(task).toMatchObject({ botApi: true, title: "Hello! What can you do?" });
-  const lines = (await api("GET", `/api/threads/${answered.thread}/messages`)).messages as any[];
+  expect(task).toBeUndefined();
+  expect(await savedApiTask(fixture.info.dataDir, bot.id)).toMatchObject({ threadId: answered.thread, botApi: true, title: "Hello! What can you do?" });
+  await api("GET", `/api/threads/${answered.thread}/messages`, undefined, 404);
+  const lines = fixtureMessages(fixture.info.dataDir, answered.thread);
   expect(lines.find((line) => line.role === "user")).toMatchObject({ text: "Hello! What can you do?", via: "api" });
   expect(lines.filter((line) => line.role === "bot" && line.kind === "text").map((line) => line.text)).toEqual(["hello from fake claude"]);
 
@@ -123,8 +135,10 @@ it.each(["ask", "full", "auto"])("a bot at %s stops at the approval: nothing ans
   const stopped = await pending;
   expect(stopped).toMatchObject({ status: 202, body: { status: "needs_approval", thread: expect.any(String) } });
   const threadId = (stopped.body as { thread: string }).thread;
-  const lines = (await api("GET", `/api/threads/${threadId}/messages`)).messages as any[];
+  await api("GET", `/api/threads/${threadId}/messages`, undefined, 404);
+  const lines = fixtureMessages(dataDir, threadId);
   const card = lines.find((line) => line.card?.requestId)?.card;
+  assert.isDefined(card);
   expect(card).toMatchObject({ requestType: "permission" });
   expect(card.answered).toBeUndefined();
   expect(card.allowSession).toBeUndefined();
@@ -161,7 +175,8 @@ it("a saved command rule never answers for a call: the card waits for the person
   const dump = join(dataDir, "fake-claude-dump.json");
   const dumped = () => { try { return JSON.parse(readFileSync(dump, "utf8")); } catch { return null; } };
   await expect.poll(() => JSON.stringify(dumped()?.prompt ?? "").includes("Run the fixture"), { timeout: hostTimeout(30_000) }).toBe(true);
-  const task = ((await api("GET", "/api/bots")).bots as any[]).find((candidate) => candidate.id === bot.id).tasks.find((one: any) => one.botApi);
+  const task = await savedApiTask(dataDir, bot.id);
+  expect(task.cwd).toBeTruthy();
   const command = "printf 'rule fixture'";
   await api("POST", `/api/bots/${bot.id}/command-allowlist`, { command, cwd: task.cwd, providerInstanceId: "claude" });
   socket = connect(dumped().mcpConfig.mcpServers.ogb.args.at(-1));
@@ -236,7 +251,7 @@ it("a failed call reports to no Chief, whose turn has tools, while a person's ow
   expect(JSON.stringify(lines)).not.toContain("caller-words-marker");
 }, hostTimeout(120_000));
 
-it("gives a caller fixed words and a person the Bot API's reason when the engine is too old to confine the call", async () => {
+it("gives a caller fixed words and records the Bot API's reason privately when the engine is too old to confine the call", async () => {
   fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_VERSION: "2.1.200" });
   const { url } = fixture.info;
   const api = appApi(url);
@@ -245,9 +260,10 @@ it("gives a caller fixed words and a person the Bot API's reason when the engine
   const failed = await call(on.url, on.key, { message: "Hello", wait: 20 });
   expect(failed.status).toBe(502);
   expect(JSON.stringify(failed.body)).not.toContain("too old");
-  const { bots } = await api("GET", "/api/bots");
-  const thread = bots.find((one: any) => one.id === bot.id).tasks.find((task: any) => task.botApi).threadId;
-  const said = async () => JSON.stringify((await api("GET", `/api/threads/${thread}/messages`)).messages);
+  const { dataDir } = fixture.info;
+  const thread = (await savedApiTask(dataDir, bot.id)).threadId;
+  await api("GET", `/api/threads/${thread}/messages`, undefined, 404);
+  const said = () => JSON.stringify(fixtureMessages(dataDir, thread));
   await expect.poll(said, { timeout: hostTimeout(15_000) }).toContain("too old to run this turn");
   expect(await said()).toContain(BOT_API_REFUSAL);
   expect(await said()).not.toContain("My Cloud");

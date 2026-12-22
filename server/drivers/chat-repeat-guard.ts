@@ -33,10 +33,20 @@ export class ChatRepeatGuard {
   private refusals = 0;
   private stuck: string | null = null;
 
+  private refused(key: string): Seen | undefined {
+    const seen = this.seen.get(key);
+    return seen && !seen.ok && seen.streak >= REFUSE_AFTER_FAILURES ? seen : undefined;
+  }
+
+  parallelKey(name: string, args: string): string | null {
+    const key = callKey(name, args);
+    return this.refused(key) ? null : key;
+  }
+
   /** Why this call must not run again, or null. Asked before it runs. */
   refuses(name: string, args: string): string | null {
-    const seen = this.seen.get(callKey(name, args));
-    if (!seen || seen.ok || seen.streak < REFUSE_AFTER_FAILURES) return null;
+    const seen = this.refused(callKey(name, args));
+    if (!seen) return null;
     if (++this.refusals >= REFUSALS_BEFORE_STOP) {
       this.stuck = `The model kept repeating a call to ${name} that had already failed ${seen.streak} times the same way, so the turn was stopped. Try again with a clearer request, or choose a stronger model.`;
     }

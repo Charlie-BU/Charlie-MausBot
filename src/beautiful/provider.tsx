@@ -5,6 +5,7 @@ import {
   useEffect,
   useEffectEvent,
   useLayoutEffect,
+  useRef,
   useState,
   useSyncExternalStore,
   type CSSProperties,
@@ -63,10 +64,20 @@ export function BuiApp({ children }: { children: ReactNode }) {
 
 function BuiRoot({ children }: { children: ReactNode }) {
   const theme = useAppBuiTheme();
+  const lastTheme = useRef(theme);
   useLayoutEffect(() => {
     const root = document.documentElement.dataset;
     const previous = root.buiTheme;
     root.buiTheme = theme;
+    // A child can inherit the new text color while its parent's hover transition still paints the old background.
+    if (lastTheme.current !== theme && typeof CSSTransition !== "undefined") {
+      for (const animation of document.getAnimations()) {
+        if (animation instanceof CSSTransition && animation.playbackRate !== 0 && /(?:color|^fill|^stroke)$/.test(animation.transitionProperty)) {
+          animation.finish();
+        }
+      }
+    }
+    lastTheme.current = theme;
     return () => {
       if (previous === undefined) delete root.buiTheme;
       else root.buiTheme = previous;

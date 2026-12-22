@@ -88,6 +88,8 @@ describe("the setup card under a new bot's greeting", () => {
     expect(renderOffer(offered).html).toBe("");
     fixture.instances = [{ instanceId: "plain", capabilities: {} }, { instanceId: "claude", capabilities: { agentsMcp: true } }];
     fixture.bots = [bot({ tasks: [{ threadId: "t1", title: "New thread", createdAt: 1, modelSelection: { instanceId: "plain", model: "m" } }] })];
+    expect(renderOffer(offered).html).toContain('data-setup-card="g1"');
+    fixture.bots = [bot({ modelSelection: { instanceId: "plain", model: "m" } })];
     expect(renderOffer(offered).html).toBe("");
     expect(renderOffer({ ...offered, setupOffer: undefined } as Message).html).toBe("");
   });

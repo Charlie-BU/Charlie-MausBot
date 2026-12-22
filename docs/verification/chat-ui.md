@@ -280,7 +280,12 @@ interleaved, two messages in a row, a blank message, thinking, Stop, a steer,
 an error, a reconnect, a chat switch, and a room with two bots). Expected: a
 `pass` for every case in the printed table, which is also written to
 `results.md` with each case's screenshot and evidence. Steering is checked
-where the fake steers (Claude).
+where the fake steers (Claude). The check expands folded progress to compare
+the final transcript with the saved messages. A streamed reply must start
+before Stop, and any retained partial reply must end without success. The
+chat switch must open a different conversation before returning. In the
+room, each named bot must contribute its own reply exactly once, with the
+words typed after each mention preserved.
 
 `--engines opencode` with `OMB_VERIFY_OPENCODE_CLI` set to an OpenCode the
 recipe downloaded and checked against `server/drivers/acp/opencode-release.ts`

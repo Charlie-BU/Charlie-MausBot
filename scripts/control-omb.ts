@@ -14,7 +14,7 @@ import type { handleToolCall, request } from "./mcp-server.ts";
 import { launchUi, runControlOmbUi } from "./testing/control-omb-ui.ts";
 import { removeTempDir, waitForExit } from "../server/testing/cleanup.ts";
 import { hostTimeout } from "../server/testing/host-timeout.ts";
-import { freePortBlock } from "../server/testing/ports.ts";
+import { childHealth, freePortBlock } from "../server/testing/ports.ts";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 /** Outside the bot name pool, so no suite can plan a bot that collides with the
@@ -164,6 +164,8 @@ export function verificationServerEnvironment(parentEnv: NodeJS.ProcessEnv, data
     OMB_TEST_SEALED_PATH: "1",
     // The project's live announcement cards would sit over the corner the UI tests click in.
     OMB_DISABLE_ANNOUNCEMENTS: "1",
+    OMB_DISABLE_MODEL_MANIFEST_FETCH: "1",
+    OMB_DISABLE_MODEL_CATALOG_FETCH: "1",
   });
   // The fake engines' knobs are the one thing a caller may script into the child.
   for (const [key, value] of Object.entries(parentEnv)) {
@@ -280,8 +282,19 @@ export function verificationServerArgs(childEnv: NodeJS.ProcessEnv): string[] {
   ];
 }
 
+class VerificationPortBusy extends Error {}
+
 /** Start one foreground-owned, fake-engine server with no access to user data. */
-export async function launchVerificationServer(
+export async function launchVerificationServer(...args: Parameters<typeof launchAttempt>): Promise<VerificationServer> {
+  for (let attempt = 1; ; attempt++) {
+    try { return await launchAttempt(...args); }
+    catch (error) {
+      if (!(error instanceof VerificationPortBusy) || attempt >= 3 || args[1]?.aborted) throw error;
+    }
+  }
+}
+
+async function launchAttempt(
   parentEnv: NodeJS.ProcessEnv = process.env,
   signal?: AbortSignal,
   localVm?: { binDir: string; host: string; sshKey: string; staticDir: string },
@@ -340,6 +353,7 @@ export async function launchVerificationServer(
       } } : {}),
       ...(extraProviders.includes("codex") ? { codex: {
         driver: "codex", displayName: "Verification Codex", config: { cli: fileURLToPath(new URL("../server/testing/fake-codex-app-server.ts", import.meta.url)) },
+        environment: Object.fromEntries(Object.entries(parentEnv).filter(([key, value]) => key.startsWith("FAKE_CODEX_") && value)),
       } } : {}),
       ...(extraProviders.includes("cline") ? { cline: {
         driver: "clineAgent", displayName: "Verification Cline",
@@ -408,17 +422,14 @@ export async function launchVerificationServer(
     for (;;) {
       if (signal?.aborted) throw new ControlOmbError("verification launch cancelled");
       if (child.exitCode !== null || child.signalCode !== null) {
-        throw new Error(`verification server exited before it was ready; see ${logPath}${logTail()}`);
+        const detail = logTail();
+        const Cause = detail.includes("listen EADDRINUSE") ? VerificationPortBusy : Error;
+        throw new Cause(`verification server exited before it was ready; see ${logPath}${detail}`);
       }
-      try {
-        const timeout = AbortSignal.timeout(1_000);
-        const response = await fetch(`${url}/api/health`, {
-          signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-        });
-        const body = response.ok ? await response.json() as { app?: string } : null;
-        if (body?.app === "openmausbot") break;
-      } catch {
-      }
+      const timeout = AbortSignal.timeout(1_000);
+      const health = await childHealth(url, child.pid, signal ? AbortSignal.any([signal, timeout]) : timeout);
+      if (health === "foreign") throw new VerificationPortBusy(`another instance answered at ${url}`);
+      if (health === "ready") break;
       if (Date.now() >= deadline) throw new Error(`verification server did not become ready; see ${logPath}${logTail()}`);
       await new Promise((resolve) => setTimeout(resolve, 150));
     }
@@ -433,6 +444,7 @@ export async function launchVerificationServer(
     // First-run filesystem work can exceed a second on Windows.
     const timeout = AbortSignal.timeout(Math.max(1, deadline - Date.now()));
     const list = await fetch(`${url}/api/bots`, {
+      redirect: "error",
       headers: { origin: url },
       signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     });
@@ -443,6 +455,7 @@ export async function launchVerificationServer(
     }
     const renameTimeout = AbortSignal.timeout(Math.max(1, deadline - Date.now()));
     const rename = await fetch(`${url}/api/bots/${seeded[0].id}/profile`, {
+      redirect: "error",
       method: "PATCH",
       headers: { "content-type": "application/json", origin: url },
       body: JSON.stringify({ name: FIXTURE_STARTER_BOT_NAME }),

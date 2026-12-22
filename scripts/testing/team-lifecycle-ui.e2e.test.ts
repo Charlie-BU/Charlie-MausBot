@@ -62,7 +62,15 @@ if (!enabled) console.log("skipping team lifecycle UI e2e: set OMB_UI_E2E=1 to i
     const snapshot = async () => (await ui("snapshot")).snapshot as string;
     const evaluate = async (source: string) => (await ui("eval", "--js", source)).result;
     const focused = () => evaluate("document.activeElement?.getAttribute('aria-label') || document.activeElement?.textContent?.trim()");
-    const manage = (name: string) => click(`Manage ${name} department`);
+    const manage = async (name: string) => {
+      await click(`Manage ${name} department`);
+      await expect.poll(() => evaluate(`(() => {
+        const item = document.querySelector('[role="menu"] [role="menuitem"]');
+        if (!item || item.closest('[data-state="closed"]') || item.closest('[role="menu"]').getAnimations().some(a => a.playState === 'running')) return false;
+        const rect = item.getBoundingClientRect();
+        return item.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2));
+      })()`), { timeout: 10_000 }).toBe(true);
+    };
     const api = (path: string, method = "GET", body?: unknown) => request(path, { method,
       ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, info.url);
     const control = (...args: string[]) => runControlOmb([...args, "--url", info.url]);
@@ -337,7 +345,7 @@ if (!enabled) console.log("skipping team lifecycle UI e2e: set OMB_UI_E2E=1 to i
     await ui("eval", "--js", `location.href = ${JSON.stringify(preview.previewUrl)}; true`);
     const roomMenu = async () => {
       // The new preview must load its module and initial server state first.
-      await expect.poll(snapshot, { timeout: 15_000 }).toContain("Drawer: open");
+      await expect.poll(snapshot, { timeout: 30_000 }).toContain("Drawer: open");
       await expect.poll(() => evaluate(`Boolean(document.querySelector('[data-sidebar-group-row="${group.id}"]'))`),
         { timeout: 10_000 }).toBe(true);
       await ui("eval", "--js", `document.querySelector('[data-sidebar-group-row="${group.id}"]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 120, clientY: 250 })); true`);

@@ -16,6 +16,7 @@ import {
   HIGHLIGHT_CACHE_MAX,
   HIGHLIGHT_CACHE_MAX_CHARS,
   HIGHLIGHT_MAX_CHARS,
+  MERMAID_CACHE_MAX_CHARS,
   samePeers,
   chatUrlTransform,
   localFilePath,
@@ -1498,6 +1499,50 @@ it("renders mermaid strictly and serves repeat views from cache", async () => {
   }
 });
 
+it("bounds the mermaid diagram cache by bytes as well as by count", async () => {
+  const originalUseEffect = (await vi.importActual<typeof React>("react")).useEffect;
+  const effects: React.EffectCallback[] = [];
+  const effect = vi.mocked(React.useEffect).mockImplementation((callback) => { effects.push(callback); });
+  const initialize = vi.fn();
+  let svgChars = 1000;
+  const render = vi.fn().mockImplementation(async () => ({ svg: "<svg>" + "x".repeat(svgChars) + "</svg>" }));
+  vi.doMock("mermaid", () => ({ default: { initialize, render } }));
+  const cleanup: ReturnType<React.EffectCallback>[] = [];
+  const draw = async (code: string) => {
+    const calls = render.mock.calls.length;
+    renderToStaticMarkup(createElement(ChatMarkdown, { text: "```mermaid\n" + code + "\n```" }));
+    for (const callback of effects.splice(0)) cleanup.push(callback());
+    await vi.waitFor(() => expect(render.mock.calls.length).toBe(calls + 1), { interval: 1 });
+    await render.mock.results[calls]!.value;
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  };
+  const cached = async (code: string) => {
+    const calls = render.mock.calls.length;
+    renderToStaticMarkup(createElement(ChatMarkdown, { text: "```mermaid\n" + code + "\n```" }));
+    for (const callback of effects.splice(0)) cleanup.push(callback());
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    return render.mock.calls.length === calls;
+  };
+  try {
+    svgChars = MERMAID_CACHE_MAX_CHARS + 1;
+    await draw("huge diagram");
+    expect(await cached("huge diagram")).toBe(false);
+
+    svgChars = Math.floor(MERMAID_CACHE_MAX_CHARS / 4);
+    await draw("first diagram");
+    await draw("second diagram");
+    expect(await cached("first diagram")).toBe(true);
+
+    svgChars = Math.floor(MERMAID_CACHE_MAX_CHARS / 2);
+    await draw("third diagram");
+    expect(await cached("third diagram")).toBe(true);
+    expect(await cached("first diagram")).toBe(false);
+  } finally {
+    for (const close of cleanup) if (typeof close === "function") close();
+    effect.mockImplementation(originalUseEffect);
+    vi.doUnmock("mermaid");
+  }
+});
 
 describe("a code block far from the screen", () => {
   it("stays plain until it comes near the screen, then is coloured", async () => {

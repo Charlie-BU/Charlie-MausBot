@@ -7,7 +7,7 @@ import type { ThreadStarters } from "../thread-starters.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 export interface GroupRouteDeps {
-  store: Pick<Store, "bot" | "group" | "messagesFor" | "patchGroup">;
+  store: Pick<Store, "bot" | "group" | "newestMessageId" | "patchGroup">;
   cloudHome: boolean;
   /** A member may only put bots they can see in a room. */
   visibleFor(auth: RequestAuth): VisibleSet;
@@ -66,10 +66,12 @@ export function createGroupRoutes(deps: GroupRouteDeps): RouteHandler {
       if (body.action !== "complete" && body.action !== "skip") {
         return json(res, 400, { error: "action must be complete or skip" });
       }
-      if (group.setupCompletedAt != null || group.setupSkippedAt != null) {
+      const settled = group.setupCompletedAt != null || group.setupSkippedAt != null;
+      const talkedIn = store.newestMessageId(group.threadId) !== undefined;
+      if (settled && (talkedIn || body.action === "skip")) {
         return json(res, 200, { group: own(publicGroupState(group)) } satisfies RoomUpdateResponse);
       }
-      if (store.messagesFor(group.threadId).length > 0) {
+      if (!settled && talkedIn) {
         return json(res, 409, { error: "room setup must be finished before the first message" });
       }
 

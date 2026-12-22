@@ -196,6 +196,16 @@ export async function runRoomHandoffAgent(argv: string[], planPath: string, prom
   const timer = setTimeout(() => fail(new Error("Fixture MCP run timed out")), typeof plan.timeoutMs === "number" ? plan.timeoutMs : 20_000);
   let delayTimer: ReturnType<typeof setTimeout> | undefined;
   let gateTimer: ReturnType<typeof setInterval> | undefined;
+  const waitForGate = async (path: string) => {
+    if (existsSync(path)) return;
+    await new Promise<void>(resolve => {
+      gateTimer = setInterval(() => {
+        if (!existsSync(path)) return;
+        clearInterval(gateTimer);
+        resolve();
+      }, 10);
+    });
+  };
   const evidence: unknown[] = [];
   let approval: { behavior: string; message?: string } | undefined;
   let screen: Array<{ ms: number; state: unknown }> | undefined;
@@ -208,6 +218,7 @@ export async function runRoomHandoffAgent(argv: string[], planPath: string, prom
       // keeps the first group of the result for later steps' `{{name}}`; `delayMs` waits that long before the step.
       const captured: Record<string, string> = {};
       for (const step of steps) {
+        if (typeof step.gateFile === "string") await waitForGate(step.gateFile);
         if (typeof step.delayMs === "number") await new Promise((resolve) => setTimeout(resolve, step.delayMs));
         const server = step.server ? (launch ? undefined : JSON.parse(readAtLaunch(arg("--mcp-config"))).mcpServers?.[step.server] as AgentsIntegration | undefined) : undefined;
         if (step.server && !server) throw new Error(`A scripted ${step.server} step needs that server mounted for the turn`);
@@ -237,13 +248,7 @@ export async function runRoomHandoffAgent(argv: string[], planPath: string, prom
       // `writeFiles` { name: content }: files the turn writes in its working folder.
       for (const [name, content] of Object.entries((plan.writeFiles ?? {}) as Record<string, string>)) writeFileSync(join(process.cwd(), name), content);
       if (plan.readyFile) writeFileSync(plan.readyFile, "ready");
-      if (plan.gateFile && !existsSync(plan.gateFile)) await new Promise<void>(resolve => {
-        gateTimer = setInterval(() => {
-          if (!existsSync(plan.gateFile)) return;
-          clearInterval(gateTimer);
-          resolve();
-        }, 10);
-      });
+      if (plan.gateFile) await waitForGate(plan.gateFile);
       if (typeof plan.progressAfterGate === "string") progress?.(plan.progressAfterGate);
       if (plan.delayMs) await new Promise(resolve => { delayTimer = setTimeout(resolve, plan.delayMs); });
       if (plan.fail && !resumed) throw new Error("Scripted addressed agent failure");

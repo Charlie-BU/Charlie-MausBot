@@ -31,16 +31,15 @@ if (!enabled) console.info("skipping reply focus UI e2e: set OMB_UI_E2E=1 to ins
     const evaluate = async (js: string) => (await ui("eval", "--js", js)).result;
     const focused = () => evaluate("document.activeElement?.getAttribute('aria-label') || document.activeElement?.tagName");
 
-    await expect.poll(() => evaluate("Boolean(document.querySelector('button[aria-label=\"Message actions\"]'))"), { timeout: 15_000 }).toBe(true);
-    await evaluate("(() => { document.querySelector('button[aria-label=\"Message actions\"]').focus(); return true; })()");
-    await ui("press", "--keys", "Enter");
-    await expect.poll(() => evaluate("document.activeElement?.getAttribute('role') === 'menuitem' && document.activeElement.textContent.trim() === 'Reply'")).toBe(true);
+    await expect.poll(() => evaluate("Boolean(document.querySelector('button[aria-label=\"Reply to message\"]'))"), { timeout: 15_000 }).toBe(true);
+    await evaluate("(() => { document.querySelector('button[aria-label=\"Reply to message\"]').focus(); return true; })()");
+    expect(await focused()).toBe("Reply to message");
     await ui("press", "--keys", "Enter");
     await expect.poll(() => evaluate("/Replying to Pepper/.test(document.body.innerText)"), { timeout: 5_000 }).toBe(true);
     await expect.poll(focused, { timeout: 5_000 }).toBe("Message Pepper");
     await ui("press", "--keys", "h");
     await ui("press", "--keys", "i");
-    expect(await evaluate("document.querySelector('textarea[aria-label=\"Message Pepper\"]').value")).toBe("hi");
+    expect(await evaluate("document.querySelector('[role=textbox][aria-label=\"Message Pepper\"]').textContent")).toBe("hi");
 
     await evaluate("(() => { document.activeElement.blur(); return true; })()");
     await evaluate("(() => { document.querySelector('button[aria-label=\"Cancel reply\"]').click(); return true; })()");

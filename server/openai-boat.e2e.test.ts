@@ -1,6 +1,7 @@
 import { createServer } from "node:http";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlOmb } from "../scripts/control-omb.ts";
+import { fixtureMessages } from "./testing/registry.ts";
 import { isTitleCall } from "./testing/title-call.ts";
 
 it("keeps the selected API model for direct, group and scheduled Boat turns and preserves human control", async () => {
@@ -120,20 +121,20 @@ it("keeps the selected API model for direct, group and scheduled Boat turns and 
       return routineThread;
     }, { timeout: 15_000 }).not.toBe("");
     await expect.poll(() => readiness.entered).toBe(true);
-    const destination = ["--bot", bot.id, "--task", routineThread];
-    const preparing = (await api("GET", "/api/bots")).bots.find((item: any) => item.id === bot.id)
-      .tasks.find((task: any) => task.threadId === routineThread);
-    expect(preparing).toMatchObject({ busy: true, activity: "working" });
-    expect((await control(["wait", ...destination, "--timeout", "1"])).status).toBe("timed-out");
+    const runState = async (id: string) => (await api("GET", "/api/routines")).runs.find((entry: any) => entry.id === id);
+    expect((await api("GET", "/api/bots")).bots.find((item: any) => item.id === bot.id)
+      .tasks.some((task: any) => task.threadId === routineThread)).toBe(false);
+    expect(await runState(run.id)).toMatchObject({ status: "running", threadId: routineThread });
     boatReadsGate = undefined;
     readiness.release();
-    const waiting = await control(["wait", ...destination, "--timeout", "20"]);
-    expect(waiting.status, JSON.stringify(waiting)).toBe("needs-user");
-    const routineMessages = await api("GET", `/api/threads/${routineThread}/messages?limit=30`);
-    const card = routineMessages.messages.find((message: any) => message.card?.requestId && !message.card.answered)?.card;
-    expect(card?.requestId).toBeTruthy();
-    await api("POST", `/api/threads/${routineThread}/respond`, { requestId: card.requestId, behavior: "allow" });
-    expect((await control(["wait", ...destination, "--timeout", "20"])).status).toBe("settled");
+    await expect.poll(() => runState(run.id), { timeout: 20_000 }).toMatchObject({ status: "waiting" });
+    const results = (await runState(run.id)).resultsThreadId;
+    const pending = async () => (await api("GET", `/api/threads/${results}/messages?limit=30`)).messages.find(
+      (message: any) => message.automation?.runId === run.id && message.card?.requestId && !message.card.answered);
+    await expect.poll(pending, { timeout: 20_000 }).toMatchObject({ automation: { needsYou: true, executionThreadId: routineThread } });
+    const { card } = await pending();
+    await api("POST", `/api/threads/${results}/respond`, { requestId: card.requestId, behavior: "allow" });
+    await expect.poll(() => runState(run.id), { timeout: 20_000 }).toMatchObject({ status: "completed" });
     expect(requests.slice(beforeRoutine)).toHaveLength(2);
     expect(requests.slice(beforeRoutine).every(request => request.model === "chosen-vision-model")).toBe(true);
     expect(nativePrompts).toBe(0);
@@ -150,11 +151,9 @@ it("keeps the selected API model for direct, group and scheduled Boat turns and 
     expect((await api("POST", `/api/routine-runs/${cancelled.id}/cancel`, {})).run.status).toBe("cancelled");
     boatReadsGate = undefined;
     cancelledReadiness.release();
-    const stopped = await control(["wait", "--bot", bot.id, "--task", cancelledThread, "--timeout", "20"]);
-    expect(stopped.status).toBe("settled");
+    await expect.poll(() => runState(cancelled.id), { timeout: 20_000 }).toMatchObject({ status: "cancelled" });
     expect(requests).toHaveLength(beforeCancel);
-    const cancelledMessages = await api("GET", `/api/threads/${cancelledThread}/messages?limit=30`);
-    expect(cancelledMessages.messages.some((message: any) => message.card?.requestId)).toBe(false);
+    expect(fixtureMessages(fixture.info.dataDir, cancelledThread).some((message) => message.card?.requestId)).toBe(false);
     const expectBlockedRun = async (reason: RegExp, retried?: "provider") => {
       const before = requests.length;
       const { run: blocked } = await api("POST", `/api/routines/${routine.id}/run`, {});
