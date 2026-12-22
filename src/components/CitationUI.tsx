@@ -1,9 +1,7 @@
-import { BuiButton, BuiTextArea } from "@/beautiful";
-import { OverlayPresence } from "@/components/ModalPresence";
+import { BuiButton, BuiTextArea, renderPortal, useBuiScope, usePortalHost, usePresence } from "@/beautiful";
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
-import { overlayPortal as createPortal } from "@/components/ModalPresence";
 import { cn } from "@/lib/cn";
-import { ArrowUpRight, Check, Pencil, Quote, Trash2, X } from "lucide-react";
+import { ArrowUpRight, Check, MessageSquare, Pencil, Quote, Trash2, X } from "lucide-react";
 import {
   CITATION_MAX_COMMENT_LENGTH,
   CITATION_MAX_QUOTE_LENGTH,
@@ -22,8 +20,10 @@ type Point = { left: number; top: number };
 
 function place(element: HTMLElement, point: Point): void {
   const rect = element.getBoundingClientRect();
-  element.style.left = `${Math.max(8, Math.min(point.left, window.innerWidth - rect.width - 8))}px`;
-  element.style.top = `${Math.max(8, Math.min(point.top, window.innerHeight - rect.height - 8))}px`;
+  const width = element.offsetWidth || rect.width;
+  const height = element.offsetHeight || rect.height;
+  element.style.left = `${Math.max(8, Math.min(point.left, window.innerWidth - width - 8))}px`;
+  element.style.top = `${Math.max(8, Math.min(point.top, window.innerHeight - height - 8))}px`;
 }
 
 function placeByAnchor(element: HTMLElement, rect: DOMRect): void {
@@ -119,12 +119,14 @@ function CitationEditor({
     document.addEventListener("pointerdown", dismiss, true);
     return () => document.removeEventListener("pointerdown", dismiss, true);
   }, [onCancel]);
-  return createPortal(
+  const host = usePortalHost();
+  const scope = useBuiScope("fixed z-50 w-[min(19rem,calc(100vw-1rem))] text-bui-ink");
+  return renderPortal(
     <div
       ref={ref}
       role="dialog"
       aria-label={t("chat.citation.commentDialog")}
-      className="fixed z-50 w-[min(19rem,calc(100vw-1rem))] text-bui-ink"
+      {...scope}
       style={point}
       onKeyDown={(event) => {
         event.stopPropagation();
@@ -134,7 +136,7 @@ function CitationEditor({
         }
       }}
     >
-      <div className="flex min-h-9 items-center gap-2 rounded-full bg-bui-surface p-1 ps-3.5 shadow-bui-overlay">
+      <div className="flex min-h-9 items-center gap-2 rounded-full bg-bui-elevated p-1 ps-3.5 shadow-bui-overlay">
         <BuiTextArea
           unstyled
           ref={inputRef}
@@ -161,7 +163,7 @@ function CitationEditor({
       </div>
       {tooLong && <p role="status" className="mx-4 mt-1 rounded-lg bg-bui-surface px-2.5 py-1 text-xs text-bui-danger shadow-bui-card">{t("chat.citation.commentTooLong", { count: CITATION_MAX_COMMENT_LENGTH.toLocaleString(intlLocale()) })}</p>}
     </div>,
-    document.body,
+    host,
   );
 }
 
@@ -280,7 +282,9 @@ function CiteButton({ buttonRef, point, tooLong, shortcut, onCite, onDismiss }: 
   onDismiss: () => void;
 }) {
   const hint = !tooLong && shortcut;
-  return createPortal(
+  const host = usePortalHost();
+  const scope = useBuiScope("fixed z-50 flex h-9 items-center gap-1.5 rounded-full bg-bui-elevated px-3.5 text-[12.5px] font-medium text-bui-ink shadow-bui-overlay hover:bg-bui-hover disabled:text-bui-danger");
+  return renderPortal(
     <BuiButton
       ref={buttonRef}
       disabled={tooLong}
@@ -292,13 +296,14 @@ function CiteButton({ buttonRef, point, tooLong, shortcut, onCite, onDismiss }: 
       onKeyDown={(event) => {
         if (event.key === "Escape") { event.preventDefault(); onDismiss(); }
       }}
-      className="fixed z-50 flex h-9 items-center gap-1.5 rounded-full bg-bui-surface px-3.5 text-[12.5px] font-medium text-bui-ink shadow-bui-overlay hover:bg-bui-hover disabled:text-bui-danger"
+      data-theme={scope["data-theme"]}
+      className={scope.className}
       style={point}
     >
       <Quote size={13} aria-hidden="true" /> {t(tooLong ? "chat.citation.shorten" : "chat.citation.cite")}
-      {hint && <kbd aria-hidden="true" className="font-sans text-[11px] font-normal text-bui-faint">{hint.hint}</kbd>}
+      {hint && <kbd aria-hidden="true" className="bui-kbd">{hint.hint}</kbd>}
     </BuiButton>,
-    document.body,
+    host,
   );
 }
 
@@ -347,7 +352,7 @@ export function CitationBadge({
   onChange?: (citation: CitationAttachment) => void;
   onRemove?: () => void;
   onNavigate?: () => Promise<boolean>;
-  /** Paint the tint on the thread colour: the composer floats over the transcript, and a see-through chip lets chat text show through it. */
+  /** Render the opaque composer card variant instead of the compact sent chip. */
   solid?: boolean;
 }) {
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -378,6 +383,11 @@ export function CitationBadge({
     window.addEventListener("resize", update);
     return () => window.removeEventListener("resize", update);
   }, [open]);
+  const host = usePortalHost();
+  const presence = usePresence(open, 140);
+  const detailsScope = useBuiScope("bui-popover-card fixed z-50 grid max-h-[min(24rem,calc(100dvh-1rem))] w-[min(22rem,calc(100vw-1rem))] grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-1.5 overflow-auto rounded-bui-card bg-bui-elevated px-3 py-2.5 text-start text-[13px] leading-[1.4] text-bui-ink shadow-bui-overlay");
+  const quoteLine = citation.quote.replace(/\s+/g, " ");
+  const commentLine = citation.comment?.replace(/\s+/g, " ").trim() || "";
   if (editing && onChange) {
     return <CitationEditor
       citation={citation}
@@ -385,63 +395,106 @@ export function CitationBadge({
       onSave={(next) => { onChange(next); setEditing(false); restoreTriggerFocus(); }}
     />;
   }
+  const detailsDialog = presence.mounted && renderPortal(
+    <div
+      role="dialog"
+      aria-label={t("chat.citation.details")}
+      tabIndex={-1}
+      data-state={presence.state}
+      {...detailsScope}
+      {...presence.exitProps}
+      ref={detailsRef}
+      aria-modal="true"
+      onKeyDown={(event) => {
+        if (event.key === "Escape") { event.preventDefault(); setOpen(false); restoreTriggerFocus(); return; }
+        if (event.key !== "Tab") return;
+        const focusables = [...event.currentTarget.querySelectorAll<HTMLElement>("button:not(:disabled), [href], [tabindex]:not([tabindex='-1'])")];
+        if (!focusables.length) { event.preventDefault(); return; }
+        const first = focusables[0]!, last = focusables[focusables.length - 1]!;
+        if (event.shiftKey && (document.activeElement === first || document.activeElement === event.currentTarget)) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      }}
+    >
+      <span className="tabular-nums text-bui-muted">{ordinal}.</span>
+      <dl className="min-w-0">
+        <dt className="text-bui-muted">{t("chat.citation.selectedText")}</dt>
+        <dd dir="auto" className="mt-0.5 whitespace-pre-wrap [overflow-wrap:anywhere]">{citation.quote}</dd>
+        {citation.comment && <>
+          <dt className="mt-2 text-bui-muted">{t("chat.citation.comment")}</dt>
+          <dd dir="auto" className="mt-0.5 whitespace-pre-wrap [overflow-wrap:anywhere]">{citation.comment}</dd>
+        </>}
+      </dl>
+      <div className="flex gap-0.5 text-bui-muted">
+        {onChange && <BuiButton variant="ghost" className={detailAction} title={t("chat.citation.editComment")} aria-label={t("chat.citation.editComment")} onClick={() => { setOpen(false); setEditing(true); }}><Pencil size={14} /></BuiButton>}
+        {onRemove && <BuiButton variant="ghost" className={detailAction} title={t("chat.citation.remove")} aria-label={t("chat.citation.remove")} onClick={() => { onRemove(); focusComposer(); }}><Trash2 size={14} /></BuiButton>}
+        {onNavigate && <BuiButton variant="ghost" className={detailAction} title={t("chat.citation.goToSource")} aria-label={t("chat.citation.goToSource")} onClick={() => { void onNavigate().then(found => { setUnavailable(!found); if (found) setOpen(false); }); }}><ArrowUpRight size={17} /></BuiButton>}
+      </div>
+      {unavailable && <p role="status" className="col-span-2 col-start-2 mt-2 text-xs text-bui-warning">{t("chat.citation.unavailable")}</p>}
+    </div>,
+    host,
+  );
+  if (solid || onRemove) {
+    return (
+      <span
+        data-citation-chip="composer"
+        className="group/cite relative inline-flex min-h-[42px] max-w-[290px] min-w-0 items-center gap-2 self-end rounded-bui-card bg-bui-surface py-1.5 ps-2.5 pe-1.5 text-bui-ink shadow-bui-card transition-[box-shadow,background-color] duration-150 hover:shadow-bui-raised"
+      >
+        <BuiButton
+          variant="ghost"
+          ref={triggerRef}
+          onClick={() => { setUnavailable(false); setOpen((value) => !value); }}
+          aria-expanded={open}
+          aria-label={t("chat.citation.open", { quote: citation.quote.slice(0, 80) })}
+          className="flex h-auto min-w-0 flex-1 items-center justify-start gap-2 rounded-md bg-transparent p-0 text-start font-normal text-bui-ink shadow-none hover:bg-transparent"
+        >
+          <span aria-hidden="true" className="h-[22px] w-[2.5px] shrink-0 rounded-full bg-bui-faint transition-colors group-hover/cite:bg-bui-muted" />
+          <span className="min-w-0 flex-1">
+            <span dir="auto" className="block truncate text-[13px] leading-[1.35] text-bui-ink">{quoteLine}</span>
+            {commentLine && (
+              <span dir="auto" className="mt-0.5 flex items-center gap-1 truncate text-[11px] leading-tight text-bui-muted">
+                <MessageSquare size={10} className="shrink-0" aria-hidden="true" />
+                <span className="truncate">{commentLine}</span>
+              </span>
+            )}
+          </span>
+        </BuiButton>
+        {onRemove && (
+          <BuiButton
+            variant="ghost"
+            onClick={onRemove}
+            aria-label={t("chat.citation.remove")}
+            title={t("chat.citation.remove")}
+            className="flex size-7 min-h-0 min-w-0 shrink-0 items-center justify-center rounded-full p-0 text-bui-faint hover:bg-bui-hover hover:text-bui-ink"
+          >
+            <X size={13} aria-hidden="true" />
+          </BuiButton>
+        )}
+        {detailsDialog}
+      </span>
+    );
+  }
   return (
-    <span className="relative inline-flex max-w-full items-center gap-1">
+    <span className="relative inline-flex max-w-full items-center">
       <BuiButton
         variant="ghost"
         ref={triggerRef}
+        data-citation-chip="sent"
         onClick={() => { setUnavailable(false); setOpen((value) => !value); }}
         aria-expanded={open}
         aria-label={t("chat.citation.open", { quote: citation.quote.slice(0, 80) })}
-        className={cn("inline-flex h-auto max-w-64 items-center gap-1.5 rounded-full border border-bui-brand/30 px-2.5 py-1 text-[11px] font-medium text-bui-brand-ink hover:border-bui-brand/60 hover:bg-bui-brand-tint", solid ? "bg-bui-page bg-linear-to-r from-bui-brand-tint to-bui-brand-tint" : "bg-bui-brand-tint")}
+        className="group/cite inline-flex h-auto min-h-[32px] max-w-[280px] items-center justify-start gap-2 rounded-bui-control bg-bui-surface py-1 ps-2 pe-2.5 text-start text-[12px] font-normal leading-snug text-bui-muted shadow-bui-hairline transition-[box-shadow,color] duration-150 hover:bg-bui-surface hover:text-bui-ink hover:shadow-bui-card"
       >
-        <Quote size={11} className="shrink-0" aria-hidden="true" />
-        <span className="truncate">{citation.quote.replace(/\s+/g, " ")}</span>
+        <span aria-hidden="true" className="my-0.5 w-[2.5px] shrink-0 self-stretch rounded-full bg-bui-line-strong transition-colors group-hover/cite:bg-bui-muted" />
+        <span dir="auto" className="min-w-0 flex-1 truncate">{quoteLine}</span>
+        {commentLine && <span aria-hidden="true" title={t("chat.citation.comment")} className="size-1.5 shrink-0 rounded-full bg-bui-faint" />}
+        <ArrowUpRight size={12} aria-hidden="true" className="shrink-0 text-bui-faint opacity-60 transition-opacity group-hover/cite:opacity-100 group-focus-within/cite:opacity-100 touch:opacity-100 rtl:-scale-x-100" />
       </BuiButton>
-      {onRemove && (
-        <BuiButton variant="ghost" onClick={onRemove} aria-label={t("chat.citation.remove")} className={cn("size-5 rounded-full p-0 text-bui-muted hover:bg-bui-hover hover:text-bui-ink", solid && "bg-bui-page")}><X size={11} /></BuiButton>
-      )}
-      <OverlayPresence>{open && createPortal(
-        <div
-          role="dialog"
-          aria-label={t("chat.citation.details")}
-          tabIndex={-1}
-          className="fixed z-50 grid max-h-[min(24rem,calc(100dvh-1rem))] w-[min(22rem,calc(100vw-1rem))] grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-1.5 overflow-auto rounded-[var(--b-r-card)] bg-bui-surface px-3 py-2.5 text-start text-[13px] leading-[1.4] text-bui-ink shadow-bui-overlay outline-none"
-          ref={detailsRef}
-          aria-modal="true"
-          onKeyDown={(event) => {
-            if (event.key === "Escape") { event.preventDefault(); setOpen(false); restoreTriggerFocus(); return; }
-            if (event.key !== "Tab") return;
-            const focusables = [...event.currentTarget.querySelectorAll<HTMLElement>("button:not(:disabled), [href], [tabindex]:not([tabindex='-1'])")];
-            if (!focusables.length) { event.preventDefault(); return; }
-            const first = focusables[0]!, last = focusables[focusables.length - 1]!;
-            if (event.shiftKey && (document.activeElement === first || document.activeElement === event.currentTarget)) {
-              event.preventDefault();
-              last.focus();
-            } else if (!event.shiftKey && document.activeElement === last) {
-              event.preventDefault();
-              first.focus();
-            }
-          }}
-        >
-          <span className="tabular-nums text-bui-muted">{ordinal}.</span>
-          <dl className="min-w-0">
-            <dt className="text-bui-muted">{t("chat.citation.selectedText")}</dt>
-            <dd dir="auto" className="mt-0.5 whitespace-pre-wrap [overflow-wrap:anywhere]">{citation.quote}</dd>
-            {citation.comment && <>
-              <dt className="mt-2 text-bui-muted">{t("chat.citation.comment")}</dt>
-              <dd dir="auto" className="mt-0.5 whitespace-pre-wrap [overflow-wrap:anywhere]">{citation.comment}</dd>
-            </>}
-          </dl>
-          <div className="flex gap-0.5 text-bui-muted">
-            {onChange && <BuiButton variant="ghost" className={detailAction} title={t("chat.citation.editComment")} aria-label={t("chat.citation.editComment")} onClick={() => { setOpen(false); setEditing(true); }}><Pencil size={14} /></BuiButton>}
-            {onRemove && <BuiButton variant="ghost" className={detailAction} title={t("chat.citation.remove")} aria-label={t("chat.citation.remove")} onClick={() => { onRemove(); focusComposer(); }}><Trash2 size={14} /></BuiButton>}
-            {onNavigate && <BuiButton variant="ghost" className={detailAction} title={t("chat.citation.goToSource")} aria-label={t("chat.citation.goToSource")} onClick={() => { void onNavigate().then(found => { setUnavailable(!found); if (found) setOpen(false); }); }}><ArrowUpRight size={17} /></BuiButton>}
-          </div>
-          {unavailable && <p role="status" className="col-span-2 col-start-2 mt-2 text-xs text-bui-warning">{t("chat.citation.unavailable")}</p>}
-        </div>,
-        document.body,
-      )}</OverlayPresence>
+      {detailsDialog}
     </span>
   );
 }

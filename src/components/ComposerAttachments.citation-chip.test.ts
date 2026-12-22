@@ -16,24 +16,28 @@ const classesOf = (html: string, label: string) => {
 };
 
 describe("quote chip in the composer", () => {
-  // The composer floats over the transcript, so a see-through chip lets chat text show through it.
-  it("sits on the thread colour, so chat text scrolling under the composer does not show through", () => {
+  // The composer floats over the transcript, so the citation card sits on an opaque surface aligned with file/paste chips.
+  it("renders as an opaque 42px neutral card matching sibling attachment chips with an integrated remove button", () => {
     const html = renderToStaticMarkup(createElement(ComposerAttachments, {
-      items: [citation], onAdd: noop, onRemove: noop, onChangeCitation: noop, onDisplayInChatBox: noop,
+      items: [{ ...citation, comment: "Check release date" }], onAdd: noop, onRemove: noop, onChangeCitation: noop, onDisplayInChatBox: noop,
       notice: null, onNotice: noop, uploadImage: async () => null,
     }));
-    const chip = classesOf(html, "Open citation");
-    const remove = classesOf(html, "Remove citation");
-    expect(chip).toContain("bg-bui-page");
-    expect(chip).not.toContain("bg-bui-brand-tint");
-    expect(remove).toContain("bg-bui-page");
+    const cardTag = html.match(/<span[^>]*data-citation-chip="composer"[^>]*>/)?.[0] ?? "";
+    expect(cardTag).toContain("bg-bui-surface");
+    expect(cardTag).toContain("min-h-[42px]");
+    expect(cardTag).toContain("rounded-bui-card");
+    expect(cardTag).toContain("self-end");
+    expect(html).not.toContain("bg-bui-brand-tint");
+    expect(html).toContain("Check release date");
+    expect(classesOf(html, "Remove citation")).toContain("size-7");
   });
 
-  it("keeps the see-through tint on a sent message's quote, which sits on its own surface", () => {
+  it("renders a compact neutral hairline chip on a sent message without brand-tint chrome", () => {
     const html = renderToStaticMarkup(createElement(SentCitations, { citations: [citation], onNavigate: async () => true }));
     const chip = classesOf(html, "Open citation");
-    expect(chip).toContain("bg-bui-brand-tint");
-    expect(chip).not.toContain("bg-bui-page");
+    expect(chip).toContain("bg-bui-surface");
+    expect(chip).toContain("shadow-bui-hairline");
+    expect(chip).not.toContain("bg-bui-brand-tint");
   });
 });
 
