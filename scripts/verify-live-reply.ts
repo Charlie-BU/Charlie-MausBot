@@ -175,6 +175,8 @@ async function runCase(handle: Handle, engine: string, entry: LiveReplyCase & { 
     .filter((message) => !savedBefore.has(message.id) && message.role === "bot" && message.kind === "text");
   const savedText = saved.map((message) => message.text ?? "").join("\n");
   if (entry.action === "stop") {
+    const stopped = await evaluate(handle, `Array.from(document.querySelectorAll('[role="log"] [role="status"]')).filter(row => row.textContent.trim() === "You stopped this.").length`);
+    if (stopped !== 1) problems.push(`expected one stop notice, found ${stopped}`);
     if (saved.some((message) => message.turnSucceeded)) problems.push("the reply finished despite Stop");
     if (saved.length && !saved.some((message) => message.turnTerminal && message.turnSucceeded === false)) problems.push("the partial reply was not marked stopped");
     const fullReply = entry.steps.map((step) => "say" in step ? step.say : "").join("");

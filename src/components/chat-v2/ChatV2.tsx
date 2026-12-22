@@ -3,7 +3,7 @@ import { reducedMotion } from "@/lib/onboarding";
 import { ChatImagePreloads } from "../CachedChatImage";
 import type { MentionPeer } from "@/lib/mentions";
 import { useTeammates } from "@/state/team-people";
-import { groupChatWork, type TranscriptItem } from "@/lib/activity-runs";
+import { groupChatWork, isStatusActivity, type TranscriptItem } from "@/lib/activity-runs";
 import { cn } from "@/lib/cn";
 import { useMenuMotion } from "../MenuMotion";
 import { SentPastedText } from "../ComposerAttachments";
@@ -60,6 +60,7 @@ import { DataResultChip } from "../DataResultChip";
 import { RichMessageRow, richRowKind } from "../RichMessageRow";
 import { ThreadChip } from "../ThreadChip";
 import { ToolActivity } from "../ToolActivity";
+import { StatusActivityRow } from "../StatusActivityRow";
 import { SignInRequestCard } from "../SignInRequestCard";
 import { SecretRequestCard } from "../SecretRequestCard";
 import { ConnectorCard } from "../ConnectorCard";
@@ -178,6 +179,7 @@ export const Row = memo(function Row({ message: m, botId, botName, color, thread
     case "compaction": return <CompactionChip message={m} />;
     case "activity":
       if (m.threadRef && m.tool) return <ThreadChip message={m} threadId={threadId} />;
+      if (isStatusActivity(m)) return <StatusActivityRow message={m} />;
       return failure ?? (m.tool && <div className="v2-step"><ToolActivity tool={m.tool} live={Boolean(busy && m.tool.ok === undefined)} source={{ threadId: threadId, messageId: m.id }} />{m.comm && m.tool.output && <p>{m.tool.output}</p>}</div>);
   }
   const peer = peerLine(m) ?? peerRequest(m, botId);
