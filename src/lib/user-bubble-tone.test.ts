@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { contrastRatio, relativeLuminance, toOklch } from "./color-contrast";
+import { contrastRatio, mixSrgb, relativeLuminance, toOklch } from "./color-contrast";
 import { chooseGlyph, INKS, INK_NAMES } from "../../shared/glyph";
 import { MAUS_COLORS, MAUS_COLOR_NAMES } from "./mascot";
 import { SKIN_IDS } from "./skins";
@@ -84,10 +84,51 @@ describe("user bubble tone", () => {
     expect(teal["--bubble-light"]).toMatch(/^#[0-9a-f]{6}$/i);
     expect(teal["--bubble-deep"]).toMatch(/^#[0-9a-f]{6}$/i);
     expect(teal["--bubble-shade"]).toBe("0.03");
+    expect(teal["--b-ink"]).toBe(teal["--color-ink"]);
+    expect(teal["--b-ink-hover"]).toBe(teal["--color-ink-secondary"]);
+    expect(teal["--b-ink-2"]).toBe(teal["--color-ink-secondary"]);
+    expect(teal["--b-brand-ink"]).toBe(teal["--color-accent-text"]);
+    expect(teal["--b-brand"]).toBe(teal["--color-accent"]);
+    expect(teal["--b-inset"]).toBe(teal["--color-inset"]);
+    expect(teal["--b-canvas"]).toBe(teal["--color-inset"]);
+    expect(teal["--b-hover"]).toContain(teal["--color-inset"]);
     const gray = userBubbleStyle({ ink: "gray" }) as Record<string, string>;
     expect(gray["--bubble-shade"]).toBe("0.13");
     expect(bubbleShade("#000000")).toBe(0.13);
     expect(bubbleShade("#00846f")).toBe(0.03);
+  });
+
+  it("keeps scrolling user bubbles and chat overlays free of backdrop-filter and content-visibility: auto", () => {
+    const start = css.indexOf(":is(.user-bubble-colored, .bui [data-look=\"user-bubble\"].bg-bubble-user)");
+    const end = css.indexOf(".user-bubble-colored .mention-highlight");
+    expect(start).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(start);
+    const bubbleBlock = css.slice(start, end);
+    expect(bubbleBlock).not.toMatch(/backdrop-filter|mask-composite/);
+    const v2Css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../components/chat-v2/chat-v2.css"), "utf8");
+    expect(v2Css).not.toContain("content-visibility: auto");
+    expect(v2Css).not.toContain("backdrop-filter");
+  });
+
+  it("clears WCAG AA for GroupView slate user-bubble tokens in chat.css", () => {
+    const chatCss = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../beautiful/chat.css"), "utf8");
+    const block = chatCss.match(/\.bui \[data-look="user-bubble"\]\.bg-bubble-user\s*\{([^}]*)\}/)?.[1] ?? "";
+    expect(block.length).toBeGreaterThan(0);
+    const tokens = declarations(block);
+    const lightEnd = mixSrgb(tokens["--bubble-light"]!, tokens["--bubble-deep"]!, 0.76);
+    const shadedLight = mixSrgb("#000000", lightEnd, Number(tokens["--bubble-shade"]));
+    const resolveOn = (value: string, bg: string) => {
+      const alpha = value.match(/^rgb\((\d+)\s+(\d+)\s+(\d+)\s*\/\s*([\d.]+)\)$/);
+      if (!alpha) return value;
+      const hex = `#${[alpha[1], alpha[2], alpha[3]].map((n) => Number(n).toString(16).padStart(2, "0")).join("")}`;
+      return mixSrgb(hex, bg, Number(alpha[4]));
+    };
+    for (const name of ["--b-ink", "--b-ink-2", "--b-ink-3", "--b-brand-ink", "--b-green", "--b-red"]) {
+      expect(contrastRatio(resolveOn(tokens[name]!, shadedLight), shadedLight), name).toBeGreaterThanOrEqual(BUBBLE_TEXT_MIN);
+    }
+    for (const name of ["--b-line", "--b-line-strong"]) {
+      expect(contrastRatio(resolveOn(tokens[name]!, shadedLight), shadedLight), name).toBeGreaterThanOrEqual(3);
+    }
   });
 
   it.each(SKIN_IDS.flatMap((id) => MAUS_COLOR_NAMES.map((color) => [id, color] as const)))(

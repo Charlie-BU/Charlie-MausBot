@@ -1,4 +1,4 @@
-import { BuiButton } from "@/beautiful";
+import { BuiButton, useBuiScope } from "@/beautiful";
 import { CachedChatImage, ChatImagePreloads, isExternalImageSource, preloadOnEntry } from "./CachedChatImage";
 // Security: model text never turns an arbitrary local path into a browser request; transcript paths resolve through
 // attachmentImageUrl.
@@ -432,7 +432,7 @@ export function AttachmentThumbnail({
               state === "ready" ? "opacity-100" : "opacity-0",
             )}
           />
-          <span className="absolute right-2 top-2 flex size-7 items-center justify-center rounded-full bg-bui-media/55 text-bui-paper opacity-0 backdrop-blur-sm transition-opacity group-hover/image:opacity-100 group-focus-within/image:opacity-100">
+          <span className="absolute right-2 top-2 flex size-7 items-center justify-center rounded-full bg-bui-media/70 text-bui-paper opacity-0 transition-opacity group-hover/image:opacity-100 group-focus-within/image:opacity-100">
             <Maximize2 size={13} />
           </span>
         </BuiButton>
@@ -637,10 +637,12 @@ function CompactFileChip({ file, message, linked, save, preview, className }: {
   className?: string;
 }) {
   const failed = save.state === "failed";
+  const legacyScope = useBuiScope(cn(FILE_CHIP, "gap-1.5 px-2.5", className));
+  const chipScope = useBuiScope(cn(FILE_CHIP, "file-chip pe-0.5", className));
   const name = <span dir="auto" className="min-w-0 truncate text-bui-ink [unicode-bidi:isolate]">{file.name}</span>;
   if (!message || (!file.private && !linked)) {
     return (
-      <span title={t("attach.legacyFile", { name: file.name })} className={cn(FILE_CHIP, "gap-1.5 px-2.5", className)}>
+      <span title={t("attach.legacyFile", { name: file.name })} {...legacyScope}>
         <FileText size={14} strokeWidth={1.75} className="shrink-0" aria-hidden="true" />
         {name}
         <span className="shrink-0 text-[12px]">{t("attach.unavailable")}</span>
@@ -651,7 +653,7 @@ function CompactFileChip({ file, message, linked, save, preview, className }: {
     <span className="inline-flex max-w-full flex-col items-start gap-1">
       <span
         title={save.state === "saved" && save.savedTo ? t("attach.savedTo", { path: save.savedTo }) : file.name}
-        className={cn(FILE_CHIP, "file-chip pe-0.5", className)}
+        {...chipScope}
       >
         <BuiButton variant="ghost"
           {...chipNameAction(preview, save, file.name, save.retryable)}

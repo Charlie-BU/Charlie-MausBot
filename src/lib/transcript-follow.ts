@@ -38,28 +38,104 @@ export function wantsJumpToLatest(state: TranscriptFollow): boolean {
   return state.mode === "released" && !state.atEnd;
 }
 
-/** A row's box: transcript rows are `display: contents`, so their own box is empty and their content's is used. */
-function rowBox(row: Element): { top: number; bottom: number } {
+/** A row's box: `display: contents` rows have an all-zero own box, so fall back to their contents' range. */
+function rowBox(row: Element): { top: number; bottom: number; height: number; width?: number } {
   const own = row.getBoundingClientRect();
-  if (own.height > 0 || typeof document === "undefined" || typeof document.createRange !== "function") return own;
+  if (own.height > 0 || (own.width ?? 0) > 0 || own.top !== 0 || own.bottom !== 0
+    || typeof document === "undefined" || typeof document.createRange !== "function") return own;
   const range = document.createRange();
   range.selectNodeContents(row);
   return range.getBoundingClientRect();
 }
 
+function isUnrenderedBox(box: { top: number; bottom: number; height?: number; width?: number }): boolean {
+  return (box.height ?? 0) === 0 && (box.width ?? 0) === 0 && box.top === 0 && box.bottom === 0;
+}
+
 const ROW_SELECTOR = "[data-mid]";
+const lastTopIndex = new WeakMap<HTMLElement, number>();
 
 /** The first saved row at the top of the view, and how far above the view's top its own top lies. */
 export function topRow(scroller: HTMLElement, transcript: HTMLElement): { rowId: string; offsetWithinRow: number } | null {
   if (typeof transcript.querySelectorAll !== "function") return null;
-  const top = scroller.getBoundingClientRect().top;
-  for (const row of Array.from(transcript.querySelectorAll<HTMLElement>(ROW_SELECTOR))) {
-    const rowId = row.dataset.mid;
-    if (!rowId || rowId.startsWith("live:")) continue;
-    const box = rowBox(row);
-    if (box.bottom > top) return { rowId, offsetWithinRow: top - box.top };
+  const nodes = transcript.querySelectorAll<HTMLElement>(ROW_SELECTOR);
+  const rows: { el: HTMLElement; id: string }[] = [];
+  for (let i = 0; i < nodes.length; i++) {
+    const el = nodes[i]!;
+    const id = el.dataset.mid;
+    if (!id || id.startsWith("live:")) continue;
+    // Skip nested rows inside another message wrapper so vertical order stays monotonic.
+    if (el.parentElement?.closest?.(ROW_SELECTOR)) continue;
+    rows.push({ el, id });
   }
-  return null;
+  if (!rows.length) return null;
+  const top = scroller.getBoundingClientRect().top;
+  const measured = (index: number) => {
+    const box = rowBox(rows[index]!.el);
+    return isUnrenderedBox(box) ? null : box;
+  };
+  const remember = (index: number, box: { top: number; bottom: number }) => {
+    lastTopIndex.set(transcript, index);
+    return { rowId: rows[index]!.id, offsetWithinRow: top - box.top };
+  };
+
+  const cached = lastTopIndex.get(transcript);
+  if (cached !== undefined && cached < rows.length) {
+    const cur = measured(cached);
+    if (cur) {
+      if (cur.bottom > top) {
+        if (cached === 0) return remember(0, cur);
+        const prev = measured(cached - 1);
+        if (prev && prev.bottom <= top) return remember(cached, cur);
+        if (prev) {
+          if (cached === 1) return remember(0, prev);
+          const beforePrev = measured(cached - 2);
+          if (beforePrev && beforePrev.bottom <= top) return remember(cached - 1, prev);
+        }
+      } else if (cached + 1 < rows.length) {
+        const next = measured(cached + 1);
+        if (next && next.bottom > top) return remember(cached + 1, next);
+      }
+    }
+  }
+
+  let lo = 0;
+  let hi = rows.length;
+  let bestIndex = -1;
+  let bestBox: { top: number; bottom: number } | undefined;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    let probe = mid;
+    let box = measured(probe);
+    while (!box && probe + 1 < hi) {
+      probe++;
+      box = measured(probe);
+    }
+    if (box) {
+      if (box.bottom > top) {
+        bestIndex = probe;
+        bestBox = box;
+        hi = mid;
+      } else {
+        lo = probe + 1;
+      }
+      continue;
+    }
+    probe = mid - 1;
+    while (probe >= lo && !box) {
+      box = measured(probe);
+      if (!box) probe--;
+    }
+    if (!box) break;
+    if (box.bottom > top) {
+      bestIndex = probe;
+      bestBox = box;
+      hi = probe;
+    } else {
+      break;
+    }
+  }
+  return bestIndex >= 0 && bestBox ? remember(bestIndex, bestBox) : null;
 }
 
 /** The scrollTop that puts `rowId` back where `topRow` found it, or undefined when the row is not drawn. */

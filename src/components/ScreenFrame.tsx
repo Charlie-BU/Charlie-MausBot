@@ -35,7 +35,7 @@ export function ScreenFrame({ threadId, message }: { threadId: string; message: 
         />
         <span
           aria-hidden
-          className="absolute right-2 top-2 flex size-7 items-center justify-center rounded-full bg-bui-media/55 text-bui-paper opacity-0 backdrop-blur-sm transition-opacity group-hover/image:opacity-100 group-focus-within/image:opacity-100"
+          className="absolute right-2 top-2 flex size-7 items-center justify-center rounded-full bg-bui-media/70 text-bui-paper opacity-0 transition-opacity group-hover/image:opacity-100 group-focus-within/image:opacity-100"
         >
           <ZoomIn size={13} />
         </span>

@@ -87,6 +87,6 @@ export function CachedChatImage({ src, version, ...props }: ImgHTMLAttributes<HT
     };
   }, [key, src, scope, version, props.loading, entries]);
   const displaySrc = key ? result?.key === key ? result.url : undefined : src;
-  return <img {...props} ref={element} referrerPolicy={src && isExternalImageSource(src) ? "no-referrer" : props.referrerPolicy} src={displaySrc}
+  return <img {...props} decoding={props.decoding ?? "async"} ref={element} referrerPolicy={src && isExternalImageSource(src) ? "no-referrer" : props.referrerPolicy} src={displaySrc}
     style={displaySrc ? props.style : { ...props.style, visibility: "hidden" }} />;
 }

@@ -32,12 +32,19 @@ describe("quote chip in the composer", () => {
     expect(classesOf(html, "Remove citation")).toContain("size-7");
   });
 
-  it("renders a compact neutral hairline chip on a sent message without brand-tint chrome", () => {
-    const html = renderToStaticMarkup(createElement(SentCitations, { citations: [citation], onNavigate: async () => true }));
+  it("aligns sent citation cards with the composer card and shows comment text inline", () => {
+    const html = renderToStaticMarkup(createElement(SentCitations, {
+      citations: [{ ...citation, comment: "Put the excel file in the repo" }],
+      onNavigate: async () => true,
+    }));
     const chip = classesOf(html, "Open citation");
     expect(chip).toContain("bg-bui-surface");
-    expect(chip).toContain("shadow-bui-hairline");
+    expect(chip).toContain("min-h-[42px]");
+    expect(chip).toContain("rounded-bui-card");
+    expect(chip).toContain("shadow-bui-card");
     expect(chip).not.toContain("bg-bui-brand-tint");
+    expect(html).toContain("Put the excel file in the repo");
+    expect(html).not.toContain("size-1.5 shrink-0 rounded-full");
   });
 });
 

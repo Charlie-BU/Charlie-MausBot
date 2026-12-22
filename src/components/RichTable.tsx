@@ -1,4 +1,4 @@
-import { BuiButton, BuiInput } from "@/beautiful";
+import { BuiButton, BuiInput, useBuiScope } from "@/beautiful";
 import { useCallback, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ArrowDown, ArrowUp, Check, Copy, Download, Search, WrapText } from "lucide-react";
@@ -58,9 +58,10 @@ export function RichTable({ columns, rows, name = t("table.title"), filePreview 
     </label>
   );
   const sortBy = (column: number) => setSort(sort?.column !== column ? { column, descending: false } : !sort.descending ? { column, descending: true } : null);
+  const cardScope = useBuiScope(cn("rich-table max-w-full overflow-hidden rounded-bui-card bg-bui-surface text-bui-ink shadow-bui-card",
+    filePreview ? "w-full" : "w-fit min-w-[min(100%,var(--chat-prose-max))]"));
   return <div className="chat-table">
-    <div className={cn("rich-table max-w-full overflow-hidden rounded-bui-card bg-bui-surface text-bui-ink shadow-bui-card",
-      filePreview ? "w-full" : "w-fit min-w-[min(100%,var(--chat-prose-max))]")} dir="ltr">
+    <div {...cardScope} dir="ltr">
       <div className="flex min-h-11 flex-wrap items-center gap-1.5 border-b border-bui-line bg-bui-surface px-2.5 py-1.5">
         {search("flex h-8 min-w-28 flex-1 items-center gap-2 rounded-bui-control bg-bui-inset px-2.5 text-bui-muted shadow-bui-hairline transition-shadow focus-within:ring-2 focus-within:ring-bui-brand/35")}
         <BuiButton variant="ghost" size="sm" aria-label={t("table.wrap")} data-bui-hint={t("table.wrap")} aria-pressed={wrap} onClick={() => setWrap(!wrap)} className={cn(wrap && "bg-bui-selected text-bui-ink")} icon={<WrapText size={14} />} />

@@ -1,4 +1,4 @@
-import { BuiButton } from "@/beautiful";
+import { BuiButton, useBuiScope } from "@/beautiful";
 import { CachedChatImage } from "./CachedChatImage";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { ChevronRight, ClipboardPaste, FileText, LoaderCircle, MessageSquareText, X } from "lucide-react";
@@ -267,8 +267,9 @@ export function SentPastedText({ pastes }: { pastes: readonly string[] }) {
 function SentPasteChip({ text }: { text: string }) {
   const [open, setOpen] = useState(false);
   const bodyId = useId();
+  const cardScope = useBuiScope("mb-1 ms-auto w-fit min-w-0 max-w-full overflow-hidden rounded-xl bg-bui-surface text-[12px] text-bui-ink shadow-bui-hairline");
   return (
-    <div className="mb-1 ms-auto w-fit min-w-0 max-w-full overflow-hidden rounded-xl bg-bui-surface text-[12px] text-bui-ink shadow-bui-hairline">
+    <div {...cardScope}>
       <BuiButton variant="ghost" aria-controls={bodyId} aria-expanded={open} onClick={() => setOpen(!open)}
         className="flex h-auto min-h-10 w-full items-center justify-start gap-2 rounded-none px-2.5 py-2 text-start font-normal whitespace-normal hover:bg-bui-hover">
         <ClipboardPaste size={14} className="shrink-0 text-bui-muted" aria-hidden="true" />

@@ -22,6 +22,7 @@ it("shows a stored attachment without contacting the server on remount", async (
       flushSync(() => root.render(createElement(ChatCacheScope.Provider, { value: "paired" },
         createElement(CachedChatImage, { src: "/api/attachments/example.png" }))));
       await vi.waitFor(() => expect(host.querySelector("img")?.getAttribute("src")).toBe("blob:cached"));
+      expect(host.querySelector("img")?.getAttribute("decoding")).toBe("async");
       flushSync(() => root.unmount());
     }
     expect(fetch).not.toHaveBeenCalled();

@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { HighlighterCore } from "shiki/core";
 import { Check, Code2, Copy, Download, WrapText, X } from "lucide-react";
-import { BuiButton } from "@/beautiful";
+import { BuiButton, useBuiScope } from "@/beautiful";
 import { cn } from "@/lib/cn";
 import { useCopyFeedback } from "@/lib/copy-text";
 import { t } from "@/lib/i18n";
@@ -245,8 +245,9 @@ export function CodeBlock({ code, lang, initialWrap = false, open = false }: Cod
 
 
 
+  const cardScope = useBuiScope("chat-code-block my-2 overflow-hidden rounded-bui-card bg-bui-surface shadow-bui-card");
   return (
-    <div ref={frame} dir="ltr" data-look="code-block" className="chat-code-block my-2 overflow-hidden rounded-bui-card bg-bui-surface shadow-bui-card">
+    <div ref={frame} dir="ltr" data-look="code-block" {...cardScope}>
       <div className="flex min-h-10 flex-wrap items-center justify-between gap-2 border-b border-bui-line bg-bui-surface px-3.5 py-1.5 max-sm:py-1 text-[12px]">
         <div className="flex min-w-0 flex-1 items-center gap-2">
           <Code2 size={14} aria-hidden="true" className="shrink-0 text-bui-faint" />

@@ -1,4 +1,4 @@
-import { BuiButton } from "@/beautiful";
+import { BuiButton, useBuiScope } from "@/beautiful";
 import { streamWords, useStreamingFade } from "./StreamingText";
 import { BotMention } from "./MentionText";
 // Security: model output never reaches the DOM as raw HTML (no rehype-raw); Shiki's output is generator-escaped.
@@ -303,8 +303,9 @@ export function MermaidDiagram({ code }: MermaidDiagramProps) {
     )}
   </>;
 
+  const cardScope = useBuiScope("my-2 overflow-hidden rounded-bui-card bg-bui-surface shadow-bui-card");
   return (
-    <div ref={frame} dir="ltr" className="my-2 overflow-hidden rounded-bui-card bg-bui-surface shadow-bui-card">
+    <div ref={frame} dir="ltr" {...cardScope}>
       <div className="flex min-h-10 items-center justify-between gap-2 border-b border-bui-line px-3.5 py-1.5 text-[12px]">
         <span title={t("chat.mermaid.title")} className="min-w-0 truncate font-mono text-[12px] font-medium leading-none text-bui-ink select-none">
           {t("chat.mermaid.title")}

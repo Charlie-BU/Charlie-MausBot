@@ -352,7 +352,7 @@ export function CitationBadge({
   onChange?: (citation: CitationAttachment) => void;
   onRemove?: () => void;
   onNavigate?: () => Promise<boolean>;
-  /** Render the opaque composer card variant instead of the compact sent chip. */
+  /** Render the composer slot wrapper with inline actions instead of the standalone sent button. */
   solid?: boolean;
 }) {
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -386,6 +386,7 @@ export function CitationBadge({
   const host = usePortalHost();
   const presence = usePresence(open, 140);
   const detailsScope = useBuiScope("bui-popover-card fixed z-50 grid max-h-[min(24rem,calc(100dvh-1rem))] w-[min(22rem,calc(100vw-1rem))] grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-1.5 overflow-auto rounded-bui-card bg-bui-elevated px-3 py-2.5 text-start text-[13px] leading-[1.4] text-bui-ink shadow-bui-overlay");
+  const sentScope = useBuiScope("group/cite inline-flex h-auto min-h-[42px] max-w-[290px] min-w-0 items-center justify-start gap-2 rounded-bui-card bg-bui-surface py-1.5 ps-2.5 pe-2.5 text-start font-normal text-bui-ink shadow-bui-card transition-[box-shadow,background-color] duration-150 hover:bg-bui-surface hover:shadow-bui-raised");
   const quoteLine = citation.quote.replace(/\s+/g, " ");
   const commentLine = citation.comment?.replace(/\s+/g, " ").trim() || "";
   if (editing && onChange) {
@@ -438,6 +439,20 @@ export function CitationBadge({
     </div>,
     host,
   );
+  const quoteBody = (
+    <>
+      <span aria-hidden="true" className="h-[22px] w-[2.5px] shrink-0 rounded-full bg-bui-faint transition-colors group-hover/cite:bg-bui-muted" />
+      <span className="min-w-0 flex-1">
+        <span dir="auto" className="block truncate text-[13px] leading-[1.35] text-bui-ink">{quoteLine}</span>
+        {commentLine && (
+          <span dir="auto" className="mt-0.5 flex items-center gap-1 truncate text-[11px] leading-tight text-bui-muted">
+            <MessageSquare size={10} className="shrink-0" aria-hidden="true" />
+            <span className="truncate">{commentLine}</span>
+          </span>
+        )}
+      </span>
+    </>
+  );
   if (solid || onRemove) {
     return (
       <span
@@ -452,16 +467,7 @@ export function CitationBadge({
           aria-label={t("chat.citation.open", { quote: citation.quote.slice(0, 80) })}
           className="flex h-auto min-w-0 flex-1 items-center justify-start gap-2 rounded-md bg-transparent p-0 text-start font-normal text-bui-ink shadow-none hover:bg-transparent"
         >
-          <span aria-hidden="true" className="h-[22px] w-[2.5px] shrink-0 rounded-full bg-bui-faint transition-colors group-hover/cite:bg-bui-muted" />
-          <span className="min-w-0 flex-1">
-            <span dir="auto" className="block truncate text-[13px] leading-[1.35] text-bui-ink">{quoteLine}</span>
-            {commentLine && (
-              <span dir="auto" className="mt-0.5 flex items-center gap-1 truncate text-[11px] leading-tight text-bui-muted">
-                <MessageSquare size={10} className="shrink-0" aria-hidden="true" />
-                <span className="truncate">{commentLine}</span>
-              </span>
-            )}
-          </span>
+          {quoteBody}
         </BuiButton>
         {onRemove && (
           <BuiButton
@@ -484,15 +490,14 @@ export function CitationBadge({
         variant="ghost"
         ref={triggerRef}
         data-citation-chip="sent"
+        data-theme={sentScope["data-theme"]}
         onClick={() => { setUnavailable(false); setOpen((value) => !value); }}
         aria-expanded={open}
         aria-label={t("chat.citation.open", { quote: citation.quote.slice(0, 80) })}
-        className="group/cite inline-flex h-auto min-h-[32px] max-w-[280px] items-center justify-start gap-2 rounded-bui-control bg-bui-surface py-1 ps-2 pe-2.5 text-start text-[12px] font-normal leading-snug text-bui-muted shadow-bui-hairline transition-[box-shadow,color] duration-150 hover:bg-bui-surface hover:text-bui-ink hover:shadow-bui-card"
+        className={sentScope.className}
       >
-        <span aria-hidden="true" className="my-0.5 w-[2.5px] shrink-0 self-stretch rounded-full bg-bui-line-strong transition-colors group-hover/cite:bg-bui-muted" />
-        <span dir="auto" className="min-w-0 flex-1 truncate">{quoteLine}</span>
-        {commentLine && <span aria-hidden="true" title={t("chat.citation.comment")} className="size-1.5 shrink-0 rounded-full bg-bui-faint" />}
-        <ArrowUpRight size={12} aria-hidden="true" className="shrink-0 text-bui-faint opacity-60 transition-opacity group-hover/cite:opacity-100 group-focus-within/cite:opacity-100 touch:opacity-100 rtl:-scale-x-100" />
+        {quoteBody}
+        <ArrowUpRight size={13} aria-hidden="true" className="shrink-0 text-bui-faint opacity-60 transition-opacity group-hover/cite:text-bui-ink group-hover/cite:opacity-100 group-focus-within/cite:opacity-100 touch:opacity-100 rtl:-scale-x-100" />
       </BuiButton>
       {detailsDialog}
     </span>

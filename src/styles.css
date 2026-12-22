@@ -1365,11 +1365,6 @@
 }
 
 
-.chat-code-actions > button:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 2px;
-}
-
 @media (width < 40rem), (hover: none), (pointer: coarse) {
   .chat-code-actions {
     flex-basis: 100%;
@@ -3617,13 +3612,12 @@ button:disabled.bg-danger {
 .bot-identity[data-bot-color="chrome"] { color: var(--identity-chrome); }
 
 :is(.user-bubble-colored, .bui [data-look="user-bubble"].bg-bubble-user) {
-  --bubble-deep-alpha: 86%;
-  --bubble-rim-tl: 0.48;
-  --bubble-rim-br: 0.32;
   position: relative;
-  isolation: isolate;
   overflow: clip;
+  background-color: var(--bubble-deep, var(--color-bubble-user));
   box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.34),
+    inset 0 -0.5px 0 rgb(255 255 255 / 0.16),
     0 0 0 0.5px color-mix(in srgb, var(--bubble-deep, var(--color-bubble-user)) 42%, transparent),
     0 1px 3px rgb(0 0 0 / 0.06);
 }
@@ -3634,24 +3628,23 @@ button:disabled.bg-danger {
   [data-skin="midnight"]
 ) :is(.user-bubble-colored, .bui [data-look="user-bubble"].bg-bubble-user),
 .bui[data-theme="dark"] [data-look="user-bubble"].bg-bubble-user {
-  --bubble-deep-alpha: 84%;
-  --bubble-rim-tl: 0.61;
-  --bubble-rim-br: 0.42;
-  box-shadow: none;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.24),
+    inset 0 -0.5px 0 rgb(255 255 255 / 0.10),
+    0 0 0 0.5px rgb(255 255 255 / 0.14);
 }
 
 @media (prefers-color-scheme: dark) {
   :root[data-bui-theme="system"] :is(.user-bubble-colored, .bui [data-look="user-bubble"].bg-bubble-user) {
-    --bubble-deep-alpha: 84%;
-    --bubble-rim-tl: 0.61;
-    --bubble-rim-br: 0.42;
-    box-shadow: none;
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.24),
+      inset 0 -0.5px 0 rgb(255 255 255 / 0.10),
+      0 0 0 0.5px rgb(255 255 255 / 0.14);
   }
 }
 
 @media not ((prefers-reduced-transparency: reduce) or (prefers-contrast: more)) {
-  :root:not([data-software-rendering]) :is(.user-bubble-colored, .bui [data-look="user-bubble"].bg-bubble-user) {
-    background-color: transparent !important;
+  :is(.user-bubble-colored, .bui [data-look="user-bubble"].bg-bubble-user) {
     background-image:
       linear-gradient(
         180deg,
@@ -3664,19 +3657,12 @@ button:disabled.bg-danger {
       ),
       linear-gradient(
         to bottom left,
-        color-mix(in srgb, var(--bubble-light, var(--color-bubble-user)) 68%, transparent),
-        color-mix(in srgb, var(--bubble-deep, var(--color-bubble-user)) 68%, transparent)
-      ),
-      linear-gradient(
-        0deg,
-        color-mix(in srgb, var(--bubble-deep, var(--color-bubble-user)) var(--bubble-deep-alpha), transparent),
-        color-mix(in srgb, var(--bubble-deep, var(--color-bubble-user)) var(--bubble-deep-alpha), transparent)
+        color-mix(in srgb, var(--bubble-light, var(--color-bubble-user)) 76%, var(--bubble-deep, var(--color-bubble-user))),
+        var(--bubble-deep, var(--color-bubble-user))
       ) !important;
-    -webkit-backdrop-filter: blur(22px) saturate(185%) brightness(0.92);
-    backdrop-filter: blur(22px) saturate(185%) brightness(0.92);
   }
 
-  :root:not([data-software-rendering]) :is(.user-bubble-colored, .bui [data-look="user-bubble"].bg-bubble-user):dir(rtl) {
+  :is(.user-bubble-colored, .bui [data-look="user-bubble"].bg-bubble-user):dir(rtl) {
     background-image:
       linear-gradient(
         180deg,
@@ -3689,53 +3675,25 @@ button:disabled.bg-danger {
       ),
       linear-gradient(
         to bottom right,
-        color-mix(in srgb, var(--bubble-light, var(--color-bubble-user)) 68%, transparent),
-        color-mix(in srgb, var(--bubble-deep, var(--color-bubble-user)) 68%, transparent)
-      ),
-      linear-gradient(
-        0deg,
-        color-mix(in srgb, var(--bubble-deep, var(--color-bubble-user)) var(--bubble-deep-alpha), transparent),
-        color-mix(in srgb, var(--bubble-deep, var(--color-bubble-user)) var(--bubble-deep-alpha), transparent)
+        color-mix(in srgb, var(--bubble-light, var(--color-bubble-user)) 76%, var(--bubble-deep, var(--color-bubble-user))),
+        var(--bubble-deep, var(--color-bubble-user))
       ) !important;
   }
-
-  :root:not([data-software-rendering]) :is(.user-bubble-colored, .bui [data-look="user-bubble"].bg-bubble-user)::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    border: 1px solid transparent;
-    background: linear-gradient(
-      to bottom right,
-      rgb(255 255 255 / var(--bubble-rim-tl)) 0%,
-      rgb(255 255 255 / 0.06) 33.33%,
-      rgb(255 255 255 / 0.04) 66.67%,
-      rgb(255 255 255 / var(--bubble-rim-br)) 100%
-    ) border-box;
-    -webkit-mask: linear-gradient(#000 0 0) padding-box, linear-gradient(#000 0 0);
-    -webkit-mask-composite: xor;
-    mask: linear-gradient(#000 0 0) padding-box, linear-gradient(#000 0 0);
-    mask-composite: exclude;
-    pointer-events: none;
+}
+@scope (:is(.user-bubble-colored, .bui [data-look="user-bubble"].bg-bubble-user)) to (.bui) {
+  :is(a, .bui-btn-link) {
+    text-decoration-color: color-mix(in srgb, currentColor 58%, transparent);
   }
-
-  :root:not([data-software-rendering]) :is(.user-bubble-colored, .bui [data-look="user-bubble"].bg-bubble-user):dir(rtl)::after {
-    background: linear-gradient(
-      to bottom left,
-      rgb(255 255 255 / var(--bubble-rim-tl)) 0%,
-      rgb(255 255 255 / 0.06) 33.33%,
-      rgb(255 255 255 / 0.04) 66.67%,
-      rgb(255 255 255 / var(--bubble-rim-br)) 100%
-    ) border-box;
-  }
-
-  @media (min-resolution: 1.5dppx) {
-    :root:not([data-software-rendering]) :is(.user-bubble-colored, .bui [data-look="user-bubble"].bg-bubble-user)::after {
-      border-width: 0.75px;
-    }
+  :is(a, .bui-btn-link):hover {
+    text-decoration-color: currentColor;
   }
 }
 .user-bubble-colored .mention-highlight {
+  color: var(--color-ink);
+  background: color-mix(in srgb, var(--mention-color) 22%, var(--color-inset));
+  text-decoration-color: var(--color-ink);
+}
+.bui [data-look="user-bubble"].bg-bubble-user .mention-highlight {
   color: var(--color-ink);
   background: color-mix(in srgb, var(--mention-color) 22%, var(--color-inset));
   text-decoration-color: var(--color-ink);

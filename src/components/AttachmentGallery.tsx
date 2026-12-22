@@ -277,8 +277,9 @@ function VideoAttachment({ file, message, layout }: {
   const [open, setOpen] = useState(false);
   const save = useLocalFileSave(file.path, file.name, message);
   const size = layout === "beneath" ? "h-24 w-32" : layout === "oriented" ? "aspect-[4/3] w-48" : CHAT_IMAGE_THUMBNAIL;
+  const tileScope = useBuiScope(cn("group/video relative min-w-0 max-w-full", size));
   return (
-    <div className={cn("group/video relative min-w-0 max-w-full", size)}>
+    <div {...tileScope}>
       <BuiButton variant="ghost" aria-haspopup="dialog" data-bui-hint={file.name}
         aria-label={t("attach.previewVideo", { name: file.name })} onClick={() => setOpen(true)}
         className={cn("absolute inset-0 flex p-0 size-full items-center justify-center overflow-hidden bg-gradient-to-br from-bui-canvas to-bui-inset text-bui-ink shadow-bui-card inset-ring inset-ring-bui-line focus-visible:outline-2 focus-visible:outline-bui-brand",
