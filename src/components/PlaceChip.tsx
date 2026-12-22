@@ -1,8 +1,7 @@
-import { BuiButton, GlideMenu } from "@/beautiful";
+import { BuiButton, BuiDropdown } from "@/beautiful";
 import { Check } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { cn } from "@/lib/cn";
-import { useMenuMotion } from "./MenuMotion";
 import { t } from "@/lib/i18n";
 import { instanceSupportsLocalComputer, localComputerDisabledReason, localComputerSelectable, pageOnRemoteServer } from "@/lib/local-computer";
 import { effectivePlace, personPin, PLACES, placeLabelKey, placeOffered, type Place } from "@/lib/place";
@@ -103,8 +102,6 @@ export function PlaceChip({ bot, task, live, disabled = false, onPin }: {
   onPin: (surface: Place | null) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const motion = useMenuMotion(open);
-  const wrapperRef = useRef<HTMLDivElement>(null);
   const places = usePlaceViews(bot);
   const effective = effectivePlace(bot, task);
   const pin = personPin(task);
@@ -114,21 +111,66 @@ export function PlaceChip({ bot, task, live, disabled = false, onPin }: {
   const showLive = live && effective !== "off" && effective !== "auto";
   const title = off ? t("place.offHint") : disabled ? t("place.busy") : pinned ? t("place.pinnedHere") : t("place.fromBot");
 
-  useEffect(() => {
-    if (!open) return;
-    const outside = (event: MouseEvent) => { if (wrapperRef.current && !wrapperRef.current.contains(event.target as Node)) setOpen(false); };
-    const escape = (event: KeyboardEvent) => { if (event.key === "Escape") setOpen(false); };
-    document.addEventListener("mousedown", outside);
-    document.addEventListener("keydown", escape);
-    return () => { document.removeEventListener("mousedown", outside); document.removeEventListener("keydown", escape); };
-  }, [open]);
-
   const choose = (surface: Place | null) => { setOpen(false); if (surface !== (pin ?? null)) onPin(surface); };
   const botDefault = bot.computer ?? "auto";
   const followsAuto = botDefault === "auto";
 
   return (
-    <div className="relative flex items-center" ref={wrapperRef}>
+    <BuiDropdown
+      open={open}
+      onOpenChange={setOpen}
+      placement="top"
+      align="start"
+      menuWidth={300}
+      menuLabel={t("place.chipTitle")}
+      menu={
+        <>
+          <div className="bui-menu-heading">{t("place.chipTitle")}</div>
+          <BuiButton
+            variant="ghost"
+            data-glide-row=""
+            role="menuitemradio"
+            aria-checked={!pinned}
+            onClick={() => choose(null)}
+            className="bui-menu-item items-start gap-2.5"
+          >
+            <PlaceIcon place={botDefault} size={15} className="mt-0.5 shrink-0 text-bui-muted" aria-hidden="true" />
+            <span className="min-w-0 flex-1">
+              <span className="block text-[13px] font-medium leading-[18px] text-bui-ink">{followsAuto ? t("place.auto") : t("place.followBot")}</span>
+              <span className="bui-action-detail block">
+                {followsAuto ? t("place.autoDetail") : t("place.followBotDetail", { place: t(placeLabelKey(botDefault)) })}
+              </span>
+            </span>
+            {!pinned && <Check size={14} className="mt-0.5 shrink-0 text-bui-ink" aria-hidden="true" />}
+          </BuiButton>
+          {PLACES.filter((place) => places[place].listed).map((place) => {
+            const selected = pin === place;
+            const { view, reachable, policy } = places[place];
+            const detail = !policy ? t("place.unavailable") : placeHasIssue(view) ? view.short : t(DESCRIPTION[place]);
+            return (
+              <BuiButton
+                key={place}
+                variant="ghost"
+                data-glide-row={reachable ? "" : undefined}
+                role="menuitemradio"
+                aria-checked={selected}
+                disabled={!reachable}
+                title={!policy ? t("place.unavailable") : placeHasIssue(view) ? view.line : undefined}
+                onClick={() => choose(place)}
+                className="bui-menu-item items-start gap-2.5"
+              >
+                <PlaceIcon place={place} size={15} className="mt-0.5 shrink-0 text-bui-muted" aria-hidden="true" />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[13px] font-medium leading-[18px] text-bui-ink">{t(placeLabelKey(place))}</span>
+                  <span className="bui-action-detail block">{detail}</span>
+                </span>
+                {selected && <Check size={14} className="mt-0.5 shrink-0 text-bui-ink" aria-hidden="true" />}
+              </BuiButton>
+            );
+          })}
+        </>
+      }
+    >
       <BuiButton
         variant="ghost"
         size="sm"
@@ -148,55 +190,6 @@ export function PlaceChip({ bot, task, live, disabled = false, onPin }: {
         <PlaceIcon place={effective} size={16} className="shrink-0 opacity-85" aria-hidden="true" />
         {showLive && <span className="absolute right-1.5 top-1.5 size-1.5 animate-pulse rounded-full bg-bui-green" aria-label={t("place.live")} />}
       </BuiButton>
-      {motion.shown && (
-        <div role="menu" aria-label={t("place.chipTitle")} className={cn("bui-flyout absolute bottom-full start-0 z-40 mb-2 w-[300px] overflow-hidden p-1.5", motion.className)} {...motion.exitProps}>
-          <div className="px-2 pt-1 pb-1.5 text-[11.5px] font-medium text-bui-faint">{t("place.chipTitle")}</div>
-          <GlideMenu className="flex flex-col gap-0.5">
-            <BuiButton
-              variant="ghost"
-              data-glide-row=""
-              role="menuitemradio"
-              aria-checked={!pinned}
-              onClick={() => choose(null)}
-              className={cn("relative z-10 flex h-auto w-full items-start justify-start gap-2 rounded-[8px] px-2 py-1.5 text-start font-normal whitespace-normal", !pinned && "bg-bui-hover")}
-            >
-              <PlaceIcon place={botDefault} size={16} className="mt-0.5 shrink-0 text-bui-muted" aria-hidden="true" />
-              <span className="min-w-0 flex-1">
-                <span className="block text-[13.5px] font-medium leading-[18px] text-bui-ink">{followsAuto ? t("place.auto") : t("place.followBot")}</span>
-                <span className="block text-[12px] leading-4 text-bui-muted">
-                  {followsAuto ? t("place.autoDetail") : t("place.followBotDetail", { place: t(placeLabelKey(botDefault)) })}
-                </span>
-              </span>
-              {!pinned && <Check size={14} className="mt-0.5 shrink-0 text-bui-ink" aria-hidden="true" />}
-            </BuiButton>
-            {PLACES.filter((place) => places[place].listed).map((place) => {
-              const selected = pin === place;
-              const { view, reachable, policy } = places[place];
-              const detail = !policy ? t("place.unavailable") : placeHasIssue(view) ? view.short : t(DESCRIPTION[place]);
-              return (
-                <BuiButton
-                  key={place}
-                  variant="ghost"
-                  data-glide-row={reachable ? "" : undefined}
-                  role="menuitemradio"
-                  aria-checked={selected}
-                  disabled={!reachable}
-                  title={!policy ? t("place.unavailable") : placeHasIssue(view) ? view.line : undefined}
-                  onClick={() => choose(place)}
-                  className={cn("relative z-10 flex h-auto w-full items-start justify-start gap-2 rounded-[8px] px-2 py-1.5 text-start font-normal whitespace-normal", selected && "bg-bui-hover", !reachable && "cursor-not-allowed opacity-45")}
-                >
-                  <PlaceIcon place={place} size={16} className="mt-0.5 shrink-0 text-bui-muted" aria-hidden="true" />
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-[13.5px] font-medium leading-[18px] text-bui-ink">{t(placeLabelKey(place))}</span>
-                    <span className="block text-[12px] leading-4 text-bui-muted">{detail}</span>
-                  </span>
-                  {selected && <Check size={14} className="mt-0.5 shrink-0 text-bui-ink" aria-hidden="true" />}
-                </BuiButton>
-              );
-            })}
-          </GlideMenu>
-        </div>
-      )}
-    </div>
+    </BuiDropdown>
   );
 }

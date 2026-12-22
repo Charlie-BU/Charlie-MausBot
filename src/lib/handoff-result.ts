@@ -18,3 +18,20 @@ export function handoffResult(message: Pick<Message, "roomRequest" | "tool">): H
   const remainder = rest.join("\n").trim();
   return { preview: line, more: remainder || null };
 }
+
+export function stripMarkdownPreview(line: string): string {
+  return line
+    .replace(/^\s*>\s?/, "")
+    .replace(/^#{1,6}\s+/, "")
+    .replace(/^\s*[-*+]\s+\[[ xX]\]\s+/, "")
+    .replace(/^\s*[-*+]\s+/, "")
+    .replace(/!\[([^\]]*)\]\([^)]+\)/g, "$1")
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(/__([^_]+)__/g, "$1")
+    .replace(/~~([^~]+)~~/g, "$1")
+    .replace(/(^|\s)\*([^*]+)\*(?=\s|$|[.,!?;:。，！？；：])/g, "$1$2")
+    .replace(/\s+/g, " ")
+    .trim();
+}

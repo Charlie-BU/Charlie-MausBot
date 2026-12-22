@@ -263,8 +263,6 @@
   --chat-prose-max: 44rem;
   /* .chat-column: fills a narrow pane, then stops at this width and centers, so wider windows only grow the gutters. */
   --chat-column-max: 60rem;
-  /* Menus; a phone rounds them like its sheets. */
-  --radius-menu: 12px;
 }
 :root[data-chat-width="wide"] {
   --chat-bubble-max: 64rem;
@@ -1217,20 +1215,9 @@
   --identity-chrome: #B3BAC4;
 }
 
-/* Every popover and menu in the menu tone, flat in Midnight and on a soft lift in Daylight. A popover's rim is its
-   border, never a ring, so clearing box-shadow leaves the rim. */
-.popover-surface {
-  background-color: var(--color-menu);
-}
 /* Lucide draws at 2px by default, heavy beside Geist; one lighter stroke for every icon left at that default. */
 :where(svg.lucide[stroke-width="2"]) {
   stroke-width: 1.75;
-}
-:root[data-skin="midnight"] .popover-surface {
-  box-shadow: 0 14px 32px -10px rgb(0 0 0 / 0.7), 0 2px 8px rgb(0 0 0 / 0.35);
-}
-:root[data-skin="daylight"] .popover-surface {
-  box-shadow: 0 10px 20px -3px rgb(28 28 28 / 0.1), 0 4px 6px -4px rgb(28 28 28 / 0.1);
 }
 
 /* In Midnight and Daylight a primary action is a neutral pill: white on dark, black on light. Unlayered, so it wins
@@ -3523,30 +3510,6 @@ button:disabled.bg-danger {
   }
 }
 
-.menu-surface {
-  background: var(--color-menu);
-  border-radius: var(--radius-menu);
-  box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--color-ink) 10%, transparent), var(--menu-shadow);
-}
-.menu-surface:focus-visible {
-  outline: none;
-}
-.menu-surface :focus-visible {
-  outline-width: 1.5px;
-  outline-offset: -1.5px;
-}
-:root,
-:is([data-skin="midnight"], [data-skin="foundry"], [data-skin="graphite"], [data-skin="dusk"], [data-skin="halloween"], [data-skin="diwali"], [data-skin="aurora"]) {
-  --radius-menu: 12px;
-  --menu-shadow: 0 14px 32px -10px rgb(0 0 0 / 0.7), 0 2px 8px rgb(0 0 0 / 0.35);
-}
-:is([data-skin="atelier"], [data-skin="lagoon"], [data-skin="linen"], [data-skin="meadow"], [data-skin="pop"]) {
-  --menu-shadow: 0 8px 24px -6px rgb(0 0 0 / 0.12), 0 1px 2px rgb(0 0 0 / 0.04);
-}
-:is([data-skin="daylight"]) {
-  --menu-shadow: 0 10px 20px -3px rgb(28 28 28 / 0.1), 0 4px 6px -4px rgb(28 28 28 / 0.1);
-}
-
 /* ── Phone ─────────────────────────────────────────────────────────────────
    Below the width where the sidebar stops being inline (SIDEBAR_INLINE in
    src/lib/use-media-query.ts, 768px), Midnight and Meadow take softer ground,
@@ -3580,7 +3543,6 @@ button:disabled.bg-danger {
     --radius-xl: 18px;
     --radius-2xl: 22px;
     --radius-3xl: 28px;
-    --radius-menu: 22px;
   }
   :is([data-skin="meadow"]) {
     --color-frame: #f6f8f6;
@@ -3594,21 +3556,18 @@ button:disabled.bg-danger {
     --radius-xl: 18px;
     --radius-2xl: 22px;
     --radius-3xl: 28px;
-    --radius-menu: 22px;
   }
   :is([data-skin="daylight"]) {
     --radius-lg: 12px;
     --radius-xl: 18px;
     --radius-2xl: 22px;
     --radius-3xl: 28px;
-    --radius-menu: 22px;
   }
   [data-skin]:not([data-skin="midnight"], [data-skin="meadow"], [data-skin="daylight"]) {
     --radius-lg: 12px;
     --radius-xl: 18px;
     --radius-2xl: 22px;
     --radius-3xl: 28px;
-    --radius-menu: 22px;
   }
 }
 

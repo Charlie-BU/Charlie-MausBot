@@ -1,16 +1,12 @@
 // Right-click on a file a bot attached shows the original it was copied from in Finder or the file manager, never the
 // app's own copy: an original that moved or is gone says so. Only the desktop app on the computer that holds the file
 // offers it; a phone, the web or a window connected to another computer gets no menu.
-import { useEffect, useRef, useState, type MouseEvent } from "react";
-import { BuiButton } from "@/beautiful";
-import { overlayPortal as createPortal } from "@/components/ModalPresence";
+import { useRef, useState, type MouseEvent } from "react";
+import { BuiButton, BuiContextMenu } from "@/beautiful";
 import { FolderOpen } from "lucide-react";
 import { t } from "@/lib/i18n";
-import { cn } from "@/lib/cn";
-import { MENU_ITEM, MENU_SHEET } from "./menu-recipe";
 
 const REVEALABLE_PATH = /^(?:\/(?!\/)|[a-zA-Z]:[\\/])/;
-const ITEM_CLASS = `${MENU_ITEM} h-auto font-normal text-bui-ink [&>svg]:text-bui-muted`;
 
 type Reveal = NonNullable<NonNullable<Window["ogb"]>["revealInFolder"]>;
 
@@ -65,14 +61,6 @@ export function useRevealOriginalMenu() {
     returnFocus.current = null;
     if (target?.isConnected) target.focus();
   };
-  useEffect(() => {
-    if (!at) return;
-    menuRef.current?.querySelector<HTMLButtonElement>("button")?.focus();
-    const close = (event: Event) => { if (!(event.target instanceof Node && menuRef.current?.contains(event.target))) setAt(null); };
-    window.addEventListener("mousedown", close);
-    window.addEventListener("scroll", close, true);
-    return () => { window.removeEventListener("mousedown", close); window.removeEventListener("scroll", close, true); };
-  }, [at]);
   const reveal = revealBridge();
   const label = revealOriginalLabel(typeof window === "undefined" ? undefined : window.ogb?.platform);
   const show = async (source: string) => {
@@ -88,19 +76,24 @@ export function useRevealOriginalMenu() {
         event.stopPropagation();
         const active = document.activeElement;
         returnFocus.current = active instanceof HTMLElement && active !== document.body ? active : event.currentTarget;
-        setAt({ left: Math.max(8, Math.min(event.clientX, window.innerWidth - 268)), top: Math.max(8, Math.min(event.clientY, window.innerHeight - 110)), source });
+        setAt({ left: event.clientX, top: event.clientY, source });
       },
     },
-    menu: at && createPortal(
-      <div ref={menuRef} role="group" aria-label={label} style={{ left: at.left, top: at.top }}
-        className={cn("fixed z-50 w-[260px]", MENU_SHEET)}
-        onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); closeAndRestoreFocus(); } }}>
-        <BuiButton variant="ghost" onClick={() => void show(at.source)} title={at.source} className={ITEM_CLASS}>
-          <FolderOpen size={16} />{label}
+    menu: (
+      <BuiContextMenu
+        anchor={at ? { x: at.left, y: at.top } : null}
+        onClose={() => setAt(null)}
+        role="group"
+        ariaLabel={label}
+        width={260}
+        menuRef={menuRef}
+        returnFocusRef={returnFocus}
+      >
+        <BuiButton variant="ghost" data-glide-row="" onClick={() => { if (at) void show(at.source); }} title={at?.source} className="bui-menu-item">
+          <FolderOpen size={15} className="shrink-0 text-bui-muted" />{label}
         </BuiButton>
-        {at.problem && <p role="alert" className="px-2 pb-1 text-[13px] leading-[18px] text-bui-danger">{at.problem}</p>}
-      </div>,
-      document.body,
+        {at?.problem && <p role="alert" className="px-2 pb-1 text-[13px] leading-[18px] text-bui-danger">{at.problem}</p>}
+      </BuiContextMenu>
     ),
   };
 }

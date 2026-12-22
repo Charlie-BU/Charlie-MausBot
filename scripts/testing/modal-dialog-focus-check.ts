@@ -9,7 +9,7 @@ const checked = await runControlOmb(["ui", "eval", "--ui", handle, "--js", Strin
 (async () => {
   const React = (await import('/node_modules/.vite/deps/react.js')).default;
   const {createRoot} = (await import('/node_modules/.vite/deps/react-dom_client.js')).default;
-  const {useModalDialog} = await import('/src/hooks/use-modal-dialog.ts?focus-check='+Date.now());
+  const {BuiModal} = await import('/src/beautiful/overlays.tsx?focus-check='+Date.now());
   const host = document.createElement('div');
   host.style.cssText = 'position:fixed;inset:0;z-index:1000;background:#fff;color:#000';
   document.body.append(host);
@@ -17,9 +17,7 @@ const checked = await runControlOmb(["ui", "eval", "--ui", handle, "--js", Strin
   const h = React.createElement;
   const settle = async () => { await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame); };
   function Dialog({name, onClose, onNext}) {
-    const ref = React.useRef(null);
-    useModalDialog(ref, onClose);
-    return h('div', {ref, role:'dialog', tabIndex:-1, id:'focus-check-'+name},
+    return h(BuiModal, {open:true, composed:true, closable:false, ariaLabel:name, id:'focus-check-'+name, onClose},
       h('button', {id:'focus-check-close', onClick:onClose}, 'Close'),
       onNext && h('button', {id:'focus-check-next', onClick:onNext}, 'Next dialog'));
   }

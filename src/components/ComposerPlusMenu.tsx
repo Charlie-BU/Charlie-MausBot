@@ -1,6 +1,6 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { AudioLines, Camera, Check, Image, GraduationCap, ListChecks, Paperclip, Phone, Plus, Target } from "lucide-react";
-import { BuiButton } from "@/beautiful";
+import { BuiButton, BuiDropdown } from "@/beautiful";
 import { approvalModeFor } from "../../shared/approval-mode";
 import {
   approvalModeOptions, approvalModeOptionsFor, approvalModeSelectionRequiresLocalDesktop, shownApprovalMode,
@@ -16,8 +16,7 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { useDesktopCapabilities } from "./DesktopCapabilities";
 import { liveLineHeldElsewhere } from "./LiveCallBar";
-import { useMenuMotion } from "./MenuMotion";
-import { nextMenuIndex, SidebarPopoverMenu, type SidebarMenuItem } from "./SidebarPopoverMenu";
+import { SidebarPopoverMenu, type SidebarMenuItem } from "./SidebarPopoverMenu";
 import type { ApprovalChoice } from "./thread-approval";
 
 /** Finish together: the room (or, `solo`, the one bot) keeps working until the goal is done. The chip turns accent while it is on. */
@@ -201,94 +200,51 @@ export function ComposerPlusMenu({ onAttach, onChoosePhoto, onTakePhoto, goal, t
   );
 }
 
-/** The composer's own + menu: a short list just above the +, in the app's large menu style. Escape or a click
- * elsewhere closes it and hands focus back to the +. */
 function ComposerMenu({ items, trigger }: { items: SidebarMenuItem[]; trigger: ReactNode }) {
   const [open, setOpen] = useState(false);
-  const motion = useMenuMotion(open);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
-  const close = (refocus: boolean) => {
-    setOpen(false);
-    if (refocus) triggerRef.current?.focus();
-  };
-  useEffect(() => {
-    if (!open) return;
-    const outside = (event: PointerEvent) => {
-      if (event.target instanceof Node && !rootRef.current?.contains(event.target)) setOpen(false);
-    };
-    document.addEventListener("pointerdown", outside);
-    return () => document.removeEventListener("pointerdown", outside);
-  }, [open]);
-  const rows = () => [...(menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') ?? [])];
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      event.stopPropagation();
-      close(true);
-      return;
-    }
-    const list = rows();
-    const next = nextMenuIndex(event.key, list.indexOf(document.activeElement as HTMLButtonElement), list.length);
-    if (next === null) return;
-    event.preventDefault();
-    list[next]?.focus();
-  };
   return (
-    <div ref={rootRef} className="relative flex shrink-0" onKeyDown={open ? onKeyDown : undefined}>
+    <BuiDropdown
+      open={open}
+      onOpenChange={setOpen}
+      placement="top"
+      align="start"
+      menuId={menuId}
+      menuLabel={t("common.add")}
+      menuWidth={216}
+      menuDataAttributes={{ "data-look": "menu", "data-composer-menu": "" }}
+      menu={items.map((item) => (
+        <BuiButton
+          key={item.key}
+          variant="ghost"
+          role="menuitem"
+          data-glide-row=""
+          data-menu-key={item.key}
+          disabled={item.disabled}
+          onClick={() => {
+            setOpen(false);
+            item.onSelect();
+          }}
+          className="bui-menu-item"
+        >
+          <span className={cn("flex size-4 shrink-0 items-center justify-center [&>svg]:size-[15px]", item.active ? "text-bui-brand" : "text-bui-muted")} aria-hidden="true">{item.icon}</span>
+          <span className="min-w-0 flex-1 truncate">{item.label}</span>
+          {item.trailing}
+        </BuiButton>
+      ))}
+    >
       <BuiButton
         variant="ghost"
-        ref={triggerRef}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
         aria-label={t("common.add")}
         title={t("common.add")}
-        onClick={(event) => {
-          const opening = !open;
-          setOpen(opening);
-          // A keyboard press lands on the first row, as every menu here does.
-          if (opening && event.detail === 0) requestAnimationFrame(() => rows()[0]?.focus());
-        }}
+        onClick={() => setOpen((value) => !value)}
         className="flex h-auto shrink-0 rounded-full bg-transparent p-0"
       >
         {trigger}
       </BuiButton>
-      {motion.shown && (
-        <div
-          ref={menuRef}
-          id={menuId}
-          role="menu" data-look="menu"
-          aria-label={t("common.add")}
-          data-composer-menu
-          {...motion.exitProps}
-          className={cn(
-            "popover-surface absolute bottom-full start-0 z-40 mb-2 w-max min-w-[200px] max-w-[280px] origin-bottom-left rounded-[var(--radius-menu)] bg-bui-surface p-1.5 shadow-bui-overlay",
-            motion.className,
-          )}
-        >
-          {items.map((item) => (
-            <BuiButton
-              key={item.key}
-              variant="ghost"
-              role="menuitem"
-              data-menu-key={item.key}
-              disabled={item.disabled}
-              onClick={() => {
-                close(false);
-                item.onSelect();
-              }}
-              className="flex h-[34px] w-full items-center justify-start gap-2 rounded-[8px] px-3 text-start text-[14px] font-normal text-bui-ink hover:bg-bui-hover focus-visible:bg-bui-hover focus-visible:outline-none disabled:opacity-50"
-            >
-              <span className={cn("flex size-4 shrink-0 items-center justify-center [&_svg]:size-4 [&_svg]:stroke-[1.5]", item.active ? "text-bui-brand" : "text-bui-muted")} aria-hidden="true">{item.icon}</span>
-              <span className="min-w-0 flex-1 truncate">{item.label}</span>
-              {item.trailing}
-            </BuiButton>
-          ))}
-        </div>
-      )}
-    </div>
+    </BuiDropdown>
   );
 }

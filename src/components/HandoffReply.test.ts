@@ -1,8 +1,12 @@
-import { createElement } from "react";
+// @vitest-environment happy-dom
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { Message } from "@/state/store";
 import { HandoffChip } from "./HandoffReply";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const row = (phase: "request" | "result", output?: string): Message => ({
   id: `h1-${phase}`, role: "bot", kind: "activity", at: 1,
@@ -57,6 +61,8 @@ describe("HandoffChip", () => {
     expect(markup).toContain("Mira — failed: the build broke");
     expect(markup).toMatch(/<button[^>]*class="[^"]*text-bui-danger/);
     expect(render(row("result", "Done."))).not.toContain("text-bui-danger");
+    const failedDoneWhen: Message = { ...row("request"), roomRequest: undefined, tool: { name: "Mira — failed", ok: false }, doneWhen: "export ready" };
+    expect(render(failedDoneWhen)).toMatch(/<span[^>]*class="[^"]*text-bui-danger[^"]*">Mira — failed<\/span>/);
   });
 
   it("shows the files a hand-off passed, and the ones a result returned, as chips under the row", () => {
@@ -72,5 +78,44 @@ describe("HandoffChip", () => {
     }
     expect(withFiles(sent)).not.toContain("data-handoff-files");
     expect(render({ ...sent, attachments: undefined })).not.toContain("data-handoff-files");
+  });
+
+  it("renders Markdown in the unified card, cleans Markdown from the preview, and smoothly toggles dual collapse tracks", async () => {
+    const md = "今晚 **18:15–19:00 收拾行李**。\n\n- [ ] 护照、身份证\n- [春秋航空](https://flights.ch.com/baggage-rule)";
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    try {
+      await act(async () => {
+        root.render(createElement(HandoffChip, { message: row("result", md), bots: [], title: "Open Mira", onClick: () => {} }));
+      });
+      const card = host.querySelector<HTMLElement>(".bui-card.bui-handoff-card")!;
+      expect(card).not.toBeNull();
+      const previewCollapse = card.querySelector<HTMLElement>(".bui-handoff-preview-collapse")!;
+      const bodyCollapse = card.querySelector<HTMLElement>(".bui-handoff-body-collapse")!;
+      const toggle = card.querySelector<HTMLButtonElement>("[aria-expanded]")!;
+      expect(previewCollapse.dataset.open).toBe("true");
+      expect(bodyCollapse.dataset.open).toBe("false");
+      expect(previewCollapse.textContent).toBe("今晚 18:15–19:00 收拾行李。");
+      expect(previewCollapse.textContent).not.toContain("**");
+      expect(bodyCollapse.querySelector("strong")?.textContent).toBe("18:15–19:00 收拾行李");
+      expect(bodyCollapse.querySelector("a")?.getAttribute("href")).toBe("https://flights.ch.com/baggage-rule");
+
+      const previewBtn = previewCollapse.querySelector<HTMLButtonElement>("button")!;
+      previewBtn.focus();
+      await act(async () => { previewBtn.click(); });
+      expect(toggle.getAttribute("aria-expanded")).toBe("true");
+      expect(previewCollapse.dataset.open).toBe("false");
+      expect(bodyCollapse.dataset.open).toBe("true");
+      expect(document.activeElement).toBe(toggle);
+
+      await act(async () => { toggle.click(); });
+      expect(toggle.getAttribute("aria-expanded")).toBe("false");
+      expect(previewCollapse.dataset.open).toBe("true");
+      expect(bodyCollapse.dataset.open).toBe("false");
+    } finally {
+      await act(async () => root.unmount());
+      host.remove();
+    }
   });
 });

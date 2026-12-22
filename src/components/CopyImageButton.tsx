@@ -1,8 +1,6 @@
 import { Check, Copy } from "lucide-react";
 import { BuiButton } from "@/beautiful";
-import { cn } from "@/lib/cn";
 import type { CopyFeedback } from "@/lib/copy-text";
-import { MENU_ITEM } from "./menu-recipe";
 import { t } from "@/lib/i18n";
 
 export function CopyImageButton({ name, state, copy, supported, mac }: {
@@ -16,16 +14,18 @@ export function CopyImageButton({ name, state, copy, supported, mac }: {
   return (
     <BuiButton
       variant="ghost"
+      role="menuitem"
+      data-glide-row=""
       onClick={copy}
       disabled={!supported}
-      className={cn(MENU_ITEM, "h-auto font-normal text-bui-ink disabled:opacity-50")}
+      className="bui-menu-item"
       aria-label={state === "idle" ? t("attach.copyImageAria", { name }) : label}
       aria-keyshortcuts={mac ? "Meta+C" : "Control+C"}
       title={label}
     >
-      {state === "copied" ? <Check size={17} /> : <Copy size={17} />}
-      <span className="min-w-0 truncate" aria-live="polite">{label}</span>
-      <kbd aria-hidden="true" className="ms-auto text-bui-faint">{mac ? "⌘C" : "Ctrl+C"}</kbd>
+      {state === "copied" ? <Check size={15} className="shrink-0 text-bui-success" /> : <Copy size={15} className="shrink-0 text-bui-muted" />}
+      <span className="min-w-0 flex-1 truncate" aria-live="polite">{label}</span>
+      <kbd aria-hidden="true" className="bui-kbd ms-auto">{mac ? "⌘C" : "Ctrl+C"}</kbd>
     </BuiButton>
   );
 }

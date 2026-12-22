@@ -1,13 +1,10 @@
-import { BuiButton, BuiInput } from "@/beautiful";
+import { BuiButton, BuiContextMenu, BuiInput, usePresence } from "@/beautiful";
 import { memo, useEffect, useRef, useState, type Dispatch, type ReactNode } from "react";
-import { overlayPortal as createPortal } from "@/components/ModalPresence";
 import { Archive, ArchiveRestore, BellOff, Check, ChevronRight, Clock, Clock3, FolderInput, Link2, Link2Off, Loader2, MoreHorizontal, Pencil, Pin, PinOff, RefreshCw, Trash2 } from "lucide-react";
 import type { Action, AppState, BotProject, Task } from "@/state/store";
 import { api } from "@/state/store";
 import type { RoutineRun } from "@/lib/routines";
 import { cn } from "@/lib/cn";
-import { MENU_ITEM, MENU_SHEET } from "./menu-recipe";
-import { useHeldMenuMotion } from "./MenuMotion";
 import { intlLocale, t } from "@/lib/i18n";
 import { nextRename } from "@/lib/rename";
 import { imeComposing } from "@/lib/send-key";
@@ -18,8 +15,7 @@ import { ConfirmDialog } from "./ConfirmDialog";
 import { threadLinkLabel } from "../../shared/thread-link";
 import { isSnoozed, orderedThreadList } from "../../shared/wire";
 import { Select } from "./Select";
-import { NestedMenuHost, nextMenuIndex } from "./SidebarPopoverMenu";
-import { clampMenuPosition } from "@/lib/clamp-menu-position";
+import { NestedMenuHost } from "./SidebarPopoverMenu";
 import { WorkingTimer } from "./WorkingIndicator";
 import { rowSelectedSurface } from "./SidebarRowMarkers";
 import { useHeldText } from "./SidebarWorkingStep";
@@ -260,7 +256,8 @@ const sameThreadRow = ({ task: previousTask, ...previous }: ThreadRowProps, { ta
 
 export const SidebarThreadRow = memo(function SidebarThreadRow({ task, ownerId, current, folders, onSelect, onRename, onRegenerateTitle, onDelete, onMove, onArchive, onPin, onSnooze, onLink, onRefreshPermissions, activityLabel: liveActivity, now, selectMode = false, checked = false, onToggleSelect, panel = false, preview }: ThreadRowProps) {
   const activityLabel = useHeldText(liveActivity);
-  const [menu, setMenu] = useState<{ left: number; top: number } | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const menuPresence = usePresence(Boolean(menu), 150);
   const [webLink, setWebLink] = useState<string | null>(null);
   useEffect(() => {
     setWebLink(null);
@@ -271,7 +268,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow({ task, ownerId, 
     }).catch(() => { if (active) setWebLink(null); });
     return () => { active = false; };
   }, [menu, ownerId, task.threadId]);
-  const menuMotion = useHeldMenuMotion(menu);
   const [renaming, setRenaming] = useState(false);
   const [draft, setDraft] = useState(task.title);
   const [deleting, setDeleting] = useState(false);
@@ -291,7 +287,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow({ task, ownerId, 
   const tickable = isTickable(task);
   const choose = (event: React.MouseEvent) => { if (!selectMode) onSelect(task); else if (tickable) onToggleSelect?.(task, event.shiftKey); };
   const contextMenu = (event: React.MouseEvent) => { event.preventDefault(); if (!selectMode) openMenu(event.clientX, event.clientY); };
-  const openMenu = (x: number, y: number) => setMenu(clampMenuPosition(x, y, 220, 230));
+  const openMenu = (x: number, y: number) => setMenu({ x, y });
   const startRename = () => { if (task.sharedChat) return; finishing.current = false; setDraft(task.title); setRenaming(true); setMenu(null); };
   const copyLink = () => {
     setMenu(null);
@@ -309,39 +305,13 @@ export const SidebarThreadRow = memo(function SidebarThreadRow({ task, ownerId, 
     setRenaming(false);
     if (title) onRename(task, title);
   };
-  useEffect(() => {
-    if (!menu) return;
-    menuRef.current?.querySelector<HTMLButtonElement>("button")?.focus();
-    const outside = (event: MouseEvent) => {
-      if (event.target instanceof Node && !menuRef.current?.contains(event.target) && !actionRef.current?.contains(event.target)) setMenu(null);
-    };
-    window.addEventListener("mousedown", outside);
-    return () => window.removeEventListener("mousedown", outside);
-  }, [menu]);
-  useEffect(() => {
-    if (!menu || !menuRef.current) return;
-    const keepOnScreen = () => {
-      const el = menuRef.current;
-      if (!el) return;
-      setMenu((current) => {
-        if (!current) return current;
-        const clamped = clampMenuPosition(current.left, current.top, el.offsetWidth, el.offsetHeight);
-        return clamped.left !== current.left || clamped.top !== current.top ? clamped : current;
-      });
-    };
-    keepOnScreen();
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(keepOnScreen);
-    observer?.observe(menuRef.current);
-    window.addEventListener("resize", keepOnScreen);
-    return () => { observer?.disconnect(); window.removeEventListener("resize", keepOnScreen); };
-  }, [menu]);
   const heading = <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
     <span dir="auto" className={cn("min-w-0 flex-1 max-w-max", panel ? "truncate pe-6" : "truncate", task.unread && "font-semibold text-bui-ink", (closed || archived || snoozed) && !current && "text-bui-faint")}>{displayTitle}</span>
     {byline && (
       <span className="min-w-0 max-w-[45%] shrink truncate font-normal text-bui-faint">{byline}</span>
     )}
   </span>;
-  const menuBtn = cn(MENU_ITEM, "font-normal text-bui-ink");
+  const menuBtn = "bui-menu-item";
   return <>
     <div className={cn("group/thread relative flex min-w-0 items-center rounded-md", selectMode && checked ? "bg-bui-selected" : current ? rowSelectedSurface : "hover:bg-bui-hover", panel && cn("items-start rounded-[8px]", current ? "bg-bui-selected" : "hover:bg-bui-hover"))}>
       {renaming ? <BuiInput autoFocus value={draft} maxLength={80} aria-label={t("task.renameAria")}
@@ -384,46 +354,46 @@ export const SidebarThreadRow = memo(function SidebarThreadRow({ task, ownerId, 
         <MoreHorizontal size={13} />
       </BuiButton>}
     </div>
-    {menuMotion.shown && menuMotion.value && createPortal(
-      <NestedMenuHost.Provider value={menuRef}>
-        <div ref={menuRef} data-thread-overlay role="menu" aria-label={t("task.actions", { title: displayTitle })} style={menuMotion.value}
-          className={cn("bui-scroll fixed z-50 max-h-[calc(100vh-16px)] w-[220px] overflow-y-auto", MENU_SHEET, menuMotion.className)} {...menuMotion.exitProps}
-          onKeyDown={(event) => {
-            if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); setMenu(null); actionRef.current?.focus(); return; }
-            if (event.target instanceof HTMLElement && (event.target.tagName === "SELECT" || event.target.closest("[data-sidebar-popover-menu]"))) return;
-            const buttons = [...(menuRef.current?.querySelectorAll<HTMLButtonElement>(":scope > button:not(:disabled), :scope button:not(:disabled)") ?? [])]
-              .filter((el) => el.closest("[data-thread-overlay]") === menuRef.current);
-            const currentIndex = buttons.indexOf(document.activeElement as HTMLButtonElement);
-            const nextIndex = nextMenuIndex(event.key, currentIndex, buttons.length);
-            if (nextIndex !== null) { event.preventDefault(); buttons[nextIndex]?.focus(); }
-          }}>
-      <BuiButton variant="ghost" onClick={copyLink} className={menuBtn}><Link2 size={16} />{t("task.copyLink")}</BuiButton>
-      {webLink && <BuiButton variant="ghost" onClick={() => { setMenu(null); void copyText(webLink); }} className={menuBtn}><Link2 size={16} />{t("task.copyLink")} (HTTP{webLink.startsWith("https:") ? "S" : ""})</BuiButton>}
-      {!task.sharedChat && <BuiButton variant="ghost" onClick={startRename} className={menuBtn}><Pencil size={16} />{t("task.renameAria")}</BuiButton>}
-      <ShareRowItems botId={ownerId} task={task} onPicked={() => setMenu(null)} />
-      {onRegenerateTitle && !task.sharedChat && <BuiButton variant="ghost" disabled={regenerating} aria-busy={regenerating} onClick={regenerateTitle} className={menuBtn}>{regenerating ? <Loader2 size={16} className="animate-spin" /> : <RefreshCw size={16} />}{regenerating ? t("task.regeneratingTitle") : t("task.regenerateTitle")}</BuiButton>}
-      {onMove && Boolean(folders?.length) && <label className="block rounded-md px-2 py-1.5 text-[13px] text-bui-ink"><span className="mb-1 flex items-center gap-2 text-bui-muted"><FolderInput size={16} />{t("folder.move")}</span>
-        <Select size="sm" className="w-full" aria-label={t("folder.moveNamed", { title: task.title })} value={folders?.some((folder) => folder.id === task.projectId) ? task.projectId : ""}
-          onChange={(event) => { onMove(task, event.target.value || null); setMenu(null); }}>
-          <option value="">{t("folder.none")}</option>{folders?.map((folder) => <option key={folder.id} value={folder.id}>{folder.emoji ? `${folder.emoji} ` : ""}{folder.name}</option>)}
-        </Select>
-      </label>}
-      {onPin && <BuiButton variant="ghost" onClick={() => { setMenu(null); onPin(task, task.pinned !== true); }} className={menuBtn}>{task.pinned === true ? <PinOff size={16} /> : <Pin size={16} />}{task.pinned === true ? t("sidebar.bot.unpin") : t("sidebar.bot.pin")}</BuiButton>}
-      {onLink && task.link && <BuiButton variant="ghost" onClick={() => { setMenu(null); onLink(task, null); }} className={menuBtn}><Link2Off size={16} />{t("task.removeLink")}</BuiButton>}
-      {onArchive && <BuiButton variant="ghost" disabled={isWorking(task)} onClick={() => { setMenu(null); onArchive(task, isArchived(task) ? null : Date.now()); }} className={menuBtn}>{archived ? <ArchiveRestore size={16} /> : <Archive size={16} />}{archived ? t("task.unarchive") : t("task.archive")}</BuiButton>}
-      {onSnooze && <div className="px-2 pt-1">
-        <span className="flex items-center gap-2 text-[12px] font-medium text-bui-muted"><Clock size={16} />{t("task.snooze")}</span>
-        <div className="mt-0.5 flex flex-col">
-          {[{ label: t("task.snoozeUntilActivity"), at: 0 }, { label: t("task.snoozeTonight"), at: nextSixPm() }, { label: t("task.snoozeTomorrow"), at: tomorrowNineAm() }].map((preset) => (
-            <BuiButton key={preset.label} variant="ghost" disabled={isWorking(task)} onClick={() => { setMenu(null); onSnooze(task, preset.at); }} className={menuBtn}>{preset.label}</BuiButton>
-          ))}
-        </div>
-      </div>}
-      {onSnooze && snoozed && <BuiButton variant="ghost" onClick={() => { setMenu(null); onSnooze(task, null); }} className={menuBtn}><BellOff size={16} />{t("task.stopSnoozing")}</BuiButton>}
-      {onRefreshPermissions && <BuiButton variant="ghost" disabled={isWorking(task)} title={t("task.refreshPermissionsHint")} onClick={() => { setMenu(null); onRefreshPermissions(task); }} className={menuBtn}><RefreshCw size={16} />{t("task.refreshPermissions")}</BuiButton>}
-      <BuiButton variant="ghost" danger disabled={isWorking(task)} onClick={() => { setMenu(null); setDeleting(true); }} className={cn(MENU_ITEM, "font-normal text-bui-danger")}><Trash2 size={16} />{t("task.deleteAria")}</BuiButton>
-        </div>
-      </NestedMenuHost.Provider>, document.body)}
+    {menuPresence.mounted && <NestedMenuHost.Provider value={menuRef}>
+      <BuiContextMenu
+        anchor={menu}
+        onClose={() => setMenu(null)}
+        ariaLabel={t("task.actions", { title: displayTitle })}
+        width={220}
+        returnFocusRef={actionRef}
+        insideRef={actionRef}
+        menuRef={menuRef}
+        closeOnScroll={false}
+        dataAttributes={{ "data-thread-overlay": "" }}
+      >
+        <BuiButton variant="ghost" role="menuitem" data-glide-row="" onClick={copyLink} className={menuBtn}><Link2 size={15} />{t("task.copyLink")}</BuiButton>
+        {webLink && <BuiButton variant="ghost" role="menuitem" data-glide-row="" onClick={() => { setMenu(null); void copyText(webLink); }} className={menuBtn}><Link2 size={15} />{t("task.copyLink")} (HTTP{webLink.startsWith("https:") ? "S" : ""})</BuiButton>}
+        {!task.sharedChat && <BuiButton variant="ghost" role="menuitem" data-glide-row="" onClick={startRename} className={menuBtn}><Pencil size={15} />{t("task.renameAria")}</BuiButton>}
+        <ShareRowItems botId={ownerId} task={task} onPicked={() => setMenu(null)} />
+        {onRegenerateTitle && !task.sharedChat && <BuiButton variant="ghost" role="menuitem" data-glide-row={regenerating ? undefined : ""} disabled={regenerating} aria-busy={regenerating} onClick={regenerateTitle} className={menuBtn}>{regenerating ? <Loader2 size={15} className="animate-spin" /> : <RefreshCw size={15} />}{regenerating ? t("task.regeneratingTitle") : t("task.regenerateTitle")}</BuiButton>}
+        {onMove && Boolean(folders?.length) && <label className="block rounded-md px-2 py-1.5 text-[12.5px] text-bui-ink"><span className="mb-1 flex items-center gap-2 text-bui-muted"><FolderInput size={15} />{t("folder.move")}</span>
+          <Select size="sm" className="w-full" aria-label={t("folder.moveNamed", { title: task.title })} value={folders?.some((folder) => folder.id === task.projectId) ? task.projectId : ""}
+            onChange={(event) => { onMove(task, event.target.value || null); setMenu(null); }}>
+            <option value="">{t("folder.none")}</option>{folders?.map((folder) => <option key={folder.id} value={folder.id}>{folder.emoji ? `${folder.emoji} ` : ""}{folder.name}</option>)}
+          </Select>
+        </label>}
+        {onPin && <BuiButton variant="ghost" role="menuitem" data-glide-row="" onClick={() => { setMenu(null); onPin(task, task.pinned !== true); }} className={menuBtn}>{task.pinned === true ? <PinOff size={15} /> : <Pin size={15} />}{task.pinned === true ? t("sidebar.bot.unpin") : t("sidebar.bot.pin")}</BuiButton>}
+        {onLink && task.link && <BuiButton variant="ghost" role="menuitem" data-glide-row="" onClick={() => { setMenu(null); onLink(task, null); }} className={menuBtn}><Link2Off size={15} />{t("task.removeLink")}</BuiButton>}
+        {onArchive && <BuiButton variant="ghost" role="menuitem" data-glide-row={isWorking(task) ? undefined : ""} disabled={isWorking(task)} onClick={() => { setMenu(null); onArchive(task, isArchived(task) ? null : Date.now()); }} className={menuBtn}>{archived ? <ArchiveRestore size={15} /> : <Archive size={15} />}{archived ? t("task.unarchive") : t("task.archive")}</BuiButton>}
+        {onSnooze && <div className="pt-1">
+          <span className="bui-menu-heading flex items-center gap-1.5"><Clock size={13} />{t("task.snooze")}</span>
+          <div className="flex flex-col">
+            {[{ label: t("task.snoozeUntilActivity"), at: 0 }, { label: t("task.snoozeTonight"), at: nextSixPm() }, { label: t("task.snoozeTomorrow"), at: tomorrowNineAm() }].map((preset) => (
+              <BuiButton key={preset.label} variant="ghost" role="menuitem" data-glide-row={isWorking(task) ? undefined : ""} disabled={isWorking(task)} onClick={() => { setMenu(null); onSnooze(task, preset.at); }} className={menuBtn}>{preset.label}</BuiButton>
+            ))}
+          </div>
+        </div>}
+        {onSnooze && snoozed && <BuiButton variant="ghost" role="menuitem" data-glide-row="" onClick={() => { setMenu(null); onSnooze(task, null); }} className={menuBtn}><BellOff size={15} />{t("task.stopSnoozing")}</BuiButton>}
+        {onRefreshPermissions && <BuiButton variant="ghost" role="menuitem" data-glide-row={isWorking(task) ? undefined : ""} disabled={isWorking(task)} title={t("task.refreshPermissionsHint")} onClick={() => { setMenu(null); onRefreshPermissions(task); }} className={menuBtn}><RefreshCw size={15} />{t("task.refreshPermissions")}</BuiButton>}
+        <div role="separator" className="bui-menu-divider" />
+        <BuiButton variant="ghost" danger role="menuitem" data-glide-row={isWorking(task) ? undefined : ""} disabled={isWorking(task)} onClick={() => { setMenu(null); setDeleting(true); }} className="bui-menu-item bui-menu-item-danger"><Trash2 size={15} />{t("task.deleteAria")}</BuiButton>
+      </BuiContextMenu>
+    </NestedMenuHost.Provider>}
     <ConfirmDialog open={deleting} title={t("task.deleteConfirm")} body={t("task.deleteBody", { title: task.title })} confirmLabel={t("task.deleteAria")}
       onCancel={() => setDeleting(false)} onConfirm={() => { if (!isWorking(task)) onDelete(task); setDeleting(false); }} returnFocusRef={actionRef} />
   </>;

@@ -5,10 +5,6 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Bot, InstanceInfo } from "@/state/store";
 
-vi.mock("./MenuMotion", async (importOriginal) => ({
-  ...await importOriginal<typeof import("./MenuMotion")>(),
-  useMenuMotion: () => ({ shown: true, closing: false, className: "", exitProps: {} }),
-}));
 vi.mock("@/state/store", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/state/store")>();
   return {
@@ -54,7 +50,8 @@ describe("the desktop place menu", () => {
     const host = document.body.appendChild(document.createElement("div"));
     root = createRoot(host);
     flushSync(() => root!.render(createElement(PlaceChip, { bot, live: false, task: { surface: "browser", surfaceAuto: true }, onPin })));
-    const row = [...host.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')].find((el) => el.textContent?.startsWith("Browser"));
+    flushSync(() => host.querySelector<HTMLButtonElement>('[data-testid="place-chip"]')!.click());
+    const row = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')].find((el) => el.textContent?.startsWith("Browser"));
     expect(row).toBeDefined();
     flushSync(() => row!.click());
     expect(onPin).toHaveBeenCalledWith("browser");

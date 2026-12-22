@@ -1,8 +1,6 @@
-import { BuiButton } from "@/beautiful";
-import { OverlayPresence } from "@/components/ModalPresence";
+import { BuiButton, BuiDropdown } from "@/beautiful";
 import { useEffect, useRef, useState } from "react";
 import { Gauge, RotateCcw, Shrink } from "lucide-react";
-import { usePopoverDismiss } from "@/hooks/use-popover-dismiss";
 import { cn } from "@/lib/cn";
 import { compactedSinceReading } from "@/lib/context-warning";
 import { contextReading, contextRowLabel, contextRows, roomContextReadings, type ContextReading, type ContextRow } from "@/lib/context-usage";
@@ -13,7 +11,6 @@ import { useStoreSelector } from "@/state/store-select";
 import { visibleMessages, type Bot, type Group, type Message } from "@/state/store";
 import type { ContextBreakdown } from "../../shared/context-breakdown";
 import { useContextAction } from "./ContextWarning";
-import { MENU_ICON, MENU_LABEL, MENU_NOTE, MENU_ROW, MENU_SEPARATOR, MENU_SHEET } from "./menu-recipe";
 
 const TONE_INK: Record<ContextTone, string> = { quiet: "", warning: "text-bui-warning", danger: "text-bui-danger" };
 const TONE_FILL: Record<ContextTone, string> = { quiet: "bg-bui-faint", warning: "bg-bui-warning", danger: "bg-bui-danger" };
@@ -137,22 +134,22 @@ function ChatContext({ bot, messages, reading, breakdown, detailed, onDone }: { 
   const idle = !bot.busy && !compact.pending && !fresh.pending && messages.length > 0 && !atFreshStart;
   return (
     <>
-      <div className={MENU_LABEL}>{t("contextMenu.title")}</div>
-      {reading && (detailed || reading.percent !== undefined) ? <Meter reading={reading} detailed={detailed} /> : <p className={MENU_NOTE}>{t("contextMenu.empty")}</p>}
+      <div className="bui-menu-heading">{t("contextMenu.title")}</div>
+      {reading && (detailed || reading.percent !== undefined) ? <Meter reading={reading} detailed={detailed} /> : <p className="px-2.5 py-1 text-[12px] leading-4 text-bui-faint">{t("contextMenu.empty")}</p>}
       {rows && <Breakdown rows={rows} />}
-      {breakdown?.autoCompact === true && <p className={MENU_NOTE}>{t("contextMenu.providerCompacts")}</p>}
-      <div className={MENU_SEPARATOR} />
-      <BuiButton variant="ghost" data-context-compact className={cn(MENU_ROW, "font-normal")} disabled={!idle || compactedSinceReading(messages)}
+      {breakdown?.autoCompact === true && <p className="px-2.5 py-1 text-[12px] leading-4 text-bui-faint">{t("contextMenu.providerCompacts")}</p>}
+      <div role="separator" className="bui-menu-divider" />
+      <BuiButton variant="ghost" data-glide-row="" data-context-compact className="bui-menu-item" disabled={!idle || compactedSinceReading(messages)}
         title={t(bot.busy ? "contextWarning.busy" : "contextMenu.compactHint")}
         onClick={() => compact.run(`/api/bots/${bot.id}/compact`, { threadId: bot.threadId })}>
-        <Shrink size={16} className={MENU_ICON} />
-        <span className="min-w-0 truncate">{compact.pending ? t("contextWarning.compacting") : t("contextMenu.compact")}</span>
+        <Shrink size={15} className="shrink-0 text-bui-muted" />
+        <span className="min-w-0 flex-1 truncate">{compact.pending ? t("contextWarning.compacting") : t("contextMenu.compact")}</span>
       </BuiButton>
-      <BuiButton variant="ghost" data-context-fresh className={cn(MENU_ROW, "font-normal")} disabled={!idle}
+      <BuiButton variant="ghost" data-glide-row="" data-context-fresh className="bui-menu-item" disabled={!idle}
         title={t(bot.busy ? "contextWarning.busy" : "chat.startFresh.hint")}
         onClick={() => { fresh.run(`/api/bots/${bot.id}/start-fresh`, { threadId: bot.threadId }); onDone(); }}>
-        <RotateCcw size={16} className={MENU_ICON} />
-        <span className="min-w-0 truncate">{t("chat.startFresh")}</span>
+        <RotateCcw size={15} className="shrink-0 text-bui-muted" />
+        <span className="min-w-0 flex-1 truncate">{t("chat.startFresh")}</span>
       </BuiButton>
     </>
   );
@@ -164,17 +161,17 @@ function RoomContext({ group, members, detailed }: { group: Group; members: read
   const readings = roomContextReadings(group, members);
   return (
     <>
-      <div className={MENU_LABEL}>{t("contextMenu.roomTitle")}</div>
-      {!readings.length && <p className={MENU_NOTE}>{t("contextMenu.roomEmpty")}</p>}
+      <div className="bui-menu-heading">{t("contextMenu.roomTitle")}</div>
+      {!readings.length && <p className="px-2.5 py-1 text-[12px] leading-4 text-bui-faint">{t("contextMenu.roomEmpty")}</p>}
       {readings.map(({ bot, reading, requested }) => (
         <div key={bot.id} data-context-member={bot.id} className="flex flex-col">
           <Meter reading={reading} name={bot.name} detailed={detailed} />
           {requested
-            ? <p className={MENU_NOTE}>{t("contextWarning.roomRequested")}</p>
-            : <BuiButton variant="ghost" data-context-compact className={cn(MENU_ROW, "font-normal")} disabled={pending} title={t("contextWarning.roomHint")}
+            ? <p className="px-2.5 py-1 text-[12px] leading-4 text-bui-faint">{t("contextWarning.roomRequested")}</p>
+            : <BuiButton variant="ghost" data-glide-row="" data-context-compact className="bui-menu-item" disabled={pending} title={t("contextWarning.roomHint")}
               onClick={() => { setTarget(bot.id); run(`/api/groups/${group.id}/members/${bot.id}/compact`, {}); }}>
-              <Shrink size={16} className={MENU_ICON} />
-              <span className="min-w-0 truncate">{pending && target === bot.id ? t("contextWarning.compacting") : t("contextMenu.compact")}</span>
+              <Shrink size={15} className="shrink-0 text-bui-muted" />
+              <span className="min-w-0 flex-1 truncate">{pending && target === bot.id ? t("contextWarning.compacting") : t("contextMenu.compact")}</span>
             </BuiButton>}
         </div>
       ))}
@@ -184,14 +181,8 @@ function RoomContext({ group, members, detailed }: { group: Group; members: read
 
 export function ComposerContextMenu({ bot, chatHistory, group, members, className }: { bot?: Bot; chatHistory?: readonly Message[]; group?: Group; members?: readonly Bot[]; className?: string }) {
   const [open, setOpen] = useState(false);
-  const root = useRef<HTMLSpanElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
-  const panel = useRef<HTMLDivElement>(null);
   const close = () => { setOpen(false); trigger.current?.focus(); };
-  usePopoverDismiss(open, root, close);
-  useEffect(() => {
-    if (open) panel.current?.focus();
-  }, [open]);
 
   const messages = chatHistory ?? (bot ? visibleMessages(bot) : []);
   const breakdown = useContextBreakdown(group ? undefined : bot, messages, open);
@@ -202,18 +193,26 @@ export function ComposerContextMenu({ bot, chatHistory, group, members, classNam
     : contextReading(breakdown?.tokens, breakdown?.window) ?? contextReading(context?.tokens, context?.window);
   const name = fullest?.percent === undefined ? t("contextMenu.title") : t("contextMenu.button", { percent: fullest.percent });
   return (
-    <span ref={root} data-composer-context className="relative flex shrink-0">
+    <BuiDropdown
+      open={open}
+      onOpenChange={setOpen}
+      placement="top"
+      align="end"
+      menuRole="dialog"
+      initialFocus="panel"
+      menuWidth={288}
+      menuLabel={t("contextMenu.title")}
+      rootClassName="shrink-0"
+      rootDataAttributes={{ "data-composer-context": "" }}
+      menuDataAttributes={{ "data-context-panel": "" }}
+      menuClassName="outline-none"
+      menu={group ? <RoomContext group={group} members={members ?? []} detailed={true} /> : bot && <ChatContext bot={bot} messages={messages} reading={fullest ?? null} breakdown={breakdown} detailed={true} onDone={close} />}
+    >
       <BuiButton variant="ghost" ref={trigger} aria-label={name} title={name} aria-haspopup="dialog" aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
         className={cn("flex shrink-0 items-center justify-center rounded-full p-0", className, fullest && TONE_INK[fullest.tone], open && "bg-bui-hover-strong text-bui-ink")}>
         {fullest?.percent === undefined ? <Gauge size={16} /> : <ContextRing percent={fullest.percent} />}
       </BuiButton>
-      <OverlayPresence>{open && (
-        <div ref={panel} role="dialog" tabIndex={-1} aria-label={t("contextMenu.title")} data-context-panel
-          className={cn("animate-pop-in absolute bottom-full end-0 z-50 mb-2 max-h-[min(28rem,calc(100dvh-8rem))] w-72 max-w-[calc(100vw-1.5rem)] overflow-y-auto overscroll-contain outline-none", MENU_SHEET)}>
-          {group ? <RoomContext group={group} members={members ?? []} detailed={true} /> : bot && <ChatContext bot={bot} messages={messages} reading={fullest ?? null} breakdown={breakdown} detailed={true} onDone={close} />}
-        </div>
-      )}</OverlayPresence>
-    </span>
+    </BuiDropdown>
   );
 }

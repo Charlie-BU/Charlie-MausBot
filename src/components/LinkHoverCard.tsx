@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { overlayPortal as createPortal } from "@/components/ModalPresence";
+import { renderPortal, useBuiScope, usePortalHost } from "@/beautiful";
 import { ArrowUpRight, CircleDot, GitCommitHorizontal, GitPullRequest, Github, Globe, Hash } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { githubRefLabel, type GithubRef, type GithubRefKind } from "@/lib/github-refs";
@@ -57,7 +57,7 @@ export function LinkPreviewCard({ href, github }: { href: string; github?: Githu
     : host;
   const description = github ? `${github.owner}/${github.repo}` : url ? pathOf(url) : "";
   return (
-    <div className="w-[min(20rem,calc(100vw-1rem))] rounded-2xl bg-bui-surface p-4 text-bui-ink shadow-bui-overlay">
+    <div className="bui-popover-card w-[min(20rem,calc(100vw-1rem))] rounded-bui-card bg-bui-elevated p-4 text-bui-ink shadow-bui-raised">
       <div className="flex items-baseline gap-2">
         {Icon && <Icon size={15} aria-hidden="true" className="shrink-0 self-center text-bui-muted" />}
         <div dir="auto" className="min-w-0 line-clamp-2 break-words text-[15px] font-semibold leading-snug">{title}</div>
@@ -79,6 +79,8 @@ export function LinkPreviewCard({ href, github }: { href: string; github?: Githu
 export function LinkHoverCard({ href, github, children }: { href: string; github?: GithubRef | null; children: (anchor: AnchorProps) => ReactNode }) {
   const [open, setOpen] = useState(false);
   const id = useId();
+  const host = usePortalHost();
+  const scope = useBuiScope("fixed z-50");
   const anchorRef = useRef<HTMLElement | null>(null);
   const cardRef = useRef<HTMLDivElement | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -186,20 +188,20 @@ export function LinkHoverCard({ href, github, children }: { href: string; github
   return (
     <>
       {children(anchor)}
-      {open && createPortal(
+      {open && renderPortal(
         <div
           ref={cardRef}
           id={id}
           role="tooltip" data-look="tooltip"
           data-link-preview=""
-          className="fixed z-50"
+          {...scope}
           style={{ left: 0, top: 0, visibility: "hidden" }}
           onPointerEnter={(event) => { if (event.pointerType !== "touch") clear(); }}
           onPointerLeave={(event) => { if (event.pointerType !== "touch") later(false, HOVER_CLOSE_GRACE_MS); }}
         >
           <LinkPreviewCard href={href} github={github} />
         </div>,
-        document.body,
+        host,
       )}
     </>
   );

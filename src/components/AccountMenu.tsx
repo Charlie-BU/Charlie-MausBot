@@ -1,15 +1,14 @@
-import { BuiButton, BuiIconButton, useBuiScope } from "@/beautiful";
-import { useEffect, useRef, useState } from "react";
+import { BuiButton, BuiIconButton, BuiModal } from "@/beautiful";
+import { useEffect, useState } from "react";
 import { Check, LogOut, Plus, UserRound, X } from "lucide-react";
 import type { AccountsView, AccountSwitchResult, RailOpenResult } from "../../electron/cloud-account.mjs";
-import { cn } from "@/lib/cn";
 import type { CloudSignInPhase } from "@/lib/cloud-plan";
 import { t } from "@/lib/i18n";
 import { usePlaces } from "@/lib/places";
 import { Heading, SCREEN } from "./cloud-buy/parts";
 import { codeDigits, SignInScreen } from "./cloud-buy/SignInScreen";
 import { Layer } from "./Layer";
-import { useModalDialog } from "../hooks/use-modal-dialog";
+import { useOverlayPhase } from "./ModalPresence";
 import type { SidebarMenuItem } from "./SidebarPopoverMenu";
 
 export interface AccountsAccess {
@@ -147,7 +146,6 @@ export function AccountsSheet({ onClose, adding = null, note: given = null }: { 
   const [view, setView] = useState<AccountsView | null>(null);
   const [note, setNote] = useState<string | null>(given);
   const [add, setAdd] = useState<string | null>(adding);
-  const scope = useBuiScope("fixed inset-0 z-[60] flex items-center justify-center bg-bui-scrim p-4");
   useEffect(() => {
     if (!bridge) return;
     const read = () => { void bridge.list().then(setView).catch(() => setNote(t("accounts.failed"))); };
@@ -163,22 +161,32 @@ export function AccountsSheet({ onClose, adding = null, note: given = null }: { 
     }, () => setNote(t("accounts.failed")));
   };
   const active = view?.active ?? null;
-  const dialog = useRef<HTMLDivElement>(null);
-  useModalDialog(dialog, onClose);
-  return <Layer modal><div {...scope} onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
-    <div ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="cloud-add-title" data-accounts-sheet
-      className={cn("animate-pop-in relative max-h-full w-full max-w-[420px] overflow-y-auto overscroll-contain rounded-bui-window bg-bui-surface shadow-bui-overlay outline-none")}>
-      <BuiIconButton size="sm" onClick={onClose} label={t("accounts.close")} icon={<X size={16} />} className="absolute end-4 top-4 z-10" />
-      {add !== null
-        ? <AddAccount start={add} onBack={() => (adding !== null ? onClose() : setAdd(null))} onDone={(said) => { setAdd(null); if (said) setNote(said); else onClose(); }} />
-        : <div className={SCREEN}>
-          <Heading title={t("accounts.title")} />
-          {active && !given && <p data-accounts-active className="truncate text-[14px] text-bui-ink" title={active.email}>{t("accounts.heading")} {active.email}</p>}
-          {note && <p role="status" data-accounts-note className="text-[13px] leading-5 text-bui-muted">{note}</p>}
-          {active && !given && <BuiButton variant="primary" block data-accounts-sign-out onClick={() => signOut(active.id)}>{t("accounts.signOut")}</BuiButton>}
-        </div>}
-    </div>
-  </div></Layer>;
+  const open = useOverlayPhase() !== "out";
+  return (
+    <Layer modal={open}>
+      <BuiModal
+        open={open}
+        composed
+        closable={false}
+        width={420}
+        labelledBy="cloud-add-title"
+        backdropLayer="z-[60]"
+        dataAttributes={{ "data-accounts-sheet": "" }}
+        className="relative max-h-full overflow-y-auto overscroll-contain"
+        onClose={onClose}
+      >
+        <BuiIconButton size="sm" onClick={onClose} label={t("accounts.close")} icon={<X size={16} />} className="absolute end-4 top-4 z-10" />
+        {add !== null
+          ? <AddAccount start={add} onBack={() => (adding !== null ? onClose() : setAdd(null))} onDone={(said) => { setAdd(null); if (said) setNote(said); else onClose(); }} />
+          : <div className={SCREEN}>
+            <Heading title={t("accounts.title")} />
+            {active && !given && <p data-accounts-active className="truncate text-[14px] text-bui-ink" title={active.email}>{t("accounts.heading")} {active.email}</p>}
+            {note && <p role="status" data-accounts-note className="text-[13px] leading-5 text-bui-muted">{note}</p>}
+            {active && !given && <BuiButton variant="primary" block data-accounts-sign-out onClick={() => signOut(active.id)}>{t("accounts.signOut")}</BuiButton>}
+          </div>}
+      </BuiModal>
+    </Layer>
+  );
 }
 
 /** The sheet as the rail's page keeps it: asked for by main, from the person's click on the page beside the rail. */

@@ -15,7 +15,7 @@ vi.mock("react", async (importOriginal) => {
 vi.mock("react-dom", async (importOriginal) => {
   const original = await importOriginal<typeof import("react-dom")>();
   return { ...original, createPortal: (node: ReactNode, target: unknown) => {
-    fixture.portal = { node: (node as ReactElement<{ children: NonNullable<typeof fixture.portal>["node"] }>).props.children, target };
+    fixture.portal = { node: node as NonNullable<typeof fixture.portal>["node"], target };
     return node;
   } };
 });
@@ -27,6 +27,7 @@ vi.mock("@/state/store", async (importOriginal) => {
 });
 
 const { BotContextMenu } = await import("./Sidebar");
+const { BuiPortalContext } = await import("@/beautiful");
 const { t } = await import("@/lib/i18n");
 const { setTeamPeople } = await import("@/state/team-people");
 const bot: Bot = {
@@ -39,7 +40,7 @@ beforeEach(() => {
   fixture.effects = [];
   fixture.portal = null;
   listeners.clear();
-  vi.stubGlobal("document", { body: {} });
+  vi.stubGlobal("document", { body: { nodeType: 1 } });
   vi.stubGlobal("window", {
     innerWidth: 1_000, innerHeight: 800,
     addEventListener: (name: string, listener: () => void) => listeners.set(name, listener),
@@ -49,10 +50,14 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllGlobals(); setTeamPeople(null); });
 
 function render(x = 990, y = 795) {
-  return renderToStaticMarkup(createElement(BotContextMenu, {
-    menu: { botId: bot.id, x, y }, onClose: vi.fn(), onArchive: vi.fn(), onDelete: vi.fn(),
-    onMoveToSection: vi.fn(), onNewFolder: vi.fn(), onNewTaskFolder: vi.fn(),
-  }));
+  return renderToStaticMarkup(createElement(
+    BuiPortalContext.Provider,
+    { value: document.body as unknown as HTMLElement },
+    createElement(BotContextMenu, {
+      menu: { botId: bot.id, x, y }, onClose: vi.fn(), onArchive: vi.fn(), onDelete: vi.fn(),
+      onMoveToSection: vi.fn(), onNewFolder: vi.fn(), onNewTaskFolder: vi.fn(),
+    }),
+  ));
 }
 /**
  * Runs this render's layout effects in order, as React does after a commit: the pop motion registers one ahead of
@@ -117,7 +122,7 @@ describe("bot actions menu viewport placement", () => {
       expect(html, key).toContain(t(key));
     }
     expect(html).not.toContain(t("sidebar.bot.more"));
-    expect(html).toContain("rounded-[var(--radius-menu)]");
+    expect(html).toContain("bui-menu-popup");
     expect(html).not.toContain("shadow-2xl");
   });
 

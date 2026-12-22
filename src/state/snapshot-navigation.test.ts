@@ -263,8 +263,8 @@ describe("the default Chat V2", () => {
     await vi.waitFor(() => expect(container.querySelector('[data-mid="finished"]')).not.toBeNull());
     expect(shown().messages).toEqual([]);
     flushSync(() => container.querySelector<HTMLButtonElement>("[data-composer-context] > button")!.click());
-    expect(container.querySelector<HTMLButtonElement>("[data-context-compact]")?.disabled).toBe(false);
-    expect(container.querySelector<HTMLButtonElement>("[data-context-fresh]")?.disabled).toBe(false);
+    expect(document.querySelector<HTMLButtonElement>("[data-context-compact]")?.disabled).toBe(false);
+    expect(document.querySelector<HTMLButtonElement>("[data-context-fresh]")?.disabled).toBe(false);
   });
 
   it("reloads the open conversation after a reconnect with the same active leaf", async () => {

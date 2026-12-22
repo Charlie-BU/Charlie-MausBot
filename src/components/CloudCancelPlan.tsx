@@ -1,7 +1,6 @@
-import { BuiButton, BuiChip, BuiIconButton, BuiTextArea } from "@/beautiful";
-import { useDialogResize } from "@/hooks/use-dialog-resize";
-import { OverlayPresence, overlayPortal as createPortal } from "@/components/ModalPresence";
-import { useEffect, useRef, useState } from "react";
+import { BuiButton, BuiChip, BuiIconButton, BuiModal, BuiTextArea } from "@/beautiful";
+import { OverlayPresence, useOverlayPhase } from "@/components/ModalPresence";
+import { useRef, useState } from "react";
 import { X } from "lucide-react";
 
 import type { CloudCancelAnswer, CloudCancelSurvey, CloudRenewalResult } from "../../electron/cloud-account.mjs";
@@ -76,18 +75,13 @@ export function CloudCancelPlan({ renewal, actions, onChanged }: { renewal: Clou
 type Step = { step: "ask" } | { step: "done"; renewal: CloudRenewal; surveyed: boolean } | { step: "browser" };
 
 export function CloudCancelSheet({ renewal, actions, onClose }: { renewal: CloudRenewal; actions: CloudRenewalActions; onClose: (changed: boolean) => void }) {
+  const phase = useOverlayPhase();
   const [picked, setPicked] = useState<CloudCancelAnswer | null>(null);
   const [expected, setExpected] = useState(""), [improve, setImprove] = useState("");
   const [state, setState] = useState<Step>({ step: "ask" });
   const [busy, setBusy] = useState(false), [failed, setFailed] = useState(false);
-  const changed = useRef(false), dialog = useRef<HTMLDivElement>(null);
-  useDialogResize(dialog);
+  const changed = useRef(false);
   const close = () => { if (!busy) onClose(changed.current); };
-  useEffect(() => {
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    dialog.current?.querySelector<HTMLElement>("button[aria-pressed]")?.focus();
-    return () => { if (opener?.isConnected) opener.focus(); };
-  }, []);
   const run = (work: () => Promise<void>) => {
     setBusy(true); setFailed(false);
     void work().catch(() => setFailed(true)).finally(() => setBusy(false));
@@ -109,66 +103,66 @@ export function CloudCancelSheet({ renewal, actions, onClose }: { renewal: Cloud
   });
   const title = t(renewal.trial ? "cloudCancel.titleTrial" : "cloudCancel.titlePlan");
   const alert = failed && <p role="alert" className="mt-3 text-[13px] text-bui-danger">{t("cloudCancel.failed")}</p>;
-  return createPortal(
-    <div className="bui-backdrop fixed inset-0 z-[80] flex items-center justify-center p-4" onMouseDown={event => { if (event.target === event.currentTarget) close(); }}>
-      <div ref={dialog} role="dialog" aria-modal="true" aria-labelledby="cloud-cancel-title" aria-busy={busy} tabIndex={-1} data-cloud-cancel-sheet={state.step}
-        className="bui-modal flex max-h-[90vh] w-full max-w-[480px] flex-col overflow-hidden text-bui-ink outline-none"
-        onKeyDown={event => {
-          if (event.key === "Escape") { event.stopPropagation(); close(); }
-          if (event.key === "Tab") {
-            const controls = dialog.current?.querySelectorAll<HTMLElement>("a[href], textarea:enabled, button:enabled");
-            if (!controls?.length) return;
-            const first = controls[0]!, last = controls[controls.length - 1]!;
-            if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
-            else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
-          }
-        }}>
-        <header className="flex items-start justify-between gap-3 px-6 pb-1 pt-5">
-          <h2 id="cloud-cancel-title" className="text-[17px] font-semibold tracking-[-0.012em]">{title}</h2>
-          <BuiIconButton size="sm" label={t("cloudCancel.close")} disabled={busy} onClick={close} icon={<X size={18} />} />
-        </header>
-        <div className="bui-scroll min-h-0 flex-1 overflow-y-auto px-6 pb-5 pt-1">
-          {state.step === "ask" && <>
-            <p className="text-[13px] leading-5 text-bui-muted">{leadLine(renewal)}</p>
-            <fieldset className="mt-4" disabled={busy}>
-              <legend className="text-[14px] font-medium text-bui-ink">{t("cloudCancel.question")}</legend>
-              <div className="mt-2.5 flex flex-wrap gap-2">
-                {ANSWERS.map(answer => <BuiChip key={answer} pressed={picked === answer} onClick={() => setPicked(current => current === answer ? null : answer)}>
-                  {t(ANSWER_LABEL[answer])}
-                </BuiChip>)}
-              </div>
-            </fieldset>
-            <label className="mt-4 block text-[13px] text-bui-ink">{t("cloudCancel.expected")} <span className="text-bui-muted">{t("cloudCancel.optional")}</span>
-              <BuiTextArea rows={2} maxLength={BOX_MAX} value={expected} disabled={busy} onChange={setExpected} className="mt-1.5 w-full" /></label>
-            <label className="mt-3 block text-[13px] text-bui-ink">{t("cloudCancel.improve")} <span className="text-bui-muted">{t("cloudCancel.optional")}</span>
-              <BuiTextArea rows={2} maxLength={BOX_MAX} value={improve} disabled={busy} onChange={setImprove} className="mt-1.5 w-full" /></label>
-            <p className="mt-3 text-[12px] text-bui-muted">{t("cloudCancel.talk")}{" "}
-              <a href={CLOUD_CALL_URL} target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-bui-ink">{t("cloudCancel.book")}</a></p>
-            {alert}
-            <div className="mt-5 flex flex-wrap justify-end gap-2">
-              <BuiButton disabled={busy} onClick={close}>{t("cloudCancel.keep")}</BuiButton>
-              <BuiButton variant="primary" danger data-cloud-cancel-confirm disabled={busy} onClick={cancel}>
-                {t(busy ? "cloudCancel.cancelling" : renewal.trial ? "cloudCancel.confirmTrial" : "cloudCancel.confirmPlan")}</BuiButton>
+  return (
+    <BuiModal
+      open={phase !== "out"}
+      composed
+      closable={false}
+      animateResize
+      width={480}
+      labelledBy="cloud-cancel-title"
+      busy={busy}
+      maskClosable={!busy}
+      escToExit={!busy}
+      backdropLayer="z-[80]"
+      dataAttributes={{ "data-cloud-cancel-sheet": state.step }}
+      className="max-h-[90vh] overflow-hidden"
+      onClose={close}
+    >
+      <header className="flex items-start justify-between gap-3 px-6 pb-1 pt-5">
+        <h2 id="cloud-cancel-title" className="text-[17px] font-semibold tracking-[-0.012em]">{title}</h2>
+        <BuiIconButton size="sm" label={t("cloudCancel.close")} disabled={busy} onClick={close} icon={<X size={18} />} />
+      </header>
+      <div className="bui-scroll min-h-0 flex-1 overflow-y-auto px-6 pb-5 pt-1">
+        {state.step === "ask" && <>
+          <p className="text-[13px] leading-5 text-bui-muted">{leadLine(renewal)}</p>
+          <fieldset className="mt-4" disabled={busy}>
+            <legend className="text-[14px] font-medium text-bui-ink">{t("cloudCancel.question")}</legend>
+            <div className="mt-2.5 flex flex-wrap gap-2">
+              {ANSWERS.map((answer, index) => <BuiChip key={answer} data-autofocus={index === 0 ? "" : undefined} pressed={picked === answer} onClick={() => setPicked(current => current === answer ? null : answer)}>
+                {t(ANSWER_LABEL[answer])}
+              </BuiChip>)}
             </div>
-          </>}
-          {state.step === "done" && <>
-            <p role="status" className="text-[14px] font-medium text-bui-ink">{endedLine(state.renewal)}</p>
-            <p className="mt-2 text-[13px] leading-5 text-bui-muted">{stopsLine(state.renewal)}</p>
-            {state.surveyed && <p className="mt-2 text-[13px] leading-5 text-bui-muted">{t("cloudCancel.thanks")}</p>}
-            {alert}
-            <div className="mt-5 flex flex-wrap items-center gap-2">
-              <span className="text-[13px] text-bui-muted">{t("cloudCancel.changedMind")}</span>
-              <BuiButton disabled={busy} onClick={keep}>{t(busy ? "cloudCancel.keeping" : "cloudCancel.keep")}</BuiButton>
-              <BuiButton variant="primary" className="ms-auto" disabled={busy} onClick={close}>{t("cloudCancel.done")}</BuiButton>
-            </div>
-          </>}
-          {state.step === "browser" && <>
-            <p role="status" className="text-[13px] leading-5 text-bui-ink">{t("cloudCancel.browser")}</p>
-            <div className="mt-5 flex justify-end"><BuiButton variant="primary" onClick={close}>{t("cloudCancel.done")}</BuiButton></div>
-          </>}
-        </div>
+          </fieldset>
+          <label className="mt-4 block text-[13px] text-bui-ink">{t("cloudCancel.expected")} <span className="text-bui-muted">{t("cloudCancel.optional")}</span>
+            <BuiTextArea rows={2} maxLength={BOX_MAX} value={expected} disabled={busy} onChange={setExpected} className="mt-1.5 w-full" /></label>
+          <label className="mt-3 block text-[13px] text-bui-ink">{t("cloudCancel.improve")} <span className="text-bui-muted">{t("cloudCancel.optional")}</span>
+            <BuiTextArea rows={2} maxLength={BOX_MAX} value={improve} disabled={busy} onChange={setImprove} className="mt-1.5 w-full" /></label>
+          <p className="mt-3 text-[12px] text-bui-muted">{t("cloudCancel.talk")}{" "}
+            <a href={CLOUD_CALL_URL} target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-bui-ink">{t("cloudCancel.book")}</a></p>
+          {alert}
+          <div className="mt-5 flex flex-wrap justify-end gap-2">
+            <BuiButton disabled={busy} onClick={close}>{t("cloudCancel.keep")}</BuiButton>
+            <BuiButton variant="primary" danger data-cloud-cancel-confirm disabled={busy} onClick={cancel}>
+              {t(busy ? "cloudCancel.cancelling" : renewal.trial ? "cloudCancel.confirmTrial" : "cloudCancel.confirmPlan")}</BuiButton>
+          </div>
+        </>}
+        {state.step === "done" && <>
+          <p role="status" className="text-[14px] font-medium text-bui-ink">{endedLine(state.renewal)}</p>
+          <p className="mt-2 text-[13px] leading-5 text-bui-muted">{stopsLine(state.renewal)}</p>
+          {state.surveyed && <p className="mt-2 text-[13px] leading-5 text-bui-muted">{t("cloudCancel.thanks")}</p>}
+          {alert}
+          <div className="mt-5 flex flex-wrap items-center gap-2">
+            <span className="text-[13px] text-bui-muted">{t("cloudCancel.changedMind")}</span>
+            <BuiButton disabled={busy} onClick={keep}>{t(busy ? "cloudCancel.keeping" : "cloudCancel.keep")}</BuiButton>
+            <BuiButton variant="primary" className="ms-auto" disabled={busy} onClick={close}>{t("cloudCancel.done")}</BuiButton>
+          </div>
+        </>}
+        {state.step === "browser" && <>
+          <p role="status" className="text-[13px] leading-5 text-bui-ink">{t("cloudCancel.browser")}</p>
+          <div className="mt-5 flex justify-end"><BuiButton variant="primary" onClick={close}>{t("cloudCancel.done")}</BuiButton></div>
+        </>}
       </div>
-    </div>,
-    document.body,
+    </BuiModal>
   );
 }

@@ -1,4 +1,4 @@
-import { BuiButton, BuiIconButton, BuiInput, IconLoader } from "@/beautiful";
+import { BuiButton, BuiContextMenu, BuiIconButton, BuiInput, GlideMenu, IconLoader, usePresence } from "@/beautiful";
 import { OverlayPresence } from "@/components/ModalPresence";
 import { BotEngineMark, BotModelBadge, botTooltip } from "./BotModelBadge";
 import { NeedsYouButton, OwnerPickerHost } from "./TeamOwner";
@@ -77,7 +77,6 @@ import { DesktopWorkspaceSwitcher, endCloudHowTo } from "./DesktopWorkspaceSwitc
 import { useCloudOwner } from "./CloudOwner"; import { OtherPlaceBots, OwnBotHomeMark } from "./OtherPlaceBots"; import { NewBotOtherPlaceItem, useNewBotHereLabel } from "./NewBotPlaceItems";
 import { SidebarSectionHeader } from "./SidebarSectionHeader";
 import { DepartmentMenu, TeamMenuItems } from "./SidebarTeamMenu";
-import { MENU_ITEM, MENU_SHEET } from "./menu-recipe";
 export { TeamMenuItems };
 import { SidebarResizeHandle, useSidebarWidth } from "./SidebarResizeHandle";
 import { PHONE_TOP_BUTTON, SIMPLE_CORNER_BUTTON, SIMPLE_RAIL_BUTTON, SIMPLE_ROW_FOCUS, SIMPLE_TOP_BUTTON, SidebarSearchButton } from "./SidebarSimpleTop";
@@ -102,7 +101,6 @@ import { PinnedBotRoster, PinnedCircleThreadSection } from "./PinnedCircleThread
 import { archiveBotWithNotice, onArchiveNotice } from "./bot-archive";
 import { ArchivedBotsPanel, botConfirmProps, type BotConfirmKind } from "./ArchivedBotsPanel"; import { MovedBotRows } from "./MoveToTeam"; import { MovedToMyCloudRow } from "./MoveToMyCloud";
 import { NewRoomPanel } from "./SidebarNewRoomPanel";
-import { clampMenuPosition } from "@/lib/clamp-menu-position";
 import { SectionPicker } from "./SidebarSectionPicker";
 
 export { PinnedBotCircle, PinnedCircleThreadPanel, PinnedCircleThreadSection } from "./PinnedCircleThreads";
@@ -228,10 +226,13 @@ function RoomContextMenu({
   onMoveToSection: (groupId: string) => void;
   onDelete: (groupId: string) => void;
 }) {
-  const motion = useHeldMenuMotion(menu);
-  const shown = motion.value;
   const dispatch = useStoreDispatch(), store = useStoreRef();
   const remoteClient = window.ogb?.remoteClient?.active === true;
+  const presence = usePresence(Boolean(menu), 150);
+  const held = useRef(menu);
+  if (menu) held.current = menu;
+  else if (!presence.mounted) held.current = null;
+  const shown = presence.mounted ? (menu ?? held.current) : null;
   const group = useStoreSelector((s) => shown ? s.groups.find((g) => g.id === shown.groupId) : undefined);
   const [renaming, setRenaming] = useState(false);
   const [describing, setDescribing] = useState(false);
@@ -245,23 +246,8 @@ function RoomContextMenu({
     setRenaming(false);
     setDescribing(false);
   }, [menu]);
-  useEffect(() => {
-    if (!menu) return;
-    const onDown = (e: MouseEvent) => {
-      if (!(e.target instanceof Element) || !e.target.closest("[data-room-menu]")) onClose();
-    };
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("mousedown", onDown);
-    window.addEventListener("keydown", onKey);
-    window.addEventListener("blur", onClose);
-    return () => {
-      window.removeEventListener("mousedown", onDown);
-      window.removeEventListener("keydown", onKey);
-      window.removeEventListener("blur", onClose);
-    };
-  }, [menu, onClose]);
 
-  if (!motion.shown || !group || !shown) return null;
+  if (!group || !shown) return null;
   const isBotChat = Boolean(group.dm);
   const saveRename = () => {
     const name = nextRename(group.name, draft);
@@ -275,16 +261,15 @@ function RoomContextMenu({
     }
     onClose();
   };
-  const { left, top } = clampMenuPosition(shown.x, shown.y, 228, 220);
-  return createPortal(
-    <div
-      data-room-menu
-      data-sidebar
-      role="menu"
-      aria-label={t("sidebar.bot.actions", { name: group.name })}
-      onKeyDown={navigateThreadMenu}
-      style={{ top, left }}
-      className={cn("fixed z-40 w-[228px] overflow-hidden", MENU_SHEET, motion.className)} {...motion.exitProps}
+  return (
+    <BuiContextMenu
+      anchor={menu ? { x: menu.x, y: menu.y } : null}
+      onClose={onClose}
+      ariaLabel={t("sidebar.bot.actions", { name: group.name })}
+      width={228}
+      closeOnScroll={false}
+      closeOnBlur
+      dataAttributes={{ "data-room-menu": "", "data-sidebar": "" }}
     >
       {!remoteClient && describing ? (
         <div className="flex items-center gap-1 px-1.5 py-1">
@@ -306,7 +291,7 @@ function RoomContextMenu({
                 onClose();
               }
             }}
-            className="h-8 min-w-0 flex-1 text-[13.5px]"
+            className="h-8 min-w-0 flex-1 text-[13px]"
           />
           <BuiIconButton
             size="sm"
@@ -342,7 +327,7 @@ function RoomContextMenu({
                 onClose();
               }
             }}
-            className="h-8 min-w-0 flex-1 text-[13.5px]"
+            className="h-8 min-w-0 flex-1 text-[13px]"
           />
           <BuiIconButton
             size="sm"
@@ -363,13 +348,14 @@ function RoomContextMenu({
         <BuiButton
           variant="ghost"
           role="menuitem"
+          data-glide-row=""
           onClick={() => {
             setDraft(group.name);
             setRenaming(true);
           }}
-          className={cn(MENU_ITEM, "font-normal text-bui-ink")}
+          className="bui-menu-item"
         >
-          <Pencil size={16} className="text-bui-muted" />
+          <Pencil size={15} className="text-bui-muted" />
           {isBotChat ? t("sidebar.room.renameChat") : t("sidebar.room.renameChannel")}
         </BuiButton>
       ))}
@@ -377,13 +363,14 @@ function RoomContextMenu({
         <BuiButton
           variant="ghost"
           role="menuitem"
+          data-glide-row=""
           onClick={() => {
             setDescriptionDraft(group.description ?? "");
             setDescribing(true);
           }}
-          className={cn(MENU_ITEM, "font-normal text-bui-ink")}
+          className="bui-menu-item"
         >
-          <TextQuote size={16} className="text-bui-muted" />
+          <TextQuote size={15} className="text-bui-muted" />
           {t("sidebar.room.setDescription")}
         </BuiButton>
       )}
@@ -391,43 +378,50 @@ function RoomContextMenu({
         <BuiButton
           variant="ghost"
           role="menuitem"
+          data-glide-row=""
           onClick={() => {
             onClose();
             onMoveToSection(group.id);
           }}
-          className={cn(MENU_ITEM, "font-normal text-bui-ink")}
+          className="bui-menu-item"
         >
-          <FolderPlus size={16} className="text-bui-muted" />
+          <FolderPlus size={15} className="text-bui-muted" />
           {t("sidebar.section.moveToContext")}
         </BuiButton>
       )}
       <BuiButton
         variant="ghost"
         role="menuitem"
+        data-glide-row=""
         onClick={() => {
           void copyText(group.threadId);
           onClose();
         }}
-        className={cn(MENU_ITEM, "font-normal text-bui-ink")}
+        className="bui-menu-item"
       >
-        <ClipboardCopy size={16} className="text-bui-muted" />
+        <ClipboardCopy size={15} className="text-bui-muted" />
         {t("sidebar.copyConversationId")}
       </BuiButton>
-      {!remoteClient && <BuiButton
-        variant="ghost"
-        danger
-        role="menuitem"
-        onClick={() => {
-          onClose();
-          onDelete(group.id);
-        }}
-        className={cn(MENU_ITEM, "font-normal text-bui-danger")}
-      >
-        <Trash2 size={16} />
-        {isBotChat ? t("sidebar.room.deleteChat") : t("sidebar.room.deleteChannel")}
-      </BuiButton>}
-    </div>,
-    document.body,
+      {!remoteClient && (
+        <>
+          <div role="separator" className="bui-menu-divider" />
+          <BuiButton
+            variant="ghost"
+            danger
+            role="menuitem"
+            data-glide-row=""
+            onClick={() => {
+              onClose();
+              onDelete(group.id);
+            }}
+            className="bui-menu-item bui-menu-item-danger"
+          >
+            <Trash2 size={15} />
+            {isBotChat ? t("sidebar.room.deleteChat") : t("sidebar.room.deleteChannel")}
+          </BuiButton>
+        </>
+      )}
+    </BuiContextMenu>
   );
 }
 
@@ -1072,7 +1066,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
   const pinnedThreads = crossBotPinnedThreads(state.bots, state.groups, state.pendingQueued);
   const pendingBotUndo = teamFeedback?.restoreBot;
   const botRow = (bot: Bot) => botRowProps(state, dispatch, bot, { density, phoneHome: phone, onMenu: setMenu, renameRequest: renameRequest?.botId === bot.id ? renameRequest.nonce : 0, departmentDrag: departmentNaming.row(bot), departmentTarget: departmentNaming.rowTarget(bot.id) });
-  const plusItem = cn(MENU_ITEM, "font-normal text-bui-ink"), newBotHere = useNewBotHereLabel();
+  const plusItem = "bui-menu-item", newBotHere = useNewBotHereLabel();
   const restoreToggleFocus = useRef(false);
   const sidebarToggleLabel = t(rail ? "sidebar.expand" : "sidebar.collapse");
   const sidebarToggle = (
@@ -1105,13 +1099,13 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
     </BuiButton>
     {plusMotion.shown && (
       <>
-        <div role="menu" aria-label={remoteClient ? t("sidebar.new") : t("sidebar.newOrShare")} onKeyDown={navigateThreadMenu} className={cn(
-          "absolute z-40 w-max min-w-[200px] overflow-hidden", MENU_SHEET,
-          rail ? "bottom-0 left-full ml-4" : "top-full right-0 mt-1.5 max-w-[calc(100vw_-_48px)] md:max-w-[calc(min(var(--sidebar-width),var(--sidebar-max))_-_48px)]",
-          plusMotion.className,
+        <GlideMenu rowSelector="[role^=menuitem],.bui-menu-item,[data-glide-row]" role="menu" aria-label={remoteClient ? t("sidebar.new") : t("sidebar.newOrShare")} onKeyDown={navigateThreadMenu} data-state={plusMotion.closing ? "closed" : "open"} className={cn(
+          "bui-menu-popup z-40 w-max min-w-[200px] overflow-hidden",
+          rail ? "bottom-0 left-full ml-4" : "bui-menu-popup-right top-full right-0 mt-1.5 max-w-[calc(100vw_-_48px)] md:max-w-[calc(min(var(--sidebar-width),var(--sidebar-max))_-_48px)]",
         )} {...plusMotion.exitProps}>
           <BuiButton
             variant="ghost"
+            data-glide-row=""
             onClick={() => {
               setPlusOpen(false);
               setNewChatOpen(true);
@@ -1119,20 +1113,22 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
             role="menuitem"
             className={plusItem}
           >
-            <MessageSquarePlus size={16} className="text-bui-muted" />
+            <MessageSquarePlus size={15} className="text-bui-muted" />
             {t("sidebar.newChat.title")}
           </BuiButton>
           {(teamSettingsAllowed !== false || state.config?.team) && <BuiButton
             variant="ghost"
+            data-glide-row=""
             onClick={() => { setPlusOpen(false); dispatch({ type: "newBot" }); }}
             role="menuitem"
             className={plusItem}
           >
-            <BotIcon size={16} className="text-bui-muted" />
+            <BotIcon size={15} className="text-bui-muted" />
             <span className="flex-1 text-start">{newBotHere ?? t("sidebar.newBotSimple")}</span>
           </BuiButton>}{(teamSettingsAllowed !== false || state.config?.team) && newBotHere && <NewBotOtherPlaceItem itemClass={plusItem} onClose={() => setPlusOpen(false)} />}
           <BuiButton
             variant="ghost"
+            data-glide-row=""
             onClick={() => {
               setPlusOpen(false);
               setNewRoom(true);
@@ -1140,24 +1136,25 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
             role="menuitem"
             className={plusItem}
           >
-            <Users size={16} className="text-bui-muted" />{t("sidebar.newChannel.title")}
+            <Users size={15} className="text-bui-muted" />{t("sidebar.newChannel.title")}
           </BuiButton>
-          {!remoteClient && teamSettingsAllowed !== false && <BuiButton variant="ghost" onClick={() => { setPlusOpen(false); setNewTeam(true); }} role="menuitem" className={plusItem}>
-            <FolderPlus size={16} className="text-bui-muted" />{t("sidebar.addDepartment")}
+          {!remoteClient && teamSettingsAllowed !== false && <BuiButton variant="ghost" data-glide-row="" onClick={() => { setPlusOpen(false); setNewTeam(true); }} role="menuitem" className={plusItem}>
+            <FolderPlus size={15} className="text-bui-muted" />{t("sidebar.addDepartment")}
           </BuiButton>}
           {!remoteClient && <>
           {teamSettingsAllowed !== false && <BuiButton
             variant="ghost"
+            data-glide-row=""
             onClick={() => { setPlusOpen(false); setTeamLibraryOpen(true); }}
             role="menuitem"
             className={plusItem}
           >
-            <LayoutTemplate size={16} className="text-bui-muted" />
+            <LayoutTemplate size={15} className="text-bui-muted" />
             {t("sidebar.teamLibrary")}
           </BuiButton>}
-          {teamSettingsAllowed !== false && <BuiButton variant="ghost" onClick={() => { setPlusOpen(false); setImportUrl(""); }} role="menuitem" className={plusItem}><FolderInput size={16} className="text-bui-muted" />{t("sidebar.import")}</BuiButton>}
+          {teamSettingsAllowed !== false && <BuiButton variant="ghost" data-glide-row="" onClick={() => { setPlusOpen(false); setImportUrl(""); }} role="menuitem" className={plusItem}><FolderInput size={15} className="text-bui-muted" />{t("sidebar.import")}</BuiButton>}
           </>}
-        </div>
+        </GlideMenu>
       </>
     )}
     </div>

@@ -46,13 +46,17 @@ describe("the Move from Grok Bot popup", () => {
   });
 
   it("Escape closes it, and Tab stays inside", async () => {
-    await key("Tab");
-    expect(document.activeElement).toBe(button("Not now"));
-    await key("Tab", { shiftKey: true });
-    await key("Tab", { shiftKey: true });
-    expect(document.activeElement).toBe(button("Close"));
-    await key("Escape");
-    expect(onDone).toHaveBeenCalledExactlyOnceWith("close");
+    const rects = vi.spyOn(HTMLElement.prototype, "getClientRects").mockReturnValue(Object.assign([new DOMRect()], { item: () => new DOMRect() }));
+    try {
+      await key("Tab", { shiftKey: true });
+      expect(document.activeElement).toBe(button("Close"));
+      await key("Tab");
+      expect(document.activeElement).toBe(button("Let's start"));
+      await key("Escape");
+      expect(onDone).toHaveBeenCalledExactlyOnceWith("close");
+    } finally {
+      rects.mockRestore();
+    }
   });
 
   it("a click outside doesn't end it for good", async () => {

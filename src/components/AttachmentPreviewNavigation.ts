@@ -146,7 +146,7 @@ export function usePreviewGestures(
     }
 
     function wheel(event: WheelEvent) {
-      if (event.target instanceof Element && event.target.closest("[role=group]")) return;
+      if (event.target instanceof Element && event.target.closest("[role=group], [role=menu]")) return;
       const { deltaMode, ctrlKey, clientX, clientY } = event;
       const unit = deltaMode === 1 ? 16 : deltaMode === 2 ? view.clientHeight : 1;
       const x = event.deltaX * unit, y = event.deltaY * unit;
@@ -207,7 +207,7 @@ export function usePreviewGestures(
 
   const handlers = {
     onPointerDown(event: PointerEvent<HTMLDivElement>) {
-      if (event.button !== 0 || (event.target instanceof Element && event.target.closest("button, a, [role=group]"))) return;
+      if (event.button !== 0 || (event.target instanceof Element && event.target.closest("button, a, [role=group], [role=menu]"))) return;
       const point = { x: event.clientX, y: event.clientY };
       points.current.set(event.pointerId, point);
       if (points.current.size === 1) {
@@ -275,7 +275,7 @@ export function usePreviewGestures(
   };
 
   function tapSurface(event: MouseEvent<HTMLDivElement>) {
-    if (event.target instanceof Element && event.target.closest("button, a, [role=group]")) return;
+    if (event.target instanceof Element && event.target.closest("button, a, [role=group], [role=menu]")) return;
     if (event.detail === 0) { clearTap(); dismiss(); return; }
     if (tap.current !== null) {
       clearTap();

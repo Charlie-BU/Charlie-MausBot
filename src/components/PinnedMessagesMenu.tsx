@@ -1,16 +1,11 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Pin, PinOff } from "lucide-react";
-import { BuiButton } from "@/beautiful";
+import { BuiButton, BuiDropdown } from "@/beautiful";
 import type { Message } from "@/state/store";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { peerLine } from "@/lib/peer-message";
 import { citationPreviewText } from "@/lib/citations";
-import { isTypeaheadKey, typeaheadMatch, typeaheadText, type Typeahead } from "@/lib/menu-keys";
-import { usePopoverDismiss } from "@/hooks/use-popover-dismiss";
-import { useMenuMotion } from "./MenuMotion";
-import { MENU_LABEL, MENU_SHEET, SIMPLE_MENU_META, SIMPLE_MENU_ROW } from "./menu-recipe";
-import { nextMenuIndex } from "./SidebarPopoverMenu";
 
 export type PinnedPreview = { id: string; sender: string; text: string };
 
@@ -30,16 +25,9 @@ export function PinnedMessagesMenu({ pins, onJump, onUnpin, triggerClassName }: 
   triggerClassName?: string;
 }) {
   const [open, setOpen] = useState(false);
-  const motion = useMenuMotion(open);
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
-  const menu = useRef<HTMLDivElement>(null);
-  const typed = useRef<Typeahead | null>(null);
   const close = () => { setOpen(false); trigger.current?.focus(); };
-  usePopoverDismiss(open, root, close);
-  useEffect(() => {
-    if (open) menu.current?.querySelector<HTMLElement>("[role=menuitem]")?.focus();
-  }, [open]);
   const empty = pins.length === 0;
   useEffect(() => {
     if (empty) setOpen(false);
@@ -58,26 +46,51 @@ export function PinnedMessagesMenu({ pins, onJump, onUnpin, triggerClassName }: 
     onUnpin?.(messageId);
   };
 
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === "Tab") {
-      event.preventDefault();
-      close();
-      return;
-    }
-    const items = Array.from(menu.current?.querySelectorAll<HTMLElement>("[role=menuitem]") ?? []);
-    const at = items.indexOf(document.activeElement as HTMLElement);
-    let next = nextMenuIndex(event.key, at, items.length);
-    if (next === null && isTypeaheadKey(event)) {
-      typed.current = typeaheadText(typed.current, event.key, event.timeStamp);
-      next = typeaheadMatch(items.map((item) => item.getAttribute("aria-label") ?? item.textContent ?? ""), at, typed.current.text);
-    }
-    if (next === null) return;
-    event.preventDefault();
-    items[next]?.focus();
-  };
-
   return (
-    <div ref={root} data-pinned-menu className="relative">
+    <BuiDropdown
+      open={open}
+      onOpenChange={setOpen}
+      rootRef={root}
+      rootDataAttributes={{ "data-pinned-menu": "" }}
+      align="end"
+      menuWidth={320}
+      initialFocus="first"
+      menuLabel={t("chat.pinnedMessages")}
+      menu={
+        <>
+          <div className="bui-menu-heading">{t("chat.pinnedMessages")}</div>
+          {pins.map((pin) => (
+            <div key={pin.id} className="flex items-start gap-1">
+              <BuiButton
+                variant="ghost"
+                role="menuitem"
+                data-glide-row=""
+                data-pinned-jump={pin.id}
+                title={t("chat.pinnedJump")}
+                onClick={() => { close(); onJump(pin.id); }}
+                className="bui-menu-item flex-1 flex-col items-start gap-0.5 py-1.5"
+              >
+                <span className="bui-action-detail truncate max-w-full">{pin.sender}</span>
+                <span dir="auto" className="line-clamp-2 w-full [overflow-wrap:anywhere]">{pin.text}</span>
+              </BuiButton>
+              {onUnpin && (
+                <BuiButton
+                  variant="ghost"
+                  role="menuitem"
+                  data-glide-row=""
+                  aria-label={t("chat.unpinMessage")}
+                  title={t("chat.unpin")}
+                  onClick={() => unpin(pin.id)}
+                  className="bui-menu-item flex size-[30px] min-h-[30px] w-[30px] shrink-0 items-center justify-center p-0 text-bui-muted hover:text-bui-ink touch:size-10"
+                >
+                  <PinOff size={15} className="text-current" />
+                </BuiButton>
+              )}
+            </div>
+          ))}
+        </>
+      }
+    >
       <BuiButton
         variant="ghost"
         ref={trigger}
@@ -90,45 +103,6 @@ export function PinnedMessagesMenu({ pins, onJump, onUnpin, triggerClassName }: 
       >
         <Pin size={16} />
       </BuiButton>
-      {motion.shown && (
-        <div
-          ref={menu}
-          role="menu"
-          aria-label={t("chat.pinnedMessages")}
-          onKeyDown={onKeyDown}
-          className={cn("absolute end-0 top-full z-40 mt-1.5 w-80 max-w-[calc(100vw-1rem)]", MENU_SHEET, motion.className)}
-          {...motion.exitProps}
-        >
-          <div className={MENU_LABEL}>{t("chat.pinnedMessages")}</div>
-          {pins.map((pin) => (
-            <div key={pin.id} className="flex items-start gap-1">
-              <BuiButton
-                variant="ghost"
-                role="menuitem"
-                data-pinned-jump={pin.id}
-                title={t("chat.pinnedJump")}
-                onClick={() => { close(); onJump(pin.id); }}
-                className={cn(SIMPLE_MENU_ROW, "h-auto flex-1 flex-col items-start gap-0 py-1.5 font-normal whitespace-normal")}
-              >
-                <span className={SIMPLE_MENU_META}>{pin.sender}</span>
-                <span dir="auto" className="line-clamp-2 w-full [overflow-wrap:anywhere]">{pin.text}</span>
-              </BuiButton>
-              {onUnpin && (
-                <BuiButton
-                  variant="ghost"
-                  role="menuitem"
-                  aria-label={t("chat.unpinMessage")}
-                  title={t("chat.unpin")}
-                  onClick={() => unpin(pin.id)}
-                  className="flex size-[30px] shrink-0 items-center justify-center rounded-md p-0 text-bui-muted hover:bg-bui-hover hover:text-bui-ink focus:bg-bui-hover focus:text-bui-ink touch:size-10"
-                >
-                  <PinOff size={16} />
-                </BuiButton>
-              )}
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
+    </BuiDropdown>
   );
 }

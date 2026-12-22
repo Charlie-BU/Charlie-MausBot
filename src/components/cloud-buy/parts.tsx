@@ -5,7 +5,7 @@ import { cn } from "@/lib/cn";
 import { cloudColorFill } from "@/lib/cloud-look";
 import { t } from "@/lib/i18n";
 
-export const SHEET = "rounded-2xl bg-bui-surface text-bui-ink shadow-bui-modal";
+export const SHEET = "rounded-bui-window bg-bui-surface text-bui-ink shadow-bui-modal";
 export const SCREEN = "flex flex-col gap-5 px-6 pb-6 pt-5";
 /** The close button over a night card: light ink on the sky. */
 export const ON_NIGHT = "group-has-[[data-night-card]]/sheet:[color-scheme:var(--code-color-scheme)] group-has-[[data-night-card]]/sheet:text-(--cloud-night-ink-quiet) group-has-[[data-night-card]]/sheet:hover:bg-[rgb(255_255_255/0.15)] group-has-[[data-night-card]]/sheet:hover:text-(--cloud-night-ink)";

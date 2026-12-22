@@ -1,11 +1,10 @@
-import { useMemo, useRef, type ReactNode } from "react";
-import { overlayPortal as createPortal } from "@/components/ModalPresence";
+import { useMemo, type ReactNode } from "react";
+import { useOverlayPhase } from "@/components/ModalPresence";
 import { AudioLines, Check, Minus, X } from "lucide-react";
-import { BuiButton, useBuiScope } from "@/beautiful";
+import { BuiIconButton, BuiModal } from "@/beautiful";
 
 import { formatCallDuration } from "../../shared/live-call";
 import { stripLeakedSystemHarnessMessages } from "../../shared/system-message-guard";
-import { useModalDialog } from "@/hooks/use-modal-dialog";
 import { callConversation, type CallConversationEntry, type CallRecordLine } from "@/lib/call-record";
 import { intlLocale, t } from "@/lib/i18n";
 import { activityStepLabel } from "@/lib/live-activity";
@@ -93,9 +92,7 @@ export function CallSheet({ message, transcript, botName, threadId, busy, partia
   partial: boolean;
   onClose: () => void;
 }) {
-  const dialog = useRef<HTMLDivElement>(null);
-  const scope = useBuiScope("fixed inset-0 z-50 flex items-center justify-center bg-bui-scrim p-4 sm:p-6");
-  useModalDialog(dialog, onClose);
+  const phase = useOverlayPhase();
   const call = message.call;
   const callId = call?.callId;
   const spoken = call?.spoken;
@@ -103,55 +100,48 @@ export function CallSheet({ message, transcript, botName, threadId, busy, partia
   if (!call) return null;
   const title = call.title?.trim() || t("chat.callRecord.title", { name: botName });
   const when = new Date(call.startedAt || call.endedAt).toLocaleString(intlLocale(), { dateStyle: "medium", timeStyle: "short" });
-  return createPortal(
-    <div
-      {...scope}
-      onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}
+  return (
+    <BuiModal
+      open={phase !== "out"}
+      composed
+      closable={false}
+      width={640}
+      labelledBy="call-sheet-title"
+      dataAttributes={{ "data-testid": "call-sheet" }}
+      className="max-h-[min(720px,calc(100dvh-2rem))] overflow-hidden"
+      onClose={onClose}
     >
-      <div
-        ref={dialog}
-        role="dialog"
-        tabIndex={-1}
-        aria-modal="true"
-        aria-labelledby="call-sheet-title"
-        data-testid="call-sheet"
-        className="animate-pop-in flex max-h-[min(720px,calc(100dvh-2rem))] w-full max-w-[640px] flex-col overflow-hidden rounded-bui-window border border-bui-strong bg-bui-elevated text-bui-ink shadow-bui-overlay"
-        style={{ outline: "none" }}
-      >
-        <header className="flex items-start justify-between gap-4 border-b border-dashed border-bui-line px-5 pb-3.5 pt-4">
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5 text-[11px] font-semibold text-bui-link">
-              <AudioLines size={13} aria-hidden="true" />
-              <span>{t("chat.callSheet.kicker")}</span>
-            </div>
-            <h2 id="call-sheet-title" className="mt-0.5 truncate text-[16px] font-semibold">{title}</h2>
-            <p className="mt-0.5 text-[13px] tabular-nums text-bui-muted">{`${formatCallDuration(call.seconds)} · ${when}`}</p>
+      <header className="flex items-start justify-between gap-4 border-b border-dashed border-bui-line px-5 pb-3.5 pt-4">
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-bui-link">
+            <AudioLines size={13} aria-hidden="true" />
+            <span>{t("chat.callSheet.kicker")}</span>
           </div>
-          <BuiButton
-            variant="ghost"
-            onClick={onClose}
-            aria-label={t("common.close")}
-            className="flex size-8 shrink-0 items-center justify-center rounded-lg p-0 text-bui-muted interaction:bg-bui-hover hover:text-bui-ink"
-          >
-            <X size={17} />
-          </BuiButton>
-        </header>
-        <div className="bui-scroll min-h-0 flex-1 overflow-y-auto px-5 py-4">
-          {partial && <p className="mb-3 text-center text-[12px] text-bui-faint">{t("chat.callRecord.partial")}</p>}
-          {blocks.length === 0 ? (
-            <p className="py-10 text-center text-[13px] text-bui-muted">{t("chat.callSheet.empty")}</p>
-          ) : (
-            <div className="flex flex-col gap-2.5">
-              {blocks.map((block) => <SheetBlock key={block.id} block={block} busy={busy} threadId={threadId} />)}
-            </div>
-          )}
+          <h2 id="call-sheet-title" className="mt-0.5 truncate text-[16px] font-semibold">{title}</h2>
+          <p className="mt-0.5 text-[13px] tabular-nums text-bui-muted">{`${formatCallDuration(call.seconds)} · ${when}`}</p>
         </div>
-        <footer className="border-t border-bui-soft bg-bui-inset px-5 py-3 text-[12px] text-bui-faint">
-          {t(spoken?.length ? "chat.callSheet.keptSpoken" : "chat.callSheet.kept", { name: botName })}
-        </footer>
+        <BuiIconButton
+          size="sm"
+          onClick={onClose}
+          label={t("common.close")}
+          icon={<X size={17} />}
+          className="shrink-0"
+        />
+      </header>
+      <div className="bui-scroll min-h-0 flex-1 overflow-y-auto px-5 py-4">
+        {partial && <p className="mb-3 text-center text-[12px] text-bui-faint">{t("chat.callRecord.partial")}</p>}
+        {blocks.length === 0 ? (
+          <p className="py-10 text-center text-[13px] text-bui-muted">{t("chat.callSheet.empty")}</p>
+        ) : (
+          <div className="flex flex-col gap-2.5">
+            {blocks.map((block) => <SheetBlock key={block.id} block={block} busy={busy} threadId={threadId} />)}
+          </div>
+        )}
       </div>
-    </div>,
-    document.body,
+      <footer className="border-t border-bui-soft bg-bui-inset px-5 py-3 text-[12px] text-bui-faint">
+        {t(spoken?.length ? "chat.callSheet.keptSpoken" : "chat.callSheet.kept", { name: botName })}
+      </footer>
+    </BuiModal>
   );
 }
 

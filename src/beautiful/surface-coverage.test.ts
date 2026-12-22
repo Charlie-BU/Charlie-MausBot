@@ -174,3 +174,12 @@ it.each(surfaces)("%s keeps controls and colors in Beautiful UI", file => {
   const controls = [...source.matchAll(/<(button|input|select|textarea|details|summary|dialog)\b/g)].map(m => m[1]);
   expect(controls).toEqual(directControls[file] ?? []);
 });
+
+it("keeps retired legacy menu and modal recipes out of src/", () => {
+  const retired = /\b(?:menu-recipe|use-modal-dialog|useModalDialog|popover-surface|menu-surface|DialogTitle)\b|--(?:radius-menu|menu-shadow)/;
+  const offenders = readdirSync("src", { recursive: true, encoding: "utf8" })
+    .map(file => file.replaceAll("\\", "/"))
+    .filter(file => /\.(?:ts|tsx|css)$/.test(file) && !file.endsWith(".test.ts") && !file.endsWith(".test.tsx"))
+    .filter(file => retired.test(readFileSync(`src/${file}`, "utf8")));
+  expect(offenders).toEqual([]);
+});

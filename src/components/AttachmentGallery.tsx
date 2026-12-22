@@ -1,4 +1,4 @@
-import { BuiButton } from "@/beautiful";
+import { BuiButton, isFrontModal, renderPortal, useBuiScope, useModalFocus, usePortalHost } from "@/beautiful";
 // Security: local files and videos load only after an explicit action, through the server's exact-message file
 // authorization.
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -23,8 +23,7 @@ import {
   type MessageAttachmentContext,
   type PreviewImage,
 } from "./AttachmentPreview";
-import { useModalDialog } from "@/hooks/use-modal-dialog";
-import { overlayPortal } from "./ModalPresence";
+import { imeComposing } from "@/lib/send-key";
 import { SaveIconButton } from "./HtmlFilePreview";
 import { useRevealOriginalMenu } from "./RevealOriginalMenu";
 
@@ -305,7 +304,9 @@ function VideoPreviewDialog({ file, message, onClose }: {
   message: MessageAttachmentContext;
   onClose: () => void;
 }) {
-  const dialog = useRef<HTMLDivElement>(null);
+  const host = usePortalHost();
+  const dialog = useModalFocus<HTMLDivElement>(true, undefined, host);
+  const scope = useBuiScope("fixed inset-0 z-[70] flex items-center justify-center overflow-hidden overscroll-none bg-bui-media text-bui-paper outline-none");
   const video = useRef<HTMLVideoElement>(null);
   const [preview, setPreview] = useState<string>();
   const [error, setError] = useState("");
@@ -313,7 +314,17 @@ function VideoPreviewDialog({ file, message, onClose }: {
   const [attempt, setAttempt] = useState(0);
   const { path, name } = file;
   const { threadId, messageId } = message;
-  useModalDialog(dialog, onClose);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented || imeComposing(event)) return;
+      if (!dialog.current || !isFrontModal(dialog.current)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
   useEffect(() => {
     const controller = new AbortController();
     let blobUrl: string | undefined;
@@ -339,12 +350,12 @@ function VideoPreviewDialog({ file, message, onClose }: {
     if (player) player.focus();
     else dialog.current?.focus();
     return () => player?.pause();
-  }, [preview, error]);
+  }, [preview, error, dialog]);
 
   const label = t("attach.previewVideo", { name });
-  return overlayPortal(
+  return renderPortal(
     <div ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-label={label} data-overlay-fade="in"
-      className="fixed inset-0 z-[70] flex items-center justify-center overflow-hidden overscroll-none bg-bui-media text-bui-paper outline-none"
+      {...scope}
       onClick={event => {
         event.stopPropagation();
         if (event.target === event.currentTarget) onClose();
@@ -370,7 +381,7 @@ function VideoPreviewDialog({ file, message, onClose }: {
         <BuiButton variant="ghost" size="sm" aria-label={t("attach.closeVideo")} onClick={onClose}
           className="size-10 rounded-full bg-bui-paper/10 text-bui-paper hover:bg-bui-paper/20 hover:text-bui-paper" icon={<X size={20} />} />
       </div>
-    </div>, document.body,
+    </div>, host,
   );
 }
 

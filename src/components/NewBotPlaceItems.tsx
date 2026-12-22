@@ -8,7 +8,6 @@ import { aiLabel, newBotDifference, newBotInOtherPlace, readNewBotChoice, usePla
 import type { InstanceInfo } from "@/state/store";
 import { useStoreSelector } from "@/state/store-select";
 import { engineReady, providerName } from "./EngineLibrary";
-import { SIMPLE_MENU_META } from "./menu-recipe";
 
 const label = (home: BotHome): string => t(home === "cloud" ? "sidebar.newBotOn.cloud" : "sidebar.newBotOn.computer");
 const list = (names: readonly string[]): string => new Intl.ListFormat(undefined, { style: "short", type: "conjunction" }).format(names);
@@ -35,7 +34,7 @@ export function useNewBotHereLabel(): string | null {
 }
 
 /** The ＋'s second New bot item, for the other place, with the one line that says what differs there. */
-export function NewBotOtherPlaceItem({ itemClass, onClose }: { itemClass: string; onClose(): void }) {
+export function NewBotOtherPlaceItem({ itemClass = "", onClose }: { itemClass?: string; onClose(): void }) {
   const together = usePlacesTogether();
   const other = together?.on ? together.other?.home ?? null : null;
   const hereAis = useStoreSelector((state) => state.instances.filter(readyForNewBot).map((instance) => aiLabel(instance.displayName, instance.driverKind, engineName)), (a, b) => a.join("\n") === b.join("\n"));
@@ -50,12 +49,12 @@ export function NewBotOtherPlaceItem({ itemClass, onClose }: { itemClass: string
   const unable = together?.other?.newBot === false;
   const line = unable ? t("sidebar.newBotOn.needsUpdate") : differenceLine(hereAis, choice);
   return (
-    <BuiButton data-glide-row="" variant="ghost" role="menuitem" data-new-bot-home={other} disabled={unable} className={`bui-menu-item ${itemClass} disabled:cursor-default disabled:opacity-50 disabled:hover:bg-transparent`}
+    <BuiButton data-glide-row={unable ? undefined : ""} variant="ghost" role="menuitem" data-new-bot-home={other} disabled={unable} className={`bui-menu-item ${itemClass}`.trim()}
       onClick={() => { onClose(); newBotInOtherPlace(); }}>
-      {other === "cloud" ? <Cloud size={16} className="shrink-0 text-bui-muted" /> : <BotIcon size={16} className="shrink-0 text-bui-muted" />}
+      {other === "cloud" ? <Cloud size={15} className="shrink-0 text-bui-muted" /> : <BotIcon size={15} className="shrink-0 text-bui-muted" />}
       <span className="flex min-w-0 flex-1 flex-col">
         <span>{label(other)}</span>
-        {line && <span data-new-bot-differs="" className={`${SIMPLE_MENU_META} whitespace-normal`}>{line}</span>}
+        {line && <span data-new-bot-differs="" className="bui-action-detail whitespace-normal">{line}</span>}
       </span>
     </BuiButton>
   );

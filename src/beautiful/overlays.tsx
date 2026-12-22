@@ -1,5 +1,6 @@
 import { GlideMenu } from "./GlideMenu";
 import { useDialogResize } from "@/hooks/use-dialog-resize";
+import { clampMenuPosition } from "@/lib/clamp-menu-position";
 import { glassPopupFrameStyle } from "@/lib/glass-popup";
 import {
   useCallback,
@@ -10,6 +11,8 @@ import {
   useImperativeHandle,
   useRef,
   useState,
+  type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
   type SyntheticEvent,
   type RefObject,
@@ -82,7 +85,7 @@ export function BuiHoverPopover({
   );
 }
 
-function isFrontModal(element: HTMLElement) {
+export function isFrontModal(element: HTMLElement) {
   if (element.closest("[inert], [hidden]")) return false;
   const doc = element.ownerDocument;
   const native = doc.querySelector("dialog[open]");
@@ -93,8 +96,8 @@ function isFrontModal(element: HTMLElement) {
 
 function tabStops(dialog: HTMLElement) {
   return Array.from(dialog.querySelectorAll<HTMLElement>(
-    'a[href], button, input, select, textarea, iframe, [tabindex], [contenteditable="true"]',
-  )).filter((element) => element.tabIndex >= 0 && !element.matches(":disabled")
+    'a[href], button, input, select, textarea, iframe, summary, [tabindex], [contenteditable="true"]',
+  )).filter((element) => (element.tabIndex >= 0 || element.tagName === "SUMMARY") && element.getAttribute("tabindex") !== "-1" && !element.matches(":disabled")
     && !element.closest("[inert], [hidden]") && element.getClientRects().length > 0
     && getComputedStyle(element).visibility !== "hidden");
 }
@@ -137,10 +140,14 @@ export function useModalFocus<T extends HTMLElement>(open: boolean, returnFocusR
         (event.shiftKey ? last : first).focus();
       }
     };
+    const win = doc.defaultView;
+    const windowTab = (event: KeyboardEvent) => { if (!(event.target instanceof Node)) tab(event); };
     doc.addEventListener("keydown", tab);
+    win?.addEventListener("keydown", windowTab, true);
     return () => {
       unlock();
       doc.removeEventListener("keydown", tab);
+      win?.removeEventListener("keydown", windowTab, true);
       if (doc.activeElement && doc.activeElement !== doc.body && !dialog.contains(doc.activeElement)) return;
       const target = returnFocusRef?.current ?? (previous instanceof HTMLElement && previous !== doc.body
         && !dialog.contains(previous) ? previous : null);
@@ -343,13 +350,13 @@ function DialogSurface({
       if (escToExit && !locked) dismiss();
     };
     const doc = ref.current?.ownerDocument ?? document;
-    const win = doc.defaultView;
-    const windowKey = (event: globalThis.KeyboardEvent) => { if (!(event.target instanceof Node)) onKey(event); };
-    doc.addEventListener("keydown", onKey);
-    win?.addEventListener("keydown", windowKey, true);
+    const win = doc.defaultView ?? (typeof window !== "undefined" ? window : null);
+    const windowKey = (event: globalThis.KeyboardEvent) => { if (typeof Node === "undefined" || !(event.target instanceof Node)) onKey(event); };
+    doc.addEventListener?.("keydown", onKey);
+    win?.addEventListener?.("keydown", windowKey, true);
     return () => {
-      doc.removeEventListener("keydown", onKey);
-      win?.removeEventListener("keydown", windowKey, true);
+      doc.removeEventListener?.("keydown", onKey);
+      win?.removeEventListener?.("keydown", windowKey, true);
     };
   }, [open, locked, escToExit, ref, topLayer]);
 
@@ -460,9 +467,15 @@ export function BuiDropdown({
   block = false,
   menuLabel,
   menuId,
+  menuRole = "menu",
   menuClassName = "",
   menuWidth,
   estimatedHeight = 200,
+  initialFocus = "auto",
+  rootClassName,
+  rootDataAttributes,
+  menuDataAttributes,
+  rootRef: outerRootRef,
   children,
 }: {
   open: boolean;
@@ -471,15 +484,23 @@ export function BuiDropdown({
   block?: boolean;
   menuLabel?: string;
   menuId?: string;
+  menuRole?: "menu" | "dialog" | "group";
   menuClassName?: string;
   menuWidth?: number;
   estimatedHeight?: number;
-  align?: "left" | "right";
+  align?: "left" | "right" | "start" | "end";
   placement?: "top" | "bottom";
+  /** "auto": focus first item only when opened by keyboard; "first": always focus first item; "panel": focus popup container. */
+  initialFocus?: "auto" | "first" | "panel";
+  rootClassName?: string;
+  rootDataAttributes?: Record<`data-${string}`, string | boolean | undefined>;
+  menuDataAttributes?: Record<`data-${string}`, string | boolean | undefined>;
+  rootRef?: Ref<HTMLDivElement>;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const popupRef = useRef<HTMLDivElement>(null);
+  useImperativeHandle(outerRootRef, () => ref.current!, []);
   const navigate = useMenuNavigation();
   const focusEdge = useRef<"first" | "last" | null>(null);
   const portalHost = usePortalHost();
@@ -494,28 +515,36 @@ export function BuiDropdown({
     estimatedHeight,
   });
 
-  const scope = useBuiScope(`bui-menu-popup ${floating.side === "top" ? "bui-menu-popup-top" : ""} ${align === "right" ? "bui-menu-popup-right" : ""} ${menuClassName}`);
+  const scope = useBuiScope(`bui-menu-popup bui-scroll ${floating.side === "top" ? "bui-menu-popup-top" : ""} ${floating.horizontal === "right" ? "bui-menu-popup-right" : ""} ${menuClassName}`);
   const enabled = () => Array.from(popupRef.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]:not(:disabled),button:not(:disabled)') ?? [])
     .filter(item => !item.closest('[inert], [hidden], [aria-disabled="true"]'));
   useLayoutEffect(() => {
-    if (!open || !focusEdge.current) return;
-    enabled().at(focusEdge.current === "first" ? 0 : -1)?.focus();
+    if (!open) return;
+    if (initialFocus === "panel") {
+      popupRef.current?.focus({ preventScroll: true });
+      focusEdge.current = null;
+      return;
+    }
+    const edge = focusEdge.current ?? (initialFocus === "first" ? "first" : null);
+    if (!edge) return;
+    enabled().at(edge === "first" ? 0 : -1)?.focus({ preventScroll: true });
     focusEdge.current = null;
-  }, [open]);
+  }, [open, initialFocus]);
   usePopupDismiss(open, ref, popupRef, () => onOpenChange(false), (event) => {
-    if (event.key === "Tab") {
+    if (event.key === "Tab" && menuRole === "menu") {
       event.preventDefault();
       ref.current?.querySelector("button")?.focus({ preventScroll: true });
       onOpenChange(false);
       return;
     }
-    if (!(event.target instanceof Element && event.target.closest("input, textarea, [contenteditable=true]"))) {
+    if (menuRole === "menu" && !(event.target instanceof Element && event.target.closest("input, textarea, select, [contenteditable=true]"))) {
       navigate(event, enabled());
     }
   });
 
   return (
-    <div ref={ref} style={{ position: "relative", display: "inline-flex", maxWidth: "100%", width: block ? "100%" : undefined }}
+    <div ref={ref} {...rootDataAttributes} className={rootClassName}
+      style={{ position: "relative", display: "inline-flex", maxWidth: "100%", width: block ? "100%" : undefined }}
       onClickCapture={event => {
         if (!open) focusEdge.current = event.detail === 0 ? "first" : null;
       }}
@@ -531,12 +560,15 @@ export function BuiDropdown({
       {children}
       {presence.mounted &&
         renderPortal(
-          <GlideMenu rowSelector="[role^=menuitem],button"
+          <GlideMenu rowSelector="[role^=menuitem],.bui-menu-item,[data-glide-row]"
             ref={popupRef}
             id={menuId}
-            role="menu"
+            role={menuRole}
+            tabIndex={initialFocus === "panel" ? -1 : undefined}
             aria-label={menuLabel}
+            data-look={menuRole === "menu" ? "menu" : undefined}
             data-state={presence.state}
+            {...menuDataAttributes}
             {...scope}
             {...presence.exitProps}
             style={menuWidth ? { ...floating.style, overflowY: "auto", ...(!block && { width: menuWidth }) } : floating.style}
@@ -546,5 +578,209 @@ export function BuiDropdown({
           host,
         )}
     </div>
+  );
+}
+
+export type BuiContextMenuCloseReason = "outside" | "escape" | "tab" | "scroll" | "blur";
+
+export interface BuiContextMenuProps {
+  /** Viewport coordinates where the menu opens; null closes it (preserving exit animation). */
+  anchor: { x: number; y: number } | null;
+  onClose: (reason?: BuiContextMenuCloseReason) => void;
+  ariaLabel: string;
+  id?: string;
+  role?: "menu" | "group" | "dialog";
+  minWidth?: number;
+  width?: number | string;
+  className?: string;
+  style?: CSSProperties;
+  returnFocusRef?: RefObject<HTMLElement | null>;
+  initialFocus?: "first" | "checked" | "none";
+  insideRef?: RefObject<{ contains: (target: Node | null) => boolean } | null>;
+  positionMenu?: (menu: HTMLDivElement) => { left: number; top: number; dir?: "ltr" | "rtl" };
+  closeOnScroll?: boolean;
+  closeOnBlur?: boolean;
+  busy?: boolean;
+  onKeyDown?: (event: ReactKeyboardEvent<HTMLDivElement>) => void;
+  onMouseDown?: (event: React.MouseEvent<HTMLDivElement>) => void;
+  onContextMenu?: (event: React.MouseEvent<HTMLDivElement>) => void;
+  dataAttributes?: Record<`data-${string}`, string | boolean | undefined>;
+  menuRef?: Ref<HTMLDivElement>;
+  children: ReactNode;
+}
+
+export function BuiContextMenu({
+  anchor,
+  onClose,
+  ariaLabel,
+  id,
+  role = "menu",
+  minWidth,
+  width,
+  className = "",
+  style,
+  returnFocusRef,
+  initialFocus = "first",
+  insideRef,
+  positionMenu,
+  closeOnScroll = true,
+  closeOnBlur = false,
+  busy,
+  onKeyDown,
+  onMouseDown,
+  onContextMenu,
+  dataAttributes,
+  menuRef: outerMenuRef,
+  children,
+}: BuiContextMenuProps) {
+  const open = anchor !== null;
+  const held = useRef(anchor);
+  if (anchor) held.current = anchor;
+  const shown = anchor ?? held.current;
+
+  const popupRef = useRef<HTMLDivElement>(null);
+  const portalHost = usePortalHost();
+  const host = returnFocusRef?.current?.closest<HTMLElement>("dialog[open]") ?? portalHost;
+  const presence = usePresence(open, 150);
+  useImperativeHandle(outerMenuRef, () => popupRef.current!, [presence.mounted]);
+  const navigate = useMenuNavigation();
+  const dismiss = useEffectEvent(onClose);
+  const positionMenuRef = useRef(positionMenu);
+  positionMenuRef.current = positionMenu;
+
+  useLayoutEffect(() => {
+    const menu = popupRef.current;
+    if (!presence.mounted || !open || !menu || !shown) return;
+    const place = () => {
+      if (positionMenuRef.current) {
+        const placed = positionMenuRef.current(menu);
+        menu.style.left = `${placed.left}px`;
+        menu.style.top = `${placed.top}px`;
+        if (placed.dir) menu.dir = placed.dir;
+        return;
+      }
+      const rect = menu.getBoundingClientRect();
+      const pos = clampMenuPosition(shown.x, shown.y, rect.width || menu.offsetWidth || 220, rect.height || menu.offsetHeight || 200);
+      menu.style.left = `${pos.left}px`;
+      menu.style.top = `${pos.top}px`;
+    };
+    place();
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(place) : null;
+    observer?.observe(menu);
+    window.addEventListener("resize", place);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", place);
+    };
+  }, [presence.mounted, open, shown?.x, shown?.y]);
+
+  const enabledItems = () =>
+    Array.from(popupRef.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]:not(:disabled), .bui-menu-item:not(:disabled), button:not(:disabled), a[href]') ?? [])
+      .filter((item) => !item.closest('[inert], [hidden], [aria-disabled="true"], [data-sidebar-popover-menu]'));
+
+  useEffect(() => {
+    if (!open) return;
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    if (initialFocus !== "none") {
+      const items = enabledItems();
+      const target = initialFocus === "checked"
+        ? items.find((item) => item.getAttribute("aria-checked") === "true") ?? items[0]
+        : items[0];
+      target?.focus({ preventScroll: true });
+    }
+    const inside = (target: EventTarget | null) => {
+      if (!(target instanceof Node)) return false;
+      if (popupRef.current?.contains(target) || insideRef?.current?.contains(target)) return true;
+      if (target instanceof Element && target.closest('[role="listbox"], [data-sidebar-popover-menu]')) return true;
+      return false;
+    };
+    const restore = () => {
+      const target = returnFocusRef?.current ?? opener;
+      if (target?.isConnected && !target.closest("[inert]")) target.focus({ preventScroll: true });
+    };
+    let pointerClosed = false;
+    const onPointerDown = (event: Event) => {
+      if (!inside(event.target)) {
+        pointerClosed = true;
+        dismiss("outside");
+      }
+    };
+    const onMouseDown = (event: Event) => {
+      if (pointerClosed) {
+        pointerClosed = false;
+        return;
+      }
+      if (!inside(event.target)) dismiss("outside");
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || isImeComposing(event)) return;
+      if (event.key === "Escape") {
+        if (document.querySelector('[role="listbox"]:not([inert], [inert] *), [data-sidebar-popover-menu]:not([inert], [inert] *)')) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const focused = popupRef.current?.contains(document.activeElement);
+        dismiss("escape");
+        if (focused || returnFocusRef?.current) restore();
+        return;
+      }
+      if (event.key === "Tab" && popupRef.current?.contains(event.target as Node)) {
+        if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable="true"], [role="listbox"], [data-sidebar-popover-menu]')) return;
+        event.preventDefault();
+        dismiss("tab");
+        restore();
+      }
+    };
+    const onScroll = (event: Event) => {
+      if (!closeOnScroll) return;
+      if (inside(event.target)) return;
+      dismiss("scroll");
+    };
+    const onBlur = () => { if (closeOnBlur) dismiss("blur"); };
+    document.addEventListener("pointerdown", onPointerDown, true);
+    document.addEventListener("mousedown", onMouseDown, true);
+    document.addEventListener("keydown", onKey, true);
+    if (closeOnScroll) window.addEventListener("scroll", onScroll, true);
+    if (closeOnBlur) window.addEventListener("blur", onBlur);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown, true);
+      document.removeEventListener("mousedown", onMouseDown, true);
+      document.removeEventListener("keydown", onKey, true);
+      if (closeOnScroll) window.removeEventListener("scroll", onScroll, true);
+      if (closeOnBlur) window.removeEventListener("blur", onBlur);
+    };
+  }, [open, initialFocus, closeOnScroll, closeOnBlur]);
+
+  const scope = useBuiScope(`bui-menu-popup bui-context-menu bui-scroll ${className}`);
+  if (!presence.mounted || !shown) return null;
+  const initialPos = typeof window !== "undefined"
+    ? clampMenuPosition(shown.x, shown.y, typeof width === "number" ? width : (minWidth ?? 220), 172)
+    : { left: shown.x, top: shown.y };
+
+  return renderPortal(
+    <GlideMenu
+      rowSelector="[role^=menuitem],.bui-menu-item,[data-glide-row]"
+      ref={popupRef}
+      id={id}
+      role={role}
+      aria-label={ariaLabel}
+      aria-busy={busy || undefined}
+      data-look="menu"
+      data-state={presence.state}
+      {...dataAttributes}
+      {...scope}
+      {...presence.exitProps}
+      style={{ left: initialPos.left, top: initialPos.top, ...(minWidth ? { minWidth } : {}), ...(width ? { width } : {}), ...style }}
+      onMouseDown={onMouseDown}
+      onContextMenu={onContextMenu}
+      onKeyDown={(event) => {
+        onKeyDown?.(event);
+        if (event.defaultPrevented || isImeComposing(event.nativeEvent)) return;
+        if (event.target instanceof Element && event.target.closest("input, textarea, select, [contenteditable=true], [data-sidebar-popover-menu]")) return;
+        navigate(event, enabledItems());
+      }}
+    >
+      {children}
+    </GlideMenu>,
+    host,
   );
 }

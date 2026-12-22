@@ -1,15 +1,13 @@
-import { createContext, use, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { createContext, Fragment, use, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Check, Copy, Ellipsis, Reply, X } from "lucide-react";
-import { BuiButton } from "@/beautiful";
+import { BuiButton, BuiContextMenu } from "@/beautiful";
 import { popoverClosesOnKey, usePopoverDismiss } from "@/hooks/use-popover-dismiss";
 import { cn } from "@/lib/cn";
 import { useCopyFeedback } from "@/lib/copy-text";
 import { t } from "@/lib/i18n";
-import { overlayPortal } from "./ModalPresence";
-import { MENU_ITEM, MENU_SHEET } from "./menu-recipe";
 import { StreamingReplyContext } from "@/state/live-reply";
 
-export const ACTION_ICON = { size: 16, strokeWidth: 1.5 } as const;
+export const ACTION_ICON = { size: 15, strokeWidth: 1.6 } as const;
 
 export const messageActionClass =
   "inline-flex size-7 items-center justify-center rounded-full p-0 text-bui-faint transition-colors hover:bg-bui-hover hover:text-bui-ink focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent";
@@ -21,6 +19,8 @@ export type MessageMenuItem = {
   onSelect: () => void;
   title?: string;
   disabled?: boolean;
+  danger?: boolean;
+  separatorBefore?: boolean;
   /** Offered only while the chat's turn is not running. */
   idleOnly?: boolean;
 };
@@ -64,7 +64,6 @@ export function MessageActions({
   const rootRef = useRef<HTMLDivElement>(null);
   const rowRef = useRef<HTMLElement | null>(null);
   const moreRef = useRef<HTMLButtonElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
   const [menuOpen, setMenuOpen] = useState(false);
   const [pointAt, setPointAt] = useState<{ x: number; y: number } | null>(null);
@@ -75,9 +74,6 @@ export function MessageActions({
   const [hovered, setHovered] = useState(false);
   const [keyboardFocus, setKeyboardFocus] = useState(false);
   const [tapped, setTapped] = useState(false);
-  const menuBoundary = useRef({
-    contains: (target: unknown) => target instanceof Node && Boolean(rootRef.current?.contains(target) || menuRef.current?.contains(target)),
-  });
   const mirrored = side === "user";
   const streaming = use(StreamingReplyContext);
   const shown = !streaming && (forceOpen || menuOpen || hovered || keyboardFocus || tapped);
@@ -155,21 +151,22 @@ export function MessageActions({
   }, []);
 
   usePopoverDismiss(tapped && !menuOpen, rowRef, () => setTapped(false));
-  usePopoverDismiss(menuOpen, menuBoundary, () => {
-    const focused = menuBoundary.current.contains(document.activeElement);
-    setMenuOpen(false);
-    if (focused) moreRef.current?.focus({ preventScroll: true });
-  });
 
-  useLayoutEffect(() => {
-    const sheet = menuRef.current;
+  const menuAnchor = menuOpen
+    ? (pointAt ?? (() => {
+      const rect = (moreRef.current ?? rootRef.current)?.getBoundingClientRect();
+      return { x: rect?.left ?? 0, y: rect?.bottom ?? 0 };
+    })())
+    : null;
+
+  const positionMenu = (sheet: HTMLDivElement) => {
     const tray = rootRef.current;
-    if (!menuOpen || !sheet || !tray) return;
+    if (!tray) return { left: pointAt?.x ?? 8, top: pointAt?.y ?? 8 };
     const anchor = (moreRef.current ?? tray).getBoundingClientRect();
     const { left, right } = tray.getBoundingClientRect();
     const { width, height } = sheet.getBoundingClientRect();
     const gutter = 8;
-    const gap = 4;
+    const gap = 6;
     const rtl = getComputedStyle(tray).direction === "rtl";
     const alignRight = mirrored !== rtl;
     const alignLeftX = pointAt?.x ?? left;
@@ -180,36 +177,11 @@ export function MessageActions({
       ? (alignRightX >= gutter ? alignRightX : alignLeftX)
       : (alignLeftX + width <= window.innerWidth - gutter ? alignLeftX : alignRightX);
     const y = ((!pointAt && preferMenuAbove) || below + height > window.innerHeight - gutter) && above >= gutter ? above : below;
-    sheet.style.left = `${Math.max(gutter, Math.min(x, window.innerWidth - width - gutter))}px`;
-    sheet.style.top = `${Math.max(gutter, Math.min(y, window.innerHeight - height - gutter))}px`;
-    sheet.dir = rtl ? "rtl" : "ltr";
-    sheet.querySelector<HTMLButtonElement>("[role=menuitem]:not(:disabled)")?.focus({ preventScroll: true });
-  }, [menuOpen, mirrored, pointAt, preferMenuAbove]);
-
-  useEffect(() => {
-    if (!menuOpen) return;
-    const close = (event: Event) => {
-      if (event.target instanceof Node && menuRef.current?.contains(event.target)) return;
-      setMenuOpen(false);
+    return {
+      left: Math.max(gutter, Math.min(x, window.innerWidth - width - gutter)),
+      top: Math.max(gutter, Math.min(y, window.innerHeight - height - gutter)),
+      dir: (rtl ? "rtl" : "ltr") as "rtl" | "ltr",
     };
-    window.addEventListener("scroll", close, true);
-    window.addEventListener("resize", close);
-    return () => {
-      window.removeEventListener("scroll", close, true);
-      window.removeEventListener("resize", close);
-    };
-  }, [menuOpen]);
-
-  const moveFocus = (event: KeyboardEvent<HTMLDivElement>) => {
-    const items = [...(menuRef.current?.querySelectorAll<HTMLButtonElement>("[role=menuitem]:not(:disabled)") ?? [])];
-    const index = items.indexOf(document.activeElement as HTMLButtonElement);
-    const next = event.key === "ArrowDown" ? index + 1 : event.key === "ArrowUp" ? index - 1 : event.key === "Home" ? 0 : event.key === "End" ? items.length - 1 : null;
-    if (next === null || !items.length) {
-      if (event.key === "Tab") setMenuOpen(false);
-      return;
-    }
-    event.preventDefault();
-    items[(next + items.length) % items.length]?.focus();
   };
 
   return (
@@ -249,20 +221,25 @@ export function MessageActions({
           <Ellipsis {...ACTION_ICON} aria-hidden="true" />
         </BuiButton>
       )}
-      {menuOpen && overlayPortal(
-        <div
-          ref={menuRef}
-          id={menuId}
-          role="menu" data-look="menu"
-          aria-label={t("chat.messageActions")}
-          onKeyDown={moveFocus}
-          className={cn("fixed z-40 min-w-52 max-w-[calc(100vw-1rem)] max-h-[calc(100dvh-1rem)] overflow-y-auto", MENU_SHEET)}
-        >
-          {menu.map((item) => (
+      <BuiContextMenu
+        anchor={menuAnchor}
+        onClose={() => setMenuOpen(false)}
+        id={menuId}
+        ariaLabel={t("chat.messageActions")}
+        minWidth={208}
+        returnFocusRef={moreRef}
+        insideRef={rootRef}
+        positionMenu={positionMenu}
+        dataAttributes={{ "data-look": "menu" }}
+      >
+        {menu.map((item, index) => (
+          <Fragment key={item.key}>
+            {item.separatorBefore && index > 0 && <div role="separator" className="bui-menu-divider" />}
             <BuiButton
-              key={item.key}
               variant="ghost"
+              danger={item.danger}
               role="menuitem"
+              data-glide-row=""
               disabled={item.disabled}
               title={item.title}
               onClick={() => {
@@ -270,15 +247,14 @@ export function MessageActions({
                 setMenuOpen(false);
                 moreRef.current?.focus();
               }}
-              className={cn(MENU_ITEM, "h-auto font-normal text-bui-ink focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60")}
+              className={cn("bui-menu-item", item.danger && "bui-menu-item-danger")}
             >
-              <span className="flex size-4 shrink-0 items-center justify-center text-bui-muted [&>svg]:size-4" aria-hidden="true">{item.icon}</span>
+              <span className={cn("flex size-4 shrink-0 items-center justify-center [&>svg]:size-[15px]", item.danger ? "text-current" : "text-bui-muted")} aria-hidden="true">{item.icon}</span>
               <span className="min-w-0 flex-1 truncate">{item.label}</span>
             </BuiButton>
-          ))}
-        </div>,
-        rootRef.current?.closest("dialog[open]") ?? document.body,
-      )}
+          </Fragment>
+        ))}
+      </BuiContextMenu>
     </div>
   );
 }

@@ -14,7 +14,7 @@ export function showDefaultBot(dispatch: (action: Action) => void, bot: Pick<Bot
   if (!shown) dispatch({ type: "notice", notice: { kind: "note", botName: null, text: t("defaultBot.hidden", { name: bot.name }) } });
 }
 
-export function HideDefaultBotItem({ bot, onDone, className = "flex w-full items-center gap-3 px-3.5 py-2 text-left text-[14px]" }: { bot: Bot; onDone: () => void; className?: string }) {
+export function HideDefaultBotItem({ bot, onDone, className }: { bot: Bot; onDone: () => void; className?: string }) {
   const { dispatch } = useStore();
   return (
     <BuiButton data-glide-row="" variant="ghost"
@@ -22,16 +22,16 @@ export function HideDefaultBotItem({ bot, onDone, className = "flex w-full items
       data-default-bot-hide=""
       onClick={() => { showDefaultBot(dispatch, bot, false); onDone(); }}
       data-bui-hint={t("defaultBot.hideHint")}
-      className={cn("bui-menu-item", className, "text-bui-ink interaction:bg-bui-hover")}
+      className={cn("bui-menu-item", className)}
     >
-      <EyeOff size={16} className="text-bui-muted" />
+      <EyeOff size={15} className="shrink-0 text-bui-muted" />
       {t("defaultBot.hide")}
     </BuiButton>
   );
 }
 
 /** Demotes the default bot to a regular bot: the mark is cleared server-side, so it can then be archived or deleted. */
-export function DemoteDefaultBotItem({ bot, onDone, className = "flex w-full items-center gap-3 px-3.5 py-2 text-left text-[14px]" }: { bot: Bot; onDone: () => void; className?: string }) {
+export function DemoteDefaultBotItem({ bot, onDone, className }: { bot: Bot; onDone: () => void; className?: string }) {
   const { dispatch } = useStore();
   return (
     <BuiButton data-glide-row="" variant="ghost"
@@ -42,9 +42,9 @@ export function DemoteDefaultBotItem({ bot, onDone, className = "flex w-full ite
         onDone();
       }}
       data-bui-hint={t("defaultBot.demoteHint")}
-      className={cn("bui-menu-item", className, "text-bui-ink interaction:bg-bui-hover")}
+      className={cn("bui-menu-item", className)}
     >
-      <UserMinus size={16} className="text-bui-muted" />
+      <UserMinus size={15} className="shrink-0 text-bui-muted" />
       {t("defaultBot.demote")}
     </BuiButton>
   );

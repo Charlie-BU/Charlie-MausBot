@@ -31,6 +31,7 @@ export function isReducedMotion(): boolean {
 }
 
 export function usePresence(open: boolean, durationMs = 180) {
+  const instant = isTestDom || isReducedMotion() || durationMs <= 0;
   const [mounted, setMounted] = useState(open);
 
   useEffect(() => {
@@ -39,15 +40,15 @@ export function usePresence(open: boolean, durationMs = 180) {
       return;
     }
     if (!mounted) return;
-    if (isTestDom || isReducedMotion() || durationMs <= 0) {
+    if (instant) {
       setMounted(false);
       return;
     }
     const timer = setTimeout(() => setMounted(false), durationMs);
     return () => clearTimeout(timer);
-  }, [open, mounted, durationMs]);
+  }, [open, mounted, durationMs, instant]);
 
-  return { mounted: open || mounted, state: open ? "open" : "closed", exitProps: open ? {} : { inert: true, "aria-hidden": true } };
+  return { mounted: instant ? open : open || mounted, state: open ? "open" : "closed", exitProps: open ? {} : { inert: true, "aria-hidden": true } };
 }
 
 const ThemeContext = createContext<BuiTheme | null>(null);
@@ -153,7 +154,7 @@ export function useFloatingPosition(
   anchorRef: { current: HTMLElement | null },
   open: boolean,
   options: {
-    align?: "left" | "right" | "center";
+    align?: "left" | "right" | "center" | "start" | "end";
     placement?: "top" | "bottom";
     matchWidth?: boolean;
     minWidth?: number;
@@ -162,9 +163,10 @@ export function useFloatingPosition(
   } = {},
 ) {
   const { align = "left", placement = "bottom", matchWidth = false, minWidth = 132, estimatedHeight = 220, popupRef } = options;
-  const [layout, setLayout] = useState<{ style: CSSProperties; side: "top" | "bottom" }>({
+  const [layout, setLayout] = useState<{ style: CSSProperties; side: "top" | "bottom"; horizontal: "left" | "right" | "center" }>({
     style: { position: "fixed", top: 0, left: 0, zIndex: 2000, marginTop: 0, marginBottom: 0 },
     side: placement,
+    horizontal: align === "right" || align === "end" ? "right" : align === "center" ? "center" : "left",
   });
 
   useLayoutEffect(() => {
@@ -206,16 +208,20 @@ export function useFloatingPosition(
         style.bottom = "auto";
       }
 
-      if (align === "right") {
+      const rtl = getComputedStyle(el).direction === "rtl";
+      const horizontal: "left" | "right" | "center" =
+        align === "start" ? (rtl ? "right" : "left") : align === "end" ? (rtl ? "left" : "right") : align;
+
+      if (horizontal === "right") {
         style.right = Math.max(8, Math.min(vw - rect.right, vw - width - 8));
         style.left = "auto";
       } else {
-        const left = align === "center" ? rect.left + (rect.width - width) / 2 : rect.left;
+        const left = horizontal === "center" ? rect.left + (rect.width - width) / 2 : rect.left;
         style.left = Math.max(8, Math.min(left, vw - width - 8));
         style.right = "auto";
       }
 
-      setLayout({ style, side });
+      setLayout({ style, side, horizontal });
     };
 
     update();
