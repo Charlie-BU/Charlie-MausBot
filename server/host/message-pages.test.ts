@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { PERSON_STOPPED_TURN_NAME } from "../../shared/client-cancel.ts";
+import { SIGNED_IN_AGAIN } from "../../shared/sign-in-notice.ts";
 import type { Message } from "../store.ts";
 import { messagePages, pageMessage, TOOL_OUTPUT_PREVIEW } from "./message-pages.ts";
 
@@ -121,4 +123,18 @@ it("keeps terminal failures while filtering ordinary tool calls", () => {
     activePathIndex: () => ({ messages: rows, positions: new Map(), leafId: "m1" }),
   });
   expect(pages.messagePage("t", 1, true)).toMatchObject({ messages: [failure], hasMore: false });
+});
+
+it("keeps a stopped reply and the one sign-in notice when a later request hides old tool steps", () => {
+  const stop = step("", { id: "stop", tool: { name: PERSON_STOPPED_TURN_NAME, ok: true } });
+  const notice = step("", { id: "notice", tool: { name: "notice: Sign in again.", setup: true, ok: true } });
+  const later = step("", { id: "later", role: "user", kind: "text", text: "Another request", tool: undefined });
+  const rows = [step(""), stop, notice, later];
+  const pages = messagePages({
+    activePath: vi.fn(), activeLeaf: vi.fn(), messagesFor: vi.fn(), messagesBefore: vi.fn(), messagesTail: vi.fn(),
+    activePathIndex: () => ({ messages: rows, positions: new Map(rows.map((m, i) => [m.id, i])), leafId: later.id }),
+  });
+  expect(pages.messagePage("t", 3, true)).toMatchObject({ messages: [stop, notice, later], hasMore: false });
+  notice.tool = { name: "notice: Signed in again.", nameCode: SIGNED_IN_AGAIN, ok: true };
+  expect(pages.messagePageBefore("t", later.id, 2, true)).toMatchObject({ messages: [stop, notice], hasMore: false });
 });

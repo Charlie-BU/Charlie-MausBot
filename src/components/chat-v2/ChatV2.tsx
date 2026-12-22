@@ -37,9 +37,8 @@ import { CitationSelectionToolbar, SentCitations } from "../CitationUI";
 import { splitTranscriptCitations, type CitationAttachment } from "@/lib/citations";
 import { highlightCitationSource } from "@/lib/citations-dom";
 import { appendDraftAttachments, useReplyDraft } from "@/lib/drafts";
-import { botLineText, canEditTypedMessage, isWaitFollowUpMessage } from "@/lib/transcript-derivations";
+import { botLineText, canEditTypedMessage, isWaitFollowUpMessage, retryableMessageId } from "@/lib/transcript-derivations";
 import { botEngine, failedTurnCause } from "@/lib/failed-turn";
-import { lastNonReceipt } from "@/lib/receipts";
 import { t } from "@/lib/i18n";
 import { useStopPresentation } from "@/lib/stop-turn";
 import { peerLine, peerRequest } from "@/lib/peer-message";
@@ -355,7 +354,7 @@ export function ChatV2({ profile, phoneLayout = false }: { profile: Bot; phoneLa
   const sharedRun = useSharedRun(bot);
   const lastUser = history.findLast(m => m.role === "user" && m.kind === "text"
     && !peerLine(m) && !m.text?.startsWith(RETRY_LEAD));
-  const retryable = lastNonReceipt(history)?.id;
+  const retryable = retryableMessageId(history);
   const retry = lastUser?.text && !isWaitFollowUpMessage(lastUser) && !lastUser.id.startsWith("optimistic-") && !bot.busy && writable && sharedRun.mayAct(lastUser.sender)
     ? () => dispatch({ type: "editMessage", botId: bot.id, threadId: bot.threadId, messageId: lastUser.id, text: lastUser.text! })
     : undefined;

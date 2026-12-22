@@ -22,6 +22,10 @@ export interface TranscriptLookups {
   newChatHintId: string | undefined;
 }
 
+export function retryableMessageId(branch: readonly Message[]): string | undefined {
+  return branch.findLast((message) => !isReceipt(message) && !signInNotice(message))?.id;
+}
+
 export function transcriptLookups(all: readonly Message[], branch: readonly Message[]): TranscriptLookups {
   const byId = new Map<string, Message>();
   const forks = new Map<string | null, Message[]>();
@@ -34,7 +38,7 @@ export function transcriptLookups(all: readonly Message[], branch: readonly Mess
     else forks.set(parent, [message]);
   }
   for (const siblings of forks.values()) siblings.sort((a, b) => a.at - b.at);
-  const retryableId = branch.findLast((message) => !isReceipt(message) && !signInNotice(message))?.id;
+  const retryableId = retryableMessageId(branch);
   const lastCompaction = branch.findLast((message) => message.kind === "compaction");
   return {
     editVersions(message) {
