@@ -2018,7 +2018,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   stateRef.current = state;
   const selectedBot = state.bots.find(bot => bot.id === state.selectedId);
   const selectedOwner = selectedBot ?? state.groups.find(group => group.id === state.selectedId);
-  const rawThread = selectedOwner?.needsHistory && !(selectedBot && !selectedBot.busy) ? selectedOwner.threadId : undefined;
+  const rawThread = selectedOwner?.needsHistory && (!selectedBot || selectedBot.busy || currentTaskBot(selectedBot).activity === "waiting-on-you")
+    ? selectedOwner.threadId : undefined;
   const rawGeneration = rawThread ? state.transcriptGeneration[rawThread] : undefined;
   useEffect(() => {
     if (!rawThread) return;
