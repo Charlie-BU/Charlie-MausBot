@@ -15,6 +15,7 @@ vi.mock("./DesktopCapabilities", async (importOriginal) => ({
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 
 const { Transcript } = await import("./GroupView");
+const { DaySeparator } = await import("./DaySeparator");
 const { NewMessagesDivider } = await import("./NewMessagesDivider");
 
 beforeAll(() => vi.stubGlobal("window", {}));
@@ -57,16 +58,16 @@ describe("the New divider in a room", () => {
 });
 
 describe("NewMessagesDivider", () => {
-  it("draws two accent hairlines around a small label, named for screen readers", () => {
+  it("draws dashed hairlines around a rounded hairline pill, named for screen readers", () => {
     const html = renderToStaticMarkup(createElement(NewMessagesDivider, { fading: false }));
     expect(html).toContain('role="separator"');
     expect(html).toContain('aria-label="New messages"');
     expect(html).toContain('aria-hidden="true"');
     expect(html).toContain(">New<");
-    expect(html).toContain("text-[11px]");
-    expect(html).toContain("text-bui-brand-ink");
-    expect(html.match(/h-px flex-1/g)).toHaveLength(2);
-    expect(html).toContain("rtl:bg-linear-to-l");
+    expect(html).toContain("rounded-full bg-bui-inset");
+    expect(html).toContain("shadow-bui-hairline");
+    expect(html.match(/border-t border-dashed border-bui-line/g)).toHaveLength(2);
+    expect(html).not.toContain("bg-linear-to-");
     expect(html).toContain("motion-reduce:transition-none");
     expect(html).toContain("grid-rows-[1fr]");
   });
@@ -85,5 +86,13 @@ describe("NewMessagesDivider", () => {
     const fading = renderToStaticMarkup(createElement(NewMessagesDivider, { fading: true, inGap: false }));
     expect(fading).toContain("mb-0");
     expect(fading).not.toContain("-mb-3");
+  });
+
+  it("renders DaySeparator with the same dashed-line hairline capsule", () => {
+    const html = renderToStaticMarkup(createElement(DaySeparator, { at: Date.UTC(2026, 11, 22, 10, 15) }));
+    expect(html).toContain("rounded-full bg-bui-inset");
+    expect(html).toContain("shadow-bui-hairline");
+    expect(html.match(/border-t border-dashed border-bui-line/g)).toHaveLength(2);
+    expect(html).not.toContain('role="separator"');
   });
 });

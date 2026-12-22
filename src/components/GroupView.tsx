@@ -86,6 +86,7 @@ import { splitTranscriptAttachments } from "@/lib/composer-attachments";
 import { useTranscriptViewport } from "@/hooks/use-transcript-viewport"; import { staysInView } from "../../shared/person-wait";
 import { useUnreadDivider } from "@/hooks/use-unread-divider";
 import { unreadMessageIds } from "@/lib/unread-divider";
+import { DaySeparator } from "./DaySeparator";
 import { NewMessagesDivider } from "./NewMessagesDivider";
 import { appendDraftAttachments, useReplyDraft } from "@/lib/drafts";
 import { splitTranscriptCitations, type CitationAttachment } from "@/lib/citations";
@@ -94,7 +95,7 @@ import { latestFailure, latestReply, type TranscriptSnapshot } from "@/lib/trans
 import { pendingApprovals } from "./PendingApproval";
 import { DataResultChip } from "./DataResultChip"; import { PublishedPageCard } from "./PublishedPageCard"; import { TemplateChatCard } from "./TemplateCard"; import { RoomRichRow, UserLineNote } from "./RichMessageRow";
 import { TranscriptAnnouncer } from "./TranscriptAnnouncer";
-import { dayLabel, localDay } from "@/lib/transcript-derivations";
+import { localDay } from "@/lib/transcript-derivations";
 import { roomThreadSpeakerId, roomThreadWorking } from "@/lib/room-threads";
 import { RoomQueueList, RoutedByLine } from "./RoomQueueList";
 import { JumpToLatestButton } from "./JumpToLatestButton";
@@ -391,11 +392,7 @@ export const Transcript = memo(function Transcript({
           const cluster = runShowsSpeaker(items, i, showToolCalls);
           return (
             <div key={item.id} className="contents">
-              {newDay && (
-                <div className="py-3 text-center text-[13px] text-bui-muted">
-                  {dayLabel(first.at)} {formatTime(first.at)}
-                </div>
-              )}
+              {newDay && <DaySeparator at={first.at} />}
               {divider}
               {first.from && cluster && (
                 <ClusterLabel bot={memberOf(first.from.botId)} name={first.from.name} color={first.from.color} />
@@ -490,11 +487,7 @@ export const Transcript = memo(function Transcript({
         const notes = fold?.messages.filter(note => note.id !== focusId);
         return (
           <div key={m.id} className="contents" data-mid={m.id}>
-            {newDay && (
-              <div className="py-3 text-center text-[13px] text-bui-muted">
-                {dayLabel(m.at)} {formatTime(m.at)}
-              </div>
-            )}
+            {newDay && <DaySeparator at={m.at} />}
             {divider}
             {m.from && (
               (m.kind === "text" && botTextShowsSpeaker(items, i))

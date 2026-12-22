@@ -1,4 +1,4 @@
-import { BuiBadge, BuiButton } from "@/beautiful";
+import { BuiBadge, BuiButton, BuiDivider } from "@/beautiful";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowUpRight, Check, Info, KeyRound, RefreshCw } from "lucide-react";
 import { MausAvatar } from "@/components/Avatar";
@@ -124,11 +124,9 @@ export function cloudEngineChoices(engines: CloudEngineChoices, { handing = fals
       );
     })()}
 
-    <div className="animate-rise mt-7 flex items-center gap-3 text-[12px] text-bui-muted" style={staggerIndex(3 + choices.length)}>
-      <span className="h-px flex-1 border-t border-dashed border-bui-line" />
+    <BuiDivider className="animate-rise mt-7 py-0" style={staggerIndex(3 + choices.length)}>
       {t("cloudSignIn.or")}
-      <span className="h-px flex-1 border-t border-dashed border-bui-line" />
-    </div>
+    </BuiDivider>
     <div data-cloud-choice="api-key" className="animate-rise mt-4 flex flex-col items-center text-center" style={staggerIndex(4 + choices.length)}>
       <BuiButton
         variant="ghost"

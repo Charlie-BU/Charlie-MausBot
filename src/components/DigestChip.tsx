@@ -1,6 +1,6 @@
 import { useId, useState } from "react";
 import { ChevronRight, ClipboardList } from "lucide-react";
-import { BuiButton } from "@/beautiful";
+import { BuiButton, BuiDivider } from "@/beautiful";
 
 import { ACTION_ICON } from "./MessageActions";
 import { cn } from "@/lib/cn";
@@ -58,13 +58,9 @@ export function CompactionChip({ message, onNewChat }: { message: Message; onNew
   const bodyId = useId();
   if (message.compaction?.fresh) {
     return (
-      <div role="separator" data-testid="fresh-start-divider" className="flex w-full items-center gap-3 py-1.5 text-[12px] text-bui-muted">
-        <span aria-hidden="true" className="h-px flex-1 border-t border-dashed border-bui-line" />
-        <span className="rounded-full bg-bui-inset px-3 py-0.5 text-center shadow-bui-hairline">
-          <span className="font-medium text-bui-ink">{t("chat.startFresh.divider")}</span> · {t("chat.startFresh.dividerHint")}
-        </span>
-        <span aria-hidden="true" className="h-px flex-1 border-t border-dashed border-bui-line" />
-      </div>
+      <BuiDivider role="separator" data-testid="fresh-start-divider">
+        <span className="font-medium text-bui-ink">{t("chat.startFresh.divider")}</span> · {t("chat.startFresh.dividerHint")}
+      </BuiDivider>
     );
   }
   const excerpts = message.compaction?.summary.startsWith(EXCERPT_SUMMARY_HEADER);

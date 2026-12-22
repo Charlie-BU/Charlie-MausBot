@@ -1,3 +1,4 @@
+import { BuiDivider } from "@/beautiful";
 import { t } from "@/lib/i18n";
 import { UNREAD_DIVIDER_FADE_MS } from "@/lib/unread-divider";
 import { cn } from "@/lib/cn";
@@ -17,13 +18,9 @@ export function NewMessagesDivider({ fading, inGap = true }: { fading: boolean; 
       style={{ transitionDuration: `${UNREAD_DIVIDER_FADE_MS}ms` }}
     >
       <div className="min-h-0 overflow-hidden">
-        <div aria-hidden="true" className="animate-msg-in flex items-center gap-3 py-0.5">
-          <span className="h-px flex-1 bg-linear-to-r from-transparent to-bui-brand/60 rtl:bg-linear-to-l" />
-          <span className="text-[11px] font-medium leading-4 tracking-[0.04em] text-bui-brand-ink">
-            {t("chat.newMessages")}
-          </span>
-          <span className="h-px flex-1 bg-linear-to-l from-transparent to-bui-brand/60 rtl:bg-linear-to-r" />
-        </div>
+        <BuiDivider aria-hidden="true" className="animate-msg-in" labelClassName="font-medium text-bui-ink">
+          {t("chat.newMessages")}
+        </BuiDivider>
       </div>
     </div>
   );

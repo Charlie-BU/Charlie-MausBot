@@ -1,10 +1,11 @@
+import { BuiDivider } from "@/beautiful";
 import { dayLabel } from "@/lib/transcript-derivations";
 import { formatTime } from "@/state/store";
 
-export function DaySeparator({ at, today }: { at: number; today: number }) {
+export function DaySeparator({ at, today }: { at: number; today?: number }) {
   return (
-    <div className="py-3 text-center text-[12.5px] tabular-nums text-bui-muted">
+    <BuiDivider className="py-2" labelClassName="tabular-nums">
       {dayLabel(at, today)} {formatTime(at)}
-    </div>
+    </BuiDivider>
   );
 }

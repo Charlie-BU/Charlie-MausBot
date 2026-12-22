@@ -1,4 +1,4 @@
-import { BuiButton } from "@/beautiful";
+import { BuiButton, BuiDivider } from "@/beautiful";
 import { Wifi } from "lucide-react";
 import { t } from "@/lib/i18n";
 import type { PhoneSetupController } from "./PhoneSetupFlow";
@@ -6,9 +6,7 @@ import type { PhoneSetupController } from "./PhoneSetupFlow";
 export function PhoneSetupSignInRoutes({ c }: { c: PhoneSetupController }) {
   return (
     <>
-      <div className="my-4 flex items-center gap-3 text-[11px] text-bui-muted">
-        <span className="h-px flex-1 bg-bui-line" /> {t("phone.signIn.or")} <span className="h-px flex-1 bg-bui-line" />
-      </div>
+      <BuiDivider className="my-4 py-0">{t("phone.signIn.or")}</BuiDivider>
       <BuiButton
         block
         disabled={c.busy || c.accountBusy}

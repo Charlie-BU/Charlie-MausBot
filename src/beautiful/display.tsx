@@ -5,6 +5,7 @@ import {
   type HTMLAttributes,
   type ReactNode,
 } from "react";
+import { cn } from "@/lib/cn";
 import { IconChevronDown } from "./icons";
 import { isReducedMotion, isTestDom, usePresence } from "./provider";
 
@@ -267,5 +268,32 @@ export function BuiValuePill({
     >
       {children}
     </span>
+  );
+}
+
+export function BuiDivider({
+  children,
+  labelClassName,
+  className,
+  ...rest
+}: HTMLAttributes<HTMLDivElement> & {
+  labelClassName?: string;
+}) {
+  const hasLabel = children !== undefined && children !== null && children !== false && children !== "";
+  return (
+    <div
+      {...rest}
+      className={cn("flex w-full items-center gap-3 py-1.5 text-[12px] text-bui-muted", className)}
+    >
+      <span aria-hidden="true" className="h-px flex-1 border-t border-dashed border-bui-line" />
+      {hasLabel && (
+        <>
+          <span className={cn("rounded-full bg-bui-inset px-3 py-0.5 text-center shadow-bui-hairline", labelClassName)}>
+            {children}
+          </span>
+          <span aria-hidden="true" className="h-px flex-1 border-t border-dashed border-bui-line" />
+        </>
+      )}
+    </div>
   );
 }
