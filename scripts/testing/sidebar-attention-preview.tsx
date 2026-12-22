@@ -1,11 +1,7 @@
-// The sidebar attention popover geometry fixture: the real Sidebar pinned to the
-// ?density= before the first render, since Sidebar reads its density from
-// localStorage once, at mount, as it shows on a server with no inbox, the only
-// place the popover still opens.
+import { BuiApp, useBuiScope } from "../../src/beautiful";
 import { createRoot } from "react-dom/client";
-import { saveSidebarDensity } from "../../src/lib/sidebar-preferences";
+import { saveSidebarAttentionPinned, saveSidebarDensity } from "../../src/lib/sidebar-preferences";
 import { Sidebar } from "../../src/components/Sidebar";
-import { setInboxSupport } from "../../src/state/inbox";
 import { StoreProvider } from "../../src/state/store";
 import { applySkin, readSkin } from "../../src/lib/skins";
 import "../../src/styles.css";
@@ -15,16 +11,17 @@ if (density === "comfortable" || density === "icons") {
   saveSidebarDensity(density);
 }
 
-setInboxSupport("no");
+saveSidebarAttentionPinned(true);
 
 function Fixture() {
-  return <div className="flex h-screen">
+  const scope = useBuiScope("flex h-screen bg-bui-page text-bui-ink");
+  return <div {...scope}>
     <Sidebar open onClose={() => {}} />
     <main className="p-8">
       <h1>Isolated sidebar attention verification</h1>
-      <p>Nothing is selected; the attention popover opens from the header.</p>
+      <p>One unread conversation in the pinned list and avatar rail.</p>
     </main>
   </div>;
 }
 applySkin(readSkin());
-createRoot(document.getElementById("root")!).render(<StoreProvider><Fixture /></StoreProvider>);
+createRoot(document.getElementById("root")!).render(<BuiApp><StoreProvider><Fixture /></StoreProvider></BuiApp>);

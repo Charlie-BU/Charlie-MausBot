@@ -92,25 +92,32 @@ app.whenReady().then(async () => {
   const dump = join(home, "claude-argv.json");
   const testCapabilityKey = randomUUID();
   const coordinator = createTrustedApprovalModeCoordinator({ randomId: randomUUID });
-  child = utilityProcess.fork(join(root, "server/index.ts"), [], {
-    cwd: root,
-    execArgv: ["--experimental-strip-types"],
-    env: {
-      HOME: home, USERPROFILE: home, OMB_DATA_DIR: home, PATH: "",
-      ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
-      OMB_PORT: String(port), OMB_WEBHOOK_PORT: String(webhookPort),
-      OMB_TEST_INTERNAL_CAPABILITY_KEY: testCapabilityKey,
-      ...(process.argv.includes("--model-ui-only") ? { OMB_DEV_TRUST_LOCAL_BROWSER: "1" } : {}),
-      FAKE_CLAUDE_MODE: "happy", FAKE_CLAUDE_DUMP: dump,
-      FAKE_ACP_MODE: "permission", FAKE_ACP_AUTH_METHOD: "oauth-personal",
-      FAKE_ACP_MODELS: "gemini-3.8-flash-high,gemini-3.8-flash-low", FAKE_ACP_MODES: "default,yolo",
-    },
-    stdio: "pipe",
-  });
-  child.stdout.on("data", (chunk) => { logs += chunk; });
-  child.stderr.on("data", (chunk) => { logs += chunk; });
-  child.on("message", (message) => coordinator.receive(child, message));
-  child.on("exit", () => coordinator.rejectProcess(child));
+  const withPreview = ["--model-ui-only", "--skill-ui-only", "--sidebar-attention-only", "--ui-only", "--all-threads-only", "--ui"]
+    .some(flag => process.argv.includes(flag));
+  const start = (cloud) => {
+    const server = utilityProcess.fork(join(root, "server/index.ts"), [], {
+      cwd: root,
+      execArgv: ["--experimental-strip-types"],
+      env: {
+        HOME: home, USERPROFILE: home, OMB_DATA_DIR: home, PATH: "",
+        ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
+        OMB_PORT: String(port), OMB_WEBHOOK_PORT: String(webhookPort),
+        OMB_TEST_INTERNAL_CAPABILITY_KEY: testCapabilityKey,
+        ...(withPreview && !cloud ? { OMB_DEV_TRUST_LOCAL_BROWSER: "1" } : {}),
+        ...cloud,
+        FAKE_CLAUDE_MODE: "happy", FAKE_CLAUDE_DUMP: dump,
+        FAKE_ACP_MODE: "permission", FAKE_ACP_AUTH_METHOD: "oauth-personal",
+        FAKE_ACP_MODELS: "gemini-3.8-flash-high,gemini-3.8-flash-low", FAKE_ACP_MODES: "default,yolo",
+      },
+      stdio: "pipe",
+    });
+    server.stdout.on("data", (chunk) => { logs += chunk; });
+    server.stderr.on("data", (chunk) => { logs += chunk; });
+    server.on("message", (message) => coordinator.receive(server, message));
+    server.on("exit", () => coordinator.rejectProcess(server));
+    return server;
+  };
+  child = start();
   const api = async (path, method = "GET", body, headers = {}) => {
     const response = await fetch(`http://127.0.0.1:${port}${path}`, {
       method, headers: { "content-type": "application/json", ...headers },
@@ -124,6 +131,13 @@ app.whenReady().then(async () => {
   });
   if (process.argv.includes("--skill-ui-only")) {
     await require("./testing/skill-approval-ui-smoke.cjs")({ root, home, url: `http://127.0.0.1:${port}`, api, until,
+      restart: async cloud => {
+        const exited = once(child, "exit");
+        child.kill();
+        await exited;
+        child = start(cloud);
+        await until(() => api("/api/health").then(result => result.status === 200).catch(() => false));
+      },
       capability: (botId, threadId) => api("/api/testing/internal-capability", "POST", { botId, threadId, skillAuthoring: true }, { "x-openmausbot-test-capability": testCapabilityKey }),
     });
     return;
@@ -188,8 +202,6 @@ app.whenReady().then(async () => {
     console.log(JSON.stringify({ mode, native, privateGrant: true, turnSettled: true }));
   }
   await assert.rejects(coordinator.request(child, id, "custom"), /only for Codex/);
-  // Existing conversations retain their snapshot when the bot default
-  // changes. Only an explicit private desktop grant may upgrade one thread.
   for (const [instanceId, model] of [["claude", "claude-sonnet-5"], ["codex", "gpt-6-astra"], ["grok-reads", "grok-4.6"], ["agy", "gemini-3.8-flash-high"]]) {
     const scoped = (await api("/api/bots", "POST", { name: "Existing thread", modelSelection: { instanceId, model } })).body.bot;
     await coordinator.request(child, scoped.id, "ask");
@@ -434,7 +446,7 @@ app.whenReady().then(async () => {
     await verifyUi();
     await require("./testing/sidebar-attention-ui-smoke.cjs")({ root, url: `http://127.0.0.1:${port}`, api, until });
   }
-  console.log("Approval smoke passed. HTTP elevation rejected, private grant and mode transitions verified.");
+  console.log("Approval smoke passed. HTTP Custom rejected, private grant and mode transitions verified.");
 }).catch((error) => {
   console.error(error);
   process.exitCode = 1;

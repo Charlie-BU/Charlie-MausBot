@@ -1,4 +1,5 @@
 // The real chat/composer against the disposable approval smoke server.
+import { BuiApp, useBuiScope } from "../beautiful";
 import { createRoot } from "react-dom/client";
 import { ChatV2 } from "../components/chat-v2/ChatV2";
 import { ErrorRow } from "../components/FailedTurnRow";
@@ -15,18 +16,19 @@ function Permissions({ bot }: { bot: Bot }) {
   return <div className="mx-auto max-w-xl p-4"><PermissionsSection bot={bot} derived={derived} /></div>;
 }
 function Fixture() {
+  const scope = useBuiScope("flex h-screen flex-col bg-bui-page text-bui-ink");
   const { state } = useStore();
   const bot = state.bots.find(candidate => candidate.id === new URLSearchParams(location.search).get("bot"));
-  if (new URLSearchParams(location.search).has("permissions")) return <>
+  if (new URLSearchParams(location.search).has("permissions")) return <div {...scope}>
     {state.error && <p role="alert">{state.error}</p>}
     {bot && <Permissions bot={bot} />}
-  </>;
-  return <div className="flex h-screen flex-col bg-app text-ink">
+  </div>;
+  return <div {...scope}>
     {state.error && <p role="alert">{state.error}</p>}
     {!new URLSearchParams(location.search).has("model-switch") && <div className="p-4"><ErrorRow message="This task was blocked by our safety systems." onRetry={() => { throw new Error("Safety errors must not expose Retry"); }} /></div>}
-    {bot && <div className="min-h-0 flex-1"><ChatV2 profile={bot} /></div>}
+    {bot && <div className="min-h-0 flex-1"><ChatV2 key={bot.threadId} profile={bot} phoneLayout={state.phoneLayout} /></div>}
   </div>;
 }
 setAnalyticsEnabled(false);
 applySkin("midnight");
-createRoot(document.getElementById("root")!).render(<DesktopCapabilitiesProvider><StoreProvider><Fixture /></StoreProvider></DesktopCapabilitiesProvider>);
+createRoot(document.getElementById("root")!).render(<BuiApp><DesktopCapabilitiesProvider><StoreProvider><Fixture /></StoreProvider></DesktopCapabilitiesProvider></BuiApp>);
