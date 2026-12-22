@@ -21,15 +21,15 @@ value. Omission at the HTTP boundary is proved here only for this synthetic
 fixture, which has no inherited effort options.
 
 The synthetic model advertises `minimal`, `low`, `medium`, `high` and `xhigh`.
-The checks require OpenMausBot to retain this catalog metadata, advertise its
-variant capability, save different choices for two conversations on one bot,
-and forward each choice through its actual runtime and ACP driver. One
-conversation uses `low`; its sibling explicitly uses `default`. In this fixture, captured HTTP
-requests must contain `reasoning.effort: "low"` for the first and omit the
-effort for the second. The provider encodes the received effort in its reply,
-and the test checks the conversation's final answer so an auxiliary native
-request cannot satisfy the main-turn assertion. Both conversations are sent again after restarting the
-OpenMausBot server with the same disposable data directory.
+The test checks the catalog and the driver's variant capability, then opens
+two conversations on one bot. Selecting `low` in the first must set the bot
+and both conversations to `low`. Both requests must carry `reasoning.effort`
+with that value. Choosing `default` in the second conversation must clear
+the override for both, including the next turn in the first conversation.
+The provider echoes the effort in its reply so an auxiliary request cannot
+satisfy the main-turn assertion. After a server restart with the same
+disposable data directory, the test checks the saved selection and sends
+another turn in each conversation.
 
 Evidence is written alongside the retained server log as
 `*.opencode-variants.json`. It records control actions, asserted selections,
@@ -43,8 +43,8 @@ against a simulated provider. It does not establish acceptance by any real
 provider, an upstream gateway's routing, or the OpenMausBot GUI. The fixture
 rejects `none` at its simulated provider as a guard; real model capabilities
 must still govern whether `none` is a valid choice. Renderer accessibility,
-profile and conversation selectors, stale response isolation, and the absence
-of effects on sibling conversations must also be checked with the isolated
+profile and conversation selectors, stale response isolation, and propagation
+to existing conversations must also be checked with the isolated
 [chat UI workflow](chat-ui.md) before claiming the GUI is verified.
 
 ## OpenCode 2 and GitHub Copilot models
@@ -95,16 +95,16 @@ checks the actual dispatch guards, not only the shared validation helper.
 
 ## Renderer verification
 
-The real renderer was exercised against a disposable server and scripted ACP
-engine. Selecting `minimal`, supported `none`, clearing the selection, and
-selecting session-advertised `default` persisted only on the chosen thread.
-A reload kept the saved `default` without falsely declaring it unavailable.
-The profile control preserved the existing profile behavior: update the bot
-default and selected idle thread, while leaving its sibling thread unchanged.
-No browser console errors were observed.
+Use a disposable server and a scripted ACP engine. In both the profile and
+conversation controls, check `minimal`, supported `none`, clearing the
+selection and session-advertised `default`. Verify the bot, an existing
+sibling conversation and a new conversation after each change. Reload and
+confirm that the saved `default` remains available. Check the browser console
+for errors.
 
-The before screenshots use upstream `82d277ae`; all names and model data are
-synthetic. These images establish renderer behavior, not provider acceptance.
+The screenshots below are historical references for the controls. The
+before screenshots use upstream `82d277ae`. All names and model data are
+synthetic.
 
 | Control | Before | After |
 | --- | --- | --- |

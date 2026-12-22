@@ -26,7 +26,7 @@ function responseEvents(model: string, effort: string | undefined) {
   ].map((event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join("");
 }
 
-test("persists per-conversation OpenCode efforts and sends them through ACP after server restart", async () => {
+test("shares the bot's OpenCode effort across conversations and sends it through ACP after restart", async () => {
   expect(isAbsolute(cli!), "Supply an explicit absolute fixture CLI path").toBe(true);
   expect(existsSync(cli!)).toBe(true);
   const receipts: Receipt[] = [];
@@ -141,14 +141,16 @@ test("persists per-conversation OpenCode efforts and sends them through ACP afte
     const taskA = bot.activeTaskId;
     const taskB = (await api("POST", `/api/bots/${bot.id}/tasks`, { title: "Variant B" }, 201)).task.threadId;
     const selection = (variant: string) => ({ instanceId: "opencodeGo", model: model.id, variant });
-    await api("PATCH", `/api/bots/${bot.id}/tasks/${taskA}`, { modelSelection: selection("low") });
-    await api("PATCH", `/api/bots/${bot.id}/tasks/${taskB}`, { modelSelection: selection("default") });
     const state = async () => (await api("GET", "/api/bots")).bots.find((entry: any) => entry.id === bot.id);
-    const assertSelections = async () => {
+    const assertSelections = async (variant: string) => {
       const current = await state();
-      expect(current.tasks.find((task: any) => task.threadId === taskA).modelSelection).toEqual(selection("low"));
-      expect(current.tasks.find((task: any) => task.threadId === taskB).modelSelection).toEqual(selection("default"));
-      evidence.push({ persistedSelections: { A: selection("low"), B: selection("default") } });
+      const A = current.tasks.find((task: any) => task.threadId === taskA).modelSelection;
+      const B = current.tasks.find((task: any) => task.threadId === taskB).modelSelection;
+      const expected = selection(variant);
+      expect(current.modelSelection).toEqual(expected);
+      expect(A).toEqual(expected);
+      expect(B).toEqual(expected);
+      evidence.push({ persistedSelections: { bot: current.modelSelection, A, B } });
     };
     const turn = async (taskId: string, marker: string, effort: string | undefined) => {
       const before = receipts.length;
@@ -162,16 +164,19 @@ test("persists per-conversation OpenCode efforts and sends them through ACP afte
       const reply = transcript.messages.filter((message: any) => message.role === "bot" && message.kind === "text").at(-1);
       expect(reply?.text).toBe(`fixture-ok:${effort ?? "omitted"}`);
     };
-    await assertSelections();
+    await api("PATCH", `/api/bots/${bot.id}/tasks/${taskA}`, { modelSelection: selection("low") });
+    await assertSelections("low");
     await turn(taskA, "VARIANT_A_1", "low");
-    await turn(taskB, "VARIANT_B_1", undefined);
-    await assertSelections();
-    // A real server restart verifies durable model choices, not just client state.
-    await restart();
-    await assertSelections();
-    await turn(taskA, "VARIANT_A_2", "low");
+    await turn(taskB, "VARIANT_B_1", "low");
+    await api("PATCH", `/api/bots/${bot.id}/tasks/${taskB}`, { modelSelection: selection("default") });
+    await assertSelections("default");
+    await turn(taskA, "VARIANT_A_2", undefined);
     await turn(taskB, "VARIANT_B_2", undefined);
-    await assertSelections();
+    await restart();
+    await assertSelections("default");
+    await turn(taskA, "VARIANT_A_3", undefined);
+    await turn(taskB, "VARIANT_B_3", undefined);
+    await assertSelections("default");
   } finally {
     const evidencePath = `${logPath}.opencode-variants.json`;
     writeFileSync(evidencePath, JSON.stringify({ evidence, receipts }, null, 2));
