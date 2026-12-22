@@ -693,7 +693,7 @@ export function Composer({
           <div
             aria-hidden
             data-composer-backdrop
-            className={cn("pointer-events-none absolute -start-5 -end-5 bg-bui-page", "-bottom-3 top-1/2")}
+            className="pointer-events-none absolute -inset-x-5 -bottom-3 top-1/2 bg-bui-page max-md:-inset-x-3"
           />
         <div ref={shellRef} data-tour="composer" data-look="composer" data-stacked={stacked || undefined} className={cn("@container/composer relative z-[1]", singleRow ? "flex min-w-0 items-center gap-2 pb-1 [[data-phone-keyboard]_&]:pb-0" : cn("rounded-2xl px-2 py-[7px]", !smoothHeight && ELEVATED_FLOAT))}>
         {singleRow && toolsMenu}

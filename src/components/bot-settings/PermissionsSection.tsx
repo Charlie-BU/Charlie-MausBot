@@ -127,14 +127,14 @@ export function PermissionsSection({
             onManageCommandAllowlist={!draft && ownerOrAdmin === true ? () => setCommandAllowlistTarget({ botId: bot.id, botName: bot.name }) : undefined}
           />
         </div>
-        {!draft && approvalMode === "full" && <BuiButton variant="link"
-          className="mt-3"
-          onClick={applyFullEverywhere}
-        >{t("permissions.approval.applyFull")}</BuiButton>}
-        {!draft && ownerOrAdmin === true && <BuiButton variant="link"
-          className="mt-3"
-          onClick={() => setCommandAllowlistTarget({ botId: bot.id, botName: bot.name })}
-        >{t("commandAllowlist.manage")}</BuiButton>}
+        {!draft && (approvalMode === "full" || ownerOrAdmin === true) && <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2">
+          {approvalMode === "full" && <BuiButton variant="link" onClick={applyFullEverywhere}>
+            {t("permissions.approval.applyFull")}
+          </BuiButton>}
+          {ownerOrAdmin === true && <BuiButton variant="link"
+            onClick={() => setCommandAllowlistTarget({ botId: bot.id, botName: bot.name })}
+          >{t("commandAllowlist.manage")}</BuiButton>}
+        </div>}
       </BuiCard>}
 
       <OverlayPresence>{commandAllowlistTarget && <CommandAllowlistDialog

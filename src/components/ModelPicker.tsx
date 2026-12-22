@@ -570,7 +570,7 @@ export function ModelPicker({
         <div className="bui-scroll flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overscroll-contain">
           {railInstance ? (
             <>
-              <div className="shrink-0 px-3.5 pb-2.5 pt-3">
+              <div className="shrink-0 px-3.5 pb-2.5 pt-3 [@media(max-height:520px)]:py-1">
                 <div className="flex items-center justify-between gap-3">
                   <div className="truncate text-[14px] font-semibold leading-5 text-bui-ink">{signInFamily(railInstance) ? SIGN_IN_FAMILY_LABEL[signInFamily(railInstance)!] : engineDisplayName(railInstance)}</div>
                   <div className="flex min-w-0 max-w-[62%] items-center gap-1">
@@ -655,7 +655,7 @@ export function ModelPicker({
                     />
                   )}
 
-                  <GlideMenu rowSelector="[data-menu-row]" data-model-list className="bui-scroll flex min-h-[min(132px,24dvh)] flex-1 flex-col gap-0.5 overflow-y-auto overscroll-contain px-1.5 pb-2">
+                  <GlideMenu rowSelector="[data-menu-row]" data-model-list className="bui-scroll flex min-h-[min(180px,30dvh)] flex-1 flex-col gap-0.5 overflow-y-auto overscroll-contain px-1.5 pb-2">
                     {pane === "main" && loadingList ? (
                       <div role="status" className={cn(MENU_LINE, "justify-center text-bui-muted")}>
                         <IconLoader size={14} className="shrink-0" aria-hidden="true" />
@@ -721,7 +721,7 @@ export function ModelPicker({
                   compact
                   bot={shown}
                   threadId={threadId}
-                  className="shrink-0 border-t border-dashed border-bui-line px-3.5 py-2"
+                  className="shrink-0 border-t border-dashed border-bui-line px-3.5 py-2 [@media(max-height:520px)]:py-0.5"
                   label={<span className="text-[13px] leading-[18px] text-bui-ink">{active?.capabilities?.modelVariants ? t("model.simple.reasoning") : t("model.section.effort")}</span>}
                 />
               )}
@@ -753,7 +753,7 @@ export function ModelPicker({
             <div className="px-3.5 py-5 text-[13px] leading-[18px] text-bui-muted">{t("model.noProviders")}</div>
           )}
           {!remote && (
-            <div className="flex shrink-0 flex-wrap items-center justify-between gap-1 border-t border-bui-soft bg-bui-inset p-1.5">
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-1 border-t border-bui-soft bg-bui-inset p-1.5 [@media(max-height:520px)]:py-0.5">
               <BuiButton variant="text" onClick={openEngines}
                 className="min-h-7 min-w-0 px-2 text-start hover:text-bui-ink">
                 {t("settings.engines.title")}
