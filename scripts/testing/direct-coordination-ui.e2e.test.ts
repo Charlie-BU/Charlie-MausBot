@@ -74,8 +74,9 @@ const enabled = process.env.OMB_UI_E2E === "1" || Boolean(resolveAgentBrowserBin
     const screenshot = info.logPath + ".direct-coordination.png";
     await ui("screenshot", "--out", screenshot);
     await click("Sent to Engineer");
+    await expect.poll(snapshot, { timeout: 15_000 }).toContain('textbox "Message Engineer"');
+    await expect.poll(snapshot, { timeout: 15_000 }).toContain('DisclosureTriangle "Received from Pepper');
     await expect.poll(snapshot, { timeout: 15_000 }).toContain("CSV export checked in my separate task");
-    expect(await snapshot()).toContain("Received from Pepper");
     await ui("eval", "--js", "document.querySelector('.v2-exchange summary').focus(); true");
     await ui("press", "--keys", "Enter");
     await expect.poll(snapshot, { timeout: 5_000 }).toContain("Check the fixture CSV export");
