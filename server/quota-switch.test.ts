@@ -468,6 +468,22 @@ describe("quota switch", () => {
         return quota.turnFailed(thread(), { ...turn.event, stopReason: "auth_required" }, false);
       };
 
+      it("keeps the original notification audience when a settled task can no longer be projected", async () => {
+        backups = [];
+        const turn = begin(bot.threadId, { messageId: said("plan the launch") });
+        coordinator.endTurn(turn.id, { ok: false, text: SIGNED_OUT });
+        cause = SIGNED_OUT;
+        const tell = vi.spyOn(deps.takeover!, "tell");
+        const project = vi.spyOn(store, "projectBotForTask").mockReturnValueOnce(null);
+        try {
+          await quota.turnFailed({ ...bot, threadId: "different-chat" }, { ...turn.event, stopReason: "auth_required" }, false);
+          expect(tell.mock.calls[0]?.[0].threadId).toBe(turn.event.threadId);
+        } finally {
+          project.mockRestore();
+          tell.mockRestore();
+        }
+      });
+
       it("says once in this conversation how to sign in again, then carries the request on with a backup the person chose", async () => {
         backups = [CODEX];
         const messageId = said("plan the launch");

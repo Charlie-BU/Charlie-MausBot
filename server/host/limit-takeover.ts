@@ -38,7 +38,7 @@ const EVERY_BOT = "every-bot";
 export interface ModelHold { until: number; resetsAt?: number; scope: "model" | "credits" }
 
 export type TakeoverEngine = SelectableInstance & { displayName?: string; capabilities: ProviderAdapter["capabilities"] };
-type Bot = { id: string; name: string };
+type Bot = { id: string; name: string; threadId?: string };
 /** A bot as one of its threads sees it: its approval level decides which AI it may move to by itself. */
 type ThreadBot = Bot & Parameters<typeof approvalModeFor>[0];
 
@@ -71,8 +71,8 @@ export interface LimitTakeoverDeps {
   signedOutNow?(instanceId: string): boolean;
   /** A sign-out was first noticed: what the app shows of that AI's sign-in is read again. */
   signedOutNoticed?(instanceId: string): void;
-  /** The bots that run on this AI, for the sign-out notice's list of those with nothing to carry on for them. */
-  botsOn?(instanceId: string): Array<ThreadBot & { modelSelection: ModelSelection }>;
+  /** Only bots the entire audience of the notice may know about. */
+  botsOn?(instanceId: string, affectedBotId: string): Array<ThreadBot & { modelSelection: ModelSelection }>;
   now?(): number;
 }
 
@@ -207,7 +207,7 @@ export function createLimitTakeover(deps: LimitTakeoverDeps) {
     const scheduled = signOut && notices.due(EVERY_BOT, limitedKey(from, scope), SIGNED_OUT_REPEAT_MS);
     if (!first && !scheduled) return null;
     const backup = facts.backup ? { backup: label(facts.backup, from) } : {};
-    const stuck = signOut && !facts.backup ? (deps.botsOn?.(from.instanceId) ?? []).filter((one) => backups(one.id, one.modelSelection, "signed-out", approvalModeFor(one)).length === 0).map((one) => one.name) : [];
+    const stuck = signOut && !facts.backup ? (deps.botsOn?.(from.instanceId, bot.id) ?? []).filter((one) => backups(one.id, one.modelSelection, "signed-out", approvalModeFor(one)).length === 0).map((one) => one.name) : [];
     const text = signOut ? signedOutNoticeText({ engine: refusedName(from, scope), bot: bot.name, where: deps.where ?? "on this computer", ...backup, ...(stuck.length ? { stuck } : {}) })
       : limitNoticeText({ engine: refusedName(from, scope), bot: bot.name, ...(facts.resetsAt ? { resetsAt: facts.resetsAt } : {}), ...(scope === "credits" ? { credits: true } : {}), ...backup });
     deps.tell(bot, text);
@@ -276,7 +276,7 @@ export function createLimitTakeover(deps: LimitTakeoverDeps) {
      * the notice whose Sign in fixes it. */
     carriedOn(bot: Bot, threadId: string, from: ModelSelection, to: ModelSelection, facts: { scope: TakeoverScope; resetsAt?: number }): CarriedOnRow[] {
       moved(bot.id, threadId, from, to, facts.resetsAt, facts.scope);
-      const told = tell(bot, from, { ...facts, backup: to });
+      const told = tell({ id: bot.id, name: bot.name, threadId }, from, { ...facts, backup: to });
       const line = facts.scope === "signed-out" ? signedOutLine(refusedName(from, facts.scope), label(to, from))
         : failoverLine(refusedName(from, facts.scope), label(to, from), facts.resetsAt);
       return [{ name: `recovery: ${line}`, ok: true, ...(facts.scope === "signed-out" ? { nameCode: "chat.notice.failoverSignedOut", nameParams: { from: refusedName(from, facts.scope), to: label(to, from) } } : {}) }, ...(told && facts.scope === "signed-out" ? [{ name: `notice: ${told}`, ok: true, setup: true }] : [])];
