@@ -43,7 +43,7 @@ export async function verifyBrowserRecovery(input: {
       window.EventSource = class extends Original {
         constructor(url: string | URL, options?: EventSourceInit) {
           super(url, options);
-          if (String(url).endsWith("/browser/live")) (window as any).fixtureSources.push(this);
+          if (new URL(this.url).pathname.endsWith("/browser/live")) (window as any).fixtureSources.push(this);
         }
       };
     });
@@ -51,31 +51,47 @@ export async function verifyBrowserRecovery(input: {
     page.on("request", (request: any) => {
       if (request.url().endsWith("/browser/action")) actions.push(request.postDataJSON());
     });
-    const painted = () => page.waitForFunction(() => (document.querySelector<HTMLCanvasElement>("[data-browser-surface] canvas")?.width ?? 0) > 0, undefined, { timeout: 30_000 });
+    const painted = () => page.waitForFunction(() => (document.querySelector<HTMLCanvasElement>("[data-browser-surface] canvas[width]")?.width ?? 0) > 0, undefined, { timeout: 30_000 });
     await page.goto(input.previewUrl);
     await painted();
-    // No Take control button: submitting the address takes control, then navigates.
     await page.getByRole("textbox", { name: "Browser address" }).fill(input.testPage);
-    const navigation = page.waitForResponse((response: any) => response.url().endsWith("/browser/action") && response.request().postDataJSON()?.type === "navigate");
-    await page.getByRole("textbox", { name: "Browser address" }).press("Enter");
-    assert((await navigation).ok());
-    assert.deepEqual(actions.filter((action) => action.type !== "ack").map((action) => action.type), ["take", "navigate"]);
-    await page.locator('[data-pill="yours"]').waitFor({ state: "attached" });
-    await painted();
-    // Inject only a transport failure into a real EventSource. The component
-    // must close the old server viewer and establish a new watch-only viewer.
-    const offset = actions.length;
-    await page.evaluate(() => (window as any).fixtureSources.at(-1).dispatchEvent(new Event("error")));
-    await page.getByText("Opening the live browser…").waitFor();
-    await page.waitForFunction(() => (window as any).fixtureSources.length === 2);
-    await painted();
-    // The replacement viewer only watches until the person interacts again.
-    assert.equal(await page.locator('[data-pill="yours"]').count(), 0);
-    // The old viewer may hand back on its idle timer before the injected
-    // failure lands; nothing else may be sent or replayed.
-    assert.deepEqual(actions.slice(offset).filter((action) => action.type !== "ack" && action.type !== "release"), []);
-    await page.waitForFunction((url: string) => document.querySelector<HTMLInputElement>('input[aria-label="Browser address"]')?.value === url, input.testPage);
+    const action = async (type: string, trigger: () => Promise<void>) => {
+      const [response] = await Promise.all([
+        page.waitForResponse((reply: any) => reply.url().endsWith("/browser/action") && reply.request().postDataJSON()?.type === type),
+        trigger(),
+      ]);
+      assert(response.ok(), `Browser ${type} returned ${response.status()}: ${await response.text()}`);
+    };
+    await action("navigate", () => page.getByRole("textbox", { name: "Browser address" }).press("Enter"));
+    const commands = () => actions.filter((action) => action.type !== "ack" && action.type !== "resize").map((action) => action.type);
+    assert.deepEqual(commands(), ["take", "navigate"]);
+    const watching = page.locator('[data-pill="watching"]');
+    const yours = page.locator('[data-pill="yours"]');
+    const handBack = async () => {
+      await action("release", () => yours.click());
+      await watching.waitFor();
+    };
+    const reconnect = async (count: number) => {
+      await page.evaluate(() => (window as any).fixtureSources.at(-1).dispatchEvent(new Event("error")));
+      await page.waitForFunction((count: number) => {
+        const streams: EventSource[] = (window as any).fixtureSources;
+        return streams.length === count && streams.at(-2)?.readyState === EventSource.CLOSED && streams.at(-1)?.readyState === EventSource.OPEN;
+      }, count);
+      await painted();
+      await page.waitForFunction((url: string) => document.querySelector<HTMLInputElement>('input[aria-label="Browser address"]')?.value === url, input.testPage);
+    };
+    await handBack();
+    await reconnect(2);
+    await watching.waitFor();
+    assert.deepEqual(commands(), ["take", "navigate", "release"]);
     console.log("PASS: real native preview reconnects automatically, retaining the page without replaying navigation or taking control.");
+    await action("take", () => watching.click());
+    await yours.waitFor();
+    await reconnect(3);
+    await yours.waitFor();
+    assert.deepEqual(commands(), ["take", "navigate", "release", "take"]);
+    await handBack();
+    console.log("PASS: a held view reconnects without issuing a second take and can still hand control back.");
     for (const width of [390, 1280]) {
       await page.setViewportSize({ width, height: 850 });
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
@@ -83,6 +99,7 @@ export async function verifyBrowserRecovery(input: {
     await page.screenshot({ path: input.screenshotPath });
     console.log(`Preview screenshot: ${input.screenshotPath}`);
     await idle;
+    assert.deepEqual(commands(), ["take", "navigate", "release", "take", "release"]);
     assert.equal(await call("eval", { script: "window.fixtureIdentity" }), identity);
     assert.match(await call("snapshot", {}), /Preserved after idle/);
     await call("click", { selector: "#greeting button" });

@@ -1,9 +1,10 @@
 // Opt-in real-model acceptance. No personal chats, skills, browser profiles,
 // or provider configuration are loaded. Only the explicitly supplied Codex
 // sign-in is copied into the disposable home; cleanup removes that copy.
-import { chmodSync, copyFileSync, mkdirSync, readFileSync } from "node:fs";
+import { chmodSync, copyFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { launchVerificationServer } from "./control-omb.ts";
+import { startBrowserTestPage } from "./testing/browser-test-page.ts";
 import { ensureUiBrowser } from "./testing/control-omb-ui.ts";
 import { fixtureApi, mountPreview, parkUntilSignal } from "./testing/preview-fixture.ts";
 
@@ -15,7 +16,9 @@ const browser = await ensureUiBrowser(process.env, console.error);
 const fixture = await launchVerificationServer({ OMB_BROWSER_TIMING: process.env.OMB_BROWSER_TIMING }, undefined, undefined,
   { binaryPath: browser.binary, executablePath: browser.chrome ?? "" }, undefined, undefined, ["codex"]);
 let preview: Awaited<ReturnType<typeof mountPreview>> | undefined;
+let page: Awaited<ReturnType<typeof startBrowserTestPage>> | undefined;
 try {
+  page = await startBrowserTestPage();
   const codexHome = join(fixture.info.dataDir, ".codex");
   mkdirSync(codexHome, { mode: 0o700 });
   copyFileSync(auth, join(codexHome, "auth.json"));
@@ -23,6 +26,7 @@ try {
   const api = fixtureApi(fixture.info.url);
   await api("PUT", "/api/config", {
     features: { browser: true, showToolCalls: true },
+    browserEngine: page.browserEngine,
   });
   await api("PATCH", "/api/instances/codex", { cli });
   const { bot } = await api("POST", "/api/bots", {
@@ -32,15 +36,12 @@ try {
   await api("PATCH", `/api/bots/${bot.id}`, { computer: "browser", browser: true });
   preview = await mountPreview(fixture, {
     entry: "/src/main.tsx", route: "/__codex-surface-live.html", title: "Isolated Codex chat-to-action test",
-    extraRoutes: [{ path: "/__browser-test-page", handler(_req, res) {
-      res.setHeader("content-type", "text/html");
-      res.end(readFileSync(new URL("./testing/browser-test-page.html", import.meta.url), "utf8"));
-    } }],
   });
   console.log(JSON.stringify({ ...fixture.info, botId: bot.id, threadId: bot.threadId,
-    model, previewUrl: preview.previewUrl, testPage: new URL("/__browser-test-page", preview.previewUrl).href }, null, 2));
+    model, previewUrl: preview.previewUrl, testPage: page.url }, null, 2));
   await parkUntilSignal();
 } finally {
+  page?.close();
   await preview?.close();
   await fixture.close();
 }
