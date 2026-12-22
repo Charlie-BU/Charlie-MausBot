@@ -528,7 +528,7 @@ export interface WireMessage extends ServerTextLine, HelperIntroField, SetupCard
   /** Server-proven originating user message, including supported harness
    * continuations. Absent means external clients must not infer ownership. */
   requestMessageId?: string;
-  /** Provider completion outcome, independent of whether it emitted text. */
+  /** Whether the turn finished successfully. Acknowledging Stop is not success, even if partial text was saved. */
   turnSucceeded?: boolean;
   /** An exact request was stopped; a restart must not revive an old result. */
   requestCancelled?: boolean;

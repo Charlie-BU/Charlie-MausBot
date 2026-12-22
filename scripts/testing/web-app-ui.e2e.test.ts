@@ -154,7 +154,7 @@ async function connect(url: string) {
     await expect.poll(() => evaluate("performance.timeOrigin"), { timeout: 20_000 }).not.toBe(firstLoad);
     await openChat();
     await expect.poll(() => evaluate("document.body.textContent.includes('Phone web app fixture message')"), { timeout: 15_000 }).toBe(true);
-    const messages = await fetch(`${url}/api/threads/${bot.activeTaskId}/messages?limit=50`).then(r => r.json());
+    const messages = await api("GET", `/api/threads/${bot.activeTaskId}/messages?limit=50`);
     expect(messages.messages.filter((message: { role: string; text: string }) => message.role === "user" && message.text === "Phone web app fixture message")).toHaveLength(1);
     expect(await evaluate("caches.keys()" )).toEqual([]);
     expect(await evaluate("navigator.serviceWorker.getRegistrations().then(items=>items.length)")).toBe(0);

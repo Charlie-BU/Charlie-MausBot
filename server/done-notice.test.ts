@@ -14,6 +14,15 @@ describe("when a turn's end is news", () => {
     expect(notice().atTurnEnd(turn())).toBe("notify");
   });
 
+  it("keeps a stopped reply quiet even if the engine acknowledged Stop, and clears any held notice", () => {
+    const done = notice({ awaiting: new Set(["t"]) });
+    expect(done.atTurnEnd(turn())).toBe("hold");
+    expect(done.atTurnEnd(turn({ stopped: true, review: true }))).toBe("quiet");
+    expect(done.owes("t")).toBe(false);
+    expect(notice().atTurnEnd(turn({ stopped: true, ok: false }))).toBe("quiet");
+    expect(notice().atTurnEnd(turn({ ok: false }))).toBe("notify");
+  });
+
   it("holds the done of a turn that handed work off, and notifies once when the reviewed answer lands", () => {
     const awaiting = new Set(["t"]);
     const done = notice({ awaiting });
