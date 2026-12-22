@@ -19,7 +19,7 @@ const notActions: Array<{ file: string; snippet: string; why: string }> = [
   { file: "components/AttachmentPreview.tsx", snippet: "group-hover/image:opacity-100", why: "zoom hint; the whole image is the tap target" },
   { file: "components/routines/CalendarSidebar.tsx", snippet: "text-[11px] text-bui-muted opacity-0", why: "'Drag' hint badge, not a control" },
   { file: "components/routines/CalendarEventCard.tsx", snippet: "cursor-ns-resize", why: "mouse drag-resize handle for call events" },
-  { file: "components/SidebarConnectApps.tsx", snippet: "opacity-60 grayscale", why: "decorative app logos, already visible at 60% without hover; the whole Apps row is the tap target" },
+  { file: "components/SidebarConnectApps.tsx", snippet: "group-hover/apps:opacity-100", why: "decorative app logos, already visible at 60% without hover; the whole Apps row is the tap target" },
   { file: "components/PlacesRail.tsx", snippet: "h-2 opacity-0 group-hover/tile:opacity-100", why: "decorative pill beside a rail tile on hover; the tile is the tap target and has its own focus ring" },
 ];
 

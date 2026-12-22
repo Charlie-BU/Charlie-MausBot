@@ -77,4 +77,13 @@ describe("NewMessagesDivider", () => {
     expect(html).toContain("grid-rows-[0fr]");
     expect(html).toContain("-mb-3");
   });
+
+  it("owns its bottom margin when placed inside a non-gap wrapper and collapses it to zero while fading", () => {
+    const visible = renderToStaticMarkup(createElement(NewMessagesDivider, { fading: false, inGap: false }));
+    expect(visible).toContain("mb-3");
+    expect(visible).not.toContain("-mb-3");
+    const fading = renderToStaticMarkup(createElement(NewMessagesDivider, { fading: true, inGap: false }));
+    expect(fading).toContain("mb-0");
+    expect(fading).not.toContain("-mb-3");
+  });
 });

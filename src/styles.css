@@ -1358,9 +1358,9 @@
 /* The resting grey logos blend into the pill, so a favicon's own white disc or box drops out and only its mark is
    left (Google's G read as ©): multiply on light skins, invert + screen on dark. In base, so hover utilities win. */
 @layer base {
-  [data-app-faces] { mix-blend-mode: multiply; }
+  [data-app-faces] img { mix-blend-mode: multiply; }
   @container style(--code-color-scheme: dark) {
-    [data-app-faces] { --tw-invert: invert(100%); mix-blend-mode: screen; }
+    [data-app-faces] img { --tw-invert: invert(100%); mix-blend-mode: screen; }
   }
 }
 

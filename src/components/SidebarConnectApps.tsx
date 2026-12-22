@@ -23,7 +23,10 @@ export const APP_FACES = 3;
 
 export function appFaces(connected: readonly string[], cards: ReadonlyMap<string, AppFace>): AppFace[] {
   const own = connected.map((slug) => cards.get(slug)).filter((card): card is AppFace => Boolean(card));
-  return [...own, ...POPULAR_APPS.filter((app) => !own.some((card) => card.slug === app.slug))].slice(0, APP_FACES);
+  const popular = POPULAR_APPS
+    .filter((app) => !own.some((card) => card.slug === app.slug))
+    .map((app) => cards.get(app.slug) ?? app);
+  return [...own, ...popular].slice(0, APP_FACES);
 }
 
 function useSidebarAppFaces(): AppFace[] {
@@ -44,16 +47,20 @@ function useSidebarAppFaces(): AppFace[] {
   return faces;
 }
 
-// This rail mounts at startup. Keep connected app identities local even when the catalog provides a remote logo.
+// Local fallbacks for the default startup pill and catalog entries without a logo URL; avoids third-party favicon services.
 const icons = new Map([["gmail", Mail], ["slack", Slack], ["notion", Notebook], ["github", Github]]);
 
 function AppFaceIcon({ face, className }: { face: AppFace; className?: string }) {
+  const [failedLogo, setFailedLogo] = useState<string | null>(null);
   const Icon = icons.get(face.slug);
+  const logo = face.logo && face.logo !== failedLogo ? face.logo : null;
   return (
     <span data-app-face={face.slug} className={cn("flex size-[18px] shrink-0 items-center justify-center overflow-hidden rounded-bui-chip p-px motion-safe:transition-colors", className)}>
-      {Icon
-        ? <Icon size={16} strokeWidth={1.75} />
-        : <span className="text-[11px] font-semibold leading-none text-bui-muted">{Array.from(face.label)[0]?.toUpperCase()}</span>}
+      {logo
+        ? <img src={logo} alt="" draggable={false} className="size-4 object-contain opacity-60 grayscale motion-safe:transition-[filter,opacity] group-hover/apps:opacity-100 group-hover/apps:grayscale-0 group-hover/apps:invert-0 group-hover/apps:mix-blend-normal" onError={() => setFailedLogo(logo)} />
+        : Icon
+          ? <Icon size={16} strokeWidth={1.75} className="opacity-60 motion-safe:transition-opacity group-hover/apps:opacity-100" />
+          : <span className="text-[11px] font-semibold leading-none text-bui-muted opacity-60 motion-safe:transition-opacity group-hover/apps:opacity-100">{Array.from(face.label)[0]?.toUpperCase()}</span>}
     </span>
   );
 }
@@ -81,7 +88,7 @@ export function SidebarConnectApps({ circle = false }: { circle?: boolean }) {
     >
       {circle ? <Puzzle size={18} strokeWidth={1.5} aria-hidden="true" /> : <>
         <span className="whitespace-nowrap">{label}</span>
-        <span aria-hidden="true" data-app-faces="" className="flex shrink-0 items-center gap-1 opacity-60 grayscale motion-safe:transition-[filter,opacity] group-hover/apps:opacity-100 group-hover/apps:grayscale-0 group-hover/apps:invert-0 group-hover/apps:mix-blend-normal">
+        <span aria-hidden="true" data-app-faces="" className="flex shrink-0 items-center gap-1">
           {faces.map((face, index) => <AppFaceIcon key={face.slug} face={face}
             className={cn(faces.length > 1 && FAN[index === 0 ? 0 : index === faces.length - 1 ? 2 : 1], "motion-safe:transition-transform motion-safe:duration-150")} />)}
         </span>

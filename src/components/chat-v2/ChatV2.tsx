@@ -416,9 +416,9 @@ export function ChatV2({ profile, phoneLayout = false }: { profile: Bot; phoneLa
     const replacement = prior && shownStreams.current.has(prior) ? prior : undefined;
     return <div key={replacement ?? messageRowKey(message)} data-mid={message.id}
       data-send-id={message.role === "user" ? message.sendId : undefined} data-streaming={isLiveReply(message) || undefined} data-streamed={Boolean(replacement) || undefined} className="v2-message-enter">
+      {message.id === unread.messageId && <NewMessagesDivider fading={unread.fading} inGap={false} />}
       {message.proactive && <div className="pb-1.5"><ProactiveCaption at={message.at} /></div>}
       {message.automation && !message.automation.oneShot && hiddenRoutines?.[message.automation.routineId] === undefined && <div className="pb-1.5"><AutomationCaption message={message} line={message.automation} botId={bot.id} /></div>}
-      {message.id === unread.messageId && <NewMessagesDivider fading={unread.fading} />}
       {editing?.id === message.id ? (
         <div className="flex justify-end py-1">
           <InlineMessageEdit

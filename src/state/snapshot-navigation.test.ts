@@ -432,4 +432,19 @@ describe("the default Chat V2", () => {
     expect(container.querySelector('[data-mid="read"] [data-unread-divider]')).toBeNull();
   });
 
+  it("places the unread divider above the proactive caption on a new proactive message", async () => {
+    const read: Message = { ...line("read"), role: "bot" };
+    const unread: Message = { ...line("unread"), parentId: read.id, at: 2, role: "bot", proactive: true };
+    await mount(true, undefined, {
+      pages: { "": { messages: [read, unread], hasMore: false } },
+      lastReadMessageId: read.id,
+    });
+    flushSync(() => dispatch({ type: "select", id: "room" }));
+    flushSync(() => dispatch({ type: "select", id: "bot" }));
+    await vi.waitFor(() => expect(container.querySelector('[data-mid="unread"] [data-unread-divider]')).not.toBeNull());
+    const rowHtml = container.querySelector('[data-mid="unread"]')!.innerHTML;
+    expect(rowHtml.indexOf("data-unread-divider")).toBeLessThan(rowHtml.indexOf("Proactive"));
+    expect(container.querySelector('[data-mid="unread"] [data-unread-divider]')?.className).toContain("mb-3");
+  });
+
 });

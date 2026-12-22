@@ -21,16 +21,35 @@ async function pill(services: Record<string, { connected: boolean }>, circle = f
   await act(async () => { root.render(createElement(SidebarConnectApps, { circle })); });
   await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
   const button = document.querySelector<HTMLButtonElement>('[data-sidebar-nav="apps"]')!;
-  expect(button.querySelector("img"), "the sidebar must not fetch logos for listed or connected apps").toBeNull();
-  const seen = { label: circle ? button.getAttribute("aria-label") : button.firstElementChild!.textContent, faces: [...button.querySelectorAll("[data-app-face]")].map((face) => face.getAttribute("data-app-face")) };
+  const imgs = [...button.querySelectorAll("img")].map((img) => img.getAttribute("src"));
+  const seen = {
+    label: circle ? button.getAttribute("aria-label") : button.firstElementChild!.textContent,
+    faces: [...button.querySelectorAll("[data-app-face]")].map((face) => face.getAttribute("data-app-face")),
+    imgs,
+  };
   act(() => root.unmount());
   document.body.innerHTML = "";
   return seen;
 }
 
-it("keeps the Apps label as connections change", async () => {
-  expect(await pill({})).toEqual({ label: "Apps", faces: ["gmail", "slack", "notion"] });
-  expect(await pill({ github: { connected: false } }), "an app that is only listed is not connected").toEqual({ label: "Apps", faces: ["gmail", "slack", "notion"] });
-  expect(await pill({ github: { connected: true } })).toEqual({ label: "Apps", faces: ["github", "gmail", "slack"] });
+it("keeps the Apps label as connections change and shows catalog logos for connected apps", async () => {
+  expect(await pill({})).toEqual({ label: "Apps", faces: ["gmail", "slack", "notion"], imgs: [] });
+  expect(await pill({ github: { connected: false } }), "an app that is only listed is not connected").toEqual({ label: "Apps", faces: ["gmail", "slack", "notion"], imgs: [] });
+  expect(await pill({ github: { connected: true } })).toEqual({ label: "Apps", faces: ["github", "gmail", "slack"], imgs: ["https://logos.example/github.png"] });
   expect((await pill({ github: { connected: true } }, true)).label, "and on the collapsed rail").toBe("Apps");
+});
+
+it("falls back to the bundled icon when a catalog logo fails to load", async () => {
+  inventory.services = { github: { connected: true } };
+  const root = createRoot(document.body.appendChild(document.createElement("div")));
+  await act(async () => { root.render(createElement(SidebarConnectApps)); });
+  await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+  const face = document.querySelector<HTMLElement>('[data-app-face="github"]')!;
+  const img = face.querySelector("img")!;
+  expect(img.getAttribute("src")).toBe("https://logos.example/github.png");
+  await act(async () => { img.dispatchEvent(new Event("error")); });
+  expect(face.querySelector("img")).toBeNull();
+  expect(face.querySelector("svg")).not.toBeNull();
+  act(() => root.unmount());
+  document.body.innerHTML = "";
 });

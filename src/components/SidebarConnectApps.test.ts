@@ -25,8 +25,10 @@ describe("the Apps faces", () => {
   });
 
   it("puts connected apps first, fills with popular ones, and never shows more than three", () => {
-    const cards = new Map([["github", card("github")], ["gmail", card("gmail")]]);
-    expect(appFaces(["github", "gmail"], cards).map((face) => face.slug)).toEqual(["github", "gmail", "slack"]);
+    const cards = new Map([["github", card("github")], ["gmail", card("gmail")], ["slack", card("slack")]]);
+    const filled = appFaces(["github", "gmail"], cards);
+    expect(filled.map((face) => face.slug)).toEqual(["github", "gmail", "slack"]);
+    expect(filled[2]?.logo).toBe("https://logos.example/slack.png");
     const many = new Map(["a", "b", "c", "d"].map((slug) => [slug, card(slug)]));
     expect(appFaces(["a", "b", "c", "d"], many)).toHaveLength(APP_FACES);
   });
