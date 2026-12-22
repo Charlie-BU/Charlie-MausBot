@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { handoffResult } from "./handoff-result";
+import { handoffResult, stripMarkdownPreview } from "./handoff-result";
 
 const result = (output: string | undefined) =>
   ({ roomRequest: { id: "h1", phase: "result" as const }, tool: { name: "Mira replied", ok: true, output } });
@@ -33,5 +33,13 @@ describe("handoffResult", () => {
   it("ignores the request row and plain activity", () => {
     expect(handoffResult({ roomRequest: { id: "h1", phase: "request" }, tool: { name: "Sent to Mira", ok: true, output: "why" } })).toBeNull();
     expect(handoffResult({ tool: { name: "Read file", ok: true, output: "contents" } })).toBeNull();
+  });
+
+  it("strips raw Markdown syntax from collapsed preview lines", () => {
+    expect(stripMarkdownPreview("今晚 **18:15–19:00 收拾行李**。[春秋航空](https://flights.ch.com/baggage-rule) `9C7205`"))
+      .toBe("今晚 18:15–19:00 收拾行李。春秋航空 9C7205");
+    expect(stripMarkdownPreview("- [ ] 护照、身份证")).toBe("护照、身份证");
+    expect(stripMarkdownPreview("## Summary")).toBe("Summary");
+    expect(stripMarkdownPreview("> ## Quoted heading")).toBe("Quoted heading");
   });
 });

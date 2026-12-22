@@ -1,4 +1,4 @@
-import { Children, createElement, isValidElement, type ReactElement, type ReactNode } from "react";
+import { Children, createElement, isValidElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Bot, Message } from "@/state/store";
@@ -25,12 +25,13 @@ const receipt = (threadId = "qa-245"): Message => ({
   threadRef: { botId: "scout", threadId, title: "QA PR 245" },
 });
 
-type ElementProps = { children?: ReactNode; onClick?: () => void; [key: string]: unknown };
-function findElement(tree: ReactNode, attribute: string): ReactElement<ElementProps> | undefined {
+type ElementProps = { children?: ReactNode; onClick?: () => void; header?: { onOpen?: () => void; buttonProps?: Record<string, unknown> }; [key: string]: unknown };
+function findOpenHandler(tree: ReactNode, attribute: string): (() => void) | undefined {
   for (const child of Children.toArray(tree)) {
     if (!isValidElement<ElementProps>(child)) continue;
-    if (attribute in child.props) return child;
-    const found = findElement(child.props.children, attribute);
+    if (attribute in child.props) return child.props.onClick;
+    if (child.props.header?.buttonProps && attribute in child.props.header.buttonProps) return child.props.header.onOpen;
+    const found = findOpenHandler(child.props.children, attribute);
     if (found) return found;
   }
 }
@@ -63,7 +64,7 @@ describe("ThreadChip", () => {
     let tree: ReactNode;
     function Capture() { tree = ThreadChip({ message: receipt() }); return tree; }
     renderToStaticMarkup(createElement(Capture));
-    findElement(tree, "data-thread-chip")!.props.onClick!();
+    findOpenHandler(tree, "data-thread-chip")!();
     expect(fixture.dispatch.mock.calls.map(([action]) => action)).toEqual([
       { type: "select", id: "scout" },
       { type: "switchTask", botId: "scout", threadId: "qa-245" },
@@ -76,7 +77,7 @@ describe("ThreadChip", () => {
     let tree: ReactNode;
     function Capture() { tree = ThreadChip({ message: receipt() }); return tree; }
     renderToStaticMarkup(createElement(Capture));
-    findElement(tree, "data-thread-chip")!.props.onClick!();
+    findOpenHandler(tree, "data-thread-chip")!();
     expect(fixture.dispatch.mock.calls.map(([action]) => action)).toEqual([
       { type: "switchTask", botId: "scout", threadId: "qa-245" },
       { type: "revealThread", threadId: "qa-245" },
@@ -87,7 +88,7 @@ describe("ThreadChip", () => {
     let tree: ReactNode;
     function Capture() { tree = ThreadChip({ message: receipt("gone") }); return tree; }
     renderToStaticMarkup(createElement(Capture));
-    findElement(tree, "data-thread-chip")!.props.onClick!();
+    findOpenHandler(tree, "data-thread-chip")!();
     expect(fixture.dispatch.mock.calls.map(([action]) => action)).toEqual([
       { type: "select", id: "scout" },
       { type: "revealThread", threadId: "gone" },
