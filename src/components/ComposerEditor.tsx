@@ -188,6 +188,11 @@ export function ComposerEditor(props: Props) {
                 },
               }),
             );
+            // Chromium needs editable caret positions on both sides of a non-editable name, including during IME input.
+            marks.push(
+              Decoration.widget(start, () => document.createElement("span"), { side: 1, key: "mention-start" }),
+              Decoration.widget(end, () => document.createElement("span"), { side: -1, key: "mention-end" }),
+            );
             continue;
           }
           marks.push(Decoration.inline(start, end, {
@@ -227,6 +232,15 @@ export function ComposerEditor(props: Props) {
               return deleteBotMention(view, event.key === "Backspace", latest.current);
             },
             handleDOMEvents: {
+              compositionstart: (view) => {
+                const { selection, storedMarks } = view.state;
+                if (!view.editable || view.composing || !selection.empty || storedMarks) return false;
+                if (botMentionAt(view.state, selection.from, latest.current, -1) || botMentionAt(view.state, selection.from, latest.current, 1)) {
+                  // ProseMirror 1.43 uses stored marks to keep the IME text node alive across decoration changes.
+                  view.dispatch(view.state.tr.setStoredMarks(selection.$from.marks()));
+                }
+                return false;
+              },
               beforeinput: (view, event) => {
                 if (!view.editable || !event.cancelable || view.composing || event.isComposing) return false;
                 if (event.inputType !== "deleteContentBackward" && event.inputType !== "deleteContentForward") return false;

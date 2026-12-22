@@ -199,19 +199,23 @@ export function Composer({
     },
     [attachments, editAttachments],
   );
+  const [caret, setCaret] = useState(0);
+  const pendingCaret = useRef<{ draftId: string; text: string; offset: number } | null>(null);
+  const replaceDraft = useCallback((next: string, offset: number) => {
+    pendingCaret.current = { draftId, text: next, offset };
+    editText(next);
+    setCaret(offset);
+  }, [draftId, editText]);
   const displayPasteInChatBox = useCallback(
     function displayPasteInChatBox(attachment: PasteAttachment) {
       const nextText = appendPastedText(text, attachment.text);
-      editText(nextText);
+      replaceDraft(nextText, nextText.length);
       editAttachments((prev) => prev.filter((a) => a.id !== attachment.id));
-      setCaret(nextText.length);
       setDismissedAt(null);
-      requestAnimationFrame(() => focusComposer(editorRef.current));
     },
-    [text, editText, editAttachments],
+    [text, replaceDraft, editAttachments],
   );
   const { recording, ready: micReady, speechError, toggle: toggleMic, stop: stopDictation } = useComposerDictation({ draftId, text, onText: editText });
-  const [caret, setCaret] = useState(0);
   const shellRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const shell = shellRef.current;
@@ -232,6 +236,11 @@ export function Composer({
   const [dismissedSlashAt, setDismissedSlashAt] = useState<number | null>(null);
   const inputRef = useRef<HTMLElement>(null);
   const editorRef = useRef<Editor>(null);
+  useLayoutEffect(() => {
+    const next = pendingCaret.current;
+    pendingCaret.current = null;
+    if (next && next.draftId === draftId && next.text === text) focusComposer(editorRef.current, next.offset);
+  });
   const stacked = useStackedField(inputRef, !singleRow, text);
   const refocusInput = useCallback(() => {
     requestAnimationFrame(() => {
@@ -363,11 +372,9 @@ export function Composer({
     if (!mention) return;
     const after = text.slice(caret);
     const next = `${text.slice(0, mention.start)}@${peer.name} ${after}`;
-    picks.pick(peer); editText(next);
-    const newCaret = mention.start + peer.name.length + 2;
-    setCaret(newCaret);
+    picks.pick(peer);
+    replaceDraft(next, mention.start + peer.name.length + 2);
     setDismissedAt(mention.start);
-    requestAnimationFrame(() => focusComposer(editorRef.current, newCaret));
   };
 
   const pickCommand = (command: ComposerSlashCommand | undefined) => {
@@ -376,18 +383,14 @@ export function Composer({
     const replacement = command.kind === "skill" ? `${command.label}${spaceAfter}`
       : builtInCommandText(command.id);
     const next = replaceComposerSlashTrigger(text, slash, replacement);
-    editText(next.text);
-    setCaret(next.caret);
+    replaceDraft(next.text, next.caret);
     setDismissedSlashAt(slash.start);
     setChannelMode(command.kind === "command" && command.id === "goal" ? "goal" : "chat");
-    requestAnimationFrame(() => focusComposer(editorRef.current, next.caret));
   };
   const teachTask = () => {
     const learn = "/learn ";
-    editText(learn + text.replace(/^\/learn\s*/, "").trimStart());
-    setCaret(learn.length);
+    replaceDraft(learn + text.replace(/^\/learn\s*/, "").trimStart(), learn.length);
     setChannelMode("chat");
-    requestAnimationFrame(() => focusComposer(editorRef.current, learn.length));
   };
 
   const sharedChat = Boolean(state.config?.team && !group && profile?.tasks?.some((task) => task.threadId === threadId && !task.private));
@@ -584,10 +587,8 @@ export function Composer({
     markDraftEdited(draftId);
     if (typedGoalText !== null) {
       const nextCaret = Math.max(0, caret - (text.length - typedGoalText.length));
-      editText(typedGoalText);
-      setCaret(nextCaret);
+      replaceDraft(typedGoalText, nextCaret);
       setChannelMode("chat");
-      requestAnimationFrame(() => focusComposer(editorRef.current, nextCaret));
       return;
     }
     setChannelMode((current) => current === "goal" ? "chat" : "goal");
@@ -736,6 +737,7 @@ export function Composer({
             setInList(insideList);
           }}
           onKeyDown={(e, inList) => {
+            const chooseOption = e.key === "Tab" || (e.key === "Enter" && !e.shiftKey && !e.ctrlKey && !e.metaKey);
             if (commandPickerOpen) {
               if (e.key === "ArrowDown" || e.key === "ArrowUp") {
                 e.preventDefault();
@@ -745,7 +747,7 @@ export function Composer({
                 );
                 return;
               }
-              if ((e.key === "Enter" && !e.ctrlKey && !e.metaKey) || e.key === "Tab") {
+              if (chooseOption) {
                 e.preventDefault();
                 pickCommand(commandCandidates[highlight]);
                 return;
@@ -763,7 +765,7 @@ export function Composer({
                 setHighlight((h) => (h + delta + candidates.length) % candidates.length);
                 return;
               }
-              if ((e.key === "Enter" && !e.ctrlKey && !e.metaKey) || e.key === "Tab") {
+              if (chooseOption) {
                 e.preventDefault();
                 pickMention(candidates[highlight]);
                 return;

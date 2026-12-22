@@ -64,6 +64,7 @@ async function connect(url: string) {
     await api("PATCH", "/api/config", { language: "en" });
     const { bots } = await api("GET", "/api/bots") as { bots: { id: string; defaultBot?: unknown }[] };
     for (const starter of bots) if (starter.defaultBot) await api("PATCH", `/api/bots/${starter.id}`, { welcomed: true });
+    await runControlOmb(["new-bot", "--name", "Basil", "--url", url]);
     const { bot } = await runControlOmb(["new-bot", "--name", "Pepper", "--url", url]) as { bot: { id: string; activeTaskId: string } };
     const profile = join(dataDir, "chrome");
     mkdirSync(profile, { recursive: true });
@@ -157,6 +158,15 @@ async function connect(url: string) {
     expect(messages.messages.filter((message: { role: string; text: string }) => message.role === "user" && message.text === "Phone web app fixture message")).toHaveLength(1);
     expect(await evaluate("caches.keys()" )).toEqual([]);
     expect(await evaluate("navigator.serviceWorker.getRegistrations().then(items=>items.length)")).toBe(0);
+    await tap(composer);
+    await expect.poll(() => evaluate(`document.activeElement.matches(${JSON.stringify(composer)})`)).toBe(true);
+    await request("Input.insertText", { text: "@Basil" });
+    await expect.poll(() => evaluate("document.activeElement.querySelector('.composer-mention-name')?.textContent")).toBe("Basil");
+    await request("Input.imeSetComposition", { text: "nihao", selectionStart: 5, selectionEnd: 5 });
+    await expect.poll(() => evaluate("document.activeElement.textContent")).toBe("@Basilnihao");
+    await request("Input.insertText", { text: "，你好" });
+    await expect.poll(() => evaluate("document.activeElement.textContent")).toBe("@Basil，你好");
+    expect(await evaluate("document.activeElement.querySelector('.composer-mention-name')?.textContent")).toBe("Basil");
     writeFileSync(`${logPath}.web-app.json`, JSON.stringify({ installability, platform: process.platform }, null, 2));
     console.log(`Web app evidence: ${logPath}.web-app.json`);
   } finally {

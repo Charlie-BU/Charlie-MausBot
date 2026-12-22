@@ -122,9 +122,12 @@ async function until<T>(probe: () => Promise<T> | T, what: string, timeoutMs = 3
     await until(() => evaluate(`Boolean(document.querySelector('${row}[aria-current="page"]'))`), "the room to open");
 
     // Pepper answers the room and shows a page there through the same internal route show_html uses.
-    await ui("type", "--name", "Message Launch room", "--text", "Pepper, show us the coffee counter");
+    const request = "@Pepper show us the coffee counter";
+    await ui("type", "--name", "Message Launch room", "--text", request);
+    expect(await evaluate(`document.querySelector('[aria-label="Message Launch room"]').textContent`)).toBe(request);
     await ui("press", "--keys", "Enter");
     const pepper = await roomTurn(info.botId);
+    expect(await transcript()).toContainEqual(expect.objectContaining({ role: "user", text: request }));
     const shown = await card(pepper.token, { tool: "show_html", html: PAGE, title: "Coffee counter", height: 180 });
     expect(shown, JSON.stringify(shown.body)).toMatchObject({ status: 201, body: { messageId: expect.any(String) } });
     const pageId = shown.body.messageId as string;
