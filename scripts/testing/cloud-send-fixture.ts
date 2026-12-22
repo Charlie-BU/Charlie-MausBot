@@ -6,8 +6,7 @@
 // and a fake 1Password SDK; no network.
 import { randomBytes } from "node:crypto";
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createLoginHandoffClient, type ConnectionAsk } from "../../electron/cloud-logins.mjs";
@@ -20,9 +19,9 @@ import { cloudPairingSignature, cloudRequestSignature } from "../../server/cloud
 import { standaloneEnginesRoot } from "../../server/engine-roots.ts";
 import type { TeamMember } from "../../server/cloud-team.ts";
 import { bitwardenCliPath } from "../../server/host/bitwarden-cli.ts";
-import { removeTempDir, waitForExit } from "../../server/testing/cleanup.ts";
+import { waitForExit } from "../../server/testing/cleanup.ts";
 import type { FakeBwAccount } from "../../server/testing/fake-bw.ts";
-import { childHealth, freePortBlock } from "../../server/testing/ports.ts";
+import { launchFixtureServers, type FixtureServers } from "./fixture-servers.ts";
 
 const SERVER_DIR = fileURLToPath(new URL("../../server/", import.meta.url));
 export const CLOUD_HOST = "omb-t-5e6d7c8b9a0f.fly.dev";
@@ -193,7 +192,11 @@ exports.createClient = async ({ auth }) => {
  * with an installation of its own as the desktop app registers one, My Cloud registering itself as a Cloud home does.
  * `env`: more of both servers' environment. `cloudEngine`: lines run at the start of My Cloud's synthetic Claude CLI, to
  * script its turns (fake-claude-cli.ts). */
-export async function launchCloudSendFixture({ onePasswordToken, cloudOnePasswordToken = onePasswordToken, onePasswordItems = [], bitwarden, toolCalls = 0, broker, env = {}, cloudEnv = {}, cloudEngine = "", desktopEngine = "", space, cloudSignedIn = true, team }: {
+export function launchCloudSendFixture(options: Parameters<typeof startCloudSend>[1]): Promise<CloudSendFixture> {
+  return launchFixtureServers("omb-cloud-send-", (hosts) => startCloudSend(hosts, options));
+}
+
+async function startCloudSend(hosts: FixtureServers, { onePasswordToken, cloudOnePasswordToken = onePasswordToken, onePasswordItems = [], bitwarden, toolCalls = 0, broker, env = {}, cloudEnv = {}, cloudEngine = "", desktopEngine = "", space, cloudSignedIn = true, team }: {
   onePasswordToken: string; cloudOnePasswordToken?: string; toolCalls?: number;
   /** A fake Bitwarden tool already in each server's data folder, holding this one account (no download, no network). */
   bitwarden?: FakeBwAccount;
@@ -216,16 +219,15 @@ export async function launchCloudSendFixture({ onePasswordToken, cloudOnePasswor
   /** False: My Cloud's own Claude is signed out, as on a new Cloud. */
   cloudSignedIn?: boolean;
 }): Promise<CloudSendFixture> {
-  const root = mkdtempSync(join(tmpdir(), "omb-cloud-send-"));
+  const { root } = hosts;
   const secret = randomBytes(32).toString("base64url");
   const ownerCapability = randomBytes(32).toString("base64url");
   const answers: string[] = [];
   const labels: string[] = [];
   let logs = "";
-  const children = new Set<ChildProcess>();
   const remember = async (response: Response) => { answers.push(await response.clone().text()); return response; };
 
-  async function start(name: string, own: NodeJS.ProcessEnv, port: number, extra: string[] = [], ipc = false, acceptedToken = onePasswordToken, calls = 0, engine = "", signedIn = true): Promise<ChildProcess> {
+  async function start(name: string, own: NodeJS.ProcessEnv, extra: string[] = [], ipc = false, acceptedToken = onePasswordToken, calls = 0, engine = "", signedIn = true): Promise<ChildProcess> {
     const home = join(root, name);
     const dataDir = join(home, ".openmausbot");
     mkdirSync(dataDir, { recursive: true });
@@ -247,25 +249,12 @@ await import(${JSON.stringify(pathToFileURL(join(SERVER_DIR, "testing", "fake-cl
       claude: { driver: "claudeAgent", displayName: "Claude", config: { cli } },
     } }));
     const offline = `data:text/javascript,${encodeURIComponent('const real = globalThis.fetch; const admin = process.env.FIXTURE_ADMIN_STAND_IN; globalThis.fetch = async (url, init) => admin && String(url).startsWith("https://cloud.example.test/") ? real(admin + String(url).slice(26), init) : String(url).startsWith("http://127.0.0.1:") ? real(url, init) : new Response("offline fixture", { status: 503 });')}`;
-    const child = spawn(process.execPath, ["--import", offline, ...extra, join(SERVER_DIR, "index.ts")], {
+    return hosts.start(name, (port) => spawn(process.execPath, ["--import", offline, ...extra, join(SERVER_DIR, "index.ts")], {
       cwd: join(SERVER_DIR, ".."),
       env: { PATH: process.env.PATH, ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}), HOME: home, USERPROFILE: home, OMB_DATA_DIR: dataDir,
         OMB_PORT: String(port), OMB_WEBHOOK_PORT: String(port + 1), OMB_DUCKDB_DIR: fakeOnePassword(join(home, "native"), acceptedToken, onePasswordItems), ...env, ...own },
       stdio: ["ignore", "pipe", "pipe", ...(ipc ? ["ipc" as const] : [])],
-    });
-    children.add(child);
-    child.on("close", () => children.delete(child));
-    child.stdout?.on("data", (chunk) => { logs += chunk; });
-    child.stderr?.on("data", (chunk) => { logs += chunk; });
-    const deadline = Date.now() + 30_000;
-    for (;;) {
-      if (child.exitCode !== null) throw new Error(`${name} exited:\n${logs}`);
-      const health = await childHealth(`http://127.0.0.1:${port}`, child.pid);
-      if (health === "ready") return child;
-      if (health === "foreign") throw new Error(`another instance answered on port ${port}`);
-      if (Date.now() > deadline) throw new Error(`${name} did not start:\n${logs}`);
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    }
+    }), (chunk) => { logs += chunk; });
   }
 
   const parentPort = `data:text/javascript,${encodeURIComponent(`
@@ -277,21 +266,19 @@ await import(${JSON.stringify(pathToFileURL(join(SERVER_DIR, "testing", "fake-cl
     process.on("message", (data) => { for (const listener of listeners) listener({ data }); });
     process.channel?.unref();
   `)}`;
-  const desktopPort = await freePortBlock([0, 1]);
-  const desktopBase = `http://127.0.0.1:${desktopPort}`;
   const desktopInstallation = broker ? await broker.install() : null;
   const startDesktop = async (dataDir?: string) => {
     const child = await start("desktop", { OMB_DESKTOP_PARENT: "1", ...(dataDir ? { OMB_DATA_DIR: dataDir } : {}),
-      ...(broker && desktopInstallation ? { OMB_COMPOSIO_BROKER_URL: broker.url, OMB_COMPOSIO_BROKER_TOKEN: desktopInstallation.token } : {}) }, desktopPort, ["--import", parentPort], true, onePasswordToken, toolCalls, desktopEngine);
+      ...(broker && desktopInstallation ? { OMB_COMPOSIO_BROKER_URL: broker.url, OMB_COMPOSIO_BROKER_TOKEN: desktopInstallation.token } : {}) }, ["--import", parentPort], true, onePasswordToken, toolCalls, desktopEngine);
     child.send({ type: "openmausbot:desktop-mutation-token", token: ownerCapability });
     return child;
   };
   let desktop = await startDesktop();
-  const cloudPort = await freePortBlock([0, 1]);
-  const cloudBase = `http://127.0.0.1:${cloudPort}`;
+  const desktopBase = hosts.base("desktop");
   const startCloud = (more: NodeJS.ProcessEnv = {}) => start("cloud", { OMB_CLOUD_ROLE: "home", OMB_CLOUD_MACHINE_ID: CLOUD_MACHINE_ID, OMB_CLOUD_ADMIN_URL: "https://cloud.example.test",
-    OMB_CLOUD_BOOTSTRAP_SECRET: secret, OMB_PUBLIC_URL: `https://${CLOUD_HOST}`, ...(broker ? { OMB_COMPOSIO_BROKER_URL: broker.url } : {}), ...cloudEnv, ...more }, cloudPort, [], false, cloudOnePasswordToken, 0, cloudEngine, cloudSignedIn);
+    OMB_CLOUD_BOOTSTRAP_SECRET: secret, OMB_PUBLIC_URL: `https://${CLOUD_HOST}`, ...(broker ? { OMB_COMPOSIO_BROKER_URL: broker.url } : {}), ...cloudEnv, ...more }, [], false, cloudOnePasswordToken, 0, cloudEngine, cloudSignedIn);
   let cloud = await startCloud();
+  const cloudBase = hosts.base("cloud");
 
   const mintCode = async (label: string) => {
     const body = JSON.stringify({ label, ttlSeconds: 300 });
@@ -318,8 +305,6 @@ await import(${JSON.stringify(pathToFileURL(join(SERVER_DIR, "testing", "fake-cl
   const CAPABILITY_KEY = randomBytes(16).toString("hex");
   let teamFixture: CloudTeamFixture | null = null;
   if (team) {
-    const teamPort = await freePortBlock([0, 1]);
-    const teamBase = `http://127.0.0.1:${teamPort}`;
     // Windows' child.kill("SIGTERM") ends a process at once, without Node's signal handlers, so the server never closes
     // its session registry and its next start drops every member's session, as after a crash. There the team server is
     // asked to stop over IPC and runs its own SIGTERM shutdown (as server/acp-shutdown.e2e.test.ts does).
@@ -336,8 +321,9 @@ await import(${JSON.stringify(pathToFileURL(join(SERVER_DIR, "testing", "fake-cl
     const startTeam = (more: NodeJS.ProcessEnv = {}) => start("team", { OMB_CLOUD_ROLE: "team", OMB_CLOUD_TEAM_ID: team.id, OMB_CLOUD_TEAM_NAME: team.name,
       OMB_CLOUD_MACHINE_ID: TEAM_MACHINE_ID, OMB_CLOUD_ADMIN_URL: "https://cloud.example.test", OMB_CLOUD_BOOTSTRAP_SECRET: secret,
       OMB_PUBLIC_URL: `https://${CLOUD_HOST}`, OMB_TEST_INTERNAL_CAPABILITY_KEY: CAPABILITY_KEY, ...(broker ? { OMB_COMPOSIO_BROKER_URL: broker.url } : {}), ...team.env, ...more },
-      teamPort, stopOverIpc ? ["--import", stopOnMessage] : [], stopOverIpc, onePasswordToken, 0, team.engine ?? "", true);
+      stopOverIpc ? ["--import", stopOnMessage] : [], stopOverIpc, onePasswordToken, 0, team.engine ?? "", true);
     let teamServer = await startTeam();
+    const teamBase = hosts.base("team");
     const teamFetch = (path: string, init: RequestInit) => fetch(`${teamBase}${path}`, init).catch(async (error: unknown) => {
       await new Promise((resolve) => setTimeout(resolve, 500));
       const state = teamServer.exitCode === null && teamServer.signalCode === null ? "is still running" : `exited (${teamServer.exitCode ?? teamServer.signalCode})`;
@@ -346,7 +332,7 @@ await import(${JSON.stringify(pathToFileURL(join(SERVER_DIR, "testing", "fake-cl
     const as: CloudTeamFixture["as"] = async (token, method, path, body, headers = {}) => {
       const init: RequestInit = { method, headers: { ...EDGE, authorization: `Bearer ${token}`, ...headers,
         ...(body === undefined || body instanceof Uint8Array ? {} : { "content-type": "application/json" }) } };
-      if (body !== undefined) init.body = body instanceof Uint8Array ? body : JSON.stringify(body);
+      if (body !== undefined) init.body = body instanceof Uint8Array ? Uint8Array.from(body) : JSON.stringify(body);
       const response = await remember(await teamFetch(path, init));
       return { status: response.status, body: parse(await response.text()) };
     };
@@ -502,14 +488,15 @@ await import(${JSON.stringify(pathToFileURL(join(SERVER_DIR, "testing", "fake-cl
   const reopened = () => { main.close(); main = wire(); };
   const desks: Array<{ close(): void }> = [];
   async function addDesk({ label }: { label: string }): Promise<CloudSendDesk> {
-    const name = `desktop-${desks.length + 2}`, deskPort = await freePortBlock([0, 1]), base = `http://127.0.0.1:${deskPort}`;
+    const name = `desktop-${desks.length + 2}`;
     const capability = randomBytes(32).toString("base64url");
     const startIt = async () => {
-      const child = await start(name, { OMB_DESKTOP_PARENT: "1", OMB_ENVIRONMENT_LABEL: label }, deskPort, ["--import", parentPort], true, onePasswordToken, toolCalls, desktopEngine);
+      const child = await start(name, { OMB_DESKTOP_PARENT: "1", OMB_ENVIRONMENT_LABEL: label }, ["--import", parentPort], true, onePasswordToken, toolCalls, desktopEngine);
       child.send({ type: "openmausbot:desktop-mutation-token", token: capability });
       return child;
     };
     let child = await startIt();
+    const base = hosts.base(name);
     const deskLocal: CloudSendDesk["local"] = async (method, path, body) => {
       const response = await remember(await fetch(`${base}${path}`, { method, headers: { "x-openmausbot-desktop-owner": capability, ...(body === undefined ? {} : { "content-type": "application/json" }) },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }) }));
@@ -611,7 +598,7 @@ await import(${JSON.stringify(pathToFileURL(join(SERVER_DIR, "testing", "fake-cl
     },
     handoff: (what) => asks.request(port, what as ConnectionAsk),
     async picture(bytes) {
-      const response = await fetch(`${desktopBase}/api/attachments`, { method: "POST", headers: { "x-openmausbot-desktop-owner": ownerCapability, "content-type": "image/png" }, body: bytes });
+      const response = await fetch(`${desktopBase}/api/attachments`, { method: "POST", headers: { "x-openmausbot-desktop-owner": ownerCapability, "content-type": "image/png" }, body: Uint8Array.from(bytes) });
       return `/api/attachments/${((await response.json()) as { path: string }).path.split(/[\\/]/).pop()}`;
     },
     call: <T>(channel: string, page: "local" | "cloud", ...args: unknown[]) => Promise.resolve(handlers.get(channel)!({ page }, ...args)) as Promise<T>,
@@ -629,8 +616,7 @@ await import(${JSON.stringify(pathToFileURL(join(SERVER_DIR, "testing", "fake-cl
     async close() {
       main.close();
       for (const desk of desks) desk.close();
-      for (const child of children) await waitForExit(child, { signal: "SIGTERM" });
-      await removeTempDir(root);
+      await hosts.close();
     },
   };
 }
