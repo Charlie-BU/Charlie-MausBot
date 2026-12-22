@@ -132,7 +132,7 @@ export function ReactAction({ threadId, message, badgeOnly }: { threadId: string
           aria-label={t("chat.reactions")}
           onKeyDown={onKey}
           className={cn(
-            "popover-surface absolute bottom-full z-40 mb-1 flex animate-pop-in items-center gap-0.5 rounded-full bg-bui-surface p-1 shadow-bui-overlay",
+            "absolute bottom-full z-40 mb-1 flex animate-pop-in items-center gap-0.5 rounded-full bg-bui-elevated p-1 shadow-bui-overlay",
             end ? "end-0" : "start-0",
           )}
         >

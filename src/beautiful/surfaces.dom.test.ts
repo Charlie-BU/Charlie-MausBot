@@ -7,7 +7,7 @@ import { BuiDatePicker } from "./DatePicker";
 import { GlideMenu } from "./GlideMenu";
 import { BuiTooltip } from "./Tooltip";
 import { BuiField, BuiIconButton, BuiProgress, BuiSearch, BuiSecretInput } from "./fields";
-import { BuiDialogBody, BuiDropdown, BuiModal } from "./overlays";
+import { BuiContextMenu, BuiDialogBody, BuiDropdown, BuiModal } from "./overlays";
 import { copyText } from "../lib/copy-text";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { BuiApp, BuiProvider, BuiToast, buiToast } from "./provider";
@@ -496,5 +496,97 @@ it("stacks owned notices with global feedback and keeps Undo reachable until foc
     expect(done).toHaveBeenCalledTimes(1);
   } finally {
     vi.useRealTimers();
+  }
+});
+
+it("positions, navigates, and dismisses a native context menu while restoring focus", async () => {
+  const trigger = document.createElement("button");
+  document.body.append(trigger);
+  trigger.focus();
+  const returnFocusRef = { current: trigger };
+  const close = vi.fn();
+  const renderMenu = (anchor: { x: number; y: number } | null) =>
+    act(async () => root.render(h(BuiContextMenu, {
+      anchor,
+      ariaLabel: "Message actions",
+      returnFocusRef,
+      onClose: close,
+      children: [
+        h("button", { key: "reply", id: "ctx-reply", role: "menuitem", className: "bui-menu-item" }, "Reply"),
+        h("button", { key: "locked", id: "ctx-locked", role: "menuitem", disabled: true, className: "bui-menu-item" }, "Locked"),
+        h("button", { key: "delete", id: "ctx-delete", role: "menuitem", className: "bui-menu-item bui-menu-item-danger" }, "Delete"),
+      ],
+    })));
+  try {
+    await renderMenu({ x: 9_999, y: 9_999 });
+    const menu = find('[role="menu"]');
+    expect(menu.className).toContain("bui-menu-popup");
+    expect(menu.className).toContain("bui-context-menu");
+    expect(menu.dataset.state).toBe("open");
+    expect(Number.parseFloat(menu.style.left)).toBeLessThan(9_999);
+    expect(Number.parseFloat(menu.style.top)).toBeLessThan(9_999);
+    expect(document.activeElement).toBe(find("#ctx-reply"));
+
+    await key("ArrowDown");
+    expect(document.activeElement).toBe(find("#ctx-delete"));
+    await key("Home");
+    expect(document.activeElement).toBe(find("#ctx-reply"));
+
+    await act(async () => {
+      document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+      document.body.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    });
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(close).toHaveBeenLastCalledWith("outside");
+
+    await key("Escape");
+    expect(close).toHaveBeenCalledTimes(2);
+    expect(close).toHaveBeenLastCalledWith("escape");
+    expect(document.activeElement).toBe(trigger);
+
+    await renderMenu(null);
+    expect(document.querySelector('[role="menu"]')).toBeNull();
+  } finally {
+    trigger.remove();
+  }
+});
+
+it("keeps BuiContextMenu open on Escape when a nested listbox is open and on Tab inside inputs", async () => {
+  const close = vi.fn();
+  const menuRef = { current: null as HTMLDivElement | null };
+  const listbox = document.createElement("div");
+  listbox.setAttribute("role", "listbox");
+  const renderMenu = (anchor: { x: number; y: number } | null) =>
+    act(async () => root.render(h(BuiContextMenu, {
+      anchor,
+      ariaLabel: "Edit room",
+      menuRef,
+      onClose: close,
+      children: [
+        h("input", { key: "name", id: "ctx-input", type: "text" }),
+        h("button", { key: "save", id: "ctx-save", type: "button" }, "Save"),
+      ],
+    })));
+  try {
+    await renderMenu({ x: 40, y: 40 });
+    expect(menuRef.current).not.toBeNull();
+
+    const input = find("#ctx-input");
+    input.focus();
+    await key("Tab");
+    expect(close).not.toHaveBeenCalled();
+
+    document.body.append(listbox);
+    await key("Escape");
+    expect(close).not.toHaveBeenCalled();
+
+    listbox.remove();
+    await key("Escape");
+    expect(close).toHaveBeenCalledTimes(1);
+
+    await renderMenu(null);
+    expect(menuRef.current).toBeNull();
+  } finally {
+    listbox.remove();
   }
 });

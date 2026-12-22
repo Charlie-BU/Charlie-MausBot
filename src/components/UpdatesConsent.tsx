@@ -1,5 +1,5 @@
-import { BuiButton, BuiInput, useBuiScope } from "@/beautiful";
-import { OverlayPresence } from "@/components/ModalPresence";
+import { BuiButton, BuiInput, BuiModal } from "@/beautiful";
+import { OverlayPresence, useOverlayPhase } from "@/components/ModalPresence";
 import { useEffect, useState } from "react";
 import { Mail } from "lucide-react";
 import type { UpdatesConsentBridge, UpdatesConsentState, UpdatesConsentStatus } from "../../electron/updates-consent.mjs";
@@ -44,41 +44,53 @@ export function UpdatesConsentDialog({ signedIn, onYes, onNo }: {
   onYes: (email: string | undefined) => Promise<void>;
   onNo: () => void;
 }) {
+  const phase = useOverlayPhase();
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const scope = useBuiScope("fixed inset-0 z-50 flex items-center justify-center bg-bui-scrim p-6");
-  useEffect(() => { document.getElementById(TITLE)?.focus(); }, []);
   const yes = () => {
     const typed = email.trim();
     if (!signedIn && typed && !EMAIL.test(typed)) { setError(t("updatesConsent.badEmail")); return; }
     setBusy(true); setError(null);
     void onYes(signedIn || !typed ? undefined : typed).catch(() => { setBusy(false); setError(t("updatesConsent.failed")); });
   };
-  return <Layer modal><div {...scope} onMouseDown={event => { if (event.target === event.currentTarget && !busy) onNo(); }}>
-    <div role="dialog" aria-modal="true" aria-labelledby={TITLE} aria-describedby="updates-consent-body" data-updates-consent-popup="" tabIndex={-1}
-      onKeyDown={event => { if (event.key === "Escape" && !busy) { event.preventDefault(); event.stopPropagation(); onNo(); } }}
-      className="relative max-h-full w-full max-w-[400px] overflow-y-auto rounded-bui-window bg-bui-surface p-6 text-bui-ink shadow-bui-overlay outline-none">
-      <div className="flex items-center gap-2.5">
-        <span className="flex size-8 shrink-0 items-center justify-center rounded-bui-control bg-bui-inset text-bui-ink shadow-bui-hairline">
-          <Mail size={16} strokeWidth={1.75} aria-hidden="true" />
-        </span>
-        <h2 id={TITLE} tabIndex={-1} className="text-[16px] font-semibold outline-none">{t("updatesConsent.title")}</h2>
-      </div>
-      <p id="updates-consent-body" className="mt-3 text-[13.5px] leading-5 text-bui-muted">{t("updatesConsent.body")}</p>
-      {!signedIn && <label className="mt-4 flex flex-col gap-1.5 text-[13px] font-medium text-bui-ink">
-        {t("updatesConsent.email")}
-        <BuiInput type="email" value={email} autoComplete="email" placeholder="you@example.com" disabled={busy} onChange={next => { setEmail(next); setError(null); }}
-          onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); yes(); } }} />
-        <span className="text-[12px] font-normal text-bui-muted">{t("updatesConsent.emailHint")}</span>
-      </label>}
-      {error && <p role="alert" className="mt-3 text-[13px] text-bui-danger">{error}</p>}
-      <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
-        <BuiButton variant="ghost" disabled={busy} onClick={onNo}>{t("updatesConsent.no")}</BuiButton>
-        <BuiButton variant="primary" loading={busy} disabled={busy} onClick={yes}>{t("updatesConsent.yes")}</BuiButton>
-      </div>
-    </div>
-  </div></Layer>;
+  return (
+    <Layer modal={phase !== "out"}>
+      <BuiModal
+        open={phase !== "out"}
+        composed
+        closable={false}
+        width={400}
+        labelledBy={TITLE}
+        describedBy="updates-consent-body"
+        busy={busy}
+        maskClosable={!busy}
+        escToExit={!busy}
+        dataAttributes={{ "data-updates-consent-popup": "" }}
+        className="max-h-full overflow-y-auto p-6"
+        onClose={onNo}
+      >
+        <div className="flex items-center gap-2.5">
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-bui-control bg-bui-inset text-bui-ink shadow-bui-hairline">
+            <Mail size={16} strokeWidth={1.75} aria-hidden="true" />
+          </span>
+          <h2 id={TITLE} tabIndex={-1} data-autofocus="" className="text-[16px] font-semibold outline-none">{t("updatesConsent.title")}</h2>
+        </div>
+        <p id="updates-consent-body" className="mt-3 text-[13.5px] leading-5 text-bui-muted">{t("updatesConsent.body")}</p>
+        {!signedIn && <label className="mt-4 flex flex-col gap-1.5 text-[13px] font-medium text-bui-ink">
+          {t("updatesConsent.email")}
+          <BuiInput type="email" value={email} autoComplete="email" placeholder="you@example.com" disabled={busy} onChange={next => { setEmail(next); setError(null); }}
+            onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); yes(); } }} />
+          <span className="text-[12px] font-normal text-bui-muted">{t("updatesConsent.emailHint")}</span>
+        </label>}
+        {error && <p role="alert" className="mt-3 text-[13px] text-bui-danger">{error}</p>}
+        <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
+          <BuiButton variant="ghost" disabled={busy} onClick={onNo}>{t("updatesConsent.no")}</BuiButton>
+          <BuiButton variant="primary" loading={busy} disabled={busy} onClick={yes}>{t("updatesConsent.yes")}</BuiButton>
+        </div>
+      </BuiModal>
+    </Layer>
+  );
 }
 
 /** Settings → General: on exactly when this computer's answer (or the signed-in account's) is "opted_in". */

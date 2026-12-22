@@ -979,6 +979,11 @@ describe("the Move from Grok Bot popup", () => {
   const events = () => vi.mocked(track).mock.calls.filter(([name]) => name === "grok_move_popup").map(([, props]) => (props as { action: string }).action);
   const reads = () => vi.mocked(api).mock.calls.map(([path]) => path).filter(path => path === "/api/setup-import/grok");
   const keydown = (key: string) => {
+    const dialogNode = tree().find(node => node.props.role === "dialog");
+    const ref = dialogNode?.props.ref as { current: unknown } | undefined;
+    const fakeDialog = { closest: () => null, ownerDocument: { querySelector: () => null, querySelectorAll: (sel: string) => sel === '[aria-modal="true"]' ? [fakeDialog] : [] } };
+    if (ref) ref.current = fakeDialog;
+    f.effects.forEach(effect => effect());
     const handler = vi.mocked(window.addEventListener).mock.calls.filter(([type]) => type === "keydown").at(-1)![1] as (event: unknown) => void;
     handler({ key, preventDefault() {}, stopPropagation() {} });
   };

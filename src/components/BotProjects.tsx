@@ -1,10 +1,9 @@
-import { BuiButton, BuiInput, BuiModal, GlideMenu, useBuiScope } from "@/beautiful";
+import { BuiButton, BuiContextMenu, BuiInput, BuiModal } from "@/beautiful";
 import { useEffect, useRef, useState } from "react";
 import { overlayPortal as createPortal } from "@/components/ModalPresence";
 import { ArrowDown, ArrowUp, CheckCheck, Folder, MoreHorizontal, Pencil, Plus } from "lucide-react";
 import { useStore, type Bot, type BotProject } from "@/state/store";
 import { cn } from "@/lib/cn";
-import { useHeldMenuMotion } from "./MenuMotion";
 import { t } from "@/lib/i18n";
 
 const FOLDER_EMOJI = ["📁", "💼", "🏠", "📬", "💡", "🚀", "🎨", "🧪", "📚", "🌱", "⭐", "🛠️"];
@@ -36,41 +35,34 @@ export function FolderActions({ project, canMoveUp, canMoveDown, canMarkRead, sa
   onMove: (direction: -1 | 1, onSaved: () => void) => void;
   onMarkRead: (onSaved: () => void) => void;
 }) {
-  const scope = useBuiScope("bui-flyout fixed z-50 w-[220px] max-w-[calc(100vw-16px)] p-1");
   const actionRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const close = () => { onMenuChange(null); actionRef.current?.focus(); };
   useEffect(() => {
     if (saving && menu) menuRef.current?.querySelector<HTMLButtonElement>("button:not([disabled])")?.focus();
   }, [saving, menu]);
-  useEffect(() => {
-    if (!menu) return;
-    menuRef.current?.querySelector<HTMLButtonElement>("button:not([disabled])")?.focus();
-    const outside = (event: MouseEvent) => {
-      if (event.target instanceof Node && !menuRef.current?.contains(event.target) && !actionRef.current?.contains(event.target)) onMenuChange(null);
-    };
-    window.addEventListener("mousedown", outside);
-    return () => window.removeEventListener("mousedown", outside);
-  }, [menu]);
   const move = (direction: -1 | 1) => onMove(direction, close);
-  const motion = useHeldMenuMotion(menu);
-  const shown = motion.value;
-  const position = shown && {
-    left: Math.max(8, Math.min(shown.left, window.innerWidth - 228)),
-    top: Math.max(8, Math.min(shown.top, window.innerHeight - 180)),
-  };
   return <>
     <BuiButton variant="ghost" size="xs" ref={actionRef} className="size-6 opacity-0 focus-visible:opacity-100 group-hover/folder:opacity-100 max-md:opacity-70 touch:opacity-70 aria-expanded:opacity-100" aria-label={t("folder.actions", { name: project.name })} data-bui-hint={t("folder.actions", { name: project.name })} aria-haspopup="menu" aria-expanded={Boolean(menu)}
       onClick={(event) => { if (menu) { close(); return; } const rect = event.currentTarget.getBoundingClientRect(); onMenuChange({ left: rect.left, top: rect.bottom + 4 }); }} icon={<MoreHorizontal size={13} />} />
-    {motion.shown && position && createPortal(<GlideMenu ref={menuRef} role="menu" aria-label={t("folder.actions", { name: project.name })} aria-busy={saving || undefined} data-thread-overlay style={position}
-      {...scope} className={cn(scope.className, motion.className)} {...motion.exitProps}
+    <BuiContextMenu
+      anchor={menu ? { x: menu.left, y: menu.top } : null}
+      onClose={() => onMenuChange(null)}
+      ariaLabel={t("folder.actions", { name: project.name })}
+      width={220}
+      busy={saving}
+      returnFocusRef={actionRef}
+      insideRef={actionRef}
+      menuRef={menuRef}
+      closeOnScroll={false}
+      dataAttributes={{ "data-thread-overlay": "" }}
       onMouseDown={(event) => event.stopPropagation()}
-      onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); close(); } else navigateThreadMenu(event); }}>
-      <BuiButton data-glide-row="" className="bui-menu-item" variant="ghost" role="menuitem" onClick={() => { close(); onEdit(); }}><Pencil size={16} />{t("folder.settings")}</BuiButton>
-      <BuiButton data-glide-row="" className="bui-menu-item" variant="ghost" role="menuitem" disabled={!canMarkRead || saving} onClick={() => onMarkRead(close)}><CheckCheck size={16} />{t("folder.markRead")}</BuiButton>
-      <BuiButton data-glide-row="" className="bui-menu-item" variant="ghost" role="menuitem" disabled={!canMoveUp || saving} onClick={() => move(-1)}><ArrowUp size={16} />{t("folder.moveUp")}</BuiButton>
-      <BuiButton data-glide-row="" className="bui-menu-item" variant="ghost" role="menuitem" disabled={!canMoveDown || saving} onClick={() => move(1)}><ArrowDown size={16} />{t("folder.moveDown")}</BuiButton>
-    </GlideMenu>, document.body)}
+    >
+      <BuiButton data-glide-row="" className="bui-menu-item" variant="ghost" role="menuitem" onClick={() => { close(); onEdit(); }}><Pencil size={15} />{t("folder.settings")}</BuiButton>
+      <BuiButton data-glide-row={canMarkRead && !saving ? "" : undefined} className="bui-menu-item" variant="ghost" role="menuitem" disabled={!canMarkRead || saving} onClick={() => onMarkRead(close)}><CheckCheck size={15} />{t("folder.markRead")}</BuiButton>
+      <BuiButton data-glide-row={canMoveUp && !saving ? "" : undefined} className="bui-menu-item" variant="ghost" role="menuitem" disabled={!canMoveUp || saving} onClick={() => move(-1)}><ArrowUp size={15} />{t("folder.moveUp")}</BuiButton>
+      <BuiButton data-glide-row={canMoveDown && !saving ? "" : undefined} className="bui-menu-item" variant="ghost" role="menuitem" disabled={!canMoveDown || saving} onClick={() => move(1)}><ArrowDown size={15} />{t("folder.moveDown")}</BuiButton>
+    </BuiContextMenu>
   </>;
 }
 

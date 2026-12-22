@@ -1,9 +1,8 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Activity, Check, ChevronDown, FolderInput, Pin, PinOff, Search, SquarePen, Trash2 } from "lucide-react";
-import { BuiButton, BuiInput } from "@/beautiful";
+import { BuiButton, BuiInput, useBuiScope } from "@/beautiful";
 import { useStore, type Bot, type BotProject, type Group, type Task } from "@/state/store";
 import { cn } from "@/lib/cn";
-import { MENU_ITEM_SEPARATOR, MENU_SHEET } from "./menu-recipe";
 import { roomThreadsWorkingElsewhere } from "@/lib/room-threads";
 import { useMenuMotion } from "./MenuMotion";
 import { t } from "@/lib/i18n";
@@ -219,6 +218,7 @@ function ConversationTaskPicker({
   const looking = query.trim();
   const results = [...attentionRows.map((entry) => ({ kind: "attention" as const, entry })), ...visible.map((task) => ({ kind: "task" as const, task }))];
 
+  const menuScope = useBuiScope("bui-menu-popup bui-menu-popup-right bui-scroll end-0 top-full z-40 mt-1 w-[300px] overflow-hidden");
   return (
     <div className="relative" ref={ref}>
       <BuiButton
@@ -249,40 +249,37 @@ function ConversationTaskPicker({
       </BuiButton>
 
       {motion.shown && (
-        <div className={cn("absolute end-0 top-full z-40 mt-1 w-[300px] overflow-hidden", MENU_SHEET, motion.className)} {...motion.exitProps}>
-          <div>
-            <div className="flex items-center gap-2 rounded-md bg-bui-inset px-2 py-1.5">
-              <Search size={14} className="shrink-0 text-bui-muted" />
-              <BuiInput
-                unstyled
-                autoFocus
-                value={query}
-                onChange={(value) => setQuery(value)}
-                onClick={(e) => e.stopPropagation()}
-                onMouseDown={(e) => e.stopPropagation()}
-                onKeyDown={(e) => {
-                  if (imeComposing(e.nativeEvent)) { e.stopPropagation(); return; }
-                  if (e.key === "Escape") {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    if (looking) setQuery("");
-                    else closeMenu();
-                    return;
-                  }
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    const first = results[0];
-                    if (!first) return;
-                    if (first.kind === "attention") onAttentionJump?.(first.entry);
-                    else if (first.task.threadId !== threadId) onSwitch(first.task.threadId);
-                    closeMenu();
-                  }
-                }}
-                placeholder={t("task.search")}
-                aria-label={t("task.search")}
-                className="w-full bg-transparent text-[13px] text-bui-ink placeholder:text-bui-faint focus:outline-none"
-              />
-            </div>
+        <div {...menuScope} data-state={motion.closing ? "closed" : "open"} {...motion.exitProps}>
+          <div className="bui-menu-search">
+            <BuiInput
+              autoFocus
+              value={query}
+              onChange={(value) => setQuery(value)}
+              prefix={<Search size={13} aria-hidden="true" />}
+              onClick={(e) => e.stopPropagation()}
+              onMouseDown={(e) => e.stopPropagation()}
+              onKeyDown={(e) => {
+                if (imeComposing(e.nativeEvent)) { e.stopPropagation(); return; }
+                if (e.key === "Escape") {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  if (looking) setQuery("");
+                  else closeMenu();
+                  return;
+                }
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  const first = results[0];
+                  if (!first) return;
+                  if (first.kind === "attention") onAttentionJump?.(first.entry);
+                  else if (first.task.threadId !== threadId) onSwitch(first.task.threadId);
+                  closeMenu();
+                }
+              }}
+              placeholder={t("task.search")}
+              aria-label={t("task.search")}
+              style={{ height: 28, minHeight: 28, fontSize: 12.5 }}
+            />
           </div>
           <div className="max-h-[320px] overflow-y-auto" role="group" aria-label={looking ? t("task.matching", { count: results.length }) : t("task.list")}>
             {attentionRows.length > 0 && <div className="pb-1">
@@ -409,17 +406,17 @@ function ConversationTaskPicker({
               );
             })}
           </div>
-          <div role="separator" className={MENU_ITEM_SEPARATOR} />
-          {bot ? <NewThreadButton bot={bot} onCreated={closeMenu} className="min-h-[30px] w-full rounded-md px-2 text-[14px] text-bui-ink hover:bg-bui-hover" /> : <BuiButton
+          <div role="separator" className="bui-menu-divider" />
+          {bot ? <NewThreadButton bot={bot} onCreated={closeMenu} className="bui-menu-item w-full text-[13px] text-bui-ink" /> : <BuiButton
             variant="ghost"
             onClick={() => {
               onNew();
               closeMenu();
             }}
             disabled={busy}
-            className="flex h-auto min-h-[30px] w-full items-center justify-start gap-2 rounded-md px-2 py-1.5 text-start text-[14px] font-normal text-bui-ink hover:bg-bui-hover disabled:opacity-40"
+            className="bui-menu-item w-full disabled:opacity-40"
           >
-            <SquarePen size={16} className="text-bui-muted" /> {t("task.newShort")}
+            <SquarePen size={15} className="shrink-0 text-bui-muted" /> {t("task.newShort")}
           </BuiButton>}
         </div>
       )}

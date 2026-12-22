@@ -1,10 +1,8 @@
-import { BuiAlert, BuiButton, IconLoader } from "@/beautiful";
+import { BuiAlert, BuiButton, BuiModal, IconLoader } from "@/beautiful";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Hand, Maximize2, Minimize2 } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import { useDismissMotion } from "./MenuMotion";
-import { useModalDialog } from "@/hooks/use-modal-dialog";
 import { useCaptionChrome, useDesktopCapabilities } from "./DesktopCapabilities";
 
 /**
@@ -43,18 +41,18 @@ export function FullScreenButton({ held, frame, name, disabled, takeDisabled, er
         <Maximize2 size={14} />
         {t("computer.fullScreen")}
       </BuiButton>
-      {watching && !held && (
-        <WatchFullScreen
-          frame={frame} name={name} takeDisabled={takeDisabled} error={error}
-          onClose={stopWatching} onTakeControl={() => onTakeControl(true)}
-        />
-      )}
+      <WatchFullScreen
+        open={watching && !held}
+        frame={frame} name={name} takeDisabled={takeDisabled} error={error}
+        onClose={stopWatching} onTakeControl={() => onTakeControl(true)}
+      />
     </>
   );
 }
 
 /** The watch-only view: Tab stays inside it, and focus goes back to Full screen when it closes. */
-function WatchFullScreen({ frame, name, takeDisabled, error, onClose, onTakeControl }: {
+function WatchFullScreen({ open, frame, name, takeDisabled, error, onClose, onTakeControl }: {
+  open: boolean;
   frame: string | null;
   name: string;
   takeDisabled: boolean;
@@ -63,44 +61,42 @@ function WatchFullScreen({ frame, name, takeDisabled, error, onClose, onTakeCont
   onTakeControl: () => void;
 }) {
   const dialogRef = useRef<HTMLDivElement>(null);
-  const exitRef = useRef<HTMLButtonElement>(null);
   const { dragProps, noDragStyle } = useCaptionChrome();
   const macInset = useDesktopCapabilities().capabilities.windowChrome === "mac-inset";
   const takeRef = useRef<HTMLButtonElement>(null);
   const [tried, setTried] = useState(false);
-  const motion = useDismissMotion(onClose);
-  useModalDialog(dialogRef, motion.dismiss);
-  // After the dialog has noted Full screen as the place to return to, so autoFocus can't take that place.
-  useEffect(() => exitRef.current?.focus(), []);
 
   useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (!motion.open || event.key !== "Escape" || event.defaultPrevented) return;
-      if (!(event.target instanceof Node) || !dialogRef.current?.contains(event.target)) return;
-      event.preventDefault();
-      event.stopPropagation();
-      motion.dismiss();
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [motion.open, motion.dismiss]);
+    if (!open) setTried(false);
+  }, [open]);
 
   // A disabled button loses focus to the page, where Escape would no longer reach this view.
   useEffect(() => {
     const active = document.activeElement;
-    if (motion.open && takeDisabled && (active === takeRef.current || active === document.body)) dialogRef.current?.focus();
-  }, [motion.open, takeDisabled]);
+    if (open && takeDisabled && (active === takeRef.current || active === document.body)) dialogRef.current?.focus();
+  }, [open, takeDisabled]);
 
   const label = t("computer.screenOf", { name });
-  if (!motion.shown) return null;
   return (
-    <div ref={dialogRef} {...motion.exitProps} data-overlay-fade={motion.open ? "in" : "out"} tabIndex={-1} data-watch-full-screen role="dialog" aria-modal="true" aria-label={label} className="fixed inset-0 z-[65] flex flex-col bg-bui-page outline-none">
+    <BuiModal
+      ref={dialogRef}
+      open={open}
+      layout="preview"
+      composed
+      closable={false}
+      blur={false}
+      ariaLabel={label}
+      backdropLayer="z-[65]"
+      dataAttributes={{ "data-watch-full-screen": "" }}
+      className="bg-bui-page"
+      onClose={onClose}
+    >
       <header {...dragProps} className={cn("flex shrink-0 flex-wrap items-center gap-2 border-b border-bui-line bg-bui-surface px-3 py-2", macInset && "pl-[86px]")}>
         <span className="min-w-0 truncate text-[13px] font-medium text-bui-ink">{label}</span>
         <span className="pointer-events-none rounded-full bg-bui-inset px-2.5 py-1 text-[11px] font-medium text-bui-muted">
           {t("computer.watchingBotWorks")}
         </span>
-        <BuiButton size="sm" ref={exitRef} style={noDragStyle} onClick={motion.dismiss} aria-label={t("desktopViewer.exitFullscreen")} className="ms-auto">
+        <BuiButton size="sm" data-autofocus="" style={noDragStyle} onClick={onClose} aria-label={t("desktopViewer.exitFullscreen")} className="ms-auto">
           <Minimize2 size={14} aria-hidden="true" />
           <span className="max-sm:hidden">{t("desktopViewer.exitFullscreen")}</span>
         </BuiButton>
@@ -128,6 +124,6 @@ function WatchFullScreen({ frame, name, takeDisabled, error, onClose, onTakeCont
           </span>
         )}
       </div>
-    </div>
+    </BuiModal>
   );
 }

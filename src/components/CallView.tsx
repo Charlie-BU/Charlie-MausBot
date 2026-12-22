@@ -4,7 +4,7 @@ import { StreamingText } from "./StreamingText";
 // silence; the helper ends the stream.
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { AudioLines, Check, ChevronDown, Loader2, Phone, PhoneOff, X } from "lucide-react";
-import { BuiButton } from "@/beautiful";
+import { BuiButton, GlideMenu } from "@/beautiful";
 
 import { useShowThreads } from "@/lib/thread-preferences";
 import { openBot, useStore, visibleMessages, type Bot, type Message } from "@/state/store";
@@ -32,7 +32,6 @@ import { onCallStartRequest } from "@/lib/call-start-request";
 import { CALL_ENDPOINT_MS, listensHere, missingListenKey, speechBridge } from "@/lib/speech";
 import { VoiceSetupDialog } from "./VoiceSetupDialog";
 import { openBotSettings } from "./bot-panel/panel-link";
-import { MENU_SHEET } from "./menu-recipe";
 
 type Phase = "listening" | "sending" | "working" | "speaking";
 
@@ -416,7 +415,8 @@ export function CallModeMenu({ id, mode, onChoose, onClose, placement = "header"
     ref.current?.querySelector<HTMLButtonElement>('[aria-checked="true"]')?.focus();
   }, []);
   return (
-    <div
+    <GlideMenu
+      rowSelector="[role^=menuitem],.bui-menu-item"
       ref={ref}
       id={id}
       role="menu"
@@ -425,29 +425,27 @@ export function CallModeMenu({ id, mode, onChoose, onClose, placement = "header"
         if (event.key === "Tab") onClose();
         else navigateThreadMenu(event);
       }}
-      className={cn("animate-pop-in absolute end-0 z-30 w-[280px] text-start", MENU_SHEET, placement === "composer" ? "bottom-full mb-1.5" : "top-full mt-1.5")}
+      className={cn("bui-menu-popup bui-menu-popup-right end-0 z-30 w-[280px] text-start", placement === "composer" ? "bui-menu-popup-top bottom-full mb-1.5" : "top-full mt-1.5")}
     >
       {CALL_MODES.map((entry) => {
         const unavailable = entry.id === "turns" ? turnsUnavailable : null;
         return (
           <BuiButton
             key={entry.id}
-            variant="text"
+            variant="ghost"
             role="menuitemradio"
             aria-checked={mode === entry.id}
+            data-glide-row={unavailable ? undefined : ""}
             // aria-disabled, not disabled: arrow keys skip a disabled item, so its reason would never be read out.
             aria-disabled={unavailable ? true : undefined}
             onClick={() => {
               if (!unavailable) onChoose(entry.id);
             }}
-            className={cn(
-              "flex h-auto w-full items-start justify-start gap-2 whitespace-normal rounded-md px-2 py-1.5 text-start font-normal shadow-none outline-none hover:no-underline interaction:bg-bui-hover aria-disabled:cursor-default aria-disabled:hover:bg-transparent",
-              mode === entry.id && "bg-bui-hover",
-            )}
+            className="bui-menu-item items-start gap-2 aria-disabled:cursor-default aria-disabled:opacity-60"
           >
             <span className="min-w-0 flex-1">
-              <span className={cn("block text-[14px] leading-[18px]", unavailable ? "text-bui-faint" : "text-bui-ink")}>{t(entry.label)}</span>
-              <span className="mt-0.5 block text-[12px] leading-[1.4] text-bui-muted">
+              <span className={cn("block text-[13px] font-medium leading-[18px]", unavailable ? "text-bui-faint" : "text-bui-ink")}>{t(entry.label)}</span>
+              <span className="bui-action-detail mt-0.5 block">
                 {unavailable ? `${unavailable.label}. ${unavailable.reason}` : callModeHint(entry.id, { cloudHome })}
               </span>
             </span>
@@ -455,7 +453,7 @@ export function CallModeMenu({ id, mode, onChoose, onClose, placement = "header"
           </BuiButton>
         );
       })}
-    </div>
+    </GlideMenu>
   );
 }
 

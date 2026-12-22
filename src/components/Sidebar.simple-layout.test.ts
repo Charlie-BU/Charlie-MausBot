@@ -265,7 +265,7 @@ describe("Simple-mode sidebar layout", () => {
     (plus().props.onClick as () => void)();
     const menu = nodes(footer().props.children).find((node) => /\bmin-w-\[200px\]/.test(node.props.className ?? ""))!;
     expect(menu.props.className).toEqual(expect.stringContaining("bottom-0 left-full"));
-    expect(menu.props.className).toEqual(expect.stringContaining("rounded-[var(--radius-menu)]"));
+    expect(menu.props.className).toEqual(expect.stringContaining("bui-menu-popup"));
     const item = (label: string) => nodes(footer().props.children).find((node) => node.type === "button" && nodes(node.props.children).concat(node).some((part) => Children.toArray(part.props.children).includes(label)));
     expect(item("Add department"), "Add department is offered in both modes").toBeDefined();
     expect(item("Import…")).toBeDefined();

@@ -37,13 +37,18 @@ export function usePopupDismiss(
         key(event);
       }
     };
+    const windowKey = (event: KeyboardEvent) => {
+      if (!(event.target instanceof Node)) handleKey(event);
+    };
     document.addEventListener("pointerdown", outside, true);
     document.addEventListener("focusin", outside);
     document.addEventListener("keydown", handleKey, true);
+    window.addEventListener("keydown", windowKey, true);
     return () => {
       document.removeEventListener("pointerdown", outside, true);
       document.removeEventListener("focusin", outside);
       document.removeEventListener("keydown", handleKey, true);
+      window.removeEventListener("keydown", windowKey, true);
     };
   }, [open, anchor, popup]);
 }

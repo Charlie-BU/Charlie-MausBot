@@ -1,9 +1,9 @@
-import { BuiButton, BuiIconButton, BuiInput, BuiShimmer, useBuiScope } from "@/beautiful";
-import { OverlayPresence } from "@/components/ModalPresence";
+import { BuiButton, BuiIconButton, BuiInput, BuiModal, BuiShimmer } from "@/beautiful";
+import { OverlayPresence, useOverlayPhase } from "@/components/ModalPresence";
 // ＋ at the end of the rail: one sheet of choices. A new workspace on this computer (named here, then main opens it), a new
 // organization on the Team plan the person pays for (when they run one), buy a Cloud (the buying sheet: another Cloud right
 // here, or the first one on this computer's own sheet), or connect to a server of the person's own.
-import { useEffect, useEffectEvent, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Building2, Cloud, Laptop, Loader2, Server, UserRound, X } from "lucide-react";
 import type { CloudSwatch } from "../../electron/cloud-list.mjs";
 import type { RailAddChoices, RailPlace } from "../../electron/cloud-rail.mjs";
@@ -20,7 +20,7 @@ import { computerName, createLocal, placeInitials, suggestedLocalName } from "@/
 import { AddCloudFlow } from "./cloud-buy/AddCloudFlow";
 import { NewOrganization } from "./cloud-buy/NewOrganization";
 import { BackLink, Heading } from "./cloud-buy/parts";
-import { Layer, useIsTopLayer } from "./Layer";
+import { Layer } from "./Layer";
 import { SwatchRadios } from "./SwatchRadios";
 
 const PAIR_COMMAND = "npx openmausbot pair";
@@ -174,44 +174,36 @@ function Choice({ icon, title, sub, onClick, kind }: { icon: ReactNode; title: s
   </BuiButton>;
 }
 
-const FOCUSABLE = "button:not([disabled]):not([tabindex='-1']), input:not([disabled]):not([tabindex='-1']), [href], [tabindex='0']";
-
 /** The sheet over the app, like the buying sheet's: Escape and Close close it, Tab stays in it, focus goes back after. */
 export function RailSheet(props: { wide?: boolean; focusKey: string; onClose: () => void; children: ReactNode }) {
-  return <Layer modal><RailSheetCard {...props} /></Layer>;
+  const open = useOverlayPhase() !== "out";
+  return <Layer modal={open}><RailSheetCard {...props} open={open} /></Layer>;
 }
 
-function RailSheetCard({ wide = false, focusKey, onClose, children }: { wide?: boolean; focusKey: string; onClose: () => void; children: ReactNode }) {
+function RailSheetCard({ wide = false, open, focusKey, onClose, children }: { wide?: boolean; open: boolean; focusKey: string; onClose: () => void; children: ReactNode }) {
   const sheet = useRef<HTMLDivElement>(null);
-  const isTop = useIsTopLayer();
-  const close = useEffectEvent(onClose);
-  const scope = useBuiScope("fixed inset-0 z-[60] flex items-center justify-center bg-bui-scrim p-4 sm:p-6");
   useEffect(() => {
-    const opener = document.activeElement as HTMLElement | null;
-    const onKey = (event: KeyboardEvent) => {
-      if (!isTop()) return;
-      if (event.key === "Escape") { event.preventDefault(); close(); return; }
-      if (event.key !== "Tab") return;
-      const controls = [...(sheet.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])];
-      if (!controls.length) return;
-      event.preventDefault();
-      const at = controls.indexOf(document.activeElement as HTMLElement);
-      controls[at === -1 ? 0 : (at + (event.shiftKey ? -1 : 1) + controls.length) % controls.length]!.focus();
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => { window.removeEventListener("keydown", onKey, true); if (opener?.isConnected) opener.focus(); };
-  }, [isTop]);
-  useEffect(() => {
+    if (!open) return;
     if (sheet.current?.contains(document.activeElement) && document.activeElement !== sheet.current) return;
     (sheet.current?.querySelector<HTMLElement>("[data-autofocus]") ?? sheet.current?.querySelector<HTMLElement>("#cloud-add-title"))?.focus();
-  }, [focusKey]);
-  return <div {...scope} onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
-    <div ref={sheet} role="dialog" aria-modal="true" aria-labelledby="cloud-add-title" data-place-add-sheet tabIndex={-1}
-      className={cn("animate-pop-in relative max-h-full w-full overflow-y-auto overscroll-contain rounded-bui-window bg-bui-surface shadow-bui-overlay outline-none", wide ? "max-w-[900px]" : "max-w-[560px]")}>
+  }, [focusKey, open]);
+  return (
+    <BuiModal
+      ref={sheet}
+      open={open}
+      composed
+      closable={false}
+      width={wide ? 900 : 560}
+      labelledBy="cloud-add-title"
+      backdropLayer="z-[60]"
+      dataAttributes={{ "data-place-add-sheet": "" }}
+      className="relative max-h-full overflow-y-auto overscroll-contain"
+      onClose={onClose}
+    >
       <BuiIconButton onClick={onClose} label={t("cloudAdd.close")} size="sm" icon={<X size={16} />} className="absolute end-3.5 top-3.5 z-10" />
       {children}
-    </div>
-  </div>;
+    </BuiModal>
+  );
 }
 
 /** The names and colours already on the rail: a new workspace's first name and colour are ones no place has yet. */

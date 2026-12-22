@@ -1,8 +1,7 @@
-import { BuiButton, BuiDropdown, BuiListRow, GlideMenu, useBuiScope } from "@/beautiful";
+import { BuiButton, BuiContextMenu, BuiDropdown, BuiListRow, usePresence } from "@/beautiful";
 // A team bot's owner on a Team Cloud: the picker that changes it (for an Admin, or its owner now), a teammate's face,
 // and this person's Needs you.
-import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
-import { overlayPortal as createPortal } from "@/components/ModalPresence";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Bell, Check } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { avatarMarks } from "@/lib/avatar-marks";
@@ -12,8 +11,6 @@ import { useShowThreads } from "@/lib/thread-preferences";
 import { askingWhom, ownerChanged, ownerOf, pictureOf, refreshNeedsYou, useTeamPeople, type TeamPeople, type TeamPerson } from "@/state/team-people";
 import type { NeedsYouItem } from "../../shared/today";
 import { useInboxSupport } from "@/state/inbox";
-import { useHeldMenuMotion } from "./MenuMotion";
-import { nextMenuIndex } from "./SidebarPopoverMenu";
 
 export type OwnerPickerTarget = { botId: string; current: string | null; x: number; y: number };
 
@@ -53,36 +50,13 @@ export function PersonFace({ person, size = 18 }: { person: TeamPerson; size?: n
 export function OwnerPicker({ target, onClose }: { target: OwnerPickerTarget | null; onClose: () => void }) {
   const { dispatch } = useStore();
   const team = useTeamPeople();
-  const motion = useHeldMenuMotion(target);
-  const shown = motion.value;
+  const presence = usePresence(Boolean(target), 150);
+  const held = useRef(target);
+  if (target) held.current = target;
+  else if (!presence.mounted) held.current = null;
+  const shown = presence.mounted ? (target ?? held.current) : null;
   const [busy, setBusy] = useState(false);
-  const menu = useRef<HTMLDivElement>(null);
-  const dismiss = useEffectEvent(onClose);
-  const scope = useBuiScope(cn("bui-flyout bui-scroll fixed z-50 flex max-h-[calc(100dvh-16px)] w-[min(248px,calc(100vw-16px))] flex-col gap-1 overflow-y-auto p-1.5", motion.className));
-  useEffect(() => {
-    if (!target) return;
-    const previous = document.activeElement;
-    const enabled = () => Array.from(menu.current?.querySelectorAll<HTMLButtonElement>("button:enabled") ?? []);
-    const current = enabled();
-    (current.find(item => item.getAttribute("aria-checked") === "true") ?? current[0])?.focus({ preventScroll: true });
-    const onDown = (event: MouseEvent) => { if (!(event.target instanceof Node) || !menu.current?.contains(event.target)) dismiss(); };
-    const onKey = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.isComposing) return;
-      if (event.key === "Escape" || event.key === "Tab") {
-        event.preventDefault();
-        if (previous instanceof HTMLElement && previous.isConnected) previous.focus({ preventScroll: true });
-        dismiss();
-        return;
-      }
-      const items = enabled();
-      const at = nextMenuIndex(event.key, items.findIndex(item => item === document.activeElement), items.length);
-      if (at !== null) { event.preventDefault(); items[at]?.focus(); }
-    };
-    window.addEventListener("mousedown", onDown);
-    window.addEventListener("keydown", onKey);
-    return () => { window.removeEventListener("mousedown", onDown); window.removeEventListener("keydown", onKey); };
-  }, [target]);
-  if (!motion.shown || !shown || !team) return null;
+  if (!shown || !team) return null;
   const pick = async (person: TeamPerson) => {
     setBusy(true);
     try {
@@ -96,29 +70,32 @@ export function OwnerPicker({ target, onClose }: { target: OwnerPickerTarget | n
       setBusy(false);
     }
   };
-  const top = Math.max(8, Math.min(shown.y, window.innerHeight - 320));
-  const left = Math.max(8, Math.min(shown.x, window.innerWidth - 260));
-  return createPortal(
-    <div ref={menu} data-owner-picker role="menu" aria-label={t("lookedAfter.owner")} style={{ top, left }}
-      {...scope} {...motion.exitProps}>
-      <div className="px-2 pb-1 pt-2 text-[12px] font-medium text-bui-muted">{t("lookedAfter.owner")}</div>
-      <GlideMenu className="flex max-h-[260px] flex-col gap-1 overflow-y-auto">
-        {team.people.map((person) => (
-          <BuiButton data-glide-row="" variant="ghost" key={person.email} role="menuitemradio" aria-checked={person.email === shown.current} disabled={busy}
-            onClick={() => void pick(person)}
-            className={cn("bui-menu-item", "flex w-full items-center gap-2.5 rounded-bui-chip px-2 py-1.5 text-left text-[14px] leading-[18px] text-bui-ink", person.email === shown.current ? "bg-bui-hover" : "interaction:bg-bui-hover")}>
-            <PersonFace person={person} size={20} />
-            <span className="min-w-0 flex-1">
-              <span className="block truncate">{person.you ? t("owner.you", { name: person.name }) : person.name}</span>
-              <span className="block truncate text-[11px] text-bui-muted">{person.email}</span>
-            </span>
-            {person.email === shown.current && <Check size={14} className="shrink-0 text-bui-link" />}
-          </BuiButton>
-        ))}
-      </GlideMenu>
-      <div className="px-2 pb-1 text-[12px] leading-4 text-bui-muted">{t("lookedAfter.pickHint")}</div>
-    </div>,
-    document.body,
+  return (
+    <BuiContextMenu
+      anchor={target ? { x: target.x, y: target.y } : null}
+      onClose={onClose}
+      ariaLabel={t("lookedAfter.owner")}
+      width={248}
+      className="max-h-[340px]"
+      initialFocus="checked"
+      closeOnScroll={false}
+      dataAttributes={{ "data-owner-picker": "" }}
+    >
+      <div className="bui-menu-heading">{t("lookedAfter.owner")}</div>
+      {team.people.map((person) => (
+        <BuiButton data-glide-row="" variant="ghost" key={person.email} role="menuitemradio" aria-checked={person.email === shown.current} disabled={busy}
+          onClick={() => void pick(person)}
+          className="bui-menu-item gap-2.5">
+          <PersonFace person={person} size={20} />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate">{person.you ? t("owner.you", { name: person.name }) : person.name}</span>
+            <span className="bui-action-detail block truncate">{person.email}</span>
+          </span>
+          {person.email === shown.current && <Check size={14} className="shrink-0 text-bui-ink" />}
+        </BuiButton>
+      ))}
+      <div className="px-2 pb-1 pt-1 text-[11.5px] leading-4 text-bui-muted">{t("lookedAfter.pickHint")}</div>
+    </BuiContextMenu>
   );
 }
 
@@ -190,7 +167,7 @@ export function NeedsYouButton({ compact = false }: { compact?: boolean }) {
         </div>}>
       <BuiButton data-glide-row="" variant="ghost" aria-expanded={open} aria-haspopup="menu" aria-label={label} data-bui-hint={label} onClick={() => setOpen((value) => !value)}
         className="bui-menu-item flex w-full items-center gap-2 rounded-bui-control px-2 py-1.5 text-left text-[13px] font-medium text-bui-warning">
-        <Bell size={15} aria-hidden="true" className="shrink-0" />
+        <Bell size={15} aria-hidden="true" className="shrink-0 text-current" />
         {!compact && <span className="min-w-0 flex-1 truncate">{t("needsYou.title")}</span>}
         <span className="rounded-full bg-bui-orange-tint px-1.5 text-[11px] font-semibold tabular-nums text-bui-warning">{items.length}</span>
       </BuiButton>

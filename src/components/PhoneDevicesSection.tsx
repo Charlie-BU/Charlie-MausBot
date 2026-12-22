@@ -1,5 +1,5 @@
 import { OverlayPresence } from "@/components/ModalPresence";
-import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { BuiButton, BuiRadio } from "@/beautiful";
 import { t } from "@/lib/i18n";
 import { SettingsSkeletonCard } from "./settings/SettingsStates";
@@ -26,10 +26,8 @@ import { PairedPhones } from "./PairedPhones";
 import { TailnetComputers } from "./TailnetComputers";
 import { AlwaysOnHomeSection } from "./AlwaysOnHomeSection";
 import { RemoteAccessCheckRow } from "./RemoteAccessCheck";
-import { LearnMore, SettingRow, SettingsFoldRow, SettingsGroup, SettingsLinkRow, SettingsLook, SettingsRows, Switch } from "./SettingsPrimitives";
-import { Layer } from "./Layer";
-import { DialogTitle, SettingsDialog } from "./settings/SettingsDialog";
-export { DialogTitle };
+import { LearnMore, SettingRow, SettingsFoldRow, SettingsGroup, SettingsLinkRow, SettingsRows, Switch } from "./SettingsPrimitives";
+import { SettingsDialog } from "./settings/SettingsDialog";
 import { productName } from "../lib/brand";
 import { useStore } from "@/state/store";
 
@@ -227,8 +225,6 @@ function RouteRow({ c, state, route, blocked, onSignIn }: { c: PhoneSetupControl
 type PairStep = "consent" | "sign-in" | "pairing";
 type PairRoute = "wifi" | "relay";
 
-const FOCUSABLE = 'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
-
 /** A short line keeps compound words such as "End-to-end" whole: its hyphens never break a line. */
 const keepWhole = (text: string) => text.replace(/(\p{L})-(?=\p{L})/gu, "$1\u2011");
 
@@ -269,7 +265,6 @@ export function PairDeviceDialog({ c, state, onClose, secureAddress = false, loc
   secureAddress?: boolean;
   localOnly?: boolean;
 }) {
-  const inSettings = useContext(SettingsLook);
   const signedIn = !localOnly && c.account?.status === "ready";
   const relayAvailable = !localOnly && c.account?.available !== false;
   const [picked, setPicked] = useState<PairRoute>(signedIn && relayAvailable ? "relay" : "wifi");
@@ -291,128 +286,56 @@ export function PairDeviceDialog({ c, state, onClose, secureAddress = false, loc
     c.useLocal();
   };
   const close = step === "consent" ? onClose : () => { c.cancel(); onClose(); };
-  const root = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (inSettings) return;
-    const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const box = root.current;
-    if (box && !box.contains(document.activeElement)) box.querySelector<HTMLElement>(FOCUSABLE)?.focus();
-    return () => { if (before?.isConnected) before.focus(); };
-  }, [inSettings]);
-  // Settings also handles Escape and Tab; capture them first so they act on this dialog only.
-  useEffect(() => {
-    if (inSettings) return;
-    const onKey = (event: KeyboardEvent) => {
-      const box = root.current;
-      if (!box || event.defaultPrevented || event.isComposing || (event.key !== "Escape" && event.key !== "Tab")) return;
-      event.preventDefault();
-      if (event.key === "Escape") { close(); return; }
-      const controls = [...box.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((control) => control.getClientRects().length);
-      if (!controls.length) return;
-      const at = controls.indexOf(document.activeElement as HTMLElement);
-      const next = at < 0 ? (event.shiftKey ? -1 : 0) : at + (event.shiftKey ? -1 : 1);
-      controls.at(next % controls.length)!.focus();
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [close, inSettings]);
-  // An ancestor with backdrop-filter becomes the containing block for `fixed`, so it renders through Layer, on the body.
   const title = t("phone.pair.dialogTitle", { place: placeName });
   const localHint = picked === "wifi" && !state.routes?.wifi?.on && typeof window !== "undefined" && window.ogb?.platform === "darwin";
-  if (inSettings) {
-    return (
-      <SettingsDialog
-        title={title}
-        label={title}
-        onClose={close}
-        width="min(440px, 92vw)"
-        footer={
-          step === "consent" ? (
-            <>
-              <BuiButton size="sm" onClick={close}>{t("common.cancel")}</BuiButton>
-              <BuiButton variant="primary" size="sm" loading={c.busy} disabled={c.busy} onClick={() => void begin()} data-pair-turn-on="">
-                {t("phone.pair.turnOnShow")}
-              </BuiButton>
-            </>
-          ) : step === "sign-in" ? undefined : (
-            <BuiButton variant="primary" size="sm" onClick={close}>{t("devices.pair.done")}</BuiButton>
-          )
-        }
-      >
-        <div data-pair-dialog={step} className="flex flex-col gap-3">
-          {step === "consent" ? (
-            <>
-              <p className="text-[13px] leading-[18px] text-bui-muted">{t("phone.pair.howReach")}</p>
-              <div role="radiogroup" aria-label={t("phone.pair.howReach")} className="flex flex-col gap-2">
-                <RouteCard route="wifi" chosen={picked === "wifi"} onChoose={() => setPicked("wifi")}
-                  hint={localHint ? <span data-local-network-hint="">{t("phone.pair.localNetworkHint", { app: productName() })}</span> : undefined} />
-                {relayAvailable && (
-                  <RouteCard route="relay" chosen={picked === "relay"} disabled={!signedIn} onChoose={() => setPicked("relay")}
-                    needs={signedIn ? undefined : t("phone.pair.needsSignIn", { app: productName() })}
-                    action={!signedIn && (
-                      <BuiButton size="sm" className="mt-1" data-pair-sign-in=""
-                        onClick={() => { setStep("sign-in"); c.start(); }}>{t("phone.pair.signIn")}</BuiButton>
-                    )} />
-                )}
-              </div>
-              <p className="text-[12px] leading-4 text-bui-muted">{t("phone.pair.footShort")}</p>
-              {c.error && <p role="alert" className="text-[12px] leading-4 text-bui-danger">{c.error}</p>}
-            </>
-          ) : step === "sign-in" ? (
-            <PhoneSetupFlowView controller={c} />
-          ) : (
-            <>
-              <PhoneSetupFlowView controller={c} />
-              <div className="text-[12px] leading-4 text-bui-muted">{reachLine(state)}</div>
-            </>
-          )}
-        </div>
-      </SettingsDialog>
-    );
-  }
-  const dialog = (
-    <div ref={root} role="dialog" aria-modal="true" aria-label={title}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-bui-scrim p-4"
-      data-pair-dialog={step} data-settings-look="simple">
-      <div className="relative flex max-h-full w-full max-w-[440px] flex-col gap-4 overflow-y-auto rounded-2xl border border-bui-line bg-bui-page p-6 shadow-bui-overlay">
-        <DialogTitle title={title} onClose={close} />
-        {step === "consent" ? (
+  return (
+    <SettingsDialog
+      title={title}
+      label={title}
+      onClose={close}
+      width="min(440px, 92vw)"
+      backdropProps={{ "data-pair-dialog": step }}
+      footer={
+        step === "consent" ? (
           <>
-            <p className="text-[13px] leading-[18px] text-bui-muted">{t("phone.pair.howReach")}</p>
-            <div role="radiogroup" aria-label={t("phone.pair.howReach")} className="flex flex-col gap-2">
-              <RouteCard route="wifi" chosen={picked === "wifi"} onChoose={() => setPicked("wifi")}
-                hint={localHint ? <span data-local-network-hint="">{t("phone.pair.localNetworkHint", { app: productName() })}</span> : undefined} />
-              {relayAvailable && (
-                <RouteCard route="relay" chosen={picked === "relay"} disabled={!signedIn} onChoose={() => setPicked("relay")}
-                  needs={signedIn ? undefined : t("phone.pair.needsSignIn", { app: productName() })}
-                  action={!signedIn && (
-                    <BuiButton size="sm" className="mt-1" data-pair-sign-in=""
-                      onClick={() => { setStep("sign-in"); c.start(); }}>{t("phone.pair.signIn")}</BuiButton>
-                  )} />
-              )}
-            </div>
-            <p className="text-[12px] leading-4 text-bui-muted">{t("phone.pair.footShort")}</p>
-            {c.error && <p role="alert" className="text-[12px] leading-4 text-bui-danger">{c.error}</p>}
-            <div className="flex justify-end gap-2">
-              <BuiButton size="sm" onClick={close}>{t("common.cancel")}</BuiButton>
-              <BuiButton variant="primary" size="sm" disabled={c.busy} onClick={() => void begin()} data-pair-turn-on="">{t("phone.pair.turnOnShow")}</BuiButton>
-            </div>
+            <BuiButton size="sm" onClick={close}>{t("common.cancel")}</BuiButton>
+            <BuiButton variant="primary" size="sm" loading={c.busy} disabled={c.busy} onClick={() => void begin()} data-pair-turn-on="">
+              {t("phone.pair.turnOnShow")}
+            </BuiButton>
           </>
-        ) : step === "sign-in" ? (
+        ) : step === "sign-in" ? undefined : (
+          <BuiButton variant="primary" size="sm" onClick={close}>{t("devices.pair.done")}</BuiButton>
+        )
+      }
+    >
+      {step === "consent" ? (
+        <>
+          <p className="text-[13px] leading-[18px] text-bui-muted">{t("phone.pair.howReach")}</p>
+          <div role="radiogroup" aria-label={t("phone.pair.howReach")} className="flex flex-col gap-2">
+            <RouteCard route="wifi" chosen={picked === "wifi"} onChoose={() => setPicked("wifi")}
+              hint={localHint ? <span data-local-network-hint="">{t("phone.pair.localNetworkHint", { app: productName() })}</span> : undefined} />
+            {relayAvailable && (
+              <RouteCard route="relay" chosen={picked === "relay"} disabled={!signedIn} onChoose={() => setPicked("relay")}
+                needs={signedIn ? undefined : t("phone.pair.needsSignIn", { app: productName() })}
+                action={!signedIn && (
+                  <BuiButton size="sm" className="mt-1" data-pair-sign-in=""
+                    onClick={() => { setStep("sign-in"); c.start(); }}>{t("phone.pair.signIn")}</BuiButton>
+                )} />
+            )}
+          </div>
+          <p className="text-[12px] leading-4 text-bui-muted">{t("phone.pair.footShort")}</p>
+          {c.error && <p role="alert" className="text-[12px] leading-4 text-bui-danger">{c.error}</p>}
+        </>
+      ) : step === "sign-in" ? (
+        <PhoneSetupFlowView controller={c} />
+      ) : (
+        <>
           <PhoneSetupFlowView controller={c} />
-        ) : (
-          <>
-            <PhoneSetupFlowView controller={c} />
-            <div className="text-[12px] leading-4 text-bui-muted">{reachLine(state)}</div>
-            <div className="flex justify-end">
-              <BuiButton variant="primary" size="sm" onClick={close}>{t("devices.pair.done")}</BuiButton>
-            </div>
-          </>
-        )}
-      </div>
-    </div>
+          <div className="text-[12px] leading-4 text-bui-muted">{reachLine(state)}</div>
+        </>
+      )}
+    </SettingsDialog>
   );
-  return <Layer modal>{dialog}</Layer>;
 }
 
 /** A pairing code still open: anyone holding it can pair until it runs out, so it can be revoked here. */

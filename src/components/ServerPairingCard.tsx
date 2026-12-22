@@ -1,7 +1,7 @@
 import { OverlayPresence } from "@/components/ModalPresence";
-import { useContext, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
-import { BuiButton, useBuiScope } from "@/beautiful";
+import { BuiButton } from "@/beautiful";
 
 import { t } from "@/lib/i18n";
 import { copyText, type CopyFeedback } from "@/lib/copy-text";
@@ -10,9 +10,7 @@ import { isOwnerOrAdmin, readSessionState, type SessionState } from "../lib/sess
 import { readMembership } from "../lib/membership";
 import { codeUntil, lastSeen } from "../lib/pairing-time";
 import { revealPhonePairing, takePairOnOpen } from "../lib/phone-pairing";
-import { SettingRow, SettingsGroup, SettingsLook, SettingsRows } from "./SettingsPrimitives";
-import { Layer } from "./Layer";
-import { DialogTitle } from "./PhoneDevicesSection";
+import { SettingRow, SettingsGroup, SettingsRows } from "./SettingsPrimitives";
 import { SettingsDialog } from "./settings/SettingsDialog";
 import { Smartphone } from "lucide-react";
 import { productName } from "@/lib/brand";
@@ -90,7 +88,6 @@ export function shownDevices(devices: PairedDevice[], cloudHome: boolean): Paire
 }
 
 export function ServerPairingCard({ initialSession = null, initialPairingCodes = true, cloudHome = false, focusRequest = 0, team, teamPhoneBlocked = null, simple = false, reveal = true, placeName = "", forComputer = false, address = null }: { placeName?: string; /** True under "Your other computers": the code is for another computer, not a phone. */ forComputer?: boolean; /** Where another computer reaches this one, shown beside its code. */ address?: string | null; initialSession?: SessionState | null; initialPairingCodes?: boolean; cloudHome?: boolean; focusRequest?: number; team?: string; teamPhoneBlocked?: string | null; simple?: boolean; /** False where another pairing flow owns the page's focus. */ reveal?: boolean }) {
-  const inSettings = useContext(SettingsLook);
   const [session, setSession] = useState<SessionState | null>(initialSession);
   const [pairingCodes, setPairingCodes] = useState(initialPairingCodes);
   const [computerName, setComputerName] = useState<string | null>(null);
@@ -104,7 +101,6 @@ export function ServerPairingCard({ initialSession = null, initialPairingCodes =
   const [now, setNow] = useState(() => Date.now());
   const root = useRef<HTMLDivElement>(null);
   const revealed = useRef(0);
-  const modalScope = useBuiScope("fixed inset-0 z-50 flex items-center justify-center bg-bui-scrim p-4");
 
   async function loadDevices() {
     try {
@@ -256,30 +252,16 @@ export function ServerPairingCard({ initialSession = null, initialPairingCodes =
     </>
   );
   const offerPanel = <OverlayPresence>{pairingCodes && offer ? (
-    inSettings ? (
-      <SettingsDialog
-        title={dialogTitle}
-        label={dialogTitle}
-        onClose={() => setOffer(null)}
-        width="min(440px, 92vw)"
-        footer={footerActions}
-      >
-        <div data-pair-dialog="code">{offerBody}</div>
-      </SettingsDialog>
-    ) : (
-      <Layer modal>
-        <div role="dialog" aria-modal="true" aria-label={dialogTitle} data-settings-look="simple" data-pair-dialog="code"
-          {...modalScope} onMouseDown={(event) => event.target === event.currentTarget && setOffer(null)}>
-          <div className="animate-pop-in relative flex max-h-full w-full max-w-[440px] flex-col gap-4 overflow-y-auto rounded-bui-window bg-bui-surface p-6 shadow-bui-overlay">
-            <DialogTitle title={dialogTitle} onClose={() => setOffer(null)} />
-            {offerBody}
-            <div className="flex items-center justify-end gap-2">
-              {footerActions}
-            </div>
-          </div>
-        </div>
-      </Layer>
-    )
+    <SettingsDialog
+      title={dialogTitle}
+      label={dialogTitle}
+      onClose={() => setOffer(null)}
+      width="min(440px, 92vw)"
+      dataAttributes={{ "data-pair-dialog": "code" }}
+      footer={footerActions}
+    >
+      {offerBody}
+    </SettingsDialog>
   ) : null}</OverlayPresence>;
   const scopeName = (device: PairedDevice) => t(device.scopes.includes("admin") ? "remote.serverPairing.scope.admin" : "remote.serverPairing.scope.client");
   const pairButton = (

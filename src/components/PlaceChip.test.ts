@@ -6,9 +6,9 @@ import type { Bot, InstanceInfo } from "@/state/store";
 vi.stubGlobal("window", {});
 const fixture = vi.hoisted(() => ({ config: null as unknown, menuOpen: false, computerMcp: true, localReason: undefined as string | undefined }));
 // Static markup never runs the click that opens the menu; this renders it open.
-vi.mock("./MenuMotion", async (importOriginal) => ({
-  ...await importOriginal<typeof import("./MenuMotion")>(),
-  useMenuMotion: () => ({ shown: fixture.menuOpen, closing: false, className: "", exitProps: {} }),
+vi.mock("@/beautiful/provider", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/beautiful/provider")>(),
+  usePresence: () => ({ mounted: fixture.menuOpen, state: fixture.menuOpen ? "open" : "closed", exitProps: {} }),
 }));
 vi.mock("@/state/store", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/state/store")>();

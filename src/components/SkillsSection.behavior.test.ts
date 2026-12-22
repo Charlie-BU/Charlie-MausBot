@@ -2,7 +2,7 @@ import { Children, isValidElement, type ReactElement, type ReactNode } from "rea
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SkillsLibrarySkillWire } from "../../shared/wire";
 
-const fixture = vi.hoisted(() => ({ values: [] as unknown[], index: 0, modal: vi.fn(), request: vi.fn() }));
+const fixture = vi.hoisted(() => ({ values: [] as unknown[], index: 0, request: vi.fn() }));
 vi.mock("react", async (original) => ({
   ...await original<typeof import("react")>(),
   useState: (initial: unknown) => {
@@ -18,7 +18,6 @@ vi.mock("react", async (original) => ({
   useMemo: (compute: () => unknown) => compute(),
   useEffect: () => {},
 }));
-vi.mock("@/hooks/use-modal-dialog", () => ({ useModalDialog: fixture.modal }));
 vi.mock("@/state/store", () => ({ useStore: () => ({ state: { bots: [{ id: "bot", name: "Pepper" }], config: {} } }) }));
 vi.mock("./bot-settings/BotEditorContext", () => ({ useBotEditor: () => ({ request: fixture.request }) }));
 
@@ -43,7 +42,6 @@ const flush = async () => { for (let i = 0; i < 12; i++) await Promise.resolve()
 
 beforeEach(() => {
   fixture.values = [[skill()], false, "", "", null, "all", null, null, "", false, "", false, "", { "order-audit": "bot", alpha: "bot", beta: "bot" }];
-  fixture.modal.mockClear();
   fixture.request.mockReset();
   vi.stubGlobal("fetch", vi.fn(async (url: string, options?: RequestInit) => response(options?.method === "PATCH" ? {} : url.endsWith("order-audit") ? { text: source } : { skills: [skill()] })));
 });

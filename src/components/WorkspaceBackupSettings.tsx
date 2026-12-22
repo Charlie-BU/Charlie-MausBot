@@ -7,7 +7,7 @@ import { intlLocale, t } from "@/lib/i18n";
 import { applyWorkspaceClientState, collectWorkspaceClientState, WORKSPACE_RESTORE_MARKER } from "@/lib/workspace-backup-client";
 import { OverlayPresence } from "./ModalPresence";
 import { LearnMore, SettingRow, SettingsField, SettingsLook, SettingsRows } from "./SettingsPrimitives";
-import { DialogTitle, SettingsDialog } from "./settings/SettingsDialog";
+import { SettingsDialog } from "./settings/SettingsDialog";
 
 type BackupStatus = { busy: boolean; pendingRestore?: boolean; restarts?: boolean; lastRestoreId?: string };
 const validPassword = (value: string) => value.length >= 12 && value.length <= 1024;
@@ -76,17 +76,6 @@ export function WorkspaceBackupSummaryView({ summary }: { summary: WorkspaceBack
     {summary.warnings.length > 0 && <ul className="mt-3 list-disc space-y-1 ps-4 text-[12px] text-bui-warning">{summary.warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul>}
     {summary.exclusions.length > 0 && <div className="mt-3 text-[12px] text-bui-muted"><p className="font-medium">{t("backup.exclusions")}</p><ul className="mt-1 list-disc space-y-1 ps-4">{summary.exclusions.map((exclusion, index) => <li key={index}>{exclusion}</li>)}</ul></div>}
   </div>;
-}
-
-function AppBackupDialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
-  return (
-    <div role="dialog" aria-modal="true" aria-label={title} className="fixed inset-0 z-50 flex items-center justify-center bg-bui-scrim p-4">
-      <div className="flex w-full max-w-[460px] flex-col gap-3 rounded-2xl bg-bui-surface p-5 shadow-bui-overlay">
-        <DialogTitle title={title} onClose={onClose} />
-        {children}
-      </div>
-    </div>
-  );
 }
 
 type BackupRows = { exportRow: ReactNode; importRow: ReactNode };
@@ -201,7 +190,6 @@ export function WorkspaceBackupSettings({ layout = BOTH_ROWS }: { layout?: (rows
   if (status?.pendingRestore) {
     return layout({ exportRow: null, importRow: <div className="px-4 py-3"><WorkspaceBackupRestartNotice serverRestarts={status.restarts === true} /></div> });
   }
-  const DialogBox = inSettings ? SettingsDialog : AppBackupDialog;
 
   return <>
     {layout({
@@ -226,7 +214,7 @@ export function WorkspaceBackupSettings({ layout = BOTH_ROWS }: { layout?: (rows
     })}
     {(() => {
       const exportDialog = exporting ? (
-        <DialogBox title={t("backup.export")} onClose={closeExport}>
+        <SettingsDialog title={t("backup.export")} onClose={closeExport}>
           <form id="backup-export" className="flex flex-col gap-3" onSubmit={(event) => { event.preventDefault(); void exportBackup(); }}>
             <p className="bui-setting-section-desc">{t("backup.passwordHint")}</p>
             <SettingsField label={t("backup.exportPassword")}>
@@ -243,13 +231,13 @@ export function WorkspaceBackupSettings({ layout = BOTH_ROWS }: { layout?: (rows
               </BuiButton>
             </div>
           </form>
-        </DialogBox>
+        </SettingsDialog>
       ) : null;
       return inSettings ? <OverlayPresence>{exportDialog}</OverlayPresence> : exportDialog;
     })()}
     {(() => {
       const importDialog = importing ? (
-        <DialogBox title={t("backup.import")} onClose={closeImport}>
+        <SettingsDialog title={t("backup.import")} onClose={closeImport}>
         <form id="backup-import" className="flex flex-col gap-3" onSubmit={(event) => { event.preventDefault(); void previewBackup(); }}>
           <p className="bui-setting-section-desc">{t("backup.importHint")}</p>
           <SettingsField label={t("backup.file")}>
@@ -289,7 +277,7 @@ export function WorkspaceBackupSettings({ layout = BOTH_ROWS }: { layout?: (rows
             </BuiButton>
           </div>
         </>}
-        </DialogBox>
+        </SettingsDialog>
       ) : null;
       return inSettings ? <OverlayPresence>{importDialog}</OverlayPresence> : importDialog;
     })()}

@@ -28,7 +28,7 @@ const render = (props: Parameters<typeof ComposerContextMenu>[0]) => act(async (
   root.render(createElement(BotEditorStore, { value: store, children: createElement(ComposerContextMenu, props) }));
 });
 const trigger = () => host.querySelector<HTMLButtonElement>("[data-composer-context] > button")!;
-const panel = () => host.querySelector<HTMLElement>("[data-context-panel]");
+const panel = () => document.querySelector<HTMLElement>("[data-context-panel]");
 const press = (element: HTMLElement) => act(async () => { element.click(); await new Promise((resolve) => setTimeout(resolve, 0)); });
 const words = () => panel()!.textContent!.replace(/\s+/g, " ");
 const requests = () => fetched.mock.calls.map(([url, init]) => [String(url).replace(/^.*(?=\/api\/)/, ""), JSON.parse(String((init as RequestInit).body))]);
@@ -63,7 +63,6 @@ afterEach(() => {
 });
 
 async function expectClosed() {
-  expect(panel()?.closest("[inert][aria-hidden=true]")).toBeTruthy();
   await vi.waitFor(() => expect(panel()).toBeNull());
 }
 

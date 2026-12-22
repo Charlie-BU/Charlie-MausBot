@@ -1,41 +1,8 @@
-import { useContext, type ReactNode } from "react";
-import { X } from "lucide-react";
-import { BuiButton, BuiModal, IconClose } from "@/beautiful";
+import type { ReactNode } from "react";
+import { BuiModal, type BuiModalProps } from "@/beautiful";
 import { t } from "@/lib/i18n";
 import { Layer } from "../Layer";
 import { useOverlayPhase } from "../ModalPresence";
-import { SettingsLook } from "../SettingsPrimitives";
-
-export function DialogTitle({ title, onClose }: { title: string; onClose: () => void }) {
-  if (useContext(SettingsLook)) {
-    return (
-      <div className="bui-dialog-header" data-dialog-title="">
-        <div className="bui-dialog-title">{title}</div>
-        <BuiButton
-          variant="ghost"
-          size="xs"
-          onClick={onClose}
-          aria-label={t("common.close")}
-          className="bui-dialog-close"
-          icon={<IconClose size={16} />}
-        />
-      </div>
-    );
-  }
-  return (
-    <div className="flex items-center justify-between gap-3" data-dialog-title="">
-      <div className="min-w-0 flex-1 text-[16px] font-semibold text-bui-ink">{title}</div>
-      <BuiButton
-        variant="ghost"
-        size="xs"
-        onClick={onClose}
-        aria-label={t("common.close")}
-        className="size-7 shrink-0"
-        icon={<X size={16} aria-hidden="true" />}
-      />
-    </div>
-  );
-}
 
 export function SettingsDialog({
   open = true,
@@ -45,6 +12,8 @@ export function SettingsDialog({
   footer,
   label,
   width = "min(460px, 92vw)",
+  dataAttributes,
+  backdropProps,
 }: {
   open?: boolean;
   title: string;
@@ -53,6 +22,8 @@ export function SettingsDialog({
   footer?: ReactNode;
   label?: string;
   width?: string | number;
+  dataAttributes?: BuiModalProps["dataAttributes"];
+  backdropProps?: BuiModalProps["backdropProps"];
 }) {
   const phase = useOverlayPhase();
   const effectiveOpen = open && phase !== "out";
@@ -66,6 +37,8 @@ export function SettingsDialog({
         onClose={onClose}
         footer={footer}
         width={width}
+        dataAttributes={dataAttributes}
+        backdropProps={backdropProps}
       >
         <div className="flex flex-col gap-3">{children}</div>
       </BuiModal>

@@ -1,4 +1,4 @@
-import { BuiButton, useBuiScope } from "@/beautiful";
+import { BuiButton, BuiContextMenu, useBuiScope } from "@/beautiful";
 import { CachedChatImage } from "./CachedChatImage";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { overlayPortal as createPortal } from "@/components/ModalPresence";
@@ -13,7 +13,7 @@ import { imeComposing } from "@/lib/send-key";
 import type { PreviewImage } from "./AttachmentPreview";
 import { previewKeyAction, usePreviewGestures, nextImageIndex } from "./AttachmentPreviewNavigation";
 import { CopyImageButton } from "./CopyImageButton";
-import { useDismissMotion, useHeldMenuMotion } from "./MenuMotion";
+import { useDismissMotion } from "./MenuMotion";
 
 export function AttachmentPreviewDialog({
   image,
@@ -43,7 +43,7 @@ export function AttachmentPreviewDialog({
   const [attempt, setAttempt] = useState(0);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
-  const menuMotion = useHeldMenuMotion(menu);
+  const suppressTap = useRef(false);
   const press = useRef<{ x: number; y: number; timer: ReturnType<typeof setTimeout> } | null>(null);
   const cancelPress = useCallback(() => {
     if (press.current) clearTimeout(press.current.timer);
@@ -51,10 +51,6 @@ export function AttachmentPreviewDialog({
   }, []);
 
   useEffect(() => cancelPress, [cancelPress]);
-  useEffect(() => {
-    if (!menu) return;
-    menuRef.current?.querySelector<HTMLElement>("button:not([disabled]), a")?.focus();
-  }, [menu]);
 
   const navigate = useCallback((step: -1 | 1) => {
     cancelPress();
@@ -170,7 +166,15 @@ export function AttachmentPreviewDialog({
       tabIndex={-1}
       {...scope}
       {...handlers}
+      onPointerDown={event => {
+        if (!menu) suppressTap.current = false;
+        handlers.onPointerDown(event);
+      }}
       onClick={event => {
+        if (suppressTap.current) {
+          suppressTap.current = false;
+          return;
+        }
         if (menu && !menuRef.current?.contains(event.target as Node)) {
           if (menuRef.current?.contains(document.activeElement)) dialogRef.current?.focus();
           setMenu(null);
@@ -253,22 +257,32 @@ export function AttachmentPreviewDialog({
           );
         })}
       </div>
-      {menuMotion.shown && menuMotion.value && (
-        <div ref={menuRef} {...menuMotion.exitProps} data-overlay-fade={menuMotion.closing ? "out" : "in"} role="group" aria-label={current.name}
-          className="bui-flyout fixed z-20 w-52 max-w-[calc(100vw-16px)] p-1"
-          style={{ left: Math.max(8, Math.min(menuMotion.value.x, window.innerWidth - 216)), top: Math.max(8, Math.min(menuMotion.value.y, window.innerHeight - 112)) }}
-          onContextMenu={event => { event.preventDefault(); event.stopPropagation(); }}>
-          <CopyImageButton name={current.name} state={copyState} copy={copy} supported={copySupported} mac={mac} />
-          <a ref={downloadRef} href={downloadHref} download={downloadName}
-            target="_blank" rel="noreferrer"
-            aria-keyshortcuts={mac ? "Meta+S" : "Control+S"}
-            aria-label={t("attach.downloadAria", { name: current.name })}
-            className="bui-menu-item justify-start text-[13px] text-bui-ink hover:bg-bui-hover">
-            <Download size={16} /> {t("attach.download")}
-            <kbd aria-hidden="true" className="ms-auto text-bui-muted">{mac ? "⌘S" : "Ctrl+S"}</kbd>
-          </a>
-        </div>
-      )}
+      <BuiContextMenu
+        anchor={menu}
+        onClose={(reason) => {
+          if (reason === "outside") suppressTap.current = true;
+          setMenu(null);
+        }}
+        ariaLabel={current.name}
+        width={216}
+        returnFocusRef={dialogRef}
+        menuRef={menuRef}
+        closeOnScroll={false}
+        onContextMenu={event => { event.preventDefault(); event.stopPropagation(); }}
+      >
+        <CopyImageButton name={current.name} state={copyState} copy={copy} supported={copySupported} mac={mac} />
+        <a ref={downloadRef} href={downloadHref} download={downloadName}
+          role="menuitem"
+          data-glide-row=""
+          target="_blank" rel="noreferrer"
+          aria-keyshortcuts={mac ? "Meta+S" : "Control+S"}
+          aria-label={t("attach.downloadAria", { name: current.name })}
+          className="bui-menu-item">
+          <Download size={15} className="shrink-0 text-bui-muted" />
+          <span className="min-w-0 flex-1 truncate">{t("attach.download")}</span>
+          <kbd aria-hidden="true" className="bui-kbd ms-auto">{mac ? "⌘S" : "Ctrl+S"}</kbd>
+        </a>
+      </BuiContextMenu>
     </div>,
     document.body,
   );

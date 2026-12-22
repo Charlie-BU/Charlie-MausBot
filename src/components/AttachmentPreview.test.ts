@@ -556,13 +556,12 @@ describe("full-screen image actions", () => {
     try {
       expect(preview.dialog.getAttribute("data-overlay-fade")).toBe("in");
       await preview.openMenu();
+      expect(preview.button()).not.toBeNull();
       await act(() => preview.dialog.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true })));
       await act(() => (preview.dialog as HTMLElement).click());
-      expect(preview.button()?.closest("[data-overlay-fade]")?.getAttribute("data-overlay-fade")).toBe("out");
-      expect(preview.button()?.closest("[inert]")).toBeTruthy();
-      expect(preview.onClose).not.toHaveBeenCalled();
-      await act(() => { vi.advanceTimersByTime(MENU_MOTION_MS); });
       expect(preview.button()).toBeNull();
+      expect(preview.dialog.getAttribute("data-overlay-fade")).toBe("in");
+      expect(preview.onClose).not.toHaveBeenCalled();
       await act(() => (preview.dialog as HTMLElement).click());
       expect(preview.dialog.getAttribute("data-overlay-fade")).toBe("out");
       expect(preview.dialog.hasAttribute("inert")).toBe(true);

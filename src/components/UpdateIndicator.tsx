@@ -1,7 +1,6 @@
-import { BuiButton, BuiIconButton, useBuiScope } from "@/beautiful";
-import { OverlayPresence } from "@/components/ModalPresence";
+import { BuiButton, BuiIconButton, BuiModal } from "@/beautiful";
+import { OverlayPresence, useOverlayPhase } from "@/components/ModalPresence";
 import { useEffect, useRef, useState } from "react";
-import { overlayPortal as createPortal } from "@/components/ModalPresence";
 import { ArrowDown, ArrowDownToLine, Loader2, PackageOpen, RefreshCw, X } from "lucide-react";
 
 import { updaterMessage, useUpdaterState, type UpdaterState } from "@/lib/updater";
@@ -97,45 +96,10 @@ export function UpdateCard({
   onClose: () => void;
   returnFocusRef?: React.RefObject<HTMLElement | null>;
 }) {
-  const dialogRef = useRef<HTMLDivElement>(null);
-  const laterRef = useRef<HTMLButtonElement>(null);
-  const primaryRef = useRef<HTMLButtonElement>(null);
+  const phase = useOverlayPhase();
   const [pending, setPending] = useState(false);
-  const closeRef = useRef(onClose);
-  closeRef.current = onClose;
   const status = state.status;
-  const scope = useBuiScope("fixed inset-0 z-50 flex items-center justify-center bg-bui-scrim p-4");
   useEffect(() => setPending(false), [status]);
-
-  useEffect(() => {
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    (primaryRef.current && !primaryRef.current.disabled ? primaryRef.current : laterRef.current)?.focus();
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        closeRef.current();
-        return;
-      }
-      if (event.key !== "Tab") return;
-      const controls = [...(dialogRef.current?.querySelectorAll<HTMLElement>("button:not([disabled])") ?? [])];
-      if (!controls.length) return;
-      const first = controls[0]!;
-      const last = controls[controls.length - 1]!;
-      if (event.shiftKey && (document.activeElement === first || !dialogRef.current?.contains(document.activeElement))) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && (document.activeElement === last || !dialogRef.current?.contains(document.activeElement))) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      const target = returnFocusRef?.current?.isConnected ? returnFocusRef.current : opener;
-      target?.focus();
-    };
-  }, [returnFocusRef]);
 
   const updater = window.ogb?.updater;
   const handoff = state.installMode === "handoff";
@@ -148,6 +112,7 @@ export function UpdateCard({
   const installing = status === "installing" || pending;
   const failed = status === "error";
   const notesUrl = state.releaseUrl || RELEASES_URL;
+  const primaryDisabled = !updater || installing || downloading || (failed && state.retryable === false);
 
   const action = () => {
     if (!updater) return;
@@ -194,111 +159,109 @@ export function UpdateCard({
               ? t("update.card.idleNote", { app: productName() })
               : t("update.card.restartNote", { app: productName() });
 
-  return createPortal(
-    <div
-      {...scope}
-      onMouseDown={(event) => event.target === event.currentTarget && onClose()}
+  return (
+    <BuiModal
+      open={phase !== "out"}
+      composed
+      closable={false}
+      width={420}
+      labelledBy="update-card-title"
+      describedBy="update-card-note"
+      backdropLayer="bui-dialog-layer items-center"
+      dataAttributes={{ "data-update-card": "" }}
+      returnFocusRef={returnFocusRef}
+      className="relative max-w-[420px] p-6"
+      onClose={onClose}
     >
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="update-card-title"
-        aria-describedby="update-card-note"
-        data-update-card
-        className="animate-pop-in relative w-full max-w-[420px] rounded-bui-window bg-bui-surface p-6 shadow-bui-overlay"
-      >
-        <BuiIconButton
-          size="sm"
-          onClick={onClose}
-          label={t("update.card.close")}
-          icon={<X size={16} aria-hidden />}
-          className="absolute end-3 top-3"
-        />
-        <div className="flex items-center gap-3 pe-8">
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-bui-control bg-bui-inset text-bui-ink shadow-bui-hairline">
-            <ArrowDown size={18} strokeWidth={2} aria-hidden />
-          </span>
-          <div className="min-w-0">
-            <h2 id="update-card-title" className="text-[16px] font-semibold leading-6 text-bui-ink">
-              {t("update.card.title")}
-            </h2>
-            <p className="text-[13px] leading-5 text-bui-muted tabular-nums">
-              {[state.version ? `${productName()} ${state.version}` : productName(), t("update.card.current", { version: desktopAppVersion() })].join(" · ")}
-            </p>
-          </div>
-        </div>
-
-        {highlights.length > 0 && (
-          <div className="mt-5">
-            <h3 className="text-[12px] font-medium text-bui-faint">{t("update.card.whatsNew")}</h3>
-            <ul className="mt-2 space-y-2">
-              {highlights.map((line) => (
-                <li key={line} className="flex gap-2.5 text-[13.5px] leading-5 text-bui-ink">
-                  <span aria-hidden className="mt-2 size-1.5 shrink-0 rounded-full bg-bui-ink" />
-                  <span className="min-w-0">{line}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-        <BuiButton
-          variant="link"
-          onClick={() => void openExternalLink(notesUrl)}
-          className={cn(highlights.length > 0 ? "mt-3" : "mt-5", "block text-[13px] font-medium leading-5")}
-        >
-          {t("update.card.allNotes")}
-        </BuiButton>
-
-        {percent != null && (
-          <div
-            className="mt-5 h-1.5 overflow-hidden rounded-full bg-bui-inset shadow-bui-hairline"
-            role="progressbar"
-            aria-label={t("update.card.progress")}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={percent}
-          >
-            <div className="h-full rounded-full bg-bui-ink transition-[width] duration-300" style={{ width: `${percent}%` }} />
-          </div>
-        )}
-
-        <p id="update-card-note" className="mt-4 text-[13px] leading-5 text-bui-muted">{note}</p>
-
-        <div className="mt-5 flex items-center justify-end gap-2">
-          {canCancel ? (
-            <BuiButton
-              ref={laterRef}
-              variant="ghost"
-              size="sm"
-              onClick={() => void updater?.cancel?.()}
-            >
-              {t("settings.updates.cancel")}
-            </BuiButton>
-          ) : (
-            <BuiButton
-              ref={laterRef}
-              variant="ghost"
-              size="sm"
-              onClick={onClose}
-              disabled={status === "installing"}
-            >
-              {t("update.card.later")}
-            </BuiButton>
-          )}
-          <BuiButton
-            ref={primaryRef}
-            variant="primary"
-            size="sm"
-            onClick={action}
-            disabled={!updater || installing || downloading || (failed && state.retryable === false)}
-            icon={primaryIcon}
-          >
-            <span className="truncate">{primaryLabel}</span>
-          </BuiButton>
+      <BuiIconButton
+        size="sm"
+        onClick={onClose}
+        label={t("update.card.close")}
+        icon={<X size={16} aria-hidden />}
+        className="absolute end-3 top-3"
+      />
+      <div className="flex items-center gap-3 pe-8">
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-bui-control bg-bui-inset text-bui-ink shadow-bui-hairline">
+          <ArrowDown size={18} strokeWidth={2} aria-hidden />
+        </span>
+        <div className="min-w-0">
+          <h2 id="update-card-title" className="text-[16px] font-semibold leading-6 text-bui-ink">
+            {t("update.card.title")}
+          </h2>
+          <p className="text-[13px] leading-5 text-bui-muted tabular-nums">
+            {[state.version ? `${productName()} ${state.version}` : productName(), t("update.card.current", { version: desktopAppVersion() })].join(" · ")}
+          </p>
         </div>
       </div>
-    </div>,
-    document.body,
+
+      {highlights.length > 0 && (
+        <div className="mt-5">
+          <h3 className="text-[12px] font-medium text-bui-faint">{t("update.card.whatsNew")}</h3>
+          <ul className="mt-2 space-y-2">
+            {highlights.map((line) => (
+              <li key={line} className="flex gap-2.5 text-[13.5px] leading-5 text-bui-ink">
+                <span aria-hidden className="mt-2 size-1.5 shrink-0 rounded-full bg-bui-ink" />
+                <span className="min-w-0">{line}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <BuiButton
+        variant="link"
+        onClick={() => void openExternalLink(notesUrl)}
+        className={cn(highlights.length > 0 ? "mt-3" : "mt-5", "block text-[13px] font-medium leading-5")}
+      >
+        {t("update.card.allNotes")}
+      </BuiButton>
+
+      {percent != null && (
+        <div
+          className="mt-5 h-1.5 overflow-hidden rounded-full bg-bui-inset shadow-bui-hairline"
+          role="progressbar"
+          aria-label={t("update.card.progress")}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={percent}
+        >
+          <div className="h-full rounded-full bg-bui-ink transition-[width] duration-300" style={{ width: `${percent}%` }} />
+        </div>
+      )}
+
+      <p id="update-card-note" className="mt-4 text-[13px] leading-5 text-bui-muted">{note}</p>
+
+      <div className="mt-5 flex items-center justify-end gap-2">
+        {canCancel ? (
+          <BuiButton
+            variant="ghost"
+            size="sm"
+            data-autofocus={primaryDisabled ? "" : undefined}
+            onClick={() => void updater?.cancel?.()}
+          >
+            {t("settings.updates.cancel")}
+          </BuiButton>
+        ) : (
+          <BuiButton
+            variant="ghost"
+            size="sm"
+            data-autofocus={primaryDisabled ? "" : undefined}
+            onClick={onClose}
+            disabled={status === "installing"}
+          >
+            {t("update.card.later")}
+          </BuiButton>
+        )}
+        <BuiButton
+          variant="primary"
+          size="sm"
+          data-autofocus={primaryDisabled ? undefined : ""}
+          onClick={action}
+          disabled={primaryDisabled}
+          icon={primaryIcon}
+        >
+          <span className="truncate">{primaryLabel}</span>
+        </BuiButton>
+      </div>
+    </BuiModal>
   );
 }
