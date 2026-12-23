@@ -4,11 +4,12 @@ import { useEffect, useState } from "react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import {
-  limitLine, limitsCheckedAt, loadLimits, releaseLimit, reportsUsage, resetTime, usageBars, usageRows, usageTone, useEngineLimits, USAGE_BARS, windowLabel,
+  limitForModel, limitLine, limitsCheckedAt, loadLimits, releaseLimit, reportsUsage, resetTime, usageBars, usageRows, usageTone, useEngineLimits, USAGE_BARS, windowLabel,
   type EngineLimit, type UsageTone,
 } from "@/lib/limit-resets";
 import type { Routine } from "@/lib/routines";
 import { api, useStore, type Message } from "@/state/store";
+import { useStoreSelector } from "@/state/store-select";
 import { failedTurnNotice } from "@/lib/failed-turn";
 import { codexUsageLimitReached } from "../../shared/codex-usage-limit";
 import { openBotSettings } from "./bot-panel/panel-link";
@@ -67,9 +68,14 @@ export function usePastLimitNotice(tool: NonNullable<Message["tool"]>, messageAt
   );
 }
 
-function useEngineUsage(engine: string | undefined): EngineLimit | undefined {
+function useEngineUsage(engine: string | undefined, model?: string): EngineLimit | undefined {
+  const defaultModel = useStoreSelector((s) =>
+    model === "default" && engine
+      ? s.instances?.find((candidate) => candidate.instanceId === engine)?.models?.default
+      : undefined,
+  );
   const limit = useEngineLimits().find((candidate) => candidate.engine === engine);
-  return reportsUsage(limit) ? limit : undefined;
+  return reportsUsage(limit) ? limitForModel(limit, model === "default" ? defaultModel : model) : undefined;
 }
 
 const BAR_STEP = 4;
@@ -133,10 +139,10 @@ export function UsageRows({ limit }: { limit: EngineLimit }) {
         <span className="min-w-0 truncate text-[13px] font-semibold leading-[18px] text-bui-ink">{t("limits.cardTitle", { engine: limit.name })}</span>
         {checkedAt > 0 && <span data-usage-checked className="shrink-0 text-[12px] leading-4 text-bui-muted">{t("limits.checked", { when: threadUpdatedLabel(checkedAt, now) })}</span>}
       </div>
-      {usageRows(limit).map((row) => (
-        <div key={row.window} data-usage-row={row.window} className="flex flex-col gap-1.5">
+      {usageRows(limit).map((row, index) => (
+        <div key={`${row.meter ?? ""}:${row.window}:${index}`} data-usage-row={row.window} className="flex flex-col gap-1.5">
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[12px] leading-4">
-            <span className="shrink-0 text-bui-muted">{windowLabel(row.window)}</span>
+            <span className="shrink-0 text-bui-muted">{windowLabel(row.window, row.meter ?? limit.meter)}</span>
             <span className={cn("ms-auto min-w-0 text-end tabular-nums", row.tone === "fine" ? "text-bui-ink" : TONE_INK[row.tone])}>
               <span className="font-medium">{row.tone === "out" ? t("limits.windowAtLimit") : t("planUsage.left", { remaining: row.left })}</span>
               {row.resetsAt !== null && row.resetsAt > now && ` · ${t("limits.resets", { time: resetTime(row.resetsAt, now) })}`}
@@ -197,8 +203,8 @@ function UsageOverview({ engine }: { engine: string | undefined }) {
 /** The usage left as bars inside the model button, with every window in a card on hover. `compact` hides the bars in
  * the narrow chat header while there is plenty left. The words are in the button's name for screen readers, and the
  * same rows open at the top of the model menu for keyboard and touch. */
-export function UsageBars({ engine, compact = false, hover = true, className }: { engine: string | undefined; compact?: boolean; hover?: boolean; className?: string }) {
-  const limit = useEngineUsage(engine);
+export function UsageBars({ engine, model, compact = false, hover = true, className }: { engine: string | undefined; model?: string; compact?: boolean; hover?: boolean; className?: string }) {
+  const limit = useEngineUsage(engine, model);
   if (!limit) return null;
   const tone = usageTone(limit);
   return (
@@ -223,13 +229,13 @@ export const USAGE_WARN_WIDENS = "@max-4xl/chathead:has-[[data-usage-warn]]:w-au
 /** The rows at the top of the open model menu, with a ring for every connected AI that reports usage. */
 export function UsageMenuRows({ engine }: { engine: string | undefined }) {
   if (!useEngineLimits().some(reportsUsage)) return null;
-  return <div data-usage-menu className="bui-scroll max-h-[min(33dvh,200px)] shrink-0 overflow-y-auto overscroll-contain border-b border-dashed border-bui-line px-4 py-3"><UsageOverview engine={engine} /></div>;
+  return <div data-usage-menu className="bui-scroll max-h-[min(40dvh,260px)] shrink-0 overflow-y-auto overscroll-contain border-b border-dashed border-bui-line px-4 py-3"><UsageOverview engine={engine} /></div>;
 }
 
 /** A phone's header has no model button: near or at the limit, the bars stand alone and open the bot's model. */
-export function UsageAlert({ engine }: { engine: string | undefined }) {
+export function UsageAlert({ engine, model }: { engine: string | undefined; model?: string }) {
   const { dispatch } = useStore();
-  const limit = useEngineUsage(engine);
+  const limit = useEngineUsage(engine, model);
   if (!limit || usageTone(limit) === "fine") return null;
   const line = limitLine(limit, Date.now(), ", ");
   return (

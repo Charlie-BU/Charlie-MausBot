@@ -108,14 +108,44 @@ function providerError(provider: Pick<PlanProvider, "error">): string | null {
   return signIn ? t("planUsage.signInAgain", { provider: providerLabel({ name: signIn[1]! }) }) : message;
 }
 
+function allowanceLeft(window: PlanWindow): number | null {
+  if (!window.available) return null;
+  const raw = window.remainingPercent ?? (window.usedPercent == null ? null : 100 - window.usedPercent);
+  return raw == null ? null : Math.min(100, Math.max(0, raw));
+}
+
+function shownFiveHour(weekly: PlanWindow, fiveHour: PlanWindow): PlanWindow {
+  return (weekly.meter ?? "") === (fiveHour.meter ?? "") && allowanceLeft(weekly) === 0 && allowanceLeft(fiveHour) !== null
+    ? { ...fiveHour, remainingPercent: 0, usedPercent: 100, resetsAt: null }
+    : fiveHour;
+}
+
+function toPlanWindow(entry: PlanExtra | undefined): PlanWindow {
+  return entry
+    ? { available: true, remainingPercent: entry.remainingPercent, usedPercent: entry.usedPercent, resetsAt: entry.resetsAt }
+    : { available: false, remainingPercent: null, usedPercent: null, resetsAt: null };
+}
+
+function antigravityGroups(provider: PlanProvider) {
+  if (provider.driver !== "antigravity" || !provider.models?.length) return null;
+  const groups = provider.models.map((model) => ({
+    name: model.name,
+    fiveHour: toPlanWindow(model.windows.find((entry) => entry.label.trim().toLowerCase() === "5-hour")),
+    weekly: toPlanWindow(model.windows.find((entry) => entry.label.trim().toLowerCase() === "weekly")),
+  }));
+  return groups.some((group) => group.weekly.available || group.fiveHour.available) ? groups : null;
+}
+
 function WindowRow({
   label,
+  ariaLabel,
   window,
   now,
   usedHeadline = false,
   detail,
 }: {
   label: string;
+  ariaLabel?: string;
   window: PlanWindow;
   now: number;
   usedHeadline?: boolean;
@@ -140,7 +170,7 @@ function WindowRow({
           <div
             className="mt-1 h-1.5 overflow-hidden rounded-full bg-bui-inset"
             role="meter"
-            aria-label={window.meter ? `${window.meter} ${label}` : label}
+            aria-label={ariaLabel ?? (window.meter ? `${window.meter} ${label}` : label)}
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={Math.round(Math.min(100, Math.max(0, used)))}
@@ -268,61 +298,88 @@ export function PlanUsage() {
       )}
       {report && report.providers.length > 0 && (
         <div className="flex flex-col gap-4">
-          {report.providers.map((provider) => (
-            <div key={provider.id} className="border-t border-bui-line pt-3 first:border-t-0 first:pt-0">
-              <div className="mb-2 flex min-w-0 items-baseline gap-2">
-                <span className="truncate text-[14px] font-medium text-bui-ink">{providerLabel(provider)}</span>
-                {provider.plan && <span className="truncate text-[12px] text-bui-muted">{provider.plan}</span>}
-              </div>
-              {provider.ok ? (
-                <div className="flex flex-col gap-2">
-                  <WindowRow label={t("planUsage.fiveHour")} window={provider.fiveHour} now={now} />
-                  <WindowRow label={t("planUsage.weekly")} window={provider.weekly} now={now} />
-                  {provider.extra.map((extra, index) => (
-                    <WindowRow
-                      key={`${extra.label}-${index}`}
-                      label={windowLabel(extra.label)}
-                      now={now}
-                      usedHeadline={Boolean(extra.spend)}
-                      detail={extra.spend ? formatPlanSpend(extra.spend) : undefined}
-                      window={{
-                        available: true,
-                        remainingPercent: extra.remainingPercent,
-                        usedPercent: extra.usedPercent,
-                        resetsAt: extra.resetsAt,
-                      }}
-                    />
-                  ))}
-                  {(provider.models ?? []).length > 0 && (
-                    <div className="mt-1 flex flex-col gap-2">
-                      <div className="text-[11px] font-medium uppercase tracking-[0.08em] text-bui-muted">{t("planUsage.byModel")}</div>
-                      {(provider.models ?? []).map((model) => (
-                        <div key={model.name} className="flex flex-col gap-1">
-                          <div className="truncate text-[13px] font-medium text-bui-ink">{model.name}</div>
-                          {model.windows.map((entry, index) => (
-                            <WindowRow
-                              key={`${model.name}-${entry.label}-${index}`}
-                              label={windowLabel(entry.label)}
-                              now={now}
-                              usedHeadline
-                              window={{
-                                available: true,
-                                remainingPercent: entry.remainingPercent,
-                                usedPercent: entry.usedPercent,
-                                resetsAt: entry.resetsAt,
-                              }}
-                            />
-                          ))}
-                        </div>
-                      ))}
-                    </div>
-                  )}
+          {report.providers.map((provider) => {
+            const groups = provider.ok ? antigravityGroups(provider) : null;
+            return (
+              <div key={provider.id} className="border-t border-bui-line pt-3 first:border-t-0 first:pt-0">
+                <div className="mb-2 flex min-w-0 items-baseline gap-2">
+                  <span className="truncate text-[14px] font-medium text-bui-ink">{providerLabel(provider)}</span>
+                  {provider.plan && <span className="truncate text-[12px] text-bui-muted">{provider.plan}</span>}
                 </div>
-              ) : (
-                <p className="text-[13px] text-bui-danger">{providerError(provider)}</p>
-              )}
-            </div>
-          ))}
+                {provider.ok ? (
+                  <div className="flex flex-col gap-2">
+                    {groups ? (
+                      <div className="flex flex-col gap-3">
+                        {groups.map((group, index) => (
+                          <div key={`${group.name}-${index}`} data-plan-group={group.name} className="flex flex-col gap-1.5">
+                            <div className="truncate text-[13px] font-medium text-bui-ink">{group.name}</div>
+                            <WindowRow
+                              label={t("planUsage.fiveHour")}
+                              ariaLabel={`${group.name} ${t("planUsage.fiveHour")}`}
+                              window={shownFiveHour(group.weekly, group.fiveHour)}
+                              now={now}
+                            />
+                            <WindowRow
+                              label={t("planUsage.weekly")}
+                              ariaLabel={`${group.name} ${t("planUsage.weekly")}`}
+                              window={group.weekly}
+                              now={now}
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <>
+                        <WindowRow label={t("planUsage.fiveHour")} window={shownFiveHour(provider.weekly, provider.fiveHour)} now={now} />
+                        <WindowRow label={t("planUsage.weekly")} window={provider.weekly} now={now} />
+                      </>
+                    )}
+                    {provider.extra.map((extra, index) => (
+                      <WindowRow
+                        key={`${extra.label}-${index}`}
+                        label={windowLabel(extra.label)}
+                        now={now}
+                        usedHeadline={Boolean(extra.spend)}
+                        detail={extra.spend ? formatPlanSpend(extra.spend) : undefined}
+                        window={{
+                          available: true,
+                          remainingPercent: extra.remainingPercent,
+                          usedPercent: extra.usedPercent,
+                          resetsAt: extra.resetsAt,
+                        }}
+                      />
+                    ))}
+                    {!groups && (provider.models ?? []).length > 0 && (
+                      <div className="mt-1 flex flex-col gap-2">
+                        <div className="text-[11px] font-medium uppercase tracking-[0.08em] text-bui-muted">{t("planUsage.byModel")}</div>
+                        {(provider.models ?? []).map((model) => (
+                          <div key={model.name} className="flex flex-col gap-1">
+                            <div className="truncate text-[13px] font-medium text-bui-ink">{model.name}</div>
+                            {model.windows.map((entry, index) => (
+                              <WindowRow
+                                key={`${model.name}-${entry.label}-${index}`}
+                                label={windowLabel(entry.label)}
+                                now={now}
+                                usedHeadline
+                                window={{
+                                  available: true,
+                                  remainingPercent: entry.remainingPercent,
+                                  usedPercent: entry.usedPercent,
+                                  resetsAt: entry.resetsAt,
+                                }}
+                              />
+                            ))}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <p className="text-[13px] text-bui-danger">{providerError(provider)}</p>
+                )}
+              </div>
+            );
+          })}
         </div>
       )}
     </>

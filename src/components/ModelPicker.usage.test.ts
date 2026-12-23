@@ -17,7 +17,7 @@ const fixture = vi.hoisted(() => ({
 vi.mock("@/state/store", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/state/store")>()),
   useStore: () => ({
-    state: { instances: [claude], bots: [], modelVariantSessions: {}, config: {} },
+    state: { instances: [claude, antigravityInstance], bots: [], modelVariantSessions: {}, config: {} },
     dispatch: vi.fn(),
     refreshInstances: () => fixture.refresh(),
     refreshModels: () => Promise.resolve(),
@@ -31,6 +31,11 @@ const claude: InstanceInfo = {
   instanceId: "claude", driverKind: "claudeAgent", displayName: "Claude", access: "subscription",
   snapshot: { state: "available", version: "2.1.300", authenticated: true },
   models: { default: "claude-sonnet-5", options: [{ id: "claude-sonnet-5", label: "Claude Sonnet 5" }] },
+};
+const antigravityInstance: InstanceInfo = {
+  instanceId: "antigravity", driverKind: "antigravityAgent", displayName: "Google Gemini (Antigravity)", access: "subscription",
+  snapshot: { state: "available", version: "1.6.2", authenticated: true },
+  models: { default: "gemini-4-neon", options: [{ id: "gemini-4-neon", label: "Gemini Neon" }, { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5" }] },
 };
 const scout: Bot = {
   id: "scout", threadId: "thread-scout", name: "Scout", title: "", description: "", notifications: true,
@@ -225,5 +230,32 @@ describe("the model menu's usage rings", () => {
     expect(shownRows(menu)).toEqual([]);
     flushSync(() => rings(menu)[0]!.click());
     expect(shownRows(menu)).toEqual(["weekly"]);
+  });
+
+  it("show Antigravity's ring and every model group's rows, while narrowing the button bars to the selected model", async () => {
+    const agy: EngineLimit = {
+      engine: "antigravity", name: "Google Gemini (Antigravity)", driver: "antigravity", meter: "Claude and GPT models",
+      window: "weekly", usedPercent: 100, resetsAt: RESET + 96 * 3_600_000, blocked: false,
+      windows: [
+        { window: "5-hour", usedPercent: 14, resetsAt: RESET, meter: "Gemini Models" },
+        { window: "weekly", usedPercent: 40, resetsAt: RESET + 96 * 3_600_000, meter: "Gemini Models" },
+        { window: "5-hour", usedPercent: 10, resetsAt: RESET + 3_600_000, meter: "Claude and GPT models" },
+        { window: "weekly", usedPercent: 100, resetsAt: RESET + 96 * 3_600_000, meter: "Claude and GPT models" },
+      ],
+    };
+    remember([other("codex", "Codex", 30), agy]);
+    const agyBot: Bot = { ...scout, modelSelection: { instanceId: "antigravity", model: "gemini-4-neon" } };
+    flushSync(() => root.render(createElement(ModelPicker, { bot: agyBot, threadId: agyBot.threadId })));
+    // Closed model button reflects Gemini Models (40% used -> fine), not the exhausted Claude/GPT group.
+    expect(chip().querySelector("[data-usage-bars]")?.getAttribute("data-usage-bars")).toBe("fine");
+    expect(chip().textContent).toContain("Google Gemini (Antigravity) (Gemini Models): 40% used");
+    flushSync(() => chip().click());
+    await settle();
+    const menu = document.querySelector<HTMLElement>("[data-model-picker-content]")!;
+    expect(rings(menu).map((ring) => [ring.dataset.usageEngine, ring.getAttribute("aria-pressed")]))
+      .toEqual([["codex", "false"], ["antigravity", "true"]]);
+    expect([...menu.querySelectorAll("[data-usage-row]")].map((row) => row.querySelector("span")?.textContent)).toEqual([
+      "Gemini Models 5-hour", "Gemini Models weekly", "Claude and GPT models 5-hour", "Claude and GPT models weekly",
+    ]);
   });
 });

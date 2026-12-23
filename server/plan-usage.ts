@@ -238,7 +238,7 @@ export function parseAntigravityUsage(body: unknown): PlanWindows {
   let fiveHour = closedWindow(), weekly = closedWindow();
   const models: PlanModelUsage[] = [];
   for (const group of groups.map(asRecord)) {
-    const name = typeof group?.name === "string" ? group.name : "Antigravity";
+    const name = typeof group?.name === "string" && group.name.trim() ? group.name.trim() : "Antigravity";
     const windows: PlanExtra[] = [];
     for (const bucket of Array.isArray(group?.buckets) ? group.buckets.map(asRecord) : []) {
       const left = finiteNumber(bucket?.remaining_fraction);
@@ -255,6 +255,7 @@ export function parseAntigravityUsage(body: unknown): PlanWindows {
     }
     if (windows.length) models.push({ name, windows });
   }
+  sortModelWindows(models);
   return { plan: null, fiveHour, weekly, extra: [], models: models.length > 1 ? models : [] };
 }
 

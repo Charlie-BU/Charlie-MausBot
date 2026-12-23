@@ -17,7 +17,7 @@ import type { TurnTiming } from "./turn-record.ts";
 export const PERF_HEALTH_MAX_BYTES = 8 * 1024;
 export const PERF_HEALTH_VERSION = 1;
 const LIVE_SHOWN = 5, TOOLS_SHOWN = 8, HOLDS_SHOWN = 8, SETUP_STEPS_SHOWN = 6, TURN_SETUP_STEPS_SHOWN = 3;
-const LIMIT_DRIVERS = new Set(["claude", "codex", "grok", "opencode"]);
+const LIMIT_DRIVERS = new Set(["antigravity", "claude", "codex", "grok", "opencode"]);
 const WINDOWS = new Set(["5-hour", "weekly", "other"]);
 
 export interface LimitHold { driver: string; window: string | null; usedPercent: number | null; resetsAt: number | null; blocked: boolean; held: boolean }
@@ -38,7 +38,7 @@ export interface PerfSources {
 
 /** Engines refusing work, or within 10 points of their limit: driver kind, window, use and reset time only. */
 export function limitHolds(report: EngineLimitsReport | null | undefined): LimitHold[] {
-  return (report?.engines ?? []).filter((limit) => LIMIT_DRIVERS.has(limit.driver) && (limit.blocked || (limit.usedPercent ?? 0) >= 90)).map((limit) => ({
+  return (report?.engines ?? []).filter((limit) => LIMIT_DRIVERS.has(limit.driver) && !limit.meter && (limit.blocked || (limit.driver !== "antigravity" && (limit.usedPercent ?? 0) >= 90))).map((limit) => ({
     driver: limit.driver, window: limit.window && WINDOWS.has(limit.window) ? limit.window : null,
     usedPercent: typeof limit.usedPercent === "number" ? Math.round(limit.usedPercent) : null,
     resetsAt: typeof limit.resetsAt === "number" && Number.isFinite(limit.resetsAt) ? limit.resetsAt : null, blocked: limit.blocked === true, held: limit.held === true,

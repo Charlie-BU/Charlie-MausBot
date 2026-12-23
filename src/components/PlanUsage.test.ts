@@ -81,6 +81,91 @@ describe("Plan usage presentation", () => {
     expect(html).not.toContain('role="meter"');
     expect(html).not.toContain("100% left");
   });
+
+  it("splits multi-group Antigravity usage by model group, hides duplicate By model, and zeroes 5-hour when weekly is out", () => {
+    const futureReset = new Date(Date.now() + 3 * 3_600_000).toISOString();
+    const laterReset = new Date(Date.now() + 48 * 3_600_000).toISOString();
+    fixture.report = {
+      fetchedAt: new Date().toISOString(),
+      providers: [{
+        id: "agy", name: "Antigravity", driver: "antigravity", plan: null, ok: true, error: null,
+        fiveHour: { available: true, meter: "Gemini Models", remainingPercent: 100, usedPercent: 0, resetsAt: futureReset },
+        weekly: { available: true, meter: "Gemini Models", remainingPercent: 0, usedPercent: 100, resetsAt: laterReset },
+        extra: [],
+        models: [
+          {
+            name: "Gemini Models",
+            windows: [
+              { label: "5-hour", remainingPercent: 100, usedPercent: 0, resetsAt: futureReset },
+              { label: "Weekly", remainingPercent: 0, usedPercent: 100, resetsAt: laterReset },
+            ],
+          },
+          {
+            name: "Claude and GPT models",
+            windows: [
+              { label: "5-hour", remainingPercent: 75.5, usedPercent: 24.5, resetsAt: futureReset },
+              { label: "Weekly", remainingPercent: 35.8, usedPercent: 64.2, resetsAt: laterReset },
+            ],
+          },
+        ],
+      }],
+    };
+    const html = renderToStaticMarkup(createElement(PlanUsage));
+    expect(html).toContain('data-plan-group="Gemini Models"');
+    expect(html).toContain('data-plan-group="Claude and GPT models"');
+    expect(html).not.toContain("By model");
+    expect(html).toContain('aria-label="Gemini Models 5-hour"');
+    expect(html).toContain('aria-label="Gemini Models Weekly"');
+    expect(html).toContain('aria-label="Claude and GPT models 5-hour"');
+    expect(html).toContain('aria-label="Claude and GPT models Weekly"');
+    const geminiIdx = html.indexOf('data-plan-group="Gemini Models"');
+    const claudeIdx = html.indexOf('data-plan-group="Claude and GPT models"');
+    const geminiChunk = html.slice(geminiIdx, claudeIdx);
+    const claudeChunk = html.slice(claudeIdx);
+    // Gemini weekly is 0% left, so its 5-hour meter is zeroed to 0% left / 100% used and drops its earlier 3h reset.
+    expect(geminiChunk).toContain("0% left");
+    expect(geminiChunk).not.toContain("100% left");
+    expect(geminiChunk).not.toContain("resets in 2h");
+    expect(geminiChunk).not.toContain("resets in 3h");
+    expect(geminiChunk).toContain('aria-valuenow="100"');
+    // Claude and GPT models keeps its own independent 5-hour (76% left) and weekly (36% left) meters.
+    expect(claudeChunk).toContain("76% left");
+    expect(claudeChunk).toContain("36% left");
+  });
+
+  it("zeroes 5-hour and drops its earlier reset on single-group providers when weekly is out", () => {
+    const futureReset = new Date(Date.now() + 3 * 3_600_000).toISOString();
+    fixture.report = {
+      fetchedAt: new Date().toISOString(),
+      providers: [{
+        id: "claude", name: "Claude", driver: "claude", plan: "Pro", ok: true, error: null,
+        fiveHour: { available: true, remainingPercent: 80, usedPercent: 20, resetsAt: futureReset },
+        weekly: { available: true, remainingPercent: 0, usedPercent: 100, resetsAt: null },
+        extra: [],
+      }],
+    };
+    const html = renderToStaticMarkup(createElement(PlanUsage));
+    expect(html).not.toContain("80% left");
+    expect(html).not.toContain("resets in");
+    expect(html).toContain('aria-label="5-hour" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"');
+  });
+
+  it("keeps 5-hour intact when fallback headline windows come from different Antigravity meters", () => {
+    const futureReset = new Date(Date.now() + 3 * 3_600_000).toISOString();
+    fixture.report = {
+      fetchedAt: new Date().toISOString(),
+      providers: [{
+        id: "agy", name: "Antigravity", driver: "antigravity", plan: null, ok: true, error: null,
+        fiveHour: { available: true, meter: "Claude", remainingPercent: 80, usedPercent: 20, resetsAt: futureReset },
+        weekly: { available: true, meter: "Gemini", remainingPercent: 0, usedPercent: 100, resetsAt: null },
+        extra: [],
+      }],
+    };
+    const html = renderToStaticMarkup(createElement(PlanUsage));
+    expect(html).toContain("80% left");
+    expect(html).toContain('aria-label="Claude 5-hour" aria-valuemin="0" aria-valuemax="100" aria-valuenow="20"');
+    expect(html).toContain('aria-label="Gemini Weekly" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"');
+  });
 });
 
 describe("Usage & billing in Simple mode", () => {

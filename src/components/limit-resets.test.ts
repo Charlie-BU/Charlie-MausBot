@@ -36,6 +36,7 @@ const { LimitWarnings } = await import("./automations/LimitWarnings");
 const { UsageAlert, UsageBars, UsageRows } = await import("./EngineUsage");
 const { FailedTurnRow } = await import("./FailedTurnRow");
 const { CalendarGrid } = await import("./RoutineCalendarPage");
+const { LimitResetFields } = await import("./routines/LimitResetFields");
 
 const NOW = new Date(2026, 9, 19, 10, 0, 0).getTime();
 const RESET = new Date(2026, 9, 19, 15, 40, 0).getTime();
@@ -118,6 +119,35 @@ describe("the words", () => {
       .toEqual([{ engine: "claude", name: "Claude", at: RESET }]);
     expect(limits.resetMarkers([claude(92)], RESET + 1, RESET + HOUR, NOW)).toEqual([]);
   });
+
+  it("ignore shown-only Antigravity meters for automation warnings, calendar markers, and limit-reset pickers, while keeping runtime refusal holds", () => {
+    const agyMeter: EngineLimit = {
+      engine: "antigravity", name: "Antigravity", driver: "antigravity", meter: "Gemini Models",
+      window: "5-hour", usedPercent: 100, resetsAt: RESET, blocked: false,
+    };
+    const agyUnmetered: EngineLimit = {
+      engine: "antigravity", name: "Antigravity", driver: "antigravity",
+      window: "5-hour", usedPercent: 100, resetsAt: RESET, blocked: false,
+    };
+    const agyHeld: EngineLimit = {
+      engine: "antigravity", name: "Antigravity", driver: "antigravity",
+      window: null, usedPercent: 100, resetsAt: RESET, blocked: true, held: true,
+    };
+    expect(limits.timesEngineReset(agyMeter)).toBe(false);
+    expect(limits.timesEngineReset(agyUnmetered)).toBe(false);
+    expect(limits.timesEngineReset(agyHeld)).toBe(true);
+    expect(limits.nearLimitEngines([agyMeter, agyUnmetered, claude(92)]).map((limit) => limit.engine)).toEqual(["claude"]);
+    expect(limits.nearLimitEngines([agyHeld]).map((limit) => limit.engine)).toEqual(["antigravity"]);
+    expect(limits.resetMarkers([agyMeter, claude(92)], NOW, NOW + 24 * HOUR, NOW)).toEqual([{ engine: "claude", name: "Claude", at: RESET }]);
+    expect(limits.resetMarkers([agyHeld], NOW, NOW + 24 * HOUR, NOW)).toEqual([{ engine: "antigravity", name: "Antigravity", at: RESET }]);
+    expect(limits.dueBeforeReset([routine("before", NOW + HOUR)], () => "antigravity", agyMeter, NOW)).toEqual([]);
+    expect(limits.dueBeforeReset([routine("before", NOW + HOUR)], () => "antigravity", agyHeld, NOW).map((item) => item.id)).toEqual(["before"]);
+
+    serve([agyMeter, claude(92)]);
+    const fields = mount(createElement(LimitResetFields, { value: "", onChange: vi.fn() }));
+    const options = [...fields.querySelectorAll("option")].map((option) => option.getAttribute("value"));
+    expect(options).toEqual(["claude"]);
+  });
 });
 
 describe("the Automations page warning", () => {
@@ -171,6 +201,61 @@ describe("the bars", () => {
     ]);
     expect(limits.usageRows(claude(92))).toEqual([{ window: "5-hour", left: 8, resetsAt: RESET, tone: "near" }]);
     expect(limits.usageRows({ ...claude(0), usedPercent: null })).toEqual([]);
+  });
+
+  it("keep each Antigravity model group's windows, narrow bars/alerts by selected model, and zero 5-hour when weekly is out", () => {
+    const agy: EngineLimit = {
+      engine: "antigravity", name: "Antigravity", driver: "antigravity", meter: "Claude and GPT models",
+      window: "weekly", usedPercent: 100, resetsAt: MONDAY, blocked: false,
+      windows: [
+        { window: "5-hour", usedPercent: 13.7, resetsAt: RESET, meter: "Gemini Models" },
+        { window: "weekly", usedPercent: 50, resetsAt: MONDAY, meter: "Gemini Models" },
+        { window: "5-hour", usedPercent: 20, resetsAt: RESET + HOUR, meter: "Claude and GPT models" },
+        { window: "weekly", usedPercent: 100, resetsAt: MONDAY, meter: "Claude and GPT models" },
+      ],
+    };
+    expect(limits.usageRows(agy)).toEqual([
+      { window: "5-hour", left: 86, resetsAt: RESET, tone: "fine", meter: "Gemini Models" },
+      { window: "weekly", left: 50, resetsAt: MONDAY, tone: "fine", meter: "Gemini Models" },
+      { window: "5-hour", left: 0, resetsAt: null, tone: "out", meter: "Claude and GPT models" },
+      { window: "weekly", left: 0, resetsAt: MONDAY, tone: "out", meter: "Claude and GPT models" },
+    ]);
+    expect(limits.limitLine(agy, NOW)).toBe("Antigravity (Claude and GPT models): 100% used · resets Mon 9:00 AM");
+
+    const rows = mount(createElement(UsageRows, { limit: agy })).querySelectorAll("[data-usage-row]");
+    expect([...rows].map((row) => row.querySelector("span")?.textContent)).toEqual([
+      "Gemini Models 5-hour", "Gemini Models weekly", "Claude and GPT models 5-hour", "Claude and GPT models weekly",
+    ]);
+    expect(rows[2]?.textContent).toBe("Claude and GPT models 5-hourAt its limit");
+    root!.unmount();
+
+    fixture.state = {
+      ...fixture.state,
+      instances: [{
+        instanceId: "antigravity", driverKind: "antigravityAgent", displayName: "Antigravity",
+        models: { default: "gemini-4-neon", options: [] },
+      } as unknown as InstanceInfo],
+    };
+    serve([agy]);
+
+    const geminiBars = mount(createElement(UsageBars, { engine: "antigravity", model: "gemini-4-neon" }));
+    expect(geminiBars.querySelector("[data-usage-bars]")?.getAttribute("data-usage-bars")).toBe("fine");
+    expect(geminiBars.querySelector(".sr-only")?.textContent).toBe("Antigravity (Gemini Models): 50% used, resets Mon 9:00 AM");
+    root!.unmount();
+
+    const defaultBars = mount(createElement(UsageBars, { engine: "antigravity", model: "default" }));
+    expect(defaultBars.querySelector("[data-usage-bars]")?.getAttribute("data-usage-bars")).toBe("fine");
+    root!.unmount();
+
+    const claudeBars = mount(createElement(UsageBars, { engine: "antigravity", model: "claude-sonnet-5-5" }));
+    expect(claudeBars.querySelector("[data-usage-bars]")?.getAttribute("data-usage-bars")).toBe("out");
+    expect(claudeBars.querySelector(".sr-only")?.textContent).toBe("Antigravity (Claude and GPT models): 100% used, resets Mon 9:00 AM");
+    root!.unmount();
+
+    expect(mount(createElement(UsageAlert, { engine: "antigravity", model: "gemini-4-neon" })).innerHTML).toBe("");
+    root!.unmount();
+    const sharedAlert = mount(createElement(UsageAlert, { engine: "antigravity", model: "claude-sonnet-5-5" })).querySelector("[data-usage-alert]");
+    expect(sharedAlert?.getAttribute("aria-label")).toBe("Antigravity (Claude and GPT models): 100% used, resets Mon 9:00 AM");
   });
 
   it("put a blocked engine's deciding window at its limit until the engine's own reset", () => {

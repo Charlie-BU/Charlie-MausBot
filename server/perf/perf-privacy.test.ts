@@ -8,7 +8,7 @@ import type { RuntimeEvent } from "../contracts.ts";
 import { buildDevsReport } from "../devs-report.ts";
 import type { StoreChange } from "../store.ts";
 import { createPerfHost, PERF_FILE } from "./perf-host.ts";
-import { PERF_HEALTH_MAX_BYTES, perfHealth } from "./perf-report.ts";
+import { limitHolds, PERF_HEALTH_MAX_BYTES, perfHealth } from "./perf-report.ts";
 import { SETUP_STEPS } from "./setup-steps.ts";
 import { createProcessSampler, type ProcessList } from "./process-sampler.ts";
 import { createTurnTimings, RING_CAP } from "./turn-timings.ts";
@@ -215,5 +215,17 @@ describe("the recorder's cost", () => {
     expect(reportMs).toBeLessThan(50);
     expect(timings.recent()).toHaveLength(RING_CAP);
     expect(timings.live()).toHaveLength(0);
+  });
+
+  it("reports Antigravity refusal holds while ignoring shown-only Antigravity group meters", () => {
+    const holds = limitHolds({
+      checkedAt: START,
+      engines: [
+        { engine: "agy-shown", name: "Antigravity", driver: "antigravity", meter: "Gemini Models", window: "weekly", usedPercent: 100, resetsAt: START + 3_600_000, blocked: false },
+        { engine: "agy-unmetered", name: "Antigravity", driver: "antigravity", window: "weekly", usedPercent: 95, resetsAt: START + 3_600_000, blocked: false },
+        { engine: "agy-held", name: "Antigravity", driver: "antigravity", window: null, usedPercent: 100, resetsAt: START + 7_200_000, blocked: true, held: true },
+      ],
+    });
+    expect(holds).toEqual([{ driver: "antigravity", window: null, usedPercent: 100, resetsAt: START + 7_200_000, blocked: true, held: true }]);
   });
 });

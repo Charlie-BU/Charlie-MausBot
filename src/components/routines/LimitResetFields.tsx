@@ -1,9 +1,9 @@
 import { t } from "@/lib/i18n";
-import { engineName, resetTime, useEngineLimits } from "@/lib/limit-resets";
+import { engineName, resetTime, timesEngineReset, useEngineLimits } from "@/lib/limit-resets";
 import { Select } from "../Select";
 
 export function LimitResetFields({ value, botEngine, onChange }: { value: string; botEngine?: string; onChange: (next: string) => void }) {
-  const limits = useEngineLimits();
+  const limits = useEngineLimits().filter(timesEngineReset);
   const engine = value || botEngine || limits[0]?.engine || "";
   const choices = [...new Set([...(botEngine ? [botEngine] : []), ...limits.map((limit) => limit.engine), ...(engine ? [engine] : [])])];
   const reset = limits.find((limit) => limit.engine === engine)?.resetsAt ?? null;
