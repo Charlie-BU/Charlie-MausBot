@@ -10,13 +10,10 @@ struct BotForm: View {
     @State private var saving = false
     @State private var mood: Expression = .idle
     @State private var demonstration = 0
-    @State private var compact = false
-    @State private var previewHeight: CGFloat = 100
     private enum Field { case name, about }
     @FocusState private var typing: Field?
     @Environment(\.accessibilityReduceMotion) private var reduced
     @State private var gesture: Task<Void, Never>?
-    @State private var focusTransition: Task<Void, Never>?
 
     init(peer: Peer?) {
         self.peer = peer
@@ -87,29 +84,12 @@ struct BotForm: View {
             .disabled(!changed || saving || !model.online || name.trimmed.isEmpty || validation != nil)
             .accessibilityIdentifier("save-bot")
         }
-        .animation(reduced ? nil : MausMotion.panel, value: compact)
         .sheetSurface().interactiveDismissDisabled(saving)
-        .onChange(of: typing) { _, active in
-            focusTransition?.cancel()
-            if active != nil {
-                compact = true
-            } else {
-                // Switching focus between the two fields passes through nil briefly; wait before expanding.
-                focusTransition = Task {
-                    try? await Task.sleep(for: .milliseconds(60))
-                    if !Task.isCancelled && typing == nil { compact = false }
-                }
-            }
-        }
-        .onDisappear {
-            gesture?.cancel()
-            focusTransition?.cancel()
-        }
+        .onDisappear { gesture?.cancel() }
     }
 
     private var preview: some View {
-        let scale: CGFloat = compact ? 0.68 : 1
-        return HStack(spacing: 16) {
+        HStack(spacing: 16) {
             Button {
                 let modes: [Expression] = [.happy, .thinking, .searching, .working, .speaking, .waiting]
                 animate(modes[demonstration % modes.count])
@@ -134,10 +114,6 @@ struct BotForm: View {
         }
         .padding(.horizontal, 24)
         .fixedSize(horizontal: false, vertical: true)
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { previewHeight = max(100, $0) }
-        .scaleEffect(scale, anchor: .center)
-        .frame(height: previewHeight * scale)
-        .zIndex(1)
     }
 
     private func shapeName(_ shape: String) -> String {
