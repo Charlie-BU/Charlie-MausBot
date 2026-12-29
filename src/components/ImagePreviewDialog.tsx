@@ -1,6 +1,7 @@
 import { BuiButton, BuiContextMenu, useBuiScope } from "@/beautiful";
+import { isReducedMotion, isTestDom } from "@/beautiful/provider";
 import { CachedChatImage } from "./CachedChatImage";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { overlayPortal as createPortal } from "@/components/ModalPresence";
 import { Download, ImageOff, LoaderCircle, RotateCcw } from "lucide-react";
 import { cn } from "@/lib/cn";
@@ -11,9 +12,9 @@ import { useCopyFeedback } from "@/lib/copy-text";
 import { isMacPlatform } from "@/lib/keyboard-shortcuts";
 import { imeComposing } from "@/lib/send-key";
 import type { PreviewImage } from "./AttachmentPreview";
-import { previewKeyAction, usePreviewGestures, nextImageIndex } from "./AttachmentPreviewNavigation";
+import { computeFlipTransform, findPreviewThumbnailRect, previewKeyAction, usePreviewGestures, nextImageIndex } from "./AttachmentPreviewNavigation";
 import { CopyImageButton } from "./CopyImageButton";
-import { useDismissMotion } from "./MenuMotion";
+import { MENU_MOTION_MS, useDismissMotion } from "./MenuMotion";
 
 export function AttachmentPreviewDialog({
   image,
@@ -37,7 +38,10 @@ export function AttachmentPreviewDialog({
   const downloadName = current.downloadName ?? canonicalDownloadFilename({ fallback: current.name, source: current.src });
   const downloadRef = useRef<HTMLAnchorElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
-  const motion = useDismissMotion(onClose);
+  const exitMs = isTestDom ? MENU_MOTION_MS : 220;
+  const motion = useDismissMotion(onClose, exitMs);
+  const flipAnim = useRef<Animation | null>(null);
+  const entered = useRef(false);
   const [loadedSources, setLoadedSources] = useState<Set<string>>(() => new Set());
   const [failedSources, setFailedSources] = useState<Set<string>>(() => new Set());
   const [attempt, setAttempt] = useState(0);
@@ -59,6 +63,73 @@ export function AttachmentPreviewDialog({
     setIndex((value) => nextImageIndex(value, step, items.length));
   }, [items.length, cancelPress]);
   const { trackRef, zoom, animateZoom, handlers, tapSurface, clearTap } = usePreviewGestures(dialogRef, index, items.length, navigate, motion.dismiss, cancelPress);
+
+  const loaded = loadedSources.has(current.src);
+  const failed = failedSources.has(current.src);
+
+  useLayoutEffect(() => {
+    if (entered.current || !motion.open || !loaded || isReducedMotion()) return;
+    const img = dialogRef.current?.querySelector<HTMLElement>("[data-preview-active-image]");
+    if (!img || typeof img.animate !== "function") return;
+    entered.current = true;
+    const origin = findPreviewThumbnailRect(current.src);
+    const target = img.getBoundingClientRect();
+    const flip = origin ? computeFlipTransform(origin, target) : null;
+    const mobile = window.innerWidth < 768;
+    const keyframes = flip
+      ? [
+          { transform: `translate3d(${flip.dx}px, ${flip.dy}px, 0) scale(${flip.scale})`, borderRadius: "10px" },
+          { transform: "translate3d(0, 0, 0) scale(1)", borderRadius: "0px" },
+        ]
+      : [
+          { transform: "scale(0.95)", opacity: 0.4 },
+          { transform: "scale(1)", opacity: 1 },
+        ];
+    flipAnim.current?.cancel();
+    const anim = img.animate(keyframes, {
+      duration: mobile ? 340 : 250,
+      easing: "cubic-bezier(0.32, 0.72, 0, 1)",
+    });
+    flipAnim.current = anim;
+    void anim.finished?.catch(() => {});
+    return () => {
+      if (flipAnim.current === anim) flipAnim.current = null;
+      anim.cancel();
+    };
+  }, [current.src, loaded, motion.open]);
+
+  useLayoutEffect(() => {
+    if (!motion.closing || isReducedMotion()) return;
+    const img = dialogRef.current?.querySelector<HTMLElement>("[data-preview-active-image]");
+    if (!img || typeof img.animate !== "function") return;
+    flipAnim.current?.cancel();
+    const target = findPreviewThumbnailRect(current.src);
+    const currentRect = img.getBoundingClientRect();
+    const flip = target ? computeFlipTransform(target, currentRect) : null;
+    const dragScale = Number(trackRef.current?.style.getPropertyValue("--preview-drag-scale")) || 1;
+    const startTransform = zoom.scale > 1
+      ? `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.scale})`
+      : "translate3d(0, 0, 0) scale(1)";
+    const endTransform = flip
+      ? `translate3d(${zoom.x + flip.dx / dragScale}px, ${zoom.y + flip.dy / dragScale}px, 0) scale(${zoom.scale * flip.scale})`
+      : `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.scale * 0.94})`;
+    const keyframes = flip
+      ? [
+          { transform: startTransform, borderRadius: "0px", opacity: 1 },
+          { transform: endTransform, borderRadius: "10px", opacity: 0.75 },
+        ]
+      : [
+          { transform: startTransform, opacity: 1 },
+          { transform: endTransform, opacity: 0 },
+        ];
+    const anim = img.animate(keyframes, {
+      duration: exitMs,
+      easing: "cubic-bezier(0.32, 0.72, 0, 1)",
+      fill: "forwards",
+    });
+    flipAnim.current = anim;
+    void anim.finished?.catch(() => {});
+  }, [motion.closing, current.src, exitMs, zoom.x, zoom.y, zoom.scale, trackRef]);
 
   useEffect(() => {
     if (!motion.open) return;
@@ -139,8 +210,6 @@ export function AttachmentPreviewDialog({
 
   if (!motion.shown) return null;
 
-  const loaded = loadedSources.has(current.src);
-  const failed = failedSources.has(current.src);
   const retry = () => {
     setFailedSources((sources) => {
       const next = new Set(sources);
@@ -159,6 +228,7 @@ export function AttachmentPreviewDialog({
     <div
       ref={dialogRef}
       {...motion.exitProps}
+      data-preview-dialog=""
       data-overlay-fade={motion.open ? "in" : "out"}
       role="dialog"
       aria-modal="true"
@@ -167,6 +237,7 @@ export function AttachmentPreviewDialog({
       {...scope}
       {...handlers}
       onPointerDown={event => {
+        flipAnim.current?.cancel();
         if (!menu) suppressTap.current = false;
         handlers.onPointerDown(event);
       }}
@@ -196,7 +267,7 @@ export function AttachmentPreviewDialog({
         </span>
       )}
       <div ref={trackRef} data-preview-track="" className="pointer-events-none absolute inset-0"
-        style={{ transform: `translateX(calc(${-100 * index}% + var(--preview-drag-x, 0px))) translateY(var(--preview-drag-y, 0px))` }}>
+        style={{ transform: `translateX(calc(${-100 * index}% + var(--preview-drag-x, 0px))) translateY(var(--preview-drag-y, 0px)) scale(var(--preview-drag-scale, 1))` }}>
         {items.slice(Math.max(0, index - 1), index + 2).map((item, offset) => {
           const position = Math.max(0, index - 1) + offset;
           const active = position === index;

@@ -399,6 +399,7 @@ export function AttachmentThumbnail({
       ) : (
         <BuiButton variant="ghost"
           data-preview-thumbnail=""
+          data-preview-src={image.src}
           ref={(element) => registerPreviewThumbnail(element, previewItems)}
           disabled={state !== "ready"}
           onClick={(event) => {

@@ -1,5 +1,5 @@
 import { OverlayPresence } from "@/components/ModalPresence";
-import { BuiButton, BuiInput, BuiTextArea, useBuiScope } from "@/beautiful";
+import { BuiButton, BuiCollapse, BuiInput, BuiTextArea, useBuiScope } from "@/beautiful";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { formattedReplyWidth, isFormattedReply } from "@/lib/formatted-reply";
 import { activeLocale, intlLocale, t } from "@/lib/i18n";
@@ -932,7 +932,9 @@ export function GroupView({ group, inForkPanel = false }: { group: Group; inFork
         membersTriggerRef={membersTriggerRef}
       />
 
-      {findOpen && <ChatFindBar threadId={group.threadId} inForkPanel={inForkPanel} onClose={() => setFindOpen(false)} />}
+      <BuiCollapse open={findOpen} lazy durationMs={200}>
+        <ChatFindBar open={findOpen} threadId={group.threadId} inForkPanel={inForkPanel} onClose={() => setFindOpen(false)} />
+      </BuiCollapse>
       <ChatErrorBanner message={state.error} onDismiss={() => dispatch({ type: "error", message: null })} />
       <ChatNotice notice={state.notice} />
       {!setupPending && <RoomContextWarnings group={group} members={members} />}{!setupPending && !remoteClient && <RoomChiefAbsent group={group} />}

@@ -37,7 +37,7 @@ struct WorkDisclosure<Content: View>: View {
             if retained { content() }
         }
         .clipped()
-        .animation(reduced ? nil : (visible ? .easeOut(duration: 0.15).delay(0.11) : .easeIn(duration: 0.10))) { content in
+        .animation(reduced ? MausMotion.reducedFade : (visible ? .easeOut(duration: 0.15).delay(0.11) : .easeIn(duration: 0.10))) { content in
             content.opacity(visible ? 1 : 0)
         }
         .allowsHitTesting(expanded)
@@ -257,7 +257,7 @@ private struct InlineStep: View {
         VStack(alignment: .leading, spacing: 0) {
             Button {
                 navigation.workDisclosureChanged()
-                withAnimation(reduced ? nil : MausMotion.panel) { open.toggle() }
+                withAnimation(MausMotion.state(MausMotion.panel, reduced: reduced)) { open.toggle() }
             } label: {
                 HStack(spacing: 9) {
                     Circle().fill(message.tool?.ok == false ? Palette.warning : Palette.inkTertiary)
@@ -266,11 +266,12 @@ private struct InlineStep: View {
                     Spacer(minLength: 4)
                     Image(systemName: "chevron.right").font(.system(size: 11, weight: .medium))
                         .rotationEffect(.degrees(open ? 90 : 0))
+                        .animation(reduced ? nil : MausMotion.panel, value: open)
                 }.foregroundStyle(Palette.inkSecondary)
                     .padding(.vertical, 6).contentShape(Rectangle())
             }.accessibilityIdentifier("work-step-" + message.id)
                 .accessibilityValue(open ? "已展开" : "已收起")
-            if open {
+            WorkDisclosure(expanded: open) {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(verbatim: MessageStamp.string(message.at.date)).font(.caption).foregroundStyle(Palette.inkSecondary)
                     if let input = message.tool?.input?.nonempty { outputView("输入", input) }
@@ -285,7 +286,6 @@ private struct InlineStep: View {
                     } else if shouldFetch { ProgressView().controlSize(.small) }
                 }
                 .font(.subheadline).toolCard().padding(.bottom, 6)
-                .transition(reduced ? .identity : .revealRows)
                 .task(id: attempt) { await fetch() }
             }
         }

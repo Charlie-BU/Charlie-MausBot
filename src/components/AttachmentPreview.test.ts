@@ -3,6 +3,7 @@ import { isExternalImageSource } from "./CachedChatImage";
 import { FilePreviewDialog } from "./FilePreviewDialog";
 import { HtmlFileButton } from "./HtmlFilePreview";
 import { TableFileButton } from "./TableFilePreview";
+import { computeFlipTransform } from "./AttachmentPreviewNavigation";
 import { MENU_MOTION_MS } from "./MenuMotion";
 import { act, createElement, Profiler } from "react";
 import { createRoot } from "react-dom/client";
@@ -490,6 +491,12 @@ describe("full-screen image actions", () => {
       await pointer("pointerdown", 1, 100, 100);
       await pointer("pointermove", 1, 100, 225);
       expect(track.style.getPropertyValue("--preview-drag-y")).toBe("125px");
+      const scale = Number(track.style.getPropertyValue("--preview-drag-scale"));
+      expect(scale).toBeLessThan(1);
+      expect(scale).toBeGreaterThanOrEqual(0.82);
+      const backdrop = Number((dialog as HTMLElement).style.getPropertyValue("--preview-backdrop-opacity"));
+      expect(backdrop).toBeLessThan(1);
+      expect(backdrop).toBeGreaterThanOrEqual(0.2);
       await pointer("pointerup", 1, 100, 225);
       expect(dialog.getAttribute("data-overlay-fade")).toBe("out");
       await act(() => { vi.runAllTimers(); });
@@ -498,6 +505,14 @@ describe("full-screen image actions", () => {
       await close();
       vi.useRealTimers();
     }
+  });
+
+  it("computes bounded FLIP deltas between thumbnail and lightbox rects", () => {
+    const rect = (left: number, top: number, width: number, height: number) =>
+      ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) }) as DOMRect;
+    expect(computeFlipTransform(rect(0, 0, 0, 100), rect(0, 0, 400, 300))).toBeNull();
+    const flip = computeFlipTransform(rect(20, 40, 100, 100), rect(100, 100, 400, 400));
+    expect(flip).toEqual({ dx: -230, dy: -210, scale: 0.25 });
   });
 
   it("copies the shown image as a PNG and says so", async () => {

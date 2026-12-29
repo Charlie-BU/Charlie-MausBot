@@ -1,4 +1,4 @@
-import { BuiButton, IconLoader, useBuiScope } from "@/beautiful";
+import { BuiButton, BuiCollapse, IconLoader, useBuiScope } from "@/beautiful";
 import { reducedMotion } from "@/lib/onboarding";
 import { ChatImagePreloads } from "../CachedChatImage";
 import type { MentionPeer } from "@/lib/mentions";
@@ -466,7 +466,9 @@ export function ChatV2({ profile, phoneLayout = false }: { profile: Bot; phoneLa
     </div>
     <div className="v2-banners">
       <ChatPins key={bot.threadId} pins={visiblePins} pendingIds={pendingIds} remove={writable ? id => update(id, false) : undefined} jump={id => historyPage.jumpTo(id, messageById.has(id))} />
-      {findOpen && <ChatFindBar threadId={bot.threadId} inForkPanel={false} onClose={() => setFindOpen(false)} />}
+      <BuiCollapse open={findOpen} lazy durationMs={200}>
+        <ChatFindBar open={findOpen} threadId={bot.threadId} inForkPanel={false} onClose={() => setFindOpen(false)} />
+      </BuiCollapse>
       <ChatErrorBanner message={error} onDismiss={() => dispatch({ type: "error", message: null })} />
     </div>
     <div data-bot-list-scroll="" className="v2-scroll" ref={viewport.scrollRef} {...viewport.scrollHandlers}>

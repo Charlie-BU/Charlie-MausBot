@@ -33,6 +33,8 @@ struct InboxView: View {
     var target: MessageAlert?
     @Environment(Workspace.self) private var model
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @Environment(\.layoutDirection) private var direction
     @State private var settled = false
     @State private var failed: String?
     private var selected: Inbox.Row? {
@@ -66,32 +68,40 @@ struct InboxView: View {
             }
             .segmentedControl().accessibilityIdentifier("inbox-tabs")
             .padding(.horizontal, 18).padding(.vertical, 6)
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 4) {
-                    if let target, !settled { InboxTarget(alert: target, entry: selected) }
-                    if !waiting.isEmpty || rows.contains(where: { $0.tab == "needs-you" }) {
-                        HomeLabel("等你确认", systemImage: "hand.raised")
-                        ForEach(waiting) { peer in
-                            let task = peer.inboxThreads.first { $0.activity == "waiting-on-you" }
-                            Button {
-                                if model.open(peer, thread: task?.id, fromInbox: true) { dismiss() }
-                            } label: {
-                                PanelRow(peer: peer, title: peer.name, detail: task?.label) {
-                                    Image(systemName: "chevron.right").font(.caption)
+            ZStack {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 4) {
+                        if let target, !settled { InboxTarget(alert: target, entry: selected) }
+                        if !waiting.isEmpty || rows.contains(where: { $0.tab == "needs-you" }) {
+                            HomeLabel("等你确认", systemImage: "hand.raised")
+                            ForEach(waiting) { peer in
+                                let task = peer.inboxThreads.first { $0.activity == "waiting-on-you" }
+                                Button {
+                                    if model.open(peer, thread: task?.id, fromInbox: true) { dismiss() }
+                                } label: {
+                                    PanelRow(peer: peer, title: peer.name, detail: task?.label) {
+                                        Image(systemName: "chevron.right").font(.caption)
+                                    }
                                 }
                             }
+                            ForEach(rows.filter { $0.tab == "needs-you" }) { item in entry(item) }
                         }
-                        ForEach(rows.filter { $0.tab == "needs-you" }) { item in entry(item) }
+                        if rows.contains(where: { $0.tab == "info" }) { HomeLabel("消息", systemImage: "bell") }
+                        ForEach(rows.filter { $0.tab != "needs-you" }) { item in entry(item) }
+                        if let failed {
+                            Text(failed).foregroundStyle(Palette.danger).padding()
+                        } else if rows.isEmpty && waiting.isEmpty && (target == nil || settled) {
+                            BlankSlate(symbol: "tray", title: settled ? "暂无已完成的消息" : "已全部处理")
+                        }
                     }
-                    if rows.contains(where: { $0.tab == "info" }) { HomeLabel("消息", systemImage: "bell") }
-                    ForEach(rows.filter { $0.tab != "needs-you" }) { item in entry(item) }
-                    if let failed {
-                        Text(failed).foregroundStyle(Palette.danger).padding()
-                    } else if rows.isEmpty && waiting.isEmpty && (target == nil || settled) {
-                        BlankSlate(symbol: "tray", title: settled ? "暂无已完成的消息" : "已全部处理")
-                    }
-                }.padding(.horizontal, 10)
-            }.refreshable { await reload() }
+                    .padding(.horizontal, 10)
+                    .animation(MausMotion.state(MausMotion.menu, reduced: reduced), value: rows.map(\.id))
+                }
+                .refreshable { await reload() }
+                .id(settled)
+                .transition(.directionalSlide(forward: direction == .rightToLeft ? !settled : settled, reduced: reduced))
+            }
+            .animation(MausMotion.state(MausMotion.panel, reduced: reduced), value: settled)
         }.sheetSurface()
             .task { await reload() }
     }

@@ -9,7 +9,7 @@ import { closeAppPreview, useAppPreview } from "@/lib/app-preview";
 import { t } from "@/lib/i18n";
 import { useStore } from "@/state/store";
 import { PANEL_MIN_WIDTH, useComputerPanelResize } from "../computer-panel-resize";
-import { useHeldMenuMotion } from "../MenuMotion";
+import { SIDE_PANEL_EXIT_MS, useHeldMenuMotion } from "../MenuMotion";
 import { SiteFrame } from "./SiteFrame";
 
 /** The published app a card's Preview or a link in a message opened, beside the conversation where the Computer panel
@@ -23,7 +23,7 @@ export function AppPreviewPanel() {
     if (otherPanel && !hadOtherPanel.current) closeAppPreview();
     hadOtherPanel.current = otherPanel;
   }, [otherPanel]);
-  const motion = useHeldMenuMotion(!otherPanel && state.activeView === "chat" ? preview : null);
+  const motion = useHeldMenuMotion(!otherPanel && state.activeView === "chat" ? preview : null, SIDE_PANEL_EXIT_MS);
   if (!motion.shown || !motion.value) return null;
   return <PreviewPanel closing={motion.closing} key={motion.value.url} url={motion.value.url} title={motion.value.title} loginOnly={motion.value.loginOnly === true} />;
 }

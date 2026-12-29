@@ -1,8 +1,10 @@
 # OpenMausBot design rules
 
 These are the rules for how OpenMausBot looks, reads and behaves. They cover
-the desktop and web app in `src/`. Every UI change follows them, whoever
-writes it: a maintainer, a first-time contributor or a coding agent.
+the desktop and web app in `src/`, and shared motion-continuity rules also apply
+to the native iOS client in [`apps/ios/`](apps/ios/REVIEW.md). Every UI change
+follows them, whoever writes it: a maintainer, a first-time contributor or a
+coding agent.
 
 They are rules, not suggestions. A reviewer can point at a section number and
 ask for a change. If a rule stops you from doing the right thing, change the
@@ -398,27 +400,95 @@ popover placement inside a feature.
 ## 9. Motion
 
 Motion explains spatial transitions and tactile response. It never decorates.
+State changes should preserve continuity: the acted-on element morphs or moves
+into its next state rather than vanishing and teleporting elsewhere.
 
-- **Single easing curve:** `--b-ease: cubic-bezier(0.23, 1, 0.32, 1)`, with a
-  **`300ms` ceiling** across app UI (only first-run onboarding may run longer).
+### Curves and pacing
+
+- **Desktop / Web ceiling:** `--b-ease: cubic-bezier(0.23, 1, 0.32, 1)` for
+  controls and disclosures, and `cubic-bezier(0.32, 0.72, 0, 1)` for spatial
+  container transitions (side panels, lightboxes, view pushes), keeping a
+  **`300ms` ceiling** across desktop app UI (only first-run onboarding may run
+  longer; keyboard-triggered transitions stay at the faster end).
+- **Touch / mobile Web and iOS pacing:** full-screen media and drawer spatial
+  transitions run `300–400ms` (or iOS 18+ native `.zoom` springs); inline
+  controls, menus and panels stay within `120–240ms` (`MausMotion.press` /
+  `message` / `menu` / `panel` in
+  [`apps/ios/MausBot/Design/MausMotion.swift`](apps/ios/MausBot/Design/MausMotion.swift)).
+- **Hover transitions are `120ms`** on background, border/ring and opacity
+  only; never animate arbitrary box-model layout properties or shift layout on
+  hover.
+
+### Compositor-only continuity and shared elements
+
+- **Never animate layout-reflow properties on sibling-affecting containers.**
+  Do not transition `width`, `height`, `top`, `left` or `margin` on side panels,
+  drawers or list items (which reflows adjacent chat transcripts and wraps inner
+  text every frame). Keep container width stable and animate GPU-composited
+  `transform` (`translate3d` / `translate` / `scale`) and `opacity` only, with
+  exit unmount timers matching CSS exit duration (e.g. `SIDE_PANEL_EXIT_MS`).
+- **Use platform shared-element and FLIP primitives (zero extra dependencies):**
+  - **Web / Electron:** use FLIP (measure First/Last rects, invert and play on
+    `transform`, e.g. chat image thumbnail ↔ `AttachmentPreviewDialog` and
+    `InboxPanel` row reflow) or the View Transitions API with a plain state
+    update fallback when unsupported.
+  - **iOS 18+:** use `matchedTransitionSource` + `navigationTransition(.zoom)`
+    via `SheetOrigin` / `zoomSource` / `zoomSheet` for source-to-sheet
+    transitions (home footer pills, chat header controls, `UsageMeter` →
+    `ContextView`, attachments, expanded composer) and `matchedGeometryEffect`
+    for in-view morphs. Keep a stable `.zoom` modifier branch while a cover is
+    presented; sync the return `sourceID` when paging galleries so closing
+    returns to the currently viewed item (falling back cleanly to an unmatched
+    ID when offscreen or in another message).
 - **Tactile press & GPU glide:** buttons press to `scale(0.965)` and nav rows
   to `scale(0.985)`. Active thumbs (`SegmentedControl`) and hover highlights
   (`GlideMenu`) move via GPU-composited `transform: translate3d(...)`.
-- **Smooth appear/disappear and expand/collapse:**
+- **Smooth appear/disappear, directional navigation and expand/collapse:**
   - Overlays, modals, dropdowns and toasts mount/unmount through `usePresence`
-    (`150–220ms`), fading and scaling from ~`0.96` — **nothing scales in from
-    zero**.
-  - Inline conditional sections and disclosures expand/collapse smoothly via
-    `<BuiCollapse>` (`grid-template-rows: 0fr` ↔ `1fr` with subtle opacity and
-    `translateY`, marking collapsed content `inert`).
-- **Hover transitions are `120ms`** on background, border/ring and opacity
-  only; never animate arbitrary box-model layout properties on hover.
+    (`150–220ms`), expanding from the triggering corner or fading/scaling from
+    ~`0.96` — **nothing scales in from zero**. Menu items may stagger lightly
+    by `20–25ms` on opacity only (capped at the first ~6 items) without moving
+    click hitboxes.
+  - Inline conditional sections, search bars (`ChatFindBar`) and disclosures
+    expand/collapse via `<BuiCollapse>` on Web (`grid-template-rows: 0fr` ↔
+    `1fr` with `inert` when closed) and `WorkDisclosure` on iOS — never abrupt
+    boolean mount/unmount jumps.
+  - List ↔ detail pushes (`InboxPanel` ↔ `InboxReading`, narrow `SettingsWindow`)
+    and segmented tab content (`InboxView`, `ConnectionsView`, `MemoryView`)
+    slide along the logical direction (RTL-aware) rather than hard-cutting.
+- **Anti-ghosting & opaque surfaces:** fade outgoing-only content early
+  (`25–35%` of travel) and bring incoming-only content in after `45–55%` so old
+  and new copy never overlap. Keep expanding panels opaque and maintain
+  concentric nested radii.
+
+### Gestures, interruption and static exemptions
+
+- **1:1 gesture tracking and velocity hand-off:** interactive drags (mobile
+  sidebar drawer, image pull-down) follow pointer/finger movement `1:1`, scale
+  dragged media smoothly toward `0.82` with synced backdrop dimming, inherit
+  release velocity and settle toward the nearer state. On iOS 18+, avoid
+  stacking a custom pull-down gesture on top of an active native `.zoom` cover
+  transition.
+- **Instant mid-flight interruption:** never lock input while a transition plays.
+  Triggering close, reopen, swipe or navigation mid-flight cancels or reverses
+  smoothly from the current frame.
+- **Static exemptions:** window resizing, manual panel drag-resizing and
+  responsive breakpoint switches are not state transitions — disable motion
+  during resize.
 - **No infinite loops** except a genuinely active task/loading spinner
-  (`IconLoader`).
-- **Respect reduced motion.** Gate every transition and keyframe animation on
-  `@media (prefers-reduced-motion: reduce)` and
-  `:root[data-reduced-motion="true"]` (and check `isReducedMotion()` in JS
-  presence hooks).
+  (`IconLoader`) or active work indicator.
+
+### Reduced motion
+
+- **Remove movement, keep calm `~150ms` opacity continuity.** Gate every
+  transform, displacement, scale, shimmer and continuous animation on
+  `@media (prefers-reduced-motion: reduce)`, `:root[data-reduced-motion="true"]`
+  (Web) and `@Environment(\.accessibilityReduceMotion)` (iOS).
+- When reduced motion is active, eliminate all translation and scale while
+  preserving a gentle `~150ms` opacity fade on overlays, panels and view
+  switches (`MausMotion.reducedFade` on iOS; `bui-fade-in`/`bui-fade-out` at
+  `150ms` on Web). Streaming word-by-word reveals, decorative shimmers and
+  deterministic test DOM remain instant.
 
 ## 10. Words
 
@@ -516,7 +586,7 @@ Before a UI change is done, it handles each of these:
 - [ ] Follows sections 1–12, or updates `DESIGN.md` in the same PR and explains why.
 - [ ] Built with Beautiful UI tokens (`var(--b-*)`), radius scale, type scale and `src/beautiful/` primitives inside a Beautiful UI scope — zero hardcoded `#fff` / `#000` / light-only `rgba()` or Tailwind gray surface classes.
 - [ ] Verified in **both Light and Dark** modes (and Daylight + Midnight where legacy surfaces interact), at `1440×900`, narrow window width, and `125%` zoom.
-- [ ] Every state in [section 11](#11-states) handled, with smooth `BuiCollapse` / `usePresence` motion and reduced-motion fallbacks.
+- [ ] Every state in [section 11](#11-states) handled, with compositor-only continuity motion (`BuiCollapse` / `usePresence` / FLIP on Web; `SheetOrigin` `.zoom` / `WorkDisclosure` / `MausMotion` on iOS), mid-flight interruption verified, and reduced-motion `~150ms` fade fallbacks.
 - [ ] Operable with the keyboard alone (`Escape`, `Tab` trap, arrow navigation, visible focus, RTL logical properties).
 - [ ] Every user-facing string goes through `t()`; `pnpm i18n:check` and `pnpm lint` pass.
 - [ ] Before/after screenshots in both Light and Dark themes (plus a short recording for motion changes), using test fixture data — never real accounts, names or conversations.

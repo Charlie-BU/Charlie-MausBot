@@ -8,10 +8,13 @@ private func contextColor(_ percent: Int?) -> Color {
 struct UsageMeter: View {
     let peer: Peer
     @Environment(Workspace.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @Namespace private var meterSpace
     @State private var detail = false
 
     var body: some View {
         let usage = model.reading
+        let origin = SheetOrigin(space: meterSpace, id: "context-meter")
         Button { detail = true } label: {
             Group {
                 if let progress = usage?.fraction {
@@ -26,11 +29,13 @@ struct UsageMeter: View {
                 }
             }.frame(width: 16, height: 16).frame(width: 44, height: 44).contentShape(Rectangle())
         }
+        .zoomSource(origin)
         .accessibilityLabel(usage?.percent.map { "上下文已用 \($0)%" } ?? "上下文用量")
         .accessibilityIdentifier("context-usage")
         .sheet(isPresented: $detail) {
             ContextView(peer: peer, thread: model.thread)
                 .environment(model)
+                .zoomSheet(from: reduced ? nil : origin)
         }
     }
 }
@@ -83,7 +88,7 @@ private struct ContextView: View {
             meter(reading, report: breakdown)
             if let breakdown, !breakdown.rows.isEmpty {
                 Button {
-                    withAnimation(reduced ? nil : MausMotion.panel) {
+                    withAnimation(MausMotion.state(MausMotion.panel, reduced: reduced)) {
                         expanded.toggle()
                         detent = expanded ? .large : .medium
                     }
@@ -94,7 +99,7 @@ private struct ContextView: View {
                         Image(systemName: "chevron.right").font(.caption.bold()).rotationEffect(.degrees(expanded ? 90 : 0))
                     }.frame(minHeight: 44).contentShape(Rectangle())
                 }.accessibilityIdentifier("context-breakdown")
-                if expanded {
+                WorkDisclosure(expanded: expanded) {
                     VStack(spacing: 0) {
                         ForEach(breakdown.rows, id: \.part) { row in
                             let share = Double(row.tokens) * 100 / Double(breakdown.window)
@@ -109,7 +114,6 @@ private struct ContextView: View {
                         }
                     }.padding(.horizontal, 14).padding(.vertical, 3)
                         .background(Palette.panel, in: RoundedRectangle(cornerRadius: 17))
-                        .transition(reduced ? .identity : .unfold)
                 }
             }
             if breakdown?.autoCompact == true {
@@ -146,7 +150,10 @@ private struct ContextView: View {
                         contextColor(reading?.percent).frame(width: geometry.size.width * used)
                         Palette.inkSecondary.opacity(0.42).frame(width: geometry.size.width * held)
                         Palette.inkSecondary.opacity(0.12)
-                    }.clipShape(Capsule())
+                    }
+                    .clipShape(Capsule())
+                    .animation(MausMotion.state(MausMotion.panel, reduced: reduced), value: used)
+                    .animation(MausMotion.state(MausMotion.panel, reduced: reduced), value: held)
                 }.frame(height: 9)
                 if let reading, let window = reading.window {
                     let remaining = max(0, window - reading.tokens)

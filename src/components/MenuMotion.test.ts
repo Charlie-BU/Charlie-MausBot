@@ -63,7 +63,7 @@ vi.mock("react", async (importOriginal) => ({
   useLayoutEffect: react.useLayoutEffect,
 }));
 
-const { MENU_MOTION_MS, useHeldMenuMotion, useMenuMotion } = await import("./MenuMotion");
+const { MENU_MOTION_MS, SIDE_PANEL_EXIT_MS, useHeldMenuMotion, useMenuMotion } = await import("./MenuMotion");
 
 let reduced = false;
 beforeEach(() => {
@@ -124,5 +124,14 @@ describe("menu motion", () => {
     const closing = react.render(() => useHeldMenuMotion<typeof anchor>(null));
     expect(closing).toMatchObject({ shown: true, closing: true, value: anchor });
     expect(closing.exitProps).toEqual({ inert: true, "aria-hidden": true });
+  });
+
+  it("honors a custom exit duration for side panels", () => {
+    react.render(() => useMenuMotion(true, SIDE_PANEL_EXIT_MS));
+    expect(react.render(() => useMenuMotion(false, SIDE_PANEL_EXIT_MS))).toMatchObject({ shown: true, closing: true });
+    vi.advanceTimersByTime(MENU_MOTION_MS);
+    expect(react.render(() => useMenuMotion(false, SIDE_PANEL_EXIT_MS)).shown).toBe(true);
+    vi.advanceTimersByTime(SIDE_PANEL_EXIT_MS - MENU_MOTION_MS);
+    expect(react.render(() => useMenuMotion(false, SIDE_PANEL_EXIT_MS))).toMatchObject({ shown: false, closing: false });
   });
 });

@@ -3,7 +3,7 @@ import { BuiApp } from "@/beautiful/provider";
 import { watchWebBuild } from "@/lib/web-build";
 import { useBotListSwipe } from "@/hooks/use-bot-list-swipe";
 import { SettingsDialog } from "@/components/settings/SettingsDialog";
-import { useMenuMotion } from "@/components/MenuMotion";
+import { SIDE_PANEL_EXIT_MS, useMenuMotion } from "@/components/MenuMotion";
 import { ModalPresence } from "@/components/ModalPresence";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChevronLeft, Menu } from "lucide-react";
@@ -117,11 +117,11 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   const shortcutsMotion = useMenuMotion(state.shortcutsOpen);
   const settingsMotion = useMenuMotion(state.appSettingsOpen);
   const appsMotion = useMenuMotion(state.pluginsOpen);
-  const botSettingsMotion = useMenuMotion(state.settingsOpen);
+  const botSettingsMotion = useMenuMotion(state.settingsOpen, SIDE_PANEL_EXIT_MS);
   const remoteClient = window.ogb?.remoteClient?.active === true;
-  const inspectorMotion = useMenuMotion(!remoteClient && !state.forkPanel && state.inspectorOpen);
-  const activityMotion = useMenuMotion(!remoteClient && state.activityOpen);
-  const computerMotion = useMenuMotion(state.computerOpen);
+  const inspectorMotion = useMenuMotion(!remoteClient && !state.forkPanel && state.inspectorOpen, SIDE_PANEL_EXIT_MS);
+  const activityMotion = useMenuMotion(!remoteClient && state.activityOpen, SIDE_PANEL_EXIT_MS);
+  const computerMotion = useMenuMotion(state.computerOpen, SIDE_PANEL_EXIT_MS);
   const inboxShown = useInboxPanel().open && inboxReady;
   // A Switch AI pick lands once its stopped turn's chat is idle, wherever the person is by then.
   useAiSwitchKeeper({ bots: state.bots, dispatch });
@@ -220,7 +220,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   const drawerGesture = useBotListSwipe(Boolean(phoneLayout), drawerOpen, openDrawer, closeDrawer);
   const notificationFeed = useNotificationFeed() && !remoteClient;
 
-  const notificationsMotion = useMenuMotion(notificationFeed && state.notificationsOpen);
+  const notificationsMotion = useMenuMotion(notificationFeed && state.notificationsOpen, SIDE_PANEL_EXIT_MS);
   const sidePanelOpen = (Boolean(bot) && (state.settingsOpen || state.computerOpen || state.inspectorOpen || state.activityOpen)) || Boolean(state.forkPanel) || (notificationFeed && state.notificationsOpen) || inboxShown;
   const collapseSidebar = sidePanelOpen && !sidebarAndPanelFit;
 

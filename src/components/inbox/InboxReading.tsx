@@ -37,7 +37,7 @@ function ownWords(row: InboxRow): string | null {
   return question ? accessRequestWords(row.card)?.question ?? question.question : row.card?.questionRequest ? null : row.card?.subtitle || row.text;
 }
 
-export function InboxReading({ view, row, now, position, onStep, notifications }: {
+export function InboxReading({ view, row, now, position, onStep, onBack, notifications, transition = "forward" }: {
   view: InboxView;
   row: InboxRow;
   now: number;
@@ -45,6 +45,8 @@ export function InboxReading({ view, row, now, position, onStep, notifications }
   /** Where the line is in the list the person came from; null when it has left it. */
   position: { index: number; count: number } | null;
   onStep(by: -1 | 1): void;
+  onBack?: () => void;
+  transition?: "forward" | "next" | "prev";
 }) {
   const { answer, openInChat, run, askerOf } = useInboxActions(view);
   const asker = askerOf(row);
@@ -67,9 +69,9 @@ export function InboxReading({ view, row, now, position, onStep, notifications }
   const back = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => focusWithinPanel(back.current), [row.id]);
   return (
-    <article data-inbox-reading={row.id} aria-label={`${senderLabel(row)} · ${headline}`} className="bui-reading">
+    <article data-inbox-reading={row.id} data-inbox-transition={transition} aria-label={`${senderLabel(row)} · ${headline}`} className="bui-reading">
       <RightSidePanelHeader label={t("inbox.action.closePanel")} onClose={closeInbox} className="bui-feed-head">
-        <BuiButton ref={back} data-autofocus="" onClick={() => readInboxLine(null)} aria-label={t("inbox.action.back")} data-bui-hint={t("inbox.action.back")}
+        <BuiButton ref={back} data-autofocus="" onClick={() => (onBack ? onBack() : readInboxLine(null))} aria-label={t("inbox.action.back")} data-bui-hint={t("inbox.action.back")}
           variant="ghost" size="sm" icon={<ChevronLeft size={15} aria-hidden className="rtl:rotate-180" />}>
           <span className="truncate">{t("inbox.panel.title")}</span>
         </BuiButton>

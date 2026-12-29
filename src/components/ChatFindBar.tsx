@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronUp, Search, X } from "lucide-react";
 import { BuiButton, BuiInput } from "@/beautiful";
 
@@ -9,10 +9,12 @@ import type { SearchHit } from "@/lib/search-hit";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { api, useStore } from "@/state/store";
 
-export function ChatFindBar({ threadId, onClose, inForkPanel = false }: { threadId: string; onClose: () => void; inForkPanel?: boolean }) {
+export function ChatFindBar({ threadId, onClose, inForkPanel = false, open = true }: { threadId: string; onClose: () => void; inForkPanel?: boolean; open?: boolean }) {
   const { state, dispatch } = useStore();
   const showThreads = useShowThreads();
   const inputRef = useRef<HTMLInputElement>(null);
+  const openerRef = useRef<HTMLElement | null>(null);
+  const wasOpen = useRef(false);
   const requestRef = useRef(0);
   const navigation = useRef<AbortController | null>(null);
   const [query, setQuery] = useState("");
@@ -20,10 +22,27 @@ export function ChatFindBar({ threadId, onClose, inForkPanel = false }: { thread
   const [index, setIndex] = useState(0);
   const [loading, setLoading] = useState(false);
 
-  useEffect(() => {
-    inputRef.current?.focus();
-    inputRef.current?.select();
-  }, []);
+  useLayoutEffect(() => {
+    const previouslyOpen = wasOpen.current;
+    wasOpen.current = open;
+    if (open) {
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && active !== inputRef.current && !inputRef.current?.closest(".bui-collapse")?.contains(active)) {
+        openerRef.current = active;
+      }
+      inputRef.current?.focus();
+      inputRef.current?.select();
+      return;
+    }
+    navigation.current?.abort();
+    if (!previouslyOpen) return;
+    const container = inputRef.current?.closest(".bui-collapse") ?? inputRef.current?.parentElement;
+    const active = document.activeElement;
+    const focusLost = active === null || active === document.body || active === inputRef.current || Boolean(container?.contains(active));
+    if (focusLost && openerRef.current?.isConnected && !openerRef.current.closest("[inert]")) {
+      openerRef.current.focus({ preventScroll: true });
+    }
+  }, [open]);
 
   useEffect(() => {
     navigation.current?.abort();
@@ -31,7 +50,7 @@ export function ChatFindBar({ threadId, onClose, inForkPanel = false }: { thread
     setIndex(0);
     const trimmed = query.trim();
     const request = ++requestRef.current;
-    if (!trimmed) {
+    if (!open || !trimmed) {
       setLoading(false);
       return;
     }
@@ -57,7 +76,7 @@ export function ChatFindBar({ threadId, onClose, inForkPanel = false }: { thread
       window.clearTimeout(timer);
       navigation.current?.abort();
     };
-  }, [dispatch, query, threadId]);
+  }, [dispatch, open, query, threadId]);
 
   const land = (next: number) => {
     const hit = hits[next];

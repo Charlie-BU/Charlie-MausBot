@@ -17,12 +17,12 @@ struct PanelFilter: View {
                 .transaction { $0.animation = nil }
             if !value.isEmpty {
                 IconButton("xmark.circle.fill", "清空", size: 15) { value = "" }
-                    .transition(reduced ? .identity : .appear(from: .trailing))
+                    .transition(reduced ? .opacity : .appear(from: .trailing))
             }
         }
         .padding(.leading, 14).padding(.trailing, value.isEmpty ? 14 : 0)
         .frame(minHeight: 46).plate(23)
-        .animation(reduced ? nil : MausMotion.message, value: value.isEmpty)
+        .animation(MausMotion.state(MausMotion.message, reduced: reduced), value: value.isEmpty)
         .padding(.horizontal, 16).onAppear { if focus { typing = true } }
     }
 }
@@ -72,6 +72,7 @@ struct SearchView: View {
     var thread: String?
     @Environment(Workspace.self) private var model
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduced
     @State private var query = ""
     @State private var hits: [ResultPage.Hit] = []
     @State private var earlier: ResultPage.Hit?
@@ -150,7 +151,11 @@ struct SearchView: View {
                     if !fetching && failure == nil && hits.isEmpty && matches.isEmpty && drafts.isEmpty && !scope.query.isEmpty {
                         BlankSlate(symbol: "magnifyingglass", title: "没有找到相关内容", hint: "试试其他关键词。")
                     }
-                }.padding(.horizontal, 10)
+                }
+                .padding(.horizontal, 10)
+                .animation(MausMotion.state(MausMotion.menu, reduced: reduced), value: drafts.map(\.id))
+                .animation(MausMotion.state(MausMotion.menu, reduced: reduced), value: matches.map(\.id))
+                .animation(MausMotion.state(MausMotion.menu, reduced: reduced), value: hits.map(\.messageId))
             }.scrollDismissesKeyboard(.interactively)
         }
         .sheetSurface()

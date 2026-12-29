@@ -20,7 +20,23 @@ struct AttachmentPreview: Identifiable {
     let file: Attachment
     let context: MessageFiles
     var origin: SheetOrigin?
+    var originIDs: Set<String> = []
     var inventory: ImageInventory?
+
+    static func originID(message: String, file: Attachment) -> String {
+        message + ":" + file.path
+    }
+
+    func resolvedOrigin(for item: ChatImage?) -> SheetOrigin? {
+        guard let origin else { return nil }
+        guard let item else { return origin }
+        let candidate = Self.originID(message: item.message, file: item.file)
+        if !originIDs.isEmpty {
+            // Keep the zoom modifier branch stable when swiping to another message; an unmatched id dissolves cleanly.
+            return SheetOrigin(space: origin.space, id: originIDs.contains(candidate) ? candidate : "")
+        }
+        return SheetOrigin(space: origin.space, id: candidate == origin.id ? candidate : "")
+    }
 
     var gallery: Gallery {
         let items = inventory?.gallery(file: file, context: context) ??
@@ -34,22 +50,32 @@ private struct PreviewPresenter: ViewModifier {
     @Binding var selection: AttachmentPreview?
     @Environment(Workspace.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduced
+    @State private var activeImage: ChatImage?
 
     func body(content: Content) -> some View {
         #if os(iOS)
-        content.fullScreenCover(item: $selection) { item in
-            viewer(item).environment(model).zoomSheet(from: reduced ? nil : item.origin)
+        content.fullScreenCover(item: $selection, onDismiss: { activeImage = nil }) { item in
+            let nativeZoom = !reduced && item.origin != nil
+            let resolved = nativeZoom ? item.resolvedOrigin(for: item.file.imageFile ? activeImage : nil) : nil
+            viewer(item, usesNativeZoom: nativeZoom)
+                .environment(model)
+                .zoomSheet(from: resolved)
         }
         #else
-        content.sheet(item: $selection) { item in
-            viewer(item).environment(model).frame(minWidth: 540, minHeight: 440)
+        content.sheet(item: $selection, onDismiss: { activeImage = nil }) { item in
+            viewer(item, usesNativeZoom: false).environment(model).frame(minWidth: 540, minHeight: 440)
         }
         #endif
     }
 
-    @ViewBuilder private func viewer(_ item: AttachmentPreview) -> some View {
-        if item.file.imageFile { ImageGallery(gallery: item.gallery) }
-        else { AttachmentView(file: item.file, context: item.context) }
+    @ViewBuilder private func viewer(_ item: AttachmentPreview, usesNativeZoom: Bool) -> some View {
+        if item.file.imageFile {
+            ImageGallery(gallery: item.gallery, usesNativeZoom: usesNativeZoom) { selected in
+                activeImage = selected
+            }
+        } else {
+            AttachmentView(file: item.file, context: item.context)
+        }
     }
 }
 
@@ -71,16 +97,17 @@ struct AttachmentStrip<Badge: View>: View {
     var body: some View {
         let column = GridItem(.flexible(), spacing: 5, alignment: mine ? .bottomTrailing : .bottomLeading)
         let columns = Array(repeating: column, count: min(2, max(1, files.count)))
+        let originIDs = Set(files.map { AttachmentPreview.originID(message: message, file: $0) })
         LazyVGrid(columns: columns, alignment: mine ? .trailing : .leading, spacing: 5) {
             ForEach(Array(files.enumerated()), id: \.offset) { index, file in
-                let origin = SheetOrigin(space: mediaSpace, index: index)
+                let origin = SheetOrigin(space: mediaSpace, id: AttachmentPreview.originID(message: message, file: file))
                 let corner = index == files.count - 1 ? badge : nil
                 Button {
                     let context = MessageFiles(thread: thread, message: message, files: files, ownUpload: mine)
                     if let present {
-                        present(AttachmentPreview(file: file, context: context, origin: origin))
+                        present(AttachmentPreview(file: file, context: context, origin: origin, originIDs: originIDs))
                     } else {
-                        navigation.preview(file, in: context, origin: origin)
+                        navigation.preview(file, in: context, origin: origin, originIDs: originIDs)
                     }
                 } label: {
                     if file.hasThumbnail {

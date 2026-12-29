@@ -38,12 +38,37 @@ export function conversationImages(trigger: HTMLElement, localImages: PreviewIma
   return [...images.values()];
 }
 
+export function findPreviewThumbnailRect(src: string): DOMRect | null {
+  if (typeof document === "undefined" || !src) return null;
+  const vw = window.innerWidth || 0;
+  const vh = window.innerHeight || 0;
+  const selector = `[data-preview-thumbnail][data-preview-src="${CSS.escape(src)}"]`;
+  for (const el of document.querySelectorAll<HTMLElement>(selector)) {
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) continue;
+    if (vw > 0 && vh > 0 && (rect.bottom <= 0 || rect.top >= vh || rect.right <= 0 || rect.left >= vw)) continue;
+    return rect;
+  }
+  return null;
+}
+
+export function computeFlipTransform(from: DOMRect, to: DOMRect): { dx: number; dy: number; scale: number } | null {
+  if (from.width <= 0 || from.height <= 0 || to.width <= 0 || to.height <= 0) return null;
+  const dx = (from.left + from.width / 2) - (to.left + to.width / 2);
+  const dy = (from.top + from.height / 2) - (to.top + to.height / 2);
+  const scale = Math.max(0.08, Math.min(1.5, Math.min(from.width / to.width, from.height / to.height)));
+  return { dx, dy, scale };
+}
+
 type Point = { x: number; y: number };
 type Zoom = Point & { scale: number };
 const FIT: Zoom = { x: 0, y: 0, scale: 1 };
 const TAP_DELAY_MS = 280;
 const SWIPE_SLOP = 10;
 const SWIPE_THRESHOLD = 48;
+const PULL_DISMISS_DISTANCE = 96;
+const PULL_FLICK_DISTANCE = 40;
+const PULL_FLICK_SPEED = 0.45;
 
 function swipeAxis(dx: number, dy: number) {
   if (Math.hypot(dx, dy) <= SWIPE_SLOP) return null;
@@ -92,6 +117,7 @@ export function usePreviewGestures(
 ) {
   const points = useRef(new Map<number, Point>());
   const start = useRef<Point | null>(null);
+  const sample = useRef<{ y: number; at: number; vy: number }>({ y: 0, at: 0, vy: 0 });
   const mode = useRef<"horizontal" | "vertical" | "pan" | "pinch" | null>(null);
   const origin = useRef(FIT);
   const pinch = useRef<ReturnType<typeof pinchBetween> | null>(null);
@@ -103,16 +129,27 @@ export function usePreviewGestures(
   const trackRef = useRef<HTMLDivElement>(null);
   const setDrag = useCallback((offset: Point | null) => {
     const track = trackRef.current;
+    const dialog = dialogRef.current;
     if (!track) return;
     track.toggleAttribute("data-preview-dragging", offset !== null);
     if (offset) {
       track.style.setProperty("--preview-drag-x", `${offset.x}px`);
       track.style.setProperty("--preview-drag-y", `${offset.y}px`);
+      if (offset.y > 0) {
+        const pull = Math.min(1, offset.y / 420);
+        track.style.setProperty("--preview-drag-scale", String(Math.max(0.82, 1 - pull * 0.18)));
+        dialog?.style.setProperty("--preview-backdrop-opacity", String(Math.max(0.2, 1 - Math.min(1, offset.y / 360) * 0.72)));
+      } else {
+        track.style.removeProperty("--preview-drag-scale");
+        dialog?.style.removeProperty("--preview-backdrop-opacity");
+      }
     } else {
       track.style.removeProperty("--preview-drag-x");
       track.style.removeProperty("--preview-drag-y");
+      track.style.removeProperty("--preview-drag-scale");
+      dialog?.style.removeProperty("--preview-backdrop-opacity");
     }
-  }, []);
+  }, [dialogRef]);
   const moveHorizontal = useCallback((dx: number) => {
     const atEdge = dx > 0 ? index === 0 : index === count - 1;
     setDrag({ x: atEdge ? dx * 0.2 : dx, y: 0 });
@@ -197,9 +234,13 @@ export function usePreviewGestures(
     mode.current = null;
     pinch.current = null;
     cancelPress();
-    if (!cancelled && initial && gesture === "vertical" && event.clientY - initial.y >= 96) {
-      dismiss();
-      return;
+    if (!cancelled && initial && gesture === "vertical") {
+      const dy = event.clientY - initial.y;
+      const flick = dy >= PULL_FLICK_DISTANCE && event.timeStamp - sample.current.at <= 100 && sample.current.vy >= PULL_FLICK_SPEED;
+      if (dy >= PULL_DISMISS_DISTANCE || flick) {
+        dismiss();
+        return;
+      }
     }
     if (initial && gesture === "horizontal") endHorizontal(event.clientX - initial.x, cancelled);
     else setDrag(null);
@@ -213,6 +254,7 @@ export function usePreviewGestures(
       if (points.current.size === 1) {
         ignoreClick.current = false;
         start.current = point;
+        sample.current = { y: point.y, at: event.timeStamp, vy: 0 };
         origin.current = zoomRef.current;
       } else if (points.current.size === 2) {
         ignoreClick.current = true;
@@ -255,6 +297,13 @@ export function usePreviewGestures(
       } else if (mode.current === "horizontal") {
         moveHorizontal(dx);
       } else {
+        if (point.y !== sample.current.y && event.timeStamp > sample.current.at) {
+          sample.current = {
+            y: point.y,
+            at: event.timeStamp,
+            vy: (point.y - sample.current.y) / (event.timeStamp - sample.current.at),
+          };
+        }
         setDrag({ x: 0, y: Math.max(0, dy) });
       }
     },

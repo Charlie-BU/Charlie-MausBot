@@ -69,4 +69,17 @@ describe("Find in chat with an input method", () => {
     press(input, "Escape");
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  it("restores focus to the opener when closed", () => {
+    const opener = document.body.appendChild(document.createElement("button"));
+    try {
+      opener.focus();
+      flushSync(() => root.render(createElement(ChatFindBar, { threadId: "ime-thread", open: true, onClose })));
+      expect(document.activeElement).toBe(host.querySelector("input"));
+      flushSync(() => root.render(createElement(ChatFindBar, { threadId: "ime-thread", open: false, onClose })));
+      expect(document.activeElement).toBe(opener);
+    } finally {
+      opener.remove();
+    }
+  });
 });

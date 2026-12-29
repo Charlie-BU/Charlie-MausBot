@@ -2249,6 +2249,16 @@ dialog.bui-modal[data-state="closed"],
   animation: none;
 }
 
+.bui-menu-popup:not([data-state="closed"]) > :is(.bui-menu-item, [role^="menuitem"]) {
+  animation: bui-fade-in 130ms var(--b-ease) backwards;
+}
+.bui-menu-popup:not([data-state="closed"]) > :is(.bui-menu-item, [role^="menuitem"]):nth-child(2) { animation-delay: 20ms; }
+.bui-menu-popup:not([data-state="closed"]) > :is(.bui-menu-item, [role^="menuitem"]):nth-child(3) { animation-delay: 40ms; }
+.bui-menu-popup:not([data-state="closed"]) > :is(.bui-menu-item, [role^="menuitem"]):nth-child(4) { animation-delay: 60ms; }
+.bui-menu-popup:not([data-state="closed"]) > :is(.bui-menu-item, [role^="menuitem"]):nth-child(5) { animation-delay: 80ms; }
+.bui-menu-popup:not([data-state="closed"]) > :is(.bui-menu-item, [role^="menuitem"]):nth-child(6) { animation-delay: 100ms; }
+.bui-menu-popup:not([data-state="closed"]) > :is(.bui-menu-item, [role^="menuitem"]):nth-child(n + 7) { animation-delay: 120ms; }
+
 @media (prefers-reduced-motion: reduce) {
   .bui,
   .bui *,
@@ -2259,6 +2269,30 @@ dialog.bui-modal[data-state="closed"],
     animation-delay: 0ms !important;
     transition-duration: 0.01ms !important;
     transition-delay: 0ms !important;
+  }
+  .bui :is(.bui-backdrop, .bui-drawer-backdrop, .bui-modal, .bui-drawer, .bui-menu-popup, .bui-popover-card, .bui-toast, .bui-fade-swap, .bui-settings-page-enter),
+  .bui.bui-backdrop,
+  .bui.bui-drawer-backdrop,
+  .bui.bui-modal,
+  .bui.bui-drawer,
+  .bui.bui-menu-popup,
+  .bui.bui-popover-card {
+    animation-name: bui-fade-in !important;
+    animation-duration: 150ms !important;
+    animation-timing-function: ease !important;
+  }
+  .bui :is(.bui-backdrop, .bui-drawer-backdrop, .bui-menu-popup, .bui-popover-card, .bui-toast)[data-state="closed"],
+  .bui.bui-backdrop[data-state="closed"],
+  .bui.bui-drawer-backdrop[data-state="closed"],
+  .bui.bui-menu-popup[data-state="closed"],
+  .bui.bui-popover-card[data-state="closed"],
+  .bui.bui-backdrop[data-state="closed"] .bui-modal,
+  .bui.bui-drawer-backdrop[data-state="closed"] .bui-drawer,
+  dialog.bui-modal[data-state="closed"],
+  dialog.bui-drawer[data-state="closed"] {
+    animation-name: bui-fade-out !important;
+    animation-duration: 150ms !important;
+    animation-timing-function: ease !important;
   }
 }
 
@@ -2271,4 +2305,14 @@ dialog.bui-modal[data-state="closed"],
   animation-delay: 0ms !important;
   transition-duration: 0.01ms !important;
   transition-delay: 0ms !important;
+}
+:root[data-reduced-motion="true"] :is(.bui .bui-backdrop, .bui .bui-drawer-backdrop, .bui .bui-modal, .bui .bui-drawer, .bui .bui-menu-popup, .bui .bui-popover-card, .bui .bui-toast, .bui .bui-fade-swap, .bui .bui-settings-page-enter, .bui.bui-backdrop, .bui.bui-drawer-backdrop, .bui.bui-modal, .bui.bui-drawer, .bui.bui-menu-popup, .bui.bui-popover-card) {
+  animation-name: bui-fade-in !important;
+  animation-duration: 150ms !important;
+  animation-timing-function: ease !important;
+}
+:root[data-reduced-motion="true"] :is(.bui .bui-backdrop[data-state="closed"], .bui .bui-drawer-backdrop[data-state="closed"], .bui .bui-menu-popup[data-state="closed"], .bui .bui-popover-card[data-state="closed"], .bui .bui-toast[data-state="closed"], .bui.bui-backdrop[data-state="closed"], .bui.bui-drawer-backdrop[data-state="closed"], .bui.bui-menu-popup[data-state="closed"], .bui.bui-popover-card[data-state="closed"], .bui.bui-backdrop[data-state="closed"] .bui-modal, .bui.bui-drawer-backdrop[data-state="closed"] .bui-drawer, dialog.bui-modal[data-state="closed"], dialog.bui-drawer[data-state="closed"]) {
+  animation-name: bui-fade-out !important;
+  animation-duration: 150ms !important;
+  animation-timing-function: ease !important;
 }

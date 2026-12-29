@@ -1,4 +1,4 @@
-import { BuiButton, BuiContextMenu, BuiIconButton, BuiInput, GlideMenu, IconLoader, usePresence } from "@/beautiful";
+import { BuiButton, BuiCollapse, BuiContextMenu, BuiIconButton, BuiInput, GlideMenu, IconLoader, usePresence } from "@/beautiful";
 import { OverlayPresence } from "@/components/ModalPresence";
 import { BotEngineMark, BotModelBadge, botTooltip } from "./BotModelBadge";
 import { NeedsYouButton, OwnerPickerHost } from "./TeamOwner";
@@ -210,7 +210,7 @@ export const GroupListItem = memo(function GroupListItem({
       onClick={() => { setThreadsOpen(true); dispatch({ type: "newGroupTask", groupId: group.id }); }}
       className="pointer-events-none absolute right-1 top-1/2 flex size-7 min-h-0 min-w-0 -translate-y-1/2 items-center justify-center rounded p-0 text-bui-muted opacity-0 hover:bg-bui-hover hover:text-bui-ink disabled:opacity-40 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 max-md:pointer-events-auto max-md:opacity-70 touch:pointer-events-auto touch:opacity-70 touch:disabled:opacity-40"><Plus size={14} /></BuiButton>}
     </div>
-    {expanded && <GroupThreadList group={group} selected={selected} />}
+    <BuiCollapse open={expanded} lazy durationMs={200}><GroupThreadList group={group} selected={selected} /></BuiCollapse>
     </>
   );
 });
@@ -594,12 +594,21 @@ export function BotThreadList({ bot, selected, pendingQueued, routineRuns, revea
               onEdit={() => setEditingProject(project.id)} onMove={(direction, onSaved) => saveOrder(moveFolder(projectIds, project.id, direction), onSaved)}
               onMarkRead={(onSaved) => { void readFolder(project.id, onSaved); }} />
           </div>
-          {(open || visible.some((task) => task.pinned === true)) && <div role="group" aria-label={t("task.namedList", { name: project.name })}>
-            {(open ? visible : visible.filter((task) => task.pinned === true)).map(renderThread)}
-            {projectTasks.length === 0 && <p className="px-2.5 py-1 text-[11px] text-bui-faint">{t("task.empty")}</p>}
-            {open && !bulk.active && visible.length < projectTasks.length && <BuiButton variant="link" size="xs" data-sidebar-folder-show-all={project.id} onClick={() => setShowAll(true)}
-              className="inline-flex h-7 items-center pl-6 text-[13px] font-medium leading-4 text-bui-muted hover:text-bui-ink">{t("folder.showAll")}</BuiButton>}
-          </div>}
+          {(() => {
+            const pinnedVisible = visible.filter((task) => task.pinned === true);
+            const restVisible = visible.filter((task) => task.pinned !== true);
+            return (
+              <div role="group" aria-label={t("task.namedList", { name: project.name })}>
+                {pinnedVisible.map(renderThread)}
+                <BuiCollapse open={open} lazy durationMs={200}>
+                  {restVisible.map(renderThread)}
+                  {projectTasks.length === 0 && <p className="px-2.5 py-1 text-[11px] text-bui-faint">{t("task.empty")}</p>}
+                  {!bulk.active && visible.length < projectTasks.length && <BuiButton variant="link" size="xs" data-sidebar-folder-show-all={project.id} onClick={() => setShowAll(true)}
+                    className="inline-flex h-7 items-center pl-6 text-[13px] font-medium leading-4 text-bui-muted hover:text-bui-ink">{t("folder.showAll")}</BuiButton>}
+                </BuiCollapse>
+              </div>
+            );
+          })()}
         </div>;
       })}
       {reorderError && <p role="alert" className="px-2.5 py-1 text-[12px] text-bui-danger">{reorderError}</p>}

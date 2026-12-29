@@ -1,8 +1,9 @@
-import { useMenuMotion } from "../MenuMotion";
+import { SIDE_PANEL_EXIT_MS, useMenuMotion } from "../MenuMotion";
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Check, ChevronDown, Inbox } from "lucide-react";
 import type { InboxRow } from "../../../shared/inbox";
 import { BuiBadge, BuiButton, BuiCollapse, BuiDrawer, BuiEmpty, BuiSearch, GlideMenu } from "@/beautiful";
+import { isReducedMotion } from "@/beautiful/provider";
 import { NotificationBell } from "../NotificationsPanel";
 import { t } from "@/lib/i18n";
 import { PHONE_LAYOUT, useMediaQuery } from "@/lib/use-media-query";
@@ -36,7 +37,7 @@ export function InboxPanel({ open: shown = true, notifications, returnFocusRef }
   notifications?: boolean;
   returnFocusRef?: RefObject<HTMLElement | null>;
 }) {
-  const motion = useMenuMotion(shown);
+  const motion = useMenuMotion(shown, SIDE_PANEL_EXIT_MS);
   const view = useInboxView();
   const { state, dispatch } = useStore();
   const panel = useInboxPanel();
@@ -45,16 +46,22 @@ export function InboxPanel({ open: shown = true, notifications, returnFocusRef }
 
   const side = useSidePanelFocus(shown && !phone, "[data-sidebar-inbox]");
   const list = useRef<HTMLDivElement>(null);
+  const rowTops = useRef<Map<string, number>>(new Map());
   const scroll = useRef(0);
   const lastRead = useRef<string | null>(null);
+  const [navTransition, setNavTransition] = useState<"forward" | "back" | "next" | "prev" | null>(null);
   const doneId = useId();
   const [drafts] = useState<FailedDrafts>(() => new Map());
   const { run, openInChat } = useInboxActions(view);
   const now = useSharedClock(30_000);
   const [query, setQuery] = useState("");
   const [showDone, setShowDone] = useState(false);
+  const backToList = useCallback(() => {
+    setNavTransition("back");
+    readInboxLine(null);
+  }, []);
   const dismiss = () => {
-    if (panel.reading) readInboxLine(null);
+    if (panel.reading) backToList();
     else closeInbox();
   };
   useRightSidePanelEscape("inbox", shown && panel.open && !phone, dismiss);
@@ -63,6 +70,7 @@ export function InboxPanel({ open: shown = true, notifications, returnFocusRef }
    * the conversation it came from, at the message it is about. */
   const open = useCallback((row: InboxRow) => {
     if (row.tab === "needs-you" || row.replies) {
+      setNavTransition("forward");
       readInboxRow(row);
       readInboxLine(row.id);
       return;
@@ -87,6 +95,35 @@ export function InboxPanel({ open: shown = true, notifications, returnFocusRef }
   }, [reading?.id, shown]);
 
   const ids = useMemo(() => rows.map((row) => row.id), [rows]);
+  const idsKey = ids.join("\0");
+  useLayoutEffect(() => {
+    const frame = list.current;
+    if (!frame || reading || !shown) {
+      rowTops.current.clear();
+      return;
+    }
+    const next = new Map<string, number>();
+    const elements = frame.querySelectorAll<HTMLElement>("[data-inbox-row]");
+    const prev = rowTops.current;
+    const animate = prev.size > 0 && !isReducedMotion();
+    for (const el of elements) {
+      const id = el.dataset.inboxRow;
+      if (!id) continue;
+      const top = el.getBoundingClientRect().top;
+      next.set(id, top);
+      if (!animate || typeof el.animate !== "function") continue;
+      const before = prev.get(id);
+      if (before === undefined) continue;
+      const deltaY = before - top;
+      if (Math.abs(deltaY) > 1 && Math.abs(deltaY) < 600) {
+        el.animate(
+          [{ transform: `translate3d(0, ${deltaY}px, 0)` }, { transform: "translate3d(0, 0, 0)" }],
+          { duration: 200, easing: "cubic-bezier(0.32, 0.72, 0, 1)" },
+        );
+      }
+    }
+    rowTops.current = next;
+  }, [idsKey, reading, shown]);
   const at = reading ? ids.indexOf(reading.id) : -1;
 
   const order = useRef<string[]>([]);
@@ -106,13 +143,25 @@ export function InboxPanel({ open: shown = true, notifications, returnFocusRef }
     const remaining = new Set(ids);
     const next = nextAfter(order.current.filter((id) => id === current || remaining.has(id)), current);
     const row = next ? view.rows.find((one) => one.id === next) : undefined;
-    if (row) readInboxRow(row);
+    if (row) {
+      setNavTransition("next");
+      readInboxRow(row);
+    } else {
+      setNavTransition("back");
+    }
     readInboxLine(row ? row.id : null);
   }, [reading, ids, view, panel.reading, shown]);
 
   const step = (by: -1 | 1) => {
     const row = rows[at + by];
-    if (row) open(row);
+    if (!row) return;
+    setNavTransition(by > 0 ? "next" : "prev");
+    if (row.tab === "needs-you" || row.replies) {
+      readInboxRow(row);
+      readInboxLine(row.id);
+      return;
+    }
+    openInChat(row);
   };
   const activity = useInboxActivity(view);
   const { bots, groups, pendingQueued } = state;
@@ -154,10 +203,12 @@ export function InboxPanel({ open: shown = true, notifications, returnFocusRef }
       {reading && view ? (
         <FailedAnswers.Provider value={drafts}>
           <InboxReading key={reading.id} view={view} row={reading} now={now} notifications={notifications && !phone}
+            transition={navTransition === "next" || navTransition === "prev" ? navTransition : "forward"}
+            onBack={backToList}
             position={at >= 0 ? { index: at, count: rows.length } : null} onStep={step} />
         </FailedAnswers.Provider>
       ) : (
-        <>
+        <div className="contents" data-inbox-list-view={navTransition === "back" ? "back" : undefined}>
           <RightSidePanelHeader label={t("inbox.action.closePanel")} onClose={closeInbox} className="bui-feed-head">
             <h2 data-inbox-tab-chip className="bui-feed-title" tabIndex={-1} data-autofocus="">
               <Inbox size={17} aria-hidden />
@@ -202,7 +253,7 @@ export function InboxPanel({ open: shown = true, notifications, returnFocusRef }
               </section>
             )}
           </GlideMenu>
-        </>
+        </div>
       )}
     </>
   );

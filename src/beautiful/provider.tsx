@@ -26,12 +26,13 @@ export const isTestDom =
 
 export function isReducedMotion(): boolean {
   if (typeof document === "undefined" || typeof window === "undefined") return false;
-  if (document.documentElement.dataset.reducedMotion === "true") return true;
+  if (document.documentElement?.dataset?.reducedMotion === "true") return true;
   return window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches === true;
 }
 
 export function usePresence(open: boolean, durationMs = 180) {
-  const instant = isTestDom || isReducedMotion() || durationMs <= 0;
+  const effectiveMs = isTestDom || durationMs <= 0 ? 0 : isReducedMotion() ? Math.min(durationMs, 150) : durationMs;
+  const instant = effectiveMs <= 0;
   const [mounted, setMounted] = useState(open);
 
   useEffect(() => {
@@ -44,9 +45,9 @@ export function usePresence(open: boolean, durationMs = 180) {
       setMounted(false);
       return;
     }
-    const timer = setTimeout(() => setMounted(false), durationMs);
+    const timer = setTimeout(() => setMounted(false), effectiveMs);
     return () => clearTimeout(timer);
-  }, [open, mounted, durationMs, instant]);
+  }, [open, mounted, effectiveMs, instant]);
 
   return { mounted: instant ? open : open || mounted, state: open ? "open" : "closed", exitProps: open ? {} : { inert: true, "aria-hidden": true } };
 }
@@ -263,7 +264,7 @@ function pushToast(kind: "success" | "error", message: string, durationMs = 3000
   toastItems = [...toastItems, { id, kind, message, state: "open" }];
   emitToasts();
   const timer = setTimeout(() => {
-    if (isTestDom || isReducedMotion()) {
+    if (isTestDom) {
       removeToast(id);
       return;
     }
@@ -271,7 +272,7 @@ function pushToast(kind: "success" | "error", message: string, durationMs = 3000
     emitToasts();
     toastTimers.set(
       id,
-      setTimeout(() => removeToast(id), 180),
+      setTimeout(() => removeToast(id), isReducedMotion() ? 150 : 180),
     );
   }, durationMs);
   toastTimers.set(id, timer);

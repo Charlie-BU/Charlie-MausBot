@@ -57,6 +57,7 @@ export function SettingsWindow() {
   const target = resolveSettingsTarget(state.appSettingsSection, ctx, state.appSettingsAnchor);
   const [anchor, setAnchor] = useState<string | null>(target.anchor ?? null);
   const [narrowPage, setNarrowPage] = useState(state.appSettingsSection !== "overview");
+  const [narrowDir, setNarrowDir] = useState<"forward" | "back" | null>(null);
   const [query, setQuery] = useState("");
   const pages = visiblePages(ctx);
   const page = pageById(target.page);
@@ -106,12 +107,14 @@ export function SettingsWindow() {
 
   const openKey = (entry: KeyEntry) => {
     setQuery("");
+    setNarrowDir("forward");
     setNarrowPage(true);
     dispatch(entry.uses ? openKeySettings(entry.uses, entry.id) : openKeySettings(entry.id));
   };
   const computer = useSwitchToComputer();
   const close = () => dispatch({ type: "toggleAppSettings", open: false });
   const go = (next: SettingsPageId, nextAnchor?: string) => {
+    setNarrowDir("forward");
     setNarrowPage(true);
     if (next === target.page) setAnchor(nextAnchor ?? null);
     dispatch({ type: "toggleAppSettings", open: true, section: next });
@@ -123,6 +126,7 @@ export function SettingsWindow() {
       return;
     }
     setQuery("");
+    setNarrowDir("forward");
     setNarrowPage(true);
     setAnchor(hit.entry.anchor ?? null);
     openSettingsSearchHit(hit, dispatch);
@@ -261,6 +265,7 @@ export function SettingsWindow() {
                           data-settings-back=""
                           aria-label={compactBack ? t("settings.backTo") : undefined}
                           onClick={() => {
+                            setNarrowDir("back");
                             setNarrowPage(false);
                             setQuery("");
                           }}
@@ -287,7 +292,7 @@ export function SettingsWindow() {
                   </div>
                 </div>
               )}
-              <div className="bui-settings-panes">
+              <div className="bui-settings-panes" data-settings-nav-dir={narrow ? narrowDir ?? undefined : undefined}>
                 {(!narrow || showList) && (
                   <SettingsNav
                     ctx={ctx}

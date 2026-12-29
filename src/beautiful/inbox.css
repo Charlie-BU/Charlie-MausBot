@@ -184,7 +184,60 @@
   .bui-pinned .bui-btn.bui-btn-xs { opacity: 1; width: 40px; height: 40px; }
 }
 
-.bui-reading { min-height: 0; flex: 1; display: flex; flex-direction: column; }
+.bui-reading {
+  min-height: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  --inbox-dir: 1;
+}
+.bui-reading:dir(rtl),
+[data-inbox-list-view="back"]:dir(rtl) {
+  --inbox-dir: -1;
+}
+.bui-reading[data-inbox-transition="forward"] {
+  animation: bui-inbox-forward 220ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+.bui-reading[data-inbox-transition="next"] .bui-feed-scroll {
+  animation: bui-inbox-step-next 200ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+.bui-reading[data-inbox-transition="prev"] .bui-feed-scroll {
+  animation: bui-inbox-step-prev 200ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+[data-inbox-list-view="back"] > .bui-feed-scroll {
+  --inbox-dir: 1;
+  animation: bui-inbox-back 200ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+@media (max-width: 767.98px) {
+  .bui-reading[data-inbox-transition="forward"] { animation-duration: 280ms; }
+  [data-inbox-list-view="back"] > .bui-feed-scroll { animation-duration: 260ms; }
+}
+@keyframes bui-inbox-forward {
+  from { opacity: 0; transform: translate3d(calc(20px * var(--inbox-dir)), 0, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes bui-inbox-back {
+  from { opacity: 0; transform: translate3d(calc(-18px * var(--inbox-dir)), 0, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes bui-inbox-step-next {
+  from { opacity: 0; transform: translate3d(0, 14px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes bui-inbox-step-prev {
+  from { opacity: 0; transform: translate3d(0, -14px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bui-reading[data-inbox-transition],
+  .bui-reading[data-inbox-transition] .bui-feed-scroll,
+  [data-inbox-list-view="back"] > .bui-feed-scroll {
+    animation: bui-fade-in 150ms ease both !important;
+  }
+}
+:root[data-reduced-motion="true"] :is(.bui-reading[data-inbox-transition], .bui-reading[data-inbox-transition] .bui-feed-scroll, [data-inbox-list-view="back"] > .bui-feed-scroll) {
+  animation: bui-fade-in 150ms ease both !important;
+}
 .bui-reading .bui-feed-head { padding-inline-start: 12px; gap: 2px; }
 .bui-reading .bui-feed-head > .bui-btn:first-child {
   margin-inline-end: auto;
