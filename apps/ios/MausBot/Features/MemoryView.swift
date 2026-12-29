@@ -3,6 +3,7 @@ import SwiftUI
 struct MemoryView: View {
     let peer: Peer
     @Environment(Workspace.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduced
     @State private var journal = false
     @State private var overview = ToolData<BotMemory>()
     @State private var events = ToolData<BotMemory.Journal>()
@@ -11,44 +12,46 @@ struct MemoryView: View {
         ToolStack(title: "记忆", peer: peer) {
             if model.admin {
                 VStack(spacing: 0) {
-                    Picker("记忆内容", selection: $journal) {
+                    Picker("记忆内容", selection: $journal.animation(reduced ? nil : MausMotion.panel)) {
                         Text("文件").tag(false)
                         Text("变更记录").tag(true)
                     }.segmentedControl().accessibilityIdentifier("memory-tabs").padding(.horizontal, 16).padding(.vertical, 8)
-                    if journal {
-                        ToolList(data: events, load: loadJournal) { data in
-                            if data.entries.isEmpty { BlankSlate(symbol: "clock", title: "暂无变更") }
-                            ForEach(data.entries) { entry in
-                                NavigationLink {
-                                    ScrollView {
-                                        Text(verbatim: entry.diff.nonempty ?? "暂无差异")
-                                            .font(.system(.footnote, design: .monospaced)).textSelection(.enabled)
-                                            .frame(maxWidth: .infinity, alignment: .leading).padding()
-                                    }.background(Palette.app).navigationTitle(entry.path)
-                                } label: {
-                                    ToolRow(symbol: "clock.arrow.circlepath", title: entry.path,
-                                            subtitle: entry.at.date.formatted() + " · " + (entry.actor == "person" ? "你" : peer.name),
-                                            detail: "+\(entry.added) −\(entry.removed)").toolCard()
+                    PagedTabs(tabs: [false, true], selection: $journal) { showJournal in
+                        if showJournal {
+                            ToolList(data: events, load: loadJournal) { data in
+                                if data.entries.isEmpty { BlankSlate(symbol: "clock", title: "暂无变更") }
+                                ForEach(data.entries) { entry in
+                                    NavigationLink {
+                                        ScrollView {
+                                            Text(verbatim: entry.diff.nonempty ?? "暂无差异")
+                                                .font(.system(.footnote, design: .monospaced)).textSelection(.enabled)
+                                                .frame(maxWidth: .infinity, alignment: .leading).padding()
+                                        }.background(Palette.app).navigationTitle(entry.path)
+                                    } label: {
+                                        ToolRow(symbol: "clock.arrow.circlepath", title: entry.path,
+                                                subtitle: entry.at.date.formatted() + " · " + (entry.actor == "person" ? "你" : peer.name),
+                                                detail: "+\(entry.added) −\(entry.removed)").toolCard()
+                                    }
                                 }
                             }
-                        }
-                    } else {
-                        ToolList(data: overview, load: load) { data in
-                            NavigationLink {
-                                MemoryDocumentView(peer: peer, path: "MEMORY.md", readOnly: false, saved: load)
-                            } label: {
-                                VStack(alignment: .leading, spacing: 10) {
-                                    ToolRow(symbol: "brain", title: "长期记忆", subtitle: "MEMORY.md",
-                                            detail: "\(data.index.lines) / \(data.index.maxLines) 行")
-                                    ProgressView(value: min(1, Double(data.index.bytes) / Double(max(data.index.maxBytes, 1))))
-                                    if data.index.truncated {
-                                        Label("加载记忆时仅会使用容量范围内的内容。", systemImage: "exclamationmark.triangle")
-                                            .font(.caption).foregroundStyle(Palette.warning)
-                                    }
-                                }.toolCard()
-                            }.accessibilityIdentifier("long-memory")
-                            files("主题", data.topics, readOnly: false)
-                            files("日志", data.logs, readOnly: true)
+                        } else {
+                            ToolList(data: overview, load: load) { data in
+                                NavigationLink {
+                                    MemoryDocumentView(peer: peer, path: "MEMORY.md", readOnly: false, saved: load)
+                                } label: {
+                                    VStack(alignment: .leading, spacing: 10) {
+                                        ToolRow(symbol: "brain", title: "长期记忆", subtitle: "MEMORY.md",
+                                                detail: "\(data.index.lines) / \(data.index.maxLines) 行")
+                                        ProgressView(value: min(1, Double(data.index.bytes) / Double(max(data.index.maxBytes, 1))))
+                                        if data.index.truncated {
+                                            Label("加载记忆时仅会使用容量范围内的内容。", systemImage: "exclamationmark.triangle")
+                                                .font(.caption).foregroundStyle(Palette.warning)
+                                        }
+                                    }.toolCard()
+                                }.accessibilityIdentifier("long-memory")
+                                files("主题", data.topics, readOnly: false)
+                                files("日志", data.logs, readOnly: true)
+                            }
                         }
                     }
                 }.background(Palette.app)

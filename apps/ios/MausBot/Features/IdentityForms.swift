@@ -10,10 +10,13 @@ struct BotForm: View {
     @State private var saving = false
     @State private var mood: Expression = .idle
     @State private var demonstration = 0
+    @State private var compact = false
+    @State private var previewHeight: CGFloat = 100
     private enum Field { case name, about }
     @FocusState private var typing: Field?
     @Environment(\.accessibilityReduceMotion) private var reduced
     @State private var gesture: Task<Void, Never>?
+    @State private var focusTransition: Task<Void, Never>?
 
     init(peer: Peer?) {
         self.peer = peer
@@ -36,7 +39,7 @@ struct BotForm: View {
     var body: some View {
         VStack(spacing: 6) {
             SheetTitle(peer == nil ? "新建 Bot" : "Bot 资料", busy: saving)
-            preview.animation(reduced ? nil : MausMotion.panel, value: typing == nil)
+            preview
             ScrollView {
                 VStack(alignment: .leading, spacing: 11) {
                     TextField("Bot 名称", text: $name).textFieldStyle(.plain).focused($typing, equals: .name).fieldSurface()
@@ -84,18 +87,35 @@ struct BotForm: View {
             .disabled(!changed || saving || !model.online || name.trimmed.isEmpty || validation != nil)
             .accessibilityIdentifier("save-bot")
         }
+        .animation(reduced ? nil : MausMotion.panel, value: compact)
         .sheetSurface().interactiveDismissDisabled(saving)
-        .onDisappear { gesture?.cancel() }
+        .onChange(of: typing) { _, active in
+            focusTransition?.cancel()
+            if active != nil {
+                compact = true
+            } else {
+                // Switching focus between the two fields passes through nil briefly; wait before expanding.
+                focusTransition = Task {
+                    try? await Task.sleep(for: .milliseconds(60))
+                    if !Task.isCancelled && typing == nil { compact = false }
+                }
+            }
+        }
+        .onDisappear {
+            gesture?.cancel()
+            focusTransition?.cancel()
+        }
     }
 
     private var preview: some View {
-        HStack(spacing: 16) {
+        let scale: CGFloat = compact ? 0.68 : 1
+        return HStack(spacing: 16) {
             Button {
                 let modes: [Expression] = [.happy, .thinking, .searching, .working, .speaking, .waiting]
                 animate(modes[demonstration % modes.count])
                 demonstration += 1
             } label: {
-                Avatar(glyph: look, size: typing == nil ? 88 : 48, state: mood)
+                Avatar(glyph: look, size: 88, state: mood)
                     .phaseAnimator([false, true], trigger: look) { view, accent in
                         view.scaleEffect(accent && !reduced ? 0.93 : 1)
                     } animation: { accent in
@@ -104,14 +124,20 @@ struct BotForm: View {
                     .padding(.vertical, 6)
             }.accessibilityLabel("预览形象动画").accessibilityValue(mood.label)
                 .accessibilityIdentifier("profile-preview")
-            Text(verbatim: "你好，" + (name.nonempty ?? "新朋友"))
+            Text(verbatim: "Hello, I'm \(name.nonempty ?? "Maus").")
                 .font(.body).foregroundStyle(.white).lineLimit(1)
                 .padding(.horizontal, 16).padding(.vertical, 13)
-                .background { OutgoingSurface(colors: look.outgoingColors) }
+                .background { OutgoingSurface(colors: look.outgoingColors, tail: .leading) }
                 .animation(reduced ? nil : MausMotion.message, value: look.ink)
                 .accessibilityLabel("消息气泡预览").accessibilityValue(inkName(look.ink))
                 .accessibilityIdentifier("bubble-preview")
-        }.padding(.horizontal, 24)
+        }
+        .padding(.horizontal, 24)
+        .fixedSize(horizontal: false, vertical: true)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { previewHeight = max(100, $0) }
+        .scaleEffect(scale, anchor: .center)
+        .frame(height: previewHeight * scale)
+        .zIndex(1)
     }
 
     private func shapeName(_ shape: String) -> String {

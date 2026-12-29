@@ -94,6 +94,27 @@ extension View {
     }
 }
 
+struct PagedTabs<Tab: Hashable, Content: View>: View {
+    let tabs: [Tab]
+    @Binding var selection: Tab
+    @ViewBuilder let content: (Tab) -> Content
+
+    var body: some View {
+        #if os(iOS)
+        TabView(selection: $selection) {
+            ForEach(tabs, id: \.self) { tab in
+                content(tab)
+                    .tag(tab)
+                    .accessibilityHidden(tab != selection)
+            }
+        }
+        .tabViewStyle(.page(indexDisplayMode: .never))
+        #else
+        content(selection)
+        #endif
+    }
+}
+
 extension Binding {
     @MainActor func presenting<Choice: Equatable>(_ choice: Choice) -> Binding<Bool> where Value == Choice? {
         Binding<Bool>(get: { wrappedValue == choice }, set: { show in

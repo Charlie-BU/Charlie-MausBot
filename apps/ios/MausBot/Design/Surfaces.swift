@@ -2,12 +2,19 @@ import SwiftUI
 
 struct OutgoingSurface: View {
     let colors: (UInt32, UInt32)
+    var tail: HorizontalEdge = .trailing
     @Environment(\.accessibilityReduceTransparency) private var opaque
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.colorScheme) private var scheme
 
-    private let shape = UnevenRoundedRectangle(topLeadingRadius: 20, bottomLeadingRadius: 20,
-                                                bottomTrailingRadius: 8, topTrailingRadius: 20)
+    private var shape: UnevenRoundedRectangle {
+        UnevenRoundedRectangle(
+            topLeadingRadius: 20,
+            bottomLeadingRadius: tail == .leading ? 8 : 20,
+            bottomTrailingRadius: tail == .trailing ? 8 : 20,
+            topTrailingRadius: 20
+        )
+    }
     private var light: Color { Color(rgba: colors.0) }
     private var deep: Color { Color(rgba: colors.1) }
 

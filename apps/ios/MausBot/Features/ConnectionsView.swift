@@ -26,6 +26,7 @@ struct ConnectionsView: View {
     @Environment(Workspace.self) private var model
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var phase
+    @Environment(\.accessibilityReduceMotion) private var reduced
     @State private var category: Category = .all
     @State private var managingAlarms = false
     @State private var managingShortcuts = false
@@ -35,7 +36,7 @@ struct ConnectionsView: View {
     var body: some View {
         VStack(spacing: 8) {
             SheetTitle("应用与连接")
-            Picker("连接类型", selection: $category) {
+            Picker("连接类型", selection: $category.animation(reduced ? nil : MausMotion.panel)) {
                 ForEach(Category.allCases) { item in
                     Text(item.title).tag(item)
                 }
@@ -44,25 +45,27 @@ struct ConnectionsView: View {
             .padding(.horizontal, 16)
             .accessibilityIdentifier("connections-filter")
 
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 12) {
-                    if category == .all || category == .iphone {
-                        iphoneSection
+            PagedTabs(tabs: Category.allCases, selection: $category) { tab in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 12) {
+                        if tab == .all || tab == .iphone {
+                            iphoneSection
+                        }
+                        if tab == .all || tab == .external {
+                            externalSection
+                        }
+                        if tab == .all || tab == .customMcp {
+                            customMcpSection
+                        }
                     }
-                    if category == .all || category == .external {
-                        externalSection
-                    }
-                    if category == .all || category == .customMcp {
-                        customMcpSection
-                    }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 4)
+                    .padding(.bottom, 20)
                 }
-                .padding(.horizontal, 16)
-                .padding(.top, 4)
-                .padding(.bottom, 20)
-            }
-            .refreshable {
-                bridge.refreshPermissions()
-                await bridge.loadOverview(in: model)
+                .refreshable {
+                    bridge.refreshPermissions()
+                    await bridge.loadOverview(in: model)
+                }
             }
         }
         .sheetSurface()

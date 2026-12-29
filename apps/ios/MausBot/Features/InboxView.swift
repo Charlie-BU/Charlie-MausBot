@@ -33,22 +33,27 @@ struct InboxView: View {
     var target: MessageAlert?
     @Environment(Workspace.self) private var model
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduced
     @State private var settled = false
     @State private var failed: String?
-    private var selected: Inbox.Row? {
-        guard let target, !settled else { return nil }
+
+    private func selected(for done: Bool) -> Inbox.Row? {
+        guard let target, !done else { return nil }
         return model.inbox?.rows.first { item in
             item.origin?.threadId == target.threadId && (target.messageId == nil || item.origin?.messageId == target.messageId)
         }
     }
-    private var rows: [Inbox.Row] {
-        let excluded = selected?.id
-        return (model.inbox?.rows ?? []).filter { ($0.tab == "done") == settled && $0.id != excluded }
+
+    private func rows(for done: Bool) -> [Inbox.Row] {
+        let excluded = selected(for: done)?.id
+        return (model.inbox?.rows ?? []).filter { ($0.tab == "done") == done && $0.id != excluded }
     }
-    private var waiting: [Peer] {
-        guard !settled else { return [] }
+
+    private func waiting(for done: Bool) -> [Peer] {
+        guard !done else { return [] }
+        let items = rows(for: done)
         return model.peers.filter { peer in
-            peer.waiting && !rows.contains { $0.origin?.botId == peer.id || $0.origin?.groupId == peer.id }
+            peer.waiting && !items.contains { $0.origin?.botId == peer.id || $0.origin?.groupId == peer.id }
         }
     }
 
@@ -60,38 +65,43 @@ struct InboxView: View {
                         .font(.subheadline).foregroundStyle(Palette.accentText).textButton()
                 }
             }
-            Picker("显示", selection: $settled) {
+            Picker("显示", selection: $settled.animation(reduced ? nil : MausMotion.panel)) {
                 Text("待处理").tag(false)
                 Text("已完成").tag(true)
             }
             .segmentedControl().accessibilityIdentifier("inbox-tabs")
             .padding(.horizontal, 18).padding(.vertical, 6)
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 4) {
-                    if let target, !settled { InboxTarget(alert: target, entry: selected) }
-                    if !waiting.isEmpty || rows.contains(where: { $0.tab == "needs-you" }) {
-                        HomeLabel("等你确认", systemImage: "hand.raised")
-                        ForEach(waiting) { peer in
-                            let task = peer.inboxThreads.first { $0.activity == "waiting-on-you" }
-                            Button {
-                                if model.open(peer, thread: task?.id, fromInbox: true) { dismiss() }
-                            } label: {
-                                PanelRow(peer: peer, title: peer.name, detail: task?.label) {
-                                    Image(systemName: "chevron.right").font(.caption)
+            PagedTabs(tabs: [false, true], selection: $settled) { done in
+                let tabRows = rows(for: done)
+                let tabWaiting = waiting(for: done)
+                let tabSelected = selected(for: done)
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 4) {
+                        if let target, !done { InboxTarget(alert: target, entry: tabSelected) }
+                        if !tabWaiting.isEmpty || tabRows.contains(where: { $0.tab == "needs-you" }) {
+                            HomeLabel("等你确认", systemImage: "hand.raised")
+                            ForEach(tabWaiting) { peer in
+                                let task = peer.inboxThreads.first { $0.activity == "waiting-on-you" }
+                                Button {
+                                    if model.open(peer, thread: task?.id, fromInbox: true) { dismiss() }
+                                } label: {
+                                    PanelRow(peer: peer, title: peer.name, detail: task?.label) {
+                                        Image(systemName: "chevron.right").font(.caption)
+                                    }
                                 }
                             }
+                            ForEach(tabRows.filter { $0.tab == "needs-you" }) { item in entry(item) }
                         }
-                        ForEach(rows.filter { $0.tab == "needs-you" }) { item in entry(item) }
-                    }
-                    if rows.contains(where: { $0.tab == "info" }) { HomeLabel("消息", systemImage: "bell") }
-                    ForEach(rows.filter { $0.tab != "needs-you" }) { item in entry(item) }
-                    if let failed {
-                        Text(failed).foregroundStyle(Palette.danger).padding()
-                    } else if rows.isEmpty && waiting.isEmpty && (target == nil || settled) {
-                        BlankSlate(symbol: "tray", title: settled ? "暂无已完成的消息" : "已全部处理")
-                    }
-                }.padding(.horizontal, 10)
-            }.refreshable { await reload() }
+                        if tabRows.contains(where: { $0.tab == "info" }) { HomeLabel("消息", systemImage: "bell") }
+                        ForEach(tabRows.filter { $0.tab != "needs-you" }) { item in entry(item) }
+                        if let failed {
+                            Text(failed).foregroundStyle(Palette.danger).padding()
+                        } else if tabRows.isEmpty && tabWaiting.isEmpty && (target == nil || done) {
+                            BlankSlate(symbol: "tray", title: done ? "暂无已完成的消息" : "已全部处理")
+                        }
+                    }.padding(.horizontal, 10)
+                }.refreshable { await reload() }
+            }
         }.sheetSurface()
             .task { await reload() }
     }
