@@ -1910,6 +1910,67 @@ private enum Contracts {
             }
         }
     }
+
+    @MainActor static func engineRemainingQuota() throws {
+        let service = EngineService()
+        service.limits = EngineLimits(checkedAt: 1, engines: [
+            .init(engine: "claude", name: "Claude", usedPercent: 32),
+            .init(engine: "antigravity", name: "Antigravity", window: "5-hour", usedPercent: 11, windows: [
+                .init(window: "5-hour", usedPercent: 11, meter: "Gemini Models"),
+                .init(window: "weekly", usedPercent: 8, meter: "Gemini Models"),
+                .init(window: "5-hour", usedPercent: 100, meter: "Claude and GPT models"),
+                .init(window: "weekly", usedPercent: 100, meter: "Claude and GPT models")
+            ], driver: "antigravity", meter: "Gemini Models"),
+            .init(engine: "agy-work", name: "Work AGY", window: "weekly", usedPercent: 100, windows: [
+                .init(window: "5-hour", usedPercent: 30, meter: "Gemini Models"),
+                .init(window: "weekly", usedPercent: 25, meter: "Gemini Models"),
+                .init(window: "weekly", usedPercent: 95, meter: "Gemini Argon models")
+            ], driver: "antigravity"),
+            .init(engine: "agy-blocked", name: "Blocked AGY", window: "weekly", usedPercent: 100, blocked: true, windows: [
+                .init(window: "weekly", usedPercent: 8, meter: "Gemini Models")
+            ], driver: "antigravity")
+        ])
+        service.plan = ProviderPlan(providers: [
+            .init(id: "claude", name: "Claude", plan: "Pro", ok: true,
+                  fiveHour: .init(available: true, remainingPercent: 10)),
+            .init(id: "antigravity-plan", name: "Gemini", plan: "Pro", ok: true,
+                  fiveHour: .init(available: true, remainingPercent: 50, meter: "Gemini Models"),
+                  weekly: .init(available: true, remainingPercent: 0, meter: "Claude and GPT models"),
+                  models: [
+                    .init(name: "Gemini Models", windows: [.init(label: "5-hour", remainingPercent: 50), .init(label: "Weekly", remainingPercent: 91.6)]),
+                    .init(name: "Claude and GPT models", windows: [.init(label: "5-hour", remainingPercent: 100), .init(label: "Weekly", remainingPercent: 0)])
+                  ], driver: "antigravity"),
+            .init(id: "antigravity-single", name: "Gemini", plan: "Pro", ok: true,
+                  fiveHour: .init(available: true, remainingPercent: 50),
+                  weekly: .init(available: true, remainingPercent: 61.6), driver: "antigravity"),
+            .init(id: "failed", name: "Failed", plan: "Pro", ok: false,
+                  fiveHour: .init(available: true, remainingPercent: 40)),
+            .init(id: "extra-only", name: "Spend", plan: "Max", ok: true,
+                  fiveHour: .init(available: false, remainingPercent: 5),
+                  extra: [.init(label: "Monthly", remainingPercent: 47.2)]),
+            .init(id: "models-only", name: "Models", plan: "Pro", ok: true,
+                  models: [.init(name: "Pro", windows: [.init(label: "Daily", remainingPercent: 28.4), .init(label: "Weekly", remainingPercent: 55)])]),
+            .init(id: "unavailable", name: "Other", plan: nil, ok: true,
+                  fiveHour: .init(available: false, remainingPercent: 5))
+        ])
+        try require(service.remaining(for: "claude") == 68, "Claude remaining")
+        try require(service.remaining(for: "antigravity") == 92, "Antigravity uses Gemini Models weekly from limits")
+        try require(service.remaining(for: "agy-work") == 75, "Custom Antigravity instance uses exact Gemini Models weekly")
+        try require(service.remaining(for: "agy-blocked") == 0, "Blocked Antigravity stays 0")
+        try require(service.remaining(for: "antigravity-plan") == 92, "Multi-group Antigravity plan uses Gemini Models weekly")
+        try require(service.remaining(for: "antigravity-single") == 62, "Single-group Antigravity plan uses weekly over tighter 5-hour")
+        try require(service.remaining(for: "failed") == nil, "Failed plan returns nil")
+        try require(service.remaining(for: "extra-only") == 47, "Extra-only remaining")
+        try require(service.remaining(for: "models-only") == 28, "Models-only remaining")
+        try require(service.remaining(for: "unavailable") == nil, "Unavailable returns nil")
+        try require(service.remaining(for: "missing") == nil, "Missing returns nil")
+
+        let wire = """
+        {"checkedAt":10,"engines":[{"engine":"antigravity","name":"Antigravity","driver":"antigravity","meter":"Gemini Models","window":"weekly","usedPercent":8,"resetsAt":20,"blocked":false,"windows":[{"window":"5-hour","usedPercent":11,"resetsAt":15,"meter":"Gemini Models"},{"window":"weekly","usedPercent":8,"resetsAt":20,"meter":"Gemini Models"},{"window":"5-hour","usedPercent":100,"resetsAt":15,"meter":"Claude and GPT models"},{"window":"weekly","usedPercent":100,"resetsAt":20,"meter":"Claude and GPT models"}]}]}
+        """
+        let decoded = try JSONDecoder().decode(EngineLimits.self, from: Data(wire.utf8))
+        try require(decoded.engines.first?.remaining == 92, "Decoded wire EngineLimits uses Gemini Models weekly")
+    }
 }
 
 #if STANDALONE
@@ -1926,6 +1987,7 @@ struct RunContracts {
             try Contracts.turnCompletion()
             try Contracts.contextUsage()
             try Contracts.alertsAndModels()
+            try Contracts.engineRemainingQuota()
             try Contracts.streaming()
             try await Contracts.citationsAndCache()
             try await Contracts.qrPhoto()
@@ -1971,34 +2033,8 @@ final class MausBotTests: XCTestCase {
     @MainActor func testVectorMotion() async throws { try Contracts.motion() }
     @MainActor func testPhoneCapabilities() async throws { try await Contracts.phoneCapabilities() }
 
-    @MainActor func testEngineRemainingQuota() {
-        let service = EngineService()
-        service.limits = EngineLimits(checkedAt: 1, engines: [
-            .init(engine: "claude", name: "Claude", usedPercent: 32)
-        ])
-        service.plan = ProviderPlan(providers: [
-            .init(id: "claude", name: "Claude", plan: "Pro", ok: true,
-                  fiveHour: .init(available: true, remainingPercent: 10)),
-            .init(id: "antigravity", name: "Gemini", plan: "Pro", ok: true,
-                  fiveHour: .init(available: true, remainingPercent: 84),
-                  weekly: .init(available: true, remainingPercent: 61.6)),
-            .init(id: "failed", name: "Failed", plan: "Pro", ok: false,
-                  fiveHour: .init(available: true, remainingPercent: 40)),
-            .init(id: "extra-only", name: "Spend", plan: "Max", ok: true,
-                  fiveHour: .init(available: false, remainingPercent: 5),
-                  extra: [.init(label: "Monthly", remainingPercent: 47.2)]),
-            .init(id: "models-only", name: "Models", plan: "Pro", ok: true,
-                  models: [.init(name: "Pro", windows: [.init(label: "Daily", remainingPercent: 28.4), .init(label: "Weekly", remainingPercent: 55)])]),
-            .init(id: "unavailable", name: "Other", plan: nil, ok: true,
-                  fiveHour: .init(available: false, remainingPercent: 5))
-        ])
-        XCTAssertEqual(service.remaining(for: "claude"), 68)
-        XCTAssertEqual(service.remaining(for: "antigravity"), 62)
-        XCTAssertNil(service.remaining(for: "failed"))
-        XCTAssertEqual(service.remaining(for: "extra-only"), 47)
-        XCTAssertEqual(service.remaining(for: "models-only"), 28)
-        XCTAssertNil(service.remaining(for: "unavailable"))
-        XCTAssertNil(service.remaining(for: "missing"))
+    @MainActor func testEngineRemainingQuota() throws {
+        try Contracts.engineRemainingQuota()
     }
 
     func testCompactionDecodingAndDisplay() throws {

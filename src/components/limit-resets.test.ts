@@ -315,7 +315,7 @@ describe("the bars", () => {
     const card = document.querySelector<HTMLElement>("[data-usage-card]")!;
     expect(card.querySelector("[data-usage-rows] > div")?.textContent).toBe("Claude usagechecked just now");
     expect([...card.querySelectorAll("[data-usage-row]")].map((row) => row.textContent)).toEqual(["5-hour62% left · resets 3:40 PM", "Weekly20% left · resets Mon 9:00 AM"]);
-    expect([...card.querySelectorAll<HTMLElement>("[data-usage-track]")].map((track) => track.style.width)).toEqual(["38%", "80%"]);
+    expect([...card.querySelectorAll<HTMLElement>("[data-usage-track]")].map((track) => track.style.width)).toEqual(["62%", "20%"]);
     expect(card.textContent).not.toContain("Check again");
     leave(spot);
     await wait(HOVER_MS);
@@ -326,7 +326,7 @@ describe("the bars", () => {
     await wait(HOVER_MS);
     const blocked = document.querySelector<HTMLElement>("[data-usage-card]")!;
     expect(blocked.querySelector('[data-usage-row="5-hour"]')?.textContent).toBe("5-hourAt its limit · resets 3:40 PM");
-    expect(blocked.querySelector<HTMLElement>('[data-usage-row="5-hour"] [data-usage-track]')?.style.width).toBe("100%");
+    expect(blocked.querySelector<HTMLElement>('[data-usage-row="5-hour"] [data-usage-track]')?.style.width).toBe("0%");
     expect(blocked.textContent).toContain("Clears by itself once Claude replies again.");
     fixture.api.mockClear();
     flushSync(() => blocked.querySelector<HTMLButtonElement>("[data-usage-check]")!.click());
@@ -348,6 +348,23 @@ describe("the bars", () => {
     await settle();
     expect(fixture.api, "Try again now ends the hold (emails 1a1c2500, 1a1c136d)").toHaveBeenCalledWith("/api/limit-resets/release", { method: "POST", body: JSON.stringify({ engine: "claude" }) });
     expect(opened).not.toHaveBeenCalled();
+  });
+
+  it("fills each UsageRows track with remaining quota (full at 100% left, empty at 0% left) and normalizes Antigravity summary to Gemini Models weekly", () => {
+    const agy: EngineLimit = {
+      engine: "antigravity", name: "Antigravity", driver: "antigravity", meter: "Gemini Models",
+      window: "5-hour", usedPercent: 11, resetsAt: RESET, blocked: false,
+      windows: [
+        { window: "5-hour", usedPercent: 11, resetsAt: RESET, meter: "Gemini Models" },
+        { window: "weekly", usedPercent: 8, resetsAt: MONDAY, meter: "Gemini Models" },
+        { window: "5-hour", usedPercent: 0, resetsAt: null, meter: "Claude and GPT models" },
+        { window: "weekly", usedPercent: 0, resetsAt: null, meter: "Claude and GPT models" },
+      ],
+    };
+    expect(limits.engineSummaryLimit(agy)).toMatchObject({ meter: "Gemini Models", window: "weekly", usedPercent: 8, resetsAt: MONDAY });
+    expect(limits.engineSummaryLimit({ ...agy, blocked: true, usedPercent: 100 })).toMatchObject({ blocked: true, usedPercent: 100 });
+    const rows = mount(createElement(UsageRows, { limit: agy }));
+    expect([...rows.querySelectorAll<HTMLElement>("[data-usage-track]")].map((track) => track.style.width)).toEqual(["89%", "92%", "100%", "100%"]);
   });
 
   it("say how long ago the usage was read", () => {

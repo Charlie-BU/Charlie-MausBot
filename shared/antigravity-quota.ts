@@ -17,3 +17,15 @@ export function antigravityQuotaFamily(model: string): AntigravityQuotaFamily {
 export function antigravityAllowanceLabel(model: string | undefined): string | undefined {
   return model ? ANTIGRAVITY_ALLOWANCE_NAMES[antigravityQuotaFamily(model)] : undefined;
 }
+
+/** The Gemini Models weekly window that represents an Antigravity account's overall quota, or undefined when absent. */
+export function antigravitySummaryWindow<T extends { window: string; meter?: string }>(windows: readonly T[]): T | undefined {
+  const weekly = windows.filter((entry) => entry.window === "weekly");
+  if (!weekly.length) return undefined;
+  const gemini = ANTIGRAVITY_ALLOWANCE_NAMES.gemini.toLowerCase();
+  const exact = weekly.find((entry) => entry.meter?.trim().toLowerCase() === gemini);
+  if (exact) return exact;
+  const prefixed = weekly.filter((entry) => entry.meter && /^gemini\b/iu.test(entry.meter.trim()));
+  if (prefixed.length === 1) return prefixed[0];
+  return weekly.length === 1 && !weekly[0]!.meter ? weekly[0] : undefined;
+}

@@ -138,6 +138,7 @@ struct EngineLimits: Decodable {
             let window: String
             let usedPercent: Double
             var resetsAt: Double?
+            var meter: String?
             var label: String { window == "5-hour" ? "5 小时" : window == "weekly" ? "每周" : "其他窗口" }
             var left: Int { Int(max(0, min(100, 100 - usedPercent)).rounded()) }
         }
@@ -149,13 +150,31 @@ struct EngineLimits: Decodable {
         var blocked: Bool?
         var held: Bool?
         var windows: [Window]?
+        var driver: String?
+        var meter: String?
         var id: String { engine }
         var readings: [Window] {
             if let windows, !windows.isEmpty { return windows }
             guard let usedPercent else { return [] }
-            return [.init(window: window ?? "other", usedPercent: usedPercent, resetsAt: resetsAt)]
+            return [.init(window: window ?? "other", usedPercent: usedPercent, resetsAt: resetsAt, meter: meter)]
         }
-        var remaining: Int? { blocked == true ? 0 : readings.map(\.left).min() }
+        var isAntigravity: Bool { driver == "antigravity" || (driver == nil && engine == "antigravity") }
+        var remaining: Int? {
+            if blocked == true { return 0 }
+            if isAntigravity, let weekly = antigravityWeekly { return weekly.left }
+            return readings.map(\.left).min()
+        }
+        private var antigravityWeekly: Window? {
+            let weekly = readings.filter { $0.window == "weekly" }
+            guard !weekly.isEmpty else { return nil }
+            if let exact = weekly.first(where: { $0.meter?.trimmed.lowercased() == "gemini models" }) { return exact }
+            let prefixed = weekly.filter { $0.meter.map(Self.isGeminiMeter) == true }
+            if prefixed.count == 1 { return prefixed[0] }
+            return weekly.count == 1 && weekly[0].meter == nil ? weekly[0] : nil
+        }
+        static func isGeminiMeter(_ meter: String) -> Bool {
+            meter.trimmed.range(of: #"^gemini\b"#, options: [.regularExpression, .caseInsensitive]) != nil
+        }
     }
     let checkedAt: Double
     let engines: [Limit]

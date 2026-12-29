@@ -126,8 +126,8 @@ export function UsageRing({ limit, className }: { limit: EngineLimit; className?
   );
 }
 
-/** When the usage was last read, each window's share left with its reset and a track filled by use; at the limit, how it
- * clears and a fresh check. */
+/** When the usage was last read, each window's share left with its reset and a track filled by what is left; at the limit,
+ * how it clears and a fresh check. */
 export function UsageRows({ limit }: { limit: EngineLimit }) {
   const [checking, setChecking] = useState(false);
   const { dispatch } = useStore();
@@ -149,7 +149,7 @@ export function UsageRows({ limit }: { limit: EngineLimit }) {
             </span>
           </div>
           <div aria-hidden="true" className="h-1 overflow-hidden rounded-full bg-bui-pressed">
-            <div data-usage-track className={cn("h-full rounded-full", TONE_TRACK[row.tone])} style={{ width: `${100 - row.left}%` }} />
+            <div data-usage-track className={cn("h-full rounded-full", TONE_TRACK[row.tone])} style={{ width: `${row.left}%` }} />
           </div>
         </div>
       ))}

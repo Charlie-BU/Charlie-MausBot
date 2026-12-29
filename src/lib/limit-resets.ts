@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { AFTER_RESET_MS, NEAR_LIMIT_PERCENT, nearLimit, type EngineLimit, type EngineLimitsReport, type LimitResetSchedule, type LimitWindowName, type LimitWindowUsage } from "../../shared/limit-reset";
-import { ANTIGRAVITY_ALLOWANCE_NAMES, antigravityQuotaFamily } from "../../shared/antigravity-quota";
+import { ANTIGRAVITY_ALLOWANCE_NAMES, antigravityQuotaFamily, antigravitySummaryWindow } from "../../shared/antigravity-quota";
 import { intlLocale, t } from "@/lib/i18n";
 import type { Routine } from "@/lib/routines";
 import { unlessRefused } from "@/lib/admin-scope";
@@ -25,9 +25,16 @@ export function engineName(engine: string): string {
 
 /** A server that predates limit resets answers without engines: that reads as none. */
 export function rememberLimits(next: Partial<EngineLimitsReport> | null | undefined): void {
-  report = { checkedAt: next?.checkedAt ?? 0, engines: Array.isArray(next?.engines) ? next.engines : [] };
+  report = { checkedAt: next?.checkedAt ?? 0, engines: Array.isArray(next?.engines) ? next.engines.map(engineSummaryLimit) : [] };
   for (const limit of report.engines) names.set(limit.engine, limit.name);
   for (const listener of listeners) listener(report);
+}
+
+/** Antigravity's overall summary uses its Gemini Models weekly window when available. */
+export function engineSummaryLimit(limit: EngineLimit): EngineLimit {
+  if (limit.blocked || limit.driver !== "antigravity" || !limit.windows?.length) return limit;
+  const summary = antigravitySummaryWindow(limit.windows);
+  return summary ? { ...limit, meter: summary.meter, window: summary.window, usedPercent: summary.usedPercent, resetsAt: summary.resetsAt } : limit;
 }
 
 function readLimits(request: () => Promise<EngineLimitsReport>): Promise<void> {
@@ -164,7 +171,7 @@ export function usageRows(limit: EngineLimit): UsageRow[] {
     const refused = limit.blocked && index === deciding;
     const tone = refused ? "out" : usageTone({ usedPercent: entry.usedPercent, blocked: false });
     const meter = "meter" in entry ? entry.meter : undefined;
-    return { window: entry.window, left: tone === "out" ? 0 : Math.max(0, 100 - Math.round(entry.usedPercent)), resetsAt: refused ? limit.resetsAt : entry.resetsAt, tone, ...(meter ? { meter } : {}) };
+    return { window: entry.window, left: tone === "out" ? 0 : Math.min(100, Math.max(0, 100 - Math.round(entry.usedPercent))), resetsAt: refused ? limit.resetsAt : entry.resetsAt, tone, ...(meter ? { meter } : {}) };
   });
   const outWeeklyMeters = new Set(rows.filter((row) => row.window === "weekly" && row.tone === "out").map((row) => row.meter ?? ""));
   return rows.map((row) => (row.window === "5-hour" && outWeeklyMeters.has(row.meter ?? "") ? { ...row, left: 0, tone: "out" as const, resetsAt: null } : row));

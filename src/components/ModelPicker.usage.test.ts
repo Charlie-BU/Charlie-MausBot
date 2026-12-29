@@ -232,7 +232,7 @@ describe("the model menu's usage rings", () => {
     expect(shownRows(menu)).toEqual(["weekly"]);
   });
 
-  it("show Antigravity's ring and every model group's rows, while narrowing the button bars to the selected model", async () => {
+  it("show Antigravity's ring from Gemini Models weekly and every model group's rows, while narrowing the button bars to the selected model", async () => {
     const agy: EngineLimit = {
       engine: "antigravity", name: "Google Gemini (Antigravity)", driver: "antigravity", meter: "Claude and GPT models",
       window: "weekly", usedPercent: 100, resetsAt: RESET + 96 * 3_600_000, blocked: false,
@@ -254,6 +254,11 @@ describe("the model menu's usage rings", () => {
     const menu = document.querySelector<HTMLElement>("[data-model-picker-content]")!;
     expect(rings(menu).map((ring) => [ring.dataset.usageEngine, ring.getAttribute("aria-pressed")]))
       .toEqual([["codex", "false"], ["antigravity", "true"]]);
+    const agyRing = rings(menu)[1]!;
+    expect(agyRing.querySelector("[data-usage-ring]")?.getAttribute("data-usage-ring")).toBe("fine");
+    const agyArc = agyRing.querySelector("circle[stroke-dasharray]")?.getAttribute("stroke-dasharray")?.split(" ").map(Number);
+    expect(agyArc![0]! / agyArc![1]!).toBeCloseTo(0.6);
+    expect(agyRing.getAttribute("aria-label")).toContain("Google Gemini (Antigravity) (Gemini Models): 40% used");
     expect([...menu.querySelectorAll("[data-usage-row]")].map((row) => row.querySelector("span")?.textContent)).toEqual([
       "Gemini Models 5-hour", "Gemini Models weekly", "Claude and GPT models 5-hour", "Claude and GPT models weekly",
     ]);

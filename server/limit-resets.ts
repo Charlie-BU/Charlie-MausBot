@@ -4,6 +4,7 @@
 import { readFileSync } from "node:fs";
 
 import { NEAR_LIMIT_PERCENT, type EngineLimit, type EngineLimitsReport, type LimitWindowName } from "../shared/limit-reset.ts";
+import { antigravitySummaryWindow } from "../shared/antigravity-quota.ts";
 import { writeFileAtomic } from "./atomic.ts";
 import { LIMIT_POLL_MS, limitReadDue } from "./limit-poll.ts";
 import { codexHasCreditRoom } from "./codex-credits.ts";
@@ -87,6 +88,10 @@ export function engineLimitFromUsage(row: PlanProviderRow): EngineLimit | null {
   const base = { engine: row.id, name: row.name, driver: row.driver as Driver,
     windows: windows.map(({ window, used, resetsAt, meter }) => ({ window, usedPercent: used, resetsAt, ...meterOf({ meter }) })) };
   if (!windows.length) return { ...base, window: null, usedPercent: null, resetsAt: null, blocked: false };
+  if (row.driver === "antigravity") {
+    const summary = antigravitySummaryWindow(windows);
+    if (summary) return { ...base, ...meterOf(summary), window: summary.window, usedPercent: summary.used, resetsAt: summary.resetsAt, blocked: false };
+  }
   const full = windows.filter((line) => line.used >= 100);
   if (full.length) {
     const { latest, resetsAt } = fullWindowReset(full);

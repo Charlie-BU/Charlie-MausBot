@@ -280,7 +280,7 @@ describe("an Antigravity account's usage", () => {
     const instance = new LimitResetClock({ accounts: () => accounts, now: () => NOW, loadUsage: load });
     await instance.refresh(true);
     expect(load.mock.calls.map(([asked]) => asked.map((account) => account.id))).toEqual([["claude", "antigravity"]]);
-    expect(instance.limit("antigravity")).toMatchObject({ driver: "antigravity", meter: "Gemini", window: "5-hour", usedPercent: 100, resetsAt: NOW + 2 * HOUR, blocked: false,
+    expect(instance.limit("antigravity")).toMatchObject({ driver: "antigravity", meter: "Gemini", window: "weekly", usedPercent: 50, resetsAt: NOW + 90 * HOUR, blocked: false,
       windows: [{ window: "5-hour", usedPercent: 100, resetsAt: NOW + 2 * HOUR, meter: "Gemini" }, { window: "weekly", usedPercent: 50, resetsAt: NOW + 90 * HOUR, meter: "Gemini" }] });
     expect(instance.blockedUntil("antigravity")).toBeNull();
     expect(instance.resetAt("antigravity")).toBeNull();
@@ -292,30 +292,40 @@ describe("an Antigravity account's usage", () => {
     expect(instance.limit("antigravity")?.meter).toBeUndefined();
   });
 
-  it("names the group each window came from and keeps every group's buckets when another group than Gemini is tightest", () => {
+  it("uses Gemini Models weekly as the Antigravity summary while keeping every group's buckets", () => {
     const limit = engineLimitFromUsage(row("antigravity", "antigravity", parseAntigravityUsage({ command: { data: { groups: [
-      { name: "Gemini Models", buckets: [{ window: "5h", remaining_fraction: 0.9, reset_time: iso(NOW + 2 * HOUR) }, { window: "weekly", remaining_fraction: 0.4, reset_time: iso(NOW + 90 * HOUR) }] },
+      { name: "Gemini Models", buckets: [{ window: "5h", remaining_fraction: 0.89, reset_time: iso(NOW + 2 * HOUR) }, { window: "weekly", remaining_fraction: 0.92, reset_time: iso(NOW + 90 * HOUR) }] },
       { name: "Other Models", buckets: [{ window: "5h", remaining_fraction: 0.1, reset_time: iso(NOW + 3 * HOUR) }, { window: "weekly", remaining_fraction: 0.8, reset_time: iso(NOW + 80 * HOUR) }] },
     ] } } })));
-    expect(limit).toMatchObject({ meter: "Other Models", window: "5-hour", usedPercent: 90, resetsAt: NOW + 3 * HOUR, blocked: false, windows: [
-      { window: "5-hour", usedPercent: 10, resetsAt: NOW + 2 * HOUR, meter: "Gemini Models" },
-      { window: "weekly", usedPercent: 60, resetsAt: NOW + 90 * HOUR, meter: "Gemini Models" },
-      { window: "5-hour", usedPercent: 90, resetsAt: NOW + 3 * HOUR, meter: "Other Models" },
-      { window: "weekly", usedPercent: 20, resetsAt: NOW + 80 * HOUR, meter: "Other Models" },
-    ] });
+    expect(limit).toMatchObject({ meter: "Gemini Models", window: "weekly", resetsAt: NOW + 90 * HOUR, blocked: false });
+    expect(limit!.usedPercent).toBeCloseTo(8, 5);
+    expect(limit!.windows).toHaveLength(4);
+    expect(limit!.windows![0]).toMatchObject({ window: "5-hour", resetsAt: NOW + 2 * HOUR, meter: "Gemini Models" });
+    expect(limit!.windows![0]!.usedPercent).toBeCloseTo(11, 5);
+    expect(limit!.windows![2]).toMatchObject({ window: "5-hour", usedPercent: 90, resetsAt: NOW + 3 * HOUR, meter: "Other Models" });
+    expect(limit!.windows![3]).toMatchObject({ window: "weekly", usedPercent: 20, resetsAt: NOW + 80 * HOUR, meter: "Other Models" });
     expect(nearLimitNote(limit!, "Antigravity", "UTC")).toBe("");
   });
 
-  it("keeps an exhausted Claude and GPT bucket from hiding Gemini's remaining quota", () => {
+  it("keeps an exhausted Claude and GPT bucket from overriding Gemini Models weekly as Antigravity's summary", () => {
     const limit = engineLimitFromUsage(row("antigravity", "antigravity", parseAntigravityUsage({ command: { data: { groups: [
       { name: "Gemini Models", buckets: [{ window: "5h", remaining_fraction: 0.863, reset_time: iso(NOW + 2 * HOUR) }, { window: "weekly", remaining_fraction: 0.5, reset_time: iso(NOW + 90 * HOUR) }] },
       { name: "Claude and GPT models", buckets: [{ window: "5h", remaining_fraction: 0.8, reset_time: iso(NOW + 3 * HOUR) }, { window: "weekly", remaining_fraction: 0, reset_time: iso(NOW + 4 * HOUR) }] },
     ] } } })));
-    expect(limit).toMatchObject({ meter: "Claude and GPT models", window: "weekly", usedPercent: 100, resetsAt: NOW + 4 * HOUR, blocked: false });
+    expect(limit).toMatchObject({ meter: "Gemini Models", window: "weekly", usedPercent: 50, resetsAt: NOW + 90 * HOUR, blocked: false });
     expect(limit!.windows).toHaveLength(4);
     expect(limit!.windows![0]).toMatchObject({ window: "5-hour", resetsAt: NOW + 2 * HOUR, meter: "Gemini Models" });
     expect(limit!.windows![0]!.usedPercent).toBeCloseTo(13.7, 5);
     expect(limit!.windows![3]).toEqual({ window: "weekly", usedPercent: 100, resetsAt: NOW + 4 * HOUR, meter: "Claude and GPT models" });
+  });
+
+  it("prefers exact Gemini Models weekly over other Gemini sub-groups", () => {
+    const limit = engineLimitFromUsage(row("antigravity", "antigravity", parseAntigravityUsage({ command: { data: { groups: [
+      { name: "Gemini Argon models", buckets: [{ window: "weekly", remaining_fraction: 0.1, reset_time: iso(NOW + 10 * HOUR) }] },
+      { name: "Gemini Models", buckets: [{ window: "5h", remaining_fraction: 0.7, reset_time: iso(NOW + 2 * HOUR) }, { window: "weekly", remaining_fraction: 0.92, reset_time: iso(NOW + 90 * HOUR) }] },
+    ] } } })));
+    expect(limit).toMatchObject({ meter: "Gemini Models", window: "weekly", resetsAt: NOW + 90 * HOUR, blocked: false });
+    expect(limit!.usedPercent).toBeCloseTo(8, 5);
   });
 
   it("does not mix reset times between Antigravity allowances when both are at their limit", () => {

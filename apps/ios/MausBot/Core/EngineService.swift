@@ -12,6 +12,7 @@ struct ProviderPlan: Decodable {
             let available: Bool
             var remainingPercent: Double?
             var resetsAt: String?
+            var meter: String?
         }
         var fiveHour: Window?
         var weekly: Window?
@@ -23,6 +24,26 @@ struct ProviderPlan: Decodable {
         var extra: [Extra]?
         struct Model: Decodable { let name: String; let windows: [Extra] }
         var models: [Model]?
+        var driver: String?
+
+        var isAntigravity: Bool { driver == "antigravity" || (driver == nil && id == "antigravity") }
+
+        var antigravityWeeklyRemaining: Int? {
+            if let models, !models.isEmpty {
+                let weeklyGroups = models.compactMap { group -> (name: String, left: Int)? in
+                    guard let entry = group.windows.first(where: { $0.label.trimmed.lowercased() == "weekly" }) else { return nil }
+                    return (group.name, Int(max(0, min(100, entry.remainingPercent)).rounded()))
+                }
+                if let exact = weeklyGroups.first(where: { $0.name.trimmed.lowercased() == "gemini models" }) { return exact.left }
+                let prefixed = weeklyGroups.filter { EngineLimits.Limit.isGeminiMeter($0.name) }
+                return prefixed.count == 1 ? prefixed[0].left : nil
+            }
+            if let weekly, weekly.available, let percent = weekly.remainingPercent,
+               weekly.meter == nil || weekly.meter.map(EngineLimits.Limit.isGeminiMeter) == true {
+                return Int(max(0, min(100, percent)).rounded())
+            }
+            return nil
+        }
     }
     var fetchedAt: String?
     let providers: [Detail]
@@ -100,6 +121,7 @@ final class EngineService {
     func remaining(for id: String) -> Int? {
         if let left = limits?.engines.first(where: { $0.engine == id })?.remaining { return left }
         guard let detail = plan?.providers.first(where: { $0.id == id }), detail.ok else { return nil }
+        if detail.isAntigravity, let left = detail.antigravityWeeklyRemaining { return left }
         let primary = [detail.fiveHour, detail.weekly].compactMap { window -> Int? in
             guard let window, window.available, let percent = window.remainingPercent else { return nil }
             return Int(max(0, min(100, percent)).rounded())
