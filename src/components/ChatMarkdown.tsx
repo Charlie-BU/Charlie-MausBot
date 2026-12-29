@@ -29,7 +29,7 @@ import { useThreadLinkMenu } from "@/components/ThreadLinkMenu";
 import { looksLikeThreadRefUrl, parseThreadRefUrl, resolveThreadRefAddress, remarkThreadRefs } from "../lib/thread-refs";
 import { MarkdownImagePreview, MessageFolderFiles, OutsideWorkspaceFile, saveFailureText, useLocalFileSave, type MessageAttachmentContext } from "./AttachmentPreview";
 import { ThreadLink, ThreadRefsContext, threadLinkFromProps, type ThreadRefsValue } from "./ThreadRefs";
-import { MarkdownTable } from "./MarkdownTable";
+import { MarkdownTable, MarkdownTableCell, MarkdownTableHeaderCell } from "./MarkdownTable";
 import { CodeBlock, codeHash } from "./CodeBlock";
 export { CodeBlock, HIGHLIGHT_CACHE_MAX, HIGHLIGHT_CACHE_MAX_CHARS, HIGHLIGHT_MAX_CHARS, type CodeBlockProps } from "./CodeBlock";
 import { FilePreviewButton } from "./FilePreviewButton";
@@ -752,13 +752,11 @@ const MARKDOWN_COMPONENTS: Components = {
   table({ node, children }: BlockProps) {
     return <MarkdownTable direction={blockDirection(node)}>{children}</MarkdownTable>;
   },
-  th({ children }: { children?: ReactNode }) {
-    return (
-      <th className="border-b border-bui-line px-2 py-1.5 text-start font-semibold">{children}</th>
-    );
+  th({ children, align, style }) {
+    return <MarkdownTableHeaderCell align={align} style={style}>{children}</MarkdownTableHeaderCell>;
   },
-  td({ children }: { children?: ReactNode }) {
-    return <td className="border-b border-bui-line-soft px-2 py-1.5 align-top">{children}</td>;
+  td({ children, align, style }) {
+    return <MarkdownTableCell align={align} style={style}>{children}</MarkdownTableCell>;
   },
   p({ node, children }: BlockProps) {
     return <p dir={blockDirection(node)}>{children}</p>;

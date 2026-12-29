@@ -8,7 +8,6 @@ import { clampMenuPosition } from "./clamp-menu-position";
 import { installKeyboardModality } from "./keyboard-modality";
 import { remarkSpoilers } from "./remark-spoilers";
 import { setSendKey } from "./send-key";
-import { BotPanelTabs, tabForSection, tabIncludesSection } from "@/components/bot-settings/BotPanelTabs";
 import { ChatMarkdown } from "@/components/ChatMarkdown";
 import { InlineMessageEdit } from "@/components/InlineMessageEdit";
 
@@ -61,21 +60,6 @@ describe("UI/UX alignment helpers", () => {
     expect(tree.children[3]).toEqual({ type: "inlineCode", value: "||not spoiler||" });
   });
 
-  it("maps every BotSettings section to its consolidated category tab", () => {
-    expect(tabForSection("overview")).toBe("general");
-    expect(tabForSection("skills")).toBe("knowledge");
-    expect(tabForSection("routines")).toBe("automation");
-    expect(tabForSection("access")).toBe("access");
-    expect(tabIncludesSection("all", "usage")).toBe(true);
-    expect(tabIncludesSection("knowledge", "usage")).toBe(false);
-    const tabsHtml = renderToStaticMarkup(createElement(BotPanelTabs, { value: "all", onChange: () => {} }));
-    const labels = [...tabsHtml.matchAll(/role="tab"[^>]*aria-label="([^"]+)"/g)].map((m) => m[1]);
-    expect(labels.length).toBe(5);
-    expect(labels).not.toContain("Access");
-    expect(labels).not.toContain("Skills");
-    expect(labels.every((label) => label.includes(":"))).toBe(true);
-  });
-
   it("honors the active send-key setting in InlineMessageEdit", () => {
     const host = document.createElement("div");
     document.body.append(host);
@@ -108,12 +92,14 @@ describe("UI/UX alignment helpers", () => {
     }
   });
 
-  it("renders short Markdown tables directly with RichTable and right-aligns numeric columns", () => {
+  it("renders Markdown tables as clean rounded tables honoring GFM alignment without RichTable chrome", () => {
     const html = renderToStaticMarkup(createElement(ChatMarkdown, {
-      text: "| Item | Count |\n| --- | --- |\n| Alpha | 10 |\n| Beta | 20 |",
+      text: "| Item | Count |\n| :--- | ---: |\n| Alpha | 10 |\n| Beta | 20 |",
     }));
-    expect(html).toContain("rich-table");
+    expect(html).toContain("md-table-wrap");
+    expect(html).toContain("rounded-bui-card");
     expect(html).toContain("text-align:right");
-    expect(html).toContain("2 of 2 rows");
+    expect(html).not.toContain("rich-table");
+    expect(html).not.toContain("2 of 2 rows");
   });
 });

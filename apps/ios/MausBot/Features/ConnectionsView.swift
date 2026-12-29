@@ -26,34 +26,16 @@ struct ConnectionsView: View {
     @Environment(Workspace.self) private var model
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var phase
-    @Environment(\.accessibilityReduceMotion) private var reduced
-    @Environment(\.layoutDirection) private var direction
     @State private var category: Category = .all
-    @State private var tabForward = true
     @State private var managingAlarms = false
     @State private var managingShortcuts = false
 
     private var bridge: PhoneBridge { model.phoneBridge }
 
-    private var categorySelection: Binding<Category> {
-        Binding(
-            get: { category },
-            set: { next in
-                guard next != category else { return }
-                let before = Category.allCases.firstIndex(of: category) ?? 0
-                let after = Category.allCases.firstIndex(of: next) ?? 0
-                tabForward = (after >= before) != (direction == .rightToLeft)
-                withAnimation(MausMotion.state(MausMotion.panel, reduced: reduced)) {
-                    category = next
-                }
-            }
-        )
-    }
-
     var body: some View {
         VStack(spacing: 8) {
             SheetTitle("应用与连接")
-            Picker("连接类型", selection: categorySelection) {
+            Picker("连接类型", selection: $category) {
                 ForEach(Category.allCases) { item in
                     Text(item.title).tag(item)
                 }
@@ -62,29 +44,25 @@ struct ConnectionsView: View {
             .padding(.horizontal, 16)
             .accessibilityIdentifier("connections-filter")
 
-            ZStack {
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 12) {
-                        if category == .all || category == .iphone {
-                            iphoneSection
-                        }
-                        if category == .all || category == .external {
-                            externalSection
-                        }
-                        if category == .all || category == .customMcp {
-                            customMcpSection
-                        }
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 12) {
+                    if category == .all || category == .iphone {
+                        iphoneSection
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 4)
-                    .padding(.bottom, 20)
+                    if category == .all || category == .external {
+                        externalSection
+                    }
+                    if category == .all || category == .customMcp {
+                        customMcpSection
+                    }
                 }
-                .refreshable {
-                    bridge.refreshPermissions()
-                    await bridge.loadOverview(in: model)
-                }
-                .id(category)
-                .transition(.directionalSlide(forward: tabForward, reduced: reduced))
+                .padding(.horizontal, 16)
+                .padding(.top, 4)
+                .padding(.bottom, 20)
+            }
+            .refreshable {
+                bridge.refreshPermissions()
+                await bridge.loadOverview(in: model)
             }
         }
         .sheetSurface()

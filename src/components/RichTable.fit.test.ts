@@ -7,7 +7,6 @@ import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { describe, expect, it, vi } from "vitest";
 import { RichTable } from "./RichTable";
-import { ChatMarkdown } from "./ChatMarkdown";
 import { CHAR_PX, COLUMN_MAX_CHARS, COLUMN_MIN_CHARS, columnMinimums, fitsColumns } from "@/lib/table-fit";
 import { formattedReplyWidth } from "@/lib/formatted-reply";
 
@@ -24,7 +23,10 @@ function parse(html: string): Document {
 
 describe("a table in a reply", () => {
   it("fits every column to the message: auto layout, wrapped cells, no fixed widths and no inner scroll box", () => {
-    const doc = parse(renderToStaticMarkup(createElement(ChatMarkdown, { text: markdown })));
+    const doc = parse(renderToStaticMarkup(createElement(RichTable, {
+      columns: header.map((text) => ({ text })),
+      rows: Array.from({ length: 10 }, () => row.map((text) => ({ text }))),
+    })));
     const table = doc.querySelector("table")!;
     expect(table.className).toContain("table-auto");
     expect(table.className).toContain("w-full");

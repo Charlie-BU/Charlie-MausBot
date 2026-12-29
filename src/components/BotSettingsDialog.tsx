@@ -1,6 +1,5 @@
 import { BuiButton, BuiEmpty, BuiSearch, GlideMenu } from "@/beautiful";
 import { BotAvatar } from "./Avatar";
-import { BotPanelTabs, tabForSection, tabIncludesSection, type BotPanelTabId } from "./bot-settings/BotPanelTabs";
 import { keyboardFocusTarget } from "@/lib/keyboard-focus-target";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { ArrowLeft, ChevronRight } from "lucide-react";
@@ -47,7 +46,6 @@ export function BotSettingsDialog({ bot, overlay = false, closing = false }: {
   const dialogRef = useRef<HTMLElement | null>(null);
   const { dragProps } = useCaptionChrome();
   const [query, setQuery] = useState("");
-  const [tab, setTab] = useState<BotPanelTabId>("all");
   const collapsed = !state.botSettingsExpandAccordion;
   const q = query.trim().toLowerCase();
 
@@ -61,7 +59,7 @@ export function BotSettingsDialog({ bot, overlay = false, closing = false }: {
   const searchApps = useBotApps(bot, q !== "");
   const appNames = searchApps.apps.flatMap((app) => [app.label, app.slug]);
   const detail = collapsed ? undefined : sections.find(entry => entry.id === section);
-  const visibleSections = sections.filter(entry => tabIncludesSection(tab, entry.id) && sectionMatches(entry, q, appNames));
+  const visibleSections = sections.filter(entry => sectionMatches(entry, q, appNames));
   const canExpand = detail && !overlay && !state.computerOpen && !state.inspectorOpen && !state.notificationsOpen;
   const previous = useRef<BotSettingsSection | null>(null);
   const body = useRef<HTMLDivElement>(null);
@@ -83,9 +81,8 @@ export function BotSettingsDialog({ bot, overlay = false, closing = false }: {
   // A link from another section (or the chat) can point outside the current filter.
   useEffect(() => {
     if (!detail) return;
-    if (!tabIncludesSection(tab, detail.id)) setTab(tabForSection(detail.id));
     if (q && !sectionMatches(detail, q, appNames)) setQuery("");
-  }, [detail, tab, q, appNames]);
+  }, [detail, q, appNames]);
 
   useLayoutEffect(() => {
     const dialog = dialogRef.current;
@@ -203,10 +200,9 @@ export function BotSettingsDialog({ bot, overlay = false, closing = false }: {
           <ShareBotButton bot={bot} />
         </RightSidePanelHeader>
 
-        <div className="shrink-0 space-y-2 border-b border-dashed border-bui-line px-4 pb-3 pt-1">
+        <div className="shrink-0 border-b border-dashed border-bui-line px-4 pb-3 pt-1">
           <BuiSearch value={query} label={t("botSettings.searchAria")} placeholder={t("botSettings.search")}
             onChange={value => {
-              if (!q && value.trim()) setTab("all");
               setQuery(value);
               if (detail) back();
             }}
@@ -220,7 +216,6 @@ export function BotSettingsDialog({ bot, overlay = false, closing = false }: {
                 dialogRef.current?.querySelector<HTMLElement>(detail ? "[data-bot-settings-back]" : "[data-bot-settings-section] button")?.focus();
               }
             }} />
-          <BotPanelTabs value={tab} onChange={next => { setTab(next); if (detail) back(); }} />
         </div>
 
         <div className="bui-bot-panes" data-expanded={!!detail}>

@@ -12,8 +12,6 @@ struct Gallery {
 
 struct ImageGallery: View {
     let gallery: Gallery
-    var usesNativeZoom = false
-    var onSelect: (ChatImage) -> Void = { _ in }
     @State private var index: Int
     @State private var drag = CGFloat.zero
     @State private var zoomed = false
@@ -22,17 +20,14 @@ struct ImageGallery: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduced
 
-    init(gallery: Gallery, usesNativeZoom: Bool = false, onSelect: @escaping (ChatImage) -> Void = { _ in }) {
+    init(gallery: Gallery) {
         self.gallery = gallery
-        self.usesNativeZoom = usesNativeZoom
-        self.onSelect = onSelect
         _index = State(initialValue: gallery.index)
     }
 
     var body: some View {
-        let activeDrag = usesNativeZoom ? 0 : drag
         ZStack {
-            Color.black.opacity(1 - min(0.55, abs(activeDrag) / 560)).ignoresSafeArea()
+            Color.black.opacity(1 - min(0.55, abs(drag) / 600)).ignoresSafeArea()
             #if os(iOS)
             TabView(selection: $index) {
                 ForEach(gallery.items.indices, id: \.self) { i in
@@ -42,9 +37,9 @@ struct ImageGallery: View {
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
             .ignoresSafeArea()
-            .offset(y: activeDrag)
-            .scaleEffect(reduced || usesNativeZoom ? 1 : max(0.82, 1 - abs(activeDrag) / 1000))
-            .simultaneousGesture(pullDown, isEnabled: !usesNativeZoom)
+            .offset(y: drag)
+            .scaleEffect(reduced ? 1 : max(0.8, 1 - abs(drag) / 1200))
+            .simultaneousGesture(pullDown)
             .statusBarHidden()
             #else
             GalleryPage(item: gallery.items[index], selected: true, zoomed: $zoomed, notice: $notice).id(index)
@@ -83,11 +78,9 @@ struct ImageGallery: View {
         .tint(.white)
         .onChange(of: index, initial: true) {
             zoomed = false
-            if gallery.items.indices.contains(index) { onSelect(gallery.items[index]) }
             let adjacent = [index - 1, index + 1].compactMap { gallery.items.indices.contains($0) ? gallery.items[$0] : nil }
             if model.online { model.thumbnails.prefetch(adjacent, using: model.server) }
         }
-        .onChange(of: usesNativeZoom) { if usesNativeZoom { drag = 0 } }
         .accessibilityAction(.escape) { dismiss() }
     }
 
@@ -98,8 +91,8 @@ struct ImageGallery: View {
                 drag = event.translation.height
             }
             .onEnded { event in
-                if !zoomed && (drag > 120 || (drag > 36 && event.velocity.height > 600)) { dismiss() }
-                else { withAnimation(reduced ? MausMotion.reducedFade : MausMotion.panel) { drag = 0 } }
+                if !zoomed && (drag > 135 || (drag > 38 && event.velocity.height > 700)) { dismiss() }
+                else { withAnimation(reduced ? nil : MausMotion.panel) { drag = 0 } }
             }
     }
 }

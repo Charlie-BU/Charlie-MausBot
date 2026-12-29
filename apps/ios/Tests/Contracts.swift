@@ -1205,6 +1205,16 @@ private enum Contracts {
         try require(scoped.localHits(in: [long], owner: active, conversation: "older").isEmpty &&
                     search.localHits(in: [long], owner: active, conversation: "hidden").isEmpty,
                     "Scoped offline search respects thread and archive boundaries")
+        let liveGlobal = SearchScope(query: "iPhone", thread: nil, online: true)
+        let liveThread = SearchScope(query: "iPhone", thread: "work", online: true)
+        let liveEmpty = SearchScope(query: "", thread: "work", online: true)
+        try require(liveGlobal.isLoading(fetching: false, completed: nil) &&
+                    liveThread.isLoading(fetching: false, completed: nil) &&
+                    !liveGlobal.isLoading(fetching: false, completed: liveGlobal) &&
+                    liveThread.isLoading(fetching: false, completed: liveGlobal) &&
+                    !liveEmpty.isLoading(fetching: true, completed: nil) &&
+                    !search.isLoading(fetching: true, completed: nil),
+                    "Online global and thread search show loading until the active scope finishes, never when empty or offline")
         var stored = LocalState()
         stored.drafts = ["older": Draft(text: "iPhone 的测试清单"), "private": Draft(text: "iPhone 私信"),
                          "hidden": Draft(text: "iPhone 已归档"), "work": Draft(text: "iPhone 主对话")]

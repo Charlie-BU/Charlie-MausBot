@@ -113,6 +113,7 @@ it("offers no Unpin to someone who cannot change the conversation", async () => 
 it("previews only a text message that still exists", () => {
   expect(pinnedPreview([message({})], "m1", "Pepper")).toEqual(PINS);
   expect(pinnedPreview([message({ role: "user" })], "m1", "Pepper")[0]!.sender).toBe("You");
+  expect(pinnedPreview([message({ text: "# Summary\n**Ship** [plan](https://example.test) `v2`" })], "m1", "Pepper")[0]!.text).toBe("Summary Ship plan v2");
   expect(pinnedPreview([message({})], "gone", "Pepper")).toEqual([]);
   expect(pinnedPreview([message({})], undefined, "Pepper")).toEqual([]);
   expect(pinnedPreview([message({ text: "   " })], "m1", "Pepper")).toEqual([]);

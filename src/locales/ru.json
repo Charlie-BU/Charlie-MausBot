@@ -3404,7 +3404,6 @@
   "botSettings.proposal.chief": "Предлагается шефом — приходит карточкой на подтверждение.",
   "botSettings.proposal.owner": "Только для владельца — никогда не приходит как предложение.",
   "botSettings.simple.close": "Закрыть настройки",
-  "botSettings.simple.tabs": "Настройки бота",
   "botSettings.simple.name": "Имя",
   "botSettings.simple.job": "Задача",
   "botSettings.simple.jobPlaceholder": "Чем он занимается",

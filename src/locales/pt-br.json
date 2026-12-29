@@ -4209,7 +4209,6 @@
   "botSettings.proposal.chief": "O chefe pode propor: chega como um cartão para você confirmar.",
   "botSettings.proposal.owner": "Só o proprietário: nunca chega como proposta.",
   "botSettings.simple.close": "Fechar as configurações",
-  "botSettings.simple.tabs": "Configurações do bot",
   "botSettings.simple.name": "Nome",
   "botSettings.simple.job": "Função",
   "botSettings.simple.jobPlaceholder": "O que ele faz",

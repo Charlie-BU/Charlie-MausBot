@@ -3629,7 +3629,6 @@
   "botSettings.proposal.chief": "비서실장이 제안 가능 — 내가 확인하는 카드로 와요.",
   "botSettings.proposal.owner": "담당자만 가능 — 제안으로 오지 않아요.",
   "botSettings.simple.close": "설정 닫기",
-  "botSettings.simple.tabs": "봇 설정",
   "botSettings.simple.name": "이름",
   "botSettings.simple.job": "하는 일",
   "botSettings.simple.jobPlaceholder": "무엇을 하는지",

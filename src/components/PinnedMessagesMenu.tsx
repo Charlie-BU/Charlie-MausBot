@@ -6,6 +6,7 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { peerLine } from "@/lib/peer-message";
 import { citationPreviewText } from "@/lib/citations";
+import { plainPreviewText } from "@/lib/plain-preview";
 
 export type PinnedPreview = { id: string; sender: string; text: string };
 
@@ -14,7 +15,7 @@ export function pinnedPreview(messages: readonly Message[], pinnedId: string | u
   if (!pinned || pinned.kind !== "text") return [];
   const peer = peers ? peerLine(pinned) : null;
   const sender = pinned.role === "user" ? (peer?.name ?? t("chat.you")) : (pinned.from?.name ?? botName);
-  const text = citationPreviewText(peer?.body ?? pinned.text ?? "").replace(/\s+/g, " ").trim();
+  const text = plainPreviewText(citationPreviewText(peer?.body ?? pinned.text ?? ""));
   return text ? [{ id: pinned.id, sender, text }] : [];
 }
 

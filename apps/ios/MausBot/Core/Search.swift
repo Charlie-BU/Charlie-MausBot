@@ -15,6 +15,10 @@ struct SearchScope: Equatable {
     let thread: String?
     let online: Bool
 
+    func isLoading(fetching: Bool, completed: SearchScope?) -> Bool {
+        !query.isEmpty && online && (fetching || completed != self)
+    }
+
     struct Day: Identifiable {
         let id: Date?
         var hits: [ResultPage.Hit]

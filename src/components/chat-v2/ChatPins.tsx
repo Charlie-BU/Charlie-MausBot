@@ -6,6 +6,7 @@ import { botLineText } from "@/lib/transcript-derivations";
 import { stripLeakedSystemHarnessMessages } from "../../../shared/system-message-guard";
 import { splitTranscriptAttachments } from "@/lib/composer-attachments";
 import { citationPreviewText } from "@/lib/citations";
+import { plainPreviewText } from "@/lib/plain-preview";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, Loader2, Pin, PinOff } from "lucide-react";
 import { reducedMotion } from "@/lib/onboarding";
@@ -82,7 +83,7 @@ export function useChatPins(bot: Bot, history: Map<string, Message>, userName: s
       const legacy = own ? splitTranscriptAttachments(m.text ?? "", true, true, { collapsePastes: true }) : null;
       const text = peer?.body ?? legacy?.display ?? stripLeakedSystemHarnessMessages(botLineText(m));
       return [{ id, sender: peer?.name || m.from?.name || (own ? userName || t("chat.you") : name),
-        text: (citationPreviewText(text).trim() || m.attachments?.find(a => a.kind !== "audio")?.name || legacy?.files[0]?.name || t("attach.gallerySingle")).replace(/\s+/g, " ").slice(0, 512) }];
+        text: (plainPreviewText(citationPreviewText(text)) || m.attachments?.find(a => a.kind !== "audio")?.name || legacy?.files[0]?.name || t("attach.gallerySingle")).replace(/\s+/g, " ").slice(0, 512) }];
     });
   }, [history, loaded, branch, ids, pending, pendingIds, botId, userName, name]);
   return { pins, update, pinnedIds, pendingIds };

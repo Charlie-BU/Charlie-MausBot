@@ -42,14 +42,13 @@ struct DraftFiles: View {
                     CitationCard(citation: citation, draft: true).frame(width: 220)
                 }
                 let files = model.draft.files
-                let message = model.draft.editID ?? ""
-                let originIDs = Set(files.map { AttachmentPreview.originID(message: message, file: $0) })
-                ForEach(Array(files.enumerated()), id: \.element.path) { _, file in
-                    let origin = SheetOrigin(space: attachments, id: AttachmentPreview.originID(message: message, file: file))
+                ForEach(Array(files.enumerated()), id: \.element.path) { index, file in
+                    let origin = SheetOrigin(space: attachments, index: index)
+                    let message = model.draft.editID ?? ""
                     HStack(spacing: 0) {
                         Button {
                             let context = MessageFiles(thread: model.thread, message: message, files: files, ownUpload: true)
-                            preview = AttachmentPreview(file: file, context: context, origin: origin, originIDs: originIDs)
+                            preview = AttachmentPreview(file: file, context: context, origin: origin)
                         } label: {
                             if file.hasThumbnail {
                                 FileThumbnail(file: file, thread: model.thread, message: message, mine: true, maximum: 55)

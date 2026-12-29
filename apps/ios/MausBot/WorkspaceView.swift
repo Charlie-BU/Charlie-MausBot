@@ -33,23 +33,11 @@ enum Panel: Identifiable {
 @MainActor @Observable
 final class Navigation {
     let reader = SpeechReader()
-    var panel: Panel? {
-        didSet {
-            if panel != nil && !openingWithOrigin { panelOrigin = nil }
-        }
-    }
-    var panelOrigin: SheetOrigin?
-    @ObservationIgnored private var openingWithOrigin = false
+    var panel: Panel?
     var previewing: AttachmentPreview?
     @ObservationIgnored var images = ImageInventory(thread: "", messages: [])
-    func open(_ panel: Panel, from origin: SheetOrigin? = nil) {
-        openingWithOrigin = true
-        panelOrigin = origin
-        self.panel = panel
-        openingWithOrigin = false
-    }
-    func preview(_ file: Attachment, in context: MessageFiles, origin: SheetOrigin? = nil, originIDs: Set<String> = []) {
-        previewing = AttachmentPreview(file: file, context: context, origin: origin, originIDs: originIDs, inventory: images)
+    func preview(_ file: Attachment, in context: MessageFiles, origin: SheetOrigin? = nil) {
+        previewing = AttachmentPreview(file: file, context: context, origin: origin, inventory: images)
     }
     var banner: String?
     var cited: Citation?
@@ -94,7 +82,7 @@ struct WorkspaceView: View {
     }
 
     private var drawerMotion: Animation {
-        reduced ? MausMotion.reducedFade : .timingCurve(0.25, 0.5, 0.35, 1, duration: 0.30)
+        reduced ? .linear(duration: 0.12) : .timingCurve(0.25, 0.5, 0.35, 1, duration: 0.30)
     }
 
     var body: some View {
@@ -195,9 +183,8 @@ struct WorkspaceView: View {
             if disconnected { offlineNotice = true }
         }
         .attachmentPreview($router.previewing)
-        .sheet(item: $router.panel, onDismiss: { navigation.panelOrigin = nil }) { panel in
+        .sheet(item: $router.panel) { panel in
             screen(panel)
-                .zoomSheet(from: reduced ? nil : navigation.panelOrigin)
                 #if os(macOS)
                 .frame(minWidth: 350, idealWidth: 382, minHeight: 420, idealHeight: 610)
                 #endif
@@ -234,7 +221,7 @@ struct WorkspaceView: View {
                 }
                 .padding(.leading, 14).plate(16).padding(12)
                 .id(message)
-                .transition(reduced ? .opacity : .unfold)
+                .transition(reduced ? .identity : .unfold)
                 .task(id: message) {
                     try? await Task.sleep(for: .seconds(5))
                     guard !Task.isCancelled else { return }
@@ -255,7 +242,7 @@ struct WorkspaceView: View {
                     IconButton("xmark", "忽略此提醒", size: 12) { workspace.incomingAlert = nil }
                 }.padding(.leading, 14).padding(.trailing, 4).padding(.vertical, 4)
                     .plate(22).padding(.horizontal, 12).padding(.top, 8).id(alert.id)
-                    .transition(reduced ? .opacity : .unfold)
+                    .transition(reduced ? .identity : .unfold)
                     .task(id: alert.id) {
                         do { try await Task.sleep(for: .seconds(6)) } catch { return }
                         if workspace.incomingAlert?.id == alert.id { workspace.incomingAlert = nil }
@@ -267,12 +254,12 @@ struct WorkspaceView: View {
                 }
                 .plate(interactive: true).padding(.top, 8)
                 .accessibilityHint(workspace.lastError ?? "")
-                .transition(reduced ? .opacity : .unfold)
+                .transition(reduced ? .identity : .unfold)
             }
         }
-        .animation(MausMotion.state(MausMotion.menu, reduced: reduced), value: workspace.incomingAlert?.id)
-        .animation(MausMotion.state(MausMotion.menu, reduced: reduced), value: offlineNotice)
-        .animation(MausMotion.state(MausMotion.menu, reduced: reduced), value: notice)
+        .animation(reduced ? nil : MausMotion.menu, value: workspace.incomingAlert?.id)
+        .animation(reduced ? nil : MausMotion.menu, value: offlineNotice)
+        .animation(reduced ? nil : MausMotion.menu, value: notice)
     }
 
     #if os(iOS)

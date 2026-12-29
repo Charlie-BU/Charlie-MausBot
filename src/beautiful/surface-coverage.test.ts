@@ -28,7 +28,7 @@ const surfaces = [
   "bot-access/AccessOverview", "bot-access/AskToChat", "bot-access/PeopleStack", "bot-access/RoomComposer",
   "bot-access/ShareBotButton", "bot-access/ShareBotDialog", "bot-access/ShareControls",
   "bot-panel/LibraryTab", "bot-panel/rows", "bot-settings/AccessSection", "bot-settings/BotApiCard",
-  "bot-settings/BotEditorContext", "bot-settings/BotPanelTabs", "bot-settings/FollowupsSection",
+  "bot-settings/BotEditorContext", "bot-settings/FollowupsSection",
   "bot-settings/HistorySection", "bot-settings/IdentitySection", "bot-settings/ManagedTeamsSettings",
   "bot-settings/MemorySection", "bot-settings/ModelSection", "bot-settings/OrgSkillsCard",
   "bot-settings/OverviewSection", "bot-settings/PackageProvenance", "bot-settings/PermissionsSection",

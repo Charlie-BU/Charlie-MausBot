@@ -16,19 +16,6 @@
 @media (min-width: 1280px) {
   .bui-bot-settings { --bui-bot-expanded: min(612px, 45vw); }
 }
-.bui-bot-filters {
-  --b-glide-radius: var(--b-r-control);
-  height: 34px;
-  flex: none;
-  display: flex;
-  gap: 2px;
-  padding: 3px;
-  border-radius: var(--b-r-card);
-  background: var(--b-inset);
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.bui-bot-filters [role="tab"] { padding-inline: 8px; flex: 1 0 auto; }
 .bui-bot-panes {
   flex: 1;
   min-height: 0;

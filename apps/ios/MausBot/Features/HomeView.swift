@@ -13,7 +13,6 @@ struct HomeView: View {
     @State private var scrolled = false
     @State private var landing = true
     @State private var launched = false
-    @Namespace private var footerSpace
     let visible: Bool
     let compact: Bool
 
@@ -228,22 +227,18 @@ struct HomeView: View {
     private var footer: some View {
         let unread = model.inbox?.rows.contains(where: { $0.unread == true }) == true ||
             model.peers.contains { $0.waiting || (model.companion && $0.showsUnread) }
-        let accountOrigin = SheetOrigin(space: footerSpace, id: "account")
-        let inboxOrigin = SheetOrigin(space: footerSpace, id: "inbox")
-        let connectionsOrigin = SheetOrigin(space: footerSpace, id: "connections")
-        let searchOrigin = SheetOrigin(space: footerSpace, id: "search")
         return HStack(spacing: 8) {
-            IconButton("person.crop.circle", "设备与连接", size: 21) { navigation.open(.account, from: accountOrigin) }
-                .plate(interactive: true).zoomSource(accountOrigin).accessibilityIdentifier("account")
-            IconButton(unread ? "tray.badge" : "tray", "收件箱", size: 19) { navigation.open(.inbox(nil), from: inboxOrigin) }
+            IconButton("person.crop.circle", "设备与连接", size: 21) { navigation.panel = .account }
+                .plate(interactive: true).accessibilityIdentifier("account")
+            IconButton(unread ? "tray.badge" : "tray", "收件箱", size: 19) { navigation.panel = .inbox(nil) }
                 .symbolRenderingMode(.palette)
                 .foregroundStyle(unread ? Palette.accent : Palette.ink, Palette.ink)
                 .accessibilityValue(unread ? "未读" : "")
                 .accessibilityIdentifier("inbox")
-                .plate(interactive: true).zoomSource(inboxOrigin)
-            IconButton("puzzlepiece.extension", "应用与连接", size: 19) { navigation.open(.connections, from: connectionsOrigin) }
-                .plate(interactive: true).zoomSource(connectionsOrigin).accessibilityIdentifier("connections")
-            Button { navigation.open(.search(nil), from: searchOrigin) } label: {
+                .plate(interactive: true)
+            IconButton("puzzlepiece.extension", "应用与连接", size: 19) { navigation.panel = .connections }
+                .plate(interactive: true).accessibilityIdentifier("connections")
+            Button { navigation.panel = .search(nil) } label: {
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass")
                     Text("搜索").lineLimit(1)
@@ -253,7 +248,7 @@ struct HomeView: View {
                 .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 .foregroundStyle(Palette.inkSecondary)
                 .frame(minHeight: 44).padding(.horizontal, 15).contentShape(Capsule())
-            }.plate(interactive: true).zoomSource(searchOrigin)
+            }.plate(interactive: true)
                 .accessibilityShowsLargeContentViewer { Label("搜索", systemImage: "magnifyingglass") }
                 .accessibilityIdentifier("search")
         }

@@ -2801,7 +2801,6 @@
   "botSettings.proposal.chief": "Lider tarafından önerilebilir — onayladığınız bir kart olarak gelir.",
   "botSettings.proposal.owner": "Yalnızca sahip — asla öneri olarak gelmez.",
   "botSettings.simple.close": "Ayarları kapat",
-  "botSettings.simple.tabs": "Bot ayarları",
   "botSettings.simple.name": "İsim",
   "botSettings.simple.job": "Görev",
   "botSettings.simple.jobPlaceholder": "Ne iş yapar",

@@ -4065,7 +4065,6 @@
   "botSettings.proposal.chief": "总协调机器人可提议：会以卡片形式出现，由你确认。",
   "botSettings.proposal.owner": "仅由负责人设置：不会以提议形式出现。",
   "botSettings.simple.close": "关闭设置",
-  "botSettings.simple.tabs": "机器人设置",
   "botSettings.simple.name": "名称",
   "botSettings.simple.job": "职务",
   "botSettings.simple.jobPlaceholder": "它负责做什么",

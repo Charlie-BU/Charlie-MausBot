@@ -6,16 +6,11 @@ enum MausMotion {
     }
 
     static let press = Animation.easeOut(duration: 0.12)
-    static let reducedFade = Animation.easeInOut(duration: 0.15)
     static let message = settle(0.18)
     static let fade = Animation.easeInOut(duration: 0.24)
     static let streamLine = Animation.timingCurve(0.24, 0.54, 0.28, 1, duration: 0.20)
     static let menu = settle(0.20)
     static let panel = settle(0.24)
-
-    static func state(_ regular: Animation = panel, reduced: Bool) -> Animation {
-        reduced ? reducedFade : regular
-    }
 }
 
 private struct DisclosureMask: ViewModifier {
@@ -40,15 +35,6 @@ extension AnyTransition {
 
     static var lift: AnyTransition { .offset(y: 8).combined(with: .opacity) }
     static var unfold: AnyTransition { .offset(y: -7).combined(with: .opacity) }
-
-    static func directionalSlide(forward: Bool, reduced: Bool) -> AnyTransition {
-        if reduced { return .opacity }
-        let delta: CGFloat = forward ? 18 : -18
-        return .asymmetric(
-            insertion: .offset(x: delta).combined(with: .opacity),
-            removal: .offset(x: -delta * 0.6).combined(with: .opacity)
-        )
-    }
 }
 
 private struct WorkingShimmer: ViewModifier {
@@ -112,23 +98,13 @@ struct TouchStyle: ButtonStyle {
 
 struct SheetOrigin {
     let space: Namespace.ID
-    var id: String
-
-    init(space: Namespace.ID, id: String = "0") {
-        self.space = space
-        self.id = id
-    }
-
-    init(space: Namespace.ID, index: Int) {
-        self.space = space
-        self.id = String(index)
-    }
+    var index = 0
 }
 
 extension View {
     @ViewBuilder func zoomSource(_ origin: SheetOrigin) -> some View {
         #if os(iOS)
-        matchedTransitionSource(id: origin.id, in: origin.space)
+        matchedTransitionSource(id: origin.index, in: origin.space)
         #else
         self
         #endif
@@ -137,7 +113,7 @@ extension View {
     @ViewBuilder func zoomSheet(from origin: SheetOrigin?) -> some View {
         #if os(iOS)
         if let origin {
-            navigationTransition(.zoom(sourceID: origin.id, in: origin.space))
+            navigationTransition(.zoom(sourceID: origin.index, in: origin.space))
         } else { self }
         #else
         self

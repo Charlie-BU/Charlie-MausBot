@@ -3802,7 +3802,6 @@
   "botSettings.proposal.chief": "Chief が提案できます — あなたが確認するカードとして届きます。",
   "botSettings.proposal.owner": "オーナーのみ — 提案として届くことはありません。",
   "botSettings.simple.close": "設定を閉じる",
-  "botSettings.simple.tabs": "ボットの設定",
   "botSettings.simple.name": "名前",
   "botSettings.simple.job": "仕事",
   "botSettings.simple.jobPlaceholder": "何をするボットか",

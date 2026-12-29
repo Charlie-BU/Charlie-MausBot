@@ -24,6 +24,38 @@
   box-shadow: var(--b-shadow-hairline);
 }
 
+.md-table th.md-table-th {
+  padding: 9px 14px;
+  background: var(--b-inset);
+  border-bottom: 1px solid var(--b-line);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--b-ink-2);
+  text-align: start;
+  vertical-align: top;
+}
+
+.md-table td.md-table-td {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--b-line-soft);
+  vertical-align: top;
+  overflow-wrap: break-word;
+  transition: background-color 120ms var(--b-ease);
+}
+
+.md-table :is(th.md-table-th, td.md-table-td):not(:last-child) {
+  border-inline-end: 1px solid var(--b-line-soft);
+}
+
+.md-table tbody tr:last-child td.md-table-td,
+.md-table thead:last-child tr:last-child th.md-table-th {
+  border-bottom: 0;
+}
+
+.md-table tbody tr:hover td.md-table-td {
+  background: var(--b-hover);
+}
+
 .v2-body > [data-citation-source] > .chat-md > :is(.chat-table:first-child, .chat-code-block:first-child) {
   margin-block-start: 2px;
 }

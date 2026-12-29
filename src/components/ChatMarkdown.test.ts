@@ -371,7 +371,7 @@ describe("repaired tables", () => {
     }));
     expect(html).toContain('tracking-[-0.005em]">Pros | Cons</h2>');
     expect(html.match(/<table\b/g)).toHaveLength(1);
-    expect(html).toContain(">a | b</span>");
+    expect(html).toContain(">a | b</th>");
     expect(html.match(/<th\b/g)).toHaveLength(2);
   });
 

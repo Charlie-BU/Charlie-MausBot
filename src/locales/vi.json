@@ -2801,7 +2801,6 @@
   "botSettings.proposal.chief": "Chief có thể đề xuất — xuất hiện dưới dạng thẻ để bạn xác nhận.",
   "botSettings.proposal.owner": "Chỉ dành cho chủ sở hữu — không bao giờ xuất hiện dưới dạng đề xuất.",
   "botSettings.simple.close": "Đóng cài đặt",
-  "botSettings.simple.tabs": "Cài đặt bot",
   "botSettings.simple.name": "Tên",
   "botSettings.simple.job": "Công việc",
   "botSettings.simple.jobPlaceholder": "Những việc bot thực hiện",

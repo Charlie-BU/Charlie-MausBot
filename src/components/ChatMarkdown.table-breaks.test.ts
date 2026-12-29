@@ -1,14 +1,8 @@
 // @vitest-environment happy-dom
-import { act, createElement } from "react";
-import { createRoot } from "react-dom/client";
+import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterEach, expect, it, vi } from "vitest";
-import { setLocale } from "@/lib/i18n";
+import { expect, it } from "vitest";
 import { ChatMarkdown } from "./ChatMarkdown";
-
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-
-afterEach(() => vi.restoreAllMocks());
 
 const table = (value: string) => `| Result |\n| --- |\n| ${value} |`;
 const render = (text: string) => {
@@ -67,23 +61,8 @@ it.each([
   ["First<br/><br/>Second", "First\n\nSecond"],
   ["**First**<br />[Second](https://example.test)", "First\nSecond"],
   ["**First<br />Second**", "First\nSecond"],
-])("copies the visible line breaks from %s without extra blank lines", async (source, copied) => {
-  setLocale("en");
-  const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
-  const host = document.createElement("div");
-  document.body.append(host);
-  const root = createRoot(host);
-  try {
-    await act(async () => root.render(createElement(ChatMarkdown, { text: table(source) })));
-    const content = host.querySelector("td .whitespace-pre-wrap")!.cloneNode(true) as HTMLElement;
-    for (const br of content.querySelectorAll("br")) br.replaceWith(document.createTextNode("\n"));
-    expect(content.textContent).toBe(copied);
-    const button = host.querySelector<HTMLButtonElement>('button[aria-label="Copy results as CSV"]');
-    expect(button).not.toBeNull();
-    await act(async () => button!.click());
-    expect(writeText).toHaveBeenCalledWith(`Result\r\n"${copied}"`);
-  } finally {
-    await act(async () => root.unmount());
-    host.remove();
-  }
+])("preserves visible line breaks from %s without extra blank lines", (source, expected) => {
+  const content = render(table(source)).querySelector("td")!.cloneNode(true) as HTMLElement;
+  for (const br of content.querySelectorAll("br")) br.replaceWith(document.createTextNode("\n"));
+  expect(content.textContent).toBe(expected);
 });

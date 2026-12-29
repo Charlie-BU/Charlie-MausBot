@@ -88,3 +88,28 @@ it("restores the confirmed state and reports a rejected pin change", async () =>
     fixture.close();
   }
 });
+
+it("strips Markdown formatting from pinned message previews", async () => {
+  const markdown: Message = {
+    id: "m-md",
+    role: "bot",
+    kind: "text",
+    text: "# 🌙 晚间复盘\n**明天是截止日。** 查看 [文档](https://example.test) 和 `build`",
+    at: 2,
+  };
+  api.mockImplementation(() => Promise.resolve({ messages: [markdown] }));
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  function MarkdownFixture() {
+    const bot = { id: "bot", threadId: "thread", name: "Daymark", tasks: [{ threadId: "thread", pinnedMessageIds: [markdown.id] }] } as Bot;
+    const { pins, pendingIds } = useChatPins(bot, new Map([[markdown.id, markdown]]), undefined, true);
+    return createElement(ChatPins, { pins, pendingIds, jump: () => {} });
+  }
+  try {
+    await act(async () => root.render(createElement(MarkdownFixture)));
+    expect(row()?.textContent).toBe("Daymark: 🌙 晚间复盘 明天是截止日。 查看 文档 和 build");
+  } finally {
+    act(() => root.unmount());
+    container.remove();
+  }
+});

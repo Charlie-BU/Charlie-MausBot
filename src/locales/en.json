@@ -4475,7 +4475,6 @@
   "botSettings.proposal.chief": "Chief-proposable: arrives as a card you confirm.",
   "botSettings.proposal.owner": "Owner-only: never arrives as a proposal.",
   "botSettings.simple.close": "Close settings",
-  "botSettings.simple.tabs": "Bot settings",
   "botSettings.simple.name": "Name",
   "botSettings.simple.job": "Job",
   "botSettings.simple.jobPlaceholder": "What it does",

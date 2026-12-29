@@ -3362,7 +3362,6 @@
   "botSettings.proposal.chief": "Propozycja od szefa sztabu — pojawia się jako karta do potwierdzenia.",
   "botSettings.proposal.owner": "Tylko właściciel — nigdy nie przychodzi jako propozycja.",
   "botSettings.simple.close": "Zamknij ustawienia",
-  "botSettings.simple.tabs": "Ustawienia bota",
   "botSettings.simple.name": "Nazwa",
   "botSettings.simple.job": "Funkcja",
   "botSettings.simple.jobPlaceholder": "Czym się zajmuje",

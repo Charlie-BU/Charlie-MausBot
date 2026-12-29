@@ -39,7 +39,6 @@ struct ChatView: View {
     @ScaledMetric(relativeTo: .body) private var requestHeight: CGFloat = 160
     @State private var resultJob: Task<Void, Never>?
     @State private var observedThread = ""
-    @Namespace private var headerSpace
     private let tail = "latest-row"
     private let coordinateSpace = "chat"
 
@@ -81,9 +80,9 @@ struct ChatView: View {
         VStack(spacing: 0) {
             timeline
                 .floatingBar(.top) {
-                    if showsToolbar && (model.linkedTitle == nil || showsPin) { topBar.transition(reduced ? .opacity : .unfold) }
+                    if showsToolbar && (model.linkedTitle == nil || showsPin) { topBar.transition(reduced ? .identity : .unfold) }
                 }
-                .animation(MausMotion.state(MausMotion.menu, reduced: reduced), value: showsToolbar)
+                .animation(reduced ? nil : MausMotion.menu, value: showsToolbar)
                 .floatingBar(.bottom) {
                     VStack(spacing: 0) {
                         WorkDisclosure(expanded: needsProgress) {
@@ -124,7 +123,7 @@ struct ChatView: View {
         .overlayPreferenceValue(BubbleActionKey.self) { menu in
             if let menu, actions != nil {
                 FloatingBubbleActions(menu: menu, bottom: draftFrame.minY, top: showsToolbar ? (showsPin ? 114 : 64) : 0) {
-                    withAnimation(MausMotion.state(MausMotion.menu, reduced: reduced)) { actions = nil }
+                    withAnimation(reduced ? nil : MausMotion.menu) { actions = nil }
                 }
             }
         }
@@ -215,8 +214,6 @@ struct ChatView: View {
     private var topBar: some View {
         let shift = peer.isGroup ? 0 : min(24, max(0, (344 - width) / 2))
         let available = peer.isGroup ? width - 126 : width - 216 + 2 * shift
-        let modelOrigin = SheetOrigin(space: headerSpace, id: "model")
-        let profileOrigin = SheetOrigin(space: headerSpace, id: "profile")
         return VStack(spacing: 6) {
             if model.linkedTitle == nil {
                 ZStack {
@@ -226,10 +223,10 @@ struct ChatView: View {
                             model.listVisible = true
                         }.plate(interactive: true).accessibilityIdentifier("open-list")
                         if !peer.isGroup {
-                            Button { navigation.open(.models(peer), from: modelOrigin) } label: {
+                            Button { navigation.panel = .models(peer) } label: {
                                 EngineMark(selection: peer.modelSelection)
                                     .frame(width: 44, height: 44).contentShape(Circle())
-                            }.plate(interactive: true).zoomSource(modelOrigin).accessibilityIdentifier("model")
+                            }.plate(interactive: true).accessibilityIdentifier("model")
                                 .accessibilityLabel(peer.modelSelection?.model ?? "模型")
                         }
                         Spacer()
@@ -241,9 +238,9 @@ struct ChatView: View {
                         if peer.isGroup {
                             chatTitle.accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
                         } else {
-                            Button { navigation.open(.profile(peer), from: profileOrigin) } label: { chatTitle }
+                            Button { navigation.panel = .profile(peer) } label: { chatTitle }
                         }
-                    }.plate(interactive: !peer.isGroup).zoomSource(profileOrigin).frame(maxWidth: min(196, max(70, available))).offset(x: shift)
+                    }.plate(interactive: !peer.isGroup).frame(maxWidth: min(196, max(70, available))).offset(x: shift)
                         .accessibilityShowsLargeContentViewer { Text(peer.name) }
                         .accessibilityLabel(peer.name + "，" + expression.label)
                         .accessibilityIdentifier("identity")
@@ -268,12 +265,12 @@ struct ChatView: View {
                             .disabled(!model.online || model.updating.contains("pin-" + pin))
                     }
                 }.padding(.leading, 14).plate(14)
-                    .transition(reduced ? .opacity : .unfold)
+                    .transition(reduced ? .identity : .unfold)
             }
         }
         .glassGroup()
         .padding(.horizontal, 10).padding(.top, 10).padding(.bottom, 8)
-        .animation(MausMotion.state(MausMotion.panel, reduced: reduced), value: showsPin)
+        .animation(reduced ? nil : MausMotion.panel, value: showsPin)
     }
 
     private var anchorsBottom: Bool {
@@ -730,11 +727,11 @@ struct ChatView: View {
                         else if pendingCount > 0 { Text("\(pendingCount) 条新消息").font(.footnote) }
                     }.padding(.horizontal, 15).frame(minHeight: 44).plate(interactive: true)
                 }.accessibilityLabel("回到最新消息").accessibilityIdentifier("jump-to-latest").padding(.bottom, 10)
-                .transition(reduced ? .opacity : .lift)
+                .transition(reduced ? .identity : .lift)
             }
         }
-        .animation(MausMotion.state(MausMotion.menu, reduced: reduced), value: latestVisible)
-        .animation(MausMotion.state(MausMotion.message, reduced: reduced), value: pendingCount)
+        .animation(reduced ? nil : MausMotion.menu, value: latestVisible)
+        .animation(reduced ? nil : MausMotion.message, value: pendingCount)
     }
 
     private func releaseSwipe() {
@@ -766,7 +763,7 @@ struct ChatView: View {
                 }
             }
             if !expanded && timelineHeight < 340 { navigation.focusedComposer = nil }
-            withAnimation(MausMotion.state(MausMotion.menu, reduced: reduced)) {
+            withAnimation(reduced ? nil : MausMotion.menu) {
                 actions = expanded ? nil : itemID
             }
         }

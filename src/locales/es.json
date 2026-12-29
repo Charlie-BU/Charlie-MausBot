@@ -3142,7 +3142,6 @@
   "botSettings.proposal.chief": "El jefe de gabinete puede proponerlo: llega como una tarjeta que confirmas.",
   "botSettings.proposal.owner": "Solo el propietario: nunca llega como propuesta.",
   "botSettings.simple.close": "Cerrar la configuración",
-  "botSettings.simple.tabs": "Configuración del bot",
   "botSettings.simple.name": "Nombre",
   "botSettings.simple.job": "Función",
   "botSettings.simple.jobPlaceholder": "Qué hace",

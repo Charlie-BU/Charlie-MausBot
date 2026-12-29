@@ -3962,7 +3962,6 @@
   "botSettings.proposal.chief": "可由幕僚長提議，會以卡片形式送來讓你確認。",
   "botSettings.proposal.owner": "僅限擁有者，不會以提議形式送來。",
   "botSettings.simple.close": "關閉設定",
-  "botSettings.simple.tabs": "機器人設定",
   "botSettings.simple.name": "名稱",
   "botSettings.simple.job": "職務",
   "botSettings.simple.jobPlaceholder": "它負責做什麼",

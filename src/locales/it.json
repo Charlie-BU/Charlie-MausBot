@@ -3299,7 +3299,6 @@
   "botSettings.proposal.chief": "Proponibile dal capo di gabinetto — arriva come una scheda che confermi.",
   "botSettings.proposal.owner": "Solo il proprietario — non arriva mai come proposta.",
   "botSettings.simple.close": "Chiudi impostazioni",
-  "botSettings.simple.tabs": "Impostazioni del bot",
   "botSettings.simple.name": "Nome",
   "botSettings.simple.job": "Mansione",
   "botSettings.simple.jobPlaceholder": "Cosa fa",
