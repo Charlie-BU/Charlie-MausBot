@@ -49,6 +49,11 @@ struct ChatView: View {
     }
     private var showsToolbar: Bool { availableHeight >= 208 && timelineHeight >= minimumHeightForToolbar }
     private var showsPin: Bool { showsToolbar && timelineHeight >= minimumHeightForToolbar + 50 && !model.pinnedMessages.isEmpty }
+    private var topVisibleEdge: CGFloat {
+        guard showsToolbar else { return 0 }
+        if model.linkedTitle == nil { return showsPin ? 100 : 52 }
+        return showsPin ? 44 : 0
+    }
 
     private var needsProgress: Bool {
         !model.listVisible && model.working && !model.history.latestRequestStopped &&
@@ -340,6 +345,21 @@ struct ChatView: View {
                     if !follow && !model.loading, let latest = model.history.messages.last, !latest.isMine,
                        latest.kind == "text" || latest.card != nil { pendingCount += 1 }
                 }
+                .onChange(of: model.displayed.revision) {
+                    settleViewport(proxy)
+                }
+                .onChange(of: model.listVisible) { wasHidden, nowHidden in
+                    if wasHidden && !nowHidden { settleViewport(proxy, force: true) }
+                }
+                .onChange(of: scenePhase) { _, active in
+                    if active == .active && !model.listVisible { settleViewport(proxy) }
+                }
+                .onChange(of: draftFrame.height) { before, after in
+                    if before == 0 && after > 0 { settleViewport(proxy, force: true) }
+                }
+                .onChange(of: showsPin) {
+                    if anchorsBottom && phase == .idle { settleViewport(proxy) }
+                }
                 .task(id: model.focus?.id) {
                     guard let target = model.focus, target.thread == model.thread else { flash = nil; return }
                     follow = false
@@ -512,6 +532,11 @@ struct ChatView: View {
         return ids
     }
 
+    private struct ScrollKey: Hashable {
+        let fullSlices: Set<String>
+        let populated: Bool
+    }
+
     private func messageScroll(_ rows: [TimelineRow], fullSlices: Set<String>, proxy: ScrollViewProxy) -> some View {
         var items: [TimelineItem] = []
         items.reserveCapacity(rows.count)
@@ -530,6 +555,7 @@ struct ChatView: View {
             items.append(TimelineItem(id: row.id, rowIndex: index, row: row, slice: nil))
         }
         let space = coordinateSpace
+        let topEdge = topVisibleEdge
         let bottomEdge = draftFrame.minY
         let canPage = model.displayed.hasMore
         let needsOffsets = ScrollBand.needsOffsets(following: anchorsBottom, phase: phase)
@@ -557,13 +583,19 @@ struct ChatView: View {
                         }
                         .onAppear {
                             position.appear(item.row.anchor)
+                            position.itemAppeared(item.id)
                             guard model.online, !model.listVisible, navigation.images.thread == model.thread else { return }
                             model.thumbnails.prefetch(navigation.images.near(item.row.anchor), using: model.server)
                         }
-                        .onDisappear { position.forget(item.row.anchor) }
+                        .onDisappear {
+                            position.forget(item.row.anchor)
+                            position.itemDisappeared(item.id)
+                        }
                         .id(item.id)
                     } else if case .message(let message) = item.row {
                         bubble(message, itemID: item.id, slice: item.slice)
+                            .onAppear { position.itemAppeared(item.id) }
+                            .onDisappear { position.itemDisappeared(item.id) }
                             .id(item.id)
                     }
                 }
@@ -572,7 +604,7 @@ struct ChatView: View {
                     // Lazy estimates can temporarily overstate the remaining distance after a work step expands.
                     .onGeometryChange(for: Bool.self) { geometry in
                         let end = geometry.frame(in: .named(space)).maxY
-                        return bottomEdge > 0 && end > 0 && end <= bottomEdge + 8
+                        return TailVisibility.isVisible(tailMaxY: end, topEdge: topEdge, bottomEdge: bottomEdge)
                     } action: { endVisible = $0 }
                     .onAppear { tailAppearances += 1 }
                     .onDisappear {
@@ -642,14 +674,33 @@ struct ChatView: View {
             }
             if next == .idle && atTail && !model.browsing && model.focus == nil { resumeFollowing() }
             if next == .idle && anchorsBottom && !atTail { keepLatest(proxy) }
+            if next == .idle && !position.hasVisibleItem { settleViewport(proxy) }
         }
         .transition(.identity)
-        .id(fullSlices)
+        .id(ScrollKey(fullSlices: fullSlices, populated: !rows.isEmpty))
     }
 
-    private func keepLatest(_ proxy: ScrollViewProxy) {
-        position.pinTail(tail, proxy: proxy) {
-            anchorsBottom && phase == .idle && !endVisible && !model.listVisible
+    private func keepLatest(_ proxy: ScrollViewProxy, force: Bool = false) {
+        position.pinTail(
+            tail,
+            proxy: proxy,
+            force: force,
+            ifFollowing: { anchorsBottom && phase == .idle && !model.listVisible && !restoringSlice && !model.rows.isEmpty },
+            tailVisible: { endVisible },
+            hasVisibleItems: { position.hasVisibleItem }
+        )
+    }
+
+    private func settleViewport(_ proxy: ScrollViewProxy, force: Bool = false) {
+        guard !model.rows.isEmpty, !model.listVisible, phase == .idle, !restoringSlice else { return }
+        if anchorsBottom {
+            keepLatest(proxy, force: force)
+        } else if model.focus == nil, !model.loadingOlder, !position.reloading {
+            position.recoverViewport(
+                force: force,
+                ifIdle: { !anchorsBottom && phase == .idle && !model.listVisible && model.focus == nil && !model.loadingOlder && !position.reloading && !restoringSlice && !model.rows.isEmpty },
+                hasVisibleItems: { position.hasVisibleItem }
+            )
         }
     }
 

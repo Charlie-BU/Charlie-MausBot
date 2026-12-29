@@ -21,6 +21,34 @@ struct ScrollBand: Equatable {
     }
 }
 
+struct TimelineScrollBounds: Equatable {
+    let lower: CGFloat
+    let upper: CGFloat
+
+    init(contentHeight: CGFloat, viewportHeight: CGFloat, topInset: CGFloat, bottomInset: CGFloat) {
+        lower = -topInset
+        upper = max(lower, contentHeight + bottomInset - viewportHeight)
+    }
+
+    func clamped(_ offsetY: CGFloat) -> CGFloat {
+        min(upper, max(lower, offsetY))
+    }
+
+    func isOutOfBounds(_ offsetY: CGFloat, tolerance: CGFloat = 1) -> Bool {
+        offsetY < lower - tolerance || offsetY > upper + tolerance
+    }
+
+    func isAtBottom(_ offsetY: CGFloat, tolerance: CGFloat = 2) -> Bool {
+        abs(offsetY - upper) <= tolerance
+    }
+}
+
+enum TailVisibility {
+    static func isVisible(tailMaxY end: CGFloat, topEdge: CGFloat, bottomEdge: CGFloat) -> Bool {
+        bottomEdge > topEdge && end > topEdge && end <= bottomEdge + 8
+    }
+}
+
 @MainActor
 final class TimelinePosition {
     var requestedBefore: String?
@@ -30,30 +58,164 @@ final class TimelinePosition {
     private var anchors: [String: CGRect] = [:]
     private var appearanceCounts: [String: Int] = [:]
     private(set) var appearedIDs: Set<String> = []
+    private var visibleItemCounts: [String: Int] = [:]
+    var hasVisibleItem: Bool { !visibleItemCounts.isEmpty }
     private var held: (raw: String, y: CGFloat, alignment: UnitPoint)?
     private var tailTick: Task<Void, Never>?
+    private var tailTicket: UUID?
     var jumping: UUID?
 
     func cancelFollowing() {
         tailTick?.cancel()
         tailTick = nil
+        tailTicket = nil
         jumping = nil
     }
 
-    func pinTail(_ id: String, proxy: ScrollViewProxy, ifFollowing allowed: @escaping @MainActor () -> Bool) {
-        #if os(iOS)
-        guard held == nil, tailTick == nil, jumping == nil else { return }
+    func itemAppeared(_ id: String) {
+        visibleItemCounts[id, default: 0] += 1
+    }
+
+    func itemDisappeared(_ id: String) {
+        guard let count = visibleItemCounts[id] else { return }
+        if count > 1 { visibleItemCounts[id] = count - 1 }
+        else { visibleItemCounts[id] = nil }
+    }
+
+    #if os(iOS)
+    private func scheduleSettle(force: Bool, _ work: @escaping @MainActor (UUID) async -> Void) {
+        guard held == nil, jumping == nil else { return }
+        if force {
+            tailTick?.cancel()
+            tailTick = nil
+            tailTicket = nil
+        } else if tailTick != nil {
+            return
+        }
+        let ticket = UUID()
+        tailTicket = ticket
         tailTick = Task { @MainActor [weak self] in
             guard let self else { return }
-            await nextFrame()
-            guard !Task.isCancelled else { return }
-            tailTick = nil
-            guard held == nil, jumping == nil, allowed(), scroll?.isTracking != true,
-                  scroll?.isDragging != true, scroll?.isDecelerating != true else { return }
-            // SwiftUI safe-area bars and the keyboard may occlude part of UIKit's visible bounds.
-            var update = Transaction(animation: nil)
-            update.disablesAnimations = true
-            withTransaction(update) { proxy.scrollTo(id, anchor: .bottom) }
+            defer {
+                if self.tailTicket == ticket {
+                    self.tailTick = nil
+                    self.tailTicket = nil
+                }
+            }
+            await work(ticket)
+        }
+    }
+
+    private func liveScrollView() -> UIScrollView? {
+        guard let view = scroll, view.window != nil else { return nil }
+        return view
+    }
+
+    private func bounds(of view: UIScrollView) -> TimelineScrollBounds? {
+        guard view.bounds.height > 0, view.contentSize.height > 0 else { return nil }
+        return TimelineScrollBounds(
+            contentHeight: view.contentSize.height,
+            viewportHeight: view.bounds.height,
+            topInset: view.adjustedContentInset.top,
+            bottomInset: view.adjustedContentInset.bottom
+        )
+    }
+
+    private func nudgeViewport(_ view: UIScrollView, to targetY: CGFloat, via nudgeY: CGFloat, ticket: UUID, allowed: @MainActor () -> Bool) async {
+        // Cross a CoreAnimation frame boundary so SwiftUI does not coalesce the 1pt offset delta away before LazyVStack materializes cells.
+        UIView.performWithoutAnimation {
+            view.setContentOffset(CGPoint(x: view.contentOffset.x, y: nudgeY), animated: false)
+            view.layoutIfNeeded()
+        }
+        await nextFrame()
+        guard !Task.isCancelled, tailTicket == ticket, held == nil, jumping == nil, allowed(),
+              view.window != nil, !view.isTracking, !view.isDragging, !view.isDecelerating else { return }
+        UIView.performWithoutAnimation {
+            view.setContentOffset(CGPoint(x: view.contentOffset.x, y: targetY), animated: false)
+            view.layoutIfNeeded()
+        }
+    }
+    #endif
+
+    func pinTail(
+        _ id: String,
+        proxy: ScrollViewProxy,
+        force: Bool = false,
+        ifFollowing allowed: @escaping @MainActor () -> Bool,
+        tailVisible: @escaping @MainActor () -> Bool = { false },
+        hasVisibleItems: @escaping @MainActor () -> Bool = { true }
+    ) {
+        #if os(iOS)
+        scheduleSettle(force: force) { ticket in
+            var settled = 0
+            for _ in 0..<8 {
+                await self.nextFrame()
+                guard !Task.isCancelled, self.tailTicket == ticket else { return }
+                guard self.held == nil, self.jumping == nil, allowed(), self.scroll?.isTracking != true,
+                      self.scroll?.isDragging != true, self.scroll?.isDecelerating != true else { return }
+                let view = self.liveScrollView()
+                let bounds = view.flatMap(self.bounds(of:))
+                let offsetY = view?.contentOffset.y ?? 0
+                let atBottom = bounds?.isAtBottom(offsetY) ?? tailVisible()
+                let outOfBounds = bounds?.isOutOfBounds(offsetY) ?? false
+                let blank = !hasVisibleItems()
+                let needsFix = !tailVisible() || !atBottom || outOfBounds || blank
+
+                if needsFix {
+                    settled = 0
+                    if let view, let bounds {
+                        let targetY = bounds.upper
+                        if abs(view.contentOffset.y - targetY) > 1 {
+                            UIView.performWithoutAnimation {
+                                view.setContentOffset(CGPoint(x: view.contentOffset.x, y: targetY), animated: false)
+                                view.layoutIfNeeded()
+                            }
+                        } else if blank {
+                            let nudgeY = targetY > bounds.lower ? targetY - 1 : targetY + 1
+                            await self.nudgeViewport(view, to: targetY, via: nudgeY, ticket: ticket, allowed: allowed)
+                            guard !Task.isCancelled, self.tailTicket == ticket, allowed() else { return }
+                        }
+                    }
+                    // SwiftUI safe-area bars and the keyboard may occlude part of UIKit's visible bounds.
+                    var update = Transaction(animation: nil)
+                    update.disablesAnimations = true
+                    withTransaction(update) { proxy.scrollTo(id, anchor: .bottom) }
+                } else {
+                    settled += 1
+                    if settled >= 2 { return }
+                }
+            }
+        }
+        #endif
+    }
+
+    func recoverViewport(
+        force: Bool = false,
+        ifIdle allowed: @escaping @MainActor () -> Bool,
+        hasVisibleItems: @escaping @MainActor () -> Bool
+    ) {
+        #if os(iOS)
+        scheduleSettle(force: force) { ticket in
+            for _ in 0..<4 {
+                await self.nextFrame()
+                guard !Task.isCancelled, self.tailTicket == ticket else { return }
+                guard self.held == nil, self.jumping == nil, allowed(), self.scroll?.isTracking != true,
+                      self.scroll?.isDragging != true, self.scroll?.isDecelerating != true else { return }
+                guard let view = self.liveScrollView(), let bounds = self.bounds(of: view) else { continue }
+                let currentY = view.contentOffset.y
+                if bounds.isOutOfBounds(currentY) {
+                    let clampedY = bounds.clamped(currentY)
+                    UIView.performWithoutAnimation {
+                        view.setContentOffset(CGPoint(x: view.contentOffset.x, y: clampedY), animated: false)
+                        view.layoutIfNeeded()
+                    }
+                } else if !hasVisibleItems() {
+                    let nudgeY = currentY < bounds.upper ? currentY + 1 : currentY - 1
+                    await self.nudgeViewport(view, to: currentY, via: nudgeY, ticket: ticket, allowed: allowed)
+                } else {
+                    return
+                }
+            }
         }
         #endif
     }
@@ -194,14 +356,24 @@ struct TimelineProbe: UIViewRepresentable {
 
     final class Marker: UIView {
         weak var position: TimelinePosition?
-        override func didMoveToWindow() {
-            super.didMoveToWindow()
+
+        func attach() {
             guard window != nil else { return }
             var container = superview
             while let view = container {
                 if let scroll = view as? UIScrollView { position?.scroll = scroll; return }
                 container = view.superview
             }
+        }
+
+        override func didMoveToSuperview() {
+            super.didMoveToSuperview()
+            attach()
+        }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            attach()
         }
     }
 
@@ -214,6 +386,7 @@ struct TimelineProbe: UIViewRepresentable {
 
     func updateUIView(_ view: Marker, context: Context) {
         view.position = position
+        view.attach()
     }
 }
 #endif

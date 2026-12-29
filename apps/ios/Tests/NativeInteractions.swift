@@ -117,6 +117,68 @@ final class NativeInteractions: XCTestCase {
         XCTAssertTrue(band(-60, content: 230).bottom)
         XCTAssertEqual(band(600), band(600, content: 2_025, height: 430))
         XCTAssertEqual(band(1_290), band(1_660, height: 430))
+
+        let tall = TimelineScrollBounds(contentHeight: 5_000, viewportHeight: 800, topInset: 114, bottomInset: 90)
+        XCTAssertEqual(tall.lower, -114)
+        XCTAssertEqual(tall.upper, 4_290)
+        XCTAssertTrue(tall.isAtBottom(4_290))
+        XCTAssertFalse(tall.isAtBottom(4_200))
+        XCTAssertTrue(tall.isOutOfBounds(6_000))
+        XCTAssertTrue(tall.isOutOfBounds(-200))
+        XCTAssertEqual(tall.clamped(6_000), 4_290)
+        XCTAssertEqual(tall.clamped(-200), -114)
+
+        let short = TimelineScrollBounds(contentHeight: 200, viewportHeight: 800, topInset: 114, bottomInset: 90)
+        XCTAssertEqual(short.lower, -114)
+        XCTAssertEqual(short.upper, -114)
+        XCTAssertTrue(short.isAtBottom(-114))
+        XCTAssertTrue(short.isOutOfBounds(400))
+        XCTAssertEqual(short.clamped(400), -114)
+
+        XCTAssertTrue(TailVisibility.isVisible(tailMaxY: 740, topEdge: 100, bottomEdge: 740))
+        XCTAssertTrue(TailVisibility.isVisible(tailMaxY: 180, topEdge: 100, bottomEdge: 740))
+        XCTAssertFalse(TailVisibility.isVisible(tailMaxY: 50, topEdge: 100, bottomEdge: 740))
+        XCTAssertFalse(TailVisibility.isVisible(tailMaxY: -20, topEdge: 100, bottomEdge: 740))
+        XCTAssertFalse(TailVisibility.isVisible(tailMaxY: 760, topEdge: 100, bottomEdge: 740))
+        XCTAssertFalse(TailVisibility.isVisible(tailMaxY: 180, topEdge: 100, bottomEdge: 0))
+
+        let position = TimelinePosition()
+        XCTAssertFalse(position.hasVisibleItem)
+        position.itemAppeared("m1#0")
+        position.itemAppeared("m1#0")
+        position.itemDisappeared("m1#0")
+        XCTAssertTrue(position.hasVisibleItem)
+        position.itemDisappeared("m1#0")
+        XCTAssertFalse(position.hasVisibleItem)
+    }
+
+    func testTimelinePositionRecoversOvershotViewport() async throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let old = scene.keyWindow
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 390, height: 800)
+        let scroll = UIScrollView(frame: window.bounds)
+        scroll.contentInset = UIEdgeInsets(top: 114, left: 0, bottom: 90, right: 0)
+        scroll.contentSize = CGSize(width: 390, height: 2_000)
+        scroll.contentOffset = CGPoint(x: 0, y: 4_500)
+        let host = UIViewController()
+        host.view.addSubview(scroll)
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        defer {
+            window.isHidden = true
+            window.windowScene = nil
+            old?.makeKey()
+        }
+
+        let position = TimelinePosition()
+        position.scroll = scroll
+        position.recoverViewport(force: true, ifIdle: { true }, hasVisibleItems: { false })
+        for _ in 0..<20 where scroll.contentOffset.y > 1_300 {
+            try await Task.sleep(for: .milliseconds(16))
+        }
+        let expectedUpper = scroll.contentSize.height + scroll.adjustedContentInset.bottom - scroll.bounds.height
+        XCTAssertEqual(scroll.contentOffset.y, expectedUpper, accuracy: 2)
     }
 
     func testIMEListsLongTailAndCaret() async throws {
