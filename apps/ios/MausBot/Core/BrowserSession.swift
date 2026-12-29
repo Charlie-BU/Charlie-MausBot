@@ -500,7 +500,16 @@ final class BrowserSession {
     private let companion: Bool
     private let previewMode: Bool
 
-    private(set) var phase: Phase = .connecting
+    private(set) var phase: Phase = .connecting {
+        didSet {
+            switch phase {
+            case .asleep, .unavailable:
+                closeKeyboardBar()
+            case .connecting, .starting, .live:
+                break
+            }
+        }
+    }
     private(set) var frame: CGImage?
     private(set) var viewport = CGSize(width: 1280, height: 800)
     private(set) var tabs: [BrowserTab] = []
@@ -508,8 +517,6 @@ final class BrowserSession {
     private(set) var control: BrowserControlState?
     private(set) var takeState: TakeState = .none
     private(set) var banner: String?
-    private(set) var isFullScreen = false
-    private(set) var prefersLandscape = false
     private(set) var showingKeyboardBar = false
     private(set) var secretInputMode = false
 
@@ -591,7 +598,7 @@ final class BrowserSession {
     }
 
     var isControlling: Bool {
-        isFullScreen && phase == .live && control?.controlling == true
+        phase == .live && control?.controlling == true
     }
 
     var activeDialog: BrowserDialog? {
@@ -667,37 +674,12 @@ final class BrowserSession {
         }
     }
 
-    func enterFullScreen(landscape: Bool = false, takeControlAfter: Bool = false) {
-        isFullScreen = true
-        if landscape { prefersLandscape = true }
-        if phase == .asleep || (phase != .live && phase != .connecting && phase != .starting) {
-            reconnect()
-        }
-        if takeControlAfter {
-            takeControl()
-        }
-    }
-
-    func exitFullScreen() {
-        showingKeyboardBar = false
-        secretInputMode = false
-        prefersLandscape = false
-        if control?.controlling == true || control?.owned == true || takeState == .pending || takeState == .slow {
-            handBack()
-        }
-        isFullScreen = false
-    }
-
-    func setLandscape(_ enabled: Bool) {
-        guard isFullScreen else {
-            enterFullScreen(landscape: enabled, takeControlAfter: false)
+    func toggleKeyboardBar(secret: Bool = false) {
+        guard phase == .live else { return }
+        if control?.held == true && control?.owned != true {
+            banner = "其他人正在操作此浏览器。"
             return
         }
-        prefersLandscape = enabled
-    }
-
-    func toggleKeyboardBar(secret: Bool = false) {
-        guard isFullScreen else { return }
         if showingKeyboardBar && secretInputMode == secret {
             showingKeyboardBar = false
             secretInputMode = false
@@ -731,10 +713,6 @@ final class BrowserSession {
     }
 
     func takeControl() {
-        guard isFullScreen else {
-            enterFullScreen(landscape: prefersLandscape, takeControlAfter: true)
-            return
-        }
         guard phase == .live, control?.controlling != true else { return }
         if control?.held == true && control?.owned != true {
             banner = "其他人正在操作此浏览器。"
@@ -780,6 +758,8 @@ final class BrowserSession {
             } catch {
                 guard !Task.isCancelled, currentViewer == self.viewerID else { return }
                 self.takeState = .none
+                self.showingKeyboardBar = false
+                self.secretInputMode = false
                 self.actionQueue.clear()
                 self.handleActionError(error, sentTo: currentViewer)
             }
@@ -839,36 +819,31 @@ final class BrowserSession {
         }
     }
 
-    func navigate(to rawInput: String) {
-        guard isFullScreen else { return }
+    @discardableResult func navigate(to rawInput: String) -> Bool {
         guard let url = BrowserAddress.resolve(rawInput) else {
             if !rawInput.trimmed.isEmpty { banner = "请输入有效的网址或搜索词。" }
-            return
+            return false
         }
         banner = nil
-        operate(BrowserActionPayload(fields: [
+        return operate(BrowserActionPayload(fields: [
             "type": .string("navigate"),
             "url": .string(url)
         ]))
     }
 
     func goBack() {
-        guard isFullScreen else { return }
         operate(BrowserActionPayload(fields: ["type": .string("back")]))
     }
 
     func goForward() {
-        guard isFullScreen else { return }
         operate(BrowserActionPayload(fields: ["type": .string("forward")]))
     }
 
     func reload() {
-        guard isFullScreen else { return }
         operate(BrowserActionPayload(fields: ["type": .string("reload")]))
     }
 
     func selectTab(_ id: String) {
-        guard isFullScreen else { return }
         operate(BrowserActionPayload(fields: [
             "type": .string("tab-select"),
             "tabId": .string(id)
@@ -876,7 +851,6 @@ final class BrowserSession {
     }
 
     func closeTab(_ id: String) {
-        guard isFullScreen else { return }
         operate(BrowserActionPayload(fields: [
             "type": .string("tab-close"),
             "tabId": .string(id)
@@ -884,7 +858,6 @@ final class BrowserSession {
     }
 
     func newTab(url: String? = nil) {
-        guard isFullScreen else { return }
         var fields: [String: PhoneJSON] = ["type": .string("tab-new")]
         if let url = url?.nonempty, let resolved = BrowserAddress.resolve(url) {
             fields["url"] = .string(resolved)
@@ -943,18 +916,23 @@ final class BrowserSession {
         ]))
     }
 
-    func sendText(_ value: String) {
-        guard isControlling, !value.isEmpty else { return }
+    @discardableResult func sendText(_ value: String) -> Bool {
+        guard isControlling, !value.isEmpty else { return false }
         var remaining = value[...]
+        var sent = false
         while !remaining.isEmpty {
             let chunk = String(remaining.prefix(4096))
-            remaining = remaining.dropFirst(chunk.count)
-            enqueueAction(BrowserActionPayload(fields: [
+            guard enqueueAction(BrowserActionPayload(fields: [
                 "type": .string("input_keyboard"),
                 "eventType": .string("char"),
                 "text": .string(chunk)
-            ]))
+            ])) else {
+                return sent
+            }
+            remaining = remaining.dropFirst(chunk.count)
+            sent = true
         }
+        return sent
     }
 
     func sendKey(_ key: BrowserKey) {
@@ -1023,37 +1001,44 @@ final class BrowserSession {
         try await server.sendJSON(actionPath, query: scopeQuery, body: body, timeout: timeout)
     }
 
-    private func operate(_ payload: BrowserActionPayload) {
-        guard isFullScreen else { return }
+    @discardableResult private func operate(_ payload: BrowserActionPayload) -> Bool {
+        guard phase == .live else { return false }
+        if control?.held == true && control?.owned != true {
+            banner = "其他人正在操作此浏览器。"
+            return false
+        }
         #if DEBUG || VERIFICATION
         if showcase != nil {
             if control?.controlling != true { takeControl() }
-            enqueueAction(payload)
-            return
+            return enqueueAction(payload)
         }
         #endif
         if isControlling {
-            enqueueAction(payload)
-        } else {
-            _ = actionQueue.enqueue(payload)
-            takeControl()
+            return enqueueAction(payload)
         }
+        guard actionQueue.enqueue(payload) else {
+            banner = "操作发送过快，请稍候再试。"
+            return false
+        }
+        takeControl()
+        return true
     }
 
-    private func enqueueAction(_ payload: BrowserActionPayload) {
+    @discardableResult private func enqueueAction(_ payload: BrowserActionPayload) -> Bool {
         if takeState == .staleNotice { takeState = .none }
         #if DEBUG || VERIFICATION
         if let showcase {
             showcase.handle(payload)
             applyShowcase(showcase)
-            return
+            return true
         }
         #endif
         if !actionQueue.enqueue(payload) {
             banner = "操作发送过快，请稍候再试。"
-            return
+            return false
         }
         flushQueue()
+        return true
     }
 
     private func flushQueue() {
@@ -1304,15 +1289,11 @@ final class BrowserSession {
                 viewport = CGSize(width: w, height: h)
             }
         case let .control(next):
-            let wasControlling = control?.controlling == true
             control = next
-            if wasControlling && !next.controlling {
-                showingKeyboardBar = false
-                secretInputMode = false
+            if !next.controlling && takingTask == nil {
+                closeKeyboardBar()
             }
-            if next.controlling && !isFullScreen {
-                handBack()
-            } else if next.controlling {
+            if next.controlling {
                 flushQueue()
             }
         case .error:

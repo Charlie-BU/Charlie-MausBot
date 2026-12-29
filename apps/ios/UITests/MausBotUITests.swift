@@ -735,7 +735,7 @@ final class MausBotUITests: XCTestCase {
         visible("hit-row-2")
     }
 
-    func testBuiltInBrowserWatchLandscapeAndOperate() throws {
+    func testBuiltInBrowserInPageWatchOperateAndInputs() throws {
         launch(extra: ["--ui-review"])
         visible("chief").tap()
         visible("chat-tools").tap()
@@ -743,79 +743,126 @@ final class MausBotUITests: XCTestCase {
         XCTAssertTrue(browserMenuButton.waitForExistence(timeout: 4))
         browserMenuButton.tap()
 
-        visible("browser-sheet-summary")
-        let sheetTabs = visible("browser-sheet-tabs")
-        let sheetStage = visible("browser-sheet-stage")
-        XCTAssertFalse(element("browser-watch-fullscreen").exists, "Portrait full-screen watch must not exist")
-        XCTAssertLessThanOrEqual(sheetTabs.frame.maxY, sheetStage.frame.minY + 2, "Tabs must sit above the browser viewport")
-        XCTAssertTrue(visible("browser-watch-landscape").isEnabled)
-        XCTAssertTrue(visible("browser-take-fullscreen").isEnabled)
-        try auditControls()
-        capture("浏览器观看面板")
+        XCTAssertGreaterThan(app.frame.height, app.frame.width, "Browser runs in normal portrait presentation")
+        XCTAssertFalse(element("browser-watch-fullscreen").exists)
+        XCTAssertFalse(element("browser-watch-landscape").exists)
+        XCTAssertFalse(element("browser-take-fullscreen").exists)
+        XCTAssertFalse(element("browser-exit-fullscreen").exists)
+        XCTAssertFalse(element("browser-rotate").exists)
 
-        visible("browser-watch-landscape").tap()
+        let moreMenu = visible("browser-more-menu")
+        XCTAssertTrue(moreMenu.images["ellipsis"].exists, "Top-right menu reuses un-circled horizontal ellipsis icon")
+        XCTAssertFalse(moreMenu.images["ellipsis.circle"].exists)
+
         let pill = visible("browser-control-pill")
         XCTAssertTrue(pill.label.contains("接管操作"))
         XCTAssertFalse(pill.isSelected)
-        for _ in 0..<25 where app.frame.width <= app.frame.height {
-            RunLoop.current.run(until: Date().addingTimeInterval(0.08))
-        }
-        XCTAssertGreaterThan(app.frame.width, app.frame.height, "Landscape full-screen watch must rotate wider than tall")
-        XCTAssertFalse(element("browser-keyboard-toggle").exists, "Landscape watch mode keeps minimal toolbar without operating clutter")
-        let landscapeTabs = visible("browser-top-tabs")
-        let landscapeStage = visible("browser-fullscreen-stage")
-        XCTAssertLessThanOrEqual(landscapeTabs.frame.maxY, landscapeStage.frame.minY + 2, "Tabs must sit above the browser stage in landscape")
+
+        let topTabs = visible("browser-top-tabs")
+        let stage = visible("browser-stage")
+        let addressBar = visible("browser-address-bar")
+        let restingBottomMinY = addressBar.frame.minY
+        XCTAssertLessThanOrEqual(topTabs.frame.maxY, stage.frame.minY + 8, "Tabs sit above the browser viewport")
+        XCTAssertGreaterThan(restingBottomMinY, app.frame.height * 0.80, "Address bar starts anchored at the bottom")
+
+        let tab2Initial = visible("browser-tab-t2")
+        let newTabInitial = visible("browser-new-tab")
+        XCTAssertLessThanOrEqual(abs(newTabInitial.frame.minX - tab2Initial.frame.maxX), 16,
+                                 "New-tab '+' follows immediately after the last tab in multi-tab state")
         try auditControls()
-        capture("浏览器横向全屏观看")
+        capture("1-浏览器竖屏观看与多标签")
 
         pill.tap()
         XCTAssertTrue(pill.wait(for: \.isSelected, toEqual: true, timeout: 4))
         XCTAssertTrue(pill.label.contains("交还"))
-        visible("browser-fullscreen-stage").tap()
+        XCTAssertGreaterThan(app.frame.height, app.frame.width, "Takeover stays directly in portrait page without full-screen rotation")
+
+        moreMenu.tap()
+        XCTAssertTrue(app.buttons["前进"].firstMatch.waitForExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["切换竖屏操作"].exists)
+        XCTAssertFalse(app.buttons["切换横向全屏"].exists)
+        app.buttons["前进"].firstMatch.tap()
+
+        visible("browser-tab-close-t1").tap()
+        XCTAssertTrue(element("browser-tab-t1").waitForNonExistence(timeout: 3))
+        let singleTab = visible("browser-tab-t2")
+        let singlePlus = visible("browser-new-tab")
+        XCTAssertLessThanOrEqual(abs(singlePlus.frame.minX - singleTab.frame.maxX), 16,
+                                 "With a single tab, '+' stays right next to that tab")
+        XCTAssertLessThan(singlePlus.frame.maxX, app.frame.width - 100,
+                          "Single-tab '+' is not pinned to the far right edge of the screen")
+        capture("2-单标签页紧邻加号与接管态")
+
+        singlePlus.tap()
+        visible("browser-tab-t3")
+        let addedTabClose = visible("browser-tab-close-t3")
+        let multiPlus = visible("browser-new-tab")
+        XCTAssertLessThanOrEqual(abs(multiPlus.frame.minX - addedTabClose.frame.maxX), 16,
+                                 "After adding a tab, '+' follows immediately after the new last tab capsule")
 
         visible("browser-keyboard-toggle").tap()
         if app.buttons["Continue"].exists { app.buttons["Continue"].tap() }
         if app.buttons["继续"].exists { app.buttons["继续"].tap() }
         let typeInput = visible("browser-type-input")
-        typeInput.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 4),
+                      "Tapping keyboard toggle pops up the software keyboard automatically")
+        XCTAssertLessThanOrEqual(typeInput.frame.height, 52,
+                                 "Remote typing input stays compact (~44pt) and never inflates into a giant oval")
+        XCTAssertGreaterThan(visible("browser-stage").frame.height, 220,
+                             "Webpage stage keeps generous height above compact typing bar")
+        checkKeyboardEdge(typeInput)
+        typeInput.typeText("你好世界X")
         if app.buttons["Continue"].exists { app.buttons["Continue"].tap() }
         if app.buttons["继续"].exists { app.buttons["继续"].tap() }
-        typeInput.typeText("AdaX")
+        checkKeyboardEdge(typeInput)
+        capture("3-接管紧凑输入栏与中文输入")
         visible("browser-type-send").tap()
         typeInput.typeText("\u{8}\n")
         let secretToggle = visible("browser-secret-toggle")
         XCTAssertFalse(secretToggle.isSelected)
         secretToggle.tap()
         XCTAssertTrue(secretToggle.isSelected)
-        XCTAssertFalse(element("browser-top-tabs").exists, "Landscape typing tucks the tab bar to preserve page height")
-        capture("浏览器横向全屏操作与键盘栏")
         visible("browser-type-close").tap()
-        visible("browser-top-tabs")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 4),
+                      "Closing typing bar dismisses the software keyboard")
+        XCTAssertEqual(visible("browser-address-bar").frame.minY, restingBottomMinY, accuracy: 6,
+                       "Bottom bar returns to bottom after closing typing keyboard")
 
-        visible("browser-more-menu").tap()
-        let portraitSwitch = app.buttons["切换竖屏操作"].firstMatch
-        XCTAssertTrue(portraitSwitch.waitForExistence(timeout: 4))
-        portraitSwitch.tap()
-        for _ in 0..<25 where app.frame.width > app.frame.height {
-            RunLoop.current.run(until: Date().addingTimeInterval(0.08))
-        }
-        XCTAssertGreaterThanOrEqual(app.frame.height, app.frame.width, "Switching to portrait operating restores portrait layout")
-        let portraitTabs = visible("browser-top-tabs")
-        let portraitStage = visible("browser-fullscreen-stage")
-        XCTAssertLessThanOrEqual(portraitTabs.frame.maxY, portraitStage.frame.minY + 2, "Tabs must sit above the browser stage in portrait")
-        visible("browser-new-tab").tap()
-        visible("browser-tab-t3")
         visible("browser-address-bar").tap()
+        if app.buttons["Continue"].exists { app.buttons["Continue"].tap() }
+        if app.buttons["继续"].exists { app.buttons["继续"].tap() }
         let addressInput = visible("browser-address-input")
-        addressInput.typeText("example.com/ios")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 4))
+        XCTAssertGreaterThan(addressInput.frame.minY, visible("browser-top-tabs").frame.maxY + 120,
+                             "URL editor never jumps to the top of the screen")
+        checkKeyboardEdge(addressInput)
+        if app.buttons["清空网址"].exists { app.buttons["清空网址"].tap() }
+        addressInput.typeText("airjelly-team.com")
+        checkKeyboardEdge(addressInput)
+        capture("4-底部URL编辑栏紧贴键盘")
+
+        visible("browser-address-cancel").tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 4))
+        XCTAssertEqual(visible("browser-address-bar").frame.minY, restingBottomMinY, accuracy: 6,
+                       "Cancelling URL editing returns bar to bottom")
+
+        visible("browser-address-bar").tap()
+        let addressInput2 = visible("browser-address-input")
+        if app.buttons["清空网址"].exists { app.buttons["清空网址"].tap() }
+        addressInput2.typeText("airjelly-team.com")
         visible("browser-address-go").tap()
-        XCTAssertTrue(visible("browser-address-bar").label.contains("example.com"))
-        try auditControls()
-        capture("浏览器竖屏全屏操作")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 4))
+        let settledAddress = visible("browser-address-bar")
+        XCTAssertEqual(settledAddress.frame.minY, restingBottomMinY, accuracy: 6,
+                       "Submitting URL returns address bar to bottom")
+        XCTAssertTrue(settledAddress.label.contains("airjelly-team.com"))
 
         visible("browser-control-pill").tap()
-        let summary = visible("browser-sheet-summary")
-        XCTAssertTrue(summary.label.contains("正在观看"), "Handing back in portrait full-screen exits straight to watch sheet")
+        XCTAssertTrue(pill.wait(for: \.isSelected, toEqual: false, timeout: 4))
+        XCTAssertTrue(pill.label.contains("接管操作"), "Handing back returns to watch state right in the same page")
+        try auditControls()
+        capture("5-交还后回到观看态")
+
         visible("close-panel").tap()
         visible("composer")
 

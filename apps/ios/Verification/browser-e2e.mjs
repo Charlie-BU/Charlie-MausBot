@@ -34,10 +34,17 @@ const pageHtml = `<!doctype html>
 <input id="name" aria-label="Name" autocomplete="off">
 <button id="go" type="button">Say hello</button>
 <script>
-  document.getElementById("go").addEventListener("click", async () => {
+  const submit = async () => {
     const text = "Hello, " + document.getElementById("name").value;
     document.title = text;
     await fetch("/submitted?text=" + encodeURIComponent(text)).catch(() => {});
+  };
+  document.getElementById("go").addEventListener("click", submit);
+  document.getElementById("name").addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      void submit();
+    }
   });
 </script>
 </html>`;
@@ -175,10 +182,10 @@ try {
   child.stdin.end([qr, testPageURL, controlURL, ""].join("\n"));
   const [exitCode] = await closed;
   if (exitCode !== 0) throw new Error(`BrowserSmoke exited with code ${exitCode}`);
-  if (submittedResult !== "Hello, Ada") {
-    throw new Error(`Expected real Chrome DOM submission "Hello, Ada", got ${JSON.stringify(submittedResult)}`);
+  if (submittedResult !== "Hello, 你好世界") {
+    throw new Error(`Expected real Chrome DOM submission "Hello, 你好世界", got ${JSON.stringify(submittedResult)}`);
   }
-  console.log("✓ Real Chrome DOM callback confirmed: Hello, Ada");
+  console.log("✓ Real Chrome DOM callback confirmed: Hello, 你好世界");
 } finally {
   controlServer?.close();
   pageServer.close();

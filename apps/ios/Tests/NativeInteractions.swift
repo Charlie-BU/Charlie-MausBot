@@ -431,7 +431,15 @@ final class NativeInteractions: XCTestCase {
         }
     }
 
-    func testBrowserWatchAndFullScreenHost() async throws {
+    func testBrowserInPageTakeoverAndCompactInputs() async throws {
+        func findTextField(in root: UIView, id: String) -> UITextField? {
+            if let field = root as? UITextField, field.accessibilityIdentifier == id { return field }
+            for sub in root.subviews {
+                if let hit = findTextField(in: sub, id: id) { return hit }
+            }
+            return nil
+        }
+
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let old = scene.keyWindow
         let window = UIWindow(windowScene: scene)
@@ -441,15 +449,15 @@ final class NativeInteractions: XCTestCase {
         let session = BrowserSession(peer: peer, threadID: model.thread, workspace: model)
         session.start()
         let host = UIHostingController(
-            rootView: BrowserFullScreenView(
+            rootView: BrowserPageContent(
                 peer: peer,
                 session: session,
-                exitFullScreen: { session.exitFullScreen() }
+                close: { session.stop() }
             )
             .environment(model)
         )
         window.rootViewController = host
-        window.frame = CGRect(x: 0, y: 0, width: 852, height: 393)
+        window.frame = CGRect(x: 0, y: 0, width: 402, height: 874)
         window.makeKeyAndVisible()
         defer {
             session.stop()
@@ -458,21 +466,76 @@ final class NativeInteractions: XCTestCase {
             old?.makeKey()
         }
         host.view.layoutIfNeeded()
-        try await Task.sleep(for: .milliseconds(250))
+        try await Task.sleep(for: .milliseconds(220))
 
         XCTAssertNotNil(session.frame)
         XCTAssertFalse(session.isControlling)
-        session.enterFullScreen(landscape: true, takeControlAfter: true)
-        XCTAssertTrue(session.isFullScreen)
+        session.takeControl()
         XCTAssertTrue(session.isControlling)
-        host.view.layoutIfNeeded()
-        try await Task.sleep(for: .milliseconds(220))
-        XCTAssertEqual(session.viewport.width, 1280)
-        XCTAssertLessThan(session.viewport.height, 800)
 
-        session.exitFullScreen()
-        XCTAssertFalse(session.isFullScreen)
+        session.toggleKeyboardBar(secret: false)
+        host.view.layoutIfNeeded()
+        try await Task.sleep(for: .milliseconds(120))
+        host.view.layoutIfNeeded()
+
+        func findAccessible(in root: UIView, id: String) -> UIView? {
+            if root.accessibilityIdentifier == id { return root }
+            for sub in root.subviews {
+                if let hit = findAccessible(in: sub, id: id) { return hit }
+            }
+            return nil
+        }
+
+        let field = try XCTUnwrap(findTextField(in: host.view, id: "browser-type-input"))
+        XCTAssertEqual(field.bounds.height, 44, accuracy: 2, "Remote typing field must stay compact at 44pt height")
+
+        XCTAssertTrue(session.sendText("原字"))
+        field.text = "你好"
+        field.sendActions(for: .editingChanged)
+        host.view.layoutIfNeeded()
+        try await Task.sleep(for: .milliseconds(80))
+        host.view.layoutIfNeeded()
+        field.selectedTextRange = field.textRange(from: field.endOfDocument, to: field.endOfDocument)
+        field.setMarkedText("shijie", selectedRange: NSRange(location: 6, length: 0))
+        XCTAssertNotNil(field.markedTextRange)
+        _ = field.delegate?.textFieldShouldReturn?(field)
+        XCTAssertEqual(field.text, "你好shijie")
+
+        if let sendButton = findAccessible(in: host.view, id: "browser-type-send"), sendButton.accessibilityActivate() {
+            host.view.layoutIfNeeded()
+            try await Task.sleep(for: .milliseconds(80))
+            host.view.layoutIfNeeded()
+            XCTAssertNil(field.markedTextRange)
+            XCTAssertEqual(field.text, "")
+        } else {
+            field.unmarkText()
+            field.text = "你好世界"
+            field.sendActions(for: .editingChanged)
+            _ = field.delegate?.textFieldShouldReturn?(field)
+            XCTAssertEqual(field.text, "")
+        }
+
+        field.setMarkedText("mima", selectedRange: NSRange(location: 4, length: 0))
+        XCTAssertNotNil(field.markedTextRange)
+        session.toggleKeyboardBar(secret: true)
+        host.view.layoutIfNeeded()
+        try await Task.sleep(for: .milliseconds(80))
+        host.view.layoutIfNeeded()
+        XCTAssertTrue(field.isSecureTextEntry)
+        XCTAssertNil(field.markedTextRange)
+        XCTAssertEqual(field.text, "")
+
+        session.toggleKeyboardBar(secret: false)
+        host.view.layoutIfNeeded()
+        try await Task.sleep(for: .milliseconds(80))
+        XCTAssertFalse(field.isSecureTextEntry)
+
+        field.deleteBackward()
+        _ = field.delegate?.textFieldShouldReturn?(field)
+
+        session.handBack()
         XCTAssertFalse(session.isControlling)
+        XCTAssertFalse(session.showingKeyboardBar)
     }
 }
 

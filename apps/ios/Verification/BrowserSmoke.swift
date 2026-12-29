@@ -75,28 +75,19 @@ struct BrowserSmoke {
             companion: true
         )
         defer { session.stop() }
-        session.updateViewportContainer(CGSize(width: 393, height: 300))
+        session.updateViewportContainer(CGSize(width: 402, height: 640))
         session.start()
 
         try await wait("Live browser SSE connects and delivers real Chrome JPEG frame in watch mode", session: session, seconds: 30) {
             session.phase == .live && session.frame != nil && session.pill == .watching && !session.isControlling
         }
-        try check(!session.isFullScreen, "Watching starts in non-fullscreen mode")
 
-        session.navigate(to: testPageURL)
-        try await Task.sleep(for: .milliseconds(300))
-        try check(!session.isControlling && session.currentURL != testPageURL,
-                  "Operating action is blocked while not in full-screen")
-
-        session.enterFullScreen(landscape: true, takeControlAfter: false)
-        session.updateViewportContainer(CGSize(width: 852, height: 393))
-        try await wait("Landscape full-screen watch resizes remote Chrome viewport wider than tall", session: session, seconds: 20) {
-            session.viewport.width >= 1280 && session.viewport.height < 760
-        }
-        try check(!session.isControlling, "Landscape full-screen watch stays watch-only until takeover")
+        session.tapPage(at: BrowserPagePoint(x: 180, y: 150, scale: 1))
+        try await Task.sleep(for: .milliseconds(200))
+        try check(!session.isControlling, "Canvas taps stay read-only while watching")
 
         session.takeControl()
-        try await wait("Full-screen takeover grants control to iPhone", session: session, seconds: 20) {
+        try await wait("In-page takeover grants control to iPhone without full-screen", session: session, seconds: 20) {
             session.isControlling && session.pill == .yours
         }
 
@@ -107,24 +98,24 @@ struct BrowserSmoke {
         try await Task.sleep(for: .milliseconds(350))
 
         session.tapPage(at: BrowserPagePoint(x: 180, y: 150, scale: 1))
-        session.sendText("AdaX")
+        session.sendText("你好世界X")
         session.sendKey(.backspace)
-        session.tapPage(at: BrowserPagePoint(x: 180, y: 260, scale: 1))
+        session.sendKey(.enter)
 
         guard let resultEndpoint = URL(string: "\(controlURL)/result") else {
             throw BrowserSmokeError("Invalid result endpoint")
         }
         var submitted = ""
         let deadline = ContinuousClock.now.advanced(by: .seconds(20))
-        while submitted != "Hello, Ada", ContinuousClock.now < deadline {
+        while submitted != "Hello, 你好世界", ContinuousClock.now < deadline {
             if let (bytes, _) = try? await URLSession.shared.data(from: resultEndpoint) {
                 submitted = String(decoding: bytes, as: UTF8.self)
             }
-            if submitted != "Hello, Ada" {
+            if submitted != "Hello, 你好世界" {
                 try await Task.sleep(for: .milliseconds(120))
             }
         }
-        try check(submitted == "Hello, Ada", "Remote page received click, typed text, Backspace, and button click (\(submitted))")
+        try check(submitted == "Hello, 你好世界", "Remote page received click, Chinese text, Backspace, and Enter (\(submitted))")
 
         session.newTab()
         try await wait("Opening a new tab updates live tab list to 2 tabs", session: session, seconds: 20) {
@@ -137,9 +128,9 @@ struct BrowserSmoke {
             }
         }
 
-        session.exitFullScreen()
-        try await wait("Exiting full-screen automatically hands control back to the bot", session: session, seconds: 20) {
-            !session.isFullScreen && !session.isControlling && session.pill == .watching
+        session.handBack()
+        try await wait("In-page hand-back returns control to the bot", session: session, seconds: 20) {
+            !session.isControlling && session.pill == .watching
         }
     }
 }

@@ -2117,32 +2117,34 @@ private enum Contracts {
         #if DEBUG || VERIFICATION
         let session = BrowserSession(botID: "maus", botName: "MausBot", server: Server(connection: example), preview: true)
         session.start()
-        try require(session.phase == .live && !session.isFullScreen && !session.isControlling,
-                    "Browser starts in watch-only sheet state")
+        try require(session.phase == .live && !session.isControlling && session.pill == .watching,
+                    "Browser starts in in-page watch state")
         let initialURL = session.currentURL
-        session.navigate(to: "example.com")
-        try require(session.currentURL == initialURL && !session.isControlling,
-                    "Operations are ignored while not in full-screen")
+        session.tapPage(at: BrowserPagePoint(x: 120, y: 120, scale: 1))
+        try require(!session.isControlling && session.currentURL == initialURL,
+                    "Canvas taps while watching stay read-only")
+        try require(!session.sendText("未接管"), "sendText returns false while watching")
+        try require(!session.navigate(to: "htp://bad") && session.banner != nil,
+                    "Invalid URL rejected locally with banner and false return")
         session.takeControl()
-        try require(session.isFullScreen && session.isControlling && session.pill == .yours,
-                    "Taking control automatically enters full-screen")
-        session.navigate(to: "example.com/mobile")
-        try require(session.currentURL == "https://example.com/mobile", "Full-screen navigation updates active tab URL")
+        try require(session.isControlling && session.pill == .yours,
+                    "Takeover completes directly in-page without full-screen state")
+        try require(session.navigate(to: "airjelly-team.com") && session.banner == nil,
+                    "Valid navigation clears banner and returns true")
+        try require(session.currentURL == "https://airjelly-team.com/", "In-page navigation updates active tab URL")
         session.newTab(url: "localhost:8080/health")
         try require(session.tabs.count == 3 && session.currentURL == "http://localhost:8080/health",
                     "Opening a new tab selects it")
         session.toggleKeyboardBar(secret: true)
-        try require(session.showingKeyboardBar && session.secretInputMode, "Secret typing bar opens in full-screen")
-        session.sendText("AdaX")
+        try require(session.showingKeyboardBar && session.secretInputMode, "Secret typing bar opens in-page")
+        try require(session.sendText("你好世界X"), "sendText returns true while controlling")
         session.sendKey(.backspace)
+        session.sendKey(.enter)
         session.tapPage(at: BrowserPagePoint(x: 240, y: 180, scale: 1))
         try require(session.frame != nil, "Showcase browser renders updated CGImage frame")
-        session.setLandscape(true)
-        session.updateViewportContainer(CGSize(width: 852, height: 393))
-        try require(session.prefersLandscape, "Landscape preference recorded in full-screen")
-        session.exitFullScreen()
-        try require(!session.isFullScreen && !session.isControlling && !session.showingKeyboardBar && !session.secretInputMode && session.pill == .watching,
-                    "Exiting full-screen immediately hands control back and closes secret input")
+        session.handBack()
+        try require(!session.isControlling && !session.showingKeyboardBar && !session.secretInputMode && session.pill == .watching,
+                    "Handing back returns to watch mode in-page and closes secret input")
         session.stop()
         #endif
     }

@@ -3,59 +3,10 @@ import SwiftUI
 import UIKit
 #endif
 
-#if os(iOS)
-@MainActor
-enum BrowserOrientation {
-    static var lockedMask: UIInterfaceOrientationMask?
-
-    static func setLandscape(_ landscape: Bool) {
-        #if !targetEnvironment(macCatalyst)
-        lockedMask = landscape ? .landscape : .portrait
-        notifyControllers()
-        requestScene(landscape ? .landscapeRight : .portrait)
-        #endif
-    }
-
-    static func unlock(restorePortrait: Bool) {
-        #if !targetEnvironment(macCatalyst)
-        let forcedLandscape = lockedMask == .landscape
-        lockedMask = nil
-        notifyControllers()
-        if restorePortrait && forcedLandscape {
-            requestScene(.portrait)
-        }
-        #endif
-    }
-
-    #if !targetEnvironment(macCatalyst)
-    private static func notifyControllers() {
-        for scene in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }) {
-            for window in scene.windows {
-                var current = window.rootViewController
-                while let vc = current {
-                    vc.setNeedsUpdateOfSupportedInterfaceOrientations()
-                    current = vc.presentedViewController
-                }
-            }
-        }
-    }
-
-    private static func requestScene(_ orientations: UIInterfaceOrientationMask) {
-        guard let scene = UIApplication.shared.connectedScenes
-            .compactMap({ $0 as? UIWindowScene })
-            .first(where: { $0.activationState == .foregroundActive })
-            ?? UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else {
-            return
-        }
-        scene.requestGeometryUpdate(.iOS(interfaceOrientations: orientations)) { _ in }
-    }
-    #endif
-}
-#endif
-
 struct BrowserView: View {
     let peer: Peer
     @Environment(Workspace.self) private var model
+    @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduced
     @State private var session: BrowserSession?
@@ -65,54 +16,16 @@ struct BrowserView: View {
     }
 
     var body: some View {
-        ToolStack(title: "浏览器", peer: currentPeer) {
+        Group {
             if let session {
-                BrowserWatchSheetContent(
-                    peer: currentPeer,
-                    session: session,
-                    openLandscapeWatch: {
-                        openFullScreen(session: session, landscape: true, takeControl: false)
-                    },
-                    openFullScreenOperate: {
-                        openFullScreen(session: session, landscape: false, takeControl: true)
-                    }
-                )
-                .modifier(BrowserFullScreenPresenter(
-                    isPresented: Binding(
-                        get: { session.isFullScreen },
-                        set: { active in
-                            if !active {
-                                session.exitFullScreen()
-                                #if os(iOS)
-                                BrowserOrientation.unlock(restorePortrait: true)
-                                #endif
-                            }
-                        }
-                    ),
-                    onDismiss: {
-                        session.exitFullScreen()
-                        #if os(iOS)
-                        BrowserOrientation.unlock(restorePortrait: true)
-                        #endif
-                    },
-                    destination: {
-                        BrowserFullScreenView(
-                            peer: currentPeer,
-                            session: session,
-                            exitFullScreen: {
-                                session.exitFullScreen()
-                                #if os(iOS)
-                                BrowserOrientation.unlock(restorePortrait: true)
-                                #endif
-                            }
-                        )
-                        .environment(model)
-                    }
-                ))
+                BrowserPageContent(peer: currentPeer, session: session, close: { dismiss() })
             } else {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity).background(Palette.app)
+                ProgressView()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+        .sheetSurface()
+        .presentationDetents([.large])
         .onAppear {
             if session == nil {
                 let created = BrowserSession(peer: currentPeer, threadID: model.thread, workspace: model)
@@ -135,255 +48,804 @@ struct BrowserView: View {
             }
         }
         .onDisappear {
-            #if os(iOS)
-            BrowserOrientation.unlock(restorePortrait: true)
-            #endif
             session?.stop()
         }
         .animation(reduced ? nil : MausMotion.panel, value: session?.phase)
     }
-
-    private func openFullScreen(session: BrowserSession, landscape: Bool, takeControl: Bool) {
-        session.enterFullScreen(landscape: landscape, takeControlAfter: takeControl)
-        #if os(iOS)
-        BrowserOrientation.setLandscape(landscape)
-        #endif
-    }
 }
 
-private struct BrowserFullScreenPresenter<Destination: View>: ViewModifier {
-    @Binding var isPresented: Bool
-    let onDismiss: () -> Void
-    @ViewBuilder let destination: () -> Destination
-
-    func body(content: Content) -> some View {
-        #if os(iOS)
-        content.fullScreenCover(isPresented: $isPresented, onDismiss: onDismiss, content: destination)
-        #else
-        content.sheet(isPresented: $isPresented, onDismiss: onDismiss) {
-            destination().frame(minWidth: 720, minHeight: 520)
-        }
-        #endif
-    }
-}
-
-private struct BrowserWatchSheetContent: View {
+struct BrowserPageContent: View {
     let peer: Peer
     let session: BrowserSession
-    let openLandscapeWatch: () -> Void
-    let openFullScreenOperate: () -> Void
+    let close: () -> Void
+
     @Environment(\.displayScale) private var scale
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @State private var editingAddress = false
+    @State private var addressDraft = ""
+    @FocusState private var addressFocused: Bool
+    @State private var typedDraft = ""
+    #if os(iOS)
+    @State private var typingFocused = false
+    #else
+    @FocusState private var typingFocused: Bool
+    #endif
+    @State private var dialogInput = ""
+    @State private var confirmRestart = false
+    @State private var zoomed = false
+    @State private var resetZoomNonce = 0
+    @State private var tapIndicator: (id: UUID, point: CGPoint)?
+
+    private var canOperate: Bool {
+        session.phase == .live && session.pill != .heldElsewhere
+    }
 
     var body: some View {
-        VStack(spacing: 10) {
-            headerCard
-                .padding(.horizontal, 16)
-            if !session.tabs.isEmpty {
-                watchTabStrip
+        VStack(spacing: 0) {
+            topHeaderBar
+                .padding(.horizontal, 12)
+                .padding(.top, 12)
+                .padding(.bottom, 6)
+
+            if session.phase == .live && !session.tabs.isEmpty {
+                topTabStrip
+                    .padding(.bottom, 6)
             }
-            watchStage
-                .padding(.horizontal, 16)
-            footerActions
-                .padding(.horizontal, 16)
-        }
-        .padding(.top, 8)
-        .padding(.bottom, 14)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Palette.app)
-    }
 
-    private var statusText: String {
-        switch session.phase {
-        case .live: return session.pill.label(botName: peer.name)
-        case .connecting: return "正在连接"
-        case .starting: return "启动中"
-        case .asleep: return "已休眠"
-        case .unavailable: return "不可用"
-        }
-    }
+            if let banner = session.banner ?? (session.takeState == .staleNotice ? "刚才 \(peer.name) 正在执行步骤，期间的操作未发送，请再点一次。" : nil) {
+                noticeStrip(banner)
+            }
 
-    private var headerCard: some View {
-        HStack(spacing: 10) {
-            Image(systemName: session.currentURL.hasPrefix("https://") ? "lock.fill" : "globe")
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(Palette.inkSecondary)
-                .accessibilityHidden(true)
-            Text(verbatim: session.displayHost)
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(Palette.ink)
-                .lineLimit(1)
-            Spacer(minLength: 6)
-            BrowserStatusChip(session: session, text: statusText)
-        }
-        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .background(Palette.panel, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(Palette.hairline, lineWidth: 1 / scale)
-        )
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("当前网页 \(session.displayHost)，\(statusText)")
-        .accessibilityShowsLargeContentViewer { Text(verbatim: "\(session.displayHost) · \(statusText)") }
-        .accessibilityIdentifier("browser-sheet-summary")
-    }
+            stageArea
 
-    private var watchTabStrip: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(session.tabs) { tab in
-                    HStack(spacing: 6) {
-                        Circle()
-                            .fill(tab.active ? Palette.accentText : Palette.inkTertiary)
-                            .frame(width: 6, height: 6)
-                        Text(verbatim: tab.displayTitle)
-                            .font(.caption.weight(tab.active ? .semibold : .regular))
-                            .foregroundStyle(tab.active ? Palette.ink : Palette.inkSecondary)
-                            .lineLimit(1)
-                    }
-                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                    .padding(.horizontal, 11)
-                    .padding(.vertical, 7)
-                    .background(tab.active ? Palette.raised : Palette.panel, in: Capsule())
-                    .overlay(Capsule().strokeBorder(Palette.hairline, lineWidth: 1 / scale))
+            bottomBar
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .overlay {
+            if let dialog = session.activeDialog {
+                dialogOverlay(dialog)
+            }
+        }
+        .interactiveDismissDisabled(session.isControlling || editingAddress || session.showingKeyboardBar)
+        .animation(reduced ? nil : MausMotion.menu, value: editingAddress)
+        .animation(reduced ? nil : MausMotion.menu, value: session.showingKeyboardBar)
+        .onChange(of: session.showingKeyboardBar) { _, open in
+            if open {
+                editingAddress = false
+                addressFocused = false
+                typingFocused = true
+            } else {
+                typedDraft = ""
+                typingFocused = false
+                if !editingAddress {
+                    dismissKeyboard()
                 }
             }
         }
-        .contentMargins(.horizontal, 16, for: .scrollContent)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("标签页栏，共 \(session.tabs.count) 个标签页，当前为 \(session.activeTab?.displayTitle ?? session.displayHost)")
-        .accessibilityIdentifier("browser-sheet-tabs")
+        .onChange(of: session.isControlling) { wasControlling, nowControlling in
+            if wasControlling && !nowControlling && editingAddress {
+                cancelAddressEditing()
+            }
+        }
+        .onChange(of: canOperate) { _, allowed in
+            if !allowed {
+                if editingAddress { cancelAddressEditing() }
+                if session.showingKeyboardBar { closeTypingBar() }
+            }
+        }
+        .onChange(of: session.secretInputMode) {
+            typedDraft = ""
+        }
+        .onChange(of: session.activeDialog, initial: true) { _, next in
+            dialogInput = next?.defaultValue ?? ""
+            if next != nil {
+                if editingAddress { cancelAddressEditing() }
+                if session.showingKeyboardBar { closeTypingBar() }
+            }
+        }
+        .confirmAction(
+            "重启内置浏览器？",
+            isPresented: $confirmRestart,
+            message: "这会关闭并重新启动当前浏览器的所有标签页，已保存的登录状态会保留。",
+            confirm: "重启浏览器",
+            destructive: true
+        ) {
+            session.restartBrowser()
+        }
+        .accessibilityAction(.escape) {
+            if editingAddress {
+                cancelAddressEditing()
+            } else if session.showingKeyboardBar {
+                closeTypingBar()
+            } else {
+                close()
+            }
+        }
     }
 
-    private var watchStage: some View {
+    private var topHeaderBar: some View {
+        HStack(spacing: 8) {
+            IconButton("xmark", "关闭", size: 15, action: close)
+                .plate(interactive: true)
+                .accessibilityIdentifier("close-panel")
+
+            Spacer(minLength: 4)
+
+            controlPillButton
+
+            Spacer(minLength: 4)
+
+            IconMenu(symbol: "ellipsis", label: "更多操作") {
+                browserMenuItems
+            }
+            .plate(interactive: true)
+            .accessibilityIdentifier("browser-more-menu")
+        }
+        .glassGroup()
+    }
+
+    private var controlPillButton: some View {
+        let pill = session.pill
+        let controlling = pill == .yours
+        let handsBack = pill.canHandBack
+        let terminalLabel: String? = switch session.phase {
+        case .asleep: "已休眠"
+        case .unavailable: "未连接"
+        case .connecting, .starting, .live: nil
+        }
+        let busy = terminalLabel == nil && (pill == .connecting || pill == .taking || pill == .waiting)
+        let enabled = session.phase == .live && (pill.canTake || handsBack) && !busy
+        let shortText: String
+        if let terminalLabel {
+            shortText = terminalLabel
+        } else if controlling {
+            shortText = "你正在操作 · 交还"
+        } else if pill == .heldOnOtherView {
+            shortText = "\(peer.name) 已为你暂停 · 交还"
+        } else if pill == .botActive {
+            shortText = "\(peer.name) 使用中 · 接管"
+        } else if pill.canTake {
+            shortText = "正在观看 · 接管"
+        } else {
+            shortText = pill.label(botName: peer.name)
+        }
+        let voiceLabel: String
+        if controlling {
+            voiceLabel = "你正在操作，点击交还给 \(peer.name)"
+        } else if pill == .heldOnOtherView {
+            voiceLabel = "\(peer.name) 已为你暂停，点击交还给 \(peer.name)"
+        } else if pill.canTake {
+            voiceLabel = "\(pill.label(botName: peer.name))，点击接管操作"
+        } else {
+            voiceLabel = shortText
+        }
+
+        return Button {
+            if handsBack {
+                cancelAddressEditing()
+                session.handBack()
+            } else if pill.canTake {
+                session.takeControl()
+            }
+        } label: {
+            HStack(spacing: 6) {
+                if busy {
+                    ProgressView().controlSize(.mini)
+                } else {
+                    Image(systemName: controlling ? "hand.raised.fill" : "hand.raised")
+                        .font(.caption.weight(.semibold))
+                        .accessibilityHidden(true)
+                }
+                Text(verbatim: shortText)
+                    .font(.caption.weight(.semibold))
+                    .lineLimit(1)
+            }
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            .padding(.horizontal, 14)
+            .frame(minWidth: 44, minHeight: 44)
+            .foregroundStyle(controlling ? Palette.app : Palette.ink)
+            .background(controlling ? Palette.ink : Color.clear, in: Capsule())
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .plate(22, interactive: !controlling)
+        .disabled(!enabled)
+        .accessibilityLabel(voiceLabel)
+        .accessibilityAddTraits(controlling ? .isSelected : [])
+        .accessibilityShowsLargeContentViewer { Text(verbatim: shortText) }
+        .accessibilityIdentifier("browser-control-pill")
+        .sensoryFeedback(.selection, trigger: controlling)
+    }
+
+    @ViewBuilder private var browserMenuItems: some View {
+        if session.pill.canHandBack {
+            Button("交还给 \(peer.name)", systemImage: "hand.raised.slash") {
+                cancelAddressEditing()
+                session.handBack()
+            }
+        }
+        if session.phase == .live && session.pill.canTake {
+            Button("接管操作", systemImage: "hand.raised") {
+                session.takeControl()
+            }
+        }
+
+        Button("前进", systemImage: "chevron.forward") {
+            session.goForward()
+        }
+        .disabled(!canOperate)
+
+        Button("新建标签页", systemImage: "plus.square.on.square") {
+            session.newTab()
+        }
+        .disabled(!canOperate)
+
+        Button("输入密码或验证码…", systemImage: "lock") {
+            openTypingBar(secret: true)
+        }
+        .disabled(!canOperate)
+
+        if !session.editableAddress.isEmpty {
+            Button("复制当前网址", systemImage: "doc.on.doc") {
+                copyText(session.editableAddress)
+            }
+        }
+
+        Divider()
+
+        Button("重新连接视图", systemImage: "bolt.horizontal") {
+            session.reconnect()
+        }
+
+        Button("重启浏览器…", systemImage: "arrow.counterclockwise", role: .destructive) {
+            confirmRestart = true
+        }
+        .disabled(session.phase != .live)
+    }
+
+    private var topTabStrip: some View {
+        let controlling = session.isControlling
+        return ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(session.tabs) { tab in
+                        HStack(spacing: 2) {
+                            Button {
+                                if canOperate { session.selectTab(tab.tabId) }
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Circle()
+                                        .fill(tab.active ? Palette.accentText : Palette.inkTertiary)
+                                        .frame(width: 6, height: 6)
+                                    Text(verbatim: tab.displayTitle)
+                                        .font(.caption.weight(tab.active ? .semibold : .regular))
+                                        .foregroundStyle(tab.active ? Palette.ink : Palette.inkSecondary)
+                                        .lineLimit(1)
+                                        .frame(maxWidth: 138)
+                                }
+                                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                                .padding(.leading, 12)
+                                .padding(.trailing, controlling && tab.active && session.tabs.count > 1 ? 4 : 12)
+                                .frame(minWidth: 44, minHeight: 44)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(!canOperate)
+                            .accessibilityLabel("标签页 \(tab.displayTitle)")
+                            .accessibilityAddTraits(tab.active ? .isSelected : [])
+                            .accessibilityShowsLargeContentViewer { Text(verbatim: tab.displayTitle) }
+                            .accessibilityIdentifier("browser-tab-\(tab.tabId)")
+
+                            if controlling && tab.active && session.tabs.count > 1 {
+                                Button {
+                                    session.closeTab(tab.tabId)
+                                } label: {
+                                    Image(systemName: "xmark")
+                                        .font(.system(size: 11, weight: .semibold))
+                                        .foregroundStyle(Palette.inkSecondary)
+                                        .frame(width: 44, height: 44)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("关闭标签页 \(tab.displayTitle)")
+                                .accessibilityIdentifier("browser-tab-close-\(tab.tabId)")
+                            }
+                        }
+                        .id(tab.tabId)
+                        .background(
+                            Capsule()
+                                .fill(tab.active ? Palette.composer : Palette.panel)
+                                .padding(.vertical, 5)
+                        )
+                        .overlay(
+                            Capsule()
+                                .strokeBorder(tab.active ? Palette.ink.opacity(0.28) : Palette.hairline, lineWidth: 1 / scale)
+                                .padding(.vertical, 5)
+                                .allowsHitTesting(false)
+                        )
+                    }
+
+                    if canOperate {
+                        Button {
+                            session.newTab()
+                        } label: {
+                            Text("+")
+                                .font(.system(size: 20, weight: .regular))
+                                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                                .foregroundStyle(Palette.inkSecondary)
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(TouchStyle())
+                        .id("browser-new-tab-anchor")
+                        .accessibilityLabel("新建标签页")
+                        .accessibilityIdentifier("browser-new-tab")
+                    }
+                }
+            }
+            .contentMargins(.horizontal, 12, for: .scrollContent)
+            .fixedSize(horizontal: false, vertical: true)
+            .onChange(of: session.activeTab?.tabId, initial: true) { _, activeID in
+                guard let activeID else { return }
+                withAnimation(reduced ? nil : MausMotion.menu) {
+                    if activeID == session.tabs.last?.tabId, canOperate {
+                        proxy.scrollTo("browser-new-tab-anchor", anchor: .trailing)
+                    } else {
+                        proxy.scrollTo(activeID, anchor: .center)
+                    }
+                }
+            }
+            .onChange(of: canOperate) { _, allowed in
+                if allowed, session.activeTab?.tabId == session.tabs.last?.tabId {
+                    withAnimation(reduced ? nil : MausMotion.menu) {
+                        proxy.scrollTo("browser-new-tab-anchor", anchor: .trailing)
+                    }
+                }
+            }
+            .accessibilityIdentifier("browser-top-tabs")
+        }
+    }
+
+    private func noticeStrip(_ message: String) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "info.circle")
+                .font(.caption)
+                .foregroundStyle(Palette.warning)
+                .accessibilityHidden(true)
+            Text(verbatim: message)
+                .font(.caption)
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                .foregroundStyle(Palette.ink)
+                .lineLimit(2)
+            Spacer(minLength: 4)
+            IconButton("xmark", "关闭提示", size: 12) {
+                session.dismissBanner()
+            }
+        }
+        .padding(.leading, 14)
+        .padding(.trailing, 4)
+        .background(Palette.panel)
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(Palette.hairline).frame(height: 1 / scale)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("browser-banner")
+    }
+
+    private var stageArea: some View {
         GeometryReader { geo in
             ZStack {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(Palette.inset)
+                Palette.inset
 
                 if let image = session.frame, session.phase == .live {
-                    Button {
-                        openLandscapeWatch()
-                    } label: {
-                        Image(decorative: image, scale: 1)
-                            .resizable()
-                            .scaledToFit()
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .contentShape(Rectangle())
+                    #if os(iOS)
+                    BrowserInteractiveCanvas(
+                        image: image,
+                        viewport: session.viewport,
+                        operating: session.isControlling,
+                        resetNonce: resetZoomNonce,
+                        zoomed: $zoomed,
+                        onTap: { pagePoint, viewPoint, clicks in
+                            session.tapPage(at: pagePoint, clickCount: clicks)
+                            showTapFeedback(at: viewPoint)
+                        },
+                        onScroll: { pagePoint, dx, dy in
+                            session.scrollPage(at: pagePoint, deltaX: dx, deltaY: dy)
+                        }
+                    )
+                    .accessibilityElement()
+                    .accessibilityLabel(session.isControlling ? "\(peer.name) 的浏览器页面，可点按与滑动操作" : "\(peer.name) 的浏览器实时画面，只读观看中")
+                    .accessibilityIdentifier("browser-stage")
+                    #else
+                    Image(decorative: image, scale: 1)
+                        .resizable()
+                        .scaledToFit()
+                        .accessibilityIdentifier("browser-stage")
+                    #endif
+
+                    if let indicator = tapIndicator {
+                        Circle()
+                            .strokeBorder(Palette.accentText, lineWidth: 2)
+                            .background(Circle().fill(Palette.accent.opacity(0.18)))
+                            .frame(width: 34, height: 34)
+                            .position(indicator.point)
+                            .allowsHitTesting(false)
+                            .transition(reduced ? .opacity : .scale(scale: 0.6).combined(with: .opacity))
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("横向全屏观看 \(peer.name) 的浏览器画面")
-                    .accessibilityIdentifier("browser-sheet-stage")
+
+                    if zoomed {
+                        VStack {
+                            Spacer()
+                            HStack {
+                                Spacer()
+                                Button {
+                                    resetZoomNonce += 1
+                                } label: {
+                                    Label("还原缩放", systemImage: "1.magnifyingglass")
+                                        .font(.caption.weight(.semibold))
+                                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                                        .padding(.horizontal, 12)
+                                        .frame(minWidth: 44, minHeight: 44)
+                                        .contentShape(Capsule())
+                                }
+                                .buttonStyle(.plain)
+                                .plate(22, interactive: true)
+                                .accessibilityIdentifier("browser-reset-zoom")
+                            }
+                        }
+                        .padding(12)
+                    }
                 } else {
                     BrowserPlaceholderView(session: session, botName: peer.name)
-                        .padding(16)
+                        .padding(20)
                 }
             }
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .strokeBorder(Palette.hairline, lineWidth: 1 / scale)
-                    .allowsHitTesting(false)
-            )
-            .onAppear { session.updateViewportContainer(geo.size) }
+            .overlay(alignment: .top) {
+                Rectangle().fill(Palette.hairline).frame(height: 1 / scale)
+            }
+            .overlay(alignment: .bottom) {
+                Rectangle().fill(Palette.hairline).frame(height: 1 / scale)
+            }
+            .onAppear {
+                if !editingAddress && !session.showingKeyboardBar {
+                    session.updateViewportContainer(geo.size)
+                }
+            }
             .onChange(of: geo.size) { _, next in
-                if !session.isFullScreen { session.updateViewportContainer(next) }
+                if !editingAddress && !session.showingKeyboardBar {
+                    session.updateViewportContainer(next)
+                }
+            }
+            .onChange(of: editingAddress || session.showingKeyboardBar) { _, active in
+                if !active {
+                    session.updateViewportContainer(geo.size)
+                }
             }
         }
-        .frame(minHeight: 96)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private var footerActions: some View {
-        let ready = session.phase == .live
-        let canWatchLandscape = ready || session.phase == .starting || session.phase == .connecting
-        let canOperate = ready && session.pill != .heldElsewhere
-        return VStack(spacing: 10) {
-            HStack(spacing: 10) {
-                Button(action: openLandscapeWatch) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "rectangle.landscape.rotate")
-                            .accessibilityHidden(true)
-                        Text("横向全屏")
-                            .lineLimit(1)
-                    }
-                    .font(.subheadline.weight(.medium))
-                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                    .padding(.horizontal, 14)
-                    .frame(maxWidth: .infinity, minHeight: 46)
-                    .contentShape(Capsule())
-                }
-                .plate(23, interactive: true)
-                .disabled(!canWatchLandscape)
-                .accessibilityLabel("横向全屏")
-                .accessibilityShowsLargeContentViewer { Label("横向全屏", systemImage: "rectangle.landscape.rotate") }
-                .accessibilityIdentifier("browser-watch-landscape")
+    @ViewBuilder private var bottomBar: some View {
+        if editingAddress {
+            addressEditorBar
+        } else if session.showingKeyboardBar {
+            remoteTypingBar
+        } else {
+            defaultBottomBar
+        }
+    }
 
-                Button(action: openFullScreenOperate) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "hand.raised.fill")
-                            .accessibilityHidden(true)
-                        Text("全屏接管")
-                            .lineLimit(1)
+    private var defaultBottomBar: some View {
+        HStack(spacing: 8) {
+            IconButton("chevron.backward", "后退", size: 16) {
+                session.goBack()
+            }
+            .plate(interactive: true)
+            .disabled(!canOperate)
+            .accessibilityIdentifier("browser-back")
+
+            unifiedAddressBar
+                .frame(maxWidth: .infinity)
+
+            IconButton("keyboard", "键盘输入", size: 16) {
+                openTypingBar(secret: false)
+            }
+            .plate(interactive: true)
+            .disabled(!canOperate)
+            .accessibilityIdentifier("browser-keyboard-toggle")
+        }
+        .glassGroup()
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+    }
+
+    private var unifiedAddressBar: some View {
+        HStack(spacing: 0) {
+            Button {
+                addressDraft = session.editableAddress
+                session.closeKeyboardBar()
+                editingAddress = true
+                addressFocused = true
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: session.currentURL.hasPrefix("https://") ? "lock.fill" : "globe")
+                        .font(.caption)
+                        .foregroundStyle(Palette.inkSecondary)
+                        .accessibilityHidden(true)
+                    Text(verbatim: session.displayHost)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(Palette.ink)
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                }
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                .padding(.leading, 14)
+                .padding(.trailing, 4)
+                .frame(maxWidth: .infinity, minHeight: 44, maxHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(!canOperate)
+            .accessibilityLabel("地址栏，当前网页 \(session.displayHost)，点击输入网址或搜索")
+            .accessibilityShowsLargeContentViewer { Text(verbatim: session.displayHost) }
+            .accessibilityIdentifier("browser-address-bar")
+
+            IconButton("arrow.clockwise", "刷新网页", size: 14) {
+                session.reload()
+            }
+            .disabled(!canOperate)
+            .accessibilityIdentifier("browser-reload")
+        }
+        .plate(22, interactive: true)
+    }
+
+    private var addressEditorBar: some View {
+        HStack(spacing: 8) {
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass")
+                    .font(.subheadline)
+                    .foregroundStyle(Palette.inkSecondary)
+                    .accessibilityHidden(true)
+                TextField("输入网址或搜索词", text: $addressDraft)
+                    .textFieldStyle(.plain)
+                    .focused($addressFocused)
+                    #if os(iOS)
+                    .keyboardType(.URL)
+                    .textInputAutocapitalization(.never)
+                    #endif
+                    .autocorrectionDisabled()
+                    .submitLabel(.go)
+                    .onSubmit(submitAddress)
+                    .accessibilityIdentifier("browser-address-input")
+                if !addressDraft.isEmpty {
+                    IconButton("xmark.circle.fill", "清空网址", size: 15) {
+                        addressDraft = ""
+                    }
+                }
+            }
+            .padding(.leading, 14)
+            .padding(.trailing, addressDraft.isEmpty ? 14 : 2)
+            .frame(height: 44)
+            .plate(22)
+
+            Button("前往", action: submitAddress)
+                .font(.subheadline.weight(.semibold))
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                .foregroundStyle(Palette.app)
+                .padding(.horizontal, 14)
+                .frame(minWidth: 52, minHeight: 44, maxHeight: 44)
+                .background(Palette.ink, in: Capsule())
+                .disabled(addressDraft.trimmed.isEmpty)
+                .accessibilityIdentifier("browser-address-go")
+
+            Button("取消", action: cancelAddressEditing)
+                .font(.subheadline)
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                .padding(.horizontal, 8)
+                .frame(minWidth: 48, minHeight: 44, maxHeight: 44)
+                .contentShape(Rectangle())
+                .accessibilityIdentifier("browser-address-cancel")
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(Palette.composer)
+        .overlay(alignment: .top) {
+            Rectangle().fill(Palette.hairline).frame(height: 1 / scale)
+        }
+    }
+
+    // Security: secret text goes straight to the remote focused field on send and is cleared immediately on mode change or close.
+    private var remoteTypingBar: some View {
+        let canSend = !typedDraft.isEmpty && session.isControlling
+        return HStack(spacing: 8) {
+            Button {
+                typedDraft = ""
+                typingFocused = true
+                session.toggleKeyboardBar(secret: !session.secretInputMode)
+            } label: {
+                Image(systemName: session.secretInputMode ? "lock.fill" : "lock")
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(session.secretInputMode ? Palette.app : Palette.ink)
+                    .frame(width: 44, height: 44)
+                    .background(session.secretInputMode ? Palette.ink : Color.clear, in: Circle())
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .plate(interactive: !session.secretInputMode)
+            .accessibilityLabel(session.secretInputMode ? "密码模式已开启，点击切换普通输入" : "切换密码输入模式")
+            .accessibilityAddTraits(session.secretInputMode ? .isSelected : [])
+            .accessibilityIdentifier("browser-secret-toggle")
+
+            #if os(iOS)
+            BrowserRemoteTextField(
+                text: $typedDraft,
+                focused: $typingFocused,
+                secret: session.secretInputMode,
+                placeholder: session.secretInputMode ? "输入密码或验证码（不会保存）" : "输入文字，空按退格或回车直达网页",
+                onSubmitText: { submitTypedText($0) },
+                onEmptyBackspace: { session.sendKey(.backspace) },
+                onEmptyReturn: { session.sendKey(.enter) }
+            )
+            .padding(.horizontal, 14)
+            .frame(height: 44)
+            .fixedSize(horizontal: false, vertical: true)
+            .background(Palette.panel, in: Capsule())
+            .overlay(Capsule().strokeBorder(Palette.hairline, lineWidth: 1 / scale))
+            #else
+            Group {
+                if session.secretInputMode {
+                    SecureField("输入密码或验证码（不会保存）", text: $typedDraft)
+                } else {
+                    TextField("输入文字，回车填入网页", text: $typedDraft)
+                }
+            }
+            .textFieldStyle(.plain)
+            .focused($typingFocused)
+            .onSubmit { submitTypedText() }
+            .padding(.horizontal, 14)
+            .frame(height: 44)
+            .fixedSize(horizontal: false, vertical: true)
+            .background(Palette.panel, in: Capsule())
+            .overlay(Capsule().strokeBorder(Palette.hairline, lineWidth: 1 / scale))
+            .accessibilityIdentifier("browser-type-input")
+            #endif
+
+            if !typedDraft.isEmpty {
+                Button("填入") { submitTypedText() }
+                    .font(.subheadline.weight(.semibold))
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                    .foregroundStyle(canSend ? Palette.app : Palette.inkSecondary)
+                    .padding(.horizontal, 14)
+                    .frame(minWidth: 56, minHeight: 44, maxHeight: 44)
+                    .background(canSend ? Palette.ink : Palette.inset, in: Capsule())
+                    .disabled(!canSend)
+                    .accessibilityIdentifier("browser-type-send")
+            }
+
+            IconButton("keyboard.chevron.compact.down", "收起键盘", size: 16, action: closeTypingBar)
+                .plate(interactive: true)
+                .accessibilityIdentifier("browser-type-close")
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(Palette.composer)
+        .overlay(alignment: .top) {
+            Rectangle().fill(Palette.hairline).frame(height: 1 / scale)
+        }
+    }
+
+    private func dialogOverlay(_ dialog: BrowserDialog) -> some View {
+        ZStack {
+            Color.black.opacity(0.42)
+                .ignoresSafeArea()
+
+            VStack(alignment: .leading, spacing: 14) {
+                Text("网页提示")
+                    .font(.headline)
+                    .accessibilityAddTraits(.isHeader)
+                Text(verbatim: dialog.message)
+                    .font(.subheadline)
+                    .foregroundStyle(Palette.inkSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if dialog.type == "prompt" {
+                    TextField("输入内容", text: $dialogInput)
+                        .textFieldStyle(.plain)
+                        .padding(.horizontal, 12)
+                        .frame(height: 44)
+                        .background(Palette.panel, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .accessibilityIdentifier("browser-dialog-input")
+                }
+                HStack(spacing: 10) {
+                    if dialog.type != "alert" {
+                        Button("取消") {
+                            session.answerDialog(accept: false)
+                        }
+                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(Palette.panel, in: Capsule())
+                        .accessibilityIdentifier("browser-dialog-cancel")
+                    }
+                    Button("确定") {
+                        session.answerDialog(
+                            accept: true,
+                            promptText: dialog.type == "prompt" ? dialogInput : nil
+                        )
                     }
                     .font(.subheadline.weight(.semibold))
                     .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                    .padding(.horizontal, 14)
-                    .frame(maxWidth: .infinity, minHeight: 46)
-                    .foregroundStyle(canOperate ? Palette.app : Palette.inkSecondary)
-                    .background(canOperate ? Palette.ink : Palette.inset, in: Capsule())
-                    .contentShape(Capsule())
+                    .foregroundStyle(Palette.app)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .background(Palette.ink, in: Capsule())
+                    .accessibilityIdentifier("browser-dialog-accept")
                 }
-                .buttonStyle(TouchStyle())
-                .disabled(!canOperate)
-                .accessibilityLabel("全屏接管")
-                .accessibilityShowsLargeContentViewer { Label("全屏接管", systemImage: "hand.raised.fill") }
-                .accessibilityIdentifier("browser-take-fullscreen")
             }
-            .glassGroup()
-
-            Text(session.pill == .heldElsewhere ? "当前有其他成员正在操作此浏览器。" : "接管与页面操作在全屏下进行，退出全屏自动交还给 \(peer.name)。")
-                .font(.caption)
-                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                .foregroundStyle(Palette.inkSecondary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity)
+            .padding(20)
+            .frame(maxWidth: 340)
+            .background(Palette.composer, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .strokeBorder(Palette.hairline, lineWidth: 1 / scale)
+            )
+            .padding(24)
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("browser-dialog")
     }
-}
 
-private struct BrowserStatusChip: View {
-    let session: BrowserSession
-    let text: String
-
-    private var dotColor: Color {
-        switch session.phase {
-        case .live:
-            switch session.pill {
-            case .yours: return Palette.accentText
-            case .botActive, .taking, .waiting: return Palette.warning
-            case .watching, .heldOnOtherView: return Palette.success
-            case .heldElsewhere, .connecting: return Palette.inkTertiary
-            }
-        case .connecting, .starting:
-            return Palette.warning
-        case .asleep, .unavailable:
-            return Palette.inkTertiary
+    private func submitAddress() {
+        let target = addressDraft.trimmed
+        guard !target.isEmpty else { return }
+        if session.navigate(to: target) {
+            cancelAddressEditing()
         }
     }
 
-    var body: some View {
-        HStack(spacing: 6) {
-            Circle().fill(dotColor).frame(width: 7, height: 7)
-            Text(text)
-                .font(.caption.weight(.medium))
-                .foregroundStyle(Palette.inkSecondary)
-                .lineLimit(1)
+    private func cancelAddressEditing() {
+        addressFocused = false
+        editingAddress = false
+        dismissKeyboard()
+    }
+
+    private func openTypingBar(secret: Bool) {
+        editingAddress = false
+        addressFocused = false
+        typingFocused = true
+        session.toggleKeyboardBar(secret: secret)
+    }
+
+    private func closeTypingBar() {
+        typedDraft = ""
+        typingFocused = false
+        session.closeKeyboardBar()
+        dismissKeyboard()
+    }
+
+    private func dismissKeyboard() {
+        #if os(iOS)
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        #endif
+    }
+
+    @discardableResult private func submitTypedText(_ explicit: String? = nil) -> Bool {
+        let payload = explicit ?? typedDraft
+        guard !payload.isEmpty, session.sendText(payload) else { return false }
+        typedDraft = ""
+        return true
+    }
+
+    private func showTapFeedback(at point: CGPoint) {
+        let id = UUID()
+        withAnimation(reduced ? nil : .easeOut(duration: 0.16)) {
+            tapIndicator = (id, point)
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 5)
-        .background(Palette.composer, in: Capsule())
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(320))
+            if tapIndicator?.id == id {
+                withAnimation(reduced ? nil : .easeOut(duration: 0.20)) {
+                    tapIndicator = nil
+                }
+            }
+        }
     }
 }
 
@@ -450,827 +912,6 @@ private struct BrowserPlaceholderView: View {
                 Text("正在接收画面…")
                     .font(.subheadline)
                     .foregroundStyle(Palette.inkSecondary)
-            }
-        }
-    }
-}
-
-struct BrowserFullScreenView: View {
-    let peer: Peer
-    let session: BrowserSession
-    let exitFullScreen: () -> Void
-
-    @Environment(\.displayScale) private var scale
-    @Environment(\.accessibilityReduceMotion) private var reduced
-    @State private var editingAddress = false
-    @State private var addressDraft = ""
-    @FocusState private var addressFocused: Bool
-    @State private var typedDraft = ""
-    #if os(iOS)
-    @State private var typingFocused = false
-    #else
-    @FocusState private var typingFocused: Bool
-    #endif
-    @State private var dialogInput = ""
-    @State private var confirmRestart = false
-    @State private var zoomed = false
-    @State private var resetZoomNonce = 0
-    @State private var tapIndicator: (id: UUID, point: CGPoint)?
-
-    var body: some View {
-        GeometryReader { geo in
-            let isLandscape = geo.size.width > geo.size.height
-            ZStack {
-                Palette.app.ignoresSafeArea()
-
-                VStack(spacing: 0) {
-                    if editingAddress {
-                        addressEditorBar
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 6)
-                    } else if isLandscape {
-                        if session.isControlling {
-                            landscapeOperatingBar
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 5)
-                        } else {
-                            landscapeWatchingBar
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 5)
-                        }
-                    } else {
-                        portraitOperatingTopBar
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
-                    }
-
-                    if session.phase == .live && !session.tabs.isEmpty && !editingAddress && !(isLandscape && session.showingKeyboardBar) {
-                        topTabStrip(interactive: session.isControlling)
-                            .padding(.horizontal, 10)
-                            .padding(.bottom, 5)
-                    }
-
-                    if let banner = session.banner ?? (session.takeState == .staleNotice ? "刚才 \(peer.name) 正在执行步骤，期间的操作未发送，请再点一次。" : nil) {
-                        noticeStrip(banner)
-                    }
-
-                    stageArea(isLandscape: isLandscape)
-
-                    if session.showingKeyboardBar && session.isControlling {
-                        remoteTypingBar
-                            .transition(reduced ? .opacity : .move(edge: .bottom).combined(with: .opacity))
-                    } else if !isLandscape && !editingAddress {
-                        portraitOperatingBottomBar
-                            .padding(.horizontal, 10)
-                            .padding(.top, 6)
-                            .padding(.bottom, 6)
-                    }
-                }
-
-                if let dialog = session.activeDialog {
-                    dialogOverlay(dialog)
-                }
-            }
-            .onAppear {
-                #if os(iOS)
-                if session.prefersLandscape && !isLandscape {
-                    BrowserOrientation.setLandscape(true)
-                }
-                #endif
-            }
-        }
-        #if os(iOS)
-        .statusBarHidden(true)
-        #endif
-        .mausStyle()
-        .animation(reduced ? nil : MausMotion.menu, value: editingAddress)
-        .animation(reduced ? nil : MausMotion.menu, value: session.showingKeyboardBar)
-        .onChange(of: session.showingKeyboardBar) { _, open in
-            if open {
-                editingAddress = false
-                typingFocused = true
-            } else {
-                typedDraft = ""
-                typingFocused = false
-            }
-        }
-        .onChange(of: session.secretInputMode) {
-            typedDraft = ""
-        }
-        .onChange(of: session.activeDialog, initial: true) { _, next in
-            dialogInput = next?.defaultValue ?? ""
-        }
-        .onDisappear {
-            if session.isFullScreen {
-                session.exitFullScreen()
-            }
-            #if os(iOS)
-            BrowserOrientation.unlock(restorePortrait: true)
-            #endif
-        }
-        .confirmAction(
-            "重启内置浏览器？",
-            isPresented: $confirmRestart,
-            message: "这会关闭并重新启动当前浏览器的所有标签页，已保存的登录状态会保留。",
-            confirm: "重启浏览器",
-            destructive: true
-        ) {
-            session.restartBrowser()
-        }
-        .accessibilityAction(.escape) { exitFullScreen() }
-    }
-
-    private var landscapeWatchingBar: some View {
-        HStack(spacing: 10) {
-            IconButton("arrow.down.right.and.arrow.up.left", "退出全屏", size: 15) {
-                exitFullScreen()
-            }
-            .plate(interactive: true)
-            .accessibilityIdentifier("browser-exit-fullscreen")
-
-            HStack(spacing: 6) {
-                Image(systemName: session.currentURL.hasPrefix("https://") ? "lock.fill" : "globe")
-                    .font(.caption)
-                    .foregroundStyle(Palette.inkSecondary)
-                    .accessibilityHidden(true)
-                Text(verbatim: session.displayHost)
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(Palette.ink)
-                    .lineLimit(1)
-            }
-            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-            .padding(.horizontal, 14)
-            .frame(maxWidth: .infinity, minHeight: 44)
-            .plate(22)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("当前网页 \(session.displayHost)")
-            .accessibilityShowsLargeContentViewer { Text(verbatim: session.displayHost) }
-            .accessibilityIdentifier("browser-watch-host")
-
-            controlPillButton(isLandscape: true)
-        }
-        .glassGroup()
-    }
-
-    private var landscapeOperatingBar: some View {
-        let ready = session.phase == .live && session.pill != .heldElsewhere
-        return HStack(spacing: 8) {
-            IconButton("arrow.down.right.and.arrow.up.left", "退出全屏", size: 15) {
-                exitFullScreen()
-            }
-            .plate(interactive: true)
-            .accessibilityIdentifier("browser-exit-fullscreen")
-
-            IconButton("chevron.backward", "后退", size: 15) {
-                session.goBack()
-            }
-            .plate(interactive: true)
-            .disabled(!ready)
-            .accessibilityIdentifier("browser-back")
-
-            unifiedAddressBar(ready: ready)
-                .frame(maxWidth: .infinity)
-
-            IconButton("keyboard", session.showingKeyboardBar ? "收起键盘输入" : "键盘输入", size: 16) {
-                session.toggleKeyboardBar(secret: false)
-            }
-            .background(session.showingKeyboardBar ? Palette.ink : Color.clear, in: Circle())
-            .foregroundStyle(session.showingKeyboardBar ? Palette.app : Palette.ink)
-            .plate(interactive: true)
-            .disabled(!ready)
-            .accessibilityIdentifier("browser-keyboard-toggle")
-
-            controlPillButton(isLandscape: true)
-
-            moreMenuButton(ready: ready, isLandscape: true)
-        }
-        .glassGroup()
-    }
-
-    private var portraitOperatingTopBar: some View {
-        let ready = session.phase == .live && session.pill != .heldElsewhere
-        return HStack(spacing: 8) {
-            IconButton("arrow.down.right.and.arrow.up.left", "退出全屏", size: 15) {
-                exitFullScreen()
-            }
-            .plate(interactive: true)
-            .accessibilityIdentifier("browser-exit-fullscreen")
-
-            controlPillButton(isLandscape: false)
-                .frame(maxWidth: .infinity)
-
-            IconButton("rectangle.landscape.rotate", "横向全屏", size: 16) {
-                toggleOrientation(currentlyLandscape: false)
-            }
-            .plate(interactive: true)
-            .accessibilityIdentifier("browser-rotate")
-
-            moreMenuButton(ready: ready, isLandscape: false)
-        }
-        .glassGroup()
-    }
-
-    private var portraitOperatingBottomBar: some View {
-        let ready = session.phase == .live && session.pill != .heldElsewhere
-        return HStack(spacing: 8) {
-            IconButton("chevron.backward", "后退", size: 16) {
-                session.goBack()
-            }
-            .plate(interactive: true)
-            .disabled(!ready)
-            .accessibilityIdentifier("browser-back")
-
-            unifiedAddressBar(ready: ready)
-                .frame(maxWidth: .infinity)
-
-            IconButton("keyboard", session.showingKeyboardBar ? "收起键盘输入" : "键盘输入", size: 16) {
-                session.toggleKeyboardBar(secret: false)
-            }
-            .background(session.showingKeyboardBar ? Palette.ink : Color.clear, in: Circle())
-            .foregroundStyle(session.showingKeyboardBar ? Palette.app : Palette.ink)
-            .plate(interactive: true)
-            .disabled(!ready)
-            .accessibilityIdentifier("browser-keyboard-toggle")
-        }
-        .glassGroup()
-    }
-
-    private func topTabStrip(interactive: Bool) -> some View {
-        let ready = interactive && session.phase == .live && session.pill != .heldElsewhere
-        return HStack(spacing: 6) {
-            ScrollViewReader { proxy in
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
-                        ForEach(session.tabs) { tab in
-                            HStack(spacing: 2) {
-                                Button {
-                                    if ready { session.selectTab(tab.tabId) }
-                                } label: {
-                                    HStack(spacing: 6) {
-                                        Circle()
-                                            .fill(tab.active ? Palette.accentText : Palette.inkTertiary)
-                                            .frame(width: 6, height: 6)
-                                        Text(verbatim: tab.displayTitle)
-                                            .font(.caption.weight(tab.active ? .semibold : .regular))
-                                            .foregroundStyle(tab.active ? Palette.ink : Palette.inkSecondary)
-                                            .lineLimit(1)
-                                            .frame(maxWidth: 168)
-                                    }
-                                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                                    .padding(.leading, 12)
-                                    .padding(.trailing, ready && tab.active && session.tabs.count > 1 ? 4 : 12)
-                                    .frame(minWidth: 44, minHeight: 44)
-                                    .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-                                .disabled(!ready)
-                                .accessibilityLabel("标签页 \(tab.displayTitle)")
-                                .accessibilityAddTraits(tab.active ? .isSelected : [])
-                                .accessibilityShowsLargeContentViewer { Text(verbatim: tab.displayTitle) }
-                                .accessibilityIdentifier("browser-tab-\(tab.tabId)")
-
-                                if ready && tab.active && session.tabs.count > 1 {
-                                    Button {
-                                        session.closeTab(tab.tabId)
-                                    } label: {
-                                        Image(systemName: "xmark")
-                                            .font(.system(size: 11, weight: .semibold))
-                                            .foregroundStyle(Palette.inkSecondary)
-                                            .frame(width: 44, height: 44)
-                                            .contentShape(Rectangle())
-                                    }
-                                    .buttonStyle(.plain)
-                                    .accessibilityLabel("关闭标签页 \(tab.displayTitle)")
-                                    .accessibilityIdentifier("browser-tab-close-\(tab.tabId)")
-                                }
-                            }
-                            .id(tab.tabId)
-                            .background(
-                                Capsule()
-                                    .fill(tab.active ? Palette.composer : Palette.panel)
-                                    .padding(.vertical, 5)
-                            )
-                            .overlay(
-                                Capsule()
-                                    .strokeBorder(tab.active ? Palette.ink.opacity(0.28) : Palette.hairline, lineWidth: 1 / scale)
-                                    .padding(.vertical, 5)
-                                    .allowsHitTesting(false)
-                            )
-                        }
-                    }
-                }
-                .onChange(of: session.activeTab?.tabId, initial: true) { _, activeID in
-                    guard let activeID else { return }
-                    withAnimation(reduced ? nil : MausMotion.menu) {
-                        proxy.scrollTo(activeID, anchor: .center)
-                    }
-                }
-                .accessibilityIdentifier("browser-top-tabs")
-            }
-
-            if ready {
-                IconButton("plus", "新建标签页", size: 15) {
-                    session.newTab()
-                }
-                .plate(interactive: true)
-                .accessibilityIdentifier("browser-new-tab")
-            }
-        }
-    }
-
-    private func controlPillButton(isLandscape: Bool) -> some View {
-        let pill = session.pill
-        let controlling = pill == .yours
-        let handsBack = pill.canHandBack
-        let terminalLabel: String? = switch session.phase {
-        case .asleep: "已休眠"
-        case .unavailable: "未连接"
-        case .connecting, .starting, .live: nil
-        }
-        let busy = terminalLabel == nil && (pill == .connecting || pill == .taking || pill == .waiting)
-        let enabled = session.phase == .live && (pill.canTake || handsBack) && !busy
-        let shortText: String
-        if let terminalLabel {
-            shortText = terminalLabel
-        } else if handsBack {
-            shortText = isLandscape ? "交还" : "你正在操作 · 交还"
-        } else if pill.canTake {
-            shortText = "接管操作"
-        } else {
-            shortText = pill.label(botName: peer.name)
-        }
-        let voiceLabel = handsBack ? "你正在操作，点击交还给 \(peer.name)" : (pill.canTake ? "\(pill.label(botName: peer.name))，点击接管操作" : shortText)
-
-        return Button {
-            if handsBack {
-                if isLandscape {
-                    session.handBack()
-                } else {
-                    exitFullScreen()
-                }
-            } else if pill.canTake {
-                session.takeControl()
-            }
-        } label: {
-            HStack(spacing: 6) {
-                if busy {
-                    ProgressView().controlSize(.mini)
-                } else {
-                    Image(systemName: controlling ? "hand.raised.fill" : "hand.raised")
-                        .font(.caption.weight(.semibold))
-                        .accessibilityHidden(true)
-                }
-                Text(verbatim: shortText)
-                    .font(.caption.weight(.semibold))
-                    .lineLimit(1)
-            }
-            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-            .padding(.horizontal, 14)
-            .frame(minWidth: 44, minHeight: 44)
-            .foregroundStyle(controlling ? Palette.app : Palette.ink)
-            .background(controlling ? Palette.ink : Color.clear, in: Capsule())
-            .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .fixedSize(horizontal: isLandscape, vertical: false)
-        .plate(22, interactive: !controlling)
-        .disabled(!enabled)
-        .accessibilityLabel(voiceLabel)
-        .accessibilityAddTraits(controlling ? .isSelected : [])
-        .accessibilityShowsLargeContentViewer { Text(verbatim: shortText) }
-        .accessibilityIdentifier("browser-control-pill")
-        .sensoryFeedback(.selection, trigger: controlling)
-    }
-
-    private func unifiedAddressBar(ready: Bool) -> some View {
-        HStack(spacing: 0) {
-            Button {
-                addressDraft = session.editableAddress
-                session.closeKeyboardBar()
-                editingAddress = true
-                addressFocused = true
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: session.currentURL.hasPrefix("https://") ? "lock.fill" : "globe")
-                        .font(.caption)
-                        .foregroundStyle(Palette.inkSecondary)
-                        .accessibilityHidden(true)
-                    Text(verbatim: session.displayHost)
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(Palette.ink)
-                        .lineLimit(1)
-                    Spacer(minLength: 4)
-                }
-                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                .padding(.leading, 14)
-                .padding(.trailing, 4)
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .disabled(!ready)
-            .accessibilityLabel("地址栏，当前网页 \(session.displayHost)，点击输入网址或搜索")
-            .accessibilityShowsLargeContentViewer { Text(verbatim: session.displayHost) }
-            .accessibilityIdentifier("browser-address-bar")
-
-            IconButton("arrow.clockwise", "刷新网页", size: 14) {
-                session.reload()
-            }
-            .disabled(!ready)
-            .accessibilityIdentifier("browser-reload")
-        }
-        .plate(22, interactive: true)
-    }
-
-    private var addressEditorBar: some View {
-        HStack(spacing: 8) {
-            HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass")
-                    .font(.subheadline)
-                    .foregroundStyle(Palette.inkSecondary)
-                    .accessibilityHidden(true)
-                TextField("输入网址或搜索词", text: $addressDraft)
-                    .textFieldStyle(.plain)
-                    .focused($addressFocused)
-                    #if os(iOS)
-                    .keyboardType(.URL)
-                    .textInputAutocapitalization(.never)
-                    #endif
-                    .autocorrectionDisabled()
-                    .submitLabel(.go)
-                    .onSubmit(submitAddress)
-                    .accessibilityIdentifier("browser-address-input")
-                if !addressDraft.isEmpty {
-                    IconButton("xmark.circle.fill", "清空网址", size: 15) {
-                        addressDraft = ""
-                    }
-                }
-            }
-            .padding(.leading, 14)
-            .padding(.trailing, addressDraft.isEmpty ? 14 : 2)
-            .frame(minHeight: 44)
-            .plate(22)
-
-            Button("前往", action: submitAddress)
-                .font(.subheadline.weight(.semibold))
-                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                .foregroundStyle(Palette.app)
-                .padding(.horizontal, 14)
-                .frame(minWidth: 52, minHeight: 44)
-                .background(Palette.ink, in: Capsule())
-                .disabled(addressDraft.trimmed.isEmpty)
-                .accessibilityIdentifier("browser-address-go")
-
-            Button("取消") {
-                addressFocused = false
-                editingAddress = false
-            }
-            .font(.subheadline)
-            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-            .padding(.horizontal, 8)
-            .frame(minWidth: 48, minHeight: 44)
-            .contentShape(Rectangle())
-            .accessibilityIdentifier("browser-address-cancel")
-        }
-    }
-
-    private func moreMenuButton(ready: Bool, isLandscape: Bool) -> some View {
-        IconMenu(symbol: "ellipsis.circle", label: "浏览器菜单") {
-            Button("前进", systemImage: "chevron.forward") {
-                session.goForward()
-            }
-            .disabled(!ready)
-
-            Button("新建标签页", systemImage: "plus.square.on.square") {
-                session.newTab()
-            }
-            .disabled(!ready)
-
-            Button("输入密码或验证码…", systemImage: "lock") {
-                session.toggleKeyboardBar(secret: true)
-            }
-            .disabled(!ready)
-
-            Button(isLandscape ? "切换竖屏操作" : "切换横向全屏",
-                   systemImage: isLandscape ? "rectangle.portrait.rotate" : "rectangle.landscape.rotate") {
-                toggleOrientation(currentlyLandscape: isLandscape)
-            }
-
-            if !session.editableAddress.isEmpty {
-                Button("复制当前网址", systemImage: "doc.on.doc") {
-                    copyText(session.editableAddress)
-                }
-            }
-
-            Divider()
-
-            Button("重新连接视图", systemImage: "bolt.horizontal") {
-                session.reconnect()
-            }
-
-            Button("重启浏览器…", systemImage: "arrow.counterclockwise", role: .destructive) {
-                confirmRestart = true
-            }
-            .disabled(session.phase != .live)
-        }
-        .plate(interactive: true)
-        .accessibilityIdentifier("browser-more-menu")
-    }
-
-    private func noticeStrip(_ message: String) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: "info.circle")
-                .font(.caption)
-                .foregroundStyle(Palette.warning)
-            Text(verbatim: message)
-                .font(.caption)
-                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                .foregroundStyle(Palette.ink)
-                .lineLimit(2)
-            Spacer(minLength: 4)
-            IconButton("xmark", "关闭提示", size: 12) {
-                session.dismissBanner()
-            }
-        }
-        .padding(.leading, 14)
-        .padding(.trailing, 4)
-        .background(Palette.panel)
-        .overlay(alignment: .bottom) {
-            Rectangle().fill(Palette.hairline).frame(height: 1 / scale)
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("browser-banner")
-    }
-
-    private func stageArea(isLandscape: Bool) -> some View {
-        GeometryReader { geo in
-            ZStack {
-                Palette.inset
-
-                if let image = session.frame, session.phase == .live {
-                    #if os(iOS)
-                    BrowserInteractiveCanvas(
-                        image: image,
-                        viewport: session.viewport,
-                        operating: session.isControlling,
-                        resetNonce: resetZoomNonce,
-                        zoomed: $zoomed,
-                        onTap: { pagePoint, viewPoint, clicks in
-                            session.tapPage(at: pagePoint, clickCount: clicks)
-                            showTapFeedback(at: viewPoint)
-                        },
-                        onScroll: { pagePoint, dx, dy in
-                            session.scrollPage(at: pagePoint, deltaX: dx, deltaY: dy)
-                        }
-                    )
-                    .accessibilityElement()
-                    .accessibilityLabel(session.isControlling ? "\(peer.name) 的浏览器页面，可点按与滑动操作" : "\(peer.name) 的浏览器实时画面，只读观看中")
-                    .accessibilityIdentifier("browser-fullscreen-stage")
-                    #else
-                    Image(decorative: image, scale: 1)
-                        .resizable()
-                        .scaledToFit()
-                    #endif
-
-                    if let indicator = tapIndicator {
-                        Circle()
-                            .strokeBorder(Palette.accentText, lineWidth: 2)
-                            .background(Circle().fill(Palette.accent.opacity(0.18)))
-                            .frame(width: 34, height: 34)
-                            .position(indicator.point)
-                            .allowsHitTesting(false)
-                            .transition(reduced ? .opacity : .scale(scale: 0.6).combined(with: .opacity))
-                    }
-
-                    if zoomed {
-                        VStack {
-                            Spacer()
-                            HStack {
-                                Spacer()
-                                Button {
-                                    resetZoomNonce += 1
-                                } label: {
-                                    Label("还原缩放", systemImage: "1.magnifyingglass")
-                                        .font(.caption.weight(.semibold))
-                                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                                        .padding(.horizontal, 12)
-                                        .frame(minWidth: 44, minHeight: 44)
-                                        .contentShape(Capsule())
-                                }
-                                .buttonStyle(.plain)
-                                .plate(22, interactive: true)
-                                .accessibilityIdentifier("browser-reset-zoom")
-                            }
-                        }
-                        .padding(12)
-                    }
-                } else {
-                    BrowserPlaceholderView(session: session, botName: peer.name)
-                        .padding(20)
-                }
-            }
-            .overlay(alignment: .top) {
-                Rectangle().fill(Palette.hairline).frame(height: 1 / scale)
-            }
-            .overlay(alignment: .bottom) {
-                Rectangle().fill(Palette.hairline).frame(height: 1 / scale)
-            }
-            .onAppear {
-                if !editingAddress && !session.showingKeyboardBar {
-                    session.updateViewportContainer(geo.size)
-                }
-            }
-            .onChange(of: geo.size) { _, next in
-                if !editingAddress && !session.showingKeyboardBar {
-                    session.updateViewportContainer(next)
-                }
-            }
-            .onChange(of: isLandscape) { _, _ in
-                if !editingAddress && !session.showingKeyboardBar {
-                    session.updateViewportContainer(geo.size)
-                }
-            }
-            .onChange(of: editingAddress || session.showingKeyboardBar) { _, active in
-                if !active {
-                    session.updateViewportContainer(geo.size)
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    // Security: secret text goes straight to the remote focused field on send and is cleared immediately on mode change or close.
-    private var remoteTypingBar: some View {
-        let canSend = !typedDraft.isEmpty && session.isControlling
-        return HStack(spacing: 8) {
-            Button {
-                typedDraft = ""
-                session.toggleKeyboardBar(secret: !session.secretInputMode)
-            } label: {
-                Image(systemName: session.secretInputMode ? "lock.fill" : "lock")
-                    .font(.system(size: 16, weight: .medium))
-                    .foregroundStyle(session.secretInputMode ? Palette.app : Palette.ink)
-                    .frame(width: 44, height: 44)
-                    .background(session.secretInputMode ? Palette.ink : Color.clear, in: Circle())
-                    .contentShape(Circle())
-            }
-            .buttonStyle(.plain)
-            .plate(interactive: !session.secretInputMode)
-            .accessibilityLabel(session.secretInputMode ? "密码模式已开启，点击切换普通输入" : "切换密码输入模式")
-            .accessibilityAddTraits(session.secretInputMode ? .isSelected : [])
-            .accessibilityIdentifier("browser-secret-toggle")
-
-            #if os(iOS)
-            BrowserRemoteTextField(
-                text: $typedDraft,
-                focused: $typingFocused,
-                secret: session.secretInputMode,
-                placeholder: session.secretInputMode ? "输入密码或验证码（不会保存）" : "输入文字，空按退格或回车直达网页",
-                onSubmitText: sendTypedText,
-                onEmptyBackspace: { session.sendKey(.backspace) },
-                onEmptyReturn: { session.sendKey(.enter) }
-            )
-            .padding(.horizontal, 14)
-            .frame(minHeight: 44)
-            .background(Palette.panel, in: Capsule())
-            .overlay(Capsule().strokeBorder(Palette.hairline, lineWidth: 1 / scale))
-            #else
-            Group {
-                if session.secretInputMode {
-                    SecureField("输入密码或验证码（不会保存）", text: $typedDraft)
-                } else {
-                    TextField("输入文字，回车填入网页", text: $typedDraft)
-                }
-            }
-            .textFieldStyle(.plain)
-            .focused($typingFocused)
-            .onSubmit(sendTypedText)
-            .padding(.horizontal, 14)
-            .frame(minHeight: 44)
-            .background(Palette.panel, in: Capsule())
-            .overlay(Capsule().strokeBorder(Palette.hairline, lineWidth: 1 / scale))
-            .accessibilityIdentifier("browser-type-input")
-            #endif
-
-            if !typedDraft.isEmpty {
-                Button("填入", action: sendTypedText)
-                    .font(.subheadline.weight(.semibold))
-                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                    .foregroundStyle(canSend ? Palette.app : Palette.inkSecondary)
-                    .padding(.horizontal, 14)
-                    .frame(minWidth: 56, minHeight: 44)
-                    .background(canSend ? Palette.ink : Palette.inset, in: Capsule())
-                    .disabled(!canSend)
-                    .accessibilityIdentifier("browser-type-send")
-            }
-
-            IconButton("keyboard.chevron.compact.down", "收起键盘", size: 16) {
-                typedDraft = ""
-                session.closeKeyboardBar()
-            }
-            .plate(interactive: true)
-            .accessibilityIdentifier("browser-type-close")
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .background(Palette.composer)
-        .overlay(alignment: .top) {
-            Rectangle().fill(Palette.hairline).frame(height: 1 / scale)
-        }
-    }
-
-    private func dialogOverlay(_ dialog: BrowserDialog) -> some View {
-        ZStack {
-            Color.black.opacity(0.42)
-                .ignoresSafeArea()
-
-            VStack(alignment: .leading, spacing: 14) {
-                Text("网页提示")
-                    .font(.headline)
-                    .accessibilityAddTraits(.isHeader)
-                Text(verbatim: dialog.message)
-                    .font(.subheadline)
-                    .foregroundStyle(Palette.inkSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                if dialog.type == "prompt" {
-                    TextField("输入内容", text: $dialogInput)
-                        .textFieldStyle(.plain)
-                        .padding(.horizontal, 12)
-                        .frame(minHeight: 44)
-                        .background(Palette.panel, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .accessibilityIdentifier("browser-dialog-input")
-                }
-                HStack(spacing: 10) {
-                    if dialog.type != "alert" {
-                        Button("取消") {
-                            session.answerDialog(accept: false)
-                        }
-                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .background(Palette.panel, in: Capsule())
-                        .accessibilityIdentifier("browser-dialog-cancel")
-                    }
-                    Button("确定") {
-                        session.answerDialog(
-                            accept: true,
-                            promptText: dialog.type == "prompt" ? dialogInput : nil
-                        )
-                    }
-                    .font(.subheadline.weight(.semibold))
-                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                    .foregroundStyle(Palette.app)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .background(Palette.ink, in: Capsule())
-                    .accessibilityIdentifier("browser-dialog-accept")
-                }
-            }
-            .padding(20)
-            .frame(maxWidth: 340)
-            .background(Palette.composer, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .strokeBorder(Palette.hairline, lineWidth: 1 / scale)
-            )
-            .padding(24)
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("browser-dialog")
-    }
-
-    private func submitAddress() {
-        let target = addressDraft.trimmed
-        guard !target.isEmpty else { return }
-        addressFocused = false
-        editingAddress = false
-        session.navigate(to: target)
-    }
-
-    private func sendTypedText() {
-        guard !typedDraft.isEmpty, session.isControlling else { return }
-        let payload = typedDraft
-        typedDraft = ""
-        session.sendText(payload)
-    }
-
-    private func toggleOrientation(currentlyLandscape: Bool) {
-        let nextLandscape = !currentlyLandscape
-        session.setLandscape(nextLandscape)
-        #if os(iOS)
-        BrowserOrientation.setLandscape(nextLandscape)
-        #endif
-    }
-
-    private func showTapFeedback(at point: CGPoint) {
-        let id = UUID()
-        withAnimation(reduced ? nil : .easeOut(duration: 0.16)) {
-            tapIndicator = (id, point)
-        }
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(320))
-            if tapIndicator?.id == id {
-                withAnimation(reduced ? nil : .easeOut(duration: 0.20)) {
-                    tapIndicator = nil
-                }
             }
         }
     }
@@ -1512,6 +1153,20 @@ private struct BrowserInteractiveCanvas: UIViewRepresentable {
 
 private final class RemoteBackspacingTextField: UITextField {
     var onEmptyDelete: (() -> Void)?
+    var wantsFocus = false
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        requestFocusIfReady()
+    }
+
+    func requestFocusIfReady() {
+        guard wantsFocus, window != nil, !isFirstResponder else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.wantsFocus, self.window != nil, !self.isFirstResponder else { return }
+            self.becomeFirstResponder()
+        }
+    }
 
     override func deleteBackward() {
         let wasEmpty = (text ?? "").isEmpty && markedTextRange == nil
@@ -1527,44 +1182,57 @@ private struct BrowserRemoteTextField: UIViewRepresentable {
     @Binding var focused: Bool
     let secret: Bool
     let placeholder: String
-    let onSubmitText: () -> Void
+    let onSubmitText: (String) -> Bool
     let onEmptyBackspace: () -> Void
     let onEmptyReturn: () -> Void
 
     final class Coordinator: NSObject, UITextFieldDelegate {
         var parent: BrowserRemoteTextField
+        var lastCommitted = ""
+        var isUpdating = false
 
         init(_ parent: BrowserRemoteTextField) {
             self.parent = parent
         }
 
         @objc func editingChanged(_ sender: UITextField) {
-            guard sender.markedTextRange == nil else { return }
+            guard !isUpdating, sender.markedTextRange == nil else { return }
             let next = sender.text ?? ""
+            lastCommitted = next
             if parent.text != next {
                 parent.text = next
             }
         }
 
         func textFieldDidBeginEditing(_ textField: UITextField) {
+            (textField as? RemoteBackspacingTextField)?.wantsFocus = true
             if !parent.focused {
                 DispatchQueue.main.async { [weak self] in self?.parent.focused = true }
             }
         }
 
         func textFieldDidEndEditing(_ textField: UITextField) {
+            (textField as? RemoteBackspacingTextField)?.wantsFocus = false
             if parent.focused {
                 DispatchQueue.main.async { [weak self] in self?.parent.focused = false }
             }
         }
 
         func textFieldShouldReturn(_ textField: UITextField) -> Bool {
-            guard textField.markedTextRange == nil else { return false }
-            if (textField.text ?? "").isEmpty {
+            guard textField.markedTextRange == nil else { return true }
+            let current = textField.text ?? ""
+            if current.isEmpty {
                 parent.onEmptyReturn()
-            } else {
-                parent.onSubmitText()
+            } else if parent.onSubmitText(current) {
+                isUpdating = true
                 textField.text = ""
+                lastCommitted = ""
+                isUpdating = false
+            } else {
+                lastCommitted = current
+                if parent.text != current {
+                    parent.text = current
+                }
             }
             return false
         }
@@ -1574,7 +1242,13 @@ private struct BrowserRemoteTextField: UIViewRepresentable {
         Coordinator(self)
     }
 
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: RemoteBackspacingTextField, context: Context) -> CGSize? {
+        CGSize(width: proposal.width ?? 200, height: 44)
+    }
+
     func makeUIView(context: Context) -> RemoteBackspacingTextField {
+        context.coordinator.isUpdating = true
+        defer { context.coordinator.isUpdating = false }
         let field = RemoteBackspacingTextField()
         field.delegate = context.coordinator
         field.addTarget(context.coordinator, action: #selector(Coordinator.editingChanged(_:)), for: .editingChanged)
@@ -1585,39 +1259,56 @@ private struct BrowserRemoteTextField: UIViewRepresentable {
         field.enablesReturnKeyAutomatically = false
         field.clearButtonMode = .never
         field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        field.setContentHuggingPriority(.required, for: .vertical)
+        field.setContentCompressionResistancePriority(.required, for: .vertical)
         field.accessibilityIdentifier = "browser-type-input"
         field.onEmptyDelete = onEmptyBackspace
-        applyConfiguration(to: field)
+        field.wantsFocus = focused
+        applyConfiguration(to: field, coordinator: context.coordinator)
         return field
     }
 
     func updateUIView(_ field: RemoteBackspacingTextField, context: Context) {
         context.coordinator.parent = self
+        context.coordinator.isUpdating = true
+        defer { context.coordinator.isUpdating = false }
         field.onEmptyDelete = onEmptyBackspace
         field.textColor = UIColor(Palette.ink)
-        applyConfiguration(to: field)
-        if field.markedTextRange == nil && field.text != text {
+        applyConfiguration(to: field, coordinator: context.coordinator)
+        if text.isEmpty && !context.coordinator.lastCommitted.isEmpty {
+            field.unmarkText()
+            field.text = ""
+            context.coordinator.lastCommitted = ""
+        } else if field.markedTextRange == nil && field.text != text {
             field.text = text
+            context.coordinator.lastCommitted = text
         }
-        if focused && !field.isFirstResponder && field.window != nil {
-            DispatchQueue.main.async {
-                if self.focused && !field.isFirstResponder && field.window != nil {
-                    field.becomeFirstResponder()
-                }
-            }
-        } else if !focused && field.isFirstResponder {
+        field.wantsFocus = focused
+        if focused {
+            field.requestFocusIfReady()
+        } else if field.isFirstResponder {
             field.resignFirstResponder()
         }
     }
 
     static func dismantleUIView(_ uiView: RemoteBackspacingTextField, coordinator: Coordinator) {
+        coordinator.isUpdating = true
+        coordinator.lastCommitted = ""
+        uiView.wantsFocus = false
+        uiView.unmarkText()
         uiView.text = ""
         uiView.onEmptyDelete = nil
     }
 
-    private func applyConfiguration(to field: RemoteBackspacingTextField) {
+    private func applyConfiguration(to field: RemoteBackspacingTextField, coordinator: Coordinator) {
         if field.isSecureTextEntry != secret {
+            field.unmarkText()
+            field.text = ""
+            coordinator.lastCommitted = ""
             field.isSecureTextEntry = secret
+            if field.isFirstResponder {
+                field.reloadInputViews()
+            }
         }
         field.autocorrectionType = secret ? .no : .default
         field.spellCheckingType = secret ? .no : .default
