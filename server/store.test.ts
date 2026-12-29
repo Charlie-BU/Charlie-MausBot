@@ -2145,6 +2145,25 @@ describe("Store bot activity state", () => {
     expect(again.bot(bot.id)?.activity).toBe("idle");
     expect(Boolean(again.bot(bot.id)?.busy)).toBe(false);
   });
+
+  it("excludes archived threads from bot and group unread flags", () => {
+    const store = new Store(selection);
+    const bot = store.createBot();
+    const second = store.createTask(bot.id, "Archived one", false)!;
+    store.patchTask(bot.id, second.threadId, { unread: true });
+    expect(store.bot(bot.id)?.unread).toBe(true);
+    store.patchTask(bot.id, second.threadId, { archivedAt: Date.now() });
+    expect(store.bot(bot.id)?.unread).toBe(false);
+    expect(new Store(selection).bot(bot.id)?.unread).toBe(false);
+
+    const peer = store.createBot();
+    const group = store.createGroup("Room", [bot.id, peer.id]);
+    const roomTask = store.createGroupTask(group.id, "Side topic")!;
+    store.markGroupThreadUnread(group.id, roomTask.threadId, true);
+    expect(store.group(group.id)?.unread).toBe(true);
+    store.patchGroupTask(group.id, roomTask.threadId, { archivedAt: Date.now() });
+    expect(store.group(group.id)?.unread).toBe(false);
+  });
 });
 
 describe("Store redacts bot-authored secrets on write", () => {

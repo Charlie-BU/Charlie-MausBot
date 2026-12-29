@@ -279,9 +279,11 @@ struct Transcript {
             if turn == nil && (serverStart == nil || at == nil) { return }
             if current == nil, completion?.id != id, let last = tail,
                last.isMine || (last.digest?.turnId ?? last.turnId) != id { return }
+            let superseded = tail.map { $0.isMine && $0.requestCancelled != true && $0.turnId != id } == true
             let stopped = ["interrupted", "cancelled", "canceled"].contains(update.stopReason ?? "")
             let state: WorkRun.State
-            if stopped { state = .stopped }
+            if update.stopReason == "steered" || (stopped && superseded) { state = .ended }
+            else if stopped { state = .stopped }
             else if update.type != "turn.completed" || update.ok == false { state = .failed }
             else { state = update.ok == true ? .finished : .ended }
             finish(id, state: state, at: at ?? .nowMS, speaker: update.botId)

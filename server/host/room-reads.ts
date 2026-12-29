@@ -119,7 +119,7 @@ export function createPersonRooms(deps: PersonRoomsDeps) {
       const unread = roomUnreadFor(path, readUpTo, task.unread ?? false, atOf(task.threadId));
       return { ...task, unread };
     });
-    const unread = tasks ? tasks.some((task) => task.unread) : roomUnreadFor(currentPath, currentRead, group.unread, atOf(group.threadId));
+    const unread = tasks ? tasks.some((task) => task.unread && task.archivedAt === undefined) : roomUnreadFor(currentPath, currentRead, group.unread, atOf(group.threadId));
     if (unread === group.unread && currentRead === group.lastReadMessageId &&
       (!tasks || tasks.every((task, index) => task.unread === group.tasks?.[index]?.unread))) return group;
     const { lastReadMessageId: _shared, ...rest } = group;

@@ -13,12 +13,14 @@ export interface PersonStopDeps {
   store: Pick<Store, "appendMessage" | "bot" | "botByThread" | "groupByThread" | "taskByThread" | "tasks">;
   routines(): Pick<RoutineManager, "activeBotRunForBot" | "cancelRun"> | null;
   handoffs(): Pick<Handoffs, "stoppedByPerson">;
-  interruptDirectThread(botId: string, threadId: string): Promise<void>;
+  interruptDirectThread(botId: string, threadId: string, cause?: string, options?: { markCancelled?: boolean }): Promise<void>;
   /** Read before the interrupt: what frees the thread once it is interrupted, when no turn's end will. */
   stopping(botId: string, threadId: string): () => void;
   clearUnattended(threadId: string): void;
   /** Remembers that the person stopped the turn running in this thread, so it ends as their stop. */
   markStopped(threadId: string, by?: ResolvedSender): void;
+  /** Remembers that a follow-up message interrupted the running turn, so it settles quietly without a stopped notice. */
+  markSteeredStop?(threadId: string): void;
   /** Ends a goal running in this one-on-one chat, so the interrupted turn is its last. */
   stopGoal(threadId: string): void;
   /** A turn runs, or teammates are at work, for this thread. */
@@ -49,16 +51,22 @@ export interface TypedStop {
 export function createPersonStop(deps: PersonStopDeps) {
   const { store } = deps;
 
-  async function stopThreadForPerson(botId: string, threadId: string, by?: ResolvedSender): Promise<void> {
+  async function stopThreadForPerson(
+    botId: string,
+    threadId: string,
+    by?: ResolvedSender,
+    options?: { steered?: boolean },
+  ): Promise<void> {
     const routines = deps.routines();
     const routine = routines?.activeBotRunForBot(botId);
     const free = deps.stopping(botId, threadId);
     if (routine?.threadId === threadId) await routines!.cancelRun(routine.id);
     else {
       deps.handoffs().stoppedByPerson(threadId);
-      deps.markStopped(threadId, by);
+      if (options?.steered) deps.markSteeredStop?.(threadId);
+      else deps.markStopped(threadId, by);
       deps.stopGoal(threadId);
-      await deps.interruptDirectThread(botId, threadId);
+      await deps.interruptDirectThread(botId, threadId, undefined, options?.steered ? { markCancelled: false } : undefined);
     }
     free();
   }

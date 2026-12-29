@@ -137,8 +137,10 @@ export function createBotSettingsRoutes(deps: BotSettingsRouteDeps): RouteHandle
         readThreadNotifications(current.threadId, broadcast, notificationListed(auth));
         return json(res, 200, { bot: wireBot(store.bot(current.id)!) });
       }
+      const storedBot = store.bot(current.id);
       const task = store.taskByThread(current.id, current.threadId), cursor = readCursor(current.threadId);
-      const changed = Boolean(task?.unread) || (cursor.lastReadMessageId !== undefined && task?.lastReadMessageId !== cursor.lastReadMessageId);
+      const staleBotUnread = Boolean(storedBot?.unread) && !(storedBot?.tasks ?? []).some((candidate) => Boolean(candidate.unread) && !candidate.routineRunId && candidate.archivedAt === undefined);
+      const changed = Boolean(task?.unread) || staleBotUnread || (cursor.lastReadMessageId !== undefined && task?.lastReadMessageId !== cursor.lastReadMessageId);
       if (changed) store.patchTask(current.id, current.threadId, { unread: false, ...cursor });
       readThreadNotifications(current.threadId, broadcast, notificationListed(auth));
       const visible = wireBot(store.bot(current.id)!);

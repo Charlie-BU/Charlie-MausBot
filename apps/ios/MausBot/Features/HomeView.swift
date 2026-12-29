@@ -120,7 +120,7 @@ struct HomeView: View {
                 VStack(spacing: 4) {
                     HStack(spacing: 5) {
                         Text(peer.name).font(.headline).lineLimit(1)
-                        if peer.unread == true { UnreadDot() }
+                        if peer.showsUnread { UnreadDot() }
                     }
                     Text(peer.waiting ? "等你确认" : unsent ?? (peer.active ? "正在处理" : "总协调机器人"))
                         .workingShimmer(visible && peer.active && !peer.waiting && unsent == nil)
@@ -138,7 +138,7 @@ struct HomeView: View {
             .contentShape(Rectangle())
         }
         .accessibilityIdentifier("chief")
-        .accessibilityValue(peer.unread == true ? "未读" : "")
+        .accessibilityValue(peer.showsUnread ? "未读" : "")
         .onAppear {
             guard !launched else { return }
             launched = true
@@ -147,7 +147,7 @@ struct HomeView: View {
     }
 
     private func botRow(_ peer: Peer) -> some View {
-        let unread = peer.unread == true || peer.waiting
+        let unread = peer.showsUnread || peer.waiting
         let draft = model.local.drafts[peer.primaryThread]
         let subtitle = peer.preview(draft: draft)
         return Button { model.open(peer) } label: {
@@ -216,15 +216,18 @@ struct HomeView: View {
             if peer.section != nil { Button("移出部门", systemImage: "folder.badge.minus") { apply(.move(nil), peer) } }
             Button("新建部门", systemImage: "folder.badge.plus") { newSection = ""; moving = peer }
         }.disabled(!canManage)
-        Button("标记为未读", systemImage: "envelope.badge") { apply(.unread, peer) }
-            .disabled(!model.online || model.companion || peer.unread == true)
+        let unread = peer.showsUnread
+        Button(unread ? "标记为已读" : "标记为未读", systemImage: unread ? "envelope.open" : "envelope.badge") {
+            apply(.unread(!unread), peer)
+        }
+        .disabled(!model.online || model.companion)
         Button("删除", systemImage: "trash", role: .destructive) { pendingDeletion = peer.id }
             .disabled(!canManage || peer.defaultBot != nil)
     }
 
     private var footer: some View {
         let unread = model.inbox?.rows.contains(where: { $0.unread == true }) == true ||
-            model.peers.contains { $0.waiting || (model.companion && $0.unread == true) }
+            model.peers.contains { $0.waiting || (model.companion && $0.showsUnread) }
         let accountOrigin = SheetOrigin(space: footerSpace, id: "account")
         let inboxOrigin = SheetOrigin(space: footerSpace, id: "inbox")
         let connectionsOrigin = SheetOrigin(space: footerSpace, id: "connections")

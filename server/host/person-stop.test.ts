@@ -4,19 +4,25 @@ import type { Message } from "../store.ts";
 import { createPersonStop, type PersonStopDeps, type TypedStop } from "./person-stop.ts";
 
 function world(over: { working?: string[]; asking?: boolean; threads?: string[] } = {}) {
-  const rows: Partial<Message>[] = [], stopped: string[] = [];
+  const rows: Partial<Message>[] = [], stopped: string[] = [], markCancelled: Array<boolean | undefined> = [];
+  const marks: Array<"person" | "steered"> = [];
   const stop = createPersonStop({
     store: {
       appendMessage: (_threadId: string, row: Partial<Message>) => { rows.push(row); return row as Message; },
       bot: () => ({ name: "Ada" }), botByThread: () => undefined, groupByThread: () => undefined, taskByThread: () => undefined,
       tasks: () => (over.threads ?? ["t", "other"]).map((threadId) => ({ threadId })),
     } as unknown as PersonStopDeps["store"],
-    routines: () => null, handoffs: () => ({ stoppedByPerson: () => {} }) as never, interruptDirectThread: async (_botId, threadId) => { stopped.push(threadId); }, stopping: () => () => {},
-    clearUnattended: () => {}, markStopped: () => {}, stopGoal: () => {},
+    routines: () => null, handoffs: () => ({ stoppedByPerson: () => {} }) as never,
+    interruptDirectThread: async (_botId, threadId, _cause, options) => { stopped.push(threadId); markCancelled.push(options?.markCancelled); },
+    stopping: () => () => {},
+    clearUnattended: () => {},
+    markStopped: () => { marks.push("person"); },
+    markSteeredStop: () => { marks.push("steered"); },
+    stopGoal: () => {},
     working: (_botId, threadId) => (over.working ?? []).includes(threadId), asking: () => over.asking === true, language: () => undefined,
   });
   const send = (text: string, input: Partial<TypedStop> = {}) => stop.stopOnTypedCommand({ botId: "b", threadId: "t", text, trigger: { kind: "user" } as TypedStop["trigger"], personPresent: true, fromApp: false, busy: false, row: {}, ...input });
-  return { send, rows, stopped };
+  return { stop, send, rows, stopped, markCancelled, marks };
 }
 
 describe("a typed stop", () => {
@@ -71,5 +77,16 @@ describe("a typed stop", () => {
     await quiet("stop", { trigger: { kind: "routine" } as TypedStop["trigger"] });
     const spoken = world({ working: ["t"] });
     expect(await spoken.send("stop", { row: { via: "call" } })).toBeNull();
+  });
+
+  it("marks a steer-triggered stop quietly without requestCancelled or a person-stop row", async () => {
+    const w = world({ working: ["t"] });
+    await w.stop.stopThreadForPerson("b", "t", undefined, { steered: true });
+    expect(w.marks).toEqual(["steered"]);
+    expect(w.markCancelled).toEqual([false]);
+
+    await w.stop.stopThreadForPerson("b", "t");
+    expect(w.marks).toEqual(["steered", "person"]);
+    expect(w.markCancelled).toEqual([false, undefined]);
   });
 });

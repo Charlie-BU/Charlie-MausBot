@@ -12,6 +12,46 @@ function visibleThreadIds(state: AppState, kind: "bot" | "group", ownerId: strin
     .filter((threadId): threadId is string => Boolean(threadId));
 }
 
+export function suppressInFlightBotReads(
+  bot: BotAnnouncement,
+  readsInFlight: ReadonlyMap<string, { covers: number; again: boolean }>,
+): void {
+  if (!readsInFlight.size) return;
+  if (bot.tasks) {
+    let changed = false;
+    for (const task of bot.tasks) {
+      const open = readsInFlight.get(`${bot.id}:${task.threadId}`);
+      if (open && task.unread && (task.updatedAt ?? 0) <= open.covers) {
+        task.unread = false;
+        changed = true;
+      }
+    }
+    if (changed) bot.unread = botShowsUnread(bot);
+  } else if (bot.unread && readsInFlight.has(`${bot.id}:${bot.threadId}`)) {
+    bot.unread = false;
+  }
+}
+
+export function suppressInFlightGroupReads(
+  group: Partial<Group> & { id: string },
+  readsInFlight: ReadonlyMap<string, { covers: number; again: boolean }>,
+): void {
+  if (!readsInFlight.size) return;
+  if (group.tasks) {
+    let changed = false;
+    for (const task of group.tasks) {
+      const open = readsInFlight.get(`group:${group.id}:${task.threadId}`);
+      if (open && task.unread && (task.updatedAt ?? 0) <= open.covers) {
+        task.unread = false;
+        changed = true;
+      }
+    }
+    if (changed) group.unread = group.tasks.some((task) => task.unread && task.archivedAt === undefined);
+  } else if (group.unread && group.threadId && readsInFlight.has(`group:${group.id}:${group.threadId}`)) {
+    group.unread = false;
+  }
+}
+
 export function markVisibleBotThreadsRead(state: AppState, bot: BotAnnouncement, focused: boolean, post: SendRead = sendRead): void {
   if (bot.id !== state.selectedId || state.activeView !== "chat" || !focused) return;
   const selected = state.bots.find((candidate) => candidate.id === bot.id);
@@ -37,5 +77,5 @@ export function markVisibleGroupThreadsRead(state: AppState, group: Partial<Grou
     if (task) task.unread = false;
     post(`/api/groups/${group.id}/read`, threadId, task?.updatedAt ?? 0);
   }
-  group.unread = group.tasks ? group.tasks.some((task) => task.unread) : false;
+  group.unread = group.tasks ? group.tasks.some((task) => task.unread && task.archivedAt === undefined) : false;
 }

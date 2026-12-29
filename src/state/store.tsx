@@ -49,7 +49,8 @@ import {
 import type { Routine, RoutineInput, RoutineRun, RoutineRunStatusFilter } from "@/lib/routines";
 import type { WebhookAttempt, WebhookIngressStatus, WebhookTrigger } from "@/lib/webhooks";
 import { duplicateBotProfile, restrictedCopyRequest } from "@/lib/bot-duplicate";
-import { markVisibleBotThreadsRead, markVisibleGroupThreadsRead } from "./read-visible";
+import { markVisibleBotThreadsRead, markVisibleGroupThreadsRead, suppressInFlightBotReads, suppressInFlightGroupReads } from "./read-visible";
+import { botShowsUnread } from "@/lib/bot-unread";
 import { applyWindowPref } from "@/lib/window-prefs"; import { applyThemeFrame } from "@/lib/theme/runtime";
 import { placeUnreadDivider, threadOpensUnread, threadReadCursor, unreadDividerFor, type UnreadDivider } from "@/lib/unread-divider";
 import type { ComputerStart } from "@/lib/computer-start";
@@ -1025,7 +1026,7 @@ export function reducer(state: AppState, action: Action): AppState {
           groups: state.groups.map((g) => {
             if (g.id !== action.id) return g;
             const tasks = g.tasks?.map((task) => task.threadId === g.threadId ? { ...task, unread: false } : task);
-            return { ...g, tasks, unread: tasks ? tasks.some((task) => task.unread) : false };
+            return { ...g, tasks, unread: tasks ? tasks.some((task) => task.unread && task.archivedAt === undefined) : false };
           }),
         };
       }
@@ -1045,7 +1046,10 @@ export function reducer(state: AppState, action: Action): AppState {
           "switch",
         ),
         action.id,
-        (b) => ({ ...b, unread: Boolean(b.tasks?.some((task) => task.threadId !== b.threadId && task.unread)), tasks: b.tasks?.map((task) => task.threadId === b.threadId ? { ...task, unread: false } : task) }),
+        (b) => {
+          const tasks = b.tasks?.map((task) => task.threadId === b.threadId ? { ...task, unread: false } : task);
+          return { ...b, tasks, unread: tasks ? botShowsUnread({ unread: false, tasks }) : false };
+        },
       );
     }
     case "answerCard": {
@@ -1090,7 +1094,11 @@ export function reducer(state: AppState, action: Action): AppState {
       return { ...state, deletingBots };
     }
     case "markUnread":
-      return updateBot(withMascotMotion(state, action.botId, "surprise"), action.botId, (b) => ({ ...b, unread: true }));
+      return updateBot(withMascotMotion(state, action.botId, "surprise"), action.botId, (b) => ({
+        ...b,
+        unread: true,
+        tasks: b.tasks?.map((task) => task.threadId === b.threadId ? { ...task, unread: true } : task),
+      }));
     case "botPatched": {
       const before = state.bots.find((b) => b.id === action.bot.id);
       if (action.tasksPartial) return before ? reducer(state, { type: "botPatched", bot: wholeBotFrame(before, action.bot) }) : state;
@@ -1630,8 +1638,19 @@ export function reducer(state: AppState, action: Action): AppState {
         activeLeafId: message.id,
       })), threadId, message.at, true);
     }
-    case "switchGroupTask":
-      return state.selectedId === action.groupId && state.activeView === "chat" ? { ...closeTrayUnlessShown(state, action.groupId, action.threadId), forkPanel: null } : state;
+    case "switchGroupTask": {
+      const next = state.selectedId === action.groupId && state.activeView === "chat"
+        ? { ...closeTrayUnlessShown(state, action.groupId, action.threadId), forkPanel: null }
+        : state;
+      return {
+        ...next,
+        groups: next.groups.map((g) => {
+          if (g.id !== action.groupId) return g;
+          const tasks = g.tasks?.map((task) => task.threadId === action.threadId ? { ...task, unread: false } : task);
+          return { ...g, tasks, unread: tasks ? tasks.some((task) => task.unread && task.archivedAt === undefined) : false };
+        }),
+      };
+    }
     case "newGroupTask":
       return state.selectedId === action.groupId && state.activeView === "chat" ? closeUnpinnedTray(state) : state;
     case "deleteTask":
@@ -1643,7 +1662,10 @@ export function reducer(state: AppState, action: Action): AppState {
     case "switchTask": {
       const { [action.threadId]: _old, ...backgroundThreadEvents } = state.backgroundThreadEvents;
       return updateBot({ ...closeTrayUnlessShown(state, action.botId, action.threadId), backgroundThreadEvents, selectedId: action.botId, forkPanel: null, activeView: "chat", revealThread: { threadId: action.threadId, nonce: (state.revealThread?.nonce ?? 0) + 1 } }, action.botId,
-        (bot) => ({ ...bot, switchingTo: action.threadId }));
+        (bot) => {
+          const tasks = bot.tasks?.map((task) => task.threadId === action.threadId ? { ...task, unread: false } : task);
+          return { ...bot, switchingTo: action.threadId, ...(tasks ? { tasks, unread: botShowsUnread({ unread: false, tasks }) } : { unread: false }) };
+        });
     }
     case "switchTaskFailed":
       return updateBot(state, action.botId, (bot) => bot.switchingTo === action.threadId ? { ...bot, switchingTo: undefined } : bot);
@@ -1686,9 +1708,10 @@ export function reducer(state: AppState, action: Action): AppState {
       if (opened && opened.id === switched.selectedId) {
         switched = { ...switched, unreadDivider: openedUnreadDivider(switched, opened.threadId, threadOpensUnread(opened), visibleMessages(opened), threadReadCursor(opened), opened.hasMore || opened.needsHistory) };
         // The snapshot predates the switch's own announcement and must not put the unread dot back.
-        if (switched.activeView === "chat") switched = updateBot(switched, opened.id, (bot) => ({ ...bot,
-          unread: Boolean(bot.tasks?.some((task) => task.threadId !== bot.threadId && task.unread)),
-          tasks: bot.tasks?.map((task) => task.threadId === bot.threadId ? { ...task, unread: false } : task) }));
+        if (switched.activeView === "chat") switched = updateBot(switched, opened.id, (bot) => {
+          const tasks = bot.tasks?.map((task) => task.threadId === bot.threadId ? { ...task, unread: false } : task);
+          return { ...bot, tasks, unread: tasks ? botShowsUnread({ unread: false, tasks }) : false };
+        });
       }
       return reconcileModelVariantSessions(reconcileSnapshotQueues(switched, [action.bot]));
     }
@@ -2016,6 +2039,26 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   usePhoneLayout(state.phoneLayout, rawDispatch);
   const stateRef = useRef(state), selectionRevision = useRef(0);
   stateRef.current = state;
+  const readsInFlightRef = useRef(new Map<string, { covers: number; again: boolean }>());
+  const readSerialRef = useRef(new Map<string, number>());
+  const aliveRef = useRef(true);
+  const requestThreadRead = (kind: "bot" | "group", id: string, threadId: string | undefined, covers: number): void => {
+    const key = kind === "bot" ? `${id}:${threadId ?? ""}` : `group:${id}:${threadId ?? ""}`;
+    const open = readsInFlightRef.current.get(key);
+    if (open) {
+      if (covers > open.covers) readsInFlightRef.current.set(key, { covers, again: true });
+      return;
+    }
+    readsInFlightRef.current.set(key, { covers, again: false });
+    readSerialRef.current.set(key, (readSerialRef.current.get(key) ?? 0) + 1);
+    const path = kind === "bot" ? `/api/bots/${id}/read` : `/api/groups/${id}/read`;
+    const body = threadId ? JSON.stringify({ threadId }) : undefined;
+    void api(path, { method: "POST", ...(body ? { body } : {}) }).catch(() => {}).finally(() => {
+      const current = readsInFlightRef.current.get(key);
+      readsInFlightRef.current.delete(key);
+      if (current?.again && aliveRef.current) requestThreadRead(kind, id, threadId, current.covers);
+    });
+  };
   const selectedBot = state.bots.find(bot => bot.id === state.selectedId);
   const selectedOwner = selectedBot ?? state.groups.find(group => group.id === state.selectedId);
   const rawThread = selectedOwner?.needsHistory && (!selectedBot || selectedBot.busy || currentTaskBot(selectedBot).activity === "waiting-on-you")
@@ -2224,6 +2267,25 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const quizBeforeSend = (() => {
         if (action.type !== "send") return undefined;
         return botBeforeSend ? openOnboardingCard(botBeforeSend) : undefined;
+      })();
+      const readBeforeSelect = (() => {
+        if (action.type !== "select" && action.type !== "openDataResult") return null;
+        const id = action.type === "select" ? action.id : action.botId;
+        const bot = stateRef.current.bots.find((b) => b.id === id);
+        if (bot) {
+          const task = bot.tasks?.find((candidate) => candidate.threadId === bot.threadId);
+          const currentUnread = task ? Boolean(task.unread) : Boolean(bot.unread);
+          const staleUnread = Boolean(bot.unread) && !botShowsUnread({ unread: false, tasks: bot.tasks?.filter((candidate) => candidate.threadId !== bot.threadId) });
+          return currentUnread || staleUnread ? { kind: "bot" as const, id, threadId: bot.threadId, covers: task?.updatedAt ?? 0 } : null;
+        }
+        const group = stateRef.current.groups.find((g) => g.id === id);
+        if (group) {
+          const task = group.tasks?.find((candidate) => candidate.threadId === group.threadId);
+          return (task ? Boolean(task.unread) : Boolean(group.unread))
+            ? { kind: "group" as const, id, threadId: group.threadId, covers: task?.updatedAt ?? 0 }
+            : null;
+        }
+        return null;
       })();
       if (
         action.type !== "deleteBot"
@@ -2488,20 +2550,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             .catch(showError)
             .finally(() => rawDispatch({ type: "botDeletionPending", botId: action.botId, on: false }));
           break;
-        case "markUnread":
+        case "markUnread": {
+          const threadId = stateRef.current.bots.find((b) => b.id === action.botId)?.threadId;
+          if (threadId) readsInFlightRef.current.delete(`${action.botId}:${threadId}`);
           api(`/api/bots/${action.botId}`, { method: "PATCH", body: JSON.stringify({ unread: true }) }).catch(
             () => {},
           );
           break;
+        }
         case "openDataResult":
         case "select": {
-          const id = action.type === "select" ? action.id : action.botId;
-          const bot = stateRef.current.bots.find((b) => b.id === id);
-          const group = stateRef.current.groups.find((g) => g.id === id);
-          if (bot?.unread) {
-            api(`/api/bots/${id}/read`, { method: "POST", body: JSON.stringify({ threadId: bot.threadId }) }).catch(() => {});
-          } else if (group?.tasks?.find((task) => task.threadId === group.threadId)?.unread ?? group?.unread) {
-            api(`/api/groups/${id}/read`, { method: "POST" }).catch(() => {});
+          if (readBeforeSelect) {
+            requestThreadRead(readBeforeSelect.kind, readBeforeSelect.id, readBeforeSelect.threadId, readBeforeSelect.covers);
           }
           break;
         }
@@ -2666,6 +2726,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           navigation.set(action.botId, revision);
           const selectedAtStart = selectionRevision.current;
           const currentBot = stateRef.current.bots.find(bot => bot.id === action.botId);
+          const switchReadKey = action.type === "switchTask" ? `${action.botId}:${action.threadId}` : "";
+          const switchReadSerial = switchReadKey ? (readSerialRef.current.get(switchReadKey) ?? 0) : 0;
           const warm = action.type === "switchTask" && currentBot?.threadId === action.threadId && !currentBot.needsHistory;
           const compact = action.type === "switchTask" && !action.whole && !warm
             && !currentBot?.tasks?.find(task => task.threadId === action.threadId)?.busy;
@@ -2681,6 +2743,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
               if (!r?.bot) { if (action.type === "switchTask") rawDispatch({ type: "switchTaskFailed", botId: action.botId, threadId: action.threadId }); return; }
               const selectsAfterCreation = action.type === "newTask" && action.cwd !== undefined;
               if (selectsAfterCreation && selectionRevision.current !== selectedAtStart) return;
+              if (action.type === "switchTask" && (readSerialRef.current.get(switchReadKey) ?? 0) === switchReadSerial) {
+                const switchedTask = r.bot.tasks?.find((task) => task.threadId === action.threadId);
+                if (switchedTask ? switchedTask.unread : r.bot.unread) {
+                  requestThreadRead("bot", action.botId, action.threadId, switchedTask?.updatedAt ?? 0);
+                }
+              }
               const bot = compact ? { ...r.bot, needsHistory: true } : r.bot;
               dispatch({ type: "taskSwitched", bot });
               if (selectsAfterCreation) rawDispatch({ type: "select", id: action.botId });
@@ -2955,16 +3023,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     };
     const hydrationFallback = setTimeout(hydrate, 1_000);
 
-    // One read per conversation at a time, covering its newest message (the task's updatedAt). An unread frame meanwhile
-    // with a newer message asks for exactly one more once it finishes; one re-announcing what the read covers does not.
-    const readsInFlight = new Map<string, { covers: number; again: boolean }>();
-    const sendRead = (botId: string, threadId: string | undefined, key: string, covers: number): void => {
-      readsInFlight.set(key, { covers, again: false });
-      void fetch(`/api/bots/${botId}/read`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ threadId }) }).catch(() => {}).finally(() => {
-        const open = readsInFlight.get(key); readsInFlight.delete(key);
-        if (open?.again && alive) sendRead(botId, threadId, key, open.covers);
-      });
-    };
+    aliveRef.current = true;
     const stopFrames = store.handleFrames((frame) => { handleFrame(frame); stateRef.current = store.getState(); });
     handleFrame = (frame) => {
       if (frame.kind === "config") bumpPeripheralVersion("config", "instances");
@@ -3012,17 +3071,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         case "bot": {
           const bot = frame.bot as BotAnnouncement, serverUnread = bot.unread;
           markVisibleBotThreadsRead(stateRef.current, bot, document.hasFocus(), (_path, threadId, newest) => {
-            const read = `${bot.id}:${threadId}`, open = readsInFlight.get(read);
-            if (!open) sendRead(bot.id, threadId, read, newest);
-            else if (newest > open.covers) readsInFlight.set(read, { covers: newest, again: true });
+            requestThreadRead("bot", bot.id, threadId, newest);
           });
+          suppressInFlightBotReads(bot, readsInFlightRef.current);
           if (frame.tasksPartial && serverUnread && !bot.unread) bot.unread = unreadBeyondFrame(stateRef.current.bots.find((known) => known.id === bot.id), bot);
           rawDispatch({ type: "botPatched", bot: withTaskWrites({ ...bot, ...botPatchQueue.overlayFor(bot.id) }), ...(frame.tasksPartial ? { tasksPartial: true as const } : {}) });
           break;
         }
         case "group": {
           const group = frame.group as Partial<Group> & { id: string };
-          markVisibleGroupThreadsRead(stateRef.current, group, document.hasFocus());
+          markVisibleGroupThreadsRead(stateRef.current, group, document.hasFocus(), (_path, threadId, newest) => {
+            requestThreadRead("group", group.id, threadId, newest);
+          });
+          suppressInFlightGroupReads(group, readsInFlightRef.current);
           rawDispatch({ type: "groupPatched", group });
           break;
         }
@@ -3139,6 +3200,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     });
     return () => {
       alive = false;
+      aliveRef.current = false;
       clearTimeout(hydrationFallback);
       for (const refresh of peripheralRefresh.values()) {
         if (refresh.timer) clearTimeout(refresh.timer);

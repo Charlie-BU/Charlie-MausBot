@@ -352,6 +352,21 @@ private enum Contracts {
                     "A later turn survives an old runtime completion, an old untagged exit and an old terminal patch")
         try runtime(#"{"type":"turn.completed","threadId":"work","turnId":"next","stopReason":"interrupted","ok":false}"#)
         try require(!model.working && block()?.state == .stopped, "An interrupted run never shows a success check")
+        try runtime(#"{"type":"turn.started","threadId":"work","turnId":"steered-1"}"#)
+        step.id = "steered-tool"
+        step.turnId = "steered-1"
+        model.accept(step, in: "work")
+        try runtime(#"{"type":"turn.completed","threadId":"work","turnId":"steered-1","stopReason":"steered","ok":true}"#)
+        try require(!model.working && block()?.state != .stopped && block()?.state != .failed,
+                    "A steered turn never displays a stopped or failed state")
+        try runtime(#"{"type":"turn.started","threadId":"work","turnId":"steered-2"}"#)
+        step.id = "steered-tool-2"
+        step.turnId = "steered-2"
+        model.accept(step, in: "work")
+        model.accept(Message(id: "follow-up-steer", role: "user", kind: "text", text: "改一下方向", at: 7000), in: "work")
+        try runtime(#"{"type":"turn.completed","threadId":"work","turnId":"steered-2","stopReason":"cancelled","ok":false}"#)
+        try require(model.history.completion?.state == .ended,
+                    "A turn superseded by a newer user message does not settle as stopped")
         try runtime(#"{"type":"turn.started","threadId":"work","turnId":"bad"}"#)
         step.turnId = "bad"
         model.accept(step, in: "work")
@@ -1209,9 +1224,32 @@ private enum Contracts {
         let summary = AttentionItem.collect([active])
         try require(summary.count == 2 && summary.first?.task.id == "older" &&
                     summary.filter({ $0.unread || $0.waiting }).count == 1, "Companion prioritizes the actual waiting conversation")
+        var archivedOnly = peer
+        archivedOnly.unread = true
+        archivedOnly.tasks = [
+            Conversation(threadId: peer.threadId, unread: false),
+            Conversation(threadId: "archived-unread", unread: true, archivedAt: 500),
+            Conversation(threadId: "routine-unread", unread: true, routineRunId: "r1"),
+        ]
+        try require(!archivedOnly.showsUnread, "Archived and routine unread threads never keep a peer unread")
     }
 
     @MainActor static func storage() throws {
+        let optimistic = Workspace(server: Server(connection: example), file: nil)
+        var unreadPeer = peer
+        unreadPeer.unread = true
+        unreadPeer.tasks = [Conversation(threadId: peer.threadId, unread: true)]
+        optimistic.peers = [unreadPeer]
+        try require(optimistic.peers[0].showsUnread, "Peer starts unread before opening")
+        optimistic.open(unreadPeer)
+        try require(!optimistic.peers[0].showsUnread && optimistic.peers[0].unread == false,
+                    "Opening an unread peer clears its unread indicator immediately on the frontend")
+        optimistic.pendingReads.insert(peer.threadId)
+        optimistic.setLocalUnread(true, peerID: unreadPeer.id, threadID: peer.threadId)
+        try require(optimistic.peers[0].showsUnread && !optimistic.pendingReads.contains(peer.threadId),
+                    "Local unread toggle sets unread immediately and clears pending read suppression")
+        optimistic.setLocalUnread(false, peerID: unreadPeer.id)
+        try require(!optimistic.peers[0].showsUnread, "Local unread toggle clears unread immediately")
         let folder = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
         defer { try? FileManager.default.removeItem(at: folder) }
         let file = LocalFile(connection: example, directory: folder)

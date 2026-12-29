@@ -253,4 +253,27 @@ describe("launching the app on a bot", () => {
     expect(threadsWhenTreeHidden(scoutNow(), {}).map((task) => task.threadId)).toContain("left-behind");
   });
 
+  it("optimistically marks an unread thread read immediately on switchTask and syncs even when unfocused", async () => {
+    const focusSpy = vi.spyOn(document, "hasFocus").mockReturnValue(false);
+    try {
+      await settle();
+      flushSync(() => dispatch({ type: "switchTask", botId: "scout", threadId: "finished" }));
+      expect(unread("finished")).toBe(false);
+      await settle();
+      expect(reads()).toEqual(["finished"]);
+      expect(unread("finished")).toBe(false);
+      expect(unread("left-behind")).toBe(true);
+    } finally {
+      focusSpy.mockRestore();
+    }
+  });
+
+  it("marks the active task unread immediately on markUnread", async () => {
+    await settle();
+    flushSync(() => dispatch({ type: "markUnread", botId: "other" }));
+    const other = state.bots.find((bot) => bot.id === "other")!;
+    expect(other.unread).toBe(true);
+    expect(other.tasks?.[0]?.unread).toBe(true);
+  });
+
 });

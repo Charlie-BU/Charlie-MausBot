@@ -32,19 +32,23 @@ export function migrateGroupTaskRead(group: GroupRecord, active: GroupTask): boo
   return changed;
 }
 
+function groupTaskCountsAsUnread(task: GroupTask): boolean {
+  return Boolean(task.unread) && task.archivedAt === undefined;
+}
+
 export function syncGroupReadPatch(group: GroupRecord, patch: Partial<Pick<GroupRecord, "unread" | "lastReadMessageId">>): void {
   if (group.dm) return;
   const active = taskIn(group.tasks, group.threadId);
   if (patch.unread !== undefined) {
     if (active) active.unread = patch.unread;
-    group.unread = Boolean(group.tasks?.some((task) => task.unread));
+    group.unread = Boolean(group.tasks?.some(groupTaskCountsAsUnread));
   }
   if (patch.lastReadMessageId && active) active.lastReadMessageId = patch.lastReadMessageId;
 }
 
 export function setGroupTaskRead(group: GroupRecord, task: GroupTask, unread: boolean, lastReadMessageId?: string): void {
   task.unread = unread;
-  group.unread = Boolean(group.tasks?.some((candidate) => candidate.unread));
+  group.unread = Boolean(group.tasks?.some(groupTaskCountsAsUnread));
   if (!unread && lastReadMessageId) {
     task.lastReadMessageId = lastReadMessageId;
     if (task.threadId === group.threadId) group.lastReadMessageId = lastReadMessageId;
@@ -52,7 +56,7 @@ export function setGroupTaskRead(group: GroupRecord, task: GroupTask, unread: bo
 }
 
 export function refreshGroupUnread(group: GroupRecord): void {
-  group.unread = Boolean(group.tasks?.some((task) => task.unread));
+  group.unread = Boolean(group.tasks?.some(groupTaskCountsAsUnread));
 }
 
 export function markGroupThreadUnreadAfterTurn(store: Pick<Store, "patchGroup" | "markGroupThreadUnread">,

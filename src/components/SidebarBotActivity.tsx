@@ -70,6 +70,7 @@ export function sidebarGroupActivityTasks(group: Group, bots: Bot[], queued: Rec
     };
   });
   return tasks.map((task) => ({ ...task, queued: Boolean(queued[task.threadId]?.length) }))
+    .filter((task) => !isArchived(task))
     .filter((task) => task.activity === "waiting-on-you" || task.busy || task.queued || task.unread);
 }
 

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { markVisibleBotThreadsRead, markVisibleGroupThreadsRead } from "./read-visible";
+import { markVisibleBotThreadsRead, markVisibleGroupThreadsRead, suppressInFlightBotReads, suppressInFlightGroupReads } from "./read-visible";
 import type { AppState, BotAnnouncement, Group } from "./store";
 
 it("marks the visible bot thread read while leaving a hidden task unread", () => {
@@ -26,4 +26,22 @@ it("marks the main room and its open fork read", () => {
   expect(read).toEqual(["main", "fork"]);
   expect(group.tasks?.map((task) => task.unread)).toEqual([false, false, true]);
   expect(group.unread).toBe(true);
+});
+
+it("suppresses stale pre-read SSE frames while a read is in flight, but keeps newer arrivals", () => {
+  const inFlight = new Map([["bot:main", { covers: 10, again: false }], ["group:room:main", { covers: 10, again: false }]]);
+  const staleBot = { id: "bot", threadId: "main", unread: true, tasks: [{ threadId: "main", unread: true, updatedAt: 10 }] } as unknown as BotAnnouncement;
+  suppressInFlightBotReads(staleBot, inFlight);
+  expect(staleBot.unread).toBe(false);
+  expect(staleBot.tasks?.[0]?.unread).toBe(false);
+
+  const newerBot = { id: "bot", threadId: "main", unread: true, tasks: [{ threadId: "main", unread: true, updatedAt: 11 }] } as unknown as BotAnnouncement;
+  suppressInFlightBotReads(newerBot, inFlight);
+  expect(newerBot.unread).toBe(true);
+  expect(newerBot.tasks?.[0]?.unread).toBe(true);
+
+  const staleGroup = { id: "room", threadId: "main", unread: true, tasks: [{ threadId: "main", unread: true, updatedAt: 10 }] } as Partial<Group> & { id: string };
+  suppressInFlightGroupReads(staleGroup, inFlight);
+  expect(staleGroup.unread).toBe(false);
+  expect(staleGroup.tasks?.[0]?.unread).toBe(false);
 });

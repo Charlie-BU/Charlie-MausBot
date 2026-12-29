@@ -107,6 +107,7 @@ final class Workspace {
     var unreadStart: String?
     private var pendingBoundary: Bool = false
     private var lastReadOnOpen: String?
+    private var openedUnreadThread: String?
     var lastError: String?
     @ObservationIgnored let file: LocalFile?
     @ObservationIgnored private var routes: PhoneRoutes?
@@ -129,6 +130,7 @@ final class Workspace {
     @ObservationIgnored private var cursor: String?
     @ObservationIgnored private(set) var closed = false
     @ObservationIgnored private var marked: ReadTarget?
+    @ObservationIgnored var pendingReads: Set<String> = []
 
     init(server: Server, file: LocalFile?, initial: Result<LocalState, Error>? = nil,
          alarmScheduler: (any PhoneAlarmScheduler)? = nil,
@@ -569,7 +571,24 @@ final class Workspace {
         let fleet = try await server.fleet()
         try Task.checkCancellation()
         guard !closed, rosterOrder.commit(ticket) else { return }
-        let fresh = (fleet.bots + (fleet.groups ?? [])).filter { $0.hidden != true }
+        var fresh = (fleet.bots + (fleet.groups ?? [])).filter { $0.hidden != true }
+        if !pendingReads.isEmpty {
+            for i in fresh.indices {
+                if var tasks = fresh[i].tasks, !tasks.isEmpty {
+                    var touched = false
+                    for j in tasks.indices where pendingReads.contains(tasks[j].threadId) && tasks[j].unread == true {
+                        tasks[j].unread = false
+                        touched = true
+                    }
+                    if touched {
+                        fresh[i].tasks = tasks
+                        fresh[i].unread = fresh[i].showsUnread
+                    }
+                } else if pendingReads.contains(fresh[i].threadId) && fresh[i].unread == true {
+                    fresh[i].unread = false
+                }
+            }
+        }
         if fresh != peers {
             peers = fresh
             for chat in previousChats { chat.peers = fresh }
@@ -794,6 +813,7 @@ final class Workspace {
             unreadStart = nil
             pendingBoundary = false
             lastReadOnOpen = nil
+            openedUnreadThread = nil
             arrivedAt = nil
             loadedThread = nil
             window = nil
@@ -831,9 +851,70 @@ final class Workspace {
         return true
     }
 
+    func setLocalUnread(_ unread: Bool, peerID: String, threadID: String? = nil) {
+        guard let index = peers.firstIndex(where: { $0.id == peerID }) else { return }
+        var peer = peers[index]
+        if unread {
+            let target = threadID ?? peer.primaryThread
+            pendingReads.remove(target)
+            if marked?.thread == target { marked = nil }
+        }
+        if var tasks = peer.tasks, !tasks.isEmpty {
+            let target = threadID ?? (unread ? peer.primaryThread : nil)
+            for i in tasks.indices {
+                if let target {
+                    if tasks[i].threadId == target { tasks[i].unread = unread }
+                } else if tasks[i].routineRunId == nil && tasks[i].archivedAt == nil {
+                    tasks[i].unread = false
+                }
+            }
+            peer.tasks = tasks
+            peer.unread = peer.showsUnread
+        } else {
+            peer.unread = unread
+        }
+        guard peer != peers[index] else { return }
+        peers[index] = peer
+        for chat in previousChats where chat.selectedID == peer.id { chat.peers = peers }
+    }
+
+    private func postRead(peer: Peer, threadID: String) {
+        guard hasLiveServer, !pendingReads.contains(threadID) else { return }
+        pendingReads.insert(threadID)
+        Task { [weak self] in
+            guard let self else { return }
+            defer { self.pendingReads.remove(threadID) }
+            do {
+                #if os(iOS)
+                let through = Date.now
+                #endif
+                try await self.server.change(peer.route + "/read", ["threadId": threadID])
+                guard !self.closed else { return }
+                if self.thread == threadID, let newest = self.history.lastID {
+                    self.marked = ReadTarget(thread: threadID, last: newest)
+                }
+                #if os(iOS)
+                await PhoneAlerts.shared.clearDelivered(in: threadID, through: through, for: self)
+                #endif
+            } catch {}
+        }
+    }
+
     private func openConversation(_ current: Peer, destination: String, message: String?) {
         restoringConversation = false
+        let task = current.thread(destination)
+        let wasUnread = task?.routineRunId == nil && task?.archivedAt == nil &&
+            (task?.unread ?? (current.threadId == destination && current.showsUnread))
         let changed = select(current, destination: destination)
+        if wasUnread {
+            openedUnreadThread = destination
+            lastReadOnOpen = task?.lastReadMessageId ?? (current.threadId == destination ? current.lastReadMessageId : nil)
+            pendingBoundary = true
+            setLocalUnread(false, peerID: current.id, threadID: destination)
+            if incomingAlert?.threadId == destination { incomingAlert = nil }
+            if !changed { locateBoundary() }
+            postRead(peer: current, threadID: destination)
+        }
         #if DEBUG || VERIFICATION
         if preview && changed { history.replace(Showcase.page(destination)) }
         #endif
@@ -893,10 +974,14 @@ final class Workspace {
             peers[index].applyPreview(history.messages)
         }
         if loadedThread != id, let peer = selected {
-            let task = peer.thread(id)
-            if task?.routineRunId == nil && (task?.unread ?? (peer.threadId == id && peer.unread == true)) {
-                lastReadOnOpen = task?.lastReadMessageId ?? (peer.threadId == id ? peer.lastReadMessageId : nil)
-                pendingBoundary = true
+            if openedUnreadThread == id {
+                openedUnreadThread = nil
+            } else {
+                let task = peer.thread(id)
+                if task?.routineRunId == nil && task?.archivedAt == nil && (task?.unread ?? (peer.threadId == id && peer.showsUnread)) {
+                    lastReadOnOpen = task?.lastReadMessageId ?? (peer.threadId == id ? peer.lastReadMessageId : nil)
+                    pendingBoundary = true
+                }
             }
         }
         locateBoundary()
@@ -979,11 +1064,14 @@ final class Workspace {
     @discardableResult
     func markRead(_ target: ReadTarget) async -> Bool {
         guard !Task.isCancelled, readTarget(visible: true) == target, marked != target, let peer = selected else { return false }
+        setLocalUnread(false, peerID: peer.id, threadID: target.thread)
+        if incomingAlert?.threadId == target.thread { incomingAlert = nil }
+        pendingReads.insert(target.thread)
+        defer { pendingReads.remove(target.thread) }
         do {
             try await server.change(peer.route + "/read", ["threadId": target.thread])
             guard !closed, thread == target.thread, history.lastID == target.last else { return false }
             marked = target
-            if incomingAlert?.threadId == target.thread { incomingAlert = nil }
             return true
         } catch {
             report(error)

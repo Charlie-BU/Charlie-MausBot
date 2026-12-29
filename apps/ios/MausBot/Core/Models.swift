@@ -83,6 +83,10 @@ struct Peer: Codable, Identifiable, Equatable {
     var route: String { (isGroup ? "groups/" : "bots/") + id }
     var active: Bool { busy == true || working == true || busyBotId != nil || tasks?.contains { $0.isWorking } == true }
     var waiting: Bool { activity == "waiting-on-you" || tasks?.contains { $0.activity == "waiting-on-you" } == true }
+    var showsUnread: Bool {
+        guard let tasks, !tasks.isEmpty else { return unread == true }
+        return tasks.contains { $0.unread == true && $0.routineRunId == nil && $0.archivedAt == nil }
+    }
     var inboxThreads: [Conversation] { (tasks ?? []).filter { $0.archivedAt == nil } }
     func thread(_ id: String) -> Conversation? { tasks?.first { $0.threadId == id } }
     func ownsThread(_ id: String) -> Bool { !id.isEmpty && (threadId == id || thread(id) != nil) }
@@ -607,12 +611,12 @@ struct AttentionItem: Identifiable {
             if tasks.isEmpty && peer.tasks?.isEmpty != false {
                 tasks = [Conversation(threadId: peer.threadId)]
             }
-            let marked = tasks.contains { $0.unread == true }
+            let marked = tasks.contains { $0.unread == true && $0.routineRunId == nil }
             let paused = tasks.contains { $0.activity == "waiting-on-you" }
             for task in tasks {
                 let current = task.id == peer.threadId
                 let waiting = task.activity == "waiting-on-you" || (current && !paused && peer.waiting)
-                let unread = task.unread == true || (current && !marked && peer.unread == true)
+                let unread = (task.unread == true && task.routineRunId == nil) || (current && !marked && peer.showsUnread)
                 let timestamp = task.lastThreadOrderAt ?? task.updatedAt ?? (current ? peer.previewMessageAt : nil)
                 items.append(Self(peer: peer, task: task, waiting: waiting, unread: unread, timestamp: timestamp))
             }
