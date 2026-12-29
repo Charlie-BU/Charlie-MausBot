@@ -706,7 +706,7 @@ final class MausBotUITests: XCTestCase {
         launch(extra: ["--ui-review"])
         visible("chief").tap()
         visible("chat-tools").tap()
-        let order = ["查找消息", "定时任务", "Skills", "记忆", "跟进"]
+        let order = ["查找消息", "定时任务", "Skills", "记忆", "跟进", "浏览器"]
         var prior: CGFloat = 0
         for name in order {
             let button = app.buttons[name].firstMatch
@@ -733,6 +733,97 @@ final class MausBotUITests: XCTestCase {
         app.buttons["查找消息"].tap()
         XCTAssertEqual(visible("filter").value as? String, "2")
         visible("hit-row-2")
+    }
+
+    func testBuiltInBrowserWatchLandscapeAndOperate() throws {
+        launch(extra: ["--ui-review"])
+        visible("chief").tap()
+        visible("chat-tools").tap()
+        let browserMenuButton = app.buttons["浏览器"].firstMatch
+        XCTAssertTrue(browserMenuButton.waitForExistence(timeout: 4))
+        browserMenuButton.tap()
+
+        visible("browser-sheet-summary")
+        let sheetTabs = visible("browser-sheet-tabs")
+        let sheetStage = visible("browser-sheet-stage")
+        XCTAssertFalse(element("browser-watch-fullscreen").exists, "Portrait full-screen watch must not exist")
+        XCTAssertLessThanOrEqual(sheetTabs.frame.maxY, sheetStage.frame.minY + 2, "Tabs must sit above the browser viewport")
+        XCTAssertTrue(visible("browser-watch-landscape").isEnabled)
+        XCTAssertTrue(visible("browser-take-fullscreen").isEnabled)
+        try auditControls()
+        capture("浏览器观看面板")
+
+        visible("browser-watch-landscape").tap()
+        let pill = visible("browser-control-pill")
+        XCTAssertTrue(pill.label.contains("接管操作"))
+        XCTAssertFalse(pill.isSelected)
+        for _ in 0..<25 where app.frame.width <= app.frame.height {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.08))
+        }
+        XCTAssertGreaterThan(app.frame.width, app.frame.height, "Landscape full-screen watch must rotate wider than tall")
+        XCTAssertFalse(element("browser-keyboard-toggle").exists, "Landscape watch mode keeps minimal toolbar without operating clutter")
+        let landscapeTabs = visible("browser-top-tabs")
+        let landscapeStage = visible("browser-fullscreen-stage")
+        XCTAssertLessThanOrEqual(landscapeTabs.frame.maxY, landscapeStage.frame.minY + 2, "Tabs must sit above the browser stage in landscape")
+        try auditControls()
+        capture("浏览器横向全屏观看")
+
+        pill.tap()
+        XCTAssertTrue(pill.wait(for: \.isSelected, toEqual: true, timeout: 4))
+        XCTAssertTrue(pill.label.contains("交还"))
+        visible("browser-fullscreen-stage").tap()
+
+        visible("browser-keyboard-toggle").tap()
+        if app.buttons["Continue"].exists { app.buttons["Continue"].tap() }
+        if app.buttons["继续"].exists { app.buttons["继续"].tap() }
+        let typeInput = visible("browser-type-input")
+        typeInput.tap()
+        if app.buttons["Continue"].exists { app.buttons["Continue"].tap() }
+        if app.buttons["继续"].exists { app.buttons["继续"].tap() }
+        typeInput.typeText("AdaX")
+        visible("browser-type-send").tap()
+        typeInput.typeText("\u{8}\n")
+        let secretToggle = visible("browser-secret-toggle")
+        XCTAssertFalse(secretToggle.isSelected)
+        secretToggle.tap()
+        XCTAssertTrue(secretToggle.isSelected)
+        XCTAssertFalse(element("browser-top-tabs").exists, "Landscape typing tucks the tab bar to preserve page height")
+        capture("浏览器横向全屏操作与键盘栏")
+        visible("browser-type-close").tap()
+        visible("browser-top-tabs")
+
+        visible("browser-more-menu").tap()
+        let portraitSwitch = app.buttons["切换竖屏操作"].firstMatch
+        XCTAssertTrue(portraitSwitch.waitForExistence(timeout: 4))
+        portraitSwitch.tap()
+        for _ in 0..<25 where app.frame.width > app.frame.height {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.08))
+        }
+        XCTAssertGreaterThanOrEqual(app.frame.height, app.frame.width, "Switching to portrait operating restores portrait layout")
+        let portraitTabs = visible("browser-top-tabs")
+        let portraitStage = visible("browser-fullscreen-stage")
+        XCTAssertLessThanOrEqual(portraitTabs.frame.maxY, portraitStage.frame.minY + 2, "Tabs must sit above the browser stage in portrait")
+        visible("browser-new-tab").tap()
+        visible("browser-tab-t3")
+        visible("browser-address-bar").tap()
+        let addressInput = visible("browser-address-input")
+        addressInput.typeText("example.com/ios")
+        visible("browser-address-go").tap()
+        XCTAssertTrue(visible("browser-address-bar").label.contains("example.com"))
+        try auditControls()
+        capture("浏览器竖屏全屏操作")
+
+        visible("browser-control-pill").tap()
+        let summary = visible("browser-sheet-summary")
+        XCTAssertTrue(summary.label.contains("正在观看"), "Handing back in portrait full-screen exits straight to watch sheet")
+        visible("close-panel").tap()
+        visible("composer")
+
+        visible("open-list").tap()
+        openPeer("team")
+        visible("chat-tools").tap()
+        XCTAssertTrue(app.buttons["查找消息"].firstMatch.waitForExistence(timeout: 4))
+        XCTAssertFalse(app.buttons["浏览器"].exists, "Group chats must not show a bot browser item")
     }
 
     func testPinAndAutomaticPagination() {

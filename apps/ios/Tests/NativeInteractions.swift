@@ -430,6 +430,50 @@ final class NativeInteractions: XCTestCase {
             }
         }
     }
+
+    func testBrowserWatchAndFullScreenHost() async throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let old = scene.keyWindow
+        let window = UIWindow(windowScene: scene)
+        let model = Showcase.make()
+        let peer = try XCTUnwrap(model.peers.first)
+        model.open(peer)
+        let session = BrowserSession(peer: peer, threadID: model.thread, workspace: model)
+        session.start()
+        let host = UIHostingController(
+            rootView: BrowserFullScreenView(
+                peer: peer,
+                session: session,
+                exitFullScreen: { session.exitFullScreen() }
+            )
+            .environment(model)
+        )
+        window.rootViewController = host
+        window.frame = CGRect(x: 0, y: 0, width: 852, height: 393)
+        window.makeKeyAndVisible()
+        defer {
+            session.stop()
+            window.isHidden = true
+            window.windowScene = nil
+            old?.makeKey()
+        }
+        host.view.layoutIfNeeded()
+        try await Task.sleep(for: .milliseconds(250))
+
+        XCTAssertNotNil(session.frame)
+        XCTAssertFalse(session.isControlling)
+        session.enterFullScreen(landscape: true, takeControlAfter: true)
+        XCTAssertTrue(session.isFullScreen)
+        XCTAssertTrue(session.isControlling)
+        host.view.layoutIfNeeded()
+        try await Task.sleep(for: .milliseconds(220))
+        XCTAssertEqual(session.viewport.width, 1280)
+        XCTAssertLessThan(session.viewport.height, 800)
+
+        session.exitFullScreen()
+        XCTAssertFalse(session.isFullScreen)
+        XCTAssertFalse(session.isControlling)
+    }
 }
 
 #if canImport(LiveKitWebRTC)

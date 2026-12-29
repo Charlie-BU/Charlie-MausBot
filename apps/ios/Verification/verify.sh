@@ -76,6 +76,7 @@ swiftc "${flags[@]}" MausBot/Core/PhoneKeys.swift MausBot/Core/PhoneMux.swift Ve
 echo 'Testing long transcripts in an optimized Swift build'
 swiftc "${flags[@]}" -O "${core[@]}" Verification/Load.swift -o "$scratch/load"
 "$scratch/load" | tee "$output/load.log"
+swiftc "${flags[@]}" "${core[@]}" Verification/BrowserSmoke.swift -o "$scratch/browser-smoke"
 
 if (( fixture )); then
   echo 'Testing isolated server, desktop companion and relay'

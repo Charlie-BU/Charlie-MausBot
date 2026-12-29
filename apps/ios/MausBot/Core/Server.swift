@@ -314,8 +314,8 @@ struct Server: Sendable {
         try await decode(request(path, method: method, body: JSONSerialization.data(withJSONObject: fields)))
     }
 
-    func sendJSON<T: Decodable>(_ path: String, body: Data, method: String = "POST", timeout: TimeInterval? = nil) async throws -> T {
-        try await decode(request(path, method: method, body: body, timeout: timeout))
+    func sendJSON<T: Decodable>(_ path: String, query: [String: String] = [:], body: Data, method: String = "POST", timeout: TimeInterval? = nil) async throws -> T {
+        try await decode(request(path, method: method, query: query, body: body, timeout: timeout))
     }
 
     func getRaw(_ path: String, timeout: TimeInterval? = nil) async throws -> Data {
@@ -436,25 +436,62 @@ struct Server: Sendable {
         }
         throw ClientError.interrupted
     }
+
+    func stream(_ path: String, query: [String: String] = [:], timeout: TimeInterval = 90,
+                consume: @escaping @MainActor @Sendable (String, Data) async throws -> Void) async throws {
+        var req = try request(path, query: query, timeout: timeout)
+        req.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+        let access = try await route(req)
+        let (bytes, response) = try await access.session.bytes(for: access.request)
+        guard let http = response as? HTTPURLResponse else { throw ClientError.invalidResponse }
+        guard http.statusCode == 200 else {
+            var body = Data()
+            for try await byte in bytes {
+                body.append(byte)
+                if body.count >= 4096 { break }
+            }
+            let fields = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any]
+            let reason = String(((fields?["error"] as? String) ?? "").prefix(250))
+            throw ClientError.server(http.statusCode, reason)
+        }
+        guard http.mimeType == "text/event-stream" else { throw ClientError.invalidResponse }
+        var parser = SSEFrameParser()
+        var line = Data()
+        for try await byte in bytes {
+            guard byte == 10 else {
+                if byte != 13 { line.append(byte) }
+                guard line.count <= 12_000_000 else { throw ClientError.invalidResponse }
+                continue
+            }
+            try Task.checkCancellation()
+            let value = String(decoding: line, as: UTF8.self)
+            line.removeAll(keepingCapacity: true)
+            if let frame = try parser.receive(value) {
+                try await consume(frame.event, frame.data)
+            }
+        }
+        throw ClientError.interrupted
+    }
 }
 
-struct EventParser {
+struct SSEFrameParser {
     private var lines: [String] = []
     private var size = 0
     private var id: String?
     private var eventName: String?
 
-    mutating func receive(_ line: String) throws -> (event: Event, id: String?)? {
+    mutating func receive(_ line: String) throws -> (event: String, data: Data, id: String?)? {
         if line.hasPrefix("id:") { id = String(line.dropFirst(3)).trimmed }
         else if line.hasPrefix("event:") { eventName = String(line.dropFirst(6)).trimmed }
         else if line.hasPrefix("data:") {
-            let data = String(line.dropFirst(5))
+            var data = line.dropFirst(5)
+            if data.first == " " { data = data.dropFirst() }
             size += data.utf8.count
             guard size <= 12_000_000 else { throw ClientError.invalidResponse }
-            lines.append(data)
+            lines.append(String(data))
         }
         guard line.isEmpty else { return nil }
-        let name = eventName
+        let name = eventName?.nonempty ?? "message"
         let currentID = id
         let payload = lines
         lines.removeAll(keepingCapacity: true)
@@ -462,9 +499,16 @@ struct EventParser {
         id = nil
         eventName = nil
         guard !payload.isEmpty else { return nil }
-        if let name, !name.isEmpty, name != "message" { return nil }
-        let data = Data(payload.joined(separator: "\n").utf8)
-        do { return try (WireJSON.decode(Event.self, from: data), currentID) }
+        return (name, Data(payload.joined(separator: "\n").utf8), currentID)
+    }
+}
+
+struct EventParser {
+    private var sse = SSEFrameParser()
+
+    mutating func receive(_ line: String) throws -> (event: Event, id: String?)? {
+        guard let frame = try sse.receive(line), frame.event == "message" else { return nil }
+        do { return try (WireJSON.decode(Event.self, from: frame.data), frame.id) }
         catch let error as LinkFailure { throw error }
         catch { throw ClientError.invalidResponse }
     }

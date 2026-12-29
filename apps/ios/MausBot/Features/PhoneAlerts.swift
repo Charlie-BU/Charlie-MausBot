@@ -17,6 +17,10 @@ final class NotificationDelegate: NSObject, UIApplicationDelegate, UNUserNotific
         PhoneAlerts.shared.failed()
     }
 
+    func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
+        BrowserOrientation.lockedMask ?? [.portrait, .landscapeLeft, .landscapeRight]
+    }
+
     nonisolated private static func parse(_ request: UNNotificationRequest) -> MessageAlert? {
         MessageAlert.remote(request.content.userInfo, identifier: request.identifier)
     }

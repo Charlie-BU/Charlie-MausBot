@@ -2019,6 +2019,133 @@ private enum Contracts {
         let decoded = try JSONDecoder().decode(EngineLimits.self, from: Data(wire.utf8))
         try require(decoded.engines.first?.remaining == 92, "Decoded wire EngineLimits uses Gemini Models weekly")
     }
+
+    @MainActor static func browser() throws {
+        try require(BrowserAddress.resolve("   ") == nil, "Empty browser address is ignored")
+        try require(BrowserAddress.resolve("secure.ctrip.com") == "https://secure.ctrip.com/", "Bare domain resolves to HTTPS")
+        try require(BrowserAddress.resolve("https://example.com/docs?q=1") == "https://example.com/docs?q=1", "Explicit HTTPS URL kept")
+        try require(BrowserAddress.resolve("localhost:3000/app") == "http://localhost:3000/app", "Loopback resolves to HTTP")
+        try require(BrowserAddress.resolve("127.0.0.1:8080") == "http://127.0.0.1:8080/", "IPv4 loopback resolves to HTTP")
+        for blocked in ["javascript:alert(1)", "file:///etc/passwd", "data:text/html,hi", "chrome://settings", "https://user:pass@example.com"] {
+            try require(BrowserAddress.resolve(blocked) == nil, "Unsafe browser address rejected: \(blocked)")
+        }
+        let search = BrowserAddress.resolve("C++ & Swift 浏览器")
+        try require(search?.hasPrefix("https://duckduckgo.com/?q=") == true && search?.contains("C%2B%2B") == true && search?.contains("%26") == true,
+                    "Search phrase encodes reserved query characters")
+        try require(BrowserAddress.hostLabel("https://www.secure.ctrip.com:8443/login") == "secure.ctrip.com:8443", "Host label strips www and keeps port")
+        try require(BrowserAddress.displayAddress("about:blank") == "", "Blank page hides about:blank in address field")
+        try require(BrowserAddress.resolve(String(repeating: "测", count: 1200)) == nil,
+                    "Oversized search queries exceeding 8192 encoded bytes reject locally")
+
+        let depicted = BrowserGeometry.frameViewport(imageWidth: 1280, imageHeight: 577, deviceWidth: 1280, deviceHeight: 720)
+        try require(depicted == CGSize(width: 1280, height: 577), "Frame viewport uses depicted height when window differs")
+        let retina = BrowserGeometry.frameViewport(imageWidth: 2560, imageHeight: 1600, deviceWidth: 1280, deviceHeight: 800)
+        try require(retina == CGSize(width: 1280, height: 800), "Retina frame preserves logical CSS viewport")
+
+        let fitted = CGSize(width: 400, height: 200)
+        let vp = CGSize(width: 1280, height: 640)
+        try require(BrowserGeometry.mapFromFittedImage(point: CGPoint(x: 200, y: -10), fittedSize: fitted, viewport: vp, clamp: false) == nil,
+                    "Taps outside the fitted image bounds never click the remote page")
+        let clamped = BrowserGeometry.mapFromFittedImage(point: CGPoint(x: 200, y: -10), fittedSize: fitted, viewport: vp, clamp: true)
+        try require(clamped?.x == 640 && clamped?.y == 0, "Drag continuation clamps to page edge")
+        let center = BrowserGeometry.mapFromFittedImage(point: CGPoint(x: 200, y: 100), fittedSize: fitted, viewport: vp, clamp: false)
+        try require(center?.x == 640 && center?.y == 320 && center?.scale == 3.2, "Center tap maps to exact CSS pixel and scale")
+
+        var sse = SSEFrameParser()
+        try require(try sse.receive("event: ready") == nil, "Incomplete SSE frame waits for blank line")
+        try require(try sse.receive(#"data: {"viewerId":"v1","inputBatch":16}"#) == nil, "SSE data buffered until terminator")
+        let frame = try sse.receive("")
+        try require(frame?.event == "ready", "Named SSE event preserved")
+        let ready = frame.flatMap { BrowserLiveEvent.parse(name: $0.event, data: $0.data) }
+        try require(ready == .ready(viewerId: "v1", inputBatch: 16), "Parsed ready viewer ID and batch limit")
+        let controlEvent = BrowserLiveEvent.parse(
+            name: "control",
+            data: Data(#"{"held":true,"owned":true,"controlling":true,"dialog":{"type":"confirm","message":"Continue?","defaultValue":""}}"#.utf8)
+        )
+        try require(controlEvent == .control(BrowserControlState(
+            held: true,
+            owned: true,
+            controlling: true,
+            dialog: BrowserDialog(type: "confirm", message: "Continue?", defaultValue: "")
+        )), "Parsed control state and remote JS dialog")
+
+        var queue = BrowserActionQueue()
+        _ = queue.enqueue(BrowserActionPayload(fields: [
+            "type": .string("input_mouse"), "eventType": .string("mouseWheel"),
+            "x": .double(100), "y": .double(100), "button": .string("none"),
+            "deltaX": .double(10), "deltaY": .double(25), "modifiers": .int(0)
+        ]))
+        _ = queue.enqueue(BrowserActionPayload(fields: [
+            "type": .string("input_mouse"), "eventType": .string("mouseWheel"),
+            "x": .double(100), "y": .double(100), "button": .string("none"),
+            "deltaX": .double(5), "deltaY": .double(35), "modifiers": .int(0)
+        ]))
+        try require(queue.count == 1, "Consecutive wheel gestures coalesce in queue")
+        let singleWheel = queue.dequeueBatch(maxBatch: 1)
+        try require(singleWheel?.payload.fields.double("deltaX") == 15 && singleWheel?.payload.fields.double("deltaY") == 60,
+                    "Coalesced wheel sums deltas")
+
+        _ = queue.enqueue(BrowserActionPayload(fields: ["type": .string("input_keyboard"), "eventType": .string("char"), "text": .string("a")]))
+        _ = queue.enqueue(BrowserActionPayload(fields: ["type": .string("input_keyboard"), "eventType": .string("char"), "text": .string("b")]))
+        let unbatched = queue.dequeueBatch(maxBatch: 1)
+        try require(unbatched?.payload.type == "input_keyboard" && queue.count == 1, "maxBatch=1 never emits input_batch")
+        _ = queue.enqueue(BrowserActionPayload(fields: ["type": .string("input_keyboard"), "eventType": .string("char"), "text": .string("c")]))
+        let batched = queue.dequeueBatch(maxBatch: 8)
+        try require(batched?.payload.type == "input_batch" && queue.isEmpty, "maxBatch>1 emits input_batch for batchable inputs")
+
+        _ = queue.enqueue(BrowserActionPayload(fields: ["type": .string("input_mouse"), "eventType": .string("mousePressed"), "button": .string("left")]))
+        _ = queue.enqueue(BrowserActionPayload(fields: ["type": .string("input_mouse"), "eventType": .string("mouseReleased"), "button": .string("left")]))
+        let pressBatch = queue.dequeueBatch(maxBatch: 8)
+        queue.halt(failedBatch: pressBatch?.raw ?? [])
+        try require(queue.count == 1 && queue.dequeueBatch(maxBatch: 8)?.payload.eventType == "mouseReleased",
+                    "Failed input_batch salvages unsent mouseReleased/keyUp events")
+        queue.resetHaltIfDrained()
+
+        _ = queue.enqueue(BrowserActionPayload(fields: ["type": .string("back")]))
+        _ = queue.enqueue(BrowserActionPayload(fields: ["type": .string("navigate"), "url": .string("https://example.com/")]))
+        try require(queue.dropStaleAfterWait() && queue.count == 1 && queue.dequeueBatch(maxBatch: 1)?.payload.type == "navigate",
+                    "Wait during takeover drops relative actions and keeps absolute navigation")
+        try require(!queue.dropStaleAfterWait(), "Empty queue after takeover wait does not trigger stale banner")
+
+        try require(BrowserUnavailable.classify(ClientError.server(403, "browser control is off for this device"), companion: true) == .companionPermissionOff,
+                    "Companion 403 maps to browser permission prompt")
+        try require(BrowserUnavailable.classify(ClientError.server(409, "Enable this bot's browser in its profile first."), companion: false) == .disabledOnBot,
+                    "409 disabled browser maps to disabledOnBot")
+        try require(BrowserUnavailable.classify(ClientError.server(503, "Install the browser first."), companion: false) == .engineMissing,
+                    "503 missing engine maps to engineMissing")
+
+        #if DEBUG || VERIFICATION
+        let session = BrowserSession(botID: "maus", botName: "MausBot", server: Server(connection: example), preview: true)
+        session.start()
+        try require(session.phase == .live && !session.isFullScreen && !session.isControlling,
+                    "Browser starts in watch-only sheet state")
+        let initialURL = session.currentURL
+        session.navigate(to: "example.com")
+        try require(session.currentURL == initialURL && !session.isControlling,
+                    "Operations are ignored while not in full-screen")
+        session.takeControl()
+        try require(session.isFullScreen && session.isControlling && session.pill == .yours,
+                    "Taking control automatically enters full-screen")
+        session.navigate(to: "example.com/mobile")
+        try require(session.currentURL == "https://example.com/mobile", "Full-screen navigation updates active tab URL")
+        session.newTab(url: "localhost:8080/health")
+        try require(session.tabs.count == 3 && session.currentURL == "http://localhost:8080/health",
+                    "Opening a new tab selects it")
+        session.toggleKeyboardBar(secret: true)
+        try require(session.showingKeyboardBar && session.secretInputMode, "Secret typing bar opens in full-screen")
+        session.sendText("AdaX")
+        session.sendKey(.backspace)
+        session.tapPage(at: BrowserPagePoint(x: 240, y: 180, scale: 1))
+        try require(session.frame != nil, "Showcase browser renders updated CGImage frame")
+        session.setLandscape(true)
+        session.updateViewportContainer(CGSize(width: 852, height: 393))
+        try require(session.prefersLandscape, "Landscape preference recorded in full-screen")
+        session.exitFullScreen()
+        try require(!session.isFullScreen && !session.isControlling && !session.showingKeyboardBar && !session.secretInputMode && session.pill == .watching,
+                    "Exiting full-screen immediately hands control back and closes secret input")
+        session.stop()
+        #endif
+    }
 }
 
 #if STANDALONE
@@ -2044,6 +2171,7 @@ struct RunContracts {
             try Contracts.storage()
             try Contracts.motion()
             try await Contracts.phoneCapabilities()
+            try Contracts.browser()
             if CommandLine.arguments.count > 1 {
                 try await Contracts.phoneFixture(at: CommandLine.arguments[1])
             }
@@ -2083,6 +2211,10 @@ final class MausBotTests: XCTestCase {
 
     @MainActor func testEngineRemainingQuota() throws {
         try Contracts.engineRemainingQuota()
+    }
+
+    @MainActor func testBrowserProtocolAndSession() throws {
+        try Contracts.browser()
     }
 
     func testCompactionDecodingAndDisplay() throws {

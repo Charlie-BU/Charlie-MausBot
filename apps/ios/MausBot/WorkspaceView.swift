@@ -3,7 +3,7 @@ import SwiftUI
 enum Panel: Identifiable {
     case versions(Branch), pins(String)
     case search(String?), inbox(MessageAlert?), routines(Peer), account, connections, newBot, newRoom
-    case skills(Peer), memory(Peer), profile(Peer), models(Peer), followUps(Peer)
+    case skills(Peer), memory(Peer), profile(Peer), models(Peer), followUps(Peer), browser(Peer)
     case comment(Citation), routine(ChatRoutine, Peer)
     case approval(Message), callHistory(Message, String)
     var id: String {
@@ -23,6 +23,7 @@ enum Panel: Identifiable {
         case .profile: "profile"
         case .models: "models"
         case .followUps: "followUps"
+        case .browser: "browser"
         case .comment: "comment"
         case .approval: "approval"
         case .callHistory: "callHistory"
@@ -307,6 +308,7 @@ struct WorkspaceView: View {
         case .profile(let peer): BotForm(peer: peer)
         case .models(let peer): ModelView(peer: peer)
         case .followUps(let peer): FollowUpView(peer: peer)
+        case .browser(let peer): BrowserView(peer: peer)
         case .comment(let citation): CitationCommentView(citation: citation).presentationDetents([.medium, .large])
         case .approval(let message): ApprovalView(message: message)
         case .callHistory(let message, let thread): CallHistoryView(message: message, thread: thread)

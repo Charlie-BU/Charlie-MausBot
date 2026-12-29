@@ -120,6 +120,9 @@ struct ChatView: View {
                 }
                 ToolbarItem(placement: .primaryAction) {
                     Menu { chatActions } label: { Image(systemName: "ellipsis").frame(width: 44, height: 44) }
+                        #if os(iOS)
+                        .menuOrder(.fixed)
+                        #endif
                         .accessibilityLabel("更多操作").accessibilityIdentifier("chat-tools")
                 }
             }
@@ -213,6 +216,7 @@ struct ChatView: View {
             Button("Skills", systemImage: "sparkles") { navigation.panel = .skills(peer) }
             Button("记忆", systemImage: "brain") { navigation.panel = .memory(peer) }
             Button("跟进", systemImage: "bookmark") { navigation.panel = .followUps(peer) }
+            Button("浏览器", systemImage: "globe") { navigation.panel = .browser(peer) }
         }
     }
 
