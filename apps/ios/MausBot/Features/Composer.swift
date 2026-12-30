@@ -54,7 +54,10 @@ struct Composer: View {
         return pickFiles || queuePrompt != nil || details || expanded
     }
 
-    private var hasFiles: Bool { model.draft.citations?.isEmpty == false || !model.draft.files.isEmpty || (model.uploading[model.thread] ?? 0) > 0 }
+    private var hasFiles: Bool {
+        model.draft.citations?.isEmpty == false || !model.draft.files.isEmpty ||
+            (model.uploading[model.thread] ?? 0) > 0 || !model.pendingUploads(in: model.thread).isEmpty
+    }
     private var spacious: Bool { tall }
     private var reference: String? { model.draft.editID ?? model.draft.replyID }
     private var compact: Bool {
@@ -118,7 +121,9 @@ struct Composer: View {
 
     private var tray: Tray {
         Tray(compact: compact, reading: navigation.reader.message != nil, request: model.displayed.openCards.first?.id,
-             reference: reference, files: model.draft.files.count + (model.draft.citations?.count ?? 0), uploading: model.uploading[model.thread] != nil,
+             reference: reference,
+             files: model.draft.files.count + (model.draft.citations?.count ?? 0) + model.pendingUploads(in: model.thread).count,
+             uploading: model.uploading[model.thread] != nil,
              queued: details ? 0 : model.queue.count,
              suggestion: slash != nil || token != nil || model.draft.goal(for: peer) != nil,
              paste: showPaste && focused && !model.draft.ready)
@@ -297,7 +302,9 @@ struct Composer: View {
             switch result {
             case .success(let values):
                 Task {
-                    for url in values { await model.upload(in: owner) { try await Upload.read(url) } }
+                    await model.enqueueUploads(in: owner, items: values.map { url in
+                        { try await Upload.read(url) }
+                    })
                 }
             case .failure(let error): model.report(error)
             }
@@ -320,12 +327,12 @@ struct Composer: View {
             guard !selected.isEmpty else { return }
             photos = []
             Task {
-                for photo in selected {
-                    await model.upload(in: owner) {
+                await model.enqueueUploads(in: owner, items: selected.map { photo in
+                    {
                         guard let bytes = try await photo.loadTransferable(type: Data.self) else { throw ClientError.invalidFile }
                         return try await Upload.photo(bytes)
                     }
-                }
+                })
             }
         }
         .fullScreenCover(isPresented: $camera) {
@@ -348,9 +355,10 @@ struct Composer: View {
                 let id = model.thread
                 showPaste = false
                 Task {
-                    for image in images.prefix(10) {
-                        await model.upload(in: id) { try await Upload.photo(image.data) }
-                    }
+                    let chosen = Array(images.prefix(10))
+                    await model.enqueueUploads(in: id, items: chosen.map { image in
+                        { try await Upload.photo(image.data) }
+                    })
                     if images.count > 10 { model.notice = "每条消息最多添加 10 张图片。" }
                 }
             }.labelStyle(.titleOnly).buttonBorderShape(.capsule).accessibilityLabel("粘贴图片")

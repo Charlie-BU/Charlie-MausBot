@@ -63,7 +63,27 @@ struct DraftFiles: View {
                     }.background(Palette.panel, in: RoundedRectangle(cornerRadius: 11))
                         .transition(reduced ? .identity : .appear(from: .leading))
                 }
-                if let count = model.uploading[model.thread], count > 0 {
+                let pendingUploads = model.pendingUploads(in: model.thread)
+                ForEach(pendingUploads) { item in
+                    HStack(spacing: 6) {
+                        if item.failure != nil {
+                            Button { model.retryUpload(item.id) } label: {
+                                HStack(spacing: 6) {
+                                    Image(systemName: "arrow.clockwise.circle.fill").foregroundStyle(Palette.warning)
+                                    Text(item.name).lineLimit(1).truncationMode(.middle).font(.footnote)
+                                }.frame(maxWidth: 140, minHeight: 48).padding(.leading, 10).contentShape(Rectangle())
+                            }.accessibilityLabel("重试上传 " + item.name)
+                        } else {
+                            HStack(spacing: 6) {
+                                ProgressView().controlSize(.small)
+                                Text(item.name).lineLimit(1).truncationMode(.middle).font(.footnote).foregroundStyle(Palette.inkSecondary)
+                            }.frame(maxWidth: 140, minHeight: 48).padding(.leading, 10)
+                        }
+                        IconButton("xmark.circle.fill", "取消上传 " + item.name, size: 16) { model.cancelUpload(item.id) }
+                    }.background(Palette.panel, in: RoundedRectangle(cornerRadius: 11))
+                        .transition(reduced ? .identity : .appear(from: .leading))
+                }
+                if (model.preparingUploads[model.thread] ?? 0) > 0 {
                     ProgressView().controlSize(.small).padding(12)
                 }
             }.padding(.horizontal, 4).padding(.vertical, 2)
@@ -128,7 +148,8 @@ struct DraftEditor: View {
                 .padding(.horizontal, 14).padding(.bottom, 6)
                 .transition(reduced ? .identity : .lift)
             }
-            if !model.draft.files.isEmpty || model.draft.citations?.isEmpty == false || model.uploading[thread] != nil {
+            if !model.draft.files.isEmpty || model.draft.citations?.isEmpty == false ||
+                model.uploading[thread] != nil || !model.pendingUploads(in: thread).isEmpty {
                 DraftFiles(expanded: true).padding(.horizontal, 14).padding(.bottom, 6)
             }
             MessageEditor(thread: thread, session: session, members: members, prompt: "给 \(peer.name) 发消息", lines: nil, focused: $focused)

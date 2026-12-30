@@ -180,18 +180,19 @@ indirect enum TimelineRow: Identifiable {
                 continue
             }
             let prompt = request.map { messages[$0] }
-            let key = message.turnId ?? message.requestMessageId ?? prompt?.id ?? "unassigned"
+            let key = message.turnId ?? latestTurn ?? message.requestMessageId ?? prompt?.id ?? "unassigned"
+            let resolvedEnd = end ?? terminal[key]
             if current?.turn != key || current?.steps.first.map({ !calendar.isDate($0.at.date, inSameDayAs: message.at.date) }) == true {
                 flush()
                 let result = completion?.id == key ? completion : nil
-                let ended = result?.at ?? end?.turnCompletedAt ?? end?.at ?? message.at
-                let elapsed = end?.digest?.durationMs ?? max(0, ended - (prompt?.at ?? message.at))
+                let ended = result?.at ?? resolvedEnd?.turnCompletedAt ?? resolvedEnd?.at ?? message.at
+                let elapsed = resolvedEnd?.digest?.durationMs ?? max(0, ended - (prompt?.at ?? message.at))
                 let id = folded.insert(key).inserted ? "work:" + key : "work-step:" + message.id
                 let state: WorkRun.State
-                if prompt?.requestCancelled == true || end?.requestCancelled == true || result?.state == .stopped { state = .stopped }
+                if prompt?.requestCancelled == true || resolvedEnd?.requestCancelled == true || result?.state == .stopped { state = .stopped }
                 else if failed.contains(key) { state = .failed }
                 else if let result { state = result.state }
-                else if busy && end == nil && message.turnId == latestTurn { state = .active }
+                else if busy && resolvedEnd == nil && key == latestTurn { state = .active }
                 else { state = .finished }
                 current = WorkRun(id: id, turn: key, state: state,
                                   duration: elapsed, steps: [])

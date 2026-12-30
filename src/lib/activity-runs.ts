@@ -216,13 +216,15 @@ export function groupChatWork(messages: Message[], busy: boolean, history: reado
       if (message.comm || message.id === focusId) items.push({ kind: "message", message });
       continue;
     }
-    const turnId = message.turnId ?? request?.id ?? "unassigned";
+    const turnId = message.turnId ?? latestTurn ?? request?.id ?? "unassigned";
+    const resolvedTerminal = terminal ?? terminalByTurn.get(turnId);
+    const resolvedActive = active || (busy && request === latestRequest && !resolvedTerminal && turnId === latestTurn);
     let turn = items.at(-1);
     if (turn?.kind !== "turn" || turn.turnId !== turnId || localDay(turn.messages[0]!.at) !== localDay(message.at)) {
-      const duration = terminal?.digest?.durationMs ?? (terminal?.at ?? message.at) - (request?.at ?? message.at);
+      const duration = resolvedTerminal?.digest?.durationMs ?? (resolvedTerminal?.at ?? message.at) - (request?.at ?? message.at);
       const id = foldedTurns.has(turnId) ? `work-step:${message.id}` : `work:${turnId}`;
       foldedTurns.add(turnId);
-      turn = { kind: "turn", id, turnId, active, label: active ? t("chat.activity.working") : workedLabel(duration), messages: [] };
+      turn = { kind: "turn", id, turnId, active: resolvedActive, label: resolvedActive ? t("chat.activity.working") : workedLabel(duration), messages: [] };
       items.push(turn);
     }
     turn.messages.push(message);

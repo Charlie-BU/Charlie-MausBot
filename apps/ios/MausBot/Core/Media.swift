@@ -1,6 +1,9 @@
 import Foundation
 import ImageIO
 import UniformTypeIdentifiers
+#if os(iOS)
+import UIKit
+#endif
 
 struct Upload: Sendable {
     let data: Data
@@ -102,16 +105,21 @@ struct ImageBudget {
     private(set) var count = 0
     private(set) var bytes = 0
 
-    mutating func reserve(_ size: Int, existing: [Attachment]) -> Bool {
+    mutating func reserve(_ size: Int, existing: [Attachment], queued: [PendingUpload] = []) -> Bool {
         guard (1...Upload.imageMaximum).contains(size) else { return false }
         let images = existing.filter { $0.kind == "image" }
-        guard count + images.count < 10 else { return false }
+        let queuedImages = queued.filter(\.image)
+        guard count + images.count + queuedImages.count < 10 else { return false }
         var remaining = Upload.totalImages - bytes - size
         for file in images {
             if let length = file.size {
                 guard (0...Upload.imageMaximum).contains(length) else { return false }
                 remaining -= length
             }
+        }
+        for item in queuedImages {
+            guard (0...Upload.imageMaximum).contains(item.size) else { return false }
+            remaining -= item.size
         }
         guard remaining >= 0 else { return false }
         count += 1
@@ -126,44 +134,322 @@ struct ImageBudget {
 }
 
 extension Workspace {
-    func upload(in id: String, prepare: @escaping @MainActor () async throws -> Upload) async {
-        guard online else { notice = "请在重新连接后添加附件。"; return }
-        guard !id.isEmpty, !closed else { return }
-        uploading[id, default: 0] += 1
+    static let maxConcurrentUploads = 3
+    private static let uploadRetryDelays: [UInt64] = [1, 3, 8]
+
+    var hasActiveUploads: Bool {
+        !uploadTasks.isEmpty || local.uploads.contains { $0.failure == nil } || preparingUploads.values.contains { $0 > 0 }
+    }
+
+    private var backgroundUploadActive: Bool {
+        #if os(iOS)
+        return backgroundUploadTask != .invalid
+        #else
+        return false
+        #endif
+    }
+
+    func pendingUploads(in id: String) -> [PendingUpload] {
+        local.uploads.filter { $0.thread == id }.sorted { $0.order < $1.order }
+    }
+
+    func syncUploadCounts() {
+        var counts = preparingUploads.filter { $0.value > 0 }
+        for item in local.uploads where item.failure == nil {
+            counts[item.thread, default: 0] += 1
+        }
+        if uploading != counts { uploading = counts }
+    }
+
+    func pruneOrphanUploads() {
+        if let store = file {
+            local.uploads.removeAll { item in
+                !FileManager.default.fileExists(atPath: store.uploadURL(for: item.id).path)
+            }
+            store.pruneUploads(keeping: Set(local.uploads.map(\.id)))
+        }
+        uploadSequence = max(uploadSequence, (local.uploads.map(\.order).max() ?? -1) + 1)
+        syncUploadCounts()
+    }
+
+    func upload(in id: String, prepare: @escaping @Sendable @MainActor () async throws -> Upload) async {
+        await enqueueUploads(in: id, items: [prepare])
+    }
+
+    func enqueueUploads(in id: String, items: [@Sendable @MainActor () async throws -> Upload]) async {
+        guard !id.isEmpty, !closed, status != .revoked, !items.isEmpty else { return }
+        let baseOrder = uploadSequence
+        uploadSequence += items.count
+        preparingUploads[id, default: 0] += items.count
+        syncUploadCounts()
+
+        await withTaskGroup(of: Void.self) { group in
+            var nextIndex = 0
+            let limit = min(Self.maxConcurrentUploads, items.count)
+            while nextIndex < limit {
+                let prepare = items[nextIndex]
+                let order = baseOrder + nextIndex
+                nextIndex += 1
+                group.addTask {
+                    await self.prepareAndStageUpload(in: id, order: order, prepare: prepare)
+                }
+            }
+            while await group.next() != nil {
+                guard nextIndex < items.count else { continue }
+                let prepare = items[nextIndex]
+                let order = baseOrder + nextIndex
+                nextIndex += 1
+                group.addTask {
+                    await self.prepareAndStageUpload(in: id, order: order, prepare: prepare)
+                }
+            }
+        }
+        drainUploads()
+    }
+
+    private func prepareAndStageUpload(in id: String, order: Int,
+                                       prepare: @Sendable @MainActor () async throws -> Upload) async {
         defer {
-            uploading[id, default: 1] -= 1
-            if uploading[id] == 0 { uploading[id] = nil }
+            preparingUploads[id, default: 1] -= 1
+            if (preparingUploads[id] ?? 0) <= 0 { preparingUploads[id] = nil }
+            syncUploadCounts()
+            finishBackgroundUploadsIfDone()
         }
         do {
-            let file = try await prepare()
+            let prepared = try await prepare()
             try Task.checkCancellation()
-            guard online else { return }
+            guard !closed, status != .revoked else { return }
             let existing = local.drafts[id]?.files ?? []
-            if file.image && !reservedImages[id, default: ImageBudget()].reserve(file.data.count, existing: existing) {
+            let queued = local.uploads.filter { $0.thread == id }
+            var budget = ImageBudget()
+            if prepared.image && !budget.reserve(prepared.data.count, existing: existing, queued: queued) {
                 notice = "每条消息最多添加 10 张图片，共 40 MB。"
                 return
             }
-            defer {
-                if file.image {
-                    reservedImages[id]?.release(file.data.count)
-                    if reservedImages[id]?.count == 0 { reservedImages[id] = nil }
+            let uploadID = UUID().uuidString
+            if let store = file {
+                let bytes = prepared.data
+                try await Task.detached(priority: .utility) {
+                    try store.writeUpload(bytes, id: uploadID)
+                }.value
+            } else {
+                stagedUploadData[uploadID] = prepared.data
+            }
+            try Task.checkCancellation()
+            guard !closed, status != .revoked else {
+                file?.removeUpload(id: uploadID)
+                stagedUploadData.removeValue(forKey: uploadID)
+                return
+            }
+            // Re-check synchronously on MainActor after disk write so concurrent prepares cannot exceed the 10-image / 40 MB cap.
+            if prepared.image {
+                let latestExisting = local.drafts[id]?.files ?? []
+                let latestQueued = local.uploads.filter { $0.thread == id }
+                var latestBudget = ImageBudget()
+                if !latestBudget.reserve(prepared.data.count, existing: latestExisting, queued: latestQueued) {
+                    file?.removeUpload(id: uploadID)
+                    stagedUploadData.removeValue(forKey: uploadID)
+                    notice = "每条消息最多添加 10 张图片，共 40 MB。"
+                    return
                 }
             }
-            let value = try await server.upload(file.data, name: file.name, mime: file.mime,
-                                                 image: file.image, uploadID: UUID().uuidString)
-            try Task.checkCancellation()
-            guard !closed, status != .revoked else { return }
-            if value.imageFile {
-                await thumbnails.originals.insert(file.data, for: ChatImage(file: value, thread: id, message: ""))
+            let pending = PendingUpload(id: uploadID, thread: id, name: prepared.name, mime: prepared.mime,
+                                        image: prepared.image, size: prepared.data.count, order: order)
+            local.uploads.append(pending)
+            syncUploadCounts()
+            scheduleSave()
+            if !online && !backgroundUploadActive {
+                notice = "当前离线，附件已暂存，重连后将自动继续上传。"
             } else {
-                do { try await documents.insert(file.data, for: value, in: id) }
+                drainUploads()
+            }
+        } catch {
+            report(error)
+        }
+    }
+
+    func drainUploads() {
+        guard !closed, status != .revoked else { return }
+        guard online || backgroundUploadActive else { return }
+        while uploadTasks.count < Self.maxConcurrentUploads {
+            guard let next = local.uploads
+                .filter({ $0.failure == nil && uploadTasks[$0.id] == nil && !uploadBackoff.contains($0.id) })
+                .min(by: { $0.order < $1.order }) else { break }
+            let uploadID = next.id
+            uploadTasks[uploadID] = Task { [weak self] in
+                await self?.runUpload(uploadID)
+            }
+        }
+    }
+
+    private func runUpload(_ uploadID: String) async {
+        defer {
+            uploadTasks[uploadID] = nil
+            syncUploadCounts()
+            finishBackgroundUploadsIfDone()
+            drainUploads()
+        }
+        guard let item = local.uploads.first(where: { $0.id == uploadID }), item.failure == nil else { return }
+        let data: Data
+        if let memory = stagedUploadData[uploadID] {
+            data = memory
+        } else if let store = file {
+            do {
+                data = try await Task.detached(priority: .utility) { try store.readUpload(id: uploadID) }.value
+            } catch {
+                markUploadFailed(uploadID, message: "本地附件已失效，请重新添加。")
+                return
+            }
+        } else {
+            markUploadFailed(uploadID, message: "本地附件已失效，请重新添加。")
+            return
+        }
+
+        do {
+            let value = try await server.upload(data, name: item.name, mime: item.mime,
+                                                image: item.image, uploadID: item.id)
+            try Task.checkCancellation()
+            guard !closed, status != .revoked,
+                  local.uploads.contains(where: { $0.id == uploadID }) else { return }
+            if value.imageFile {
+                await thumbnails.originals.insert(data, for: ChatImage(file: value, thread: item.thread, message: ""))
+            } else {
+                do { try await documents.insert(data, for: value, in: item.thread) }
                 catch { if !closed { notice = "附件已上传，本机无法存储预览。" } }
             }
-            guard !closed else { return }
-            var destination = local.drafts[id] ?? Draft()
-            destination.files.append(value)
-            setDraft(destination, in: id)
-        } catch { report(error) }
+            guard !closed, status != .revoked,
+                  let index = local.uploads.firstIndex(where: { $0.id == uploadID }) else { return }
+            local.uploads.remove(at: index)
+            file?.removeUpload(id: uploadID)
+            stagedUploadData.removeValue(forKey: uploadID)
+
+            var destination = local.drafts[item.thread] ?? Draft()
+            uploadedOrder[item.thread, default: [:]][value.path] = item.order
+            let orderMap = uploadedOrder[item.thread] ?? [:]
+            if let insertAt = destination.files.firstIndex(where: { existing in
+                guard let existingOrder = orderMap[existing.path] else { return false }
+                return existingOrder > item.order
+            }) {
+                destination.files.insert(value, at: insertAt)
+            } else {
+                destination.files.append(value)
+            }
+            setDraft(destination, in: item.thread)
+        } catch {
+            if Task.isCancelled || closed || (error as? URLError)?.code == .cancelled { return }
+            if case ClientError.server(401, _) = error { report(error); return }
+            if (error as? LinkFailure)?.requiresPairing == true { report(error); return }
+            // Keep queued for automatic resume when offline or disconnected.
+            if !online && !backgroundUploadActive { return }
+            if isRetryableUploadError(error), let idx = local.uploads.firstIndex(where: { $0.id == uploadID }) {
+                let attempt = local.uploads[idx].attempts
+                if attempt < Self.uploadRetryDelays.count {
+                    local.uploads[idx].attempts = attempt + 1
+                    scheduleSave()
+                    let delay = Self.uploadRetryDelays[attempt]
+                    uploadBackoff.insert(uploadID)
+                    try? await Task.sleep(for: .seconds(delay))
+                    uploadBackoff.remove(uploadID)
+                    return
+                }
+            }
+            markUploadFailed(uploadID, message: error.localizedDescription)
+            notice = error.localizedDescription
+        }
+    }
+
+    private func isRetryableUploadError(_ error: Error) -> Bool {
+        if error is URLError || error is LinkFailure { return true }
+        if case ClientError.server(let code, _) = error {
+            return code == 408 || code == 429 || code >= 500
+        }
+        return false
+    }
+
+    private func markUploadFailed(_ uploadID: String, message: String) {
+        guard let idx = local.uploads.firstIndex(where: { $0.id == uploadID }) else { return }
+        local.uploads[idx].failure = message
+        syncUploadCounts()
+        scheduleSave()
+    }
+
+    func retryUpload(_ uploadID: String) {
+        guard let idx = local.uploads.firstIndex(where: { $0.id == uploadID }) else { return }
+        local.uploads[idx].failure = nil
+        local.uploads[idx].attempts = 0
+        uploadBackoff.remove(uploadID)
+        syncUploadCounts()
+        scheduleSave()
+        drainUploads()
+    }
+
+    func cancelUpload(_ uploadID: String) {
+        uploadTasks[uploadID]?.cancel()
+        uploadTasks[uploadID] = nil
+        uploadBackoff.remove(uploadID)
+        local.uploads.removeAll { $0.id == uploadID }
+        file?.removeUpload(id: uploadID)
+        stagedUploadData.removeValue(forKey: uploadID)
+        syncUploadCounts()
+        scheduleSave()
+        finishBackgroundUploadsIfDone()
+    }
+
+    func pauseUploadTasks() {
+        for task in uploadTasks.values { task.cancel() }
+        uploadTasks.removeAll()
+        uploadBackoff.removeAll()
+        endBackgroundUploadTask()
+        syncUploadCounts()
+    }
+
+    func cancelAllUploads(eraseDisk: Bool) {
+        pauseUploadTasks()
+        preparingUploads.removeAll()
+        if eraseDisk {
+            for item in local.uploads { file?.removeUpload(id: item.id) }
+            local.uploads.removeAll()
+            stagedUploadData.removeAll()
+            uploadedOrder.removeAll()
+        }
+        syncUploadCounts()
+    }
+
+    func suspendUploadsForBackground() -> Bool {
+        #if os(iOS)
+        guard hasActiveUploads, online else { return false }
+        if backgroundUploadTask == .invalid {
+            backgroundUploadTask = UIApplication.shared.beginBackgroundTask(withName: "MausBotUploads") { [weak self] in
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    self.pauseUploadTasks()
+                    self.save()
+                    self.finishBackgroundDisconnect()
+                }
+            }
+        }
+        guard backgroundUploadTask != .invalid else { return false }
+        drainUploads()
+        return true
+        #else
+        return false
+        #endif
+    }
+
+    func endBackgroundUploadTask() {
+        #if os(iOS)
+        guard backgroundUploadTask != .invalid else { return }
+        let id = backgroundUploadTask
+        backgroundUploadTask = .invalid
+        UIApplication.shared.endBackgroundTask(id)
+        #endif
+    }
+
+    private func finishBackgroundUploadsIfDone() {
+        guard !foreground, backgroundUploadActive, !hasActiveUploads else { return }
+        endBackgroundUploadTask()
+        save()
+        finishBackgroundDisconnect()
     }
 }
 

@@ -96,6 +96,13 @@ it("applies a level picked while the bot is working to its next tool call, and l
       } else {
         expect(settled.status, c.name).toBe("settled");
         expect(readFileSync(artifact, "utf8"), c.name).toBe("write\n");
+        const messages = (await api("GET", "/api/bots")).bots.find((row: { id: string }) => row.id === bot.id).messages as Array<{
+          role?: string; kind?: string; turnId?: string; turnTerminal?: boolean; tool?: { name?: string };
+        }>;
+        const terminal = messages.findLast((m) => m.role === "bot" && m.kind === "text" && m.turnTerminal && m.turnId);
+        const approvalRows = messages.filter((m) => m.kind === "activity" && m.tool?.name?.startsWith("approved "));
+        expect(terminal?.turnId, c.name).toBeTruthy();
+        for (const row of approvalRows) expect(row.turnId, c.name).toBe(terminal!.turnId);
       }
     }
   } finally {

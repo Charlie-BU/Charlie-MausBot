@@ -221,7 +221,7 @@ struct SessionView: View {
             if value == .active && keychainUnavailable { restore(); return }
             guard let workspace, workspace.file != nil else { return }
             if value == .active { workspace.connect() }
-            else if value == .background { workspace.suspend() }
+            else if value == .background { workspace.suspend(allowBackgroundUploads: true) }
             else { workspace.save() }
         }
     }

@@ -6368,8 +6368,10 @@ bus.subscribe((event: RuntimeEvent) => {
     const routed = group && m.role === "bot" && m.kind === "text" ? routedRoomReplies.get(event.threadId) : undefined;
     const routedBy = routed && speaker && routed.botId === speaker.botId ? routed.routedBy : undefined;
     if (routedBy) routedRoomReplies.delete(event.threadId);
-    const message = store.appendMessage(event.threadId, group && m.role === "bot" ? { ...m, from: speaker, ...(routedBy ? { routedBy } : {}) }
-      : proven ? { ...m, requestMessageId: owner.messageId } : m);
+    const fallbackTurnId = m.turnId ?? (m.role === "bot" && (m.kind === "activity" || m.kind === "compaction") ? event.turnId ?? liveTurnByThread.get(event.threadId) : undefined);
+    const payload = fallbackTurnId !== undefined && m.turnId === undefined ? { ...m, turnId: fallbackTurnId } : m;
+    const message = store.appendMessage(event.threadId, group && m.role === "bot" ? { ...payload, from: speaker, ...(routedBy ? { routedBy } : {}) }
+      : proven ? { ...payload, requestMessageId: owner.messageId } : payload);
     return message;
   };
   // A client abort sometimes arrives as assistant text or runtime.error: one stopped row, no half reply (a person's Stop keeps what was said). One turn can emit both.

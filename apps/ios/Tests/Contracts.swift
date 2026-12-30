@@ -2238,6 +2238,82 @@ final class MausBotTests: XCTestCase {
         XCTAssertEqual(decoded[3].engineCompaction, true)
     }
 
+    func testWorkRunMergesUntaggedApprovalSteps() throws {
+        let request = Message(id: "req", role: "user", kind: "text", text: "排查上传", at: 1_000)
+        let approve1 = Message(id: "a1", role: "bot", kind: "activity", at: 28_000,
+                               tool: .init(name: "approved shell (full access): git status", ok: true))
+        let step1 = Message(id: "s1", role: "bot", kind: "activity", at: 30_000, turnId: "t1",
+                            tool: .init(name: "shell", ok: true))
+        let approve2 = Message(id: "a2", role: "bot", kind: "activity", at: 40_000,
+                               tool: .init(name: "approved shell (full access): python3 -c ...", ok: true))
+        let step2 = Message(id: "s2", role: "bot", kind: "activity", at: 42_000, turnId: "t1",
+                            tool: .init(name: "shell", ok: true))
+        let answer = Message(id: "ans", role: "bot", kind: "text", text: "完成", at: 253_000, turnId: "t1", turnTerminal: true)
+        let digest = Message(id: "dig", role: "bot", kind: "digest", at: 253_100, digest: TurnDigest(turnId: "t1", durationMs: 252_000))
+
+        let settled = TimelineRow.group([request, approve1, step1, approve2, step2, answer, digest], busy: false)
+        XCTAssertEqual(settled.count, 3)
+        guard case .work(let run) = settled[1] else {
+            return XCTFail("Expected a single folded work run")
+        }
+        XCTAssertEqual(run.turn, "t1")
+        XCTAssertEqual(run.steps.map(\.id), ["a1", "s1", "a2", "s2"])
+        XCTAssertEqual(run.duration, 252_000)
+        XCTAssertEqual(run.state, .finished)
+
+        let active = TimelineRow.group([request, approve1, step1], busy: true)
+        XCTAssertEqual(active.count, 2)
+        guard case .work(let liveRun) = active[1] else {
+            return XCTFail("Expected a single active work run")
+        }
+        XCTAssertEqual(liveRun.turn, "t1")
+        XCTAssertEqual(liveRun.state, .active)
+        XCTAssertEqual(liveRun.steps.map(\.id), ["a1", "s1"])
+    }
+
+    @MainActor func testUploadQueuePersistenceOrderAndBudget() async throws {
+        let tempDir = URL.temporaryDirectory.appending(path: "mausbot-upload-test-\(UUID().uuidString)", directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+        let conn = Connection(origin: URL(string: "https://example.test")!, token: "tok", deviceID: "dev-upload", serverName: "Test")
+        let store = LocalFile(connection: conn, directory: tempDir)
+        let workspace = Workspace(server: Server(connection: conn), file: store)
+        workspace.peers = [Peer(id: "b1", threadId: "t1", name: "Dev")]
+        workspace.open(workspace.peers[0])
+
+        // Offline enqueue stages all 4 items in selection order without dropping them.
+        await workspace.enqueueUploads(in: "t1", items: (1...4).map { idx in
+            { Upload(data: Data("file-\(idx)".utf8), name: "p\(idx).txt", mime: "text/plain", image: false) }
+        })
+        let queued = workspace.pendingUploads(in: "t1")
+        XCTAssertEqual(queued.map(\.name), ["p1.txt", "p2.txt", "p3.txt", "p4.txt"])
+        XCTAssertEqual(workspace.uploading["t1"], 4)
+        XCTAssertFalse(workspace.canSend)
+
+        // Suspend keeps staged files intact and survives cold restart.
+        workspace.suspend()
+        XCTAssertTrue(workspace.save())
+        try store.writeUpload(Data("orphan".utf8), id: "orphan-id")
+
+        let restored = Workspace(server: Server(connection: conn), file: store)
+        let restoredQueued = restored.pendingUploads(in: "t1")
+        XCTAssertEqual(restoredQueued.map(\.id), queued.map(\.id))
+        XCTAssertEqual(restoredQueued.map(\.name), ["p1.txt", "p2.txt", "p3.txt", "p4.txt"])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: store.uploadURL(for: "orphan-id").path))
+
+        // Cancel removes item and deletes its staged payload.
+        let cancelID = restoredQueued[1].id
+        restored.cancelUpload(cancelID)
+        XCTAssertEqual(restored.pendingUploads(in: "t1").map(\.name), ["p1.txt", "p3.txt", "p4.txt"])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: store.uploadURL(for: cancelID).path))
+
+        // ImageBudget accounts for both uploaded and queued images.
+        var budget = ImageBudget()
+        let existingImages = (0..<6).map { i in Attachment(kind: "image", path: "/a/\(i).jpg", name: "\(i).jpg", mime: "image/jpeg", size: 1024) }
+        let queuedImages = (0..<4).map { i in PendingUpload(id: "q\(i)", thread: "t1", name: "q\(i).jpg", mime: "image/jpeg", image: true, size: 1024, order: i) }
+        XCTAssertFalse(budget.reserve(1024, existing: existingImages, queued: queuedImages))
+        XCTAssertTrue(budget.reserve(1024, existing: existingImages, queued: Array(queuedImages.prefix(3))))
+    }
+
     #if DEBUG || VERIFICATION
     @MainActor func testMarkdownSlices() {
         XCTAssertEqual(MarkdownCache.slices("短文本\n\n第二段"), [])

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { describeRun, groupActivityRuns, groupTranscript, isRecoveryActivity, isToolStep, roomTurnFolds, statusActivity } from "./activity-runs";
+import { describeRun, groupActivityRuns, groupChatWork, groupTranscript, isRecoveryActivity, isToolStep, roomTurnFolds, statusActivity } from "./activity-runs";
 import { setLocale } from "./i18n";
 import { toolStepLabel } from "./tool-step-label";
 import type { Message } from "@/state/store";
@@ -311,5 +311,36 @@ describe("groupTranscript", () => {
       [progress.id],
       "message",
     ]);
+  });
+});
+
+describe("groupChatWork", () => {
+  it("merges legacy untagged approval steps with the latest turn instead of splitting into multiple work rows", () => {
+    const user: Message = { id: "u1", at: 1_000, role: "user", kind: "text", text: "check ios uploads" };
+    const approve1: Message = { id: "a1", at: 28_000, role: "bot", kind: "activity", tool: { name: "approved shell (full access): git status", ok: true } };
+    const step1: Message = { id: "s1", at: 30_000, role: "bot", kind: "activity", turnId: "turn-1", tool: { name: "shell", ok: true } };
+    const approve2: Message = { id: "a2", at: 40_000, role: "bot", kind: "activity", tool: { name: "approved shell (full access): python3 -c ...", ok: true } };
+    const step2: Message = { id: "s2", at: 42_000, role: "bot", kind: "activity", turnId: "turn-1", tool: { name: "shell", ok: true } };
+    const final: Message = { id: "f1", at: 253_000, role: "bot", kind: "text", text: "Done.", turnId: "turn-1", turnTerminal: true };
+
+    const items = groupChatWork([user, approve1, step1, approve2, step2, final], false);
+    expect(items.map((item) => item.kind)).toEqual(["message", "turn", "message"]);
+    expect(items[1]).toMatchObject({
+      kind: "turn",
+      id: "work:turn-1",
+      turnId: "turn-1",
+      active: false,
+      messages: [approve1, step1, approve2, step2],
+    });
+  });
+
+  it("keeps an active turn marked active when the first step lacks a turnId", () => {
+    const user: Message = { id: "u2", at: 1_000, role: "user", kind: "text", text: "run check" };
+    const approve: Message = { id: "a3", at: 3_000, role: "bot", kind: "activity", tool: { name: "approved shell (full access): ls", ok: true } };
+    const step1: Message = { id: "s3", at: 4_000, role: "bot", kind: "activity", turnId: "turn-2", tool: { name: "shell", ok: true } };
+
+    const items = groupChatWork([user, approve, step1], true);
+    expect(items.map((item) => item.kind)).toEqual(["message", "turn"]);
+    expect(items[1]).toMatchObject({ kind: "turn", turnId: "turn-2", active: true, messages: [approve, step1] });
   });
 });

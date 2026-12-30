@@ -1,6 +1,9 @@
 import Foundation
 import Network
 import Observation
+#if os(iOS)
+import UIKit
+#endif
 
 struct NetworkChanges {
     enum Link { case offline, wifi, cellular, other }
@@ -98,7 +101,15 @@ final class Workspace {
     var local = LocalState()
     private(set) var storageUnavailable = false
     var uploading: [String: Int] = [:]
-    @ObservationIgnored var reservedImages: [String: ImageBudget] = [:]
+    var preparingUploads: [String: Int] = [:]
+    @ObservationIgnored var uploadTasks: [String: Task<Void, Never>] = [:]
+    @ObservationIgnored var uploadBackoff: Set<String> = []
+    @ObservationIgnored var stagedUploadData: [String: Data] = [:]
+    @ObservationIgnored var uploadedOrder: [String: [String: Int]] = [:]
+    @ObservationIgnored var uploadSequence = 0
+    #if os(iOS)
+    @ObservationIgnored var backgroundUploadTask: UIBackgroundTaskIdentifier = .invalid
+    #endif
     var lastSendID: String?
     var arrivedAt: Date?
     private var loadedThread: String?
@@ -240,6 +251,7 @@ final class Workspace {
             local = try initial?.get() ?? file.load()
             storageUnavailable = false
             peers = local.peers
+            pruneOrphanUploads()
             if let id = local.activeThread, !id.isEmpty, let owner = resumableOwner(for: id) {
                 _ = select(owner, destination: id)
                 restoringConversation = true
@@ -286,6 +298,13 @@ final class Workspace {
     func setDraft(_ draft: Draft, in id: String) {
         guard !closed, !storageUnavailable, !id.isEmpty else { return }
         local.drafts[id] = draft == Draft() ? nil : draft
+        if draft.files.isEmpty {
+            uploadedOrder.removeValue(forKey: id)
+        } else if var orderMap = uploadedOrder[id] {
+            let activePaths = Set(draft.files.map(\.path))
+            orderMap = orderMap.filter { activePaths.contains($0.key) }
+            uploadedOrder[id] = orderMap.isEmpty ? nil : orderMap
+        }
         scheduleSave()
     }
 
@@ -301,6 +320,7 @@ final class Workspace {
 
     var canSend: Bool {
         guard online, let selected, draft.ready, (uploading[thread] ?? 0) == 0,
+              pendingUploads(in: thread).isEmpty,
               !updating.contains("model"), !updating.contains("version") else { return false }
         if draft.editorMode == "/learn" {
             return supportsLearn(selected) && draft.editID == nil && draft.replyID == nil && selected.dm != true &&
@@ -323,6 +343,7 @@ final class Workspace {
         else { removed = (error as? LinkFailure) == .removed }
         if removed || (error as? LinkFailure)?.requiresPairing == true {
             status = .revoked
+            cancelAllUploads(eraseDisk: true)
             suspend()
             closed = true
             thumbnails.erase()
@@ -402,16 +423,20 @@ final class Workspace {
         }
     }
 
-    func suspend() {
+    func suspend(allowBackgroundUploads: Bool = false) {
         foreground = false
         phoneBridge.suspend()
         incomingAlert = nil
         thumbnails.clear()
-        if status != .revoked { status = .connecting }
-        if routes != nil {
-            let remote = server
-            let previous = shuttingDown
-            shuttingDown = Task { await previous?.value; await remote.disconnect() }
+        let keepConnectedForUploads = allowBackgroundUploads && suspendUploadsForBackground()
+        if !keepConnectedForUploads {
+            pauseUploadTasks()
+            if status != .revoked { status = .connecting }
+            if routes != nil {
+                let remote = server
+                let previous = shuttingDown
+                shuttingDown = Task { await previous?.value; await remote.disconnect() }
+            }
         }
         streamVersion += 1
         rosterOrder.invalidate()
@@ -432,7 +457,18 @@ final class Workspace {
         save()
     }
 
+    func finishBackgroundDisconnect() {
+        guard !foreground else { return }
+        if status != .revoked { status = .connecting }
+        if routes != nil {
+            let remote = server
+            let previous = shuttingDown
+            shuttingDown = Task { await previous?.value; await remote.disconnect() }
+        }
+    }
+
     func close() throws {
+        cancelAllUploads(eraseDisk: true)
         suspend()
         thumbnails.erase()
         Task { [documents] in await documents.erase() }
@@ -481,6 +517,7 @@ final class Workspace {
             restoreLocal()
             guard !storageUnavailable else { return }
         }
+        endBackgroundUploadTask()
         foreground = true
         streamVersion += 1
         let generation = streamVersion
@@ -520,6 +557,7 @@ final class Workspace {
                             self.lastError = nil
                             self.refreshExtras()
                             self.phoneBridge.scheduleSync(in: self)
+                            self.drainUploads()
                         } else {
                             if let report = event.report { try await self.adopt(report) }
                             self.consume(event)
