@@ -12,7 +12,7 @@ import { cn } from "@/lib/cn";
 import { PHONE_LAYOUT, useMediaQuery } from "@/lib/use-media-query";
 import { useMenuMotion } from "./MenuMotion";
 import { ELEVATED_CARD, ELEVATED_FLOAT } from "./elevated";
-import { uploadDraftImage } from "@/lib/composer-uploads";
+import { cancelDraftImage, retryDraftImage, uploadDraftImage } from "@/lib/composer-uploads";
 import { intakeFilesWithNotice } from "@/lib/attach-notice";
 import { activeLocale, t } from "@/lib/i18n";
 import { sendKeyLabel, sendsMessage, useSendKey } from "@/lib/send-key";
@@ -55,6 +55,8 @@ import {
   imageBytesLeft,
   imageSlotsLeft,
   imagesThatFit,
+  mapWithConcurrency,
+  MAX_CONCURRENT_UPLOADS,
   replyTargetTakesFocus,
   isLongPaste,
   pasteAttachment,
@@ -162,6 +164,8 @@ export function Composer({
     !group && bot && !state.config?.team ? `bot:${bot.id}` : undefined,
   );
   const attachmentPending = useDraftAttachmentPending(draftId);
+  const hasIncompleteAttachment = attachmentPending || attachments.some((attachment) =>
+    attachment.kind === "image" && (attachment.uploading || Boolean(attachment.failed)));
   const failedSends = useFailedComposerSends(draftId); const picks = mentionPicksFor(draftId);
   const [channelMode, setChannelMode] = useComposerChannelMode(draftId);
   const editText = useCallback(
@@ -192,12 +196,22 @@ export function Composer({
   );
   const removeAttachment = useCallback(
     (id: string) => {
+      cancelDraftImage(id);
       const removed = attachments.find((attachment) => attachment.id === id);
       if (removed?.kind === "image") releaseAttachmentImagePreview(removed);
       if (removed) discardUnsentUpload(removed);
       editAttachments((prev) => prev.filter((attachment) => attachment.id !== id));
     },
     [attachments, editAttachments],
+  );
+  const retryAttachment = useCallback(
+    (id: string) => {
+      setAttachmentNotice(null);
+      void retryDraftImage(id).catch((error) => {
+        setAttachmentNotice(error instanceof Error ? error.message : "image upload failed");
+      });
+    },
+    [],
   );
   const [caret, setCaret] = useState(0);
   const pendingCaret = useRef<{ draftId: string; text: string; offset: number } | null>(null);
@@ -463,7 +477,7 @@ export function Composer({
     }
   };
   const send = () => {
-    if (locked || attachmentPending) return;
+    if (locked || hasIncompleteAttachment) return;
     if (
       attachments.some((attachment) => attachment.kind === "image") &&
       !imageTargetsSupport(effectiveText, effectiveChannelMode)
@@ -546,15 +560,16 @@ export function Composer({
       changeDraftAttachmentPending(draftId, true);
       void (async () => {
         try {
-          const results = await Promise.allSettled(kept.map(uploadImage));
-          for (const result of results) {
-            if (result.status === "rejected") {
+          await mapWithConcurrency(kept, MAX_CONCURRENT_UPLOADS, async (file) => {
+            try {
+              await uploadImage(file);
+            } catch (error) {
               dispatch({
                 type: "error",
-                message: result.reason instanceof Error ? result.reason.message : "image upload failed",
+                message: error instanceof Error ? error.message : "image upload failed",
               });
             }
-          }
+          });
         } finally {
           changeDraftAttachmentPending(draftId, false);
         }
@@ -679,6 +694,7 @@ export function Composer({
           items={attachments}
           onAdd={addAttachments}
           onRemove={removeAttachment}
+          onRetry={retryAttachment}
           onChangeCitation={(citation: CitationAttachment) => editAttachments((current) => current.map((attachment) => attachment.id === citation.id ? citation : attachment))}
           onDisplayInChatBox={displayPasteInChatBox}
           allowImages={engineSupportsImages}
@@ -837,7 +853,7 @@ export function Composer({
 
         {showSend && (
           <ComposerSendButton label={t("composer.send.message")} title={`${t("chat.send")} (${sendLabel})`}
-            disabled={attachmentPending} onSend={send} />
+            disabled={hasIncompleteAttachment} onSend={send} />
           )}
           </div>
         </div>

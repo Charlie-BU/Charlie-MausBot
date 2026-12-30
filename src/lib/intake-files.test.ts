@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { TURN_IMAGE_MAX_BYTES as SERVER_TURN_IMAGE_MAX_BYTES, TURN_IMAGE_MAX_COUNT as SERVER_TURN_IMAGE_MAX_COUNT } from "../../server/turn-images";
-import { FILE_MAX_BYTES, fitImagesToSlots, IMAGE_MAX_BYTES, imageBytesLeft, imageSlotsLeft, imagesThatFit, intakeFiles, TURN_IMAGE_MAX_BYTES, TURN_IMAGE_MAX_COUNT, type Attachment } from "./composer-attachments";
+import { FILE_MAX_BYTES, fitImagesToSlots, IMAGE_MAX_BYTES, imageBytesLeft, imageSlotsLeft, imagesThatFit, intakeFiles, MAX_CONCURRENT_UPLOADS, TURN_IMAGE_MAX_BYTES, TURN_IMAGE_MAX_COUNT, type Attachment } from "./composer-attachments";
+import { cancelDraftImage, retryDraftImage, uploadDraftImage } from "./composer-uploads";
+import { getDraftAttachments, setDraftAttachments } from "./drafts";
 
 type Fake = { name: string; size: number; type: string; text: () => Promise<string> };
 const file = (name: string, type: string, size = 10): Fake => ({
@@ -277,5 +279,83 @@ describe("intakeFiles", () => {
     const pasted = Array.from({ length: 11 }, (_, index) => file(`${index + 1}.png`, "image/png"));
     expect(imagesThatFit(pasted, imageSlotsLeft([]), (notice) => notices.push(notice))).toHaveLength(10);
     expect(notices).toEqual(["A message takes up to 10 images, 40 MB in all. 11.png wasn't attached."]);
+  });
+
+  it("caps concurrent uploads at MAX_CONCURRENT_UPLOADS while preserving selection order", async () => {
+    let active = 0;
+    let peak = 0;
+    const delays = [40, 10, 30, 5, 25, 15];
+    const items = delays.map((_, i) => file(`p${i + 1}.png`, "image/png"));
+    const out = await intakeFiles(items, {
+      allowImages: true,
+      getPath: onDisk,
+      uploadImage: async (f) => {
+        active += 1;
+        peak = Math.max(peak, active);
+        const idx = Number(f.name.slice(1, -4)) - 1;
+        await new Promise((resolve) => setTimeout(resolve, delays[idx]));
+        active -= 1;
+        return upload(f);
+      },
+    });
+    expect(peak).toBe(MAX_CONCURRENT_UPLOADS);
+    expect(out.attachments.map((a) => ("name" in a ? a.name : ""))).toEqual([
+      "p1.png", "p2.png", "p3.png", "p4.png", "p5.png", "p6.png",
+    ]);
+  });
+
+  it("keeps a failed image chip on network failure and reuses the same uploadId on retry", async () => {
+    const draftId = "web-retry-draft";
+    setDraftAttachments(undefined, draftId, []);
+    const fetch = vi.spyOn(globalThis, "fetch")
+      .mockRejectedValueOnce(new TypeError("offline"))
+      .mockRejectedValueOnce(new TypeError("offline"))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        path: "/private/attachments/22222222-2222-4222-8222-222222222222.png",
+        mime: "image/png",
+        bytes: 3,
+      }), { status: 201, headers: { "content-type": "application/json" } }));
+    try {
+      const img = new File([new Uint8Array([1, 2, 3])], "retry.png", { type: "image/png" });
+      await expect(uploadDraftImage(draftId, img)).rejects.toThrow("offline");
+      const failedItems = getDraftAttachments(undefined, draftId);
+      expect(failedItems).toHaveLength(1);
+      expect(failedItems[0]).toMatchObject({ kind: "image", name: "retry.png", uploading: false, failed: "offline" });
+
+      const id = failedItems[0]!.id;
+      await retryDraftImage(id);
+      const settled = getDraftAttachments(undefined, draftId);
+      expect(settled).toHaveLength(1);
+      expect(settled[0]).toMatchObject({
+        kind: "image",
+        id,
+        path: "/private/attachments/22222222-2222-4222-8222-222222222222.png",
+        name: "retry.png",
+      });
+      expect("failed" in settled[0]!).toBe(false);
+      expect(fetch).toHaveBeenCalledTimes(3);
+      expect(fetch.mock.calls[2]?.[0]).toBe(fetch.mock.calls[0]?.[0]);
+    } finally {
+      setDraftAttachments(undefined, draftId, []);
+      fetch.mockRestore();
+    }
+  });
+
+  it("drops non-retryable 4xx image failures and cleans up cancelled failed uploads", async () => {
+    const draftId = "web-4xx-draft";
+    setDraftAttachments(undefined, draftId, []);
+    const fetch = vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: "unsupported image" }), {
+        status: 415, headers: { "content-type": "application/json" },
+      }));
+    try {
+      const img = new File([new Uint8Array([1])], "bad.png", { type: "image/png" });
+      await expect(uploadDraftImage(draftId, img)).rejects.toThrow("unsupported image");
+      expect(getDraftAttachments(undefined, draftId)).toEqual([]);
+      cancelDraftImage("non-existent");
+    } finally {
+      setDraftAttachments(undefined, draftId, []);
+      fetch.mockRestore();
+    }
   });
 });

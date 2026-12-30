@@ -28,6 +28,7 @@ export type ImageAttachment = {
   mime: string;
   previewUrl?: string;
   uploading?: boolean;
+  failed?: string;
 };
 
 export type Attachment = PasteAttachment | FileAttachment | ImageAttachment | CitationAttachment;
@@ -301,10 +302,58 @@ const IMAGE_EXTENSION_BY_MIME: Readonly<Record<string, string>> = {
   "image/webp": ".webp",
 };
 
+export const MAX_CONCURRENT_UPLOADS = 3;
+
+export async function mapWithConcurrency<T, R>(
+  items: readonly T[],
+  limit: number,
+  fn: (item: T, index: number) => Promise<R>,
+): Promise<R[]> {
+  if (!items.length) return [];
+  const concurrency = Math.max(1, Math.min(limit, items.length));
+  const results = Array.from<R>({ length: items.length });
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const index = next;
+      next += 1;
+      results[index] = await fn(items[index]!, index);
+    }
+  };
+  await Promise.all(Array.from({ length: concurrency }, worker));
+  return results;
+}
+
 const UPLOAD_ATTEMPTS = 2;
+const RESUME_WAIT_MS = 60_000;
 
 function retryableUploadStatus(status: number): boolean {
   return status === 408 || status === 425 || status === 429 || status >= 500;
+}
+
+function waitForOnlineAndVisible(signal?: AbortSignal | null): Promise<void> {
+  if (signal?.aborted) return Promise.resolve();
+  const offline = typeof navigator !== "undefined" && navigator.onLine === false;
+  const hidden = typeof document !== "undefined" && document.visibilityState === "hidden";
+  if ((!offline && !hidden) || typeof window === "undefined") return Promise.resolve();
+  return new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      window.removeEventListener("online", check);
+      document?.removeEventListener?.("visibilitychange", check);
+      signal?.removeEventListener("abort", done);
+      resolve();
+    };
+    const check = () => {
+      const stillOffline = typeof navigator !== "undefined" && navigator.onLine === false;
+      const stillHidden = typeof document !== "undefined" && document.visibilityState === "hidden";
+      if (!stillOffline && !stillHidden) done();
+    };
+    const timer = setTimeout(done, RESUME_WAIT_MS);
+    window.addEventListener("online", check);
+    document?.addEventListener?.("visibilitychange", check);
+    signal?.addEventListener("abort", done, { once: true });
+  });
 }
 
 async function uploadWithRetry<T>(url: string, init: RequestInit): Promise<T> {
@@ -315,11 +364,13 @@ async function uploadWithRetry<T>(url: string, init: RequestInit): Promise<T> {
     } catch (error) {
       const aborted = typeof error === "object" && error !== null && "name" in error && error.name === "AbortError";
       if (aborted || attempt === UPLOAD_ATTEMPTS - 1) throw error;
+      await waitForOnlineAndVisible(init.signal);
       continue;
     }
     if (!response.ok) {
       if (retryableUploadStatus(response.status) && attempt < UPLOAD_ATTEMPTS - 1) {
         await response.body?.cancel().catch(() => undefined);
+        await waitForOnlineAndVisible(init.signal);
         continue;
       }
       const detail = (await response.json().catch(() => ({ error: response.statusText }))) as { error?: string };
@@ -369,11 +420,11 @@ export function optimisticImageAttachment(file: File): ImageAttachment | null {
 export async function imageAttachmentFromFile(
   file: File,
   optimistic?: Pick<ImageAttachment, "id" | "previewUrl">,
+  uploadId: string = newUploadId(),
 ): Promise<ImageAttachment | null> {
   if (!isImageFile(file)) return null;
   if (file.size > IMAGE_MAX_BYTES) throw new AttachError(file.name, IMAGE_MAX_BYTES);
   const bytes = new Uint8Array(await file.arrayBuffer());
-  const uploadId = newUploadId();
   const saved = await uploadWithRetry<{ path: string; mime: string; bytes: number }>(
     `/api/attachments?uploadId=${encodeURIComponent(uploadId)}`,
     {
@@ -793,7 +844,7 @@ export async function intakeFiles<T extends DroppedFile & { type: string }>(
       : { kind: "upload-failed", name: file.name, reason: err instanceof Error ? err.message : "upload failed" },
     uploadErrorText: `${file.name}: ${err instanceof Error ? err.message : "upload failed"}`,
   });
-  const results = await Promise.all(files.map(async (file): Promise<{
+  const results = await mapWithConcurrency(files, MAX_CONCURRENT_UPLOADS, async (file): Promise<{
     attachments: Attachment[];
     rejectedNames: string[];
     uploadError?: AttachProblem;
@@ -829,7 +880,7 @@ export async function intakeFiles<T extends DroppedFile & { type: string }>(
     } catch (err) {
       return { attachments: [], rejectedNames: [], ...failed(file, err) };
     }
-  }));
+  });
   const attachments = results.flatMap((result) => result.attachments);
   const rejectedNames = results.flatMap((result) => result.rejectedNames);
   const uploadErrors = results.flatMap((result) => result.uploadError ? [result.uploadError] : []);

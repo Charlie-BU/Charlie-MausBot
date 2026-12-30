@@ -1,7 +1,7 @@
 import { BuiButton, useBuiScope } from "@/beautiful";
 import { CachedChatImage } from "./CachedChatImage";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { ChevronRight, ClipboardPaste, FileText, LoaderCircle, MessageSquareText, X } from "lucide-react";
+import { ChevronRight, ClipboardPaste, FileText, LoaderCircle, MessageSquareText, RotateCw, X } from "lucide-react";
 import { reducedMotion } from "@/lib/onboarding";
 import { cn } from "@/lib/cn";
 import {
@@ -29,6 +29,7 @@ export function ComposerAttachments({
   items,
   onAdd,
   onRemove,
+  onRetry,
   onChangeCitation,
   onDisplayInChatBox,
   allowImages = true,
@@ -40,6 +41,7 @@ export function ComposerAttachments({
   items: Attachment[];
   onAdd: (attachments: Attachment[]) => void;
   onRemove: (id: string) => void;
+  onRetry?: (id: string) => void;
   onChangeCitation: (citation: CitationAttachment) => void;
   onDisplayInChatBox: (attachment: PasteAttachment) => void;
   allowImages?: boolean;
@@ -183,25 +185,35 @@ export function ComposerAttachments({
                 <BuiButton
                   variant="ghost"
                   onClick={() => {
+                    if (a.failed && onRetry) {
+                      onRetry(a.id);
+                      return;
+                    }
                     const image = previewImage(a.path, a.name);
                     const src = image?.src ?? a.previewUrl;
                     if (src) setPreview(image ?? { src, name: a.name });
                   }}
-                  disabled={!attachmentImageUrl(a.path) && !a.previewUrl}
+                  disabled={!a.failed && !attachmentImageUrl(a.path) && !a.previewUrl}
                   aria-busy={a.uploading || undefined}
+                  title={a.failed ? `${a.failed}` : undefined}
                   className="relative block size-full overflow-hidden rounded-[inherit] p-0 disabled:cursor-default"
-                  aria-label={t("attach.previewAria", { name: a.name })}
+                  aria-label={a.failed ? `${a.name}: ${a.failed}` : t("attach.previewAria", { name: a.name })}
                 >
                   <CachedChatImage
                     src={attachmentImageUrl(a.path) ?? a.previewUrl}
                     alt={a.name}
                     loading="eager"
                     fetchPriority="high"
-                    className="size-full object-cover"
+                    className={cn("size-full object-cover", a.failed && "opacity-60")}
                   />
                   {a.uploading && (
                     <span className="absolute bottom-1.5 end-1.5 flex size-6 items-center justify-center rounded-full bg-[rgb(0_0_0/0.65)] text-[rgb(255_255_255)] shadow-sm">
                       <LoaderCircle size={14} className="animate-spin" aria-hidden="true" />
+                    </span>
+                  )}
+                  {a.failed && (
+                    <span className="absolute bottom-1.5 end-1.5 flex size-6 items-center justify-center rounded-full bg-bui-warning text-[rgb(255_255_255)] shadow-sm">
+                      <RotateCw size={13} aria-hidden="true" />
                     </span>
                   )}
                 </BuiButton>
