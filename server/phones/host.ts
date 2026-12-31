@@ -24,7 +24,6 @@ import {
   phoneAppsFor,
   phoneCapabilityAccess,
   phoneSystemPrompt,
-  phoneWithheldPrompt,
   type PhoneAccess,
   type PhoneBot,
   type PhonePlace,
@@ -63,8 +62,6 @@ export interface PhoneHost {
   /** The phone part and, only beside a non-empty one, where the person is: a section of its own, volatile, so a turn
    * from the phone after one at the computer does not change the cached system prompt. */
   parts(bot: PhoneBot, owner: string | null, place: PhonePlace): [PromptPart, PromptPart];
-  /** For a turn that may not use the phone although the owner's phone would serve this bot: say so, so it does not guess. */
-  withheld(bot: PhoneBot, owner: string | null): string;
   handle(body: unknown, capability: TurnCapability, assertActive: () => void, folders?: BotFolders): Promise<PhoneToolsList | PhoneToolResult>;
   locate(capability: TurnCapability, options: { fromPhone: boolean; preferredKey?: string | null; signal?: AbortSignal; active?: () => boolean }): Promise<PhoneLocateOutcome>;
   /** The PHONE_* names for the per-bot tool grants picker (/api/connectors/tools); null when no phone is registered. */
@@ -127,7 +124,6 @@ export function createPhoneHost(deps: PhoneHostDeps): PhoneHost {
       const text = prompt(bot, owner);
       return [{ id: "device", label: "Phone", text }, { id: "device-place", label: "Where the person is", text: text && PHONE_PLACE_PROMPT[place] }];
     },
-    withheld: (bot, owner) => (owner !== null && hasGrantedApp(bot, owner) ? phoneWithheldPrompt(bot, phonesOf(owner).map(({ registration }) => registration)) : ""),
     toolListing: () => (registry.list(null, () => false).length === 0 ? null : { phone: PHONE_TOOLS.map(({ name, description }) => ({ name, description })) }),
     async locate(capability, options) {
       const bot = deps.bot(capability.botId);

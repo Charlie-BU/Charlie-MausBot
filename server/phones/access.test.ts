@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { phoneAccess, phoneAppsFor, phoneCapabilityAccess, phoneSystemPrompt, phoneWithheldPrompt, type PhoneBot } from "./access.ts";
+import { phoneAccess, phoneAppsFor, phoneCapabilityAccess, phoneSystemPrompt, type PhoneBot } from "./access.ts";
 
 const chief = { id: "c", name: "Chief of Staff", chiefOfStaff: true };
 const scout: PhoneBot = { id: "s", name: "Scout" };
@@ -42,14 +42,5 @@ describe("phoneAccess", () => {
 
   it("says the USB phone tools are a different phone", () => {
     expect(phoneSystemPrompt(chief, iphone)).toMatch(/USB/);
-  });
-
-  it("when this conversation may not use the phone, the bot hears that it exists and how to reach it, not nothing", () => {
-    const text = phoneWithheldPrompt(chief, [{ name: "Omkar's iPhone", platform: "ios" }]);
-    expect(text).toContain("Omkar's iPhone");
-    expect(text).toMatch(/new conversation/);
-    expect(text).toMatch(/USB/);
-    expect(phoneWithheldPrompt(none, [{ name: "Omkar's iPhone", platform: "ios" }])).toBe("");
-    expect(phoneWithheldPrompt(chief, [])).toBe("");
   });
 });

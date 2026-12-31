@@ -113,77 +113,93 @@ describe("where the person is", () => {
     }
     expect(PHONE_PLACE_PROMPT.computer).toContain("only when they name the phone; otherwise do it here.");
     expect(PHONE_PLACE_PROMPT.phone).toContain("do it on the phone with the PHONE tools");
-    // Unmounted: why the owner's phone is not here, and no place at all.
+    // Unmounted: no withheld conversation notice and no place prompt.
     expect(phones.promptParts(chief, { mounted: false, offered: true, turn: TURN, place: "phone" })).toEqual([
-      { id: "device", label: "Phone", text: expect.stringContaining("Paired: Omkar's iPhone.") },
+      { id: "device", label: "Phone", text: "" },
     ]);
     expect(phones.promptParts(chief, { mounted: false, offered: false, turn: TURN, place: "phone" })).toEqual([{ id: "device", label: "Phone", text: "" }]);
+    // Location-only bot (not MCP-mounted, but granted location): still receives the phone and place parts.
+    const locWorld = world();
+    writeFileSync(join(dirs.at(-1)!, "phones.json"), JSON.stringify({ version: 1, phones: [{
+      key: `session:${PHONE_SESSION.id}`, owner: "owner", registeredAt: 1, seen: Date.now(), lastUsedAt: null,
+      registration: { installId: "install-0001", name: "Omkar's iPhone", platform: "ios", appVersion: "1.6.0", timeZone: "Asia/Kolkata", capabilities: { location: "when_in_use_precise" } },
+    }] }));
+    const locPhones = createPhones({
+      dataDir: dirs.at(-1)!, shared: false, cloudHome: false, cloudOwnerKey: null, loopbackTrust: "owner", sharedMembership: () => false,
+      store: { messagesFor: () => [], bot: () => chief, groupByThread: () => undefined, appendMessage: () => {} } as unknown as PhonesDeps["store"],
+      sessions: { list: () => [], isLive: () => true, onSessionRevoked: () => () => {} }, routines: () => null, ownerOrAdmin: () => true, cloudOwnerSession: () => false,
+      cloudLendingRefusal: () => null,
+      cloudLendingTurn: () => ({ thread: [], request: undefined, generation: TURN.generation, starters: ["p_expired"], reportsFromOthers: true, ownerPerson: () => false, cardAnswerer: () => undefined, routineRun: () => null }) as unknown as CloudLendingTurn,
+      originIsUser: () => false, request: () => undefined, nudge: () => {}, mint: () => "turn-token", harnessUrl: "http://127.0.0.1:1", active: () => true,
+    });
+    const [locDevice, locWhere] = locPhones.promptParts({ ...chief, phoneApps: { location: "read" } }, { mounted: false, offered: true, turn: TURN, place: "phone" });
+    expect(locDevice.text).toContain("Location (via get_user_location)");
+    expect(locWhere.text).toBe(PHONE_PLACE_PROMPT.phone);
+    locPhones.close();
+    locWorld.phones.close();
   });
 });
 
 describe("whose phones", () => {
-  it("only the owner's own requests and turns reach the desktop owner's phones", () => {
+  it("keeps turnOwner gated by conversation ownership while phone tools are gated only by server availability and bot grants", () => {
     const { phones, send } = world();
     expect(phones.fromPhone(session(PHONE_SESSION))).toBe(true);
     expect(phones.fromPhone(session(DESK_SESSION))).toBe(false);
     expect(phones.fromPhone(loopback)).toBe(false);
-    // No request this turn can prove: no phone.
+    // No request this turn can prove: turnOwner stays null (settings/themes), while phone tools stay available.
     expect(phones.turnOwner(TURN)).toBeNull();
+    expect(phones.integration(chief, TURN)).toMatchObject({ env: { OMB_MCP_TOKEN_DEVICE: "turn-token", OMB_HARNESS_URL: "http://127.0.0.1:1" } });
     send(phones.sendIdFor(loopback));
     expect(phones.turnOwner(TURN)).toBe("owner");
     expect(phones.integration(chief, TURN)).toMatchObject({ env: { OMB_MCP_TOKEN_DEVICE: "turn-token", OMB_HARNESS_URL: "http://127.0.0.1:1" } });
-    // A line from a person who holds no admin session here is not the owner's, nor can it grant itself phone access.
+    // A line from a non-admin person blocks turnOwner (settings/themes) but does not block phone access.
     send("guest-send-0000000001", { origin: { kind: "user" } }, "p_guest");
     expect(phones.turnOwner(TURN)).toBeNull();
-    expect(phones.integration(chief, TURN)).toBeNull();
+    expect(phones.integration(chief, TURN)).not.toBeNull();
+    // Per-bot phoneApps grants still strictly apply.
+    expect(phones.integration({ ...chief, phoneApps: {} }, TURN)).toBeNull();
+    expect(phones.integration({ ...chief, phoneApps: { alarms: "write" } }, TURN)).toBeNull();
+    expect(phones.integration({ ...chief, phoneApps: { calendar: "read" } }, TURN)).not.toBeNull();
   });
 
-  it("a new owner request restores phone access alone, never a guest or a webhook", () => {
-    const { phones, send } = world();
+  it("allows phone tools across stale starters, webhooks, relayed messages, peer asks, api lines, and group chats while turnOwner stays strict", () => {
+    const { phones, send, lines } = world({
+      cloudLendingTurn: ({ generation }) => ({
+        thread: lines, request: { generation, messageId: lines.at(-1)?.id, origin: { kind: "user" }, generations: new Set([TURN.generation]) },
+        generation, starters: ["p_expired_old_session"], reportsFromOthers: true,
+        ownerPerson: () => false, cardAnswerer: () => undefined, routineRun: () => null,
+      }) as unknown as CloudLendingTurn,
+    });
     send("guest", { origin: { kind: "user" } }, "p_guest");
     send("hook", { automation: "webhook" });
-    expect(phones.integration(chief, TURN)).toBeNull();
-    send("mine");
     expect(phones.turnOwner(TURN)).toBeNull();
     expect(phones.integration(chief, TURN)).not.toBeNull();
-    send("other", { origin: { kind: "user" } }, "p_guest");
-    expect(phones.integration(chief, TURN)).toBeNull();
-  });
-
-  it("only a direct request can recover phone access and later outside input revokes it", () => {
-    const { phones, send, lines } = world();
-    send("guest", { origin: { kind: "user" } }, "p_guest");
-    send("mine");
     for (const source of [{ webhookPost: true }, { relayed: true }, { peerAsk: true }, { via: "api" }, { sender: { id: "guest" } }]) {
       lines.push({ id: "later", role: "user", ...source });
-      expect(phones.integration(chief, TURN)).toBeNull();
+      expect(phones.turnOwner(TURN)).toBeNull();
+      expect(phones.integration(chief, TURN)).not.toBeNull();
       lines.pop();
     }
-    expect(phones.integration(chief, { ...TURN, generation: "stale" })).toBeNull();
+    expect(phones.integration(chief, { ...TURN, generation: "stale" })).not.toBeNull();
+    const room = world({}, true);
+    room.send("guest", { origin: { kind: "user" } }, "p_guest");
+    expect(room.phones.turnOwner(TURN)).toBeNull();
+    expect(room.phones.integration(chief, TURN)).not.toBeNull();
+  });
+
+  it("on a Cloud home with an owner key, phone tools ignore lending refusals while turnOwner still honors them", () => {
+    let refusal: string | null = null;
+    const { phones } = world({ cloudHome: true, cloudOwnerKey: "owner", cloudOwnerSession: (auth) => auth.kind === "session" && auth.session.id === PHONE_SESSION.id, cloudLendingRefusal: () => refusal });
+    expect(phones.turnOwner(TURN)).toBe("owner");
     expect(phones.integration(chief, TURN)).not.toBeNull();
-    send("bot");
-    lines.at(-1)!.peerAsk = true;
-    expect(phones.integration(chief, TURN)).toBeNull();
+    for (refusal of ["someone-else", "not-owner", "memory-changed", "unproven"]) {
+      expect(phones.turnOwner(TURN)).toBeNull();
+      expect(phones.integration(chief, TURN)).not.toBeNull();
+    }
   });
 
-  it("a group conversation cannot regain access through the private request rule", () => {
-    const { phones, send } = world({}, true);
-    send("guest", { origin: { kind: "user" } }, "p_guest");
-    send("mine");
-    expect(phones.integration(chief, TURN)).toBeNull();
-  });
-
-  it("on Cloud only prior conversation history can be ignored, never memory changes or uncertain identity", () => {
-    let refusal = "someone-else";
-    const { phones, send } = world({ cloudHome: true, cloudOwnerKey: "owner", cloudLendingRefusal: () => refusal });
-    send("mine");
-    expect(phones.integration(chief, TURN)).not.toBeNull();
-    expect(phones.turnOwner(TURN)).toBeNull();
-    for (refusal of ["not-owner", "memory-changed", "unproven"]) expect(phones.integration(chief, TURN)).toBeNull();
-  });
-
-  it("a Team Cloud or hosted workspace, a server several people sign in to, and a service-trust machine get no phone", () => {
-    for (const overrides of [{ shared: true }, { sharedMembership: () => true }, { loopbackTrust: "service" as const }]) {
+  it("a Team Cloud or hosted workspace, a server several people sign in to, a service-trust machine, and a Cloud home with no owner get no phone", () => {
+    for (const overrides of [{ shared: true }, { sharedMembership: () => true }, { loopbackTrust: "service" as const }, { cloudHome: true, cloudOwnerKey: null }]) {
       const { phones, send } = world(overrides);
       send(phones.sendIdFor(loopback));
       expect(phones.fromPhone(session(PHONE_SESSION))).toBe(true);
@@ -192,14 +208,5 @@ describe("whose phones", () => {
       expect(phones.previewParts(chief, true)).toEqual([]);
       expect(phones.promptParts(chief, { mounted: false, offered: true, turn: TURN, place: "computer" })).toEqual([{ id: "device", label: "Phone", text: "" }]);
     }
-  });
-
-  it("on a Cloud home only the owner's session holds a phone, and only a turn the lent Mac would allow reaches it", () => {
-    let refusal: string | null = null;
-    const { phones } = world({ cloudHome: true, cloudOwnerKey: "owner", cloudOwnerSession: (auth) => auth.kind === "session" && auth.session.id === PHONE_SESSION.id, cloudLendingRefusal: () => refusal });
-    expect(phones.turnOwner(TURN)).toBe("owner");
-    refusal = "someone-else";
-    expect(phones.turnOwner(TURN)).toBeNull();
-    expect(phones.integration(chief, TURN)).toBeNull();
   });
 });

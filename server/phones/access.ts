@@ -3,7 +3,7 @@ import { noticeSummary } from "../chat-notices.ts";
 // Per-bot checks for phone tool calls: the phone's grant decides which apps exist, the bot's grant decides read or write.
 import { PHONE_SLUG, ALL_PHONE_APPS, isPhoneToolName, isPhoneWrite, phoneToolCapability, pickKnownPhoneApps, type PhoneApps, type PhoneCapability, type PhonePlatform } from "../../shared/phone-apps.ts";
 import { connectorScopeRefusalText } from "../connector-verdict.ts";
-import { PHONE_PROMPT, PHONE_WITHHELD_PROMPT, type PHONE_PLACE_PROMPT } from "./instructions.ts";
+import { PHONE_PROMPT, type PHONE_PLACE_PROMPT } from "./instructions.ts";
 
 export interface PhoneBot {
   id: string;
@@ -92,10 +92,4 @@ export function phoneSystemPrompt(
 function describePhone(phone: { name: string; platform: PhonePlatform }): string {
   const kind = phone.platform === "ios" ? "iPhone" : "Android phone";
   return phone.name.trim().toLowerCase() === kind.toLowerCase() ? `The ${kind}` : `${phone.name} is an ${kind}`;
-}
-
-/** The note for a turn whose conversation may not use the phone: it exists, how to reach it, and which tools are not it. */
-export function phoneWithheldPrompt(bot: PhoneBot, phones: ReadonlyArray<{ name: string; platform: PhonePlatform }>): string {
-  if (Object.keys(phoneAppsFor(bot)).length === 0 || phones.length === 0) return "";
-  return PHONE_WITHHELD_PROMPT + ` Paired: ${phones.map((phone) => phone.name).join(", ")}.`;
 }

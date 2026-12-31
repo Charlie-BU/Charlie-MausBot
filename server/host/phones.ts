@@ -4,8 +4,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
-import { cloudHomeLendingRefusal, cloudHomeOwnTurnRefusal, createCloudRoutineAuthors, type CloudLendingTurn } from "../cloud-lending.ts";
-import { workOrigin } from "../peer-provenance.ts";
+import { cloudHomeLendingRefusal, createCloudRoutineAuthors, type CloudLendingTurn } from "../cloud-lending.ts";
 import { personKey } from "../person-key.ts";
 import type { PhoneBot, PhonePlace } from "../phones/access.ts";
 import { createPhoneHost, type PhoneLocateOutcome } from "../phones/host.ts";
@@ -93,27 +92,17 @@ export function createPhones(deps: PhonesDeps) {
     });
   }
 
-  // Settings and themes require the whole conversation. Only phone operations can start fresh at the owner's direct request.
-  function resolveOwner(turn: Turn, scope: "conversation" | "phone"): string | null {
+  // Settings and themes require the whole conversation to belong to the owner.
+  function turnOwner(turn: Turn): string | null {
     const key = owner();
     if (key === null) return null;
     const desktop = deps.cloudHome ? null : desktopTurn(turn);
     const refusal = desktop ? cloudHomeLendingRefusal(desktop) : deps.cloudLendingRefusal(turn);
-    if (refusal === null) return key;
-    if (scope !== "phone" || refusal !== "someone-else" || store.groupByThread(turn.threadId) || !deps.originIsUser(turn)) return null;
-    const base = desktop ?? deps.cloudLendingTurn(turn);
-    const request = base.request;
-    if (!request?.messageId || request.automation !== undefined || request.origin?.kind !== "user") return null;
-    const lines = store.messagesFor(turn.threadId);
-    const index = lines.findIndex(line => line.id === request.messageId);
-    if (index < 0 || workOrigin(lines[index]).kind !== "user") return null;
-    const thread = lines.slice(index);
-    if (thread.some(line => line.webhookPost || line.automation || line.kind === "routine.run" || line.relayed || line.peerAsk || line.via === "api")) return null;
-    return cloudHomeOwnTurnRefusal({ ...base, thread, reportsFromOthers: false }) === null ? key : null;
+    return refusal === null ? key : null;
   }
 
-  const turnOwner = (turn: Turn) => resolveOwner(turn, "conversation");
-  const phoneOwner = (turn: Turn) => resolveOwner(turn, "phone");
+  // Phone access is gated only by whether this server offers phones and by each bot's phone capability grants.
+  const phoneOwner = () => owner();
 
   const registeredKeyOf = (auth: RequestAuth): string | null => {
     const key = phoneKey(auth);
@@ -158,17 +147,17 @@ export function createPhones(deps: PhonesDeps) {
         active: options.active,
       });
     },
-    /** Only for the owner's own turn and a bot granted an MCP-backed app one of the owner's phones allows. */
+    /** For any turn when this server offers phones and the bot is granted an MCP-backed app one of the owner's phones allows. */
     integration(bot: BotRecord, turn: { threadId: string; generation: string }) {
-      return host.integration(bot, phoneOwner({ botId: bot.id, ...turn }), () => deps.mint(bot.id, turn), deps.harnessUrl);
+      return host.integration(bot, phoneOwner(), () => deps.mint(bot.id, turn), deps.harnessUrl);
     },
-    /** A turn's phone parts: what it may use and where the person is, or (unmounted) why the owner's phone is not here. */
+    /** A turn's phone parts: what it may use and where the person is. */
     promptParts(bot: PhoneBot, input: { mounted: boolean; offered: boolean; turn: Turn; place: PhonePlace }): PromptPart[] {
-      const permittedOwner = phoneOwner(input.turn);
+      const permittedOwner = phoneOwner();
       if (input.mounted || (input.offered && permittedOwner !== null && !host.mounts(bot, permittedOwner) && host.hasGrantedApp(bot, permittedOwner))) {
         return host.parts(bot, permittedOwner, input.place);
       }
-      return [{ id: "device", label: "Phone", text: input.offered ? host.withheld(bot, owner()) : "" }];
+      return [{ id: "device", label: "Phone", text: "" }];
     },
     /** The bot settings preview: the owner's phone as a turn at the computer would see it. */
     previewParts(bot: PhoneBot, offered: boolean): PromptPart[] {

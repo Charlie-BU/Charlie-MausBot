@@ -28,12 +28,6 @@ export const PHONE_PLACE_PROMPT: Readonly<Record<"phone" | "computer" | "unatten
   unattended: " Nobody is waiting on this turn. Use the PHONE tools only when the task itself names the phone.",
 };
 
-/** When this conversation may not use the phone (routines, webhooks or other people have written into it). */
-export const PHONE_WITHHELD_PROMPT =
-  " The person has paired a phone, but its apps are not available in this conversation because routine reports, webhooks or other people have written into it. " +
-  "If they ask for something on their phone, tell them to ask you in a new conversation, where you can use it. " +
-  "Do not use the mcp__phone__ tools for it: those drive an Android phone plugged in over USB, not their phone.";
-
 /** The failed-call recovery sentence for the device kind. */
 export const PHONE_RECOVERY =
   " The phone may or may not have taken the change; read it back (PHONE_GET_EVENT, PHONE_LIST_ALARMS, PHONE_LIST_PHOTOS) before repeating a write, and never repeat a send or shortcut run.";
