@@ -331,27 +331,41 @@ function retryableUploadStatus(status: number): boolean {
   return status === 408 || status === 425 || status === 429 || status >= 500;
 }
 
+type BrowserResumeHost = {
+  navigator?: { onLine?: boolean };
+  document?: {
+    visibilityState?: string;
+    addEventListener?: (type: string, listener: () => void) => void;
+    removeEventListener?: (type: string, listener: () => void) => void;
+  };
+  window?: {
+    addEventListener?: (type: string, listener: () => void) => void;
+    removeEventListener?: (type: string, listener: () => void) => void;
+  };
+};
+
 function waitForOnlineAndVisible(signal?: AbortSignal | null): Promise<void> {
   if (signal?.aborted) return Promise.resolve();
-  const offline = typeof navigator !== "undefined" && navigator.onLine === false;
-  const hidden = typeof document !== "undefined" && document.visibilityState === "hidden";
-  if ((!offline && !hidden) || typeof window === "undefined") return Promise.resolve();
+  const host = globalThis as unknown as BrowserResumeHost;
+  const isBlocked = () =>
+    host.navigator?.onLine === false || host.document?.visibilityState === "hidden";
+  if (!isBlocked() || !host.window?.addEventListener) return Promise.resolve();
+  const win = host.window;
+  const doc = host.document;
   return new Promise((resolve) => {
     const done = () => {
       clearTimeout(timer);
-      window.removeEventListener("online", check);
-      document?.removeEventListener?.("visibilitychange", check);
+      win.removeEventListener?.("online", check);
+      doc?.removeEventListener?.("visibilitychange", check);
       signal?.removeEventListener("abort", done);
       resolve();
     };
     const check = () => {
-      const stillOffline = typeof navigator !== "undefined" && navigator.onLine === false;
-      const stillHidden = typeof document !== "undefined" && document.visibilityState === "hidden";
-      if (!stillOffline && !stillHidden) done();
+      if (!isBlocked()) done();
     };
     const timer = setTimeout(done, RESUME_WAIT_MS);
-    window.addEventListener("online", check);
-    document?.addEventListener?.("visibilitychange", check);
+    win.addEventListener?.("online", check);
+    doc?.addEventListener?.("visibilitychange", check);
     signal?.addEventListener("abort", done, { once: true });
   });
 }
