@@ -121,8 +121,8 @@ struct Smoke {
         }
         let key = "iOS-" + UUID().uuidString
         if mode == "basic" || mode == "companion" {
-            workspace.local.recentThread = id
-            workspace.local.recentMessages = [Message(id: "cache-only", role: "bot", kind: "text", text: "上次的离线记录", at: 1)]
+            workspace.local.cache([Message(id: "cache-only", role: "bot", kind: "text", text: "上次的离线记录", at: 1)],
+                                  hasMore: true, in: id)
             workspace.open(peer)
             try check(workspace.history.messages.first?.id == "cache-only", "Cached page visible before first history response")
             workspace.suspend()
@@ -574,7 +574,7 @@ extension Smoke {
         let after = Workspace(server: Server(connection: server.connection), file: restoredFile)
         defer { after.suspend() }
         try check(after.thread == peer.threadId && after.pending == [sent] && after.draft == note &&
-                  after.history.messages == interrupted.recentMessages && after.readTarget(visible: true) == nil,
+                  after.history.messages == interrupted.cached(peer.threadId)?.messages && after.readTarget(visible: true) == nil,
                   "Cold launch restores offline content without reading or resending")
         after.connect()
         try await wait("Reconnect resolves a missing receipt from history and keeps the newer draft") {
@@ -585,7 +585,7 @@ extension Smoke {
         after.suspend()
         let recovered = try restoredFile.load()
         try check(recovered.pending.isEmpty && recovered.drafts[peer.threadId] == note &&
-                  recovered.recentMessages.filter { $0.sendId == sent.id }.count == 1,
+                  recovered.cached(peer.threadId)?.messages.filter { $0.sendId == sent.id }.count == 1,
                   "Reconciled receipt survives another suspension without replay")
         let added: SeedThread = try await editor.post(peer.route + "/tasks", [:])
         guard let id = added.task?.id, id != peer.threadId else { throw CheckFailed("Missing temporary thread") }
@@ -606,8 +606,10 @@ extension Smoke {
                 after.history.messages.isEmpty && after.peers.contains { $0.id == peer.id }
         }
         try check(after.local.drafts[id]?.text == "保留在原位置" && after.local.drafts[peer.threadId] == note &&
-                  after.local.recentThread != id, "Invalidated history is evicted without overwriting drafts")
-        try check(after.jump(owner: peer.id, thread: peer.threadId, fromInbox: true) && after.draft == note,
+                  after.local.cached(id) == nil && after.local.cached(peer.threadId)?.messages.isEmpty == false,
+                  "Invalidated history is evicted without overwriting drafts")
+        try check(after.jump(owner: peer.id, thread: peer.threadId, fromInbox: true) && after.draft == note &&
+                  !after.history.messages.isEmpty,
                   "Surviving conversation still opens with its own draft")
         after.suspend()
         try await server.change("auth/logout")
@@ -617,7 +619,7 @@ extension Smoke {
         after.setDraft(note, in: peer.threadId)
         after.suspend()
         let erased = try restoredFile.load()
-        try check(erased.drafts.isEmpty && erased.recentMessages.isEmpty && erased.peers.isEmpty && after.history.messages.isEmpty,
+        try check(erased.drafts.isEmpty && erased.cachedThreads.isEmpty && erased.peers.isEmpty && after.history.messages.isEmpty,
                   "Late changes cannot recreate local state for a revoked account")
         try await editor.change("auth/logout")
     }

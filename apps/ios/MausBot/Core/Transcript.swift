@@ -117,7 +117,8 @@ struct Transcript {
         let arrivals = previous == nil ? [] : messages.filter { !$0.id.hasPrefix("local-") && $0 != old[$0.id] }
         hasMore = page.hasMore ?? false
         var seen = Set<String>()
-        messages = page.messages.filter { seen.insert($0.rowID).inserted }
+        let next = page.messages.filter { seen.insert($0.rowID).inserted }
+        if messages != next { messages = next }
         for change in arrivals { upsert(change, patch: old[change.id] != nil) }
         settleLive()
         if let last = tail, last.turnId == turnID || last.turnCompletedAt != nil {

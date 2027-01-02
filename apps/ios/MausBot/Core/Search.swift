@@ -103,11 +103,26 @@ extension Workspace {
     }
 
     func localHits(for search: SearchScope) -> [ResultPage.Hit] {
-        if let selected, !displayed.messages.isEmpty {
-            return search.localHits(in: displayed.messages, owner: selected, conversation: thread)
+        var results: [ResultPage.Hit] = []
+        var seen = Set<String>()
+        var visited = Set<String>()
+        func add(_ hits: [ResultPage.Hit]) {
+            for hit in hits where seen.insert(hit.id).inserted { results.append(hit) }
         }
-        guard let id = local.recentThread,
-              let owner = peers.first(where: { $0.ownsThread(id) }) else { return [] }
-        return search.localHits(in: local.recentMessages, owner: owner, conversation: id)
+        if let selected, !thread.isEmpty {
+            if !history.messages.isEmpty {
+                visited.insert(thread)
+                add(search.localHits(in: history.messages, owner: selected, conversation: thread))
+            }
+            if let window, !window.messages.isEmpty {
+                visited.insert(thread)
+                add(search.localHits(in: window.messages, owner: selected, conversation: thread))
+            }
+        }
+        for entry in local.cachedThreads where visited.insert(entry.thread).inserted {
+            guard let owner = peers.first(where: { $0.ownsThread(entry.thread) }) else { continue }
+            add(search.localHits(in: entry.messages, owner: owner, conversation: entry.thread))
+        }
+        return Array(results.sorted { ($0.at ?? 0) > ($1.at ?? 0) }.prefix(60))
     }
 }

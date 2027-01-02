@@ -488,7 +488,7 @@ struct ChatView: View {
 
     @ViewBuilder private var empty: some View {
         if model.displayed.messages.isEmpty && !model.working && model.pending.isEmpty && model.history.live.isEmpty {
-            if model.loading { ProgressView() }
+            if model.loading || (model.status == .connecting && model.foreground) { ProgressView() }
             else {
                 VStack(spacing: 8) {
                     Identity(peer: peer, size: 52, state: .idle, peers: model.peers, animated: false)

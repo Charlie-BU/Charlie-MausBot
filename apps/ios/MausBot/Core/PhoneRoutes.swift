@@ -163,30 +163,113 @@ actor PhoneTunnel {
         }
     }
 
-    private func dial() async throws -> PhonePipe {
+    private enum DialEvent: Sendable {
+        case step(Int)
+        case connected(PhoneTarget, PhonePipe)
+        case failed(any Error)
+    }
+
+    private func dialOne(_ target: PhoneTarget, identity: TransportIdentity) async throws -> PhonePipe {
+        let (socket, records) = try await target.open(identity: identity, token: token, transport: outer)
+        let connection: PhonePipe
+        do {
+            connection = try PhonePipe(socket: socket, records: records, relay: target.route == .relay)
+            try await connection.start()
+        } catch {
+            socket.cancel(with: .goingAway, reason: nil)
+            throw error
+        }
+        if Task.isCancelled {
+            await connection.stop()
+            throw CancellationError()
+        }
+        return connection
+    }
+
+    // Foreign Wi-Fi and cellular networks can blackhole stale private LAN IPs for the full 5s deadline.
+    private func dial(stagger: Duration = .milliseconds(250)) async throws -> PhonePipe {
         let config = routes
         var targets = config.candidates
         if let preferred, let i = targets.firstIndex(of: preferred) {
             targets.remove(at: i)
             targets.insert(preferred, at: 0)
         }
-        for target in targets {
-            try Task.checkCancellation()
-            do {
-                let (socket, records) = try await target.open(identity: config.identity, token: token, transport: outer)
-                do {
-                    let connection = try PhonePipe(socket: socket, records: records, relay: target.route == .relay)
-                    try await connection.start()
-                    preferred = target
-                    return connection
-                } catch {
-                    socket.cancel(with: .goingAway, reason: nil)
-                    throw error
-                }
-            } catch let failure as LinkFailure where failure.requiresPairing || failure == .busy {
-                throw failure
-            } catch { try Task.checkCancellation() }
+        guard !targets.isEmpty else {
+            throw config.identity.localOnly ? LinkFailure.restricted : LinkFailure.unavailable
         }
+        let identity = config.identity
+        var winner: (PhoneTarget, PhonePipe)?
+        var fatal: LinkFailure?
+        var sawBusy = false
+        await withTaskGroup(of: DialEvent.self) { group in
+            var nextIndex = 0
+            var inFlight = 0
+            var stepToken = 0
+
+            func launchNext() {
+                guard nextIndex < targets.count else { return }
+                let target = targets[nextIndex]
+                nextIndex += 1
+                inFlight += 1
+                group.addTask {
+                    do { return .connected(target, try await self.dialOne(target, identity: identity)) }
+                    catch { return .failed(error) }
+                }
+                if nextIndex < targets.count {
+                    stepToken += 1
+                    let token = stepToken
+                    group.addTask {
+                        try? await Task.sleep(for: stagger)
+                        return .step(token)
+                    }
+                }
+            }
+
+            launchNext()
+            while let event = await group.next() {
+                switch event {
+                case .step(let token):
+                    if token == stepToken && winner == nil && fatal == nil && !Task.isCancelled {
+                        launchNext()
+                    }
+                case .connected(let target, let pipe):
+                    inFlight -= 1
+                    if winner == nil && fatal == nil && !Task.isCancelled {
+                        winner = (target, pipe)
+                        group.cancelAll()
+                    } else {
+                        await pipe.stop()
+                    }
+                case .failed(let error):
+                    inFlight -= 1
+                    if winner == nil, let failure = error as? LinkFailure, failure.requiresPairing {
+                        if fatal == nil {
+                            fatal = failure
+                            group.cancelAll()
+                        }
+                    } else if winner == nil && fatal == nil && !Task.isCancelled {
+                        if error as? LinkFailure == .busy { sawBusy = true }
+                        launchNext()
+                        if inFlight == 0 && nextIndex >= targets.count {
+                            group.cancelAll()
+                        }
+                    }
+                }
+            }
+        }
+        if let fatal {
+            if let (_, pipe) = winner { await pipe.stop() }
+            throw fatal
+        }
+        if Task.isCancelled {
+            if let (_, pipe) = winner { await pipe.stop() }
+            throw CancellationError()
+        }
+        if let (target, pipe) = winner {
+            preferred = target
+            return pipe
+        }
+        if sawBusy { throw LinkFailure.busy }
         throw config.identity.localOnly ? LinkFailure.restricted : LinkFailure.unavailable
     }
 

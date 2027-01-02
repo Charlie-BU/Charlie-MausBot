@@ -17,13 +17,30 @@ struct PendingUpload: Codable, Equatable, Identifiable, Sendable {
     var failure: String?
 }
 
+struct CachedThread: Codable, Equatable {
+    var thread: String
+    var messages: [Message]
+    var hasMore = true
+
+    var estimatedBytes: Int {
+        messages.reduce(64) { total, item in
+            let spokenBytes = item.call?.spoken?.reduce(0) { $0 + $1.text.utf8.count } ?? 0
+            return total + 256 + spokenBytes + (item.text?.utf8.count ?? 0) + (item.tool?.output?.utf8.count ?? 0) +
+                (item.tool?.input?.utf8.count ?? 0) + (item.compaction?.summary?.utf8.count ?? 0)
+        }
+    }
+}
+
 struct LocalState: Codable {
+    static let maxCachedThreads = 24
+    static let maxCachedMessages = 80
+    static let maxCachedBytes = 1_500_000
+
     var drafts: [String: Draft] = [:]
     var uploads: [PendingUpload] = []
     var pending: [Outgoing] = []
     var peers: [Peer] = []
-    var recentThread: String?
-    var recentMessages: [Message] = []
+    var cachedThreads: [CachedThread] = []
     var appearance: Appearance = .system
     var activeThread: String?
     private var navigationVersion = 1
@@ -34,6 +51,8 @@ struct LocalState: Codable {
     var phoneInstallId: String?
     var phoneRegistered = false
 
+    private enum LegacyKeys: String, CodingKey { case recentThread, recentMessages }
+
     init() {}
 
     init(from decoder: Decoder) throws {
@@ -42,8 +61,14 @@ struct LocalState: Codable {
         uploads = (try? fields.decode([PendingUpload].self, forKey: .uploads)) ?? []
         pending = try fields.decodeIfPresent([Outgoing].self, forKey: .pending) ?? []
         peers = (try? fields.decode([Peer].self, forKey: .peers)) ?? []
-        recentThread = try? fields.decode(String.self, forKey: .recentThread)
-        recentMessages = (try? fields.decode([Message].self, forKey: .recentMessages)) ?? []
+        if fields.contains(.cachedThreads) {
+            cachedThreads = (try? fields.decode([CachedThread].self, forKey: .cachedThreads)) ?? []
+            trimCache()
+        } else if let legacy = try? decoder.container(keyedBy: LegacyKeys.self),
+                  let id = (try? legacy.decode(String.self, forKey: .recentThread))?.nonempty {
+            let saved = (try? legacy.decode([Message].self, forKey: .recentMessages)) ?? []
+            cache(saved, hasMore: true, in: id)
+        }
         appearance = (try? fields.decode(Appearance.self, forKey: .appearance)) ?? .system
         alertsEnabled = (try? fields.decode(Bool.self, forKey: .alertsEnabled)) ?? true
         remoteAlerts = (try? fields.decode(Bool.self, forKey: .remoteAlerts)) ?? false
@@ -53,6 +78,50 @@ struct LocalState: Codable {
         phoneRegistered = (try? fields.decode(Bool.self, forKey: .phoneRegistered)) ?? false
         if (try? fields.decode(Int.self, forKey: .navigationVersion)) == navigationVersion {
             activeThread = try? fields.decode(String.self, forKey: .activeThread)
+        }
+    }
+
+    func cached(_ thread: String) -> CachedThread? {
+        cachedThreads.first { $0.thread == thread }
+    }
+
+    mutating func cache(_ messages: [Message], hasMore: Bool, in thread: String, promote: Bool = true) {
+        guard !thread.isEmpty else { return }
+        if messages.isEmpty {
+            cachedThreads.removeAll { $0.thread == thread }
+            return
+        }
+        let slice = messages.suffix(Self.maxCachedMessages).map { message in
+            guard message.png != nil else { return message }
+            var stripped = message
+            stripped.png = nil
+            return stripped
+        }
+        let entry = CachedThread(thread: thread, messages: slice, hasMore: hasMore || messages.count > slice.count)
+        if !promote, let index = cachedThreads.firstIndex(where: { $0.thread == thread }) {
+            cachedThreads[index] = entry
+        } else {
+            cachedThreads.removeAll { $0.thread == thread }
+            cachedThreads.insert(entry, at: 0)
+        }
+        trimCache()
+    }
+
+    mutating func pruneCache(keeping valid: (String) -> Bool) {
+        cachedThreads.removeAll { !valid($0.thread) }
+    }
+
+    private mutating func trimCache() {
+        if cachedThreads.count > Self.maxCachedThreads {
+            cachedThreads.removeSubrange(Self.maxCachedThreads...)
+        }
+        var used = 0
+        for index in cachedThreads.indices {
+            used += cachedThreads[index].estimatedBytes
+            if index > 0 && used > Self.maxCachedBytes {
+                cachedThreads.removeSubrange(index...)
+                break
+            }
         }
     }
 

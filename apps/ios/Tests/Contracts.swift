@@ -1,4 +1,6 @@
+import CryptoKit
 import Foundation
+import Network
 import SwiftUI
 import CoreImage
 import CoreImage.CIFilterBuiltins
@@ -1355,14 +1357,14 @@ private enum Contracts {
             .replacingOccurrences(of: "\"navigationVersion\"", with: "\"ignored\"")
         try file.commit(Data(legacy.utf8))
         let migrated = Workspace(server: server, file: file)
-        try require(migrated.listVisible && migrated.local.recentMessages == [saved] && migrated.local.drafts == data.drafts,
+        try require(migrated.listVisible && migrated.local.cached("work")?.messages == [saved] && migrated.local.drafts == data.drafts,
                     "Ambiguous legacy navigation does not reopen a chat or discard cached data")
         workspace.listVisible = true
         try require(workspace.local.activeThread == nil, "Returning home clears the launch target immediately")
         workspace.suspend()
         let home = Workspace(server: server, file: file)
-        try require(home.listVisible && home.selectedID == nil && home.local.recentThread == "work" &&
-                    home.local.recentMessages == [saved] && home.local.drafts == data.drafts,
+        try require(home.listVisible && home.selectedID == nil && home.local.cached("work")?.messages == [saved] &&
+                    home.local.drafts == data.drafts,
                     "Suspending on the list preserves drafts and history without restoring the chat")
         workspace.listVisible = false
         try require(workspace.save() && Workspace(server: server, file: file).thread == "work",
@@ -2148,6 +2150,351 @@ private enum Contracts {
         session.stop()
         #endif
     }
+
+    private actor LoopbackStub {
+        enum Mode: Sendable {
+            case stall
+            case busy
+            case handshake(P256.KeyAgreement.PrivateKey, String)
+        }
+
+        private let listener: NWListener
+        private let queue = DispatchQueue(label: "app.mausbot.test.stub")
+        private var sockets: [NWConnection] = []
+        private let mode: Mode
+        var acceptedCount: Int { sockets.count }
+
+        init(mode: Mode) throws {
+            self.mode = mode
+            let params = NWParameters.tcp
+            params.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: .any)
+            listener = try NWListener(using: params)
+        }
+
+        func start() async throws -> UInt16 {
+            try await withCheckedThrowingContinuation { (ready: CheckedContinuation<UInt16, Error>) in
+                final class Once: @unchecked Sendable { var done = false }
+                let once = Once()
+                listener.stateUpdateHandler = { [listener] state in
+                    guard !once.done else { return }
+                    switch state {
+                    case .ready:
+                        if let port = listener.port?.rawValue {
+                            once.done = true
+                            ready.resume(returning: port)
+                        }
+                    case .failed(let err):
+                        once.done = true
+                        ready.resume(throwing: err)
+                    default: break
+                    }
+                }
+                listener.newConnectionHandler = { [weak self] conn in
+                    Task { await self?.accept(conn) }
+                }
+                listener.start(queue: queue)
+            }
+        }
+
+        private func accept(_ conn: NWConnection) {
+            sockets.append(conn)
+            conn.start(queue: queue)
+            if case .stall = mode { return }
+            readUpgrade(conn, buffer: Data())
+        }
+
+        private func readUpgrade(_ conn: NWConnection, buffer: Data) {
+            conn.receive(minimumIncompleteLength: 1, maximumLength: 4096) { [weak self] chunk, _, _, error in
+                guard error == nil, let chunk, !chunk.isEmpty else { return }
+                let next = buffer + chunk
+                if let end = next.range(of: Data("\r\n\r\n".utf8)) {
+                    let head = String(decoding: next[..<end.lowerBound], as: UTF8.self)
+                    let key = head.components(separatedBy: "\r\n").compactMap { line -> String? in
+                        let parts = line.split(separator: ":", maxSplits: 1)
+                        guard parts.count == 2, parts[0].lowercased() == "sec-websocket-key" else { return nil }
+                        return String(parts[1]).trimmed
+                    }.first ?? ""
+                    let magic = key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+                    let digest = Data(Insecure.SHA1.hash(data: Data(magic.utf8))).base64EncodedString()
+                    let reply = "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" +
+                        "Sec-WebSocket-Protocol: omb-e2e.v1\r\nSec-WebSocket-Accept: \(digest)\r\n\r\n"
+                    let rest = Data(next[end.upperBound...])
+                    Task { await self?.upgraded(conn, head: Data(reply.utf8), trailing: rest) }
+                } else if next.count < 8192 {
+                    Task { await self?.readUpgrade(conn, buffer: next) }
+                }
+            }
+        }
+
+        private func upgraded(_ conn: NWConnection, head: Data, trailing: Data) {
+            switch mode {
+            case .stall:
+                break
+            case .busy:
+                var payload = head
+                payload.append(contentsOf: [0x88, 0x02, 0x11, 0x4D])
+                conn.send(content: payload, completion: .contentProcessed { _ in })
+            case let .handshake(hostKey, token):
+                conn.send(content: head, completion: .contentProcessed { [weak self] error in
+                    guard error == nil else { return }
+                    Task { await self?.readClientHello(conn, buffer: trailing, hostKey: hostKey, token: token) }
+                })
+            }
+        }
+
+        private func readClientHello(_ conn: NWConnection, buffer: Data, hostKey: P256.KeyAgreement.PrivateKey, token: String) {
+            if let opening = Self.decodeMaskedFrame(buffer),
+               let frame = try? Self.respondHandshake(opening: opening, hostKey: hostKey, token: token) {
+                conn.send(content: frame, completion: .contentProcessed { _ in })
+                return
+            }
+            conn.receive(minimumIncompleteLength: 1, maximumLength: 4096) { [weak self] chunk, _, _, error in
+                guard error == nil, let chunk, !chunk.isEmpty else { return }
+                let next = buffer + chunk
+                guard next.count <= 8192 else { return }
+                Task { await self?.readClientHello(conn, buffer: next, hostKey: hostKey, token: token) }
+            }
+        }
+
+        private static func decodeMaskedFrame(_ buffer: Data) -> Data? {
+            guard buffer.count >= 6 else { return nil }
+            let rawLen = Int(buffer[1] & 0x7F)
+            let headerLen: Int
+            let payloadLen: Int
+            if rawLen < 126 {
+                headerLen = 6
+                payloadLen = rawLen
+            } else if rawLen == 126 {
+                guard buffer.count >= 8 else { return nil }
+                headerLen = 8
+                payloadLen = (Int(buffer[2]) << 8) | Int(buffer[3])
+            } else {
+                return nil
+            }
+            guard buffer.count >= headerLen + payloadLen else { return nil }
+            let mask = Array(buffer[(headerLen - 4)..<headerLen])
+            let masked = buffer[headerLen..<(headerLen + payloadLen)]
+            return Data(masked.enumerated().map { $0.element ^ mask[$0.offset % 4] })
+        }
+
+        private static func respondHandshake(opening: Data, hostKey: P256.KeyAgreement.PrivateKey, token: String) throws -> Data {
+            func mac(_ k: Data, _ m: Data) -> Data {
+                Data(HMAC<SHA256>.authenticationCode(for: m, using: SymmetricKey(data: k)))
+            }
+            func derive(_ chain: Data, _ input: Data, count: Int = 2) -> [Data] {
+                let temp = mac(chain, input)
+                var last = Data()
+                return (1...count).map { last = mac(temp, last + [UInt8($0)]); return last }
+            }
+            let peer = hostKey.publicKey.x963Representation
+            let psk = PhoneSecrets(token: token, key: peer, host: nil).psk
+            let initial = Data("Noise_NKpsk0_P256_AESGCM_SHA256".utf8) + [0]
+            let prologue = Data("omb-e2e/1".utf8) + [0, PhoneHandshake.Route.direct.rawValue]
+            var digest = Data(SHA256.hash(data: initial + prologue))
+            digest = Data(SHA256.hash(data: digest + peer))
+            let mixed = derive(initial, psk, count: 3)
+            digest = Data(SHA256.hash(data: digest + mixed[1]))
+            let clientPoint = Data(opening.prefix(65))
+            let cipher1 = Data(opening.dropFirst(65))
+            digest = Data(SHA256.hash(data: digest + clientPoint))
+            let clientKey = try P256.KeyAgreement.PublicKey(x963Representation: clientPoint)
+            let secret1 = try hostKey.sharedSecretFromKeyAgreement(with: clientKey).withUnsafeBytes { Data($0) }
+            let keys1 = derive(derive(mixed[0], clientPoint)[0], secret1)
+            let zeroNonce = try AES.GCM.Nonce(data: Data(repeating: 0, count: 12))
+            let box1 = try AES.GCM.SealedBox(nonce: zeroNonce, ciphertext: cipher1.dropLast(16), tag: cipher1.suffix(16))
+            let plain1 = try AES.GCM.open(box1, using: SymmetricKey(data: keys1[1]), authenticating: digest)
+            let fields = try JSONSerialization.jsonObject(with: plain1) as? [String: Any]
+            let connID = fields?["conn"] as? String ?? ""
+            let hash1 = Data(SHA256.hash(data: digest + cipher1))
+            let serverEph = P256.KeyAgreement.PrivateKey()
+            let serverPoint = serverEph.publicKey.x963Representation
+            let digest2 = Data(SHA256.hash(data: hash1 + serverPoint))
+            let secret2 = try serverEph.sharedSecretFromKeyAgreement(with: clientKey).withUnsafeBytes { Data($0) }
+            let keys2 = derive(derive(keys1[0], serverPoint)[0], secret2)
+            let ack = try JSONSerialization.data(withJSONObject: ["v": 1, "conn": connID])
+            let box2 = try AES.GCM.seal(ack, using: SymmetricKey(data: keys2[1]), nonce: zeroNonce, authenticating: digest2)
+            let reply = serverPoint + box2.ciphertext + box2.tag
+            var frame = Data([0x82])
+            if reply.count < 126 {
+                frame.append(UInt8(reply.count))
+            } else {
+                frame.append(contentsOf: [126, UInt8(reply.count >> 8), UInt8(reply.count & 0xFF)])
+            }
+            frame.append(reply)
+            return frame
+        }
+
+        func stop() {
+            listener.cancel()
+            for socket in sockets { socket.cancel() }
+            sockets.removeAll()
+        }
+    }
+
+    @MainActor static func multiCacheAndTunnelRace() async throws {
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = LocalFile(connection: example, directory: folder)
+        let server = Server(connection: example)
+        let botA = Peer(id: "bot-a", threadId: "thread-a", name: "小满")
+        let botB = Peer(id: "bot-b", threadId: "thread-b", name: "小绘")
+        let workspace = Workspace(server: server, file: file)
+        workspace.peers = [botA, botB]
+
+        let msgA1 = Message(id: "a1", role: "user", kind: "text", text: "小满计划表", at: 10)
+        var msgA2 = Message(id: "a2", role: "bot", kind: "text", text: "计划已确认", at: 11, png: "inline-strip")
+        let msgB1 = Message(id: "b1", role: "user", kind: "text", text: "小绘配色稿", at: 20)
+        let msgB2 = Message(id: "b2", role: "bot", kind: "text", text: "配色已完成", at: 21)
+
+        workspace.open(botA)
+        workspace.history.replace(Page(messages: [msgA1, msgA2], hasMore: false))
+        workspace.open(botB)
+        try require(workspace.local.cached("thread-a")?.messages.count == 2 &&
+                    workspace.local.cached("thread-a")?.messages.last?.png == nil &&
+                    workspace.local.cached("thread-a")?.hasMore == false,
+                    "Switching bots caches the departing conversation immediately without inline PNG data")
+
+        workspace.history.replace(Page(messages: [msgB1, msgB2], hasMore: false))
+        let revisionBeforeSame = workspace.history.revision
+        workspace.history.replace(Page(messages: [msgB1, msgB2], hasMore: false))
+        try require(workspace.history.revision == revisionBeforeSame,
+                    "Identical silent refresh page does not bump transcript revision")
+        let msgB3 = Message(id: "b3", role: "bot", kind: "text", text: "补充细节", at: 22)
+        workspace.history.replace(Page(messages: [msgB1, msgB2, msgB3], hasMore: false))
+        try require(workspace.history.revision != revisionBeforeSame && workspace.history.messages.count == 3,
+                    "Updated silent refresh page updates messages and bumps revision")
+
+        msgA2.png = nil
+        var patchedA2 = msgA2
+        patchedA2.text = "计划已更新"
+        workspace.accept(patchedA2, in: "thread-a", patch: true)
+        try require(workspace.save() && workspace.local.cachedThreads.map(\.thread) == ["thread-b", "thread-a"],
+                    "Saving persists multi-conversation cache in MRU order")
+
+        let cold = Workspace(server: server, file: file)
+        cold.listVisible = true
+        cold.open(botA)
+        try require(cold.history.messages == [msgA1, patchedA2] && !cold.history.hasMore && !cold.loading,
+                    "Previously visited Bot A renders patched cache immediately offline")
+
+        let unsyncedArrival = Message(id: "a-gap", role: "bot", kind: "text", text: "未同步前到达", at: 99)
+        cold.accept(unsyncedArrival, in: "thread-a", patch: false)
+        cold.accept(Message(id: "b-gap", role: "bot", kind: "text", text: "后台未同步消息", at: 100), in: "thread-b", patch: false)
+        try require(cold.history.messages.last?.id == "a-gap",
+                    "Open chat displays incoming SSE message immediately while awaiting resync")
+        cold.open(botB)
+        try require(cold.local.cached("thread-a")?.messages == [msgA1, patchedA2] &&
+                    cold.local.cached("thread-b")?.messages == [msgB1, msgB2, msgB3],
+                    "Unsynced pre-page arrivals never write missing-message gaps into offline cache")
+        try require(cold.history.messages == [msgB1, msgB2, msgB3] && !cold.history.hasMore && !cold.loading,
+                    "Previously visited Bot B also renders its own cache immediately offline")
+
+        let hitsA = cold.localHits(for: SearchScope(query: "计划已更新", thread: nil, online: false))
+        let hitsB = cold.localHits(for: SearchScope(query: "配色已完成", thread: nil, online: false))
+        try require(hitsA.first?.threadId == "thread-a" && hitsB.first?.threadId == "thread-b",
+                    "Offline search spans all cached Bot conversations")
+
+        let olderFlood = (1...65).map { idx in
+            Message(id: "old-\(idx)", role: "bot", kind: "text", text: "周报关键字 \(idx)", at: Double(idx))
+        }
+        cold.local.cache(olderFlood, hasMore: false, in: "thread-a")
+        cold.local.cache([Message(id: "newest-hit", role: "bot", kind: "text", text: "周报关键字最新", at: 10_000)],
+                         hasMore: false, in: "thread-b", promote: false)
+        cold.listVisible = true
+        cold.thread = ""
+        cold.selectedID = nil
+        let orderedHits = cold.localHits(for: SearchScope(query: "周报关键字", thread: nil, online: false))
+        try require(orderedHits.count == 60 && orderedHits.first?.messageId == "newest-hit",
+                    "Offline search sorts newest-first across all cached Bots without cutting off at 60 in LRU order")
+
+        cold.local.pruneCache { $0 == "thread-a" }
+        try require(cold.local.cached("thread-b") == nil && cold.local.cached("thread-a") != nil,
+                    "Pruning a deleted conversation preserves surviving Bot caches")
+
+        var bounded = LocalState()
+        for idx in 0..<(LocalState.maxCachedThreads + 6) {
+            bounded.cache([Message(id: "m-\(idx)", role: "bot", kind: "text", text: "缓存 \(idx)", at: Double(idx))],
+                          hasMore: false, in: "t-\(idx)")
+        }
+        try require(bounded.cachedThreads.count == LocalState.maxCachedThreads &&
+                    bounded.cached("t-0") == nil &&
+                    bounded.cached("t-\(LocalState.maxCachedThreads + 5)") != nil,
+                    "LRU eviction bounds total cached conversations")
+
+        var byteBounded = LocalState()
+        let bigSpoken = String(repeating: "语音记录", count: 55_000)
+        for idx in 0..<3 {
+            let call = CallRecord(callId: "c-\(idx)", startedAt: 1, endedAt: 2, seconds: 1,
+                                  spoken: [.init(at: 1, text: bigSpoken)])
+            byteBounded.cache([Message(id: "call-\(idx)", role: "bot", kind: "call", at: Double(idx), call: call)],
+                              hasMore: false, in: "heavy-\(idx)")
+        }
+        try require(byteBounded.cachedThreads.count == 2 && byteBounded.cached("heavy-0") == nil,
+                    "Byte budget evicts oldest heavy transcripts including voice call spoken records")
+
+        let legacyJSON = Data(#"{"recentThread":"legacy-t","recentMessages":[{"id":"lm1","role":"bot","kind":"text","text":"旧版记录","at":5,"png":"legacy-inline"}]}"#.utf8)
+        let migrated = try JSONDecoder().decode(LocalState.self, from: legacyJSON)
+        try require(migrated.cached("legacy-t")?.messages.first?.id == "lm1" &&
+                    migrated.cached("legacy-t")?.messages.first?.png == nil,
+                    "Legacy single-thread cache migrates seamlessly and strips inline PNG blobs")
+
+        let hostKey = P256.KeyAgreement.PrivateKey()
+        let token = "omb_tok_race_test"
+        let stalled = try LoopbackStub(mode: .stall)
+        let busyStub = try LoopbackStub(mode: .busy)
+        let working = try LoopbackStub(mode: .handshake(hostKey, token))
+        defer {
+            Task {
+                await stalled.stop()
+                await busyStub.stop()
+                await working.stop()
+            }
+        }
+        let stalledPort = try await stalled.start()
+        let busyPort = try await busyStub.start()
+        let workingPort = try await working.start()
+        let pubKey = hostKey.publicKey.x963Representation.base64URL
+        let descriptor = try JSONSerialization.data(withJSONObject: ["v": 1, "k": pubKey, "routes": "local"])
+        let identity = try TransportIdentity.scan(descriptor.base64URL)
+        let session = Server.makeTransport(local: true)
+        defer { session.invalidateAndCancel() }
+
+        let raceRoutes = try PhoneRoutes(
+            identity: identity,
+            origin: URL(string: "http://127.0.0.1:\(stalledPort)")!,
+            hosts: [],
+            endpoints: [PhoneEndpoint(url: "http://127.0.0.1:\(workingPort)", kind: "lan", priority: 1)]
+        )
+        let tunnel = PhoneTunnel(routes: raceRoutes, token: token, outer: session)
+        let probe = URLRequest(url: URL(string: "http://127.0.0.1:\(stalledPort)/api/bots")!)
+        let clock = ContinuousClock()
+        let firstStart = clock.now
+        let firstAccess = try await tunnel.access(probe)
+        let firstElapsed = firstStart.duration(to: clock.now)
+        try require(firstAccess.request.url?.host == "127.0.0.1" && firstElapsed < .seconds(2.0),
+                    "PhoneTunnel staggered race connects via healthy route past a 5s stalled LAN route in \(firstElapsed)")
+
+        await tunnel.disconnect()
+        let secondStart = clock.now
+        let secondAccess = try await tunnel.access(probe)
+        let secondElapsed = secondStart.duration(to: clock.now)
+        let stalledHits = await stalled.acceptedCount
+        await tunnel.disconnect()
+        try require(secondAccess.request.url?.host == "127.0.0.1" && stalledHits == 1 && secondElapsed < .seconds(2.0),
+                    "Promoted preferred route dials first without touching the stalled LAN route again (\(secondElapsed))")
+
+        let busyRoutes = try PhoneRoutes(
+            identity: identity,
+            origin: URL(string: "http://127.0.0.1:\(busyPort)")!,
+            hosts: [],
+            endpoints: [PhoneEndpoint(url: "http://127.0.0.1:\(workingPort)", kind: "lan", priority: 1)]
+        )
+        let busyTunnel = PhoneTunnel(routes: busyRoutes, token: token, outer: session)
+        let recoveredAccess = try await busyTunnel.access(probe)
+        await busyTunnel.disconnect()
+        try require(recoveredAccess.request.url?.host == "127.0.0.1",
+                    "A rate-limited 4429 route falls back to a healthy direct route without locking out the tunnel")
+    }
 }
 
 #if STANDALONE
@@ -2174,6 +2521,7 @@ struct RunContracts {
             try Contracts.motion()
             try await Contracts.phoneCapabilities()
             try Contracts.browser()
+            try await Contracts.multiCacheAndTunnelRace()
             if CommandLine.arguments.count > 1 {
                 try await Contracts.phoneFixture(at: CommandLine.arguments[1])
             }
@@ -2217,6 +2565,10 @@ final class MausBotTests: XCTestCase {
 
     @MainActor func testBrowserProtocolAndSession() throws {
         try Contracts.browser()
+    }
+
+    @MainActor func testMultiCacheAndTunnelRace() async throws {
+        try await Contracts.multiCacheAndTunnelRace()
     }
 
     func testCompactionDecodingAndDisplay() throws {

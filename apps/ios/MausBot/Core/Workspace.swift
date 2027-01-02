@@ -113,6 +113,7 @@ final class Workspace {
     var lastSendID: String?
     var arrivedAt: Date?
     private var loadedThread: String?
+    @ObservationIgnored private var cacheUnverified = false
     var foreground = false
     var atBottom = true
     var unreadStart: String?
@@ -142,6 +143,7 @@ final class Workspace {
     @ObservationIgnored private(set) var closed = false
     @ObservationIgnored private var marked: ReadTarget?
     @ObservationIgnored var pendingReads: Set<String> = []
+    @ObservationIgnored private var syncedThreads: Set<String> = []
 
     init(server: Server, file: LocalFile?, initial: Result<LocalState, Error>? = nil,
          alarmScheduler: (any PhoneAlarmScheduler)? = nil,
@@ -177,6 +179,7 @@ final class Workspace {
         history = source.history
         window = source.window
         loadedThread = source.loadedThread
+        cacheUnverified = source.cacheUnverified
         revealedMessage = source.revealedMessage
         unreadStart = source.unreadStart
         atBottom = source.atBottom
@@ -239,6 +242,7 @@ final class Workspace {
         history = source.history
         window = source.window
         loadedThread = source.loadedThread
+        cacheUnverified = source.cacheUnverified
         revealedMessage = source.revealedMessage
         unreadStart = source.unreadStart
         atBottom = source.atBottom
@@ -349,6 +353,8 @@ final class Workspace {
             thumbnails.erase()
             Task { [documents] in await documents.erase() }
             if removed { try? file?.clear() }
+            syncedThreads.removeAll()
+            cacheUnverified = false
             local = LocalState()
             peers = []
             previousChats.removeAll()
@@ -382,14 +388,23 @@ final class Workspace {
         scheduleSave()
     }
 
+    private func recordCache(for chat: Workspace) {
+        guard !chat.thread.isEmpty else { return }
+        if !chat.history.messages.isEmpty {
+            guard !chat.cacheUnverified else { return }
+            local.cache(chat.history.messages, hasMore: chat.history.hasMore, in: chat.thread)
+        } else if chat.loadedThread == chat.thread {
+            local.cache([], hasMore: false, in: chat.thread)
+        }
+    }
+
     private func snapshot() -> LocalState {
         local.peers = peers
         local.activeThread = resumableThread
         let root = previousChats.first ?? self
-        if !root.thread.isEmpty && (root.loadedThread == root.thread || !root.history.messages.isEmpty) {
-            local.recentThread = root.thread
-            local.recentMessages = Array(root.history.messages.suffix(60))
-        }
+        for chat in previousChats.dropFirst() { recordCache(for: chat) }
+        if !previousChats.isEmpty { recordCache(for: self) }
+        recordCache(for: root)
         return local
     }
 
@@ -511,6 +526,11 @@ final class Workspace {
         connect()
     }
 
+    private func preloadPage() async -> (any Error)? {
+        do { try await loadPage(); return nil }
+        catch { return error }
+    }
+
     func connect() {
         guard !closed, status != .revoked, stream == nil else { return }
         if storageUnavailable {
@@ -532,28 +552,47 @@ final class Workspace {
                         guard let self, generation == self.streamVersion else { throw CancellationError() }
                         if event.kind == "hello" {
                             let gap = event.resumed == false || self.cursor == nil
-                            if self.routes != nil {
-                                let report: EndpointReport = try await self.server.get("companion/endpoints")
-                                guard generation == self.streamVersion else { throw CancellationError() }
-                                try await self.adopt(report)
+                            if gap {
+                                self.syncedThreads.removeAll()
+                                self.loadedThread = nil
+                                if !self.history.messages.isEmpty { self.cacheUnverified = true }
+                                for chat in self.previousChats {
+                                    chat.loadedThread = nil
+                                    if !chat.history.messages.isEmpty { chat.cacheUnverified = true }
+                                }
                             }
                             if gap && (self.cursor != nil || self.working) {
                                 self.history.gap()
-                                for chat in self.previousChats {
-                                    chat.history.gap()
-                                    chat.loadedThread = nil
-                                }
+                                for chat in self.previousChats { chat.history.gap() }
                             }
+                            let preloaded = (!self.thread.isEmpty && (gap || self.loadedThread != self.thread || self.history.messages.isEmpty))
+                                ? self.thread : nil
+                            async let endpoints: EndpointReport? = self.routes == nil ? nil : try self.server.get("companion/endpoints")
+                            async let pageFailure: (any Error)? = preloaded == nil ? nil : await self.preloadPage()
                             // Backgrounding can cancel a deferred roster fetch after the event cursor advances.
                             try await self.refresh()
-                            guard generation == self.streamVersion else { throw CancellationError() }
-                            if !self.thread.isEmpty && (gap || self.loadedThread != self.thread || self.history.messages.isEmpty) {
-                                try await self.loadPage()
+                            if let report = try await endpoints {
+                                guard generation == self.streamVersion else { throw CancellationError() }
+                                try await self.adopt(report)
                             }
+                            let failure = await pageFailure
                             guard generation == self.streamVersion else { throw CancellationError() }
+                            var blockedPreload = false
+                            if let failure, self.thread == preloaded, !(failure is CancellationError),
+                               (failure as? URLError)?.code != .cancelled {
+                                if case ClientError.server(let code, _) = failure, [403, 404].contains(code) {
+                                    blockedPreload = true
+                                    self.report(failure)
+                                } else {
+                                    throw failure
+                                }
+                            }
                             if gap { self.cursor = event.cursor ?? id }
                             self.status = .online
-                            if !self.thread.isEmpty && self.loadedThread != self.thread && !self.loading { self.reload() }
+                            if !self.thread.isEmpty && self.loadedThread != self.thread && !self.loading &&
+                                !(blockedPreload && self.thread == preloaded) {
+                                self.reload()
+                            }
                             self.lastError = nil
                             self.refreshExtras()
                             self.phoneBridge.scheduleSync(in: self)
@@ -631,12 +670,23 @@ final class Workspace {
             peers = fresh
             for chat in previousChats { chat.peers = fresh }
         }
+        if !thread.isEmpty, loadedThread == thread {
+            if !history.messages.isEmpty, let index = peers.firstIndex(where: { $0.threadId == thread }) {
+                peers[index].applyPreview(history.messages)
+            }
+            if openedUnreadThread == nil, unreadStart == nil, !pendingBoundary, let peer = selected {
+                let task = peer.thread(thread)
+                if task?.routineRunId == nil && task?.archivedAt == nil && (task?.unread ?? (peer.threadId == thread && peer.showsUnread)) {
+                    lastReadOnOpen = task?.lastReadMessageId ?? (peer.threadId == thread ? peer.lastReadMessageId : nil)
+                    pendingBoundary = true
+                    locateBoundary()
+                }
+            }
+        }
         sections = fleet.sections ?? []
         if queueSnapshot == queueVersion { replaceBotQueues(fleet.botQueuedMessages ?? [:]) }
-        if let recent = local.recentThread, !peers.contains(where: { $0.ownsThread(recent) }) {
-            local.recentThread = nil
-            local.recentMessages = []
-        }
+        local.pruneCache { id in peers.contains { $0.ownsThread(id) } }
+        syncedThreads = syncedThreads.filter { id in peers.contains { $0.ownsThread(id) } }
         let missing = restoringConversation && resumableOwner(for: thread)?.id != selectedID
         restoringConversation = false
         if selectedID != nil, selected?.ownsThread(thread) != true || missing {
@@ -644,6 +694,7 @@ final class Workspace {
             historyJob?.cancel()
             historyJob = nil
             loadedThread = nil
+            cacheUnverified = false
             requestedMessage = nil
             focus = nil
             revealedMessage = nil
@@ -802,16 +853,19 @@ final class Workspace {
             }
             #endif
         case "thread":
+            if let id = frame.threadId { syncedThreads.remove(id) }
             requestRoster()
             if let paused = previousChats.last(where: { $0.thread == frame.threadId }) {
                 paused.loadedThread = nil
                 paused.window = nil
+                if !paused.history.messages.isEmpty { paused.cacheUnverified = true }
             }
             if frame.threadId == thread {
                 window = nil
                 focus = nil
                 revealedMessage = nil
                 loadedThread = nil
+                if !history.messages.isEmpty { cacheUnverified = true }
                 reload(message: requestedMessage, force: true)
             }
         case "bot.queued":
@@ -840,6 +894,7 @@ final class Workspace {
         let changed = thread != destination
         selectedID = peer.id
         if changed {
+            recordCache(for: self)
             navigationVersion += 1
             pageVersion += 1
             historyJob?.cancel()
@@ -854,6 +909,7 @@ final class Workspace {
             openedUnreadThread = nil
             arrivedAt = nil
             loadedThread = nil
+            cacheUnverified = false
             window = nil
             marked = nil
             focus = nil
@@ -861,8 +917,9 @@ final class Workspace {
             history = Transcript()
             loadingOlder = false
             atBottom = true
-            if local.recentThread == thread {
-                history.replace(Page(messages: local.recentMessages, hasMore: true))
+            if let cached = local.cached(thread), !cached.messages.isEmpty {
+                history.replace(Page(messages: cached.messages, hasMore: cached.hasMore))
+                cacheUnverified = !syncedThreads.contains(thread)
             }
         }
         if listVisible { listVisible = false } else { updateVisibleThread() }
@@ -961,7 +1018,9 @@ final class Workspace {
             return
         }
         if message != nil { atBottom = false }
-        if changed || message != nil || history.messages.isEmpty { reload(message: message, force: changed) }
+        if changed || message != nil || history.messages.isEmpty || (loadedThread != destination && !loading) {
+            reload(message: message, force: changed)
+        }
     }
 
     private func reveal(_ message: String) {
@@ -1024,7 +1083,10 @@ final class Workspace {
         }
         locateBoundary()
         loadedThread = id
+        cacheUnverified = false
+        syncedThreads.insert(id)
         reconcile(page.messages, in: id)
+        recordCache(for: self)
         scheduleSave()
         guard let message else { return }
         if history.messages.contains(where: { $0.id == message }) {
@@ -1129,6 +1191,14 @@ final class Workspace {
         return local.accept(messages, in: id)
     }
 
+    private func updateCached(_ message: Message, in id: String, patch: Bool) {
+        guard let cached = local.cached(id) else { return }
+        var transcript = Transcript()
+        transcript.replace(Page(messages: cached.messages, hasMore: cached.hasMore))
+        transcript.upsert(message, patch: patch)
+        local.cache(transcript.messages, hasMore: transcript.hasMore, in: id, promote: false)
+    }
+
     func accept(_ message: Message, in id: String, patch: Bool = false) {
         guard !closed else { return }
         reconcile([message], in: id, live: true)
@@ -1137,8 +1207,17 @@ final class Workspace {
             else if message.at == peers[index].previewMessageAt { peers[index].applyPreview([message]) }
         }
         if let chat = thread == id ? self : previousChats.last(where: { $0.thread == id }) {
-            chat.history.upsert(message, patch: patch)
-            chat.window?.upsert(message, patch: true)
+            if patch || !chat.cacheUnverified || chat === self {
+                chat.history.upsert(message, patch: patch)
+                chat.window?.upsert(message, patch: true)
+            }
+            if !chat.cacheUnverified {
+                recordCache(for: chat)
+            } else if patch {
+                updateCached(message, in: id, patch: true)
+            }
+        } else if patch || syncedThreads.contains(id) {
+            updateCached(message, in: id, patch: patch)
         }
         scheduleSave()
     }
